@@ -29,8 +29,8 @@ import {
 } from '../../context'
 
 vi.mock('../../../chat/ChatView', () => ({
-  ChatView: (props: { session: { name: string }; passive?: boolean }) => (
-    <div data-testid="mock-chat" data-session={props.session.name} data-passive={props.passive} />
+  ChatView: (props: { session: { name: string }; passive?: boolean; ended?: boolean }) => (
+    <div data-testid="mock-chat" data-ended={props.ended} data-session={props.session.name} data-passive={props.passive} />
   ),
 }))
 
@@ -373,6 +373,18 @@ describe('TerminalPanel — agent view', () => {
     renderTerminalPanel({ sessions: [], isMobile: true })
     expect(screen.getByText('Loading session…')).toBeTruthy()
     expect(screen.queryByTestId('mock-terminal')).toBeNull()
+  })
+
+  it('keeps the chat of a session that has just ended, until its pane closes', async () => {
+    const { update } = renderTerminalPanel()
+    const chat = await screen.findByTestId('mock-chat')
+    expect(chat.dataset.ended).toBe('false')
+    update({ sessions: [] })
+    expect(screen.getByTestId('mock-chat')).toBe(chat)
+    expect(chat.dataset.ended).toBe('true')
+    update({ sessions: [], binding: 'claude-2' })
+    expect(screen.queryByTestId('mock-chat')).toBeNull()
+    expect(screen.getByText('Loading session…')).toBeTruthy()
   })
 
   it('the header of a chat has a mic only when voice is available', () => {

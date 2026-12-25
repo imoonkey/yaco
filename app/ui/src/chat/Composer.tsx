@@ -4,7 +4,7 @@ import { isTypingEarly } from '../lib/earlyTyping'
 import { isImeKey, isTyping } from '../lib/typing'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowUp, Square } from 'lucide-react'
-import { useDictationField } from './dictation'
+import { setDraftAt, useDictationField } from './dictation'
 import { pasteImages } from './images'
 import { AttachButton, DraftImages } from './ImageStrip'
 import { PickerList } from './PickerList'
@@ -12,8 +12,6 @@ import type { ChatItem } from './transcript'
 import { optionId, usePicker } from './usePicker'
 import { usePromptHistory } from './usePromptHistory'
 import { MicButton, TakeFailure, TakeStatus, type ChatVoice } from './VoiceTake'
-
-const MAX_HEIGHT_PX = 168
 
 export interface ComposerProps {
   handle: string
@@ -59,7 +57,7 @@ export function Composer({
   const fitHeight = useCallback(() => {
     const input = inputRef.current!
     input.style.height = 'auto'
-    input.style.height = `${Math.min(input.scrollHeight, MAX_HEIGHT_PX)}px`
+    input.style.height = `${input.scrollHeight}px`
   }, [])
   useLayoutEffect(fitHeight, [draft, fitHeight])
   // Another width wraps the draft again. The foot row has that width, and a height that
@@ -83,10 +81,21 @@ export function Composer({
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     const composing = isImeKey(e.nativeEvent)
+    if (e.key === 'Enter' && e.altKey && !composing) {
+      e.preventDefault()
+      const { selectionStart, selectionEnd } = e.currentTarget
+      setDraftAt(handle, `${draft.slice(0, selectionStart)}\n${draft.slice(selectionEnd)}`, selectionStart + 1)
+      return
+    }
     if (!composing && (pickerInput.onKeyDown(e) || recallPrompt(e))) return
     if (e.key === 'Tab' && !e.shiftKey && !composing && onTab) {
       e.preventDefault()
       onTab()
+      return
+    }
+    if (e.key === 'Escape' && !composing && !e.repeat && onStop && !stopDisabled && voice.session === null) {
+      e.preventDefault()
+      onStop()
       return
     }
     if (e.key !== 'Enter' || e.shiftKey || composing || !enterSends) return

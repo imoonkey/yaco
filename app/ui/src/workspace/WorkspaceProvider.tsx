@@ -24,15 +24,18 @@ import {
 } from './panelLayoutModel'
 import { toast } from 'sonner'
 import { offerCopy } from '../lib/offerCopy'
+import { useGoneDrafts } from './useGoneDrafts'
 import { toastFailure } from '../lib/write'
 import { newRequestKey } from '../lib/takeRequest'
 import { isTyping } from '../lib/typing'
+import type { FileLink } from './markdown'
+import { isMarkdownFile } from '../lib/binaryFiles'
 import { getChatSession, renameChatSessions, showChatEnd } from '../chat/sessionStore'
 import type { AgentSession, Project } from '../types'
 import type { SessionWait } from './sessionGroups'
 import { setSessionTab } from './sessionTab'
-import { checkoutOf } from '../chat/filePaths'
-import { compareKey, setCompare, WORKING_TREE } from './compareState'
+import { listedCheckout as findCheckout } from '../chat/filePaths'
+import { compareKey, renameCompareAgent, setCompare, WORKING_TREE } from './compareState'
 import type { WorktreeInfo } from '../hooks/useProjectWorktrees'
 import type { WorkspaceVisibilityReport, AttachSessionIntent } from './visibility'
 import type { AttentionBadge, AttentionTaskIds } from '../hooks/useAttention'
@@ -55,6 +58,7 @@ export type WorkspaceProviderProps = {
   projectPath: string
   worktree?: string | null
   worktrees: WorktreeInfo[]
+  isListCurrent: boolean
   activeWorktree: string | null
   onWorktreeSelect: (id: string | null) => void
   refreshWorktrees: () => Promise<void>
@@ -101,7 +105,7 @@ function visibleTerminalIds(node: LayoutNode, out: string[] = []): string[] {
 
 export function WorkspaceProvider(props: WorkspaceProviderProps) {
   const {
-    projectName, projectPath, worktree, worktrees, activeWorktree, onWorktreeSelect, refreshWorktrees,
+    projectName, projectPath, worktree, worktrees, isListCurrent, activeWorktree, onWorktreeSelect, refreshWorktrees,
     projects, activeProject, badgesByProject, badgesBySession, sessionWaits,
     attentionTaskIds, projectSessionCounts,
     onProjectSelect, onProjectReorder, onProjectRemove, onAddProject, onOpenSchedules, onMarkAllRead,
@@ -128,12 +132,14 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     setTabView,
     openFileInGroup, previewDiffInGroup,
     openFileRouted, previewFileRouted, openDiffRouted, previewDiffRouted,
-    openBoundTerminalRouted, openFileAtLineRouted, toggleSeparateKinds,
+    openBoundTerminalRouted, openFileAtLineRouted, openLinkRouted, toggleSeparateKinds,
     resolveTarget, groupForInstance,
     setMobilePane, updateLayout,
     saveFile, forceSave, acceptDisk, updateFileDraft, updateFileViewport,
     retargetPaths: retargetTabPaths, onDeletePath,
+    filesByWorktree, dropDraft,
   } = ws
+  useGoneDrafts({ filesByWorktree, projectPath, worktrees, isListCurrent, forget: dropDraft })
   const focusTarget = focusedPane.kind
 
   const [selectedFilePath, setSelectedFilePath] = useState<string | null>(() => (
@@ -202,6 +208,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
       missRef.current.delete(session)
     }
     renameChatSessions(renames, stored)
+    renameCompareAgent(renames)
   }, [bindTerminal])
   const onRenamed = useCallback((from: string, to: string) => {
     const renames = new Map([[from, to]])
@@ -232,13 +239,16 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     const isFollowed = (session: string) => renames.has(session) && !shown.includes(renames.get(session)!)
     const bindings = Object.fromEntries(Object.entries(bindingsRef.current).filter(([, session]) => !isFollowed(session)))
     const bound = new Set(Object.values(bindings).filter(Boolean))
-    const { next, dead } = stepSessionMisses(missRef.current, bound, live)
+    const drafted = [...before.keys(), ...missRef.current.keys()].filter(name => !live.has(name) && !renames.has(name) && getChatSession(name).draft.trim())
+    const { next, dead } = stepSessionMisses(missRef.current, new Set([...bound, ...drafted]), live)
     missRef.current = next
     // The next poll can be 30 s away, and a Chat of an ended session is empty until then.
     if (next.size > 0) setTimeout(() => void refreshSessionsRef.current(), SECOND_LOOK_MS)
     for (const [id, session] of Object.entries(bindings)) {
       if (!dead.includes(session)) continue
       closeGroupTab(groupForInstance(id), id, true)
+    }
+    for (const session of dead) {
       const { draft } = getChatSession(session)
       if (draft.trim()) offerCopy(`${session} has ended. Its draft was not sent`, draft, `draft:${session}`)
     }
@@ -490,8 +500,8 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
 
   // The file can load late or never: after the next act of the user it must not take the focus.
   useEffect(() => {
-    if (!jumpRequest || jumpRequest.line !== undefined) return
-    const cancel = () => setJumpRequest(now => (now === jumpRequest ? null : now))
+    if (!jumpRequest || jumpRequest.keepFocus) return
+    const cancel = () => setJumpRequest(now => (now !== jumpRequest ? now : now.instanceId ? { ...now, keepFocus: true } : null))
     window.addEventListener('pointerdown', cancel, true)
     window.addEventListener('keydown', cancel, true)
     return () => {
@@ -524,6 +534,18 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     void revealParents(path)
     if (instanceId) setJumpRequest({ key: newRequestKey(), path, line, instanceId })
   }, [openFileAtLineRouted, revealParents, setMobilePane])
+
+  const followLink = useCallback(({ path, line, anchor, keepFocus }: FileLink) => {
+    const instanceId = openLinkRouted(path, isMarkdownFile(path) ? { previewMode: 'preview' } : undefined)
+    setSelectedFilePath(path)
+    setMobilePane('editor')
+    if (line === undefined && anchor === undefined) {
+      if (!keepFocus && !isTyping()) focusEditor(path)
+      return
+    }
+    void revealParents(path)
+    if (instanceId) setJumpRequest({ key: newRequestKey(), path, line, anchor, instanceId, keepFocus })
+  }, [openLinkRouted, revealParents, setMobilePane, focusEditor])
 
   // Does not reveal the file in the Explorer.
   const openDiff = useCallback((path: string, opts?: { preview?: boolean; base?: string; compare?: string }) => {
@@ -607,14 +629,10 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     controllersRef.current.drainReveal()
   }, [setMobilePane, updateLayout])
 
-  // Null for a worktree that the list lacks: the project itself has other changes.
-  const listedCheckout = useCallback((folder: string): string | null => {
-    const checkout = checkoutOf(folder, [projectPath, ...worktrees.map(w => w.id)])
-    return checkout === projectPath && /^\/\.(yaco|claude)\/worktrees\//.test(folder.slice(projectPath.length)) ? null : checkout
-  }, [projectPath, worktrees])
-  const openChanges = useCallback((checkout: string) => {
+  const listedCheckout = useCallback((folder: string) => findCheckout(folder, projectPath, worktrees), [projectPath, worktrees])
+  const openChanges = useCallback((checkout: string, agent: string) => {
     const target = checkout === projectPath ? null : checkout
-    setCompare(compareKey(projectName, target), { mode: target !== null, base: null, head: WORKING_TREE, commit: null, reveal: true, roomy: true })
+    setCompare(compareKey(projectName, target), { mode: target !== null, base: null, head: WORKING_TREE, commit: null, reveal: true, roomy: true, agent })
     onWorktreeSelect(target)
     updateLayout({ showSidebar: true, showChanges: true })
     const from = latestRef.current.mobilePane
@@ -622,16 +640,16 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   }, [projectName, projectPath, onWorktreeSelect, updateLayout, setMobilePane])
 
   // The list can come after the click, and it can lack a new worktree.
-  const wantedChangesRef = useRef<{ folder: string; selected: string | null } | null>(null)
+  const wantedChangesRef = useRef<{ folder: string; agent: string; selected: string | null } | null>(null)
   const [answered, setAnswered] = useState<object | null>(null)
-  const showChangesOf = useCallback((folder: string) => {
+  const showChangesOf = useCallback((folder: string, agent: string) => {
     const checkout = listedCheckout(folder)
     if (checkout && worktrees.length > 0) {
       wantedChangesRef.current = null
-      openChanges(checkout)
+      openChanges(checkout, agent)
       return
     }
-    const wanted = { folder, selected: activeWorktree }
+    const wanted = { folder, agent, selected: activeWorktree }
     wantedChangesRef.current = wanted
     void refreshWorktrees().then(() => setAnswered(wanted))
   }, [listedCheckout, openChanges, worktrees, activeWorktree, refreshWorktrees])
@@ -642,7 +660,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     if ((!checkout || worktrees.length === 0) && answered !== wanted) return
     wantedChangesRef.current = null
     if (activeWorktree !== wanted.selected) return // A later selection stays.
-    if (checkout) openChanges(checkout)
+    if (checkout) openChanges(checkout, wanted.agent)
     else toast.error(`No listed checkout of this project has the folder ${wanted.folder}`)
   }, [answered, listedCheckout, openChanges, worktrees, activeWorktree])
 
@@ -731,7 +749,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   }, [updateLayout])
 
   const commands = useMemo<WorkspaceCommands>(() => ({
-    openFile, previewFile, openFileAtLine, openDiff, openDiffTabId, selectTab,
+    openFile, previewFile, openFileAtLine, followLink, openDiff, openDiffTabId, selectTab,
     saveFile, forceSave, acceptDisk,
     updateDraft: updateFileDraft, updateViewport: updateFileViewport,
     retargetPaths, deletePath,
@@ -746,7 +764,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     resetLayout, setTabView, setAutocomplete, toggleSeparateKinds,
     actions: rawActions,
   }), [
-    openFile, previewFile, openFileAtLine, openDiff, openDiffTabId, selectTab,
+    openFile, previewFile, openFileAtLine, followLink, openDiff, openDiffTabId, selectTab,
     saveFile, forceSave, acceptDisk, updateFileDraft, updateFileViewport, retargetPaths, deletePath,
     openToSide, closePane, focusPane, movePane, moveLeafToEdge,
     splitGroup, closeGroup, setActiveGroup, pinFocusedTab,

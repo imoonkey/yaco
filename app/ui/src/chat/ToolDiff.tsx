@@ -1,12 +1,11 @@
+import { diffLineKind } from './diffLine'
 import type { Diff } from './transcript'
-
-const LINE_KIND: Record<string, string> = { '+': 'added', '-': 'removed', ' ': 'context', '@': 'hunk' }
 
 export function ToolDiff({ diff }: { diff: Diff }) {
   return (
     <pre className="chat-tool-text chat-diff" aria-label="Diff">
       {diff.text.split('\n').map((line, i) => (
-        <span key={i} data-line={LINE_KIND[line.charAt(0)] ?? 'heading'}>{line || ' '}</span>
+        <span key={i} data-line={diffLineKind(line)}>{line || ' '}</span>
       ))}
     </pre>
   )

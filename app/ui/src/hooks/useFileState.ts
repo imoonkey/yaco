@@ -248,6 +248,15 @@ export function useFileState(
     })
   }, [setFilesIn, projectPath])
 
+  /** Not a later text of the same file. */
+  const dropDraft = useCallback((path: string, wt: string, draft: string) => {
+    setFilesIn(wt, prev => {
+      if (prev[path]?.draft !== draft) return prev
+      const { [path]: _, ...rest } = prev
+      return rest
+    })
+  }, [setFilesIn])
+
   const updateDraft = useCallback((path: string, draft: string) => {
     setActiveFiles(prev => {
       const existing = prev[path] ?? defaultFileState()
@@ -419,6 +428,7 @@ export function useFileState(
     fetchForTab,
     retargetFile,
     removeFilesUnder,
+    dropDraft,
     updateDraft,
     updateViewport,
     save,

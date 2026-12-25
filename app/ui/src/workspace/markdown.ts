@@ -5,9 +5,9 @@ import { python } from '@codemirror/lang-python'
 import { languages } from '@codemirror/language-data'
 import { LanguageDescription } from '@codemirror/language'
 import { classHighlighter, highlightCode } from '@lezer/highlight'
-import { Marked, Renderer, type Tokens } from 'marked'
+import { Marked, Renderer, type Token, type Tokens } from 'marked'
 import { cjkMarkdown } from '../lib/cjk'
-import { toLf } from '../lib/lineEnds'
+import { lineEndOf, toLf } from '../lib/lineEnds'
 
 // Mermaid is about 500 KB, so not in the main bundle. A failed import (a redeploy under an open
 // tab) is not kept, so that the next call tries again.
@@ -75,8 +75,24 @@ export function renderCodeBlock(text: string, lang: string | undefined): string 
   return `<pre><code${languageClass}>${renderHighlightedCode(text, lang)}</code></pre>`
 }
 
-function slugify(text: string): string {
-  return text.toLowerCase().trim().replace(/[^\p{L}\p{N}_\s-]/gu, '').replace(/\s+/g, '-')
+export interface Heading {
+  id: string
+  text: string
+  depth: number
+  line: number
+}
+
+const plainText = (html: string): string => html
+  .replace(/<[^>]*>/g, '')
+  .replace(/&(amp|lt|gt|quot|#39);/g, (_, name: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[name]!)
+
+/** As GitHub makes it, because the links in a document are written for that. */
+function slugOf(text: string, taken: Set<string>): string {
+  const base = text.toLowerCase().trim().replace(/[^\p{L}\p{M}\p{N}_\s-]/gu, '').replace(/\s/g, '-')
+  let id = base
+  for (let n = 1; taken.has(id); n++) id = `${base}-${n}`
+  taken.add(id)
+  return id
 }
 
 type FrontmatterValue = string | FrontmatterValue[] | { [key: string]: FrontmatterValue }
@@ -204,8 +220,9 @@ function renderFrontmatter(yaml: string): string {
 
 const marked = new Marked(cjkMarkdown)
 
-function createMarkdownRenderer() {
+function createMarkdownRenderer(onHeading: (heading: Omit<Heading, 'line'>, token: Token) => void) {
   const renderer = new Renderer()
+  const ids = new Set<string>()
 
   renderer.code = ({ text, lang }: Tokens.Code) => {
     if (lang?.toLowerCase() === 'mermaid') {
@@ -229,10 +246,18 @@ function createMarkdownRenderer() {
     return html.replace('<blockquote>', `<blockquote class="${cls}">`)
   }
 
-  renderer.heading = ({ text, depth, tokens }: Tokens.Heading) => {
-    const id = slugify(text)
-    return `<h${depth} id="${escapeHtml(id)}">${renderer.parser.parseInline(tokens)}</h${depth}>\n`
+  renderer.heading = (token: Tokens.Heading) => {
+    const { depth, tokens } = token
+    const html = renderer.parser.parseInline(tokens)
+    const text = plainText(html).trim()
+    const id = slugOf(text, ids)
+    onHeading({ id, text, depth }, token)
+    return `<h${depth} id="${escapeHtml(id)}">${html}</h${depth}>\n`
   }
+
+  // The sanitizer drops `cart.ts:60`, which looks like a scheme.
+  renderer.link = (token: Tokens.Link) =>
+    Renderer.prototype.link.call(renderer, /^[^/:?#]+\.\w+:\d/.test(token.href) ? { ...token, href: `./${token.href}` } : token)
 
   return renderer
 }
@@ -272,9 +297,76 @@ export function resolveRelativePath(currentFile: string, href: string): string {
   return resolved.join('/')
 }
 
-export function renderMarkdown(source: string): string {
+/** `keepFocus`: the user did something else since the click. */
+export type FileLink = { path: string; line?: number; anchor?: string; keepFocus?: boolean }
+
+function isOutside(currentFile: string, path: string): boolean {
+  if (path.startsWith('/')) return false
+  let depth = currentFile.split('/').length - 1
+  return path.split('/').some((part) => {
+    if (part === '..') depth--
+    else if (part !== '.' && part !== '') depth++
+    return depth < 0
+  })
+}
+
+/** The file that a link of a document names, 'outside' of the project, or null for a link to the web. */
+export function fileLink(currentFile: string, href: string, root: string): FileLink | 'outside' | null {
+  const at = /^([^?#]*\.\w+):(\d+)(?:[-:]\d+)?$/.exec(href)
+  if (href.startsWith('//') || /^[a-z][a-z0-9+.-]*:\/\//i.test(href)) return null
+  if (!at && /^[a-z][a-z0-9+.-]*:/i.test(href)) return null
+  const [target, hash = ''] = at ? [at[1]!] : href.split('#')
+  if (isOutside(currentFile, decodeHref(target!.split('?')[0]!))) return 'outside'
+  const line = at?.[2] ?? /^L(\d+)/.exec(hash)?.[1]
+  return {
+    path: resolveRelativePath(currentFile, target!.startsWith(`${root}/`) ? target!.slice(root.length) : target!),
+    ...(line !== undefined ? { line: Number(line) } : hash && { anchor: decodeHref(hash) }),
+  }
+}
+
+/** With the comment as a quote below line `line`, in a paragraph of its own. Null in a code block that
+ * has no end yet. All other bytes stay. */
+export function withComment(content: string, line: number, comment: string): string | null {
+  const ends = [...content.matchAll(/\r\n|\r|\n/g)]
+  const end = ends[line - 1]
+  const at = end?.index ?? content.length
+  const eol = end?.[0] ?? lineEndOf(content)
+  const quote = toLf(comment).trim().split('\n').map(text => `> ${text}`.trimEnd()).join(eol)
+  const rest = content.slice(at + (end?.[0].length ?? 0))
+  const isApart = rest === '' || /^[ \t]*(?:[\r\n]|$)/.test(rest)
+  if (isOpenFence(marked.lexer(toLf(content.slice(0, at))).at(-1))) return null
+  return `${content.slice(0, at)}${eol}${eol}${quote}${isApart ? '' : eol}${content.slice(at)}`
+}
+
+function isOpenFence(token: Token | undefined): boolean {
+  if (token?.type !== 'code' || token.codeBlockStyle === 'indented') return false
+  const lines = token.raw.trimEnd().split('\n')
+  const fence = /^ {0,3}(`{3,}|~{3,})/.exec(lines[0]!)?.[1]
+  const end = lines.length > 1 ? /^ {0,3}(`{3,}|~{3,})$/.exec(lines.at(-1)!)?.[1] : undefined
+  return fence !== undefined && !end?.startsWith(fence)
+}
+
+/** The line of each heading, also in a quote or a list. */
+function headingLines(tokens: Token[], from: number, lines = new Map<Token, number>()): Map<Token, number> {
+  let line = from
+  for (const token of tokens) {
+    if (token.type === 'heading') lines.set(token, line)
+    if (token.type === 'list') headingLines(token.items as Token[], line, lines)
+    else if (token.type === 'blockquote' || token.type === 'list_item') headingLines(token.tokens ?? [], line, lines)
+    line += countNewlines(token.raw)
+  }
+  return lines
+}
+
+export const renderMarkdown = (source: string): string => readMarkdown(source).html
+
+export function readMarkdown(source: string): { html: string; headings: Heading[] } {
   const content = toLf(source) // As the lexer reads it, so that the lines count right.
-  const renderer = createMarkdownRenderer()
+  const headings: Heading[] = []
+  let lines = new Map<Token, number>()
+  const renderer = createMarkdownRenderer((heading, token) => {
+    headings.push({ ...heading, line: lines.get(token) ?? currentLine })
+  })
   let html = ''
   let body = content
   let currentLine = 1
@@ -308,6 +400,7 @@ export function renderMarkdown(source: string): string {
     const lineStart = currentLine
     const trimmedRaw = raw.replace(/\n+$/, '')
     const lineEnd = trimmedRaw ? lineStart + countNewlines(trimmedRaw) : lineStart
+    lines = headingLines([token], currentLine)
     const blockHtml = marked.parser([token], options)
 
     if (blockHtml.trim()) {
@@ -318,5 +411,5 @@ export function renderMarkdown(source: string): string {
     cursor = resolvedStart + raw.length
   }
 
-  return html
+  return { html, headings }
 }

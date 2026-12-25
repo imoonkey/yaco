@@ -63,7 +63,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await openChat(page, project, session, device)
 
         await expect(scroller(page).getByText(/^Worked for 2m 14s · \d\d:\d\d$/)).toBeVisible()
-        await button(page, 'Ran 1 command, made 1 edit').click()
+        await button(page, 'Made 1 edit, ran 1 command').click()
         const row = button(page, /^Edit/)
         await expect(row).toContainText('+1 −1')
         const name = (await row.getByText('parser.ts', { exact: true }).boundingBox())!
@@ -102,6 +102,14 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         })
       }
 
+      test('a long prompt that fits has no button to show all', async ({ page }) => {
+        session.write('user', 'word '.repeat(130).trim()) // 650 characters: 7 rows in a wide chat, about 16 on a phone.
+        session.write('assistant', 'Done.')
+        await openChat(page, project, session, device)
+        await expect(scroller(page).locator('.chat-bubble')).toBeVisible()
+        await expect(button(page, 'Show all')).toHaveCount(device === 'phone' ? 1 : 0)
+      })
+
       test('names the file of a single edit in its closed row', async ({ page }) => {
         session.write('edit', '/repo/packages/a-long-folder-name/src/providers/parser.ts', 'a', 'b')
         session.write('assistant', 'Fixed.')
@@ -112,6 +120,36 @@ for (const device of Object.keys(DEVICES) as Device[]) {
           const part = (await row.getByText(text, { exact: true }).boundingBox())!
           expect(part.x + part.width).toBeLessThanOrEqual(box.x + box.width)
         }
+      })
+
+      test('a table breaks at words only, and scrolls when it is wider than the chat', async ({ page }) => {
+        const row = (cells: string[]) => `| ${cells.join(' | ')} |`
+        const names = ['Module', 'Function', 'Seeds', 'Passrate', 'Milliseconds', 'Notes', 'Nextaction']
+        session.write('assistant', [row(names), row(names.map(() => '---')), row(['statistics', 'median', '5', '100%', '0.61', 'It sorts a copy of the input, so the list of the caller is never changed by it.', 'Benchmark'])].join('\n'))
+        await openChat(page, project, session, device)
+        const table = scroller(page).locator('table')
+        const heights = await table.locator('th').evaluateAll(cells => cells.map(cell => cell.getClientRects()[0]!.height))
+        expect(Math.max(...heights)).toBeLessThan(40)
+        // A column of text that is as narrow as its longest word makes a row of ten lines.
+        expect((await table.locator('td').first().boundingBox())!.height).toBeLessThan(170)
+        const box = scroller(page).locator('.table-scroll')
+        expect(await box.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(device === 'phone')
+        expect(await scroller(page).evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+      })
+
+      test('two columns of text fit', async ({ page }) => {
+        session.write('assistant', '| What | Why |\n|---|---|\n| The list is sorted as a copy of the input | The caller keeps its own list as it was before |')
+        await openChat(page, project, session, device)
+        expect(await scroller(page).locator('.table-scroll').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+      })
+
+      test('a task has its box in the place of the bullet', async ({ page }) => {
+        session.write('assistant', '- plain\n- [x] done\n- [ ] open')
+        await openChat(page, project, session, device)
+        const items = scroller(page).locator('li')
+        expect(await items.evaluateAll(all => all.map(li => getComputedStyle(li).listStyleType))).toEqual(['disc', 'none', 'none'])
+        const text = (await items.nth(0).boundingBox())!.x
+        expect((await items.nth(1).locator('input').boundingBox())!.x).toBeLessThan(text)
       })
 
       test('the copy button of a message covers no text and moves nothing', async ({ page }) => {
@@ -189,7 +227,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         write('todo.md', 'of the root')
         session.write('workIn', join(project.path, 'docs/review'), 'I wrote `todo.md:1`, not `none.md`.')
         session.write('workIn', project.path, 'Back in the root.')
-        const opened = (text: string) => expect(page.locator('.cm-content').getByText(text)).toBeVisible()
+        const opened = (text: string) => expect(page.locator('.markdown-preview:not(.chat-markdown)').getByText(text)).toBeVisible()
         await openChat(page, project, session, device)
         await button(page, 'none.md').click()
         await saysMissing(page, 'none.md')

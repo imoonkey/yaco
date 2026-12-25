@@ -640,6 +640,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
     externals: ["node:fs", "node:path"],
     names: {
       "src/lib/core/worktree/convention.ts": [
+        "BASE_FILE",
         "worktreeBranch",
         "worktreePath",
       ],

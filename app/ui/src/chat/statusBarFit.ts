@@ -1,5 +1,6 @@
 // The font is mono, so all room is counted in characters. -> See:
 // doc/main/app/ui/chat-view.md#status-bar
+import { formatTokens } from './tokens'
 import type { SessionContext } from './transcript'
 
 export interface BarTexts {
@@ -14,11 +15,6 @@ export interface BarTexts {
 export const GAP = 2
 /** A branch that is cut to less, with its parentheses, says nothing. */
 const MIN_BRANCH = 9
-
-function formatTokens(n: number): string {
-  const k = Math.round(n / 1000)
-  return k < 1000 ? `${k}k` : `${Math.round(k / 100) / 10}M`
-}
 
 function usageText(tokens: SessionContext['tokens']): string {
   if (!tokens) return ''

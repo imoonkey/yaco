@@ -206,6 +206,18 @@ describe('full storage', () => {
     expect(loadDraftsByWorktree('p', '/p')['/wt']?.['a.ts']?.draft).toBe('old')
   })
 
+  it('keeps what another window typed later when the draft is cleared here', () => {
+    const { result, unmount } = openWindow()
+    act(() => { result.current.updateFileDraft('a.ts', 'old') })
+    act(() => { window.dispatchEvent(new Event('pagehide')) })
+    localStorage.setItem(draftsKey('p'), JSON.stringify({ '/p': { 'a.ts': { draft: 'new', baseRevision: 1, viewportLine: 1, updatedAt: 2 } } }))
+    act(() => { result.current.dropDraft('a.ts', '/p', 'other') })
+    expect(result.current.files['a.ts']?.draft).toBe('old')
+    act(() => { result.current.dropDraft('a.ts', '/p', 'old') })
+    unmount()
+    expect(savedDrafts()['a.ts']?.draft).toBe('new')
+  })
+
   it('names a file that did not fit one time, with few writes', () => {
     const { result } = openWindow()
     limitStorage(5000)

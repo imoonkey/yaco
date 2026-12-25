@@ -35,6 +35,10 @@ const contains = (folder: string, path: string): boolean => path === folder || p
 export const folderIn = (place: ChatPlace, folder: string | null = '.'): string | undefined =>
   (folder === null ? undefined : resolve(place.folder, folder) ?? place.folder)
 
+/** Relative to the folder of the session, for a file below it. */
+export const shownPath = (place: ChatPlace | undefined, path: string): string =>
+  (place && path.startsWith(`${place.folder}/`) ? path.slice(place.folder.length + 1) : path)
+
 function upTo(root: string, folder: string): string[] {
   if (!contains(root, folder)) return []
   return folder === root ? [root] : [folder, ...upTo(root, folder.slice(0, folder.lastIndexOf('/')))]
@@ -68,4 +72,10 @@ export function fileRef(place: ChatPlace, folder: string | undefined, text: stri
 /** The deepest root wins, because a worktree can lie inside the primary checkout. */
 export function checkoutOf(folder: string, roots: string[]): string | null {
   return roots.filter(root => contains(root, folder)).sort((a, b) => b.length - a.length)[0] ?? null
+}
+
+/** Null for a worktree that the list lacks: the project itself has other changes. */
+export function listedCheckout(folder: string, project: string, worktrees: { id: string }[]): string | null {
+  const checkout = checkoutOf(folder, [project, ...worktrees.map(w => w.id)])
+  return checkout === project && /^\/\.(yaco|claude)\/worktrees\//.test(folder.slice(project.length)) ? null : checkout
 }

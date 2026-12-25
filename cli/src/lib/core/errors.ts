@@ -33,6 +33,9 @@ export class CliError extends Error {
 
 export function toErr(thrown: unknown): Err {
   if (thrown instanceof CliError) return thrown.toResult();
+  if ((thrown as NodeJS.ErrnoException | null)?.syscall === "uv_cwd") {
+    return err(ErrCode.ENV, "the current folder was deleted — `cd` to one that exists");
+  }
   if (thrown instanceof Error) return err(ErrCode.INTERNAL, thrown.message);
   return err(ErrCode.INTERNAL, String(thrown));
 }

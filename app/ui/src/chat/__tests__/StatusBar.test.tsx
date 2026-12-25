@@ -64,6 +64,14 @@ describe('StatusBar', () => {
     rerender(bar({ background: {}, running: [] }))
     expect(screen.queryByRole('dialog')).toBeNull()
   })
+  it('a session that has ended shows its last values, and opens nothing', () => {
+    const bar = (ended: boolean) => <StatusBar handle="worker" context={{ model: 'Opus 5.6', tokens: null, background: { shell: 1 }, running: [] }} isIdle ended={ended} onShowChanges={showChanges} onRefused={vi.fn()} />
+    const { rerender } = render(bar(false))
+    fireEvent.click(screen.getByRole('button', { name: 'Show what runs: 1 shell' }))
+    rerender(bar(true))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getAllByRole<HTMLButtonElement>('button').map(b => [b.textContent, b.disabled])).toEqual([['Opus 5.6', true], ['1 shell', true]])
+  })
   it('counts the background work in the words of the CLI', () => {
     expect(textOf({ background: { shell: 1, monitor: 1, agent: 2 } }, 'background')).toBe('1 shell, 1 monitor, 2 agents')
     expect(textOf({ background: { shell: 3 } }, 'background')).toBe('3 shells')

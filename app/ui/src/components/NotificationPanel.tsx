@@ -2,15 +2,14 @@ import { useState, useEffect, useRef } from 'react'
 import { X, ListChecks } from 'lucide-react'
 import { DialogShell, useDialogClose } from './DialogShell'
 import { AskOptions } from './AskOptions'
-import { useArmed } from './useArmed'
+import { ContinueButton } from './ContinueButton'
 import { showHidden } from '../chat/showHidden'
 import { PushToggle } from './PushToggle'
 import { StateMark, type StateKind } from './StateMark'
 import { badgeColorVar, tierColor } from '../lib/attentionColors'
 import { identityKey, stateLabel, noticeDisplay } from '../lib/attentionContent'
 import { coalesce } from '../lib/refresh'
-import { toastFailure } from '../lib/write'
-import { continueStopped } from '../hooks/useApi'
+import { continueSessions } from '../lib/continueSessions'
 import { shortAge } from '../lib/shortAge'
 import { fetchRecent, type AttentionItem, type AttentionSnapshot, type AttentionType } from '../hooks/useAttention'
 
@@ -33,36 +32,19 @@ function PanelCloseButton() {
   )
 }
 
-function ContinueButton({ sessions }: { sessions: { project: string; name: string }[] }) {
-  const [busy, setBusy] = useState(false)
-  const run = async () => {
-    setBusy(true)
-    try {
-      await continueStopped(sessions.map(({ name }) => name))
-    } catch (err) {
-      toastFailure('continue all stopped sessions', err, 'continue-stopped')
-    } finally {
-      setBusy(false)
-    }
-  }
+function ContinueStopped({ sessions }: { sessions: { project: string; name: string }[] }) {
   return (
-    <button
-      type="button"
-      disabled={busy}
-      onClick={(e) => { e.stopPropagation(); void run() }}
+    <ContinueButton
+      label={sessions.length === 1 ? 'Continue' : 'Continue all'} className="mt-1.5"
       title={sessions.map(({ project, name }) => `${name} · ${project}`).join('\n')}
-      className="mt-1.5 px-2 py-0.5 pointer-coarse:py-2 rounded text-ui-sm font-semibold cursor-pointer disabled:opacity-60 disabled:cursor-default"
-      style={{ color: 'var(--sol-text-dark)', border: '1px solid var(--sol-border)', backgroundColor: 'var(--sol-subtle-bg)' }}
-    >
-      {busy ? 'Continuing…' : sessions.length === 1 ? 'Continue' : 'Continue all'}
-    </button>
+      onContinue={() => continueSessions(sessions.map(({ name }) => name))}
+    />
   )
 }
 
-function Row({ item, muted, armed, onClick, onDismiss, onWriteAnswer }: {
+function Row({ item, muted, onClick, onDismiss, onWriteAnswer }: {
   item: AttentionItem
   muted: boolean
-  armed: boolean
   onClick: (item: AttentionItem) => void
   onDismiss?: (item: AttentionItem) => void
   onWriteAnswer?: (item: AttentionItem) => void
@@ -72,7 +54,7 @@ function Row({ item, muted, armed, onClick, onDismiss, onWriteAnswer }: {
   const label = stateLabel(item)
   return (
     <div
-      className="notif-row list-row flex items-start gap-1.5 mx-1 pl-2 pr-1.5 py-1 pointer-coarse:py-2 text-ui-md"
+      className={`notif-row list-row flex items-start gap-1.5 mx-1 pl-2 pr-1.5 py-1 text-ui-md ${onDismiss ? 'pointer-coarse:py-2' : ''}`}
       onClick={() => onClick(item)}
     >
       <StateMark kind={STATE_KIND[item.type]} label={label} muted={muted} />
@@ -114,8 +96,8 @@ function Row({ item, muted, armed, onClick, onDismiss, onWriteAnswer }: {
             {notice && <> <span className="ml-0.5">{notice}</span></>}
           </div>
         )}
-        {item.ask && onWriteAnswer && <AskOptions item={item} ask={item.ask} armed={armed} onWrite={onWriteAnswer} />}
-        {item.subject.kind === 'sessions' && <ContinueButton sessions={item.subject.sessions} />}
+        {item.ask && onWriteAnswer && <AskOptions item={item} ask={item.ask} onWrite={onWriteAnswer} />}
+        {item.subject.kind === 'sessions' && <ContinueStopped sessions={item.subject.sessions} />}
       </div>
     </div>
   )
@@ -127,7 +109,6 @@ function Section({
   items,
   action,
   muted = false,
-  armed = false,
   onClickItem,
   onDismissItem,
   onWriteAnswer,
@@ -137,7 +118,6 @@ function Section({
   items: AttentionItem[]
   action?: React.ReactNode
   muted?: boolean
-  armed?: boolean
   onClickItem: (item: AttentionItem) => void
   onDismissItem?: (item: AttentionItem) => void
   onWriteAnswer?: (item: AttentionItem) => void
@@ -153,7 +133,7 @@ function Section({
         {tone && <span className="tabular-nums" style={{ color: tone }}>{items.length}</span>}
         <span className="ml-auto font-normal">{action}</span>
       </div>
-      {items.map(item => <Row key={item.generation} item={item} muted={muted} armed={armed} onClick={onClickItem} onDismiss={onDismissItem} onWriteAnswer={onWriteAnswer} />)}
+      {items.map(item => <Row key={item.generation} item={item} muted={muted} onClick={onClickItem} onDismiss={onDismissItem} onWriteAnswer={onWriteAnswer} />)}
     </div>
   )
 }
@@ -212,7 +192,6 @@ export function NotificationPanel({
   onClose: () => void
 }) {
   const { needsYou, ready } = snapshot
-  const armed = useArmed(needsYou.map(({ generation }) => generation).join('\n'))
   const { recent, current, failed } = useRecent(snapshot)
 
   const [, setTick] = useState(0)
@@ -267,7 +246,6 @@ export function NotificationPanel({
               label="Needs you"
               tone="var(--sol-orange)"
               items={needsYou}
-              armed={armed}
               onClickItem={onClickItem}
               onDismissItem={onDismissNeedsYou}
               onWriteAnswer={onWriteAnswer}

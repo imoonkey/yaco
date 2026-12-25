@@ -1,6 +1,6 @@
 import { useCallback, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
 import {
-  type PersistedDraftsByWorktree, type PersistedDraftEntry, type FileState, type LayoutNode,
+  type PersistedDraftsByWorktree, type PersistedDraftEntry, type FileState, type LayoutNode, type EditorTabView,
   isFileTab,
 } from './workspaceTypes'
 import { isBinaryPreviewFile } from '../lib/binaryFiles'
@@ -45,7 +45,7 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
   const {
     files, filesRef, filesByWorktree, filesByWorktreeRef, dirtyTabs, conflictTabs,
     gcBuffers,
-    fetchForTab, retargetFile, removeFilesUnder,
+    fetchForTab, retargetFile, removeFilesUnder, dropDraft,
     updateDraft, updateViewport,
     save, forceSave, acceptDisk,
   } = useFileState(projectName, projectPath, worktree, initialDraftsByWorktree, initialOpenTabs, openTabsRef)
@@ -59,6 +59,7 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     openRoutedTab,
     openRoutedPreviewTab,
     resolveEditorTarget,
+    resolveLinkGroup,
     newCenterGroup,
     panelLayout,
     pinTab,
@@ -114,9 +115,9 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     scheduleDraftsSave()
   }, [filesByWorktree, scheduleDraftsSave])
 
-  const openFileInGroup = useCallback((groupId: string, path: string): string | null => {
+  const openFileInGroup = useCallback((groupId: string, path: string, view?: Partial<EditorTabView>): string | null => {
     if (!isFileTab(path)) return null
-    const instanceId = openTab(groupId, path)
+    const instanceId = openTab(groupId, path, view)
     addRecentFile(path)
     if (!isBinaryPreviewFile(path)) fetchForTab(path)
     return instanceId
@@ -137,12 +138,17 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     if (!loaded && !isBinaryPreviewFile(path)) fetchForTab(path)
   }, [openRoutedPreviewTab, addRecentFile, fetchForTab, filesRef])
 
-  const openFileAtLineRouted = useCallback((path: string): string | null => {
+  const openFileAtLineRouted = useCallback((path: string, view?: Partial<EditorTabView>): string | null => {
     if (!isFileTab(path)) return null
     const target = resolveEditorTarget()
     const groupId = 'groupId' in target ? target.groupId : newCenterGroup()
-    return openFileInGroup(groupId, path)
+    return openFileInGroup(groupId, path, view)
   }, [resolveEditorTarget, newCenterGroup, openFileInGroup])
+
+  const openLinkRouted = useCallback((path: string, view?: Partial<EditorTabView>): string | null => {
+    const groupId = resolveLinkGroup()
+    return groupId ? openFileInGroup(groupId, path, view) : openFileAtLineRouted(path, view)
+  }, [resolveLinkGroup, openFileInGroup, openFileAtLineRouted])
 
   const pinPreviewsOnPath = useCallback((path: string) => {
     const tree: LayoutNode = panelLayout.desktop
@@ -217,6 +223,8 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     setPanelLayout: ls.setPanelLayout,
     files,
     filesRef,
+    filesByWorktree,
+    dropDraft,
     dirtyTabs,
     conflictTabs,
     recentFiles: ls.recentFiles,
@@ -237,6 +245,7 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     previewDiffRouted: ls.openRoutedPreviewTab,
     openBoundTerminalRouted: ls.openRoutedBoundTerminalTab,
     openFileAtLineRouted,
+    openLinkRouted,
     toggleSeparateKinds: ls.toggleSeparateKinds,
     openTasksTab: ls.openTasksTab,
     openBoundTerminalTab: ls.openBoundTerminalTab,

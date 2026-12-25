@@ -2,5 +2,5 @@
  * `doc/main/cli/exports.md` */
 
 export { validateSlug } from "./slug.ts";
-export { worktreePath, worktreeBranch } from "./convention.ts";
+export { BASE_FILE, worktreePath, worktreeBranch } from "./convention.ts";
 export { plantedRepositoryError } from "./planted-repository.ts";

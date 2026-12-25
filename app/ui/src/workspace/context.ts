@@ -1,3 +1,4 @@
+import type { FileLink } from './markdown'
 import { createContext, useContext, type ReactNode, type MutableRefObject, type Dispatch, type SetStateAction } from 'react'
 import type { AgentSession, Project, FileNode, HistorySession } from '../types'
 import type { WorktreeInfo } from '../hooks/useProjectWorktrees'
@@ -16,8 +17,9 @@ export type { WorkspaceData, WorkspaceGitResource, WorkspaceSessionsResource } f
 export type FocusTarget = 'editor' | 'explorer' | 'terminal' | 'tasks'
 
 // `instanceId`: only the matching editor pane takes the jump.
-/** Without a line it only gives the focus to the active editor. */
-export type JumpRequest = { key: number; path: string; line?: number; scroll?: boolean; instanceId?: string }
+/** Without an instance it only gives the focus to the active editor. `anchor` is the id of a heading.
+ * `keepFocus`: the user did something else since then. */
+export type JumpRequest = { key: number; path: string; line?: number; anchor?: string; scroll?: boolean; instanceId?: string; keepFocus?: boolean }
 export type InsertRequest = { text: string; key: number }
 
 export type PanePlacement = { targetId: string; side: SplitSide }
@@ -124,6 +126,8 @@ export type WorkspaceCommands = {
   openFile: (path: string) => void
   previewFile: (path: string) => void
   openFileAtLine: (path: string, line: number, column?: number) => void
+  /** For a link in a text that the user reads: a Markdown file opens as a page. */
+  followLink: (link: FileLink) => void
   openDiff: (path: string, opts?: { preview?: boolean; base?: string; compare?: string }) => void
   openDiffTabId: (tabId: string, opts?: { preview?: boolean }) => void
   selectTab: (tab: string, id?: string) => void
@@ -166,8 +170,8 @@ export type WorkspaceCommands = {
 
   expandFolderInFiles: (path: string) => void
   /** What was done in the checkout of this folder: a worktree against its base, else the files that
-   * are not committed. */
-  showChangesOf: (folder: string) => void
+   * are not committed. `agent` is the session that comments on lines are for. */
+  showChangesOf: (folder: string, agent: string) => void
   /** The old sessions in the Sessions panel. */
   showHistory: () => void
   setFilesMode: (mode: 'tree' | 'search') => void
@@ -199,6 +203,9 @@ export type VoiceControlState = {
   onOpen: () => void
 }
 
+/** Puts a text into the input of a session, sends nothing, and shows that session. */
+export type Quote = { session: string; send: (text: string) => void }
+
 /** One voice and one tray for the screen: panels never own a voice of their own. */
 export type WorkspaceVoiceSurface = {
   editor: VoiceControlState
@@ -207,6 +214,8 @@ export type WorkspaceVoiceSurface = {
   chat: ChatVoice
   editorInsert: InsertRequest | null
   terminalSend: InsertRequest | null
+  /** Null: no agent is open. */
+  quote: Quote | null
 }
 
 const INERT_VOICE_CONTROL: VoiceControlState = {
@@ -227,6 +236,7 @@ export const DEFAULT_WORKSPACE_VOICE: WorkspaceVoiceSurface = {
   },
   editorInsert: null,
   terminalSend: null,
+  quote: null,
 }
 
 /** Owned by the provider, so it survives a collapsed section or a hidden dock. */

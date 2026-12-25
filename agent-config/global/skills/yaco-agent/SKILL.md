@@ -148,8 +148,8 @@ read a turn's result (`--wait` / `messages` do that).
 ## Context
 
 A session works worse as its context fills, well before the provider's own autocompact.
-`list` and `status` show `contextLeft` in percent (absent when not known, as after a compact).
-Below ~60%, compact at the next natural break — your workers' sessions and your own (`whoami`):
+`list` and `status` show `contextLeft` in percent (absent when unknown).
+Above ~400K tokens (60% left of 1M), compact at the next natural break — your workers' sessions and your own (`whoami`):
 
 ```bash
 yaco agent send <handle> "/compact <task · decisions made · next step>" --json

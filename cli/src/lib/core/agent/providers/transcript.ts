@@ -41,6 +41,8 @@ export interface ChatPage {
 
 export interface PageContext extends Omit<SessionContext, "cwd"> {
   process?: string;
+  /** A compaction runs, or a `/compact` was just sent. */
+  compacting?: boolean;
   place?: SessionPlace | null;
   background?: BackgroundCount | null;
   /** What `background` counts. */
@@ -193,6 +195,7 @@ async function pageContext(
   return {
     ...known,
     process: session.createdAt,
+    compacting: session.compacting ?? session.beforeCompact !== undefined,
     place: folder ? await readPlace(isResumed ? session.sessionPath : folder.path) : null,
     background: countWork(running),
     running,

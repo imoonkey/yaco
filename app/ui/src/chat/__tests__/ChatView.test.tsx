@@ -9,8 +9,10 @@ import { ApiError } from '../../lib/apiError'
 import { ChatView, type ChatViewProps } from '../ChatView'
 import { DEFAULT_WORKSPACE_VOICE } from '../../workspace/context'
 import { dictate } from '../dictation'
+import { addToDraft } from '../addToDraft'
 import { getChatSession, renameChatSessions, showChatEnd, updateChatSession } from '../sessionStore'
 import type { LiveTurn } from '../live'
+import { storedPlace, storePlace } from '../storedPlace'
 import type { ChatItem, ChatPage } from '../transcript'
 
 const onCommand = vi.fn(async () => true)
@@ -81,7 +83,7 @@ beforeEach(() => {
     observe() {}
     disconnect() {}
   })
-  updateChatSession('a-1', () => ({ draft: '', images: [], uploading: 0, imageError: null, sent: [], page: null, place: null, stoppedAt: null, stopping: false, held: null, choices: {}, unsureAnswer: null }))
+  updateChatSession('a-1', () => ({ draft: '', images: [], uploading: 0, imageError: null, sent: [], page: null, place: null, stoppedAt: null, stopping: false, held: null, menu: null, choices: {}, unsureAnswer: null }))
   live = null
   log = { items: [user(0, 'hello')], start: 0, end: 10, logId: 'log' }
   api.fetchChatPage.mockReset().mockImplementation(servePage)
@@ -155,15 +157,17 @@ it('typed text and a reply that is written now do not draw the log again', async
 })
 
 it('a kept place that is at the end now follows what is new', async () => {
+  const layout = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600)
   const { unmount } = mount()
   await tick()
   unmount()
   const { epoch, end } = getChatSession('a-1').page!
   updateChatSession('a-1', () => ({ place: { epoch, frozen: { end, sent: [], preview: null }, openRows: new Set(), key: '0:0', top: 0 } }))
   log = { ...log, items: [...log.items, user(10, 'later')], end: 20 }
-  mount() // Without a layout the list is at its end.
+  mount() // `scrollTop` is always 0 here.
   await tick()
   expect(messages().getByText('later')).toBeTruthy()
+  layout.mockRestore()
 })
 
 it('a request for the end reaches an open chat', async () => {
@@ -234,7 +238,7 @@ describe('session status', () => {
     update({ status: 'blocked', blockReason: 'question' })
     await tick()
     expect(warning()).toBeNull()
-    api.fetchPrompt.mockResolvedValue({ id: 'p2', answerable: true, questions: [] })
+    api.fetchPrompt.mockResolvedValue({ id: 'p2', answerable: true, questions: [{ header: 'Color', question: 'Which color?', options: [], multiSelect: false }] })
     await tick(2000)
     expect(warning()).toBeTruthy()
     update({ status: 'processing' })
@@ -243,6 +247,113 @@ describe('session status', () => {
     await tick()
     expect(screen.queryByRole('alert')).toBeNull()
   })
+  describe('words with a denial', () => {
+    const PERMISSION = { id: 'p1', answerable: true, cwd: '/w', permission: { kind: 'command', command: 'ls' } }
+    const HELD = { status: 's', logId: null, end: 0 }
+    const deny = async (before = () => {}) => {
+      let finish = () => {}
+      let fail = (_: unknown) => {}
+      api.answerPrompt.mockReset().mockReturnValue(new Promise<void>((resolve, reject) => { finish = resolve; fail = reject }))
+      api.fetchPrompt.mockResolvedValue(PERMISSION)
+      const view = mount({ status: 'blocked', blockReason: 'permission' })
+      await tick(700)
+      type('use python')
+      act(before)
+      fireEvent.click(button('Deny and send'))
+      return { ...view, finish: async () => { finish(); await tick() }, fail: async () => { fail(new ApiError(409, { error: 'busy' })); await tick() } }
+    }
+
+    it('leave the draft at the tap, and go out one time', async () => {
+      const { finish, update } = await deny()
+      expect(input().value).toBe('')
+      expect(screen.getByTestId('chat-sent').textContent).toContain('use python')
+      type('user notes')
+      update({ status: 'idle' }) // The state can come before the answer to the denial.
+      enter()
+      await tick()
+      expect(api.sendToSession).not.toHaveBeenCalled()
+      await finish()
+      expect(api.sendToSession.mock.calls).toEqual([['a-1', 'use python', []]])
+      expect(input().value).toBe('user notes')
+    })
+
+    it('are a message in doubt after a reload in between, which locks nothing', async () => {
+      await deny()
+      type('and more')
+      vi.resetModules()
+      const { getChatSession: afterReload } = await import('../sessionStore')
+      expect(afterReload('a-1')).toMatchObject({ sent: [{ text: 'use python', state: 'unconfirmed' }], draft: 'and more' })
+      expect(afterReload('a-1').sent[0]).not.toHaveProperty('waits')
+    })
+
+    it('are not taken for sent when the log has the same text before their request', async () => {
+      const { finish } = await deny()
+      log = { ...log, items: [...log.items, user(10, 'use python')], end: 20 }
+      signal('a-1')
+      await tick(50)
+      api.sendToSession.mockRejectedValue(new TypeError('Failed to fetch'))
+      await finish()
+      expect(input().value).toBe('use python')
+      expect(screen.getByText('Not confirmed: Failed to fetch')).toBeTruthy()
+    })
+
+    it('go out one time also when the view was left and opened again', async () => {
+      const { finish, unmount } = await deny()
+      unmount()
+      mount({ status: 'idle' })
+      await tick()
+      type('another')
+      enter()
+      await finish()
+      expect(api.sendToSession.mock.calls).toEqual([['a-1', 'use python', []]])
+    })
+
+    it('come back into the draft when the denial fails', async () => {
+      const { fail } = await deny()
+      type('and more')
+      await fail()
+      expect(api.sendToSession).not.toHaveBeenCalled()
+      expect(screen.queryByTestId('chat-sent')).toBeNull()
+      expect(input().value).toBe('use python\nand more')
+    })
+
+    it('come back with an image and the note of a stop when the denial fails', async () => {
+      const image = 'a'.repeat(32) + '.png'
+      const { fail } = await deny(() => updateChatSession('a-1', () => ({ images: [image], held: HELD })))
+      expect(getChatSession('a-1')).toMatchObject({ images: [], held: null })
+      await fail()
+      expect(getChatSession('a-1')).toMatchObject({ draft: 'use python', images: [image], held: HELD })
+    })
+
+    it('come back with the note of the menu when a menu refuses them after the denial', async () => {
+      const { finish, update } = await deny()
+      api.sendToSession.mockRejectedValue(new ApiError(409, { error: 'the terminal does not show its input box' }))
+      api.fetchMenu.mockResolvedValue({ closes: false })
+      update({ status: 'processing' })
+      await finish()
+      expect(input().value).toBe('use python')
+      expect(screen.queryByRole('button', { name: 'Close it' })).toBeNull()
+      expect(screen.getByRole('alert').textContent).toBe('A menu or panel is open in TerminalYour message was not sent.')
+    })
+
+    it('come back into the draft when the terminal refuses them', async () => {
+      const { finish } = await deny()
+      api.sendToSession.mockRejectedValue(new ApiError(409, { error: 'busy' }))
+      await finish()
+      expect(input().value).toBe('use python')
+      expect(screen.getByText('Not sent: busy')).toBeTruthy()
+    })
+
+    it('go to the session under its new name', async () => {
+      const { finish, unmount } = await deny()
+      const renames = new Map([['a-1', 'b-1']])
+      renameChatSessions(renames, renames)
+      unmount()
+      await finish()
+      expect(api.sendToSession.mock.calls).toEqual([['b-1', 'use python', []]])
+    })
+  })
+
   it('a crashed session takes no text', async () => {
     mount({ status: 'crashed', exitCode: 3 })
     await tick()
@@ -514,6 +625,18 @@ describe('sending', () => {
     expect(input().value).toBe('first\nsecond')
     expect(screen.getByRole('alert').textContent).toBe('Not sent: waits for an answer')
     expect(screen.queryByTestId('chat-sent')).toBeNull()
+  })
+  it('a comment that comes while an answer without words is refused is not that answer', async () => {
+    let fail = (_: Error) => {}
+    api.sendToSession.mockReturnValue(new Promise((_, reject) => { fail = reject }))
+    mount()
+    await tick()
+    type('> Merge PR 12?\nMy answer: ')
+    enter()
+    act(() => addToDraft('a-1', 'a.ts:3\nWhy?'))
+    fail(new ApiError(409, { error: 'waits for an answer' }))
+    await tick()
+    expect(input().value).toBe('a.ts:3\nWhy?\n\n> Merge PR 12?\nMy answer: ')
   })
   it.each([
     ['run the tests', 'Queued', 'Not confirmed. Check Terminal.'],
@@ -1653,4 +1776,206 @@ describe('a question that does not stop the agent', () => {
     fireEvent.click(sendAll())
     expect(api.sendToSession.mock.calls).toEqual([['a-1', '> Which fruit?\nAnswer: Banana\n\n> Which\n> colour?\nAnswer: pink\n\n> Name?\nAnswer: Bo', []]])
   })
+})
+
+describe('a session that stopped', () => {
+  it.each([
+    [{ status: 'crashed', exitCode: 137 }, 'Crashed (exit 137)'],
+    [{ status: 'idle', idleReason: 'limit' }, 'Usage limit'],
+  ] as [Partial<AgentSession>, string][])('%j says so and can go on from the chat, one time for each tap', async (fields, text) => {
+    let done = () => {}
+    const onContinue = vi.fn(() => new Promise<void>((resolve) => { done = resolve }))
+    mount(fields, { onContinue })
+    await tick()
+    expect(footRow()).toContain(text)
+    fireEvent.click(button('Continue'))
+    expect(button('Continuing…').disabled).toBe(true)
+    expect(onContinue).toHaveBeenCalledTimes(1)
+    await act(async () => done())
+    expect(button('Continue').disabled).toBe(false)
+  })
+  it('has it also while the log cannot be read', async () => {
+    const { update } = mount({}, { onContinue: vi.fn() })
+    await tick()
+    api.fetchChatPage.mockRejectedValue(new Error('offline'))
+    await tick(5000)
+    expect(footRow()).toBe('Reconnecting…')
+    update({ status: 'crashed', exitCode: 1 })
+    expect(button('Continue')).toBeTruthy()
+  })
+  it('has no such button while it is idle or at work', async () => {
+    const { update } = mount({}, { onContinue: vi.fn() })
+    await tick()
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull()
+    update({ status: 'processing' })
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull()
+  })
+})
+
+it('a session that has ended asks nothing about a menu that was open, and shows no note of it', async () => {
+  const { update } = mount()
+  await tick()
+  act(() => updateChatSession('a-1', () => ({ menu: { closes: true } })))
+  expect(screen.getByTestId('chat-terminal-note')).toBeTruthy()
+  update({}, { ended: true })
+  api.fetchMenu.mockClear()
+  await tick(10_000)
+  expect(api.fetchMenu).not.toHaveBeenCalled()
+  expect(screen.queryByTestId('chat-terminal-note')).toBeNull()
+})
+
+it('says Compacting only while it works, not when it crashed, ended or went on', async () => {
+  let compacting = true
+  api.fetchChatPage.mockImplementation(async (...args: Parameters<typeof servePage>) => ({ ...await servePage(...args), context: { process: 'p', compacting } }))
+  const { update } = mount({ status: 'processing' })
+  await tick()
+  expect(screen.getByTestId('chat-working').textContent).toMatch(/^Compacting/)
+  update({ status: 'crashed', exitCode: 1 })
+  expect(screen.queryByText(/Compacting/)).toBeNull()
+  update({ status: 'processing' }, { ended: true })
+  expect(screen.queryByText(/Compacting/)).toBeNull()
+  compacting = false // The state of a continued session is new.
+  update({ status: 'processing' })
+  signal('a-1')
+  await tick(50)
+  expect(screen.getByTestId('chat-working').textContent).toMatch(/^Working/)
+})
+
+it('a session that has ended keeps its last text, says so, and asks the server nothing more', async () => {
+  const { update } = mount({ status: 'blocked', blockReason: 'permission' })
+  await tick()
+  type('a draft')
+  update({ status: 'blocked', blockReason: 'permission' }, { ended: true })
+  api.fetchChatPage.mockClear()
+  api.fetchPrompt.mockClear()
+  api.fetchMode.mockClear()
+  act(() => { window.dispatchEvent(new Event('focus')) })
+  await tick(10_000)
+  expect(messages().getByText('hello')).toBeTruthy()
+  expect(footRow()).toBe('Ended')
+  expect(input().value).toBe('a draft')
+  expect(button('Send').disabled).toBe(true)
+  expect(api.fetchChatPage).not.toHaveBeenCalled()
+  expect(api.fetchPrompt).not.toHaveBeenCalled()
+  expect(api.fetchMode).not.toHaveBeenCalled()
+})
+
+describe('the reading place after a reload', () => {
+  const items = Array.from({ length: 30 }, (_, n) => item(n * 10, { kind: 'assistant', text: `t${n}` }))
+  const place = { epoch: 0, frozen: { end: 250, sent: [], preview: null }, openRows: new Set<string>(), key: '50:0', top: 0 }
+  const texts = () => messages().queryAllByText(/^t\d+$/).map(row => row.textContent)
+  beforeEach(() => { log = { items, start: 200, end: 300, logId: 'log' } })
+  beforeEach(() => { vi.spyOn(Element.prototype, 'scrollTop', 'get').mockReturnValue(-500) }) // There is no layout here.
+  afterEach(() => { sessionStorage.clear(); vi.restoreAllMocks() })
+
+  it('goes on with the way back when the pane is built again meanwhile', async () => {
+    storePlace('a-1', 'log', place)
+    api.fetchChatPage.mockImplementation(async (name: string, cursor: Cursor) => (cursor && 'before' in cursor ? new Promise(() => {}) : servePage(name, cursor)))
+    mount()
+    await tick(200)
+    expect(getChatSession('a-1').page).not.toBeNull()
+    cleanup()
+    api.fetchChatPage.mockImplementation(servePage)
+    mount()
+    await tick(200)
+    expect(texts().at(-1)).toBe('t24')
+    expect(button('New messages')).toBeTruthy()
+  })
+  it('keeps it when the list is built in a pane that has no size', async () => {
+    log = { ...log, start: 0 }
+    storePlace('a-1', 'log', place)
+    vi.spyOn(Element.prototype, 'scrollTop', 'get').mockReturnValue(0)
+    mount()
+    await tick(200)
+    cleanup()
+    expect(storedPlace('a-1')).toMatchObject({ key: '50:0', top: 0 })
+  })
+  it('the time for the way back does not run while nobody sees the chat', async () => {
+    storePlace('a-1', 'log', place)
+    api.fetchChatPage.mockImplementation(async (name: string, cursor: Cursor) => (cursor && 'before' in cursor ? new Promise(() => {}) : servePage(name, cursor)))
+    const { update } = mount()
+    await tick(200)
+    update({}, { visible: false })
+    await tick(5000)
+    expect(storedPlace('a-1')?.key).toBe('50:0')
+    api.fetchChatPage.mockImplementation(servePage)
+    update({}, { visible: true })
+    await tick(200)
+    expect(texts().at(-1)).toBe('t24')
+  })
+  it('keeps it while the pane is not shown and has no size', async () => {
+    storePlace('a-1', 'log', place)
+    mount()
+    await tick(200)
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(storedPlace('a-1')).toMatchObject({ key: '50:0', top: 0 })
+  })
+  it('reads back to it, draws no other place before, and holds what came later', async () => {
+    storePlace('a-1', 'log', place)
+    let answer = () => {}
+    api.fetchChatPage.mockImplementation(async (name: string, cursor: Cursor) => {
+      if (cursor && 'before' in cursor) await new Promise<void>((resolve) => { answer = resolve })
+      return servePage(name, cursor)
+    })
+    mount()
+    await tick(200)
+    expect(screen.queryByTestId('chat-scroller')).toBeNull()
+    await act(async () => answer())
+    await tick(100)
+    expect(texts()).toContain('t5')
+    expect(texts().at(-1)).toBe('t24')
+    expect(button('New messages')).toBeTruthy()
+  })
+  it('a message that the user sends meanwhile ends the way back', async () => {
+    storePlace('a-1', 'log', place)
+    api.fetchChatPage.mockImplementation(async (name: string, cursor: Cursor) => (cursor && 'before' in cursor ? new Promise(() => {}) : servePage(name, cursor)))
+    mount()
+    await tick(200)
+    type('go on')
+    enter()
+    await tick()
+    expect(messages().getByText('go on')).toBeTruthy()
+    expect(storedPlace('a-1')).toBeNull()
+  })
+  it('a chat that the page cache drops keeps its place', () => {
+    updateChatSession('a-1', () => ({ page: { epoch: 1, logId: 'log', start: 0, end: 300, items, context: {} } }))
+    updateChatSession('a-1', () => ({ place }))
+    updateChatSession('a-1', () => ({ page: null, place: null }))
+    expect(storedPlace('a-1')?.key).toBe('50:0')
+  })
+  it('opens at the end when that takes too long, or when the user asks for the end', async () => {
+    storePlace('a-1', 'log', place)
+    api.fetchChatPage.mockImplementation(async (name: string, cursor: Cursor) => (cursor && 'before' in cursor ? new Promise(() => {}) : servePage(name, cursor)))
+    mount()
+    await tick(200)
+    expect(screen.queryByTestId('chat-scroller')).toBeNull()
+    await tick(3000)
+    expect(texts().at(-1)).toBe('t29')
+    expect(storedPlace('a-1')).toBeNull()
+    cleanup()
+    storePlace('a-1', 'log', place)
+    showChatEnd('a-1')
+    expect(storedPlace('a-1')).toBeNull()
+  })
+})
+
+it('while a question is open, typing after a click in the text stays there, also when it is not drawn', async () => {
+  log = { items: [user(0, 'hello')], start: 0, end: 10, logId: 'log' }
+  const { update } = mount({}, { focused: true })
+  await tick()
+  const press = () => {
+    input().blur()
+    fireEvent.pointerDown(messages().getByText('hello'))
+    fireEvent.keyDown(document.body, { key: 'a' })
+    return document.activeElement === input()
+  }
+  expect(press()).toBe(true)
+  Object.defineProperty(screen.getByTestId('chat-scroller'), 'scrollTop', { value: -500, writable: true }) // What comes now is not drawn.
+  fireEvent.scroll(screen.getByTestId('chat-scroller'))
+  log = { ...log, end: 20, items: [...log.items, item(10, { kind: 'assistant', text: 'Which?', questions: [{ title: 'Which?', options: ['A', 'B'] }] })] }
+  signal('a-1')
+  await tick(1000)
+  update({}, { focused: true })
+  expect(screen.queryByTestId('chat-choices')).toBeNull()
+  expect(press()).toBe(false)
 })

@@ -120,7 +120,7 @@ describe('GET /:handle/chat', () => {
     expect(older).toMatchObject({ start: 0, end: second, items: [{ text: 'one' }] })
 
     const poll = await (await sessionRoutes.request(`/reader/chat?after=${page.end}`)).json()
-    expect(poll).toEqual({ logId: 'id-reader', items: [], start: page.end, end: page.end, context: { process: new Date(0).toISOString(), place: null, background: null, running: null }, live: null })
+    expect(poll).toEqual({ logId: 'id-reader', items: [], start: page.end, end: page.end, context: { process: new Date(0).toISOString(), compacting: false, place: null, background: null, running: null }, live: null })
   })
 
   it('gives a large page only before an offset', async () => {
@@ -257,6 +257,15 @@ describe('POST /:handle/send', () => {
     expect((await post('/worker/send', { text })).status).toBe(200)
     expect(recorded('yaco.argv')).toBe('agent\nsend\nworker\n--stdin\n--if-ready\n--json\n')
     expect(recorded('yaco.stdin')).toBe(text)
+  })
+
+  it('leaves a draft in the input box, but not in a dialog', async () => {
+    writeState('worker', 'idle')
+    expect((await post('/worker/send', { text: 'a.ts:3', draft: true })).status).toBe(200)
+    expect(recorded('yaco.argv')).toBe('agent\nsend\nworker\n--stdin\n--draft\n--json\n')
+    writeState('worker', 'blocked', { blockReason: 'permission' })
+    expect((await post('/worker/send', { text: 'a.ts:3', draft: true })).status).toBe(409)
+    expect((await post('/worker/send', { text: 'a.ts:3', draft: true, images: ['a.png'] })).status).toBe(400)
   })
 
   it('sends while the agent is processing', async () => {

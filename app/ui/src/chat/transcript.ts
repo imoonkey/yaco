@@ -1,4 +1,5 @@
 import type { LiveText } from './live'
+import { formatTokens } from './tokens'
 
 export type ToolAction = 'run' | 'edit' | 'read' | 'other'
 
@@ -9,19 +10,25 @@ export type ChatItem = { key: string; ts: string | null; leaves?: number; folder
   /** `images`: how many pictures of it the server has. */
   | { kind: 'user'; text: string; images?: number }
   | { kind: 'recap'; text: string }
-  /** `isError`: the provider stopped the turn. */
-  | { kind: 'notice'; text: string; isError?: true }
+  /** `isError`: the provider stopped the turn. `finished`: it says only that the subagent with this
+   * `callId` is done. */
+  | { kind: 'notice'; text: string; isError?: true; finished?: string }
   | { kind: 'agent'; from: string; text: string }
-  | { kind: 'assistant'; text: string; questions?: AskedQuestion[]; callId?: string }
+  /** `asks`: the call of a dialog with these questions. */
+  | { kind: 'assistant'; text: string; questions?: AskedQuestion[]; callId?: string; asks?: string; isPlan?: true }
   /** `answers`: the `callId` of the questions that this reply in the terminal ends. */
   | { kind: 'info'; text: string; answers?: string[] }
   | { kind: 'thought'; text: string }
-  | { kind: 'interrupted' | 'branch' }
+  | { kind: 'interrupted' }
+  | { kind: 'branch' }
+  /** In tokens, for the notice of the compaction that comes after it. */
+  | { kind: 'compact_sizes'; before: number; after: number }
   | { kind: 'subagent'; callId: string; name: string; role?: string; agentId?: string }
   /** What it does from here on. It draws nothing: `subagents.ts` joins it to its row. */
   | { kind: 'subagent_state'; agentId: string; callId?: string; state: 'running' | 'done' | 'failed' | 'stopped'; durationMs?: number }
-  | { kind: 'turn_end'; durationMs: number }
-  | { kind: 'tool'; callId: string; action: ToolAction; name: string; summary: string; input: string; path?: string }
+  /** `isPlain`: it has no line. */
+  | { kind: 'turn_end'; durationMs: number; isPlain?: true }
+  | { kind: 'tool'; callId: string; action: ToolAction; name: string; summary: string; isDescribed?: true; input: string; path?: string }
   | { kind: 'tool_result'; callId: string; text: string; isError: boolean; diff?: Diff; exitCode?: number; durationMs?: number }
 )
 export interface AskedQuestion {
@@ -33,13 +40,16 @@ export interface Diff {
   text: string
   added: number
   removed: number
+  /** Only of a change of several files. */
+  files?: { path: string; added: number; removed: number }[]
 }
 type ItemOf<K extends ChatItem['kind']> = ChatItem & { kind: K }
 type ToolItem = ItemOf<'tool'>
 type ToolResultItem = ItemOf<'tool_result'>
 export type ThoughtItem = ItemOf<'thought'>
 export type SubagentItem = ItemOf<'subagent'>
-export type MessageItem = Exclude<ChatItem, ToolItem | ToolResultItem | ThoughtItem | SubagentItem | ItemOf<'branch' | 'subagent_state'>>
+type HiddenKind = 'branch' | 'subagent_state' | 'compact_sizes'
+export type MessageItem = Exclude<ChatItem, ToolItem | ToolResultItem | ThoughtItem | SubagentItem | ItemOf<HiddenKind>>
 
 /** A byte range of one log; offsets of two logs do not compare. `logId` is null while the session
  * has no log. */
@@ -64,14 +74,22 @@ export interface SessionContext {
   } | null
   mode?: { text: string; tone: 'bypass' | 'edits' | 'auto' | 'plan' | 'read' } | null
   place?: { path: string; branch: string | null } | null
+  /** A compaction runs. */
+  compacting?: boolean
   background?: { shell?: number; monitor?: number; agent?: number } | null
   running?: { kind: 'shell' | 'monitor' | 'agent'; description?: string; command?: string }[] | null
 }
 
 export const offsetOf = (item: ChatItem): number => Number.parseInt(item.key, 10)
 
+const isHidden = (item: ChatItem): item is ItemOf<HiddenKind> =>
+  item.kind === 'branch' || item.kind === 'subagent_state' || item.kind === 'compact_sizes'
+
+/** It says no more than the rows around it. */
+const isAside = (item: ChatItem): boolean => item.kind === 'turn_end' || (item.kind === 'notice' && item.finished !== undefined)
+
 /** The other kinds answer nothing, so what was the last event before them still is. */
-const isEvent = (item: ChatItem): boolean => item.kind !== 'info' && item.kind !== 'turn_end' && item.kind !== 'branch' && item.kind !== 'subagent_state'
+const isEvent = (item: ChatItem): boolean => item.kind !== 'info' && item.kind !== 'turn_end' && !isHidden(item)
 
 export const isPrompt = (item: ChatItem | undefined): boolean => item?.kind === 'user' || item?.kind === 'agent'
 
@@ -136,7 +154,17 @@ export function mergeNewer(held: Transcript | null, page: ChatPage): Transcript 
 
 export function mergeOlder(held: Transcript, page: ChatPage): Transcript | null {
   if (page.logId !== held.logId || page.end !== held.start) return null
-  return { ...held, items: [...page.items, ...held.items], start: page.start }
+  return { ...held, items: [...page.items, ...asDrawn(held.items)], start: page.start }
+}
+
+/** What is above decides if these two are drawn. The rows below the reader must stay the same when
+ * more comes in above, so each keeps what was decided without it. */
+function asDrawn(items: ChatItem[]): ChatItem[] {
+  const drawn = new Set(toBlocks(liveItems(items), items).map(({ key }) => key))
+  return items.map((item) => {
+    if (item.kind === 'notice' && item.finished !== undefined && drawn.has(item.key)) return { ...item, finished: undefined }
+    return item.kind === 'turn_end' && !item.isPlain && !drawn.has(item.key) ? { ...item, isPlain: true } : item
+  })
 }
 
 /** Without what was taken back or rewound. For drawing only: a left record still proves that a
@@ -166,33 +194,71 @@ export type ToolStep = ToolCall | { thought: ThoughtItem }
 export const callsOf = (steps: ToolStep[]): ToolCall[] => steps.filter(step => 'tool' in step)
 
 export type ChatBlock =
-  | { kind: 'message'; key: string; item: MessageItem }
+  | { kind: 'message'; key: string; item: MessageItem; isOpenQuestion?: true }
   | { kind: 'tools'; key: string; steps: ToolStep[] }
   | { kind: 'subagents'; key: string; items: SubagentItem[] }
 
-const MESSAGE_KINDS: Record<Exclude<MessageItem['kind'], 'branch'>, true> = {
+const MESSAGE_KINDS: Record<MessageItem['kind'], true> = {
   user: true, agent: true, assistant: true, notice: true, recap: true, info: true, interrupted: true, turn_end: true,
 }
 
-const TURN_END_MIN_MS = 10_000
+/** The agent could not ask: the user never saw the question. */
+const isInvalidCall = (result: ToolResultItem) => result.isError && result.text.startsWith('<tool_use_error>')
 
-export function toBlocks(items: ChatItem[]): ChatBlock[] {
+const TURN_END_MIN_MS = 10_000
+const COMPACTED = 'Conversation compacted'
+
+const isWork = (block: ChatBlock): boolean =>
+  block.kind === 'subagents' || (block.kind === 'tools' && callsOf(block.steps).length > 0)
+
+/** Where the answer of the turn that starts at `from` begins. Null when the turn did no work, so
+ * that nothing parts the two. */
+function answerStart(blocks: ChatBlock[], from: number): number | null {
+  const turn = blocks.slice(from)
+  const work = turn.findLastIndex(isWork)
+  if (work === -1) return null
+  const answer = turn.findIndex((block, i) => i > work && block.kind === 'message' && block.item.kind === 'assistant')
+  return from + (answer === -1 ? turn.length : answer)
+}
+
+/** `logged`: all items, also those after a list that is held. Only they say if a question is open. */
+export function toBlocks(items: ChatItem[], logged: ChatItem[] = items): ChatBlock[] {
   const results = new Map<string, ToolResultItem>()
   for (const item of items) if (item.kind === 'tool_result') results.set(item.callId, item)
 
   const blocks: ChatBlock[] = []
+  const subagents = new Set<string>()
+  let turnFrom = 0
+  let sizes = ''
   for (const item of items) {
-    if (item.kind === 'tool_result' || item.kind === 'branch' || item.kind === 'subagent_state') continue
-    if (item.kind === 'turn_end' && item.durationMs < TURN_END_MIN_MS) continue
+    if (item.kind === 'compact_sizes') sizes = ` · ${formatTokens(item.before)} → ${formatTokens(item.after)} tokens`
+    if (item.kind === 'tool_result' || isHidden(item)) continue
+    if (item.kind === 'turn_end') {
+      const at = item.isPlain || item.durationMs < TURN_END_MIN_MS ? null : answerStart(blocks, turnFrom)
+      if (at !== null) blocks.splice(at, 0, { kind: 'message', key: item.key, item })
+      turnFrom = blocks.length
+      continue
+    }
+    if (item.kind === 'notice' && item.finished !== undefined && subagents.has(item.finished)) continue
+    if (item.kind === 'assistant' && item.asks !== undefined) {
+      const result = logged.find((other): other is ToolResultItem => other.kind === 'tool_result' && other.callId === item.asks)
+      if (!result || !isInvalidCall(result)) blocks.push({ kind: 'message', key: item.key, item, ...(!result && { isOpenQuestion: true }) })
+      continue
+    }
     if (item.kind === 'subagent') {
+      subagents.add(item.callId)
       const last = blocks.at(-1)
       if (last?.kind === 'subagents') last.items.push(item)
       else blocks.push({ kind: 'subagents', key: item.key, items: [item] })
       continue
     }
     if (item.kind !== 'tool' && item.kind !== 'thought') {
+      if (item.kind === 'interrupted') turnFrom = blocks.length + 1
       // A server that is newer than this page can send a kind that it does not know.
-      if (item.kind in MESSAGE_KINDS) blocks.push({ kind: 'message', key: item.key, item })
+      if (!(item.kind in MESSAGE_KINDS)) continue
+      const isCompacted = item.kind === 'notice' && item.text === COMPACTED
+      blocks.push({ kind: 'message', key: item.key, item: isCompacted ? { ...item, text: COMPACTED + sizes } : item })
+      if (isCompacted) sizes = ''
       continue
     }
     const step: ToolStep = item.kind === 'thought' ? { thought: item } : { tool: item, result: results.get(item.callId) }
@@ -220,10 +286,27 @@ function stateOf(call: ToolCall, running: ReadonlySet<string>): 'done' | 'runnin
   return !call.result.isError || exitCodeOf(call) !== undefined ? 'done' : 'requested'
 }
 
+/** Empty when the description says it all. */
+function callLabel(call: ToolCall, running: ReadonlySet<string>): string {
+  const { action, isDescribed, name } = call.tool
+  const state = stateOf(call, running)
+  if (!isDescribed && action !== 'other') return countLabel([call], running)
+  const verb = state === 'requested' ? state : ACTION_TEXT[action][state]
+  if (isDescribed) return state === 'done' ? '' : verb
+  return `${verb} ${name}`
+}
+
 export function toolGroupLabel(steps: ToolStep[], running: ReadonlySet<string>): string {
   const calls = callsOf(steps)
   if (calls.length === 0) return 'Thought'
-  const parts = (['done', 'running', 'requested'] as const).flatMap(state => (Object.keys(ACTION_TEXT) as ToolAction[]).flatMap((action) => {
+  const label = steps.length === 1 ? callLabel(calls[0]!, running) : countLabel(calls, running)
+  return label.charAt(0).toUpperCase() + label.slice(1)
+}
+
+function countLabel(calls: ToolCall[], running: ReadonlySet<string>): string {
+  // The row ends with what the last call did, so its count comes last.
+  const actions = [...new Set(calls.toReversed().map(({ tool }) => tool.action))].toReversed()
+  const parts = (['done', 'running', 'requested'] as const).flatMap(state => actions.flatMap((action) => {
     const n = calls.filter(call => call.tool.action === action && stateOf(call, running) === state).length
     return n > 0 ? [{ state, action, n }] : []
   })).map(({ state, action, n }, i, all) => {
@@ -231,8 +314,7 @@ export function toolGroupLabel(steps: ToolStep[], running: ReadonlySet<string>):
     const verb = state === 'requested' ? state : verbs[state]
     return state === 'running' && all[i - 1]?.action === action ? `${verb} ${n}` : `${verb} ${n} ${noun}${n === 1 ? '' : 's'}`
   })
-  const label = parts.join(', ')
-  return label.charAt(0).toUpperCase() + label.slice(1)
+  return parts.join(', ')
 }
 
 export interface SentMessage {
@@ -241,6 +323,8 @@ export interface SentMessage {
   images?: string[]
   state: 'sending' | 'pending' | 'unconfirmed'
   queued: boolean
+  /** Its request has not begun: it waits for a denial. */
+  waits?: true
   logId: string | null
   after: number
   /** The log shows this text although the request is still out. Another client can
@@ -253,15 +337,16 @@ export const isCovered = (message: SentMessage, page: ChatPage): boolean =>
   || (message.logId !== null && message.logId !== page.logId)
   || message.after >= page.start
 
-/** With an image it is a message, maybe about a path: only its own record settles it. */
-export const isCommand = ({ text, images }: SentMessage): boolean => text.startsWith('/') && !images?.length
-/** Of the TUI, or of its shell. */
-export const isCommandText = (text: string): boolean => /^[/!]/.test(text)
+/** A path is no command. With an image it is a message: only its own record settles it. */
+export const isCommand = ({ text, images }: SentMessage): boolean => /^\/[\w:.-]+(\s|$)/.test(text) && !images?.length
 
 export const IMAGE_MARK = /(\[Image #\d+\])/
 /** The marks at the end say no more than the pictures beside them. */
 export const withoutLastMarks = (text: string) => text.replace(/(\s*\[(Image #\d+|image)\])+\s*$/, '')
 export const withoutImages = (text: string) => text.replace(new RegExp(IMAGE_MARK, 'g'), '').trim()
+
+/** Of the TUI, or of its shell. A path is no command. */
+export const isCommandText = (text: string): boolean => /^(!|\/[\w:.-]+(\s|$))/.test(text)
 
 /** The log of Claude has `! ls` for `!ls`. */
 const contentKey = (text: string): string =>
@@ -308,6 +393,7 @@ export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
 
   const open = sent.flatMap((message, i) => {
     if (i < joined) return []
+    if (message.waits) return [message]
     const sending = message.state === 'sending'
     if (message.logId !== null && message.logId !== page.logId) return sending ? [message] : []
     if (message.seen || (uncovered !== -1 && i >= uncovered)) return [message]
@@ -378,7 +464,7 @@ export function visibleTail(page: ChatPage, sent: SentMessage[], preview: LiveTe
   sent: SentMessage[]; preview: LiveText | null; hasNew: boolean
 } {
   if (!frozen) return { sent, preview, hasNew: false }
-  const logged = page.items.some(item => item.kind !== 'branch' && item.kind !== 'subagent_state' && offsetOf(item) >= frozen.end)
+  const logged = page.items.some(item => !isHidden(item) && !isAside(item) && offsetOf(item) >= frozen.end)
   const written = preview !== null && preview.text !== frozen.preview?.text
   const sentSince = sent.some(({ id }) => !frozen.sent.some(held => held.id === id))
   return { sent: frozen.sent, preview: frozen.preview, hasNew: logged || written || sentSince }

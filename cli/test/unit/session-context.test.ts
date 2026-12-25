@@ -188,21 +188,21 @@ describe("pages", () => {
   const user = { type: "user", message: { content: "hi" } };
   const noise = (bytes: number): object => ({ type: "noise", blob: "n".repeat(bytes) });
 
-  async function pageOf(provider: "claude" | "codex", log: string, cursor?: ChatCursor) {
+  async function pageOf(provider: "claude" | "codex", log: string, cursor?: ChatCursor, state: Partial<SessionState> = {}) {
     const dir = provider === "claude"
       ? join(home, ".claude", "projects", encodeClaudeCwd(CWD))
       : join(home, ".codex", "sessions", "2026", "12", "20");
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, provider === "claude" ? "id-1.jsonl" : "rollout-2026-12-20T00-00-00-id-1.jsonl"), log);
-    const session = { handle: "demo", provider, sessionPath: CWD, pid: 1, sessionId: "id-1", status: "idle", createdAt: "2026-12-20T00:00:00Z" };
+    const session = { handle: "demo", provider, sessionPath: CWD, pid: 1, sessionId: "id-1", status: "idle", createdAt: "2026-12-20T00:00:00Z", ...state };
     const result = await readChatPage(session as SessionState, cursor);
     if (!result.ok) throw new Error(result.message);
     expect(result.value.logId).not.toBeNull();
     return result.value;
   }
-  /** Without the background work: `background.test.ts` has that. */
+  /** Without the background work, which `background.test.ts` has, and what comes from the state. */
   const contextOf = async (...args: Parameters<typeof pageOf>) => {
-    const { background, running, place, process: _process, ...context } = (await pageOf(...args)).context;
+    const { background, running, place, process: _process, compacting: _compacting, ...context } = (await pageOf(...args)).context;
     return { ...context, ...(place && { place }) };
   };
 
@@ -358,7 +358,7 @@ describe("pages", () => {
     expect(await contextOf("claude", log)).toEqual(resumed);
     // A poll names the process, and the caller drops the mode of another one.
     const poll = (await pageOf("claude", log, { after: log.length })).context;
-    expect(poll).toEqual({ process: "2026-12-20T00:00:00Z", place: resumed.place, background: null, running: null });
+    expect(poll).toEqual({ process: "2026-12-20T00:00:00Z", compacting: false, place: resumed.place, background: null, running: null });
     // An old prompt that the caller has not read, and then a new one.
     const unread = [{ ...old, permissionMode: "plan" }, claudeMode("plan")];
     expect((await contextOf("claude", text(unread), { after: 0 })).mode).toBeNull();
@@ -375,6 +375,14 @@ describe("pages", () => {
     expect((await contextOf("claude", text([old, { ...user, timestamp }, claudeMode("plan")]))).mode?.text).toBe("plan mode on");
     const next = text([{ ...old, timestamp, permissionMode: "acceptEdits" }]);
     expect(await contextOf("claude", log + next)).toEqual({ mode: { text: "accept edits on", tone: "edits" }, place: { path: "/work/a", branch: null } });
+  });
+
+  it("each newest page says if a compaction runs, so that an old one does not stay", async () => {
+    const log = text([claudeAnswer(1000)]);
+    const running = async (state: Partial<SessionState>, cursor?: ChatCursor) => (await pageOf("claude", log, cursor, state)).context.compacting;
+    expect(await running({ compacting: true })).toBe(true);
+    expect(await running({ compacting: true }, { after: log.length })).toBe(true);
+    expect(await running({}, { after: log.length })).toBe(false);
   });
 
   it("a session with no answer yet has none", async () => {

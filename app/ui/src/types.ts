@@ -134,7 +134,8 @@ export interface FileNode {
 
 export interface GitChange {
   path: string
-  status: 'M' | 'A' | 'D' | 'U'
+  /** U: git does not have it. C: a merge or a rebase stopped at it. */
+  status: 'M' | 'A' | 'D' | 'U' | 'C'
   /** The old path of a renamed file. */
   from?: string
 }
