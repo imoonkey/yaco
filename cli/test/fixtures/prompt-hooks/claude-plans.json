@@ -38,5 +38,17 @@
  "bypass-narrow": {
   "plan": "**Context:** `README.md` needs a title.\n**Change:** Add `# demo-plan` as the first line of `README.md`.\n**Verify:** `head -1 README.md` prints `# demo-plan`.\n",
   "planFilePath": "/home/user/.claude/plans/make-a-plan-of-indexed-rain-of-da1121be-0de2-42a6-b8e1-b2cbb84fb94e.md"
+ },
+ "full-marks": {
+  "plan": "# Shop **v2** — plan 🛒\n\n## Context & goal\n\nThe shop has `3` pages; it needs *five*. See [the guide](https://example.com/a/b?c=1) and <https://example.org/x>, or https://example.net/y.\nA second line of the same paragraph with a_snake_name, 2 * 3 = 6, `code with | pipe` and ~~old words~~.\n\n---\n\n1. First step, with a long text that has to wrap on each narrow pane because it goes on and on, etc. and then ends\n   1. nested one\n   2. nested two\n      1. deep one\n      2. deep two\n2. Second step\n   - bullet in a number\n     - [ ] open task\n     - [x] done task\n3. Third step\n\n| File | Change | Why |\n|---|---|---|\n| `src/app.ts` | Add the route for the cart and the checkout page | The user asked for it, and the old one does not work |\n| `src/db.ts` | Use Postgres | Files are slow |\n\n> A quote with **bold** text\n> on two lines\n\n```bash\nnpm run build && npm test   # 12 tests\n1. not a list\n```\n\n### 下一步：验证\n\n运行 `npm test`，然后打开页面。**完成。**下一步是部署。\n\n* star bullet\n+ plus bullet\n\nPort 8080 stays & A &amp; B, x < y, \\*escaped\\*, \"quotes\" -- done.\n\n",
+  "planFilePath": "/home/user/.claude/plans/read-marks-md-your-plan-sparkling-fox-of-0b597038-c997-47dd-847a-83d155afe558.md"
+ },
+ "full-short": {
+  "plan": "# Add hello.txt\n\n**Context**: You asked for a new file, `hello.txt`, with the text `hi`.\n\n- Create `hello.txt` in the project root.\n- Write the text `hi` into it.\n\n## Verify\n\n1. Run `cat hello.txt` and expect `hi`.\n",
+  "planFilePath": "/home/user/.claude/plans/read-short-md-your-plan-foamy-nest-of-15374aaf-ca17-4a5f-9801-7deb2a16eded.md"
+ },
+ "full-ruled": {
+  "plan": "## Context\nA plan mode test that `somebody` asked for.\n\n## Plan\n1. Answer with the one word FIR. Use no tool and change no file.\n\n## Verification\nThe answer is the one word FIR, and no file changed.\n",
+  "planFilePath": "/home/user/.claude/plans/answer-with-the-one-joyful-engelbart-of-2361c397-93be-4686-9b8d-698c4a209431.md"
  }
 }

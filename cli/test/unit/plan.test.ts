@@ -11,6 +11,8 @@ const SHOWN: Record<string, string> = {
   "short-wide": "short", "bypass-wide": "bypass", "long-narrow": "long", "row-narrow": "long", "text-narrow": "long",
   "named-full": "named", "marks-wide": "marks-wide", "marks-narrow": "marks-narrow", "marks-low": "marks-low", "lines-low": "marks-low",
   "edits-wide": "edits", "edits-narrow": "edits", "bypass-narrow": "bypass-narrow",
+  "full-top-wide": "full-marks", "full-middle-wide": "full-marks", "full-end-wide": "full-marks", "full-text-narrow": "full-marks",
+  "full-short-narrow": "full-short", "full-ruled-200": "full-ruled",
 };
 
 function shows(raw: string, input: Record<string, unknown>, agentType?: string): boolean {
@@ -54,9 +56,17 @@ describe("a recorded plan", () => {
     expect(read(screen("lines-low"))!.text!.rows).toEqual(["first line", "second line 中文"]);
   });
 
-  it("knows if the pane has the whole plan", () => {
-    expect(read(screen("marks-narrow"))!.isWhole).toBe(true);
-    expect(read(screen("marks-low"))!.isWhole).toBe(false);
+  it.each([
+    ["marks-narrow", true, true], ["marks-low", false, true], ["full-short-narrow", true, true], ["full-ruled-200", true, true],
+    ["full-top-wide", true, false], ["full-middle-wide", false, false], ["full-end-wide", false, true],
+  ])("%s shows the start: %s, the end: %s", (name, hasStart, hasEnd) => {
+    expect(read(screen(name))).toMatchObject({ hasStart, hasEnd });
+  });
+
+  it("has the text of the last row in the fullscreen renderer", () => {
+    expect(read(screen("full-text-narrow"))).toMatchObject({
+      cursor: 2, text: { rows: ["use Postgres, not files. And a second", "sentence that is long enough to wrap on this", "pane"] },
+    });
   });
 });
 
@@ -79,6 +89,24 @@ describe("a plan that is not the shown one", () => {
   it("another file, and the plan of a subagent", () => {
     expect(shows(raw, { plan, planFilePath: "/home/user/.claude/plans/other.md" })).toBe(false);
     expect(shows(raw, { plan, planFilePath }, "Plan")).toBe(false);
+  });
+});
+
+describe("a part of a plan in the fullscreen renderer", () => {
+  const input = PLANS["full-marks"]!;
+
+  it.each<[string, string, string]>([
+    ["full-top-wide", "Shop **v2**", "Big shop **v2**"], ["full-top-wide", "3. Third step", "3. Remove all"],
+    ["full-middle-wide", "deep one", "deep two"], ["full-middle-wide", "2. Second step", "2. Second step\n   - Remove all"],
+    ["full-end-wide", "-- done.", "-- done. Remove all."],
+  ])("%s is not that of another plan: %s", (name, from, to) => {
+    expect(input.plan).toContain(from);
+    expect(shows(screen(name), { ...input, plan: input.plan.replace(from, to) })).toBe(false);
+  });
+
+  it("without the arrow, a missing start or end needs Terminal", () => {
+    expect(read(screen("full-top-wide").replace("↓", " "))).toBeNull();
+    expect(read(screen("full-end-wide").replace("↑", " "))).toBeNull();
   });
 });
 
