@@ -483,7 +483,7 @@
 .chat-fold-button:hover { color: var(--sol-text-dark); }
 .chat-path { color: var(--sol-blue); cursor: pointer; }
 .chat-path:hover { text-decoration: underline; }
-.markdown-preview.chat-markdown .chat-path code { color: inherit; }
+.markdown-preview .chat-path code { color: inherit; }
 .chat-file-path { font-family: var(--font-mono); overflow-wrap: anywhere; }
 .chat-bubble {
   width: fit-content;

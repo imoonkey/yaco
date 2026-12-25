@@ -7,6 +7,7 @@ import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { VResizeHandle, HResizeHandle } from './ResizeHandle'
 import { KEYS } from '../lib/keys'
 import type { FileLink } from './markdown'
+import type { FileRefs } from '../chat/useFileRefs'
 import type { JumpRequest, Quote } from './context'
 
 // The preview parses and lays out the WHOLE document, so in a large file even a throttled render
@@ -84,6 +85,7 @@ export function WorkspaceEditorArea({
   onComment,
   onQuote,
   instanceId,
+  fileRefs,
   onNavigateToFile,
   onNavigateDir,
   onFocus,
@@ -129,6 +131,7 @@ export function WorkspaceEditorArea({
   onComment?: (content: string, line: number, comment: string) => string | null
   onQuote?: Quote | null
   instanceId: string
+  fileRefs?: FileRefs
   onNavigateToFile?: (link: FileLink) => void
   onNavigateDir?: (path: string) => void
   onFocus: () => void
@@ -296,6 +299,7 @@ export function WorkspaceEditorArea({
         paneId={instanceId}
         onViewportLine={handlePreviewViewportLine}
         onActivateLine={onActivateLine}
+        fileRefs={fileRefs}
         onNavigateToFile={onNavigateToFile}
         onNavigateDir={onNavigateDir}
         onRegisterSync={registerPreviewSync}
