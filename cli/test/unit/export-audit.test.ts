@@ -255,6 +255,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/agent/asks.ts": [
         "Ask",
         "AskOption",
+        "answerStart",
         "closeAsk",
         "readAsks",
       ],
@@ -439,6 +440,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
         "isInputEmpty",
         "readInputBox",
         "showsDraft",
+        "startsWithDraft",
         "suggestedReply",
         "suggestsReplies",
       ],

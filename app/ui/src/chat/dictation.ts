@@ -51,6 +51,15 @@ export function setDraftAt(handle: string, draft: string, caret: number): void {
   if (draft === before) placeCaret(field) // The same words over a selection: nothing renders.
 }
 
+export function focusComposer(handle: string): void {
+  const field = fieldOf(chatOwner(handle))
+  const { input } = field
+  if (!input) return
+  const { start, end } = selectionIn(field, input.value) ?? { start: input.value.length, end: input.value.length }
+  input.focus({ preventScroll: true })
+  input.setSelectionRange(start, end)
+}
+
 function endComposition(owner: ChatOwner): void {
   const field = fieldOf(owner)
   field.composing = false
@@ -77,12 +86,7 @@ export function useDictationField(handle: string, inputRef: RefObject<HTMLTextAr
   }
   return {
     track,
-    focusInput: () => {
-      const input = inputRef.current!
-      const { start, end } = selectionIn(fieldOf(chatOwner(handle)), input.value) ?? { start: input.value.length, end: input.value.length }
-      input.focus({ preventScroll: true })
-      input.setSelectionRange(start, end)
-    },
+    focusInput: () => focusComposer(handle),
     inputProps: {
       onSelect: track,
       onCompositionStart: () => { fieldOf(chatOwner(handle)).composing = true },

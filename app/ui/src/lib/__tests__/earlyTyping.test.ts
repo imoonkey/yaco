@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const offerCopy = vi.hoisted(() => vi.fn())
 vi.mock('../offerCopy', () => ({ offerCopy }))
-import { catchTyping, takeTyping } from '../earlyTyping'
+import { catchTyping, onTypingGiven, takeTyping } from '../earlyTyping'
 
 const type = (text: string) => { (document.activeElement as HTMLTextAreaElement).value += text }
 let coarse = false
@@ -53,6 +53,24 @@ it('leaves the focus on a touch screen', () => {
   coarse = true
   catchTyping()
   expect(document.activeElement?.tagName).toBe('BUTTON')
+})
+
+it('takes the focus on a touch screen for an answer, so that the keyboard opens', () => {
+  coarse = true
+  catchTyping({ withKeyboard: true })
+  expect(document.activeElement?.tagName).toBe('TEXTAREA')
+})
+
+it('tells the input that is on the page already', () => {
+  const take = vi.fn()
+  const end = onTypingGiven('a', take)
+  catchTyping().giveTo('b')
+  expect(take).not.toHaveBeenCalled()
+  catchTyping().giveTo('a')
+  expect(take).toHaveBeenCalledOnce()
+  end()
+  catchTyping().giveTo('a')
+  expect(take).toHaveBeenCalledOnce()
 })
 
 it('Tab does not leave the field', () => {

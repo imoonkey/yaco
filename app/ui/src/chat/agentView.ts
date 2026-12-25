@@ -23,8 +23,10 @@ export function setAgentView(view: AgentView): void {
 
 const defaultView = (isMobile: boolean): AgentView => (isMobile ? 'chat' : 'terminal')
 
+export const shownAgentView = (isMobile: boolean): AgentView => storedView() ?? defaultView(isMobile)
+
 export function toggleAgentView(isMobile: boolean): void {
-  setAgentView((storedView() ?? defaultView(isMobile)) === 'chat' ? 'terminal' : 'chat')
+  setAgentView(shownAgentView(isMobile) === 'chat' ? 'terminal' : 'chat')
 }
 
 export function useAgentView(): AgentView {

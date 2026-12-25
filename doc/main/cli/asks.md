@@ -20,6 +20,14 @@ yaco agent ask                       # what is open
 - Rows of type `session_ask`, below permissions, crashes and blocked tasks. They count in the badges. Their session stays "working" in the list, and the header does not name them. They make no event, no toast, no push and no history, because they are not in `buildOpenAct`.
 - ✕ deletes the question: the user gives no answer. "Mark all read" of the bell or of a project leaves it.
 - The row goes when the agent has the text, also when that text is the first prompt after a move to the background. A refusal (a draft in the input box, an open dialog) leaves it and gives the reason; an outcome that is not known says so.
-- `POST /api/attention/answer` with `{generation, option}` is the only way to answer, and no CLI command does it. The generation has the time of the question, so a tap cannot answer a newer one. The app has no login, so an agent that calls this route itself can answer, as it can answer a permission.
-- The agent gets a message of the user: `> <question>`, then `Tapped in the bell: <label>`. So the log shows that it was a tap, and the exact words of both.
+- `POST /api/attention/answer` with `{generation, option}` sends an option, and no CLI command does it. The generation has the time of the question, so a tap cannot answer a newer one. The app has no login, so an agent that calls this route itself can answer, as it can answer a permission.
+- The agent gets a message of the user: `> <question>`, then `My answer: <label>`, with the exact words of both.
 - The buttons do nothing for 0.6 s after each change of the list.
+
+## An answer in own words
+
+- "Write an answer" is below each question, with or without options. It opens the session with `> <question>`, a new line and `My answer: ` in its input, and the cursor at the end. It sends nothing.
+- **Chat:** the page writes the draft (`startAnswer.ts`). **Terminal:** `POST /api/attention/draft` runs `yaco agent send --draft`, which pastes without an Enter, under the send lock and only into an empty input box.
+- **Another draft or an image in the input stays as it is.** The session opens, and a toast says why and has a Copy button for the text. The same is true for an open dialog. An input that has the start of this answer already is left alone, so a second click adds nothing.
+- `earlyTyping.ts` holds the focus from the click until the input has the text. So the keyboard of a phone stays open, and what the user types meanwhile comes after the text.
+- **The question closes when the message arrives at the agent**, from any view or device: the `UserPromptSubmit` hook closes each question whose quote is a line of the prompt, with some text after it (`asks.ts#closeAnswered`). A message without the quote, with no answer or of another agent leaves it open.

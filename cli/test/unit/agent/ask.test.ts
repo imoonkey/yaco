@@ -4,6 +4,9 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ask, parseAsk } from "../../../src/commands/agent/ask.ts";
 import { askFile, closeAsk, readAsks, type Ask } from "../../../src/lib/core/agent/asks.ts";
+import { markAgentMessage } from "../../../src/lib/core/agent/agent-message.ts";
+import { runHookEventForSession } from "../../../src/lib/core/agent/hook-event.ts";
+import { readState } from "../../../src/lib/core/agent/session-state.ts";
 import type { CallingAgent } from "../../../src/lib/core/agent/whoami.ts";
 
 let home: string;
@@ -148,4 +151,26 @@ describe("the files", () => {
     expect(() => askFile("../s", "a")).toThrow();
     expect(existsSync(join(home, "asks", "s1.a.json"))).toBe(true);
   });
+});
+
+describe("a message of the user to the agent", () => {
+  const QUOTE = "> Merge pull request 12?";
+  const isOpenAfter = async (prompt: string, sessionId = "id-lead") => {
+    await ask(MERGE, caller("lead"));
+    await runHookEventForSession(readState("lead")!, "UserPromptSubmit", { session_id: sessionId, prompt });
+    return (await readAsks("id-lead")).length === 1;
+  };
+
+  it.each([
+    ["with the question and an answer", `${QUOTE}\nMy answer: yes, 但是明天`],
+    ["with text before it, and the answer on more lines", `One thing first.\r\n${QUOTE}\r\nMy answer:\r\nyes\r\n> not this`],
+    ["with an answer and no label", `${QUOTE}\nyes`],
+  ])("%s closes it", async (_, prompt) => expect(await isOpenAfter(prompt)).toBe(false));
+
+  it.each([
+    ["without the question", "My answer: yes"],
+    ["with no answer yet", `${QUOTE}\nMy answer: `],
+    ["with another question", "> Merge pull request 12? Or 13?\nMy answer: 13"],
+    ["of another agent", markAgentMessage({ from: "w-1", text: `${QUOTE}\nMy answer: yes` })],
+  ])("%s leaves it open", async (_, prompt) => expect(await isOpenAfter(prompt)).toBe(true));
 });

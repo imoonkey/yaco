@@ -1,3 +1,11 @@
+## 2026-12-25: An answer of one's own in the bell
+
+- A tapped option arrives as `My answer: <label>` under the quote of the question.
+- "Write an answer" below each question opens the session with the quote and `My answer: ` in its input, in Chat and in the terminal. The user finishes and sends it. Another draft in the input stays as it is.
+- A question closes when a message of the user with its quote and an answer arrives at the agent, from any view or device.
+- `yaco agent send --draft` leaves a text in an empty input box and sends no Enter.
+- -> See: [asks.md](main/cli/asks.md#an-answer-in-own-words)
+
 ## 2026-12-25: A long chat draws only the part around the reader
 
 Measured with a generated log of 157 MB, about twice the items of the largest real one; the phone has a processor 4 times slower.

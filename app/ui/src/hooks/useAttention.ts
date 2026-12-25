@@ -42,7 +42,7 @@ export interface AttentionItem {
   count: number
   interrupt: boolean
   /** A question of an agent that works on. */
-  ask?: { options: { label: string; final?: true }[]; otherwise: string }
+  ask?: { options: { label: string; final?: true }[]; otherwise: string; reply: string }
 }
 
 export type BadgeColor = 'red' | 'orange' | 'yellow' | null

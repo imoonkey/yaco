@@ -1,8 +1,7 @@
-import { closeAsk, readAsks, type Ask } from 'yaco-cli/core/agent'
+import { answerStart, closeAsk, readAsks, type Ask } from 'yaco-cli/core/agent'
 
-/** The words that the user saw, and that it was a tap: the user did not type them. The CLI allows only
- * one line with no hidden characters. */
-export const answerText = ({ question, options }: Ask, option: number): string => `> ${question}\nTapped in the bell: ${options[option]!.label}`
+/** The words that the user saw: the CLI allows only one line with no hidden characters. */
+export const answerText = (ask: Ask, option: number): string => answerStart(ask) + ask.options[option]!.label
 
 const sending = new Set<string>()
 

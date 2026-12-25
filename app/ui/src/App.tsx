@@ -12,6 +12,7 @@ import { NextUp } from './components/NextUp'
 import { NotificationBell } from './components/NotificationBell'
 import { ChannelsHeaderButton } from './components/WeChatLoginDialog'
 import { useAttention, type AttentionItem } from './hooks/useAttention'
+import { useWriteAnswer } from './hooks/useWriteAnswer'
 import { syncPush } from './lib/webPush'
 import { usePushNavigation } from './hooks/usePushNavigation'
 import { useVoice } from './hooks/useVoice'
@@ -125,6 +126,7 @@ function App() {
     if (s.kind === 'sessions') return setBellOpen(true)
     openSession(s.project, s.kind === 'session' ? s.sessionName : s.sessionNames[0])
   }, [openSession])
+  const writeAnswer = useWriteAnswer(isMobile, openSession, useCallback(() => setBellOpen(false), []))
   usePushNavigation(useCallback((project: string, session: string) => {
     if (session) openSession(project, session)
     else setBellOpen(true)
@@ -149,6 +151,7 @@ function App() {
   const notificationBellProps = {
     snapshot,
     onItemClick: handleNotificationClick,
+    onWriteAnswer: writeAnswer,
     ackSession,
     ackTask,
     dismissNeedsYou,

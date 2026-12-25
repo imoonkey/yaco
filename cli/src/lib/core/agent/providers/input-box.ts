@@ -205,6 +205,10 @@ export function showsDraft(rawScreen: string, providerId: string, text: string):
   });
 }
 
+/** The user can have written more after it. */
+export const startsWithDraft = (rawScreen: string, providerId: string, text: string): boolean =>
+  hasTypedInput(rawScreen, providerId) && visible(readInputBox(rawScreen, providerId)!.text).startsWith(visible(text));
+
 /** A space after the last word closes the popup, which would take the Enter. */
 export function closePopup(message: string, providerId: string): string {
   return BOX_RULES.get(providerId)?.popup?.test(message) ? `${message} ` : message;

@@ -349,10 +349,20 @@ export async function runHookEventForSession(
   // A rename can move the state while the hook waits.
   const moved = found ? null : followSession(before);
   if (moved) written = updateState(moved, change);
+  if (eventName === "UserPromptSubmit" && isFromUser(eventName, input)) await closeAnsweredAsks(written ?? before, input.prompt!);
   if (written && written.sessionId !== before.sessionId) followParentSession(before, written);
   if (written && eventName === "UserPromptSubmit" && written.userAt !== before.userAt) await forgetTimer(before, written, input);
   if (written && !isResolvedSessionId(before.sessionId) && (eventName === "SessionStart" || eventName === "UserPromptSubmit")) {
     (await import("./origin.ts")).recordOriginIfResolved(written);
+  }
+}
+
+/** The status must be written without it, and an open question can still be closed by hand. */
+async function closeAnsweredAsks({ handle, sessionId }: SessionState, prompt: string): Promise<void> {
+  try {
+    await (await import("./asks.ts")).closeAnswered(sessionId, prompt);
+  } catch (error) {
+    console.error(`yaco: cannot close the answered question of ${handle}: ${(error as Error).message}`);
   }
 }
 

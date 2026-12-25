@@ -49,7 +49,7 @@ describe('an open question of an agent', () => {
     const all = input([lead, blocked])
     const { needsYou, global, hidden } = projectAttention(all)
     expect(needsYou.map(({ type }) => type)).toEqual(['session_blocked', 'session_ask'])
-    expect(needsYou[1]).toMatchObject({ generation: GENERATION, message: ask.question, interrupt: false, ask: { options: ask.options, otherwise: ask.otherwise } })
+    expect(needsYou[1]).toMatchObject({ generation: GENERATION, message: ask.question, interrupt: false, ask: { options: ask.options, otherwise: ask.otherwise, reply: '> Merge pull request 12?\nMy answer: ' } })
     expect(global.count).toBe(2)
     expect(hidden).toEqual([])
     expect(openAndReviewGenerations(all).map(({ type }) => type)).toEqual(['session_blocked'])
@@ -82,7 +82,7 @@ describe('POST /answer', () => {
   it('sends to the session of the question as its user, only when it is ready', async () => {
     sendToSession.mockResolvedValueOnce(undefined)
     expect((await answer()).status).toBe(204)
-    expect(sendToSession).toHaveBeenCalledWith('lead', '> Merge pull request 12?\nTapped in the bell: Merge now', { ifReady: true, conversation: 's1' })
+    expect(sendToSession).toHaveBeenCalledWith('lead', '> Merge pull request 12?\nMy answer: Merge now', { ifReady: true, conversation: 's1' })
     expect(await readAsks()).toEqual([])
     expect((await answer()).status).toBe(409)
   })
@@ -106,6 +106,25 @@ describe('POST /answer', () => {
   })
 })
 
+describe('POST /draft', () => {
+  const draft = () => post('/draft', { generation: GENERATION })
+
+  it('puts the start of an answer in the input box of the session, and the question stays open', async () => {
+    sendToSession.mockResolvedValueOnce(undefined)
+    expect((await draft()).status).toBe(204)
+    expect(sendToSession).toHaveBeenLastCalledWith('lead', '> Merge pull request 12?\nMy answer: ', { draft: true, conversation: 's1' })
+    expect(await readAsks()).toHaveLength(1)
+  })
+
+  it('gives the reason of a refusal, and refuses a question that is closed', async () => {
+    sendToSession.mockRejectedValueOnce(new YacoCommandError('agent send', { code: 'CONFLICT', message: 'unsent text', details: undefined }))
+    const res = await draft()
+    expect([res.status, await res.json()]).toEqual([409, { error: 'unsent text' }])
+    rmSync(join(home, 'asks', 's1.merge-12.json'))
+    expect((await draft()).status).toBe(409)
+  })
+})
+
 describe('sendAnswer', () => {
   it('sends the exact question and label once, and closes it only then', async () => {
     let done = () => {}
@@ -116,7 +135,7 @@ describe('sendAnswer', () => {
     expect(await readAsks()).toHaveLength(1)
     done()
     expect(await first).toBe(true)
-    expect(send.mock.calls).toEqual([['> Merge pull request 12?\nTapped in the bell: Delete it, final']])
+    expect(send.mock.calls).toEqual([['> Merge pull request 12?\nMy answer: Delete it, final']])
     expect(answerText(ask, 1)).toContain(ask.options[1]!.label)
     expect(await readAsks()).toEqual([])
     expect(await sendAnswer(ask, 0, send)).toBe(false) // A second device that read it before.

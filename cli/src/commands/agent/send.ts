@@ -2,9 +2,9 @@ import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { isSlashCommand, markAgentMessage } from "../../lib/core/agent/agent-message.ts";
 import { assertInputOpen, assertSubmitted, inputTarget, takesText, withSendLock, type InputCheck, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
 import { hiddenDialog } from "../../lib/core/agent/providers/hidden-dialog.ts";
-import { closePopup, imageMarks } from "../../lib/core/agent/providers/input-box.ts";
+import { closePopup, imageMarks, startsWithDraft } from "../../lib/core/agent/providers/input-box.ts";
 import { isParentOf } from "../../lib/core/agent/projection.ts";
-import { sendKeys, hasSession } from "../../lib/core/agent/tmux.ts";
+import { captureScreen, hasSession, pasteChunks, pasteText, sendKeys } from "../../lib/core/agent/tmux.ts";
 import { REASONS } from "../../lib/core/agent/prompt-view.ts";
 import { readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
 import { CODEX_PLAN } from "../../lib/core/agent/prompts.ts";
@@ -22,6 +22,8 @@ export interface SendOptions {
   from?: CallingAgent | null;
   /** The session id that the text is for: the name can have another one by now. */
   conversation?: string;
+  /** Leave the text in the empty input box: the user finishes and sends it. */
+  draft?: boolean;
 }
 
 /** Null for a person. The app says that its user calls, because its server can run in the
@@ -40,7 +42,21 @@ export async function sendExclusive(name: string, message: string, opts: SendOpt
   validateName(name);
   const target = inputTarget(name);
   const from = sender();
-  return withSendLock(name, "yaco agent send", () => send(target, message, { from, ...opts }));
+  return withSendLock(name, "yaco agent send", () => (opts.draft ? pasteDraft(target, message, opts) : send(target, message, { from, ...opts })));
+}
+
+const assertConversation = (now: SessionState | null, conversation: string | undefined): void => {
+  if (conversation !== undefined && now?.sessionId !== conversation) throw new CliError(ErrCode.CONFLICT, "the session has another conversation now");
+};
+
+function pasteDraft(target: InputTarget, text: string, { conversation }: SendOptions): void {
+  assertConversation(readState(target.handle), conversation);
+  assertSession(target.handle);
+  if (startsWithDraft(captureScreen(target.handle), target.provider, text)) return;
+  firstLook(target, isReady);
+  const chunks = pasteChunks(text);
+  pasteText(target.handle, chunks, (count, screen) => { assertInputOpen(target, { accepts: isReady, typed: chunks.slice(0, count).join(""), screen }); });
+  assertInputOpen(target, { accepts: isReady, typed: text });
 }
 
 /** They start no turn, and no hook would end the hint. Others, as `/plan <text>`, need it: a wait
@@ -53,7 +69,7 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
   // Only a plain send to a `blocked` session goes to a dialog: that is its purpose. An unknown
   // startup screen gets nothing.
   const now = readState(name);
-  if (conversation !== undefined && now?.sessionId !== conversation) throw new CliError(ErrCode.CONFLICT, "the session has another conversation now");
+  assertConversation(now, conversation);
   const mustBeReady = ifReady || images.length > 0;
   const answers = !mustBeReady && now !== null && !takesText(now) && now.createdAt === target.createdAt;
   if (answers) {

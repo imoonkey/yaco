@@ -23,6 +23,9 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
   the task and is linked to it. You can type right after a click on New, and Chat takes your text while the
   agent starts.
 
+- **Your own answer to a question in the bell.** "Write an answer" opens the session with the question as a quote in
+  its input. You finish and send it, and the question closes then.
+
 ### Better
 
 - **Fewer notices.** Only the first open question after your message interrupts you. A run of a schedule
