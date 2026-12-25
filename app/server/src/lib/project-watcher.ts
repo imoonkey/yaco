@@ -1,10 +1,9 @@
 import { watch, existsSync, realpathSync, type FSWatcher } from 'fs'
 import { readFile, readdir } from 'fs/promises'
 import { basename, dirname, join, relative, resolve, sep } from 'path'
-import type { Ignore } from 'ignore'
 import { loadProjects, type Project } from './projects'
 import { emitRefresh, type RefreshScope } from './notify'
-import { getProjectGitignore, clearGitignoreCache } from './gitignore'
+import { getProjectGitignore, clearGitignoreCache, type PathIgnore } from './gitignore'
 import { watchTree, type TreeWatcher } from './tree-watcher'
 import { AGENT_SESSIONS_DIR } from './constants'
 import { isPathDescendantOrEqual } from './agent'
@@ -23,7 +22,7 @@ const projectWatchers = new Map<string, TreeWatcher>()
 const armGeneration = new Map<string, number>()
 let armSeq = 0
 const debounceTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; since: number }>()
-const projectIgnores = new Map<string, Ignore | null>()
+const projectIgnores = new Map<string, PathIgnore | null>()
 const worktreeScopes = new Map<string, Map<string, RefreshScope>>()
 const gitHomes = new Map<string, string>()
 const sessionPathCache = new Map<string, string>()
