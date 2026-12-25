@@ -91,7 +91,9 @@ it("that only the remote has needs no origin/", () => {
   for (const step of [() => mergeWorktree("one", { cwd: repo, mode: "local", base: "release" }), () => cleanupWorktree("one", { cwd: repo, base: "release" })]) {
     expect(step).toThrow(/"release" is not a local branch: only origin has it: `git branch release origin\/release`/);
   }
+  expect(() => cleanupWorktree("one", { cwd: repo, base: "origin/release" })).toThrow(/"origin\/release" is not a local branch: only origin has it: `git branch release origin\/release`/);
   git("branch", "release", "origin/release");
+  expect(() => cleanupWorktree("one", { cwd: repo, base: "origin/release" })).toThrow(/"origin\/release" is not a local branch: name it with `--base release`/);
   expect(mergeWorktree("one", { cwd: repo, mode: "local", base: "release" })).toMatchObject({ merged: true });
   expect(cleanupWorktree("one", { cwd: repo, base: "release" }).removed).toEqual({ worktree: true, branch: true });
 });
