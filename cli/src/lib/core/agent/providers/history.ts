@@ -17,6 +17,8 @@ import type { HistorySession, HistoryWindow } from "./types.ts";
 
 export const DEFAULT_HISTORY_LIMIT = 200;
 const HEAD_BYTES = 16384;
+/** Attachments and hooks of the start can come before the first prompt. */
+const DEEP_HEAD_BYTES = 256 * 1024;
 const TAIL_BYTES = 65536;
 const READ_CONCURRENCY = 8;
 const INDEX_LINES_PER_CHUNK = 500;
@@ -275,11 +277,15 @@ async function claudeTail(
 
 async function claudeRow(tail: ClaudeTail): Promise<HistorySession> {
   const head = await readSlice(tail.path, 0, Math.min(HEAD_BYTES, tail.size));
+  let summary = tail.entry?.summary || parseFirstUserMessage(head);
+  if (!summary && tail.size > HEAD_BYTES) {
+    summary = parseFirstUserMessage(await readSlice(tail.path, 0, Math.min(DEEP_HEAD_BYTES, tail.size)));
+  }
   return {
     sessionId: tail.sessionId,
     provider: "claude",
     title: tail.title ?? parseLastTitle(head),
-    summary: tail.entry?.summary || parseFirstUserMessage(head) || "(no prompt)",
+    summary: summary || "(no prompt)",
     created: tail.entry?.created || parseFirstTimestamp(head) || tail.birthtime,
     updatedAt: tail.updatedAt,
     tokens: tail.tokens,

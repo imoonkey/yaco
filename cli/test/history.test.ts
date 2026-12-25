@@ -106,6 +106,14 @@ afterEach(() => {
 });
 
 describe("claude history list", () => {
+  it("finds the first prompt behind large records of the start", async () => {
+    writeClaudeSession("deep", [
+      { type: "attachment", cwd: PROJECT, content: "x".repeat(40_000), timestamp: "2026-06-04T10:00:00.000Z" },
+      userLine("Fix the login page", "2026-06-04T10:00:01.000Z"),
+    ]);
+    expect((await readClaude())[0]!.summary).toBe("Fix the login page");
+  });
+
   it("parses summary, title, and timestamps from a project JSONL", async () => {
     writeClaudeSession("claude-1", [
       userLine("Fix the failing auth test", "2026-06-04T10:00:00.000Z"),
