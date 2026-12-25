@@ -10,86 +10,62 @@ const TOUCH_MENU_ARM_DELAY_MS = 120
 /** Of the one menu that is open: a right click elsewhere sends no `click`. */
 let dismissOpen: (() => void) | null = null
 
-function signalLongPressFeedback() {
-  navigator.vibrate?.(10)
-}
-
 export function useContextMenu() {
   const [position, setPosition] = useState<MenuPosition | null>(null)
   const [exiting, setExiting] = useState(false)
   const [armed, setArmed] = useState(true)
   const [focusOnOpen, setFocusOnOpen] = useState(true)
-  const lpRef = useRef({ timer: null as ReturnType<typeof setTimeout> | null, x: 0, y: 0, fired: false })
-  const armTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const lpRef = useRef({ timer: undefined as ReturnType<typeof setTimeout> | undefined, x: 0, y: 0, fired: false })
   const cleanupTouchGuardRef = useRef<(() => void) | null>(null)
 
-  const clearArmTimer = useCallback(() => {
-    if (!armTimerRef.current) return
-    clearTimeout(armTimerRef.current)
-    armTimerRef.current = null
-  }, [])
-
-  const cleanupTouchGuard = useCallback(() => {
+  const clearTouchGuard = useCallback(() => {
     cleanupTouchGuardRef.current?.()
     cleanupTouchGuardRef.current = null
   }, [])
 
   const startTouchOpenGuard = useCallback(() => {
-    cleanupTouchGuard()
-    clearArmTimer()
+    clearTouchGuard()
     setArmed(false)
 
-    const cleanupTransient = () => {
-      document.removeEventListener('click', suppressClick, true)
-    }
     function suppressClick(e: Event) {
       e.preventDefault()
       e.stopPropagation()
       e.stopImmediatePropagation()
-      cleanupTransient()
+      document.removeEventListener('click', suppressClick, true)
     }
-
     document.addEventListener('click', suppressClick, true)
-    armTimerRef.current = setTimeout(() => {
+    const armTimer = setTimeout(() => {
       setArmed(true)
-      armTimerRef.current = null
-      cleanupTransient()
+      clearTouchGuard()
     }, TOUCH_MENU_ARM_DELAY_MS)
 
     cleanupTouchGuardRef.current = () => {
-      cleanupTransient()
+      clearTimeout(armTimer)
+      document.removeEventListener('click', suppressClick, true)
     }
-  }, [clearArmTimer, cleanupTouchGuard])
+  }, [clearTouchGuard])
 
-  const open = useCallback((e: React.MouseEvent) => {
-    e.preventDefault()
-    cleanupTouchGuard()
-    clearArmTimer()
+  const openAt = useCallback((x: number, y: number) => {
+    clearTouchGuard()
     setArmed(true)
     setFocusOnOpen(true)
     setExiting(false)
-    setPosition({ x: e.clientX, y: e.clientY })
-  }, [cleanupTouchGuard, clearArmTimer])
+    setPosition({ x, y })
+  }, [clearTouchGuard])
 
   // The propagation must stop here: the click that opens the menu would reach the dismiss listener
   // on `document` and close it at once.
   const openFromTrigger = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
-    cleanupTouchGuard()
-    clearArmTimer()
-    setArmed(true)
-    setFocusOnOpen(true)
-    setExiting(false)
     const rect = e.currentTarget.getBoundingClientRect()
-    setPosition({ x: rect.left, y: rect.bottom })
-  }, [cleanupTouchGuard, clearArmTimer])
+    openAt(rect.left, rect.bottom)
+  }, [openAt])
 
   const close = useCallback(() => {
-    cleanupTouchGuard()
-    clearArmTimer()
+    clearTouchGuard()
     setExiting(true)
-  }, [cleanupTouchGuard, clearArmTimer])
+  }, [clearTouchGuard])
 
   useBackLayer(position !== null && !exiting, close)
 
@@ -98,34 +74,23 @@ export function useContextMenu() {
     setExiting(false)
   }, [])
 
-  const cancelLp = useCallback(() => {
-    if (lpRef.current.timer) {
-      clearTimeout(lpRef.current.timer)
-      lpRef.current.timer = null
-    }
-  }, [])
+  const cancelLp = useCallback(() => clearTimeout(lpRef.current.timer), [])
 
   const bind = useCallback((onOpen?: () => void): ContextMenuHandlers => ({
     ...nativeContextMenuDisabledProps,
     onContextMenu: (e) => {
       e.preventDefault()
-      cleanupTouchGuard()
-      clearArmTimer()
-      setArmed(true)
-      setFocusOnOpen(true)
-      setExiting(false)
-      setPosition({ x: e.clientX, y: e.clientY })
+      openAt(e.clientX, e.clientY)
       onOpen?.()
     },
     onTouchStart: (e) => {
       cancelLp()
       const t = e.touches[0]
-      lpRef.current = { timer: null, x: t.clientX, y: t.clientY, fired: false }
-      lpRef.current.timer = setTimeout(() => {
-        signalLongPressFeedback()
+      const timer = setTimeout(() => {
+        navigator.vibrate?.(10)
         lpRef.current.fired = true
-        lpRef.current.timer = null
       }, LONG_PRESS_MS)
+      lpRef.current = { timer, x: t.clientX, y: t.clientY, fired: false }
     },
     onTouchMove: (e) => {
       const t = e.touches[0]
@@ -152,7 +117,7 @@ export function useContextMenu() {
       lpRef.current.fired = false
       cancelLp()
     },
-  }), [cancelLp, cleanupTouchGuard, clearArmTimer, startTouchOpenGuard])
+  }), [cancelLp, openAt, startTouchOpenGuard])
 
   useEffect(() => {
     if (!position) return
@@ -171,9 +136,8 @@ export function useContextMenu() {
 
   useEffect(() => () => {
     cancelLp()
-    cleanupTouchGuard()
-    clearArmTimer()
-  }, [cancelLp, cleanupTouchGuard, clearArmTimer])
+    clearTouchGuard()
+  }, [cancelLp, clearTouchGuard])
 
-  return { position, exiting, armed, focusOnOpen, open, openFromTrigger, close, onExitDone, bind }
+  return { position, exiting, armed, focusOnOpen, openFromTrigger, close, onExitDone, bind }
 }

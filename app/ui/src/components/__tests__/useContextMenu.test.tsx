@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Menu, MenuItem } from '../Menu'
 import { useContextMenu } from '../useContextMenu'
@@ -175,4 +175,61 @@ it('a menu closes when another one opens', () => {
   expect(open()).toEqual([true, false])
   fireEvent.contextMenu(second)
   expect(open()).toEqual([true, false])
+})
+
+describe('the guard after a long press', () => {
+  const longPress = (target: HTMLElement) => act(() => {
+    fireEvent.touchStart(target, { touches: [{ clientX: 20, clientY: 30 }] })
+    vi.advanceTimersByTime(350)
+    fireEvent.touchEnd(target)
+  })
+  const setup = () => {
+    vi.useFakeTimers()
+    const { result, unmount } = renderHook(() => useContextMenu())
+    const target = document.createElement('div')
+    const { onTouchStart, onTouchEnd } = result.current.bind()
+    target.addEventListener('touchstart', onTouchStart as never)
+    target.addEventListener('touchend', onTouchEnd as never)
+    return { menu: () => result.current, unmount, target }
+  }
+  /** False when the guard has taken the click. */
+  const click = () => fireEvent.click(document.body)
+
+  it('ends by itself, and the first click after it is a normal one', () => {
+    const { menu, target } = setup()
+    longPress(target)
+    expect(menu()).toMatchObject({ armed: false, focusOnOpen: false, position: { x: 20, y: 30 } })
+    act(() => { vi.advanceTimersByTime(120) })
+    expect(menu().armed).toBe(true)
+    expect(click()).toBe(true)
+  })
+
+  it('takes one click only', () => {
+    const { target } = setup()
+    longPress(target)
+    expect(click()).toBe(false)
+    expect(click()).toBe(true)
+  })
+
+  it.each(['a close', 'an open from a trigger'])('ends with %s', (how) => {
+    const { menu, target } = setup()
+    longPress(target)
+    act(() => {
+      if (how === 'a close') menu().close()
+      else menu().openFromTrigger({ preventDefault() {}, stopPropagation() {}, currentTarget: target } as never)
+    })
+    if (how !== 'a close') expect(menu()).toMatchObject({ armed: true, focusOnOpen: true, exiting: false })
+    expect(click()).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('leaves no timer and no listener when the menu goes away', () => {
+    const { target, unmount } = setup()
+    longPress(target)
+    fireEvent.touchStart(target, { touches: [{ clientX: 20, clientY: 30 }] })
+    fireEvent.touchStart(target, { touches: [{ clientX: 20, clientY: 30 }] })
+    unmount()
+    expect(vi.getTimerCount()).toBe(0)
+    expect(click()).toBe(true)
+  })
 })
