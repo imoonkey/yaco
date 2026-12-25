@@ -64,6 +64,9 @@ YACO_ALLOWED_HOSTNAMES=my-desktop,.example.ts.net
 - `capture`, `kill` and `send` of a session that does not exist: `NOT_FOUND`, exit code 1 (was
   `INTERNAL`, 5). `kill --all` fails when a session was not ended.
 - `--wait` ends with an error when the turn failed or was interrupted.
+- `yaco project move` stops with `CONFLICT` when a live Codex session writes to its logs (`--force`
+  goes on), and `yaco agent kill` when the agent runs in another tmux server.
+- The first `yaco task set` in a subfolder that is not a registered project fails with `NOT_FOUND`.
 - `yaco worktree merge` refuses a detached `HEAD` and a checkout of another branch.
 - `yaco paths project --json` gives `plan`, `tasks`, `worktrees` and `docs`.
 - Exports that are gone: `map` and `unwrap` of `core/result`; `formatJson` of `core/task`; and of

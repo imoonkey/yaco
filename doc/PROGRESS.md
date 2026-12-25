@@ -1,3 +1,13 @@
+## 2026-12-24: Last fixes for 0.2.0
+
+- What is typed while a new agent starts waits for its input box. If it cannot be sent, the page offers it for copying.
+- A terminal attaches again after a detach, and a slow client does not wait for old output. A failed image paste says why.
+- **Fix:** a project that is a folder of a repository shows only its own changes. A worktree without a folder is not in the list.
+- **Fix:** `yaco project move` loses no log, trust or memory, and `kill` and `start` see an agent of another tmux server. A wait ends after a failed or interrupted turn of Codex.
+- **Fix:** a messaging chat stays with its session, and WhatsApp connects again after a lost connection.
+- **Fix:** the server forgets the ignore results of worktrees that are gone.
+- Release notes: [CHANGELOG.md](../CHANGELOG.md). Update: [upgrade-0.2.md](main/upgrade-0.2.md)
+
 ## 2026-12-24: Terminals show sooner
 
 - The first terminal, diff and task graph of a page draw with no spinner. A session that was open a short time ago shows with no new connection.

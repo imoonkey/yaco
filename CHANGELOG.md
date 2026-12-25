@@ -48,10 +48,10 @@ The commands for each: [Update from 0.1.0](doc/main/upgrade-0.2.md).
 - **Your files.** A save does not replace what an agent wrote at the same time, and it keeps the
   line ends. Delete, rename and move do not touch the target of a link.
 - **Your keys** go only to the terminal that you chose. What you type while a new agent starts is
-  kept, and a terminal attaches again after a lost connection or a detach.
+  not lost, and a terminal attaches again after a lost connection or a detach.
 - **Your sessions.** One process that runs out of memory no longer ends all agents (Linux with
   systemd). A session that waits at a sign-in, or whose turn failed, says so. `yaco project move`
-  takes all logs along.
+  loses no log.
 - **Your notifications.** Fewer: for an answer, a question, a crash, and the end of the work.
 - **Git.** A project that is a folder of a larger repository shows only its own changes.
 - **Images.** A paste into a terminal that fails says why.
