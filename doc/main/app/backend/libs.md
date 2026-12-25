@@ -136,7 +136,7 @@ Returns session history for the History tab via the CLI, in the UI-facing shape.
 
 - `getHistory(projectPath, liveSessions)` — calls `yaco-cli/core/agent`'s `readProjectHistory` **in process** (no spawn), passing the live sessions it already holds, then maps each CLI row to the UI shape (`sessionId` → `id`, `updatedAt` → `modified`) and tags `liveSessionName` by matching CLI `sessionId` against the live `AgentSession[]` (skipping `pending:awaiting-first-prompt`). Sorting, the default 200-row `--limit` and the per-provider cap are CLI-owned. A `Result` failure is raised as `yaco agent history failed [CODE]: message`; the route has no handler, so the response is `500 "Internal Server Error"`. -> See: [../../cli/read-path.md](../../cli/read-path.md#5--history-tab--readprojecthistory)
 - Provider-home reads (`~/.claude` JSONL, `~/.codex` SQLite/`session_index.jsonl`) live in the CLI provider adapters; app/server never opens them. -> See: `doc/main/cli/providers.md`.
-- `HistorySession` type: `{ id, provider, title, summary, created, modified, tokens, gitBranch, liveSessionName }` — `tokens` is the last turn's total token count (a cheap session-size signal read from the log tail; `null` when no usage record is reachable). `provider` is `string`.
+- `HistorySession` type: `{ id, provider, title, summary, created, modified, tokens, gitBranch, cwd, liveSessionName }` — `tokens` is the last turn's total token count (a cheap session-size signal read from the log tail; `null` when no usage record is reachable). `provider` is `string`.
 
 ### notify.ts
 

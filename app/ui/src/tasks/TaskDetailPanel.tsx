@@ -10,6 +10,8 @@ import { StateDot } from './shared/StateDot'
 import { InlineEdit } from './shared/InlineEdit'
 import { isTaskScreenKey } from './taskKeys'
 import { lookOf, type AgentLooks } from './agentLook'
+import { ProviderIcon } from '../components/SessionIcons'
+import { agentProviders, getProviderUi } from '../lib/providerUi'
 import { StateGlyph } from '../components/StateMark'
 
 const ALL_STATES: { value: TaskState; label: string }[] = [
@@ -147,7 +149,11 @@ function ChildrenProgressBar({ leaves }: { leaves: TaskV2[] }) {
   )
 }
 
+export type StartAgent = (provider: string, task: TaskV2) => Promise<void>
+
 export type TaskDetailPanelProps = {
+  onStartAgent?: StartAgent
+  isStarting?: boolean
   task: TaskV2
   allTasks: Map<string, TaskV2>
   onClose: () => void
@@ -169,6 +175,8 @@ export function TaskDetailPanel({
   onClose,
   onSelectTask,
   onOpenTerminal,
+  onStartAgent,
+  isStarting = false,
   onOpenFile,
   onOpenWorktree,
   agentLooks,
@@ -219,6 +227,9 @@ export function TaskDetailPanel({
     ...s,
     color: STATE_COLORS[s.value],
   }))
+
+  // Before the first list of sessions an agent can be at work that is not known yet.
+  const canStart = task.state === 'ready' && children.length === 0 && deps.every(dep => dep.state === 'done' || dep.state === 'cancelled') && agentLooks !== null && !task.agents.some(agent => agentLooks.has(agent))
 
   const content = (
     <div className="flex flex-col gap-4 p-4 text-ui-md" style={{ color: 'var(--sol-text)' }}>
@@ -295,6 +306,25 @@ export function TaskDetailPanel({
           </span>
         </div>
       </div>
+
+      {canStart && onStartAgent && (
+        <div className="flex flex-wrap items-center gap-2">
+          {agentProviders.map(provider => (
+            <button
+              key={provider}
+              type="button"
+              disabled={isStarting}
+              onClick={() => { void onStartAgent(provider, task) }}
+              title={`Start ${getProviderUi(provider).label} on this task in ${task.worktreeStatus?.active ? `the worktree ${task.worktree}` : 'the main folder'}`}
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-ui-sm cursor-pointer disabled:cursor-default disabled:opacity-60 transition-colors hover:bg-sol-hover-bg"
+              style={{ border: '1px solid var(--sol-border)' }}
+            >
+              <ProviderIcon provider={provider} className="w-3 h-3" />
+              Start {getProviderUi(provider).label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* The attached session has the action too, because its terminal can be hidden. */}
       {task.agents.length > 0 && (

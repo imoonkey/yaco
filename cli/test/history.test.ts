@@ -528,7 +528,7 @@ describe("codex history list", () => {
 
 describe("finalizeHistory", () => {
   function row(sessionId: string, updatedAt: string): import("../src/lib/core/agent/providers/types.ts").HistorySession {
-    return { sessionId, provider: "claude", title: null, summary: "x", created: updatedAt, updatedAt, tokens: null, gitBranch: null };
+    return { sessionId, provider: "claude", title: null, summary: "x", created: updatedAt, updatedAt, tokens: null, gitBranch: null, cwd: '/p', };
   }
 
   it("sorts newest-first and returns the default 200-row window metadata", async () => {

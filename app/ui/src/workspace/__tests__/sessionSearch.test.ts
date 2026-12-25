@@ -23,6 +23,7 @@ function historySession(overrides: Partial<HistorySession>): HistorySession {
     modified: '2026-06-08T09:30:00.000Z',
     tokens: 12,
     gitBranch: 'task/session-search',
+    cwd: '/base',
     liveSessionName: null,
     ...overrides,
   }

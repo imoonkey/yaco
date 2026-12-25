@@ -168,12 +168,14 @@ export function FilesPanel() {
     <div className="h-full min-h-0 flex flex-col">
       {/* A selected worktree always shows here, also in the search, because it scopes both. */}
       <WorktreePicker
+        projectName={projectName}
         worktrees={env.worktrees}
         activeWorktree={env.activeWorktree}
         sessions={data.sessionsLoaded ? data.sessions.projectSessions : null}
         onSelect={env.selectWorktree}
         open={pickerOpen}
         onOpenChange={(o) => setWorktreePickerOpen(projectName, o)}
+        onStart={(provider) => { void data.sessions.startSession(provider, { cwd: env.activeWorktree ?? undefined }) }}
       />
       {showTextSearch ? (
         <Suspense fallback={TextSearchFallback}>

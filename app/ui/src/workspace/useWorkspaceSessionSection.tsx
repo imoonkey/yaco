@@ -46,7 +46,6 @@ interface UseWorkspaceSessionSectionOpts {
   isMobile: boolean
   isTouch: boolean
   history: { data: HistorySession[] | null; loading: boolean; refresh: () => Promise<void> }
-  projectPath: string
   projectName: string
   clickSession: (name: string) => void
   openRow: (row: AgentSession, beside?: boolean) => void
@@ -367,7 +366,6 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
         history={filteredHistory}
         loading={history.loading}
         resumingId={resumingId}
-        projectPath={opts.projectPath}
         setResumingId={setResumingId}
         searchMatches={historySearchMatches}
         emptyMessage={historyEmptyMessage}

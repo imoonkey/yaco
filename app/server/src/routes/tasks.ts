@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { readTaskList } from 'yaco-cli/core/task'
 import { isErr } from 'yaco-cli/core/result'
 import { fail } from '../lib/response'
+import { SESSION_NAME_RE } from '../lib/session-names'
 import { shareNext, type Runs } from '../lib/share-running'
 import { withProject, type ProjectEnv } from '../middleware/project'
 import type { Project } from '../lib/projects'
@@ -67,6 +68,19 @@ app.patch('/:project/:taskId', withProject, async (c) => {
   const data = await runTaskSet(c.req.param('taskId'), body, proj.path)
   signalTasksChange(proj)
   return c.json((data as { task?: object }).task ?? {})
+})
+
+app.post('/:project/:taskId/agents', withProject, async (c) => {
+  const body = await readJsonObject(c)
+  if (body instanceof Response) return body
+  const { session } = body
+  if (typeof session !== 'string' || !SESSION_NAME_RE.test(session)) return fail(c, 400, 'invalid session name')
+  const proj = c.var.project
+  const id = c.req.param('taskId') // It must not look like a flag.
+  if (id.startsWith('-')) return fail(c, 400, 'invalid task id')
+  await runYacoJson(['task', 'attach', id, session, '--json'], YACO_TASK_COMMAND_TIMEOUT_MS, { cwd: proj.path })
+  signalTasksChange(proj)
+  return c.json({})
 })
 
 export const taskRoutes = app

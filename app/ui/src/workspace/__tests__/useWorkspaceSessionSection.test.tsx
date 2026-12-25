@@ -44,7 +44,6 @@ function Harness({ sessions, loaded, waits = {}, pins = [], history = [], refres
     isMobile: false,
     isTouch: false,
     history: { data: history, loading: false, refresh: refreshHistory },
-    projectPath: '/test',
     projectName: 'test',
     clickSession: vi.fn<(name: string) => void>(),
     openRow: vi.fn<() => void>(),

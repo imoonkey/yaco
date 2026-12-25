@@ -333,3 +333,20 @@ describe('PATCH /:project/:taskId — time limit', () => {
     expect([blocked.status, await blocked.json()]).toEqual([500, { error: 'task set timed out' }])
   })
 })
+
+describe('POST /:project/:taskId/agents', () => {
+  const attach = (id: string, session: unknown) => taskRoutes.request(`/test-project/${id}/agents`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session }),
+  })
+
+  it('links the session to the task', async () => {
+    writeStub({ ok: true, data: {} }, 0, 'stdout')
+    expect((await attach('T1', 'claude-a')).status).toBe(200)
+    expect(spawnedArgv()).toMatch(/: task attach T1 claude-a --json$/)
+  })
+
+  it.each([['T1', '--repo'], ['T1', 7], ['--help', 'claude-a']])('refuses %s with %s', async (id, session) => {
+    expect((await attach(id, session)).status).toBe(400)
+    expect(spawnedArgv()).toBe('')
+  })
+})

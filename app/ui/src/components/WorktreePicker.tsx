@@ -1,17 +1,23 @@
-import { Bot, GitBranch, Check, ChevronDown, X } from 'lucide-react'
+import { useNewWorktree } from '../hooks/useNewWorktree'
+import { ProviderIcon } from './SessionIcons'
+import { agentProviders, getProviderUi } from '../lib/providerUi'
+import { Bot, GitBranch, Check, ChevronDown, Plus, X } from 'lucide-react'
 import type { AgentSession } from '../types'
 import type { WorktreeInfo } from '../hooks/useProjectWorktrees'
 
 interface WorktreePickerProps {
+  projectName: string
   worktrees: WorktreeInfo[]
   activeWorktree: string | null
   sessions: AgentSession[] | null
   onSelect: (id: string | null) => void
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Starts an agent in the selected worktree. */
+  onStart: (provider: string) => void
 }
 
-const ACCENT_BOX = 'mx-1 mt-1 rounded-md'
+const ACCENT_BOX = 'mx-1 mt-1 rounded-md min-h-0 flex flex-col'
 const ACCENT_BOX_STYLE: React.CSSProperties = {
   borderTop: '2px solid var(--sol-accent)',
   backgroundColor: 'color-mix(in srgb, var(--sol-accent) 3%, var(--sol-bg))',
@@ -74,7 +80,12 @@ function WorktreeMeta({ wt, sessions }: { wt: WorktreeInfo; sessions: AgentSessi
   )
 }
 
-export function WorktreePicker({ worktrees, activeWorktree, sessions, onSelect, open, onOpenChange }: WorktreePickerProps) {
+export function WorktreePicker({ projectName, worktrees, activeWorktree, sessions, onSelect, open, onOpenChange, onStart }: WorktreePickerProps) {
+  const { name, error, isCreating, setName, create } = useNewWorktree({
+    project: projectName, worktrees, activeWorktree, open,
+    onMade: (id) => { onSelect(id); onOpenChange(false) },
+  })
+
   if (worktrees.length === 0) return null
 
   const current = currentWorktreeEntry(worktrees, activeWorktree) ?? worktrees[0]
@@ -87,7 +98,7 @@ export function WorktreePicker({ worktrees, activeWorktree, sessions, onSelect, 
       {/* Also shown while open: in search mode the header has no toggle, and this is the only
           way to close without a selection. */}
       {!onPrimary && (
-        <div className="flex items-center h-[24px] mx-1 my-1 gap-1">
+        <div className="flex shrink-0 items-center h-[24px] mx-1 my-1 gap-1">
           <button
             type="button"
             aria-label={`Worktree: ${current.branch}`}
@@ -98,10 +109,7 @@ export function WorktreePicker({ worktrees, activeWorktree, sessions, onSelect, 
             onMouseEnter={e => (e.currentTarget.style.backgroundColor = 'var(--sol-hover-bg)')}
             onMouseLeave={e => (e.currentTarget.style.backgroundColor = '')}
           >
-            <span
-              className="shrink-0 text-ui-2xs uppercase tracking-wider font-semibold"
-              style={{ color: 'var(--sol-text)' }}
-            >worktree</span>
+            <GitBranch size={11} className="shrink-0" style={{ color: 'var(--sol-text)' }} />
             <span
               className="flex-1 text-ui-md truncate font-medium text-left"
               style={{ color: 'var(--sol-text-dark)', fontFamily: 'var(--font-mono)', letterSpacing: '-0.01em' }}
@@ -117,6 +125,18 @@ export function WorktreePicker({ worktrees, activeWorktree, sessions, onSelect, 
               }}
             />
           </button>
+          {agentProviders.map(provider => (
+            <button
+              key={provider}
+              type="button"
+              aria-label={`New ${getProviderUi(provider).label} in this worktree`}
+              title={`New ${getProviderUi(provider).label} in this worktree`}
+              className="section-header-icon-btn shrink-0"
+              onClick={() => onStart(provider)}
+            >
+              <ProviderIcon provider={provider} className="" />
+            </button>
+          ))}
           <button
             type="button"
             aria-label="Remove worktree (return to primary)"
@@ -133,7 +153,40 @@ export function WorktreePicker({ worktrees, activeWorktree, sessions, onSelect, 
       )}
 
       {open && (
-        <div role="listbox" aria-label="Worktrees" className="flex flex-col py-1 max-h-[min(320px,50vh)] overflow-y-auto">
+        <form onSubmit={e => { e.preventDefault(); create() }} className="flex shrink-0 items-center gap-1.5 h-[24px] pointer-coarse:h-[36px] mx-1 mt-1 px-1.5 text-ui-md">
+          <Plus size={11} className="shrink-0 opacity-60" />
+          <input
+            aria-label="Name of the new worktree"
+            placeholder="New worktree: name"
+            value={name}
+            readOnly={isCreating}
+            onChange={e => setName(e.target.value)}
+            autoCapitalize="none"
+            autoComplete="off"
+            spellCheck={false}
+            enterKeyHint="go"
+            className="flex-1 min-w-0 bg-transparent outline-none"
+            style={{ color: 'var(--sol-text-dark)', fontFamily: 'var(--font-mono)', letterSpacing: '-0.01em' }}
+          />
+          {name.trim() && (
+            <button
+              type="submit"
+              disabled={isCreating}
+              className="shrink-0 px-1.5 pointer-coarse:h-[28px] pointer-coarse:px-3 rounded-sm text-ui-sm cursor-pointer disabled:cursor-default disabled:opacity-60 hover:bg-sol-hover-bg"
+              style={{ border: '1px solid var(--sol-border)', color: 'var(--sol-text)' }}
+            >
+              {isCreating ? 'Creating…' : 'Create'}
+            </button>
+          )}
+        </form>
+      )}
+      {open && error && (
+        <div role="alert" className="mx-2.5 mb-1 shrink-0 max-h-[96px] overflow-y-auto text-ui-sm whitespace-pre-wrap" style={{ color: 'var(--sol-status-error)', overflowWrap: 'anywhere' }}>
+          {error}
+        </div>
+      )}
+      {open && (
+        <div role="listbox" aria-label="Worktrees" className="flex flex-col min-h-0 py-1 max-h-[min(320px,50vh)] overflow-y-auto">
           {worktrees.map((wt) => {
             const isActive = wt === current
             return (
@@ -144,7 +197,7 @@ export function WorktreePicker({ worktrees, activeWorktree, sessions, onSelect, 
                 aria-selected={isActive}
                 data-worktree-id={wt.id}
                 onClick={() => { onSelect(wt.isPrimary ? null : wt.id); onOpenChange(false) }}
-                className="flex items-center gap-1.5 h-[24px] mx-1 px-1.5 rounded-sm text-ui-md cursor-pointer text-left"
+                className="flex shrink-0 items-center gap-1.5 h-[24px] mx-1 px-1.5 rounded-sm text-ui-md cursor-pointer text-left"
                 style={{ color: 'var(--sol-text)', transition: 'background-color 120ms' }}
                 onMouseEnter={e => (e.currentTarget.style.backgroundColor = 'var(--sol-hover-bg)')}
                 onMouseLeave={e => (e.currentTarget.style.backgroundColor = '')}

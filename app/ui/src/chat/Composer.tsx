@@ -1,5 +1,6 @@
 // The foot row always has the same height: the list above is anchored at its bottom, so a row that
 // comes and goes would move the text that the user reads.
+import { isTypingEarly } from '../lib/earlyTyping'
 import { isImeKey, isTyping } from '../lib/typing'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowUp, Square } from 'lucide-react'
@@ -74,7 +75,7 @@ export function Composer({
   useEffect(() => {
     const elsewhere = wasFocused.current && document.activeElement !== document.body
     wasFocused.current = focused
-    if (focused && !disabled && !elsewhere && !(passive && isTyping())) focusInput()
+    if (focused && !disabled && !elsewhere && !isTypingEarly() && !(passive && isTyping())) focusInput()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a new `focusInput` or `passive` is no reason to take the focus
   }, [focused, disabled])
 

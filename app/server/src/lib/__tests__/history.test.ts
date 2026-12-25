@@ -153,6 +153,7 @@ describe('getHistory', () => {
       modified: '2026-06-04T00:15:00.000Z',
       tokens: null,
       gitBranch: 'main',
+      cwd: PROJECT_A,
       liveSessionName: null,
     })
     expect(rows.find(r => r.id === 'claude-0001')).toMatchObject({
