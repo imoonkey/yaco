@@ -2,11 +2,11 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { open } from "node:fs/promises";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SessionState } from "../../src/lib/core/agent/model.ts";
-import { readChatPage, type ChatCursor } from "../../src/lib/core/agent/providers/transcript.ts";
+import { readChatPage, shownMode, type ChatCursor } from "../../src/lib/core/agent/providers/transcript.ts";
 import { parseClaudeLine, parseCodexLine } from "../../src/lib/core/agent/providers/transcript-items.ts";
 import { encodeClaudeCwd } from "../../src/lib/core/project/encode.ts";
 
@@ -80,6 +80,26 @@ describe("Claude records", () => {
     ["a user", { type: "user", message: { content: "hi" } }],
   ])("%s says nothing", (_name, record) => {
     expect(contextOf(record)).toEqual({});
+  });
+});
+
+describe("the mode in the footer of Claude", () => {
+  const box = readFileSync(new URL("../fixtures/screens/box/claude-empty-wide.ansi", import.meta.url), "utf-8");
+  const withMode = (text: string) => box.replace("manual mode on", text);
+  it.each([
+    ["manual mode on", null],
+    ["plan mode on (shift+tab to cycle)", { text: "plan mode on", tone: "plan" }],
+    ["accept edits on", { text: "accept edits on", tone: "edits" }],
+    ["auto mode on", { text: "auto mode on", tone: "auto" }],
+    ["something new on", undefined],
+    ["paste again to expand", undefined],
+  ])("%s", (text, mode) => {
+    expect(withMode(text)).toContain(text);
+    expect(shownMode(withMode(text), "claude")).toEqual(mode);
+  });
+  it("is not known below a dialog, and Codex has it in its log", () => {
+    expect(shownMode(`Do you want this?\n  ⏸ plan mode on\n`, "claude")).toBeUndefined();
+    expect(shownMode(box, "codex")).toBeUndefined();
   });
 });
 

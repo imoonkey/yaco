@@ -579,6 +579,17 @@ describe('GET /:handle/composer and /:handle/files', () => {
   })
 })
 
+it('GET /:handle/mode: what the footer of Claude says, and no look at Codex', async () => {
+  const mode = async () => (await sessionRoutes.request('/worker/mode')).json()
+  writeState('worker', 'idle')
+  writeFileSync(join(calls, 'screen'), `${claudeBox('')}\n  ⏸ plan mode on (shift+tab to cycle)`)
+  expect(await mode()).toEqual({ mode: { text: 'plan mode on', tone: 'plan' } })
+  writeState('worker', 'idle', { provider: 'codex' })
+  rmSync(join(calls, 'tmux.argv'))
+  expect(await mode()).toEqual({})
+  expect(recorded('tmux.argv')).toBeNull()
+})
+
 describe('the model of a session', () => {
   it('reads the choices', async () => {
     writeState('worker', 'idle')

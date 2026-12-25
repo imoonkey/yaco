@@ -163,7 +163,7 @@ to work.
   -> See: [prompts.md](prompts.md#which-prompt)
 
 - **`core/agent/transcript`** publishes `readChatPage`, the shape of
-  its cursor, page and items, `readChatImage` ([a picture of a prompt](providers.md#pictures-of-a-prompt)), and `readSubagentSteps` (-> See: [providers.md](providers.md#subagents)). The first also reads the Claude settings, for the size of the
+  its cursor, page and items, `readChatImage` ([a picture of a prompt](providers.md#pictures-of-a-prompt)), and `readSubagentSteps` (-> See: [providers.md](providers.md#subagents)), and `shownMode`, pure, for the mode in the footer of Claude. The first also reads the Claude settings, for the size of the
   context window, the `HEAD` of the checkout where the agent works, and the list of its
   background work, with at most 6 MB of the log around and after the time of that list. When the log of a Claude session is missing it reads
   two small files of Claude, for a [conversation in the background](state-contract.md#a-conversation-in-the-background). A poll also

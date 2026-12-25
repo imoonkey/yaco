@@ -2,6 +2,8 @@
 
 import { readFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
+import { stripAnsi } from "../model.ts";
+import { inputBoxOpen } from "./input-box.ts";
 import { userHome } from "./provider-home.ts";
 
 export interface ContextTokens {
@@ -77,6 +79,18 @@ const CLAUDE_MODES = new Map<string, PermissionMode>([
   ["auto", { text: "auto mode on", tone: "auto" }],
   ["plan", { text: "plan mode on", tone: "plan" }],
 ]);
+
+const CLAUDE_FOOTER_MODE = /^ {1,2}(?:⏵⏵|⏸) (.+? on)(?=\s|…|$)/;
+const FOOTER_ROWS = 4;
+
+/** The footer of Claude has a change by Shift+Tab, which the log has only at the next prompt.
+ * Undefined: the footer says something else now. */
+export function shownMode(rawScreen: string, providerId: string): PermissionMode | null | undefined {
+  if (providerId !== "claude" || !inputBoxOpen(rawScreen, providerId)) return undefined;
+  const rows = stripAnsi(rawScreen).split("\n").filter((line) => line.trim() !== "").slice(-FOOTER_ROWS);
+  const text = rows.flatMap((row) => CLAUDE_FOOTER_MODE.exec(row)?.[1] ?? []).at(-1);
+  return text === "manual mode on" ? null : [...CLAUDE_MODES.values()].find((mode) => mode.text === text);
+}
 
 function claudeMode({ permissionMode: id }: Json): Pick<SessionContext, "mode"> {
   return typeof id === "string" ? { mode: CLAUDE_MODES.get(id) ?? null } : {};

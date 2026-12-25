@@ -28,7 +28,7 @@ import { readMenu } from 'yaco-cli/core/agent/menu'
 import type { LiveText } from 'yaco-cli/core/agent/live-text'
 import { readLiveTurn, runningToolsDir, type LiveTurn } from 'yaco-cli/core/agent/live'
 import { readPromptView } from 'yaco-cli/core/agent/prompts'
-import { readChatImage, readChatPage, readSubagentSteps, type ChatCursor } from 'yaco-cli/core/agent/transcript'
+import { readChatImage, readChatPage, readSubagentSteps, shownMode, type ChatCursor } from 'yaco-cli/core/agent/transcript'
 import { WORKTREES_DIR } from 'yaco-cli/core/paths'
 import { existsSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
@@ -369,6 +369,16 @@ app.get('/:handle/menu', withState, async (c) => {
   if (state.status !== 'idle' && state.status !== 'processing') return c.json({ menu: null })
   try {
     return c.json({ menu: readMenu(await captureSessionScreen(c.req.param('handle')), state.provider) })
+  } catch (e) {
+    return fail(c, 500, e instanceof Error ? e.message : String(e))
+  }
+})
+
+app.get('/:handle/mode', withState, async (c) => {
+  const { state } = c.var
+  if (state.provider !== 'claude') return c.json({})
+  try {
+    return c.json({ mode: shownMode(await captureSessionScreen(c.req.param('handle')), state.provider) })
   } catch (e) {
     return fail(c, 500, e instanceof Error ? e.message : String(e))
   }

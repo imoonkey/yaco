@@ -47,6 +47,7 @@ HTTP API endpoint reference. All routes are prefixed with `/api`. Any `/api/*` p
 | GET | `/api/sessions/:handle/composer` | `{skillPrefix, filePrefix, commands, skills}`: what a message to the agent can name, read from the working directory of the session. In-process `readComposer`. 404 for an unknown session. -> See: [../../cli/providers.md](../../cli/providers.md#composer) |
 | GET | `/api/sessions/:handle/files` | The search index below the working directory of the session, with paths relative to it. Same builder as `/api/files/:project/search-index` (`lib/search-index.ts`). 404 for an unknown session |
 | GET | `/api/sessions/:handle/menu` | `{menu}`: null, or `{closes}` for a [menu of the TUI](../../cli/providers.md#menus) that has the keys. One tmux capture, and none unless the session is `idle` or `processing` |
+| GET | `/api/sessions/:handle/mode` | `{mode?}`: the permission mode in the footer of Claude, null for the default one. Absent when the footer does not say it, and for Codex. One tmux capture |
 | POST | `/api/sessions/:handle/close-menu` | `yaco agent close-menu` (one `Escape`). 409 when Escape does not surely close what the terminal shows |
 | GET | `/api/sessions/:handle/models` | `{models: [{name, detail}], efforts}` → `yaco agent model`. 409 when the list is not kept yet and the session is not idle |
 | POST | `/api/sessions/:handle/model` | `{model, effort}` → `yaco agent model --set`: for this session only. 409 when the menu does not offer it, or the terminal shows something unknown |

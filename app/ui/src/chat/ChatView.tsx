@@ -18,6 +18,7 @@ import { hasFailed, isAnswered, isCommandText, isCovered, isPrompt, lastEvent, u
 import { TerminalNote } from './TerminalNote'
 import { useChatTranscript } from './useChatTranscript'
 import { useMenu } from './useMenu'
+import { useMode } from './useMode'
 import { useSuggestion } from './useSuggestion'
 import type { ChatFiles } from './useChatFiles'
 import type { ChatVoice } from './VoiceTake'
@@ -203,6 +204,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
   const suggestion = draft === '' && images.length + uploading === 0 && sent.length === 0 && !failed && voice.session === null ? suggested : null
   const takeSuggestion = suggestion === null ? null : () => dictate(name, suggestion)
 
+  const mode = useMode(name, page?.context.mode, session.statusEnteredAt ?? '', visible)
   const disabled = !page || !ACCEPTS_TEXT.has(status)
   const drop = useImageDrop(name, !disabled && openAgent === null)
   const alert = error ?? imageError
@@ -266,7 +268,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
           focused={visible && focused && !isMobile && page !== null && openAgent === null} focusAgain={composed}
           passive={passive}
         />
-        <StatusBar key={name} handle={name} context={page?.context} isIdle={status === 'idle'} onShowChanges={files.showChanges} onRefused={() => void lookForMenu()} />
+        <StatusBar key={name} handle={name} context={page ? { ...page.context, mode } : undefined} isIdle={status === 'idle'} onShowChanges={files.showChanges} onRefused={() => void lookForMenu()} />
         </div>
       </div>
     </div>

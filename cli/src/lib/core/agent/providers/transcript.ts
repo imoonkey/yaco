@@ -16,6 +16,7 @@ import { resolveSubagentLog, type SubagentLog } from "./subagent-log.ts";
 import { contextsOf, type LogRecord, type ReadOlder, type RecordContext } from "./transcript-context.ts";
 import type { ChatContent, LineParser } from "./transcript-items.ts";
 
+export { shownMode } from "./session-context.ts";
 export type { ChatContent, ToolAction } from "./transcript-items.ts";
 export { readSubagentSteps } from "./subagent-steps.ts";
 export { readChatImage } from "./transcript-image.ts";

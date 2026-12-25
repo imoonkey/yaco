@@ -2,7 +2,7 @@ import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } fr
 import type { Project, AgentSession, FileNode, GitChange, SessionProvider, HistorySession, ProviderUsage, ProviderAccounts, AccountUseResult, ChatPrompt, ModelChoices, OpenMenu, PromptReply } from '../types'
 import type { ComposerCatalog } from '../chat/picker'
 import type { LiveTurn } from '../chat/live'
-import type { ChatPage } from '../chat/transcript'
+import type { ChatPage, SessionContext } from '../chat/transcript'
 import type { SearchEntry } from '../lib/fuzzySearch'
 import { readFailed, useSSERefresh, type RefreshScope } from './useSSE'
 import { assertOk, errorText } from '../lib/apiError'
@@ -545,6 +545,11 @@ export function interruptSession(name: string): Promise<{ inputHeld: boolean }> 
 
 export async function fetchMenu(name: string): Promise<OpenMenu | null> {
   return (await fetchChatJson<{ menu: OpenMenu | null }>(`/sessions/${encodeURIComponent(name)}/menu`, new AbortController().signal)).menu
+}
+
+/** Undefined: the terminal does not say it now. */
+export async function fetchMode(name: string, signal: AbortSignal): Promise<SessionContext['mode']> {
+  return (await fetchJson<{ mode?: SessionContext['mode'] }>(`/sessions/${encodeURIComponent(name)}/mode`, signal)).mode
 }
 
 export async function closeMenu(name: string): Promise<void> {
