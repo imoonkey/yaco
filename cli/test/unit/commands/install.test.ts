@@ -462,6 +462,23 @@ describe("runInstall — global-link safety", () => {
     expect(readlinkSync(join(container, SKILL_A))).toBe(shippedSkill(SKILL_A));
   });
 
+  it("--force: the dry run names both changed links and changes none, the real run retargets them", async () => {
+    const home = process.env["HOME"]!;
+    const links = [join(home, ".claude", "skills"), join(home, ".agents", "skills")] as const;
+    for (const link of links) {
+      mkdirSync(join(link, ".."), { recursive: true });
+      symlinkSync("/some/old/skills", link);
+    }
+    const plan = await runInstall(baseOpts({ force: true, dryRun: true, json: true }));
+    expect(plan.actions).toContain(`migrate ${links[0]}: whole-dir symlink → per-skill links`);
+    expect(plan.actions).toContain(`relink ${links[1]} -> ${links[0]}`);
+    expect(links.map((link) => readlinkSync(link))).toEqual(["/some/old/skills", "/some/old/skills"]);
+
+    const { actions } = await runInstall(baseOpts({ force: true }));
+    expect(actions).toContain(`symlink ${links[1]} -> ${links[0]}`);
+    expect(readlinkSync(links[1])).toBe(links[0]);
+  });
+
   it("--skip-links leaves all global links untouched (even when stale)", async () => {
     const home = process.env["HOME"]!;
     const claudeDir = join(home, ".claude");

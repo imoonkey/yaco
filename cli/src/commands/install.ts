@@ -76,8 +76,8 @@ export interface InstallReport {
   doctor?: DoctorReport;
 }
 
-function defaultOptions(): InstallOptions {
-  return {
+function parseOpts(argv: string[]): InstallOptions {
+  const out: InstallOptions = {
     cliOnly: false,
     skipHooks: false,
     noRegistry: false,
@@ -87,10 +87,6 @@ function defaultOptions(): InstallOptions {
     force: false,
     json: false,
   };
-}
-
-function parseOpts(argv: string[]): InstallOptions {
-  const out = defaultOptions();
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     switch (a) {
@@ -164,28 +160,21 @@ function upsertSymlink(
     );
   }
   if (kind === "symlink") {
-    let current: string | null = null;
-    try { current = readlinkSync(linkPath); } catch { /* fall through */ }
-    if (current !== null) {
-      const sameTarget = realpathOr(resolveLinkTarget(linkPath, current)) === realpathOr(target);
-      if (sameTarget) return;
-      if (!force) {
-        throw new CliError(
-          ErrCode.CONFLICT,
-          `${linkPath} already points at ${current}; refusing to retarget to ${target} (re-run with --force, or --skip-links to leave it alone)`,
-          { linkPath, currentTarget: current, newTarget: target },
-        );
-      }
+    const current = readlinkSync(linkPath);
+    if (realpathOr(resolveLinkTarget(linkPath, current)) === realpathOr(target)) return;
+    if (!force) {
+      throw new CliError(
+        ErrCode.CONFLICT,
+        `${linkPath} already points at ${current}; refusing to retarget to ${target} (re-run with --force, or --skip-links to leave it alone)`,
+        { linkPath, currentTarget: current, newTarget: target },
+      );
     }
-    if (dryRun) {
-      actions.push(`relink ${linkPath} -> ${target}`);
-      return;
-    }
-    unlinkSync(linkPath);
-  } else if (dryRun) {
-    actions.push(`symlink ${linkPath} -> ${target}`);
+  }
+  if (dryRun) {
+    actions.push(`${kind === "symlink" ? "relink" : "symlink"} ${linkPath} -> ${target}`);
     return;
   }
+  if (kind === "symlink") unlinkSync(linkPath);
   mkdirSync(dirname(linkPath), { recursive: true });
   symlinkSync(target, linkPath);
   actions.push(`symlink ${linkPath} -> ${target}`);
@@ -314,11 +303,7 @@ function ensureSkillsContainer(
   try {
     st = lstatSync(path);
   } catch {
-    if (dryRun) {
-      actions.push(`create dir ${path}`);
-      return;
-    }
-    mkdirSync(path, { recursive: true });
+    if (!dryRun) mkdirSync(path, { recursive: true });
     actions.push(`create dir ${path}`);
     return;
   }
@@ -331,12 +316,10 @@ function ensureSkillsContainer(
         { linkPath: path, currentTarget: current },
       );
     }
-    if (dryRun) {
-      actions.push(`migrate ${path}: whole-dir symlink → per-skill links`);
-      return;
+    if (!dryRun) {
+      unlinkSync(path);
+      mkdirSync(path, { recursive: true });
     }
-    unlinkSync(path);
-    mkdirSync(path, { recursive: true });
     actions.push(`migrate ${path}: whole-dir symlink → per-skill links`);
     return;
   }
