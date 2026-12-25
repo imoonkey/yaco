@@ -6,6 +6,8 @@ Measured with a generated log of 157 MB, about twice the items of the largest re
 - The search of the browser finds only what is drawn.
 - **Fix:** a chat that was away while its log grew by more than 4 MB opened at its end. The limit is 32 MB now, and a reading place is kept up to 5000 items from the end.
 - **Fix:** a new folder behind a link to another disk took the lock of the disk of the project.
+- **Fix:** a page of a project whose folder was gone made that folder again with a new file, a new folder or a save.
+- An error of the attention pass that stays gives one line in the log of the server.
 - **Fix:** "Show changes" opened the project itself for a worktree in `.claude/worktrees` that the list did not have.
 - `yaco worktree merge` and `cleanup` with `--base origin/<branch>` say which local branch to name.
 - -> See: [chat-view.md](main/app/ui/chat-view.md)
