@@ -612,7 +612,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
       return
     }
     const target = checkout === projectPath ? null : checkout
-    setCompare(compareKey(projectName, target), { mode: target !== null, base: null, head: WORKING_TREE, reveal: true })
+    setCompare(compareKey(projectName, target), { mode: target !== null, base: null, head: WORKING_TREE, reveal: true, roomy: true })
     onWorktreeSelect(target)
     updateLayout({ showSidebar: true, showChanges: true })
     const from = latestRef.current.mobilePane

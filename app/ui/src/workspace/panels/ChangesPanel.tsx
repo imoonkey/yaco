@@ -144,7 +144,7 @@ function useChangesHeader(): PanelHeaderSlots {
     <div className="flex gap-0.5 items-center">
       <button
         type="button"
-        onClick={() => setCompare(key, { mode: !mode })}
+        onClick={() => setCompare(key, { mode: !mode, roomy: false })}
         className="section-header-icon-btn"
         title={mode ? 'Exit compare mode' : 'Compare refs'}
         aria-label={mode ? 'Exit compare mode' : 'Compare refs'}

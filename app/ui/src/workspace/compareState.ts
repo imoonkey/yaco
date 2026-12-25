@@ -11,10 +11,12 @@ type CompareState = {
   mode: boolean; /** Null: the default branch, which the server names. */ base: string | null; head: string; result: CompareResult | null
   /** Bring the section into view. */
   reveal: boolean
+  /** Since "Show changes", the panel has half of its column. */
+  roomy: boolean
 }
 type CompareSlot = CompareState & { key: string }
 
-const DEFAULT_COMPARE: CompareState = { mode: false, base: null, head: WORKING_TREE, result: null, reveal: false }
+const DEFAULT_COMPARE: CompareState = { mode: false, base: null, head: WORKING_TREE, result: null, reveal: false, roomy: false }
 
 // Discarded when the key changes: a way back to a project must not show its old compare.
 let compareSlot: CompareSlot | null = null

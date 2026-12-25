@@ -140,7 +140,8 @@ Displays git-changed files from `useGitStatus()`.
 **Show changes** in the menu of a session row, or a click on the folder below the composer in Chat, selects the
 checkout of the session and opens the comparison `main` (`master` in a repository without `main`) → `Working Tree`: all commits of the branch, and what is not
 committed or not in git yet. For a session in the primary checkout it opens the plain list. On a phone, back returns
-to the chat. (`showChangesOf` in `WorkspaceProvider.tsx`)
+to the chat. On a desktop the click gives Changes about half of its column until the comparison ends, or until another
+project or worktree is open. The stored layout does not change, and a size that the user dragged stays. (`showChangesOf` in `WorkspaceProvider.tsx`)
 
 A comparison starts at the commit where the two sides parted, so what `main` got later is not in it. The list
 loads again at each git signal, because a merge can leave the git status equal.

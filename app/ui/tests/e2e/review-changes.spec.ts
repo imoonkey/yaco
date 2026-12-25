@@ -75,6 +75,34 @@ for (const device of ['desktop', 'phone'] as Device[]) {
       }
     })
 
+    if (device === 'desktop') {
+      test('the click gives Changes half of the column, but keeps a size that the user set', async ({ page }) => {
+        await openChat(page, project, session, device)
+        const panel = page.locator('[data-panel-leaf="changes"]')
+        const height = async () => (await panel.boundingBox())!.height
+        const show = () => page.getByRole('button', { name: 'Show changes in fix' }).click()
+        const exit = () => page.getByRole('button', { name: 'Exit compare mode' }).click()
+        const stored = await height()
+        await show()
+        await expect.poll(height).toBeGreaterThan(350)
+        await exit()
+        await expect.poll(height).toBeCloseTo(stored, 0)
+
+        const { x, y, width } = (await panel.boundingBox())!
+        await page.mouse.move(x + width / 4, y - 1)
+        await page.mouse.down()
+        await page.mouse.move(x + width / 4, y - 61, { steps: 6 })
+        await page.mouse.up()
+        await expect.poll(height).toBeCloseTo(stored + 60, -1)
+        const set = await height()
+        await page.waitForTimeout(700) // the layout is saved after 300 ms
+        await page.reload()
+        await show()
+        await expect(rows(page).first()).toBeVisible()
+        expect(await height()).toBeCloseTo(set, -1)
+      })
+    }
+
     test('the menu of a session leads to its changes', async ({ page }) => {
       await openChat(page, project, session, device)
       if (device === 'phone') await page.getByText('Browse', { exact: true }).click()
