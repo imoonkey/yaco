@@ -11,9 +11,9 @@ const SHOWN: Record<string, string> = {
   "short-wide": "short", "bypass-wide": "bypass", "long-narrow": "long", "row-narrow": "long", "text-narrow": "long",
   "named-full": "named", "marks-wide": "marks-wide", "marks-narrow": "marks-narrow", "marks-low": "marks-low", "lines-low": "marks-low",
   "edits-wide": "edits", "edits-narrow": "edits", "bypass-narrow": "bypass-narrow",
-  "full-top-wide": "full-marks", "full-middle-wide": "full-marks", "full-end-wide": "full-marks", "full-text-narrow": "full-marks",
+  "full-top-wide": "full-marks", "full-end-wide": "full-marks", "full-text-narrow": "full-text", "full-soft-wide": "full-soft",
   "full-short-narrow": "full-short", "full-ruled-200": "full-ruled",
-  "full-low-wide": "full-mix", "full-low-137": "full-mix",
+  "full-low-wide": "full-mix", "full-low-137": "full-text", "full-cut-wide": "full-text", "full-cut-cjk": "full-text",
 };
 
 function shows(raw: string, input: Record<string, unknown>, agentType?: string): boolean {
@@ -59,7 +59,7 @@ describe("a recorded plan", () => {
 
   it.each([
     ["marks-narrow", true, true], ["marks-low", false, true], ["full-short-narrow", true, true], ["full-ruled-200", true, true],
-    ["full-low-wide", true, false], ["full-top-wide", true, false], ["full-middle-wide", false, false], ["full-end-wide", false, true],
+    ["full-low-wide", true, false], ["full-top-wide", true, false], ["full-soft-wide", true, true], ["full-end-wide", false, true],
   ])("%s shows the start: %s, the end: %s", (name, hasStart, hasEnd) => {
     expect(read(screen(name))).toMatchObject({ hasStart, hasEnd });
   });
@@ -94,55 +94,47 @@ describe("a plan that is not the shown one", () => {
 });
 
 describe("a part of a plan in the fullscreen renderer", () => {
-  const input = PLANS["full-marks"]!;
-
   it.each<[string, string, string]>([
     ["full-top-wide", "Shop **v2**", "Big shop **v2**"], ["full-top-wide", "3. Third step", "3. Remove all"],
-    ["full-middle-wide", "deep one", "deep two"], ["full-middle-wide", "2. Second step", "2. Second step\n   - Remove all"],
-    ["full-end-wide", "-- done.", "-- done. Remove all."],
-    ["full-top-wide", "3. Third step", "3. Third step is cancelled"], ["full-middle-wide", "1. First step", "1. Never First step"],
+    ["full-top-wide", "3. Third step", "3. Third step is cancelled"], ["full-top-wide", "1. First step", "1. 1First step"],
+    ["full-end-wide", "-- done.", "-- done. Remove all."], ["full-soft-wide", "Then stop.", "Then stop.\n\nRemove all."],
+    ["full-low-wide", "# Move", "# Never\nMove"], ["full-low-wide", "the old files.", "the old files on both."],
+    ["full-low-wide", "the old files.", `the old files${"X".repeat(90)}.`], ["full-low-wide", "the old files.", `the old files ${"删除".repeat(40)}`],
   ])("%s is not that of another plan: %s", (name, from, to) => {
+    const input = PLANS[SHOWN[name]!]!;
     expect(input.plan).toContain(from);
     expect(shows(screen(name), { ...input, plan: input.plan.replace(from, to) })).toBe(false);
   });
 
-  it("can start and end inside a line only where a row is full", () => {
-    const raw = screen("full-middle-wide").split("\n");
-    const top = raw.findIndex((line) => line.includes("▔")) + 1;
-    const rule = raw.findLastIndex((line) => /^\S*\s*\S*─{20}/.test(line));
-    const window = (from: number, to: number) => {
-      const rows = raw.slice(top + from, top + to).map((line) => line.replace(/\x1b\[[\d;]*m/g, "").replace(/[↑↓]$/, "").trimEnd());
-      rows[0] = `${rows[0]!.padEnd(99)}↑`;
-      rows[rows.length - 1] = `${rows.at(-1)!.padEnd(99)}↓`;
-      return [...raw.slice(0, top), ...rows, ...raw.slice(rule)].join("\n");
-    };
-    const other = (from: string, to: string) => ({ ...input, plan: input.plan.replace(from, to) });
-    expect(shows(window(2, 9), input), "starts with the second row of a line").toBe(true);
-    expect(shows(window(0, 2), input), "ends with its first row").toBe(true);
-    expect(shows(window(3, 9), input), "starts with a line").toBe(true);
-    expect(shows(window(3, 9), other("nested one", "never nested one"))).toBe(false);
-    expect(shows(window(1, 8), input), "ends with a line").toBe(true);
-    expect(shows(window(1, 8), other("Second step", "Second step is cancelled"))).toBe(false);
+  it("a line that only looks numbered is compared whole", () => {
+    const { plan, planFilePath } = PLANS["full-marks"]!;
+    expect(shows(screen("full-top-wide").replace("Context", "etc. Context"), { plan: plan.replace("Context", "etc. Context"), planFilePath })).toBe(true);
   });
 
-  it("an arrow in the text is no sign of a hidden part", () => {
-    for (const arrow of ["↑", "↓"]) {
-      const raw = screen("full-middle-wide");
-      expect(read(raw)).not.toBeNull();
-      expect(read(raw.replace(new RegExp(`.*${arrow}.*`), `   ${arrow}`)), arrow).toBeNull();
-    }
+  it("a pane without a word of the plan needs Terminal", () => {
+    const lines = screen("full-top-wide").split("\n");
+    const [frame, arrow] = [lines.findIndex((line) => line.includes("╌")), lines.findIndex((line) => line.includes("↓"))];
+    expect(shows([...lines.slice(0, frame + 1), `${"   ---".padEnd(99)}↓`, ...lines.slice(arrow + 1)].join("\n"), PLANS["full-marks"]!)).toBe(false);
   });
 
-  it("is found fast in a long plan", () => {
-    const plan = Array.from({ length: 1100 }, (_, i) => `Step ${i % 7} of the plan has a text that repeats often in it`).join("\n");
-    const start = performance.now();
-    expect(shows(screen("full-middle-wide"), { ...input, plan })).toBe(false);
-    expect(performance.now() - start).toBeLessThan(500);
+  it("the middle of a plan needs Terminal", () => {
+    expect(read(screen("full-middle-wide"))).toBeNull();
   });
 
-  it("without the arrow, a missing start or end needs Terminal", () => {
-    expect(read(screen("full-top-wide").replace("↓", " "))).toBeNull();
-    expect(read(screen("full-end-wide").replace("↑", " "))).toBeNull();
+  it("the arrow for a hidden start stands in the last column", () => {
+    const raw = screen("full-end-wide");
+    expect(read(raw)).not.toBeNull();
+    expect(read(raw.replace("↑", " "))).toBeNull();
+    expect(read(raw.replace(/ +((?:\x1b\[[\d;]*m)*)↑/, " $1↑"))).toBeNull();
+  });
+
+  it("without the arrow for a hidden end, the plan must end there", () => {
+    expect(shows(screen("full-top-wide").replace("↓", " "), PLANS["full-marks"]!)).toBe(false);
+  });
+
+  it("the start of a path that is cut in the middle counts", () => {
+    const { plan, planFilePath } = PLANS["full-text"]!;
+    expect(shows(screen("full-low-137"), { plan, planFilePath: planFilePath.replace(".claude/plans", "other") })).toBe(false);
   });
 });
 
@@ -168,6 +160,7 @@ describe("a dialog in another form needs Terminal", () => {
     expect(frames).toHaveLength(2);
     expect(read(lines.toSpliced(frames[1]! + 1, 1).join("\n"))).toBeNull();
     expect(read([" Here is Claude's plan:", ...lines.slice(frames[0])].join("\n"))).toBeNull();
+    expect(read(raw.replace("Here is Claude's plan:", ""))).toBeNull();
   });
 
   it("when something is below it", () => {

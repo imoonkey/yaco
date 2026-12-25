@@ -1,26 +1,18 @@
 
   [38;5;240m⎿  /plan to preview[39m
 [38;5;27m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-[39m   [1;3;4mMove the shop to Postgres[0m                                                                                                            [38;5;240m↑
+[39m   [1m[38;5;27mReady to code?[0m
+[1m[38;5;27m  [0m[38;5;248m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[39m
+[38;5;248m   [1;3;4m[39mMove the shop to Postgres[0m
 
-[39m   The shop keeps its orders in [1mJSON files [0mtoday, and with more than [38;5;27m10000 [39morders each page needs several seconds; this plan moves
-   them to Postgres, step by step, with no time in which the shop is closed.
-
-   1. Add the table [38;5;27morders [39mwith the columns id, customer, total and state, and a migration that can run twice without harm, because
-      the deploy starts it on each machine.
-      - Write the old file and the new table at the same time for one week, and compare both each night with the script
-        [38;5;27mscripts/compare-orders.ts[39m.
-      - Read from the table only after seven nights without a difference.
-   2. Remove the old files.
-
-   把商店的订单从文件迁移到数据库，每天晚上比较两边的数据，连续七天没有差别之后才从数据库读取，然后删除旧文件，最后更新文档和测试，确
-   保没有遗漏任何步骤。                                                                                                                 [38;5;240m↓
-[38;5;248m  [38;5;27m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[39m
+   The shop keeps its orders in [1mJSON files [0mtoday, and with more than [38;5;27m10000 [39morders each page needs several seconds; this plan moves
+   them to Postgres, step by step, with no time in which the shop is closed.                                                            [38;5;240m↓
+[39m  [38;5;27m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[39m
 [38;5;27m   [39mWould you like to proceed?
    [38;5;27m❯ [38;5;240m1. [38;5;27mYes, and use auto mode[39m
      [38;5;240m2. [39mYes, manually approve edits
      [38;5;240m3. Tell Claude what to change[39m
         [38;5;240mshift+tab to approve with this feedback[39m
 
-[38;5;240m   ctrl+g to edit in Vim · ~/.claude/pl…/read-mix-md-your-plan-misty-alpaca-of-d13f8ea8-35e1-4976-8186-7ccc0680f379.md · esc to cancel[39m
-[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── mx ─
+[38;5;240m   ctrl+g to edit in Vim · ~/.claude/p…/read-mix-md-your-plan-lexical-hoare-of-80178d3d-5a0d-4292-bf5f-a79d937b09f7.md · esc to cancel[39m
+[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── m1x ─

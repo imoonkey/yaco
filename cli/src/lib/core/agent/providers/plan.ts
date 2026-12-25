@@ -1,5 +1,5 @@
-/** The dialog in which Claude shows a plan. The pane can show a part of the plan only, and the text
- * is drawn from Markdown. -> See: `doc/main/cli/prompts.md#plans` */
+/** The dialog in which Claude shows a plan. A low pane shows the start or the end of it only, and
+ * the text is drawn from Markdown. -> See: `doc/main/cli/prompts.md#plans` */
 
 import type { PromptPermission } from "../prompts.ts";
 import { CLAUDE_FRAME, CLAUDE_HIDDEN_PART, CLAUDE_ROW, CLAUDE_RULE, displayWidth, isBlank, items, trimBlank, WRAP_SLACK, wrapped, type Wrapped } from "./screen-text.ts";
@@ -17,8 +17,8 @@ export interface PlanDialog {
   /** The rows start where the plan starts, and end where it ends. */
   hasStart: boolean;
   hasEnd: boolean;
-  /** The end of the path, as the footer has it. */
-  file: string;
+  /** The path as the footer has it: its end, and a part before the "…" in it. */
+  file: { start: string; end: string };
   /** The row that approves the plan and each edit apart. */
   approveKey: `${number}`;
   /** Only when it is the one row above, with words that were recorded. Its key is 1. */
@@ -37,13 +37,12 @@ const OTHER_ROWS: OtherApproval[] = [
 ];
 const TEXT_ROW_HINT = "shift+tab to approve with this feedback";
 const TITLE = "Ready to code? Here is Claude's plan:";
-const FOOTER = /^ctrl\+g to edit in [^·]+ · (?:\S*…|~)?(\S+\.md) · esc to cancel$/;
+const FOOTER = /^ctrl\+g to edit in [^·]+ · (?:~(\S*)…|[…~])?(\S+\.md) · esc to cancel$/;
 
 const joined = (lines: string[]) => lines.map((line) => line.trim()).filter(Boolean).join(" ");
 
 /** Below 28 rows the fullscreen renderer has the first line only. */
 const LOW_TITLE = "Ready to code?";
-const TITLE_ENDS = ["", "Here is Claude's plan:"];
 const FULLSCREEN_TOP = /^▔+$/;
 
 interface FullscreenLayout {
@@ -80,19 +79,21 @@ export function readPlan(rawScreen: string[]): PlanDialog | null {
   const width = displayWidth(lines[top]!);
   const choice = readChoice(trimBlank(below.slice(0, rowsEnd)), width);
   const footer = below.slice(rowsEnd).filter((line) => !isBlank(line) && !CLAUDE_HIDDEN_PART.test(line));
-  const file = FOOTER.exec(joined(footer))?.[1];
+  const [, pathStart = "", pathEnd] = FOOTER.exec(joined(footer)) ?? [];
   const above = lines.slice(0, top);
   const last = above.findLastIndex((line) => !isBlank(line));
-  const hasEnd = CLAUDE_FRAME.test(above[last] ?? "");
-  if (!choice || !file || (fullscreen ? !hasEnd && !fullscreen.isCutBelow : !hasEnd || last !== top - 2)) return null;
-  const shown = hasEnd ? above.slice(0, last) : above;
+  const hasFrame = CLAUDE_FRAME.test(above[last] ?? "");
+  // Without an arrow, the fullscreen renderer can hide that frame, but no text.
+  const hasEnd = hasFrame || (fullscreen !== null && !fullscreen.isCutBelow);
+  if (!choice || !pathEnd || (!fullscreen && (!hasFrame || last !== top - 2))) return null;
+  const shown = hasFrame ? above.slice(0, last) : above;
   const frame = shown.findLastIndex((line) => CLAUDE_FRAME.test(line));
   const start = shown.findLastIndex((line) => CLAUDE_RULE.test(line));
   const hasStart = frame !== -1;
   const title = joined(shown.slice(start + 1, Math.max(frame, 0)));
-  const isTitle = title === TITLE || (fullscreen && title === LOW_TITLE) || (fullscreen?.isCutAbove && start === -1 && TITLE_ENDS.includes(title));
-  if (hasStart ? !isTitle : fullscreen && !fullscreen.isCutAbove) return null;
-  return { ...choice, file, hasStart, hasEnd, width, rows: shown.slice(frame + 1) };
+  const isTitle = title === TITLE || (fullscreen !== null && title === LOW_TITLE);
+  if (hasStart ? !isTitle : !hasEnd || (fullscreen && !fullscreen.isCutAbove)) return null;
+  return { ...choice, file: { start: pathStart, end: pathEnd }, hasStart, hasEnd, width, rows: shown.slice(frame + 1) };
 }
 
 function readChoice(lines: string[], width: number): Pick<PlanDialog, "approveKey" | "other" | "cursor" | "textRow" | "text"> | null {
@@ -143,74 +144,74 @@ function listTables(lines: string[]): string[] {
   });
 }
 
-/** The lines of a plan without the marks that the TUI does not draw. */
-const drawnLines = (lines: string[]) => lines
+const NUMBER = /^[\s>]*\d+[.)]\s/;
+
+/** The lines that are compared, with the text of a link only. */
+const comparedLines = (lines: string[]) => lines
   .filter((line) => !/^\s*(```|~~~)/.test(line) && !DRAWN.test(line))
-  .map((line) => line.replace(/^[\s>]*(\d+[.)]|[-*+])\s+/, "").replace(/\[([^\]]*)\]\([^)\s]*\)/g, "$1").replace(/\*\*|`/g, ""))
-  .filter((line) => plain(line) !== "");
+  .map((line) => line.replace(/\[([^\]]*)\]\([^)\s]*\)/g, "$1"));
 
-/** The shown rows are a part of this plan, in one piece. The cells of a table with a frame wrap
+/** The shown rows are the start or the end of this plan. The cells of a table with a frame wrap
  * side by side, so it is not compared. Claude counts a list again, with letters in a nested one. */
-export function showsPlan(dialog: PlanDialog, { plan, path }: PromptPermission & { kind: "plan" }): boolean {
-  if (!path?.endsWith(dialog.file)) return false;
+export function showsPlan({ rows, hasStart, hasEnd, file, width }: PlanDialog, { plan, path }: PromptPermission & { kind: "plan" }): boolean {
+  if (!path?.endsWith(file.end) || !path.includes(file.start)) return false;
   const lines = plan.split("\n").filter((line) => !/^[\s|:-]*\|[\s|:-]*$/.test(line));
-  const hasTable = lines.some((line) => TABLE_ROW.test(line));
-  return hasRows(drawnLines(lines.filter((line) => !TABLE_ROW.test(line))), dialog)
-    || (hasTable && hasRows(drawnLines(listTables(lines)), dialog));
+  const forms = [lines.filter((line) => !TABLE_ROW.test(line)), listTables(lines)].map(comparedLines);
+  return forms.some((form) => (hasEnd ? endsWithRows(form, rows, hasStart) : startsWithRows(form, rows, width)));
 }
 
-function hasRows(lines: string[], { rows, hasStart, hasEnd, width }: PlanDialog): boolean {
-  const isText = (row: string) => !DRAWN.test(row) && plain(row) !== "";
-  const texts = rows.filter(isText);
-  if (texts.length === 0) return false;
-  const pattern = texts.map((row) => {
-    const mark = plain(LIST_MARK.exec(row)?.[0] ?? "");
-    return `${mark && `(?:${mark})?`}${plain(row).slice(mark.length)}`;
-  }).join("");
-  const text = lines.map(plain).join("");
-  const found = new RegExp(`${hasStart ? "^" : ""}${pattern}${hasEnd ? "$" : ""}`, "gu");
-  const [first, last] = [isText(rows[0]!) ? rows[0]! : null, isText(rows.at(-1)!) ? rows.at(-1)! : null];
-  for (let match = found.exec(text); match; match = found.exec(text)) {
-    const [start, end] = [match.index, match.index + match[0].length];
-    const startsRight = first !== null && text.startsWith(plain(first), start) ? wrapsBefore(lines, start, first, width) : cutLine(lines, start) === null;
-    if (startsRight && (last ? wrapsAfter(lines, end, last, width) : cutLine(lines, end) === null)) return true;
-    found.lastIndex = start + 1;
+function endsWithRows(lines: string[], rows: string[], isWhole: boolean): boolean {
+  let rest = plain(lines.map((line) => line.replace(NUMBER, "")).join("\n"));
+  let hasText = false;
+  for (const row of rows.toReversed()) {
+    if (DRAWN.test(row)) continue;
+    const shown = [row, row.replace(LIST_MARK, "")].map(plain).find((part) => rest.endsWith(part));
+    if (shown === undefined) return false;
+    rest = rest.slice(0, rest.length - shown.length);
+    hasText ||= shown !== "";
   }
-  return false;
+  return hasText && (!isWhole || rest === "");
 }
 
-/** The line that has this place of the text inside it. Null: a line starts or ends there. */
-function cutLine(lines: string[], place: number): { left: string; right: string } | null {
-  let rest = place;
-  for (const line of lines) {
-    if (rest === 0) return null;
-    const { length } = plain(line);
-    if (rest < length) {
-      let left = "";
-      for (const char of line) {
-        if (rest === 0) break;
-        left += char;
-        rest -= plain(char).length;
-      }
-      return { left, right: line.slice(left.length) };
+/** Each line of the plan starts in a row of its own. */
+function startsWithRows(lines: string[], rows: string[], width: number): boolean {
+  const waiting = lines.filter((line) => plain(line) !== "").toReversed();
+  let rest = "";
+  let lastText = -1;
+  for (const [i, row] of rows.entries()) {
+    if (DRAWN.test(row) || plain(row) === "") continue;
+    let shown = row;
+    if (plain(rest) === "") {
+      const line = waiting.pop();
+      if (line === undefined) return false;
+      rest = line.replace(NUMBER, "");
+      if (NUMBER.test(line)) shown = row.replace(LIST_MARK, "");
     }
-    rest -= length;
+    const next = afterText(rest, plain(shown));
+    if (next === null) return false;
+    rest = next;
+    lastText = i;
   }
-  return null;
+  return lastText !== -1 && (plain(rest) === "" || (lastText === rows.length - 1 && isFull(rows[lastText]!, rest, width)));
 }
 
-/** The first row of the pane can go on with a line only when the hidden part has filled a row. */
-function wrapsBefore(lines: string[], place: number, row: string, width: number): boolean {
-  const cut = cutLine(lines, place);
-  const [, indent, word] = /^(\s*)(\S*)/.exec(row)!;
-  return cut === null || indent!.length + displayWidth(cut.left) + displayWidth(word!) > width - WRAP_SLACK;
+/** What follows these letters at the start of a line. */
+function afterText(line: string, letters: string): string | null {
+  let rest = letters;
+  for (const [i, char] of Array.from(line).entries()) {
+    if (rest === "") return Array.from(line).slice(i).join("");
+    const letter = plain(char);
+    if (!rest.startsWith(letter)) return null;
+    rest = rest.slice(letter.length);
+  }
+  return rest === "" ? "" : null;
 }
 
-/** The last row can stop inside a line only when the next word has no room in it. */
-function wrapsAfter(lines: string[], place: number, row: string, width: number): boolean {
-  const cut = cutLine(lines, place);
-  if (cut === null) return true;
-  const [, gap, word] = /^[^\p{L}\p{N}\s]*(\s*)(\S*)/u.exec(cut.right)!;
-  const [char = ""] = word!;
-  return displayWidth(row) + gap!.length + displayWidth(displayWidth(char) === 2 ? char : word!) > width - WRAP_SLACK;
+/** A row can stop inside a line only where the next word, or the next letter of a word, has no
+ * room in it. */
+function isFull(row: string, rest: string, width: number): boolean {
+  const [, gap, word] = /^[^\p{L}\p{N}\s]*(\s*)(.\S*)/u.exec(rest)!;
+  const [letter] = word!;
+  const next = gap === "" || displayWidth(letter!) === 2 ? letter! : word!;
+  return displayWidth(row) + gap!.length + displayWidth(next) > width - WRAP_SLACK;
 }
