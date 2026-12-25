@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { isTaskScreenKey } from '../taskKeys'
+import { useBackLayer } from '../../hooks/useBackLayer'
 import { isImeKey } from '../../lib/typing'
 
 type InlineEditProps = {
@@ -20,6 +21,7 @@ function DropdownPopover({ options, value, onSelect, onClose }: {
   onClose: () => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
+  useBackLayer(true, onClose)
   const [focusedIdx, setFocusedIdx] = useState(() => {
     const idx = options.findIndex(o => o.value === value)
     return idx >= 0 ? idx : 0

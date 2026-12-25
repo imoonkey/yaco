@@ -9,6 +9,7 @@ import { FileTypeIcon } from '../../components/fileExplorerIcons'
 import { GIT_COLORS } from '../../components/fileGitColors'
 import { writeTextToClipboard } from '../../lib/clipboard'
 import { ImagePreview } from '../ImagePreview'
+import { useBackLayer } from '../../hooks/useBackLayer'
 import { loadDiffHighlighter, mergeSyntaxAndWord, type LineTokenizer } from '../../lib/diffHighlight'
 
 const VIEW_MODE_KEY = 'yaco-diff-viewmode'
@@ -347,6 +348,7 @@ function FileListDropdown({
   anchorRef: React.RefObject<HTMLButtonElement | null>
 }) {
   const dropdownRef = useRef<HTMLDivElement>(null)
+  useBackLayer(true, onClose)
   const [focusedIdx, setFocusedIdx] = useState(() => files.findIndex(f => f.path === currentPath))
 
   useEffect(() => {
