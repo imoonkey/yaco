@@ -38,7 +38,7 @@ Hono-based Node.js backend serving HTTP API, terminal and voice WebSockets, SSE 
 5. Start HTTP server on `WORKFLOW_PORT` (default 3001)
 6. After the HTTP server is listening, start runtime services:
    - `loadProjects()` — read project registry. With a file that it cannot read, the server runs without projects until the repair, which the watcher sees
-   - `startSessionReconciler()` — session health/drift GC + safety pass; polls at 60s normally and ~8s while any agent is `processing`, `starting` or at a startup screen, so interrupt reconciliation and a [stopped start](../../cli/lifecycle.md#unknown-startup-screens) converge quickly only then
+   - `startSessionReconciler()` — session health/drift GC + safety pass; polls at 60s normally and ~8s after a change of a session or while any agent is `processing`, `starting` or at a startup screen, so interrupt reconciliation and a [stopped start](../../cli/lifecycle.md#unknown-startup-screens) converge quickly
    - `startProjectWatchers()` — global session/project watchers (which wake the attention engine on session/task writes), then recursive project watchers
    - `startAttentionEngine()` — Facet B: boot reconciliation (id-scan `events.jsonl` for open ACT conditions) + change-driven edge detection + the 60s safety tick. Started **after** the watchers so their notify hooks reach a live engine. When the first pass fails, the next signal or tick tries it again
    - `startScheduler()`, the cleanup of old uploads (then each hour), and the channels that are on

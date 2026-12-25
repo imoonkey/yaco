@@ -76,6 +76,12 @@ export const isPrompt = (item: ChatItem | undefined): boolean => item?.kind === 
 
 export const lastEvent = (page: ChatPage): ChatItem | undefined => page.items.findLast(isEvent)
 
+/** Codex tells no hook that a turn failed, so its status is late. */
+export function hasFailed(page: ChatPage): boolean {
+  const last = lastEvent(page)
+  return page.items.at(-1)?.kind === 'turn_end' && last?.kind === 'notice' && last.isError === true
+}
+
 /** The newest message with questions that nothing answers yet. It outlives its turn, because the
  * agent takes a late answer too, but not a Stop. */
 export function openQuestion(items: ChatItem[]): (Extract<ChatItem, { kind: 'assistant' }> & { questions: AskedQuestion[] }) | null {

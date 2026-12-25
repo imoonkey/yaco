@@ -5,7 +5,7 @@ vi.mock('../projects', () => ({ loadProjects: async () => [] }))
 vi.mock('../agent', () => ({ fetchAllSessionsFromCli: mock.sessions }))
 vi.mock('../notify', () => ({ emitRefresh: mock.emitRefresh }))
 
-import { startSessionReconciler, stopSessionReconciler } from '../session-reconciler'
+import { endReconcilerRest, startSessionReconciler, stopSessionReconciler } from '../session-reconciler'
 
 afterEach(() => {
   stopSessionReconciler()
@@ -22,6 +22,32 @@ it.each([
   startSessionReconciler()
   await vi.advanceTimersByTimeAsync(8_000)
   expect(mock.sessions).toHaveBeenCalledTimes(calls)
+})
+
+it('asks 8 s after a change of a session, also when more changes follow', async () => {
+  vi.useFakeTimers()
+  mock.sessions.mockClear().mockResolvedValue([{ name: 'a', status: 'idle' }])
+  startSessionReconciler()
+  await vi.advanceTimersByTimeAsync(20_000)
+  for (let i = 0; i < 8; i++) {
+    endReconcilerRest()
+    await vi.advanceTimersByTimeAsync(1_000)
+  }
+  expect(mock.sessions).toHaveBeenCalledTimes(2)
+  await vi.advanceTimersByTimeAsync(59_000)
+  expect(mock.sessions).toHaveBeenCalledTimes(2)
+  stopSessionReconciler()
+  endReconcilerRest()
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(mock.sessions).toHaveBeenCalledTimes(2)
+})
+
+it('does not lose a change that comes while it asks', async () => {
+  vi.useFakeTimers()
+  mock.sessions.mockClear().mockImplementationOnce(async () => { endReconcilerRest(); return [] }).mockResolvedValue([])
+  startSessionReconciler()
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(mock.sessions).toHaveBeenCalledTimes(2)
 })
 
 it('asks the CLI again after 8 s while a session works, else after 60 s, and signals only a change', async () => {

@@ -98,6 +98,20 @@ const queued = () => vi.waitFor(() => {
 
 const CONFLICT = expect.objectContaining({ code: "CONFLICT" });
 
+it.each([
+  ["codex", "/clear", "idle"],
+  ["codex", "/compact", "processing"],
+  ["codex", "/plan add it", "processing"],
+  ["codex", "/init", "processing"],
+  ["codex", "go on", "processing"],
+  ["claude", "/clear", "processing"],
+])("%s after a send of %s is %s, before any hook", async (provider, message, status) => {
+  writeState({ ...STATE, provider, status: "idle" });
+  show(PROVIDERS.find((p) => p.provider === provider)!.box);
+  await sendExclusive("worker", message);
+  expect(readState("worker")!.status).toBe(status);
+});
+
 describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
   const state = { ...STATE, provider };
   beforeEach(() => writeState(state));

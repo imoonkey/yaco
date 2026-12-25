@@ -1,3 +1,13 @@
+## 2026-12-25: Codex tells what stopped it, and calls the user only when it needs them
+
+Found with real sessions of Codex 0.180.0 on the page and with the CLI.
+
+- **Fix:** a failed turn of Codex, as at the usage limit, showed no error in Chat, only "Working". Chat shows the error at once. The status follows in 15 to 23 s, before up to 75 s; the same after an interrupt.
+- **Fix:** a request that Codex reviews itself (`-a on-request`) was a "Needs approval" with a notification for some seconds.
+- **Fix:** `send --wait` and `wait --from-start` waited until their timeout after a turn that ended with a plan of Codex. They end with `CONFLICT` and the plan.
+- **Fix:** `/clear`, `/model` and other commands of Codex that start no turn do not set the session to "Working".
+- -> See: [prompts.md](main/cli/prompts.md#requests-that-codex-reviews-itself), [state-contract.md](main/cli/state-contract.md#wait-for-an-idle-session)
+
 ## 2026-12-25: An agent asks in the bell and works on, and the tasks show their agents
 
 - `yaco agent ask` files a question with up to 3 options. It is a row with buttons in the bell, with no toast and no push, and the agent works on. Only a tap of the user answers it.

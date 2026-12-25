@@ -571,7 +571,7 @@ function codexContents(e: Json): ChatContent[] {
   if (item) return codexItem(item);
   switch (payload?.type) {
     case "task_complete":
-      return turnEnd(payload.duration_ms);
+      return [...errorNotice(payload.error?.message ?? ""), ...turnEnd(payload.duration_ms)];
     case "turn_aborted":
       return payload.reason === "interrupted"
         ? [{ kind: "interrupted" }]

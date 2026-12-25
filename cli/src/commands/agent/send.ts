@@ -43,6 +43,10 @@ export async function sendExclusive(name: string, message: string, opts: SendOpt
   return withSendLock(name, "yaco agent send", () => send(target, message, { from, ...opts }));
 }
 
+/** They start no turn, and no hook would end the hint. Others, as `/plan <text>`, need it: a wait
+ * for the answer must not take the one before. */
+const CODEX_QUIET_COMMAND = /^\/(clear|new|rename|model|status|permissions)(\s|$)/;
+
 /** The caller holds the send lock. */
 export function send(target: InputTarget, message: string, { ifReady = false, images = [], from = null, conversation }: SendOptions = {}): void {
   const name = target.handle;
@@ -71,7 +75,9 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
   // A space keeps the first path from the last word, and closes a popup too.
   const text = images.length > 0 ? `${marked} ` : answers ? marked : closePopup(marked, target.provider);
   const marks = images.length > 0 ? imageMarks(message) + images.length : 0;
-  const hint = writeProcessingHint(before, /^\/compact(\s|$)/.test(message));
+  const isCompact = /^\/compact(\s|$)/.test(message);
+  const isQuiet = target.provider === "codex" && CODEX_QUIET_COMMAND.test(message);
+  const hint = isQuiet ? null : writeProcessingHint(before, isCompact);
   try {
     sendKeys(name, text, (typed, attached, screen) => {
       if (answers) {

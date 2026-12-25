@@ -989,12 +989,14 @@ describe("waitForAgentCompletion", () => {
   const codexFailed = (codex_error_info: string) =>
     codexEvent({ type: "task_complete", last_agent_message: null, error: { message: "the reason", codex_error_info } });
   const interrupted = codexEvent({ type: "turn_aborted", reason: "interrupted" });
+  const silent = codexEvent({ type: "task_complete", last_agent_message: null });
   const claudeInterrupted = JSON.stringify({ type: "user", message: { content: [{ type: "text", text: "[Request interrupted by user]" }] } });
 
   it.each([
     ["a usage limit of Codex", "codex", codexFailed("usage_limit_exceeded"), "RATE_LIMIT", "TURN_FAILED", "the reason"],
     ["another error of Codex", "codex", codexFailed("server_overloaded"), "IO", "TURN_FAILED", "the reason"],
     ["an interrupt of Codex", "codex", interrupted, "CONFLICT", "TURN_INTERRUPTED", "--idle"],
+    ["a turn of Codex without a text", "codex", silent, "CONFLICT", "TURN_SILENT", "without an answer"],
     ["an interrupt of Claude", "claude", claudeInterrupted, "CONFLICT", "TURN_INTERRUPTED", "--idle"],
   ] as const)("ends after %s", async (_, provider, end, code, reason, text) => {
     const { handle, cleanup } = waitSandbox({ provider, logLines: [started, end] });
@@ -1006,7 +1008,19 @@ describe("waitForAgentCompletion", () => {
     }
   });
 
-  it.each([[codexFailed("usage_limit_exceeded")], [interrupted]])("goes on when Codex starts another turn after %s", async (end) => {
+  it("ends with the plan that Codex wrote", async () => {
+    const { handle, cleanup } = waitSandbox({ provider: "codex", logLines: [started, silent] });
+    const file = join(process.env["YACO_AGENT_SESSIONS_DIR"]!, `${handle}.json`);
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf-8")), status: "blocked", blockReason: "permission", notice: "Plan: add it" }));
+    try {
+      const error = await expectWaitError(handle, { kind: "from-start" }, { step: 500 });
+      expect(error).toMatchObject({ code: "CONFLICT", message: expect.stringContaining("waits for a permission; its user must answer. It asks: Plan: add it") });
+    } finally {
+      cleanup();
+    }
+  });
+
+  it.each([[codexFailed("usage_limit_exceeded")], [interrupted], [silent]])("goes on when Codex starts another turn after %s", async (end) => {
     const { handle, logPath, cleanup } = waitSandbox({ provider: "codex", logLines: [started, end, started] });
     let polls = 0;
     const timer = fakeTimer(500, () => { if (++polls === 30) appendFileSync(logPath, `${codexLine("done", "final_answer")}\n`); });

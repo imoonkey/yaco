@@ -2,7 +2,8 @@ import { claudeUserInterrupt, isLocalRecord } from "./output.ts";
 
 export type TurnEnd =
   | { kind: "failed"; text: string; isRateLimit: boolean }
-  | { kind: "interrupted" };
+  | { kind: "interrupted" }
+  | { kind: "silent" };
 
 interface Entry {
   type?: unknown;
@@ -11,7 +12,7 @@ interface Entry {
   isApiErrorMessage?: unknown;
   error?: unknown;
   message?: { content?: unknown };
-  payload?: { type?: unknown; reason?: unknown; error?: { message?: unknown; codex_error_info?: unknown } | null };
+  payload?: { type?: unknown; reason?: unknown; last_agent_message?: unknown; error?: { message?: unknown; codex_error_info?: unknown } | null };
 }
 
 function parse(line: string): Entry | null {
@@ -35,7 +36,8 @@ function claudeTurnEnd({ type, isApiErrorMessage, error, message }: Entry): Turn
 
 function codexTurnEnd(payload: Entry["payload"]): TurnEnd | null {
   if (payload?.type === "turn_aborted" && payload.reason === "interrupted") return { kind: "interrupted" };
-  if (payload?.type !== "task_complete" || !payload.error) return null;
+  if (payload?.type !== "task_complete") return null;
+  if (!payload.error) return payload.last_agent_message === null ? { kind: "silent" } : null; // A plan, or a `/compact`.
   return failed(payload.error.message, payload.error.codex_error_info === "usage_limit_exceeded");
 }
 

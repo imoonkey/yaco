@@ -219,6 +219,9 @@ export async function resolveResumeCursor(
   return cursor ? { token: cursor.token, offset: cursor.offset } : null;
 }
 
+export const waitsForUser = (handle: string, what: string, notice?: string): CliError =>
+  new CliError(ErrCode.CONFLICT, `session "${handle}" waits for ${what}; its user must answer. It asks: ${notice || "see its terminal"}`);
+
 /** `idle` does NOT complete a wait, and a session that ended is read to the end of its log first. */
 export async function waitForAgentCompletion(
   handle: string,
@@ -400,6 +403,11 @@ export async function waitForAgentCompletion(
       `the turn of "${handle}" was interrupted, and gives no answer. For the next one: yaco agent wait ${handle} --idle`,
       { reason: "TURN_INTERRUPTED" },
     );
+  }
+  if (turnEnd?.kind === "silent") {
+    const { handle: name, status, blockReason, notice } = current();
+    if (status === "blocked" && blockReason === "permission") throw waitsForUser(name, "a permission", notice);
+    throw new CliError(ErrCode.CONFLICT, `the turn of "${handle}" ended without an answer`, { reason: "TURN_SILENT" });
   }
   if (turnEnd) {
     throw new CliError(
