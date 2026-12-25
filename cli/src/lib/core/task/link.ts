@@ -80,31 +80,17 @@ export async function rewriteTaskAgentHandle(
     tasksPath,
     async () => {
       const store = await loadTaskStore(tasksPath);
-      const affected: { id: string; next: string[] }[] = [];
-      for (const [id, task] of Object.entries(store.tasks)) {
-        if (!task.agents?.includes(oldHandle)) continue;
-        const next = [
-          ...new Set(task.agents.map((h) => (h === oldHandle ? newHandle : h))),
-        ];
-        affected.push({ id, next });
-      }
-      if (affected.length === 0) return { tasks: [] };
-
-      const byFile = new Map<string, { id: string; next: string[] }[]>();
-      for (const a of affected) {
-        const file = store.sources.get(a.id)!;
-        (byFile.get(file) ?? byFile.set(file, []).get(file)!).push(a);
-      }
-      for (const [file, items] of byFile) {
+      const tasks = Object.keys(store.tasks).filter((id) => store.tasks[id]!.agents?.includes(oldHandle));
+      for (const file of new Set(tasks.map((id) => store.sources.get(id)!))) {
         const graph = await loadTasks(file);
-        for (const { id, next } of items) {
+        for (const id of tasks.filter((task) => store.sources.get(task) === file)) {
           const raw = graph[id] as Task & { agent?: unknown };
           delete raw.agent;
-          raw.agents = next;
+          raw.agents = [...new Set(store.tasks[id]!.agents!.map((h) => (h === oldHandle ? newHandle : h)))];
         }
         saveTasks(file, graph);
       }
-      return { tasks: affected.map((a) => a.id) };
+      return { tasks };
     },
     { command: `yaco agent rename ${oldHandle} ${newHandle}`, timeoutMs },
   );

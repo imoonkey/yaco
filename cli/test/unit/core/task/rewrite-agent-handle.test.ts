@@ -3,7 +3,7 @@
  *  rewriting `agents` handle references old -> new. */
 
 import { describe, it, expect } from "vitest";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -87,6 +87,19 @@ describe("rewriteTaskAgentHandle", () => {
     await rewriteTaskAgentHandle(tasksPath, "old", "new");
 
     expect((await loadTaskStore(tasksPath)).tasks.t!.agents).toEqual(["a", "new", "b"]);
+  });
+
+  it("rewrites the records of two files, without a double handle", async () => {
+    const tasksPath = writeTasks(projectRoot(), { a: task(["old", "new"]) });
+    const second = join(tasksPath, "more", "tasks.json");
+    mkdirSync(join(tasksPath, "more"));
+    writeFileSync(second, JSON.stringify({ b: task(["old"]), c: task(["z"]) }));
+
+    expect(await rewriteTaskAgentHandle(tasksPath, "old", "new")).toEqual({ tasks: ["b", "a"] });
+
+    expect(JSON.parse(readFileSync(join(tasksPath, "tasks.json"), "utf-8")).a.agents).toEqual(["new"]);
+    const { b, c } = JSON.parse(readFileSync(second, "utf-8"));
+    expect([b.agents, c.agents]).toEqual([["new"], ["z"]]);
   });
 
   it("is idempotent — a second run finds nothing to rewrite", async () => {
