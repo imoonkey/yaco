@@ -29,8 +29,8 @@ export type ChatItem = { key: string; ts: string | null; leaves?: number; folder
   /** `isPlain`: it has no line. */
   | { kind: 'turn_end'; durationMs: number; isPlain?: true }
   | { kind: 'tool'; callId: string; action: ToolAction; name: string; summary: string; isDescribed?: true; isBackground?: true; input: string; isCut?: true; path?: string }
-  /** `images`: how many pictures of it the server has, from the number `firstImage` on. */
-  | { kind: 'tool_result'; callId: string; text: string; isCut?: true; images?: number; firstImage?: number; isError: boolean; diff?: Diff; exitCode?: number; durationMs?: number }
+  /** `images`: how many pictures of it the server has. */
+  | { kind: 'tool_result'; callId: string; text: string; isCut?: true; images?: number; isError: boolean; diff?: Diff; exitCode?: number; durationMs?: number }
 )
 export interface AskedQuestion {
   title: string

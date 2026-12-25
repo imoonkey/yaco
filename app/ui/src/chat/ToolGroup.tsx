@@ -189,7 +189,7 @@ function StepDetail({ step, pendingFrom, log, place, renderIn }: { step: ToolSte
 function CallDetail({ call, pending, log, place }: { call: ToolCall; pending: boolean } & Pick<DetailProps, 'log' | 'place'>) {
   const { tool, result } = call
   const exitCode = exitCodeOf(call)
-  const { diff, images = 0, firstImage = 0 } = result ?? {}
+  const { diff, images = 0 } = result ?? {}
   const facts = [
     exitCode !== undefined && `exit ${exitCode}`,
     result?.durationMs !== undefined && formatDuration(result.durationMs),
@@ -204,7 +204,7 @@ function CallDetail({ call, pending, log, place }: { call: ToolCall; pending: bo
       {result && (!diff || result.isError) && (result.text || images === 0) && (
         <ToolText label="Result" text={result.text} isCut={result.isCut} isError={result.isError} log={log} itemKey={result.key} />
       )}
-      {log && images > 0 && <ImageStrip hidesMissing urls={Array.from({ length: images }, (_, i) => chatImageUrl(log, result!.key, firstImage + i))} />}
+      {log && images > 0 && <ImageStrip hidesMissing urls={Array.from({ length: images }, (_, i) => chatImageUrl(log, result!.key, i))} />}
     </>
   )
 }

@@ -12,7 +12,7 @@ beforeEach(() => sessionStorage.clear())
 it('comes back in a new page, with what came later behind the arrow, and stores no text', () => {
   storePlace('a', 'l', place)
   expect(JSON.stringify({ ...sessionStorage })).not.toContain('secret')
-  expect(placeIn(page(0), storedPlace('a')!)).toEqual({ ...place, epoch: 7, frozen: { end: 90, sent: [], preview: null } })
+  expect(placeIn(page(0), storedPlace('a')!)).toEqual({ ...place, epoch: 7, frozen: { end: 90, sent: [], preview: null, working: new Set() } })
 })
 it('waits for the older page that has it', () => {
   storePlace('a', 'l', place)
@@ -47,6 +47,12 @@ it('is the line of a folded turn, or a row of an open one', () => {
   }
   expect(found('40:0 fold', [])).toMatchObject({ key: '40:0 fold' })
   expect(found('30:0', ['fold 50:0'])).toMatchObject({ key: '30:0' })
+})
+it('keeps which agents ran, so that the same turns are folded', () => {
+  storePlace('a', 'l', { ...place, frozen: { ...place.frozen, working: new Set(['s']) } })
+  expect(placeIn(page(0), storedPlace('a')!)).toMatchObject({ frozen: { working: new Set(['s']) } })
+  storePlace('a', 'l', place)
+  expect(placeIn(page(0), storedPlace('a')!)).toMatchObject({ frozen: { working: new Set() } })
 })
 it('follows a rename, also when two names change places', () => {
   storePlace('a', 'la', place)

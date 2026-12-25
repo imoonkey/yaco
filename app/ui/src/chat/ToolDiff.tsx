@@ -46,7 +46,8 @@ function useTokenizers(paths: string): ReadonlyMap<string, LineTokenizer> {
     })
     return () => { isGone = true }
   }, [paths])
-  return loaded
+  // What is loaded can still be that of a shorter text.
+  return paths === '' ? NO_TOKENIZERS : loaded
 }
 
 export function ToolDiff({ diff, path: only, log, itemKey }: { diff: Diff; path?: string } & Pick<CutText, 'log' | 'itemKey'>) {

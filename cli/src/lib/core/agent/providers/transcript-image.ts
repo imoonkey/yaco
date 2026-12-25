@@ -22,7 +22,7 @@ async function readRecordBefore(file: FileHandle, offset: number, mark: string):
 async function readImageAfter({ file, size, provider, text }: ChatRecord, offset: number, mark: string): Promise<string | null> {
   const from = offset + Buffer.byteLength(text) + 1;
   for await (const record of readRecords(file, from, Math.min(size, from + MAX_RECORD_BYTES))) {
-    if (record.includes('"UserMessage"')) return null;
+    if (record.includes('"UserMessage"') || record.includes('"type":"ImageView"')) return null;
     if (!record.includes('_call_output"') || !record.includes(mark)) continue;
     const images = provider.imagesOf(JSON.parse(record.toString("utf-8")));
     return images.length === 1 ? images[0]! : null;
@@ -34,15 +34,14 @@ async function readImageAfter({ file, size, provider, text }: ChatRecord, offset
 export function readChatImage(session: SessionState, { index, ...ref }: ChatRecordRef & { index: number }): Promise<Result<Buffer | null>> {
   return withRecord(session, ref, async (own) => {
     const { provider, file, text } = own;
-    const items = own.parseLine(text).contents.flatMap((shown) => ((shown.kind === "user" || shown.kind === "tool_result") && shown.images ? [shown] : []));
-    if (items.length === 0) return null;
-    if (items[0]!.kind === "tool_result" && provider.imageMark) {
+    const item = own.parseLine(text).contents.find((shown) => (shown.kind === "user" || shown.kind === "tool_result") && shown.images);
+    if (!item || !("images" in item)) return null;
+    if (item.kind === "tool_result" && provider.imageMark) {
       const image = index === 0 ? await readImageAfter(own, ref.offset, provider.imageMark) : null;
       return image === null ? null : Buffer.from(image, "base64");
     }
     const record = provider.imageMark ? await readRecordBefore(file, ref.offset, provider.imageMark) : text;
     const images = record ? provider.imagesOf(JSON.parse(record.toString())) : [];
-    const count = items.reduce((sum, shown) => sum + shown.images!, 0);
-    return images.length === count && images[index] ? Buffer.from(images[index], "base64") : null;
+    return images.length === item.images && images[index] ? Buffer.from(images[index], "base64") : null;
   });
 }
