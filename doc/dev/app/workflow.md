@@ -106,7 +106,7 @@ Three services, defined once in the `SERVICES` table at the top of `app/scripts/
 | Service | Runs | Purpose | Autostart |
 |---|---|---|---|
 | `yaco-server` | `npm start` in `app/server` | Hono API + WS on `:3001`, and serves `app/server/ui` | yes |
-| `yaco-ui-build` | `npm run build:watch` in `app/ui` | `vite build --watch` — keeps `app/server/ui` tracking source | yes |
+| `yaco-ui-build` | `npm run build:watch` in `app/ui` | `vite build --watch` — keeps `app/server/ui` tracking source. The variables in the script limit the threads and the free memory that Rolldown keeps: 0.8 GB resident in place of 1.3 | yes |
 | `yaco-ui` | `npm run dev` in `app/ui` | Vite dev on `:5173` (HMR) | **no — on demand** |
 
 **Vite dev is on demand.** Nothing in the normal path touches it: `/` serves the
