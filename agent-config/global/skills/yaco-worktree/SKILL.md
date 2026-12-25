@@ -36,7 +36,7 @@ yaco worktree create <milestone-slug> --base <parent-target> --json     # only f
 worktree_path="$(yaco worktree create <slug> --base <target-branch> --json | jq -r .data.path)"
 ```
 
-`--base` defaults to `main`. Create is idempotent: it **reuses** the worktree of the same slug and
+`--base` defaults to `main` (`master` in a repo without `main`). Create is idempotent: it **reuses** the worktree of the same slug and
 repairs a missing plan link. A path that git does not register fails; create never deletes it.
 
 A new worktree gets two things:

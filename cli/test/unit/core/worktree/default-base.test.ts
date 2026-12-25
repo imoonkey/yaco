@@ -32,6 +32,13 @@ it("is main when both exist", () => {
   expect(createWorktree("one", { cwd: repo }).base).toBe("main");
 });
 
+it("is main when only the remote has it: the clone is from before a rename of master", () => {
+  git("init", "-q", "-b", "master");
+  commit();
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  expect(cleanupMerged.bind(null, { cwd: repo })).toThrow(/not a local branch: main/);
+});
+
 it("without a commit says what to do", () => {
   git("init", "-q", "-b", "main");
   expect(() => createWorktree("one", { cwd: repo })).toThrow(/"main" has no commit.*first commit.*--base/);
