@@ -12,7 +12,7 @@ import { shortAge } from '../lib/shortAge'
 import { sanitizeSummary } from './sanitizeSummary'
 import { STARTING_SESSION_PREFIX } from './useWorkspaceSessions'
 import { SearchHighlightedText } from './SearchHighlightedText'
-import { fieldMatch, type SearchMatch } from './sessionSearch'
+import { fieldMatch, startAtHit, type SearchMatch } from './sessionSearch'
 import { namesWorktree } from './sessionGroups'
 import type { AgentSession, BlockReason, SessionStatus } from '../types'
 import type { AttentionBadge } from '../hooks/useAttention'
@@ -159,7 +159,6 @@ export function SessionItem({
   const extraSnippet = snippet && !summarySnippet && !worktreeSnippet ? snippet : null
   const summaryText = summarySnippet?.text ?? summary
   const summaryPositions = summarySnippet?.positions ?? summaryMatch?.positions
-  const worktreeText = worktreeSnippet?.text ?? session.worktree ?? ''
 
   const companionColor = 'var(--sol-text-faint)'
 
@@ -168,7 +167,8 @@ export function SessionItem({
   const notice = (lead !== null || yourTurn) && !summaryMatch && !summarySnippet ? session.notice : undefined
   const since = waitSince ?? Date.parse(session.statusEnteredAt ?? '')
   const compact = lines === 1
-  const worktreeIcon = !worktreeMatch && namesWorktree(session)
+  const worktreeName = startAtHit(worktreeSnippet?.text ?? session.worktree ?? '', (worktreeSnippet ?? worktreeMatch)?.positions)
+  const showsWorktree = !!session.worktree && !namesWorktree(session)
   const summaryNode = summaryText && (
     <SearchHighlightedText text={summaryText} positions={summaryPositions} />
   )
@@ -176,12 +176,6 @@ export function SessionItem({
     <>
       {lead && <span className="font-semibold mr-1.5" style={{ color: session.status === 'crashed' ? 'var(--sol-red)' : 'var(--sol-orange)' }}>{lead}</span>}
       {!lead && ask && <span className="font-semibold mr-1.5" style={{ color: 'var(--sol-orange)' }}>{ask}</span>}
-      {session.worktree && !worktreeIcon && (
-        <span className="mr-1.5 whitespace-nowrap">
-          <FolderGit2 size={10} className="inline align-[-1px] mr-0.5" />
-          <SearchHighlightedText text={worktreeText} positions={worktreeSnippet?.positions ?? worktreeMatch?.positions} />
-        </span>
-      )}
       {notice ?? summaryNode}
     </>
   )
@@ -244,7 +238,7 @@ export function SessionItem({
             {isPlaceholder ? (
               <span className="font-medium" style={{ color: companionColor }}>{displayName}</span>
             ) : (
-              <span className={`truncate ${compact ? 'shrink-0 max-w-[75%]' : 'min-w-0'}`} title={newName ?? session.name}>
+              <span className={`truncate ${compact && !showsWorktree ? 'min-w-0 max-w-[75%]' : 'min-w-0'}`} title={newName ?? session.name}>
                 <SearchHighlightedText text={newName ?? session.name} positions={newName ? undefined : nameMatch?.positions} className={waits ? 'font-semibold' : 'font-medium'} />
               </span>
             )}
@@ -270,15 +264,24 @@ export function SessionItem({
                 not managed
               </span>
             )}
-            {compact && <span className="min-w-0 truncate text-ui-sm" style={{ color: companionColor }} title={notice ?? lead ?? ask ?? undefined}>{says}</span>}
-            <span className="ml-auto shrink-0 flex items-center gap-1">
+            {compact && <span className="min-w-0 flex-1 truncate text-ui-sm" style={{ color: companionColor }} title={notice ?? lead ?? ask ?? undefined}>{says}</span>}
+            <span className="session-line-end ml-auto flex items-center gap-1">
               {rollupBadge && <BadgeCount count={rollupBadge.count} color={rollupBadge.color} />}
               {!isPlaceholder && (
                 <span className="session-end">
                   <span className="session-meta flex items-center gap-1 text-ui-xs tabular-nums" style={{ color: companionColor }}>
                     {pinned && <Pin size={10} aria-label="Pinned" style={PIN_ICON_STYLE} />}
-                    {worktreeIcon && <FolderGit2 size={11} aria-label={`worktree ${session.worktree}`} />}
-                    <span style={{ color: isActive || focused ? 'var(--sol-blue)' : 'var(--sol-text)' }}><ProviderIcon provider={session.provider} className="w-3 h-3" /></span>
+                    {session.worktree && (
+                      <span className={`items-center gap-1 ${showsWorktree ? 'session-worktree' : 'flex'}`} title={session.worktree}>
+                        {showsWorktree && (
+                          <span aria-hidden="true" className="truncate max-w-[14ch]">
+                            <SearchHighlightedText {...worktreeName} />
+                          </span>
+                        )}
+                        <FolderGit2 size={11} className="shrink-0" aria-label={`worktree ${session.worktree}`} />
+                      </span>
+                    )}
+                    <span className="w-3" style={{ color: isActive || focused ? 'var(--sol-blue)' : 'var(--sol-text)' }}><ProviderIcon provider={session.provider} className="w-3 h-3" /></span>
                     <span className="min-w-[20px] text-right" title={since ? `Since ${new Date(since).toLocaleString()}` : undefined}>{shortAge(since)}</span>
                   </span>
                   <span className="session-actions">

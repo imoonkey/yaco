@@ -76,6 +76,8 @@ test.describe('Typography token migration', () => {
 for (const [platform, rendering] of [['MacIntel', 'auto'], ['iPhone', 'auto'], ['Linux x86_64', 'geometricprecision']] as const) {
   test(`text on ${platform} is drawn with ${rendering}, in each theme`, async ({ page }) => {
     await page.addInitScript((value) => Object.defineProperty(navigator, 'platform', { get: () => value }), platform)
+    // index.html and the CSS decide it. The app would store the last theme again, at any time.
+    await page.route(/\/assets\/.*\.js/, route => route.abort())
     await page.goto('/')
     for (const skin of [null, ...SKINS.map(id => ({ id, css: readFileSync(`src/skins/${id}/skin.css`, 'utf8') }))]) {
       await page.evaluate(value => value ? localStorage.setItem('yaco-skin', JSON.stringify(value)) : localStorage.removeItem('yaco-skin'), skin)

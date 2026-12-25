@@ -17,7 +17,7 @@ import {
 // whether a file is open. These boundingBox assertions pin that uniform geometry.
 
 const DOCKED_ACTIVITY = 280 // default activity split basis (with the working group present)
-const VHANDLE = 4 // The gap between two panes (index.css .resize-handle-v)
+const VHANDLE = 2 // The gap between two panes (index.css .resize-handle-v)
 const EDGE = 4 // The ground at each side of the panes (index.css .workspace-tree)
 
 let provisioned: FixtureProject[] = []
