@@ -100,8 +100,8 @@ text mode. Say in the prompt that this answer is the report. With `--json`:
 
 - `final` is the only completed-turn result. `question`: the agent asks its user
   mid-turn, and `text` is the question. `none` (only `wait`): the last turn has no answer
-  (interrupted, an error). `background` (only `wait`): shells still run, and their end can start a turn.
-- A timeout, a missing log or a dead session is an `{ok:false, error}` envelope. `CONFLICT` with
+  (interrupted, an error, no log yet). `background` (only `wait`): shells still run, and their end can start a turn.
+- A timeout or a dead session is an `{ok:false, error}` envelope. `CONFLICT` with
   "startup screen", "trust review" or "permission": the session lives and its user must answer.
   Tell the user and start no second one. Then `yaco agent wait <handle>`.
 

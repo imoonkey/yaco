@@ -165,6 +165,10 @@ describe("yaco agent <subcommand> --help", () => {
     expect(r.stdout).toBe(run(["list", "--json"]).stdout);
   });
 
+  it.each([[["", "--json"]], [["--reconcile", "--json"]]])("status %j is a usage error, not a list", (args) => {
+    expect(run(["status", ...args]).status).toBe(2);
+  });
+
   it("keeps the help text that a subcommand has of its own", () => {
     const r = run(["wait", "--help"]);
     expect(r.status).toBe(0);
