@@ -55,8 +55,8 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 
 ### Changed
 
-- `yaco worktree cleanup <slug>` compares the branch with `main` (else `master`), not with its upstream. It
-  does all checks before it deletes something. For another branch, use `--base <branch>`.
+- `yaco worktree cleanup <slug>` compares the branch with `main` (else `master`), not with its upstream, and
+  before it deletes the folder. For another branch, use `--base <branch>`.
 - Nine HTTP routes that no part of YACO used are gone, and so is the script that moved the data of
   versions before 0.1.0.
 - **A smaller install.** `yaco-app` no longer installs WhatsApp and its Chrome of 626 MB: 106 MB in

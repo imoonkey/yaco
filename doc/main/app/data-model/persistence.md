@@ -137,7 +137,7 @@ a terminal OSC reply — which is why the snippet never emits raw control bytes.
 
 ### Damaged files
 
-A crash or a bad bit can leave a file empty, cut or with a wrong character. No writer replaces a text that it could not read:
+A crash or a bad bit can leave a file empty, cut or with a wrong character. No writer replaces a text that it could not read, but for the last two rows, whose loss is small:
 
 | File | Next read | Next write |
 |---|---|---|
@@ -147,6 +147,7 @@ A crash or a bad bit can leave a file empty, cut or with a wrong character. No w
 | `channels/<scope>/state.json` | moves the old text aside in the same way, then empty | a new file |
 | `sessions/<handle>.json` | the session is not in the lists; `yaco agent send`, `kill` and `capture` name the file | none |
 | `schedule-runs/`, `prompts/<handle>/_results.json` | as a file with no result | replaced |
+| `asks/<sessionId>.<id>.json` | the question is not shown; `yaco agent ask` names the file | replaced by a question with the same id, deleted after 30 days |
 
 `${YACO_HOME}/last-good/<absolute path>` is the text of `projects.json`, `schedules.json` and each `tasks.json` from before its last change (`cli/src/lib/core/last-good.ts`). To repair: copy it over the damaged file. The server reads the channel files one time, so restart it after a repair of those. An agent in a sandbox that cannot write there changes the file without a copy. These files, `ui-state` and the channel files are flushed to the disk before the rename; the state of a session is not, because a crash ends the session.
 

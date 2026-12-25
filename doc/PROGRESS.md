@@ -6,9 +6,9 @@
 - `yaco agent send`, `kill` and `capture` say that a state file is damaged, not that the session is not there.
 - -> See: [persistence.md](main/app/data-model/persistence.md#damaged-files)
 
-## 2026-12-25: A refused worktree cleanup deletes nothing
+## 2026-12-25: A worktree cleanup checks the branch before it deletes the folder
 
-- `yaco worktree cleanup <slug>` does all checks first. Before, it removed the folder and then refused the branch.
+- `yaco worktree cleanup <slug>` checks the branch first. Before, it removed the folder and then refused the branch. The entry of another worktree whose folder is away stays, because it can be the only place of commits.
 - Without `--base` it compares with `main` (else `master`), as `cleanup --merged` does, and not with the upstream or the branch of the primary checkout.
 - -> See: [worktree.md](main/cli/worktree.md)
 
