@@ -98,6 +98,16 @@ it("that only the remote has needs no origin/", () => {
   expect(cleanupWorktree("one", { cwd: repo, base: "release" }).removed).toEqual({ worktree: true, branch: true });
 });
 
+it("does not offer to make a branch HEAD", () => {
+  git("init", "-q", "-b", "main");
+  commit();
+  git("update-ref", "refs/remotes/origin/HEAD", "HEAD");
+  createWorktree("one", { cwd: repo });
+  for (const base of ["HEAD", "origin/HEAD"]) {
+    expect(() => cleanupWorktree("one", { cwd: repo, base })).toThrow(/is not a local branch: name one with --base/);
+  }
+});
+
 it("without a commit says what to do", () => {
   git("init", "-q", "-b", "main");
   expect(() => createWorktree("one", { cwd: repo })).toThrow(/"main" has no commit.*first commit.*--base/);

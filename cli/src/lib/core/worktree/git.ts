@@ -103,7 +103,7 @@ export function assertLocalBase(repoRoot: string, base: string): void {
   const name = base.replace(/^origin\//, "");
   const hint = hasRef(repoRoot, `refs/heads/${name}`)
     ? `name it with \`--base ${name}\``
-    : hasRef(repoRoot, `refs/remotes/origin/${name}`)
+    : name !== "HEAD" && hasRef(repoRoot, `refs/remotes/origin/${name}`)
       ? `only origin has it: \`${localBranchCommand(name)}\` makes it, or name another branch with --base`
       : "name one with --base";
   throw new CliError(ErrCode.NOT_FOUND, `the base "${base}" is not a local branch: ${hint}`);
