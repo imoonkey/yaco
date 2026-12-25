@@ -595,14 +595,14 @@ describe("codex records", () => {
     expect(codexItem({ type: "ImageView", id: "call_4", path: "file:///r/my%20shot.png" })[0]).toMatchObject({ path: "/r/my shot.png" });
   });
 
-  it("collab agent call, with the states that agents reported", () => {
-    const call = (states: object) => codexItem({
-      type: "CollabAgentToolCall", id: "call_5", tool: "wait", status: "completed",
-      sender_thread_id: "t-1", receiver_thread_ids: [], receiver_agents: [], agents_states: states,
+  it("collab agent call, with the states that agents reported; a wait is in the rows of the agents", () => {
+    const call = (fields: object) => codexItem({
+      type: "CollabAgentToolCall", id: "call_5", tool: "closeAgent", status: "completed",
+      sender_thread_id: "t-1", receiver_thread_ids: [], receiver_agents: [], agents_states: { "t-2": { status: "completed" } }, ...fields,
     });
-    expect(call({})).toMatchObject([{ kind: "tool", name: "wait", action: "other" }, { kind: "tool_result", text: "", isError: false }]);
-    expect(call({ "t-2": { status: "completed" } })[1])
-      .toMatchObject({ kind: "tool_result", text: 't-2: {"status":"completed"}', isError: false });
+    expect(call({})).toMatchObject([{ kind: "tool", name: "closeAgent", action: "other" }, { kind: "tool_result", text: 't-2: {"status":"completed"}', isError: false }]);
+    expect(call({ tool: "wait" })).toEqual([]);
+    expect(call({ tool: "wait", status: "failed" })).toMatchObject([{ name: "wait" }, { isError: true }]);
   });
 
   it("context compaction", () => {

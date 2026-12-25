@@ -550,6 +550,8 @@ function codexExtension(item: Json): ChatContent[] {
 
 function codexCollabCall(item: Json): ChatContent[] {
   const { type: _type, id, tool, status, agents_states: states, ...input } = item;
+  // The rows of the subagents say what it waits for.
+  if (tool === "wait" && status === "completed") return [];
   const call = toolCall(id, "other", tool, input.prompt ?? "", fieldLines(input));
   return [call, toolResult(id, fieldLines(states), status === "failed")];
 }
