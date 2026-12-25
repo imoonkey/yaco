@@ -1,6 +1,6 @@
 import { nextTrail } from './paneTrail'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { Sun, Moon, X, AlertTriangle, FileDiff } from 'lucide-react'
+import { Sun, Moon, X, AlertTriangle, FileDiff, Save } from 'lucide-react'
 import { PaneSwitch } from '../components/PaneSwitch'
 import { LandscapeNav } from '../components/LandscapeNav'
 import { SkinPicker } from '../components/SkinPicker'
@@ -289,6 +289,9 @@ function MobileEditorTabs({ tabs, activeInstanceId, onSelect, onClose, onSave, o
     menu.close()
   }, [menu, onClose])
   if (tabs.length === 0) return null
+  const activeTabId = tabs.find((t) => t.instanceId === activeInstanceId)?.tabId ?? ''
+  const activePath = tabIdToPath(activeTabId)
+  const canSave = isFileTab(activeTabId) && dirtyTabs.has(activePath) && !conflictTabs.has(activePath)
   return (
     <div
       className="flex items-center shrink-0 min-w-0"
@@ -342,12 +345,18 @@ function MobileEditorTabs({ tabs, activeInstanceId, onSelect, onClose, onSave, o
           )
         })}
       </div>
-      {actions && (
+      {(actions || canSave) && (
         <div
           data-testid="mobile-editor-actions"
           className="relative z-10 h-full flex items-center shrink-0 gap-1 px-1"
           style={{ borderLeft: '1px solid var(--sol-border)', backgroundColor: 'var(--sol-bg)' }}
         >
+          {canSave && (
+            <button type="button" aria-label="Save" title="Save" onClick={() => onSave(activeTabId)}
+              className="touch-reach flex items-center justify-center rounded cursor-pointer" style={{ width: 34, height: 28, color: 'var(--sol-blue)' }}>
+              <Save size={14} aria-hidden="true" />
+            </button>
+          )}
           {actions}
         </div>
       )}
