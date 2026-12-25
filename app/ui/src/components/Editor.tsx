@@ -1,13 +1,13 @@
 import { useRef, useEffect } from 'react'
 import { isCloseShortcut } from '../lib/shortcuts'
 import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, scrollPastEnd } from '@codemirror/view'
-import { EditorState, EditorSelection, Compartment, Annotation } from '@codemirror/state'
+import { EditorState, EditorSelection, Compartment, Annotation, Transaction } from '@codemirror/state'
 import { markdown } from '@codemirror/lang-markdown'
 import { languages } from '@codemirror/language-data'
 import { defaultKeymap, indentWithTab, history, historyKeymap } from '@codemirror/commands'
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search'
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete'
-import { syntaxHighlighting, bracketMatching, indentOnInput, foldGutter, foldKeymap, LanguageDescription } from '@codemirror/language'
+import { syntaxHighlighting, bracketMatching, indentOnInput, indentUnit, foldGutter, foldKeymap, LanguageDescription } from '@codemirror/language'
 import { json } from '@codemirror/lang-json'
 import { javascript } from '@codemirror/lang-javascript'
 import { python } from '@codemirror/lang-python'
@@ -20,7 +20,9 @@ import { recordSuggestionEvent, type SuggestionEvent } from '../lib/editor/sugge
 import { isMarkdownFile } from '../lib/binaryFiles'
 import { offerCopy } from '../lib/offerCopy'
 import { lineEndOf, toLf } from '../lib/lineEnds'
-import { takeInsert } from '../lib/takeInsert'
+import { takeRequest } from '../lib/takeRequest'
+import { indentOf } from '../lib/editor/indent'
+import { keepState, restoreState } from '../lib/editor/keptStates'
 
 function suggestionsEligible(filePath: string, readOnly: boolean, enabled: boolean): boolean {
   return enabled && !readOnly && isMarkdownFile(filePath)
@@ -58,6 +60,32 @@ function loadDynamicLang(filePath: string, compartment: Compartment, view: Edito
       view.dispatch({ effects: compartment.reconfigure(lang) })
     })
   }
+}
+
+/** Replaces only the part that differs, so that the cursor keeps its place, and a change above the
+ * first line on screen does not move the text. Not for the undo: that would put an old text over the
+ * work of an agent, and a save would then find no conflict. */
+function showText(view: EditorView, newText: string): void {
+  const oldText = view.state.doc.toString()
+  let prefix = 0
+  const minLen = Math.min(oldText.length, newText.length)
+  while (prefix < minLen && oldText[prefix] === newText[prefix]) prefix++
+  let oldSuffix = oldText.length
+  let newSuffix = newText.length
+  while (oldSuffix > prefix && newSuffix > prefix && oldText[oldSuffix - 1] === newText[newSuffix - 1]) {
+    oldSuffix--
+    newSuffix--
+  }
+  if (prefix === oldText.length && prefix === newText.length) return
+
+  const changes = view.state.changes({ from: prefix, to: oldSuffix, insert: newText.slice(prefix, newSuffix) })
+  const { scrollTop } = view.scrollDOM
+  const isAbove = scrollTop > 0 && oldSuffix <= view.lineBlockAtHeight(scrollTop).from
+  view.dispatch({
+    changes,
+    annotations: [ProgrammaticChange.of(true), Transaction.addToHistory.of(false)],
+    effects: isAbove ? view.scrollSnapshot().map(changes) : undefined,
+  })
 }
 
 interface EditorProps {
@@ -137,7 +165,6 @@ export function Editor({
   const applyingViewportRef = useRef(false)
   const syncActiveRef = useRef(false)
   const lastSelfReportedLineRef = useRef(viewportLine)
-  const jumpRequestKeyRef = useRef<number | undefined>(undefined)
   const lineEndRef = useRef('\n')
 
   const metricsCtxRef = useRef<{ project?: string; worktree?: string | null }>({ project: projectName, worktree })
@@ -189,63 +216,64 @@ export function Editor({
     const langCompartment = new Compartment()
     const staticLang = langExtension(filePath)
 
-    const state = EditorState.create({
-      doc: content,
-      extensions: [
-        ...diffGutterExtension(),
-        lineNumbers(),
-        highlightActiveLine(),
-        highlightActiveLineGutter(),
-        highlightSpecialChars(),
-        highlightSelectionMatches(),
-        bracketMatching(),
-        closeBrackets(),
-        indentOnInput(),
-        foldGutter(),
-        history(),
-        scrollPastEnd(),
-        syntaxHighlighting(editorHighlight),
-        editorTheme,
-        keymap.of([
-          ...saveKeymap,
-          indentWithTab,
-          ...defaultKeymap,
-          ...closeBracketsKeymap,
-          ...historyKeymap,
-          ...searchKeymap,
-          ...foldKeymap,
-        ]),
-        langCompartment.of(staticLang ?? []),
-        EditorView.lineWrapping,
-        EditorState.readOnly.of(readOnly),
-        suggestionsEligible(filePath, readOnly, autocompleteEnabled)
-          ? autocompleteCompartment.of(inlineAutocomplete(autocompleteProvider, filePath, recordSuggestionRef.current))
-          : autocompleteCompartment.of([]),
-        EditorView.domEventHandlers({
-          focus: () => {
-            onFocusRef.current?.()
-            return false
-          },
-          mousedown: () => {
-            onFocusRef.current?.()
-            return false
-          },
-          keydown: (event) => {
-            if (!onCloseRequestRef.current || !isCloseShortcut(event)) return false
-            event.preventDefault()
-            onCloseRequestRef.current()
-            return true
-          },
-        }),
-        EditorView.updateListener.of(update => {
-          if (update.docChanged && !update.transactions.some(tr => tr.annotation(ProgrammaticChange))) {
-            const nextContent = textOf(update.state)
-            contentRef.current = nextContent
-            onChangeRef.current?.(nextContent)
-          }
-        }),
-      ],
-    })
+    const text = toLf(content)
+    const extensions = [
+      ...diffGutterExtension(),
+      indentUnit.of(indentOf(text, filePath)),
+      lineNumbers(),
+      highlightActiveLine(),
+      highlightActiveLineGutter(),
+      highlightSpecialChars(),
+      highlightSelectionMatches(),
+      bracketMatching(),
+      closeBrackets(),
+      indentOnInput(),
+      foldGutter(),
+      history(),
+      scrollPastEnd(),
+      syntaxHighlighting(editorHighlight),
+      editorTheme,
+      keymap.of([
+        ...saveKeymap,
+        indentWithTab,
+        ...defaultKeymap,
+        ...closeBracketsKeymap,
+        ...historyKeymap,
+        ...searchKeymap,
+        ...foldKeymap,
+      ]),
+      langCompartment.of(staticLang ?? []),
+      EditorView.lineWrapping,
+      EditorState.readOnly.of(readOnly),
+      suggestionsEligible(filePath, readOnly, autocompleteEnabled)
+        ? autocompleteCompartment.of(inlineAutocomplete(autocompleteProvider, filePath, recordSuggestionRef.current))
+        : autocompleteCompartment.of([]),
+      EditorView.domEventHandlers({
+        focus: () => {
+          onFocusRef.current?.()
+          return false
+        },
+        mousedown: () => {
+          onFocusRef.current?.()
+          return false
+        },
+        keydown: (event) => {
+          if (!onCloseRequestRef.current || !isCloseShortcut(event)) return false
+          event.preventDefault()
+          onCloseRequestRef.current()
+          return true
+        },
+      }),
+      EditorView.updateListener.of(update => {
+        if (update.docChanged && !update.transactions.some(tr => tr.annotation(ProgrammaticChange))) {
+          const nextContent = textOf(update.state)
+          contentRef.current = nextContent
+          onChangeRef.current?.(nextContent)
+        }
+      }),
+    ]
+    const stateKey = JSON.stringify([projectName, worktree, filePath])
+    const state = restoreState(stateKey, extensions) ?? EditorState.create({ doc: text, extensions })
 
     const view = new EditorView({
       state,
@@ -254,6 +282,7 @@ export function Editor({
     })
     viewRef.current = view
     contentRef.current = content
+    showText(view, text)
     if (!staticLang) loadDynamicLang(filePath, langCompartment, view)
     // A new view only estimates its line heights. This read makes it measure now, so that the
     // offset uses real heights.
@@ -307,6 +336,7 @@ export function Editor({
       view.scrollDOM.removeEventListener('wheel', cancelLerp)
       view.scrollDOM.removeEventListener('touchstart', cancelLerp)
       view.scrollDOM.removeEventListener('scroll', handleScroll)
+      keepState(stateKey, view.state)
       view.destroy()
       viewRef.current = null
     }
@@ -318,25 +348,7 @@ export function Editor({
     if (!view || content === contentRef.current) return
     contentRef.current = content
     lineEndRef.current = lineEndOf(content)
-    const newText = toLf(content)
-
-    // Only the part that differs, so that the cursor keeps its position.
-    const oldText = view.state.doc.toString()
-    let prefix = 0
-    const minLen = Math.min(oldText.length, newText.length)
-    while (prefix < minLen && oldText[prefix] === newText[prefix]) prefix++
-    let oldSuffix = oldText.length
-    let newSuffix = newText.length
-    while (oldSuffix > prefix && newSuffix > prefix && oldText[oldSuffix - 1] === newText[newSuffix - 1]) {
-      oldSuffix--
-      newSuffix--
-    }
-
-    if (prefix === oldText.length && prefix === newText.length) return
-    view.dispatch({
-      changes: { from: prefix, to: oldSuffix, insert: newText.slice(prefix, newSuffix) },
-      annotations: ProgrammaticChange.of(true),
-    })
+    showText(view, toLf(content))
   }, [content])
 
   useEffect(() => {
@@ -349,8 +361,8 @@ export function Editor({
 
   useEffect(() => {
     const view = viewRef.current
-    if (!view || jumpToLine == null || jumpRequestKeyRef.current === jumpRequestKey) return
-    jumpRequestKeyRef.current = jumpRequestKey
+    if (!view || !takeRequest(jumpRequestKey)) return
+    if (jumpToLine == null) { view.focus(); return }
     const lineNumber = Math.max(1, Math.min(jumpToLine, view.state.doc.lines))
     const line = view.state.doc.line(lineNumber)
     view.dispatch({
@@ -363,7 +375,7 @@ export function Editor({
 
   useEffect(() => {
     const view = viewRef.current
-    if (!view || insertText == null || !takeInsert(insertRequestKey)) return
+    if (!view || insertText == null || !takeRequest(insertRequestKey)) return
     if (view.state.readOnly) {
       offerCopy('Not inserted: this file is read-only', insertText)
       return

@@ -12,17 +12,28 @@ import { FileNodeRenderer } from './fileExplorerNode'
 import { ExplorerContext } from './explorerContext'
 import { NoAnswerError, toastFailure } from '../lib/write'
 
-function insertPendingNode(nodes: FileNode[], pending: FileNode): FileNode[] {
-  const i = pending.path.lastIndexOf('/')
-  const parentPath = i > 0 ? pending.path.slice(0, i) : ''
-  if (!parentPath) return [...nodes, pending]
+/** In the order of the server. */
+function insertNode(nodes: FileNode[], node: FileNode): FileNode[] {
+  const isDir = (n: FileNode) => n.type === 'dir'
+  const at = nodes.findIndex(n => isDir(n) === isDir(node) ? n.name.localeCompare(node.name) > 0 : isDir(node))
+  return at < 0 ? [...nodes, node] : [...nodes.slice(0, at), node, ...nodes.slice(at)]
+}
+
+function addNodeToTree(nodes: FileNode[], node: FileNode, parentPath: string): FileNode[] {
+  if (!parentPath) return insertNode(nodes, node)
   return nodes.map(n => {
-    if (n.path === parentPath && n.type === 'dir') {
-      return { ...n, children: [...(n.children || []), pending] }
-    }
-    return n.children ? { ...n, children: insertPendingNode(n.children, pending) } : n
+    if (n.path === parentPath && n.type === 'dir') return { ...n, children: insertNode(n.children ?? [], node) }
+    return parentPath.startsWith(`${n.path}/`) && n.children ? { ...n, children: addNodeToTree(n.children, node, parentPath) } : n
   })
 }
+
+const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
+
+/** How many files the question before a delete names. */
+const NAMED = 5
+
+/** What is in a selected folder goes with that folder. */
+const topLevel = (paths: string[]) => paths.filter(path => !paths.some(other => path.startsWith(`${other}/`)))
 
 /** The failure to tell of: that nothing is known of one matters most. */
 const worst = (failures: unknown[]) => failures.find(e => e instanceof NoAnswerError) ?? failures[0]
@@ -62,7 +73,7 @@ function removeNodeFromTree(nodes: FileNode[], path: string): FileNode[] {
   })
 }
 
-function moveNodeInTree(nodes: FileNode[], sourcePath: string, destDir: string): { tree: FileNode[]; newPath: string } | null {
+function moveNodeInTree(nodes: FileNode[], sourcePath: string, destDir: string): FileNode[] | null {
   let sourceNode: FileNode | null = null
   function findAndRemove(ns: FileNode[]): FileNode[] {
     return ns.filter(n => {
@@ -80,16 +91,7 @@ function moveNodeInTree(nodes: FileNode[], sourcePath: string, destDir: string):
     movedNode.children = repathChildren(movedNode.children, sourcePath, newPath)
   }
 
-  if (!destDir) return { tree: [...trimmed, movedNode], newPath }
-  function insertInto(ns: FileNode[]): FileNode[] {
-    return ns.map(n => {
-      if (n.path === destDir && n.type === 'dir') {
-        return { ...n, children: [...(n.children || []), movedNode] }
-      }
-      return n.children ? { ...n, children: insertInto(n.children) } : n
-    })
-  }
-  return { tree: insertInto(trimmed), newPath }
+  return addNodeToTree(trimmed, movedNode, destDir)
 }
 
 export interface FileExplorerHandle {
@@ -106,6 +108,7 @@ interface FileExplorerProps {
   tree: FileNode[] | null
   gitMap: Map<string, string>
   gitFolders: Set<string>
+  dirtyPaths?: ReadonlySet<string>
   selectedFile: string | null
   onSelectFile: (path: string) => void
   onPreviewFile?: (path: string) => void
@@ -121,7 +124,7 @@ interface FileExplorerProps {
 }
 
 const FileExplorerInner = forwardRef<FileExplorerHandle, FileExplorerProps>(
-function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFolders, selectedFile, onSelectFile, onPreviewFile, onExpandDir, onFocusExplorer, onContextFolder, onNodeFocused, onFileRenamed, onFileDeleted, patchTree, refreshTree }, ref) {
+function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFolders, dirtyPaths, selectedFile, onSelectFile, onPreviewFile, onExpandDir, onFocusExplorer, onContextFolder, onNodeFocused, onFileRenamed, onFileDeleted, patchTree, refreshTree }, ref) {
   const containerRef = useRef<HTMLDivElement>(null)
   const resizeObserverRef = useRef<ResizeObserver | null>(null)
   const rafIdRef = useRef<number | null>(null)
@@ -191,7 +194,7 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
     if (selectedFile) {
       const node = treeRef.current.get(selectedFile)
       if (node) {
-        if (!node.isSelected) node.select()
+        if (!node.isSelected) treeRef.current.select(node, { focus: false }) // The editor or the terminal keeps it.
         let parent = node.parent
         while (parent) {
           if (!parent.isOpen) parent.open()
@@ -212,39 +215,30 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
     onNodeFocused?.(path)
   }, [onContextFolder, onNodeFocused])
 
-  const parentOf = (path: string) => {
-    const i = path.lastIndexOf('/')
-    return i > 0 ? path.slice(0, i) : ''
-  }
-
-  const handleNewFile = useCallback((parentPath: string) => {
-    menu.close()
-    treeRef.current?.create({ type: 'leaf', parentId: parentPath || null })
-  }, [menu])
-
-  const handleNewFolder = useCallback((parentPath: string) => {
-    menu.close()
-    treeRef.current?.create({ type: 'internal', parentId: parentPath || null })
-  }, [menu])
-
   const handleRename = useCallback(async (path: string) => {
     menu.close()
     const node = treeRef.current?.get(path)
     if (node) node.edit()
   }, [menu])
 
+  /** Only of rows on screen: the tree also keeps the selection in a closed folder. */
+  const selectedPaths = (): string[] => (treeRef.current?.selectedNodes ?? []).map((node: { id: string }) => node.id)
+
   const handleDelete = useCallback((path: string) => {
     menu.close()
-    const selectedIds = treeRef.current?.selectedIds as Set<string> | undefined
-    const targets = selectedIds && selectedIds.size > 1 && selectedIds.has(path)
-      ? Array.from(selectedIds)
-      : [path]
-    setConfirmDelete(targets)
+    const selected = selectedPaths()
+    setConfirmDelete(topLevel(selected.includes(path) ? selected : [path]))
   }, [menu])
 
   const doDelete = useCallback(async () => {
     const paths = confirmDelete
     if (!paths || paths.length === 0) return
+    const isGone = (id: string) => paths.some(path => id === path || id.startsWith(`${path}/`))
+    const visible: { id: string }[] = treeRef.current?.visibleNodes ?? []
+    const last = visible.findLastIndex(({ id }) => isGone(id))
+    const next = visible.slice(last + 1)[0] ?? visible.findLast(({ id }) => !isGone(id))
+    // After the dialog, which gives the focus back to the row that is gone.
+    if (next) setTimeout(() => treeRef.current?.focus(next.id))
     patchTree?.(prev => {
       if (!prev) return prev
       let next = prev
@@ -285,18 +279,15 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
   const onMove = useCallback(async ({ dragIds, parentId }: { dragIds: string[]; parentId: string | null; index: number }) => {
     if (!dragIds.length) return
     const destDir = parentId || ''
-    if (!destDir) return // Cannot move to root — server rejects empty destDir
-    const moves = dragIds.map(source => ({
+    const moves = topLevel(dragIds).filter(source => parentOf(source) !== destDir).map(source => ({
       source,
-      expectedNew: `${destDir}/${source.split('/').pop()}`,
+      expectedNew: `${destDir && `${destDir}/`}${source.split('/').pop()}`,
     }))
+    if (!moves.length) return
     patchTree?.(prev => {
       if (!prev) return prev
       let next = prev
-      for (const m of moves) {
-        const result = moveNodeInTree(next, m.source, destDir)
-        if (result) next = result.tree
-      }
+      for (const m of moves) next = moveNodeInTree(next, m.source, destDir) ?? next
       return next
     })
     // Only a move that worked retargets open tabs: a name that is taken can be open too.
@@ -315,27 +306,20 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
     }
   }, [projectName, worktree, patchTree, refreshTree, onFileRenamed])
 
-  const onCreate = useCallback(({ parentId, type }: { parentId: string | null; type: 'internal' | 'leaf' }) => {
-    if (parentId) {
-      const segments = parentId.split('/')
-      for (let i = 1; i <= segments.length; i++) {
-        const dirPath = segments.slice(0, i).join('/')
-        treeRef.current?.open(dirPath)
-        // Register with useFileTree so SSE refresh re-fetches children
-        onExpandDir?.(dirPath)
-      }
-    }
-    const parentPath = parentId || ''
+  // Not through the `onCreate` of the tree: with it the letter `a` makes a file, and does not go to
+  // the next name with an `a`.
+  const startCreate = useCallback((type: 'file' | 'dir', parentPath: string) => {
+    menu.close()
+    const segments = parentPath ? parentPath.split('/') : []
+    segments.forEach((_, i) => treeRef.current?.open(segments.slice(0, i + 1).join('/')))
     // crypto.randomUUID requires a secure context — falls back for plain-HTTP LAN access
     const rand = globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
     const tempId = `\0new:${rand}`
-    const tempPath = parentPath ? `${parentPath}/${tempId}` : tempId
-    const nodeType = type === 'internal' ? 'dir' as const : 'file' as const
-    const pending = { path: tempPath, type: nodeType }
+    const pending = { path: parentPath ? `${parentPath}/${tempId}` : tempId, type }
     pendingRef.current = pending
     setPendingCreate(pending)
-    return { ...pending, name: '' }
-  }, [onExpandDir])
+    setTimeout(() => treeRef.current?.edit(pending.path))
+  }, [menu])
 
   const onRename = useCallback(async ({ id, name }: { id: string; name: string }) => {
     const pending = pendingRef.current
@@ -345,6 +329,7 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
       if (!isUsableName(name)) return
       const parentPath = parentOf(id)
       const fullPath = parentPath ? `${parentPath}/${name}` : name
+      patchTree?.(prev => prev && addNodeToTree(prev, { name, path: fullPath, type: pending.type, ...(pending.type === 'dir' && { children: [] }) }, parentPath))
       try {
         if (pending.type === 'dir') {
           await createDir(projectName, fullPath, worktree)
@@ -376,7 +361,7 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
   const treeData = useMemo(() => {
     if (!tree) return null
     if (!pendingCreate) return tree
-    return insertPendingNode(tree, { name: '', path: pendingCreate.path, type: pendingCreate.type })
+    return addNodeToTree(tree, { name: '', path: pendingCreate.path, type: pendingCreate.type }, parentOf(pendingCreate.path))
   }, [tree, pendingCreate])
 
   // Only on the first load, where an old offset leaves an empty gap; later the tree changes with
@@ -390,12 +375,8 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
   }, [tree])
 
   useImperativeHandle(ref, () => ({
-    createFile: (parentPath) => {
-      treeRef.current?.create({ type: 'leaf', parentId: parentPath || null })
-    },
-    createFolder: (parentPath) => {
-      treeRef.current?.create({ type: 'internal', parentId: parentPath || null })
-    },
+    createFile: (parentPath) => startCreate('file', parentPath ?? ''),
+    createFolder: (parentPath) => startCreate('dir', parentPath ?? ''),
     expandToPath: (folderPath) => {
       if (!treeRef.current) return
       const parts = folderPath.split('/')
@@ -414,15 +395,29 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
     collapseAll: () => {
       treeRef.current?.closeAll()
     },
-  }), [])
+  }), [startCreate])
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (!treeRef.current || treeRef.current.isEditing) return
+    const isDelete = e.key === 'Delete' || (e.key === 'Backspace' && e.metaKey)
+    if (!isDelete && e.key !== 'F2' && e.key !== 'Enter') return
+    // The row with the focus can be another one than the highlighted ones.
+    const selected = selectedPaths()
+    if (isDelete && selected.length > 0) handleDelete(selected[0])
+    else if (!isDelete && selected.length === 1) void handleRename(selected[0])
+    e.preventDefault()
+    e.stopPropagation()
+  }
+
+  const unsaved = [...dirtyPaths ?? []].filter(path => confirmDelete?.some(target => path === target || path.startsWith(`${target}/`)))
 
   const ctxParent = menuTarget
     ? (menuTarget.type === 'dir' ? menuTarget.path : parentOf(menuTarget.path))
     : ''
 
   return (
-    <ExplorerContext.Provider value={{ gitMap, gitFolders, bindContextMenu, reportContextFolder, onPreviewFile, onPinFile: onSelectFile, onExpandDir, pendingNewId: pendingCreate?.path ?? null, cancelCreate }}>
-      <div ref={setContainerNode} className="flex-1 min-h-0 min-w-0 overflow-hidden" onMouseDown={onFocusExplorer}>
+    <ExplorerContext.Provider value={{ gitMap, gitFolders, bindContextMenu, reportContextFolder, onPreviewFile, onPinFile: onSelectFile, pendingNewId: pendingCreate?.path ?? null, cancelCreate }}>
+      <div ref={setContainerNode} className="flex-1 min-h-0 min-w-0 overflow-hidden" onMouseDown={onFocusExplorer} onFocus={onFocusExplorer} onKeyDownCapture={handleKeyDown}>
         {!treeData || size.height < 1 ? (
           <div className="px-3 py-2 flex flex-col gap-2.5">
             <div className="skeleton-row" style={{ width: '60%' }} />
@@ -442,7 +437,9 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
             rowHeight={isTouch ? 30 : 22}
             indent={12}
             openByDefault={false}
-            onCreate={onCreate}
+            selectionFollowsFocus
+            onToggle={(id) => { if (treeRef.current?.get(id)?.isOpen) onExpandDir?.(id) }}
+            onFocus={(node) => reportContextFolder(node.data.path, node.data.type)}
             onMove={onMove}
             onRename={onRename}
             onActivate={(node) => {
@@ -458,8 +455,8 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
 
       {menu.position && menuTarget && (
         <Menu position={menu.position} exiting={menu.exiting} armed={menu.armed} focusOnOpen={menu.focusOnOpen} onExitDone={menu.onExitDone}>
-          <MenuItem label="New File" onClick={() => handleNewFile(ctxParent)} />
-          <MenuItem label="New Folder" onClick={() => handleNewFolder(ctxParent)} />
+          <MenuItem label="New File" onClick={() => startCreate('file', ctxParent)} />
+          <MenuItem label="New Folder" onClick={() => startCreate('dir', ctxParent)} />
           <MenuDivider />
           <MenuItem label="Rename" onClick={() => handleRename(menuTarget.path)} />
           <MenuItem label="Delete" danger onClick={() => handleDelete(menuTarget.path)} />
@@ -475,6 +472,10 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
           title={confirmDelete.length === 1
             ? `Delete "${confirmDelete[0].split('/').pop()}"?`
             : `Delete ${confirmDelete.length} items?`}
+          description={[
+            confirmDelete.length > 1 && `${confirmDelete.slice(0, NAMED).join(', ')}${confirmDelete.length > NAMED ? ` and ${confirmDelete.length - NAMED} more` : ''}.`,
+            unsaved.length > 0 && `Your unsaved changes of ${unsaved.join(', ')} go too.`,
+          ].filter(Boolean).join(' ')}
           confirmLabel="Delete"
           danger
           onConfirm={doDelete}

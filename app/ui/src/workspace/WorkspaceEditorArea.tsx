@@ -39,6 +39,10 @@ class PreviewErrorBoundary extends Component<{ children: ReactNode; fileName: st
   }
 }
 
+const Notice = ({ children }: { children: ReactNode }) => (
+  <div className="flex items-center justify-center h-full px-6 text-center text-ui-md" style={{ color: 'var(--sol-text)' }}>{children}</div>
+)
+
 function FileTooLarge({ canPreview }: { canPreview?: boolean }) {
   return (
     <div className="flex flex-col items-center justify-center h-full gap-2 px-6 text-center" style={{ color: 'var(--sol-text)' }}>
@@ -67,6 +71,8 @@ export function WorkspaceEditorArea({
   splitSize,
   onSplitResize,
   hasConflict,
+  isMissing,
+  isBinary,
   readOnly,
   jumpRequest,
   onAcceptDisk,
@@ -105,8 +111,10 @@ export function WorkspaceEditorArea({
   splitSize: number
   onSplitResize: (size: number) => void
   hasConflict: boolean
+  isMissing: boolean
+  isBinary: boolean
   readOnly?: boolean
-  jumpRequest: { key: number; path: string; line: number; scroll?: boolean } | null
+  jumpRequest: { key: number; path: string; line?: number; scroll?: boolean } | null
   onAcceptDisk: () => void
   onForceSave: () => void
   onViewportLine: (line: number) => void
@@ -295,7 +303,12 @@ export function WorkspaceEditorArea({
           </button>
         </div>
       )}
-      {activeFilePath && readOnly && (
+      {isMissing && activeFileContent !== null && (
+        <div role="status" className="px-3 py-2 text-ui-md shrink-0" style={{ borderBottom: '1px solid var(--sol-border)', color: 'var(--sol-warning)' }}>
+          This file was deleted or moved on disk. Your text is only here; a save creates the file again.
+        </div>
+      )}
+      {activeFilePath && readOnly && !isBinary && (
         <div role="status" className="px-3 py-2 text-ui-md shrink-0" style={{ borderBottom: '1px solid var(--sol-border)', color: 'var(--sol-muted)' }}>
           Read-only: this file is not UTF-8 text, so a save would change its bytes.
         </div>
@@ -304,7 +317,7 @@ export function WorkspaceEditorArea({
       {isDiffTab ? (
         !activeDiff || (activeDiff.loading && activeDiff.raw == null) ? Loading
         : activeDiff?.parsed != null ? <Suspense fallback={Loading}><LazyDiffTab key={`${projectName}:${worktree ?? ''}:${activeTab}`} placeKey={`${projectName}:${worktree ?? ''}:${activeTab}`} raw={activeDiff.raw} parsed={activeDiff.parsed} isMobile={!!isMobile} compareContext={compareContext} /></Suspense>
-        : <div className="flex items-center justify-center h-full" style={{ color: 'var(--sol-text)' }}>Unable to load diff</div>
+        : <Notice>Unable to load diff</Notice>
       ) : activeTab ? (
         activeFilePath && isImageFile(activeFilePath) ? (
           <PreviewErrorBoundary key={activeFilePath} fileName={activeFilePath.split('/').pop() ?? ''}>
@@ -319,6 +332,7 @@ export function WorkspaceEditorArea({
             <VideoPreview src={rawFileUrl(projectName, activeFilePath, worktree)} />
           </PreviewErrorBoundary>
         ) : activeFileLoading ? Loading
+        : isBinary ? <Notice>This is a binary file, so there is no text to show.</Notice>
         : activeFileContent !== null || (isHtml && tooLarge) ? (
           showSplit ? (
             <div ref={splitContainerRef} className={splitDirection === 'vertical' ? 'flex flex-col h-full' : 'flex h-full'} style={{ userSelect: isDragging ? 'none' : undefined }}>
@@ -339,7 +353,7 @@ export function WorkspaceEditorArea({
             editorSlot
           )
         ) : tooLarge ? <FileTooLarge />
-        : <div className="flex items-center justify-center h-full" style={{ color: 'var(--sol-text)' }}>Unable to load file</div>
+        : <Notice>{isMissing ? 'This file does not exist. It was deleted or moved.' : 'Unable to load file'}</Notice>
       ) : <div className="flex flex-col items-center justify-center h-full gap-2" style={{ color: 'var(--sol-text)' }}>
           <span className="text-ui-md">No file open</span>
           {isMobile

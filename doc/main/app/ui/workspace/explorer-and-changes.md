@@ -43,8 +43,9 @@ Virtualized file tree using react-arborist with react-window.
 - `Cmd/Ctrl+Click` → toggle node in selection (multi-select; does **not** open preview)
 - `Shift+Click` → range-select between anchor and clicked node
 - Arrow keys → navigate up/down
-- Enter → open selected file (pinned)
-- Tree is keyboard-accessible
+- Keys → see [../keyboard.md](../keyboard.md#file-explorer-shortcuts)
+- A folder loads its files each time that it opens, by click or key (`onToggle`)
+- A change of the active tab selects its row but leaves the focus where it is
 
 Modifier handling lives in `fileExplorerNode.tsx#handleClick`, which intercepts the click instead of delegating to `node.handleClick`: a modifier click must select only, never fall through to the preview-open / directory-toggle side-effects below it. react-arborist's own `NodeApi.handleClick` handles `metaKey || ctrlKey` and `shiftKey` correctly, so that side-effect skip is the only thing the override is for.
 
@@ -65,7 +66,7 @@ Right-click on any tree node shows:
 | New File | Creates empty file in the node's directory (or parent if node is a file) |
 | New Folder | Creates directory in the node's directory |
 | Rename | Enters inline rename mode on the node |
-| Delete | Deletes the file or folder recursively. If the right-clicked node is part of a multi-selection, deletes **all** selected nodes; confirm dialog reads `Delete N items?` |
+| Delete | Deletes the file or folder recursively. If the right-clicked node is part of a multi-selection, deletes **all** selected nodes; confirm dialog reads `Delete N items?`, without what is in another selected folder, and names the first five and the files with unsaved text. The Delete key takes the highlighted rows |
 | Copy Relative Path | Copies project-relative path to clipboard |
 | Copy Absolute Path | Copies full filesystem path to clipboard (worktree-aware) |
 | Reveal in Finder | Opens the containing folder in OS file manager (macOS: Finder, Linux: xdg-open) |
@@ -112,7 +113,7 @@ All operations also trigger file tree refresh via SSE `filetree` channel. **Impo
 
 ## Drag and Drop
 
-- Drag a file or folder onto a directory node to move it
+- Drag a file or folder onto a directory node to move it, or beside a node of the root to move it to the root
 - Multi-selected nodes drag together — `onMove` iterates `dragIds` and issues one `POST /api/files/:project/move` per source; per-item failures roll back only that item
 - Uses react-arborist's built-in DnD support
 

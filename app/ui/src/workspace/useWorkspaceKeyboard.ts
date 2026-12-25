@@ -62,6 +62,7 @@ export function useWorkspaceKeyboard(opts: UseWorkspaceKeyboardOpts) {
   const toggleActivity = commands.toggleActivity
   const splitGroup = commands.splitGroup
   const setTabView = commands.setTabView
+  const saveFile = commands.saveFile
   const closeGroup = commands.closeGroup
   const openRow = commands.openRow
   const openToSide = commands.openToSide
@@ -224,6 +225,16 @@ export function useWorkspaceKeyboard(opts: UseWorkspaceKeyboardOpts) {
         setShowSearch(v => !v)
         return
       }
+      // The editor saves by itself. This is for the explorer and the preview, where the browser would
+      // offer to save the page.
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && key === 's' && (focusTarget === 'editor' || focusTarget === 'explorer') && !isTyping()) {
+        e.preventDefault()
+        e.stopPropagation()
+        if (document.activeElement?.closest('[role="dialog"]')) return
+        const draft = activeEditorTabId && actions.filesRef.current[activeEditorTabId]?.draft
+        if (activeEditorTabId && draft != null) void saveFile(activeEditorTabId, draft)
+        return
+      }
       if (!showSearch && !isTyping() && e.metaKey && !e.ctrlKey && !e.altKey && key === 'c' && focusTarget === 'explorer' && explorerFocusedPath) {
         e.preventDefault()
         e.stopPropagation()
@@ -286,7 +297,7 @@ export function useWorkspaceKeyboard(opts: UseWorkspaceKeyboardOpts) {
     }
     window.addEventListener('keydown', handler, true)
     return () => window.removeEventListener('keydown', handler, true)
-  }, [actions, activeSession, activeEditorTab, activeEditorTabId, activeGroupId, panelLayout, canTogglePreview, closeFocusedSurface, closeGroup, openRow, editorVoiceEligible, explorerFocusedPath, fileTree, focusedPane, focusTarget, openToSide, recordEditor, recordTerminal, isMobile, orderedSessions, setTabView, onToggleShortcutSheet, onToggleTextSearch, showSearch, splitGroup, terminalVoiceEligible, toggleActivity, toggleDock, toggleTasks, voice, setFocusTarget, setShowSearch])
+  }, [actions, activeSession, activeEditorTab, activeEditorTabId, activeGroupId, panelLayout, canTogglePreview, closeFocusedSurface, closeGroup, openRow, editorVoiceEligible, explorerFocusedPath, fileTree, focusedPane, focusTarget, openToSide, recordEditor, recordTerminal, isMobile, orderedSessions, saveFile, setTabView, onToggleShortcutSheet, onToggleTextSearch, showSearch, splitGroup, terminalVoiceEligible, toggleActivity, toggleDock, toggleTasks, voice, setFocusTarget, setShowSearch])
 
   useEffect(() => {
     const handleBlur = () => { unlockCloseShortcut() }

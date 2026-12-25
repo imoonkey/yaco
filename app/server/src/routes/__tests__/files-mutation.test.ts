@@ -42,6 +42,8 @@ describe('delete, rename and move of a symlink', () => {
     await mkdir(join(project, 'dir'))
     expect((await post('rename', { oldPath: 'link', newPath: 'renamed' })).status).toBe(200)
     expect((await post('move', { sourcePath: 'renamed', destDir: 'dir' })).status).toBe(200)
+    expect((await post('move', { sourcePath: 'dir/renamed', destDir: '' })).status).toBe(200)
+    expect((await post('move', { sourcePath: 'renamed', destDir: 'dir' })).status).toBe(200)
     expect((await lstat(join(project, 'dir/renamed'))).isSymbolicLink()).toBe(true)
     expect(await readlink(join(project, 'dir/renamed'))).toBe(outside)
     expect(await readdir(outside)).toEqual(['keep.txt'])

@@ -8,7 +8,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
 import { writeTextToClipboard } from '../lib/clipboard'
 import { offerCopy } from '../lib/offerCopy'
-import { takeInsert } from '../lib/takeInsert'
+import { takeRequest } from '../lib/takeRequest'
 import { isTyping } from '../lib/typing'
 import { getProviderUi } from '../lib/providerUi'
 import { getSkin, subscribeSkin } from '../lib/skin'
@@ -368,7 +368,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   }, [modified])
 
   useEffect(() => {
-    if (sendText == null || !takeInsert(sendTextKey)) return
+    if (sendText == null || !takeRequest(sendTextKey)) return
     pasteText(sendText)
     termRef.current?.focus()
   }, [sendText, sendTextKey, pasteText])

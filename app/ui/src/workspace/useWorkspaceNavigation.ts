@@ -15,13 +15,6 @@ export function useWorkspaceNavigation(opts: UseWorkspaceNavigationOpts) {
   const setSelectedFilePath = commands.setSelectedFilePath
   const setFocusTarget = commands.setFocusTarget
 
-  const openFileFromExplorer = useCallback((path: string) => {
-    actions.openFileTab(path)
-    setSelectedFilePath(path)
-    setFocusTarget('explorer')
-    actions.setMobilePane('editor')
-  }, [actions, setSelectedFilePath, setFocusTarget])
-
   const openPreviewFromExplorer = useCallback((path: string) => {
     actions.openPreviewTab(path)
     setSelectedFilePath(path)
@@ -51,7 +44,6 @@ export function useWorkspaceNavigation(opts: UseWorkspaceNavigationOpts) {
   }, [showSidebar, showExplorer, actions, explorerRef, expandDir])
 
   return {
-    openFileFromExplorer,
     openPreviewFromExplorer,
     handleExpandFolder,
     revealInExplorer,

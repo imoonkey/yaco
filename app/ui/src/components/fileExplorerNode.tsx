@@ -62,7 +62,7 @@ function EditingRow({ node, style, dragHandle, data, pendingNewId, cancelCreate 
 }
 
 export function FileNodeRenderer({ node, style, dragHandle }: NodeRendererProps<FileNode>) {
-  const { gitMap, gitFolders, bindContextMenu, reportContextFolder, onPreviewFile, onPinFile, onExpandDir, pendingNewId, cancelCreate } = useContext(ExplorerContext)
+  const { gitMap, gitFolders, bindContextMenu, reportContextFolder, onPreviewFile, onPinFile, pendingNewId, cancelCreate } = useContext(ExplorerContext)
   const d = node.data
   const gitStatus = gitMap.get(d.path)
   const folderChanged = d.type === 'dir' && gitFolders.has(d.path)
@@ -90,11 +90,10 @@ export function FileNodeRenderer({ node, style, dragHandle }: NodeRendererProps<
       node.selectContiguous()
       return
     }
+    node.select()
+    node.focus()
     reportContextFolder(d.path, d.type)
     if (d.type === 'dir') {
-      node.select()
-      node.focus()
-      if (!node.isOpen) onExpandDir?.(d.path)
       node.toggle()
       return
     }

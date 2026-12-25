@@ -99,6 +99,41 @@ describe('two windows on one project', () => {
     expect(savedDrafts()['a.ts']).toMatchObject({ draft: 'v2', viewportLine: 1 })
   })
 
+  it('a save in the other window keeps the unsaved text of this one', async () => {
+    const answers: ((r: Response) => void)[] = []
+    vi.stubGlobal('fetch', vi.fn((_: string, init?: RequestInit) => init?.method === 'PUT'
+      ? Promise.resolve(new Response(JSON.stringify({ revision: 2 })))
+      : new Promise<Response>(resolve => { answers.push(resolve) })))
+    const answer = (content: string, revision: number) => act(async () => { answers.splice(0).forEach(done => done(new Response(JSON.stringify({ content, revision })))) })
+    const mine = openWindow()
+    const other = openWindow()
+    act(() => { mine.result.current.openFileRouted('a.ts'); other.result.current.openFileRouted('a.ts') })
+    await answer('old', 1)
+    type(mine, 'my text')
+    save()
+    type(other, 'other text')
+    save()
+    await act(async () => { await other.result.current.saveFile('a.ts', 'other text') })
+    save()
+    act(() => { mine.result.current.openFileRouted('a.ts') })
+    await answer('other text', 2)
+    expect(mine.result.current.conflictTabs.has('a.ts')).toBe(true)
+    mine.unmount()
+    expect(savedDrafts()['a.ts']?.draft).toBe('my text')
+  })
+
+  it('a discard in the other window keeps the unsaved text that was typed in this one', () => {
+    const mine = openWindow()
+    type(mine, 'my text')
+    save()
+    const other = openWindow()
+    act(() => { other.result.current.onDeletePath('a.ts', null) })
+    other.unmount()
+    expect(savedDrafts()).toEqual({})
+    mine.unmount()
+    expect(savedDrafts()['a.ts']?.draft).toBe('my text')
+  })
+
   it('a window without a change keeps the tabs that the other one opened', () => {
     const idle = openWindow()
     const busy = openWindow()

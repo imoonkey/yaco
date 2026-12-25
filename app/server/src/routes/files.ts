@@ -302,7 +302,7 @@ app.post('/:project/rename', withProject, async (c) => {
 app.post('/:project/move', withProject, async (c) => {
   const proj = c.var.project
   const { sourcePath, destDir } = await c.req.json<{ sourcePath: string; destDir: string }>()
-  if (!sourcePath || !destDir) return c.json({ error: 'sourcePath and destDir required' }, 400)
+  if (!sourcePath || typeof destDir !== 'string') return c.json({ error: 'sourcePath and destDir required' }, 400)
 
   const resolvedSource = await resolveEntry(proj.path, sourcePath)
   if ('error' in resolvedSource) return fail(c, resolvedSource.error === 'not_found' ? 404 : 403, resolvedSource.error === 'not_found' ? 'Source not found' : 'Path traversal denied')

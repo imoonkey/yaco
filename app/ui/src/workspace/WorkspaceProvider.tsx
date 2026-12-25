@@ -24,6 +24,8 @@ import {
 } from './panelLayoutModel'
 import { toast } from 'sonner'
 import { toastFailure } from '../lib/write'
+import { newRequestKey } from '../lib/takeRequest'
+import { isTyping } from '../lib/typing'
 import { renameChatSessions, showChatEnd } from '../chat/sessionStore'
 import type { AgentSession, Project } from '../types'
 import type { SessionWait } from './sessionGroups'
@@ -461,7 +463,6 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     },
     setMobilePane,
     updateLayout,
-    openFileTab: (path: string) => openFileRouted(path),
     openPreviewTab: (path: string) => previewFileRouted(path),
     openPreviewDiffTabByIdIn: (instanceId: string, tabId: string) => previewDiffInGroup(groupForInstance(instanceId), tabId),
     setJumpRequest,
@@ -469,22 +470,41 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     filesRef,
   }), [
     activeGroupTabInstance, setActiveGroupTab, setMobilePane, updateLayout,
-    openFileRouted, previewFileRouted, previewDiffInGroup,
+    previewFileRouted, previewDiffInGroup,
     groupForInstance, filesRef,
   ])
+
+  // On a touch device the focus opens the keyboard.
+  const focusEditor = useCallback((path: string) => {
+    if (!isTouch) setJumpRequest({ key: newRequestKey(), path })
+  }, [isTouch])
+
+  // The file can load late or never: after the next act of the user it must not take the focus.
+  useEffect(() => {
+    if (!jumpRequest || jumpRequest.line !== undefined) return
+    const cancel = () => setJumpRequest(now => (now === jumpRequest ? null : now))
+    window.addEventListener('pointerdown', cancel, true)
+    window.addEventListener('keydown', cancel, true)
+    return () => {
+      window.removeEventListener('pointerdown', cancel, true)
+      window.removeEventListener('keydown', cancel, true)
+    }
+  }, [jumpRequest])
 
   const openFile = useCallback((path: string) => {
     openFileRouted(path)
     setSelectedFilePath(path)
     setMobilePane('editor')
-  }, [openFileRouted, setMobilePane])
+    if (!isTyping()) focusEditor(path) // Some callers waited for the server first.
+  }, [openFileRouted, setMobilePane, focusEditor])
 
   const previewFile = useCallback((path: string) => {
     previewFileRouted(path)
     setSelectedFilePath(path)
     setMobilePane('editor')
+    focusEditor(path)
     void revealParents(path)
-  }, [previewFileRouted, revealParents, setMobilePane])
+  }, [previewFileRouted, revealParents, setMobilePane, focusEditor])
 
   // The jump names the opened instance: two tabs can share the buffer of one path, and only this
   // one may take the jump.
@@ -493,7 +513,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     setSelectedFilePath(path)
     setMobilePane('editor')
     void revealParents(path)
-    if (instanceId) setJumpRequest({ key: Date.now(), path, line, instanceId })
+    if (instanceId) setJumpRequest({ key: newRequestKey(), path, line, instanceId })
   }, [openFileAtLineRouted, revealParents, setMobilePane])
 
   // Does not reveal the file in the Explorer.
@@ -527,8 +547,11 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   const selectTab = useCallback((tab: string, id?: string) => {
     if (id) { setActiveGroupTab(groupForInstance(id), id) }
     else { const hit = activeGroupTabInstance(tab); if (hit) setActiveGroupTab(hit.groupId, hit.instanceId) }
-    if (isFileTab(tab)) setSelectedFilePath(tab)
-  }, [setActiveGroupTab, groupForInstance, activeGroupTabInstance])
+    if (isFileTab(tab)) {
+      setSelectedFilePath(tab)
+      focusEditor(tab)
+    }
+  }, [setActiveGroupTab, groupForInstance, activeGroupTabInstance, focusEditor])
 
   const openToSide = useCallback((path: string, side: SplitSide = 'right') => {
     if (!isFileTab(path)) return
@@ -536,8 +559,9 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     openFileInGroup(newGroupId, path)
     setSelectedFilePath(path)
     setMobilePane('editor')
+    focusEditor(path)
     void revealParents(path)
-  }, [splitGroup, openFileInGroup, revealParents, resolveTarget, setMobilePane])
+  }, [splitGroup, openFileInGroup, revealParents, resolveTarget, setMobilePane, focusEditor])
 
   const retargetPaths = useCallback((oldPath: string, newPath: string, wt: string | null) => {
     if (!retargetTabPaths(oldPath, newPath, wt)) return

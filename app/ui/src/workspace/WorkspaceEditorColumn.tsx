@@ -8,6 +8,7 @@ import type { DiffState } from './useWorkspaceDiff'
 import type { DiffHunk } from '../lib/parseDiff'
 import type { CompareContext } from './diff/DiffTab'
 import type { JumpRequest } from './context'
+import { newRequestKey } from '../lib/takeRequest'
 
 export interface WorkspaceEditorColumnProps {
   activeTab: string | null
@@ -59,6 +60,8 @@ export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
   const isDelimited = !!activeFilePath && isDelimitedFile(activeFilePath)
   const activeFileState = activeFilePath ? files[activeFilePath] : null
   const activeFileContent = activeFileState?.draft ?? activeFileState?.serverContent ?? null
+  // As git does it: a text has no NUL at its start. Unsaved text always shows.
+  const isBinary = activeFileState?.draft == null && !!activeFileState?.serverContent?.slice(0, 8000).includes('\0')
   const activeFileError = activeFileState?.loadError ?? null
   const activeFileLoading = activeFilePath != null && activeFileContent === null && activeFileState?.status !== 'missing' && activeFileError == null
   const activeViewportLine = activeFileState?.viewportLine ?? 1
@@ -70,7 +73,7 @@ export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
   const handleActivateLine = useCallback((line: number) => {
     if (!activeFilePath) return
     // Only this pane takes the jump: the file can be open in two.
-    onSetJumpRequest({ key: Date.now(), path: activeFilePath, line: clampLine(line), scroll: false, instanceId })
+    onSetJumpRequest({ key: newRequestKey(), path: activeFilePath, line: clampLine(line), scroll: false, instanceId })
     if (previewMode !== 'split') onSetView({ previewMode: 'edit' })
     onFocusEditor()
   }, [activeFilePath, previewMode, instanceId, onSetJumpRequest, onSetView, onFocusEditor])
@@ -96,6 +99,8 @@ export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
         splitSize={splitSize}
         onSplitResize={(size) => onSetView({ splitSize: size })}
         hasConflict={hasConflict}
+        isBinary={isBinary}
+        isMissing={activeFileState?.status === 'missing'}
         readOnly={activeFileState?.readOnly}
         jumpRequest={jumpRequest}
         onAcceptDisk={() => activeFilePath && onAcceptDisk(activeFilePath)}
