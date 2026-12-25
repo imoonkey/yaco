@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { around, isUserPrompt, landingShift, promptLabel, type Prompt } from '../promptNav'
+import { around, isUserPrompt, stopAbove, landingShift, promptLabel, type Prompt } from '../promptNav'
 import { liveItems, type ChatItem } from '../transcript'
 
 const places = [{ key: 'a', top: -900 }, { key: 'b', top: -300 }, { key: 'c', top: 200 }]
@@ -39,5 +39,23 @@ describe('the prompts of a page', () => {
   it('have a label of one line, without the marks of images unless that is all', () => {
     expect(promptLabel(user(1, 'See [Image #1]\n  this') as Prompt)).toBe('See this')
     expect(promptLabel(user(1, '[Image #1]') as Prompt)).toBe('[Image #1]')
+  })
+})
+
+describe('the way up', () => {
+  const answer = { key: 'z', top: -120 }
+  it('goes first to the start of the last answer, when that is above the view', () => {
+    expect(stopAbove(places, answer, null)).toBe('z')
+  })
+  it('then to the prompt', () => {
+    expect(stopAbove(places, { ...answer, top: 8 }, 'z')).toBe('b')
+  })
+  it('knows no answer that is in view, or above the prompt that the user would get', () => {
+    expect(stopAbove(places, { ...answer, top: 40 }, null)).toBe('b')
+    expect(stopAbove(places, { ...answer, top: -700 }, null)).toBe('b')
+    expect(stopAbove(places, null, null)).toBe('b')
+  })
+  it('goes on from the prompt of a jump that did not reach the top', () => {
+    expect(stopAbove(places, answer, 'c')).toBe('b')
   })
 })

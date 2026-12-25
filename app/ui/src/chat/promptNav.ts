@@ -24,6 +24,14 @@ export function around(places: PromptPlace[], landed: string | null): { previous
   }
 }
 
+/** Where the way up goes next: the start of the last answer is a stop too, because a long one leaves
+ * the user at its end. */
+export function stopAbove(places: PromptPlace[], answer: PromptPlace | null, landed: string | null): string | undefined {
+  const { previous } = around(places, landed)
+  if (!answer || answer.top >= LINE - SLACK || places.some(({ key }) => key === landed)) return previous
+  return answer.top > (places.find(({ key }) => key === previous)?.top ?? -Infinity) ? answer.key : previous
+}
+
 /** The prompt is at the top, or, when it is that tall, its answer starts at the middle. */
 export function landingShift(promptTop: number, answerTop: number | null, height: number): number {
   return Math.max(promptTop - LINE, answerTop === null ? -Infinity : answerTop - height / 2)

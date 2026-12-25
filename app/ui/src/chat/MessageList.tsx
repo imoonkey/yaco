@@ -22,7 +22,7 @@ import { foldSubagents } from './subagents'
 import { SubagentView } from './SubagentView'
 import { ToolGroup, type Disclosures } from './ToolGroup'
 import { blocksIn, isCommand, lastFolder, liveItems, NEWEST, openQuestion, openTurnStart, SPAN_STEP, spanAround, textAboveChoices, toBlocks, visibleItems, visibleTail, withoutLastMarks, type ChatBlock, type FrozenTail, type MessageItem, type SentMessage, type Span, type Transcript } from './transcript'
-import { usePromptNav } from './usePromptNav'
+import { LIVE_ANSWER, usePromptNav } from './usePromptNav'
 import { useReadingPlace } from './useReadingPlace'
 import { UserText } from './UserText'
 import { WorkingLine, type Work } from './WorkingLine'
@@ -101,8 +101,9 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
 
   const prompts = useMemo(() => liveItems(page.items).filter(isUserPrompt), [page.items])
   const nav = usePromptNav({
-    scrollerRef, prompts, drawn: tail, hasOlder, onWantAll,
+    scrollerRef, prompts, drawn: tail, showsEnd, hasOlder, onWantAll,
     freezeAt: (key) => {
+      if (key === LIVE_ANSWER) return flushSync(() => setFrozen(held => held ?? { end: page.end, sent, preview }))
       const around = spanAround(toBlocks(visibleItems(page.items, page.end)), key)
       if (!around) return
       flushSync(() => setFrozen(held => (
