@@ -148,8 +148,8 @@ describe('a renamed session', () => {
     const named = (name: string) => sess({ name, createdAt: ISO(1), status: 'idle', statusEnteredAt: ISO(900_000) })
     const { state, engine } = harness({ sessions: [named('a')] })
     await engine.start()
-    for (const name of ['b', 'c']) {
-      state.sessions = [named(name)]
+    for (const sessions of [[named('b')], [], [named('c')]]) {
+      state.sessions = sessions
       await engine.recompute()
     }
     state.pins = { proj: new Set(['a']) }
