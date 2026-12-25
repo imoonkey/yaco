@@ -80,8 +80,8 @@ for (const device of Object.keys(DEVICES) as Device[]) {
 
         // The end of a long output, where the error is.
         await button(page, /npm test/).click()
-        await expect(scroller(page).getByLabel('Result')).toContainText('LAST LINE')
-        const output = scroller(page).getByLabel('Result')
+        await expect(scroller(page).getByLabel('Result', { exact: true })).toContainText('LAST LINE')
+        const output = scroller(page).getByLabel('Result', { exact: true })
         await expect(output).toContainText('characters not shown')
         const height = (await output.boundingBox())!.height
         await output.getByRole('button', { name: 'Show all' }).click()
@@ -135,7 +135,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         const image = scroller(page).getByRole('img', { name: 'Image 1' })
         await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(1)
         expect((await image.boundingBox())!.height).toBeLessThan(120)
-        await expect(scroller(page).getByLabel('Result')).toHaveCount(0)
+        await expect(scroller(page).getByLabel('Result', { exact: true })).toHaveCount(0)
         await image.click()
         await expect(page.getByRole('dialog')).toBeVisible()
       })
