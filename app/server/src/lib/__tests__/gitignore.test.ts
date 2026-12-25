@@ -39,6 +39,7 @@ it.each([
   ['many folders with any depth', `${'a/**/'.repeat(4)}b`, deep(200, 'a')],
   ['many cheap rules', Array.from({ length: 3_400 }, (_, i) => `*a*${i}z`).join('\n'), deep(18, 'a'.repeat(200))],
   ['many rules for a deep path', Array.from({ length: 2_000 }, (_, i) => `a/**/a/**/${i}`).join('\n'), deep(60, 'a')],
+  ['stars in two names', Array.from({ length: 900 }, (_, i) => `*a*/*a*${i}z`).join('\n'), deep(2, 'a'.repeat(250))],
   ['one very long rule', 'a'.repeat(32_000), 'src/app.ts'],
 ])('answers soon for %s', async (name, rules, path) => {
   const ignored = (await ignoreOf(name, `${rules}\n`))!

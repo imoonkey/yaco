@@ -76,7 +76,7 @@ The server reads `${YACO_HOME}/.env`, and in a clone `app/server/.env` before it
 
 ## Files of a Repository
 
-The rules of a `.gitignore` run in the event loop. So it counts only as a regular file of at most 32 KB, and a rule with more than 1,000 characters, four runs of `*`, or two in one name, is left out. A path is tested to a depth of 64 folders. When the tests need more than 0.5 s and 1 ms each, or a rule fails, the file is not used any more, with a line in the log. git itself still obeys all rules. The file index takes at most 100,000 files from linked folders.
+The rules of a `.gitignore` run in the event loop. So it counts only as a regular file of at most 32 KB, and a rule with more than 1,000 characters, four runs of `*`, three outside of `**` folders, or two in one name, is left out. A path is tested to a depth of 64 folders. When the tests need more than 0.5 s and 1 ms each, or a rule fails, the file is not used any more, with a line in the log. git itself still obeys all rules. The file index takes at most 100,000 files from linked folders.
 
 **Code path**: `server/src/lib/gitignore.ts`, `server/src/lib/search-index.ts`
 

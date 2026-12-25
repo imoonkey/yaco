@@ -13,6 +13,8 @@ const MAX_BYTES = 32 * 1024
 const MAX_RULE_LENGTH = 1_000
 const MAX_DEPTH = 64
 const MAX_STARS = 4
+/** Without the `**` that stand for folders. */
+const MAX_STARS_IN_NAMES = 3
 const MAX_STARS_IN_NAME = 2
 /** Measured: real files need less than 0.1 ms for each test. */
 const SLOW_TEST_MS = 1
@@ -24,8 +26,13 @@ export interface PathIgnore {
 
 const starsIn = (text: string): number => text.match(/(?<!\\)\*+/g)?.length ?? 0
 
-const isCheap = (rule: string): boolean => rule.length <= MAX_RULE_LENGTH
-  && starsIn(rule) <= MAX_STARS && rule.split('/').every(name => starsIn(name) <= MAX_STARS_IN_NAME)
+function isCheap(rule: string): boolean {
+  const inNames = rule.split('/').filter(name => name !== '**').map(starsIn)
+  return rule.length <= MAX_RULE_LENGTH
+    && starsIn(rule) <= MAX_STARS
+    && inNames.reduce((sum, stars) => sum + stars, 0) <= MAX_STARS_IN_NAMES
+    && inNames.every(stars => stars <= MAX_STARS_IN_NAME)
+}
 
 function parseIgnore(text: string, onGiveUp: (reason: string) => void): PathIgnore {
   const content = text.split(/\r?\n/).filter(isCheap).join('\n')
