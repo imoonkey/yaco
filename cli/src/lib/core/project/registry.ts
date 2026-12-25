@@ -49,7 +49,7 @@ function writeProjects(file: string, projects: Project[]): void {
 
 const PROJECT_NAME_RE = /^[A-Za-z0-9._-]+$/;
 
-function isUrlSafeName(name: string): boolean {
+export function isUrlSafeName(name: string): boolean {
   return PROJECT_NAME_RE.test(name) && name !== "." && name !== "..";
 }
 
