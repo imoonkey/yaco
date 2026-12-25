@@ -94,13 +94,14 @@ function validateNewPath(projectPath: string, filePath: string): string | null {
 /** A read of a pipe or a device can wait forever, and it holds one of the few I/O threads. */
 const NOT_A_FILE = 'not a regular file'
 
-/** One at a time for all names of a project: two paths can lead to one entry, by a link or by the
- * case. Not for all projects: a write on a network disk that is away never ends. */
-const takeName = <T>(project: string, fn: () => Promise<T>): Promise<T> => withKeyedLock(`file names of ${project}`, fn)
+/** One at a time for all names of a disk: two paths, also of two projects, can lead to one entry.
+ * Not for all disks: a write on a network disk that is away never ends. */
+const takeName = async <T>(folder: string, fn: () => Promise<T>): Promise<T> =>
+  withKeyedLock(`file names of disk ${(await stat(folder)).dev}`, fn)
 
 /** The page moves all selected files at once, and a rename writes over a file without a word. False
  * when the name is taken. */
-const renameToFree = (project: string, from: string, to: string): Promise<boolean> => takeName(project, async () => {
+const renameToFree = (from: string, to: string): Promise<boolean> => takeName(dirname(to), async () => {
   const [source, target] = await Promise.all([lstat(from), lstat(to).catch((err: NodeJS.ErrnoException) => {
     if (err.code !== 'ENOENT') throw err
     return null
@@ -249,7 +250,7 @@ app.put('/:project/content', withProject, async (c) => {
     if (!absPath || await lstat(absPath).catch(() => null)) return fail(c, 404, 'File not found')
     await mkdir(dirname(absPath), { recursive: true })
     try {
-      await takeName(proj.path, () => writeFile(absPath, content, { encoding: 'utf-8', flag: 'wx' }))
+      await takeName(dirname(absPath), () => writeFile(absPath, content, { encoding: 'utf-8', flag: 'wx' }))
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
       return fail(c, 409, 'revision conflict')
@@ -258,7 +259,7 @@ app.put('/:project/content', withProject, async (c) => {
   }
 
   // The check of the revision and the write are one step, and no move puts another file there between.
-  return takeName(proj.path, async () => {
+  return takeName(dirname(result.path), async () => {
     const info = await stat(result.path)
     if (!info.isFile()) return fail(c, 400, NOT_A_FILE)
     if (baseRevision != null && info.mtimeMs !== baseRevision) {
@@ -284,7 +285,7 @@ app.post('/:project/create-file', withProject, async (c) => {
 
   await mkdir(dirname(absPath), { recursive: true })
   try {
-    await takeName(proj.path, () => writeFile(absPath, '', { flag: 'wx' }))
+    await takeName(dirname(absPath), () => writeFile(absPath, '', { flag: 'wx' }))
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
     return c.json({ error: 'already exists' }, 409)
@@ -315,7 +316,7 @@ app.post('/:project/rename', withProject, async (c) => {
 
   const absNew = validateNewPath(proj.path, newPath)
   if (!absNew) return c.json({ error: 'invalid new path' }, 400)
-  if (!await renameToFree(proj.path, resolvedOld.path, absNew)) return fail(c, 409, 'target already exists')
+  if (!await renameToFree(resolvedOld.path, absNew)) return fail(c, 409, 'target already exists')
   return c.json({})
 })
 
@@ -330,7 +331,7 @@ app.post('/:project/move', withProject, async (c) => {
   const targetRel = join(destDir, basename(sourcePath))
   const absTarget = validateNewPath(proj.path, targetRel)
   if (!absTarget) return c.json({ error: 'invalid target path' }, 400)
-  if (!await renameToFree(proj.path, resolvedSource.path, absTarget)) return fail(c, 409, 'target already exists')
+  if (!await renameToFree(resolvedSource.path, absTarget)) return fail(c, 409, 'target already exists')
   return c.json({ newPath: targetRel })
 })
 

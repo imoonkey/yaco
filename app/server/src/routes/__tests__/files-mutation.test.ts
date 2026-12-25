@@ -5,13 +5,18 @@ import { join } from 'path'
 
 let project: string
 let outside: string
+let otherDisk = ''
 vi.mock('../../lib/projects', () => ({
-  loadProjects: () => Promise.resolve([{ name: 'p', path: project }, { name: 'other', path: outside }]),
+  loadProjects: () => Promise.resolve([{ name: 'p', path: project }, { name: 'other', path: outside }, { name: 'inner', path: join(project, 'inner') }]),
 }))
 vi.mock('fs/promises', async (importOriginal) => {
   const fs = await importOriginal<typeof import('fs/promises')>()
   const writeFile = (path: string, ...rest: unknown[]) => (path.endsWith('/hangs.txt') ? new Promise(() => {}) : fs.writeFile(path, ...rest as [string]))
-  return { ...fs, writeFile }
+  const stat = async (path: string) => {
+    const info = await fs.stat(path)
+    return path === otherDisk ? Object.assign(info, { dev: -1 }) : info
+  }
+  return { ...fs, writeFile, stat }
 })
 
 const { fileRoutes } = await import('../files')
@@ -176,7 +181,26 @@ describe('saves at the same moment', () => {
   })
 })
 
-it('a write that hangs in one project does not stop the saves of another', async () => {
+describe('a project inside another one', () => {
+  const both = (action: string, method: string, body: (path: string) => unknown) => Promise.all([['p', 'inner/'], ['inner', '']].map(async ([name, folder]) =>
+    (await fileRoutes.request(`/${name}/${action.replace('FOLDER', folder!)}`, { method, body: JSON.stringify(body(folder!)) })).status))
+  beforeEach(async () => {
+    await mkdir(join(project, 'inner'))
+    for (const name of ['a', 'b']) await writeFile(join(project, 'inner', name), name)
+  })
+  it('two saves of one file at the same moment: the second is a conflict', async () => {
+    const { mtimeMs } = await stat(join(project, 'inner/a'))
+    expect((await both('content?path=FOLDERa', 'PUT', folder => ({ content: `from ${folder}`, baseRevision: mtimeMs }))).sort()).toEqual([200, 409])
+  })
+  it('two renames to one free name at the same moment keep both files', async () => {
+    const answers = await both('rename', 'POST', folder => ({ oldPath: `${folder}${folder ? 'a' : 'b'}`, newPath: `${folder}free` }))
+    expect(answers.sort()).toEqual([200, 409])
+    expect(await readdir(join(project, 'inner'))).toHaveLength(2)
+  })
+})
+
+it('a write that hangs on one disk does not stop the saves on another', async () => {
+  otherDisk = outside
   void post('create-file', { path: 'hangs.txt' })
   await new Promise(resolve => setTimeout(resolve, 100))
   const save = fileRoutes.request('/other/content?path=keep.txt', { method: 'PUT', body: JSON.stringify({ content: 'new' }) })
