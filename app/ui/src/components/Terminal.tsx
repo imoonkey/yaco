@@ -298,12 +298,13 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   // Input of a start has no age (`Infinity`): it is sent, or given back.
   const heldInputRef = useRef<{ input: TerminalInput; at: number }[]>([])
   const holdsInputRef = useRef(startInput === 'held')
-  const earlyInputRef = useRef<TerminalInput | null>(null)
+  const earlyInputRef = useRef<{ input: TerminalInput; afterDraft?: true } | null>(null)
   const [composed, setComposed] = useState(0)
   const takeOver = useCallback((term: XTerm) => {
     const hadFocus = isTypingEarly()
     const typed = takeTyping(shownSessionRef.current, () => setComposed(n => n + 1))
-    if (typed) earlyInputRef.current = typed.isPaste ? { type: 'text-paste', data: typed.text } : { type: 'input', data: typed.text.replaceAll('\n', '\r') }
+    if (typed?.afterDraft) earlyInputRef.current = { input: { type: 'text-paste', data: typed.text.trimEnd() }, afterDraft: true }
+    else if (typed) earlyInputRef.current = { input: typed.isPaste ? { type: 'text-paste', data: typed.text } : { type: 'input', data: typed.text.replaceAll('\n', '\r') } }
     claimFocus(term, hadFocus || takesFocusRef.current)
   }, [])
   useEffect(() => onTypingGiven(sessionName, () => setComposed(n => n + 1)), [sessionName])
@@ -858,9 +859,10 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
 
   // After the effects above: in a pane that is used again, they end the session before it.
   useEffect(() => {
-    const input = earlyInputRef.current
-    if (!input) return
+    if (!earlyInputRef.current) return
+    const { input, afterDraft } = earlyInputRef.current
     earlyInputRef.current = null
+    if (afterDraft) return transmit(input)
     // When the hold is over, a dialog can be open, and an Enter would answer it.
     if (holdsInputRef.current || providerRef.current === 'shell') heldInputRef.current.push({ input, at: Infinity })
     else returnInput([input])

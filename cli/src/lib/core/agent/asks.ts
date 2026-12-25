@@ -91,14 +91,19 @@ export async function closeAsk(sessionId: string, id: string, at?: string): Prom
   return (await ifPresent(rm(path))) !== null;
 }
 
-function answers(prompt: string, { question }: Ask): boolean {
-  const lines = prompt.replace(/\r\n?/g, "\n").split("\n");
-  const at = lines.indexOf(quoteOf(question));
-  return at !== -1 && lines.slice(at + 1).join("\n").replace(/^My answer:/, "").trim() !== "";
+/** The answer to a question ends at the quote of the next one. */
+function answers(lines: string[], { question }: Ask, quotes: Set<string>): boolean {
+  const start = lines.indexOf(quoteOf(question)) + 1;
+  if (start === 0) return false;
+  const next = lines.findIndex((line, i) => i >= start && quotes.has(line));
+  return lines.slice(start, next === -1 ? undefined : next).join("\n").replace(/^My answer:/, "").trim() !== "";
 }
 
 export async function closeAnswered(sessionId: string, prompt: string): Promise<void> {
-  for (const ask of await readAsks(sessionId)) {
-    if (answers(prompt, ask)) await closeAsk(sessionId, ask.id, ask.at);
+  const open = await readAsks(sessionId);
+  const quotes = new Set(open.map(({ question }) => quoteOf(question)));
+  const lines = prompt.replace(/\r\n?/g, "\n").split("\n");
+  for (const ask of open) {
+    if (answers(lines, ask, quotes)) await closeAsk(sessionId, ask.id, ask.at);
   }
 }

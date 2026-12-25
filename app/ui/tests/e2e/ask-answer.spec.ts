@@ -69,15 +69,21 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       await expect(page.getByText('the input has another draft')).toBeVisible()
       await expect(page.getByRole('button', { name: 'Copy', exact: true })).toBeVisible()
       await expect(message(page)).toHaveValue('half a sentence')
+      await expect(message(page)).toBeFocused()
     })
 
     test('Terminal: the text is in the input box of the agent, one time, and is not sent', async ({ page }) => {
       await press(page, 'Show terminal')
       await expect.poll(() => session.clients()).toBe(1)
+      await page.route('**/api/attention/draft', async (route) => {
+        await new Promise(resolve => setTimeout(resolve, 1000))
+        await route.continue()
+      }, { times: 1 })
       await writeAnswer(page)
-      await expect.poll(() => letters(session.screen())).toContain(letters(START))
+      await page.keyboard.type('y')
+      await expect.poll(() => letters(session.screen())).toContain(`${letters(START)}y`)
       await expect(page.locator('.xterm-helper-textarea')).toBeFocused()
-      await page.keyboard.type('yes')
+      await page.keyboard.type('es')
       await expect.poll(() => letters(session.screen())).toContain(`${letters(START)}yes`)
       const answered = page.waitForResponse('**/api/attention/draft')
       await writeAnswer(page)

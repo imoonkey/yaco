@@ -94,8 +94,8 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
   const [composed, setComposed] = useState(0)
   useEffect(() => onTypingGiven(name, () => setComposed(n => n + 1)), [name])
   useLayoutEffect(() => {
-    if (!isLoaded || !visible) return
     const hadFocus = isTypingEarly()
+    if (!isLoaded || (hadFocus && !visible)) return
     const typed = takeTyping(name, () => setComposed(n => n + 1))
     if (typed) dictate(name, typed.text.replace(/\n+$/, ''))
     if (hadFocus && !isTypingEarly()) focusComposer(name)

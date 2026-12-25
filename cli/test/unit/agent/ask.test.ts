@@ -167,6 +167,13 @@ describe("a message of the user to the agent", () => {
     ["with an answer and no label", `${QUOTE}\nyes`],
   ])("%s closes it", async (_, prompt) => expect(await isOpenAfter(prompt)).toBe(false));
 
+  it("closes only the answered one of two", async () => {
+    await ask(MERGE, caller("lead"));
+    await ask(["name", "Which name?", "--else", "none"], caller("lead"));
+    await runHookEventForSession(readState("lead")!, "UserPromptSubmit", { session_id: "id-lead", prompt: `${QUOTE}\nMy answer: \n> Which name?\nMy answer: Ada` });
+    expect((await readAsks("id-lead")).map(({ id }) => id)).toEqual(["merge-12"]);
+  });
+
   it.each([
     ["without the question", "My answer: yes"],
     ["with no answer yet", `${QUOTE}\nMy answer: `],

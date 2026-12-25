@@ -55,8 +55,16 @@ function pasteDraft(target: InputTarget, text: string, { conversation }: SendOpt
   if (startsWithDraft(captureScreen(target.handle), target.provider, text)) return;
   firstLook(target, isReady);
   const chunks = pasteChunks(text);
-  pasteText(target.handle, chunks, (count, screen) => { assertInputOpen(target, { accepts: isReady, typed: chunks.slice(0, count).join(""), screen }); });
-  assertInputOpen(target, { accepts: isReady, typed: text });
+  const check = (typed: string, screen?: string) => {
+    try {
+      assertInputOpen(target, { accepts: isReady, typed, screen });
+    } catch (error) {
+      if (!typed || !(error instanceof CliError)) throw error;
+      throw new CliError(error.code, `${error.message}. The text can be in the terminal`);
+    }
+  };
+  pasteText(target.handle, chunks, (count, screen) => check(chunks.slice(0, count).join(""), screen));
+  check(text);
 }
 
 /** They start no turn, and no hook would end the hint. Others, as `/plan <text>`, need it: a wait

@@ -6,7 +6,7 @@ const offerCopy = vi.hoisted(() => vi.fn())
 vi.mock('../../lib/offerCopy', () => ({ offerCopy }))
 import { setAgentView } from '../../chat/agentView'
 import { getChatSession, updateChatSession } from '../../chat/sessionStore'
-import { takeTyping } from '../../lib/earlyTyping'
+import { onTypingGiven, takeTyping } from '../../lib/earlyTyping'
 import { useWriteAnswer } from '../useWriteAnswer'
 import type { AttentionItem } from '../useAttention'
 
@@ -63,7 +63,11 @@ it('Terminal: asks the server, and leaves the composer', async () => {
   expect(fetch).toHaveBeenCalledWith('/api/attention/draft', expect.objectContaining({ body: JSON.stringify({ generation: 'g' }) }))
   expect(draft()).toBe('')
   status = 409
+  const focus = vi.fn()
+  const end = onTypingGiven('lead', focus)
   await run()
+  end()
+  expect(focus).toHaveBeenCalledOnce()
   expect(openSession).toHaveBeenCalledTimes(2)
   expect(offerCopy).toHaveBeenCalledExactlyOnceWith('Your answer was not started: unsent text', REPLY, 'g')
 })

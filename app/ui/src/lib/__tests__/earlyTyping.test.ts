@@ -73,6 +73,19 @@ it('tells the input that is on the page already', () => {
   expect(take).toHaveBeenCalledOnce()
 })
 
+it('keeps the words of a click before for the same session', () => {
+  const first = catchTyping()
+  type('yes, ')
+  first.giveTo('a', { afterDraft: true })
+  const second = catchTyping()
+  type('tomorrow')
+  second.giveTo('a', { afterDraft: true })
+  expect(takeTyping('a', retry)).toEqual({ text: 'yes, tomorrow', isPaste: false, afterDraft: true })
+  expect(document.querySelector('textarea')).toBeNull()
+  vi.runAllTimers()
+  expect(offerCopy).not.toHaveBeenCalled()
+})
+
 it('Tab does not leave the field', () => {
   catchTyping()
   expect(document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', cancelable: true }))).toBe(false)

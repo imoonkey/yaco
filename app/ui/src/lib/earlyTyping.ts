@@ -16,7 +16,7 @@ function textOf(field: HTMLTextAreaElement): string {
 /** Takes the keys from the click that opens a session until its input is on the page. Without it
  * the button keeps the focus: the words are lost, and each space starts one more session.
  * `withKeyboard`: a phone opens its keyboard only in the tap itself, and keeps it for the next input. */
-export function catchTyping({ withKeyboard = false } = {}): { giveTo: (session: string) => void; giveBack: () => void } {
+export function catchTyping({ withKeyboard = false } = {}): { giveTo: (session: string, options?: { afterDraft?: boolean }) => void; giveBack: () => void } {
   const field = document.createElement('textarea')
   field.setAttribute('aria-label', 'First message')
   field.dataset.earlyTyping = ''
@@ -44,7 +44,11 @@ export function catchTyping({ withKeyboard = false } = {}): { giveTo: (session: 
   }
   return {
     giveBack,
-    giveTo: (session) => {
+    // `afterDraft`: the input is open and has the start of a message, so no line end is an Enter.
+    giveTo: (session, { afterDraft = false } = {}) => {
+      if (afterDraft) field.dataset.afterDraft = ''
+      const before = fields.get(session)
+      if (before) field.value = textOf(before) + field.value
       fields.set(session, field)
       for (const taker of [...takers]) if (taker.session === session) taker.take()
       const expire = () => {
@@ -73,7 +77,7 @@ export const isTypingEarly = (): boolean => document.activeElement?.matches('[da
 
 /** Only for the input that takes the focus next. A line end in a paste is no Enter. While an IME
  * composes there is only its raw text: `retry` runs at the end of it. */
-export function takeTyping(session: string, retry: () => void): { text: string; isPaste: boolean } | null {
+export function takeTyping(session: string, retry: () => void): { text: string; isPaste: boolean; afterDraft?: true } | null {
   const field = fields.get(session)
   if (!field) return null
   if (composing.has(field)) {
@@ -82,5 +86,5 @@ export function takeTyping(session: string, retry: () => void): { text: string; 
   }
   fields.delete(session)
   const text = textOf(field)
-  return text ? { text, isPaste: 'pasted' in field.dataset || text.trimEnd().includes('\n') } : null
+  return text ? { text, isPaste: 'pasted' in field.dataset || text.trimEnd().includes('\n'), ...('afterDraft' in field.dataset && { afterDraft: true }) } : null
 }
