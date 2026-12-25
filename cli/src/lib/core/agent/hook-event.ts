@@ -443,6 +443,7 @@ async function sessionOf(eventName: string, input: HookInput, states: readonly S
     const written = moved && updateState(moved, (state) => ({ ...state, sessionId }));
     if (written) {
       followParentSession(moved, written);
+      await (await import("./follow-asks.ts")).followAsks(written);
       (await import("./origin.ts")).recordOriginIfResolved(written);
     }
     if (moved) return written ?? undefined;

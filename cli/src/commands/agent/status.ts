@@ -12,6 +12,7 @@ import { readContextLeft } from "../../lib/core/agent/providers/context-left.ts"
 import { claudeJobOf } from "../../lib/core/agent/claude-job.ts";
 import { getProvider, hasProvider, listProviders } from "../../lib/core/agent/providers/index.ts";
 import { recordOriginIfResolved } from "../../lib/core/agent/origin.ts";
+import { followAsks } from "../../lib/core/agent/follow-asks.ts";
 import { readState, updateState, isStale, deleteSession, hasEnded, cleanupOrphans, listStateHandles, listByPath, statePath } from "../../lib/core/agent/session-state.ts";
 import { clampClosing, clampNotice, isResolvedSessionId, validateName, setStatus, PENDING_SESSION_ID, type SessionState, type RuntimeSessionState } from "../../lib/core/agent/model.ts";
 import { resolveProjectForPath, toSessionRow, type AgentSessionRow, type ProjectRef } from "../../lib/core/agent/index.ts";
@@ -265,6 +266,7 @@ export async function reconcileSession(handle: string, probe: TmuxProbe = snapsh
     if (!written) return answered ? readState(handle) : resolveSession(handle, probe);
     if (before?.sessionId !== persist.sessionId) {
       recordOriginIfResolved(persist);
+      await followAsks(persist);
     }
   }
   return detail.state;

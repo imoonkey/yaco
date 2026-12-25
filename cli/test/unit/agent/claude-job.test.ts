@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveSendWaitOrigin, waitForAgentCompletion, type WaitOrigin } from "../../../src/commands/agent/output.ts";
 import { reconcileSession, resolveSession } from "../../../src/commands/agent/status.ts";
+import { askFile, readAsks, type Ask } from "../../../src/lib/core/agent/asks.ts";
 import { runHookEvent } from "../../../src/lib/core/agent/hook-event.ts";
 import { encodeCursorToken } from "../../../src/lib/core/agent/providers/output.ts";
 import { readMessageRows } from "../../../src/lib/core/agent/providers/message-read.ts";
@@ -48,6 +49,9 @@ function park(current: string, pid = PID): void {
 const hook = (event: string, session_id: string, input = {}) =>
   runHookEvent(event, { session_id, transcript_path: logOf(session_id), ...input });
 
+const ASK: Ask = { sessionId: OLD, id: "merge-12", at: "2026-12-24T01:30:00.000Z", question: "Merge?", options: [{ label: "Merge now" }], otherwise: "It stays open" };
+const fileAsk = () => writeJson(askFile(OLD, ASK.id), ASK);
+
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), "yaco-claude-job-"));
   for (const key of ["TMUX", "TMUX_PANE", "YACO_AGENT_SESSIONS_DIR"]) delete process.env[key];
@@ -76,6 +80,17 @@ describe("a hook of the job", () => {
     park(JOB);
     await hook("UserPromptSubmit", JOB, { prompt: "go on" });
     expect(readState("child")).toMatchObject({ parentCreatedAt: STATE.createdAt, parentSessionId: JOB });
+  });
+
+  it("takes the open questions along, and a /clear in the job does not", async () => {
+    fileAsk();
+    park(JOB);
+    await hook("UserPromptSubmit", JOB, { prompt: "go on" });
+    expect(await readAsks()).toEqual([{ ...ASK, sessionId: JOB }]);
+    await hook("Stop", JOB);
+    park(CLEARED);
+    await hook("SessionStart", CLEARED, { source: "clear" });
+    expect(await readAsks()).toEqual([{ ...ASK, sessionId: JOB }]);
   });
 
   it("keeps who started the session for the history of the new id", async () => {
@@ -192,8 +207,10 @@ describe("reconcile", () => {
     writeLog(JOB, answer("new", "2026-12-24T03:00:00.000Z"));
     expect((await resolveSession("worker", probe))?.sessionId).toBe(JOB);
     expect(readState("worker")?.sessionId).toBe(OLD);
+    fileAsk();
     await reconcileSession("worker", probe);
     expect(readState("worker")?.sessionId).toBe(JOB);
+    expect(await readAsks()).toEqual([{ ...ASK, sessionId: JOB }]);
   });
 
   it("keeps the old id while the new log is missing", async () => {
