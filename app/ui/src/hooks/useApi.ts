@@ -1,8 +1,8 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react'
-import type { Project, AgentSession, FileNode, GitChange, SessionProvider, HistorySession, ProviderUsage, ProviderAccounts, AccountUseResult, ChatPrompt, OpenMenu, PromptReply } from '../types'
+import type { Project, AgentSession, FileNode, GitChange, SessionProvider, HistorySession, ProviderUsage, ProviderAccounts, AccountUseResult, ChatPrompt, ModelChoices, OpenMenu, PromptReply } from '../types'
 import type { ComposerCatalog } from '../chat/picker'
 import type { LiveTurn } from '../chat/live'
-import type { ChatPage } from '../chat/transcript'
+import type { ChatPage, SessionContext } from '../chat/transcript'
 import type { SearchEntry } from '../lib/fuzzySearch'
 import { readFailed, useSSERefresh, type RefreshScope } from './useSSE'
 import { assertOk, errorText } from '../lib/apiError'
@@ -573,8 +573,21 @@ export async function takeBack(name: string, text: string, waiting: boolean): Pr
   await postJson(`/sessions/${encodeURIComponent(name)}/take-back`, { text, waiting }, SESSION_LIMIT_MS)
 }
 
+/** Undefined: the terminal does not say it now. */
+export async function fetchMode(name: string, signal: AbortSignal): Promise<SessionContext['mode']> {
+  return (await fetchJson<{ mode?: SessionContext['mode'] }>(`/sessions/${encodeURIComponent(name)}/mode`, signal)).mode
+}
+
 export async function closeMenu(name: string): Promise<void> {
   await postJson(`/sessions/${encodeURIComponent(name)}/close-menu`, undefined, SESSION_LIMIT_MS)
+}
+
+export function fetchModelChoices(name: string, signal: AbortSignal): Promise<ModelChoices> {
+  return fetchJson<ModelChoices>(`/sessions/${encodeURIComponent(name)}/models`, signal)
+}
+
+export async function setSessionModel(name: string, model: string, effort: string): Promise<void> {
+  await postJson(`/sessions/${encodeURIComponent(name)}/model`, { model, effort }, SESSION_LIMIT_MS)
 }
 
 export function fetchComposerCatalog(name: string, signal: AbortSignal): Promise<ComposerCatalog> {

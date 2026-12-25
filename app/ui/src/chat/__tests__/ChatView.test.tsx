@@ -15,7 +15,8 @@ import type { LiveTurn } from '../live'
 import { storedPlace, storePlace } from '../storedPlace'
 import type { ChatItem, ChatPage } from '../transcript'
 
-const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn(), fetchSuggestion: vi.fn(), fetchPrompt: vi.fn(), answerPrompt: vi.fn(), takeBack: vi.fn(), fetchMenu: vi.fn(), closeMenu: vi.fn(), fetchComposerCatalog: vi.fn(), fetchSessionFiles: vi.fn(), uploadImage: vi.fn(), uploadFile: vi.fn(async (file: File) => `/up/${file.name}`), uploadUrl: (name: string) => `/u/${name}`, chatImageUrl: () => '/i' }))
+const onCommand = vi.fn(async () => true)
+const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn(), fetchSuggestion: vi.fn(), fetchPrompt: vi.fn(), answerPrompt: vi.fn(), takeBack: vi.fn(), fetchMenu: vi.fn(), fetchMode: vi.fn(async () => undefined), closeMenu: vi.fn(), fetchComposerCatalog: vi.fn(), fetchSessionFiles: vi.fn(), uploadImage: vi.fn(), uploadFile: vi.fn(async (file: File) => `/up/${file.name}`), uploadUrl: (name: string) => `/u/${name}`, chatImageUrl: () => '/i' }))
 vi.mock('../../hooks/useApi', () => api)
 
 const signals = vi.hoisted(() => new Set<(event: { data: string }) => void>())
@@ -55,7 +56,7 @@ const session = (fields: Partial<AgentSession> = {}): AgentSession =>
 
 function mount(fields: Partial<AgentSession> = {}, props: Partial<ChatViewProps> = {}) {
   const view = (f: Partial<AgentSession>, p: Partial<ChatViewProps>) =>
-    <ChatView session={session(f)} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} files={{ open: () => {}, showChanges: () => {} }} {...p} />
+    <ChatView session={session(f)} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} files={{ open: () => {}, showChanges: () => {} }} onCommand={onCommand} {...p} />
   const utils = render(view(fields, props))
   return { ...utils, update: (f: Partial<AgentSession>, p: Partial<ChatViewProps> = props) => utils.rerender(view(f, p)) }
 }
@@ -98,6 +99,33 @@ beforeEach(() => {
   api.fetchSessionFiles.mockReset().mockResolvedValue([])
 })
 afterEach(() => { vi.resetModules(); localStorage.clear(); cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
+
+it('the mode in the terminal is newer than the one of the first page', async () => {
+  api.fetchMode.mockResolvedValue({ text: 'plan mode on', tone: 'plan' } as never)
+  api.fetchChatPage.mockResolvedValue({ live: null, items: [], logId: 'l', start: 0, end: 0, context: { mode: { text: 'auto mode on', tone: 'auto' } } })
+  mount()
+  await tick()
+  await tick()
+  expect(screen.getByTestId('chat-status-bar').querySelector('[data-part="mode"]')!.textContent).toBe('plan mode on')
+  api.fetchMode.mockResolvedValue(undefined as never)
+})
+
+it('`/resume` and `/rename x` are work of yaco: they do not go to the agent', async () => {
+  mount()
+  await tick()
+  for (const text of ['/resume', '/rename fix-login']) {
+    type(text)
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    expect(input().value).toBe('')
+  }
+  expect(onCommand.mock.calls).toEqual([[{ kind: 'history' }], [{ kind: 'rename', name: 'fix-login' }]])
+  expect(api.sendToSession).not.toHaveBeenCalled()
+  onCommand.mockResolvedValueOnce(false)
+  type('/rename taken')
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await tick()
+  expect(input().value).toBe('/rename taken')
+})
 
 it('a send shows its message also when the user has scrolled up', async () => {
   mount()
@@ -713,7 +741,7 @@ describe('a message that waits its turn', () => {
 
     vi.resetModules() // A reload: the memory is gone, localStorage stays.
     const reloaded = await import('../ChatView')
-    const view = render(<reloaded.ChatView session={session({ status: 'processing' })} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} files={{ open: () => {}, showChanges: () => {} }} />)
+    const view = render(<reloaded.ChatView session={session({ status: 'processing' })} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} files={{ open: () => {}, showChanges: () => {} }} onCommand={onCommand} />)
     await tick()
     expect(sentText()).toBe('then run itQueued · Edit')
     view.unmount()
@@ -721,7 +749,7 @@ describe('a message that waits its turn', () => {
     vi.resetModules()
     const later = await import('../ChatView')
     log = { ...log, items: [user(10, 'then run it'), user(500, 'newest')], start: 500, end: 600 }
-    render(<later.ChatView session={session()} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} files={{ open: () => {}, showChanges: () => {} }} />)
+    render(<later.ChatView session={session()} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} files={{ open: () => {}, showChanges: () => {} }} onCommand={onCommand} />)
     await tick()
     expect(screen.queryByTestId('chat-sent')).toBeNull()
     expect(messages().getByText('newest')).toBeTruthy()
@@ -1995,6 +2023,8 @@ it('a session that has ended keeps its last text, says so, and asks the server n
   update({ status: 'blocked', blockReason: 'permission' }, { ended: true })
   api.fetchChatPage.mockClear()
   api.fetchPrompt.mockClear()
+  api.fetchMode.mockClear()
+  act(() => { window.dispatchEvent(new Event('focus')) })
   await tick(10_000)
   expect(messages().getByText('hello')).toBeTruthy()
   expect(footRow()).toBe('Ended')
@@ -2002,6 +2032,7 @@ it('a session that has ended keeps its last text, says so, and asks the server n
   expect(button('Send').disabled).toBe(true)
   expect(api.fetchChatPage).not.toHaveBeenCalled()
   expect(api.fetchPrompt).not.toHaveBeenCalled()
+  expect(api.fetchMode).not.toHaveBeenCalled()
 })
 
 describe('the reading place after a reload', () => {

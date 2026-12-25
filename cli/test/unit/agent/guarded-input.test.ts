@@ -10,6 +10,7 @@ import { handleAgent } from "../../../src/commands/agent/index.ts";
 import { closeMenu } from "../../../src/commands/agent/close-menu.ts";
 import { interrupt } from "../../../src/commands/agent/interrupt.ts";
 import { takeBack } from "../../../src/commands/agent/take-back.ts";
+import { setModel } from "../../../src/commands/agent/model.ts";
 import { rename } from "../../../src/commands/agent/rename.ts";
 import { sendExclusive } from "../../../src/commands/agent/send.ts";
 import { applyHookEvent } from "../../../src/lib/core/agent/hook-event.ts";
@@ -319,6 +320,56 @@ describe("take-back", () => {
       }
       expect(recorded("keys")).toEqual([]);
     });
+  });
+});
+
+describe("model", () => {
+  const idle = { ...STATE, status: "idle" as const, statusEnteredAt: "2026-12-24T00:00:00.000Z" };
+  const box = screen("box/claude-empty-wide");
+  /** The hook of a dialog comes with a key, before its first paint. */
+  const blockWith = (event: string) => {
+    writeState({ ...idle, status: "blocked", blockReason: "permission" });
+    writeFileSync(at("blocked.json"), readFileSync(at("worker.json")));
+    writeState(idle);
+    writeFileSync(at("tmux"), readFileSync(at("tmux"), "utf-8").replace(event, `cp blocked.json worker.json; ${event}`));
+  };
+  beforeEach(() => { writeState(idle); show(box); });
+
+  it("no key follows when the session asks for a permission", async () => {
+    showAfter("enter", screen("dialog/claude-model-wide"));
+    blockWith("next enter;");
+    await expect(setModel("worker", "Haiku 5.5", "low")).rejects.toEqual(CONFLICT);
+    expect(recorded("keys")).toEqual(["paste", "Enter"]);
+  });
+
+  it.each([["one effort", 1], ["no file", null], ["two efforts", 2]])("Codex with %s: Enter on the model only when it opens a list", async (_name, efforts) => {
+    writeState({ ...idle, provider: "codex" });
+    const codexBox = screen("box/codex-empty-narrow");
+    show(codexBox);
+    showAfter("enter", screen("dialog/codex-model-wide"));
+    showAfter("escape", codexBox);
+    vi.stubEnv("HOME", dir);
+    mkdirSync(at(".codex"));
+    if (efforts) writeFileSync(at(".codex/models_cache.json"), JSON.stringify({ models: [{ display_name: "GPT-6.3-Astra", supported_reasoning_levels: Array(efforts).fill({}) }] }));
+    const isList = efforts === 2;
+    await expect(setModel("worker", "GPT-6.3 Astra", "high")).rejects.toThrow(isList ? /./ : "could save it for all new sessions");
+    expect(recorded("keys").slice(0, 3)).toEqual(["paste", "Enter", isList ? "Enter" : "Escape"]);
+  });
+
+  it("a `/model` that the TUI does not take is named as such", async () => {
+    writeFileSync(at("keep-draft"), "");
+    await expect(setModel("worker", "Haiku 5.5", "low")).rejects.toThrow("did not take the Enter");
+    expect(recorded("keys")).toEqual(["paste", "Enter"]);
+  });
+
+  it("a refusal before the Enter leaves nothing in the box", async () => {
+    showAfter("clear", box);
+    writeState({ ...idle, status: "processing" });
+    writeFileSync(at("busy.json"), readFileSync(at("worker.json")));
+    writeState(idle);
+    writeFileSync(at("tmux"), readFileSync(at("tmux"), "utf-8").replace("echo paste >> keys;", "echo paste >> keys; cp busy.json worker.json;"));
+    await expect(setModel("worker", "Haiku 5.5", "low")).rejects.toThrow("Not sent");
+    expect(recorded("keys")).toEqual(["paste", "C-e C-u"]);
   });
 });
 

@@ -165,13 +165,13 @@ The CLI makes all values, from the log, the settings, the git files and the hook
 | Part | Color | Says |
 |---|---|---|
 | folder, branch | green, yellow | where the agent works now. The full path is the tooltip, and a click shows the changes there |
-| model, effort | cyan | |
+| model, effort | cyan | what the next turn uses, also after a change by hand. A click opens a panel to choose another one for this session (`ModelPanel`); it waits while the agent works. It is not there before the first answer of the agent. -> See: [providers.md](../../cli/providers.md#model-and-effort) |
 | context | magenta | the percent that the terminal shows as left, and the size of the window. From 20% down in the warning color, from 10% down in red. Without a known window `420k used`; after a compact of Claude nothing until the next answer |
 | mode | red, violet, orange, cyan | the permission mode. The default mode says nothing |
-| background work | blue | the shells, monitors and subagents of a Claude session that run |
+| background work | blue | the shells, monitors and subagents of a Claude session that run. A click lists them with description and command (`BackgroundList`) |
 
 - **What is not known is not there.** No part has a placeholder.
-- **The mode is that of the last prompt.** A mode change in the terminal is in no log and no hook until then.
+- **The mode is the newest of two sources.** Claude logs a change by Shift+Tab only at the next prompt, so `useMode` also reads the footer of its terminal: once when the chat gets visible, at each change of the status, and when the window gets the focus. A mode that the log brings after a look is newer. Codex logs each change at once.
 - **The background work can differ from the footer of Claude in form.** Claude says `3 background tasks` when subagents run beside other work, and gives no number when only they run. Its `← 2 agents` is the agent view of the machine, not work of the session.
 - **Two rows on a narrow pane** (a container query on `.chat-view`, 680 px): the place at the left and the context at the right, and below them the model, the mode and the background work. With the keyboard of a phone open the bar is not there: its two rows go to the messages. The rows have a fixed height, also when they are empty, so the composer does not move.
 - **The texts are fitted by the number of characters** that a row has (`statusBarFit.ts`), because the font is mono. The branch is cut at its start, because its end names the task: `(…chat-ux)`. With less than 9 characters it goes, and then the folder is cut. In the second row the effort goes first, then `2 shells, 1 monitor, 2 agents` is `5 background tasks`, then `5 tasks`. The tooltip has the whole text. Model name, percent and mode are never cut, and no row wraps. When also the shortest texts are longer than the row, its end is not on the screen: `Opus 5.6  bypass permissions on  5 tasks` needs 40 characters, and a pane of 350 px has about 46.
@@ -228,7 +228,7 @@ One line above the messages (`PromptBar`) has the prompt of the user that the vi
 | `processing` | the clock, the running command and Stop; nothing after a Stop until a message is sent | enabled, the agent queues the text |
 | `idle` | the suggested reply, or empty | enabled |
 | `blocked` | empty; a [card](#questions) above has the question or the [permission request](#permissions), or the reason and "Open Terminal" | takes text for later; Send is disabled |
-| gone from the list, for the 3 s until a second look closes the pane | Ended | disabled; the last text stays |
+| gone from the list, for the 3 s until a second look closes the pane | Ended | disabled; the last text stays, and model and background work open nothing |
 | `starting` | Starting… | takes text and images; Send waits for the agent |
 | `crashed` | Crashed (exit code), and Continue: a new session goes on, as in the menu of the row | disabled |
 | `idle` at a usage limit | Usage limit, and Continue, as in the bell | open |
@@ -243,6 +243,8 @@ One line above the messages (`PromptBar`) has the prompt of the user that the vi
 - The root carries `data-terminal-surface`, so that the keyboard shrinks the layout as it does for the terminal. -> See: [mobile.md](mobile.md#virtual-keyboard)
 
 **Sent messages.** One message at a time goes to the terminal: two sends would type into one input box. Send and Stop wait for each other too: an Escape must not fall between a paste and its Enter. A sent message is a dimmed bubble until a newer `user` item has the same text, whitespace aside. Each `user` item settles one message, but not before the answer to its request: another client can have sent the same text. If the server refuses the send (4xx), the text returns to the draft with the error. A send that fails in another way (a timeout, a lost connection) can still have arrived: its text returns too, unless the log shows it, and the line says "Not confirmed" in place of "Not sent". If the agent is idle for 15 s and does not log it, the bubble says "Not confirmed. Check Terminal." and can be dismissed; the 15 s start again when the chat is mounted again. Codex does not log slash commands: any later event settles one that did not wait behind a turn, and one without a record says "Sent. See Terminal for the result." in place of "Not confirmed". A shell command (`!ls`) settles on its record or, in Codex, on its call, and a command that Claude does not know on the line that says so.
+
+**Two commands are work of yaco** (`ownCommands.ts`) and do not go to the agent: `/resume` opens the History tab, and `/rename x` renames the session of yaco, which gives the name to the terminal too. Spaces become hyphens. A title that cannot be the name of a session, and `/resume` with an argument, go to the agent.
 
 **A menu in the terminal** gives no `blocked` status. The page looks for one (`useMenu`) after each command that the user sends and after a send or a Stop that the terminal refused, 1 and 5 s after a session without messages is shown, and then every 2 s while it is open and seen. `TerminalNote` says so above the composer, with the reason of the refusal, "Open Terminal" and, only when the menu says that Escape closes it, "Close it". After "Open Terminal" the pane is in Chat again as soon as the input box is back, unless the user changed the view by hand. The same note, without a menu, has "Open Terminal" for text that waits in the input box.
 

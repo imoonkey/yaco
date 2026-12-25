@@ -3,7 +3,7 @@ import { createMiddleware } from 'hono/factory'
 import { UPLOAD_MAX_BYTES, UPLOAD_MAX_PER_MESSAGE } from '../lib/constants'
 import { getHistory } from '../lib/history'
 import { withoutMarkdown } from '../lib/plain-text'
-import { answerAgentSession, closeAgentSession, continueStoppedSessions, closeAgentMenu, interruptAgentSession, takeBackInput, readSessionsFromStateFiles, readSessionTree, readAllSessionsFromStateFiles, readStateFiles, renameAgentSession, sendToSession, openAgentSession, takesInputNow, type AgentSessionState } from '../lib/agent'
+import { answerAgentSession, closeAgentSession, continueStoppedSessions, closeAgentMenu, interruptAgentSession, takeBackInput, readModelChoices, setAgentModel, readSessionsFromStateFiles, readSessionTree, readAllSessionsFromStateFiles, readStateFiles, renameAgentSession, sendToSession, openAgentSession, takesInputNow, type AgentSessionState } from '../lib/agent'
 import { YacoCommandError, failFromCliError } from '../lib/yaco-cli'
 import { loadProjects } from '../lib/projects'
 import { computeProjectSessionCounts } from '../lib/session-counts'
@@ -29,7 +29,7 @@ import { readMenu } from 'yaco-cli/core/agent/menu'
 import type { LiveText } from 'yaco-cli/core/agent/live-text'
 import { readLiveTurn, runningToolsDir, type LiveTurn } from 'yaco-cli/core/agent/live'
 import { readPromptView } from 'yaco-cli/core/agent/prompts'
-import { readChatImage, readChatPage, readChatText, type ChatTextPart, readSubagentSteps, type ChatCursor } from 'yaco-cli/core/agent/transcript'
+import { readChatImage, readChatPage, readChatText, type ChatTextPart, readSubagentSteps, shownMode, type ChatCursor } from 'yaco-cli/core/agent/transcript'
 import { WORKTREES_DIR } from 'yaco-cli/core/paths'
 import { existsSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
@@ -399,9 +399,38 @@ app.post('/:handle/take-back', withState, async (c) => {
   }
 })
 
+app.get('/:handle/mode', withState, async (c) => {
+  const { state } = c.var
+  if (state.provider !== 'claude') return c.json({})
+  try {
+    return c.json({ mode: shownMode(await captureSessionScreen(c.req.param('handle')), state.provider) })
+  } catch (e) {
+    return fail(c, 500, e instanceof Error ? e.message : String(e))
+  }
+})
+
 app.post('/:handle/close-menu', withState, async (c) => {
   try {
     await closeAgentMenu(c.req.param('handle'))
+    return c.json({})
+  } catch (e) {
+    return failKeys(c, e)
+  }
+})
+
+app.get('/:handle/models', withState, async (c) => {
+  try {
+    return c.json(await readModelChoices(c.req.param('handle')) as object)
+  } catch (e) {
+    return failKeys(c, e)
+  }
+})
+
+app.post('/:handle/model', withState, async (c) => {
+  const { model, effort } = await c.req.json<{ model?: unknown; effort?: unknown } | null>().catch(() => null) ?? {}
+  if (typeof model !== 'string' || typeof effort !== 'string') return fail(c, 400, 'model and effort required')
+  try {
+    await setAgentModel(c.req.param('handle'), model, effort)
     return c.json({})
   } catch (e) {
     return failKeys(c, e)

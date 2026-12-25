@@ -759,7 +759,7 @@
   min-height: 16px;
   margin-top: -3px;
   padding: 0 13px;
-  overflow: hidden;
+  overflow-x: clip;
   color: var(--sol-text);
   font-family: var(--font-mono);
   font-size: var(--text-ui-sm);
@@ -773,8 +773,14 @@
 /* A name in a script with wider letters is longer than its number of characters. */
 .chat-status-place { min-width: 0; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .chat-status-place:hover { text-decoration: underline; }
-/* A finger reaches it also on the row below, which has nothing to tap. Its own overflow would cut an `::after`. */
-@media (pointer: coarse) { .chat-status-place { position: relative; z-index: 1; padding-bottom: 16px; margin-bottom: -16px; } }
+.chat-status-bar button[data-part]:enabled { cursor: pointer; }
+.chat-status-bar button[data-part]:enabled:hover { text-decoration: underline; }
+/* A finger reaches the first row also above it, and the last one below it. The own overflow of the place would cut an `::after`. */
+@media (pointer: coarse) {
+  .chat-status-place { padding-top: 5px; margin-top: -5px; }
+  .chat-status-bar button[data-part] { position: relative; }
+  .chat-status-bar button[data-part]::after { content: ''; position: absolute; inset: 0 -4px -12px; }
+}
 .chat-status-place [data-part='folder'] { color: var(--sol-green); }
 .chat-status-place [data-part='branch'] { color: var(--sol-yellow); }
 .chat-status-bar [data-part='context'] { order: 1; }
@@ -855,6 +861,26 @@
   background: var(--sol-editor-bg);
   box-shadow: var(--elevation-2);
 }
+.chat-status-panel {
+  position: absolute;
+  z-index: 10;
+  bottom: calc(100% + 6px);
+  left: 0;
+  width: min(460px, 100%);
+  max-height: min(420px, 70cqh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  border: 1px solid var(--sol-border);
+  border-radius: calc(10px * var(--round));
+  background: var(--sol-editor-bg);
+  box-shadow: var(--elevation-2);
+  color: var(--sol-text);
+  outline: none;
+}
+.chat-status-choice { min-height: 28px; border-radius: calc(6px * var(--round)); color: var(--sol-text-dark); }
+.chat-status-choice:hover { background: var(--sol-subtle-bg); }
+.chat-status-choice[aria-checked="true"] { background: color-mix(in srgb, var(--sol-blue) 15%, transparent); }
 .chat-picker-row { min-height: 28px; border-radius: calc(6px * var(--round)); color: var(--sol-text); }
 .chat-picker-row:hover { background: var(--sol-subtle-bg); }
 .chat-picker-row[aria-selected="true"] { background: color-mix(in srgb, var(--sol-blue) 15%, transparent); }
@@ -862,6 +888,7 @@
 .chat-picker-detail { color: var(--sol-text-faint); }
 @media (pointer: coarse) {
   .chat-picker-row { min-height: 32px; }
+  .chat-status-choice { min-height: 32px; }
 }
 .chat-suggestion { color: var(--sol-text); }
 .chat-suggestion:hover { color: var(--sol-text-dark); }

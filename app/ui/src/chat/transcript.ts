@@ -81,6 +81,7 @@ export interface SessionContext {
   /** A compaction runs. */
   compacting?: boolean
   background?: { shell?: number; monitor?: number; agent?: number } | null
+  running?: { kind: 'shell' | 'monitor' | 'agent'; description?: string; command?: string }[] | null
 }
 
 export const offsetOf = (item: ChatItem): number => Number.parseInt(item.key, 10)

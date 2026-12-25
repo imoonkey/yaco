@@ -164,6 +164,11 @@ export function TerminalPanel() {
               passive={focusedPane.passive}
               voice={voice.chat}
               files={chatFiles}
+              onCommand={async (command) => {
+                if (command.kind === 'rename') return data.sessions.renameSession(chatSession, command.name)
+                commands.showHistory()
+                return true
+              }}
               peers={chatPeers}
               onContinue={() => (chatSession.status === 'crashed' ? data.sessions.continueSession(chatSession, chatSession.provider) : continueSessions([bound]))}
             />

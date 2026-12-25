@@ -135,7 +135,7 @@ describe('GET /:handle/chat', () => {
     expect(older).toMatchObject({ start: 0, end: second, items: [{ text: 'one' }] })
 
     const poll = await (await sessionRoutes.request(`/reader/chat?after=${page.end}`)).json()
-    expect(poll).toEqual({ logId: 'id-reader', items: [], start: page.end, end: page.end, context: { process: new Date(0).toISOString(), compacting: false, place: null, background: null }, live: null })
+    expect(poll).toEqual({ logId: 'id-reader', items: [], start: page.end, end: page.end, context: { process: new Date(0).toISOString(), compacting: false, place: null, background: null, running: null }, live: null })
   })
 
   it('gives a large page only before an offset', async () => {
@@ -600,5 +600,41 @@ describe('GET /:handle/composer and /:handle/files', () => {
   it.each(['composer', 'files'])('%s answers 404 for an unknown session and 400 for a bad name', async (route) => {
     expect((await get(`/ghost/${route}`)).status).toBe(404)
     expect((await get(`/bad%2Fname/${route}`)).status).toBe(400)
+  })
+})
+
+it('GET /:handle/mode: what the footer of Claude says, and no look at Codex', async () => {
+  const mode = async () => (await sessionRoutes.request('/worker/mode')).json()
+  writeState('worker', 'idle')
+  writeFileSync(join(calls, 'screen'), `${claudeBox('')}\n  ⏸ plan mode on (shift+tab to cycle)`)
+  expect(await mode()).toEqual({ mode: { text: 'plan mode on', tone: 'plan' } })
+  writeState('worker', 'idle', { provider: 'codex' })
+  rmSync(join(calls, 'tmux.argv'))
+  expect(await mode()).toEqual({})
+  expect(recorded('tmux.argv')).toBeNull()
+})
+
+describe('the model of a session', () => {
+  it('reads the choices', async () => {
+    writeState('worker', 'idle')
+    expect((await sessionRoutes.request('/worker/models')).status).toBe(200)
+    expect(recorded('yaco.argv')).toBe('agent\nmodel\nworker\n--json\n')
+  })
+  it('sets the model and the effort', async () => {
+    writeState('worker', 'idle')
+    expect((await post('/worker/model', { model: 'Opus 5.6', effort: 'high' })).status).toBe(200)
+    expect(recorded('yaco.argv')).toBe('agent\nmodel\nworker\n--set\nOpus 5.6\n--effort\nhigh\n--json\n')
+  })
+  it.each([{ model: 'Opus 5.6' }, { model: 1, effort: 'high' }, 'null'])('refuses %j', async (body) => {
+    writeState('worker', 'idle')
+    expect((await post('/worker/model', body)).status).toBe(400)
+    expect(recorded('yaco.argv')).toBeNull()
+  })
+  it('answers 409 with the reason of a refusal, and 404 for an unknown session', async () => {
+    writeState('worker', 'idle')
+    writeFileSync(join(calls, 'typed'), '')
+    const res = await post('/worker/model', { model: 'Opus 5.6', effort: 'high' })
+    expect([res.status, await res.json()]).toEqual([409, { error: 'the box holds text' }])
+    expect((await post('/ghost/model', { model: 'a', effort: 'b' })).status).toBe(404)
   })
 })

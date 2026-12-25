@@ -6,7 +6,7 @@ import type { FileHandle } from "node:fs/promises";
 import { basename, relative } from "node:path";
 import { CliError, ErrCode, toErr } from "../../errors.ts";
 import { ok, type Result } from "../../result.ts";
-import { readBackground, type BackgroundCount } from "../background.ts";
+import { countWork, readBackgroundWork, type BackgroundCount, type BackgroundWork } from "../background.ts";
 import type { SessionState } from "../model.ts";
 import { CHAT_PROVIDERS, CHUNK_BYTES, openLog, readBytes, SCAN_BYTES, scanBackward, type ChatProvider } from "./chat-log.ts";
 import { NEWLINE } from "./output.ts";
@@ -16,6 +16,7 @@ import { resolveSubagentLog, type SubagentLog } from "./subagent-log.ts";
 import { contextsOf, type LogRecord, type ReadOlder, type RecordContext } from "./transcript-context.ts";
 import type { ChatContent, LineParser } from "./transcript-items.ts";
 
+export { shownMode } from "./session-context.ts";
 export type { ChatContent, ToolAction } from "./transcript-items.ts";
 export { readSubagentSteps } from "./subagent-steps.ts";
 export { readChatImage } from "./transcript-image.ts";
@@ -45,6 +46,8 @@ export interface PageContext extends Omit<SessionContext, "cwd"> {
   compacting?: boolean;
   place?: SessionPlace | null;
   background?: BackgroundCount | null;
+  /** What `background` counts. */
+  running?: BackgroundWork[] | null;
 }
 
 export type ChatCursor = { before: number; large?: true } | { after: number };
@@ -188,13 +191,15 @@ async function pageContext(
   if (kind === "older") return known;
   const folder = cwd ?? (kind === "appended" ? await lastCwd(log.file, start, provider) : undefined);
   const isResumed = folder !== undefined && Date.parse(folder.ts) < Date.parse(session.createdAt);
+  // It is only shown: no failure of it may hold back the chat.
+  const running = await readBackgroundWork(session, log.id, log.size, (from) => readBytes(log.file, from, log.size)).catch(() => null);
   return {
     ...known,
     process: session.createdAt,
     compacting: session.compacting ?? session.beforeCompact !== undefined,
     place: folder ? await readPlace(isResumed ? session.sessionPath : folder.path) : null,
-    // It is only shown: no failure of it may hold back the chat.
-    background: await readBackground(session, log.id, log.size, (from) => readBytes(log.file, from, log.size)).catch(() => null),
+    background: countWork(running),
+    running,
   };
 }
 

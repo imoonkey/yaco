@@ -13,6 +13,7 @@ import { collectSubtree, filterCollapsedRows } from './sessionLineage'
 import { placeSessions, SESSION_GROUPS, type PlacedRow, type SessionWait } from './sessionGroups'
 import { useHeldRows } from './useHeldRows'
 import { findRenames, sessionIdsByName } from './useWorkspaceSessions'
+import { setSessionTab, useSessionTab } from './sessionTab'
 import { matchAgentSessions, matchHistorySessions } from './sessionSearch'
 import { WorkspaceHistoryList } from './WorkspaceHistoryList'
 import { SectionRefreshButton } from './SectionHeader'
@@ -33,7 +34,7 @@ interface SessionsMgr {
   handleNewSession: (provider: string) => Promise<void>
   followStart: (name: string) => Promise<boolean>
   handleContinueSession: (row: AgentSession, provider: string) => Promise<void>
-  handleRenameSession: (row: AgentSession, next: string) => Promise<void>
+  handleRenameSession: (row: AgentSession, next: string) => Promise<boolean>
   togglePin: (name: string) => void
   handlePinnedReorder: (from: string, to: string) => void
   markSubtreeRead: (row: AgentSession) => Promise<void>
@@ -75,7 +76,7 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
     clickSession, openRow, refreshSessions,
   } = opts
 
-  const [sessionTab, setSessionTab] = useState<'live' | 'history'>('live')
+  const sessionTab = useSessionTab()
   const [resumingId, setResumingId] = useState<string | null>(null)
   /** The session of the open confirmation. A touch hits the small button by accident, and
    *  one that yaco did not start can have windows that nothing here shows. */

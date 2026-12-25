@@ -427,6 +427,23 @@ blank lines reads as empty.
 
 The side question of Claude (`/btw`) leaves the box of the main chat on the screen. Its last row, "esc to go back · ctrl+x …" or "esc to stop · ctrl+x …", tells that it has the keys: the box then counts as away.
 
+### Model and effort
+
+`yaco agent model <name>` lists the models that `/model` shows and the efforts; with `--set <model> --effort <effort>` it chooses one **for this session only**. It works the menu of the TUI (`providers/model-menu.ts`, `choose-model.ts`), because no file or flag changes a session that runs.
+
+| Key | Claude | Codex |
+|---|---|---|
+| a digit, or Enter on a model | makes it the default of all new sessions: never sent | Enter opens the efforts and changes nothing |
+| Enter on an effort | | makes it the default: never sent. On the effort that the session has, the menu offers no `s`, and yaco closes it |
+| `s` | for this session | for this session, on an effort |
+
+- The menu of Claude has two forms, for the same version: a row names the model ("Haiku 5.5"), or only its family with the model in the detail ("Haiku  Haiku 5.5 · …"). yaco names the model in both.
+- Arrows go to the row and to the effort. After each key a new look must show the next known state of the menu, and the session must be idle. Else no key follows, and the answer is a CONFLICT.
+- Codex applies a model with a single effort at once, as the default. Its menu does not say which one that is, so yaco takes the number of efforts from `~/.codex/models_cache.json`, and refuses the choice when it has one or is not known.
+- "Switch model?" of Claude gets its Enter only when both of its texts name the chosen model and the cursor is on "Yes".
+- A model or effort that the menu does not have closes the menu with Escape. Not offered: "More models", "More reasoning…", "Persistent" and "Default (recommended)", which is another row too.
+- A look at the menu leaves "Kept model as …" in the log of Claude. So the rows are kept for 24 h in `<YACO_HOME>/cache/models-<provider>.json`, for all sessions. A model that is new after an update or a change of account can be missing for so long, and a list that was read in a narrow pane can be without details; one that is gone is refused.
+
 ## Composer
 
 `providers/composer.ts` tells what a message can name: `readComposer(provider, cwd)` gives `{skillPrefix, filePrefix, commands, skills, builtins}`, or null for a provider without rules. A test fails if a registered provider has none.
@@ -671,19 +688,19 @@ records change, the newest last. An absent field did not change. The rules are i
   `left` is the percent that the TUI shows, and is null when the window is not known.
 - `mode` is `{ text, tone }` with the words of the TUI. It is null for the default mode, and
   after a resume until the first prompt.
-- `place` is `{ path, branch }`, and `background` is a count for each kind. Each is null when
+- `place` is `{ path, branch }`, `background` is a count for each kind, and `running` says for each task what it is: `{kind, description?, command?}`. Each is null when
   it is not known. `process` names the process of the agent: a caller that holds a page of
   another one drops its `mode`. `compacting` says that a compaction runs. These are as they are at the read, so the newest page and
   each poll have them, and an older page has not.
 
 | | Claude | Codex |
 |---|---|---|
-| model, effort | `assistant` record: `message.model` ("Opus 5.6"), `effort` | `turn_context` |
+| model, effort | `assistant` record: `message.model` ("Opus 5.6"), `effort`. After a change by hand: the answer of `/model` or `/effort` | `turn_context`. After a change by hand: `thread_settings_applied` |
 | used | input + cache creation + cache read tokens of `message.usage` | `total_tokens` of `last_token_usage` in `token_count` |
 | window | the auto-compact window in `~/.claude/settings.json`: `modelSettings.<model id>.autoCompactWindow`, else `autoCompactWindow`. A value below 100,000 counts as not set. The log does not have it | `model_context_window` in `token_count`, the effective value of the session |
 | left | `1 - used / window` | the same after 12,000 tokens are taken from both: the TUI counts a new session as 100% |
 | compact | `compact_boundary` makes the number null | `compacted` makes the number null; a `token_count` with the new one follows |
-| mode | `permissionMode` of a prompt, and of a `permission-mode` record after a change during a turn. `bypassPermissions` "bypass permissions on", `dontAsk` "don't ask on", `acceptEdits` "accept edits on", `auto` "auto mode on", `plan` "plan mode on" | `sandbox_policy.type` of `turn_context`: `danger-full-access` "Full Access", `read-only` "Read Only". The footer of the TUI names the sandbox too, whatever the approval policy |
+| mode | `permissionMode` of a prompt, and of a `permission-mode` record after a change during a turn. `bypassPermissions` "bypass permissions on", `dontAsk` "don't ask on", `acceptEdits` "accept edits on", `auto` "auto mode on", `plan` "plan mode on". A change by Shift+Tab is only in the footer until the next prompt (`shownMode`) | `sandbox_policy.type` of `turn_context`: `danger-full-access` "Full Access", `read-only` "Read Only"; the plan mode, "Plan mode", comes before both. After a change by hand: `thread_settings_applied`. The footer of the TUI names the sandbox too, whatever the approval policy |
 | folder | `cwd` of each record: a `cd` of the agent changes it | `cwd` of `turn_context`: a `cd` in a command does not change it |
 
 **Folder and branch.** `providers/session-place.ts` reads the branch from `.git` (a folder,

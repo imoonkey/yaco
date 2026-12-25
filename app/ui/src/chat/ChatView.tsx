@@ -6,6 +6,7 @@ import type { AgentSession, SessionStatus } from '../types'
 import { ContinueButton } from '../components/ContinueButton'
 import { giveBack } from './addToDraft'
 import { Composer } from './Composer'
+import { ownCommand, type OwnCommand } from './ownCommands'
 import { StatusBar } from './StatusBar'
 import { isTypingEarly, onTypingGiven, takeTyping } from '../lib/earlyTyping'
 import { dictate, focusComposer, prependToDraft } from './dictation'
@@ -22,6 +23,7 @@ import { TerminalNote } from './TerminalNote'
 import { useChatTranscript, useDocumentVisible } from './useChatTranscript'
 import { QuoteButton } from './QuoteButton'
 import { useFirstLooks, useMenu } from './useMenu'
+import { useMode } from './useMode'
 import { useSuggestion } from './useSuggestion'
 import { useTypingAnywhere } from './useTypingAnywhere'
 import type { ChatFiles } from './useChatFiles'
@@ -52,12 +54,14 @@ export interface ChatViewProps {
   ended?: boolean
   voice: ChatVoice
   files: ChatFiles
+  /** False when it failed: the text comes back. */
+  onCommand: (command: OwnCommand) => Promise<boolean>
   peers?: ChatPeers
   /** For a session that crashed or is at its usage limit. */
   onContinue?: () => Promise<void>
 }
 
-export function ChatView({ session, isMobile, visible, focused, passive, ended = false, voice, files, peers, onContinue }: ChatViewProps) {
+export function ChatView({ session, isMobile, visible, focused, passive, ended = false, voice, files, peers, onContinue, onCommand }: ChatViewProps) {
   const { name } = session
   const status = ended ? 'idle' : session.status
   const { draft, images, uploading, imageError, imagesUnsaved, sent, page: lastRead, stoppedAt, stopping, held, menu, unsureAnswer, endRequests } = useChatSession(name)
@@ -214,6 +218,12 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
       trimClosedPages()
     }
   }
+  const submit = async () => {
+    const own = images.length + uploading === 0 ? ownCommand(draft) : null
+    if (own === null) return send()
+    updateChatSession(name, () => ({ draft: '' }))
+    if (!await onCommand(own)) updateChatSession(name, s => ({ draft: giveBack(draft, s.draft) }))
+  }
   const latestSend = useRef(send)
   useEffect(() => { latestSend.current = send })
   const answer = useCallback((text: string) => void latestSend.current(text), [])
@@ -298,6 +308,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
   const suggestion = draft === '' && images.length + uploading === 0 && sent.length === 0 && !failed && voice.session === null ? suggested : null
   const takeSuggestion = suggestion === null ? null : () => dictate(name, suggestion)
 
+  const mode = useMode(name, page?.context.mode, session.statusEnteredAt ?? '', visible && !ended && page !== null)
   const disabled = ended || !page || !ACCEPTS_TEXT.has(status)
   const drop = useFileDrop(name, !disabled && openAgent === null)
   const alert = error ?? imageError
@@ -350,7 +361,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
           images={images}
           uploading={uploading}
           items={page?.items ?? NO_ITEMS}
-          onSend={() => void send()}
+          onSend={() => void submit()}
           onStop={working ? () => void stop() : null}
           onTab={takeSuggestion}
           stopDisabled={!current || sending || stopping || stoppedAt === stateKey}
@@ -365,7 +376,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
           focused={visible && focused && !isMobile && page !== null && openAgent === null} focusAgain={composed}
           passive={passive}
         />
-        <StatusBar context={page?.context} onShowChanges={files.showChanges} />
+        <StatusBar key={name} handle={name} context={page ? { ...page.context, mode } : undefined} isIdle={status === 'idle'} ended={ended} onShowChanges={files.showChanges} onRefused={lookForMenu} />
         </div>
       </div>
     </div>

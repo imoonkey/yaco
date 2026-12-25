@@ -37,7 +37,8 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Delete goes to the trash.** A file or folder that you delete in the explorer is in the trash of your system, and
   Undo brings it back. YACO asks only where there is no trash. A tab with unsaved text stays open.
 - **Commands in Chat.** `/usage`, `/login` and all others are sent as you type them. When one opens a menu in the terminal,
-  Chat says so: "Close it", or "Open Terminal", which leads back to Chat by itself. A command no longer looks like work.
+  Chat says so: "Close it", or "Open Terminal", which leads back. `/resume` opens History, `/rename x` renames the session.
+  Below the chat, a click on the model changes model and effort for this session only, and one on "1 shell" lists what runs.
 - **Read a document of an agent, and answer it.** A Markdown file from a chat opens as a page and does not cover the
   chat. "Contents" lists its headings, and it stays where you read while the agent writes. A comment on a paragraph
   goes into the file, or into your message to the agent. On a phone, an edited file has a Save button.

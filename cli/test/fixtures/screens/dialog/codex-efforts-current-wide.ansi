@@ -1,0 +1,44 @@
+[1;2m[38;2;238;238;238m[48;2;68;68;68m› [0m[38;2;238;238;238m[48;2;68;68;68mReply with the word ready.
+[39m[49m
+[2m• [0mModel changed to gpt-6-luna medium for Plan mode.
+
+[2m• [0mModel changed to gpt-6-luna high for Default mode.
+
+[2m• [0mPermission selection requested: Read Only
+
+[2m• [0mPermission selection requested: Full Access
+
+[2m• [0mModel changed to gpt-6-luna medium for Plan mode.
+
+[38;2;238;238;238m[48;2;68;68;68m
+[1;2m› [0m[38;2;238;238;238m[48;2;68;68;68msay ok
+
+[39m[49m
+[2m• [0mok
+
+[2m  Worked for 1s • 12:30
+[0m
+[2m• [0mModel changed to gpt-6-luna high for Default mode.
+
+[38;2;238;238;238m[48;2;68;68;68m
+[1;2m› [0m[38;2;238;238;238m[48;2;68;68;68msay ok
+
+[39m[49m
+[2m• [0mok
+
+[2m  Worked for <1s • 12:30
+[0m
+[2m• [0mModel changed to gpt-6.3-astra xhigh for this session only
+
+
+  [1mSelect Reasoning Level for GPT-6.3 Astra[0m
+
+
+  1. Low (default)         [2mFast responses with lighter reasoning[0m
+  2. Medium                [2mBalances speed and reasoning depth for everyday tasks[0m
+  3. High                  [2mGreater reasoning depth for complex problems[0m
+[1;7m› 4. Extra high (current)  [0;7mExtra high reasoning depth for complex problems[1m
+[0m  5. Persistent            [2mKeep working on long-running tasks[0m
+  6. More reasoning…       [2mMax and Ultra consume usage limits faster[0m
+
+  [1menter[0;2m session · [0;1mesc[0;2m back

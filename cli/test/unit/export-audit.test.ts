@@ -556,8 +556,10 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/agent/model.ts",
       "src/lib/core/agent/providers/chat-log.ts",
       "src/lib/core/agent/providers/claude-chat-log.ts",
+      "src/lib/core/agent/providers/input-box.ts",
       "src/lib/core/agent/providers/output.ts",
       "src/lib/core/agent/providers/provider-home.ts",
+      "src/lib/core/agent/providers/screen-text.ts",
       "src/lib/core/agent/providers/session-context.ts",
       "src/lib/core/agent/providers/session-place.ts",
       "src/lib/core/agent/providers/subagent-log.ts",
@@ -577,6 +579,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
     ],
     externals: ["node:fs", "node:fs/promises", "node:os", "node:path"],
     names: {
+      "src/lib/core/agent/providers/session-context.ts": ["shownMode"],
       "src/lib/core/agent/providers/subagent-steps.ts": ["readSubagentSteps"],
       "src/lib/core/agent/providers/transcript-image.ts": ["readChatImage"],
       "src/lib/core/agent/providers/transcript-items.ts": [

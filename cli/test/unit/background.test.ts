@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { applyBackgroundEvent, backgroundMoment, type BackgroundEvent } from "../../src/lib/core/agent/background-store.ts";
-import { backgroundPath, readBackground } from "../../src/lib/core/agent/background.ts";
+import { backgroundPath, readBackground, readBackgroundWork } from "../../src/lib/core/agent/background.ts";
 import { applyToolEvent } from "../../src/lib/core/agent/live-store.ts";
 import type { HookEvent, SessionState } from "../../src/lib/core/agent/model.ts";
 import { readFile } from "node:fs/promises";
@@ -64,6 +64,19 @@ describe("background work", () => {
     end("b2", "failed");
     end("m1", "killed");
     expect(await count()).toEqual({});
+  });
+
+  it("says what runs, in the words of the agent", async () => {
+    const work = async () => readBackgroundWork(session, "log-1", statSync(log).size, async (from) => (await readFile(log)).subarray(from));
+    const poll = { description: "Wait for the port", command: "sleep 9; echo x" };
+    start();
+    hook("PostToolUse", { tool_name: "Monitor", tool_input: { ...poll, timeout_ms: 1 }, tool_response: { taskId: "m1" } });
+    hook("PostToolUse", { tool_name: "Agent", tool_input: { description: "Look at the docs", prompt: "long" }, tool_response: { isAsync: true, agentId: "a1" } });
+    hook("PostToolUse", { tool_name: "SendMessage", tool_input: { message: "go on", description: "no" }, tool_response: { resumedAgentId: "a1" } });
+    hook("PreToolUse", { tool_name: "Bash", agent_id: "a1" });
+    expect(await work()).toEqual([{ kind: "monitor", ...poll }, { kind: "agent", description: "Look at the docs" }]);
+    hook("Stop", { background_tasks: [{ id: "m1", type: "monitor", status: "running", ...poll }, { id: "b1", type: "shell", description: " ", command: "x".repeat(400) }] });
+    expect(await work()).toEqual([{ kind: "monitor", ...poll }, { kind: "shell", command: `${"x".repeat(299)}…` }]);
   });
 
   it("other tools, and a command that ran in the foreground, start nothing", async () => {
