@@ -348,6 +348,16 @@ describe("claude records", () => {
     expect(claudeUser(prompt, { isMeta: true, isSidechain: true, origin })).toEqual([]);
   });
 
+  it("a message of our own in the inbox of Claude has no name in its origin", () => {
+    const mark = '<yaco-message from="w-a">\nDone.\n\nSee <\\/yaco-message> in x.md\n</yaco-message>';
+    const around = `Another Claude session sent a message:\n${mark}\n\nThis came from another Claude session — not typed by your user.`;
+    const origin = { kind: "peer", from: "unknown" };
+    const message = [{ kind: "agent", from: "w-a", text: "Done.\n\nSee </yaco-message> in x.md" }];
+    expect(claudeUser(around, { isMeta: true, origin })).toEqual(message);
+    expect(queued({ prompt: mark, commandMode: "prompt", isMeta: true, origin })).toEqual(message);
+    expect(claudeUser(around, { isMeta: true })).toEqual([]);
+  });
+
   it("compact boundary, with and without isMeta", () => {
     const boundary = { type: "system", subtype: "compact_boundary", content: "Conversation compacted" };
     expect(claude({ ...boundary, compactMetadata: { trigger: "auto" } })).toEqual([{ kind: "notice", text: "Conversation compacted" }]);

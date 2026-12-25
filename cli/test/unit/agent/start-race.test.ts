@@ -12,7 +12,7 @@ import { readState, renameState, statePath, writeState, type SessionState } from
 const m = vi.hoisted(() => ({
   slept: 0, live: new Set<string>(), keys: [] as string[], screen: "",
   onCreate: (_handle: string) => {}, onLook: (_handle: string) => {}, onCapture: (_handle: string) => {}, onKey: (_handle: string) => {},
-  typed: [] as string[], onLock: () => {},
+  typed: [] as string[], onLock: () => {}, agentPid: (): number | null => 1,
 }));
 vi.mock("../../../src/lib/core/sleep.ts", () => {
   const now = Date.now.bind(Date);
@@ -38,7 +38,7 @@ vi.mock("../../../src/lib/core/agent/tmux.ts", async (original) => ({
   captureScreen: () => m.screen,
   sendRawKeys: (handle: string, key: string) => { m.onKey(handle); m.keys.push(key); m.screen = "› "; },
   sendKeys: (_handle: string, text: string) => { m.typed.push(text); },
-  getAgentPid: () => 1,
+  getAgentPid: () => m.agentPid(),
   startOscColorQueryResponder: () => {},
 }));
 
@@ -54,7 +54,7 @@ beforeEach(() => {
   delete process.env["YACO_AGENT_SESSIONS_DIR"];
   Object.assign(process.env, { YACO_HOME: dir, HOME: dir });
   const nothing = () => {};
-  Object.assign(m, { live: new Set(["worker"]), keys: [], typed: [], screen: "❯ ", onLock: nothing, onCreate: nothing, onLook: nothing, onCapture: nothing, onKey: nothing });
+  Object.assign(m, { live: new Set(["worker"]), keys: [], typed: [], screen: "❯ ", agentPid: () => 1, onLock: nothing, onCreate: nothing, onLook: nothing, onCapture: nothing, onKey: nothing });
   writeState(STATE);
 });
 afterEach(() => {
@@ -68,6 +68,13 @@ it("holds a name with a suffix until its tmux session exists", () => {
   expect(start("claude", ["--name", "worker"]).handle).toBe("worker-2");
   expect(readState("worker-2")).not.toBeNull();
   expect(m.live.has("worker-2")).toBe(true);
+});
+
+it("finds the process of a slow start later", () => {
+  const before = m.slept;
+  m.screen = "";
+  m.agentPid = () => (m.slept - before > 5000 ? 7 : null);
+  expect(start("claude", ["--name", "other"]).pid).toBe(7);
 });
 
 it("takes the next name when another start was faster", () => {

@@ -5,6 +5,7 @@ import { open, readdir, stat } from "node:fs/promises";
 import { createReadStream, existsSync } from "node:fs";
 import { join } from "node:path";
 import { encodeClaudeCwd } from "../../project/encode.ts";
+import { isHiddenRecord } from "../agent-message.ts";
 import { isResolvedSessionId, isUsageLimit, type IdleReason, type SessionState } from "../model.ts";
 import { userHome } from "./provider-home.ts";
 import { turnEndOf } from "./turn-end.ts";
@@ -284,10 +285,11 @@ function parseClaudeTurnLine(line: string): TranscriptTurnState | null {
     type?: unknown;
     isSidechain?: unknown;
     isMeta?: unknown;
+    origin?: { kind?: unknown } | null;
     isCompactSummary?: unknown;
     message?: { stop_reason?: unknown; content?: unknown };
   };
-  if (e.isSidechain === true || e.isMeta === true || e.isCompactSummary === true || isLocalRecord(e)) return null;
+  if (e.isSidechain === true || isHiddenRecord(e) || e.isCompactSummary === true || isLocalRecord(e)) return null;
   if (e.type === "assistant") {
     if (e.message?.stop_reason === "end_turn") return { status: "idle" };
     if (e.message?.stop_reason === "tool_use") return { status: "processing" };

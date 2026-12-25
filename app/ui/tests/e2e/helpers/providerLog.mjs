@@ -27,6 +27,11 @@ export const RECORDS = {
       { type: 'text', text }, ...paths.map(path => ({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: base64(path) } })),
     ])],
     user: (n, text) => [claudeRecord(n, 'user', text)],
+    /** A message through the inbox: from `yaco agent send`. */
+    inbox: (n, text) => [{
+      ...claudeRecord(n, 'user', `Another Claude session sent a message:\n${text}\n\nThis came from another Claude session — not typed by your user.`),
+      isMeta: true, origin: { kind: 'peer', from: 'unknown' },
+    }],
     /** A message of the `SendMessage` tool of another session. */
     peer: (n, name, body) => [{
       ...claudeRecord(n, 'user', `Another Claude session sent a message:\n<cross-session-message from="uds:/s" from-name="${name}">\n${body}\n</cross-session-message>`),

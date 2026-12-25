@@ -627,6 +627,26 @@ a start tag with text and no end stays a `user` item, because the user can have 
 sent with a backslash, `<\/yaco-message>`, and the reader takes it away. An agent that no session holds is `unknown-agent`. A mark that is quoted in other text
 stays text of the user. A forged one changes only how the row looks; it gives no rights.
 
+Claude marks a message that came through its inbox itself: `isMeta`, and an
+`origin` of kind `peer`. The readers take our mark out of the words that Claude puts around it, and
+such a record starts a turn, as a prompt does.
+
+### The inbox of Claude
+
+`yaco agent start` gives each Claude `--settings '{"crossSessionInbound":"accept"}'` and writes `inbox: true`
+in its state. That is for this one session: no settings file changes, and any session of the same user can write to it.
+`yaco agent send` from an agent then writes the message to the socket that Claude has for messages of
+other sessions (`inbox.ts`), and not into the input box: it meets no draft and no dialog.
+
+- "Sent" means that the log of the session has the whole text as `queue-operation` / `enqueue`. Not
+  there after 2 s: `CONFLICT`, and the text is not pasted, because that could make a duplicate.
+- The input box stays the way for a person, a slash command, images, the answer of a parent to a
+  dialog, Codex, a conversation in the background, a start with `--settings` of the user, a Claude without
+  an inbox, a session from before this, and what yaco itself sends (`ask-parent`, `continue`).
+- The way back: `touch ~/.yaco/inbox-off` sends all through the input box again, at once, and later
+  sessions start without the setting.
+- Claude documents the socket and the setting, but not the form of a message. Measured with 2.1.358.
+
 ### Session state
 
 Each page has `context: { model?, effort?, tokens?, mode?, place?, background?, process? }`: what its

@@ -1,6 +1,6 @@
 /** -> See: `doc/main/cli/providers.md#chat-transcript` */
 
-import { parseAgentMessages } from "../agent-message.ts";
+import { inboxMessage, parseAgentMessages } from "../agent-message.ts";
 import { stripAnsi } from "../model.ts";
 import { formatQuestion, type ClaudeQuestion } from "./output.ts";
 import { claudeContext, codexContext, type SessionContext } from "./session-context.ts";
@@ -323,14 +323,16 @@ function claudeToolResult(block: Json, toolUseResult: Json): ChatContent {
   });
 }
 
-function claudePeerMessage(origin: Json): ChatContent[] | null {
-  return origin?.kind === "peer" ? [{ kind: "agent", from: required(origin.name), text: required(origin.body).trim() }] : null;
+function claudePeerMessage(origin: Json, prompt: Json): ChatContent[] | null {
+  if (origin?.kind !== "peer") return null;
+  const ours = parseAgentMessages(inboxMessage(userText(prompt)) ?? "");
+  return ours ? ours.map(({ from, text }) => ({ kind: "agent", from, text })) : [{ kind: "agent", from: required(origin.name), text: required(origin.body).trim() }];
 }
 
 function claudeAttachment(attachment: Json): ChatContent[] {
   switch (attachment?.type) {
     case "queued_command":
-      return claudePeerMessage(attachment.origin)
+      return claudePeerMessage(attachment.origin, attachment.prompt)
         ?? (attachment.isMeta ? [] : withImages(claudeUserText(userText(attachment.prompt)), claudeImages({ type: "attachment", attachment }).length));
     case "read_truncation_notice":
       return truncatedRead(required(attachment.banner));
@@ -377,7 +379,7 @@ function claudeContents(e: Json): ChatContent[] {
   if (e.type === "system" && e.subtype === "compact_boundary") return e.compactMetadata?.trigger === "manual" ? [] : [COMPACTED];
   // The output of a `/compact`. Its boundary comes before the command.
   if (e.repeatsCompactSummary) return [COMPACTED];
-  const peer = e.type === "user" ? claudePeerMessage(e.origin) : null;
+  const peer = e.type === "user" ? claudePeerMessage(e.origin, e.message?.content) : null;
   if (peer) return peer;
   if (e.isMeta || e.isCompactSummary) return [];
   const content = e.message?.content;
