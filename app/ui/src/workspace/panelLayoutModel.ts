@@ -126,6 +126,12 @@ export function freshId(used: ReadonlySet<string>, kind: string, start = 1): str
   return `${kind}:${n}`
 }
 
+type Mint = (kind: string) => string
+
+function minter(used: Set<string>): Mint {
+  return (kind) => { const id = freshId(used, kind); used.add(id); return id }
+}
+
 export function newInstanceId(tree: LayoutNode, panel: 'editor' | 'terminal'): string {
   const ids = collectIds(tree)
   if (!ids.has(panel)) return panel
@@ -570,7 +576,7 @@ function sidebarChild(node: LayoutNode, meta: SplitChild): SplitChild {
 
 /** The last child of an all-hidden stack is shown, as in `normalizeSplit`. Else the next pass
  * changes the tree again. */
-function foldSidebar(items: SplitChild[], mint: (kind: string) => string): SplitChild | null {
+function foldSidebar(items: SplitChild[], mint: Mint): SplitChild | null {
   if (items.length === 0) return null
   if (items.length === 1) return items[0]
   const children = items.every((c) => c.hidden === true)
@@ -581,7 +587,7 @@ function foldSidebar(items: SplitChild[], mint: (kind: string) => string): Split
 
 export function normalizeRegions(root: LayoutNode): LayoutNode {
   const used = collectNodeIds(root, new Set<string>())
-  const mint = (kind: string): string => { const id = freshId(used, kind); used.add(id); return id }
+  const mint = minter(used)
 
   // The fixed id 'root' gives the same id when a bare center is wrapped again.
   let rowId: string
@@ -1123,18 +1129,6 @@ export function resolveActiveTerminal(tree: LayoutNode, mru: readonly string[]):
 
 export type MigrationResult = { tree: LayoutNode; idMap: Record<string, string> }
 
-/** Fresh ids, or the normalization gives new ones and `idMap` is wrong. */
-type Minter = { used: Set<string>; editor: () => string; group: () => string }
-
-function makeMinter(seed: Iterable<string>): Minter {
-  const used = new Set<string>(seed)
-  return {
-    used,
-    editor: () => { const id = freshId(used, 'editor'); used.add(id); return id },
-    group: () => { const id = freshId(used, 'group'); used.add(id); return id },
-  }
-}
-
 function getEditorView(views: Record<string, EditorView> | undefined, id: string): EditorView {
   const v = views?.[id]
   return {
@@ -1145,14 +1139,14 @@ function getEditorView(views: Record<string, EditorView> | undefined, id: string
 }
 
 function expandEditorView(
-  editorId: string, views: Record<string, EditorView> | undefined, minter: Minter, idMap: Record<string, string>,
+  editorId: string, views: Record<string, EditorView> | undefined, mint: Mint, idMap: Record<string, string>,
 ): TabsNode {
   const view = getEditorView(views, editorId)
   const tabs: GroupTab[] = []
   let activeTab = ''
   for (const tabId of view.openTabs) {
     if (typeof tabId !== 'string' || tabId.length === 0) continue
-    const instanceId = minter.editor()
+    const instanceId = mint('editor')
     const tab: GroupTab = { instanceId, kind: 'editor', tabId }
     if (tabId === view.previewTab) tab.preview = true
     if (tabId === view.activeTab) activeTab = instanceId
@@ -1160,11 +1154,7 @@ function expandEditorView(
   }
   if (!activeTab && tabs.length > 0) activeTab = tabs[0].instanceId
   idMap[editorId] = activeTab
-  return { kind: 'tabs', id: minter.group(), tabs, activeTab }
-}
-
-function isGroupShape(node: Record<string, unknown>): boolean {
-  return node.kind === 'tabs' && Array.isArray(node.tabs)
+  return { kind: 'tabs', id: mint('group'), tabs, activeTab }
 }
 
 function collectOldInstanceIds(node: unknown, out: Set<string>): void {
@@ -1184,7 +1174,8 @@ export function migrateTreeToGroups(
   const idMap: Record<string, string> = {}
   const seed = new Set<string>()
   collectOldInstanceIds(oldNode, seed)
-  const minter = makeMinter(seed)
+  // Fresh ids, or the normalization gives new ones and `idMap` is wrong.
+  const mint = minter(seed)
   const dockGrafts: PanelId[] = []
 
   function transform(input: unknown): LayoutNode | null {
@@ -1192,11 +1183,11 @@ export function migrateTreeToGroups(
     if (raw.kind === 'leaf') {
       if (!isPanelId(raw.panel)) return null
       if (raw.panel === 'editor') {
-        return expandEditorView(typeof raw.id === 'string' ? raw.id : 'editor', oldViews, minter, idMap)
+        return expandEditorView(typeof raw.id === 'string' ? raw.id : 'editor', oldViews, mint, idMap)
       }
       if (raw.panel === 'terminal') {
-        const instanceId = typeof raw.id === 'string' && raw.id.length > 0 ? raw.id : minter.editor()
-        return { kind: 'tabs', id: minter.group(), tabs: [{ instanceId, kind: 'terminal' }], activeTab: instanceId }
+        const instanceId = typeof raw.id === 'string' && raw.id.length > 0 ? raw.id : mint('editor')
+        return { kind: 'tabs', id: mint('group'), tabs: [{ instanceId, kind: 'terminal' }], activeTab: instanceId }
       }
       if (!isDockPanel(raw.panel)) return null
       const node: LeafNode = { kind: 'leaf', id: typeof raw.id === 'string' ? raw.id : raw.panel, panel: raw.panel }
@@ -1204,13 +1195,13 @@ export function migrateTreeToGroups(
       return node
     }
     if (raw.kind === 'tabs') {
-      if (isGroupShape(raw)) {
-        return { kind: 'tabs', id: String(raw.id ?? minter.group()), tabs: raw.tabs as GroupTab[], activeTab: typeof raw.activeTab === 'string' ? raw.activeTab : '' }
+      if (Array.isArray(raw.tabs)) {
+        return { kind: 'tabs', id: String(raw.id ?? mint('group')), tabs: raw.tabs as GroupTab[], activeTab: typeof raw.activeTab === 'string' ? raw.activeTab : '' }
       }
       const panels = Array.isArray(raw.panels) ? raw.panels.filter(isPanelId) : []
       for (const p of panels) if (isDockPanel(p)) dockGrafts.push(p)
-      if (panels.includes('editor')) return expandEditorView('editor', oldViews, minter, idMap)
-      return emptyGroup(minter.group())
+      if (panels.includes('editor')) return expandEditorView('editor', oldViews, mint, idMap)
+      return emptyGroup(mint('group'))
     }
     if (raw.kind === 'split') {
       const children: SplitChild[] = []
@@ -1226,7 +1217,7 @@ export function migrateTreeToGroups(
         children.push(child)
       }
       if (children.length === 0) return null
-      return { kind: 'split', id: typeof raw.id === 'string' ? raw.id : minter.group(), axis: raw.axis === 'col' ? 'col' : 'row', children }
+      return { kind: 'split', id: typeof raw.id === 'string' ? raw.id : mint('group'), axis: raw.axis === 'col' ? 'col' : 'row', children }
     }
     return null
   }
@@ -1248,11 +1239,5 @@ export function migrateTreeToGroups(
 
 export function mapEditorMru(oldMru: readonly string[] | undefined, idMap: Record<string, string>): string[] {
   if (!Array.isArray(oldMru)) return []
-  const out: string[] = []
-  const seen = new Set<string>()
-  for (const id of oldMru) {
-    const mapped = idMap[id]
-    if (mapped && !seen.has(mapped)) { seen.add(mapped); out.push(mapped) }
-  }
-  return out
+  return [...new Set(oldMru.map((id) => idMap[id]).filter(Boolean))]
 }
