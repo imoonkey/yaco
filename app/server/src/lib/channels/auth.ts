@@ -1,4 +1,4 @@
-import { readFile, writeFile, mkdir } from 'node:fs/promises'
+import { readFile, writeFile, mkdir, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { channelScopeDir } from 'yaco-cli/core/paths'
 
@@ -36,7 +36,9 @@ export function createAuthStore(scope: string, whitelistEnvKey: string) {
   async function persistTofu(conversationId: string): Promise<void> {
     await mkdir(scopeDir, { recursive: true })
     const payload: AuthFile = { boundConversationId: conversationId, boundAt: new Date().toISOString() }
-    await writeFile(authFile, JSON.stringify(payload, null, 2), 'utf-8')
+    // By a rename: half a file would lock the owner out.
+    await writeFile(`${authFile}.tmp`, JSON.stringify(payload, null, 2), 'utf-8')
+    await rename(`${authFile}.tmp`, authFile)
   }
 
   return {
