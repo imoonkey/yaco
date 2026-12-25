@@ -623,7 +623,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   const [answered, setAnswered] = useState<object | null>(null)
   const showChangesOf = useCallback((folder: string) => {
     const checkout = listedCheckout(folder)
-    if (checkout) {
+    if (checkout && worktrees.length > 0) {
       wantedChangesRef.current = null
       openChanges(checkout)
       return
@@ -631,17 +631,17 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     const wanted = { folder, selected: activeWorktree }
     wantedChangesRef.current = wanted
     void refreshWorktrees().then(() => setAnswered(wanted))
-  }, [listedCheckout, openChanges, activeWorktree, refreshWorktrees])
+  }, [listedCheckout, openChanges, worktrees, activeWorktree, refreshWorktrees])
   useEffect(() => {
     const wanted = wantedChangesRef.current
     if (!wanted) return
     const checkout = listedCheckout(wanted.folder)
-    if (!checkout && answered !== wanted) return
+    if ((!checkout || worktrees.length === 0) && answered !== wanted) return
     wantedChangesRef.current = null
     if (activeWorktree !== wanted.selected) return // A later selection stays.
     if (checkout) openChanges(checkout)
-    else toast.error(`No checkout of this project has the folder ${wanted.folder}`)
-  }, [answered, listedCheckout, openChanges, activeWorktree])
+    else toast.error(`No listed checkout of this project has the folder ${wanted.folder}`)
+  }, [answered, listedCheckout, openChanges, worktrees, activeWorktree])
 
   const setFilesMode = useCallback((mode: 'tree' | 'search') => {
     updateLayout({ showTextSearch: mode === 'search', showSidebar: true, showExplorer: true })

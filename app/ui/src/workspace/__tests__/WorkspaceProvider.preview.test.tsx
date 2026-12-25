@@ -31,7 +31,7 @@ const props = {
 describe('Show changes of a folder that is not in the list of worktrees', () => {
   const folder = '/p/.yaco/worktrees/a'
   const toastError = vi.spyOn(toast, 'error')
-  const setup = () => {
+  const setup = (folder = '/p/.yaco/worktrees/a') => {
     toastError.mockClear()
     let commands!: WorkspaceCommands
     let answer = () => {}
@@ -50,6 +50,19 @@ describe('Show changes of a folder that is not in the list of worktrees', () => 
     await asked()
     expect(onWorktreeSelect.mock.calls).toEqual([[folder]])
     expect(toastError).not.toHaveBeenCalled()
+  })
+  it('asks for the list first for a worktree in another folder of the project', async () => {
+    const other = '/p/.claude/worktrees/x'
+    const { onWorktreeSelect, show, asked } = setup(other)
+    expect(onWorktreeSelect).not.toHaveBeenCalled()
+    show({ worktrees: [{ id: '/p' }, { id: other }] })
+    await asked()
+    expect(onWorktreeSelect.mock.calls).toEqual([[other]])
+  })
+  it('opens the project itself when it has no git', async () => {
+    const { onWorktreeSelect, asked } = setup('/p/src')
+    await asked()
+    expect(onWorktreeSelect.mock.calls).toEqual([[null]])
   })
   it('says so when a new list does not have it', async () => {
     const { onWorktreeSelect, asked } = setup()

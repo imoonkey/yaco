@@ -121,7 +121,7 @@ for (const device of ['desktop', 'phone'] as Device[]) {
       await openChat(page, project, session, device)
       await page.getByRole('button', { name: 'Show changes in fix' }).click()
       await page.waitForTimeout(500)
-      expect(await page.getByText(/^No checkout of this project/).count()).toBe(0)
+      expect(await page.getByText(/^No listed checkout/).count()).toBe(0)
       isHeld = false
       await expect.poll(() => changed(page)).toEqual(['app.txt', 'moved.txt', '图.png'])
       await page.unrouteAll({ behavior: 'ignoreErrors' })
