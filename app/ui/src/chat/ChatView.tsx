@@ -225,7 +225,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
       updateChatSession(owner.name, () => ({ stopping: false }))
     }
   }
-  const canEditWaiting = waitingTexts.length > 0 && !stopping && !sending && waitingTexts.every(m => !m.images?.length && !isCommand(m))
+  const canEditWaiting = waitingTexts.length > 0 && !stopping && !sending && uploading === 0 && voice.session === null && waitingTexts.every(m => !m.images?.length && !isCommand(m))
 
   // One Escape for each state of the session: a second one opens the rewind dialog
   // of Claude.
@@ -261,7 +261,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
   const takeSuggestion = suggestion === null ? null : () => dictate(name, suggestion)
 
   const disabled = !page || !ACCEPTS_TEXT.has(status)
-  const drop = useFileDrop(name, !disabled && openAgent === null)
+  const drop = useFileDrop(name, !disabled && !takesBack && openAgent === null)
   const alert = error ?? imageError
 
   return (

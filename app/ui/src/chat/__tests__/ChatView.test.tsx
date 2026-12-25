@@ -827,6 +827,17 @@ describe('a message that comes back', () => {
     expect(screen.getByRole('alert').textContent).toBe('Not confirmed: Failed to fetch')
   })
 
+  it('there is no Edit while a file is on its way into the draft', async () => {
+    log = { ...log, items: [user(0, 'go'), item(5, { kind: 'assistant', text: 'I work' })] }
+    mount({ status: 'processing' })
+    await tick()
+    type('one')
+    enter()
+    await tick()
+    act(() => updateChatSession('a-1', () => ({ uploading: 1 })))
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+  })
+
   it('stays when the agent has it already', async () => {
     api.takeBack.mockRejectedValue(new ApiError(409, { error: 'the agent has the message already' }))
     log = { ...log, items: [user(0, 'go'), item(5, { kind: 'assistant', text: 'I work' })] }
@@ -840,6 +851,10 @@ describe('a message that comes back', () => {
     api.takeBack.mockReturnValue(new Promise((_, reject) => { refuse = reject }))
     fireEvent.click(button('Edit'))
     expect(input().readOnly).toBe(true)
+    enter({ altKey: true })
+    fireEvent.paste(input(), { clipboardData: { files: [new File(['x'], 'a.pdf')], types: ['Files'] } })
+    await tick()
+    expect(input().value).toBe('one\nmine')
     refuse(new ApiError(409, { error: 'the agent has the message already' }))
     await tick()
     expect(screen.getByRole('alert').textContent).toBe('Cannot edit it: the agent has the message already')

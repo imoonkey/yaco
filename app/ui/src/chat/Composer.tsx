@@ -82,6 +82,7 @@ export function Composer({
   }, [focused, disabled, focusAgain])
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (readOnly) return
     const composing = isImeKey(e.nativeEvent)
     if (e.key === 'Enter' && e.altKey && !composing) {
       e.preventDefault()
@@ -119,7 +120,7 @@ export function Composer({
         onFocus={pickerInput.onFocus}
         onBlur={pickerInput.onBlur}
         onKeyDown={onKeyDown}
-        onPaste={e => { if (!disabled) pasteFiles(handle, e) }}
+        onPaste={e => { if (!disabled && !readOnly) pasteFiles(handle, e) }}
         disabled={disabled && !typeAhead}
         readOnly={readOnly}
         placeholder={placeholder}
@@ -139,7 +140,7 @@ export function Composer({
             <Square size={11} fill="currentColor" aria-hidden="true" />
           </button>
         )}
-        <AttachButton handle={handle} disabled={disabled} onAttached={() => { if (enterSends) focusInput() }} />
+        <AttachButton handle={handle} disabled={disabled || readOnly === true} onAttached={() => { if (enterSends) focusInput() }} />
         {voice.available && <MicButton voice={voice} handle={handle} />}
         <button type="button" onClick={onSend} disabled={!canSend} aria-label="Send" title="Send" className="chat-round-button" data-variant="send">
           <ArrowUp size={16} aria-hidden="true" />
