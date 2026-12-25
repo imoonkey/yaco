@@ -112,7 +112,7 @@ function Segments({ segments, highlight, tokenize }: { segments: DiffSegment[]; 
 function LineNum({ num, isNew, style }: { num: number | null; isNew?: boolean; style?: React.CSSProperties }) {
   return (
     <span
-      data-line={isNew && num !== null ? num : undefined}
+      data-copy-line={isNew && num !== null ? num : undefined}
       title={isNew && num !== null ? 'Copy the reference of this line. Shift: a range' : undefined}
       style={{
         display: 'inline-block',
@@ -789,7 +789,7 @@ export function DiffTab({
 
   const rangeStart = useRef<number | null>(null)
   const copyLine = (e: React.MouseEvent) => {
-    const line = Number((e.target as HTMLElement).closest<HTMLElement>('[data-line]')?.dataset.line)
+    const line = Number((e.target as HTMLElement).closest<HTMLElement>('[data-copy-line]')?.dataset.copyLine)
     if (!line) return
     const start = e.shiftKey ? rangeStart.current ?? line : line
     rangeStart.current = start
