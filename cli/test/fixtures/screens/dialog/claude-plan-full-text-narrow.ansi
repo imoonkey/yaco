@@ -1,0 +1,36 @@
+
+  [38;5;240m⎿  /plan to preview[39m
+[38;5;27m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+   [1mReady to code?[0m
+[1m[38;5;27m   [0m[38;5;240mHere is Claude's plan:[39m
+
+[38;5;240m  [38;5;248m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[39m
+[38;5;248m   [1;3;4m[39mMove the shop to Postgres[0m
+
+   The shop keeps its orders in [1mJSON files [0mtoday,
+   and with more than [38;5;27m10000 [39morders each page needs
+   several seconds; this plan moves them to
+   Postgres, step by step, with no time in which
+   the shop is closed.
+
+   1. Add the table [38;5;27morders [39mwith the columns id,
+      customer, total and state, and a migration
+      that can run twice without harm, because the
+      deploy starts it on each machine.
+      - Write the old file and the new table at the
+        same time for one week, and compare both
+        each night with the script
+        [38;5;27mscripts/compare-orders.ts[39m.                   [38;5;240m↓
+[39m  [38;5;27m──────────────────────────────────────────────────[39m
+[38;5;27m   [39mWould you like to proceed?
+
+     [38;5;240m1. [39mYes, and use auto mode
+     [38;5;240m2. [39mYes, manually approve edits
+   [38;5;27m❯ [38;5;240m3. [39muse Postgres, not files. And a second
+        sentence that is long enough to wrap on this
+        pane
+        [38;5;240mshift+tab to approve with this feedback[39m
+
+[38;5;240m   ctrl+g to edit in Vim · …937b09f7.md · esc to[39m
+[38;5;240m   cancel[39m
+[38;5;245m──────────────────────────────────────────────── m1x ─

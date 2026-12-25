@@ -2,6 +2,7 @@
 
 import type { OpenPrompt, OpenPrompts, PromptPermission, PromptQuestion, PromptRecord, PromptResult } from "./prompts.ts";
 import { questionsOf, QUESTION_TOOLS } from "./prompts.ts";
+import { stripAnsi } from "./model.ts";
 import { patchOf } from "./tool-input.ts";
 import { isUntouched, readDialog, showsQuestions, type Dialog } from "./providers/dialog.ts";
 import { couldShow, permissionOf, readPermission, showsPermission, type PermissionDialog } from "./providers/permission.ts";
@@ -58,6 +59,7 @@ export const REASONS = {
   begun: "Somebody began to answer in Terminal. Finish it there.",
   notShown: "The terminal does not show this question in a form that Chat can check.",
   notComplete: "Chat cannot check this request: the terminal hides a part of it, or shows it in another form.",
+  scrolledUp: "The terminal is scrolled up, so it hides the request. Scroll it down to its end, then answer here.",
   uncertain: "It is not certain which request the terminal shows.",
   notRecorded: "Chat does not know what the terminal asks.",
   otherKind: "Chat cannot check this request. Answer it in Terminal.",
@@ -72,6 +74,9 @@ const recordQuestions = (record: PromptRecord): PromptQuestion[] | null =>
 
 const recordPermission = ({ tool, input }: PromptRecord): PromptPermission | null =>
   (QUESTION_TOOLS.has(tool) ? null : permissionOf(tool, input));
+
+/** The fullscreen renderer of Claude hides a dialog while its user reads further up. */
+const SCROLLED_UP = /Waiting for your answer(?: \(ctrl\+end\))? ↓\s*(?:\n[^\n]*\s*)?$/;
 
 export function matchPrompt({ open, complete }: OpenPrompts, rawScreen: string, providerId: string): PromptMatch | string {
   if (open.length === 0 && complete) return REASONS.notRecorded;
@@ -89,6 +94,7 @@ export function matchPrompt({ open, complete }: OpenPrompts, rawScreen: string, 
   if (matches.length > 1) return REASONS.uncertain;
   const [match] = matches;
   if (!match) {
+    if (providerId === "claude" && SCROLLED_UP.test(stripAnsi(rawScreen))) return REASONS.scrolledUp;
     if (open.length > 1) return REASONS.uncertain;
     if (QUESTION_TOOLS.has(open[0]!.tool)) return REASONS.notShown;
     return recordPermission(open[0]!) ? REASONS.notComplete : REASONS.otherKind;

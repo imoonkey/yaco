@@ -135,7 +135,7 @@ one answer for each question, options counted from 0.
 
 ```bash
 yaco agent capture <handle>                    # snapshot
-yaco agent capture <handle> --lines 50         # last N lines
+yaco agent capture <handle> --lines 50         # last N lines; fullscreen Claude has only its screen: use `messages`
 yaco agent capture <handle> --strip-ansi false # keep ANSI codes
 ```
 

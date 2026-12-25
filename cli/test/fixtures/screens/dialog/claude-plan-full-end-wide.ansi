@@ -1,0 +1,40 @@
+
+  [38;5;240m⎿  /plan to preview[39m
+[38;5;27m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+[39m        - [x] done task                                                                            [38;5;240m↑
+[39m   3. Third step
+
+   ┌────────────┬────────────────────────────────────┬─────────────────────────────────────┐
+   │    File    │               Change               │                 Why                 │
+   ├────────────┼────────────────────────────────────┼─────────────────────────────────────┤
+   │ [38;5;27msrc/app.ts [39m│ Add the route for the cart and the │ The user asked for it, and the old  │
+   │            │  checkout page                     │ one does not work                   │
+   ├────────────┼────────────────────────────────────┼─────────────────────────────────────┤
+   │ [38;5;27msrc/db.ts  [39m│ Use Postgres                       │ Files are slow                      │
+   └────────────┴────────────────────────────────────┴─────────────────────────────────────┘
+
+   [2m▎ [0;3mA quote with [1mbold [0;3mtext[0m
+[3m   [0;2m▎ [0;3mon two lines[0m
+
+   npm run build && npm [36mtest   [32m# 12 tests[39m
+   1. not a list
+
+   [1m下一步：验证[0m
+
+   运行 [38;5;27mnpm test[39m，然后打开页面。[1m完成。[0m下一步是部署。
+
+   - star bullet
+   - plus bullet
+
+   Port 8080 stays & A &amp; B, x < y, *escaped*, "quotes" -- done.
+  [38;5;248m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[39m
+
+  [38;5;27m────────────────────────────────────────────────────────────────────────────────────────────────[39m
+[38;5;27m   [39mWould you like to proceed?
+
+   [38;5;27m❯ [38;5;240m1. [38;5;27mYes, and use auto mode[39m
+     [38;5;240m2. [39mYes, manually approve edits
+     [38;5;240m3. Tell Claude what to change[39m
+        [38;5;240mshift+tab to approve with this feedback[39m
+
+   [38;5;240mctrl+g to edit in Vim · …rkling-fox-of-0b597038-c997-47dd-847a-83d155afe558.md · esc to cancel[39m

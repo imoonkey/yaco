@@ -1,3 +1,8 @@
+## 2026-12-25: A plan is answered in Chat in the fullscreen renderer of Claude too
+
+- **Fix:** Chat gave only "Open Terminal" for a plan when Claude ran with `tui: fullscreen`. The dialog is read in both renderers now, also when the plan is scrolled in its window.
+- -> See: [prompts.md](main/cli/prompts.md#plans)
+
 ## 2026-12-25: Plans and pictures in the chat, an editor that keeps its place, and an easier first hour
 
 - A plan of Claude is approved or refused in Chat, also with a text or with the other row of the dialog. The menu of Codex after a plan is answered there too. Only the user can take the other row, never a parent agent. A request that the user refused gives no "Your turn".

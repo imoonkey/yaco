@@ -1,0 +1,18 @@
+
+  [38;5;240m⎿  /plan to preview[39m
+[38;5;27m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+[39m   [1m[38;5;27mReady to code?[0m
+[1m[38;5;27m  [0m[38;5;248m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[39m
+[38;5;248m   [1;3;4m[39mMove the shop to Postgres[0m
+
+   The shop keeps its orders in [1mJSON files [0mtoday, and with more than [38;5;27m10000 [39morders each page needs
+   several seconds; this plan moves them to Postgres, step by step, with no time in which the      [38;5;240m↓
+[39m  [38;5;27m────────────────────────────────────────────────────────────────────────────────────────────────[39m
+[38;5;27m   [39mWould you like to proceed?
+   [38;5;27m❯ [38;5;240m1. [38;5;27mYes, and use auto mode[39m
+     [38;5;240m2. [39mYes, manually approve edits
+     [38;5;240m3. Tell Claude what to change[39m
+        [38;5;240mshift+tab to approve with this feedback[39m
+
+[38;5;240m   ctrl+g to edit in Vim · …ical-hoare-of-80178d3d-5a0d-4292-bf5f-a79d937b09f7.md · esc to cancel[39m
+[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────── m1x ─
