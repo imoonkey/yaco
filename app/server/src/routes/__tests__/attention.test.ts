@@ -253,6 +253,19 @@ describe('attention routes', () => {
     expect(wm.taskReadAt['proj::t1']).toBe(777)
   })
 
+  it.each([['session', 'sessionReadAt'], ['task', 'taskReadAt']] as const)('POST /ack scope=%s counts only the rows of that key, kind and project', async (scope, map) => {
+    const session = (tsMs: number, project: string, sessionName: string) => ({ ...recentRow(tsMs), subject: { kind: 'session' as const, project, sessionName } })
+    const task = (tsMs: number, project: string, taskId: string) => ({ ...recentRow(tsMs), subject: { kind: 'task' as const, project, taskId, sessionNames: [] } })
+    const own = scope === 'session' ? session : task
+    const other = scope === 'session' ? task : session
+    snapshot.value = { ...emptySnapshot(), recent: [own(10, 'only', 'x'), own(20, 'only', 'x'), own(30, 'only', 'y'), own(40, 'else', 'x'), other(50, 'only', 'x')] }
+    const res = await attentionRoutes.request('/ack', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ scope, project: 'only', key: 'x' }),
+    })
+    expect(res.status).toBe(204)
+    expect((await uiState.getUnreadWatermarks())[map]['only::x']).toBe(20)
+  })
+
   it('POST /ack a future generation ts is clamped to server-now (never trusts the snapshot ts)', async () => {
     const future = Date.now() + 1_000_000_000
     snapshot.value = { ...emptySnapshot(), ready: [recentRow(future, 'skewed')] }

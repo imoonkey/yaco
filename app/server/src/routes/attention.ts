@@ -45,18 +45,15 @@ app.get('/feed', async (c) => {
   return c.json(feedPage(snapshot, limit, cursor))
 })
 
+function keyOf(it: AttentionItem): string {
+  return it.subject.kind === 'session' ? it.subject.sessionName : it.subject.kind === 'task' ? it.subject.taskId : it.type
+}
+
 function latestKeyTs(snapshot: AttentionSnapshot, scope: 'session' | 'task', project: string, key: string): number {
-  const all: AttentionItem[] = [...snapshot.needsYou, ...snapshot.ready, ...snapshot.recent]
-  let max = 0
-  for (const it of all) {
-    if (it.subject.project !== project) continue
-    if (scope === 'session' && it.subject.kind === 'session' && it.subject.sessionName === key) {
-      if (it.tsMs > max) max = it.tsMs
-    } else if (scope === 'task' && it.subject.kind === 'task' && it.subject.taskId === key) {
-      if (it.tsMs > max) max = it.tsMs
-    }
-  }
-  return max
+  const times = [...snapshot.needsYou, ...snapshot.ready, ...snapshot.recent]
+    .filter((it) => it.subject.project === project && it.subject.kind === scope && keyOf(it) === key)
+    .map((it) => it.tsMs)
+  return Math.max(0, ...times)
 }
 
 app.post('/ack', async (c) => {
@@ -106,10 +103,6 @@ app.post('/clear', async (c) => {
   return changed(c)
 })
 
-function needsYouKey(it: AttentionItem): string {
-  return it.subject.kind === 'session' ? it.subject.sessionName : it.subject.kind === 'task' ? it.subject.taskId : it.type
-}
-
 app.post('/dismiss', async (c) => {
   const body = await readJsonObject(c)
   if (body instanceof Response) return body
@@ -134,7 +127,7 @@ app.post('/dismiss', async (c) => {
     (it) =>
       it.subject.project === project &&
       it.subject.kind === kind &&
-      needsYouKey(it) === key &&
+      keyOf(it) === key &&
       it.generation === generation,
   )
   if (!matched) {
