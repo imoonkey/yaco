@@ -1,24 +1,30 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
-import { around, landingShift, type PromptPlace } from './promptNav'
+import { around, landingShift, type Prompt, type PromptPlace } from './promptNav'
+import { offsetOf } from './transcript'
 
 export interface PromptNavOptions {
   scrollerRef: RefObject<HTMLDivElement | null>
+  /** All that are loaded, oldest first. */
+  prompts: Prompt[]
   drawn: object
   hasOlder: boolean
-  /** Draw all that is loaded, now, and hold its end. All rows from `key` on must have their real
+  /** Draw the rows around `key`, now, and hold the end of the list. All rows from `key` on must have their real
    * height. */
   freezeAt: (key: string) => void
   /** Must be stable. */
   onWantAll: (want: boolean) => void
 }
 
-function placesIn(scroller: HTMLElement): PromptPlace[] {
+/** A prompt that is not drawn is above or below all that is. */
+function placesIn(scroller: HTMLElement, prompts: Prompt[]): PromptPlace[] {
   const { top } = scroller.getBoundingClientRect()
-  return [...scroller.querySelectorAll<HTMLElement>('[data-prompt]')]
-    .map(row => ({ key: row.dataset.prompt!, top: row.getBoundingClientRect().top - top }))
+  const rows = new Map([...scroller.querySelectorAll<HTMLElement>('[data-prompt]')]
+    .map(row => [row.dataset.prompt!, row.getBoundingClientRect().top - top]))
+  const first = Number.parseInt(scroller.querySelector<HTMLElement>('[data-block]')?.dataset.block ?? '0', 10)
+  return prompts.map(prompt => ({ key: prompt.key, top: rows.get(prompt.key) ?? (offsetOf(prompt) < first ? -Infinity : Infinity) }))
 }
 
-export function usePromptNav({ scrollerRef, drawn, hasOlder, freezeAt, onWantAll }: PromptNavOptions) {
+export function usePromptNav({ scrollerRef, prompts, drawn, hasOlder, freezeAt, onWantAll }: PromptNavOptions) {
   const [listOpen, setListOpen] = useState(false)
   const [waiting, setWaiting] = useState(false)
   const [current, setCurrent] = useState<string | null>(null)
@@ -30,7 +36,7 @@ export function usePromptNav({ scrollerRef, drawn, hasOlder, freezeAt, onWantAll
   const landedKey = useCallback(
     () => (landed.current?.scrollTop === scrollerRef.current!.scrollTop ? landed.current.key : null), [scrollerRef],
   )
-  const look = useCallback(() => around(placesIn(scrollerRef.current!), landedKey()), [scrollerRef, landedKey])
+  const look = useCallback(() => around(placesIn(scrollerRef.current!, prompts), landedKey()), [scrollerRef, prompts, landedKey])
   const track = useCallback(() => {
     cancelAnimationFrame(frame.current)
     frame.current = requestAnimationFrame(() => {

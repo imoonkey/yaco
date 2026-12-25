@@ -132,6 +132,43 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         }
       })
 
+      test('a chat of thousands of rows draws only those around the reader, who can read on to both ends', async ({ page }) => {
+        for (let n = 0; n < 500; n++) turn(n, 1)
+        await open(page, project, session, device)
+        await toggle(page).click()
+        await expect(list(page).getByRole('button')).toHaveCount(500)
+        const rows = scroller(page).locator('.chat-block')
+        expect(await rows.count()).toBeLessThanOrEqual(300)
+        await list(page).getByRole('button', { name: 'ask 100.' }).click()
+        await expectAtTop(page, 'ask 100.')
+        expect(await rows.count()).toBeLessThanOrEqual(300)
+
+        const last = (await rows.last().textContent())!
+        await scroller(page).evaluate((el) => { el.scrollTop = 0 })
+        const top = await topOf(page, last)
+        await expect(rows.last()).not.toHaveText(last)
+        await frames(page)
+        expect(Math.abs(await topOf(page, last) - top)).toBeLessThanOrEqual(1)
+
+        await expect(async () => {
+          await scroller(page).evaluate((el) => { el.scrollTop = 0 })
+          await expect(next(page)).toBeDisabled({ timeout: 200 })
+        }).toPass()
+        await expect(scroller(page).getByText('reply 499 line 0', { exact: true })).toBeInViewport()
+
+        await toggle(page).click()
+        await list(page).getByRole('button', { name: 'ask 100.' }).click()
+        await expectAtTop(page, 'ask 100.')
+        await chat(page).getByRole('button', { name: 'Newest messages' }).click()
+        await expect(scroller(page).getByText('reply 499 line 0', { exact: true })).toBeInViewport()
+
+        await expect(async () => {
+          await scroller(page).evaluate((el) => { el.scrollTop = -el.scrollHeight })
+          await expect(scroller(page).getByText('ask 0.', { exact: true })).toBeInViewport({ timeout: 200 })
+        }).toPass()
+        await expect(scroller(page).getByText('Loading earlier messages…')).toHaveCount(0)
+      })
+
       test('the button reads back to the prompt of a turn that is longer than a page', async ({ page }) => {
         turn(0)
         session.write('user', 'the long one')

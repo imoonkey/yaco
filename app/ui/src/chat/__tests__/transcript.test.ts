@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { openQuestion, textAboveChoices,
+import { blocksIn, NEWEST, openQuestion, spanAround, textAboveChoices,
   callsOf, isAnswered, lastEvent, liveItems, mergeNewer, openTurnStart, mergeOlder, toBlocks, toolGroupLabel, unsettled, visibleItems, visibleTail,
-  type ChatItem, type ChatPage, type SentMessage, type ToolAction, type ToolCall, type Transcript,
+  type ChatItem, type ChatPage, type SentMessage, type Span, type ToolAction, type ToolCall, type Transcript,
 } from '../transcript'
 
 const user = (offset: number, text = `u${offset}`): ChatItem => ({ key: `${offset}:0`, ts: null, kind: 'user', text })
@@ -338,6 +338,29 @@ describe('frozen tail', () => {
     expect(visibleTail(now, [], more, { ...frozen, preview: null })).toMatchObject({ preview: null, hasNew: true })
     // Its record is newer than the freeze, so the text is still there once.
     expect(visibleTail(page(100, 400, [user(100), user(200), user(300)]), [], null, frozen)).toMatchObject({ preview: then, hasNew: true })
+  })
+})
+
+describe('the drawn part of a long list', () => {
+  const blocks = toBlocks(Array.from({ length: 1000 }, (_, n) => user(n)))
+  const drawn = (span: Span) => blocksIn(blocks, span).map(block => Number.parseInt(block.key, 10))
+
+  it('is the newest part, and the whole of a short list', () => {
+    expect(drawn(NEWEST)).toHaveLength(NEWEST.from)
+    expect(drawn(NEWEST).at(-1)).toBe(999)
+    expect(blocksIn(blocks.slice(0, 5), NEWEST)).toHaveLength(5)
+  })
+  it('has rows on both sides of the prompt of a jump, and reaches the end near it', () => {
+    const around = drawn(spanAround(blocks, '400:0')!)
+    expect(around[0]).toBeLessThan(400)
+    expect(around.at(-1)).toBeGreaterThan(400)
+    expect(around.length).toBeLessThan(400)
+    expect(drawn(spanAround(blocks, '990:0')!).at(-1)).toBe(999)
+    expect(spanAround(blocks, '5000:0')).toBeNull()
+  })
+  it('stays the same when an older page comes in', () => {
+    const span = spanAround(blocks.slice(300), '400:0')!
+    expect(blocksIn(blocks, span).at(-1)).toBe(blocksIn(blocks.slice(300), span).at(-1))
   })
 })
 

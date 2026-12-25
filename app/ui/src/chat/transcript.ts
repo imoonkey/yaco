@@ -331,6 +331,26 @@ export interface FrozenTail {
   /** From this offset on all rows have their real height: one that a jump passed would get it
    * later and move the text. */
   laidFrom?: number
+  /** Absent: `NEWEST`. */
+  span?: Span
+}
+
+/** The blocks that are drawn: from `from` to `to` blocks before the end of the list. Older pages
+ * that come in change neither. */
+export interface Span { from: number; to: number }
+
+export const SPAN_STEP = 200
+const BLOCKS_ABOVE = 100
+export const NEWEST: Span = { from: SPAN_STEP, to: 0 }
+
+export const blocksIn = (blocks: ChatBlock[], { from, to }: Span): ChatBlock[] =>
+  blocks.slice(Math.max(0, blocks.length - from), Math.max(0, blocks.length - to))
+
+/** Null when no block has the key. */
+export function spanAround(blocks: ChatBlock[], key: string): Span | null {
+  const at = blocks.findIndex(block => block.key === key)
+  const below = blocks.length - at
+  return at === -1 ? null : { from: below + BLOCKS_ABOVE, to: Math.max(0, below - SPAN_STEP) }
 }
 
 export function visibleItems(items: ChatItem[], end: number | undefined): ChatItem[] {

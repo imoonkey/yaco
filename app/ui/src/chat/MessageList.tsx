@@ -21,7 +21,7 @@ import { SubagentGroup, type SubagentRows } from './SubagentGroup'
 import { foldSubagents } from './subagents'
 import { SubagentView } from './SubagentView'
 import { ToolGroup, type Disclosures } from './ToolGroup'
-import { isCommand, lastFolder, liveItems, openQuestion, openTurnStart, textAboveChoices, toBlocks, visibleItems, visibleTail, withoutLastMarks, type ChatBlock, type FrozenTail, type MessageItem, type SentMessage, type Transcript } from './transcript'
+import { blocksIn, isCommand, lastFolder, liveItems, NEWEST, openQuestion, openTurnStart, SPAN_STEP, spanAround, textAboveChoices, toBlocks, visibleItems, visibleTail, withoutLastMarks, type ChatBlock, type FrozenTail, type MessageItem, type SentMessage, type Span, type Transcript } from './transcript'
 import { usePromptNav } from './usePromptNav'
 import { useReadingPlace } from './useReadingPlace'
 import { UserText } from './UserText'
@@ -29,6 +29,8 @@ import { WorkingLine, type Work } from './WorkingLine'
 
 const BOTTOM_PX = 32
 const OLDER_MARGIN = '800px 0px 0px 0px'
+/** Without a scroll event for so long, the momentum of a touch scroll has ended. */
+const SCROLL_REST_MS = 100
 
 export interface MessageListHandle {
   jumpToEnd: () => void
@@ -66,13 +68,18 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
   const [frozen, setFrozen] = useState<FrozenTail | null>(kept?.frozen ?? null)
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(kept?.openRows ?? new Set())
   useEffect(() => leaveAt(frozen, openRows), [leaveAt, frozen, openRows])
+  const span = frozen?.span ?? NEWEST
+  const showsEnd = span.to === 0
+  const setSpan = useCallback((next: (span: Span) => Span) => setFrozen(held => held && { ...held, span: next(held.span ?? NEWEST) }), [])
   // The kept place can be at the end in a list that is higher now, and no scroll event says so.
   useLayoutEffect(() => {
-    if (kept && scrollerRef.current!.scrollTop > -BOTTOM_PX) setFrozen(null)
+    if (kept && !kept.frozen.span?.to && scrollerRef.current!.scrollTop > -BOTTOM_PX) setFrozen(null)
   }, [kept])
   const items = useMemo(() => visibleItems(page.items, frozen?.end), [page.items, frozen?.end])
   const tail = useMemo(() => visibleTail(page, sent, preview, frozen), [page, sent, preview, frozen])
   const blocks = useMemo(() => toBlocks(items), [items])
+  const drawn = useMemo(() => blocksIn(blocks, span), [blocks, span])
+  const hasUndrawn = blocks.length > span.from
   // It stays in what the user reads, but an answer that is not shown yet closes it.
   const asked = useMemo(() => openQuestion(items), [items])
   const stillOpen = useMemo(() => asked !== null && openQuestion(page.items)?.key === asked.key, [asked, page.items])
@@ -98,15 +105,36 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
 
   const prompts = useMemo(() => liveItems(page.items).filter(isUserPrompt), [page.items])
   const nav = usePromptNav({
-    scrollerRef, drawn: tail, hasOlder, onWantAll,
-    freezeAt: key => flushSync(() => setFrozen(held => (
-      { end: page.end, sent, preview, laidFrom: Math.min(Number.parseInt(key, 10), held?.laidFrom ?? Infinity) }
-    ))),
+    scrollerRef, prompts, drawn: tail, hasOlder, onWantAll,
+    freezeAt: (key) => {
+      const around = spanAround(toBlocks(visibleItems(page.items, page.end)), key)
+      if (!around) return
+      flushSync(() => setFrozen(held => (
+        { end: page.end, sent, preview, laidFrom: Math.min(Number.parseInt(key, 10), held?.laidFrom ?? Infinity), span: around }
+      )))
+    },
   })
 
+  /** The scroller holds the bottom, so what comes in there would move the text up. */
+  const drawLater = () => {
+    const scroller = scrollerRef.current!
+    if (scroller.scrollTop <= -BOTTOM_PX) return
+    const last = [...scroller.querySelectorAll('[data-block]')].at(-1)!
+    const before = last.getBoundingClientRect().top
+    flushSync(() => setSpan(({ from, to }) => ({ from, to: Math.max(0, to - SPAN_STEP) })))
+    scroller.scrollTop += last.getBoundingClientRect().top - before
+  }
+  const rest = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(rest.current), [])
+
   const onScroll = () => {
+    clearTimeout(rest.current)
     if (nav.onScroll()) return
     const atBottom = scrollerRef.current!.scrollTop > -BOTTOM_PX
+    if (atBottom && !showsEnd) {
+      rest.current = setTimeout(drawLater, SCROLL_REST_MS)
+      return
+    }
     if (atBottom === !frozen) return
     setFrozen(atBottom ? null : { end: page.end, sent, preview })
   }
@@ -130,9 +158,13 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
   }
 
   useEffect(() => {
-    if (!hasOlder) return
+    if (!hasOlder && !hasUndrawn) return
     const observer = new IntersectionObserver(
-      entries => onNearStart(entries.at(-1)!.isIntersecting),
+      (entries) => {
+        const isNear = entries.at(-1)!.isIntersecting
+        if (!hasUndrawn) onNearStart(isNear)
+        else if (isNear) setSpan(({ from, to }) => ({ from: from + SPAN_STEP, to }))
+      },
       { root: scrollerRef.current, rootMargin: OLDER_MARGIN },
     )
     observer.observe(olderRef.current!)
@@ -140,7 +172,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
       observer.disconnect()
       onNearStart(false)
     }
-  }, [hasOlder, onNearStart])
+  }, [hasOlder, hasUndrawn, span, setSpan, onNearStart])
 
   return (
     <div className="relative flex-1 min-h-0 flex flex-col">
@@ -163,23 +195,23 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
         }}
       >
         <div className="chat-column flex flex-col gap-3 px-3 pt-3 mb-auto">
-          {hasOlder && (
+          {(hasOlder || hasUndrawn) && (
             <div ref={olderRef} className="text-center text-ui-sm" style={{ color: 'var(--sol-text-faint)' }}>
               Loading earlier messages…
             </div>
           )}
           <Blocks
-            handle={handle} logId={page.logId} blocks={blocks} laidFrom={frozen?.laidFrom} asked={asked} questionId={`${page.logId} ${asked?.key}`} onAnswer={stillOpen ? onAnswer : null}
+            handle={handle} logId={page.logId} blocks={drawn} laidFrom={frozen?.laidFrom} asked={asked} questionId={`${page.logId} ${asked?.key}`} onAnswer={stillOpen ? onAnswer : null}
             disclosures={disclosures} running={running} pendingFrom={pendingFrom} place={place} renderIn={renderIn}
             subagents={subagents}
           />
           {/* As its record will be drawn, so that the change to it moves nothing. */}
-          {tail.preview && (
+          {showsEnd && tail.preview && (
             <div key={tail.preview.id} className="chat-block" data-copyable data-testid="chat-preview">
               <AssistantText text={tail.preview.text} render={renderIn(lastFolder(items))} />
             </div>
           )}
-          {tail.sent.map(message => !message.seen && (
+          {showsEnd && tail.sent.map(message => !message.seen && (
             <SentBubble
               key={message.id} message={message} waits={busy && message.queued} onDismiss={dismiss}
               open={openRows.has(sentRow(message))} onToggle={setRows}
@@ -190,17 +222,17 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
           )}
           {/* Always there, so that no message moves when the work starts or ends. */}
           <div role="status" data-testid="chat-working" className="chat-working flex items-center gap-1.5 text-ui-md">
-            {work && <WorkingLine {...work} />}
+            {!showsEnd ? 'Loading later messages…' : work && <WorkingLine {...work} />}
           </div>
         </div>
       </div>
-      {tail.hasNew && (
+      {(tail.hasNew || !showsEnd) && (
         <button
           type="button"
           onClick={jumpToEnd}
           className="chat-pill absolute left-1/2 -translate-x-1/2 bottom-3 inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-ui-md font-medium cursor-pointer"
         >
-          New messages <ArrowDown size={12} aria-hidden="true" />
+          {tail.hasNew ? 'New messages' : 'Newest messages'} <ArrowDown size={12} aria-hidden="true" />
         </button>
       )}
     </div>
