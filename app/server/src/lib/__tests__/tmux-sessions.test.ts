@@ -22,7 +22,15 @@ const tmux = (...args: string[]) => {
   if (status !== 0) throw new Error(stderr)
   return stdout.trim()
 }
-const open = (name: string, cwd = project.path, command = 'exec cat') => tmux('new-session', '-d', '-P', '-F', '#{pane_id}', '-s', name, '-c', cwd, command)
+const open = (name: string, cwd = project.path, command = 'exec cat') => {
+  const pane = tmux('new-session', '-d', '-P', '-F', '#{pane_id}', '-s', name, '-c', cwd, command)
+  // Until the new process has changed its folder, tmux gives the one of the server.
+  const end = Date.now() + 5000
+  while (tmux('-u', 'display-message', '-p', '-t', pane, '#{pane_current_path}') !== cwd) {
+    if (Date.now() > end) throw new Error(`${name} does not start in ${cwd}`)
+  }
+  return pane
+}
 const names = () => tmux('list-sessions', '-F', '#{session_name}').split('\n')
 
 function write(kind: 'sessions' | 'shell-sessions', name: string, state: object): void {
