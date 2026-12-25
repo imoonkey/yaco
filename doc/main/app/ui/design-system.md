@@ -93,7 +93,7 @@ Text uses **theme-split semantic tokens** (resolved per `[data-theme]`), not the
 
 ## Typography
 
-- **UI font**: `Instrument Sans` (loaded via Google Fonts, without a block of the first paint: the system font shows until it is there), `--font-ui`.
+- **UI font**: `Instrument Sans`, `--font-ui`. The files are in `ui/src/fonts/` (variable weight 400 to 700, OFL); `index.html` preloads the Latin one, so it is there at the first paint, also without a network.
 - **Mono font**: platform-split via `--font-mono`. **Apple platforms** keep native **SF Mono** (reached through `ui-monospace` — SF Mono is system-restricted and can't be self-hosted or name-matched on the web); an early inline script in `index.html` sets `--font-mono: ui-monospace, 'SF Mono', monospace` when `navigator.platform`/UA is Mac/iOS. **Everywhere else** the CSS default is self-hosted **JetBrains Mono** (`@fontsource/jetbrains-mono`, woff2 bundled, local-first/no CDN) — fixing the old bare-`monospace`/DejaVu fallback. xterm can't read CSS vars, so `Terminal.tsx` reads the *resolved* `--font-mono` at init to match.
 - **Chinese**: `--font-cjk`, at the end of each font list, after the generic font: PingFang SC on Apple platforms, Noto Sans CJK SC on Linux. The page is `lang="en"`, so a list without it shows Japanese glyphs and punctuation on Linux. A theme that sets `--font-ui` ends it with `var(--font-cjk)`.
 - **Body text**: `#586E75` (base01) — deliberately darker than raw Solarized `#93A1A1` for readability
