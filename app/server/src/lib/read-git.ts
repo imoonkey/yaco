@@ -3,7 +3,7 @@ import { plantedRepositoryError } from 'yaco-cli/core/worktree'
 import { GIT_COMMAND_TIMEOUT_MS, GIT_MAX_BUFFER } from './constants'
 
 /** GIT_OPTIONAL_LOCKS: else `git status` takes `index.lock`, and a commit at the same time fails;
- * `git diff` obeys only the config. The check stops a folder that only looks like a git
+ * `git diff` obeys only the config. GIT_LITERAL_PATHSPECS: else `[id]/a` also names `i/a`. The check stops a folder that only looks like a git
  * directory. -> See: doc/main/app/security.md */
 function gitReadOptions(cwd: string): { cwd: string; env: NodeJS.ProcessEnv } {
   const error = plantedRepositoryError(cwd)
@@ -14,6 +14,7 @@ function gitReadOptions(cwd: string): { cwd: string; env: NodeJS.ProcessEnv } {
     env: {
       ...process.env,
       GIT_OPTIONAL_LOCKS: '0',
+      GIT_LITERAL_PATHSPECS: '1',
       GIT_CONFIG_COUNT: String(n + 2),
       [`GIT_CONFIG_KEY_${n}`]: 'diff.autoRefreshIndex',
       [`GIT_CONFIG_VALUE_${n}`]: 'false',

@@ -78,6 +78,14 @@ describe('names that git writes in a special way', () => {
     git(repo, 'checkout', '.')
   })
 
+  it('takes the brackets of a path as they are', async () => {
+    mkdirSync(join(repo, 's'))
+    writeFileSync(join(repo, 's', 'page.tsx'), 'other\n')
+    git(repo, 'add', 's')
+    expect((await answer(`diff?path=${encodeURIComponent('[...slug]/page.tsx')}`)).diff).not.toContain('other')
+    git(repo, 'rm', '-qf', 's/page.tsx')
+  })
+
   it('counts a rename that is not staged as one change', async () => {
     renameSync(join(repo, 'docs/new.txt'), join(repo, 'docs/newer.txt'))
     git(repo, 'add', '-N', 'docs/newer.txt')
