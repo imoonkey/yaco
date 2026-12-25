@@ -107,10 +107,10 @@ describe('SessionItem — continue', () => {
 })
 
 describe('SessionItem — blocked', () => {
-  it('a session at its usage limit says so, with the text of the provider', () => {
-    render(<SessionItem {...baseProps()} session={makeSession({ status: 'idle', idleReason: 'limit', notice: 'resets 4pm' })} />)
+  it('a session at its usage limit says so, and when it resets', () => {
+    render(<SessionItem {...baseProps()} session={makeSession({ status: 'idle', idleReason: 'limit', notice: "You've hit your weekly limit · resets Dec 26, 4pm" })} />)
     expect(screen.getByLabelText('Usage limit')).toBeTruthy()
-    expect(screen.getByText('resets 4pm', { exact: false })).toBeTruthy()
+    expect(screen.getByText('resets Dec 26, 4pm')).toBeTruthy()
   })
 
   it.each([['trust', 'Needs trust review'], [undefined, 'Needs you']] as const)('with the reason %s reads "%s"', (blockReason, label) => {

@@ -167,7 +167,8 @@ export function SessionItem({
 
   const waits = lead !== null || yourTurn || !!ask
   // What the agent asks or said last, else what it was asked to do.
-  const notice = (lead !== null || yourTurn) && !summaryMatch && !summarySnippet ? session.notice : undefined
+  const said = session.idleReason === 'limit' ? session.notice?.replace(/^You've hit your [^·]*· /, '') : session.notice
+  const notice = (lead !== null || yourTurn) && !summaryMatch && !summarySnippet ? said : undefined
   const since = waitSince ?? Date.parse(session.statusEnteredAt ?? '')
   const compact = lines === 1
   const worktreeIcon = !worktreeMatch && namesWorktree(session)
