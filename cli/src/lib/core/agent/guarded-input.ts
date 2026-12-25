@@ -139,7 +139,7 @@ const WITHDRAW_MS = 5000;
 export function withdraw(target: InputTarget, text: string): boolean {
   const deadline = Date.now() + WITHDRAW_MS;
   for (let seen = false; hasSession(target.handle) && Date.now() < deadline; seen = true) {
-    const rows = rowsOfOwnText(captureScreen(target.handle), target.provider, text);
+    const rows = rowsOfOwnText(captureScreen(target.handle), target.provider, text, seen);
     // After the screen: the hook of a dialog can come before its first paint.
     const state = readState(target.handle);
     if (rows === null || state?.createdAt !== target.createdAt || state.status === "blocked") return false;

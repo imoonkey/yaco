@@ -214,13 +214,14 @@ export function showsDraft(rawScreen: string, providerId: string, text: string):
 export const startsWithDraft = (rawScreen: string, providerId: string, text: string): boolean =>
   hasTypedInput(rawScreen, providerId) && visible(readInputBox(rawScreen, providerId)!.text).startsWith(visible(text));
 
-/** How many rows of the open box hold `text`, or a part of it. Null when there is no box, or another
- * text in it. */
-export function rowsOfOwnText(rawScreen: string, providerId: string, text: string): number | null {
+/** How many rows of the open box hold `text`, or a part of it from its start on. Null when there is
+ * no box, or another text in it. `isRest`: a part from anywhere, after some of it was deleted. */
+export function rowsOfOwnText(rawScreen: string, providerId: string, text: string, isRest = false): number | null {
   const box = readInputBox(rawScreen, providerId);
   if (!box) return null;
   if (box.text === "" || box.placeholder) return 0;
-  return visible(text).includes(visible(box.text)) ? box.text.split("\n").length : null;
+  const at = visible(text).indexOf(visible(box.text));
+  return at === 0 || (isRest && at > 0) ? box.text.split("\n").length : null;
 }
 
 /** A space after the last word closes the popup, which would take the Enter. */
