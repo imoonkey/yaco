@@ -62,8 +62,14 @@ const LANDSCAPE_PAD = {
 const MARGIN_RIGHT = 'calc(max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px), 36px) - 34px)'
 const MARGIN_TOP = 'max(env(safe-area-inset-top, 0px), 24px)'
 
+// Over the title of the pane, left of its buttons. The editor and the tasks have no title, and their
+// bars are all buttons.
+const BESIDE_BUTTONS = 'top-px left-1 right-[72px] h-[26px]'
+const AT_END = 'bottom-2 inset-x-2 h-9'
+const NOTICE_PLACE: Record<MobileDock, string> = { browse: BESIDE_BUTTONS, terminal: BESIDE_BUTTONS, editor: AT_END, tasks: AT_END }
+
 export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCapture }: MobilePanelProjectionProps) {
-  const { viewport, notificationBell, usageIndicator } = useWorkspaceEnv()
+  const { viewport, notificationBell, notice, usageIndicator } = useWorkspaceEnv()
   const { isLandscape, isTouch } = viewport
   const { panelLayout, layout, mobileBack } = useWorkspaceLayout()
   const commands = useWorkspaceCommands()
@@ -205,7 +211,8 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
               </button>
             </div>
           )}
-          <div className="flex-1 min-h-0 flex flex-col">
+          <div className="relative flex-1 min-h-0 flex flex-col">
+            {notice && <div className={`absolute z-20 ${NOTICE_PLACE[activeDock]}`}>{notice}</div>}
             <ActiveDockPanes
               dock={activeDock}
               browseTopRef={browseTopRef}

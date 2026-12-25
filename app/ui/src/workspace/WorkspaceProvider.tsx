@@ -75,6 +75,7 @@ export type WorkspaceProviderProps = {
   attachIntent?: AttachSessionIntent | null
   clearAttachIntent?: () => void
   notificationBell?: ReactNode
+  notice?: ReactNode
   usageIndicator?: ReactNode
   children: ReactNode
 }
@@ -104,7 +105,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     attentionTaskIds, projectSessionCounts,
     onProjectSelect, onProjectReorder, onProjectRemove, onAddProject, onOpenSchedules, onMarkAllRead,
     ackSession, onVisibilityReport,
-    attachIntent, clearAttachIntent, notificationBell, usageIndicator, children,
+    attachIntent, clearAttachIntent, notificationBell, notice, usageIndicator, children,
   } = props
 
   const isMobile = useIsMobile()
@@ -755,7 +756,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     viewport: { isMobile, isLandscape, isTouch },
     projects, activeProject, worktrees, activeWorktree,
     badgesByProject, attentionTaskIds,
-    projectSessionCounts, notificationBell, usageIndicator,
+    projectSessionCounts, notificationBell, notice, usageIndicator,
     selectProject: onProjectSelect,
     selectWorktree: onWorktreeSelect,
     reorderProjects: onProjectReorder,
@@ -766,7 +767,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   }), [
     projectName, projectPath, worktree, effectivePath, isMobile, isLandscape, isTouch,
     projects, activeProject, worktrees, activeWorktree, badgesByProject,
-    attentionTaskIds, projectSessionCounts, notificationBell, usageIndicator,
+    attentionTaskIds, projectSessionCounts, notificationBell, notice, usageIndicator,
     onProjectSelect, onWorktreeSelect,
     onProjectReorder, onProjectRemove, onAddProject, onOpenSchedules, onMarkAllRead,
   ])

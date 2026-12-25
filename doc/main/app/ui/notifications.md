@@ -287,7 +287,7 @@ Exports:
 - **Live** → subscribes to the `attention` SSE event directly (hidden-safe) and
   replaces the snapshot.
 - **Interrupts** → a newly-seen `interrupt` item fires a sonner `toast.custom`
-  (visible) or one `new Notification` (hidden, only when permission granted);
+  (visible; in a mobile layout one line in its place, see [mobile.md](mobile.md#notices-and-toasts)) or one `new Notification` (hidden, only when permission granted);
   a burst collapses to one summary. Dedup by generation (`seenInterrupts`) so a
   reconnect/re-projection never re-toasts. In **both** branches the same batch is
   passed to `onSpeak(items)` for voice read-back — so the spoken set equals the

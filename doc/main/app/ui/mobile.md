@@ -191,9 +191,11 @@ The terminal key bar and the chat composer keep space for the iPhone home indica
 
 iOS Safari auto-zooms the viewport when an editable element receives focus if its computed `font-size < 16px`. The app keeps a dense layout (e.g. the 13px CodeMirror editor, a `contenteditable` div that a form-input font rule wouldn't cover), so instead of enlarging fonts it sets `maximum-scale=1.0` in the viewport meta. This caps auto-scaling at 1, suppressing the focus zoom across the whole page while keeping fonts at their designed size. `user-scalable` is left default, so iOS still permits manual pinch-zoom (Android honors `maximum-scale` literally and disables pinch there).
 
-## Toasts
+## Notices and toasts
 
-In the mobile layouts, toasts come in at the top, below the tab bar and the pane header (`MOBILE_TOAST_OFFSET` in `ui/src/App.tsx`). At the bottom they would cover the newest messages, the "New messages" pill, and Stop and Send of the chat composer. While the bell is open they come in at the bottom left, so they do not cover its panel. On a desktop they stay at the bottom right, 272 px wide: with the default layout they are over the session list and Send stays free.
+**A notice of another session** (`components/MobileNotice.tsx`) is one line and no toast. `MobilePanelProjection` gives it a place where it covers no button of the pane: over the title in Browse and Terminal, left of the buttons there, and at the bottom of the editor and the tasks, whose bars are all buttons. In Browse it covers the word "Projects", which closes that section, for this time. It goes after 5 s with a timer of its own. Notices that come in this time join it: "3 agents need you". A tap opens the session, or the bell when there are several. The open bell lies over it and has the same rows.
+
+**Toasts** (copied, failed) come in at the top, below the bars of the pane (`UPRIGHT_TOAST_OFFSET`, `LANDSCAPE_TOAST_OFFSET` in `ui/src/App.tsx`). At the bottom they would cover the newest messages, the "New messages" pill, and Stop and Send of the chat composer. While the bell is open they come in at the bottom left. On a desktop they stay at the bottom right, 272 px wide: with the default layout they are over the session list and Send stays free.
 
 ## Overscroll
 

@@ -144,6 +144,8 @@ export function useAttention(
   activeTarget: AttentionTarget | null,
   onItemClick?: (item: AttentionItem) => void,
   onSpeak?: (items: AttentionItem[]) => void,
+  /** Takes the items that a visible page would show as a toast. */
+  onNotice?: (items: AttentionItem[]) => void,
 ): UseAttention {
   const [snapshot, setSnapshot] = useState<AttentionSnapshot>(EMPTY)
 
@@ -158,6 +160,8 @@ export function useAttention(
   useEffect(() => { targetRef.current = activeTarget }, [activeTarget])
   const onSpeakRef = useRef(onSpeak)
   useEffect(() => { onSpeakRef.current = onSpeak }, [onSpeak])
+  const onNoticeRef = useRef(onNotice)
+  useEffect(() => { onNoticeRef.current = onNotice }, [onNotice])
 
   const ackSession = useCallback((project: string, sessionName: string) => {
     post('ack', { scope: 'session', project, key: sessionName }).catch(() => { /* server resyncs via SSE */ })
@@ -188,6 +192,7 @@ export function useAttention(
       reportSeen(fresh.filter((item) => !unnamed.has(item)).map((item) => item.generation))
     }
     if (items.length === 0) return
+    if (visible && onNoticeRef.current) return onNoticeRef.current(items)
 
     if (items.length === 1) {
       const item = items[0]

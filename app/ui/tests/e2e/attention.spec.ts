@@ -208,7 +208,7 @@ test.describe('Attention surfaces', () => {
     }
   })
 
-  for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) test(`on a phone of ${viewport.width} px a toast does not cover the open bell`, async ({ browser, baseURL, request }) => {
+  for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) test(`on a phone of ${viewport.width} px a notice does not cover the open bell`, async ({ browser, baseURL, request }) => {
     const project = await fixture(request)
     const handle = `toast-${Date.now()}`
     const context = await browser.newContext({ baseURL, viewport, hasTouch: true, isMobile: true })
@@ -218,7 +218,7 @@ test.describe('Attention surfaces', () => {
       const page = await context.newPage()
       await page.goto('/')
       await waitForAppReady(page)
-      const toast = page.locator('[data-sonner-toast]').filter({ hasText: handle })
+      const notice = page.getByTestId('mobile-notice').filter({ hasText: handle })
       const seed = () => seedSession({
         handle, sessionPath: project.path, status: 'blocked', blockReason: 'question',
         statusEnteredAt: new Date().toISOString(), spawnedBy: 'user:web', notice: 'Now?', pid: process.pid,
@@ -226,16 +226,13 @@ test.describe('Attention surfaces', () => {
       const bell = page.getByRole('button', { name: 'Notifications', exact: true }).first()
       const panel = page.locator('.rounded-xl.w-\\[340px\\]')
       seed()
-      await expect(toast).toBeVisible({ timeout: 15_000 })
-      // The toast that is there already moves away too.
+      await expect(notice).toBeVisible({ timeout: 15_000 })
       await bell.tap()
       await expect(panel).toBeVisible()
-      await expect.poll(async () => {
-        const [p, t] = [await panel.boundingBox(), await toast.boundingBox()]
-        if (!p || !t) return false
-        const apart = t.y >= p.y + p.height || t.x + t.width <= p.x || t.x >= p.x + p.width
-        return apart && t.x >= 0 && t.y + t.height <= viewport.height
-      }, { timeout: 3_000 }).toBe(true)
+      const box = (await panel.boundingBox())!
+      const isPanel = await panel.evaluate((el, [x, y]) => el.contains(document.elementFromPoint(x!, y!)), [box.x + 40, box.y + 10])
+      expect(isPanel).toBe(true)
+      await expect(panel.getByText(handle)).toBeVisible()
     } finally {
       await context.close()
     }

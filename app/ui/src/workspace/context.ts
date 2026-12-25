@@ -50,6 +50,7 @@ export type WorkspaceEnv = {
   attentionTaskIds: AttentionTaskIds
   projectSessionCounts: Record<string, { active: number; total: number }> | null
   notificationBell?: ReactNode
+  notice?: ReactNode
   usageIndicator?: ReactNode
   selectProject: (name: string) => void
   // id = the worktree's absolute path; null = the primary checkout.
