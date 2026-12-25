@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mergeOlder, spanAround, toBlocks, type ChatItem, type Transcript } from '../transcript'
+import { mergeNewer, mergeOlder, spanAround, toBlocks, visibleItems, type ChatItem, type Transcript } from '../transcript'
 import { foldTurns, foldWith, turnFoldId, type ChatRow } from '../turnFold'
 
 const at = (offset: number, content: object) => ({ key: `${offset}:0`, ts: null, ...content }) as ChatItem
@@ -72,6 +72,43 @@ it('an older page changes no row below the first one, wherever it is cut', () =>
     const before = keys(below.items, cut)
     const joined = keys(mergeOlder(below, page(0, cut))!.items, 0)
     expect(joined.slice(joined.length - before.length + 1), `cut ${cut}`).toEqual(before.slice(1))
+  }
+})
+
+it('an older page decides at the seam what the full computation decides, in a long log', () => {
+  let seed = 7
+  const random = (n: number) => Math.floor((seed = (seed * 48271) % 0x7fffffff) / 0x7fffffff * n)
+  const all: ChatItem[] = []
+  const kinds: ((offset: number) => ChatItem)[] = [
+    user, mail, says, says, tool, tool, tool, agent, notice, info, end, o => end(o, 2_000), o => says(o, { asks: `c${o - 1}` }), o => at(o, { kind: 'interrupted' }),
+    o => at(o, { kind: 'tool_result', callId: `c${o - random(4)}`, text: '', isError: random(9) === 0 }),
+    o => notice(o, { finished: `s${o - random(40)}` }), o => notice(o, { finished: `s${o - random(40)}` }),
+    o => ({ ...user(o), ...(random(4) === 0 && { leaves: o - random(30) }) }),
+  ]
+  for (let offset = 1; offset <= 2_000; offset++) all.push(kinds[random(kinds.length)]!(offset))
+  const seen = (row: ChatRow): object => ({ ...row, item: undefined, ...(row.kind === 'fold' && { blocks: row.blocks.map(seen) }) })
+  const rowsOf = ({ items, start }: Transcript) => foldTurns(toBlocks(visibleItems(items, undefined), items), new Set(), start > 0).map(seen)
+  /** Each item below the page, decided from all that was held. */
+  const decided = (items: ChatItem[]) => {
+    const drawn = new Set(toBlocks(visibleItems(items, undefined), items).map(({ key }) => key))
+    return items.map(item => (
+      item.kind === 'notice' && drawn.has(item.key) ? { ...item, finished: undefined }
+        : item.kind === 'turn_end' && !drawn.has(item.key) ? { ...item, isPlain: true as const } : item
+    ))
+  }
+  const page = (from: number, to: number): Transcript => ({ logId: 'l', start: from, end: to, items: all.slice(from, to), context: {}, epoch: 0 })
+  let held = page(1_900, 1_950)
+  let full = held
+  for (let shownTo = 1_950; held.start > 0;) {
+    const above = page(Math.max(0, held.start - 1 - random(60)), held.start)
+    held = mergeOlder(held, above)!
+    full = { ...full, start: above.start, items: [...above.items, ...decided(full.items)] }
+    if (shownTo < all.length) {
+      const newer = page(shownTo, shownTo += 10)
+      held = mergeNewer(held, newer)
+      full = mergeNewer(full, newer)
+    }
+    expect(rowsOf(held), `from ${held.start}`).toEqual(rowsOf(full))
   }
 })
 

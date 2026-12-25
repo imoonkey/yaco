@@ -159,16 +159,21 @@ export function mergeNewer(held: Transcript | null, page: ChatPage): Transcript 
 /** `isDrawn`: the user sees what is held. */
 export function mergeOlder(held: Transcript, page: ChatPage, isDrawn = true): Transcript | null {
   if (page.logId !== held.logId || page.end !== held.start) return null
-  return { ...held, items: [...page.items, ...(isDrawn ? asDrawn(held.items) : held.items)], start: page.start }
+  return { ...held, items: [...page.items, ...(isDrawn ? asDrawn(held.items, page.items) : held.items)], start: page.start }
 }
 
-/** What is above decides if these two are drawn. The rows below the reader must stay the same when
- * more comes in above, so each keeps what was decided without it. */
-function asDrawn(items: ChatItem[]): ChatItem[] {
-  const drawn = new Set(toBlocks(liveItems(items), items).map(({ key }) => key))
+/** What is above decides if the end of the first turn and the notice of a subagent are drawn. The rows
+ * below the reader must stay the same when `above` comes in, so each keeps what was decided without it. */
+function asDrawn(items: ChatItem[], above: ChatItem[]): ChatItem[] {
+  const live = liveItems(items)
+  const firstEnd = live.findIndex(({ kind }) => kind === 'turn_end')
+  const end = live[firstEnd]
+  const isPlain = end !== undefined && !toBlocks(live.slice(0, firstEnd + 1)).some(({ key }) => key === end.key)
+  const started = new Set(above.flatMap(item => (item.kind === 'subagent' ? item.callId : [])))
+  if (!isPlain && started.size === 0) return items
   return items.map((item) => {
-    if (item.kind === 'notice' && item.finished !== undefined && drawn.has(item.key)) return { ...item, finished: undefined }
-    return item.kind === 'turn_end' && !item.isPlain && !drawn.has(item.key) ? { ...item, isPlain: true } : item
+    if (item.kind === 'notice' && item.finished !== undefined && started.has(item.finished)) return { ...item, finished: undefined }
+    return isPlain && item === end && item.kind === 'turn_end' && !item.isPlain ? { ...item, isPlain: true } : item
   })
 }
 
