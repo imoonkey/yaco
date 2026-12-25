@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs'
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test'
 import { DEVICES, FakeSession, openChat } from './helpers/chat'
 import { activityPanel, createFixtureProject, runTag, selectProject, waitForAppReady, type FixtureProject } from './helpers/workspace'
@@ -39,7 +40,66 @@ for (const device of ['phone', 'desktop'] as const) {
         session.dispose()
       }
     })
+
+    for (const theme of ['light', 'dark'] as const) {
+      test(`the gap between Chinese and English is not in the text (${theme})`, async ({ page, context }) => {
+        await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+        await page.addInitScript(value => localStorage.setItem('yaco-theme', value), theme)
+        const answer = '请求在client端重试3次，看`src/用户a.ts`文件。'
+        const plain = answer.replaceAll('`', '')
+        writeFileSync(`${fixture.path}/README.md`, `${answer}\n\n\`\`\`\n中文abc\n\`\`\`\n`)
+        const session = new FakeSession(fixture, 'claude')
+        try {
+          session.write('user', '在iPhone上打不开README')
+          session.write('assistant', `${answer}\n\n打开\`README.md\`文件`)
+          await openChat(page, fixture, session, device)
+          expect(await page.evaluate(() => document.documentElement.dataset.theme ?? 'light')).toBe(theme)
+          const chat = page.getByTestId('chat-view')
+          await expect(chat.locator('.chat-markdown')).toBeVisible()
+
+          expect(await gap(page, '.chat-bubble')).toBeGreaterThan(2)
+          expect(await gap(page, '.chat-markdown p')).toBeGreaterThan(2)
+          expect(await gap(page, '.chat-markdown code')).toBe(0)
+          expect(await chat.getByRole('textbox', { name: 'Message' }).evaluate(el => getComputedStyle(el).getPropertyValue('text-autospace'))).toBe('no-autospace')
+          expect(await copied(page, '.chat-bubble')).toBe('在iPhone上打不开README')
+          expect(await copied(page, '.chat-markdown p')).toBe(plain)
+
+          await chat.locator('.chat-path', { hasText: 'README.md' }).click()
+          await page.getByRole('button', { name: 'Preview', exact: true }).click()
+          const preview = '.markdown-preview:not(.chat-markdown)'
+          await expect(page.locator(`${preview} p`)).toHaveText(plain)
+          expect(await gap(page, `${preview} p`)).toBeGreaterThan(2)
+          expect(await gap(page, `${preview} pre code`)).toBe(0)
+          expect(await copied(page, `${preview} p`)).toBe(plain)
+        } finally {
+          session.dispose()
+        }
+      })
+    }
   })
+}
+
+/** How much wider the text is than with no gap, as a browser that does not know it shows it. */
+function gap(page: Page, selector: string): Promise<number> {
+  return page.locator(selector).first().evaluate((el) => {
+    const width = () => {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      return [...range.getClientRects()].reduce((sum, rect) => sum + rect.width, 0)
+    }
+    const shown = width()
+    const style = document.head.appendChild(document.createElement('style'))
+    style.textContent = '* { text-autospace: no-autospace !important }'
+    const without = width()
+    style.remove()
+    return Math.round((shown - without) * 10) / 10
+  })
+}
+
+async function copied(page: Page, selector: string): Promise<string> {
+  await page.locator(selector).first().evaluate(el => getSelection()!.selectAllChildren(el))
+  await page.keyboard.press('Control+c')
+  return (await page.evaluate(() => navigator.clipboard.readText())).trim()
 }
 
 async function openShell(page: Page, request: APIRequestContext): Promise<{ name: string; text: () => Promise<string> }> {

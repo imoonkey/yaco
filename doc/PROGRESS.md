@@ -5,8 +5,9 @@
 - **Fix:** an Enter for the input method opened a file in quick open, started the text search and selected a ref. An Escape cleared the text search.
 - The searches of files, sessions and tasks find full-width and half-width signs with each other. The text search in files and `agent history --grep` stay exact.
 - A folder whose name cannot be the name of a project gets a Name field in Add Project.
+- The chat and the preview show a small gap between Chinese and Latin letters (`text-autospace`). It is not in the text, so a copy does not have it. Code, inputs, the editor, the terminal and the lists have none.
 - `agent messages --preview` and `agent history --grep` cut no emoji in half.
-- -> See: [editor-and-preview.md](main/app/ui/workspace/editor-and-preview.md)
+- -> See: [editor-and-preview.md](main/app/ui/workspace/editor-and-preview.md), [design-system.md](main/app/ui/design-system.md)
 
 ## 2026-12-25: An agent asks in the bell and works on, and the tasks show their agents
 

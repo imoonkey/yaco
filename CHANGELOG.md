@@ -51,6 +51,7 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Chinese and Japanese text:** an address ends before a mark such as `，` or `。` (chat, preview and
   terminal), bold text beside such a mark is bold in the preview too, an Enter that ends a composition
   opens nothing in the searches, and `（` finds `(`. A folder with a Chinese name can be added as a project.
+  Chat and preview show a small gap between Chinese and English, which a copied text does not have.
 
 ### Changed
 
