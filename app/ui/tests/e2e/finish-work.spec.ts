@@ -67,7 +67,10 @@ for (const device of ['desktop', 'phone'] as Device[]) {
       git(tree, 'commit', '-qam', 'docs')
       await picker(page).click()
       await row(page, 'task/docs').click()
-      await page.getByRole('treeitem').getByText('README.md', { exact: true }).click()
+      const readme = page.getByRole('treeitem').getByText('README.md', { exact: true })
+      await readme.scrollIntoViewIfNeeded()
+      await page.waitForTimeout(300) // The list takes no pointer for 150 ms after a scroll.
+      await readme.click()
       const text = page.locator('.cm-content')
       await expect(text).toContainText('fixture')
       await text.click()
