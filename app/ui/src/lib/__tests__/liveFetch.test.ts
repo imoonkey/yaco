@@ -20,12 +20,27 @@ it('sends a read again that a dead connection holds', async () => {
   expect(await read).toBe(answer)
 })
 
-it('leaves a read alone that was sent after the connection opened', async () => {
-  fetchMock.mockImplementation(hang)
+it('sends it again until there is an answer, each time after a longer wait', async () => {
+  const answer = new Response('ok')
+  fetchMock.mockImplementationOnce(hang).mockImplementationOnce(hang).mockResolvedValueOnce(answer)
+  const read = liveFetch('/x')
   resendUnanswered()
-  void liveFetch('/x').catch(() => {})
+  await vi.advanceTimersByTimeAsync(5900)
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+  await vi.advanceTimersByTimeAsync(200)
+  expect(await read).toBe(answer)
+})
+
+it('leaves a slow read alone when another one got its answer', async () => {
+  const caller = new AbortController()
+  fetchMock.mockImplementationOnce(hang).mockResolvedValueOnce(new Response('ok'))
+  const slow = liveFetch('/slow', caller.signal)
+  resendUnanswered()
+  await liveFetch('/x')
   await vi.advanceTimersByTimeAsync(5000)
-  expect(fetchMock).toHaveBeenCalledTimes(1)
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+  caller.abort()
+  await expect(slow).rejects.toThrow('aborted')
 })
 
 it('ends when the caller aborts, and on an error', async () => {
