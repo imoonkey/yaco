@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { chmod, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rm, symlink, writeFile } from 'fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rename, rm, symlink, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
@@ -20,7 +20,7 @@ vi.mock('fs/promises', async (importOriginal) => {
     if (renameError) throw Object.assign(new Error(renameError), { code: renameError })
     return fs.rename(from, to)
   }
-  const lstat = async (path: string) => Object.assign(await fs.lstat(path), sameInode && { ino: 7 })
+  const lstat = async (path: string) => Object.assign(await fs.lstat(path), sameInode && { ino: 7, birthtimeMs: 7 })
   return { ...fs, stat, lstat, rename }
 })
 
@@ -168,8 +168,8 @@ describe('undo', () => {
     expect(await text(project, 'dir/x')).toBe('x')
   })
 
-  it('does not take another file that has the name and the inode in the trash now', async () => {
-    sameInode = true
+  it.each([['another file with its name and inode', true], ['another file', false]])('of an older delete does not take %s from the trash', async (_, same) => {
+    sameInode = same
     const first = await remove('a b%.txt')
     await rm(trash, { recursive: true })
     await mkdir(join(project, 'dir'))
@@ -178,6 +178,17 @@ describe('undo', () => {
     expect((await undo(first)).status).toBe(404)
     expect(await readdir(project)).toEqual(['dir'])
     expect((await undo(second)).status).toBe(200)
+  })
+
+  it('of an older delete does not take the same file that was deleted at another place', async () => {
+    const first = await remove('a b%.txt')
+    await mkdir(join(project, 'dir'))
+    await rename(join(trash, 'files/a b%.txt'), join(project, 'dir/a b%.txt'))
+    await rm(join(trash, 'info/a b%.txt.trashinfo'))
+    const second = await remove('dir/a b%.txt')
+    expect((await undo(first)).status).toBe(404)
+    expect((await undo(second)).status).toBe(200)
+    expect(await text(project, 'dir/a b%.txt')).toBe('A')
   })
 
   it('does not follow a link that has the place of the folder now', async () => {

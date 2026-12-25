@@ -372,8 +372,9 @@ app.post('/:project/delete', withProject, async (c) => {
   if ('error' in result) return fail(c, result.error === 'not_found' ? 404 : 403, result.error === 'not_found' ? 'File not found' : 'Path traversal denied')
 
   if (forever !== undefined) {
-    if (forever !== entryId(await lstat(result.path))) return fail(c, 409, 'another one has its place now')
-    await rm(result.path, { recursive: true })
+    const entry = await lstat(result.path)
+    if (forever !== entryId(entry)) return fail(c, 409, 'another one has its place now')
+    await rm(result.path, { recursive: entry.isDirectory() })
     return c.json({})
   }
   try {

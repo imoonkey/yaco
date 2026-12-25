@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
@@ -186,8 +186,12 @@ test('Undo leaves a new file in the old place', async ({ page }) => {
 
 test('without a trash Delete asks, and says that it cannot be undone', async ({ page }) => {
   await page.route('**/delete', async route => {
-    if (route.request().postDataJSON().forever) await route.continue()
-    else await route.fulfill({ status: 409, json: { error: 'it cannot go to the trash', noTrash: true, folder: true } })
+    if (route.request().postDataJSON().forever === 'entry of src') {
+      rmSync(join(project.path, 'src'), { recursive: true })
+      await route.fulfill({ json: {} })
+    } else {
+      await route.fulfill({ status: 409, json: { error: 'it cannot go to the trash', noTrash: true, folder: true, entry: 'entry of src' } })
+    }
   })
   await explorerRow(page, 'src').click()
   await page.keyboard.press('Delete')

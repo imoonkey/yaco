@@ -18,7 +18,8 @@ const undoable = new Map<string, Trashed>()
 const MAX_UNDOABLE = 10_000
 
 /** A disk gives the inode of a deleted file to the next new one, so the time of its birth is in it too. */
-export const entryId = ({ dev, ino, birthtimeMs }: Stats): string => `${dev}:${ino}:${birthtimeMs}`
+export const entryId = (entry: Stats): string =>
+  `${entry.isDirectory() ? 'folder' : 'file'}:${entry.dev}:${entry.ino}:${entry.birthtimeMs}`
 
 const isMissing = (err: NodeJS.ErrnoException): boolean => {
   if (err.code !== 'ENOENT') throw err
@@ -112,6 +113,8 @@ export async function moveToTrash(path: string): Promise<string> {
     }
     if (!isMoved) continue
     const id = randomUUID()
+    // The place was free, so what an older delete put there is gone.
+    for (const [old, item] of undoable) if (item.to === to) undoable.delete(old)
     undoable.set(id, { from, to, info, entry })
     if (undoable.size > MAX_UNDOABLE) undoable.delete(undoable.keys().next().value!)
     return id
