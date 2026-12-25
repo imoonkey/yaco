@@ -194,6 +194,11 @@ describe('buildProseContext', () => {
     expect(ctx.after).toContain('Later para.')
   })
 
+  it('takes the paragraph of the cursor, and not the next or the last one', () => {
+    const ctx = buildProseContext('one\n\ntwo\n \nthree ', 'four\n \nfive\n\nsix')
+    expect(ctx).toMatchObject({ before: 'one\n\ntwo', currentBlock: 'three <CURSOR>four', after: 'five\n\nsix' })
+  })
+
   it('keeps exactly one <CURSOR> even when the document already contains the literal (MED-5)', () => {
     const ctx = buildProseContext('a\n\nliteral <CURSOR> here ', ' and <CURSOR> there\n\ne')
     const markers = ctx.currentBlock.split('<CURSOR>').length - 1
@@ -371,6 +376,14 @@ describe('complete', () => {
     const result = await complete('The quick ', '', 'doc.md')
     expect(result).toEqual({ prediction: 'brown fox jumps over.', model: 'model-a' })
     expect(mockCreate).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects an echo of the last line with text, and only of that one', async () => {
+    process.env.AUTOCOMPLETE_MODELS = 'model-a'
+    mockCreate.mockResolvedValue(chatResponse('Near line.'))
+    expect((await complete('Far line.\n\nNear line. \n\n', '', 'doc.md')).prediction).toBe('')
+    mockCreate.mockResolvedValue(chatResponse('Far line.'))
+    expect((await complete('Far line.\n\nNear line.\n\n', '', 'doc.md')).prediction).toBe('Far line.')
   })
 
   it('falls to the second model when the first fails', async () => {

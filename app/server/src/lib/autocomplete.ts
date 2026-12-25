@@ -114,24 +114,18 @@ function trimLinesToFit(text: string, maxBytes: number, keepEnd: boolean): strin
   return (keepEnd ? kept.reverse() : kept).join('\n')
 }
 
+const isBlank = (line: string): boolean => line.trim() === ''
+
 function splitParagraphPrefix(prefix: string): [string, string] {
   const lines = prefix.split('\n')
-  for (let i = lines.length - 1; i >= 0; i--) {
-    if (lines[i].trim() === '') {
-      return [lines.slice(0, i).join('\n'), lines.slice(i + 1).join('\n')]
-    }
-  }
-  return ['', prefix]
+  const at = lines.findLastIndex(isBlank)
+  return at === -1 ? ['', prefix] : [lines.slice(0, at).join('\n'), lines.slice(at + 1).join('\n')]
 }
 
 function splitParagraphSuffix(suffix: string): [string, string] {
   const lines = suffix.split('\n')
-  for (let i = 0; i < lines.length; i++) {
-    if (lines[i].trim() === '') {
-      return [lines.slice(0, i).join('\n'), lines.slice(i + 1).join('\n')]
-    }
-  }
-  return [suffix, '']
+  const at = lines.findIndex(isBlank)
+  return at === -1 ? [suffix, ''] : [lines.slice(0, at).join('\n'), lines.slice(at + 1).join('\n')]
 }
 
 const LIST_ITEM_RE = /^\s*([-*+]|\d+[.)])\s/
@@ -364,11 +358,7 @@ export function postprocess(raw: string, ctx: PostprocessContext): string {
 }
 
 function lastNonEmptyLine(text: string): string {
-  const lines = text.split('\n')
-  for (let i = lines.length - 1; i >= 0; i--) {
-    if (lines[i].trim()) return lines[i].trim()
-  }
-  return ''
+  return text.split('\n').findLast((line) => !isBlank(line))?.trim() ?? ''
 }
 
 interface CacheEntry {
