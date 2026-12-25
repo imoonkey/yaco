@@ -374,7 +374,7 @@ export async function closeAgentSession(handle: string): Promise<void> {
   cancelAgentOutput(handle)
   await runYacoJson(
     ['agent', 'kill', handle, '--json'],
-    YACO_AGENT_COMMAND_TIMEOUT_MS,
+    YACO_AGENT_SEND_TIMEOUT_MS,
   )
 }
 

@@ -24,7 +24,8 @@ const DRAFT_SOON_MS = 500;
 const SUBMIT_WAIT_MS = 5000;
 /** Claude needs up to 9 s to read an image of 10 MB. */
 const IMAGE_WAIT_MS = 20_000;
-const SEND_LOCK_TIMEOUT_MS = 5000;
+/** Longer than the longest single wait of a sender that holds the lock. */
+const SEND_LOCK_TIMEOUT_MS = 30_000;
 const QUEUE_POLL_MS = 500;
 const QUEUE_TIMEOUT_MS = 5 * 60 * 1000;
 

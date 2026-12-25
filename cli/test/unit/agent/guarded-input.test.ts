@@ -13,6 +13,7 @@ import { sendExclusive } from "../../../src/commands/agent/send.ts";
 import { applyHookEvent } from "../../../src/lib/core/agent/hook-event.ts";
 import { sendKeysWhenInputEmpty, waitForInputEmptyThenSend } from "../../../src/lib/core/agent/guarded-input.ts";
 import { readState, writeState, type SessionState } from "../../../src/lib/core/agent/session-state.ts";
+import { sleepSync } from "../../../src/lib/core/sleep.ts";
 import { acquireLock } from "../../../src/lib/core/task/lock.ts";
 
 /** A sleep only moves the clock. */
@@ -563,6 +564,24 @@ describe("a slash command", () => {
     expect(waitForInputEmptyThenSend(STATE, "/rename worker", 2000)).toBe("sent");
     expect(recorded("keys")).toEqual(["paste", "Enter"]);
   });
+});
+
+it("a send waits longer than one paste and one Enter of another send can take", async () => {
+  writeState(STATE);
+  show(PROVIDERS[0]!.box);
+  const other = await acquireLock(at(".send-worker"));
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  try {
+    const sent = sendExclusive("worker", "hello");
+    sleepSync(16_000);
+    await vi.advanceTimersByTimeAsync(100);
+    other.release();
+    await vi.advanceTimersByTimeAsync(100);
+    await sent;
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(recorded("keys")).toEqual(["paste", "Enter"]);
 });
 
 it("starts tmux only for a look or a key", async () => {

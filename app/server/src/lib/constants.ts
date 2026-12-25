@@ -45,8 +45,9 @@ export const YACO_AGENT_COMMAND_TIMEOUT_MS = 5_000
 
 export const YACO_ACCOUNT_CHANGE_TIMEOUT_MS = 30_000
 
-/** The CLI pastes line by line, and a kill in between leaves half a message in the input. */
-export const YACO_AGENT_SEND_TIMEOUT_MS = 30_000
+/** The CLI waits up to 30 s for another sender and then pastes in parts: a kill in between leaves
+ * half a message in the input. */
+export const YACO_AGENT_SEND_TIMEOUT_MS = 60_000
 
 /** The CLI waits up to 20 s for the agent to take one image. */
 export const YACO_AGENT_SEND_IMAGE_TIMEOUT_MS = 21_000
