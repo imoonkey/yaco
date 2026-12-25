@@ -25,7 +25,6 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
   agent starts.
 - **Delete goes to the trash.** A file or folder that you delete in the explorer is in the trash of your system, and
   Undo brings it back. YACO asks only where there is no trash. A tab with unsaved text stays open.
-
 - **Your own answer to a question in the bell.** "Write an answer" opens the session with the question as a quote in
   its input. You finish and send it, and the question closes then.
 
