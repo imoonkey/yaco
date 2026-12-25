@@ -427,6 +427,21 @@ blank lines reads as empty.
 
 The side question of Claude (`/btw`) leaves the box of the main chat on the screen. Its last row, "esc to go back · ctrl+x …" or "esc to stop · ctrl+x …", tells that it has the keys: the box then counts as away.
 
+### Model and effort
+
+`yaco agent model <name>` lists the models that `/model` shows and the efforts; with `--set <model> --effort <effort>` it chooses one **for this session only**. It works the menu of the TUI (`providers/model-menu.ts`, `choose-model.ts`), because no file or flag changes a session that runs.
+
+| Key | Claude | Codex |
+|---|---|---|
+| a digit, or Enter on a model | makes it the default of all new sessions: never sent | Enter opens the efforts and changes nothing |
+| Enter on an effort | | makes it the default: never sent. On the effort that the session has, the menu offers no `s`, and yaco closes it |
+| `s` | for this session | for this session, on an effort |
+
+- Arrows go to the row and to the effort. After each key a new look must show the next known state of the menu, and the session must be idle. Else no key follows, and the answer is a CONFLICT.
+- "Switch model?" of Claude gets its Enter only when both of its texts name the chosen model and the cursor is on "Yes".
+- A model or effort that the menu does not have closes the menu with Escape. Not offered: "More models", "More reasoning…", "Persistent" and "Default (recommended)", which is another row too.
+- A look at the menu leaves "Kept model as …" in the log of Claude. So the rows are kept for 24 h in `<YACO_HOME>/cache/models-<provider>.json`, for all sessions.
+
 ## Composer
 
 `providers/composer.ts` tells what a message can name: `readComposer(provider, cwd)` gives `{skillPrefix, filePrefix, commands, skills, builtins}`, or null for a provider without rules. A test fails if a registered provider has none.

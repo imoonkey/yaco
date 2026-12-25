@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { UPLOAD_MAX_BYTES, UPLOAD_MAX_PER_MESSAGE } from '../lib/constants'
 import { getHistory } from '../lib/history'
-import { answerAgentSession, closeAgentSession, continueStoppedSessions, closeAgentMenu, interruptAgentSession, readSessionsFromStateFiles, readSessionTree, readAllSessionsFromStateFiles, readStateFiles, renameAgentSession, sendToSession, openAgentSession, takesInputNow, type AgentSessionState } from '../lib/agent'
+import { answerAgentSession, closeAgentSession, continueStoppedSessions, closeAgentMenu, interruptAgentSession, readModelChoices, setAgentModel, readSessionsFromStateFiles, readSessionTree, readAllSessionsFromStateFiles, readStateFiles, renameAgentSession, sendToSession, openAgentSession, takesInputNow, type AgentSessionState } from '../lib/agent'
 import { YacoCommandError, failFromCliError } from '../lib/yaco-cli'
 import { loadProjects } from '../lib/projects'
 import { computeProjectSessionCounts } from '../lib/session-counts'
@@ -377,6 +377,25 @@ app.get('/:handle/menu', withState, async (c) => {
 app.post('/:handle/close-menu', withState, async (c) => {
   try {
     await closeAgentMenu(c.req.param('handle'))
+    return c.json({})
+  } catch (e) {
+    return failKeys(c, e)
+  }
+})
+
+app.get('/:handle/models', withState, async (c) => {
+  try {
+    return c.json(await readModelChoices(c.req.param('handle')) as object)
+  } catch (e) {
+    return failKeys(c, e)
+  }
+})
+
+app.post('/:handle/model', withState, async (c) => {
+  const { model, effort } = await c.req.json<{ model?: unknown; effort?: unknown } | null>().catch(() => null) ?? {}
+  if (typeof model !== 'string' || typeof effort !== 'string') return fail(c, 400, 'model and effort required')
+  try {
+    await setAgentModel(c.req.param('handle'), model, effort)
     return c.json({})
   } catch (e) {
     return failKeys(c, e)

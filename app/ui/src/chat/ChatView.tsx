@@ -266,7 +266,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
           focused={visible && focused && !isMobile && page !== null && openAgent === null} focusAgain={composed}
           passive={passive}
         />
-        <StatusBar context={page?.context} onShowChanges={files.showChanges} />
+        <StatusBar key={name} handle={name} context={page?.context} isIdle={status === 'idle'} onShowChanges={files.showChanges} onRefused={() => void lookForMenu()} />
         </div>
       </div>
     </div>

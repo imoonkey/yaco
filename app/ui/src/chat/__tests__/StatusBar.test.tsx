@@ -12,7 +12,7 @@ const M = 1_000_000
 const showChanges = vi.fn()
 const show = (context: SessionContext | undefined) => {
   cleanup()
-  render(<StatusBar context={context} onShowChanges={showChanges} />)
+  render(<StatusBar handle="worker" context={context} isIdle onShowChanges={showChanges} onRefused={vi.fn()} />)
   return screen.getByTestId('chat-status-bar')
 }
 const part = (context: SessionContext | undefined, name: string) => show(context).querySelector(`[data-part="${name}"]`)

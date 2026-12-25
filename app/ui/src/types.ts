@@ -153,6 +153,11 @@ export interface HistorySession {
   liveSessionName: string | null
 }
 
+export interface ModelChoices {
+  models: { name: string; detail: string }[]
+  efforts: string[]
+}
+
 /** A menu of the TUI that Chat does not show. `closes`: Escape closes it. */
 export interface OpenMenu {
   closes: boolean

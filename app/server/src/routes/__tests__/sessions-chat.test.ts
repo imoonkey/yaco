@@ -578,3 +578,28 @@ describe('GET /:handle/composer and /:handle/files', () => {
     expect((await get(`/bad%2Fname/${route}`)).status).toBe(400)
   })
 })
+
+describe('the model of a session', () => {
+  it('reads the choices', async () => {
+    writeState('worker', 'idle')
+    expect((await sessionRoutes.request('/worker/models')).status).toBe(200)
+    expect(recorded('yaco.argv')).toBe('agent\nmodel\nworker\n--json\n')
+  })
+  it('sets the model and the effort', async () => {
+    writeState('worker', 'idle')
+    expect((await post('/worker/model', { model: 'Opus 5.6', effort: 'high' })).status).toBe(200)
+    expect(recorded('yaco.argv')).toBe('agent\nmodel\nworker\n--set\nOpus 5.6\n--effort\nhigh\n--json\n')
+  })
+  it.each([{ model: 'Opus 5.6' }, { model: 1, effort: 'high' }, 'null'])('refuses %j', async (body) => {
+    writeState('worker', 'idle')
+    expect((await post('/worker/model', body)).status).toBe(400)
+    expect(recorded('yaco.argv')).toBeNull()
+  })
+  it('answers 409 with the reason of a refusal, and 404 for an unknown session', async () => {
+    writeState('worker', 'idle')
+    writeFileSync(join(calls, 'typed'), '')
+    const res = await post('/worker/model', { model: 'Opus 5.6', effort: 'high' })
+    expect([res.status, await res.json()]).toEqual([409, { error: 'the box holds text' }])
+    expect((await post('/ghost/model', { model: 'a', effort: 'b' })).status).toBe(404)
+  })
+})

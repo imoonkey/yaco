@@ -1,5 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react'
-import type { Project, AgentSession, FileNode, GitChange, SessionProvider, HistorySession, ProviderUsage, ProviderAccounts, AccountUseResult, ChatPrompt, OpenMenu, PromptReply } from '../types'
+import type { Project, AgentSession, FileNode, GitChange, SessionProvider, HistorySession, ProviderUsage, ProviderAccounts, AccountUseResult, ChatPrompt, ModelChoices, OpenMenu, PromptReply } from '../types'
 import type { ComposerCatalog } from '../chat/picker'
 import type { LiveTurn } from '../chat/live'
 import type { ChatPage } from '../chat/transcript'
@@ -549,6 +549,14 @@ export async function fetchMenu(name: string): Promise<OpenMenu | null> {
 
 export async function closeMenu(name: string): Promise<void> {
   await postJson(`/sessions/${encodeURIComponent(name)}/close-menu`, undefined, SESSION_LIMIT_MS)
+}
+
+export function fetchModelChoices(name: string, signal: AbortSignal): Promise<ModelChoices> {
+  return fetchJson<ModelChoices>(`/sessions/${encodeURIComponent(name)}/models`, signal)
+}
+
+export async function setSessionModel(name: string, model: string, effort: string): Promise<void> {
+  await postJson(`/sessions/${encodeURIComponent(name)}/model`, { model, effort }, SESSION_LIMIT_MS)
 }
 
 export function fetchComposerCatalog(name: string, signal: AbortSignal): Promise<ComposerCatalog> {
