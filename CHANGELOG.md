@@ -12,8 +12,8 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Pictures in Chat.** The pictures that you sent stay in the chat, also after a reload. A click shows
   one large.
 - **Start with less guessing.** `yaco project add` without arguments takes the current repository, a new
-  session says how to open it, and `yaco-app` says what to do when it cannot start. A repository with
-  the branch `master` works. The README shows a second agent in a worktree, and the phone.
+  session says how to open it, and `yaco-app` says what to do when it cannot start. `yaco worktree`
+  works in a repository with the branch `master`. The README shows a second agent in a worktree, and the phone.
 
 ### Better
 
