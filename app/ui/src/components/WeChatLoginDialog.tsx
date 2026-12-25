@@ -1,6 +1,6 @@
 import { useState, useEffect, type ComponentType } from 'react'
-import { X, MessagesSquare, Power, RefreshCw } from 'lucide-react'
-import { DialogShell } from './DialogShell'
+import { MessagesSquare, Power, RefreshCw } from 'lucide-react'
+import { DialogHeader, DialogShell } from './DialogShell'
 import { WeChatIcon, WhatsAppIcon } from './BrandIcons'
 
 interface LoginState {
@@ -106,22 +106,7 @@ function ChannelLoginDialog({ channel, onClose }: { channel: ChannelConfig, onCl
 
   return (
     <DialogShell onClose={onClose} className="rounded-xl w-full mx-4" style={{ maxWidth: 420 }}>
-      <div
-        className="flex items-center justify-between px-4 h-10"
-        style={{ borderBottom: '1px solid var(--sol-tab-bg)' }}
-      >
-        <span className="text-ui-lg font-semibold" style={{ color: 'var(--sol-text-dark)' }}>
-          {channel.label} Login
-        </span>
-        <button
-          onClick={onClose}
-          className="w-6 h-6 flex items-center justify-center rounded text-ui-2xl cursor-pointer"
-          style={{ color: 'var(--sol-text)' }}
-          aria-label="Close"
-        >
-          <X size={14} />
-        </button>
-      </div>
+      <DialogHeader title={`${channel.label} Login`} onClose={onClose} />
 
       <div className="px-4 py-4 space-y-3">
         {!status && <div className="text-ui-md" style={{ color: 'var(--sol-text)' }}>Loading status…</div>}

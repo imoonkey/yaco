@@ -1,5 +1,6 @@
 import { createContext, useContext, useCallback, useState, useEffect, useRef } from 'react'
 import type { ReactNode, CSSProperties, RefObject } from 'react'
+import { X } from 'lucide-react'
 import { isImeKey } from '../lib/typing'
 import { useBackLayer } from '../hooks/useBackLayer'
 
@@ -29,6 +30,17 @@ const DialogCloseContext = createContext<(() => void) | null>(null)
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const useDialogClose = () => useContext(DialogCloseContext)
+
+export function DialogHeader({ title, onClose }: { title: string; onClose: () => void }) {
+  return (
+    <div className="flex items-center justify-between px-4 h-10" style={{ borderBottom: '1px solid var(--sol-tab-bg)' }}>
+      <span className="text-ui-lg font-semibold" style={{ color: 'var(--sol-text-dark)' }}>{title}</span>
+      <button onClick={onClose} className="w-6 h-6 flex items-center justify-center rounded cursor-pointer" style={{ color: 'var(--sol-text)' }} aria-label="Close">
+        <X size={14} />
+      </button>
+    </div>
+  )
+}
 
 export function DialogShell({
   onClose,

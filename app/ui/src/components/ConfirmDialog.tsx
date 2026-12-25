@@ -1,6 +1,5 @@
 import { useRef } from 'react'
-import { X } from 'lucide-react'
-import { DialogShell } from './DialogShell'
+import { DialogHeader, DialogShell } from './DialogShell'
 
 export function ConfirmDialog({ title, description, confirmLabel, danger, onConfirm, onClose }: {
   title: string
@@ -14,22 +13,7 @@ export function ConfirmDialog({ title, description, confirmLabel, danger, onConf
 
   return (
     <DialogShell onClose={onClose} autoFocusRef={confirmRef} className="rounded-xl w-full mx-4" style={{ maxWidth: 360 }}>
-      <div
-        className="flex items-center justify-between px-4 h-10"
-        style={{ borderBottom: '1px solid var(--sol-tab-bg)' }}
-      >
-        <span className="text-ui-lg font-semibold" style={{ color: 'var(--sol-text-dark)' }}>
-          {title}
-        </span>
-        <button
-          onClick={onClose}
-          className="w-6 h-6 flex items-center justify-center rounded cursor-pointer"
-          style={{ color: 'var(--sol-text)' }}
-          aria-label="Close"
-        >
-          <X size={14} />
-        </button>
-      </div>
+      <DialogHeader title={title} onClose={onClose} />
 
       {description && (
         <div className="px-4 py-3 text-ui-md" style={{ color: 'var(--sol-text)' }}>

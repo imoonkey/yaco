@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { X, GitBranch } from 'lucide-react'
+import { GitBranch } from 'lucide-react'
 import { browseDirs, addProject } from '../hooks/useApi'
-import { DialogShell } from './DialogShell'
+import { DialogHeader, DialogShell } from './DialogShell'
 import { errorText } from '../lib/apiError'
 import { store } from '../lib/storage'
 import type { BrowseEntry } from '../hooks/useApi'
@@ -151,22 +151,7 @@ export function AddProjectDialog({
 
   return (
     <DialogShell onClose={onClose} className="rounded-xl w-full mx-4" style={{ maxWidth: 480 }}>
-      <div
-        className="flex items-center justify-between px-4 h-10"
-        style={{ borderBottom: '1px solid var(--sol-tab-bg)' }}
-      >
-        <span className="text-ui-lg font-semibold" style={{ color: 'var(--sol-text-dark)' }}>
-          Add Project
-        </span>
-        <button
-          onClick={onClose}
-          className="w-6 h-6 flex items-center justify-center rounded text-ui-2xl cursor-pointer"
-          style={{ color: 'var(--sol-text)' }}
-          aria-label="Close"
-        >
-          <X size={14} />
-        </button>
-      </div>
+      <DialogHeader title="Add Project" onClose={onClose} />
 
       <div className="px-4 py-3">
         <label className="block text-ui-sm font-medium mb-1" style={{ color: 'var(--sol-text)' }}>
