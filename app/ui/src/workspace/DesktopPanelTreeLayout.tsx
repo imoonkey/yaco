@@ -182,13 +182,11 @@ function TreeNode(props: TreeNodeProps) {
 }
 
 function renderNode(props: TreeNodeProps): ReactNode {
-  const { node, sizing, resizeSplitChild, markerFor, mainGroupId, landmarks, drop } = props
-  const landmark = landmarks[node.id]
-  if (node.kind === 'split') {
-    return <SplitView node={node} sizing={sizing} resizeSplitChild={resizeSplitChild} markerFor={markerFor} mainGroupId={mainGroupId} landmarks={landmarks} drop={drop} landmark={landmark} />
-  }
+  const { node, sizing, ...shared } = props
+  const landmark = shared.landmarks[node.id]
+  if (node.kind === 'split') return <SplitView node={node} sizing={sizing} landmark={landmark} {...shared} />
   if (node.kind === 'tabs') {
-    return <PanelGroup group={node} sizing={sizing} isMain={node.id === mainGroupId} markerFor={markerFor} />
+    return <PanelGroup group={node} sizing={sizing} isMain={node.id === shared.mainGroupId} markerFor={shared.markerFor} />
   }
   return <LeafView node={node} sizing={sizing} landmark={landmark} />
 }
@@ -209,10 +207,7 @@ function LeafView({ node, sizing, landmark }: { node: LeafNode; sizing: CSSPrope
   )
 }
 
-function SplitView({ node, sizing, resizeSplitChild, markerFor, mainGroupId, landmarks, drop, landmark }: {
-  node: SplitNode; sizing: CSSProperties; resizeSplitChild: ResizeSplitChild; markerFor: MarkerFor; mainGroupId: string | null
-  landmarks: Record<string, Landmark>; drop: SidebarWiring; landmark?: Landmark
-}) {
+function SplitView({ node, sizing, landmark, ...shared }: TreeNodeProps & { node: SplitNode; landmark?: Landmark }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const canonical = canonicalizeSplit(node)
   const items = planSplitChildren(canonical)
@@ -239,16 +234,7 @@ function SplitView({ node, sizing, resizeSplitChild, markerFor, mainGroupId, lan
   const children: ReactNode[] = []
   items.forEach((item, i) => {
     children.push(
-      <TreeNode
-        key={item.child.node.id}
-        node={item.child.node}
-        sizing={item.sizing}
-        resizeSplitChild={resizeSplitChild}
-        markerFor={markerFor}
-        mainGroupId={mainGroupId}
-        landmarks={landmarks}
-        drop={drop}
-      />,
+      <TreeNode key={item.child.node.id} node={item.child.node} sizing={item.sizing} {...shared} />,
     )
     if (i < items.length - 1) {
       const next = items[i + 1]
@@ -257,7 +243,7 @@ function SplitView({ node, sizing, resizeSplitChild, markerFor, mainGroupId, lan
           key={`h:${item.child.node.id}:${next.child.node.id}`}
           split={canonical}
           handleIndex={i}
-          resizeSplitChild={resizeSplitChild}
+          resizeSplitChild={shared.resizeSplitChild}
           maxBasis={maxBasis}
           containerBasis={containerBasis}
         />,
