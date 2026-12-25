@@ -1,3 +1,10 @@
+## 2026-12-25: A delete in the explorer goes to the trash
+
+- One rename to the trash of the system on the same disk: `~/.local/share/Trash` or `.Trash-<uid>` at the top of another disk (freedesktop rules), `~/.Trash` or `.Trashes/<uid>` on a Mac. A toast offers Undo for 8 s. There is no question any more, except where a rename is not possible.
+- A tab with unsaved text stays open after a delete. Before, the text went with the file.
+- Checked on macOS 14.5: a launchd service can move a file in and out of `~/.Trash`, but cannot list it.
+- -> See: [explorer-and-changes.md](main/app/ui/workspace/explorer-and-changes.md#delete), [libs.md](main/app/backend/libs.md#trash)
+
 ## 2026-12-25: A long chat draws only the part around the reader
 
 Measured with a generated log of 157 MB, about twice the items of the largest real one; the phone has a processor 4 times slower.

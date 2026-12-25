@@ -44,9 +44,7 @@ test.describe('File Explorer: multi-select', () => {
     await page.locator('[role="treeitem"]', { hasText: items[1] }).first().click({ button: 'right' })
     await page.getByText('Delete', { exact: true }).first().click()
 
-    // Confirm dialog shows batch title
-    await expect(page.getByText(/Delete 3 items\?/)).toBeVisible({ timeout: 3000 })
-    await page.getByRole('button', { name: 'Delete', exact: true }).click()
+    await expect(page.getByText('Moved 3 items to the trash')).toBeVisible()
 
     for (const p of paths) {
       await expect.poll(() => fileExistsOnServer(page, fixture.name, p), { timeout: 10_000 }).toBe(false)
@@ -69,9 +67,7 @@ test.describe('File Explorer: multi-select', () => {
     await page.locator('[role="treeitem"]', { hasText: items[2] }).first().click({ button: 'right' })
     await page.getByText('Delete', { exact: true }).first().click()
 
-    // Single-item dialog title (uses original filename in quotes)
-    await expect(page.getByText(new RegExp(`Delete "${pathC.replace(/[.]/g, '\\.')}"\\?`))).toBeVisible({ timeout: 3000 })
-    await page.getByRole('button', { name: 'Delete', exact: true }).click()
+    await expect(page.getByText(`Moved “${pathC}” to the trash`)).toBeVisible()
 
     await expect.poll(() => fileExistsOnServer(page, fixture.name, pathC), { timeout: 10_000 }).toBe(false)
     expect(await fileExistsOnServer(page, fixture.name, pathA)).toBe(true)

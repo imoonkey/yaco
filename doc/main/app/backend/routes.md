@@ -111,7 +111,8 @@ All file routes support a `?worktree=<abspath>` query param — when present, `w
 | POST | `/api/files/:project/create-dir` | Create directory (`{ path }`) |
 | POST | `/api/files/:project/rename` | Rename file/folder (`{ oldPath, newPath }`). 409 when `newPath` exists |
 | POST | `/api/files/:project/move` | Move to directory (`{ sourcePath, destDir }`; `''` is the root). 409 when the name is taken there, also by a move at the same moment |
-| POST | `/api/files/:project/delete` | Delete file/folder recursively (`{ path }`) |
+| POST | `/api/files/:project/delete` | Move a file, folder or link to the trash (`{ path }`) → `{ undo: id }`. 409 with `noTrash: true` and `folder` when one rename cannot do it; `{ path, forever: true }` then deletes it recursively. -> See: [libs.md](libs.md#trash) |
+| POST | `/api/files/:project/restore` | Undo of a delete (`{ id }`). 409 when the old place is taken, 404 when it is not in the trash any more or the server started again |
 | POST | `/api/files/:project/reveal` | Reveal file in OS file manager (`{ path }`) — `open -R` on macOS, `xdg-open` on Linux |
 
 ### Git

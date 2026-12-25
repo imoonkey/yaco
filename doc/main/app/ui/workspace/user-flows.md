@@ -127,9 +127,9 @@ End-to-end user flows across explorer, changes, editor, and sessions.
 3. Tree refreshes
 
 ### Delete
-1. Context menu → Delete
-2. `POST /api/files/:project/delete` called
-3. The tree changes at once. When the server confirms, all tabs below that path close
+1. Context menu → Delete, or the `Delete` key
+2. `POST /api/files/:project/delete` moves it to the trash. The tree changes at once
+3. When the server confirms, the tabs below that path close, except those with unsaved text, and a toast offers Undo
 
 ### Copy Path
 1. Right-click file → "Copy Relative Path" → project-relative path copied to clipboard

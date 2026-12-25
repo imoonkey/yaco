@@ -606,8 +606,13 @@ export async function renameFile(projectName: string, oldPath: string, newPath: 
   await postJson(appendWorktree(`/files/${encodeURIComponent(projectName)}/rename`, worktree), { oldPath, newPath })
 }
 
-export async function deleteFile(projectName: string, path: string, worktree?: string | null): Promise<void> {
-  await postJson(appendWorktree(`/files/${encodeURIComponent(projectName)}/delete`, worktree), { path })
+/** To the trash, with an id for `restoreFile`. An `ApiError` with `noTrash` in its body: only `forever` can delete it. */
+export async function deleteFile(projectName: string, path: string, worktree: string | null | undefined, forever: boolean): Promise<{ undo?: string }> {
+  return postJson(appendWorktree(`/files/${encodeURIComponent(projectName)}/delete`, worktree), { path, forever })
+}
+
+export async function restoreFile(projectName: string, id: string, worktree?: string | null): Promise<void> {
+  await postJson(appendWorktree(`/files/${encodeURIComponent(projectName)}/restore`, worktree), { id })
 }
 
 export async function revealInFinder(projectName: string, path: string, worktree?: string | null): Promise<void> {

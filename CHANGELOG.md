@@ -22,6 +22,8 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
   worktree starts Claude or Codex in it. A ready task has a Start button: the agent works in the worktree of
   the task and is linked to it. You can type right after a click on New, and Chat takes your text while the
   agent starts.
+- **Delete goes to the trash.** A file or folder that you delete in the explorer is in the trash of your system, and
+  Undo brings it back. YACO asks only where there is no trash. A tab with unsaved text stays open.
 
 ### Better
 

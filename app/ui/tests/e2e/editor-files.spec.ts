@@ -92,8 +92,6 @@ test('the explorer works with the keyboard alone', async ({ page }) => {
   await expect.poll(() => existsSync(join(project.path, 'src/deep/c.ts'))).toBe(true)
   await explorerRow(page, 'two.txt').click()
   await page.keyboard.press('Delete')
-  await expect(page.getByRole('dialog')).toContainText('Delete "two.txt"?')
-  await page.keyboard.press('Enter')
   await expect.poll(() => existsSync(join(project.path, 'two.txt'))).toBe(false)
 })
 
@@ -132,7 +130,7 @@ test('a file that loads late does not take the keyboard from the next place', as
   await expect(text(page)).toHaveText('two')
 })
 
-test('Delete takes the highlighted files, and undo leaves the work of an agent', async ({ page }) => {
+test('Delete takes the highlighted files, Undo brings them back, and undo in the editor leaves the work of an agent', async ({ page }) => {
   await openPinnedFile(page, 'one.txt')
   await typeAtStart(page, 'mine ')
   await page.keyboard.press('ControlOrMeta+s')
@@ -150,6 +148,49 @@ test('Delete takes the highlighted files, and undo leaves the work of an agent',
   await explorerRow(page, 'two.txt').click({ modifiers: ['ControlOrMeta'] })
   await explorerRow(page, 'two.txt').click({ modifiers: ['ControlOrMeta'] })
   await page.keyboard.press('Delete')
-  await expect(page.getByRole('dialog')).toContainText('Delete 2 items?')
-  await expect(page.getByRole('dialog')).toContainText('long.txt, main.go.')
+  await expect(page.getByText('Moved 2 items to the trash')).toBeVisible()
+  expect(['long.txt', 'main.go', 'two.txt'].map(path => existsSync(join(project.path, path)))).toEqual([false, false, true])
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(explorerRow(page, 'main.go')).toBeVisible()
+  expect(disk('long.txt')).toBe(LINES)
+})
+
+test('a delete of a folder keeps the tab of an unsaved text, and Undo keeps that text without a conflict', async ({ page }) => {
+  await explorerRow(page, 'src').click()
+  await openPinnedFile(page, 'b.ts')
+  await typeAtStart(page, 'mine ')
+  await explorerRow(page, 'src').click()
+  await page.keyboard.press('Delete')
+  await expect(page.getByText('deleted or moved on disk')).toBeVisible()
+  await expect(text(page)).toContainText('mine b')
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(page.getByText('deleted or moved on disk')).toBeHidden()
+  await expect(text(page)).toContainText('mine b')
+  await expect(page.getByText('File changed on disk')).toBeHidden()
+  expect(disk('src/b.ts')).toBe('b\n')
+  expect(existsSync(join(project.path, 'src/deep/a.ts'))).toBe(true)
+})
+
+test('Undo leaves a new file in the old place', async ({ page }) => {
+  await explorerRow(page, 'two.txt').click()
+  await page.keyboard.press('Delete')
+  await expect(page.getByText('Moved “two.txt” to the trash')).toBeVisible()
+  writeFileSync(join(project.path, 'two.txt'), 'agent\n')
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(page.getByText('a new one has its place')).toBeVisible()
+  expect(disk('two.txt')).toBe('agent\n')
+})
+
+test('without a trash Delete asks, and says that it cannot be undone', async ({ page }) => {
+  await page.route('**/delete', async route => {
+    if (route.request().postDataJSON().forever) await route.continue()
+    else await route.fulfill({ status: 409, json: { error: 'it cannot go to the trash', noTrash: true, folder: true } })
+  })
+  await explorerRow(page, 'src').click()
+  await page.keyboard.press('Delete')
+  await expect(page.getByRole('dialog')).toContainText('Delete the folder “src” with all in it?')
+  await expect(page.getByRole('dialog')).toContainText('this cannot be undone')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => existsSync(join(project.path, 'src'))).toBe(false)
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeHidden()
 })

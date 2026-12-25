@@ -228,7 +228,7 @@ export async function deleteTestFile(page: Page, project: string, path: string):
     await fetch(`/api/files/${encodeURIComponent(project)}/delete`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path }),
+      body: JSON.stringify({ path, forever: true }),
     })
   }, { project, path })
 }

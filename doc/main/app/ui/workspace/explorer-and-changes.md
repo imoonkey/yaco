@@ -66,7 +66,7 @@ Right-click on any tree node shows:
 | New File | Creates empty file in the node's directory (or parent if node is a file) |
 | New Folder | Creates directory in the node's directory |
 | Rename | Enters inline rename mode on the node |
-| Delete | Deletes the file or folder recursively. If the right-clicked node is part of a multi-selection, deletes **all** selected nodes; confirm dialog reads `Delete N items?`, without what is in another selected folder, and names the first five and the files with unsaved text. The Delete key takes the highlighted rows |
+| Delete | Moves the file or folder to the trash, and a toast offers Undo for 8 s. If the right-clicked node is part of a multi-selection, takes **all** selected nodes, without what is in another selected folder -> See: [Delete](#delete) |
 | Copy Relative Path | Copies project-relative path to clipboard |
 | Copy Absolute Path | Copies full filesystem path to clipboard (worktree-aware) |
 | Reveal in Finder | Opens the containing folder in OS file manager (macOS: Finder, Linux: xdg-open) |
@@ -91,14 +91,19 @@ manual sync controls land consistently across workspace sections:
 | Create directory | Header button, context menu | `POST /api/files/:project/create-dir` |
 | Rename | Context menu | `POST /api/files/:project/rename` |
 | Move | Drag and drop | `POST /api/files/:project/move` |
-| Delete | Context menu | `POST /api/files/:project/delete` |
+| Delete | Context menu, `Delete`, `Cmd+Backspace` | `POST /api/files/:project/delete`, Undo: `/restore` |
 | Reveal | Context menu | `POST /api/files/:project/reveal` |
 
 All mutations are **optimistic**: the tree is patched locally before the server call completes. On failure, the tree is refreshed from the server.
 
 **Tab retargeting (rename/move):** When a file or directory is renamed or moved, every editor tab's `tabId` across all groups (`retargetPaths` → `RETARGET_PATHS`), the file state entries (in `useFileState`), and `selectedFilePath` are updated to reflect the new path. Diff tabs (`diff:<path>`) are retargeted on their underlying path, preserving `base`/`compare` refs. Directory renames retarget all descendant paths. If the user switched the worktree before the server answered a rename, a move or a delete, only the file state of the worktree of that request changes; the tabs and the selection stay. A new file then does not open.
 
-**Delete cleanup:** When a file or directory is deleted, all tabs under that path are closed when the server confirms, and their file state entries are removed.
+### Delete
+
+- **No question.** A folder goes without one too: Undo is one click, and after it the file manager still has the folder. The dialog comes only when the server answers `noTrash`; then the delete is for ever, and the dialog says so.
+- **Tabs** below the path close when the server confirms, and their file state entries go. A tab with unsaved text stays: it says that the file is gone, a save creates it again, and after Undo it is an ordinary unsaved tab.
+- **Undo never writes over a new file.** The deleted one then stays in the trash. Undo does not open closed tabs again.
+- YACO never empties the trash, so a delete frees no disk space. Do that in the file manager.
 
 All operations also trigger file tree refresh via SSE `filetree` channel. **Important:** parent directories must be registered via `useFileTree.expandDir()` (not just react-arborist's internal `open()`) for SSE refresh to re-fetch their children. `onToggle` of the tree and `handleExpandFolder` both call `expandDir` for this reason.
 

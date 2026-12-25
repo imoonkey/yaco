@@ -2,7 +2,8 @@
 import { createRef } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createFile, deleteFile, moveFile, renameFile } from '../../hooks/useApi'
+import { createFile, deleteFile, moveFile, renameFile, restoreFile } from '../../hooks/useApi'
+import { ApiError } from '../../lib/apiError'
 import type { FileNode } from '../../types'
 
 type TreeCallbacks = {
@@ -10,7 +11,7 @@ type TreeCallbacks = {
   onRename: (args: { id: string; name: string }) => Promise<void>
   onMove: (args: { dragIds: string[]; parentId: string | null; index: number }) => Promise<void>
 }
-const { tree, api, toastError } = vi.hoisted(() => ({ tree: {} as TreeCallbacks, api: {} as Record<string, unknown>, toastError: vi.fn() }))
+const { tree, api, toastError, toastMessage } = vi.hoisted(() => ({ tree: {} as TreeCallbacks, api: {} as Record<string, unknown>, toastError: vi.fn(), toastMessage: vi.fn() }))
 
 vi.mock('react-arborist', async () => {
   const { useImperativeHandle } = await import('react')
@@ -22,13 +23,14 @@ vi.mock('react-arborist', async () => {
     },
   }
 })
-vi.mock('sonner', () => ({ toast: { error: toastError } }))
+vi.mock('sonner', () => ({ toast: { error: toastError, message: toastMessage } }))
 vi.mock('../../hooks/useApi', async (actual) => ({
   ...await actual<typeof import('../../hooks/useApi')>(),
   renameFile: vi.fn(),
   moveFile: vi.fn(),
   createFile: vi.fn(),
   deleteFile: vi.fn(),
+  restoreFile: vi.fn(),
 }))
 
 const { FileExplorer } = await import('../FileExplorer')
@@ -44,6 +46,7 @@ const onSelectFile = vi.fn()
 const onFileDeleted = vi.fn()
 const onExpandDir = vi.fn()
 const patchTree = vi.fn()
+const refreshTree = vi.fn()
 const paths = (list: FileNode[]): string[] => list.flatMap(n => [n.path, ...paths(n.children ?? [])])
 /** Opens the input for a new file, and gives the id of its row. */
 const startFile = (parent?: string): string => {
@@ -54,7 +57,7 @@ let view: ReturnType<typeof render>
 const explorer = (worktree: string) => (
   <FileExplorer ref={handle} projectName="p" projectPath="/p" worktree={worktree} tree={nodes} gitMap={new Map()} gitFolders={new Set()}
     selectedFile={null} onSelectFile={onSelectFile} onFocusExplorer={() => {}} onFileRenamed={onFileRenamed} onFileDeleted={onFileDeleted}
-    dirtyPaths={new Set(['dir/c.txt'])} onExpandDir={onExpandDir} patchTree={patchTree} />
+    onExpandDir={onExpandDir} patchTree={patchTree} refreshTree={refreshTree} />
 )
 
 beforeEach(() => {
@@ -147,20 +150,66 @@ it('a folder that opens with the keyboard loads its files', () => {
   expect(onExpandDir).toHaveBeenCalledWith('dir')
 })
 
-it('Delete asks one time for a folder and what is in it, and names the unsaved text', async () => {
-  Object.assign(api, { selectedNodes: [{ id: 'dir' }, { id: 'dir/c.txt' }] })
-  fireEvent.keyDown(view.container.firstElementChild!, { key: 'Delete' })
-  expect(screen.getByText('Delete "dir"?')).toBeTruthy()
-  expect(screen.getByText('Your unsaved changes of dir/c.txt go too.')).toBeTruthy()
-  await act(async () => { fireEvent.click(screen.getByText('Delete')) })
-  expect(vi.mocked(deleteFile).mock.calls).toEqual([['p', 'dir', '/wt/a']])
-})
+describe('Delete', () => {
+  const select = (...ids: string[]) => Object.assign(api, { selectedNodes: ids.map(id => ({ id })) })
+  const pressDelete = () => act(async () => { fireEvent.keyDown(view.container.firstElementChild!, { key: 'Delete' }) })
+  const clickUndo = () => act(async () => { toastMessage.mock.lastCall![1].action.onClick() })
+  const noTrash = (folder: boolean) => new ApiError(409, { error: 'it cannot go to the trash', noTrash: true, folder })
 
-it('Delete takes the highlighted rows, not the one with the focus, and names them', () => {
-  Object.assign(api, { focusedNode: { id: 'dir' }, selectedIds: new Set(['a.txt', 'b.txt', 'closed/x.txt']), selectedNodes: [{ id: 'a.txt' }, { id: 'b.txt' }] })
-  fireEvent.keyDown(view.container.firstElementChild!, { key: 'Delete' })
-  expect(screen.getByText('Delete 2 items?')).toBeTruthy()
-  expect(screen.getByText('a.txt, b.txt.')).toBeTruthy()
+  it('does not ask, takes a folder one time with what is in it, and offers Undo', async () => {
+    vi.mocked(deleteFile).mockResolvedValue({ undo: 'id-1' })
+    select('dir', 'dir/c.txt')
+    await pressDelete()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(vi.mocked(deleteFile).mock.calls).toEqual([['p', 'dir', '/wt/a', false]])
+    expect(onFileDeleted).toHaveBeenCalledWith('dir', '/wt/a')
+    expect(toastMessage.mock.lastCall![0]).toBe('Moved “dir” to the trash')
+    view.rerender(explorer('/wt/b'))
+    await clickUndo()
+    expect(vi.mocked(restoreFile).mock.calls).toEqual([['p', 'id-1', '/wt/a']])
+  })
+
+  it('takes the highlighted rows, not the one with the focus, with one Undo for all', async () => {
+    vi.mocked(deleteFile).mockImplementation(async (_, path) => ({ undo: `id of ${path}` }))
+    Object.assign(api, { focusedNode: { id: 'dir' }, selectedIds: new Set(['a.txt', 'b.txt', 'closed/x.txt']) })
+    select('a.txt', 'b.txt')
+    await pressDelete()
+    expect(toastMessage).toHaveBeenCalledTimes(1)
+    expect(toastMessage.mock.lastCall![0]).toBe('Moved 2 items to the trash')
+    vi.mocked(restoreFile).mockRejectedValueOnce(new Error('a new one has its place'))
+    await clickUndo()
+    expect(vi.mocked(restoreFile).mock.calls.map(([, id]) => id)).toEqual(['id of a.txt', 'id of b.txt'])
+    expect(toastError.mock.lastCall![0]).toBe('Failed to undo the delete of a.txt: a new one has its place')
+  })
+
+  it('asks only for what cannot go to the trash, and says that it cannot be undone', async () => {
+    vi.mocked(deleteFile).mockImplementation(async (_, path) => {
+      if (path === 'dir') throw noTrash(true)
+      return { undo: 'id' }
+    })
+    select('dir', 'a.txt')
+    await pressDelete()
+    expect(toastMessage.mock.lastCall![0]).toBe('Moved “a.txt” to the trash')
+    expect(toastError).not.toHaveBeenCalled()
+    expect(refreshTree).toHaveBeenCalled()
+    expect(screen.getByText('Delete the folder “dir” with all in it?')).toBeTruthy()
+    expect(screen.getByText('It cannot go to the trash, so this cannot be undone.')).toBeTruthy()
+    vi.mocked(deleteFile).mockReset().mockResolvedValue({})
+    await act(async () => { fireEvent.click(screen.getByText('Delete')) })
+    expect(vi.mocked(deleteFile).mock.calls).toEqual([['p', 'dir', '/wt/a', true]])
+    expect(toastMessage).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not ask in another worktree than the one of the delete', async () => {
+    let refuse = (_: unknown) => {}
+    vi.mocked(deleteFile).mockReturnValue(new Promise((_, reject) => { refuse = reject }))
+    select('a.txt')
+    await pressDelete()
+    view.rerender(explorer('/wt/b'))
+    await act(async () => { refuse(noTrash(false)) })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(toastError.mock.lastCall![0]).toContain('Failed to delete a.txt')
+  })
 })
 
 it('F2 renames the highlighted row', () => {

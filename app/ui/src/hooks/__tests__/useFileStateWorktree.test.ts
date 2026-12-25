@@ -184,9 +184,9 @@ describe('useFileState active-worktree projection', () => {
       ({ wt }: { wt: string | null }) => useFileState('proj', PROJECT_PATH, wt, NO_DRAFTS, [], openTabsRef),
       { initialProps: { wt: null as string | null } },
     )
-    act(() => { result.current.updateDraft('a.ts', 'primary'); result.current.updateDraft('c.ts', 'primary c') })
+    act(() => { result.current.updateDraft('a.ts', 'primary'); result.current.updateViewport('c.ts', 2) })
     rerender({ wt: '/wt/B' })
-    act(() => { result.current.updateDraft('a.ts', 'other'); result.current.updateDraft('c.ts', 'other c') })
+    act(() => { result.current.updateDraft('a.ts', 'other'); result.current.updateViewport('c.ts', 3) })
 
     act(() => { result.current.retargetFile('a.ts', 'b.ts', null); result.current.removeFilesUnder('c.ts', null) })
     expect(Object.keys(result.current.files).sort()).toEqual(['a.ts', 'c.ts'])
