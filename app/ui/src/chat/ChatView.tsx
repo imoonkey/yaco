@@ -15,7 +15,7 @@ import { MessageList, type MessageListHandle } from './MessageList'
 import { holdPage, trimClosedPages } from './pageCache'
 import { previewOf } from './preview'
 import { PromptCard, UnsureAnswer } from './PromptCard'
-import { chatOwner, getChatSession, updateChatSession, useChatSession, type ChatOwner, type ChatSession } from './sessionStore'
+import { chatOwner, getChatSession, joinDraft, updateChatSession, useChatSession, withoutFirst, type ChatOwner, type ChatSession } from './sessionStore'
 import { hasFailed, isAnswered, isCommand, isCommandText, isCovered, isPrompt, lastEvent, openQuestion, unsettled, type ChatItem, type Transcript } from './transcript'
 import { placeIn, storedPlace, storePlace } from './storedPlace'
 import { TerminalNote } from './TerminalNote'
@@ -246,14 +246,14 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     const owner = chatOwner(name)
     const text = waitingTexts.map(m => m.text).join('\n')
     // First the draft: when the answer is lost, the text can be only here.
-    updateChatSession(name, s => ({ stopping: true, draft: giveBack(text, s.draft) }))
+    updateChatSession(name, s => ({ stopping: true, draft: joinDraft(text, s.draft) }))
     setTakesBack(true)
     try {
       await takeBack(name, text, true)
       updateChatSession(owner.name, s => ({ sent: s.sent.filter(m => !waitingTexts.some(({ id }) => id === m.id)) }))
     } catch (e) {
       const refused = e instanceof ApiError && e.status < 500
-      if (refused) updateChatSession(owner.name, s => (s.draft === giveBack(text, draft) ? { draft } : {}))
+      if (refused) updateChatSession(owner.name, s => ({ draft: withoutFirst(text, s.draft) }))
       setError(`${refused ? 'Cannot edit it' : 'Not confirmed'}: ${errorText(e)}`)
     } finally {
       setTakesBack(false)

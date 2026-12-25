@@ -229,3 +229,9 @@ export function useChatSession(handle: string): ChatSession {
 export function joinDraft(first: string, second: string): string {
   return first && second ? `${first.trimEnd()}\n${second}` : first || second
 }
+
+/** `joinDraft` back again, also when more was added below since then. */
+export function withoutFirst(first: string, draft: string): string {
+  const start = first.trimEnd()
+  return draft.startsWith(start) ? draft.slice(start.length).replace(/^\s*(?:\n|$)/, '') : draft
+}

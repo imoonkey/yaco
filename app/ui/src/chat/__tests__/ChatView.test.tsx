@@ -899,6 +899,23 @@ describe('a message that comes back', () => {
     expect(input().value).toBe('mine')
     expect(input().readOnly).toBe(false)
   })
+
+  it.each([['', '> a comment'], ['mine', 'mine\n\n> a comment']])('a refusal takes only the message out of a draft that got a comment (%j)', async (own, left) => {
+    log = { ...log, items: [user(0, 'go'), item(5, { kind: 'assistant', text: 'I work' })] }
+    mount({ status: 'processing' })
+    await tick()
+    type('one')
+    enter()
+    await tick()
+    type(own)
+    let refuse = (_: unknown) => {}
+    api.takeBack.mockReturnValue(new Promise((_, reject) => { refuse = reject }))
+    fireEvent.click(button('Edit'))
+    act(() => addToDraft('a-1', '> a comment'))
+    refuse(new ApiError(409, { error: 'the agent has the message already' }))
+    await tick()
+    expect(input().value).toBe(left)
+  })
 })
 
 it('a message that is on its way during a rename does not block the chat of the new name', async () => {
