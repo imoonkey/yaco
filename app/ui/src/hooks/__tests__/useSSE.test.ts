@@ -170,4 +170,14 @@ describe('useSSE', () => {
       unmount()
     }
   })
+
+  it('drops the early answers of index.html when the socket opens before a hook took them', async () => {
+    vi.stubGlobal('WebSocket', FakeSource)
+    vi.resetModules()
+    const { addSSEListener } = await import('../useSSE')
+    window.__ahead = { '/sessions?project=a': Promise.resolve(new Response('[]')) }
+    addSSEListener('chat', () => {})
+    sources.at(-1)!.dispatchEvent(new Event('open'))
+    expect(window.__ahead).toEqual({})
+  })
 })

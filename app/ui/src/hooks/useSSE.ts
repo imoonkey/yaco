@@ -90,6 +90,8 @@ function getSource(): WebSocket {
   ws.addEventListener('open', () => {
     watch(SILENT_LIMIT_MS)
     backoffMs = 1000
+    // A hook that mounts later does not get the events from before.
+    window.__ahead = {}
     const missedMs = askedAt === null ? Infinity : performance.now() - askedAt
     if (missedMs < MISSED_LIMIT_MS) ws.send(JSON.stringify({ missedMs }))
     else refreshAll()

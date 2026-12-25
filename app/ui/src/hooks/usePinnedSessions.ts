@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { addSSEListener, readFailed, useSSERefresh } from './useSSE'
+import { addSSEListener, useSSERefresh } from './useSSE'
 import { assertOk } from '../lib/apiError'
 import { write } from '../lib/write'
 
 const SAVE_DEBOUNCE_MS = 400
+const READ_RETRY_MS = 2000
 
 async function fetchPinned(project: string, signal: AbortSignal): Promise<string[]> {
   const res = await fetch(`/api/ui-state/pinned-sessions?project=${encodeURIComponent(project)}`, { signal })
@@ -34,8 +35,10 @@ export function usePinnedSessions(project: string): {
     pendingSave.current != null || inFlightPuts.current > 0
   ), [])
 
+  /** The project whose list is known. A PUT replaces the complete list. */
+  const knownProject = useRef<string | null>(null)
   const latestRead = useRef<AbortController | null>(null)
-  const refetch = useCallback(() => {
+  const refetch = useCallback(function read() {
     latestRead.current?.abort()
     if (!project) { setLocal([]); return }
     const { signal } = latestRead.current = new AbortController()
@@ -43,6 +46,7 @@ export function usePinnedSessions(project: string): {
     fetchPinned(project, signal)
       .then(list => {
         if (signal.aborted) return
+        knownProject.current = project
         if (mutationVersion.current !== versionAtStart) return
         if (hasPendingWrite()) return
         setLocal(list)
@@ -50,13 +54,13 @@ export function usePinnedSessions(project: string): {
       .catch(err => {
         if (signal.aborted) return
         if (err instanceof DOMException && err.name === 'AbortError') return
-        readFailed()
         console.warn('[usePinnedSessions] fetch failed:', err)
+        setTimeout(() => { if (!signal.aborted) read() }, READ_RETRY_MS)
       })
   }, [project, hasPendingWrite])
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+     
     refetch()
     return () => latestRead.current?.abort()
   }, [refetch])
@@ -81,7 +85,7 @@ export function usePinnedSessions(project: string): {
 
   const setPinnedSessions = useCallback((next: string[] | ((prev: string[]) => string[])) => {
     const resolved = typeof next === 'function' ? (next as (prev: string[]) => string[])(stateRef.current) : next
-    if (resolved === stateRef.current) return
+    if (resolved === stateRef.current || knownProject.current !== project) return
     mutationVersion.current += 1
     setLocal(resolved)
     if (!project) return

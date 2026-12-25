@@ -6,9 +6,7 @@ import { renderHook, act, cleanup, waitFor } from '@testing-library/react'
 let sseListener: (() => void) | null = null
 // What the stream calls at each `open`.
 let onOpen: (() => void) | null = null
-const readFailed = vi.fn()
 vi.mock('../useSSE', () => ({
-  readFailed: () => readFailed(),
   addSSEListener: (_event: string, cb: () => void) => {
     sseListener = cb
     return () => { sseListener = null }
@@ -138,11 +136,23 @@ describe('usePinnedSessions optimistic-edit protection', () => {
     expect(result.current.pinnedSessions).toEqual(['a-renamed'])
   })
 
-  it('reports a failed read, which has no poll that repeats it', async () => {
-    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))))
+  it('repeats a failed read, and saves no list before one read', async () => {
+    vi.useFakeTimers()
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    readFailed.mockClear()
-    renderHook(() => usePinnedSessions('proj'))
-    await waitFor(() => expect(readFailed).toHaveBeenCalled())
+    let fails = true
+    const fetchStub = vi.fn((_url: string, _init?: RequestInit) => (fails
+      ? Promise.reject(new TypeError('Failed to fetch'))
+      : Promise.resolve(new Response('["a","b"]', { headers: { 'content-type': 'application/json' } }))))
+    vi.stubGlobal('fetch', fetchStub)
+    const { result, unmount } = renderHook(() => usePinnedSessions('proj'))
+    await act(async () => { await vi.advanceTimersByTimeAsync(100) })
+    act(() => result.current.setPinnedSessions(prev => [...prev, 'x']))
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(fetchStub.mock.calls.filter(([, init]) => init?.method === 'PUT')).toEqual([])
+    fails = false
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+    expect(result.current.pinnedSessions).toEqual(['a', 'b'])
+    unmount()
+    vi.useRealTimers()
   })
 })
