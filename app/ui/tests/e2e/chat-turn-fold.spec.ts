@@ -71,6 +71,26 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       await expect(scroller(page).getByText('plan 2.')).toHaveCount(0)
     })
 
+    test('rows of one line are close on a phone, and a tap opens the one below the finger', async ({ page }) => {
+      session.write('assistant', 'Above.')
+      session.write('run', 'make a', 'ok')
+      session.write('user', `<yaco-message from="w-a">\nA message\n${'word '.repeat(60)}\n</yaco-message>`)
+      session.write('run', 'make b', 'ok')
+      session.write('assistant', 'Below.')
+      await openChat(page, project, session, device)
+      const rows = scroller(page).locator('.chat-block button[aria-expanded]')
+      await expect(rows).toHaveCount(3)
+      const middles = await rows.evaluateAll(all => all.map((row) => { const box = row.getBoundingClientRect(); return (box.top + box.bottom) / 2 }))
+      const distance = device === 'phone' ? 30 : 38
+      expect(middles.slice(1).map((middle, i) => middle - middles[i]!)).toEqual([distance, distance])
+      const box = (await rows.nth(1).boundingBox())!
+      for (const n of [2, 1, 0]) {
+        await page.mouse.click(box.x + box.width / 2, middles[n]! + (n === 2 ? 12 : n === 0 ? -12 : 0))
+        await expect(rows.nth(n)).toHaveAttribute('aria-expanded', 'true')
+        await expect(scroller(page).locator('.chat-block button[aria-expanded=true]')).toHaveCount(3 - n)
+      }
+    })
+
     test('does not fold what the user reads further up', async ({ page }) => {
       writeTurn(session, 1)
       await openChat(page, project, session, device)

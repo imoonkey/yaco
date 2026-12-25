@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MessageList, type MessageListProps } from '../MessageList'
 import { getChatSession, updateChatSession } from '../sessionStore'
 import { placeIn } from '../storedPlace'
-import type { ChatItem, SentMessage } from '../transcript'
+import { SPAN_STEP, type ChatItem, type SentMessage } from '../transcript'
 
 const clipboard = vi.hoisted(() => ({ writeTextToClipboard: vi.fn() }))
 vi.mock('../../lib/clipboard', () => clipboard)
@@ -98,7 +98,7 @@ describe('the place where the user read, in a long list that opens again', () =>
       open(texts(0, 999))
       const last = drawn().at(-1)!
       act(() => { vi.advanceTimersByTime(150) })
-      expect(drawn().at(-1)).toBe(last + 200)
+      expect(drawn().at(-1)).toBe(last + SPAN_STEP)
     } finally { vi.useRealTimers() }
   })
   it('opens at its end when the page does not reach back to it', () => {

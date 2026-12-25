@@ -609,6 +609,9 @@
 .chat-notice[data-error], .chat-notice[data-error] .chat-disclosure { color: var(--sol-status-error); }
 @media (pointer: coarse) {
   .chat-disclosure { min-height: 34px; }
+  /* Rows of one line, 30px from one to the next. They lie over each other by 4px, and to a text they keep their distance. */
+  .chat-block:has(> [data-disclosure] > .chat-disclosure) + .chat-block:has(> [data-disclosure] > .chat-disclosure) { margin-top: -16px; }
+  [data-disclosure] + [data-disclosure] { margin-top: -4px; }
 }
 .chat-subagents {
   border: 1px solid var(--sol-border);

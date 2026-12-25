@@ -461,7 +461,8 @@ export interface FrozenTail {
 export interface Span { from: number; to: number }
 
 export const SPAN_STEP = 200
-const BLOCKS_ABOVE = 100
+/** A jump waits for all of them. */
+const AROUND = { above: 50, below: 100 }
 export const NEWEST: Span = { from: SPAN_STEP, to: 0 }
 
 export const blocksIn = <Row>(blocks: Row[], { from, to }: Span): Row[] =>
@@ -474,7 +475,7 @@ export function spanAround(rows: { key: string; blocks?: ChatBlock[] }[], place:
   const own = find(place)
   const at = own === -1 ? find(place.replace(/ fold$/, '')) : own
   const below = rows.length - at
-  return at === -1 ? null : { from: below + BLOCKS_ABOVE, to: Math.max(0, below - SPAN_STEP) }
+  return at === -1 ? null : { from: below + AROUND.above, to: Math.max(0, below - AROUND.below) }
 }
 
 export function visibleItems(items: ChatItem[], end: number | undefined): ChatItem[] {
