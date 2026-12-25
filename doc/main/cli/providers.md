@@ -642,7 +642,8 @@ other sessions (`inbox.ts`), and not into the input box: it meets no draft and n
   there after 2 s: `CONFLICT`, and the text is not pasted, because that could make a duplicate.
 - The input box stays the way for a person, a slash command, images, the answer of a parent to a
   dialog, Codex, a conversation in the background, a start with `--settings` of the user, a Claude without
-  an inbox, a session from before this, and what yaco itself sends (`ask-parent`, `continue`).
+  an inbox, a session from before this, a draft for the user (`--draft`), and what yaco itself sends (`ask-parent`,
+  `continue`, the prompt of a schedule: Claude tells the agent that a message in its inbox is not of its user).
 - The way back: `touch ~/.yaco/inbox-off` sends all through the input box again, at once, and later
   sessions start without the setting.
 - Claude documents the socket and the setting, but not the form of a message. Measured with 2.1.358.
