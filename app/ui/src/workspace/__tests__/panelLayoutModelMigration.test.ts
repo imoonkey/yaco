@@ -56,6 +56,11 @@ describe('migrateTreeToGroups', () => {
     expect(active && active.kind === 'editor' && active.tabId).toBe('b.ts')
   })
 
+  it('gives a tab no id that an old pane has', () => {
+    const { idMap } = migrateTreeToGroups(oldRoot([oldLeaf('editor:1', 'editor')]), { 'editor:1': view(['a.ts', 'b.ts'], 'b.ts') })
+    expect(idMap).toEqual({ 'editor:1': 'editor:3' })
+  })
+
   it('drops the old `tasks` tab (tasks is the desktop overlay, not a dock leaf)', () => {
     const old = oldRoot([
       oldLeaf('files', 'files'),

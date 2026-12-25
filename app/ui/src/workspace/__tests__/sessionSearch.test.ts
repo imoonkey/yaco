@@ -37,6 +37,7 @@ describe('matchAgentSessions', () => {
     const sessions = [liveSession({ name: 'a' }), liveSession({ name: 'b' })]
 
     expect(filterAgentSessions(sessions, '   ')).toEqual(sessions)
+    expect(matchAgentSessions(sessions, '   ').map(({ match }) => match)).toEqual([null, null])
   })
 
   it('matches live sessions by visible metadata case-insensitively', () => {

@@ -17,6 +17,10 @@ describe('buildSessionLineage', () => {
     expect(flat(sessions)).toEqual([['a', 0], ['b', 0], ['c', 0]])
   })
 
+  it('takes a session that is its own parent for a root without children', () => {
+    expect(buildSessionLineage([makeSession('a', 'a')])).toMatchObject([{ depth: 0, hasChildren: false }])
+  })
+
   it('nests a child immediately after its parent, indented one level', () => {
     const sessions = [makeSession('parent'), makeSession('child', 'parent')]
     expect(flat(sessions)).toEqual([['parent', 0], ['child', 1]])
