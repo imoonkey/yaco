@@ -12,9 +12,11 @@ import {
   toSessionRow,
   type AgentSessionRow,
 } from 'yaco-cli/core/agent'
+import { inputBoxOpen } from 'yaco-cli/core/agent/input-box'
 import { paneTarget } from 'yaco-cli/core/agent/tmux-escape'
 import type { Project } from './projects'
 import { validateSessionName } from './session-names'
+import { captureSessionScreen } from './terminal'
 import { readSessionState, renamedTo } from './session-state'
 import { buildChildProcessEnv } from './ssh-auth'
 import { cancelAgentOutput } from './channels/agent-output'
@@ -182,6 +184,9 @@ const START_POLL_MS = 50
 const OPEN_TIMEOUT_MS = 10_000
 /** Longer than the CLI waits for a provider behind a slow login shell. */
 const START_TIMEOUT_MS = 45_000
+/** From the PID to the input box, with a trust dialog that the CLI answers. */
+const INPUT_TIMEOUT_MS = 10_000
+const INPUT_POLL_MS = 150
 
 function assertKnownAgentProvider(provider: string): void {
   const catalog = providerCatalog()
@@ -209,8 +214,10 @@ async function reserveHandle(name: string): Promise<string> {
 
 type StartedSession = { handle: string; sessionId: string }
 
-/** `started` settles when the state file has the PID of the provider, or the start failed. */
-type OpenedSession = { handle: string; started: Promise<StartedSession> }
+/** `started` settles when the state file has the PID of the provider, or the start failed.
+ * `takesInput`, after it, waits for the input box: Claude drops what comes while its trust dialog
+ * is there. False when another dialog waits for the user. */
+type OpenedSession = { handle: string; started: Promise<StartedSession>; takesInput: () => Promise<boolean> }
 
 /** Returns when the state file has the PID; the CLI goes on in the background. */
 export async function startAgentSession(...args: Parameters<typeof openAgentSession>): Promise<StartedSession> {
@@ -244,6 +251,18 @@ async function hasTerminal(handle: string): Promise<boolean> {
     .then(value => value.trim() === 'on', () => false)
 }
 
+/** Null while neither the input box nor a block is there. */
+async function seesInput({ handle, provider, status }: AgentSessionState): Promise<boolean | null> {
+  if (status === 'blocked') return false
+  return inputBoxOpen(await captureSessionScreen(handle).catch(() => ''), provider) || null
+}
+
+/** For a session that already ran, which a resume returns. */
+export async function takesInputNow(handle: string): Promise<boolean> {
+  const state = await readSessionState(handle)
+  return state !== null && await seesInput(state) === true
+}
+
 async function openWithHandle(
   provider: string, handle: string, cwd: string, prompt?: string, resumeId?: string,
 ): Promise<OpenedSession> {
@@ -273,7 +292,7 @@ async function openWithHandle(
   proc.on('close', (code) => { exitCode = code ?? 1 })
 
   const poll = async <T>(
-    read: () => Promise<AgentSessionState | null>, look: (state: AgentSessionState) => T | null | Promise<T | null>, limitMs: number,
+    read: () => Promise<AgentSessionState | null>, look: (state: AgentSessionState) => T | null | Promise<T | null>, limitMs: number, pollMs = START_POLL_MS,
   ): Promise<T> => {
     const deadline = Date.now() + limitMs
     while (Date.now() < deadline) {
@@ -284,7 +303,7 @@ async function openWithHandle(
       // A start of another process can take the handle after the check. A resume can tell.
       const seen = state && (!resumeId || state.sessionId === resumeId) ? await look(state) : null
       if (seen !== null) return seen
-      await sleep(START_POLL_MS)
+      await sleep(pollMs)
     }
     throw new Error('timeout waiting for session tmux process')
   }
@@ -295,7 +314,7 @@ async function openWithHandle(
   let name = handle
   const readRenamed = async (): Promise<AgentSessionState | null> => {
     const state = await readSessionState(name)
-    if (state) return state
+    if (state) return state.createdAt === createdAt ? state : null
     const next = await renamedTo(name)
     const moved = next && await readSessionState(next)
     if (!moved || moved.createdAt !== createdAt) return null
@@ -304,7 +323,8 @@ async function openWithHandle(
   }
   // The CLI also ends well when it found no PID behind a slow login shell.
   const started = poll(readRenamed, state => (state.pid > 0 || exitCode === 0 ? { handle: name, sessionId: state.sessionId ?? '' } : null), START_TIMEOUT_MS)
-  return { handle, started }
+  const takesInput = () => poll(readRenamed, seesInput, INPUT_TIMEOUT_MS, INPUT_POLL_MS).catch(() => false)
+  return { handle, started, takesInput }
 }
 
 export async function closeAgentSession(handle: string): Promise<void> {

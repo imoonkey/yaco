@@ -20,7 +20,7 @@ vi.mock('../../hooks/useApi', () => ({
   startSession: vi.fn(),
   fetchSessions: vi.fn(),
   continueSession: vi.fn(),
-  sessionStarted: vi.fn(async () => {}),
+  sessionStarted: vi.fn(async () => true),
   closeSession: vi.fn(),
   renameSession: vi.fn(),
 }))
@@ -230,29 +230,40 @@ describe('useWorkspaceSessions optimistic start', () => {
     const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: makeOpts({ onAttachSession }) })
     await act(async () => { void result.current.handleNewSession('claude') })
     expect(onAttachSession).toHaveBeenCalledWith('claude-new')
-    expect([...result.current.launching]).toEqual(['claude-new'])
+    expect([...result.current.launching]).toEqual([['claude-new', 'held']])
 
     await act(async () => { fail(new ApiError(500, { error: 'claude exited 1' })) })
-    expect([...result.current.launching]).toEqual([])
+    expect([...result.current.launching]).toEqual([['claude-new', 'returned']])
     expect(error.mock.calls.map(([message]) => message)).toEqual(['Failed to start the session: claude exited 1'])
     expect(result.current.orderedSessions).toEqual([])
   })
 
+  it('does not hold the input of a shell, which takes it at once', async () => {
+    vi.mocked(startSession).mockResolvedValue('shell-new')
+    vi.mocked(sessionStarted).mockClear()
+    const onAttachSession = vi.fn()
+    const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: makeOpts({ onAttachSession }) })
+    await act(async () => { await result.current.handleNewSession('shell') })
+    expect(onAttachSession).toHaveBeenCalledWith('shell-new')
+    expect(sessionStarted).not.toHaveBeenCalled()
+    expect(result.current.launching.size).toBe(0)
+  })
+
   it('holds the input of a session under its new name', async () => {
-    let end: () => void = () => {}
+    let end: (takesInput: boolean) => void = () => {}
     vi.mocked(sessionStarted).mockReturnValueOnce(new Promise(resolve => { end = resolve }))
     const old = { ...makeSession('claude-new', 'starting'), createdAt: 'at-1' }
     const { result, rerender } = renderHook((props) => useWorkspaceSessions(props), { initialProps: makeOpts({ sessions: [old] }) })
     await act(async () => { void result.current.followStart('claude-new') })
     rerender(makeOpts({ sessions: [{ ...old, name: 'mine' }] }))
-    expect([...result.current.launching]).toContain('mine')
+    expect(result.current.launching.get('mine')).toBe('held')
     await act(async () => { await result.current.handleRenameSession({ ...old, name: 'mine' }, 'other') })
-    expect([...result.current.launching], 'the list has the old name still').toEqual(['other', 'mine'])
-    await act(async () => { end() })
+    expect([...result.current.launching.keys()], 'the list has the old name still').toEqual(['other', 'mine'])
+    await act(async () => { end(true) })
     expect(result.current.launching.size).toBe(0)
   })
 
-  it.each([['soon', 100], ['after the hold of the keys', 6_000]])('a session that the user renames and ends %s is no failed start', async (_when, ms) => {
+  it.each([['soon', 100], ['after the hold of the keys', 9_000]])('a session that the user renames and ends %s is no failed start', async (_when, ms) => {
     vi.useFakeTimers()
     let fail: (e: Error) => void = () => {}
     vi.mocked(sessionStarted).mockReturnValueOnce(new Promise((_, reject) => { fail = reject }))
@@ -276,19 +287,33 @@ describe('useWorkspaceSessions optimistic start', () => {
     const error = vi.spyOn(toast, 'error')
     const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: makeOpts() })
     await act(async () => { expect(await result.current.followStart('claude-new')).toBe(true) })
-    expect(result.current.launching.size).toBe(0)
+    expect(result.current.launching.get('claude-new')).toBe('returned')
     expect(error).not.toHaveBeenCalled()
   })
 
-  it('holds the input for five seconds at most: the login shell can ask the user', async () => {
+  it('holds the input for eight seconds at most: a dialog can wait for the user', async () => {
     vi.useFakeTimers()
     try {
       vi.mocked(sessionStarted).mockReturnValueOnce(new Promise(() => {}))
       const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: makeOpts() })
       act(() => { void result.current.followStart('claude-new') })
-      act(() => { vi.advanceTimersByTime(4_999) })
-      expect(result.current.launching.size).toBe(1)
+      act(() => { vi.advanceTimersByTime(7_999) })
+      expect(result.current.launching.get('claude-new')).toBe('held')
       act(() => { vi.advanceTimersByTime(1) })
+      expect(result.current.launching.get('claude-new')).toBe('returned')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('returns the input when a dialog waits for the user, and then forgets the start', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.mocked(sessionStarted).mockResolvedValueOnce(false)
+      const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: makeOpts() })
+      await act(async () => { expect(await result.current.followStart('claude-new')).toBe(true) })
+      expect(result.current.launching.get('claude-new')).toBe('returned')
+      act(() => { vi.advanceTimersByTime(1_000) })
       expect(result.current.launching.size).toBe(0)
     } finally {
       vi.useRealTimers()

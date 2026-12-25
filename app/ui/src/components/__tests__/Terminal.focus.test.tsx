@@ -1101,11 +1101,11 @@ describe('Input while the socket is not open', () => {
 
   it('keys and a paste wait for the start of the provider, however long it takes', async () => {
     const Terminal = await loadTerminal()
-    const { rerender } = render(<Terminal sessionName="session-a" holdsInput />)
+    const { rerender } = render(<Terminal sessionName="session-a" startInput="held" />)
     open()
     repaint()
     pressLeft()
-    rerender(<Terminal sessionName="session-a" holdsInput sendText="dictated" sendTextKey={1} />)
+    rerender(<Terminal sessionName="session-a" startInput="held" sendText="dictated" sendTextKey={1} />)
     vi.advanceTimersByTime(4_000)
     repaint()
     expect(sent()).toEqual([])
@@ -1117,7 +1117,7 @@ describe('Input while the socket is not open', () => {
 
   it('xterm answers tmux during the start, and the mouse is not kept', async () => {
     const Terminal = await loadTerminal()
-    const { rerender } = render(<Terminal sessionName="session-a" holdsInput />)
+    const { rerender } = render(<Terminal sessionName="session-a" startInput="held" />)
     open()
     repaint()
     const replies = ['\x1b[?1;2c', '\x1b[>0;276;0c', '\x1bP>|xterm.js(6.0)\x1b\\', '\x1b]11;rgb:fd/f6/e3\x1b\\']
@@ -1125,6 +1125,78 @@ describe('Input while the socket is not open', () => {
     expect(sent()).toEqual(replies.map(data => `input:${data}`))
     rerender(<Terminal sessionName="session-a" />)
     expect(sent().slice(replies.length)).toEqual(['input:\x1bP', 'input:a', 'input:\r'])
+  })
+
+  it('gives the text back when the agent did not take it: an Enter could answer a dialog', async () => {
+    toastSpy.mockClear()
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" startInput="held" />)
+    open()
+    repaint()
+    for (const data of ['f', 'i', 'c', '\x7f', 'x', '\x1b[D', '\r']) dataHandlers[0](data)
+    rerender(<Terminal sessionName="session-a" startInput="returned" />)
+    for (const data of ['e', 'd', '\r']) { vi.advanceTimersByTime(900); dataHandlers[0](data) }
+    rerender(<Terminal sessionName="session-a" />)
+    expect(toastSpy).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1_000)
+    expect(sent()).toEqual([])
+    expect(toastSpy).toHaveBeenCalledOnce()
+    toastSpy.mock.calls[0][1].action.onClick()
+    expect(writeTextToClipboard).toHaveBeenCalledWith('fix\ned')
+    dataHandlers[0]('2')
+    expect(sent()).toEqual(['input:2'])
+  })
+
+  it('does not lock out a user who types without a pause', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" startInput="held" />)
+    open()
+    repaint()
+    dataHandlers[0]('a')
+    rerender(<Terminal sessionName="session-a" startInput="returned" />)
+    for (let i = 0; i < 12; i++) { vi.advanceTimersByTime(500); dataHandlers[0]('b') }
+    expect(sent().length).toBeGreaterThan(0)
+  })
+
+  it('keeps the text of a start over a lost socket and a late attach', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" startInput="held" />)
+    open()
+    dataHandlers[0]('a')
+    close()
+    dataHandlers[0]('b')
+    while (wsInstances.length === 1) vi.advanceTimersToNextTimer()
+    rerender(<Terminal sessionName="session-a" />)
+    vi.advanceTimersByTime(3_000)
+    open()
+    repaint()
+    expect(sent()).toEqual(['input:a', 'input:b'])
+  })
+
+  it.each(['another name', 'a close'])('gives the text of a start back at %s', async (end) => {
+    toastSpy.mockClear()
+    const Terminal = await loadTerminal()
+    const { rerender, unmount } = render(<Terminal sessionName="session-a" startInput="held" />)
+    open()
+    repaint()
+    dataHandlers[0]('a')
+    if (end === 'a close') unmount()
+    else rerender(<Terminal sessionName="session-b" startInput="held" />)
+    expect(toastSpy).toHaveBeenCalledOnce()
+    expect(sent()).toEqual([])
+  })
+
+  it('says nothing when only keys without text were held', async () => {
+    toastSpy.mockClear()
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" startInput="held" />)
+    open()
+    repaint()
+    for (const data of ['\x1b[B', '\r']) dataHandlers[0](data)
+    rerender(<Terminal sessionName="session-a" startInput="returned" />)
+    vi.advanceTimersByTime(1_000)
+    expect(sent()).toEqual([])
+    expect(toastSpy).not.toHaveBeenCalled()
   })
 
   it('a paste for one session does not reach the next one', async () => {

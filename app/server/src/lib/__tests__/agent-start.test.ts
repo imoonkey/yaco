@@ -12,8 +12,9 @@ vi.mock('../constants', async (original) => ({
   get YACO_PATH() { return join(paths.dir, 'yaco') },
 }))
 vi.mock('../ssh-auth', () => ({ buildChildProcessEnv: () => ({ PATH: `${paths.dir}:${process.env.PATH}` }) }))
+vi.mock('../terminal', () => ({ captureSessionScreen: async () => readFileSync(join(paths.dir, 'screen'), 'utf-8') }))
 
-import { openAgentSession, startAgentSession } from '../agent'
+import { openAgentSession, startAgentSession, takesInputNow } from '../agent'
 
 const state = (handle: string) => JSON.stringify({
   handle, provider: 'claude', sessionPath: paths.dir, pid: 1, sessionId: `id-${handle}`, status: 'idle', createdAt: new Date().toISOString(),
@@ -121,6 +122,53 @@ sleep 5`)
     writeFileSync(go, '')
     expect(await started).toEqual({ handle: 'second', sessionId: 'id-first' })
   }, 4_000)
+
+  describe('takes input', () => {
+    const rule = '─'.repeat(40)
+    const trust = `${rule}\n Trust this folder?\n\n ❯ No, exit\n   Yes, I trust this folder\n`
+    const screen = (text: string) => writeFileSync(join(paths.dir, 'screen'), text)
+    const open = async (row = state('new')) => {
+      script('yaco', `echo '${row}' > '${paths.dir}'/sessions/new.json`)
+      const { started, takesInput } = await openAgentSession('claude', 'new', paths.dir)
+      await started
+      return takesInput
+    }
+
+    it('when the input box is there, not at the dialog before it', async () => {
+      screen(trust)
+      const takesInput = await open()
+      let answer: boolean | undefined
+      const answered = takesInput().then(value => { answer = value })
+      await new Promise(resolve => setTimeout(resolve, 300))
+      expect(answer).toBeUndefined()
+      screen(`${rule}\n❯ \n${rule}\n  status\n`)
+      await answered
+      expect(answer).toBe(true)
+    })
+
+    it('never, when a dialog waits for the user', async () => {
+      screen(trust)
+      const takesInput = await open(state('new').replace('"idle"', '"blocked"'))
+      expect(await takesInput()).toBe(false)
+    }, 2_000)
+
+    it('not for another session that took the name', async () => {
+      screen(trust)
+      const takesInput = await open()
+      writeFileSync(join(paths.dir, 'sessions', 'new.json'), state('new').replace(/"createdAt":"[^"]*"/, '"createdAt":"later"').replace('"idle"', '"blocked"'))
+      screen(`${rule}\n❯ \n${rule}\n  status\n`)
+      expect(await Promise.race([takesInput(), new Promise(resolve => setTimeout(resolve, 500, 'waits'))])).toBe('waits')
+    })
+
+    it('is known for a session that already runs', async () => {
+      writeFileSync(join(paths.dir, 'sessions', 'old.json'), state('old'))
+      screen(trust)
+      expect(await takesInputNow('old')).toBe(false)
+      screen(`${rule}\n❯ \n${rule}\n  status\n`)
+      expect(await takesInputNow('old')).toBe(true)
+      expect(await takesInputNow('gone')).toBe(false)
+    })
+  })
 
   it('gives the error of the CLI, and the name is free again', async () => {
     script('yaco', 'echo broken >&2; exit 1')

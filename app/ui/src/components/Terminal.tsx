@@ -16,6 +16,7 @@ import { useIsTouch } from '../hooks/useIsMobile'
 import { TerminalKeyBar } from './TerminalKeyBar'
 import { TerminalTextDialog } from './TerminalTextDialog'
 import type { TerminalKeyBarKey, Modifiers } from './TerminalKeyBar'
+import type { StartInput } from '../types'
 
 function getCssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
@@ -93,6 +94,9 @@ const WS_PRESSURE_INITIAL_MS = 5000
 const WS_PRESSURE_MAX_MS = 60000
 const WS_PRESSURE_CLOSE_CODE = 4002
 const HELD_KEY_MS = 2000
+/** Input of a start that is given back ends with a pause: the rest of a sentence is no answer to a dialog. */
+const TYPING_PAUSE_MS = 1000
+const TYPING_LIMIT_MS = 5000
 /** How long a socket has to answer after the return to the page: some times its first answer,
  * which includes the attach, between these limits. */
 const SOCKET_ANSWER_TIMES = 4
@@ -160,8 +164,8 @@ interface TerminalProps {
   visible?: boolean
   takesFocus?: boolean | 'unless-typing'
   focused?: boolean
-  /** The provider does not run yet: input waits, because the login shell before it would read it. */
-  holdsInput?: boolean
+  /** Set until the provider takes input: before it, the login shell or a dialog would read it. */
+  startInput?: StartInput
   onInteract?: () => void
   onFocus?: () => void
   onCloseRequest?: () => void
@@ -195,6 +199,21 @@ const isTerminalReply = (data: string) => data[0] === '\x1b' && /^(\[[?>]|[P\]].
 const isMouseReport = (data: string) => data[0] === '\x1b' && /^\[[<M]/.test(data.slice(1))
 const FOCUS_REPORTS = ['\x1b[I', '\x1b[O']
 const isTyped = (data: string) => !isTerminalReply(data) && !isMouseReport(data) && !FOCUS_REPORTS.includes(data)
+
+/** What the user typed, without the keys that are no text. */
+function typedText(inputs: TerminalInput[]): string {
+  let text = inputs.map(input => input.type === 'image-paste' ? '' : input.data).join('')
+    // eslint-disable-next-line no-control-regex
+    .replace(/\x1b(\[[\d;?<>]*[A-Za-z~]|O?.)/gs, '').replaceAll('\r', '\n')
+  while (/[^\x7f]\x7f/u.test(text)) text = text.replace(/[^\x7f]\x7f/gu, '')
+  return text.replace(/[^\P{Cc}\n\t]/gu, '').trim()
+}
+
+function returnInput(inputs: TerminalInput[]): void {
+  const text = typedText(inputs)
+  if (text) offerCopy('Not sent: the agent did not take input yet', text)
+  if (inputs.some(({ type }) => type === 'image-paste')) toast('Image not sent: the agent did not take input yet')
+}
 
 const NO_MODIFIERS: Modifiers = { ctrl: false, shift: false, meta: false }
 
@@ -243,7 +262,7 @@ function buildWsUrl(sessionName: string, cols: number, rows: number, palette: Te
   return `${proto}//${host}/ws/terminal/${encodeURIComponent(sessionName)}?${params.toString()}`
 }
 
-export function Terminal({ sessionName, projectName, provider, visible = true, takesFocus = true, focused = false, holdsInput = false, onInteract, onFocus, onCloseRequest, onDisconnect, sendText, sendTextKey, onOpenCompose }: TerminalProps) {
+export function Terminal({ sessionName, projectName, provider, visible = true, takesFocus = true, focused = false, startInput, onInteract, onFocus, onCloseRequest, onDisconnect, sendText, sendTextKey, onOpenCompose }: TerminalProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<XTerm | null>(null)
   const wsRef = useRef<WebSocket | null>(null)
@@ -271,11 +290,22 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
 
   // Input that waits for the attach. A paste waits as long as the session is shown; keys only a
   // short time, because after a longer outage the screen is not the one that they were meant for.
+  // Input of a start has no age (`Infinity`): it is sent, or given back.
   const heldInputRef = useRef<{ input: TerminalInput; at: number }[]>([])
+  const typingRef = useRef<{ timer: ReturnType<typeof setTimeout>; until: number } | null>(null)
   // The server can still refuse an open socket, and until tmux draws, a key goes to the
   // attach itself. The first output proves the attach.
   const attachedRef = useRef(false)
-  const holdsInputRef = useRef(holdsInput)
+  const holdsInputRef = useRef(startInput === 'held')
+  const awaitPause = useCallback(() => {
+    clearTimeout(typingRef.current?.timer)
+    const until = typingRef.current?.until ?? Date.now() + TYPING_LIMIT_MS
+    typingRef.current = { until, timer: setTimeout(() => {
+      typingRef.current = null
+      holdsInputRef.current = false
+      returnInput(heldInputRef.current.splice(0).map(({ input }) => input))
+    }, Math.min(TYPING_PAUSE_MS, until - Date.now())) }
+  }, [])
   const transmit = useCallback((input: TerminalInput) => {
     const ws = wsRef.current
     const alive = ws !== null && ws.readyState <= WebSocket.OPEN
@@ -283,8 +313,9 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     if (holdsInputRef.current && isKey && isMouseReport(input.data)) return
     const isHeld = holdsInputRef.current && !(isKey && isTerminalReply(input.data))
     if (alive && attachedRef.current && !isHeld) ws.send(JSON.stringify(input))
-    else if (alive || input.type !== 'input') heldInputRef.current.push({ input, at: Date.now() })
-  }, [])
+    else if (alive || !isKey || isHeld) heldInputRef.current.push({ input, at: isHeld ? Infinity : Date.now() })
+    if (isHeld && typingRef.current) awaitPause()
+  }, [awaitPause])
 
   /** Send the held input, without the keys that are too old for this screen unless `keepsKeys`. */
   const releaseInput = useCallback((ws: WebSocket, keepsKeys: boolean) => {
@@ -294,9 +325,11 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     }
   }, [])
   useEffect(() => {
-    holdsInputRef.current = holdsInput
-    if (!holdsInput && attachedRef.current && wsRef.current?.readyState === WebSocket.OPEN) releaseInput(wsRef.current, true)
-  }, [holdsInput, releaseInput])
+    if (startInput === 'returned' && heldInputRef.current.length > 0) awaitPause()
+    if (typingRef.current) return
+    holdsInputRef.current = startInput === 'held'
+    if (!holdsInputRef.current && attachedRef.current && wsRef.current?.readyState === WebSocket.OPEN) releaseInput(wsRef.current, true)
+  }, [startInput, releaseInput, awaitPause])
 
   const unansweredRef = useRef(0)
   const sendSize = useCallback((ws: WebSocket, { cols, rows }: XTerm, isShownAgain?: true) => {
@@ -701,7 +734,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
         // A pane that was hidden and shown again can have its next socket already.
         if (disposed || wsRef.current !== ws) return
         if (stableTimer) { clearTimeout(stableTimer); stableTimer = null }
-        heldInputRef.current = heldInputRef.current.filter(({ input }) => input.type !== 'input')
+        heldInputRef.current = heldInputRef.current.filter(({ input, at }) => input.type !== 'input' || at === Infinity)
         // 4001 = PTY exited (session ended) — detach immediately, no reconnect
         if (event.code === 4001) {
           onDisconnectRef.current?.()
@@ -800,7 +833,12 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
         ws.close()
       }
       wsRef.current = null
-      heldInputRef.current = []
+      if (typingRef.current) {
+        clearTimeout(typingRef.current.timer)
+        typingRef.current = null
+        holdsInputRef.current = false
+      }
+      returnInput(heldInputRef.current.splice(0).filter(({ at }) => at === Infinity).map(({ input }) => input))
     }
   }, [sessionName, containerReady, projectName, sendSize, releaseInput])
 

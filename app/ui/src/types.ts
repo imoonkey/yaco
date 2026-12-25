@@ -3,6 +3,9 @@ export type BlockReason = 'permission' | 'question' | 'trust'
 // An open string: a session can have a provider that the UI has no config for.
 export type SessionProvider = string
 
+/** Input of a session that starts: it waits, or it goes back to the user because a dialog could read it. */
+export type StartInput = 'held' | 'returned'
+
 export interface Project {
   name: string
   path: string

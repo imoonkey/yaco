@@ -2,7 +2,7 @@
 import { useMemo } from 'react'
 import { useGitStatus, useSessions } from '../hooks/useApi'
 import { useWorkspaceSessions } from './useWorkspaceSessions'
-import type { AgentSession, GitChange, SessionProvider } from '../types'
+import type { AgentSession, GitChange, SessionProvider, StartInput } from '../types'
 import type { SessionWait } from './sessionGroups'
 import type { AttentionBadge } from '../hooks/useAttention'
 
@@ -18,8 +18,8 @@ export interface WorkspaceGitResource {
 
 export interface WorkspaceSessionsResource {
   projectSessions: AgentSession[]
-  /** The sessions that this page started and whose provider does not run yet. */
-  launching: ReadonlySet<string>
+  /** The sessions that this page started and whose provider does not take input yet. */
+  launching: ReadonlyMap<string, StartInput>
   /** Old name to new name. The old one is the name of the session until the list has the new one. */
   renaming: ReadonlyMap<string, string>
   followStart: (name: string) => Promise<boolean>

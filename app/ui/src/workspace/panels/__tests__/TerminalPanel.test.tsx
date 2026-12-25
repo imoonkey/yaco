@@ -46,7 +46,7 @@ vi.mock('../../../components/Terminal', () => ({
     visible?: boolean
     takesFocus?: boolean | 'unless-typing'
     focused?: boolean
-    holdsInput?: boolean
+    startInput?: string
     onCloseRequest?: () => void
     onDisconnect?: () => void
     sendText?: string | null
@@ -60,7 +60,7 @@ vi.mock('../../../components/Terminal', () => ({
       data-visible={String(props.visible)}
       data-takes-focus={String(props.takesFocus)}
       data-focused={String(props.focused)}
-      data-holds-input={String(props.holdsInput)}
+      data-start-input={props.startInput}
       data-sendtext={props.sendText ?? ''}
     >
       <button type="button" onClick={() => props.onCloseRequest?.()}>close</button>
@@ -135,7 +135,7 @@ function panel(opts: MockOpts) {
       group('group:other', [{ kind: 'editor', instanceId: 'editor', tabId: 'a.ts' }, { kind: 'terminal', instanceId: 'terminal' }]),
     ] } },
   } as unknown as WorkspaceLayoutContextValue
-  const data = { sessions: { projectSessions: sessions, launching: new Set(launching), renaming: new Map() } } as unknown as WorkspaceData
+  const data = { sessions: { projectSessions: sessions, launching: new Map(launching.map(name => [name, 'held'])), renaming: new Map() } } as unknown as WorkspaceData
   const commands = { closePane, focusPane, pinTab } as unknown as WorkspaceCommands
   const voice: WorkspaceVoiceSurface = { ...DEFAULT_WORKSPACE_VOICE, terminalSend, chat: chatVoice }
 
@@ -267,9 +267,9 @@ describe('TerminalPanel — bound instance (desktop)', () => {
   it('holds the input while the provider of its session starts', async () => {
     const { update } = renderTerminalPanel({ launching: ['claude-1'] })
     const term = await screen.findByTestId('mock-terminal')
-    expect(term.dataset.holdsInput).toBe('true')
+    expect(term.dataset.startInput).toBe('held')
     update({ launching: ['claude-2'] })
-    expect(term.dataset.holdsInput).toBe('false')
+    expect(term.dataset.startInput).toBeUndefined()
   })
 
   it('closes the pane (session keeps running) on terminal close and disconnect', async () => {

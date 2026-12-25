@@ -5,7 +5,7 @@ import { store } from '../lib/storage'
 import { ApiError } from '../lib/apiError'
 import { toastFailure } from '../lib/write'
 import { collectSubtree } from './sessionLineage'
-import type { AgentSession, SessionProvider } from '../types'
+import type { AgentSession, SessionProvider, StartInput } from '../types'
 import { placeSessions, type SessionWait } from './sessionGroups'
 import type { AttentionBadge } from '../hooks/useAttention'
 
@@ -15,8 +15,11 @@ export const STARTING_SESSION_PREFIX = '__starting__:'
 /** For a start that never becomes a session, such as one killed in its bootstrap. */
 const PENDING_START_TTL_MS = 60_000
 
-/** A login shell that takes longer can wait for an answer of the user. */
-const INPUT_HOLD_MS = 5_000
+/** A login shell or a dialog that takes longer can wait for an answer of the user. */
+const INPUT_HOLD_MS = 8_000
+
+/** So that the terminal sees that its input is returned. */
+const RETURNED_MS = 1_000
 
 /** The kill failed without a word, or the name is in use again: show the row. */
 const CLOSING_SESSION_TTL_MS = 10_000
@@ -25,7 +28,7 @@ const CLOSING_SESSION_TTL_MS = 10_000
 const LIST_LIMIT_MS = 8_000
 
 /** `id` is the start time of the session, known when the list has it. */
-type Launch = { start: string; name: string; id?: string; holdsInput: boolean }
+type Launch = { start: string; name: string; id?: string; input: StartInput }
 
 type PendingStart = { id: string; provider: SessionProvider; name: string | null; startedAt: number }
 
@@ -158,12 +161,12 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
 
   const [pendingStarts, setPendingStarts] = useState<PendingStart[]>([])
   const pendingSeq = useRef(0)
-  /** The sessions that this page started and whose provider does not run yet. */
+  /** The sessions that this page started and whose provider does not take input yet. */
   const [launches, setLaunches] = useState<readonly Launch[]>([])
   // In the render, not in an effect, and with both names: the terminal can have the new name before
   // the list, or after it, and one moment without the hold sends the held keys.
-  const launching = useMemo<ReadonlySet<string>>(() => new Set(launches.filter(({ holdsInput }) => holdsInput).flatMap(({ name, id }) =>
-    [name, projectSessions.find(s => id !== undefined && s.createdAt === id)?.name ?? name])), [launches, projectSessions])
+  const launching = useMemo<ReadonlyMap<string, StartInput>>(() => new Map(launches.flatMap(({ name, id, input }) =>
+    [name, projectSessions.find(s => id !== undefined && s.createdAt === id)?.name ?? name].map(known => [known, input] as const))), [launches, projectSessions])
   const startNameOf = useRef((name: string) => name)
   useEffect(() => {
     startNameOf.current = (name) => {
@@ -275,15 +278,15 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
     return placeSessions(ordered, name => pinnedSet.has(name), getSessionWait).map(row => row.session)
   }, [projectSessions, pendingRows, pinnedSessions, pinnedSet, getSessionWait, closingNames])
 
-  /** Hold the input of a session that was just started until its provider runs. False when the start failed, which the user sees. */
+  /** Hold the input of a session that was just started until its provider takes it. False when the start failed, which the user sees. */
   const followStart = useCallback(async (name: string): Promise<boolean> => {
     endedByUser.current.delete(name)
-    const release = () => setLaunches(prev => prev.filter(({ start }) => start !== name))
-    const endHold = () => setLaunches(prev => prev.map(launch => launch.start === name ? { ...launch, holdsInput: false } : launch))
-    const limit = setTimeout(endHold, INPUT_HOLD_MS)
-    setLaunches(prev => [...prev.filter(({ start }) => start !== name), { start: name, name, holdsInput: true }])
+    let takesInput = false
+    const returnInput = () => setLaunches(prev => prev.map(launch => launch.start === name ? { ...launch, input: 'returned' } : launch))
+    const limit = setTimeout(returnInput, INPUT_HOLD_MS)
+    setLaunches(prev => [...prev.filter(({ start }) => start !== name), { start: name, name, input: 'held' }])
     try {
-      await sessionStarted(name)
+      takesInput = await sessionStarted(name)
       return true
     } catch (err) {
       console.error('Failed to start session:', err)
@@ -292,7 +295,11 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
       return false
     } finally {
       clearTimeout(limit)
-      release()
+      if (takesInput) setLaunches(prev => prev.filter(({ start }) => start !== name))
+      else {
+        returnInput()
+        setTimeout(() => setLaunches(prev => prev.filter(({ start, input }) => start !== name || input === 'held')), RETURNED_MS)
+      }
     }
   }, [])
 
@@ -314,7 +321,7 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
       const name = await start()
       setPendingStarts(prev => prev.map(p => (p.id === id ? { ...p, name } : p)))
       // Not a plain bind: with no terminal pane it does nothing, and a dead id gets the focus.
-      const started = followStart(name)
+      const started = provider === 'shell' ? true : followStart(name)
       onAttachSession(name)
       void refreshSessions()
       if (!await started) setPendingStarts(prev => prev.filter(p => p.id !== id))

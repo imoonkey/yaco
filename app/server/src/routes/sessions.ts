@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { UPLOAD_MAX_PER_MESSAGE } from '../lib/constants'
 import { getHistory } from '../lib/history'
-import { answerAgentSession, closeAgentSession, interruptAgentSession, readSessionsFromStateFiles, readAllSessionsFromStateFiles, readStateFiles, renameAgentSession, sendToSession, openAgentSession, type AgentSessionState } from '../lib/agent'
+import { answerAgentSession, closeAgentSession, interruptAgentSession, readSessionsFromStateFiles, readAllSessionsFromStateFiles, readStateFiles, renameAgentSession, sendToSession, openAgentSession, takesInputNow, type AgentSessionState } from '../lib/agent'
 import { YacoCommandError } from '../lib/yaco-cli'
 import { loadProjects } from '../lib/projects'
 import { computeProjectSessionCounts } from '../lib/session-counts'
@@ -80,15 +80,24 @@ async function buildSessionsResponse(projectName: string | null): Promise<unknow
 
 /** A page asks for the result right after the start: it is kept for this long. */
 const START_RESULT_MS = 60_000
-/** The starts whose session can be attached, with their error when there is one. */
-const starts = new Map<string, Promise<string | null>>()
+type StartResult = { takesInput: boolean } | { error: string }
+/** The starts whose session can be attached. */
+const starts = new Map<string, Promise<StartResult>>()
 
 async function openSession(...args: Parameters<typeof openAgentSession>): Promise<string> {
-  const { handle, started } = await openAgentSession(...args)
-  const result = started.then(() => null, (e: unknown) => (e instanceof Error ? e.message : String(e)))
+  const { handle, started, takesInput } = await openAgentSession(...args)
+  const result = started.then(
+    async () => {
+      signalSessionsChange()
+      return { takesInput: await takesInput() }
+    },
+    (e: unknown) => {
+      signalSessionsChange()
+      return { error: e instanceof Error ? e.message : String(e) }
+    },
+  )
   starts.set(handle, result)
   void result.then(() => {
-    signalSessionsChange()
     setTimeout(() => { if (starts.get(handle) === result) starts.delete(handle) }, START_RESULT_MS).unref()
   })
   signalSessionsChange()
@@ -152,10 +161,12 @@ app.post('/start', requireJson, async (c) => {
   }
 })
 
-/** Answers when the provider runs, or with the error of its start. */
+/** Answers when the provider takes input or a dialog waits for the user, or with the error of its start. */
 app.get('/:handle/started', async (c) => {
-  const error = await starts.get(c.req.param('handle'))
-  return error ? fail(c, 500, error) : c.json({})
+  const handle = c.req.param('handle')
+  if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
+  const result = await starts.get(handle) ?? { takesInput: await takesInputNow(handle) }
+  return 'error' in result ? fail(c, 500, result.error) : c.json(result)
 })
 
 app.post('/:handle/continue', requireJson, async (c) => {
