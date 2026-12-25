@@ -8,12 +8,13 @@ import { useDocumentVisible } from './useChatTranscript'
 const POLL_MS = 2000
 
 export interface PromptReader {
-  prompt: ChatPrompt | null
+  /** Null: the agent waits for nothing. Undefined until the first look. */
+  prompt: ChatPrompt | null | undefined
   reload(): Promise<void>
 }
 
 export function usePrompt(handle: string, visible: boolean): PromptReader {
-  const [prompt, setPrompt] = useState<ChatPrompt | null>(null)
+  const [prompt, setPrompt] = useState<ChatPrompt | null>()
   const active = useDocumentVisible() && visible
   const looks = useRef(0)
 
