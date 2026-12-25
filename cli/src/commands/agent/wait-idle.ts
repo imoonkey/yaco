@@ -10,7 +10,7 @@ import { readLastTurn } from "../../lib/core/agent/providers/last-turn.ts";
 import { formatQuestion, type ClaudeQuestion } from "../../lib/core/agent/providers/output.ts";
 import { followSession, isStale } from "../../lib/core/agent/session-state.ts";
 import { assertStarted } from "../../lib/core/agent/startup-screen.ts";
-import { resolveOutput, type AgentCompletionResult } from "./output.ts";
+import { resolveOutput, waitsForUser, type AgentCompletionResult } from "./output.ts";
 import { resolveSession } from "./status.ts";
 
 export interface IdleResult extends Omit<AgentCompletionResult, "outcome"> {
@@ -94,8 +94,7 @@ function blockedResult(held: SessionState, { blockReason, notice = "" }: Runtime
     assertStarted(held);
     return null; // The startup screen is gone.
   }
-  const what = blockReason === "trust" ? "a trust review" : "a permission";
-  throw new CliError(ErrCode.CONFLICT, `session "${held.handle}" waits for ${what}; its user must answer. It asks: ${notice || "see its terminal"}`);
+  throw waitsForUser(held.handle, blockReason === "trust" ? "a trust review" : "a permission", notice);
 }
 
 function questionText({ handle, createdAt }: SessionState): string | null {
