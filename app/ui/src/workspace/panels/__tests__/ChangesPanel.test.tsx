@@ -272,6 +272,23 @@ describe('ChangesPanel — compare mode (self-contained refs + fetch + diff-by-t
     expect(await screen.findByText('one.ts')).toBeTruthy()
   })
 
+  it('a late Refresh of one commit leaves the next one on the screen', async () => {
+    const answer = (path: string) => ({ base: 'main', files: [{ path, status: 'A' as const }], stats: { added: 1, deleted: 0 }, commits: [{ hash: 'bbb', subject: 'second' }, { hash: 'aaa', subject: 'first' }] })
+    mockedFetchGitCompare.mockImplementation(async (_, _base, head) => answer(`${head}.ts`))
+    renderChangesPanel({ projectName: 'late-refresh' })
+    fireEvent.click(screen.getByRole('button', { name: 'Compare refs' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'first' }))
+    expect(await screen.findByText('aaa.ts')).toBeTruthy()
+    let finish = () => {}
+    mockedFetchGitCompare.mockImplementation((_, _base, head) => (
+      head === 'aaa' ? new Promise(resolve => { finish = () => resolve(answer('aaa.ts')) }) : Promise.resolve(answer(`${head}.ts`))))
+    fireEvent.click(screen.getByTitle('Refresh compare'))
+    fireEvent.click(screen.getByRole('button', { name: 'second' }))
+    expect(await screen.findByText('bbb.ts')).toBeTruthy()
+    await act(async () => finish())
+    expect(screen.getByText('bbb.ts')).toBeTruthy()
+  })
+
   it('shows "No differences" when nothing changed', async () => {
     mockedFetchGitCompare.mockResolvedValue({ base: 'main', files: [], stats: { added: 0, deleted: 0 }, commits: [] })
     renderChangesPanel({ projectName: 'identical' })

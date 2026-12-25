@@ -55,6 +55,11 @@ export function setCompare(key: string, patch: Partial<CompareState>): void {
   compareListeners.forEach((listener) => listener())
 }
 
+/** Only while the user still looks at that commit. */
+export function setOfCommit(key: string, ofCommit: CompareResult): void {
+  if (readCompare(key).commit === ofCommit.key) setCompare(key, { ofCommit })
+}
+
 function discardStaleCompare(key: string): void {
   if (compareSlot && compareSlot.key !== key) compareSlot = null
 }

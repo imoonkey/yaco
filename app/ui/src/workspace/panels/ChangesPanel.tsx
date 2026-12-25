@@ -14,7 +14,7 @@ import {
   useWorkspaceEnv, useWorkspaceDataContext, useWorkspaceSelection, useWorkspaceCommands,
 } from '../context'
 import { diffTabId } from '../../hooks/workspaceTypes'
-import { baseOf, compareKey, parentOf, refsKey, setCompare, shownOf, useCompareState, type CompareResult } from '../compareState'
+import { baseOf, compareKey, parentOf, refsKey, setCompare, setOfCommit, shownOf, useCompareState, type CompareResult } from '../compareState'
 import { PANEL_META } from '../panelMeta'
 import type { PanelDefinition, PanelHeaderSlots } from '../panelRegistry'
 
@@ -29,10 +29,9 @@ async function readCompare(
 }
 
 async function loadCommit(
-  key: string, projectName: string, commit: string, worktree: string | null | undefined, isCurrent = () => true,
+  key: string, projectName: string, commit: string, worktree: string | null | undefined,
 ): Promise<void> {
-  const ofCommit = await readCompare(projectName, parentOf(commit), commit, worktree, commit)
-  if (isCurrent()) setCompare(key, { ofCommit })
+  setOfCommit(key, await readCompare(projectName, parentOf(commit), commit, worktree, commit))
 }
 
 async function loadCompare(
@@ -76,7 +75,7 @@ function ChangesPanelBody() {
     mode && projectName ? `${key}:${base}:${head}` : null,
     isCurrent => loadCompare(key, projectName, base, head, worktree, isCurrent), git.changes, signal,
   )
-  useSteadyLoad(mode && commit ? `${key}:${commit}` : null, isCurrent => loadCommit(key, projectName, commit!, worktree, isCurrent), null)
+  useSteadyLoad(mode && commit ? `${key}:${commit}` : null, () => loadCommit(key, projectName, commit!, worktree), null)
 
   const row = (c: GitChange, refs?: [base: string, compare: string]) => {
     const isDir = c.path.endsWith('/')

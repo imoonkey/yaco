@@ -24,7 +24,7 @@ export function CommitList({ commits, chosen, onChoose }: {
         {chosen && <button type="button" onClick={() => onChoose(null)} className="h-full px-1.5 cursor-pointer" style={{ color: 'var(--sol-blue)' }}>Show all</button>}
       </div>
       {open && (
-        <div className="overflow-y-auto max-h-[121px] pointer-coarse:max-h-[154px]" data-testid="commit-list">
+        <div className="overflow-y-auto max-h-[77px] pointer-coarse:max-h-[98px]" data-testid="commit-list">
           {commits.map(({ hash, subject }) => (
             <button key={hash} type="button" aria-pressed={hash === chosen} data-selected={hash === chosen || undefined} title={`${hash} ${subject}`}
               onClick={() => onChoose(hash === chosen ? null : hash)}
