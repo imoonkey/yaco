@@ -73,10 +73,10 @@ export function readState(handle: string): SessionState | null {
   }
 }
 
-/** For a handle without a state that can be read. */
+/** A damaged file is not "not found": the agent can still run. */
 export function stateMissing(handle: string): CliError {
   const path = statePath(handle);
-  return existsSync(path)
+  return existsSync(path) && !readState(handle)
     ? new CliError(ErrCode.INVALID, `the state file of "${handle}" is damaged: ${path}. Its agent can still run: tmux attach -t '=${handle}'`)
     : new CliError(ErrCode.NOT_FOUND, `Session "${handle}" not found`);
 }

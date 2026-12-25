@@ -1,3 +1,17 @@
+## 2026-12-25: A crash or a bad bit does not cost data
+
+- An error for a damaged `tasks.json`, `projects.json` or `schedules.json` names a copy from before the last change (`~/.yaco/last-good`). An empty `tasks.json` is an error now: before, it was "no tasks", and the next change replaced it.
+- A damaged file with pins, read marks or channel bindings moves aside before the next write. Before, that write deleted it.
+- The event behind a cut last line of the event log stays. A damaged last run does not stop its schedule, and damaged answers do not stop a hook.
+- `yaco agent send`, `kill` and `capture` say that a state file is damaged, not that the session is not there.
+- -> See: [persistence.md](main/app/data-model/persistence.md#damaged-files)
+
+## 2026-12-25: A refused worktree cleanup deletes nothing
+
+- `yaco worktree cleanup <slug>` does all checks first. Before, it removed the folder and then refused the branch.
+- Without `--base` it compares with `main` (else `master`), as `cleanup --merged` does, and not with the upstream or the branch of the primary checkout.
+- -> See: [worktree.md](main/cli/worktree.md)
+
 ## 2026-12-25: A plan is answered in Chat in the fullscreen renderer of Claude too
 
 - **Fix:** Chat gave only "Open Terminal" for a plan when Claude ran with `tui: fullscreen`. The dialog is read in both renderers now, also when the plan is scrolled in its window.

@@ -127,11 +127,26 @@ Managed by: `server/src/lib/eventsLog.ts` (`appendEvent`, `readEvents`). Path re
 
 **A malformed line is skipped, never fatal.** `readEvents` parses line by line and drops
 one that fails `JSON.parse`, so a single bad write cannot poison the stream — the events
-on either side are still returned. Each skip warns once with the 1-based line number and a
+on either side are still returned. A last line that a crash cut gets its own line end before
+the next event, so that event stays. Each skip warns once with the 1-based line number and a
 snippet capped at 120 characters, with control bytes rendered as U+FFFD. The bound is
 deliberate: the log is parsed again after each change, so a warning must be short. The
 corruption this has actually been seen from is foreign bytes prepended to a valid event —
 a terminal OSC reply — which is why the snippet never emits raw control bytes.
+
+### Damaged files
+
+A crash or a bad bit can leave a file empty, cut or with a wrong character. No writer replaces a text that it could not read:
+
+| File | Next read | Next write |
+|---|---|---|
+| `projects.json`, `schedules.json`, `tasks.json` | an error that names the file and its last good copy; an empty file is damaged too | refused |
+| `web-push.json`, `channels/<scope>/auth.json` | an error that names the file | refused |
+| `ui-state/*.json`, `channels/<scope>/state.json`, `channels/enabled.json` | empty (channels off) | moves the old text to `<file>.damaged-<time>`, one line in the server log (`server/src/lib/set-aside.ts`) |
+| `sessions/<handle>.json` | the session is not in the lists; `yaco agent send`, `kill` and `capture` name the file | none |
+| `schedule-runs/`, `prompts/<handle>/_results.json` | as a file with no result | replaced |
+
+`${YACO_HOME}/last-good/<absolute path>` is the text of `projects.json`, `schedules.json` and each `tasks.json` from before its last change (`cli/src/lib/core/last-good.ts`). To repair: copy it over the damaged file. An agent in a sandbox that cannot write there changes the file without a copy. These files, `ui-state` and the channel files are flushed to the disk before the rename; the state of a session is not, because a crash ends the session.
 
 ### `${YACO_HOME}/ui-state/pinned-sessions.json`
 
@@ -160,7 +175,7 @@ A JSON array of dismissed **ACT** generation ids (`string[]`). An ACT condition 
 
 ### `${YACO_HOME}/schedules.json` and `schedule-runs/`
 
-`schedules.json` is an array of `{id, name, project, provider, prompt, cron, enabled}`. The server and the CLI read it for each use. `yaco schedule` is the one writer: it holds the lock `schedules.json.lock.d` and replaces the file in one step. When the file cannot be read, or one row is not valid (the `id` must be a UUID), that is an error for the whole file, and nothing writes over it.
+`schedules.json` is an array of `{id, name, project, provider, prompt, cron, enabled}`. The server and the CLI read it for each use. `yaco schedule` is the one writer: it holds the lock `schedules.json.lock.d` and replaces the file in one step. When the file cannot be read, or one row is not valid (the `id` must be a UUID), that is an error for the whole file, and nothing writes over it. The error names the [last good copy](#damaged-files).
 
 `schedule-runs/<id>/<epoch minute>.json` is the last run. `yaco schedule run` creates the file, empty, before the start, with a flag that fails when the file exists: that is the claim of the minute. The result (`project`, `session`, `createdAt`, or `error`) then goes into it, and `skippedAt` later. The files of older runs are deleted at the claim. The server touches `schedule-runs/.tick` each minute while its timer runs. -> See: [../ui/schedules.md](../ui/schedules.md)
 
