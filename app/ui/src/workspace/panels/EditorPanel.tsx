@@ -45,17 +45,16 @@ export function EditorPanel() {
   const activeFileContent = activeFileState?.draft ?? activeFileState?.serverContent ?? null
   const activeDiffTab = isDiffTab(activeTab)
   const parsedDiff = activeDiffTab && activeTab ? parseDiffTab(activeTab) : null
-  const activeDiffPath = parsedDiff?.path ?? null
-
-  const { activeDiff, editorDiffHunks } = useWorkspaceDiff({
-    activeDiffPath, activeFilePath, projectName, worktree,
-    activeFileContent, gitData: data.git,
-    compareBase: parsedDiff?.base, compareHead: parsedDiff?.compare,
-  })
-
-  const diffPath = parsedDiff?.path
+  const diffPath = parsedDiff?.path ?? null
   const compareBase = parsedDiff?.base
   const compareHead = parsedDiff?.compare
+
+  const { activeDiff, editorDiffHunks } = useWorkspaceDiff({
+    activeDiffPath: diffPath, activeFilePath, projectName, worktree,
+    activeFileContent, gitData: data.git,
+    compareBase, compareHead,
+  })
+
   const isCompareDiff = !!(compareBase && compareHead)
   const { changes } = data.git
   const [compareList, setCompareList] = useState<{ key: string; files: GitChange[] } | null>(null)
@@ -90,9 +89,6 @@ export function EditorPanel() {
 
   const handleFocusEditor = useCallback(() => commands.focusPane('editor', instanceId), [commands, instanceId])
   const handleCloseTab = useCallback(() => commands.closePane(instanceId), [commands, instanceId])
-  const handleNavigateDir = useCallback(async (dir: string) => {
-    commands.expandFolderInFiles(dir)
-  }, [commands])
 
   // The same file can be open in two panes, and only the one that the request names may take it.
   const myJump = jumpRequest && jumpRequest.path === activeFilePath
@@ -102,7 +98,7 @@ export function EditorPanel() {
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden min-w-0" style={{ backgroundColor: 'var(--sol-editor-bg)' }} onMouseDown={handleFocusEditor}>
-      <WorkspaceBreadcrumbs activeTab={activeTab} rootPath={effectivePath} onNavigateDir={handleNavigateDir} />
+      <WorkspaceBreadcrumbs activeTab={activeTab} rootPath={effectivePath} onNavigateDir={commands.expandFolderInFiles} />
       <WorkspaceEditorArea
         activeTab={activeTab}
         conflictTabs={conflictTabs}
@@ -124,7 +120,7 @@ export function EditorPanel() {
         onUpdateViewport={commands.updateViewport}
         onSetJumpRequest={actions.setJumpRequest}
         onNavigateToFile={commands.openFile}
-        onNavigateDir={handleNavigateDir}
+        onNavigateDir={commands.expandFolderInFiles}
         onFocusEditor={handleFocusEditor}
         onCloseTab={handleCloseTab}
         onFindFile={commands.showQuickOpen}

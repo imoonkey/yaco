@@ -79,7 +79,7 @@ export interface WorkspaceEditorAreaProps {
   onUpdateViewport: (path: string, line: number) => void
   onSetJumpRequest: (req: JumpRequest) => void
   onNavigateToFile: (path: string) => void
-  onNavigateDir: (dir: string) => Promise<void>
+  onNavigateDir: (dir: string) => void
   onFocusEditor: () => void
   onCloseTab: () => void
   onFindFile: () => void

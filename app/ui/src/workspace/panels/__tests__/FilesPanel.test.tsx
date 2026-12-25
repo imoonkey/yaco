@@ -30,7 +30,8 @@ import type { WorktreeInfo } from '../../../hooks/useProjectWorktrees'
 // Text search is lazy in the panel; stub it so search mode renders a sync marker
 // instead of pulling the ripgrep stream UI and its fetches.
 vi.mock('../../WorkspaceTextSearch', () => ({
-  WorkspaceTextSearch: () => <div>text-search-body</div>,
+  WorkspaceTextSearch: ({ onOpenFileAtLine }: { onOpenFileAtLine: (path: string, line: number, column: number) => void }) =>
+    <div onClick={() => onOpenFileAtLine('a.ts', 7, 1)}>text-search-body</div>,
 }))
 
 // --- jsdom shims for the real FileExplorer / useFileTree / useSSE stack ---
@@ -122,11 +123,13 @@ function renderFilesPanel(opts: RenderOpts = {}) {
   const setFilesMode = vi.fn()
   const showQuickOpen = vi.fn()
   const updateLayout = vi.fn()
+  const openFileAtLine = vi.fn()
   const commands = {
     setFilesMode,
     showQuickOpen,
     setFocusTarget: vi.fn(),
     openFile: vi.fn(),
+    openFileAtLine,
     setExplorerFocusedPath: vi.fn(),
     retargetPaths: vi.fn(),
     deletePath: vi.fn(),
@@ -170,7 +173,7 @@ function renderFilesPanel(opts: RenderOpts = {}) {
     </WorkspaceEnvContext.Provider>,
   )
 
-  return { ...view, setFilesMode, showQuickOpen, updateLayout, controllers, initialControllers, selectWorktree }
+  return { ...view, openFileAtLine, setFilesMode, showQuickOpen, updateLayout, controllers, initialControllers, selectWorktree }
 }
 
 describe('FilesPanel — chrome is framed (project-name title + explorer toolbar)', () => {
@@ -443,6 +446,12 @@ describe('FilesPanel — worktree picker (header toggle → INLINE list + non-de
     expect(within(region).getByText('task/feature-x')).toBeTruthy()
     expect(removeButton()).toBeTruthy()
     expect(screen.queryByRole('listbox', { name: 'Worktrees' })).toBeNull()
+  })
+
+  it('a match of the text search opens its file at the line', async () => {
+    const { openFileAtLine } = renderFilesPanel({ showTextSearch: true })
+    fireEvent.click(await screen.findByText('text-search-body'))
+    expect(openFileAtLine).toHaveBeenCalledWith('a.ts', 7, 1)
   })
 
   it('the indicator persists in search mode too (the reminder is shown at all times)', async () => {

@@ -151,12 +151,6 @@ export function FilesPanel() {
   }, [controllersRef, drainReveal])
   useEffect(() => { drainReveal() }, [drainReveal, fileTree])
 
-  // Not a plain setJumpRequest: a change of the focus during the reveal would send the open and the
-  // jump to two editors.
-  const handleOpenFileAtLine = useCallback((path: string, line: number, column: number) => {
-    commands.openFileAtLine(path, line, column)
-  }, [commands])
-
   return (
     <div className="h-full min-h-0 flex flex-col">
       {/* A selected worktree always shows here, also in the search, because it scopes both. */}
@@ -175,7 +169,7 @@ export function FilesPanel() {
           <LazyWorkspaceTextSearch
             projectName={projectName}
             worktree={worktree}
-            onOpenFileAtLine={handleOpenFileAtLine}
+            onOpenFileAtLine={commands.openFileAtLine}
           />
         </Suspense>
       ) : (

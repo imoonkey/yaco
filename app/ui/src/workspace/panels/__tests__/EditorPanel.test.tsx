@@ -582,6 +582,12 @@ describe('EditorPanel — what the editor reports goes to the file of the tab', 
     }
   })
 
+  it('a click on a folder of its path', () => {
+    const { commands } = open({ serverContent: '' })
+    fireEvent.click(screen.getByText('src'))
+    expect(commands.expandFolderInFiles).toHaveBeenCalledWith('src')
+  })
+
   it('the answer to a conflict', () => {
     const { commands } = open({ serverContent: 'disk', draft: 'mine' }, { conflictTabs: ['src/foo.ts'] })
     fireEvent.click(screen.getByRole('button', { name: 'Accept Disk Version' }))
