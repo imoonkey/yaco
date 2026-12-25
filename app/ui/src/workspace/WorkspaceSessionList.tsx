@@ -6,6 +6,8 @@ import { getProviderUi, startableProviders } from '../lib/providerUi'
 import { Menu, MenuItem } from '../components/Menu'
 import { useContextMenu } from '../components/useContextMenu'
 import { BadgeCount } from '../components/BadgeCount'
+import { StateMark, type StateKind } from '../components/StateMark'
+import { shortAge } from '../lib/shortAge'
 import { sanitizeSummary } from './sanitizeSummary'
 import { STARTING_SESSION_PREFIX } from './useWorkspaceSessions'
 import { SearchHighlightedText } from './SearchHighlightedText'
@@ -34,28 +36,11 @@ const PIN_ICON_STYLE: React.CSSProperties = { transform: 'rotate(45deg)', transf
 
 const continueProviders = startableProviders.filter(provider => provider !== 'shell')
 
-/** The state as a shape and a color: a disk waits for the user, an open ring works, a check
- *  mark is the turn of the user, a cross is dead, a thin ring is quiet. */
-function StateMark({ status, yourTurn, label }: { status: SessionStatus; yourTurn: boolean; label: string }) {
-  const works = status === 'processing' || status === 'starting'
-  const mark = status === 'blocked' ? <circle cx="6" cy="6" r="5" fill="var(--sol-orange)" />
-    : status === 'crashed' ? <path d="M2.5 2.5 9.5 9.5 M9.5 2.5 2.5 9.5" stroke="var(--sol-red)" strokeWidth="2.4" strokeLinecap="round" />
-      : works ? <circle cx="6" cy="6" r="4" fill="none" stroke={status === 'starting' ? 'var(--sol-yellow)' : 'var(--sol-cyan)'} strokeWidth="2.2" strokeDasharray="18 7.2" strokeLinecap="round" />
-        : yourTurn ? <path d="M2 6.4 4.8 9.2 10 3" fill="none" stroke="var(--sol-yellow)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-          : <circle cx="6" cy="6" r="3.2" fill="none" stroke="var(--sol-base1)" strokeWidth="1.2" />
-  return (
-    <span aria-label={label} className={`shrink-0 mt-[3px] ${works ? 'status-pulse' : ''}`}>
-      <svg width="12" height="12" viewBox="0 0 12 12" className="block" aria-hidden="true">{mark}</svg>
-    </span>
-  )
-}
-
-function shortAge(since: number): string {
-  const minutes = Math.floor((Date.now() - since) / 60_000)
-  if (Number.isNaN(minutes)) return ''
-  if (minutes < 1) return 'now'
-  if (minutes < 60) return `${minutes}m`
-  return minutes < 1440 ? `${Math.floor(minutes / 60)}h` : `${Math.floor(minutes / 1440)}d`
+function stateKind(status: SessionStatus, yourTurn: boolean): StateKind {
+  if (status === 'blocked') return 'waits'
+  if (status === 'crashed' || status === 'starting') return status
+  if (status === 'processing') return 'works'
+  return yourTurn ? 'your-turn' : 'quiet'
 }
 
 // Reason a blocked session is waiting → human-readable badge / a11y text.
@@ -265,7 +250,7 @@ export function SessionItem({
           <ChevronRight size={12} aria-hidden="true" style={{ transform: collapsed ? undefined : 'rotate(90deg)' }} />
         </button>
       ) : <span className="shrink-0 w-3.5" />}
-      <StateMark status={session.status} yourTurn={yourTurn} label={lead ? (session.status === 'blocked' ? `blocked: ${lead}` : lead) : yourTurn ? (session.status === 'idle' ? 'Your turn' : 'Replied') : session.status} />
+      <StateMark kind={stateKind(session.status, yourTurn)} label={lead ? (session.status === 'blocked' ? `blocked: ${lead}` : lead) : yourTurn ? (session.status === 'idle' ? 'Your turn' : 'Replied') : session.status} />
       {renaming ? (
         <input
           ref={inputRef}

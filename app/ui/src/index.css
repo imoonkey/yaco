@@ -20,6 +20,9 @@
   --lh-tight: 1.3;
   --lh-normal: 1.5;
 
+  /* Corner radius: each px radius is a multiple of it. */
+  --round: 1;
+
   /* Elevation (light) */
   --elevation-1: 0 1px 2px rgba(0,0,0,0.06), 0 1px 3px rgba(0,0,0,0.04);
   --elevation-2: 0 2px 8px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.06);
@@ -37,12 +40,38 @@
   --sol-status-error: var(--sol-red);
   --sol-status-warning: var(--sol-yellow);
 
+  /* Tints of a diff and of the theme switch */
+  --sol-tint-green: #859900;
+  --sol-tint-red: #dc322f;
+  --sol-tint-blue: #268bd2;
+  --sol-tint-yellow: #b58900;
+
+  /* Text on a filled accent, on a count badge and on a text search hit */
+  --sol-on-fill: var(--sol-base3);
+  --sol-on-badge: white;
+  --sol-on-match: var(--sol-base02);
+
+  /* Terminal colors that are no accent */
+  --sol-ansi-contrast: 1; /* The lowest contrast of a text; a provider can ask for more. */
+  --sol-ansi-black: var(--sol-base02);
+  --sol-ansi-white: var(--sol-base2);
+  --sol-ansi-bright-black: var(--sol-base03);
+  --sol-ansi-bright-red: var(--sol-orange);
+  --sol-ansi-bright-green: var(--sol-base01);
+  --sol-ansi-bright-yellow: var(--sol-base00);
+  --sol-ansi-bright-blue: var(--sol-base0);
+  --sol-ansi-bright-magenta: var(--sol-violet);
+  --sol-ansi-bright-cyan: var(--sol-base1);
+  --sol-ansi-bright-white: var(--sol-base3);
+
   /* Warning/conflict accent (git modified, conflict banners) */
   --sol-warning: #C4A241;
   /* Overlay & subtle surface (light) */
   --sol-overlay-bg: rgba(0,0,0,0.25);
   --sol-subtle-bg: rgba(0,0,0,0.06);
   --sol-subtle-bg-active: rgba(0,0,0,0.12);
+  /* A message of the user in the chat */
+  --sol-bubble-bg: var(--sol-code-bg);
   /* Glass surface for floating panels/dialogs */
   --sol-glass-bg: color-mix(in srgb, var(--sol-editor-bg) 90%, transparent);
 }
@@ -235,6 +264,15 @@
   --color-sol-diff-del: var(--sol-diff-del);
 }
 
+@theme {
+  --radius: calc(4px * var(--round));
+  --radius-sm: calc(4px * var(--round));
+  --radius-md: calc(6px * var(--round));
+  --radius-lg: calc(8px * var(--round));
+  --radius-xl: calc(12px * var(--round));
+  --radius-2xl: calc(16px * var(--round));
+}
+
 /* UI font-size scale — `static` emits all tokens unconditionally so inline
    var() usage works regardless of whether a matching utility class exists. */
 @theme static {
@@ -284,7 +322,7 @@
 .theme-toggle .icon-sun {
   background: var(--sol-editor-bg);
   color: var(--sol-yellow);
-  box-shadow: inset 0 0 0 1px rgba(181, 137, 0, 0.15);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sol-tint-yellow) 15%, transparent);
 }
 .theme-toggle .icon-moon {
   color: var(--sol-text-dim);
@@ -306,7 +344,7 @@
 [data-theme="dark"] .theme-toggle .icon-moon {
   background: var(--sol-editor-bg);
   color: var(--sol-blue);
-  box-shadow: inset 0 0 0 1px rgba(38, 139, 210, 0.15);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sol-tint-blue) 15%, transparent);
 }
 
 /* Mobile single-icon theme toggle — show only the active icon */
@@ -325,7 +363,7 @@
   position: relative;
   isolation: isolate;
   margin: 3px 1px;
-  border-radius: 4px;
+  border-radius: calc(4px * var(--round));
   background: transparent;
   overflow: hidden;
 }
@@ -431,7 +469,7 @@
 .chat-markdown a { position: relative; }
 .chat-copy:hover { color: var(--sol-text-dark); }
 .chat-code { position: relative; }
-.chat-code .chat-copy { top: 5px; right: 5px; bottom: auto; width: 26px; height: 24px; border-radius: 5px; background: var(--sol-code-bg); }
+.chat-code .chat-copy { top: 5px; right: 5px; bottom: auto; width: 26px; height: 24px; border-radius: calc(5px * var(--round)); background: var(--sol-code-bg); }
 @media (hover: hover) {
   .chat-copy { opacity: 0; transition: opacity var(--transition-fast); }
   .chat-block:hover > .chat-copy, .chat-code:hover > .chat-copy, .chat-copy:focus-visible { opacity: 1; }
@@ -453,8 +491,8 @@
   max-width: 85%;
   margin-left: auto;
   padding: 7px 12px;
-  border-radius: 14px 14px 4px 14px;
-  background: var(--sol-code-bg);
+  border-radius: calc(14px * var(--round)) calc(14px * var(--round)) calc(4px * var(--round)) calc(14px * var(--round));
+  background: var(--sol-bubble-bg);
   color: var(--sol-text-dark);
   font-size: var(--text-ui-xl);
   line-height: var(--lh-normal);
@@ -466,7 +504,7 @@
   align-items: center;
   gap: 4px;
   padding: 0 6px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--round));
   background: var(--sol-subtle-bg-active);
   font-size: var(--text-ui-md);
 }
@@ -475,7 +513,7 @@
   height: 60px;
   overflow: hidden;
   border: 1px solid var(--sol-border);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--round));
   background: var(--sol-code-bg);
   color: var(--sol-text);
   font-size: var(--text-ui-sm);
@@ -486,7 +524,7 @@
   justify-content: center;
   width: 22px;
   height: 22px;
-  border-radius: 0 0 0 8px;
+  border-radius: 0 0 0 calc(8px * var(--round));
   background: color-mix(in srgb, var(--sol-editor-bg) 85%, transparent);
   color: var(--sol-text-dark);
   cursor: pointer;
@@ -527,7 +565,7 @@
 .markdown-preview.chat-markdown .chat-code pre { margin-bottom: 0; }
 .markdown-preview.chat-markdown li :is(p, ul, ol) { margin-bottom: 4px; }
 .markdown-preview.chat-markdown :is(ul, ol) { padding-left: 1.6em; }
-.markdown-preview.chat-markdown pre { border-radius: 6px; }
+.markdown-preview.chat-markdown pre { border-radius: calc(6px * var(--round)); }
 .markdown-preview.chat-markdown code { font-size: 0.93em; }
 .markdown-preview.chat-markdown pre code { padding: 10px 12px; font-size: var(--text-ui-md); line-height: var(--lh-normal); }
 .markdown-preview.chat-markdown > :first-child { margin-top: 0; }
@@ -542,7 +580,7 @@
 }
 .chat-subagents {
   border: 1px solid var(--sol-border);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--round));
   overflow: hidden;
 }
 .chat-subagent { min-height: 32px; padding-block: 3px; }
@@ -560,7 +598,7 @@
   overflow: auto;
   padding: 8px 10px;
   border: 1px solid var(--sol-border);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--round));
   background: var(--sol-code-bg);
   color: var(--sol-text);
   font-family: var(--font-mono);
@@ -606,12 +644,12 @@
   overscroll-behavior: contain;
   padding: 4px;
   border: 1px solid var(--sol-border);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--round));
   background: var(--sol-editor-bg);
   box-shadow: var(--elevation-2);
   outline: none;
 }
-.chat-prompt-row { min-height: 30px; border-radius: 6px; color: var(--sol-text-dark); }
+.chat-prompt-row { min-height: 30px; border-radius: calc(6px * var(--round)); color: var(--sol-text-dark); }
 .chat-prompt-row time { color: var(--sol-text); }
 .chat-prompt-row:hover { background: var(--sol-subtle-bg); }
 .chat-prompt-row[aria-current] { background: color-mix(in srgb, var(--sol-blue) 15%, transparent); }
@@ -688,7 +726,7 @@
 }
 .chat-composer {
   border: 1px solid color-mix(in srgb, var(--sol-text-dim) 35%, transparent);
-  border-radius: 14px;
+  border-radius: calc(14px * var(--round));
   background: color-mix(in srgb, var(--sol-code-bg) 45%, var(--sol-editor-bg));
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
@@ -722,11 +760,11 @@
   overscroll-behavior: contain;
   padding: 4px;
   border: 1px solid var(--sol-border);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--round));
   background: var(--sol-editor-bg);
   box-shadow: var(--elevation-2);
 }
-.chat-picker-row { min-height: 28px; border-radius: 6px; color: var(--sol-text); }
+.chat-picker-row { min-height: 28px; border-radius: calc(6px * var(--round)); color: var(--sol-text); }
 .chat-picker-row:hover { background: var(--sol-subtle-bg); }
 .chat-picker-row[aria-selected="true"] { background: color-mix(in srgb, var(--sol-blue) 15%, transparent); }
 .chat-picker-name { color: var(--sol-text-dark); max-width: 60%; flex-shrink: 0; }
@@ -738,7 +776,7 @@
 .chat-suggestion:hover { color: var(--sol-text-dark); }
 .chat-suggestion kbd {
   border: 1px solid color-mix(in srgb, var(--sol-text-dim) 35%, transparent);
-  border-radius: 4px;
+  border-radius: calc(4px * var(--round));
   font-family: inherit;
 }
 .chat-round-button {
@@ -763,7 +801,7 @@
 .chat-round-button:disabled { background: var(--sol-subtle-bg); color: var(--sol-text-disabled); cursor: default; }
 .chat-blocked {
   border: 1px solid color-mix(in srgb, var(--sol-status-warning) 55%, transparent);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--round));
   background: color-mix(in srgb, var(--sol-status-warning) 12%, var(--sol-editor-bg));
 }
 .chat-blocked-notice {
@@ -793,9 +831,9 @@
 .chat-choice { min-height: 32px; padding-block: 5px; line-height: var(--lh-tight); overflow-wrap: anywhere; white-space: pre-wrap; background: var(--sol-editor-bg); }
 .chat-choice:disabled { opacity: 0.5; cursor: default; }
 @media (pointer: coarse) { .chat-choice { min-height: 44px; } }
-.chat-plain-button { border-radius: 8px; border: 1px solid color-mix(in srgb, var(--sol-text-dim) 45%, transparent); color: var(--sol-text-dark); }
+.chat-plain-button { border-radius: calc(8px * var(--round)); border: 1px solid color-mix(in srgb, var(--sol-text-dim) 45%, transparent); color: var(--sol-text-dark); }
 .chat-primary-button:disabled { opacity: 0.5; cursor: default; }
-.chat-primary-button { border-radius: 8px; background: var(--sol-accent); color: var(--sol-base3); }
+.chat-primary-button { border-radius: calc(8px * var(--round)); background: var(--sol-accent); color: var(--sol-base3); }
 
 html, body {
   overscroll-behavior: none;
@@ -953,7 +991,7 @@ body {
   padding: 0 16px 0 10px;
   color: var(--sol-green);
   border-left: 5px solid var(--sol-green);
-  border-radius: 2px;
+  border-radius: calc(2px * var(--round));
 }
 
 /* `/discuss` blocks: tint questions, replies, and the newest round so multi-round
@@ -990,7 +1028,7 @@ body {
 .markdown-preview mark {
   background: color-mix(in srgb, var(--sol-yellow) 32%, transparent);
   color: inherit;
-  border-radius: 3px;
+  border-radius: calc(3px * var(--round));
   padding: 0 0.25em;
 }
 /* The whole box already signals "newest", so don't double-highlight the marker. */
@@ -1002,7 +1040,7 @@ body {
 .markdown-preview code {
   color: var(--sol-code-fg);
   background: var(--sol-code-bg);
-  border-radius: 3px;
+  border-radius: calc(3px * var(--round));
   padding: 0.1em 0.35em;
   font-family: var(--font-mono);
   font-size: 1em;
@@ -1016,7 +1054,7 @@ body {
   overscroll-behavior-x: contain;
   background: var(--sol-code-bg);
   border: 1px solid var(--sol-border);
-  border-radius: 3px;
+  border-radius: calc(3px * var(--round));
 }
 
 .markdown-preview pre code {
@@ -1160,7 +1198,7 @@ body {
 
 .markdown-preview .mermaid:not([data-processed="true"]) {
   min-height: 80px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--round));
   background: linear-gradient(
     90deg,
     color-mix(in srgb, var(--sol-muted) 8%, transparent) 25%,
@@ -1220,18 +1258,6 @@ body {
   background-color: color-mix(in srgb, var(--sol-warning) 12%, transparent);
 }
 
-/* Notification rows — per-row tier wash driven by custom props so the resting
-   and hover backgrounds echo the badge color. Inline bg would beat a Tailwind
-   hover class, so hover lives here. Neutral (fyi) rows fall back to the warm
-   list-hover tint. */
-.notif-row {
-  background-color: var(--notif-tint, transparent);
-  transition: background-color 120ms;
-}
-.notif-row:hover {
-  background-color: var(--notif-tint-hover, var(--sol-hover-bg));
-}
-
 /* Sidebar section-header bar — solid header surface with a faint NEUTRAL hover
    (a few % of black/white over the header tint), not the warm list-selection
    color, so the full-width bar doesn't flash a bright band on hover. */
@@ -1252,7 +1278,7 @@ body {
   justify-content: center;
   width: var(--section-icon-box);
   height: var(--section-icon-box);
-  border-radius: 4px;
+  border-radius: calc(4px * var(--round));
   cursor: pointer;
   color: var(--sol-text-dim);
   transition: color 120ms cubic-bezier(0.2, 0, 0, 1), background-color 120ms;
@@ -1282,7 +1308,7 @@ body {
   display: flex;
   align-items: center;
   padding: 2px 3px;
-  border-radius: 4px;
+  border-radius: calc(4px * var(--round));
   color: var(--sol-text-dim);
   transition: color 120ms cubic-bezier(0.2, 0, 0, 1), background-color 120ms;
 }
@@ -1316,7 +1342,7 @@ body {
 /* Projects on a phone: one row to swipe, so that the sessions come first. */
 .project-strip { display: flex; gap: 6px; overflow-x: auto; padding: 8px 10px; scrollbar-width: none; }
 .project-strip > * { flex-shrink: 0; }
-.project-strip button { width: auto; height: 34px; padding-inline: 11px !important; border: 1px solid var(--sol-border) !important; border-radius: 8px; gap: 7px; font-size: var(--text-ui-lg); }
+.project-strip button { width: auto; height: 34px; padding-inline: 11px !important; border: 1px solid var(--sol-border) !important; border-radius: calc(8px * var(--round)); gap: 7px; font-size: var(--text-ui-lg); }
 .project-strip button[data-active] { border-color: var(--sol-accent) !important; }
 
 .panel-search-box {
@@ -1339,7 +1365,7 @@ body {
   border-bottom: 1px solid var(--sol-border);
 }
 .quick-search-box {
-  border-radius: 6px;
+  border-radius: calc(6px * var(--round));
   background-color: color-mix(in srgb, var(--sol-glass-bg) 88%, var(--sol-base3));
 }
 .quick-search-ignore-button {
@@ -1421,7 +1447,7 @@ body {
 /* Skeleton loading row */
 .skeleton-row {
   height: 10px;
-  border-radius: 4px;
+  border-radius: calc(4px * var(--round));
   background: linear-gradient(
     90deg,
     color-mix(in srgb, var(--sol-muted) 12%, transparent) 25%,
@@ -1460,7 +1486,7 @@ body {
 
 .changes-skeleton-row {
   height: 18px;
-  border-radius: 3px;
+  border-radius: calc(3px * var(--round));
   background: linear-gradient(
     90deg,
     color-mix(in srgb, var(--sol-muted) 8%, transparent) 25%,
@@ -1535,7 +1561,7 @@ body {
 .session-end { position: relative; }
 /* Pin and kill are over the meta data. They are transparent and not absent, so the Tab key reaches them. */
 .session-actions { position: absolute; inset-block: 0; right: 0; display: flex; align-items: center; gap: 2px; opacity: 0; }
-.session-action { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 18px; border-radius: 4px; cursor: pointer; }
+.session-action { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 18px; border-radius: calc(4px * var(--round)); cursor: pointer; }
 .session-row:has(.session-action:focus-visible) .session-actions { opacity: 1; }
 .session-row:has(.session-action:focus-visible) .session-meta { opacity: 0; }
 @media (hover: hover) {

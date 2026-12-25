@@ -15,7 +15,7 @@ function MetaChip({ children, color, mono }: { children: React.ReactNode; color?
         fontSize: 'var(--text-ui-xs)',
         lineHeight: 'var(--lh-tight)',
         padding: '1px 5px',
-        borderRadius: 4,
+        borderRadius: 'calc(4px * var(--round))',
         color: color ?? 'var(--sol-base01)',
         backgroundColor: 'var(--sol-subtle-bg)',
         fontFamily: mono ? 'var(--font-mono)' : undefined,
@@ -96,7 +96,7 @@ export function TaskGraphTooltip({ target, graph, containerRef }: {
         boxShadow: 'var(--elevation-2)',
         padding: '6px 10px',
         maxWidth: 300,
-        borderRadius: 5,
+        borderRadius: 'calc(5px * var(--round))',
         pointerEvents: 'none' as const,
         zIndex: 30,
       }}

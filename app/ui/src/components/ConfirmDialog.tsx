@@ -54,7 +54,7 @@ export function ConfirmDialog({ title, description, confirmLabel, danger, onConf
           className="px-3.5 py-1.5 rounded-md text-ui-md font-medium cursor-pointer hover:opacity-85"
           style={{
             backgroundColor: danger ? 'var(--sol-red)' : 'var(--sol-accent)',
-            color: 'var(--sol-base3)',
+            color: danger ? 'var(--sol-on-fill)' : 'var(--sol-base3)',
             transition: 'all 120ms cubic-bezier(0.2, 0, 0, 1)',
           }}
         >

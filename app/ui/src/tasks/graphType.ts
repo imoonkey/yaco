@@ -14,6 +14,8 @@
 export const TITLE_FONT_SIZE = 13 // node title + canvas measurement font
 export const ESTIMATE_FONT_SIZE = 9 // estimate badge
 export const COUNT_FONT_SIZE = 10 // group progress / dep count / edge count / ruler ticks
+// Upper limit of the mean advance of a digit or slash at COUNT_FONT_SIZE.
+export const COUNT_CHAR_W = COUNT_FONT_SIZE * 0.54
 export const SECTION_FONT_SIZE = 11 // workset section header
 
 export const RAIL_FONT_SIZE = 10.5 // metadata rail badge text

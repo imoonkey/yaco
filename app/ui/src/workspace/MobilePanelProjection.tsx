@@ -22,6 +22,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode
 import { Sun, Moon, X, AlertTriangle, FileDiff } from 'lucide-react'
 import { PaneSwitch } from '../components/PaneSwitch'
 import { LandscapeNav } from '../components/LandscapeNav'
+import { SkinPicker } from '../components/SkinPicker'
 import { toggleTheme } from '../lib/theme'
 import { PanelHost } from './PanelHost'
 import { PanelChromeContext, type PanelChromeSlot } from './panelChrome'
@@ -202,6 +203,7 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
               <div className="absolute z-50 flex flex-col items-center gap-1.5" style={{ top: MARGIN_TOP, right: MARGIN_RIGHT, width: 32 }}>
                 {notificationBell}
                 {usageIndicator}
+                <SkinPicker size={14} className="w-8 h-8" />
                 <button
                   className="flex items-center justify-center rounded-lg cursor-pointer theme-toggle-single"
                   style={{ width: 32, height: 32, color: 'var(--sol-text-dim)', transition: 'color 120ms' }}
@@ -215,7 +217,7 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
               </div>
             </>
           ) : (
-            <div className="shrink-0 border-b border-[var(--sol-border)] px-2 py-2 flex items-center gap-1.5" style={{ backgroundColor: 'var(--sol-editor-bg)' }}>
+            <div className="shrink-0 border-b border-[var(--sol-border)] px-2 py-2 flex items-center gap-1" style={{ backgroundColor: 'var(--sol-editor-bg)' }}>
               <div className="flex-1 min-w-0">
                 <PaneSwitch
                   options={PANE_OPTIONS}
@@ -225,6 +227,7 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
               </div>
               {usageIndicator}
               {notificationBell}
+              <SkinPicker size={14} className="p-1" />
               <button className="theme-toggle-single shrink-0 rounded p-1 cursor-pointer text-[var(--sol-text-dim)] hover:text-[var(--sol-text)]" onClick={toggleTheme} title="Toggle theme" aria-label="Toggle theme" style={{ transition: 'color 120ms' }}>
                 <Sun size={14} strokeWidth={2.5} className="icon-sun" />
                 <Moon size={14} strokeWidth={2.5} className="icon-moon" />

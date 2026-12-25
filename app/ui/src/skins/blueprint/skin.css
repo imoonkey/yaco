@@ -1,0 +1,191 @@
+/* Blueprint: blue lines on a white print; at night white lines on the blue sheet. */
+@font-face {
+  font-family: 'Sofia Sans';
+  font-weight: 400 700;
+  font-display: swap;
+  size-adjust: 106%;
+  src: url('https://fonts.gstatic.com/s/sofiasans/v20/Yq6R-LCVXSLy9uPBwlATrOF6kjouQb4.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215;
+}
+
+:root[data-skin="blueprint"] {
+  text-rendering: geometricPrecision;
+  --font-ui: 'Sofia Sans', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --round: 0.25;
+  --sol-bubble-bg: #e1e8ff;
+  --sol-subtle-bg: rgb(36 67 196 / 0.08);
+  --sol-subtle-bg-active: rgb(36 67 196 / 0.16);
+  --elevation-1: 0 0 0 transparent;
+  --elevation-2: 3px 3px 0 rgb(38 70 190 / 0.16);
+  --elevation-3: 6px 6px 0 rgb(38 70 190 / 0.18);
+  --sol-ansi-contrast: 3;
+
+  /* Accents */
+  --sol-yellow: #826103;
+  --sol-orange: #a74401;
+  --sol-red: #c3021f;
+  --sol-magenta: #bf1c7f;
+  --sol-violet: #8048c8;
+  --sol-blue: #275be0;
+  --sol-cyan: #077277;
+  --sol-green: #0f7722;
+  --sol-warning: #826103;
+
+  /* Surfaces and lines */
+  --sol-bg: #eef2fe;
+  --sol-header-bg: #eef2fe;
+  --sol-sidebar-bg: #eef2fe;
+  --sol-editor-bg: #f9fbff;
+  --sol-editor-widget-bg: #eef2fe;
+  --sol-tabs-bg: #e4eafd;
+  --sol-tab-bg: #9fb3ee;
+  --sol-input-bg: #f9fbff;
+  --sol-border: #9fb3ee;
+  --sol-list-active-bg: #c9d6ff;
+  --sol-hover-bg: #10152412;
+  --sol-focus-border: #275be0;
+  --sol-accent: #2443c4;
+  --sol-on-fill: #f9fbff;
+  --sol-on-badge: #f9fbff;
+  --sol-on-match: #23346d;
+
+  /* Text */
+  --sol-text-dark: #23346d;
+  --sol-text: #394d88;
+  --sol-text-brown: #394d88;
+  --sol-text-dim: #495e9a;
+  --sol-text-faint: #495e9a;
+  --sol-text-disabled: #96b0f2;
+  --sol-muted: #7189c9;
+  --sol-input-fg: #2e417a;
+
+  /* Editor and preview */
+  --sol-editor-fg: #2e417a;
+  --sol-editor-cursor: #2443c4;
+  --sol-editor-selection-bg: #d3ddff;
+  --sol-editor-line-highlight-bg: #f0f4fe;
+  --sol-editor-linenum-active: #2e417a;
+  --sol-search-match-bg: #c9d6ff;
+  --sol-syntax-comment: #566caa;
+  --sol-syntax-modifier: #394d88;
+  --sol-code-bg: #ecf1fe;
+  --sol-code-fg: #2e417a;
+  --sol-preview-text: #2e417a;
+  --sol-preview-heading: #23346d;
+  --sol-preview-heading-border: #9fb3ee;
+  --sol-diff-add: #0f7722;
+  --sol-diff-del: #a74401;
+  --sol-tint-green: #409d48;
+  --sol-tint-red: #db4241;
+  --sol-tint-blue: #5782e0;
+  --sol-tint-yellow: #cd9c1f;
+
+  /* Grays and terminal */
+  --sol-base03: #0e1a4d;
+  --sol-base02: #1c2f86;
+  --sol-base01: #394d88;
+  --sol-base00: #394d88;
+  --sol-base0: #495e9a;
+  --sol-base1: #677ebd;
+  --sol-base2: #e6ecff;
+  --sol-base3: #f9fbff;
+  --sol-ansi-black: #23346d;
+  --sol-ansi-white: #6a81c0;
+  --sol-ansi-bright-black: #586eab;
+  --sol-ansi-bright-red: #ff5452;
+  --sol-ansi-bright-green: #34a541;
+  --sol-ansi-bright-yellow: #b68904;
+  --sol-ansi-bright-blue: #588cff;
+  --sol-ansi-bright-magenta: #fe42af;
+  --sol-ansi-bright-cyan: #05a0a7;
+  --sol-ansi-bright-white: #7189c9;
+}
+
+:root[data-skin="blueprint"][data-theme="dark"] {
+  --sol-bubble-bg: #234a8c;
+  --sol-subtle-bg: rgb(255 255 255 / 0.07);
+  --sol-subtle-bg-active: rgb(255 255 255 / 0.14);
+  --elevation-2: 3px 3px 0 rgb(3 14 38 / 0.5);
+  --elevation-3: 6px 6px 0 rgb(3 14 38 / 0.5);
+  --sol-ansi-contrast: 3;
+
+  /* Accents */
+  --sol-yellow: #d0ad31;
+  --sol-orange: #f3a36a;
+  --sol-red: #fca0a0;
+  --sol-magenta: #e997be;
+  --sol-violet: #bba6e4;
+  --sol-blue: #78b7e2;
+  --sol-cyan: #52c0c0;
+  --sol-green: #79c16a;
+  --sol-warning: #d0ad31;
+
+  /* Surfaces and lines */
+  --sol-bg: #0d2a5c;
+  --sol-header-bg: #0d2a5c;
+  --sol-sidebar-bg: #0d2a5c;
+  --sol-editor-bg: #12356f;
+  --sol-editor-widget-bg: #0d2a5c;
+  --sol-tabs-bg: #0a2450;
+  --sol-tab-bg: #4a70b4;
+  --sol-input-bg: #0d2a5c;
+  --sol-border: #4a70b4;
+  --sol-list-active-bg: #2f61b0;
+  --sol-hover-bg: #ffffff0f;
+  --sol-focus-border: #78b7e2;
+  --sol-accent: #2f62d8;
+  --sol-on-fill: #12356f;
+  --sol-on-badge: #12356f;
+  --sol-on-match: #e9f2fe;
+
+  /* Text */
+  --sol-text-dark: #e9f2fe;
+  --sol-text: #bacbe0;
+  --sol-text-brown: #bacbe0;
+  --sol-text-dim: #aabacf;
+  --sol-text-faint: #aabacf;
+  --sol-text-disabled: #536274;
+  --sol-muted: #748397;
+  --sol-input-fg: #d6e7fd;
+
+  /* Editor and preview */
+  --sol-editor-fg: #d6e7fd;
+  --sol-editor-cursor: #ffffff;
+  --sol-editor-selection-bg: #28559f;
+  --sol-editor-line-highlight-bg: #173d7c;
+  --sol-editor-linenum-active: #d6e7fd;
+  --sol-search-match-bg: #2d5eac;
+  --sol-syntax-comment: #9babc0;
+  --sol-syntax-modifier: #bacbe0;
+  --sol-code-bg: #0f2f65;
+  --sol-code-fg: #d6e7fd;
+  --sol-preview-text: #d6e7fd;
+  --sol-preview-heading: #e9f2fe;
+  --sol-preview-heading-border: #4a70b4;
+  --sol-diff-add: #79c16a;
+  --sol-diff-del: #f3a36a;
+  --sol-tint-green: #68b457;
+  --sol-tint-red: #da404e;
+  --sol-tint-blue: #008fd2;
+  --sol-tint-yellow: #c4a11e;
+
+  /* Grays and terminal */
+  --sol-base03: #071a3c;
+  --sol-base02: #071a3c;
+  --sol-base01: #bacbe0;
+  --sol-base00: #bacbe0;
+  --sol-base0: #aabacf;
+  --sol-base1: #7e8ea2;
+  --sol-base2: #dfe9ff;
+  --sol-base3: #f9fbff;
+  --sol-ansi-black: #748397;
+  --sol-ansi-white: #d6e7fd;
+  --sol-ansi-bright-black: #808fa3;
+  --sol-ansi-bright-red: #ec9e9d;
+  --sol-ansi-bright-green: #85c178;
+  --sol-ansi-bright-yellow: #ceb051;
+  --sol-ansi-bright-blue: #84b8dd;
+  --sol-ansi-bright-magenta: #e59ebf;
+  --sol-ansi-bright-cyan: #69c1c0;
+  --sol-ansi-bright-white: #e9f2fe;
+}
