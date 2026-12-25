@@ -261,9 +261,9 @@ The authoritative runtime view. This is the **single source of runtime truth**. 
 - **Row order is ascending by `name`** and is part of the contract, not an accident of the directory read. -> See: [architecture.md#read-ordering](architecture.md#read-ordering).
 - Projection is the pure `toSessionRow` helper exported from `yaco-cli/core/agent` and shared with the app server's hot state-file reads. The resolvers (`resolveSession`/`reconcileSession`) are **not** exported from the core package — they stay CLI-only so the app never pulls liveness/GC into its hot read path.
 
-### `yaco agent status <handle> [--reconcile] --json`
+### `yaco agent status [<handle>] [--reconcile] --json`
 
-- Single-session view. **Default is a PURE READ** (`resolveSession`): same read-only resolution as `list`, no writes, no deletes. The handle is **required**: `yaco agent status` with no handle exits non-zero (`USAGE`). There is no no-arg collection mode — use `yaco agent list`. An absent or confirmed-dead session exits non-zero (`NOT_FOUND`) **without deleting** — the `--json` failure envelope is `{ok:false,error:{code:"NOT_FOUND"}}`, never `{ok:true,data:{error:"not found"}}`.
+- Single-session view. **Default is a PURE READ** (`resolveSession`): same read-only resolution as `list`, no writes, no deletes. Without a handle it is `yaco agent list`. An absent or confirmed-dead session exits non-zero (`NOT_FOUND`) **without deleting** — the `--json` failure envelope is `{ok:false,error:{code:"NOT_FOUND"}}`, never `{ok:true,data:{error:"not found"}}`.
 - `--reconcile` mirrors `list --reconcile`: it persists a stale-status / backfill correction and GCs a confirmed-dead tombstone. Default `status` is pure; reach for `--reconcile` only when a single-session correction must be written.
 - `contextLeft` is as in `list`, also with `--reconcile`.
 - `prompt`, only of a `blocked` session: what it asks, with the `id`, the questions and options or the permission request, and `answerable`. It is the same read as in the app ([prompts.md](prompts.md#which-prompt)), and has what `yaco agent answer` needs. Absent when the screen cannot be read; with a record that cannot be read, `answerable` is false and `reason` says why. Text mode has only the line `asks`.
@@ -275,7 +275,7 @@ The authoritative runtime view. This is the **single source of runtime truth**. 
 
 ### Wait for an idle session
 
-`yaco agent wait <handle> --idle` returns when the session does not work any more, at once when that is
+`yaco agent wait <handle>` (or with `--idle`) returns when the session does not work any more, at once when that is
 so already. The result is `{ handle, provider, outcome, text, background? }`; text mode prints `text`.
 It reads the state file each 0.5 s, and tmux when the state is not `processing` or is stale.
 
