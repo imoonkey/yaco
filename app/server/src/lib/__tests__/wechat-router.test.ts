@@ -158,6 +158,11 @@ describe('dispatch', () => {
     expect(await dispatchText({ conversationId: 'wx-unbound' }, { name: 'new', args: ['ruby'] })).toMatch(/no current project/)
   })
 
+  it.each([['h', 'help'], ['p', 'projects'], ['s', 'sessions'], ['m', 'messages'], ['cap', 'capture'], ['f', 'file']])('/%s is /%s', async (short, long) => {
+    const say = (name: string) => dispatchText({ conversationId: 'wx-short' }, { name, args: [] })
+    expect(await say(short)).toBe(await say(long))
+  })
+
   it('/new without current project errors before spawning', async () => {
     const out = await dispatchText({ conversationId: 'wx-no-project' }, { name: 'new', args: ['claude'] })
     expect(out).toMatch(/no current project/)

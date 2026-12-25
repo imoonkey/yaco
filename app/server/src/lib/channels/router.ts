@@ -42,11 +42,6 @@ export function parseCommand(text: string): ParsedCommand | null {
   return { name: parts[0].toLowerCase(), args: parts.slice(1) }
 }
 
-const KNOWN_COMMANDS = new Set([
-  'help', 'h', 'projects', 'p', 'use', 'sessions', 's', 'who', 'exit',
-  'last', 'messages', 'm', 'capture', 'cap', 'new', 'file', 'f',
-])
-
 // They must keep their order with plain text: a message after "/use s X" must go to X. The others
 // can go past the queue.
 const STATE_CHANGING_COMMANDS = new Set(['use', 'new', 'exit'])
@@ -542,39 +537,23 @@ export function createRouter(store: BindingStore) {
     return [status, '', HELP_TEXT].join('\n')
   }
 
-  async function dispatch(ctx: CommandContext, command: ParsedCommand): Promise<ChannelReply> {
-    switch (command.name) {
-      case 'help':
-      case 'h':
-        return textReply(await handleHelp(ctx))
-      case 'projects':
-      case 'p':
-        return textReply(await handleProjects(ctx))
-      case 'use':
-        return textReply(await handleUse(ctx, command.args))
-      case 'sessions':
-      case 's':
-        return textReply(await handleSessions(ctx))
-      case 'who':
-        return textReply(await handleWho(ctx))
-      case 'exit':
-        return textReply(await handleExit(ctx, command.args))
-      case 'last':
-        return textReply(await handleLast(ctx, command.args))
-      case 'messages':
-      case 'm':
-        return textReply(await handleMessages(ctx, command.args))
-      case 'capture':
-      case 'cap':
-        return textReply(await handleCapture(ctx, command.args))
-      case 'new':
-        return textReply(await handleNew(ctx, command.args))
-      case 'file':
-      case 'f':
-        return handleFile(ctx, command.args)
-      default:
-        return textReply(`unknown command: /${command.name} — run /help`)
-    }
+  const commands = new Map<string, (ctx: CommandContext, args: string[]) => Promise<string | ChannelReply>>([
+    ['help', handleHelp], ['h', handleHelp],
+    ['projects', handleProjects], ['p', handleProjects],
+    ['use', handleUse],
+    ['sessions', handleSessions], ['s', handleSessions],
+    ['who', handleWho],
+    ['exit', handleExit],
+    ['last', handleLast],
+    ['messages', handleMessages], ['m', handleMessages],
+    ['capture', handleCapture], ['cap', handleCapture],
+    ['new', handleNew],
+    ['file', handleFile], ['f', handleFile],
+  ])
+
+  async function dispatch(ctx: CommandContext, { name, args }: ParsedCommand): Promise<ChannelReply> {
+    const reply = await commands.get(name)!(ctx, args)
+    return typeof reply === 'string' ? textReply(reply) : reply
   }
 
   async function handleMessage(
@@ -583,7 +562,7 @@ export function createRouter(store: BindingStore) {
     onReply: ReplyCallback,
   ): Promise<void> {
     const command = parseCommand(text)
-    if (command && KNOWN_COMMANDS.has(command.name)) {
+    if (command && commands.has(command.name)) {
       const reply = await dispatch(ctx, command)
       if (reply.kind !== 'text' || reply.text) await onReply(reply)
       return
@@ -596,6 +575,6 @@ export function createRouter(store: BindingStore) {
     dispatch,
     parseCommand,
     isReadOnlyCommand: (name: string) =>
-      KNOWN_COMMANDS.has(name) && !STATE_CHANGING_COMMANDS.has(name),
+      commands.has(name) && !STATE_CHANGING_COMMANDS.has(name),
   }
 }
