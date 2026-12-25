@@ -6,6 +6,7 @@ import { SectionRefreshButton } from '../SectionHeader'
 import { ListSkeleton } from '../ListSkeleton'
 import { fetchGitCompare } from '../../hooks/useApi'
 import { useSignalCount } from '../../hooks/useSSE'
+import { useSteadyLoad } from '../../hooks/useSteadyLoad'
 import { errorText } from '../../lib/apiError'
 import type { GitChange } from '../../types'
 import {
@@ -18,15 +19,15 @@ import type { PanelDefinition, PanelHeaderSlots } from '../panelRegistry'
 
 async function loadCompare(
   key: string, projectName: string, base: string | null, head: string,
-  worktree: string | null | undefined, signal?: AbortSignal,
+  worktree: string | null | undefined, isCurrent = () => true,
 ): Promise<void> {
   if (!projectName) return
   const resultKey = `${base}:${head}`
   try {
     const result = await fetchGitCompare(projectName, base, head, worktree)
-    if (!signal?.aborted) setCompare(key, { result: { ...result, key: resultKey } })
+    if (isCurrent()) setCompare(key, { result: { ...result, key: resultKey } })
   } catch (e) {
-    if (!signal?.aborted) setCompare(key, { result: { files: [], stats: { added: 0, deleted: 0 }, key: resultKey, error: errorText(e) } })
+    if (isCurrent()) setCompare(key, { result: { files: [], stats: { added: 0, deleted: 0 }, key: resultKey, error: errorText(e) } })
   }
 }
 
@@ -56,12 +57,10 @@ function ChangesPanelBody() {
 
   // A merge or a commit can change the comparison and leave the git status equal.
   const signal = useSignalCount('git', { project: projectName, worktree: worktree ?? null })
-  useEffect(() => {
-    if (!mode || !projectName) return
-    const controller = new AbortController()
-    void loadCompare(key, projectName, base, head, worktree, controller.signal)
-    return () => controller.abort()
-  }, [mode, base, head, projectName, worktree, key, git.changes, signal])
+  useSteadyLoad(
+    mode && projectName ? `${key}:${base}:${head}` : null,
+    isCurrent => loadCompare(key, projectName, base, head, worktree, isCurrent), git.changes, signal,
+  )
 
   const row = (c: GitChange, refs?: [base: string, compare: string]) => {
     const isDir = c.path.endsWith('/')

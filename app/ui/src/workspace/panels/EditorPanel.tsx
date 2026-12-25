@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { diffTabId, isDiffTab, isFileTab, parseDiffTab } from '../../hooks/workspaceTypes'
 import { editorTabByInstance } from '../../hooks/useLayoutState'
 import { editorTabView } from '../panelLayoutModel'
 import { fetchGitCompare } from '../../hooks/useApi'
 import { useSignalCount } from '../../hooks/useSSE'
+import { useSteadyLoad } from '../../hooks/useSteadyLoad'
 import type { GitChange } from '../../types'
 import type { DiffFiles } from '../diff/DiffTab'
 import {
@@ -60,15 +61,10 @@ export function EditorPanel() {
 
   // A merge or a commit can change the list and leave the git status equal.
   const signal = useSignalCount('git', { project: projectName, worktree: worktree ?? null })
-  useEffect(() => {
-    if (!isCompareDiff || !projectName) return
-    const key = `${compareBase}:${compareHead}`
-    const controller = new AbortController()
-    fetchGitCompare(projectName, compareBase, compareHead, worktree)
-      .then(result => { if (!controller.signal.aborted) setCompareList({ key, files: result.files }) })
-      .catch(() => { if (!controller.signal.aborted) setCompareList({ key, files: [] }) })
-    return () => controller.abort()
-  }, [isCompareDiff, compareBase, compareHead, projectName, worktree, changes, signal])
+  useSteadyLoad(isCompareDiff && projectName ? `${projectName}:${worktree ?? ''}:${compareBase}:${compareHead}` : null, async isCurrent => {
+    const files = await fetchGitCompare(projectName, compareBase!, compareHead!, worktree).then(result => result.files, () => [])
+    if (isCurrent()) setCompareList({ key: `${compareBase}:${compareHead}`, files })
+  }, changes, signal)
 
   const navigateDiffFile = useCallback((path: string) => {
     actions.openPreviewDiffTabByIdIn(instanceId, diffTabId(path, compareBase, compareHead))

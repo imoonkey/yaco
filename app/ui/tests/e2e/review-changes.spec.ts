@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEVICES, FakeSession, openChat, type Device } from './helpers/chat'
-import { activityPanel, createFixtureProject, type FixtureProject } from './helpers/workspace'
+import { activityPanel, createFixtureProject, provisionWorkspace, type FixtureProject } from './helpers/workspace'
 
 // From a session that worked in a worktree to what it changed there, and back.
 
@@ -113,3 +113,20 @@ for (const device of ['desktop', 'phone'] as Device[]) {
     })
   })
 }
+
+test('a slow git shows its comparison while an agent goes on writing', async ({ page, request }) => {
+  const project = await provisionWorkspace(page, request, { files: { 'app.txt': 'one\n' } })
+  writeFileSync(join(project.path, '.git/e2e-slow'), '')
+  let n = 0
+  const writes = setInterval(() => writeFileSync(join(project.path, 'app.txt'), `${n++}\n`), 300)
+  try {
+    await page.getByRole('button', { name: 'Compare refs' }).click()
+    await expect(rows(page)).toHaveCount(0)
+    await expect.poll(() => changed(page), { timeout: 8_000 }).toEqual(['app.txt'])
+    await rows(page).first().click()
+    await expect(diff(page)).toBeVisible()
+  } finally {
+    clearInterval(writes)
+    await project.dispose()
+  }
+})
