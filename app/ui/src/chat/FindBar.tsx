@@ -10,9 +10,11 @@ interface Marks { all: Range[]; now: Range[] }
 /** The names of the highlights are those of the page, and two chats can have their bar open. */
 const bars = new Set<Marks>()
 function paint(): void {
-  const open = [...bars]
-  CSS.highlights.set('chat-find', new Highlight(...open.flatMap(({ all }) => all)))
-  CSS.highlights.set('chat-find-now', new Highlight(...open.flatMap(({ now }) => now)))
+  for (const [name, part] of [['chat-find', 'all'], ['chat-find-now', 'now']] as const) {
+    const highlight = new Highlight()
+    for (const marks of bars) for (const range of marks[part]) highlight.add(range)
+    CSS.highlights.set(name, highlight)
+  }
 }
 
 /** `drawn` changes with the rows. `show` draws the rows around a message, and opens it when it is folded. */

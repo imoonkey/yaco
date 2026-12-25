@@ -37,6 +37,10 @@ it('does not stop at a short text that other rows push out of the view', () => {
   show({ key: '1:0', top: 200, height: 40 }, { key: '1:0', top: -20, height: 40 })
   expect(hold).not.toHaveBeenCalled()
 })
+it('does not stop at a long answer that has ended when rows below it push it out of the view', () => {
+  show({ key: '1:0', top: 60, height: 460 }, { key: '1:0', top: -20, height: 460 })
+  expect(hold).not.toHaveBeenCalled()
+})
 it('does not stop at an answer that was there, nor again when the log takes over the live text', () => {
   show({ key: '1:0', top: -700, height: 1300 }, { key: '1:0', top: -720, height: 1300 })
   show({ key: 'live', top: -700, height: 1300 }, { key: '3:0', top: -700, height: 1300 })

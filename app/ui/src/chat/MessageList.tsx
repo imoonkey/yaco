@@ -155,17 +155,19 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
   const readOn = () => {
     const scroller = scrollerRef.current!
     if (scroller.scrollTop <= -BOTTOM_PX) return
-    // By the answer and not by the height of the list: rows can go at its top, and a line can come in.
     const answers = () => [...scroller.querySelectorAll<HTMLElement>('[data-copyable]')]
     const answer = answers().at(-1)
     if (!answer) return release()
-    const { block } = answer.dataset
-    const above = answers().at(-2)?.dataset.block
+    const all = allBlocks()
+    // The log can have taken over the live text: it is the first answer after what was held.
+    const key = answer.dataset.block ?? all.find(block => (
+      block.kind === 'message' && block.item.kind === 'assistant' && !block.isOpenQuestion && Number.parseInt(block.key, 10) >= frozen!.end
+    ))?.key
+    // Around the answer, as many rows can have come below it.
+    const span = key === undefined ? null : spanAround(all, key)
     const { top } = answer.getBoundingClientRect()
-    flushSync(() => setFrozen(held => held && { ...held, end: page.end, sent, preview }))
-    const now = answers()
-    // The log can have taken over the live text: it is the next answer after the one above.
-    const same = now.find(row => block !== undefined && row.dataset.block === block) ?? now[now.findIndex(row => above !== undefined && row.dataset.block === above) + 1]
+    flushSync(() => setFrozen(held => held && { ...held, end: page.end, sent, preview, ...(span && { span, laidFrom: Number.parseInt(key!, 10) }) }))
+    const same = span ? scroller.querySelector(`[data-block="${key}"]`) : answers().at(-1)
     if (same) scroller.scrollTop += same.getBoundingClientRect().top - top
     if (scroller.scrollTop > -BOTTOM_PX) release()
   }

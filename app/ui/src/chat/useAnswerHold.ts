@@ -9,7 +9,7 @@ const LONG_PART = 0.75
 export function useAnswerHold(scrollerRef: RefObject<HTMLElement | null>, hold: (() => void) | null): RefObject<number | null> {
   /** Where the list stopped. It can be near the end, but the user did not scroll there. */
   const stoppedAt = useRef<number | null>(null)
-  const before = useRef<{ key: string | null; top: number } | null>(null)
+  const before = useRef<{ key: string | null; top: number; height: number } | null>(null)
   // After each render: that is when the text grows.
   useLayoutEffect(() => {
     const scroller = scrollerRef.current!
@@ -22,9 +22,10 @@ export function useAnswerHold(scrollerRef: RefObject<HTMLElement | null>, hold: 
     before.current = answer
     // The log takes over the text that was live: that is no new answer.
     const isOther = last !== null && answer.key !== last.key && last.key !== LIVE_ANSWER
-    if (last === null || answer.top >= LINE || (last.top < LINE && !isOther)) return
-    // Other rows can push a short text out of the view.
-    if (answer.height < scroller.clientHeight * LONG_PART) return
+    if (last === null || answer.top >= LINE) return
+    // Other rows can push a text out of the view too.
+    const hasGrownOut = last.top >= LINE && answer.height > last.height
+    if ((!isOther && !hasGrownOut) || answer.height < scroller.clientHeight * LONG_PART) return
     hold()
     scroller.scrollTop += answer.top - LINE
     stoppedAt.current = scroller.scrollTop

@@ -31,6 +31,7 @@ it('goes by what is on the screen: the words of a link and not its address, and 
   const items = [item(1, { kind: 'assistant', text: 'read [the guide](https://example.org/unique-path) now' }), item(2, { kind: 'user', text: 'use **bold**' })]
   expect(findMessages(items, 'unique-path')).toEqual([])
   expect(findMessages(items, 'read the guide now')).toEqual(['1:0'])
+  expect(findMessages([item(3, { kind: 'assistant', text: '```\n[guide](https://example.org/unique-path)\n```\nand `[a](b)` or [x](y)' })], 'unique-path')).toEqual(['3:0'])
   expect(findMessages(items, 'use **bold')).toEqual(['2:0'])
   expect(findMessages(items, 'use bold')).toEqual([])
   document.body.innerHTML = '<p>use **bold**</p>'

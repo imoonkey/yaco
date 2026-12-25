@@ -238,6 +238,8 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       reply.log()
       await page.waitForTimeout(500)
       expect(await topOf(page, 'text line 0')).toBeCloseTo(8, 0)
+      for (let n = 0; n < 220; n++) session.write(n % 2 ? 'assistant' : 'user', `later ${n}`)
+      await page.waitForTimeout(500)
 
       const seen = () => scroller(page).evaluate((el) => {
         const { top, bottom } = el.getBoundingClientRect()
@@ -253,7 +255,8 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         last = now
       }
       expect(last).toContain(60)
-      await scrollBy(page, 2000)
+      await arrow(page).click()
+      await expect(scroller(page).getByText('later 219')).toBeInViewport()
       await expect(arrow(page)).toHaveCount(0)
       session.write('assistant', 'and then')
       await expect(scroller(page).getByText('and then')).toBeInViewport()

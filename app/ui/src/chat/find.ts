@@ -10,7 +10,8 @@ export function finder(query: string): RegExp | null {
 const withoutMarks = (text: string) => text.replace(/[*`]/g, '')
 
 /** About what the screen shows of Markdown: the words of a link, and no marks of bold and code. */
-const shownOf = (markdown: string) => withoutMarks(markdown.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1'))
+const shownOf = (markdown: string) => withoutMarks(
+  markdown.replace(/(```[\s\S]*?```|`[^`]*`)|\[([^\]]*)\]\([^)]*\)/g, (_, code?: string, words?: string) => code ?? words ?? ''))
 
 /** The keys of the messages that have it, oldest first. Only answers are drawn as Markdown. */
 export function findMessages(items: ChatItem[], query: string): string[] {
