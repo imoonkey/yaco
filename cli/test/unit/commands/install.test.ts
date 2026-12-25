@@ -341,24 +341,11 @@ describe("runInstall — hook merge semantics (AC 4)", () => {
   });
 });
 
-describe("runInstall — legacy bin cleanup (AC 5)", () => {
-  it("removes $BIN_DIR/mt and $BIN_DIR/multmux when they are symlinks", async () => {
-    symlinkSync("/old/multmux", join(binDir, "mt"));
-    symlinkSync("/old/multmux", join(binDir, "multmux"));
-    expect(existsSync(join(binDir, "mt"))).toBe(false); // dangling — existsSync is false
-    expect(lstatSync(join(binDir, "mt")).isSymbolicLink()).toBe(true);
-
+describe("runInstall — other programs in the bin dir", () => {
+  it("keeps a link of the user named mt", async () => {
+    symlinkSync("/usr/bin/true", join(binDir, "mt"));
     await runInstall(baseOpts());
-
-    expect(() => lstatSync(join(binDir, "mt"))).toThrow();
-    expect(() => lstatSync(join(binDir, "multmux"))).toThrow();
-  });
-
-  it("does not touch a regular file at $BIN_DIR/mt", async () => {
-    writeFileSync(join(binDir, "mt"), "real binary\n");
-    await runInstall(baseOpts());
-    expect(existsSync(join(binDir, "mt"))).toBe(true);
-    expect(readFileSync(join(binDir, "mt"), "utf-8")).toBe("real binary\n");
+    expect(readlinkSync(join(binDir, "mt"))).toBe("/usr/bin/true");
   });
 });
 
@@ -577,6 +564,15 @@ describe("runInstall — global-link safety", () => {
 });
 
 describe("runInstall — registry safety (HIGH 5)", () => {
+  it("keeps each project of the user, whatever its name", async () => {
+    const file = join(process.env["YACO_HOME"]!, "projects.json");
+    mkdirSync(process.env["YACO_HOME"]!, { recursive: true });
+    const mine = ["workflow", "multmux", "agent-config"].map((id) => ({ id, path: join(sandbox, id) }));
+    writeFileSync(file, JSON.stringify(mine));
+    await runInstall(baseOpts());
+    expect(JSON.parse(readFileSync(file, "utf-8"))).toEqual([{ id: "yaco", path: repoRoot }, ...mine]);
+  });
+
   it("refuses to overwrite a malformed projects.json — throws ENV", async () => {
     mkdirSync(process.env["YACO_HOME"]!, { recursive: true });
     const path = join(process.env["YACO_HOME"]!, "projects.json");
