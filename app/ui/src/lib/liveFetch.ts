@@ -1,6 +1,7 @@
 /** Reads without an answer. */
 const waiting = new Set<AbortController>()
 let answers = 0
+let answersBefore = 0
 /** After a new connection is open, an answer on a good one needs less. */
 const ANSWER_MS = 2000
 
@@ -26,11 +27,15 @@ export async function liveFetch(url: string, signal?: AbortSignal): Promise<Resp
   }
 }
 
+/** From now on, only a new answer shows that the server can be reached. */
+export function doubtConnection(): void {
+  answersBefore = answers
+}
+
 /** Again and again with a longer wait, because the network can need some seconds. */
 export function resendUnanswered(waitMs = ANSWER_MS): void {
-  const before = answers
   setTimeout(() => {
-    if (answers !== before || waiting.size === 0) return
+    if (answers !== answersBefore || waiting.size === 0) return
     for (const attempt of waiting) attempt.abort()
     resendUnanswered(waitMs * 2)
   }, waitMs)

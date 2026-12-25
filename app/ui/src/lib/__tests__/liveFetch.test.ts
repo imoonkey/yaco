@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { liveFetch, resendUnanswered } from '../liveFetch'
+import { doubtConnection, liveFetch, resendUnanswered } from '../liveFetch'
 
 /** Never answers, and ends with its signal, as `fetch` does. */
 const hang = (_url: string, { signal }: { signal: AbortSignal }) => new Promise<Response>((_, reject) => {
   signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
 })
 const fetchMock = vi.fn()
-beforeEach(() => { vi.useFakeTimers(); fetchMock.mockReset(); vi.stubGlobal('fetch', fetchMock) })
+beforeEach(() => { vi.useFakeTimers(); fetchMock.mockReset(); doubtConnection(); vi.stubGlobal('fetch', fetchMock) })
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
 it('sends a read again that a dead connection holds', async () => {
@@ -35,8 +35,8 @@ it('leaves a slow read alone when another one got its answer', async () => {
   const caller = new AbortController()
   fetchMock.mockImplementationOnce(hang).mockResolvedValueOnce(new Response('ok'))
   const slow = liveFetch('/slow', caller.signal)
+  await liveFetch('/x') // Before the socket is open.
   resendUnanswered()
-  await liveFetch('/x')
   await vi.advanceTimersByTimeAsync(5000)
   expect(fetchMock).toHaveBeenCalledTimes(2)
   caller.abort()

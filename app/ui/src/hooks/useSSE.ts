@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { resendUnanswered } from '../lib/liveFetch'
+import { doubtConnection, resendUnanswered } from '../lib/liveFetch'
 
 type SSEListener = (event: MessageEvent) => void
 
@@ -79,6 +79,7 @@ function getSource(): WebSocket {
   const fail = () => {
     if (source !== ws) return
     askedAt = null
+    doubtConnection()
     closeSource()
     scheduleReconnect()
   }
@@ -134,6 +135,7 @@ function reconnectNow(): void {
   if (!(source || reconnectTimer)) return
   closeSource()
   askedAt = performance.now() - TRAVEL_MS
+  doubtConnection()
   refreshAll()
   getSource()
 }
