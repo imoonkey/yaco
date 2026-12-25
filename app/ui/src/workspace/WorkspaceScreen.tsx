@@ -127,11 +127,13 @@ function WorkspaceScreen({ voice, voiceSlot }: Pick<WorkspaceProps, 'voice' | 'v
   const quote = useMemo<Quote | null>(() => {
     const tree = panelLayout.desktop
     const isShown = (id: string) => !isMobile && findGroup(tree, groupOf(tree, id) ?? '')?.activeTab === id
-    const last = selection.activeTerminalId
-    const id = last && !isShown(last) ? terminalInstancesInOrder(tree).find(isShown) ?? last : last
-    const session = id ? selection.terminalBindings[id] : undefined
+    const sessionOf = (id: string) => selection.terminalBindings[id] ?? ''
     // A shell can run each line of a paste.
-    if (!id || !session || !hasChat(projectSessions.find(s => s.name === session)?.provider)) return null
+    const agents = terminalInstancesInOrder(tree).filter(id => hasChat(projectSessions.find(s => s.name === sessionOf(id))?.provider))
+    const last = agents.find(id => id === selection.activeTerminalId)
+    const id = last && isShown(last) ? last : agents.find(isShown) ?? last
+    if (!id) return null
+    const session = sessionOf(id)
     return {
       session,
       send: (text) => {

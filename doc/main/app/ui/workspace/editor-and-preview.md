@@ -355,7 +355,7 @@ Rich diff rendering for git-changed files. Uses `DiffTab` component (`ui/src/wor
 
 ## Reading and answering
 
-- **Place.** `previewBlocks.ts#showBlocks` keeps the element of each block that did not change: those whose text is there equally often before and after. With another number of equal blocks it is not certain which one is new, so all of them are made again. `keepingPlace` then holds the first block on screen that is still there. At the very top nothing is held, so new text shows. A diagram is drawn again only when its source or the theme changes.
+- **Place.** `previewBlocks.ts#showBlocks` keeps the element of each block that did not change: those whose text is there equally often before and after. Of several equal blocks the neighbors must be the same too; otherwise it is not certain which one it is, and it is made again. `keepingPlace` then holds the first block on screen that is still there. At the very top nothing is held, so new text shows. A diagram is drawn again only when its source or the theme changes.
 - **Links.** `markdown.ts#fileLink` reads `file.ts:60`, `file.ts#L60` and `file.md#heading`. `followLink` opens a Markdown file as a page if its tab is new; an open tab keeps its view. `anchor` becomes a line in `WorkspaceEditorColumn`, and the editor or the preview takes the jump.
 - **Which group.** `useLayoutState.ts#linkGroup`: a link in a session opens in another group that shows a document, else in one that has one behind another tab. The last used one wins; the side has no meaning. Without such a group the usual rule applies.
 - **Contents.** `ContentsMenu` reads the headings when it opens, and works in each view.

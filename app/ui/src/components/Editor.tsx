@@ -362,7 +362,7 @@ export function Editor({
   useEffect(() => {
     const view = viewRef.current
     if (!view || !takeRequest(jumpRequestKey)) return
-    if (jumpToLine == null) { view.focus(); return }
+    if (jumpToLine == null) { if (!jumpKeepsFocus) view.focus(); return }
     const lineNumber = Math.max(1, Math.min(jumpToLine, view.state.doc.lines))
     const line = view.state.doc.line(lineNumber)
     view.dispatch({

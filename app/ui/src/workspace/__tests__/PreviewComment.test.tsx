@@ -29,6 +29,12 @@ it('quotes the selected line, not an equal one above it', () => {
   expect(send).toHaveBeenCalledWith('d.md:6\n> same\n\nwhy?')
 })
 
+it('does not take the language of a code block for its text', () => {
+  const { send } = open({ picked: { text: '```', before: '' } })
+  press('To s')
+  expect(send).toHaveBeenCalledWith('d.md:4\n> ```\n\n')
+})
+
 it('saves below the line that the block has now', () => {
   const { block, onComment } = open()
   type('why?')

@@ -5,7 +5,7 @@ import { python } from '@codemirror/lang-python'
 import { languages } from '@codemirror/language-data'
 import { LanguageDescription } from '@codemirror/language'
 import { classHighlighter, highlightCode } from '@lezer/highlight'
-import { Marked, Renderer, type Tokens } from 'marked'
+import { Marked, Renderer, type Token, type Tokens } from 'marked'
 import { cjkMarkdown } from '../lib/cjk'
 import { lineEndOf, toLf } from '../lib/lineEnds'
 
@@ -220,7 +220,7 @@ function renderFrontmatter(yaml: string): string {
 
 const marked = new Marked(cjkMarkdown)
 
-function createMarkdownRenderer(onHeading: (heading: Omit<Heading, 'line'>) => void) {
+function createMarkdownRenderer(onHeading: (heading: Omit<Heading, 'line'>, token: Token) => void) {
   const renderer = new Renderer()
   const ids = new Set<string>()
 
@@ -246,11 +246,12 @@ function createMarkdownRenderer(onHeading: (heading: Omit<Heading, 'line'>) => v
     return html.replace('<blockquote>', `<blockquote class="${cls}">`)
   }
 
-  renderer.heading = ({ depth, tokens }: Tokens.Heading) => {
+  renderer.heading = (token: Tokens.Heading) => {
+    const { depth, tokens } = token
     const html = renderer.parser.parseInline(tokens)
     const text = plainText(html).trim()
     const id = slugOf(text, ids)
-    onHeading({ id, text, depth })
+    onHeading({ id, text, depth }, token)
     return `<h${depth} id="${escapeHtml(id)}">${html}</h${depth}>\n`
   }
 
@@ -296,7 +297,8 @@ export function resolveRelativePath(currentFile: string, href: string): string {
   return resolved.join('/')
 }
 
-export type FileLink = { path: string; line?: number; anchor?: string }
+/** `keepFocus`: the user did something else since the click. */
+export type FileLink = { path: string; line?: number; anchor?: string; keepFocus?: boolean }
 
 function isOutside(currentFile: string, path: string): boolean {
   if (path.startsWith('/')) return false
@@ -330,10 +332,30 @@ export function withComment(content: string, line: number, comment: string): str
   const at = end?.index ?? content.length
   const eol = end?.[0] ?? lineEndOf(content)
   const quote = toLf(comment).trim().split('\n').map(text => `> ${text}`.trimEnd()).join(eol)
-  const isApart = /^(?:\r\n|\r|\n)[ \t]*(?:[\r\n]|$)/.test(content.slice(at)) || at === content.length
-  const text = `${content.slice(0, at)}${eol}${eol}${quote}${isApart ? '' : eol}${content.slice(at)}`
-  const last = marked.lexer(toLf(content.slice(0, at))).at(-1)
-  return last?.type === 'code' && last.codeBlockStyle !== 'indented' && !/\n {0,3}(`{3,}|~{3,})[ \t]*$/.test(last.raw.trimEnd()) ? null : text
+  const rest = content.slice(at + (end?.[0].length ?? 0))
+  const isApart = rest === '' || /^[ \t]*(?:[\r\n]|$)/.test(rest)
+  if (isOpenFence(marked.lexer(toLf(content.slice(0, at))).at(-1))) return null
+  return `${content.slice(0, at)}${eol}${eol}${quote}${isApart ? '' : eol}${content.slice(at)}`
+}
+
+function isOpenFence(token: Token | undefined): boolean {
+  if (token?.type !== 'code' || token.codeBlockStyle === 'indented') return false
+  const lines = token.raw.trimEnd().split('\n')
+  const fence = /^ {0,3}(`{3,}|~{3,})/.exec(lines[0]!)?.[1]
+  const end = lines.length > 1 ? /^ {0,3}(`{3,}|~{3,})$/.exec(lines.at(-1)!)?.[1] : undefined
+  return fence !== undefined && !end?.startsWith(fence)
+}
+
+/** The line of each heading, also in a quote or a list. */
+function headingLines(tokens: Token[], from: number, lines = new Map<Token, number>()): Map<Token, number> {
+  let line = from
+  for (const token of tokens) {
+    if (token.type === 'heading') lines.set(token, line)
+    if (token.type === 'list') headingLines(token.items as Token[], line, lines)
+    else if (token.type === 'blockquote' || token.type === 'list_item') headingLines(token.tokens ?? [], line, lines)
+    line += countNewlines(token.raw)
+  }
+  return lines
 }
 
 export const renderMarkdown = (source: string): string => readMarkdown(source).html
@@ -341,12 +363,9 @@ export const renderMarkdown = (source: string): string => readMarkdown(source).h
 export function readMarkdown(source: string): { html: string; headings: Heading[] } {
   const content = toLf(source) // As the lexer reads it, so that the lines count right.
   const headings: Heading[] = []
-  let insideLines: string[] = [] // Of a quote or a list, which can have headings too.
-  const renderer = createMarkdownRenderer((heading) => {
-    const mark = new RegExp(`^[\\s>*+\\d.)-]*#{${heading.depth}}\\s`)
-    const from = headings.at(-1)?.line ?? 0
-    const inside = insideLines.findIndex((text, i) => currentLine + i > from && mark.test(text))
-    headings.push({ ...heading, line: currentLine + Math.max(0, inside) })
+  let lines = new Map<Token, number>()
+  const renderer = createMarkdownRenderer((heading, token) => {
+    headings.push({ ...heading, line: lines.get(token) ?? currentLine })
   })
   let html = ''
   let body = content
@@ -381,7 +400,7 @@ export function readMarkdown(source: string): { html: string; headings: Heading[
     const lineStart = currentLine
     const trimmedRaw = raw.replace(/\n+$/, '')
     const lineEnd = trimmedRaw ? lineStart + countNewlines(trimmedRaw) : lineStart
-    insideLines = token.type === 'heading' ? [] : raw.split('\n')
+    lines = headingLines([token], currentLine)
     const blockHtml = marked.parser([token], options)
 
     if (blockHtml.trim()) {

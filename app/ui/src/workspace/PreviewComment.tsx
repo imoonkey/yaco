@@ -10,6 +10,13 @@ export interface Picked { text: string; before: string }
 
 const count = (text: string, part: string): number => text.split(part).length - 1
 
+/** Which of the source `lines` has the `text` that comes after `before` on the page. */
+function lineIn(lines: string[], before: string, text: string): number {
+  if (/^ {0,3}(```|~~~)/.test(lines[0]!)) return 1 + count(before, '\n')
+  let nth = count(before, text)
+  return Math.max(0, lines.findIndex(line => (nth -= count(line, text)) < 0))
+}
+
 /** Text that is not saved yet, for each pane and file: the pane goes away with a look at another tab. */
 const kept = new Map<string, string>()
 
@@ -63,8 +70,7 @@ export function PreviewComment({ block, picked, html, content, filePath, keepKey
     const { first, last } = linesOf()
     const lines = toLf(content).split('\n').slice(first - 1, last)
     const quoted = picked ? picked.text.split('\n') : lines
-    let nth = picked ? count(picked.before, quoted[0]!) : 0
-    const at = picked ? Math.max(0, lines.findIndex(line => (nth -= count(line, quoted[0]!)) < 0)) : 0
+    const at = picked ? lineIn(lines, picked.before, quoted[0]!) : 0
     return `${filePath}:${first + at}\n${quoted.map(line => `${mark}${line}`).join('\n')}`
   }
   const copy = async () => {

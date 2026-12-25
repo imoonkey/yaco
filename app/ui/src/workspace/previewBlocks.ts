@@ -5,23 +5,30 @@ export type Block = { key: string; node: ChildNode }
 
 const keyOf = (node: ChildNode): string => (node instanceof Element ? node.innerHTML : node.textContent ?? '')
 
-/** For each new block the old one with the same content. With another number of equal blocks it is not
- * certain which one is new, so none of them is kept. */
+/** For each new block the old one with the same content. Of several equal ones it is certain only
+ * with an equal number of them and the same neighbors. */
 function pairs(old: Block[], next: Block[]): (Block | undefined)[] {
-  const byKey = (blocks: Block[]) => {
-    const groups = new Map<string, Block[]>()
-    for (const block of blocks) {
-      const group = groups.get(block.key)
-      if (group) group.push(block)
-      else groups.set(block.key, [block])
-    }
-    return groups
+  const placesOf = (blocks: Block[]) => {
+    const places = new Map<string, number[]>()
+    blocks.forEach(({ key }, i) => {
+      const same = places.get(key)
+      if (same) same.push(i)
+      else places.set(key, [i])
+    })
+    return places
   }
-  const [oldOf, nextOf] = [byKey(old), byKey(next)]
-  return next.map((block) => {
-    const [before, now] = [oldOf.get(block.key), nextOf.get(block.key)!]
-    return before?.length === now.length ? before[now.indexOf(block)] : undefined
-  })
+  const found = new Array<Block | undefined>(next.length)
+  const before = placesOf(old)
+  for (const [key, now] of placesOf(next)) {
+    const then = before.get(key)
+    if (then?.length !== now.length) continue
+    now.forEach((i, nth) => {
+      const from = then[nth]!
+      const isSame = now.length === 1 || (old[from - 1]?.key === next[i - 1]?.key && old[from + 1]?.key === next[i + 1]?.key)
+      if (isSame) found[i] = old[from]
+    })
+  }
+  return found
 }
 
 /** Shows `html` in `body`. `prepare` gets each new element before it is in the page. */

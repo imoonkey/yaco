@@ -66,13 +66,14 @@ function keepReadable(svg: SVGSVGElement | null): void {
 
 function selectionIn(block: HTMLElement): Picked | null {
   const selection = getSelection()
-  const text = selection?.toString().trim()
+  const all = selection?.toString() ?? ''
+  const text = all.trim()
   if (!selection || !text || !block.contains(selection.anchorNode) || !block.contains(selection.focusNode)) return null
   const before = document.createRange()
   const { startContainer, startOffset } = selection.getRangeAt(0)
   before.setStart(block, 0)
   before.setEnd(startContainer, startOffset)
-  return { text, before: before.toString() }
+  return { text, before: before.toString() + all.slice(0, all.indexOf(text)) }
 }
 
 function blockAt(body: HTMLElement | null, target: EventTarget): HTMLElement | null {
@@ -165,7 +166,7 @@ export function MarkdownPreview({
         if (cancelled) return
         const code = div.textContent?.trim()
         if (!code) continue
-        const drawn = diagrams.get(code)
+        const drawn = used.get(code) ?? diagrams.get(code)
         if (drawn !== undefined) {
           div.innerHTML = drawn
           used.set(code, drawn)

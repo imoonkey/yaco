@@ -154,6 +154,8 @@ describe('headings', () => {
   it('have their own line inside a quote', () => {
     const { headings } = readMarkdown('a\n\n> text\n>\n> ## In\n>\n> ## In\n\n# Last\n')
     expect(headings.map(({ line }) => line)).toEqual([5, 7, 9])
+    const nested = readMarkdown('> ```\n> ## Example\n> ```\n>\n> ## Results\n>\n> Under\n> ---\n\n- a\n- ## In a list\n').headings
+    expect(nested.map(({ text, line }) => [text, line])).toEqual([['Results', 5], ['Under', 7], ['In a list', 11]])
   })
 })
 
@@ -188,7 +190,13 @@ describe('withComment', () => {
   it('changes no other line end', () => {
     expect(withComment('a\r\n\r\nb\n', 1, 'x')).toBe('a\r\n\r\n> x\r\n\r\nb\n')
   })
+  it('ends before a text on the next line, also after CRLF', () => {
+    expect(withComment('# T\r\nBody\r\n', 1, 'x')).toBe('# T\r\n\r\n> x\r\n\r\nBody\r\n')
+  })
   it('puts nothing into a code block without an end', () => {
+    expect(withComment('````\na\n```\n', 3, 'x')).toBeNull()
+    expect(withComment('```\na\n~~~\n', 3, 'x')).toBeNull()
+    expect(withComment('```\na\n````\n', 3, 'x')).not.toBeNull()
     expect(withComment('a\n\n```ts\nconst a = 1\n', 4, 'x')).toBeNull()
     expect(withComment('a\n\n```ts\nconst a = 1\n```\n', 5, 'x')).toBe('a\n\n```ts\nconst a = 1\n```\n\n> x\n')
   })

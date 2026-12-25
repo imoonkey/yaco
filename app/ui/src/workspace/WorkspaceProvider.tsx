@@ -525,16 +525,16 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     if (instanceId) setJumpRequest({ key: newRequestKey(), path, line, instanceId })
   }, [openFileAtLineRouted, revealParents, setMobilePane])
 
-  const followLink = useCallback(({ path, line, anchor }: FileLink) => {
+  const followLink = useCallback(({ path, line, anchor, keepFocus }: FileLink) => {
     const instanceId = openLinkRouted(path, isMarkdownFile(path) ? { previewMode: 'preview' } : undefined)
     setSelectedFilePath(path)
     setMobilePane('editor')
     if (line === undefined && anchor === undefined) {
-      if (!isTyping()) focusEditor(path)
+      if (!keepFocus && !isTyping()) focusEditor(path)
       return
     }
     void revealParents(path)
-    if (instanceId) setJumpRequest({ key: newRequestKey(), path, line, anchor, instanceId })
+    if (instanceId) setJumpRequest({ key: newRequestKey(), path, line, anchor, instanceId, keepFocus })
   }, [openLinkRouted, revealParents, setMobilePane, focusEditor])
 
   // Does not reveal the file in the Explorer.

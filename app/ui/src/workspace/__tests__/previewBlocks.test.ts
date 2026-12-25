@@ -36,6 +36,8 @@ describe('showBlocks', () => {
     expect(first).not.toContain(next[1])
     const again = page('A', 'Pending', 'B')
     expect(again.first).not.toContain(again.show('A', 'Pending', 'C', 'Pending', 'B')[1])
+    const swapped = page('A', 'Pending', 'a', 'B', 'Pending', 'b')
+    expect(swapped.first).not.toContain(swapped.show('B', 'Pending', 'b', 'A', 'Pending', 'a')[1])
   })
 
   it('follows a move and a removal', () => {
