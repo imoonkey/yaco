@@ -2,7 +2,7 @@
 // when they are drawn again.
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { chatOwner, getChatSession, updateChatSession, type ReadingPlace } from './sessionStore'
-import type { FrozenTail } from './transcript'
+import { spanAround, toBlocks, visibleItems, type FrozenTail, type Transcript } from './transcript'
 
 /** `height` is that of the list on the screen: when the chat goes, its header can go first,
  *  and the list then grows at its top. */
@@ -15,15 +15,16 @@ function blockAtTop(scroller: HTMLElement, height: number): Pick<ReadingPlace, '
   return null
 }
 
-export function useReadingPlace(handle: string, epoch: number, scrollerRef: RefObject<HTMLElement | null>): {
+export function useReadingPlace(handle: string, { epoch, items }: Transcript, scrollerRef: RefObject<HTMLElement | null>): {
   place: ReadingPlace | null
   leaveAt: (frozen: FrozenTail | null, openRows: ReadonlySet<string>) => void
 } {
   const [place] = useState(() => {
     const kept = getChatSession(handle).place
     if (!kept || kept.epoch !== epoch) return null
-    const from = Number.parseInt(kept.key, 10)
-    return { ...kept, frozen: { ...kept.frozen, laidFrom: Math.min(from, kept.frozen.laidFrom ?? Infinity) } }
+    const span = spanAround(toBlocks(visibleItems(items, kept.frozen.end)), kept.key)
+    // Null when the page does not reach back to the place.
+    return span && { ...kept, frozen: { ...kept.frozen, span, laidFrom: Number.parseInt(kept.key, 10) } }
   })
   const shown = useRef<Pick<ReadingPlace, 'openRows'> & { frozen: FrozenTail | null }>({ frozen: null, openRows: new Set() })
   const leaveAt = useCallback((frozen: FrozenTail | null, openRows: ReadonlySet<string>) => { shown.current = { frozen, openRows } }, [])

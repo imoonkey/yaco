@@ -4,6 +4,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MessageList, type MessageListProps } from '../MessageList'
+import { updateChatSession } from '../sessionStore'
 import type { ChatItem, SentMessage } from '../transcript'
 
 const clipboard = vi.hoisted(() => ({ writeTextToClipboard: vi.fn() }))
@@ -31,7 +32,7 @@ function mount(items: ChatItem[], props: Partial<MessageListProps> = {}) {
 const button = (name: string | RegExp) => screen.getByRole('button', { name: accessible => typeof name === 'string' ? accessible.startsWith(name) && accessible[name.length] !== ',' : name.test(accessible) })
 const click = (name: string | RegExp) => fireEvent.click(button(name))
 
-beforeEach(() => { vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} }); onOpenFile.mockReset(); clipboard.writeTextToClipboard.mockReset().mockResolvedValue(true) })
+beforeEach(() => { for (const name of ['ResizeObserver', 'IntersectionObserver']) vi.stubGlobal(name, class { observe() {} disconnect() {} }); onOpenFile.mockReset(); clipboard.writeTextToClipboard.mockReset().mockResolvedValue(true) })
 afterEach(cleanup)
 
 it('a message that is not confirmed goes at a tap, also while the user reads further up', () => {
@@ -44,6 +45,26 @@ it('a message that is not confirmed goes at a tap, also while the user reads fur
   click('Dismiss message')
   expect(onDismiss).toHaveBeenCalledWith(1)
   expect(screen.queryByTestId('chat-sent')).toBeNull()
+})
+
+describe('the place where the user read, in a long list that opens again', () => {
+  const texts = (from: number, to: number) => Array.from({ length: to - from }, (_, n) => item(from + n, { kind: 'assistant', text: `t${from + n}` }))
+  const drawn = () => [...document.querySelectorAll<HTMLElement>('[data-block]')].map(block => Number.parseInt(block.dataset.block!, 10))
+  const open = (items: ChatItem[]) => {
+    updateChatSession('a', () => ({ place: { epoch: 1, frozen: { end: 999, sent: [], preview: null, laidFrom: 0, span: { from: 900, to: 700 } }, openRows: new Set(), key: '300:0', top: 0 } }))
+    mount(items, { page: { epoch: 1, logId: 'l', start: items[0]!.key === '0:0' ? 0 : 1, end: 999, items, context: {} } })
+  }
+  afterEach(() => { cleanup(); updateChatSession('a', () => ({ place: null })) })
+
+  it('draws only the rows around it', () => {
+    open(texts(0, 999))
+    expect(drawn()).toContain(300)
+    expect(drawn().length).toBeLessThanOrEqual(300)
+  })
+  it('opens at its end when the page does not reach back to it', () => {
+    open(texts(939, 999))
+    expect(drawn()).toEqual(texts(939, 999).map(({ key }) => Number.parseInt(key, 10)))
+  })
 })
 
 it('a kind of item that this page does not know draws nothing', () => {

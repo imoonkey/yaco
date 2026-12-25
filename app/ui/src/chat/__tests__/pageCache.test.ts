@@ -58,16 +58,16 @@ describe('holdPage', () => {
   it('keeps what is below the place where the user read, up to a limit', () => {
     const readAt = (n: number) => {
       const release = holdPage('s-0')
-      updateChatSession('s-0', () => ({ page: pageOf(records(3000)), place: { epoch: 3, frozen: { end: 99999, sent: [], preview: null }, openRows: new Set(), key: `${n * 10}:0`, top: 0 } }))
+      updateChatSession('s-0', () => ({ page: pageOf(records(8000)), place: { epoch: 3, frozen: { end: 99999, sent: [], preview: null }, openRows: new Set(), key: `${n * 10}:0`, top: 0 } }))
       release()
       return getChatSession('s-0')
     }
-    const near = readAt(2700)
-    expect(near.page).toMatchObject({ start: 27000 })
-    expect(near.page!.items).toHaveLength(300)
-    expect(near.place).toMatchObject({ key: '27000:0' })
-    expect(readAt(2990).page!.items).toHaveLength(60)
-    const far = readAt(999)
+    const near = readAt(3100)
+    expect(near.page).toMatchObject({ start: 31000 })
+    expect(near.page!.items).toHaveLength(4900)
+    expect(near.place).toMatchObject({ key: '31000:0' })
+    expect(readAt(7990).page!.items).toHaveLength(60)
+    const far = readAt(2999)
     expect(far.page!.items).toHaveLength(60)
     expect(far.place).toBeNull()
   })
