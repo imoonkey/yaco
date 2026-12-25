@@ -137,6 +137,27 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       await expect(loading).toHaveCount(0)
     })
 
+    test('the pill leads to a line above the first new row, and the line goes with the next message', async ({ page }) => {
+      session.write('assistant', lines('reply', 60))
+      await openChat(page, project, session, device)
+      await expect(scroller(page).getByText('reply line 59')).toBeInViewport()
+      const line = scroller(page).getByRole('separator', { name: 'New' })
+      await scrollBy(page, -600)
+      session.write('assistant', lines('news', 60))
+      await expect(news(page)).toBeVisible()
+      await expect(line).toHaveCount(0)
+      await news(page).click()
+      const lineTop = () => line.evaluate(el => Math.round(el.getBoundingClientRect().top - el.closest('.chat-scroller')!.getBoundingClientRect().top))
+      await expect.poll(lineTop).toBe(8)
+      await expect(scroller(page).getByText('news line 0')).toBeInViewport()
+      await arrow(page).click()
+      await expect(scroller(page).getByText('news line 59')).toBeInViewport()
+      await expect(line).toHaveCount(1)
+      await composer(page).fill('go on')
+      await chat(page).getByRole('button', { name: 'Send', exact: true }).click()
+      await expect(line).toHaveCount(0)
+    })
+
     test('the text of a session that ends stays until its pane closes', async ({ page }) => {
       session.write('assistant', 'the last words')
       await openChat(page, project, session, device)

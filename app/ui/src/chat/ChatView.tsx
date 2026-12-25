@@ -168,6 +168,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
       stopReturning()
       listRef.current?.jumpToEnd()
     }
+    updateChatSession(name, () => ({ news: null }))
     const answered = (s: ChatSession) => {
       const open = s.sent.flatMap(m => (m.id !== id ? m : m.seen ? [] : { ...m, state: 'pending' as const }))
       return s.page ? unsettled(open, s.page) : open

@@ -1,6 +1,6 @@
 // The scroller is a reversed column, so the browser itself holds the bottom. No scroll or touch
 // handler writes `scrollTop`: that would end the momentum of a touch scroll on iOS.
-import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type Ref } from 'react'
+import { Fragment, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowDown, Copy, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -17,13 +17,14 @@ import type { ChatPeers } from './useChatPeers'
 import { MarkdownText } from './MarkdownText'
 import { NoticeText } from './NoticeText'
 import { PromptBar } from './PromptBar'
-import { isUserPrompt } from './promptNav'
+import { isUserPrompt, LINE } from './promptNav'
 import { SubagentGroup, type SubagentRows } from './SubagentGroup'
 import { foldSubagents } from './subagents'
 import { SubagentView } from './SubagentView'
 import { ToolGroup, type Disclosures } from './ToolGroup'
 import { blocksIn, isCommand, lastFolder, liveItems, NEWEST, openQuestion, openTurnStart, SPAN_STEP, spanAround, textAboveChoices, toBlocks, visibleItems, visibleTail, withoutLastMarks, type ChatBlock, type FrozenTail, type MessageItem, type SentMessage, type Span, type Transcript } from './transcript'
 import { LIVE_ANSWER, usePromptNav } from './usePromptNav'
+import { firstNew, useNewRows } from './useNewRows'
 import { useReadingPlace } from './useReadingPlace'
 import { UserText } from './UserText'
 import { WorkingLine, type Work } from './WorkingLine'
@@ -78,6 +79,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
   const tail = useMemo(() => visibleTail(page, sent, preview, frozen), [page, sent, preview, frozen])
   const blocks = useMemo(() => toBlocks(items, page.items), [items, page.items])
   const drawn = useMemo(() => blocksIn(blocks, span), [blocks, span])
+  const news = useNewRows(placeKey, page, blocks, frozen?.end, visible)
   const hasUndrawn = blocks.length > span.from
   // It stays in what the user reads, but an answer that is not shown yet closes it.
   const asked = useMemo(() => openQuestion(items), [items])
@@ -103,17 +105,22 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
   const disclosures: Disclosures = useMemo(() => ({ open: openRows, set: setRows }), [openRows, setRows])
 
   const prompts = useMemo(() => liveItems(page.items).filter(isUserPrompt), [page.items])
-  const nav = usePromptNav({
-    scrollerRef, prompts, drawn: tail, showsEnd, hasOlder, onWantAll,
-    freezeAt: (key) => {
-      if (key === LIVE_ANSWER) return flushSync(() => setFrozen(held => held ?? { end: page.end, sent, preview }))
-      const around = spanAround(toBlocks(visibleItems(page.items, page.end), page.items), key)
-      if (!around) return
-      flushSync(() => setFrozen(held => (
-        { end: page.end, sent, preview, laidFrom: Math.min(Number.parseInt(key, 10), held?.laidFrom ?? Infinity), span: around }
-      )))
-    },
-  })
+  const allBlocks = () => toBlocks(visibleItems(page.items, page.end), page.items)
+  const freezeAt = (key: string) => {
+    if (key === LIVE_ANSWER) return flushSync(() => setFrozen(held => held ?? { end: page.end, sent, preview }))
+    const around = spanAround(allBlocks(), key)
+    if (!around) return
+    flushSync(() => setFrozen(held => (
+      { end: page.end, sent, preview, laidFrom: Math.min(Number.parseInt(key, 10), held?.laidFrom ?? Infinity), span: around }
+    )))
+  }
+  const nav = usePromptNav({ scrollerRef, prompts, drawn: tail, showsEnd, hasOlder, onWantAll, freezeAt })
+  /** From here on the list follows. What came while it was held is new. */
+  const release = () => {
+    if (!frozen) return null
+    setFrozen(null)
+    return firstNew(allBlocks(), page.start, news.mark(frozen.end))
+  }
 
   /** The scroller holds the bottom, so what comes in there would move the text up. */
   const drawLater = useCallback(() => {
@@ -144,13 +151,26 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
       return
     }
     if (atBottom === !frozen) return
-    setFrozen(atBottom ? null : { end: page.end, sent, preview })
+    if (atBottom) release()
+    else setFrozen({ end: page.end, sent, preview })
   }
 
-  const jumpToEnd = () => {
-    flushSync(() => setFrozen(null))
+  const jumpToEnd = (): string | null => {
+    const first = flushSync(release)
     scrollerRef.current!.scrollTop = 0
     nav.reset()
+    return first
+  }
+  /** To the line above the first new row, or to the end when all that is new fits. */
+  const jumpToNews = () => {
+    const first = jumpToEnd()
+    if (first === null) return
+    const scroller = scrollerRef.current!
+    const { top } = scroller.getBoundingClientRect()
+    const above = () => { const line = scroller.querySelector('.chat-new'); return line && line.getBoundingClientRect().top - top - LINE }
+    if ((above() ?? -1) >= 0) return
+    freezeAt(first)
+    scroller.scrollTop += above() ?? 0
   }
   useImperativeHandle(ref, () => ({ jumpToEnd }))
 
@@ -211,7 +231,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
             </div>
           )}
           <Blocks
-            handle={handle} logId={page.logId} blocks={drawn} laidFrom={frozen?.laidFrom} asked={asked} questionId={`${page.logId} ${asked?.key}`} onAnswer={stillOpen ? onAnswer : null}
+            handle={handle} logId={page.logId} blocks={drawn} newFrom={news.line} laidFrom={frozen?.laidFrom} asked={asked} questionId={`${page.logId} ${asked?.key}`} onAnswer={stillOpen ? onAnswer : null}
             disclosures={disclosures} running={running} pendingFrom={pendingFrom} place={place} renderIn={renderIn}
             subagents={subagents} peers={peers}
           />
@@ -241,7 +261,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
           type="button"
           aria-label={tail.hasNew ? undefined : 'Newest messages'}
           onMouseDown={e => e.preventDefault()}
-          onClick={jumpToEnd}
+          onClick={tail.hasNew ? jumpToNews : jumpToEnd}
           className="chat-pill absolute left-1/2 -translate-x-1/2 bottom-3 inline-flex items-center justify-center gap-1 rounded-full text-ui-md font-medium cursor-pointer"
         >
           {tail.hasNew && 'New messages '}<ArrowDown size={tail.hasNew ? 12 : 16} aria-hidden="true" />
@@ -262,6 +282,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
 interface BlocksProps extends Pick<MessageListProps, 'handle' | 'running' | 'place' | 'peers' | 'onAnswer'> {
   logId: string | null
   blocks: ChatBlock[]
+  newFrom: string | null
   laidFrom: number | undefined
   asked: ReturnType<typeof openQuestion>
   questionId: string
@@ -271,11 +292,13 @@ interface BlocksProps extends Pick<MessageListProps, 'handle' | 'running' | 'pla
   renderIn: (folder?: string | null) => (text: string) => string
 }
 
-const Blocks = memo(function Blocks({ handle, logId, blocks, laidFrom, asked, questionId, onAnswer, disclosures, subagents, running, pendingFrom, place, peers, renderIn }: BlocksProps) {
+const Blocks = memo(function Blocks({ handle, logId, blocks, newFrom, laidFrom, asked, questionId, onAnswer, disclosures, subagents, running, pendingFrom, place, peers, renderIn }: BlocksProps) {
   const askedItem = useMemo(() => asked && { ...asked, text: textAboveChoices(asked) }, [asked])
   return blocks.map(block => (
+    <Fragment key={block.key}>
+    {block.key === newFrom && <div role="separator" aria-label="New" className="chat-new">New</div>}
     <div
-      key={block.key} className="chat-block" data-block={block.key}
+      className="chat-block" data-block={block.key}
       data-prompt={block.kind === 'message' && isUserPrompt(block.item) ? block.key : undefined}
       data-laid={(laidFrom !== undefined && Number.parseInt(block.key, 10) >= laidFrom) || undefined}
       data-copyable={(block.kind === 'message' && block.item.kind === 'assistant' && !block.isOpenQuestion) || undefined}
@@ -291,6 +314,7 @@ const Blocks = memo(function Blocks({ handle, logId, blocks, laidFrom, asked, qu
         <AsyncQuestion handle={handle} id={questionId} questions={asked.questions} onAnswer={onAnswer} />
       )}
     </div>
+    </Fragment>
   ))
 })
 

@@ -82,7 +82,7 @@ beforeEach(() => {
     observe() {}
     disconnect() {}
   })
-  updateChatSession('a-1', () => ({ draft: '', images: [], uploading: 0, imageError: null, sent: [], page: null, place: null, stoppedAt: null, stopping: false, held: null, menu: null, choices: {}, unsureAnswer: null }))
+  updateChatSession('a-1', () => ({ draft: '', images: [], uploading: 0, imageError: null, sent: [], page: null, place: null, leftAt: null, news: null, stoppedAt: null, stopping: false, held: null, menu: null, choices: {}, unsureAnswer: null }))
   live = null
   log = { items: [user(0, 'hello')], start: 0, end: 10, logId: 'log' }
   api.fetchChatPage.mockReset().mockImplementation(servePage)
@@ -140,6 +140,17 @@ it('a kept place that is at the end now follows what is new', async () => {
   await tick()
   expect(messages().getByText('later')).toBeTruthy()
   layout.mockRestore()
+})
+
+it('the line above the new rows goes with the next message of the user', async () => {
+  updateChatSession('a-1', () => ({ news: { logId: 'log', end: 0, until: 0, before: '0:0' } }))
+  mount()
+  await tick()
+  expect(screen.getByRole('separator', { name: 'New' })).toBeTruthy()
+  type('go on')
+  enter()
+  await tick()
+  expect(screen.queryByRole('separator', { name: 'New' })).toBeNull()
 })
 
 it('a request for the end reaches an open chat', async () => {

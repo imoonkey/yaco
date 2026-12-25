@@ -15,6 +15,9 @@ export interface ChatSession {
   sent: SentMessage[]
   page: Transcript | null
   place: ReadingPlace | null
+  /** The end of the log when the user left the chat, or of what was held then. */
+  leftAt: Pick<NewsMark, 'logId' | 'end'> | null
+  news: NewsMark | null
   endRequests: number
   /** The state of the session in which Stop was tapped: one Escape for each. */
   stoppedAt: string | null
@@ -35,6 +38,15 @@ export interface ReadingPlace {
   top: number
 }
 
+/** What the log got from `end` on, and until that time, is new to the user. */
+export interface NewsMark {
+  logId: string | null
+  end: number
+  until: number
+  /** The row that was marked before. Its line stays when nothing came. */
+  before: string | null
+}
+
 export interface PromptChoice {
   options: number[]
   other: boolean
@@ -51,7 +63,7 @@ export function withOption({ multiSelect }: { multiSelect: boolean }, choice: Pr
   return { ...choice, options: held.includes(index) ? held.filter(i => i !== index) : [...held, index] }
 }
 
-const EMPTY: ChatSession = { draft: '', images: [], uploading: 0, imageError: null, imagesUnsaved: false, sent: [], page: null, place: null, endRequests: 0, stoppedAt: null, stopping: false, held: null, menu: null, choices: {}, unsureAnswer: null }
+const EMPTY: ChatSession = { draft: '', images: [], uploading: 0, imageError: null, imagesUnsaved: false, sent: [], page: null, place: null, leftAt: null, news: null, endRequests: 0, stoppedAt: null, stopping: false, held: null, menu: null, choices: {}, unsureAnswer: null }
 const sessions = new Map<string, ChatSession>()
 const listeners = new Set<() => void>()
 

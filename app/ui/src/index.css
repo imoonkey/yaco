@@ -540,6 +540,15 @@
 .chat-image-dialog img { max-width: 94vw; max-height: calc(92dvh - 52px); object-fit: contain; }
 .chat-image-dialog img[data-full] { max-width: none; max-height: none; }
 .chat-image-close { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; }
+.chat-new {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--sol-text-faint);
+  font-size: var(--text-ui-sm);
+  line-height: 14px;
+}
+.chat-new::before, .chat-new::after { content: ''; flex: 1; height: 1px; background: var(--sol-border); }
 .chat-notice {
   color: var(--sol-text-faint);
   font-size: var(--text-ui-md);

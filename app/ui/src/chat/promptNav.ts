@@ -1,6 +1,6 @@
 import { withoutImages, type ChatItem } from './transcript'
 
-const LINE = 8
+export const LINE = 8
 /** Rows start at parts of a pixel. */
 const SLACK = 1
 
