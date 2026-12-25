@@ -21,7 +21,7 @@ import {
 } from "./view.ts";
 
 const SESSIONS_KEPT = 3;
-/** More files only for sessions that are open. */
+/** More files only for sessions that are open, and for the last conversation. */
 const RUNS_KEPT = 10;
 const STILL_WORKS = "the last run still works";
 const AT_WORK = new Set<SessionStatus>(["starting", "processing", "blocked"]);
@@ -50,16 +50,17 @@ async function closeOldRuns(id: string): Promise<void> {
   const isOver = (session: SessionState | undefined) => !session || session.status === "crashed" || Boolean(session.userAt);
   let kept = newest && !isOver(sessionOf(newest, readStates())) ? 1 : 0;
   const seen = new Set([newest?.createdAt]);
+  const lastStarted = [newest, ...older].find((run) => run?.createdAt !== undefined);
   for (const [index, run] of older.entries()) {
     const session = seen.has(run.createdAt) ? undefined : sessionOf(run, readStates());
     seen.add(run.createdAt);
-    if (session && !isOver(session)) {
+    if (session?.spawnedBy === "schedule" && !isOver(session)) {
       const isWaiting = session.idleReason === "limit" && kept > 0;
       if (!isWaiting && ++kept <= SESSIONS_KEPT) continue;
       if (session.status !== "idle" || await isInUse(session)) continue;
       await closeSession(session.handle);
     }
-    if (index + 1 >= RUNS_KEPT) await rm(runFile(id, run.minute), { force: true });
+    if (index + 1 >= RUNS_KEPT && run !== lastStarted) await rm(runFile(id, run.minute), { force: true });
   }
 }
 

@@ -9,8 +9,8 @@ import { requireJson } from '../middleware/json'
 
 /** A change can wait 5 s for the lock. */
 const CHANGE_TIMEOUT_MS = 10_000
-/** A send takes 50 s at most, or a conversation that does not open 20 s and then a new session 10 s. */
-const RUN_TIMEOUT_MS = 90_000
+/** A long prompt in a session on a busy computer. A start takes 30 s at most. */
+const RUN_TIMEOUT_MS = 270_000
 
 const TEXT_FIELDS = new Set(['name', 'project', 'provider', 'prompt', 'cron', 'session'])
 

@@ -22,6 +22,9 @@ interface Conversation {
   session?: SessionState;
 }
 
+/** After a restart of the computer, the state can be there without its session. */
+const isLive = ({ status, handle }: SessionState): boolean => status !== "crashed" && checkSessionAlive(handle) !== false;
+
 export async function lastConversation(id: string): Promise<Conversation | null> {
   const run = (await readRuns(id)).find(({ createdAt }) => createdAt !== undefined);
   if (!run) return null;
@@ -29,7 +32,7 @@ export async function lastConversation(id: string): Promise<Conversation | null>
   const own = sessionOf(run, states);
   // The live session first: the user can have opened another conversation in it.
   const sessionId = [own?.sessionId, run.sessionId].find(isResolvedSessionId) ?? sessionIdOfStart(run.createdAt!);
-  const session = own && own.status !== "crashed" ? own : sessionId ? sessionOwners(states, sessionId)[0] : undefined;
+  const session = [own, ...(sessionId ? sessionOwners(states, sessionId) : [])].find((state) => state && isLive(state));
   return { run, handle: own?.handle ?? run.session!, sessionId, session };
 }
 
@@ -48,7 +51,7 @@ export async function goOn(schedule: Schedule, project: Project): Promise<GoneOn
     const refusal = await sendScheduled(session, schedule.prompt);
     if (refusal === null) return { session };
     const present = followSession(session);
-    if (present && present.status !== "crashed" && checkSessionAlive(present.handle) !== false) {
+    if (present && isLive(present)) {
       return { refusal: session.idleReason === "limit" ? `the usage limit stopped the last run: ${refusal}` : refusal };
     }
   }

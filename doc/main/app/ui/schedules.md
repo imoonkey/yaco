@@ -44,7 +44,9 @@ The form has presets (once, hourly, daily, weekdays, weekly) and a cron text for
 
 A session that works or asks skips the run, as for `new`. So does one whose terminal shows a dialog or unsent text: nothing is typed, and the row has the reason. "Run now" gives the reason as its error, and can be used again in the same minute.
 
-The context grows with each run, and the agent compacts it as in each long session. The session of a `same` schedule is never closed by a run.
+The context grows with each run, and the agent compacts it as in each long session. The session of a `same` schedule is not closed by a run while the setting is `same`.
+
+Two limits. A Codex session keeps the account of its start: after a change of the account, close it, and the next run opens the conversation with the new one. A `claude --resume` or `codex resume` outside tmux is not known to yaco, so a run can open the same conversation a second time.
 
 ## Rules of a Run
 
@@ -58,6 +60,6 @@ The context grows with each run, and the agent compacts it as in each long sessi
 - The same holds for a restart of the server during the starts of a minute: the next look takes those that did not start.
 - A start that fails is not tried again.
 - "Run now" also works for a schedule that is off.
-- The sessions of the last 3 runs stay open. After each start, an older one that is idle is closed, and its conversation stays in History. It stays open while it is open in a terminal, pinned, for a day after its end when the user read it, the parent of a session, or has work in the background (only Claude tells this). One to which the user wrote is theirs and is never closed.
+- The sessions of the last 3 runs stay open. After each start, an older one that a schedule started and that is idle is closed, and its conversation stays in History. It stays open while it is open in a terminal, pinned, for a day after its end when the user read it, the parent of a session, or has work in the background (only Claude tells this). One to which the user wrote is theirs and is never closed.
 - A run that the usage limit stopped goes on by itself after the reset. So with `new` the next run closes it, and only one waits. With `same` the next run is skipped while the menu of the limit is open.
 - The prompt has at most 8 KB, because it is part of one tmux command. A single quote counts as 4 bytes. A prompt cannot start with `-`: the agent CLI reads that as an option.

@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-interface FakeState { handle: string; createdAt: string; status: string; provider?: string; sessionPath?: string; sessionId?: string; idleReason?: string; userAt?: string }
+interface FakeState { handle: string; createdAt: string; status: string; provider?: string; sessionPath?: string; sessionId?: string; spawnedBy?: string; idleReason?: string; userAt?: string }
 const fake = vi.hoisted(() => ({ states: [] as FakeState[], start: vi.fn(), send: vi.fn(), inUse: new Set<string>(), noTmux: new Set<string>() }))
 vi.mock('../../../src/lib/core/schedule/close.ts', () => ({
   isInUse: async ({ handle }: FakeState) => fake.inUse.has(handle),
@@ -45,7 +45,7 @@ beforeEach(() => {
   fake.noTmux.clear()
   fake.send.mockReset().mockResolvedValue(null)
   fake.start.mockReset().mockImplementation(async (provider: string, handle: string, sessionPath: string, _prompt: string, resumeId?: string) => {
-    const state = { handle, createdAt: `created-${handle}`, status: 'processing', provider, sessionPath, sessionId: resumeId ?? `id-${handle}` }
+    const state = { handle, createdAt: `created-${handle}`, status: 'processing', provider, sessionPath, spawnedBy: 'schedule', sessionId: resumeId ?? `id-${handle}` }
     fake.states.push(state)
     return { ...state }
   })
@@ -379,6 +379,37 @@ describe('a schedule that goes on in one session', () => {
     fake.states = [{ ...fake.states[0]!, handle: 'by-hand', createdAt: 'other' }]
     await runSchedule(id, hour(2))
     expect(fake.send.mock.calls[0]![0].handle).toBe('by-hand')
+  })
+
+  it('leaves that session of the user when the schedule starts new ones again', async () => {
+    const id = await same()
+    fake.states = [{ ...fake.states[0]!, handle: 'by-hand', createdAt: 'other', spawnedBy: 'user:web' }]
+    await runSchedule(id, hour(2))
+    await changeSchedule(id, { session: 'new' })
+    for (let h = 3; h < 9; h++) { await runSchedule(id, hour(h)); idle() }
+    expect(fake.states.map((s) => s.handle.slice(-4))).toEqual(['hand', '0600', '0700', '0800'])
+  })
+
+  it('goes to the session of the user, not to a state that a restart of the computer left', async () => {
+    const id = await same()
+    fake.noTmux.add(FIRST)
+    fake.states.push({ ...fake.states[0]!, handle: 'by-hand', createdAt: 'other' })
+    await runSchedule(id, hour(2))
+    expect(fake.send.mock.calls.map(([session]) => session.handle)).toEqual(['by-hand'])
+    expect(fake.start).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['closed', 'open'])('goes on after many runs that did not start, when the session is %s', async (kind) => {
+    const id = await same()
+    if (kind === 'closed') fake.states = []
+    else fake.states[0]!.userAt = 'now'
+    const projects = join(process.env.YACO_HOME!, 'projects.json')
+    const text = readFileSync(projects, 'utf-8')
+    writeFileSync(projects, '[]')
+    for (let h = 2; h < 16; h++) await runSchedule(id, hour(h))
+    writeFileSync(projects, text)
+    await runSchedule(id, hour(16))
+    expect((await view()).lastRun).toMatchObject({ session: FIRST, at: hour(16).toISOString() })
   })
 
   it('finds the id of a conversation that the start did not know yet', async () => {
