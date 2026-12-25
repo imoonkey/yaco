@@ -798,7 +798,10 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   useLayoutEffect(() => {
     visibleRef.current = visible
     const term = termRef.current
-    if (!visible) term?.blur()
+    if (!visible) {
+      term?.blur()
+      if (wsRef.current?.readyState === WebSocket.OPEN) wsRef.current.send(JSON.stringify({ type: 'hidden' }))
+    }
     if (!sessionName || !visible || !term) return
     claimFocus(term, takesFocusRef.current)
     resumeConnectionRef.current?.()

@@ -525,7 +525,7 @@ describe('Terminal visibility', () => {
   it('an image that is pasted during the check stays behind the text before it, and survives a dead socket', async () => {
     const Terminal = await loadTerminal()
     const { container, rerender } = render(<Terminal sessionName="session-a" sendTextKey={0} />)
-    const sent = () => wsSends.map(s => JSON.parse(s).type).filter(type => type !== 'resize')
+    const sent = () => wsSends.map(s => JSON.parse(s).type).filter(type => type !== 'resize' && type !== 'hidden')
     await waitFor(() => expect(wsSends).toHaveLength(1))
     rerender(<Terminal sessionName="session-a" sendTextKey={0} visible={false} />)
     rerender(<Terminal sessionName="session-a" sendTextKey={0} visible />)
@@ -662,6 +662,16 @@ describe('Terminal in a page that was in the background', () => {
     setHidden(false)
     expect(wsSends.map(s => JSON.parse(s))).toEqual([expect.objectContaining({ type: 'resize', claim: true })])
     expect(wsInstances).toHaveLength(1)
+  })
+
+  it('tells the server that it is hidden, and takes the window back when it shows again', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" />)
+    vi.advanceTimersByTime(0)
+    wsSends.length = 0
+    rerender(<Terminal sessionName="session-a" visible={false} />)
+    rerender(<Terminal sessionName="session-a" visible />)
+    expect(wsSends.map(s => JSON.parse(s))).toEqual([{ type: 'hidden' }, expect.objectContaining({ type: 'resize', claim: true })])
   })
 
   it('replaces a socket that does not answer that write, and sends the paste of the meantime there', async () => {
@@ -901,7 +911,7 @@ describe('Key bar arrows with a modifier', () => {
 })
 
 describe('Input while the socket is not open', () => {
-  const sent = () => wsSends.map(s => JSON.parse(s)).filter(m => m.type !== 'resize').map(m => `${m.type}:${m.data}`)
+  const sent = () => wsSends.map(s => JSON.parse(s)).filter(m => m.type !== 'resize' && m.type !== 'hidden').map(m => `${m.type}:${m.data}`)
   const open = () => {
     const ws = wsInstances.at(-1)!
     ws.readyState = 1

@@ -148,6 +148,35 @@ describe('server WebSocket upgrade routing', () => {
     }
   }, 15_000)
 
+  it('gives the window to another device while the terminal is hidden', async () => {
+    const name = `hidden-size-${process.pid}`
+    tmux('new-session', '-d', '-s', name, 'cat')
+    const isWidth = (width: number) => vi.waitFor(() =>
+      expect(tmux('display-message', '-p', '-t', `=${name}:`, '#{window_width}').trim()).toBe(String(width)), { timeout: 4_000 })
+    const show = (ws: WebSocket, cols: number, rows: number) => ws.send(JSON.stringify({ type: 'resize', cols, rows, claim: true }))
+    try {
+      const phone = await connect(`/ws/terminal/${name}?cols=50&rows=40`)
+      show(phone, 50, 40)
+      await isWidth(50)
+      const desktop = await connect(`/ws/terminal/${name}?cols=200&rows=50`)
+      show(desktop, 200, 50)
+      await isWidth(200)
+      desktop.send(JSON.stringify({ type: 'hidden' }))
+      await isWidth(50)
+      show(desktop, 200, 50)
+      await isWidth(200)
+      desktop.send(JSON.stringify({ type: 'hidden' }))
+      show(desktop, 200, 50)
+      await new Promise(resolve => setTimeout(resolve, 500))
+      await isWidth(200)
+      expect(tmux('capture-pane', '-p', '-t', `=${name}:`)).not.toContain('hidden')
+      phone.close()
+      desktop.close()
+    } finally {
+      tmux('kill-session', '-t', name)
+    }
+  }, 15_000)
+
   it('keeps the input that arrives while a shell session attaches', async () => {
     const name = `early-input-${process.pid}`
     tmux('new-session', '-d', '-s', name, 'cat')
