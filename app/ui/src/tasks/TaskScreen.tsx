@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTaskData } from './hooks/useTaskData'
 import { TaskGraphScreen, type TaskGraphHandle } from './TaskGraphScreen'
-import { TaskDetailPanel } from './TaskDetailPanel'
+import { TaskDetailPanel, type StartAgent } from './TaskDetailPanel'
 import { keepTaskPlace, taskPlace } from './taskPlaces'
 import { useResize } from '../workspace/useResize'
 import type { AttentionTaskIds } from '../hooks/useAttention'
@@ -15,10 +15,11 @@ interface TaskScreenProps {
   activeSession?: string | null
   agentLooks?: AgentLooks
   onOpenTerminal?: (handle: string) => void
+  onStartAgent?: StartAgent
   attentionTaskIds?: AttentionTaskIds
 }
 
-export function TaskScreen({ projectName, onOpenTasksFile, onOpenFile, onOpenWorktree, activeSession, agentLooks = null, onOpenTerminal, attentionTaskIds }: TaskScreenProps) {
+export function TaskScreen({ projectName, onOpenTasksFile, onOpenFile, onOpenWorktree, activeSession, agentLooks = null, onOpenTerminal, onStartAgent, attentionTaskIds }: TaskScreenProps) {
   const { tasks, updateTask } = useTaskData(projectName)
   const rootRef = useRef<HTMLDivElement>(null)
   const graphRef = useRef<TaskGraphHandle>(null)
@@ -75,6 +76,7 @@ export function TaskScreen({ projectName, onOpenTasksFile, onOpenFile, onOpenWor
           onOpenFile={onOpenFile}
           onOpenWorktree={onOpenWorktree}
           onOpenTerminal={onOpenTerminal}
+          onStartAgent={onStartAgent}
           agentLooks={agentLooks}
           activeSession={activeSession}
           updateTask={updateTask}

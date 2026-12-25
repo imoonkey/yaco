@@ -480,6 +480,11 @@ export async function startSession(provider: SessionProvider, cwd: string, promp
   return (await postJson<{ name: string }>('/sessions/start', { provider, cwd, prompt })).name
 }
 
+/** The task shows the session from then on. */
+export async function attachToTask(project: string, task: string, session: string): Promise<void> {
+  await postJson(`/tasks/${encodeURIComponent(project)}/${encodeURIComponent(task)}/agents`, { session })
+}
+
 /** `folderGone`: it goes on in the main folder, because the folder of `entry` was deleted. */
 export function resumeSession(entry: Pick<HistorySession, 'provider' | 'id' | 'cwd'>, name: string): Promise<{ name: string; folderGone: boolean }> {
   return postJson('/sessions/start', { provider: entry.provider, name, cwd: entry.cwd, resumeId: entry.id })
