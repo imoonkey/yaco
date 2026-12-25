@@ -220,6 +220,13 @@ it.each(['Stacked', 'Gantt'])('%s: a click on a row selects it, and a click besi
   expect(selected()).toBeNull()
 })
 
+it('a click on a bar of the Gantt selects its task', async () => {
+  await open()
+  fireEvent.click(screen.getByText('Gantt'))
+  fireEvent.click(document.querySelector('[data-layer="bars"] [data-task-id="s"]')!)
+  expect(selected()).toBe('s')
+})
+
 it('a fold with the mouse keeps the selection, and gives that of a hidden task to its group', async () => {
   await open()
   const chevron = (id: string) => row(id)!.querySelector('rect[fill="transparent"]')!

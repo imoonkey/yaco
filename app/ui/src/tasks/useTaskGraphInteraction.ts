@@ -27,35 +27,32 @@ type LoadedWorkspace = {
 }
 
 function loadWorkspace(project: string): LoadedWorkspace {
-  const base: LoadedWorkspace = {
-    layout: 'stacked',
-    phoneLayout: 'now',
-    worksets: new Set(DEFAULT_WORKSETS),
-    states: new Set(ALL_STATES),
-    collapsed: new Set(),
-    ganttLeftWidth: null,
-  }
+  let stored: Record<string, unknown> = {}
   try {
-    const stored = localStorage.getItem(`yaco-task-workspace:${project}`)
-    if (!stored) return base
-    const p = JSON.parse(stored)
-    const worksets = Array.isArray(p.worksets) ? p.worksets.filter((w: unknown): w is Workset => ALL_WORKSETS.includes(w as Workset)) : []
-    const states = Array.isArray(p.states) ? p.states.filter((s: unknown): s is TaskState => ALL_STATES.includes(s as TaskState)) : []
-    return {
-      layout: ALL_LAYOUTS.includes(p.layout) ? p.layout : base.layout,
-      phoneLayout: ALL_LAYOUTS.includes(p.phoneLayout) ? p.phoneLayout : base.phoneLayout,
-      worksets: worksets.length ? new Set(worksets) : new Set(DEFAULT_WORKSETS),
-      states: states.length ? new Set(states) : new Set(ALL_STATES),
-      collapsed: Array.isArray(p.collapsedTaskIds) ? new Set(p.collapsedTaskIds) : new Set(),
-      ganttLeftWidth: typeof p.ganttLeftWidth === 'number' && p.ganttLeftWidth > 0 ? p.ganttLeftWidth : null,
-    }
-  } catch {
-    return base
+    stored = JSON.parse(localStorage.getItem(`yaco-task-workspace:${project}`) ?? 'null') ?? {}
+  } catch { /* The defaults. */ }
+  const known = <T,>(all: T[], value: unknown): T[] => Array.isArray(value) ? value.filter(v => all.includes(v)) : []
+  const worksets = known(ALL_WORKSETS, stored.worksets)
+  const states = known(ALL_STATES, stored.states)
+  const width = stored.ganttLeftWidth
+  return {
+    layout: known(ALL_LAYOUTS, [stored.layout])[0] ?? 'stacked',
+    phoneLayout: known(ALL_LAYOUTS, [stored.phoneLayout])[0] ?? 'now',
+    worksets: new Set(worksets.length ? worksets : DEFAULT_WORKSETS),
+    states: new Set(states.length ? states : ALL_STATES),
+    collapsed: new Set(Array.isArray(stored.collapsedTaskIds) ? stored.collapsedTaskIds : []),
+    ganttLeftWidth: typeof width === 'number' && width > 0 ? width : null,
   }
 }
 
 function withAll<T>(set: Set<T>, values: T[]): Set<T> {
   return values.every(v => set.has(v)) ? set : new Set([...set, ...values])
+}
+
+function toggled<T>(set: Set<T>, value: T): Set<T> {
+  const next = new Set(set)
+  if (!next.delete(value)) next.add(value)
+  return next
 }
 
 export function useTaskGraphInteraction(
@@ -75,8 +72,6 @@ export function useTaskGraphInteraction(
   const [ganttLeftWidth, setGanttLeftWidth] = useState<number | null>(initial.ganttLeftWidth)
 
   const filters = useMemo<TaskGraphFilters>(() => ({ states: stateFilters, worksets }), [stateFilters, worksets])
-
-  const clickConsumed = useRef(false)
 
   const [collapsedTaskIds, setCollapsedTaskIds] = useState<Set<string>>(initial.collapsed)
 
@@ -109,35 +104,17 @@ export function useTaskGraphInteraction(
   }, [isMobile])
 
   const handleToggleCollapse = useCallback((taskId: string) => {
-    clickConsumed.current = true
-    queueMicrotask(() => { clickConsumed.current = false })
     clearTooltip()
-    const next = new Set(collapsedTaskIds)
-    if (!next.delete(taskId)) {
-      next.add(taskId)
-      if (selection && graph?.subtreeIdsByTask.get(taskId)?.includes(selection)) setSelection(taskId)
-    }
-    setCollapsedTaskIds(next)
+    if (!collapsedTaskIds.has(taskId) && selection && graph?.subtreeIdsByTask.get(taskId)?.includes(selection)) setSelection(taskId)
+    setCollapsedTaskIds(toggled(collapsedTaskIds, taskId))
   }, [collapsedTaskIds, selection, setSelection, graph, clearTooltip])
 
   const handleCollapseAll = useCallback(() => {
     if (!graph) return
     clearTooltip()
-    const expandable = new Set<string>()
-    for (const [id, task] of graph.tasks) {
-      if (task.hasChildren) expandable.add(id)
-    }
-    setCollapsedTaskIds(expandable)
-    if (selection) {
-      let current = selection
-      while (current) {
-        const task = graph.tasks.get(current)
-        if (!task?.parent) break
-        if (expandable.has(current) || !expandable.has(task.parent)) break
-        current = task.parent
-      }
-      if (current !== selection) setSelection(current)
-    }
+    setCollapsedTaskIds(new Set([...graph.tasks.values()].filter(task => task.hasChildren).map(task => task.id)))
+    const selected = selection && graph.tasks.get(selection)
+    if (selected && selected.parent && !selected.hasChildren) setSelection(selected.parent)
   }, [graph, selection, setSelection, clearTooltip])
 
   const handleExpandAll = useCallback(() => {
@@ -154,42 +131,21 @@ export function useTaskGraphInteraction(
   const searchMatchList = useMemo(() => (graph ? searchTasks(searchQuery, graph) : []), [graph, searchQuery])
   const searchMatchIds = useMemo(() => new Set(searchMatchList), [searchMatchList])
 
-  const highlight = useMemo(() => {
-    if (!graph || !selection) return EMPTY_HIGHLIGHT
-    return computeHighlight(selection, graph)
-  }, [graph, selection])
+  const highlight = useMemo(() => (graph ? computeHighlight(selection, graph) : EMPTY_HIGHLIGHT), [graph, selection])
 
   const handleSelectTask = useCallback((id: string) => {
-    clickConsumed.current = true
-    queueMicrotask(() => { clickConsumed.current = false })
     clearTooltip()
     setSelection(id)
   }, [setSelection, clearTooltip])
 
   const handleClearSelection = useCallback(() => {
-    if (clickConsumed.current) return
     clearTooltip()
     setSelection(null)
   }, [setSelection, clearTooltip])
 
-  const handleToggleFilter = useCallback((state: TaskState) => {
-    setStateFilters(prev => {
-      const next = new Set(prev)
-      if (next.has(state)) next.delete(state)
-      else next.add(state)
-      return next
-    })
-  }, [])
-
-  const handleToggleWorkset = useCallback((workset: Workset) => {
-    setWorksets(prev => {
-      const next = new Set(prev)
-      if (next.has(workset)) next.delete(workset)
-      else next.add(workset)
-      return next
-    })
-    // TaskGraphScreen clears a selection that this hides: it knows the layout.
-  }, [])
+  const handleToggleFilter = useCallback((state: TaskState) => setStateFilters(prev => toggled(prev, state)), [])
+  // TaskGraphScreen clears a selection that this hides: it knows the layout.
+  const handleToggleWorkset = useCallback((workset: Workset) => setWorksets(prev => toggled(prev, workset)), [])
 
   const pendingPanRef = useRef<string | null>(null)
   const clearPendingPan = useCallback(() => { pendingPanRef.current = null }, [])
