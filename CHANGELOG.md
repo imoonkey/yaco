@@ -28,6 +28,8 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Fewer notices.** Only the first open question after your message interrupts you. A run of a schedule
   is quiet, unless it asks or crashes. What you see on a page is not pushed to your devices, and there is
   no "Your turn" after a `/compact` or after you refused a request.
+- **Long chats** are faster: your prompts, a jump to an old one and a message that you send. The search of the
+  browser finds only the part of the chat that is on the page. After a long time away, a chat opens where you read.
 - **Chat** shows your answers to a question, the reason of a refusal, and the patch that Codex asks for.
 - **Phone.** Back goes one step and stays in the app, small controls are easier to touch, and the lists
   show more rows on a screen.
