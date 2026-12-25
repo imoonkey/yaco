@@ -102,6 +102,14 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         })
       }
 
+      test('a long prompt that fits has no button to show all', async ({ page }) => {
+        session.write('user', 'word '.repeat(130).trim()) // 650 characters: 7 rows in a wide chat, about 16 on a phone.
+        session.write('assistant', 'Done.')
+        await openChat(page, project, session, device)
+        await expect(scroller(page).locator('.chat-bubble')).toBeVisible()
+        await expect(button(page, 'Show all')).toHaveCount(device === 'phone' ? 1 : 0)
+      })
+
       test('names the file of a single edit in its closed row', async ({ page }) => {
         session.write('edit', '/repo/packages/a-long-folder-name/src/providers/parser.ts', 'a', 'b')
         session.write('assistant', 'Fixed.')
