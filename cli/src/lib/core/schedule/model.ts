@@ -12,6 +12,8 @@ export interface ScheduleInput {
   provider: string;
   prompt: string;
   cron: string;
+  /** Each run in a new session, or in that of the last run. */
+  session: "new" | "same";
   enabled: boolean;
 }
 
@@ -31,11 +33,12 @@ function quotedBytes(prompt: string): number {
 }
 
 function parseFields(value: unknown): ScheduleInput | string {
-  const { name, project, provider, prompt, cron, enabled } = (value ?? {}) as Record<string, unknown>;
+  const { name, project, provider, prompt, cron, session = "new", enabled } = (value ?? {}) as Record<string, unknown>;
   if (typeof name !== "string" || !NAME.test(name)) {
     return 'the name must have 1 to 40 letters, digits, "-" or "_", and start with a letter or a digit';
   }
   if (typeof enabled !== "boolean") return "enabled must be true or false";
+  if (session !== "new" && session !== "same") return 'the session must be "new" or "same"';
   if (typeof project !== "string") return "project required";
   if (typeof provider !== "string") return "provider required";
   if (typeof prompt !== "string" || !prompt.trim()) return "the prompt is empty";
@@ -48,7 +51,7 @@ function parseFields(value: unknown): ScheduleInput | string {
   if (!parsed) {
     return 'the time is not a cron text with 5 fields: "*/30 * * * *" is each 30 minutes, "0 9 * * 1-5" is 09:00 from Monday to Friday. One time is "2027-01-31 09:00"';
   }
-  return { name, project, provider, prompt, cron: (cron as string).trim(), enabled };
+  return { name, project, provider, prompt, cron: (cron as string).trim(), session, enabled };
 }
 
 export function checkScheduleInput(value: unknown, isNewTime = true): ScheduleInput {

@@ -1,17 +1,26 @@
 /** Schedules with a fake clock and a fake start: no provider runs here. */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-interface FakeState { handle: string; createdAt: string; status: string; idleReason?: string; userAt?: string }
-const fake = vi.hoisted(() => ({ states: [] as FakeState[], start: vi.fn(), inUse: new Set<string>() }))
+interface FakeState { handle: string; createdAt: string; status: string; provider?: string; sessionPath?: string; sessionId?: string; idleReason?: string; userAt?: string }
+const fake = vi.hoisted(() => ({ states: [] as FakeState[], start: vi.fn(), send: vi.fn(), inUse: new Set<string>(), noTmux: new Set<string>() }))
 vi.mock('../../../src/lib/core/schedule/close.ts', () => ({
   isInUse: async ({ handle }: FakeState) => fake.inUse.has(handle),
   closeSession: async (handle: string) => { fake.states = fake.states.filter((s) => s.handle !== handle) },
 }))
 vi.mock('../../../src/lib/core/schedule/start.ts', () => ({ startSession: fake.start }))
-vi.mock('../../../src/lib/core/agent/session-state.ts', () => ({ readStates: () => fake.states }))
+vi.mock('../../../src/lib/core/schedule/send.ts', () => ({ sendScheduled: fake.send, scheduledText: (text: string) => `marked ${text}` }))
+vi.mock('../../../src/lib/core/agent/tmux.ts', async (original) => ({
+  ...await original<object>(),
+  checkSessionAlive: (handle: string) => !fake.noTmux.has(handle),
+}))
+vi.mock('../../../src/lib/core/agent/session-state.ts', async (original) => ({
+  ...await original<object>(),
+  readStates: () => fake.states,
+  followSession: ({ createdAt }: FakeState) => fake.states.find((s) => s.createdAt === createdAt) ?? null,
+}))
 
 import { RunRefused, runDue as runDueSince, runSchedule } from '../../../src/lib/core/schedule/run.ts'
 import type { Schedule, ScheduleInput } from '../../../src/lib/core/schedule/model.ts'
@@ -20,8 +29,9 @@ import { minuteOf, readScheduleList, type RunSession } from '../../../src/lib/co
 
 const originalHome = process.env.YACO_HOME
 let home: string
-beforeAll(() => { home = mkdtempSync(join(tmpdir(), 'yaco-scheduler-')) })
+beforeAll(() => { home = realpathSync(mkdtempSync(join(tmpdir(), 'yaco-scheduler-'))); vi.stubEnv('HOME', home) })
 afterAll(() => {
+  vi.unstubAllEnvs()
   if (originalHome === undefined) delete process.env.YACO_HOME
   else process.env.YACO_HOME = originalHome
   rmSync(home, { recursive: true, force: true })
@@ -32,8 +42,10 @@ beforeEach(() => {
   writeFileSync(join(process.env.YACO_HOME, 'projects.json'), JSON.stringify([{ id: 'demo', path: home }]))
   fake.states = []
   fake.inUse.clear()
-  fake.start.mockReset().mockImplementation(async (_provider: string, handle: string) => {
-    const state = { handle, createdAt: `created-${handle}`, status: 'processing' }
+  fake.noTmux.clear()
+  fake.send.mockReset().mockResolvedValue(null)
+  fake.start.mockReset().mockImplementation(async (provider: string, handle: string, sessionPath: string, _prompt: string, resumeId?: string) => {
+    const state = { handle, createdAt: `created-${handle}`, status: 'processing', provider, sessionPath, sessionId: resumeId ?? `id-${handle}` }
     fake.states.push(state)
     return { ...state }
   })
@@ -42,7 +54,7 @@ beforeEach(() => {
 const NINE = new Date('2026-12-24T09:00:01')
 const TEN = new Date('2026-12-24T10:00:01')
 const entry = (over: Partial<ScheduleInput> = {}) =>
-  addSchedule({ name: 'triage', project: 'demo', provider: 'claude', prompt: 'look', cron: '0 * * * *', enabled: true, ...over })
+  addSchedule({ name: 'triage', project: 'demo', provider: 'claude', prompt: 'look', cron: '0 * * * *', session: 'new', enabled: true, ...over })
 /** The scheduler looked the last time a minute ago. */
 const runDue = (now: Date, since = new Date(now.getTime() - 60_000)) => runDueSince(since, now)
 const listSchedules = async (now: Date) => (await readScheduleList(now, () => fake.states as RunSession[])).schedules
@@ -220,7 +232,8 @@ describe('the sessions of old runs', () => {
     const { id } = await entry()
     await hours(id, 1, 7)
     expect(handles()).toEqual(['0500', '0600', '0700'])
-    expect(files(id)).toHaveLength(3)
+    await hours(id, 8, 13)
+    expect(files(id)).toHaveLength(10)
   })
 
   it('leaves one that the user wrote to, for ever, and one in use until it is not', async () => {
@@ -235,14 +248,14 @@ describe('the sessions of old runs', () => {
     expect(handles()).toEqual(['0100', '0500', '0600', '0700'])
   })
 
-  it('closes none for a run that does not start, and keeps one file of those', async () => {
+  it('closes none for a run that does not start, and keeps few files of those', async () => {
     const { id } = await entry()
     await hours(id, 1, 3)
     fake.states[2]!.idleReason = 'limit'
     fake.start.mockRejectedValue(new Error('claude not found'))
-    for (const hour of [4, 5, 6, 7]) await runSchedule(id, new Date(2026, 11, 24, hour))
+    for (let hour = 4; hour < 20; hour++) await runSchedule(id, new Date(2026, 11, 24, hour))
     expect(handles()).toEqual(['0100', '0200', '0300'])
-    expect(files(id)).toHaveLength(4)
+    expect(files(id)).toHaveLength(13)
   })
 
   it('closes one later that works at the time of the look', async () => {
@@ -262,6 +275,145 @@ describe('the sessions of old runs', () => {
     fake.states[0]!.idleReason = 'limit'
     await hours(id, 2, 2)
     expect(handles()).toEqual(['0200'])
+  })
+})
+
+describe('a schedule that goes on in one session', () => {
+  const hour = (h: number) => new Date(2026, 11, 24, h)
+  const idle = () => { for (const state of fake.states) if (state.status === 'processing') state.status = 'idle' }
+  const FIRST = 'triage-1224-0100'
+  const logOf = (id: string) => join(home, '.claude', 'projects', home.replace(/[^a-zA-Z0-9]/g, '-'), `${id}.jsonl`)
+  const same = async (over: Partial<ScheduleInput> = {}) => {
+    const { id } = await entry({ session: 'same', ...over })
+    await runSchedule(id, hour(1))
+    idle()
+    mkdirSync(join(logOf('x'), '..'), { recursive: true })
+    writeFileSync(logOf(`id-${FIRST}`), '')
+    return id
+  }
+  const view = async () => (await listSchedules(hour(23)))[0]!
+
+  it('sends the prompt to the session of the last run', async () => {
+    const id = await same()
+    await runSchedule(id, hour(2))
+    expect(fake.start).toHaveBeenCalledTimes(1)
+    expect(fake.send.mock.calls).toEqual([[expect.objectContaining({ handle: FIRST }), 'look']])
+    expect((await view()).lastRun).toMatchObject({ at: hour(2).toISOString(), session: FIRST })
+    expect((await view()).earlierRuns).toEqual([expect.objectContaining({ at: hour(1).toISOString(), session: FIRST })])
+  })
+
+  it('stays with a session that the user renamed and wrote to', async () => {
+    const id = await same()
+    Object.assign(fake.states[0]!, { handle: 'mine', userAt: 'now' })
+    await runSchedule(id, hour(2))
+    expect(fake.send.mock.calls[0]![0].handle).toBe('mine')
+  })
+
+  it('never closes that session, and keeps a short history', async () => {
+    const id = await same()
+    for (let h = 2; h < 20; h++) await runSchedule(id, hour(h))
+    expect(fake.states).toHaveLength(1)
+    const { lastRun, earlierRuns } = await view()
+    expect([lastRun!, ...earlierRuns].map((run) => run.session)).toEqual(Array(10).fill(FIRST))
+  })
+
+  it('counts that session one time when the schedule starts new ones again', async () => {
+    const id = await same()
+    for (let h = 2; h < 6; h++) await runSchedule(id, hour(h))
+    await changeSchedule(id, { session: 'new' })
+    await runSchedule(id, hour(7))
+    expect(fake.states.map((s) => s.handle)).toEqual([FIRST, 'triage-1224-0700'])
+  })
+
+  it.each(['processing', 'blocked'])('skips while the session is %s', async (status) => {
+    const id = await same()
+    fake.states[0]!.status = status
+    await expect(runSchedule(id, hour(2))).rejects.toThrow('the last run still works')
+    expect(fake.send).not.toHaveBeenCalled()
+  })
+
+  it('skips when the session takes no text, says why, and can run again in that minute', async () => {
+    const id = await same({ cron: '0 * * * *' })
+    fake.send.mockResolvedValue('the input box holds unsent text')
+    await runDue(hour(2))
+    expect(fake.start).toHaveBeenCalledTimes(1)
+    expect((await view()).lastRun).toMatchObject({ at: hour(1).toISOString(), skippedAt: hour(2).toISOString(), skipReason: 'the input box holds unsent text' })
+    await expect(runSchedule(id, hour(2))).rejects.toThrow('unsent text')
+    fake.send.mockResolvedValue(null)
+    await runSchedule(id, hour(2))
+    expect((await view()).lastRun).toMatchObject({ at: hour(2).toISOString(), session: FIRST })
+  })
+
+  it.each([
+    ['closed', () => { fake.states = [] }],
+    ['crashed', () => { fake.states[0]!.status = 'crashed' }],
+    ['lost in a restart of the computer', () => { fake.noTmux.add(FIRST); fake.states[0]!.status = 'processing'; fake.send.mockResolvedValue('no session') }],
+  ])('opens the conversation again when the session is %s', async (_case, end) => {
+    const id = await same()
+    end()
+    await runSchedule(id, hour(2))
+    expect(fake.start.mock.calls[1]).toEqual(['claude', FIRST, home, 'marked look', `id-${FIRST}`])
+    const { lastRun } = await view()
+    expect(lastRun!.newBecause).toBeUndefined()
+    fake.noTmux.clear()
+    fake.send.mockReset().mockResolvedValue(null)
+    idle()
+    await runSchedule(id, hour(3))
+    expect(fake.start).toHaveBeenCalledTimes(2)
+  })
+
+  it('leads from a run before the restart to the session that has its conversation now', async () => {
+    const id = await same()
+    fake.states = []
+    fake.start.mockImplementationOnce(async (provider, _handle, sessionPath, _prompt, sessionId) => {
+      const state = { handle: 'again', createdAt: 'later', status: 'idle', provider, sessionPath, sessionId }
+      fake.states.push(state)
+      return state
+    })
+    await runSchedule(id, hour(2))
+    expect((await view()).earlierRuns[0]!.session).toBe('again')
+  })
+
+  it('goes on in a session in which the user opened the conversation', async () => {
+    const id = await same()
+    fake.states = [{ ...fake.states[0]!, handle: 'by-hand', createdAt: 'other' }]
+    await runSchedule(id, hour(2))
+    expect(fake.send.mock.calls[0]![0].handle).toBe('by-hand')
+  })
+
+  it('finds the id of a conversation that the start did not know yet', async () => {
+    fake.start.mockImplementationOnce(async () => ({ handle: FIRST, createdAt: 'first', status: 'starting', sessionId: '' }))
+    const id = await same()
+    const origins = join(process.env.YACO_HOME!, 'agent', 'origins')
+    mkdirSync(origins, { recursive: true })
+    writeFileSync(join(origins, 'a.json'), '{')
+    writeFileSync(join(origins, 'b.json'), JSON.stringify({ sessionId: `id-${FIRST}`, spawnedBy: 'schedule', createdAt: 'first' }))
+    await runSchedule(id, hour(2))
+    expect(fake.start.mock.calls[1]![4]).toBe(`id-${FIRST}`)
+  })
+
+  it.each([
+    ['the conversation is gone', 'is gone', async () => { fake.states = []; rmSync(logOf(`id-${FIRST}`)) }],
+    ['the agent changed', 'agent', async (id: string) => { await changeSchedule(id, { provider: 'codex' }) }],
+    ['the project changed', 'project', async (id: string) => {
+      mkdirSync(join(home, 'two'), { recursive: true })
+      writeFileSync(join(process.env.YACO_HOME!, 'projects.json'), JSON.stringify([{ id: 'demo', path: home }, { id: 'two', path: join(home, 'two') }]))
+      await changeSchedule(id, { project: 'two' })
+    }],
+    ['the conversation does not open', 'boom', async () => { fake.states = []; fake.start.mockRejectedValueOnce(new Error('boom')) }],
+  ])('starts a new session and says so when %s', async (_case, reason, change) => {
+    const id = await same()
+    await change(id)
+    await runSchedule(id, hour(2))
+    expect(fake.start.mock.calls.at(-1)!.slice(1, 5)).toEqual(['triage-1224-0200', expect.any(String), 'look'])
+    expect((await view()).lastRun).toMatchObject({ session: 'triage-1224-0200', newBecause: expect.stringContaining(reason) })
+  })
+
+  it('goes on after a run that did not start', async () => {
+    const id = await same()
+    writeFileSync(join(process.env.YACO_HOME!, 'schedule-runs', id, `${minuteOf(hour(2))}.json`), '{"error":"x"}')
+    await runSchedule(id, hour(3))
+    expect(fake.send).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -391,6 +543,12 @@ describe('the file', () => {
     expect(readFileSync(file, 'utf-8')).toBe(text)
     expect(existsSync(join(process.env.YACO_HOME!, 'projects.json'))).toBe(true)
     expect(fake.start).not.toHaveBeenCalled()
+  })
+
+  it('starts new sessions for a schedule from before the setting', async () => {
+    writeFileSync(join(process.env.YACO_HOME!, 'schedules.json'), JSON.stringify([good]))
+    expect((await listSchedules(NINE))[0]!.session).toBe('new')
+    await expect(changeSchedule('a', { session: 'other' as 'new' })).rejects.toThrow('the session must be')
   })
 
   it('reads a schedule of a project that is gone', async () => {

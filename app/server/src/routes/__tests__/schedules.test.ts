@@ -26,9 +26,9 @@ beforeEach(() => {
   yaco.mockReset().mockResolvedValue({ schedule: { id: 'x' } })
 })
 
-const INPUT = { name: 'triage', project: 'demo', provider: 'codex', prompt: 'look', cron: '0 9 * * 1-5', enabled: true }
+const INPUT = { name: 'triage', project: 'demo', provider: 'codex', prompt: 'look', cron: '0 9 * * 1-5', session: 'same', enabled: true }
 const ID = '00000000-0000-4000-8000-000000000001'
-const FLAGS = ['--project=demo', '--provider=codex', '--prompt=look', '--cron=0 9 * * 1-5']
+const FLAGS = ['--project=demo', '--provider=codex', '--prompt=look', '--cron=0 9 * * 1-5', '--session=same']
 const send = (method: string, path: string, body?: unknown, type = 'application/json') =>
   scheduleRoutes.request(path, { method, headers: { 'content-type': type }, body: body === undefined ? undefined : JSON.stringify(body) })
 const args = () => yaco.mock.calls.map((call) => call[0])
@@ -38,7 +38,7 @@ describe('/api/schedules', () => {
     writeFileSync(join(process.env.YACO_HOME!, 'schedules.json'), JSON.stringify([{ id: ID, ...INPUT }]))
     const list = await (await scheduleRoutes.request('/')).json() as { timeZone: string; schedules: unknown[] }
     expect(list.timeZone).toBeTruthy()
-    expect(list.schedules).toEqual([{ id: ID, ...INPUT, nextRun: expect.any(String), lastRun: null }])
+    expect(list.schedules).toEqual([{ id: ID, ...INPUT, nextRun: expect.any(String), lastRun: null, earlierRuns: [] }])
     expect(yaco).not.toHaveBeenCalled()
   })
 

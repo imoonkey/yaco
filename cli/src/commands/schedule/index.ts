@@ -42,6 +42,9 @@ Options:
   --file <path>        Read the prompt from a file
   --stdin              Read the prompt from stdin
   --project <name>     Default for add: the project of the current directory
+  --session <which>    new: each run in a new session (default). same: all runs in one, which
+                       is opened again when it was closed. Its context grows with each run,
+                       and the agent compacts it
   --provider <id>      Default for add: ${CLAUDE_IDENTITY.id}
   --on, --off          Turn it on or off
   --json               Emit the {ok,data}/{ok,error} envelope
@@ -55,7 +58,7 @@ its end. The conversation stays in the history.
 
 const FLAG = { type: "boolean" } as const;
 const TEXT = { type: "string" } as const;
-const FIELDS = { cron: TEXT, at: TEXT, prompt: TEXT, file: TEXT, stdin: FLAG, project: TEXT, provider: TEXT, off: FLAG } as const;
+const FIELDS = { cron: TEXT, at: TEXT, prompt: TEXT, file: TEXT, stdin: FLAG, project: TEXT, provider: TEXT, session: TEXT, off: FLAG } as const;
 const OPTIONS = {
   list: {},
   add: FIELDS,
@@ -67,7 +70,7 @@ const OPTIONS = {
 type Command = keyof typeof OPTIONS;
 interface Values {
   json?: boolean; help?: boolean;
-  name?: string; cron?: string; at?: string; project?: string; provider?: string;
+  name?: string; cron?: string; at?: string; project?: string; provider?: string; session?: string;
   prompt?: string; file?: string; stdin?: boolean;
   on?: boolean; off?: boolean; due?: string; since?: string;
 }
@@ -110,7 +113,7 @@ export async function handleSchedule(argv: string[], opts: { json: boolean }): P
     }
     case "add":
       return report(json, "added", await addSchedule({
-        name: ref, enabled: true, provider: CLAUDE_IDENTITY.id, project: values.project ?? projectOfCwd(), ...changesOf(values),
+        name: ref, enabled: true, session: "new", provider: CLAUDE_IDENTITY.id, project: values.project ?? projectOfCwd(), ...changesOf(values),
       }));
     case "set": {
       const changes = changesOf(values);
@@ -158,6 +161,7 @@ function changesOf(values: Values): Partial<ScheduleInput> {
     cron: values.cron ?? values.at,
     project: values.project,
     provider: values.provider,
+    session: values.session,
     prompt: promptOf(values),
     enabled: values.on ? true : values.off ? false : undefined,
   };

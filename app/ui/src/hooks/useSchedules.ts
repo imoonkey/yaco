@@ -8,20 +8,27 @@ export interface ScheduleInput {
   provider: string
   prompt: string
   cron: string
+  session: 'new' | 'same'
   enabled: boolean
+}
+
+export interface ScheduleRun {
+  at: string
+  project?: string
+  session?: string
+  error?: string
+  newBecause?: string
+  dueAt?: string
+  skippedAt?: string
+  skipReason?: string
 }
 
 export interface Schedule extends ScheduleInput {
   id: string
   nextRun: string | null
-  lastRun: {
-    at: string
-    project?: string
-    session?: string
-    error?: string
-    dueAt?: string
-    skippedAt?: string
-  } | null
+  lastRun: ScheduleRun | null
+  /** The newest first. */
+  earlierRuns: ScheduleRun[]
 }
 
 /** `timeZone` is the zone of the server, and all schedule times are in it. */

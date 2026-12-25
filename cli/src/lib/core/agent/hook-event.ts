@@ -244,7 +244,10 @@ function nextState(state: SessionState, eventName: string, input: HookInput, ses
   const idleReason = eventName === "PreCompact" ? "interrupted" as const : undefined;
   const before = oldest?.tool === CODEX_PLAN ? { ...state, status: "idle" as const, blockReason: undefined, idleReason } : state;
   const accepted = processHookEvent(before, eventName, input, sessionAlive);
-  const isScheduled = eventName === "UserPromptSubmit" && state.spawnedBy === "schedule" && !state.turn && !state.pastTurns;
+  const isPrompt = eventName === "UserPromptSubmit";
+  const isScheduled = isPrompt && ((state.spawnedBy === "schedule" && !state.turn && !state.pastTurns)
+    || (state.scheduledCommand !== undefined && input.prompt?.trim() === state.scheduledCommand));
+  if (accepted && isPrompt) delete accepted.scheduledCommand;
   if (accepted && !isScheduled && isFromUser(eventName, input)) accepted.userAt = new Date().toISOString();
   if (refused.length > 0) deleteOpenRecords(state.handle, refused);
   if (accepted) {
