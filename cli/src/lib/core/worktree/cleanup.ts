@@ -3,7 +3,7 @@
 import { existsSync, realpathSync } from "node:fs";
 
 import { CliError, ErrCode } from "../errors.ts";
-import { branchExists, defaultBase, resolveRepoRoot, runGit } from "./git.ts";
+import { assertLocalBase, branchExists, defaultBase, resolveRepoRoot, runGit } from "./git.ts";
 import { changesReason, localFilesReason, sessionReason } from "./keep-reasons.ts";
 import { validateSlug } from "./slug.ts";
 import { worktreeBranch, worktreePath } from "./convention.ts";
@@ -91,10 +91,7 @@ export function cleanupWorktree(slug: string, opts: CleanupOptions = {}): Cleanu
 
 function assertMergedInto(repoRoot: string, branch: string, base: string, prefix = ""): void {
   if (!branchExists(repoRoot, branch)) return;
-  // An exact ref: `rev-parse` also takes expressions such as `<branch>^0`.
-  if (runGit(["show-ref", "--verify", "--quiet", `refs/heads/${base}`], repoRoot).status !== 0) {
-    throw new CliError(ErrCode.NOT_FOUND, `--base ${base} is not a local branch`);
-  }
+  assertLocalBase(repoRoot, base);
   const target = runGit(["symbolic-ref", "--quiet", `refs/heads/${base}`], repoRoot).stdout.trim();
   if (base === branch || target === `refs/heads/${branch}`) {
     throw new CliError(ErrCode.USAGE, `--base ${base} is the branch itself`);

@@ -44,6 +44,8 @@ export interface CreateResult {
   reused: boolean;
   /** The branch was there before, with its commits. */
   hadBranch: boolean;
+  /** Only `origin` has the base, so a merge or a cleanup needs a local one first. */
+  remoteBase: boolean;
 }
 
 export function createWorktree(slug: string, opts: CreateOptions = {}): CreateResult {
@@ -51,6 +53,8 @@ export function createWorktree(slug: string, opts: CreateOptions = {}): CreateRe
   const cwd = opts.cwd ?? process.cwd();
   const repoRoot = resolveRepoRoot(cwd);
   const base = opts.base ?? defaultBase(repoRoot);
+  const start = baseRef(repoRoot, base);
+  const remoteBase = start.startsWith("refs/remotes/");
   const branch = worktreeBranch(slug);
   const worktreeDir = worktreePath(repoRoot, slug);
   assertPhysicallyContained(repoRoot, worktreeDir, "worktree path");
@@ -61,7 +65,7 @@ export function createWorktree(slug: string, opts: CreateOptions = {}): CreateRe
     if (isWorktreeRegistered(repoRoot, resolvedDir)) {
       if (provisionStopped(worktreeDir)) provision(repoRoot, worktreeDir);
       else provisionPlanStore(repoRoot, worktreeDir);
-      return { slug, branch, path: worktreeDir, base, reused: true, hadBranch: true };
+      return { slug, branch, path: worktreeDir, base, reused: true, hadBranch: true, remoteBase };
     }
     throw new CliError(
       ErrCode.CONFLICT,
@@ -70,7 +74,6 @@ export function createWorktree(slug: string, opts: CreateOptions = {}): CreateRe
   }
 
   const hadBranch = branchExists(repoRoot, branch);
-  const start = baseRef(repoRoot, base);
   if (!hadBranch && !branchExists(repoRoot, start)) {
     throw new CliError(
       ErrCode.NOT_FOUND,
@@ -81,7 +84,7 @@ export function createWorktree(slug: string, opts: CreateOptions = {}): CreateRe
   mkdirSync(dirname(worktreeDir), { recursive: true });
 
   // From `origin/main` git would make that the upstream, and a push would go there.
-  const track = start.startsWith("refs/remotes/") ? ["--no-track"] : [];
+  const track = remoteBase ? ["--no-track"] : [];
   const args = hadBranch
     ? ["worktree", "add", worktreeDir, branch]
     : ["worktree", "add", ...track, worktreeDir, "-b", branch, start];
@@ -104,7 +107,7 @@ export function createWorktree(slug: string, opts: CreateOptions = {}): CreateRe
 
   provision(repoRoot, worktreeDir);
 
-  return { slug, branch, path: worktreeDir, base, reused: false, hadBranch };
+  return { slug, branch, path: worktreeDir, base, reused: false, hadBranch, remoteBase };
 }
 
 function provisionPlanStore(repoRoot: string, worktreeDir: string): void {

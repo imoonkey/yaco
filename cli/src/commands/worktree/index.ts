@@ -3,6 +3,7 @@ import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { ok, type Result } from "../../lib/core/result.ts";
 import { dual } from "../../lib/core/render.ts";
 import { createWorktree } from "../../lib/core/worktree/create.ts";
+import { localBranchCommand } from "../../lib/core/worktree/git.ts";
 import { mergeWorktree } from "../../lib/core/worktree/merge.ts";
 import { runCleanup, runCleanupMerged } from "./cleanup.ts";
 
@@ -180,7 +181,10 @@ export function handleWorktree(
     case "create": {
       const result = createWorktree(slug, { base: parsed.flags.base });
       return dual(json, result, () =>
-        `${result.reused ? "reused" : "created"} worktree '${result.slug}' at ${result.path} (${result.branch})\n`,
+        `${result.reused ? "reused" : "created"} worktree '${result.slug}' at ${result.path} (${result.branch})\n` +
+        (result.remoteBase
+          ? `Only origin has ${result.base}. Before a local merge or a cleanup: \`${localBranchCommand(result.base)}\`, or name another branch with --base\n`
+          : ""),
       );
     }
     case "merge": {

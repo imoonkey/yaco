@@ -89,7 +89,7 @@ shared.
   (`reused: true`). Any existing path not registered by git is `CONFLICT`:
   create never assumes an arbitrary directory is disposable.
 - If only the branch already exists (partial cleanup left it behind), the
-  worktree attaches to it. Otherwise `git worktree add -b task/<slug> <base>` (the branch `<base>`, else `origin/<base>` without an upstream, never a tag)
+  worktree attaches to it. Otherwise `git worktree add -b task/<slug> <base>` (the local branch `<base>`, else `origin/<base>` without an upstream, else what git finds for the name)
   creates branch + worktree.
 - After successful `git worktree add`, runs
   `<repoRoot>/scripts/worktree-provision.sh` (if present and executable),
@@ -125,7 +125,9 @@ shared.
   would not match the link). A missing exclude file is the normal zero state
   and is created.
 
-Result: `{ slug, branch, path, base, reused, hadBranch }`. `hadBranch` = `task/<slug>` was there before.
+Result: `{ slug, branch, path, base, reused, hadBranch, remoteBase }`. `hadBranch` = `task/<slug>` was there before.
+`remoteBase` = only `origin` has the base. `merge --mode local` and `cleanup` then need a local one first
+(`git branch <base> origin/<base>`), or another `--base`; the text of `create` and their refusals say so.
 
 ### Writing a provision hook
 

@@ -96,6 +96,17 @@ export function baseRef(repoRoot: string, base: string): string {
   return [`refs/heads/${base}`, `refs/remotes/origin/${base}`].find((ref) => hasRef(repoRoot, ref)) ?? base;
 }
 
+/** An exact ref: `rev-parse` also takes a tag, `HEAD` and expressions such as `<branch>^0`. */
+export function assertLocalBase(repoRoot: string, base: string): void {
+  if (hasRef(repoRoot, `refs/heads/${base}`)) return;
+  const hint = hasRef(repoRoot, `refs/remotes/origin/${base}`)
+    ? `only origin has it: \`${localBranchCommand(base)}\` makes it, or name another branch with --base`
+    : "name one with --base";
+  throw new CliError(ErrCode.NOT_FOUND, `the base "${base}" is not a local branch: ${hint}`);
+}
+
+export const localBranchCommand = (base: string): string => `git branch ${base} origin/${base}`;
+
 export function isDirty(cwd: string): boolean {
   const r = runGit(["status", "--porcelain"], cwd);
   if (r.status !== 0) {

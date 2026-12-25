@@ -4,7 +4,7 @@ import { existsSync, lstatSync } from "node:fs";
 import { join } from "node:path";
 
 import { CliError, ErrCode } from "../errors.ts";
-import { defaultBase, isDirty, resolveRepoRoot, runGit } from "./git.ts";
+import { assertLocalBase, defaultBase, isDirty, resolveRepoRoot, runGit } from "./git.ts";
 import { createPullRequest } from "./pr.ts";
 import { validateSlug } from "./slug.ts";
 import { worktreeBranch, worktreePath } from "./convention.ts";
@@ -72,10 +72,7 @@ export function mergeWorktree(slug: string, opts: MergeOptions = {}): MergeResul
     return { mode: "pr", slug, branch, base, url: createPullRequest({ cwd: worktreeDir, base, branch }) };
   }
 
-  // An exact ref: `rev-parse` also takes a tag and `HEAD`.
-  if (runGit(["show-ref", "--verify", "--quiet", `refs/heads/${base}`], repoRoot).status !== 0) {
-    throw new CliError(ErrCode.NOT_FOUND, `--base ${base} is not a local branch`);
-  }
+  assertLocalBase(repoRoot, base);
   if (isDirty(repoRoot)) {
     throw new CliError(
       ErrCode.CONFLICT,

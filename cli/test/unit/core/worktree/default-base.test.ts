@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
 import { cleanupMerged } from "../../../../src/lib/core/worktree/cleanup-merged.ts";
+import { cleanupWorktree } from "../../../../src/lib/core/worktree/cleanup.ts";
 import { createWorktree } from "../../../../src/lib/core/worktree/create.ts";
 import { mergeWorktree } from "../../../../src/lib/core/worktree/merge.ts";
 
@@ -36,7 +37,7 @@ it("is main when only the remote has it: the clone is from before a rename of ma
   git("init", "-q", "-b", "master");
   commit();
   git("update-ref", "refs/remotes/origin/main", "HEAD");
-  expect(cleanupMerged.bind(null, { cwd: repo })).toThrow(/not a local branch: main/);
+  expect(cleanupMerged.bind(null, { cwd: repo })).toThrow(/"main" is not a local branch: only origin has it: `git branch main origin\/main`/);
 });
 
 it("starts a worktree at the branch, not at a tag with its name", () => {
@@ -72,7 +73,13 @@ it("that only the remote has needs no origin/", () => {
   git("init", "-q", "-b", "main");
   commit();
   git("update-ref", "refs/remotes/origin/release", "HEAD");
-  expect(createWorktree("one", { cwd: repo, base: "release" })).toMatchObject({ base: "release", reused: false });
+  expect(createWorktree("one", { cwd: repo, base: "release" })).toMatchObject({ base: "release", reused: false, remoteBase: true });
+  for (const step of [() => mergeWorktree("one", { cwd: repo, mode: "local", base: "release" }), () => cleanupWorktree("one", { cwd: repo, base: "release" })]) {
+    expect(step).toThrow(/"release" is not a local branch: only origin has it: `git branch release origin\/release`/);
+  }
+  git("branch", "release", "origin/release");
+  expect(mergeWorktree("one", { cwd: repo, mode: "local", base: "release" })).toMatchObject({ merged: true });
+  expect(cleanupWorktree("one", { cwd: repo, base: "release" }).removed).toEqual({ worktree: true, branch: true });
 });
 
 it("without a commit says what to do", () => {
