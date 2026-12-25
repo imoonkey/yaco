@@ -60,16 +60,10 @@ async function buildSessionsResponse(projectName: string | null): Promise<unknow
   }
 
   const summaries = await resolveSessionSummaries(agentSessions, readEpoch)
-  const worktreesByProject = new Map(projects.map(project => [
-    project.name,
-    join(project.path, WORKTREES_DIR),
-  ]))
   const enriched = agentSessions.map(s => ({
     ...s,
     summary: summaries.get(s.name) ?? '',
-    worktree: worktreesByProject.has(s.project)
-      ? extractWorktreeSlug(s.sessionPath, worktreesByProject.get(s.project)!)
-      : undefined,
+    worktree: extractWorktreeSlug(s.sessionPath, join(s.projectPath!, WORKTREES_DIR)),
   }))
 
   const filteredShell = projectName

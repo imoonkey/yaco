@@ -79,6 +79,7 @@ describe('GET / — worktree extraction', () => {
         provider: 'claude',
         status: 'idle',
         project: 'my-project',
+        projectPath: '/home/user/my-project',
         sessionPath: '/home/user/my-project/.yaco/worktrees/feat-auth/src',
         sessionId: 'sid-1',
         pid: 100,
@@ -99,6 +100,7 @@ describe('GET / — worktree extraction', () => {
         provider: 'claude',
         status: 'idle',
         project: 'my-project',
+        projectPath: '/home/user/my-project',
         sessionPath: '/home/user/my-project',
         sessionId: 'sid-2',
         pid: 200,
@@ -119,6 +121,7 @@ describe('GET / — worktree extraction', () => {
         provider: 'claude',
         status: 'idle',
         project: 'my-project',
+        projectPath: '/home/user/my-project',
         sessionPath: '/home/user/my-project/.yaco/worktrees/fix-bug',
         sessionId: 's1',
         pid: 1,
@@ -128,6 +131,7 @@ describe('GET / — worktree extraction', () => {
         provider: 'codex',
         status: 'idle',
         project: 'my-project',
+        projectPath: '/home/user/my-project',
         sessionPath: '/home/user/my-project/regular-path',
         sessionId: 's2',
         pid: 2,
@@ -137,6 +141,7 @@ describe('GET / — worktree extraction', () => {
         provider: 'claude',
         status: 'idle',
         project: 'my-project',
+        projectPath: '/home/user/my-project',
         sessionPath: '/home/user/my-project/.yaco/worktrees/refactor-api/deep/nested',
         sessionId: 's3',
         pid: 3,
@@ -158,6 +163,7 @@ describe('GET / — worktree extraction', () => {
         provider: 'gemini',
         status: 'idle',
         project: 'my-project',
+        projectPath: '/home/user/my-project',
         sessionPath: '/home/user/my-project',
         sessionId: 'sid-g',
         pid: 300,
@@ -172,7 +178,7 @@ describe('GET / — worktree extraction', () => {
 })
 
 it('GET / shows requests during a read the change that came before them, with one more read', async () => {
-  const session = { name: 'a', provider: 'claude', project: 'my-project', sessionPath: '/home/user/my-project', sessionId: 's', pid: 1 }
+  const session = { name: 'a', provider: 'claude', project: 'my-project', projectPath: '/home/user/my-project', sessionPath: '/home/user/my-project', sessionId: 's', pid: 1 }
   let release = () => {}
   vi.mocked(resolveSessionSummaries).mockReturnValueOnce(new Promise(resolve => { release = () => resolve(new Map()) }))
   const statusOf = async () => (await (await sessionRoutes.request('/')).json())[0].status
