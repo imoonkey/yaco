@@ -241,12 +241,13 @@ describe('session status', () => {
       expect(input().value).toBe('user notes')
     })
 
-    it('are the draft again after a reload in between', async () => {
+    it('are a message in doubt after a reload in between, which locks nothing', async () => {
       await deny()
       type('and more')
       vi.resetModules()
       const { getChatSession: afterReload } = await import('../sessionStore')
-      expect(afterReload('a-1')).toMatchObject({ sent: [], draft: 'use python\nand more' })
+      expect(afterReload('a-1')).toMatchObject({ sent: [{ text: 'use python', state: 'unconfirmed' }], draft: 'and more' })
+      expect(afterReload('a-1').sent[0]).not.toHaveProperty('waits')
     })
 
     it('are not taken for sent when the log has the same text before their request', async () => {
