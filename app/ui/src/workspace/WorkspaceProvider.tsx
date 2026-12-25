@@ -27,6 +27,8 @@ import { offerCopy } from '../lib/offerCopy'
 import { toastFailure } from '../lib/write'
 import { newRequestKey } from '../lib/takeRequest'
 import { isTyping } from '../lib/typing'
+import type { FileLink } from './markdown'
+import { isMarkdownFile } from '../lib/binaryFiles'
 import { getChatSession, renameChatSessions, showChatEnd } from '../chat/sessionStore'
 import type { AgentSession, Project } from '../types'
 import type { SessionWait } from './sessionGroups'
@@ -126,7 +128,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     setTabView,
     openFileInGroup, previewDiffInGroup,
     openFileRouted, previewFileRouted, openDiffRouted, previewDiffRouted,
-    openBoundTerminalRouted, openFileAtLineRouted, toggleSeparateKinds,
+    openBoundTerminalRouted, openFileAtLineRouted, openLinkRouted, toggleSeparateKinds,
     resolveTarget, groupForInstance,
     setMobilePane, updateLayout,
     saveFile, forceSave, acceptDisk, updateFileDraft, updateFileViewport,
@@ -488,7 +490,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
 
   // The file can load late or never: after the next act of the user it must not take the focus.
   useEffect(() => {
-    if (!jumpRequest || jumpRequest.line !== undefined) return
+    if (!jumpRequest || jumpRequest.instanceId) return
     const cancel = () => setJumpRequest(now => (now === jumpRequest ? null : now))
     window.addEventListener('pointerdown', cancel, true)
     window.addEventListener('keydown', cancel, true)
@@ -522,6 +524,18 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     void revealParents(path)
     if (instanceId) setJumpRequest({ key: newRequestKey(), path, line, instanceId })
   }, [openFileAtLineRouted, revealParents, setMobilePane])
+
+  const followLink = useCallback(({ path, line, anchor }: FileLink) => {
+    const instanceId = openLinkRouted(path, isMarkdownFile(path) ? { previewMode: 'preview' } : undefined)
+    setSelectedFilePath(path)
+    setMobilePane('editor')
+    if (line === undefined && anchor === undefined) {
+      if (!isTyping()) focusEditor(path)
+      return
+    }
+    void revealParents(path)
+    if (instanceId) setJumpRequest({ key: newRequestKey(), path, line, anchor, instanceId })
+  }, [openLinkRouted, revealParents, setMobilePane, focusEditor])
 
   // Does not reveal the file in the Explorer.
   const openDiff = useCallback((path: string, opts?: { preview?: boolean; base?: string; compare?: string }) => {
@@ -723,7 +737,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   }, [updateLayout])
 
   const commands = useMemo<WorkspaceCommands>(() => ({
-    openFile, previewFile, openFileAtLine, openDiff, openDiffTabId, selectTab,
+    openFile, previewFile, openFileAtLine, followLink, openDiff, openDiffTabId, selectTab,
     saveFile, forceSave, acceptDisk,
     updateDraft: updateFileDraft, updateViewport: updateFileViewport,
     retargetPaths, deletePath,
@@ -738,7 +752,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     resetLayout, setTabView, setAutocomplete, toggleSeparateKinds,
     actions: rawActions,
   }), [
-    openFile, previewFile, openFileAtLine, openDiff, openDiffTabId, selectTab,
+    openFile, previewFile, openFileAtLine, followLink, openDiff, openDiffTabId, selectTab,
     saveFile, forceSave, acceptDisk, updateFileDraft, updateFileViewport, retargetPaths, deletePath,
     openToSide, closePane, focusPane, movePane, moveLeafToEdge,
     splitGroup, closeGroup, setActiveGroup, pinFocusedTab,

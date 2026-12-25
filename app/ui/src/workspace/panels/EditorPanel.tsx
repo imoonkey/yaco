@@ -95,7 +95,7 @@ export function EditorPanel() {
 
   // The same file can be open in two panes, and only the one that the request names may take it.
   const myJump = jumpRequest && jumpRequest.path === activeFilePath
-    && (jumpRequest.line === undefined ? selection.activeEditorId : jumpRequest.instanceId) === instanceId ? jumpRequest : null
+    && (jumpRequest.line === undefined && !jumpRequest.anchor ? selection.activeEditorId : jumpRequest.instanceId) === instanceId ? jumpRequest : null
   const insert = voice.editorInsert as TargetedInsert | null
   const myInsert = insert && insert.instanceId === instanceId && insert.filePath === activeTab ? insert : null
 
@@ -121,7 +121,7 @@ export function EditorPanel() {
       onUpdateDraft={commands.updateDraft}
       onUpdateViewport={commands.updateViewport}
       onSetJumpRequest={actions.setJumpRequest}
-      onNavigateToFile={commands.openFile}
+      onNavigateToFile={commands.followLink}
       onNavigateDir={handleNavigateDir}
       onFocusEditor={handleFocusEditor}
       onCloseTab={handleCloseTab}

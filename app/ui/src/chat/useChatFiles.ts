@@ -48,8 +48,7 @@ export function useChatFiles(handle: string, sessionPath: string | undefined): C
       if (now.current.place?.root !== place.root) return
       if (path === undefined) return void toast.error(`File not found: ${file.name}`)
       if (unsure) toast(`Opened ${inRoot(path)}. The agent can mean another ${file.name}.`)
-      if (file.line === undefined) now.current.commands.openFile(inRoot(path))
-      else now.current.commands.openFileAtLine(inRoot(path), file.line)
+      now.current.commands.followLink({ path: inRoot(path), line: file.line })
     }, (e: unknown) => { toast.error(`Cannot open ${file.name}: ${errorText(e)}`) })
   }, [handle])
 

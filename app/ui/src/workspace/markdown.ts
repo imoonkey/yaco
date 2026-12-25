@@ -75,8 +75,24 @@ export function renderCodeBlock(text: string, lang: string | undefined): string 
   return `<pre><code${languageClass}>${renderHighlightedCode(text, lang)}</code></pre>`
 }
 
-function slugify(text: string): string {
-  return text.toLowerCase().trim().replace(/[^\p{L}\p{N}_\s-]/gu, '').replace(/\s+/g, '-')
+export interface Heading {
+  id: string
+  text: string
+  depth: number
+  line: number
+}
+
+const plainText = (html: string): string => html
+  .replace(/<[^>]*>/g, '')
+  .replace(/&(amp|lt|gt|quot|#39);/g, (_, name: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[name]!)
+
+/** As GitHub makes it, because the links in a document are written for that. */
+function slugOf(text: string, taken: Set<string>): string {
+  const base = text.toLowerCase().trim().replace(/[^\p{L}\p{M}\p{N}_\s-]/gu, '').replace(/\s/g, '-')
+  let id = base
+  for (let n = 1; taken.has(id); n++) id = `${base}-${n}`
+  taken.add(id)
+  return id
 }
 
 type FrontmatterValue = string | FrontmatterValue[] | { [key: string]: FrontmatterValue }
@@ -204,8 +220,9 @@ function renderFrontmatter(yaml: string): string {
 
 const marked = new Marked(cjkMarkdown)
 
-function createMarkdownRenderer() {
+function createMarkdownRenderer(onHeading: (heading: Omit<Heading, 'line'>) => void) {
   const renderer = new Renderer()
+  const ids = new Set<string>()
 
   renderer.code = ({ text, lang }: Tokens.Code) => {
     if (lang?.toLowerCase() === 'mermaid') {
@@ -229,10 +246,17 @@ function createMarkdownRenderer() {
     return html.replace('<blockquote>', `<blockquote class="${cls}">`)
   }
 
-  renderer.heading = ({ text, depth, tokens }: Tokens.Heading) => {
-    const id = slugify(text)
-    return `<h${depth} id="${escapeHtml(id)}">${renderer.parser.parseInline(tokens)}</h${depth}>\n`
+  renderer.heading = ({ depth, tokens }: Tokens.Heading) => {
+    const html = renderer.parser.parseInline(tokens)
+    const text = plainText(html).trim()
+    const id = slugOf(text, ids)
+    onHeading({ id, text, depth })
+    return `<h${depth} id="${escapeHtml(id)}">${html}</h${depth}>\n`
   }
+
+  // The sanitizer drops `cart.ts:60`, which looks like a scheme.
+  renderer.link = (token: Tokens.Link) =>
+    Renderer.prototype.link.call(renderer, /^[^/:?#]+\.\w+:\d/.test(token.href) ? { ...token, href: `./${token.href}` } : token)
 
   return renderer
 }
@@ -272,9 +296,27 @@ export function resolveRelativePath(currentFile: string, href: string): string {
   return resolved.join('/')
 }
 
-export function renderMarkdown(source: string): string {
+export type FileLink = { path: string; line?: number; anchor?: string }
+
+/** The file that a link of a document names, or null for a link out of the project. */
+export function fileLink(currentFile: string, href: string, root: string): FileLink | null {
+  const at = /^([^?#]*\.\w+):(\d+)(?:[-:]\d+)?$/.exec(href)
+  if (href.startsWith('//') || /^[a-z][a-z0-9+.-]*:\/\//i.test(href)) return null
+  if (!at && /^[a-z][a-z0-9+.-]*:/i.test(href)) return null
+  const [target, hash = ''] = at ? [at[1]!] : href.split('#')
+  const line = at?.[2] ?? /^L(\d+)/.exec(hash)?.[1]
+  return {
+    path: resolveRelativePath(currentFile, target!.startsWith(`${root}/`) ? target!.slice(root.length) : target!),
+    ...(line !== undefined ? { line: Number(line) } : hash && { anchor: decodeHref(hash) }),
+  }
+}
+
+export const renderMarkdown = (source: string): string => readMarkdown(source).html
+
+export function readMarkdown(source: string): { html: string; headings: Heading[] } {
   const content = toLf(source) // As the lexer reads it, so that the lines count right.
-  const renderer = createMarkdownRenderer()
+  const headings: Heading[] = []
+  const renderer = createMarkdownRenderer(heading => headings.push({ ...heading, line: currentLine }))
   let html = ''
   let body = content
   let currentLine = 1
@@ -318,5 +360,5 @@ export function renderMarkdown(source: string): string {
     cursor = resolvedStart + raw.length
   }
 
-  return html
+  return { html, headings }
 }

@@ -230,13 +230,13 @@ Clicking links in the preview intercepts navigation to keep the SPA intact:
 
 **Folder links** — hrefs ending with `/` are detected as directory references. Instead of opening a non-existent file, the click handler delegates to `onNavigateDir`, which expands the folder in the sidebar explorer.
 
-**Anchor links** — headings in the rendered markdown receive slugified `id` attributes (e.g., `## Key Data Flow` → `id="key-data-flow"`). The `slugify()` function in `markdown.ts` lowercases, strips all but letters, digits and `_` of any script, and joins words with hyphens. A custom `renderer.heading` override in `marked` applies the `id` to each heading element. When an anchor link is clicked, the preview container finds the element by `id` and calls `scrollIntoView({ behavior: 'smooth', block: 'start' })`. To prevent the Editor↔Preview scroll sync from cancelling the smooth scroll, the click handler sets `anchorScrollRef`, cancels any active LERP, and re-syncs state after `scrollend`.
+**Anchor links** — each heading has the id that GitHub gives it (`## A & B` → `id="a--b"`; a second `## Findings` → `findings-1`), made by `slugOf` in `markdown.ts`. CJK letters stay.
 
 `resolveRelativePath(currentFilePath, href)` handles `./`, `../`, bare relative segments and percent-encoding. The `MarkdownPreview` component receives `filePath`, `onNavigateToFile`, and `onNavigateDir` props; click interception is handled via a delegated `onClick` on the preview container that walks up to the nearest `<a>` element.
 
-**Image src rewriting** — relative `<img src>` URLs are rewritten in the same `useLayoutEffect` that sets `innerHTML` (right after the HTML mounts, before `buildAnchorCache`). Each `<img[src]>` whose value lacks a scheme (`http:`, `https:`, `data:`, `blob:`, `//…`) is resolved against `filePath` via `resolveRelativePath` and pointed at the server's `rawFileUrl(projectName, resolvedPath, worktree)` endpoint (`/api/files/<project>/raw?path=…&worktree=…`). This mirrors the `<a>` handling so READMEs with `<img src="doc/screenshots/foo.png" />` render correctly in preview. `MarkdownPreview` therefore takes `projectName` and `worktree` props in addition to `filePath`. Markdown image syntax is rewritten by the same pass since `marked` emits a plain `<img src>`.
+**Image src rewriting** — relative `<img src>` URLs are rewritten in each new block before it is in the page (`showBlocks`). Each `<img[src]>` whose value lacks a scheme (`http:`, `https:`, `data:`, `blob:`, `//…`) is resolved against `filePath` via `resolveRelativePath` and pointed at the server's `rawFileUrl(projectName, resolvedPath, worktree)` endpoint (`/api/files/<project>/raw?path=…&worktree=…`). This mirrors the `<a>` handling so READMEs with `<img src="doc/screenshots/foo.png" />` render correctly in preview. `MarkdownPreview` therefore takes `projectName` and `worktree` props in addition to `filePath`. Markdown image syntax is rewritten by the same pass since `marked` emits a plain `<img src>`.
 
--> See: `ui/src/workspace/markdown.ts` (`resolveRelativePath`, `slugify`, `renderer.heading`), `ui/src/workspace/MarkdownPreview.tsx` (click handler + props), `ui/src/workspace/panels/EditorPanel.tsx` (wiring)
+-> See: `ui/src/workspace/markdown.ts` (`fileLink`, `resolveRelativePath`, `slugOf`), `ui/src/workspace/MarkdownPreview.tsx` (click handler + props), `ui/src/workspace/panels/EditorPanel.tsx` (wiring)
 
 ## Editor Features
 
@@ -352,3 +352,10 @@ Rich diff rendering for git-changed files. Uses `DiffTab` component (`ui/src/wor
 - **Single line number column**: a new file shows only new line numbers, a deleted one only old ones
 - **No text to compare**: an image shows as it is now, the old one does not show. Another binary file, an empty file and a rename without a change have a line that says so. The toolbar stays, so the way to the next file does too
 - **State**: `useWorkspaceDiff` stores the raw and parsed diff of the active path, re-fetches at each SSE git event, because a second edit of the same lines leaves the git status equal. The active change stays active
+
+## Reading and answering
+
+- **Place.** `previewBlocks.ts#showBlocks` keeps the element of each block that did not change: equal blocks at the start and the end, and between them those that are there one time in both texts. `keepingPlace` then holds the first block on screen that is still there. At the very top nothing is held, so new text shows. A diagram is drawn again only when its source or the theme changes.
+- **Links.** `markdown.ts#fileLink` reads `file.ts:60`, `file.ts#L60` and `file.md#heading`. `followLink` opens a Markdown file as a page if its tab is new; an open tab keeps its view. `anchor` becomes a line in `WorkspaceEditorColumn`, and the editor or the preview takes the jump.
+- **Which group.** `useLayoutState.ts#linkGroup`: a link in a session opens in another group that shows a document, else in one that has one behind another tab. The last used one wins; the side has no meaning. Without such a group the usual rule applies.
+- **Narrow pane.** The width of the pane counts, not that of the window (container `preview`): below 640 px a table gets columns up to 180 px and scrolls. A diagram is never below 65 % of its size.

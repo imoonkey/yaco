@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback, lazy, Suspense, Component, type ReactNode } from 'react'
+import { useState, useRef, useEffect, useCallback, useMemo, lazy, Suspense, Component, type ReactNode } from 'react'
 import { Editor } from '../components/Editor'
 import type { DiffHunk } from '../lib/parseDiff'
 import type { ParsedFileDiff } from '../lib/parseDiff'
@@ -6,6 +6,7 @@ import type { DiffFiles } from './diff/DiffTab'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { VResizeHandle, HResizeHandle } from './ResizeHandle'
 import { KEYS } from '../lib/keys'
+import type { FileLink } from './markdown'
 
 // The preview parses and lays out the WHOLE document, so in a large file even a throttled render
 // blocks the typing. Only a pause renders it.
@@ -95,6 +96,7 @@ export function WorkspaceEditorArea({
   diffFiles,
   projectName,
   worktree,
+  rootPath,
 }: {
   activeTab: string | null
   activeFilePath: string | null
@@ -120,7 +122,7 @@ export function WorkspaceEditorArea({
   onForceSave: () => void
   onViewportLine: (line: number) => void
   onActivateLine: (line: number) => void
-  onNavigateToFile?: (path: string) => void
+  onNavigateToFile?: (link: FileLink) => void
   onNavigateDir?: (path: string) => void
   onFocus: () => void
   onCloseTab: () => void
@@ -136,11 +138,12 @@ export function WorkspaceEditorArea({
   diffFiles?: DiffFiles
   projectName: string
   worktree?: string | null
+  rootPath: string
 }) {
   const splitContainerRef = useRef<HTMLDivElement>(null)
   const [isDragging, setIsDragging] = useState(false)
 
-  const previewContent = useDebouncedValue(activeFileContent ?? '', PREVIEW_DEBOUNCE_MS, activeFilePath)
+  const previewContent = useDebouncedValue(activeFileContent ?? '', PREVIEW_DEBOUNCE_MS, activeFileContent === null ? null : activeFilePath)
 
   // Each side calls the scroll function of the other one directly, not through React.
   const syncRef = useRef<{
@@ -233,6 +236,9 @@ export function WorkspaceEditorArea({
   // limit.
   const tooLarge = activeFileError?.status === 413
 
+  const previewJump = useMemo(() => (showPreviewOnly && jumpRequest?.path === activeTab && jumpRequest?.line !== undefined
+    ? { key: jumpRequest.key, line: jumpRequest.line } : null), [showPreviewOnly, jumpRequest, activeTab])
+
   const editorElement = (
     <Editor content={activeFileContent!} filePath={activeTab!}
       viewportLine={localViewportLine}
@@ -274,7 +280,9 @@ export function WorkspaceEditorArea({
         filePath={activeTab ?? undefined}
         projectName={projectName}
         worktree={worktree}
+        rootPath={rootPath}
         viewportLine={localViewportLine}
+        jump={previewJump}
         onViewportLine={handlePreviewViewportLine}
         onActivateLine={onActivateLine}
         onNavigateToFile={onNavigateToFile}

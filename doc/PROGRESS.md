@@ -1,3 +1,12 @@
+## 2026-12-25: Reading and answering a document of an agent
+
+- **Fix:** the text in a Markdown preview moved when an agent wrote above it. Blocks that did not change stay the same elements, so the reading place, a selection and a drawn diagram stay.
+- **Fix:** a link in a document lost its line or heading, `[x](cart.ts:60)` did nothing or opened a file of that name, and a search hit in a preview did not scroll. Ids of headings are those of GitHub, each one time.
+- **Fix:** a file from a session covered that session while another group showed documents. It opens in that group now. A Markdown file from a chat or a document opens as a page in a new tab.
+- **Fix:** in a narrow pane or on a phone, columns of a table were 54 px wide and a wide diagram 48 px high. Both keep a readable size and scroll.
+- **Fix:** on a phone a file could be saved only in the menu of a long press. An edited file has a Save button.
+- -> See: [editor-and-preview.md](main/app/ui/workspace/editor-and-preview.md#reading-and-answering)
+
 ## 2026-12-25: A long chat draws only the part around the reader
 
 Measured with a generated log of 157 MB, about twice the items of the largest real one; the phone has a processor 4 times slower.

@@ -1,3 +1,4 @@
+import type { FileLink } from './markdown'
 import { createContext, useContext, type ReactNode, type MutableRefObject, type Dispatch, type SetStateAction } from 'react'
 import type { AgentSession, Project, FileNode, HistorySession } from '../types'
 import type { WorktreeInfo } from '../hooks/useProjectWorktrees'
@@ -16,8 +17,8 @@ export type { WorkspaceData, WorkspaceGitResource, WorkspaceSessionsResource } f
 export type FocusTarget = 'editor' | 'explorer' | 'terminal' | 'tasks'
 
 // `instanceId`: only the matching editor pane takes the jump.
-/** Without a line it only gives the focus to the active editor. */
-export type JumpRequest = { key: number; path: string; line?: number; scroll?: boolean; instanceId?: string }
+/** Without an instance it only gives the focus to the active editor. `anchor` is the id of a heading. */
+export type JumpRequest = { key: number; path: string; line?: number; anchor?: string; scroll?: boolean; instanceId?: string }
 export type InsertRequest = { text: string; key: number }
 
 export type PanePlacement = { targetId: string; side: SplitSide }
@@ -123,6 +124,8 @@ export type WorkspaceCommands = {
   openFile: (path: string) => void
   previewFile: (path: string) => void
   openFileAtLine: (path: string, line: number, column?: number) => void
+  /** For a link in a text that the user reads: a Markdown file opens as a page. */
+  followLink: (link: FileLink) => void
   openDiff: (path: string, opts?: { preview?: boolean; base?: string; compare?: string }) => void
   openDiffTabId: (tabId: string, opts?: { preview?: boolean }) => void
   selectTab: (tab: string, id?: string) => void

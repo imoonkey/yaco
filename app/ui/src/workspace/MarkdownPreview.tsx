@@ -2,8 +2,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { rawFileUrl } from '../lib/binaryFiles'
 import { easeScroll } from '../lib/easeScroll'
 import { sanitizeHtml } from '../lib/sanitizeHtml'
-import { escapeHtml, clampLine, decodeHref, renderMarkdown, resolveRelativePath, loadMermaid } from './markdown'
+import { takeRequest } from '../lib/takeRequest'
+import { escapeHtml, clampLine, decodeHref, fileLink, renderMarkdown, resolveRelativePath, loadMermaid, type FileLink } from './markdown'
 import { mermaidConfig, useThemeKey } from './mermaidTheme'
+import { keepingPlace, showBlocks, type Block } from './previewBlocks'
 
 type CachedAnchor = {
   lineStart: number
@@ -52,12 +54,20 @@ function scrollToLine(container: HTMLDivElement, anchors: CachedAnchor[], viewpo
   return true
 }
 
+/** A wide diagram would shrink to a narrow pane: not below 65 % of its size. */
+function keepReadable(svg: SVGSVGElement | null): void {
+  const width = Number(svg?.getAttribute('viewBox')?.split(/[\s,]+/)[2])
+  if (svg && width > 0) svg.style.minWidth = `${Math.round(width * 0.65)}px`
+}
+
 export function MarkdownPreview({
   content,
   filePath,
   projectName,
   worktree,
+  rootPath = '',
   viewportLine,
+  jump,
   onViewportLine,
   onActivateLine,
   onNavigateToFile,
@@ -68,20 +78,26 @@ export function MarkdownPreview({
   filePath?: string
   projectName?: string
   worktree?: string | null
+  rootPath?: string
   viewportLine: number
+  jump?: { key: number; line: number } | null
   onViewportLine?: (line: number) => void
   onActivateLine?: (line: number) => void
-  onNavigateToFile?: (path: string) => void
+  onNavigateToFile?: (link: FileLink) => void
   onNavigateDir?: (path: string) => void
   onRegisterSync?: (scrollTo: ((line: number) => void) | null) => void
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const blocksRef = useRef<Block[]>([])
+  const drawnRef = useRef({ theme: '', diagrams: new Map<string, string>() })
   const applyingViewportRef = useRef(false)
   const syncActiveRef = useRef(false)
   const anchorScrollRef = useRef(false)
   const cancelLerpRef = useRef<(() => void) | null>(null)
   const lastReportedLineRef = useRef(-1)
-  const appliedDomKeyRef = useRef('')
+  const scopeRef = useRef('')
+  const appliedLineRef = useRef(-1)
   const anchorsRef = useRef<CachedAnchor[]>([])
   const onViewportLineRef = useRef(onViewportLine)
   const onRegisterSyncRef = useRef(onRegisterSync)
@@ -106,6 +122,8 @@ export function MarkdownPreview({
 
     let cancelled = false
     let counter = 0
+    if (drawnRef.current.theme !== themeKey) drawnRef.current = { theme: themeKey, diagrams: new Map() }
+    const { diagrams } = drawnRef.current
     const renderAll = async () => {
       // On a parse error mermaid leaves its error diagram (`d<id>`) in document.body and never
       // removes it.
@@ -114,6 +132,12 @@ export function MarkdownPreview({
         if (cancelled) return
         const source = div.textContent?.trim()
         if (!source) continue
+        const drawn = diagrams.get(source)
+        if (drawn !== undefined) {
+          div.innerHTML = drawn
+          div.setAttribute('data-processed', 'true')
+          continue
+        }
         const id = `mermaid-${Date.now()}-${counter++}`
         // Inside the try: a chunk that fails to load must not stop the rest of the document.
         try {
@@ -122,6 +146,8 @@ export function MarkdownPreview({
           mermaid.initialize(mermaidConfig())
           const { svg } = await mermaid.render(id, source)
           div.innerHTML = sanitizeHtml(svg, 'diagram')
+          keepReadable(div.querySelector('svg'))
+          diagrams.set(source, div.innerHTML)
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : 'Diagram render failed'
           div.innerHTML = `<pre style="color:var(--sol-red);font-size:var(--text-ui-md);white-space:pre-wrap">${escapeHtml(msg)}</pre>`
@@ -137,41 +163,39 @@ export function MarkdownPreview({
     return () => { cancelled = true }
   }, [rawHtml, themeKey])
 
-  // Only when the HTML changes, because it makes the DOM new. The <pre> elements keep their scroll
-  // position.
   useLayoutEffect(() => {
     const el = containerRef.current
-    const domKey = JSON.stringify([html, filePath ?? null, projectName ?? null, worktree ?? null])
-    if (!el || domKey === appliedDomKeyRef.current) return
+    const body = bodyRef.current
+    if (!el || !body) return
+    const scope = JSON.stringify([filePath, projectName, worktree])
+    if (scopeRef.current !== scope) {
+      scopeRef.current = scope
+      body.replaceChildren()
+      blocksRef.current = []
+    }
 
-    const pres = el.querySelectorAll('pre')
-    const scrollPositions: number[] = []
-    pres.forEach((pre, i) => { scrollPositions[i] = pre.scrollLeft })
-
-    el.innerHTML = html
-    appliedDomKeyRef.current = domKey
-
-    if (filePath && projectName) {
-      el.querySelectorAll<HTMLImageElement>('img[src]').forEach((img) => {
+    const loadImages = (block: Element) => {
+      if (!filePath || !projectName) return
+      block.querySelectorAll<HTMLImageElement>('img[src]').forEach((img) => {
         const src = img.getAttribute('src')
         if (!src) return
         if (/^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith('//')) return
         img.setAttribute('src', rawFileUrl(projectName, resolveRelativePath(filePath, src), worktree))
       })
     }
-
-    anchorsRef.current = buildAnchorCache(el)
-
-    el.querySelectorAll('pre').forEach((pre, i) => {
-      if (scrollPositions[i] > 0) pre.scrollLeft = scrollPositions[i]
+    keepingPlace(el, blocksRef.current, () => {
+      blocksRef.current = showBlocks(body, blocksRef.current, html, loadImages)
     })
+    anchorsRef.current = buildAnchorCache(el)
   }, [html, filePath, projectName, worktree])
 
   useEffect(() => {
     const el = containerRef.current
-    if (!el) return
+    const body = bodyRef.current
+    if (!el || !body) return
     const ro = new ResizeObserver(() => { anchorsRef.current = buildAnchorCache(el) })
     ro.observe(el)
+    ro.observe(body)
     return () => ro.disconnect()
   }, [])
 
@@ -218,12 +242,22 @@ export function MarkdownPreview({
     if (!element) return
     // The debounced content is empty at the first mount: keep the line until there are blocks.
     if (anchorsRef.current.length === 0) return
+    // New HTML with the line of before: the place is already right.
+    if (viewportLine === appliedLineRef.current) return
+    appliedLineRef.current = viewportLine
     if (viewportLine === lastReportedLineRef.current) return
     if (scrollToLine(element, anchorsRef.current, viewportLine)) {
       applyingViewportRef.current = true
     }
     lastReportedLineRef.current = viewportLine
   }, [html, viewportLine])
+
+  useLayoutEffect(() => {
+    const el = containerRef.current
+    if (!el || !jump || anchorsRef.current.length === 0 || !takeRequest(jump.key)) return
+    cancelLerpRef.current?.()
+    scrollToLine(el, anchorsRef.current, jump.line)
+  }, [html, jump])
 
   // In the commit of the positioning above: that causes a scroll event, which must find it.
   useLayoutEffect(() => {
@@ -258,9 +292,10 @@ export function MarkdownPreview({
   }, [])
 
   return (
+    <div className="preview-pane h-full flex flex-col">
     <div
       ref={containerRef}
-      className="markdown-preview h-full"
+      className="markdown-preview flex-1 min-h-0"
       onClick={(event) => {
         const anchor = (event.target as HTMLElement).closest('a, math[href], math [href]')
         if (!anchor) return
@@ -287,16 +322,11 @@ export function MarkdownPreview({
           }
           return
         }
-        if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('//')) {
-          window.open(href, '_blank', 'noopener')
-        } else if (filePath) {
-          const clean = href.split('#')[0].split('?')[0]
-          if (clean.endsWith('/')) {
-            onNavigateDir?.(resolveRelativePath(filePath, href))
-          } else {
-            onNavigateToFile?.(resolveRelativePath(filePath, href))
-          }
-        }
+        const link = fileLink(filePath ?? '', href, rootPath)
+        if (!link) window.open(href, '_blank', 'noopener')
+        else if (!filePath) return
+        else if (/\/(?:[?#]|$)/.test(href)) onNavigateDir?.(link.path)
+        else onNavigateToFile?.(link)
       }}
       onDoubleClick={(event) => {
         if ((event.target as HTMLElement).closest('a')) return
@@ -323,6 +353,9 @@ export function MarkdownPreview({
         const lineCount = lineEnd - lineStart + 1
         onActivateLine(Math.min(lineEnd, Math.floor(lineStart + ratio * lineCount)))
       }}
-    />
+    >
+      <div ref={bodyRef} />
+    </div>
+    </div>
   )
 }
