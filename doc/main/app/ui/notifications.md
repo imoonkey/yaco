@@ -432,9 +432,10 @@ Three strict tiers, each a degradation of the one above — no dead ends:
 
 ```
 speechTextFor(items)  ->  POST /api/voice/speak {text}
-   -> Groq paraphrase into natural spoken text (info preserved, tables described; raw text if no key/timeout)
+   -> Groq paraphrase into natural spoken text (info preserved, tables described; without a key or an answer: `speakable`)
    -> edge-tts neural synth -> mp3 -> <audio> plays              [neural + rewrite]
-on 502 / network / play-reject:  speechSynthesis.speak(rawText)  [browser TTS, raw]
+on 502:                          speechSynthesis.speak(`spoken` of the answer)  [browser TTS]
+on network / play-reject:        speechSynthesis.speak(rawText)  [browser TTS, raw]
 on no audio path at all:         toast still shows, silent        [silent]
 ```
 
@@ -460,6 +461,14 @@ on no audio path at all:         toast still shows, silent        [silent]
   every post-`await` action; an `AbortError` never falls back. Toggle-off and
   unmount bump the generation so a re-enable can't resurrect an in-flight branch.
   `enabled` is read through a **synchronous ref** → toggle-off silences in the same tick.
+- **One window reads.** Each window of a browser gets the notice. `speak(text, key)` takes a
+  Web Lock with the generations as its name; the window that gets it reads, and keeps the lock
+  until it closes. A window without a gesture claims 500 ms later, because it can be mute.
+  When that window closes early or cannot play, no other one reads the notice.
+  Without a secure context there are no locks, and each window reads. The toggle follows the
+  other windows through the `storage` event.
+- **One message.** The first 502 shows one toast: the browser voice reads
+  instead. It comes again only after the service worked in between (`yaco.voiceFallbackTold`).
 - **Dual gesture prime.** iOS gesture-locks each audio path separately. `prime()`
   unlocks **both** in one gesture — a silent-mp3 data URL on the *same reused*
   `<audio>` element + a `volume:0` utterance — from the toggle tap, or a one-shot

@@ -196,8 +196,8 @@ aloud, preserving the information — this is a paraphrase, not a summary.
   asking. Don't drop facts to make it shorter.
 - Speak the structure, don't read the syntax. A table → describe what it shows in a
   sentence or two (never read it cell by cell, and never silently drop it); a list →
-  its items in spoken form; code or file paths → say what they are in words, don't
-  spell out punctuation or URLs.
+  its items in spoken form; a command or code → what it does ("a command that runs the
+  tests"). Never spell out punctuation such as "dash dash" or "slash".
 - Drop only what doesn't read aloud: markdown symbols (* # | backticks), raw URLs,
   decorative formatting.
 - Don't add facts or invent details. Don't answer questions in the text — say that the

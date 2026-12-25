@@ -444,8 +444,8 @@ and the TTS **spoken rewrite** — over one shared fallback loop via the `openai
   (`fallback_raw`) when it returns `null`.
 - `rewriteForSpeech()` (TTS) — runs the loop with the speakify prompt + speak models at
   `maxTokens 2048` / `5000ms` (a faithful paraphrase of the full notice, not a one-liner),
-  falling back to the **raw notice** on any failure/empty/timeout (the v1 string is already
-  speakable).
+  falling back to `speakable` on any failure/empty/timeout: no Markdown, no code blocks. The
+  model gets the text with `shortNames`: an address is its site, a path is its file name.
 - Model lists: `resolveFormatterModels()` (`VOICE_FORMATTER_MODELS` > `GROQ_FORMATTER_MODEL`
   > default chain) and `resolveSpeakModels()` (`VOICE_SPEAK_MODELS` > quality-first default led
   by `openai/gpt-oss-120b` — the paraphrase must preserve the original language, and small/fast
@@ -466,7 +466,7 @@ synth half of voice read-back, behind [POST /api/voice/speak](routes.md#voice).
 **Exports**: `synthesizeSpeech(text, voice)`, `resolveTtsVoice()`, `escapeForSsml(text)`
 
 - `synthesizeSpeech(text, voice)` → `Promise<Buffer>` (mp3). One `MsEdgeTTS`
-  (`msedge-tts@2.0.6`) per request opens an outbound WSS, `setMetadata(voice,
+  (`msedge-tts@2.1.1`) per request opens an outbound WSS, `setMetadata(voice,
   AUDIO_24KHZ_48KBITRATE_MONO_MP3)`, streams audio, and collects it into a Buffer. A
   **single timer bounds the whole op** (connect + stream, 15s); every terminal path —
   success, empty audio, stream error, timeout, connect failure — runs one cleanup (destroy
@@ -476,7 +476,8 @@ synth half of voice read-back, behind [POST /api/voice/speak](routes.md#voice).
   `zh-CN-*MultilingualNeural` voices the design first chose are **no longer served by the
   Read Aloud endpoint** (they return empty audio); a standard zh-CN neural voice reads native
   Mandarin plus embedded English terms.
-- edge-tts is **keyless** but an **unofficial endpoint** — it can change or rate-limit; the
+- edge-tts is **keyless** but an **unofficial endpoint** — it can change or rate-limit. A 403 for
+  each request with a correct clock means that the token has a new form: look for a new `msedge-tts`; the
   client's browser-TTS fallback tier means a broken endpoint degrades to v1 behavior, not
   silence. -> See: [../ui/notifications.md § Voice read-back](../ui/notifications.md#voice-read-back-tts).
 

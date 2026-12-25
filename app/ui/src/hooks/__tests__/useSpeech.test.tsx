@@ -6,6 +6,9 @@ import { StrictMode } from 'react'
 // SUPPORTED is evaluated when useSpeech is imported, off the global `Audio`
 // constructor — which jsdom doesn't expose by default. So we stub the browser
 // audio globals FIRST, then import the module fresh in each test.
+const toast = vi.hoisted(() => vi.fn())
+vi.mock('sonner', () => ({ toast }))
+
 let useSpeech: typeof import('../useSpeech').useSpeech
 
 // --- Browser audio stubs -----------------------------------------------------
@@ -44,6 +47,7 @@ function audioResponse(bytes: number[] = [1, 2, 3], status = 200): Response {
 beforeEach(async () => {
   urlCounter = 0
   localStorage.clear()
+  toast.mockClear()
 
   vi.stubGlobal('Audio', FakeAudioElement)
 
@@ -101,7 +105,7 @@ describe('useSpeech', () => {
     const { result } = renderHook(() => useSpeech())
     enable(result)
 
-    act(() => result.current.speak('Done. Refactored the parser.'))
+    act(() => result.current.speak('Done. Refactored the parser.', 'n1'))
 
     await waitFor(() => expect(audioEl.play).toHaveBeenCalledTimes(1))
     expect(fetchMock).toHaveBeenCalledWith(
@@ -117,7 +121,7 @@ describe('useSpeech', () => {
     const { result } = renderHook(() => useSpeech())
     enable(result)
 
-    act(() => result.current.speak('Crashed (exit 1)'))
+    act(() => result.current.speak('Crashed (exit 1)', 'n1'))
 
     await waitFor(() => expect(speech.speak).toHaveBeenCalledTimes(1))
     expect(speech.speak.mock.calls[0][0].text).toBe('Crashed (exit 1)')
@@ -129,7 +133,7 @@ describe('useSpeech', () => {
     const { result } = renderHook(() => useSpeech())
     enable(result)
 
-    act(() => result.current.speak('Your turn'))
+    act(() => result.current.speak('Your turn', 'n1'))
 
     await waitFor(() => expect(speech.speak).toHaveBeenCalledTimes(1))
     expect(speech.speak.mock.calls[0][0].text).toBe('Your turn')
@@ -140,7 +144,7 @@ describe('useSpeech', () => {
     enable(result)
     audioEl.play.mockReturnValueOnce(Promise.reject(new Error('not allowed')))
 
-    act(() => result.current.speak('Needs approval'))
+    act(() => result.current.speak('Needs approval', 'n1'))
 
     await waitFor(() => expect(speech.speak).toHaveBeenCalledTimes(1))
     expect(speech.speak.mock.calls[0][0].text).toBe('Needs approval')
@@ -154,8 +158,9 @@ describe('useSpeech', () => {
     const { result } = renderHook(() => useSpeech())
     enable(result)
 
-    act(() => result.current.speak('A — stale'))
-    act(() => result.current.speak('B — newest'))
+    act(() => result.current.speak('A — stale', 'n1'))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    act(() => result.current.speak('B — newest', 'n2'))
     await waitFor(() => expect(audioEl.play).toHaveBeenCalledTimes(1)) // B played
     speech.speak.mockClear()
 
@@ -174,7 +179,8 @@ describe('useSpeech', () => {
     const { result } = renderHook(() => useSpeech())
     enable(result)
 
-    act(() => result.current.speak('stale across toggle'))
+    act(() => result.current.speak('stale across toggle', 'n1'))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
     // Toggle off, then back on, while the request is still in flight. Re-enabling
     // flips enabledRef back true — the generation bump must keep the stale branch dead.
     act(() => result.current.setEnabled(false))
@@ -195,7 +201,7 @@ describe('useSpeech', () => {
     const { result } = renderHook(() => useSpeech())
     enable(result)
 
-    act(() => result.current.speak('aborted notice'))
+    act(() => result.current.speak('aborted notice', 'n1'))
     await act(async () => { await Promise.resolve() })
     expect(speech.speak).not.toHaveBeenCalled()
   })
@@ -204,7 +210,7 @@ describe('useSpeech', () => {
     const { result } = renderHook(() => useSpeech())
     enable(result)
 
-    act(() => result.current.speak('Done.'))
+    act(() => result.current.speak('Done.', 'n1'))
     await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalled())
 
     act(() => result.current.setEnabled(false))
@@ -216,7 +222,7 @@ describe('useSpeech', () => {
 
   it('does not speak when disabled', () => {
     const { result } = renderHook(() => useSpeech())
-    act(() => result.current.speak('ignored'))
+    act(() => result.current.speak('ignored', 'n1'))
     expect(fetchMock).not.toHaveBeenCalled()
     expect(speech.speak).not.toHaveBeenCalled()
   })
@@ -238,7 +244,7 @@ describe('useSpeech', () => {
     localStorage.setItem('yaco.voiceReadback', '1')
     const { result } = renderHook(() => useSpeech(), { wrapper: StrictMode })
     expect(result.current.enabled).toBe(true)
-    act(() => result.current.speak('Done.'))
+    act(() => result.current.speak('Done.', 'n1'))
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
   })
 
@@ -247,7 +253,7 @@ describe('useSpeech', () => {
     const { result } = renderHook(() => useSpeech())
     enable(result)
 
-    act(() => result.current.speak('whitespace-only after rewrite'))
+    act(() => result.current.speak('whitespace-only after rewrite', 'n1'))
     await act(async () => { await Promise.resolve() })
     expect(audioEl.play).not.toHaveBeenCalled()
     expect(speech.speak).not.toHaveBeenCalled()
@@ -258,7 +264,7 @@ describe('useSpeech', () => {
     enable(result)
     audioEl.play.mockReturnValueOnce(Promise.reject(new DOMException('interrupted', 'AbortError')))
 
-    act(() => result.current.speak('Done.'))
+    act(() => result.current.speak('Done.', 'n1'))
     await act(async () => { await Promise.resolve(); await Promise.resolve() })
     expect(speech.speak).not.toHaveBeenCalled()
   })
@@ -267,12 +273,66 @@ describe('useSpeech', () => {
     const { result, unmount } = renderHook(() => useSpeech())
     enable(result)
 
-    act(() => result.current.speak('Done.'))
+    act(() => result.current.speak('Done.', 'n1'))
     await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalled())
 
     unmount()
     expect(audioEl.pause).toHaveBeenCalled()
     expect(speech.cancel).toHaveBeenCalled()
     expect(URL.revokeObjectURL).toHaveBeenCalled()
+  })
+
+  it('reads the words of the server with the voice of the browser, and tells it once', async () => {
+    const down = () => new Response(JSON.stringify({ error: 'x', spoken: 'Two boats.' }), { status: 502 })
+    fetchMock.mockImplementation(async () => down())
+    const { result } = renderHook(() => useSpeech())
+    enable(result)
+
+    act(() => result.current.speak('**Two** boats.', 'n1'))
+    await waitFor(() => expect(speech.speak).toHaveBeenCalledTimes(1))
+    expect(speech.speak.mock.calls[0][0].text).toBe('Two boats.')
+    act(() => result.current.speak('Again', 'n2'))
+    await waitFor(() => expect(speech.speak).toHaveBeenCalledTimes(2))
+    expect(toast).toHaveBeenCalledTimes(1)
+
+    // It works again, so the next failure is news.
+    fetchMock.mockImplementationOnce(async () => audioResponse())
+    act(() => result.current.speak('Works', 'n3'))
+    await waitFor(() => expect(audioEl.play).toHaveBeenCalledTimes(1))
+    act(() => result.current.speak('Down', 'n4'))
+    await waitFor(() => expect(toast).toHaveBeenCalledTimes(2))
+  })
+
+  it('is silent when another window reads the notice', async () => {
+    const held = new Set<string>()
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { locks: {
+      request: (name: string, _: unknown, run: (lock: object | null) => unknown) => {
+        const free = !held.has(name)
+        held.add(name)
+        return Promise.resolve(run(free ? {} : null))
+      },
+    } }))
+    const one = renderHook(() => useSpeech())
+    const two = renderHook(() => useSpeech())
+    enable(one.result)
+    act(() => two.result.current.setEnabled(true))
+
+    act(() => { one.result.current.speak('Done.', 'n1'); two.result.current.speak('Done.', 'n1') })
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    await act(async () => { await new Promise(r => setTimeout(r, 20)) })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    act(() => two.result.current.speak('Next.', 'n2'))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+  })
+
+  it('goes silent when another window turns it off', async () => {
+    const { result } = renderHook(() => useSpeech())
+    enable(result)
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'yaco.voiceReadback', newValue: '0' })) })
+    expect(result.current.enabled).toBe(false)
+    expect(audioEl.pause).toHaveBeenCalled()
+    act(() => result.current.speak('Done.', 'n1'))
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })
