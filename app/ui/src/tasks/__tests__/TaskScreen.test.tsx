@@ -184,6 +184,16 @@ describe('links to a task that the graph hides', () => {
     expect(selected()).toBe('b-g-1')
   })
 
+  it('search finds a task by its agent, its worktree or a tag', async () => {
+    tasks['b-1'] = { ...tasks['b-1'], agents: ['w-beta'], worktree: 'beta-tree', tags: ['Urgent'] }
+    await open()
+    for (const text of ['w-beta', 'beta-tree', 'urgent']) {
+      fireEvent.click(row('s')!)
+      search(text)()
+      expect([text, selected()]).toEqual([text, 'b-1'])
+    }
+  })
+
   it('Enter goes to the next match, and to the archive only when no other task matches', async () => {
     await open()
     const enter = search('one')

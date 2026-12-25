@@ -112,7 +112,7 @@ A failed read shows its error above the graph, which then has the last tasks.
 Only the rows near the view are in the DOM, with the bars, guides and edges that meet
 that part, and the row with the focus (`rowWindow.ts`). The SVG keeps its full height. The
 browser find (Ctrl+F) thus finds only those rows; the search of the toolbar (`/`) finds
-each task by its title or id.
+each task by its title, id, agent, worktree or tag.
 
 A link of the detail panel and the search go to a task through `handleNavigate`:
 it opens the collapsed groups above the task, sets the workset and state filters
