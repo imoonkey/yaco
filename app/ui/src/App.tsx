@@ -77,7 +77,7 @@ function App() {
   }, [])
 
   const { data: projects, error: projectsError, refresh: refreshProjects } = useProjects()
-  const { data: sessionCounts } = useSessionCounts()
+  const { data: sessionCounts, error: sessionCountsError } = useSessionCounts()
   const usage = useUsage()
   const [showAddDialog, setShowAddDialog] = useState(false)
   const [showSchedules, setShowSchedules] = useState(false)
@@ -309,7 +309,7 @@ function App() {
             badgesBySession={snapshot.badgesBySession}
             sessionWaits={sessionWaits}
             attentionTaskIds={attentionTaskIds}
-            projectSessionCounts={sessionCounts ?? NO_COUNTS}
+            projectSessionCounts={sessionCounts ?? (sessionCountsError ? NO_COUNTS : null)}
             onProjectSelect={handleProjectChange}
             onProjectReorder={handleProjectReorder}
             onProjectRemove={handleRemoveProject}

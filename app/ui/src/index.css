@@ -1369,10 +1369,18 @@ button, input, textarea, select { text-rendering: inherit; }
 
 .kbd { flex-shrink: 0; display: inline-block; padding: 1px 5px; border: 1px solid var(--sol-border); border-radius: calc(4px * var(--round)); background: var(--sol-code-bg); color: var(--sol-text); font-family: var(--font-mono); font-size: var(--text-ui-xs); line-height: 16px; }
 
-/* Projects on a phone: one row to swipe, so that the sessions come first. */
-.project-strip { display: flex; gap: 6px; overflow-x: auto; padding: 8px 10px; scrollbar-width: none; }
-.project-strip > * { flex-shrink: 0; }
-.project-strip button { width: auto; height: 34px; padding-inline: 11px !important; border: 1px solid var(--sol-border) !important; border-radius: calc(8px * var(--round)); gap: 7px; font-size: var(--text-ui-lg); }
+/* Projects on a phone: pills on some rows, and a control for the rest (projectStrip.ts). */
+.project-strip { position: relative; display: flex; flex-wrap: wrap; padding: 8px 10px; }
+/* The session counts give the pills their width: shown before them, the pills would jump. */
+.project-strip[data-waits] { visibility: hidden; animation: project-strip-show 0s 1s forwards; }
+@keyframes project-strip-show { to { visibility: visible; } }
+.project-strip-room { position: absolute; inset-inline: 10px; height: 0; }
+.project-strip > [data-pill] { flex-shrink: 0; width: max-content; max-width: 200px; }
+/* Out of the flow, but its width can still be measured. */
+.project-strip > [data-hidden] { position: absolute; top: 0; left: 0; visibility: hidden; }
+.project-strip button { height: 34px; padding-inline: 11px !important; border: 1px solid var(--sol-border) !important; border-radius: calc(8px * var(--round)); gap: 7px; font-size: var(--text-ui-lg); }
+/* On the corner: a badge that comes or goes moves no pill. */
+.project-strip-badge { position: absolute; top: -6px; right: -5px; }
 .project-strip button[data-active] { border-color: var(--sol-accent) !important; }
 
 .panel-search-box {
