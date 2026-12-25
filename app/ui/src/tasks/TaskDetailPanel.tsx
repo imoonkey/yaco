@@ -1,5 +1,5 @@
 import { useMemo, useCallback, useEffect, useRef } from 'react'
-import { X, ExternalLink, Terminal, Tag, FileCode, Link2, ChevronRight, FileText, FolderGit2, GitBranch } from 'lucide-react'
+import { X, ExternalLink, Terminal, Tag, FileCode, Link2, ChevronRight, FileText, FolderGit2, FolderOpen, GitBranch } from 'lucide-react'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useBackLayer } from '../hooks/useBackLayer'
 import type { TaskV2, TaskState, Priority, RawTaskV2 } from './model/taskModel'
@@ -152,6 +152,7 @@ export type TaskDetailPanelProps = {
   onSelectTask: (id: string) => void
   onOpenTerminal?: (handle: string) => void
   onOpenFile?: (path: string) => void
+  onOpenWorktree?: (slug: string) => void
   liveSessionHandles?: Set<string>
   activeSession?: string | null
   updateTask: UpdateTask
@@ -167,6 +168,7 @@ export function TaskDetailPanel({
   onSelectTask,
   onOpenTerminal,
   onOpenFile,
+  onOpenWorktree,
   liveSessionHandles,
   activeSession,
   updateTask,
@@ -256,6 +258,14 @@ export function TaskDetailPanel({
             />
           )}
         </div>
+        {task.state === 'blocked' && task.blockReason && (
+          <div className="flex items-center gap-1.5">
+            <SectionHeader divider={false}>Reason</SectionHeader>
+            <span className="text-ui-sm font-semibold" style={{ color: STATE_COLORS.blocked }}>
+              {task.blockReason.replaceAll('-', ' ')}
+            </span>
+          </div>
+        )}
         <div className="flex items-center gap-1.5">
           <SectionHeader divider={false}>Priority</SectionHeader>
           <InlineEdit
@@ -339,6 +349,16 @@ export function TaskDetailPanel({
                 >
                   Active
                 </span>
+              )}
+              {task.worktreeStatus?.active && onOpenWorktree && (
+                <button
+                  onClick={() => onOpenWorktree(task.worktree!)}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-ui-sm cursor-pointer transition-colors hover:bg-sol-hover-bg"
+                  style={{ border: '1px solid var(--sol-border)' }}
+                >
+                  <FolderOpen size={12} />
+                  Show Files
+                </button>
               )}
             </div>
             {task.worktreeStatus?.active && (

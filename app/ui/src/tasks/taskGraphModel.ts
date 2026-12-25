@@ -15,6 +15,7 @@ export type RawTaskEntry = {
   scope?: string[]
   acceptCriteria?: string | string[]
   note?: string | null
+  blockReason?: string | null
   worktree?: string | null
   estimate?: string | null
   workset?: Workset

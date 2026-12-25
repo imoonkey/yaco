@@ -89,12 +89,13 @@ TaskScreen — workspace shell: loads task data, owns selectedTaskId/openTaskId
     ├── Mobile: bottom sheet (75vh max) with backdrop overlay + close button
     ├── InlineEdit — click-to-edit with custom dropdown popover
     ├── State/Priority/Estimate/Workset row (workset is display-only, and so is the
-    │   state of a group, which follows its tasks)
+    │   state of a group, which follows its tasks; a blocked task has its `blockReason` there)
     ├── Agents section: every linked session handle; a live handle shows a pulsing
     │   green dot + Open/Show Terminal action (opens/reveals the existing terminal
     │   surface for that session), the attached one is badged; dead handles stay
     │   visible but inactive and are never auto-removed
-    ├── Worktree section: branch name, dirty/clean status, ahead/behind counts
+    ├── Worktree section: branch name, dirty/clean status, ahead/behind counts, and Show
+    │   Files, which selects the worktree in the explorer
     ├── Children progress bar (for parent tasks)
     └── Design doc link → opens in editor (file paths) or new tab (URLs)
 ```

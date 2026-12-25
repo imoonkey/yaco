@@ -27,6 +27,16 @@ export function TaskGraphPanel() {
   const liveSessionHandles = data.sessions.liveSessionHandles
   const openFile = commands.openFile
   const { setFocusTarget } = commands
+  const { updateLayout, setMobilePane } = commands.actions
+  const { worktrees, selectWorktree } = env
+
+  const handleOpenWorktree = useCallback((slug: string) => {
+    const worktree = worktrees.find(({ id }) => id.endsWith(`/${slug}`))
+    if (!worktree) return
+    selectWorktree(worktree.id)
+    updateLayout({ showSidebar: true, showExplorer: true })
+    setMobilePane('files')
+  }, [worktrees, selectWorktree, updateLayout, setMobilePane])
 
   const handleOpenTasksFile = useCallback(() => openFile(TASKS_FILE_PATH), [openFile])
   // Voice and Cmd+W go by the focused kind: an old 'editor' focus would send both to the wrong
@@ -43,6 +53,7 @@ export function TaskGraphPanel() {
           projectName={projectName}
           onOpenTasksFile={handleOpenTasksFile}
           onOpenFile={openFile}
+          onOpenWorktree={handleOpenWorktree}
           activeSession={activeSession}
           liveSessionHandles={liveSessionHandles}
           onOpenTerminal={commands.clickSession}

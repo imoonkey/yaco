@@ -10,13 +10,14 @@ interface TaskScreenProps {
   projectName: string
   onOpenTasksFile?: () => void
   onOpenFile?: (path: string) => void
+  onOpenWorktree?: (slug: string) => void
   activeSession?: string | null
   liveSessionHandles?: Set<string>
   onOpenTerminal?: (handle: string) => void
   attentionTaskIds?: AttentionTaskIds
 }
 
-export function TaskScreen({ projectName, onOpenTasksFile, onOpenFile, activeSession, liveSessionHandles, onOpenTerminal, attentionTaskIds }: TaskScreenProps) {
+export function TaskScreen({ projectName, onOpenTasksFile, onOpenFile, onOpenWorktree, activeSession, liveSessionHandles, onOpenTerminal, attentionTaskIds }: TaskScreenProps) {
   const { tasks, updateTask } = useTaskData(projectName)
   const rootRef = useRef<HTMLDivElement>(null)
   const graphRef = useRef<TaskGraphHandle>(null)
@@ -70,6 +71,7 @@ export function TaskScreen({ projectName, onOpenTasksFile, onOpenFile, activeSes
           onClose={handleCloseTask}
           onSelectTask={handleFollowLink}
           onOpenFile={onOpenFile}
+          onOpenWorktree={onOpenWorktree}
           onOpenTerminal={onOpenTerminal}
           liveSessionHandles={liveSessionHandles}
           activeSession={activeSession}

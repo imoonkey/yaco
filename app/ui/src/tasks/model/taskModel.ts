@@ -36,6 +36,7 @@ export type TaskV2 = {
   scope: string[]
   acceptCriteria: string[]
   note: string | null
+  blockReason: string | null
   priority: Priority
   agents: string[]
   tags: string[]
@@ -66,6 +67,7 @@ export function normalizeTask(id: string, raw: RawTaskV2): TaskV2 {
     scope: raw.scope ?? [],
     acceptCriteria: parseAcceptCriteria(raw.acceptCriteria),
     note: raw.note ?? null,
+    blockReason: raw.blockReason ?? null,
     priority: raw.priority ?? 'normal',
     agents: normalizeAgents(raw),
     tags: raw.tags ?? [],
