@@ -47,9 +47,18 @@ function unsafeRef(ref: string): boolean {
 /** What the picker of the page offers beside the refs. It has a space, so no ref has this name. */
 const WORKING_TREE = 'Working Tree'
 
-function compareRange(base: string, compare: string): string[] {
-  if (compare === WORKING_TREE) return base === WORKING_TREE ? ['HEAD', 'HEAD'] : [base]
-  return base === WORKING_TREE ? ['-R', compare] : [base, compare]
+/** From the commit where the two parted: a base that moved on is no change of the branch. */
+async function compareRange(cwd: string, base: string, compare: string): Promise<string[]> {
+  if (base === WORKING_TREE) return compare === WORKING_TREE ? ['HEAD', 'HEAD'] : ['-R', compare]
+  const head = compare === WORKING_TREE ? 'HEAD' : compare
+  const from = (await git(cwd, ['merge-base', base, head])).stdout.trim() || base
+  return compare === WORKING_TREE ? [from] : [from, compare]
+}
+
+/** `git diff` does not know them. */
+async function untrackedFiles(cwd: string, paths: string[] = []): Promise<string[]> {
+  const { stdout } = await git(cwd, ['ls-files', '-z', '--others', '--exclude-standard', '--', ...paths])
+  return stdout.split('\0').filter(Boolean)
 }
 
 function compareFailed(c: Context, { code }: GitOutput, base: string, compare: string) {
@@ -253,6 +262,9 @@ app.get('/:project/baseline', withProject, async (c) => {
   return c.json({ content: editorText(result.stdout), exists: true })
 })
 
+const newFileDiff = async (cwd: string, path: string): Promise<string> =>
+  (await git(cwd, ['diff', '--no-index', '--', '/dev/null', path])).stdout
+
 app.get('/:project/diff', withProject, async (c) => {
   const proj = c.var.project
 
@@ -270,9 +282,10 @@ app.get('/:project/diff', withProject, async (c) => {
 
   if (base && compare) {
     if (unsafeRef(base) || unsafeRef(compare)) return fail(c, 400, 'invalid ref')
-    const result = await git(proj.path, ['diff', ...compareRange(base, compare), '--', filePath])
+    const result = await git(proj.path, ['diff', ...await compareRange(proj.path, base, compare), '--', filePath])
     if (!result.ok) return compareFailed(c, result, base, compare)
-    return c.json({ diff: result.stdout })
+    const isNew = !result.stdout && compare === WORKING_TREE && (await untrackedFiles(proj.path, [filePath])).includes(filePath)
+    return c.json({ diff: isNew ? await newFileDiff(proj.path, filePath) : result.stdout })
   }
 
   // Only a colocated repo gets its own root: git never runs in the target of a symlink.
@@ -287,7 +300,7 @@ app.get('/:project/diff', withProject, async (c) => {
 
   // Not for a path outside the project (a symlink): git would show its content.
   if (!diff && (colocated || !await escapesProjectTree(proj.path, join(proj.path, filePath)))) {
-    diff = (await git(cwd, ['diff', '--no-index', '--', '/dev/null', relPath])).stdout
+    diff = await newFileDiff(cwd, relPath)
   }
 
   return c.json({ diff })
@@ -303,7 +316,8 @@ app.get('/:project/compare', withProject, async (c) => {
   }
   if (unsafeRef(base) || unsafeRef(compare)) return fail(c, 400, 'invalid ref')
 
-  const result = await git(proj.path, ['diff', '--relative', '--name-status', '-z', ...compareRange(base, compare), '--'])
+  const range = await compareRange(proj.path, base, compare)
+  const result = await git(proj.path, ['diff', '--relative', '--name-status', '-z', ...range, '--'])
   if (!result.ok) return compareFailed(c, result, base, compare)
 
   const statusMap: Record<string, GitChange['status']> = { M: 'M', A: 'A', D: 'D', R: 'M' }
@@ -316,7 +330,11 @@ app.get('/:project/compare', withProject, async (c) => {
     files.push({ path: fields[i + 1], status: statusMap[letter] ?? 'M' })
   }
 
-  const statResult = await git(proj.path, ['diff', '--relative', '--shortstat', ...compareRange(base, compare), '--'])
+  if (compare === WORKING_TREE && base !== WORKING_TREE) {
+    for (const path of await untrackedFiles(proj.path)) files.push({ path, status: 'U' })
+  }
+
+  const statResult = await git(proj.path, ['diff', '--relative', '--shortstat', ...range, '--'])
   const stats = parseShortstat(statResult.stdout)
 
   return c.json({ files, stats })
