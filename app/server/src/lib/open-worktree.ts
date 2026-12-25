@@ -1,5 +1,4 @@
 import { realpath } from 'fs/promises'
-import { resolve } from 'path'
 import { ensureWorktreeWatched, showWorktrees } from './project-watcher'
 import { loadProjects, type Project } from './projects'
 import { listRegisteredWorktrees } from './worktree'
@@ -13,14 +12,14 @@ async function canonicalize(path: string): Promise<string | null> {
   }
 }
 
-/** Only a worktree that git lists for the project, by real path on both sides. Git runs in the
- * project root and never inside the path that was sent. */
+/** Only a worktree that git lists for the project, by its real path or as git writes it, because the
+ * watcher keeps each spelling. Git runs in the project root and never inside the path that was sent. */
 async function resolveWorktree(primaryRoot: string, candidate: string): Promise<string | null> {
-  if (resolve(candidate) !== candidate) return null // The watcher keeps each spelling.
   const candidateReal = await canonicalize(candidate)
   if (!candidateReal) return null
 
   const registered = await listRegisteredWorktrees(primaryRoot)
+  if (candidate !== candidateReal && !registered.some(e => e.path === candidate)) return null
   const allowed = await Promise.all(registered.map(e => canonicalize(e.path)))
   return allowed.includes(candidateReal) ? candidateReal : null
 }

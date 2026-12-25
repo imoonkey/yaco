@@ -1,5 +1,5 @@
 import { execFileSync } from 'child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'fs'
+import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
@@ -21,6 +21,11 @@ beforeAll(() => {
   git('commit', '-q', '--allow-empty', '-m', 'x')
   git('worktree', 'add', '-q', tree)
   symlinkSync(tree, join(mock.root, 'link'))
+  symlinkSync('.', join(tree, 'self'))
+  symlinkSync(repo, join(mock.root, 'repo-link'))
+  git('worktree', 'add', '-q', join(mock.root, 'old/moved'))
+  renameSync(join(mock.root, 'old'), join(mock.root, 'new'))
+  symlinkSync(join(mock.root, 'new'), join(mock.root, 'old'))
 })
 afterAll(() => rmSync(mock.root, { recursive: true, force: true }))
 beforeEach(() => vi.clearAllMocks())
@@ -30,14 +35,26 @@ it('opens a worktree of the project, and watches only one that is not the primar
   expect(await openWorktree(project, project.path)).toBe(project.path)
   expect(await openWorktree(project, mock.root)).toBeNull()
   expect(mock.watched).not.toHaveBeenCalled()
-  expect(await openWorktree(project, join(mock.root, 'link'))).toBe(tree)
-  expect(mock.watched).toHaveBeenCalledExactlyOnceWith(tree, { project: 'p', worktree: join(mock.root, 'link') })
+  expect(await openWorktree(project, tree)).toBe(tree)
+  expect(mock.watched).toHaveBeenCalledExactlyOnceWith(tree, { project: 'p', worktree: tree })
 })
 
-it('takes one spelling of a path, because the watcher keeps each one', async () => {
+it('takes only the real path and the one that git lists, because the watcher keeps each spelling', async () => {
   const project = { name: 'p', path: join(mock.root, 'repo') }
-  for (const spelling of [`${tree}/`, `${mock.root}//tree`, `${tree}/.`, 'tree', '']) expect(await openWorktree(project, spelling)).toBeNull()
+  const spellings = [`${tree}/`, `${mock.root}//tree`, `${tree}/.`, 'tree', '', join(mock.root, 'link'), join(tree, 'self'), join(tree, 'self/self')]
+  for (const spelling of spellings) expect(await openWorktree(project, spelling), spelling).toBeNull()
   expect(mock.watched).not.toHaveBeenCalled()
+
+  // Its folder moved to another disk, and a link is in the old place.
+  const [listed, real] = [join(mock.root, 'old/moved'), join(mock.root, 'new/moved')]
+  expect(await openWorktree(project, listed)).toBe(real)
+  expect(await openWorktree(project, real)).toBe(real)
+})
+
+it('opens the worktrees of a project behind a link, as git lists them', async () => {
+  const project = { name: 'p', path: join(mock.root, 'repo-link') }
+  expect(await openWorktree(project, join(mock.root, 'repo'))).toBe(project.path)
+  expect(await openWorktree(project, tree)).toBe(tree)
 })
 
 it('watches again what a page shows, and skips what is no worktree', async () => {
