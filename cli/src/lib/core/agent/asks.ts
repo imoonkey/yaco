@@ -3,6 +3,7 @@
 
 import { readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { ifPresent } from "../if-present.ts";
 import { asksDir } from "../paths/yaco-home.ts";
 
 export interface AskOption {
@@ -41,13 +42,6 @@ function parseAsk(raw: string): Ask | null {
     return null;
   }
 }
-
-/** An answer or a close can take a file, or the folder can be new. */
-const ifPresent = <T>(read: Promise<T>): Promise<T | null> =>
-  read.catch((error: NodeJS.ErrnoException) => {
-    if (error.code === "ENOENT") return null;
-    throw error;
-  });
 
 async function readAsk(path: string): Promise<Ask | null> {
   const raw = await ifPresent(readFile(path, "utf-8"));

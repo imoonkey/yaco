@@ -2,6 +2,7 @@
 
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { ifPresent } from "../if-present.ts";
 import { runningDir } from "../paths/yaco-home.ts";
 import type { SessionState } from "./model.ts";
 
@@ -28,23 +29,14 @@ export const runningToolsDir = (handle: string): string => join(runningToolsRoot
 export const toolFile = (turn: string, id: string): string => `${turn}.${id}.json`;
 export const isOfTurn = (file: string, turn: string): boolean => file.startsWith(`${turn}.`);
 
-const isMissing = (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT";
-
 async function readTool(path: string): Promise<RunningTool | null> {
-  try {
-    return JSON.parse(await readFile(path, "utf-8")) as RunningTool;
-  } catch (error) {
-    if (isMissing(error)) return null; // The call ended.
-    throw error;
-  }
+  const raw = await ifPresent(readFile(path, "utf-8")); // Null when the call ended.
+  return raw === null ? null : JSON.parse(raw) as RunningTool;
 }
 
 async function readTools(handle: string, turn: string): Promise<RunningTool[]> {
   const dir = runningToolsDir(handle);
-  const files = await readdir(dir).catch((error: unknown) => {
-    if (isMissing(error)) return [];
-    throw error;
-  });
+  const files = await ifPresent(readdir(dir)) ?? [];
   const own = files.filter((file) => isOfTurn(file, turn) && file.endsWith(".json"));
   const tools = await Promise.all(own.map((file) => readTool(join(dir, file))));
   return tools.filter((tool) => tool !== null).sort((a, b) => a.startedAt.localeCompare(b.startedAt));

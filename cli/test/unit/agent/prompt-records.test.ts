@@ -330,3 +330,10 @@ it("a damaged results file stops no hook and no later answer", async () => {
   saveResult(HANDLE, STATE.createdAt, "y", { id: "y", decision: "allow", state: "confirmed" });
   expect(readResultsSync(HANDLE)).toMatchObject([{ id: "y" }]);
 });
+
+it("a folder that is not there has no prompts, and one that cannot be read is not known", async () => {
+  expect(await readOpenPrompts("nobody", STATE.createdAt)).toEqual({ open: [], complete: true });
+  mkdirSync(join(promptDir("broken"), ".."), { recursive: true });
+  writeFileSync(promptDir("broken"), "");
+  expect(await readOpenPrompts("broken", STATE.createdAt)).toEqual({ open: [], complete: false });
+});

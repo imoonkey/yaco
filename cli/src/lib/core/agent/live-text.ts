@@ -2,6 +2,7 @@
 
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { ifPresent } from "../if-present.ts";
 import { liveTextDir } from "../paths/yaco-home.ts";
 import type { SessionState } from "./model.ts";
 
@@ -44,14 +45,9 @@ export const dropLiveText = (path: string): Promise<void> => rm(path, { force: t
 
 /** For a start: a reader that crashed left its files, and the hooks still fill them. */
 export async function dropAllLiveText(): Promise<void> {
-  const files = await readdir(liveTextDir()).catch(missingAs([]));
+  const files = await ifPresent(readdir(liveTextDir())) ?? [];
   await Promise.all(files.map((file) => dropLiveText(join(liveTextDir(), file))));
 }
-
-const missingAs = <T>(value: T) => (error: unknown): T => {
-  if ((error as NodeJS.ErrnoException).code === "ENOENT") return value;
-  throw error;
-};
 
 interface Piece {
   session_id: string;
@@ -77,7 +73,7 @@ export async function readLiveText(state: SessionState, turn: string): Promise<L
   const path = liveTextFile(state);
   if (!path) return undefined;
   const messages = new Map<string, { at: string; piece: Piece }[]>();
-  for (const line of (await readFile(path, "utf-8").catch(missingAs(""))).split("\n")) {
+  for (const line of (await ifPresent(readFile(path, "utf-8")) ?? "").split("\n")) {
     if (!line.includes(turn)) continue;
     const [, at, payload] = /^(\d{10})\t(.*)$/s.exec(line) ?? [];
     const piece = parsePiece(payload ?? "");

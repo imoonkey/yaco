@@ -2,6 +2,7 @@
 
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { ifPresent } from "../if-present.ts";
 import { promptsDir } from "../paths/yaco-home.ts";
 
 export const QUESTION_TOOLS = new Set(["AskUserQuestion", "request_user_input"]);
@@ -114,31 +115,19 @@ export function parseResults(raw: string): PromptResult[] {
   }
 }
 
-const isMissing = (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT";
-
-/** Null when the file is gone: a hook can delete it at any time. */
-async function readIfPresent(path: string): Promise<string | null> {
-  try {
-    return await readFile(path, "utf-8");
-  } catch (error) {
-    if (isMissing(error)) return null;
-    throw error;
-  }
-}
-
 export async function readOpenPrompts(handle: string, session: string): Promise<OpenPrompts> {
   const dir = promptDir(handle);
   try {
-    const files = recordFiles(await readdir(dir));
+    const files = recordFiles(await ifPresent(readdir(dir)) ?? []);
     if (files.length > MAX_PROMPT_FILES) return { open: [], complete: false };
-    return openPrompts(await Promise.all(files.map(async (file) => ({ file, raw: await readIfPresent(join(dir, file)) }))), session);
-  } catch (error) {
-    return { open: [], complete: isMissing(error) };
+    return openPrompts(await Promise.all(files.map(async (file) => ({ file, raw: await ifPresent(readFile(join(dir, file), "utf-8")) }))), session);
+  } catch {
+    return { open: [], complete: false };
   }
 }
 
 export async function readPromptResults(handle: string): Promise<PromptResult[]> {
-  const raw = await readIfPresent(join(promptDir(handle), RESULTS_FILE));
+  const raw = await ifPresent(readFile(join(promptDir(handle), RESULTS_FILE), "utf-8"));
   return raw === null ? [] : parseResults(raw);
 }
 

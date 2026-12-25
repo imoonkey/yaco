@@ -1,5 +1,6 @@
 import { open, type FileHandle } from "node:fs/promises";
 import { CliError, ErrCode } from "../../errors.ts";
+import { ifPresent } from "../../if-present.ts";
 import type { SessionState } from "../model.ts";
 import { claudeChatLog } from "./claude-chat-log.ts";
 import { NEWLINE, resolveCodexLogPath } from "./output.ts";
@@ -26,15 +27,7 @@ export const CHAT_PROVIDERS = new Map<string, ChatProvider>([
   ["codex", { resolveLogPath: resolveCodexLogPath, parseLine: parseCodexLine, imagesOf: codexImages, imageMark: '"input_image"', cwdMark: '"turn_context"' }],
 ]);
 
-export async function openLog(path: string | null): Promise<FileHandle | null> {
-  if (!path) return null;
-  try {
-    return await open(path, "r");
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw e;
-  }
-}
+export const openLog = async (path: string | null): Promise<FileHandle | null> => (path ? ifPresent(open(path, "r")) : null);
 
 /** A short read means that the log got shorter: then no offset is right any more. */
 export async function readBytes(file: FileHandle, from: number, to: number): Promise<Buffer> {

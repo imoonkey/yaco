@@ -236,6 +236,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/agent/providers/provider-home.ts",
       "src/lib/core/agent/words.ts",
       "src/lib/core/errors.ts",
+      "src/lib/core/if-present.ts",
       "src/lib/core/in-batches.ts",
       "src/lib/core/paths/yaco-home.ts",
       "src/lib/core/project/encode.ts",
@@ -448,6 +449,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
   "./core/agent/live": {
     files: [
       "src/lib/core/agent/live.ts",
+      "src/lib/core/if-present.ts",
       "src/lib/core/paths/yaco-home.ts",
     ],
     externals: ["node:fs/promises", "node:os", "node:path"],
@@ -468,6 +470,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
   "./core/agent/live-text": {
     files: [
       "src/lib/core/agent/live-text.ts",
+      "src/lib/core/if-present.ts",
       "src/lib/core/paths/yaco-home.ts",
     ],
     externals: ["node:fs/promises", "node:os", "node:path"],
@@ -503,6 +506,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/agent/tool-input.ts",
       "src/lib/core/agent/words.ts",
       "src/lib/core/errors.ts",
+      "src/lib/core/if-present.ts",
       "src/lib/core/paths/yaco-home.ts",
       "src/lib/core/result.ts",
     ],
@@ -539,6 +543,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/agent/providers/turn-end.ts",
       "src/lib/core/agent/words.ts",
       "src/lib/core/errors.ts",
+      "src/lib/core/if-present.ts",
       "src/lib/core/paths/yaco-home.ts",
       "src/lib/core/project/encode.ts",
       "src/lib/core/result.ts",
