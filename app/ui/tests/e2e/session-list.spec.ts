@@ -17,7 +17,7 @@ function seed(handle: string, status: SeedSessionOpts['status'], minutes: number
 
 test.beforeEach(async ({ page, request }) => {
   project = await createFixtureProject(request)
-  const tag = `${Date.now()}`
+  const tag = `${process.pid}${Date.now() % 1e6}` // Two workers can start in the same millisecond.
   const name = (text: string) => `${text}-${tag}`
   const ready = name('ready')
   const readySince = ago(9)
