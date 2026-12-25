@@ -216,7 +216,8 @@ describe('sent messages', () => {
     const run = { key: '100:0', ts: null, kind: 'tool', callId: 'c', action: 'run', name: 'exec', summary: 'ls -la', input: 'ls -la' } as ChatItem
     expect(unsettled([sent(1, '!ls -la')], page(0, 200, [user(100, '! ls -la')]))).toEqual([])
     expect(unsettled([sent(1, '!ls -la')], page(0, 200, [run]))).toEqual([])
-    expect(ids(unsettled([sent(1, '!pwd'), sent(2, 'ls -la')], page(0, 200, [run])))).toEqual([1, 2])
+    expect(ids(unsettled([sent(1, '!pwd'), sent(2, 'ls -la'), sent(3, '!ls')], page(0, 200, [run])))).toEqual([1, 2, 3])
+    expect(ids(unsettled([sent(1, '!ls -la'), sent(2, '!ls -la')], page(0, 200, [run])))).toEqual([2])
   })
   it('settles a command that Claude does not know on what it says', () => {
     const info = { key: '100:0', ts: null, kind: 'info', text: 'Unknown command: /nosuch. Did you mean /side?' } as ChatItem

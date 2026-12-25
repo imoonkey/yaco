@@ -1,6 +1,7 @@
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { inputTarget, withSendLock } from "../../lib/core/agent/guarded-input.ts";
 import { validateName } from "../../lib/core/agent/model.ts";
+import { inputBoxOpen } from "../../lib/core/agent/providers/input-box.ts";
 import { readMenu } from "../../lib/core/agent/providers/menu.ts";
 import { readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
 import { readState } from "../../lib/core/agent/session-state.ts";
@@ -24,7 +25,7 @@ export async function closeMenu(name: string): Promise<boolean> {
     if (waits || !menu.closes) throw new CliError(ErrCode.CONFLICT, "Escape does not surely close what the terminal shows; look there");
     sendRawKeys(name, "Escape");
     for (const start = Date.now(); Date.now() - start < CLOSE_MS; sleepSync(POLL_MS)) {
-      if (readMenu(captureScreen(name), target.provider) === null) return true;
+      if (inputBoxOpen(captureScreen(name), target.provider)) return true;
     }
     return false;
   });

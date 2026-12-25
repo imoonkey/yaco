@@ -421,11 +421,11 @@ blank lines reads as empty.
 
 ## Menus
 
-`providers/menu.ts` (`readMenu`) reads a menu or panel of the TUI that no hook reports, such as `/usage`: the input box is away and the screen is not empty. Null means that the box is open. `closes` is true only when the last rows of the menu itself say `esc to close`, `esc to cancel` or the same words of Codex. "esc back" is not enough, because it can lead to another menu. It is never true for a permission, a plan, a question or a login, also not when only their words are known and their shape is not.
+`providers/menu.ts` (`readMenu`) reads a menu or panel of the TUI that no hook reports, such as `/usage`: the input box is away and the screen is not empty. Null means that the box is open. `closes` is true only when the last rows say that Escape closes it: `esc to close`, `esc close`. "esc to cancel" is not enough, because permissions, plans, the forms of MCP servers and logins say it, and not all of them have a hook. "esc back" can lead to another menu.
 
 `yaco agent close-menu <name>` sends one Escape to such a menu after a fresh look under the send lock, and waits up to 2 s for the input box. Anything else gets no key and a CONFLICT.
 
-The side question of Claude (`/btw`) leaves the box of the main chat on the screen. Its last row, "esc to go back · …", tells that it has the keys: the box then counts as away.
+The side question of Claude (`/btw`) leaves the box of the main chat on the screen. Its last row, "esc to go back · ctrl+x …" or "esc to stop · ctrl+x …", tells that it has the keys: the box then counts as away.
 
 ## Composer
 

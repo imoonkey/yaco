@@ -99,7 +99,7 @@ function pasteDraft(target: InputTarget, text: string, { conversation }: SendOpt
 }
 
 /** Many commands of a TUI start no turn, and then no hook would end the hint. */
-const isCommand = (message: string): boolean => /^[/!]/.test(message);
+const isCommand = (text: string): boolean => isSlashCommand(text) || text.startsWith("!");
 const COMMAND_SETTLE_MS = 1500;
 const COMMAND_POLL_MS = 150;
 
@@ -145,7 +145,7 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
   const text = images.length > 0 ? `${marked} ` : answers ? marked : closePopup(marked, target.provider);
   const marks = images.length > 0 ? imageMarks(message) + images.length : 0;
   const isCompact = /^\/compact(\s|$)/.test(message);
-  const settles = !answers && !isCompact && !scheduled && images.length === 0 && isCommand(message);
+  const settles = !answers && !isCompact && !scheduled && images.length === 0 && isCommand(marked);
   const hint = settles ? null : writeProcessingHint(before, isCompact, scheduled && isSlashCommand(message) ? message.trim() : undefined);
   try {
     sendKeys(name, text, (typed, attached, screen) => {

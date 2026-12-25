@@ -44,7 +44,7 @@ const CLAUDE_AGENTS_HINT = /^❯\s+describe a task for a new session/;
 const CLAUDE_AGENTS_FOOTER = /(^|· )enter to create( ·|$)/;
 
 /** The last row of the side question (`/btw`) while it has the keys, beside or above the box. */
-const CLAUDE_SIDE_HINT = /│ {2,}esc to go back · /;
+const CLAUDE_SIDE_HINT = /│ {2,}esc to (?:go back|stop) · ctrl\+x/;
 const CLAUDE_SIDE_ROWS = 3;
 
 function findClaudeBox(lines: string[]): { start: number; end: number } | null {
@@ -214,13 +214,13 @@ export function showsDraft(rawScreen: string, providerId: string, text: string):
 export const startsWithDraft = (rawScreen: string, providerId: string, text: string): boolean =>
   hasTypedInput(rawScreen, providerId) && visible(readInputBox(rawScreen, providerId)!.text).startsWith(visible(text));
 
-/** How many rows of the open box hold `text`, or a part of it from its start on. Null when there is
- * no box, or another text in it. */
+/** How many rows of the open box hold `text`, or a part of it. Null when there is no box, or another
+ * text in it. */
 export function rowsOfOwnText(rawScreen: string, providerId: string, text: string): number | null {
   const box = readInputBox(rawScreen, providerId);
   if (!box) return null;
   if (box.text === "" || box.placeholder) return 0;
-  return visible(text).startsWith(visible(box.text)) ? box.text.split("\n").length : null;
+  return visible(text).includes(visible(box.text)) ? box.text.split("\n").length : null;
 }
 
 /** A space after the last word closes the popup, which would take the Enter. */

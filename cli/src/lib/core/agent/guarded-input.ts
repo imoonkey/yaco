@@ -135,20 +135,18 @@ export function assertSubmitted(target: InputTarget, text: string, marks = 0): v
 const WITHDRAW_MS = 5000;
 
 /** Take back a text that was pasted into an empty box and not sent. False when the box holds
- * something else, or never showed the text: a busy TUI can still paint it. */
+ * something else, a dialog comes, or it never showed the text: a busy TUI can still paint it. */
 export function withdraw(target: InputTarget, text: string): boolean {
   const deadline = Date.now() + WITHDRAW_MS;
   for (let seen = false; hasSession(target.handle) && Date.now() < deadline; seen = true) {
-    const screen = captureScreen(target.handle);
-    const rows = rowsOfOwnText(screen, target.provider, text);
-    if (rows === null) return false;
+    const rows = rowsOfOwnText(captureScreen(target.handle), target.provider, text);
+    // After the screen: the hook of a dialog can come before its first paint.
+    const state = readState(target.handle);
+    if (rows === null || state?.createdAt !== target.createdAt || state.status === "blocked") return false;
     if (rows === 0) return seen;
-    for (let i = 0; i < rows; i++) {
-      // Codex puts the cursor at the start of a text that it gives back.
-      sendRawKeys(target.handle, "C-e");
-      sendRawKeys(target.handle, "C-u");
-    }
-    sleepSync(DRAFT_POLL_MS * 4);
+    // Codex puts the cursor at the start of a text that it gives back.
+    sendRawKeys(target.handle, "C-e", "C-u");
+    sleepSync(DRAFT_POLL_MS * 2);
   }
   return false;
 }

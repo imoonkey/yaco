@@ -9,6 +9,7 @@ import { useDocumentVisible } from './useChatTranscript'
 
 const CHAT_POLL_MS = 2000
 const TERMINAL_POLL_MS = 700
+const SECOND_LOOK_MS = 200
 
 async function look(handle: string): Promise<OpenMenu | null | undefined> {
   try {
@@ -56,7 +57,10 @@ export function visitTerminal(handle: string): void {
 /** The user is in Chat again when the menu closes. A switch by hand ends the visit. */
 export function useReturnToChat(handle: string, showsTerminal: boolean): void {
   const check = useCallback(async () => {
-    if (!visited.has(handle) || await look(handle) !== null || !visited.delete(handle)) return
+    // Two looks: a repaint can leave the screen empty for a moment.
+    const isClosed = visited.has(handle) && await look(handle) === null
+      && await new Promise(done => setTimeout(done, SECOND_LOOK_MS)).then(() => look(handle)) === null
+    if (!isClosed || !visited.delete(handle)) return
     updateChatSession(handle, () => ({ menu: null }))
     setAgentView('chat')
   }, [handle])

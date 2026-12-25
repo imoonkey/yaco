@@ -91,11 +91,11 @@ export function pickerItems(trigger: Trigger, catalog: ComposerCatalog, files: S
   ]
   if (trigger.query === '') return items.slice(0, MAX_ITEMS)
   const query = trigger.query.toLowerCase()
-  const isBuiltin = trigger.lists === 'commands and skills' && catalog.builtins.includes(query)
+  const command = trigger.lists === 'commands and skills' && catalog.builtins.includes(query) ? `/${query}` : null
   return items
     .flatMap(item => {
       const rank = matchRank(item.label.toLowerCase(), query)
-      return rank === null || (isBuiltin && rank > 0) ? [] : { item, rank }
+      return rank === null || (command !== null && item.token !== command) ? [] : { item, rank }
     })
     .sort((a, b) => a.rank - b.rank || a.item.label.length - b.item.label.length)
     .slice(0, MAX_ITEMS)

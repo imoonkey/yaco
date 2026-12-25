@@ -67,7 +67,7 @@ while [ $# -gt 0 ] && [ "$1" != ";" ]; do last=$1; shift; done
 case "$name" in
   capture-pane) look ;;
   paste-buffer) cat buffer >> pasted; echo >> pasted; echo paste >> keys; draft; next paste; next "paste-$(grep -c paste keys)" ;;
-  send-keys) echo "$last" >> keys; [ "$last" != Enter ] || { enter; next enter; }; [ "$last" != C-u ] || { enter; next clear; }; [ "$last" != Escape ] || next escape ;;
+  send-keys) echo "$last" | sed 's/^C-u$/C-e C-u/' >> keys; [ "$last" != Enter ] || { enter; next enter; }; [ "$last" != C-u ] || { enter; next clear; }; [ "$last" != Escape ] || next escape ;;
   load-buffer) cat > buffer ;;
   rename-session) touch "live-$last" ;;
   has-session) [ "$last" = "=worker:" ] || { name=\${last#=}; [ -e "live-\${name%:}" ] || exit 1; } ;;
@@ -135,11 +135,11 @@ it("a command that Codex does not know leaves the box empty, and says so", async
   showAfter("enter", screen("box/codex-unknown-command"));
   showAfter("clear", screen("box/codex-empty-narrow"));
   await expect(sendExclusive("worker", "/nosuch")).rejects.toThrow("does not know the command /nosuch");
-  expect(recorded("keys")).toEqual(["paste", "Enter", "C-e", "C-u"]);
+  expect(recorded("keys")).toEqual(["paste", "Enter", "C-e C-u"]);
   expect(readState("worker")!.status).toBe("idle");
 });
 
-it.each([["claude", "btw-wide"], ["claude", "btw-answer-narrow"], ["codex", "side-wide"], ["codex", "agents-wide"], ["codex", "diff-wide"]])(
+it.each([["claude", "btw-wide"], ["claude", "btw-answer-narrow"], ["claude", "btw-answering-wide"], ["claude", "btw-answering-narrow"], ["codex", "side-wide"], ["codex", "agents-wide"], ["codex", "diff-wide"]])(
   "%s: nothing is pasted while the side panel %s has the keys", async (provider, name) => {
     writeState({ ...STATE, provider, status: "idle" });
     show(screen(`dialog/${provider}-${name}`));
@@ -534,7 +534,15 @@ describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
     const shown = "one\n  tw";
     showAfter("paste-1", provider === "claude" ? `────\n❯ ${shown}\n────\n` : `\x1b[1m›\x1b[0m ${shown}\n\n  footer\n`);
     await expect(sendExclusive("worker", "one\ntwo\nthree")).rejects.toThrow(/whole text\. Not sent$/);
-    expect(recorded("keys")).toEqual(["paste", "C-e", "C-u", "C-e", "C-u"]);
+    expect(recorded("keys")).toEqual(["paste", "C-e C-u"]);
+  });
+
+  it("presses no key when the hook of a dialog comes with the text", async () => {
+    show(box);
+    writeFileSync(at("blocked.json"), JSON.stringify({ ...state, status: "blocked", blockReason: "permission" }));
+    writeFileSync(at("tmux"), readFileSync(at("tmux"), "utf-8").replace("draft; next paste;", "draft; next paste; cp blocked.json worker.json;"));
+    await expect(sendExclusive("worker", "go on")).rejects.toThrow("the text can be in the terminal");
+    expect(recorded("keys")).toEqual(["paste"]);
   });
 
   it("deletes nothing when another text is in the box", async () => {

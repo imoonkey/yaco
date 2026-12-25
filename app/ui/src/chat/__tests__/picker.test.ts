@@ -73,6 +73,7 @@ describe('what is listed', () => {
     expect(labels('/review|', catalog)).toEqual([])
     expect(labels('/compact|', catalog)).toEqual(['compact'])
     expect(labels('$status|', catalog)).toEqual(['create-statusline'])
+    expect(labels('/review|', { ...codex, skills: [{ name: 'review', description: '' }] })).toEqual([])
     expect(labels('/status|', { ...claude, skills: [{ name: 'status', description: '' }] })).toEqual(['status'])
   })
 
