@@ -442,7 +442,7 @@ function FileListDropdown({
         background: 'var(--sol-float-bg)',
         border: '1px solid var(--sol-border)',
         boxShadow: 'var(--elevation-2)',
-        borderRadius: 8,
+        borderRadius: 'calc(8px * var(--round))',
         maxHeight: 320,
         overflowY: 'auto',
         minWidth: 220,
@@ -520,7 +520,7 @@ function DiffToolbar({
     height: 20,
     fontSize: 'var(--text-ui-sm)',
     border: '1px solid var(--sol-border)',
-    borderRadius: 3,
+    borderRadius: 'calc(3px * var(--round))',
     cursor: 'pointer',
     backgroundColor: 'transparent',
     color: 'var(--sol-text)',
@@ -567,7 +567,7 @@ function DiffToolbar({
       {compareContext && (
         <>
           <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 'var(--text-ui-sm)', color: 'var(--sol-text-dim)', marginRight: 10 }}>
-            <GitBranch size={10} style={{ color: 'var(--sol-accent)' }} />
+            <GitBranch size={10} style={{ color: 'var(--sol-blue)' }} />
             <span className="font-semibold" style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-ui-xs)', color: 'var(--sol-text)' }}>{compareContext.base}</span>
             <span style={{ color: 'var(--sol-text-faint)', fontSize: 'var(--text-ui-xs)' }}>&rarr;</span>
             <span className="font-semibold" style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-ui-xs)', color: 'var(--sol-text)' }}>{compareContext.compare}</span>
@@ -590,12 +590,12 @@ function DiffToolbar({
           <span style={{ display: 'flex', margin: '0 10px' }}>
             <button
               className={viewMode === 'unified' ? 'font-bold' : 'font-medium'}
-              style={{ ...viewBtnBase, borderRadius: '3px 0 0 3px', backgroundColor: viewMode === 'unified' ? 'var(--sol-bg)' : 'transparent', color: viewMode === 'unified' ? 'var(--sol-text-dark)' : 'var(--sol-text-dim)' }}
+              style={{ ...viewBtnBase, borderRadius: 'calc(3px * var(--round)) 0 0 calc(3px * var(--round))', backgroundColor: viewMode === 'unified' ? 'var(--sol-bg)' : 'transparent', color: viewMode === 'unified' ? 'var(--sol-text-dark)' : 'var(--sol-text-dim)' }}
               onClick={() => onViewMode('unified')}
             >Unified</button>
             <button
               className={viewMode === 'split' ? 'font-bold' : 'font-medium'}
-              style={{ ...viewBtnBase, borderRadius: '0 3px 3px 0', borderLeft: 'none', backgroundColor: viewMode === 'split' ? 'var(--sol-bg)' : 'transparent', color: viewMode === 'split' ? 'var(--sol-text-dark)' : 'var(--sol-text-dim)' }}
+              style={{ ...viewBtnBase, borderRadius: '0 calc(3px * var(--round)) calc(3px * var(--round)) 0', borderLeft: 'none', backgroundColor: viewMode === 'split' ? 'var(--sol-bg)' : 'transparent', color: viewMode === 'split' ? 'var(--sol-text-dark)' : 'var(--sol-text-dim)' }}
               onClick={() => onViewMode('split')}
             >Split</button>
           </span>
@@ -623,7 +623,7 @@ function DiffToolbar({
                 cursor: 'pointer',
                 background: showFileDropdown ? 'color-mix(in srgb, var(--sol-blue) 10%, transparent)' : 'transparent',
                 border: '1px solid var(--sol-border)',
-                borderRadius: 3,
+                borderRadius: 'calc(3px * var(--round))',
                 padding: '1px 6px',
                 height: 20,
                 letterSpacing: '0.02em',

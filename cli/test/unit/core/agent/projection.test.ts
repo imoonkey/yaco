@@ -141,6 +141,11 @@ describe("toSessionRow", () => {
     expect(row).not.toHaveProperty("blockReason");
   });
 
+  it("carries the start time, which tells one session from another", () => {
+    expect(toSessionRow(state({ createdAt: "2026-01-01T00:00:00.000Z" }), proj)?.createdAt).toBe("2026-01-01T00:00:00.000Z");
+    expect(toSessionRow(state(), proj)).not.toHaveProperty("createdAt");
+  });
+
   it("defaults a missing sessionId to empty string", () => {
     const row = toSessionRow(state({ sessionId: undefined as unknown as string }), proj);
     expect(row?.sessionId).toBe("");

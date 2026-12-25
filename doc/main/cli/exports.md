@@ -124,7 +124,8 @@ to work.
 
 - **`core/agent/summaries`** publishes `readSessionSummaries` and the
   `summarizerForProvider` registry, on the same terms and for the same reason.
-  Its closure is the shared provider-log path resolver, the label-collapsing
+  Its closure is the shared provider-log path resolver, `providers/claude-chat-log.ts` for the log of a
+  conversation that Claude moved to its daemon, the label-collapsing
   rules (`providers/prompt-label.ts`, extracted so the history list and the
   summary read cannot drift, with `agent-message.ts` for the mark of a sender), and `providers/provider-home.ts` — one definition
   of `$HOME`-at-call-time, which retired three copies. It reaches neither

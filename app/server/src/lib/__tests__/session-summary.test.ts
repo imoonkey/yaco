@@ -74,6 +74,7 @@ describe('resolveSessionSummaries', () => {
     expect(readSessionSummaries).toHaveBeenCalledWith([{
       handle: 'test-session',
       provider: 'claude',
+      pid: 12345,
       sessionId: 'valid-session-id',
       sessionPath: '/tmp/test-project',
     }])

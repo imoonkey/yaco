@@ -322,11 +322,10 @@ const EXPECTED: Record<string, ExpectedExport> = {
   // Where the tmux server must live, and how to put it there. Policy only: the
   // escape command line and two pure predicates, no I/O at all — each consumer probes its
   // own cgroup on the terms its runtime allows, so nothing here can block a
-  // request. That is why the closure is one file and reaches only the unit-name
-  // randomness.
+  // request. The unit name is unique, not secret, so the closure reaches no module of Node.
   "./core/agent/tmux-escape": {
-    files: ["src/lib/core/agent/tmux-escape.ts"],
-    externals: ["node:crypto"],
+    files: ["src/lib/core/agent/tmux-escape.ts", "src/lib/core/unique-name.ts"],
+    externals: [],
     names: {
       "src/lib/core/agent/tmux-escape.ts": [
         "ESCAPE_UNIT_PREFIX",
@@ -351,7 +350,9 @@ const EXPECTED: Record<string, ExpectedExport> = {
   "./core/agent/summaries": {
     files: [
       "src/lib/core/agent/agent-message.ts",
+      "src/lib/core/agent/claude-job.ts",
       "src/lib/core/agent/model.ts",
+      "src/lib/core/agent/providers/claude-chat-log.ts",
       "src/lib/core/agent/providers/codex-thread.ts",
       "src/lib/core/agent/providers/output.ts",
       "src/lib/core/agent/providers/prompt-label.ts",
@@ -499,6 +500,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/agent/live.ts",
       "src/lib/core/agent/model.ts",
       "src/lib/core/agent/providers/chat-log.ts",
+      "src/lib/core/agent/providers/claude-chat-log.ts",
       "src/lib/core/agent/providers/output.ts",
       "src/lib/core/agent/providers/provider-home.ts",
       "src/lib/core/agent/providers/session-context.ts",

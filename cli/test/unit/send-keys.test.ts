@@ -33,20 +33,21 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const PASTED = ["load-buffer", "paste-buffer", "load-buffer", "paste-buffer", "delete-buffer"];
+const PASTED = ["load-buffer", "paste-buffer", "load-buffer", "paste-buffer"];
+const LOOK = "capture-pane";
 
 it("looks before each paste and before the Enter", () => {
   const looks: [boolean, number][] = [];
   sendKeys("fake", "one\ntwo", (pasted) => { looks.push([pasted, calls().length]); });
   expect(looks).toEqual([[false, 1], [true, 3], [true, 5]]);
-  expect(calls()).toEqual([...PASTED, "send-keys"]);
+  expect(calls()).toEqual([...PASTED, LOOK, "send-keys"]);
 });
 
 it("presses no Enter when the last look throws", () => {
   let look = 0;
   expect(() => sendKeys("fake", "one\ntwo", () => { if (++look === 3) throw new Error("a dialog opened"); }))
     .toThrow("a dialog opened");
-  expect(calls()).toEqual(PASTED);
+  expect(calls()).toEqual([...PASTED, LOOK]);
 });
 
 it("pastes nothing more when a look throws", () => {
@@ -60,7 +61,7 @@ it("looks before each image too, and pastes a path as one", () => {
   const path = `/u/${"long".repeat(200)}.png`;
   sendKeys("fake", "one", (pasted, images) => { looks.push([pasted, images]); }, [path, "/u/b.png"]);
   expect(looks).toEqual([[false, 0], [true, 0], [true, 1], [true, 2]]);
-  expect(calls()).toEqual([...Array(3).fill(["load-buffer", "paste-buffer"]).flat(), "delete-buffer", "send-keys"]);
+  expect(calls()).toEqual([...Array(3).fill(["load-buffer", "paste-buffer"]).flat(), LOOK, "send-keys"]);
 });
 
 it("sends nothing when the session ended", () => {

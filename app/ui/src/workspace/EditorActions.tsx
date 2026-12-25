@@ -9,7 +9,7 @@ import { isBinaryPreviewFile, isPreviewableFile } from '../lib/binaryFiles'
 const SUGGESTIONS_BTN: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
   width: 24, height: 22, padding: 0,
-  fontSize: 'var(--text-ui-sm)', border: 'none', borderRadius: 3, cursor: 'pointer',
+  fontSize: 'var(--text-ui-sm)', border: 'none', borderRadius: 'calc(3px * var(--round))', cursor: 'pointer',
 }
 
 // The markdown/html preview-mode segmented control. The split button owns the
@@ -61,7 +61,7 @@ function PreviewModeToggle({ mode, splitDirection, onChange, onDirectionChange, 
                 width: 26,
                 height: 22,
                 backgroundColor: active ? 'color-mix(in srgb, var(--sol-blue) 8%, transparent)' : 'var(--sol-bg)',
-                color: active ? 'var(--sol-accent)' : 'var(--sol-text)',
+                color: active ? 'var(--sol-blue)' : 'var(--sol-text)',
                 borderRight: value !== modes[modes.length - 1].value ? '1px solid var(--sol-border)' : undefined,
               }}>
               {icon}

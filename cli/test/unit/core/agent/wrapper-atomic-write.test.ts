@@ -53,8 +53,8 @@ const ctl = vi.hoisted(() => ({
   failCode: "EIO",
   /** Make the package look like it ships no wrapper, so reading it throws. */
   hidePackagedWrapper: false,
-  /** Pin the temp file's random suffix, so a test can collide with it. */
-  uuid: null as string | null,
+  /** Pin the unique part of the temp file, so a test can collide with it. */
+  name: null as string | null,
   renames: [] as RenameCall[],
   writeFlags: [] as (string | undefined)[],
 }));
@@ -102,11 +102,9 @@ vi.mock("fs", async (importOriginal) => {
   return { ...patched, default: patched };
 });
 
-vi.mock("crypto", async (importOriginal) => {
-  const crypto = await importOriginal<typeof import("crypto")>();
-  const randomUUID = (() => ctl.uuid ?? crypto.randomUUID()) as typeof crypto.randomUUID;
-  const patched = { ...crypto, randomUUID };
-  return { ...patched, default: patched };
+vi.mock("../../../../src/lib/core/unique-name.ts", async (importOriginal) => {
+  const { uniqueName } = await importOriginal<typeof import("../../../../src/lib/core/unique-name.ts")>();
+  return { uniqueName: () => ctl.name ?? uniqueName() };
 });
 
 const { ensureAgentWrapperScript, ensureHooks, readAgentWrapperScript } = await import(
@@ -127,7 +125,7 @@ function reset(): void {
   ctl.failAt = null;
   ctl.failCode = "EIO";
   ctl.hidePackagedWrapper = false;
-  ctl.uuid = null;
+  ctl.name = null;
   ctl.renames = [];
   ctl.writeFlags = [];
 }
@@ -239,8 +237,8 @@ describe("ensureAgentWrapperScript — a temp it did not create", () => {
     // the proof — and removing it on the way out would throw away the very file
     // the flag just protected.
     const stale = stageStaleWrapper();
-    ctl.uuid = "squatter-0000-0000-0000-000000000000";
-    const squatter = `${wrapper}.${process.pid}.${ctl.uuid.slice(0, 8)}.tmp`;
+    ctl.name = "squatter";
+    const squatter = `${wrapper}.${ctl.name}.tmp`;
     writeFileSync(squatter, "someone else's file\n");
 
     expect(() => ensureAgentWrapperScript()).toThrow(/EEXIST/);

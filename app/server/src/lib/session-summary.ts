@@ -56,6 +56,7 @@ export async function resolveSessionSummaries(
     misses.map(s => ({
       handle: s.name,
       provider: s.provider,
+      pid: s.pid,
       sessionId: s.sessionId,
       sessionPath: s.sessionPath,
     })),

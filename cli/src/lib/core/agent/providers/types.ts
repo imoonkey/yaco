@@ -30,6 +30,9 @@ export interface ProviderCommand {
   normalizeStartArgs(ctx: StartContext): string[];
   postStartInputs(ctx: StartContext): readonly string[];
   renameInputs(newHandle: string): readonly string[];
+  /** Proof that the provider ran its post-start inputs, and so ended its own startup. Without
+   * proof, only a quiet screen tells. */
+  ranPostStartInputs?(session: Pick<SessionState, "handle" | "createdAt">): boolean;
   startupInterstitials?: readonly StartupInterstitial[];
 }
 

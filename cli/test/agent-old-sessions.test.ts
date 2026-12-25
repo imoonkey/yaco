@@ -180,8 +180,8 @@ describe("agent history", () => {
 
   it("--since takes a date and an age", () => {
     expect(ids("history", "--since", "2026-12-03")).toEqual([LIVE, TWIN_B]);
-    const days = Math.ceil((Date.now() - Date.parse("2026-12-03T00:00:00Z")) / 864e5);
-    expect(ids("history", "--since", `${days}d`)).toEqual([LIVE, TWIN_B]);
+    const hours = Math.ceil((Date.now() - Date.parse("2026-12-03T00:00:00Z")) / 36e5);
+    expect(ids("history", "--since", `${hours}h`)).toEqual([LIVE, TWIN_B]);
     expect(run("history", "--since", "2026-13-45").status).toBe(2);
   });
 

@@ -12,6 +12,7 @@ export interface AgentSessionRow {
   name: string;
   provider: string;
   status: SessionStatus;
+  createdAt?: string;
   statusEnteredAt?: string;
   exitCode?: number;
   blockReason?: BlockReason;
@@ -35,6 +36,7 @@ export interface ProjectableSessionState {
   pid: number;
   sessionId: string;
   status: string;
+  createdAt?: string;
   statusEnteredAt?: string;
   exitCode?: number;
   blockReason?: string;
@@ -106,6 +108,7 @@ export function toSessionRow(
   if (typeof state.spawnedBy === "string" && VALID_SPAWNED_BY.has(state.spawnedBy)) {
     row.spawnedBy = state.spawnedBy as SpawnedBy;
   }
+  if (typeof state.createdAt === "string" && state.createdAt) row.createdAt = state.createdAt;
   if (typeof state.statusEnteredAt === "string" && state.statusEnteredAt) {
     row.statusEnteredAt = state.statusEnteredAt;
   }

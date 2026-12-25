@@ -34,7 +34,7 @@ const BASE_STYLE: React.CSSProperties = {
   height: 24,
   padding: 0,
   fontSize: 'var(--text-ui-sm)',
-  borderRadius: 6,
+  borderRadius: 'calc(6px * var(--round))',
   border: 'none',
   cursor: 'pointer',
   touchAction: 'manipulation',

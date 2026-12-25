@@ -1,12 +1,15 @@
-// Pictures of the complete UI, light and dark, on three sizes. SHOTS=<folder> says where they go.
+// Pictures of the complete UI, light and dark, on three sizes. SHOTS=<folder> says where they go,
+// SHOTS_SKIN=<id> takes a theme of src/skins in place of Solarized.
 // It is no test: a step that fails is reported and the other pictures are still made.
 import { test, type Browser, type Page } from '@playwright/test'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { activityPanel, openFileViaSearch, waitForAppReady } from '../helpers/workspace'
 import { buildWorld, type World } from './world'
 
 const OUT = process.env.SHOTS
+const SKIN = process.env.SHOTS_SKIN
+const SKIN_ENTRY = SKIN ? JSON.stringify({ id: SKIN, css: readFileSync(new URL(`../../../src/skins/${SKIN}/skin.css`, import.meta.url), 'utf8') }) : null
 const ONLY = process.env.SHOTS_ONLY?.split(',')
 test.skip(!OUT, 'makes pictures only when SHOTS names a folder')
 test.describe.configure({ retries: 0, timeout: 300_000 })
@@ -33,11 +36,12 @@ const json = (body: unknown) => ({ status: 200, contentType: 'application/json',
 
 async function open(browser: Browser, baseURL: string, size: Size, theme: Theme, view: 'chat' | 'terminal'): Promise<Page> {
   const context = await browser.newContext({ ...SIZES[size], baseURL })
-  await context.addInitScript(([theme, view]) => {
+  await context.addInitScript(([theme, view, skin]) => {
+    if (skin && !localStorage.getItem('yaco-skin')) localStorage.setItem('yaco-skin', skin)
     if (!localStorage.getItem('yaco-theme')) localStorage.setItem('yaco-theme', theme)
     if (!localStorage.getItem('yaco-agent-view')) localStorage.setItem('yaco-agent-view', view)
     if (!localStorage.getItem('yaco-ui-state')) localStorage.setItem('yaco-ui-state', JSON.stringify({ project: 'lumen-web' }))
-  }, [theme, view])
+  }, [theme, view, SKIN_ENTRY] as const)
   await context.route(/\/api\/usage(\/refresh)?$/, route => route.fulfill(json(USAGE)))
   await context.route(/\/api\/accounts$/, route => route.fulfill(json(ACCOUNTS)))
   const page = await context.newPage()
@@ -129,15 +133,21 @@ async function desktop(browser: Browser, baseURL: string, size: Size, theme: The
   await escape()
   await shot('usage', () => page.getByRole('button', { name: /Show usage details/ }).click())
   await escape()
+  await shot('themes', () => page.getByRole('button', { name: 'Theme colors' }).click())
+  await escape()
   await shot('schedules', () => page.getByRole('button', { name: 'Schedules', exact: true }).click())
   await shot('schedule-form', () => page.getByRole('button', { name: 'New schedule' }).click())
   await escape(); await escape()
   await shot('search', async () => { await page.keyboard.press('Meta+p'); await page.getByPlaceholder('Search files...').fill('cart') })
   await escape()
+  await shot('confirm', async () => {
+    await page.locator('[role="treeitem"]').getByText('package.json').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Delete' }).click()
+  })
+  await escape()
   await shot('text-search', async () => { await page.keyboard.press('Meta+Shift+f'); await page.keyboard.type('shipping'); await page.waitForTimeout(700) })
   await escape()
   await shot('row-menu', () => row('docs-refresh').click({ button: 'right' }))
-  await escape()
   await page.context().close()
 }
 
@@ -146,12 +156,14 @@ async function terminal(browser: Browser, baseURL: string, theme: Theme): Promis
   const page = await open(browser, baseURL, 'desk', theme, 'terminal')
   const shot = shooter(page, 'desk', theme)
   await page.addStyleTag({ content: '[data-sonner-toaster] { display: none }' })
-  await shot('terminal', async () => {
-    await activityPanel(page).getByText('w-search-index', { exact: true }).first().click()
-    await page.waitForTimeout(900)
-    await page.keyboard.press('Enter')
-    await page.waitForTimeout(500)
-  })
+  for (const [name, session] of [['terminal', 'w-search-index'], ['terminal-claude', 'release-notes']]) {
+    await shot(name, async () => {
+      await activityPanel(page).getByText(session, { exact: true }).first().click()
+      await page.waitForTimeout(900)
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(500)
+    })
+  }
   // The first load without an answer, and with an error.
   await page.route(/\/api\/(sessions|files|git|attention)/, () => undefined)
   await shot('loading', async () => { await page.reload(); await page.waitForTimeout(1500) })
@@ -178,6 +190,8 @@ async function phone(browser: Browser, baseURL: string, theme: Theme): Promise<v
   await shot('task-filter', () => page.getByRole('button', { name: 'Filter', exact: true }).click())
   await shot('editor', () => pane('Editor'))
   await shot('notifications', () => page.getByRole('button', { name: 'Notifications', exact: true }).first().click())
+  await escape()
+  await shot('themes', () => page.getByRole('button', { name: 'Theme colors' }).click())
   await page.context().close()
 }
 

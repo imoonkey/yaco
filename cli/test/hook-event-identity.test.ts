@@ -20,7 +20,7 @@
  *  no real one: with `-t <pane>` it answers for that pane, without a target it
  *  answers with the ambient session, exactly as tmux does.
  */
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { join } from "path";
 import { tmpdir } from "os";
@@ -78,6 +78,7 @@ function writeTmuxShim(dir: string): void {
  *  line at 80 columns unless `-ww` asks for all of it. The runner's real ones must
  *  not count: it can itself run inside a Codex daemon. */
 function writePsShim(dir: string, parentArgs: string, outerArgs = "bash"): void {
+  vi.spyOn(process, "platform", "get").mockReturnValue("darwin"); // Linux reads /proc.
   const path = join(dir, "ps");
   writeFileSync(path, [
     "#!/bin/bash",
@@ -133,6 +134,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const [key, value] of Object.entries(savedEnv)) {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
