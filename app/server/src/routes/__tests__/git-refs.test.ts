@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { execFileSync } from 'child_process'
-import { existsSync, mkdtempSync, realpathSync, rmSync } from 'fs'
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
@@ -43,5 +43,33 @@ describe('git refs of a request', () => {
       (await (await gitRoutes.request(`/p/refs${query}`)).json()).recentCommits[0].subject
     expect(await newest()).toBe('on main')
     expect(await newest(`?worktree=${encodeURIComponent(worktree)}`)).toBe('on topic')
+  })
+
+  it('compares with the working tree, and names a file as the disk does', async () => {
+    writeFileSync(join(repo, '设计 1.md'), 'one\n')
+    git(repo, 'add', '.')
+    git(repo, 'commit', '-q', '-m', 'file')
+    writeFileSync(join(repo, '设计 1.md'), 'two\n')
+    const refs = (base: string, compare: string) => `base=${encodeURIComponent(base)}&compare=${encodeURIComponent(compare)}`
+    const files = async (base: string, compare: string) =>
+      (await (await gitRoutes.request(`/p/compare?${refs(base, compare)}`)).json()).files
+    const diff = async (base: string, compare: string) =>
+      (await (await gitRoutes.request(`/p/diff?path=${encodeURIComponent('设计 1.md')}&${refs(base, compare)}`)).json()).diff
+    expect(await files('HEAD~1', 'HEAD')).toEqual([{ path: '设计 1.md', status: 'A' }])
+    expect(await files('HEAD', 'Working Tree')).toEqual([{ path: '设计 1.md', status: 'M' }])
+    expect(await diff('HEAD', 'Working Tree')).toContain('-one\n+two')
+    expect(await diff('Working Tree', 'HEAD')).toContain('-two\n+one')
+    expect(await files('Working Tree', 'Working Tree')).toEqual([])
+    git(repo, 'mv', '设计 1.md', 'b.md')
+    git(repo, 'commit', '-q', '-am', 'renamed')
+    expect((await files('HEAD~1', 'HEAD')).map((f: { path: string }) => f.path)).toContain('b.md')
+  })
+
+  it('says that a ref is unknown', async () => {
+    for (const route of ['compare?', 'diff?path=a&']) {
+      const res = await gitRoutes.request(`/p/${route}base=nope&compare=HEAD`)
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toContain('nope')
+    }
   })
 })
