@@ -823,16 +823,20 @@ describe('Terminal that becomes visible while the user types elsewhere', () => {
     el.remove()
   })
 
-  it('a dialog keeps the focus, also when the pane has the workspace focus', async () => {
+  it.each([
+    ['a dialog', '<div role="dialog"><textarea></textarea></div>', 0],
+    ['an open menu', '<div role="menu"><div role="menuitem" tabindex="0"></div></div>', 0],
+    ['a menu that closes after a choice', '<div role="menu" data-exiting="true"><div role="menuitem" tabindex="0"></div></div>', 1],
+  ])('%s, and a pane with the workspace focus', async (_what, html, taken) => {
     const Terminal = await loadTerminal()
     const { rerender } = render(<Terminal sessionName="session-a" visible={false} />)
-    const dialog = document.body.appendChild(document.createElement('div'))
-    dialog.setAttribute('role', 'dialog')
-    dialog.innerHTML = '<textarea></textarea>'
-    dialog.querySelector('textarea')!.focus()
+    document.body.insertAdjacentHTML('beforeend', html)
+    const popup = document.body.lastElementChild!
+    popup.querySelector<HTMLElement>('textarea, [tabindex]')!.focus()
+    expect(popup.contains(document.activeElement)).toBe(true)
     rerender(<Terminal sessionName="session-a" visible />)
-    expect(focusSpy).not.toHaveBeenCalled()
-    dialog.remove()
+    expect(focusSpy).toHaveBeenCalledTimes(taken)
+    popup.remove()
   })
 
   it('takes the focus when no input has it', async () => {

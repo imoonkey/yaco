@@ -238,7 +238,7 @@ function applyModifiers(data: string, mods: Modifiers): string | null {
 }
 
 function claimFocus(term: XTerm, takesFocus: boolean | 'unless-typing'): void {
-  if (document.activeElement?.closest('[role="dialog"]')) return
+  if (document.activeElement?.closest('[role="dialog"], [role="menu"]:not([data-exiting])')) return
   if (takesFocus === true || (takesFocus && !isTyping())) term.focus()
 }
 
