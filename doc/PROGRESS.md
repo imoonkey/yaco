@@ -1,3 +1,11 @@
+## 2026-12-24: Terminals show sooner
+
+- The first terminal, diff and task graph of a page draw with no spinner. A session that was open a short time ago shows with no new connection.
+- A lost connection is tried again at once, and a dead one after a wake is replaced after about 1 s (before 5 s).
+- The terminal of a new agent opens when its pane is there. What is typed before the agent runs is kept.
+- **Fix:** a terminal that is shown again gets the window size back from another device.
+- -> See: [sessions-and-terminal.md](main/app/ui/workspace/sessions-and-terminal.md#keep-alive-across-a-tab-switch)
+
 ## 2026-12-24: A session follows Claude to its background daemon
 
 - **Fix:** Left at an empty prompt of Claude moves the conversation to a background job with a new session id. Chat, status, `messages`, `wait` and a later resume follow it, also after a `/clear` there. Before, they stayed at the old log.

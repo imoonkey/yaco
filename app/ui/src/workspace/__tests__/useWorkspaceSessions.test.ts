@@ -11,12 +11,14 @@ import {
   STARTING_SESSION_PREFIX,
 } from '../useWorkspaceSessions'
 import { toast } from 'sonner'
-import { closeSession, continueSession, renameSession, startSession } from '../../hooks/useApi'
+import { ApiError } from '../../lib/apiError'
+import { closeSession, continueSession, renameSession, sessionStarted, startSession } from '../../hooks/useApi'
 import type { AgentSession } from '../../types'
 
 vi.mock('../../hooks/useApi', () => ({
   startSession: vi.fn(),
   continueSession: vi.fn(),
+  sessionStarted: vi.fn(async () => {}),
   closeSession: vi.fn(),
   renameSession: vi.fn(),
 }))
@@ -174,6 +176,49 @@ describe('useWorkspaceSessions optimistic start', () => {
     expect(continueSession).toHaveBeenCalledWith('claude-old', 'codex')
     expect(startSession).not.toHaveBeenCalled()
     expect(onAttachSession).toHaveBeenCalledWith('codex-next')
+  })
+
+  it('shows the terminal while the provider starts, and says why the start failed', async () => {
+    let fail: (e: Error) => void = () => {}
+    vi.mocked(startSession).mockResolvedValue('claude-new')
+    vi.mocked(sessionStarted).mockReturnValueOnce(new Promise((_, reject) => { fail = reject }))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const error = vi.spyOn(toast, 'error')
+    const onAttachSession = vi.fn()
+    const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: makeOpts({ onAttachSession }) })
+    await act(async () => { void result.current.handleNewSession('claude') })
+    expect(onAttachSession).toHaveBeenCalledWith('claude-new')
+    expect([...result.current.launching]).toEqual(['claude-new'])
+
+    await act(async () => { fail(new ApiError(500, { error: 'claude exited 1' })) })
+    expect([...result.current.launching]).toEqual([])
+    expect(error.mock.calls.map(([message]) => message)).toEqual(['Failed to start the session: claude exited 1'])
+    expect(result.current.orderedSessions).toEqual([])
+  })
+
+  it.each([new TypeError('Failed to fetch'), new ApiError(502, {})])('a lost connection is not a failed start: %s', async (lost) => {
+    vi.mocked(sessionStarted).mockRejectedValueOnce(lost)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const error = vi.spyOn(toast, 'error')
+    const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: makeOpts() })
+    await act(async () => { expect(await result.current.followStart('claude-new')).toBe(true) })
+    expect(result.current.launching.size).toBe(0)
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  it('holds the input for five seconds at most: the login shell can ask the user', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.mocked(sessionStarted).mockReturnValueOnce(new Promise(() => {}))
+      const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: makeOpts() })
+      act(() => { void result.current.followStart('claude-new') })
+      act(() => { vi.advanceTimersByTime(4_999) })
+      expect(result.current.launching.size).toBe(1)
+      act(() => { vi.advanceTimersByTime(1) })
+      expect(result.current.launching.size).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('says why a session cannot be continued', async () => {

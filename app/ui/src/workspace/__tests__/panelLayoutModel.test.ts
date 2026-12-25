@@ -24,7 +24,8 @@ import {
   tabsInGroup,
   editorTabsInGroup,
   terminalTabsInGroup,
-  mountedTabs,
+  groupBodies,
+  type GroupBody,
   tabByInstance,
   editorTabPaths,
   editorInstancesInOrder,
@@ -929,52 +930,52 @@ describe('normalizeLayout — refSize passthrough', () => {
   })
 })
 
-describe('mountedTabs', () => {
+describe('groupBodies', () => {
   const terminalTab = (id: string): GroupTab => ({ instanceId: id, kind: 'terminal' })
-  const editorTab = (id: string, tabId = `${id}.ts`): GroupTab => ({ instanceId: id, kind: 'editor', tabId })
-  const ids = (tabs: GroupTab[]) => tabs.map((t) => t.instanceId)
+  const editorTab = (id: string): GroupTab => ({ instanceId: id, kind: 'editor', tabId: `${id}.ts` })
+  /** Terminal `t1` shows session `s1`. Visits the active tabs in turn, all with the same tabs. */
+  const bindingsOf = (tabs: GroupTab[]) => Object.fromEntries(tabs.filter((t) => t.kind === 'terminal').map((t) => [t.instanceId, t.instanceId.replace('t', 's')]))
+  const visit = (tabs: GroupTab[], active: string[], cap = 6, last: GroupBody[] = []) =>
+    active.reduce((bodies, id) => groupBodies(tabs, id, bindingsOf(tabs), bodies, cap), last)
+  const ids = (bodies: GroupBody[]) => bodies.map((b) => `${b.instanceId}${b.tab ? '' : ' parked'}`)
 
-  it('mounts only the active tab when nothing has been visited yet', () => {
-    const tabs = [terminalTab('t1'), terminalTab('t2')]
-    expect(ids(mountedTabs(tabs, 't1', [], 6))).toEqual(['t1'])
+  it('mounts a tab at its first visit, and keeps terminals but no editors', () => {
+    const tabs = [terminalTab('t1'), editorTab('e1'), editorTab('e2'), terminalTab('t2')]
+    expect(ids(visit(tabs, ['t1']))).toEqual(['t1'])
+    expect(ids(visit(tabs, ['t1', 'e1', 'e2']))).toEqual(['e2', 't1'])
   })
 
-  it('keeps a previously active terminal mounted alongside the new one', () => {
-    const tabs = [terminalTab('t1'), terminalTab('t2')]
-    expect(ids(mountedTabs(tabs, 't2', ['t1'], 6))).toEqual(['t1', 't2'])
+  it('at the cap the one that was active the longest time ago goes, whatever the kind of the active tab', () => {
+    const tabs = [terminalTab('t1'), terminalTab('t2'), terminalTab('t3'), editorTab('e1')]
+    expect(ids(visit(tabs, ['t1', 't2', 't1', 't3', 'e1'], 3))).toEqual(['e1', 't3', 't1'])
   })
 
-  it('returns tabs in tab order, not visit order', () => {
-    const tabs = [terminalTab('t1'), terminalTab('t2'), terminalTab('t3')]
-    expect(ids(mountedTabs(tabs, 't1', ['t3', 't2'], 6))).toEqual(['t1', 't2', 't3'])
+  it('keeps a terminal whose tab went, under the same key when a new tab shows its session', () => {
+    const first = visit([terminalTab('t1')], ['t1'])
+    const parked = visit([terminalTab('t2')], ['t2'], 6, first)
+    expect(ids(parked)).toEqual(['t2', 't1 parked'])
+    const again = groupBodies([terminalTab('t3')], 't3', { t3: 's1' }, parked, 6)
+    expect(ids(again)).toEqual(['t3', 't2 parked'])
+    expect(again[0].key).toBe(first[0].key)
   })
 
-  it('mounts an active editor but never a background one', () => {
-    const tabs = [editorTab('e1'), editorTab('e2'), terminalTab('t1')]
-    expect(ids(mountedTabs(tabs, 'e2', ['t1', 'e1'], 6))).toEqual(['e2', 't1'])
+  it('parks no terminal whose session is in a tab of another group, and none without a session', () => {
+    const last = visit([terminalTab('t1')], ['t1'])
+    expect(groupBodies([], '', { t9: 's1' }, last, 6)).toEqual([])
+    const unbound = groupBodies([terminalTab('t1')], 't1', {}, [], 6)
+    expect(groupBodies([], '', {}, unbound, 6)).toEqual([])
   })
 
-  it('caps total mounted bodies, dropping the least recently active terminal', () => {
-    const tabs = [terminalTab('t1'), terminalTab('t2'), terminalTab('t3'), terminalTab('t4')]
-    expect(ids(mountedTabs(tabs, 't4', ['t3', 't2', 't1'], 3))).toEqual(['t2', 't3', 't4'])
-  })
-
-  it('counts the active tab against the cap whatever its kind', () => {
-    const tabs = [terminalTab('t1'), terminalTab('t2'), editorTab('e1')]
-    expect(ids(mountedTabs(tabs, 'e1', ['t2', 't1'], 2))).toEqual(['t2', 'e1'])
-  })
-
-  it('ignores mru entries that left the group', () => {
-    const tabs = [terminalTab('t1'), terminalTab('t2')]
-    expect(ids(mountedTabs(tabs, 't1', ['gone', 't2'], 6))).toEqual(['t1', 't2'])
-  })
-
-  it('mounts nothing when the group is empty', () => {
-    expect(mountedTabs([], '', ['t1'], 6)).toEqual([])
-  })
-
-  it('mounts the keep-alive terminals when the active tab id is stale', () => {
+  it('a rename keeps the body of its tab', () => {
     const tabs = [terminalTab('t1')]
-    expect(ids(mountedTabs(tabs, 'closed', ['t1'], 6))).toEqual(['t1'])
+    const before = groupBodies(tabs, 't1', { t1: 'old' }, [], 6)
+    expect(groupBodies(tabs, 't1', { t1: 'new' }, before, 6)).toEqual([{ ...before[0], session: 'new' }])
+  })
+
+  it('gives two tabs of one session two keys', () => {
+    const tabs = [terminalTab('t1'), terminalTab('t2')]
+    const both = { t1: 's1', t2: 's1' }
+    const bodies = groupBodies(tabs, 't2', both, groupBodies(tabs, 't1', both, [], 6), 6)
+    expect(new Set(bodies.map((b) => b.key)).size).toBe(2)
   })
 })

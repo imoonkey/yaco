@@ -151,6 +151,8 @@ xterm v6 can silently drop characters from Chinese/CJK IME input — its `Compos
 
 Terminal mounts immediately when its `instanceId` has a non-empty binding (`terminalBindings[instanceId]`) — no longer gated by the sessions API poll. This eliminates the blank-screen delay on mobile when creating a new session.
 
+The start of a session answers when tmux has its pane, and the page shows the terminal then, while the login shell still prepares the provider. `GET /api/sessions/:handle/started` answers when the provider runs, or with the error of its start, which the page shows. Until that answer, for 5 s at most, the terminal of the page that started the session keeps the input (`holdsInput`) and then sends all of it. The answers of xterm to tmux go out at once, and mouse reports are dropped.
+
 Auto-close: the provider keeps a **per-session miss-count map**. Each poll, every bound session absent from the live handles increments its count; at **2 consecutive misses** the bound terminal tab(s) close (the session goes to History). A single transient miss (e.g., a race between state-file write and API read) is tolerated. A persisted binding is pre-seeded at miss-count 1, so a session that died between reloads is dropped on the first confirming poll. Explicitly killed sessions close their tab the same way (they leave the live set). -> See: [Terminal Tabs](#terminal-tabs).
 
 ### Keep-alive across a tab switch
@@ -159,10 +161,17 @@ A group does **not** unmount a terminal when you switch tabs. `PanelGroup` keeps
 recently visited terminal tabs mounted (MRU, capped at 6 bodies per group) and renders the
 inactive ones `invisible` + `inert`; only the active one carries `data-instance-id` /
 `data-panel-leaf` / the focus markers, so exactly one leaf per group stays resolvable.
+A hidden one is moved out of the viewport: xterm still parses its output, but draws nothing.
 Editors still mount only when active — their content lives in the shared per-path buffer,
 so remounting one is free, while remounting a terminal means a fresh wss handshake plus a
 tmux attach (~1s on a remote browser). Desktop only by construction: mobile renders through
 `MobilePanelProjection`, which never mounts `PanelGroup`.
+
+A terminal whose tab went stays attached too, for five minutes and within the same limit
+(`groupBodies`): a click on a session replaces the preview tab, and the way back then needs no
+new connection. The body has the session as its key, so that a new tab takes over the same
+xterm and socket. Such a parked terminal ends when it disconnects, when its session ends, when another session has its name, when
+the session has a tab in another group, and in the chat view.
 
 Two rules keep an off-screen terminal harmless, both driven by its `visible` flag
 (`PanelInstance` publishes that of the pane):
@@ -200,11 +209,11 @@ The terminal component splits into two effects:
 3. Server attaches a temporary node-pty client to the tmux session. Shell and agent scrollback is tmux-managed; the server no longer keeps a separate shell buffer.
 4. PTY output streamed to terminal via WebSocket
 5. User input sent to PTY via WebSocket (with modifier key application if active). External text insertion, including voice Insert into a terminal, sends `{ type: 'text-paste', data }`; the server validates the payload, loads it into a tmux buffer, and runs `paste-buffer -p` against the target pane without sending Enter. If tmux paste fails, Workflow falls back to the older raw input path so drafts are not silently lost. Until the first output of the server proves the attach, inserted text and a pasted image wait, also across a refused attach. All input goes out in the order in which it came. Keys wait for 2 s at most while a socket connects; in a longer outage they are dropped. Keys that wait for the check of an open socket (item 10) are all sent when it answers. The server types keys after a paste that came before them.
-6. Resize events sent as `{ type: 'resize', cols, rows }`
+6. Resize events sent as `{ type: 'resize', cols, rows }`. A terminal that is shown again adds `claim: true`: the server then signals its tmux client also when the size is the same, so that the window comes back from another device
 7. Server sends ping every 30s; dead connections (no pong) are terminated to release PTY FDs
 8. On PTY exit (session ended, `/exit`): server sends close code **4001** → client detaches immediately, no reconnect
 9. On server PTY pressure: close code **4002** → client uses a slower 5s→60s backoff and shows `[Server overloaded — retrying...]`
-10. On connection loss (sleep/wake, network blip): close code 1006 → auto-reconnect with exponential backoff (1s → 15s, with jitter). At most 5 attempts in a row can open and drop again; attempts that no server answers have no limit, so a server that is down closes no tab. Shows `[Reconnecting...]` in terminal. Fail counter resets after 5s of stable connection. While the page is hidden there is no retry. When it is shown again (tab switch, wake from sleep), a closed socket is replaced at once with all retries available, and an open one gets a `resize`, which the server answers with an empty message. The answer to an earlier `resize` does not count. With no answer and no output for 5 s the socket is dead and is replaced. Input waits for the next message, by the rules of item 5. A pane that was hidden is checked in the same way when it is shown.
+10. On connection loss (sleep/wake, network blip): close code 1006 → auto-reconnect: at once, then with exponential backoff (1s → 15s, with jitter). At most 5 attempts in a row can open and drop again; attempts that no server answers have no limit, so a server that is down closes no tab. Shows `[Reconnecting...]` in terminal. Fail counter resets after 5s of stable connection. While the page is hidden there is no retry. When it is shown again (tab switch, wake from sleep), a closed socket is replaced at once with all retries available, and an open one gets a `resize`, which the server answers with an empty message. The answer to an earlier `resize` does not count. With no answer and no output for four times the first answer of this socket (1 s at least, 5 s at most) it is dead and is replaced. Input waits for the next message, by the rules of item 5. A pane that was hidden is checked in the same way when it is shown.
 11. After these 5 attempts: shows `[Disconnected]`, calls `onDisconnect` → parent detaches session
 
 ### Two Backend Types

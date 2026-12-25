@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as pty from 'node-pty'
-import { releasePty, resizePty, writePty } from '../pty-io'
+import { claimWindow, releasePty, resizePty, writePty } from '../pty-io'
 import { makeSpawnHelperExecutable } from '../spawn-helper'
 
 type OpenPty = pty.IPty & { fd: number; _socket: Socket; destroy(): void }
@@ -54,6 +54,18 @@ async function strayInput({ fd }: OpenPty): Promise<string> {
     for (const open of fds) closeSync(open)
   }
 }
+
+it('a claim signals the client, and after the close nothing is an error', async () => {
+  const proc = await openRaw('trap "echo resized" WINCH; while :; do sleep 0.05; done')
+  let output = ''
+  proc.onData(data => { output += data })
+  claimWindow(proc)
+  await vi.waitFor(() => expect(output).toContain('resized'))
+  proc.kill('SIGKILL')
+  await closed(proc)
+  resizePty(proc, 90, 24)
+  claimWindow(proc)
+})
 
 // The system gives the number of a closed fd to the next file or socket.
 it('the last input of a terminal never reaches a file that opens after it', async () => {

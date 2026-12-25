@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useWorkspaceSessionSection } from '../useWorkspaceSessionSection'
 import type { SessionWait } from '../sessionGroups'
@@ -26,6 +26,7 @@ function makeSessionsMgr(sessions: AgentSession[], loaded = true) {
     getSessionWait: () => undefined,
     killSession: vi.fn<() => Promise<void>>(),
     handleNewSession: vi.fn<() => Promise<void>>(),
+    followStart: vi.fn(async () => true),
     handleContinueSession: vi.fn<() => Promise<void>>(),
     handleRenameSession: vi.fn<() => Promise<void>>(),
     togglePin: vi.fn<(name: string) => void>(),
@@ -35,14 +36,14 @@ function makeSessionsMgr(sessions: AgentSession[], loaded = true) {
   }
 }
 
-function Harness({ sessions, loaded, waits = {}, pins = [], killSession = vi.fn<() => Promise<void>>() }: { sessions: AgentSession[]; loaded?: boolean; waits?: Record<string, SessionWait>; pins?: string[]; killSession?: (session: Pick<AgentSession, 'name' | 'provider'>) => Promise<void> }) {
+function Harness({ sessions, loaded, waits = {}, pins = [], history = [], followStart = vi.fn(async () => true), killSession = vi.fn<() => Promise<void>>() }: { sessions: AgentSession[]; loaded?: boolean; waits?: Record<string, SessionWait>; pins?: string[]; history?: HistorySession[]; followStart?: (name: string) => Promise<boolean>; killSession?: (session: Pick<AgentSession, 'name' | 'provider'>) => Promise<void> }) {
   const { sessionsActions, sessionsSearch, sessionsBody } = useWorkspaceSessionSection({
-    sessionsMgr: { ...makeSessionsMgr(sessions, loaded), getSessionWait: (name: string) => waits[name], pinnedSet: new Set(pins), killSession },
+    sessionsMgr: { ...makeSessionsMgr(sessions, loaded), getSessionWait: (name: string) => waits[name], pinnedSet: new Set(pins), followStart, killSession },
     shownSessions: new Set<string>(),
     focusedSession: '',
     isMobile: false,
     isTouch: false,
-    history: { data: [] as HistorySession[], loading: false, refresh: vi.fn<() => Promise<void>>() },
+    history: { data: history, loading: false, refresh: vi.fn<() => Promise<void>>() },
     projectPath: '/test',
     projectName: 'test',
     clickSession: vi.fn<(name: string) => void>(),
@@ -73,6 +74,16 @@ describe('useWorkspaceSessionSection', () => {
     expect(screen.queryByText('No live sessions')).toBeNull()
     rerender(<Harness sessions={[]} />)
     expect(screen.getByText('No live sessions')).toBeTruthy()
+  })
+
+  it('follows the start of a session that is resumed from the history', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ name: 'old-one' }))))
+    const followStart = vi.fn(async () => true)
+    const past = { id: 'id-1', provider: 'claude', title: 'old-one', summary: 'the old work', timestamp: '2026-12-24T00:00:00.000Z' } as unknown as HistorySession
+    render(<Harness sessions={[]} history={[past]} followStart={followStart} />)
+    fireEvent.click(screen.getByTitle(/history/i))
+    fireEvent.click(screen.getByText('old-one'))
+    await waitFor(() => expect(followStart).toHaveBeenCalledWith('old-one'))
   })
 
   it('takes the keys in the session search when it opens', () => {

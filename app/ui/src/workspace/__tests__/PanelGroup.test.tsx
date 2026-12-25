@@ -5,12 +5,12 @@
 // counted tree-wide by underlying PATH, so a same-group file+diff pair counts and a
 // lone tab does not. Renders the real PanelGroup + GroupTabBar; PanelHost is mocked
 // so the provider-heavy bodies never mount.
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../PanelHost', () => ({
-  PanelHost: ({ id, instanceId, visible }: { id: unknown; instanceId?: string; visible?: boolean }) => (
-    <div data-panel-host={String(id)} data-host-instance={instanceId} data-host-visible={String(visible)} />
+  PanelHost: ({ id, instanceId, visible, parked }: { id: unknown; instanceId?: string; visible?: boolean; parked?: { session: string; end: () => void } }) => (
+    <div data-parked={parked?.session} onClick={parked?.end} data-panel-host={String(id)} data-host-instance={instanceId} data-host-visible={String(visible)} />
   ),
 }))
 
@@ -35,7 +35,7 @@ const groupNode = (id: string, tabs: GroupTab[], activeTab?: string): TabsNode =
 const mountedHosts = () => [...document.querySelectorAll('[data-host-instance]')]
   .map((el) => `${el.getAttribute('data-host-instance')}:${el.getAttribute('data-host-visible')}`)
 
-function renderGroup(group: TabsNode, opts: { tree?: LayoutNode; dirtyTabs?: string[] } = {}) {
+function renderGroup(group: TabsNode, opts: { tree?: LayoutNode; dirtyTabs?: string[]; bindings?: Record<string, string> } = {}) {
   const tree = opts.tree ?? group
   const commands = {
     selectTab: vi.fn(), closePane: vi.fn(), splitGroup: vi.fn(),
@@ -45,7 +45,7 @@ function renderGroup(group: TabsNode, opts: { tree?: LayoutNode; dirtyTabs?: str
   } as unknown as WorkspaceCommands
   const selection = {
     activeGroupId: group.id,
-    terminalBindings: {},
+    terminalBindings: opts.bindings ?? {},
   } as unknown as WorkspaceSelection
   const editorTabs: WorkspaceEditorTabs = {
     dirtyTabs: new Set(opts.dirtyTabs ?? []),
@@ -125,6 +125,52 @@ describe('PanelGroup — keep-alive terminal bodies', () => {
     // Exactly one leaf per group stays resolvable for geometry/focus/DnD.
     expect(document.querySelectorAll('[data-panel-leaf]')).toHaveLength(1)
     expect(document.querySelector('[data-panel-leaf]')!.getAttribute('data-instance-id')).toBe('terminal:2')
+  })
+
+  /** Each click on a session replaces the preview tab `t1` by `t2`, and so on. */
+  function clickSessions() {
+    const bindings: Record<string, string> = { t1: 'a' }
+    const { selectTab } = renderGroup(groupNode('group:1', [TERMINAL('t1')]), { bindings })
+    const open = (id: string, session: string) => {
+      for (const old of Object.keys(bindings)) delete bindings[old]
+      bindings[id] = session
+      selectTab(groupNode('group:1', [TERMINAL(id)]))
+    }
+    return { open, host: (id: string) => document.querySelector<HTMLElement>(`[data-host-instance="${id}"]`) }
+  }
+
+  it('a click on another session keeps the terminal of the first one, and the way back shows the same', () => {
+    const { open, host } = clickSessions()
+    const first = host('t1')
+    open('t2', 'b')
+    expect(mountedHosts()).toEqual(['t2:true', 't1:false'])
+    expect(host('t1')).toBe(first)
+    open('t1', 'c') // The id is free again.
+    expect(mountedHosts()).toEqual(['t1:true', 't2:false', 't1:false'])
+    open('t2', 'b')
+    expect(first!.dataset.parked).toBe('a')
+    expect(first!.parentElement!.className).toContain('invisible')
+
+    open('t3', 'a')
+    expect(mountedHosts()).toEqual(['t3:true', 't2:false', 't1:false'])
+    expect(host('t3'), 'the same DOM, so the same xterm and socket').toBe(first)
+    expect(first!.dataset.parked).toBeUndefined()
+  })
+
+  it('a parked terminal goes after five minutes, or when it ends', () => {
+    vi.useFakeTimers()
+    try {
+      const { open, host } = clickSessions()
+      open('t2', 'b')
+      act(() => { vi.advanceTimersByTime(4 * 60_000) })
+      open('t3', 'c')
+      act(() => { vi.advanceTimersByTime(60_000) })
+      expect(mountedHosts()).toEqual(['t3:true', 't2:false'])
+      fireEvent.click(host('t2')!)
+      expect(mountedHosts()).toEqual(['t3:true'])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('never keeps a background editor mounted', () => {

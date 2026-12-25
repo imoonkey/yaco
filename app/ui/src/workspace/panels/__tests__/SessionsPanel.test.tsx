@@ -40,6 +40,8 @@ const git: WorkspaceGitResource = {
 function makeData(sessions: AgentSession[]): WorkspaceData {
   const resource: WorkspaceSessionsResource = {
     projectSessions: sessions,
+    launching: new Set(),
+    followStart: vi.fn(async () => true),
     orderedSessions: sessions,
     pinnedSet: new Set<string>(),
     liveSessionHandles: new Set(sessions.map((s) => s.name)),

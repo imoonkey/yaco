@@ -18,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { setAgentView } from '../../../chat/agentView'
 import { TerminalPanel, terminalPanelDef } from '../TerminalPanel'
-import { PanelInstanceProvider } from '../../panelInstance'
+import { PanelInstanceProvider, type Parked } from '../../panelInstance'
 import {
   WorkspaceEnvContext, WorkspaceSelectionContext,
   WorkspaceDataContext, WorkspaceLayoutContext, WorkspaceCommandsContext, WorkspaceVoiceContext,
@@ -46,6 +46,7 @@ vi.mock('../../../components/Terminal', () => ({
     visible?: boolean
     takesFocus?: boolean | 'unless-typing'
     focused?: boolean
+    holdsInput?: boolean
     onCloseRequest?: () => void
     onDisconnect?: () => void
     sendText?: string | null
@@ -59,6 +60,7 @@ vi.mock('../../../components/Terminal', () => ({
       data-visible={String(props.visible)}
       data-takes-focus={String(props.takesFocus)}
       data-focused={String(props.focused)}
+      data-holds-input={String(props.holdsInput)}
       data-sendtext={props.sendText ?? ''}
     >
       <button type="button" onClick={() => props.onCloseRequest?.()}>close</button>
@@ -86,7 +88,9 @@ type MockOpts = {
   activeGroupId?: string
   // terminalBindings[instanceId]; '' (default unbound when omitted) → placeholder.
   binding?: string
-  sessions?: Array<{ name: string; provider: string }>
+  sessions?: Array<{ name: string; provider: string; sessionId?: string; createdAt?: string }>
+  launching?: string[]
+  parked?: Parked
   isMobile?: boolean
   terminalSend?: RoutedSend
   chatVoice?: WorkspaceVoiceSurface['chat']
@@ -103,6 +107,8 @@ function panel(opts: MockOpts) {
     activeGroupId = 'group:1',
     binding,
     sessions = [{ name: 'claude-1', provider: 'claude' }],
+    launching = [],
+    parked,
     isMobile = false,
     terminalSend = null,
     chatVoice = DEFAULT_WORKSPACE_VOICE.chat,
@@ -129,7 +135,7 @@ function panel(opts: MockOpts) {
       group('group:other', [{ kind: 'editor', instanceId: 'editor', tabId: 'a.ts' }, { kind: 'terminal', instanceId: 'terminal' }]),
     ] } },
   } as unknown as WorkspaceLayoutContextValue
-  const data = { sessions: { projectSessions: sessions } } as unknown as WorkspaceData
+  const data = { sessions: { projectSessions: sessions, launching: new Set(launching) } } as unknown as WorkspaceData
   const commands = { closePane, focusPane, pinTab } as unknown as WorkspaceCommands
   const voice: WorkspaceVoiceSurface = { ...DEFAULT_WORKSPACE_VOICE, terminalSend, chat: chatVoice }
 
@@ -140,7 +146,7 @@ function panel(opts: MockOpts) {
           <WorkspaceLayoutContext.Provider value={layout}>
           <WorkspaceCommandsContext.Provider value={commands}>
             <WorkspaceVoiceContext.Provider value={voice}>
-              <PanelInstanceProvider value={{ type: 'terminal', instanceId, visible }}>
+              <PanelInstanceProvider value={{ type: 'terminal', instanceId, visible, parked }}>
                 {ui}
               </PanelInstanceProvider>
             </WorkspaceVoiceContext.Provider>
@@ -192,6 +198,78 @@ describe('TerminalPanel — bound instance (desktop)', () => {
     expect(term.getAttribute('data-session')).toBe('claude-1')
     expect(term.getAttribute('data-project')).toBe('demo')
     expect(term.getAttribute('data-provider')).toBe('claude')
+  })
+
+  describe('parked, after its tab went', () => {
+    const own = [{ name: 'claude-1', provider: 'claude', sessionId: 'id-1', createdAt: 'at-1' }]
+    const park = async () => {
+      const end = vi.fn()
+      const { update, closePane } = renderTerminalPanel({ sessions: own })
+      const term = await screen.findByTestId('mock-terminal')
+      const parked = { binding: '', visible: false, parked: { session: 'claude-1', end } }
+      update({ sessions: own, ...parked })
+      return { end, term, closePane, update: (next: MockOpts) => update({ sessions: own, ...parked, ...next }) }
+    }
+
+    it('keeps its terminal, hidden', async () => {
+      const { end, term } = await park()
+      expect(screen.getByTestId('mock-terminal')).toBe(term)
+      expect(term.dataset.visible).toBe('false')
+      expect(end).not.toHaveBeenCalled()
+    })
+
+    it('ends with its connection, and closes no tab', async () => {
+      const { end, closePane } = await park()
+      fireEvent.click(screen.getByText('disconnect'))
+      expect(end).toHaveBeenCalled()
+      expect(closePane).not.toHaveBeenCalled()
+    })
+
+    it('ends when it was disconnected before its tab went, so that a click makes a new one', async () => {
+      const end = vi.fn()
+      const { update } = renderTerminalPanel({ sessions: own })
+      await screen.findByTestId('mock-terminal')
+      fireEvent.click(screen.getByText('disconnect'))
+      update({ sessions: own, binding: '', visible: false, parked: { session: 'claude-1', end } })
+      expect(end).toHaveBeenCalled()
+    })
+
+    it('takes no dictated text and no focus for the tab that has its instance id now', async () => {
+      const { term, update } = await park()
+      update({ terminalSend: { text: 'dictated', key: 1, instanceId: 'terminal:2' }, focusedPane: { kind: 'terminal', instanceId: 'terminal:2' } })
+      expect(term.dataset.sendtext).toBe('')
+      expect(term.dataset.focused).toBe('false')
+    })
+
+    it.each([
+      ['its session has gone', []],
+      ['another session has its name', [{ ...own[0], createdAt: 'at-2' }]],
+    ])('ends when %s', async (_, sessions) => {
+      const { end, update } = await park()
+      update({ sessions })
+      expect(end).toHaveBeenCalled()
+    })
+
+    it('stays when its session starts a new conversation', async () => {
+      const { end, update } = await park()
+      update({ sessions: [{ ...own[0], sessionId: 'id-2' }] })
+      expect(end).not.toHaveBeenCalled()
+    })
+
+    it('ends in the chat view', async () => {
+      const { end } = await park()
+      act(() => setAgentView('chat'))
+      expect(end).toHaveBeenCalled()
+      act(() => setAgentView('terminal'))
+    })
+  })
+
+  it('holds the input while the provider of its session starts', async () => {
+    const { update } = renderTerminalPanel({ launching: ['claude-1'] })
+    const term = await screen.findByTestId('mock-terminal')
+    expect(term.dataset.holdsInput).toBe('true')
+    update({ launching: ['claude-2'] })
+    expect(term.dataset.holdsInput).toBe('false')
   })
 
   it('closes the pane (session keeps running) on terminal close and disconnect', async () => {

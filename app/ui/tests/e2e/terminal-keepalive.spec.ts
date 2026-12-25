@@ -121,6 +121,41 @@ test.describe('Terminal keep-alive across a tab switch', () => {
     await expect(activeXterm(page).locator('.xterm-rows')).not.toContainText('KEEPALIVE2')
   })
 
+  test('a click on a session that was just open shows its terminal with no new socket, also in place of a preview', async ({ page, request }) => {
+    fixture = await createFixtureProject(request)
+    const s2 = await startShell(request, fixture.path)
+    const s3 = await startShell(request, fixture.path)
+    const opened: string[] = []
+    const closed: string[] = []
+    page.on('websocket', (ws) => {
+      if (!ws.url().includes('/ws/terminal/')) return
+      opened.push(ws.url())
+      ws.on('close', () => closed.push(ws.url()))
+    })
+    const socketsFor = (name: string) => opened.filter((u) => u.includes(encodeURIComponent(name)))
+
+    await page.goto('/')
+    await waitForAppReady(page)
+    await selectProject(page, fixture.name)
+    await sessionRow(page, s2).click()
+    await expect(activeXterm(page).locator('.xterm-rows')).toContainText(/\S/, { timeout: 15_000 })
+    await sessionRow(page, s3).click()
+    await expect(groupTab(page, s3)).toHaveCount(1)
+    await expect(groupTab(page, s2), 'the preview tab is replaced').toHaveCount(0)
+    await expect(allXterms(page)).toHaveCount(2)
+
+    await sessionRow(page, s2).click()
+    await expect(groupTab(page, s2)).toHaveAttribute('data-tab-active', 'true')
+    await expect(activeXterm(page).locator('.xterm-rows')).toContainText(/\S/)
+    await runMarker(page, 'BACKAGAIN')
+    expect(socketsFor(s2)).toHaveLength(1)
+
+    // Its session ends while the terminal has no tab: the terminal goes too.
+    await request.post(`/api/sessions/${s3}/close`)
+    await expect(allXterms(page)).toHaveCount(1, { timeout: 15_000 })
+    expect(closed.some((u) => u.includes(encodeURIComponent(s3)))).toBe(true)
+  })
+
   test('a hidden terminal takes no keystrokes when the new tab claims no focus', async ({ page, request }) => {
     fixture = await createFixtureProject(request)
     const s1 = await startShell(request, fixture.path)
@@ -145,12 +180,15 @@ test.describe('Terminal keep-alive across a tab switch', () => {
       .toHaveCount(0, { timeout: 10_000 })
 
     const hiddenRows = page.locator('.yaco-terminal-xterm .xterm-rows')
-    await expect(hiddenRows, 'the pane is still mounted with its scrollback').toContainText('BEFOREHIDE')
+    await expect(hiddenRows, 'the pane is still mounted').toContainText('BEFOREHIDE')
 
     await page.keyboard.type('echo LEAKCHECK')
     await page.keyboard.press('Enter')
     // Give a leaked keystroke time to round-trip through the PTY before asserting.
     await page.waitForTimeout(2_000)
-    await expect(hiddenRows, 'keystrokes must not reach a hidden terminal').not.toContainText('LEAKCHECK')
+    // xterm draws only on screen: a leaked key shows when the terminal is back.
+    await groupTab(page, s1).click()
+    await runMarker(page, 'AFTERHIDE')
+    await expect(activeXterm(page).locator('.xterm-rows'), 'keystrokes must not reach a hidden terminal').not.toContainText('LEAKCHECK')
   })
 })

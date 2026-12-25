@@ -28,6 +28,7 @@ interface SessionsMgr {
   getSessionWait: (name: string) => SessionWait | undefined
   killSession: (session: Pick<AgentSession, 'name' | 'provider'>) => Promise<void>
   handleNewSession: (provider: string) => Promise<void>
+  followStart: (name: string) => Promise<boolean>
   handleContinueSession: (name: string, provider: string) => Promise<void>
   handleRenameSession: (old: string, next: string) => Promise<void>
   togglePin: (name: string) => void
@@ -389,6 +390,7 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
         onResumed={(handle) => {
           setResumingId(null)
           setSessionTab('live')
+          void sessionsMgr.followStart(handle)
           clickSession(handle)
           void refreshSessions()
           void history.refresh()
