@@ -151,7 +151,7 @@ test.describe('Changes sidebar', () => {
     await expect(diffTab).not.toHaveCSS('font-style', 'italic')
   })
 
-  test('clicking a changed file path segment reveals the file in the explorer', async ({ page }) => {
+  test('a click on the path of a changed file opens its diff, and Open file opens the file', async ({ page }) => {
     const testDir = 'src/util'
     const fileName = 'helper.ts'
     const testPath = `${testDir}/${fileName}`
@@ -160,12 +160,10 @@ test.describe('Changes sidebar', () => {
     const changeItem = page.locator(`[data-testid="git-change-item"][data-change-path="${testPath}"]`).first()
     await expect(changeItem).toBeVisible({ timeout: 10_000 })
 
-    await changeItem.getByText(fileName, { exact: true }).click()
-    await expect(page.locator(`[data-testid="group-tab"][title="diff:${testPath}"]`)).toBeVisible({ timeout: 3000 })
-    await expect(page.locator('[role="treeitem"]', { hasText: fileName }).first()).not.toBeVisible()
-
     await changeItem.getByText(testDir, { exact: true }).click()
+    await expect(page.locator(`[data-testid="group-tab"][title="diff:${testPath}"]`)).toBeVisible({ timeout: 3000 })
 
-    await expect(page.locator('[role="treeitem"]', { hasText: fileName }).first()).toBeVisible({ timeout: 10_000 })
+    await page.getByRole('button', { name: 'Open file' }).click()
+    await expect(page.locator(`[data-testid="group-tab"][title="${testPath}"]`)).toBeVisible()
   })
 })
