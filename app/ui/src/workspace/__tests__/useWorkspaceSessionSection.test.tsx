@@ -207,10 +207,10 @@ describe('useWorkspaceSessionSection', () => {
   })
 
   it('keeps a renamed parent folded', () => {
-    const child = { ...makeSession('kid', 'idle', 'lead'), sessionId: 'k' }
-    const { rerender } = render(<Harness sessions={[{ ...makeSession('lead', 'idle'), sessionId: 'l' }, child]} />)
+    const child = { ...makeSession('kid', 'idle', 'lead'), createdAt: 'k' }
+    const { rerender } = render(<Harness sessions={[{ ...makeSession('lead', 'idle'), createdAt: 'l' }, child]} />)
     fireEvent.click(screen.getByRole('button', { name: 'Collapse lead' }))
-    rerender(<Harness sessions={[{ ...makeSession('lead2', 'idle'), sessionId: 'l' }, { ...child, parentSession: 'lead2' }]} />)
+    rerender(<Harness sessions={[{ ...makeSession('lead2', 'idle'), createdAt: 'l' }, { ...child, parentSession: 'lead2' }]} />)
     expect(screen.getByText('lead2')).toBeTruthy()
     expect(screen.queryByText('kid')).toBeNull()
   })

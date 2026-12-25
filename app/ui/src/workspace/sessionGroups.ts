@@ -1,5 +1,4 @@
 import { buildSessionLineage, type SessionLineageRow } from './sessionLineage'
-import { PENDING_SESSION_ID } from './sessionIds'
 import type { AgentSession } from '../types'
 
 /** What the attention feed says about a session: it is in "Needs you" or in "Ready" of the bell. */
@@ -78,7 +77,7 @@ export function placeSessions(
  */
 export function holdPlaces(held: PlacedRow[], fresh: PlacedRow[]): PlacedRow[] {
   const byName = new Map(fresh.map(row => [row.session.name, row]))
-  const idOf = ({ session: { sessionId } }: PlacedRow) => sessionId === PENDING_SESSION_ID ? undefined : sessionId
+  const idOf = ({ session }: PlacedRow) => session.createdAt
   const heldNames = new Set(held.map(row => row.session.name))
   const renamed = new Map(fresh.filter(row => idOf(row) && !heldNames.has(row.session.name)).map(row => [idOf(row), row]))
   const taken = new Set<string>()

@@ -4,13 +4,15 @@ import { open } from "node:fs/promises";
 import { toErr } from "../../errors.ts";
 import { ok, type Result } from "../../result.ts";
 import { isResolvedSessionId } from "../model.ts";
-import { NEWLINE, resolveClaudeLogPath, resolveCodexLogPaths } from "./output.ts";
+import { claudeChatLog } from "./claude-chat-log.ts";
+import { NEWLINE, resolveCodexLogPaths } from "./output.ts";
 import { extractUserText, firstMeaningfulMessage } from "./prompt-label.ts";
 import { codexThreadRow } from "./codex-thread.ts";
 
 export interface SummaryTarget {
   handle: string;
   provider: string;
+  pid: number;
   sessionId: string;
   sessionPath: string;
 }
@@ -48,7 +50,7 @@ function claudeTexts(line: string): string[] {
 
 async function claudeLabel(target: SummaryTarget): Promise<string | null> {
   if (!target.sessionPath) return null;
-  const path = resolveClaudeLogPath(target);
+  const path = claudeChatLog(target);
   return path ? firstLabelInLog(path, claudeTexts, target.handle) : null;
 }
 
