@@ -544,6 +544,8 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.chat-turn-end { display: flex; align-items: center; gap: 10px; }
+.chat-turn-end::after { content: ''; flex: 1; border-top: 1px solid var(--sol-border); }
 .chat-recap {
   color: var(--sol-text-dark);
   font-size: var(--text-ui-lg);

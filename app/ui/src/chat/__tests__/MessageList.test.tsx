@@ -263,7 +263,7 @@ describe('the folder of a path in a text', () => {
 
 describe('messages', () => {
   it('says how long a turn took', () => {
-    mount([{ ...item(1, { kind: 'turn_end', durationMs: 134_000 }), ts: new Date(2026, 11, 23, 14, 5).toISOString() }])
+    mount([bash(1), { ...item(2, { kind: 'turn_end', durationMs: 134_000 }), ts: new Date(2026, 11, 23, 14, 5).toISOString() }])
     expect(screen.getByText('Worked for 2m 14s · 14:05')).toBeTruthy()
   })
 

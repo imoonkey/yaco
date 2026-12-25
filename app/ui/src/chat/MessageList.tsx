@@ -339,7 +339,7 @@ const Message = memo(function Message({ handle, logId, item, render, open, onTog
     case 'info':
       return <NoticeText id={item.key} kind={item.kind} text={item.text} isError={item.kind === 'notice' && item.isError} open={open} onToggle={onToggle} />
     case 'turn_end':
-      return <div className="chat-notice" data-chat-kind="turn_end">Worked for {formatDuration(item.durationMs)}{item.ts && ` · ${clockTime(item.ts)}`}</div>
+      return <div className="chat-notice chat-turn-end" data-chat-kind="turn_end">Worked for {formatDuration(item.durationMs)}{item.ts && ` · ${clockTime(item.ts)}`}</div>
     case 'recap':
       return <div className="chat-recap" data-chat-kind="recap"><span aria-hidden="true">※ </span><b>Recap</b> <i>{item.text}</i></div>
     case 'interrupted':

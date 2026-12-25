@@ -177,14 +177,33 @@ const MESSAGE_KINDS: Record<Exclude<MessageItem['kind'], 'branch'>, true> = {
 
 const TURN_END_MIN_MS = 10_000
 
+const isWork = (block: ChatBlock): boolean =>
+  block.kind === 'subagents' || (block.kind === 'tools' && callsOf(block.steps).length > 0)
+
+/** Where the answer of the turn that starts at `from` begins. Null when the turn did no work, so
+ * that nothing parts the two. */
+function answerStart(blocks: ChatBlock[], from: number): number | null {
+  const turn = blocks.slice(from)
+  const work = turn.findLastIndex(isWork)
+  if (work === -1) return null
+  const answer = turn.findIndex((block, i) => i > work && block.kind === 'message' && block.item.kind === 'assistant')
+  return from + (answer === -1 ? turn.length : answer)
+}
+
 export function toBlocks(items: ChatItem[]): ChatBlock[] {
   const results = new Map<string, ToolResultItem>()
   for (const item of items) if (item.kind === 'tool_result') results.set(item.callId, item)
 
   const blocks: ChatBlock[] = []
+  let turnFrom = 0
   for (const item of items) {
     if (item.kind === 'tool_result' || item.kind === 'branch' || item.kind === 'subagent_state') continue
-    if (item.kind === 'turn_end' && item.durationMs < TURN_END_MIN_MS) continue
+    if (item.kind === 'turn_end') {
+      const at = item.durationMs < TURN_END_MIN_MS ? null : answerStart(blocks, turnFrom)
+      if (at !== null) blocks.splice(at, 0, { kind: 'message', key: item.key, item })
+      turnFrom = blocks.length
+      continue
+    }
     if (item.kind === 'subagent') {
       const last = blocks.at(-1)
       if (last?.kind === 'subagents') last.items.push(item)
@@ -192,6 +211,7 @@ export function toBlocks(items: ChatItem[]): ChatBlock[] {
       continue
     }
     if (item.kind !== 'tool' && item.kind !== 'thought') {
+      if (item.kind === 'interrupted') turnFrom = blocks.length + 1
       // A server that is newer than this page can send a kind that it does not know.
       if (item.kind in MESSAGE_KINDS) blocks.push({ kind: 'message', key: item.key, item })
       continue

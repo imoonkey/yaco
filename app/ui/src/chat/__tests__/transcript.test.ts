@@ -192,9 +192,21 @@ describe('thoughts', () => {
 })
 
 describe('the end of a turn', () => {
-  it('has a line from 10 s on', () => {
-    expect(toBlocks([user(1), turnEnd(2, 9_999)])).toHaveLength(1)
-    expect(toBlocks([user(1), turnEnd(2, 10_000)])).toHaveLength(2)
+  const kinds = (...items: ChatItem[]) => toBlocks(items).map(block => (block.kind === 'message' ? block.item.kind : block.kind))
+  const says = (offset: number): ChatItem => ({ key: `${offset}:0`, ts: null, kind: 'assistant', text: 't' })
+  const note = (offset: number): ChatItem => ({ key: `${offset}:0`, ts: null, kind: 'notice', text: 'Done' })
+
+  it('is a line above the answer, after the last work of the turn', () => {
+    expect(kinds(user(1), says(2), tool(3, 'a'), result(4, 'a'), note(5), says(6), says(7), turnEnd(8, 10_000)))
+      .toEqual(['user', 'assistant', 'tools', 'notice', 'turn_end', 'assistant', 'assistant'])
+  })
+  it('is the last line when the turn has no answer', () => {
+    expect(kinds(user(1), says(2), tool(3, 'a'), result(4, 'a'), turnEnd(5, 10_000))).toEqual(['user', 'assistant', 'tools', 'turn_end'])
+  })
+  it('has no line without tools, also after a turn that had some, and none below 10 s', () => {
+    expect(kinds(user(1), says(2), turnEnd(3, 10_000))).toEqual(['user', 'assistant'])
+    expect(kinds(tool(1, 'a'), interrupted(2), user(3), says(4), turnEnd(5, 10_000))).toEqual(['tools', 'interrupted', 'user', 'assistant'])
+    expect(kinds(user(1), tool(2, 'a'), says(3), turnEnd(4, 9_999))).toEqual(['user', 'tools', 'assistant'])
   })
 })
 
