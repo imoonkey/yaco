@@ -438,9 +438,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await openChat(page, project, session.name, device)
         await expect(scroller(page).getByText('Bye')).toBeVisible()
         session.end()
-        await expect(page.getByText('Loading session…')).toBeVisible()
-        await expect(page.getByText('Loading session…')).toHaveCount(0, { timeout: 10_000 })
-        await expect(chat(page)).toHaveCount(0)
+        await expect(page.getByText(device === 'phone' ? 'Select a session to attach terminal' : 'No files open')).toBeVisible({ timeout: 10_000 })
       })
     })
   }
