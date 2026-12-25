@@ -522,7 +522,7 @@ esac
   it("without --base, an unmerged branch keeps its worktree, as in --merged", () => {
     const dir = worktree("leaf");
     expect(row("leaf")).toMatchObject({ action: "keep", reason: expect.stringMatching(/not merged into main/) });
-    expect(() => clean("leaf")).toThrow(/not merged into main.*cleanup leaf --base <branch>/);
+    expect(() => clean("leaf")).toThrow(/not merged into main.*git pull.*--base <branch>/);
     expect(existsSync(dir)).toBe(true);
     expect(hasBranch("task/leaf")).toBe(true);
   });

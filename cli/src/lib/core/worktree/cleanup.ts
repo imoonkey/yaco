@@ -46,8 +46,8 @@ export function cleanupWorktree(slug: string, opts: CleanupOptions = {}): Cleanu
       assertMergedInto(repoRoot, branch, base, prefix);
     } catch (error) {
       if (opts.base !== undefined || !(error instanceof CliError)) throw error;
-      throw new CliError(error.code, `${error.message}. If another branch has its commits: ` +
-        `\`yaco worktree cleanup ${slug} --base <branch>\`. --force deletes them`);
+      throw new CliError(error.code, `${error.message}. If a pull request merged it, \`git pull\` in the main checkout first; ` +
+        `if another branch has its commits, use --base <branch>. --force deletes the branch, also after a squash merge`);
     }
   };
 

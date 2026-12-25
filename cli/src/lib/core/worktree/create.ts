@@ -68,6 +68,9 @@ export function createWorktree(slug: string, opts: CreateOptions = {}): CreateRe
 
   const hasBranch = branchExists(repoRoot, branch);
   if (!hasBranch && !branchExists(repoRoot, base)) {
+    if (branchExists(repoRoot, `origin/${base}`)) {
+      throw new CliError(ErrCode.NOT_FOUND, `the base "${base}" is not a local branch: use --base origin/${base}`);
+    }
     throw new CliError(
       ErrCode.NOT_FOUND,
       `the base "${base}" has no commit in ${repoRoot} — make a first commit, or name another branch with --base`,
