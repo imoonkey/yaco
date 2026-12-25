@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { isReloading } from '../lib/staleBuild'
 
 /** What the back button or the back swipe of a phone closes, the newest last. Each has one entry in
  * the history of the browser. One that returns false stays open. */
@@ -14,7 +15,7 @@ function sync(): void {
   scheduled = true
   setTimeout(() => {
     scheduled = false
-    if (going) return
+    if (going || isReloading()) return // `history.go` cancels a reload that has no answer yet.
     while (entries < layers.length) window.history.pushState({ layers: ++entries }, '')
     if (entries > layers.length) {
       going = true

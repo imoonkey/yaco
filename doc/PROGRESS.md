@@ -1,3 +1,8 @@
+## 2026-12-25: A page from before a deploy loads the new build also on a slow network
+
+- **Fix:** on a touch screen the page cancelled its own reload when its document needed more than about 0.2 s, and stayed at "Loading the new version…". After 3 s there is a Reload button too.
+- -> See: [app-shell.md](main/app/ui/app-shell.md)
+
 ## 2026-12-25: An answer of one's own in the bell
 
 - A tapped option arrives as `My answer: <label>` under the quote of the question.

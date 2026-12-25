@@ -2,6 +2,7 @@
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { PromptBar } from '../../chat/PromptBar'
+import { ignoreStaleBuild, reloadOnStaleBuild } from '../../lib/staleBuild'
 import { useBackLayer } from '../useBackLayer'
 
 function Layer({ open = true, close }: { open?: boolean; close: () => void | false }) {
@@ -84,4 +85,20 @@ it('closes the open prompt list of a chat', async () => {
   await settle()
   await back()
   expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false)
+})
+
+it('leaves the history alone while the page loads itself again', async () => {
+  const view = render(<Layer close={vi.fn()} />)
+  await settle()
+  const go = vi.spyOn(window.history, 'go')
+  const reload = vi.fn(), payload = new Error('gone')
+  reloadOnStaleBuild(reload)
+  window.dispatchEvent(Object.assign(new Event('vite:preloadError'), { payload }))
+  view.unmount()
+  await settle()
+  expect(reload).toHaveBeenCalledOnce()
+  expect(go).not.toHaveBeenCalled()
+  go.mockRestore()
+  await ignoreStaleBuild(() => Promise.reject(payload)).catch(() => {}) // For the other tests: no reload any more.
+  render(<Layer open={false} close={vi.fn()} />)
 })
