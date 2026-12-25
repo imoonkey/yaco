@@ -36,6 +36,12 @@ it("a question of Codex stays open after the turn, until an answer or a new prom
   expect(await isOpen([user("go"), done])).toBe(false);
 });
 
+it("finds a question before 9 MB of later work, and says when there was none", async () => {
+  const work = Array.from({ length: 9 }, () => ({ ...done, phase: "commentary", content: text("x".repeat(1024 * 1024)) }));
+  expect(await isOpen([user("go"), ask, ...work, done])).toBe(true);
+  expect(await isOpen([user("go"), ...work, done])).toBe(false);
+});
+
 it("is open when the session has no log: nobody knows", async () => {
   expect(await hasOpenQuestion({ handle: "w", provider: "codex", sessionId: "id-2", sessionPath: "/w" } as SessionState)).toBe(true);
 });

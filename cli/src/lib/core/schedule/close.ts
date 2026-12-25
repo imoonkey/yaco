@@ -8,7 +8,7 @@ import { readAsks } from "../agent/asks.ts";
 import type { SessionState } from "../agent/model.ts";
 import { CLAUDE_IDENTITY } from "../agent/provider-catalog.ts";
 import { hasOpenQuestion, readLastTurn } from "../agent/providers/last-turn.ts";
-import { readStates } from "../agent/session-state.ts";
+import { readStates, resolveRenamedHandle } from "../agent/session-state.ts";
 import { isAttached } from "../agent/tmux.ts";
 import { uiStateDir } from "../paths/index.ts";
 
@@ -24,16 +24,19 @@ async function readUiState(name: string): Promise<unknown> {
   }
 }
 
+/** The server moves a pin and a read mark to the new name later, and not when it was down. */
+const isNow = (stored: string, handle: string): boolean => resolveRenamedHandle(stored) === handle;
+
 async function isPinned(handle: string): Promise<boolean> {
   const pinned = await readUiState("pinned-sessions.json") as Record<string, string[]>;
-  return Object.values(pinned).some((handles) => handles.includes(handle));
+  return Object.values(pinned).some((handles) => handles.some((stored) => isNow(stored, handle)));
 }
 
 /** It can be open in Chat, which tmux does not know. The mark has the time of the message, not of
  * the read. */
 async function isReadAndNew({ handle, statusEnteredAt = "" }: SessionState): Promise<boolean> {
   const { sessionReadAt = {} } = await readUiState("unread-watermarks.json") as { sessionReadAt?: Record<string, number> };
-  const isRead = Object.keys(sessionReadAt).some((key) => key.endsWith(`::${handle}`));
+  const isRead = Object.keys(sessionReadAt).some((key) => isNow(key.slice(key.lastIndexOf("::") + 2), handle));
   return isRead && Date.now() - Date.parse(statusEnteredAt) < READ_STAYS_MS;
 }
 

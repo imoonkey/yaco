@@ -6,7 +6,10 @@ import { join } from "node:path";
 
 const fake = vi.hoisted(() => ({ isAttached: false, states: [] as object[], background: {} as object | null, asks: false }));
 vi.mock("../../../src/lib/core/agent/tmux.ts", () => ({ isAttached: () => fake.isAttached }));
-vi.mock("../../../src/lib/core/agent/session-state.ts", () => ({ readStates: () => fake.states }));
+vi.mock("../../../src/lib/core/agent/session-state.ts", () => ({
+  readStates: () => fake.states,
+  resolveRenamedHandle: (handle: string) => (handle === "old-name" ? "watch-1" : handle),
+}));
 vi.mock("../../../src/lib/core/agent/providers/last-turn.ts", () => ({
   readLastTurn: async () => ({ answer: null, background: fake.background }),
   hasOpenQuestion: async () => fake.asks,
@@ -51,6 +54,14 @@ it("is in use when it is open, pinned or a parent", async () => {
   fake.states = [];
   pin('{"demo": ["watch-1"]}');
   expect(await isInUse(session())).toBe(true);
+});
+
+it("is in use when it was pinned or read under its old name", async () => {
+  pin('{"demo": ["old-name"]}');
+  expect(await isInUse(session())).toBe(true);
+  pin("{}");
+  uiState("unread-watermarks.json", '{"sessionReadAt": {"demo::old-name": 1}}');
+  expect(await isInUse({ ...session(), statusEnteredAt: new Date().toISOString() })).toBe(true);
 });
 
 it("is in use with work in the background, or when Claude does not tell", async () => {

@@ -51,7 +51,8 @@ export async function readLastTurn(session: SessionState): Promise<LastTurn> {
   }
 }
 
-/** Codex can ask and work on, so a question can be open after its turn. True without a log: nobody knows. */
+/** Codex can ask and work on, so a question can be open after its turn, before any amount of log. True
+ * without a log: nobody knows. */
 export async function hasOpenQuestion(session: SessionState): Promise<boolean> {
   const provider = CHAT_PROVIDERS.get(session.provider);
   const file = await openLog(await provider?.resolveLogPath(session) ?? null);
@@ -64,7 +65,7 @@ export async function hasOpenQuestion(session: SessionState): Promise<boolean> {
       if (content.kind !== "assistant" || !content.questions) return content.kind === "user" || content.kind === "interrupted";
       isOpen = !answered.has(content.callId!);
       return true;
-    }));
+    }), { budget: Infinity });
     return isOpen;
   } finally {
     await file.close();
