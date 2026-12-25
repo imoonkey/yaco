@@ -38,7 +38,7 @@ export function TaskGraphSectionHeader({ section }: { section: LayoutSection }) 
   )
 }
 
-export function TaskGraphRows({ graph, rows, layout, searchMatchIds, linkedTaskIds, agentLooks, attentionTaskIds, highlight, selection, collapsedTaskIds, onSelectTask, onOpenTask, onToggleCollapse, onPointerEnter, onPointerLeave, edges }: {
+export type TaskRowsProps = {
   graph: TaskGraphModel
   rows: RowWindow
   layout: GraphLayout
@@ -54,8 +54,9 @@ export function TaskGraphRows({ graph, rows, layout, searchMatchIds, linkedTaskI
   onToggleCollapse: (id: string) => void
   onPointerEnter: (target: TooltipTarget) => void
   onPointerLeave: () => void
-  edges?: ReactNode
-}) {
+}
+
+export function TaskGraphRows({ graph, rows, layout, searchMatchIds, linkedTaskIds, agentLooks, attentionTaskIds, highlight, selection, collapsedTaskIds, onSelectTask, onOpenTask, onToggleCollapse, onPointerEnter, onPointerLeave, edges }: TaskRowsProps & { edges?: ReactNode }) {
   const [focused, setFocused] = useState<string | null>(null)
   const groupById = new Map(layout.groups.map(g => [g.id, g]))
 

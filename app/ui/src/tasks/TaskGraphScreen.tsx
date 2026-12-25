@@ -217,6 +217,23 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
     return <TaskGraphStatusPane status="empty" hint={hint} />
   }
 
+  const canvasProps = {
+    graph,
+    rows,
+    searchMatchIds: ix.searchMatchIds,
+    linkedTaskIds,
+    agentLooks,
+    attentionTaskIds,
+    highlight,
+    selection,
+    collapsedTaskIds: ix.collapsedTaskIds,
+    onSelectTask: handleTaskClick,
+    onOpenTask: handleTaskDoubleClick,
+    onToggleCollapse: ix.handleToggleCollapse,
+    onPointerEnter: ix.handlePointerEnter,
+    onPointerLeave: ix.clearTooltip,
+  }
+
   return (
     <div className="flex flex-col h-full">
       <TaskGraphToolbar
@@ -282,46 +299,9 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
                 No tasks match the filters
               </div>
             )}
-            {isGantt ? (
-              <TaskGanttCanvas
-                graph={graph}
-                rows={rows}
-                layout={displayLayout as GanttLayout}
-                searchMatchIds={ix.searchMatchIds}
-                linkedTaskIds={linkedTaskIds}
-                agentLooks={agentLooks}
-                attentionTaskIds={attentionTaskIds}
-                highlight={highlight}
-                selection={selection}
-                collapsedTaskIds={ix.collapsedTaskIds}
-                onSelectTask={handleTaskClick}
-                onOpenTask={handleTaskDoubleClick}
-                onClearSelection={ix.handleClearSelection}
-                onToggleCollapse={ix.handleToggleCollapse}
-                onPointerEnter={ix.handlePointerEnter}
-                onPointerLeave={ix.handlePointerLeave}
-                onResizeLeftWidth={ix.setGanttLeftWidth}
-              />
-            ) : (
-              <TaskGraphCanvas
-                graph={graph}
-                rows={rows}
-                layout={displayLayout}
-                searchMatchIds={ix.searchMatchIds}
-                linkedTaskIds={linkedTaskIds}
-                agentLooks={agentLooks}
-                attentionTaskIds={attentionTaskIds}
-                highlight={highlight}
-                selection={selection}
-                collapsedTaskIds={ix.collapsedTaskIds}
-                onSelectTask={handleTaskClick}
-                onOpenTask={handleTaskDoubleClick}
-                onClearSelection={ix.handleClearSelection}
-                onToggleCollapse={ix.handleToggleCollapse}
-                onPointerEnter={ix.handlePointerEnter}
-                onPointerLeave={ix.handlePointerLeave}
-              />
-            )}
+            {isGantt
+              ? <TaskGanttCanvas {...canvasProps} layout={displayLayout as GanttLayout} onResizeLeftWidth={ix.setGanttLeftWidth} />
+              : <TaskGraphCanvas {...canvasProps} layout={displayLayout} />}
           </div>
 
           {ix.tooltipTarget && (

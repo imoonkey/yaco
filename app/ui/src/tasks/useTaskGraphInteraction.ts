@@ -111,10 +111,6 @@ export function useTaskGraphInteraction(
     }, isMobile ? 500 : 400)
   }, [isMobile])
 
-  const handlePointerLeave = useCallback(() => {
-    clearTooltip()
-  }, [clearTooltip])
-
   const handleToggleCollapse = useCallback((taskId: string) => {
     clickConsumed.current = true
     queueMicrotask(() => { clickConsumed.current = false })
@@ -255,7 +251,6 @@ export function useTaskGraphInteraction(
     handleNavigate,
     handleSearchSubmit,
     handlePointerEnter,
-    handlePointerLeave,
     clearTooltip,
     pendingPanRef,
     clearPendingPan,

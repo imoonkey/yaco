@@ -1,37 +1,19 @@
 import { memo, useCallback, useState } from 'react'
-import type { GanttLayout, TaskGraphModel } from './taskGraphModel'
-import type { HighlightModel, Selection } from './taskGraphSelection'
-import type { TooltipTarget } from './TaskGraphTooltip'
-import type { AttentionTaskIds } from '../hooks/useAttention'
-import type { AgentLooks } from './agentLook'
+import type { GanttLayout } from './taskGraphModel'
 import { TaskGraphEdges } from './TaskGraphEdges'
-import { TaskGraphRows } from './TaskGraphRows'
-import { edgesInWindow, nodesInWindow, type RowWindow } from './rowWindow'
+import { TaskGraphRows, type TaskRowsProps } from './TaskGraphRows'
+import { edgesInWindow, nodesInWindow } from './rowWindow'
 import { TaskGanttBar, GanttBarDefs } from './TaskGanttBar'
 import { TaskGanttRuler, RULER_HEIGHT } from './TaskGanttRuler'
 
 const DIVIDER_GUTTER = 19
 
 // Both panes share the `y` of the rows and one vertical scroll, so nothing has to sync them.
-export const TaskGanttCanvas = memo(function TaskGanttCanvas({ graph, rows, layout, searchMatchIds, linkedTaskIds, agentLooks, attentionTaskIds, highlight, selection, collapsedTaskIds, onSelectTask, onOpenTask, onClearSelection, onToggleCollapse, onPointerEnter, onPointerLeave, onResizeLeftWidth }: {
-  graph: TaskGraphModel
-  rows: RowWindow
+export const TaskGanttCanvas = memo(function TaskGanttCanvas({ onResizeLeftWidth, ...props }: Omit<TaskRowsProps, 'layout'> & {
   layout: GanttLayout
-  searchMatchIds: Set<string>
-  linkedTaskIds: Set<string>
-  agentLooks: AgentLooks
-  attentionTaskIds: AttentionTaskIds
-  highlight: HighlightModel
-  selection: Selection
-  collapsedTaskIds: Set<string>
-  onSelectTask: (id: string) => void
-  onOpenTask: (id: string) => void
-  onClearSelection: () => void
-  onToggleCollapse: (id: string) => void
-  onPointerEnter: (target: TooltipTarget) => void
-  onPointerLeave: () => void
   onResizeLeftWidth: (width: number) => void
 }) {
+  const { rows, layout, highlight, selection, onSelectTask, onOpenTask, onPointerEnter, onPointerLeave } = props
   const leftW = layout.leftWidth
   const timeW = layout.timeWidth
   const contentH = layout.bounds.height
@@ -61,26 +43,9 @@ export const TaskGanttCanvas = memo(function TaskGanttCanvas({ graph, rows, layo
           className="block"
           width={leftW}
           height={contentH}
-          onClick={onClearSelection}
           style={{ backgroundColor: 'var(--sol-editor-bg)' }}
         >
-          <TaskGraphRows
-            graph={graph}
-            rows={rows}
-            layout={layout}
-            searchMatchIds={searchMatchIds}
-            linkedTaskIds={linkedTaskIds}
-            agentLooks={agentLooks}
-            attentionTaskIds={attentionTaskIds}
-            highlight={highlight}
-            selection={selection}
-            collapsedTaskIds={collapsedTaskIds}
-            onSelectTask={onSelectTask}
-            onOpenTask={onOpenTask}
-            onToggleCollapse={onToggleCollapse}
-            onPointerEnter={onPointerEnter}
-            onPointerLeave={onPointerLeave}
-          />
+          <TaskGraphRows {...props} />
         </svg>
       </div>
 
@@ -100,7 +65,7 @@ export const TaskGanttCanvas = memo(function TaskGanttCanvas({ graph, rows, layo
 
       <div className="shrink-0" style={{ position: 'relative', width: timeW }}>
         <TaskGanttRuler ticks={layout.ruler.ticks} timeWidth={layout.timeWidth} />
-        <svg className="block" width={timeW} height={contentH} onClick={onClearSelection}>
+        <svg className="block" width={timeW} height={contentH}>
           <g data-layer="gridlines">
             {layout.ruler.ticks.map(tick => (
               <line
