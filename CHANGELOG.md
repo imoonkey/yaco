@@ -40,6 +40,8 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Your unsaved text.** A save in one window no longer deletes the unsaved text of another window.
 - **Messages to agents.** A message from the app or from another agent arrives whole, or is refused with a
   reason, also when a phone makes the terminal small.
+- **After a crash of the machine.** A damaged file of tasks, projects or schedules is never written over, and
+  the error names a copy from before the last change. Damaged pins and channel bindings move aside.
 - **Codex.** Chat shows why a turn failed, for example the usage limit, and no longer "Working". A request
   that Codex reviews itself does not call you. `yaco agent send --wait` ends when Codex asks about its plan.
 - **Read aloud** has its natural voice again. It reads no Markdown, only one window reads a notice, and
@@ -53,6 +55,8 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 
 ### Changed
 
+- `yaco worktree cleanup <slug>` compares the branch with `main` (else `master`), not with its upstream. It
+  does all checks before it deletes something. For another branch, use `--base <branch>`.
 - Nine HTTP routes that no part of YACO used are gone, and so is the script that moved the data of
   versions before 0.1.0.
 - **A smaller install.** `yaco-app` no longer installs WhatsApp and its Chrome of 626 MB: 106 MB in
