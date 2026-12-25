@@ -146,6 +146,15 @@ describe("yaco project add", () => {
     expect(readFileSync(join(path, ".git", "info", "exclude"), "utf-8")).toContain("/.yaco/plan\n");
   });
 
+  it("adds a project whose .gitignore has .yaco/, and says why it has no plan repo", async () => {
+    const path = fixture().dir("ignores");
+    git(path, "init", "-q");
+    writeFileSync(join(path, ".gitignore"), ".yaco/\n");
+    const r = await handleProject(["add", "ignores", path], { json: true });
+    expect(r).toMatchObject({ value: { project: { name: "ignores" }, plan: null, hint: expect.stringContaining(".gitignore") } });
+    expect(existsSync(join(path, ".yaco"))).toBe(false);
+  });
+
   it("leaves a plan the host repo commits alone", async () => {
     const fix = fixture();
     const path = fix.dir("tracked");

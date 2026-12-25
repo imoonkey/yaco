@@ -24,6 +24,9 @@ const CLOSING_SESSION_TTL_MS = 10_000
 /** Before the hidden row of a kill shows again, so that no late kill goes out. */
 const LIST_LIMIT_MS = 8_000
 
+/** `id` is the start time of the session, known when the list has it. */
+type Launch = { start: string; name: string; id?: string; holdsInput: boolean }
+
 type PendingStart = { id: string; provider: SessionProvider; name: string | null; startedAt: number }
 
 // At most one terminal for each session: a second one would be a duplicate PTY.
@@ -156,7 +159,26 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
   const [pendingStarts, setPendingStarts] = useState<PendingStart[]>([])
   const pendingSeq = useRef(0)
   /** The sessions that this page started and whose provider does not run yet. */
-  const [launching, setLaunching] = useState<ReadonlySet<string>>(new Set())
+  const [launches, setLaunches] = useState<readonly Launch[]>([])
+  // In the render, not in an effect, and with both names: the terminal can have the new name before
+  // the list, or after it, and one moment without the hold sends the held keys.
+  const launching = useMemo<ReadonlySet<string>>(() => new Set(launches.filter(({ holdsInput }) => holdsInput).flatMap(({ name, id }) =>
+    [name, projectSessions.find(s => id !== undefined && s.createdAt === id)?.name ?? name])), [launches, projectSessions])
+  const startNameOf = useRef((name: string) => name)
+  useEffect(() => {
+    startNameOf.current = (name) => {
+      const id = projectSessions.find(s => s.name === name)?.createdAt
+      return launches.find(launch => launch.name === name || (id !== undefined && launch.id === id))?.start ?? name
+    }
+    const learnIds = () => setLaunches(prev => {
+      const next = prev.map(launch => launch.id !== undefined ? launch
+        : { ...launch, id: projectSessions.find(s => s.name === launch.name)?.createdAt })
+      return next.some(({ id }, i) => id !== prev[i].id) ? next : prev
+    })
+    learnIds()
+  }, [projectSessions, launches])
+  /** The first names of the sessions that the user ended here. */
+  const endedByUser = useRef(new Set<string>())
   /** Old name to new name, until the list is read again. */
   const [renaming, setRenaming] = useState<ReadonlyMap<string, string>>(new Map())
 
@@ -255,16 +277,18 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
 
   /** Hold the input of a session that was just started until its provider runs. False when the start failed, which the user sees. */
   const followStart = useCallback(async (name: string): Promise<boolean> => {
-    const release = () => setLaunching(prev => new Set([...prev].filter(other => other !== name)))
-    const limit = setTimeout(release, INPUT_HOLD_MS)
-    setLaunching(prev => new Set(prev).add(name))
+    endedByUser.current.delete(name)
+    const release = () => setLaunches(prev => prev.filter(({ start }) => start !== name))
+    const endHold = () => setLaunches(prev => prev.map(launch => launch.start === name ? { ...launch, holdsInput: false } : launch))
+    const limit = setTimeout(endHold, INPUT_HOLD_MS)
+    setLaunches(prev => [...prev.filter(({ start }) => start !== name), { start: name, name, holdsInput: true }])
     try {
       await sessionStarted(name)
       return true
     } catch (err) {
       console.error('Failed to start session:', err)
       if (!(err instanceof ApiError && err.status === 500)) return true // Only the connection was lost.
-      toastFailure('start the session', err)
+      if (!endedByUser.current.has(name)) toastFailure('start the session', err)
       return false
     } finally {
       clearTimeout(limit)
@@ -317,11 +341,14 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
     const { name: sessionName, provider } = row
     if (!sessionName || sessionName.startsWith(STARTING_SESSION_PREFIX)) return
     setClosingNames(prev => new Map(prev).set(sessionName, { provider, createdAt: row.createdAt, at: Date.now() }))
+    const start = startNameOf.current(sessionName)
+    endedByUser.current.add(start)
     try {
       await closeRemoteSession(await currentName(row), provider)
       void refreshSessions()
       onSessionChange?.()
     } catch (err) {
+      endedByUser.current.delete(start)
       setClosingNames(prev => {
         if (!prev.has(sessionName)) return prev
         const next = new Map(prev)
@@ -338,9 +365,11 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
     if (oldName.startsWith(STARTING_SESSION_PREFIX)) return
     setRenaming(prev => new Map(prev).set(oldName, newName))
     try {
+      const start = startNameOf.current(oldName)
       const name = await currentName(row)
       await renameSession(name, newName)
       setPinnedSessions(prev => prev.map(n => n === name ? newName : n))
+      setLaunches(prev => prev.map(launch => launch.start === start ? { ...launch, name: newName } : launch))
       onRenamed?.(name, newName)
       onSessionChange?.()
       await refreshSessions()

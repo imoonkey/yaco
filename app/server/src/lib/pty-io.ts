@@ -4,7 +4,7 @@ import type { IPty } from 'node-pty'
 
 export type Pty = Omit<IPty, 'write' | 'resize' | 'kill'>
 
-type PtyInternals = IPty & { readonly fd: number; readonly _socket: Socket; destroy(): void }
+type PtyInternals = IPty & { readonly fd: number; readonly ptsName: string; readonly _socket: Socket; destroy(): void }
 
 const MAX_WRITE_BYTES = 64 * 1024
 const MAX_RETRY_MS = 20
@@ -62,6 +62,11 @@ function writeSome(fd: number, input: Buffer): number | null {
 
 export function resizePty(pty: Pty, cols: number, rows: number): void {
   if (!isClosed(pty)) (pty as PtyInternals).resize(cols, rows)
+}
+
+/** The name of its tmux client. Null after the close, when another terminal can have it. */
+export function clientName(pty: Pty): string | null {
+  return isClosed(pty) ? null : (pty as PtyInternals).ptsName
 }
 
 /** Take the tmux window back from another device. tmux gives it to the client that got this signal

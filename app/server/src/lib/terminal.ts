@@ -9,7 +9,7 @@ import { agentTarget, readSessionState, renamedTo } from './session-state'
 import { buildChildProcessEnv } from './ssh-auth'
 import { discoverClipboardEnv } from './clipboard-env'
 import { assertCanSpawn } from './pty-capacity'
-import type { Pty } from './pty-io'
+import { clientName, type Pty } from './pty-io'
 import { spawnPty } from './pty-spawn'
 import { shellSessionsDir } from 'yaco-cli/core/paths'
 import { resolveProjectForPath, type ProjectRef } from 'yaco-cli/core/agent'
@@ -429,4 +429,18 @@ export async function attachSession(sessionName: string, cols: number, rows: num
   })
 
   return proc
+}
+
+/** A hidden terminal stays the "latest" client of tmux, and another device would have its size. tmux
+ * still uses the size of a client with the flag when no other client is there. */
+export async function setSizeIgnored(proc: Pty, isIgnored: boolean): Promise<boolean> {
+  const client = clientName(proc)
+  if (!client) return false
+  try {
+    await runTmux(['refresh-client', '-t', client, '-f', isIgnored ? 'ignore-size' : '!ignore-size'])
+    return true
+  } catch (e) {
+    console.warn(`[terminal] cannot change the part of ${client} in the window size:`, e)
+    return false
+  }
 }

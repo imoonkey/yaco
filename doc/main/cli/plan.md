@@ -16,7 +16,9 @@ envelope rendered through `dual()`. `yaco project add` runs it too
 `.yaco/plan` is absent or an untracked plain dir promotes it on the spot, while
 a plan that is already its own repo or one the host commits is left alone, and
 a registered subdirectory gets nothing. A project with the layout of yaco 0.1.0
-also gets nothing but the advice to move its plan ([task.md](task.md#cli-surface)). The app's "add project" goes through
+also gets nothing but the advice to move its plan ([task.md](task.md#cli-surface)). When `init` refuses, for example
+because `.gitignore` has `.yaco/`, the project is added without a plan repo and
+`hint` gives the reason. The app's "add project" goes through
 `yaco project add --json`, so both surfaces agree. The explicit command remains
 for `--remote` and for a clone on a new machine. The repo is created on branch
 `main`.

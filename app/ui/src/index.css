@@ -199,6 +199,7 @@
   --sol-text-disabled: #506872;
   --sol-text-faint: #6a8088;
   --sol-text-dark: #93a1a1;
+  --sol-on-match: var(--sol-text-dark);
   --sol-text-brown: #93a1a1;
   --sol-muted: #586e75;
   --sol-accent: #268bd2;

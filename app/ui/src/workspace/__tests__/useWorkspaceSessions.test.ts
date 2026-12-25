@@ -29,7 +29,7 @@ vi.mock('../../hooks/usePinnedSessions', () => ({
   usePinnedSessions: () => ({ pinnedSessions: [], setPinnedSessions: vi.fn() }),
 }))
 
-function makeSession(name: string, status: 'idle' | 'processing' = 'idle', parentSession?: string): AgentSession {
+function makeSession(name: string, status: AgentSession['status'] = 'idle', parentSession?: string): AgentSession {
   return { name, provider: 'claude', status, project: 'test', summary: '', parentSession }
 }
 
@@ -236,6 +236,38 @@ describe('useWorkspaceSessions optimistic start', () => {
     expect([...result.current.launching]).toEqual([])
     expect(error.mock.calls.map(([message]) => message)).toEqual(['Failed to start the session: claude exited 1'])
     expect(result.current.orderedSessions).toEqual([])
+  })
+
+  it('holds the input of a session under its new name', async () => {
+    let end: () => void = () => {}
+    vi.mocked(sessionStarted).mockReturnValueOnce(new Promise(resolve => { end = resolve }))
+    const old = { ...makeSession('claude-new', 'starting'), createdAt: 'at-1' }
+    const { result, rerender } = renderHook((props) => useWorkspaceSessions(props), { initialProps: makeOpts({ sessions: [old] }) })
+    await act(async () => { void result.current.followStart('claude-new') })
+    rerender(makeOpts({ sessions: [{ ...old, name: 'mine' }] }))
+    expect([...result.current.launching]).toContain('mine')
+    await act(async () => { await result.current.handleRenameSession({ ...old, name: 'mine' }, 'other') })
+    expect([...result.current.launching], 'the list has the old name still').toEqual(['other', 'mine'])
+    await act(async () => { end() })
+    expect(result.current.launching.size).toBe(0)
+  })
+
+  it.each([['soon', 100], ['after the hold of the keys', 6_000]])('a session that the user renames and ends %s is no failed start', async (_when, ms) => {
+    vi.useFakeTimers()
+    let fail: (e: Error) => void = () => {}
+    vi.mocked(sessionStarted).mockReturnValueOnce(new Promise((_, reject) => { fail = reject }))
+    const error = vi.spyOn(toast, 'error')
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: makeOpts({ sessions: [makeSession('claude-new', 'starting')] }) })
+    let started: Promise<boolean>
+    await act(async () => { started = result.current.followStart('claude-new') })
+    await act(async () => { await result.current.handleRenameSession(makeSession('claude-new'), 'mine') })
+    act(() => { vi.advanceTimersByTime(ms) })
+    await act(async () => { await result.current.killSession(makeSession('mine')) })
+    await act(async () => { fail(new ApiError(500, { error: 'Session "claude-new" ended during its start' })) })
+    expect(await started!).toBe(false)
+    expect(error).not.toHaveBeenCalled()
+    vi.useRealTimers()
   })
 
   it.each([new TypeError('Failed to fetch'), new ApiError(502, {})])('a lost connection is not a failed start: %s', async (lost) => {

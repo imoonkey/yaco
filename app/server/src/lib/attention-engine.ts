@@ -106,7 +106,8 @@ export async function collectEvents(
 export class AttentionEngine {
   private deps: AttentionEngineDeps
   private sessionCache = new Map<string, SessionCacheEntry>()
-  /** The start (`createdAt`) of each live session, under each name that it has or had. */
+  /** The start (`createdAt`) of each session, under each name that it has or had. Also of one that
+   * is not in the list: one pass can miss a live session. */
   private startByName = new Map<string, string>()
   private taskCache = new Map<string, TaskCacheEntry>()
   private knownGenerations = new Set<string>()
@@ -228,8 +229,6 @@ export class AttentionEngine {
       await this.deps.renamePins(project, renames)
       moved[project] = new Set([...names].map(name => renames.get(name) ?? name))
     }
-    const live = new Set(sessions.map(s => s.createdAt))
-    for (const [key, start] of this.startByName) if (!live.has(start)) this.startByName.delete(key)
     for (const s of sessions) if (s.createdAt) this.startByName.set(sKey(s.project, s.name), s.createdAt)
     return moved
   }

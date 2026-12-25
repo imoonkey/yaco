@@ -103,6 +103,24 @@ echo "bad flag" >&2; exit 1`)
     expect(await started).toEqual({ handle: 'slow', sessionId: 'id-slow' })
   }, 3_000)
 
+  it('follows a rename of the session before its provider runs', async () => {
+    const sessions = join(paths.dir, 'sessions'), go = join(paths.dir, 'go-rename')
+    const waiting = state('first').replace('"pid":1', '"pid":0')
+    script('tmux', '[ "$1" = show-options ] && echo on')
+    script('yaco', `echo '${waiting}' > '${sessions}/first.json'
+while [ ! -f '${go}' ]; do sleep 0.02; done
+echo '${waiting}' | sed 's/"handle":"first"/"handle":"second"/' > '${sessions}/second.json'
+echo second > '${sessions}/.renamed-first'
+rm '${sessions}/first.json'
+sleep 0.3
+sed -i 's/"pid":0/"pid":7/' '${sessions}/second.json'
+sleep 5`)
+    const { handle, started } = await openAgentSession('claude', 'first', paths.dir)
+    expect(handle).toBe('first')
+    writeFileSync(go, '')
+    expect(await started).toEqual({ handle: 'second', sessionId: 'id-first' })
+  }, 4_000)
+
   it('gives the error of the CLI, and the name is free again', async () => {
     script('yaco', 'echo broken >&2; exit 1')
     await expect(startAgentSession('claude', 'triage', paths.dir)).rejects.toThrow('broken')
