@@ -1,7 +1,7 @@
 // The chat above normally has the plan. -> See: doc/main/app/ui/chat-view.md#plans
 import { chatMarkdown } from './chatMarkdown'
 import { MarkdownText } from './MarkdownText'
-import { OpenTerminal, Reason } from './promptParts'
+import { OpenTerminal, Reason, ScrollDown } from './promptParts'
 import { MAX_ANSWER } from './QuestionFields'
 import { NO_CHOICE, updateChatSession, useChatSession } from './sessionStore'
 import { useReply, type ReplyTarget } from './useReply'
@@ -52,7 +52,8 @@ export function PlanCard({ plan, isMenu, ...target }: ReplyTarget & { plan: stri
       )}
       <div role="status" className="empty:hidden">{problem && <Reason text={problem} />}</div>
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <OpenTerminal primary={!answerable} />
+        <OpenTerminal primary={!answerable && !target.prompt.isScrolledUp} />
+        {target.prompt.isScrolledUp && <ScrollDown {...target} />}
         {answerable && text.trim() === '' && (
           <>
             {other && (

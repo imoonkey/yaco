@@ -62,7 +62,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         session.request(command('echo one >> a.txt'))
         await expect(button(page, 'Allow once')).toBeEnabled()
         session.press('PageUp')
-        const scroll = page.getByRole('button', { name: 'Scroll terminal down' })
+        const scroll = button(page, 'Scroll terminal down')
         await expect(scroll).toBeVisible()
         await expect(button(page, 'Allow once')).toHaveCount(0)
         const box = (await scroll.boundingBox())!
