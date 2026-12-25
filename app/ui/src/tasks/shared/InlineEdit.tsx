@@ -99,9 +99,7 @@ export function InlineEdit({
   const [edit, setEdit] = useState<{ from: string; draft: string } | null>(null)
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null)
   const editing = edit !== null
-  const draft = edit?.draft ?? value
   const start = () => setEdit({ from: value, draft: value })
-  const setDraft = (text: string) => setEdit(prev => (prev ? { ...prev, draft: text } : prev))
 
   useEffect(() => {
     if (editing && type !== 'dropdown') inputRef.current?.focus()
@@ -130,9 +128,9 @@ export function InlineEdit({
     if (e.key === 'Enter' && e.metaKey && type === 'textarea') { e.preventDefault(); save() }
   }, [cancel, save, type])
 
+  const selected = options?.find(o => o.value === value)
   if (!edit) {
     if (type === 'dropdown') {
-      const selected = options?.find(o => o.value === value)
       return (
         <span
           onClick={start}
@@ -167,8 +165,8 @@ export function InlineEdit({
             backgroundColor: 'var(--sol-editor-bg)',
           }}
         >
-          <span style={{ color: options?.find(o => o.value === value)?.color ?? 'var(--sol-text)' }}>
-            {options?.find(o => o.value === value)?.label ?? value}
+          <span style={{ color: selected?.color ?? 'var(--sol-text)' }}>
+            {selected?.label ?? value}
           </span>
           <ChevronDown size={10} style={{ color: 'var(--sol-blue)' }} />
         </button>
@@ -182,57 +180,38 @@ export function InlineEdit({
     )
   }
 
-  const changed = edit.from !== value && (
-    <div role="status" className="text-ui-sm font-normal whitespace-pre-wrap" style={{ color: 'var(--sol-warning)' }}>
-      The text changed while you edit. Your text replaces it, Esc keeps it: {value || '(empty)'}
-    </div>
-  )
-
-  if (type === 'textarea') {
-    return (
-      <>
-      <textarea
-        ref={inputRef as React.RefObject<HTMLTextAreaElement>}
-        value={draft}
-        onChange={e => setDraft(e.target.value)}
-        onBlur={save}
-        onKeyDown={handleKeyDown}
-        placeholder={placeholder}
-        rows={4}
-        className={`w-full rounded px-2 py-1.5 outline-none resize-y text-ui-md ${className}`}
-        style={{
-          border: '1.5px solid var(--sol-accent)',
-          backgroundColor: 'var(--sol-editor-bg)',
-          color: 'var(--sol-text)',
-          fontFamily: 'var(--font-ui)',
-          lineHeight: 1.5,
-        }}
-      />
-      {changed}
-      </>
-    )
+  const field = {
+    value: edit.draft,
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setEdit({ ...edit, draft: e.target.value }),
+    onBlur: save,
+    onKeyDown: handleKeyDown,
+    placeholder,
   }
+  const frame = { border: '1.5px solid var(--sol-accent)', backgroundColor: 'var(--sol-editor-bg)' }
 
   return (
     <>
-    <input
-      ref={inputRef as React.RefObject<HTMLInputElement>}
-      value={draft}
-      onChange={e => setDraft(e.target.value)}
-      onBlur={save}
-      onKeyDown={handleKeyDown}
-      placeholder={placeholder}
-      className={`w-full rounded px-1.5 py-0.5 outline-none ${className}`}
-      style={{
-        border: '1.5px solid var(--sol-accent)',
-        backgroundColor: 'var(--sol-editor-bg)',
-        color: 'var(--sol-text-dark)',
-        fontFamily: 'inherit',
-        fontSize: 'inherit',
-        fontWeight: 'inherit',
-      }}
-    />
-    {changed}
+      {type === 'textarea' ? (
+        <textarea
+          {...field}
+          ref={inputRef as React.RefObject<HTMLTextAreaElement>}
+          rows={4}
+          className={`w-full rounded px-2 py-1.5 outline-none resize-y text-ui-md ${className}`}
+          style={{ ...frame, color: 'var(--sol-text)', fontFamily: 'var(--font-ui)', lineHeight: 1.5 }}
+        />
+      ) : (
+        <input
+          {...field}
+          ref={inputRef as React.RefObject<HTMLInputElement>}
+          className={`w-full rounded px-1.5 py-0.5 outline-none ${className}`}
+          style={{ ...frame, color: 'var(--sol-text-dark)', fontFamily: 'inherit', fontSize: 'inherit', fontWeight: 'inherit' }}
+        />
+      )}
+      {edit.from !== value && (
+        <div role="status" className="text-ui-sm font-normal whitespace-pre-wrap" style={{ color: 'var(--sol-warning)' }}>
+          The text changed while you edit. Your text replaces it, Esc keeps it: {value || '(empty)'}
+        </div>
+      )}
     </>
   )
 }
