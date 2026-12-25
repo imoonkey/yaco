@@ -1,6 +1,7 @@
 ## 2026-12-25: Schedules that a person can leave alone
 
-- **Fix:** each run of a schedule left its session open for ever, about 160 MB each: one for each 30 minutes takes 54 GB in a week. The sessions of the last 3 runs stay open; an older one is closed when it is done and not in use. One to which the user wrote is never closed.
+- **Fix:** each run of a schedule left its session open for ever, about 160 MB each: one for each 30 minutes takes 54 GB in a week. The sessions of the last 3 runs stay open; an older one is closed when it is done and not in use. One to which the user wrote, that has a question open or that is pinned is never closed. Sessions from before it are not known to the schedule, except the newest one.
+- **Fix:** when the system has no inotify watch left, the task views read again each 30 s too, as files and diffs do.
 - **Fix:** the runs that the usage limit stopped all went on at the reset. Only the newest one waits.
 - **Fix:** a run that ended in less than 1.5 s had no row in the bell, also one that was not signed in.
 - A run that was missed (server down, computer asleep) starts late, one time, up to 12 hours after its time. The list says so. Before, it was lost without a word.

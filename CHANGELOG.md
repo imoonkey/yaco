@@ -25,6 +25,9 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 
 ### Better
 
+- **Schedules** can be left alone. The sessions of the last three runs stay open and older ones close, but never one
+  that you wrote to, pinned, or that asks you; the closed ones are in History. A run that was missed while the
+  computer slept starts late, one time, up to 12 hours after its time. `--at`, or "Once" in the form, is for one run.
 - **Fewer notices.** Only the first open question after your message interrupts you. A run of a schedule
   is quiet, unless it asks or crashes. What you see on a page is not pushed to your devices, and there is
   no "Your turn" after a `/compact` or after you refused a request.

@@ -46,6 +46,6 @@ The form has presets (once, hourly, daily, weekdays, weekly) and a cron text for
 - The same holds for a restart of the server during the starts of a minute: the next look takes those that did not start.
 - A start that fails is not tried again.
 - "Run now" also works for a schedule that is off.
-- The sessions of the last 3 runs stay open. After each start, an older one that is idle is closed, and its conversation stays in History. It stays open while it is open in a terminal, pinned, for a day after its end when the user read it, the parent of a session, or has work in the background (only Claude tells this). One to which the user wrote is theirs and is never closed.
+- The sessions of the last 3 runs stay open. After each start, an older one that is idle is closed, and its conversation stays in History. It stays open while it is open in a terminal, pinned, for a day after its end when the user read it, the parent of a session, has a question open (`yaco agent ask`, or the one of Codex that does not stop it), or has work in the background (only Claude tells this). One to which the user wrote is theirs and is never closed.
 - A run that the usage limit stopped goes on by itself after the reset. So the next run closes it, and only one waits.
 - The prompt has at most 8 KB, because it is part of one tmux command. A single quote counts as 4 bytes. A prompt cannot start with `-`: the agent CLI reads that as an option.
