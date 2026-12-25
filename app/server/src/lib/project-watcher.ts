@@ -92,6 +92,8 @@ async function scopesOf(root: string): Promise<RefreshScope[]> {
 
 async function emitFrom(root: string, channel: string): Promise<void> {
   forgetDirty(root)
+  // A commit in a linked worktree changes only the git data, which is in the primary.
+  if (channel === 'git') for (const [path, home] of gitHomes) if (home === root) forgetDirty(path)
   emitRefresh(channel, await scopesOf(root).catch(() => []))
 }
 

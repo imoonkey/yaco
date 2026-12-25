@@ -4,7 +4,7 @@
  *  Provider homes ($HOME/.claude, $HOME/.codex) and the YACO sessions dir are
  *  redirected to a sandbox so no test touches a real provider home. */
 
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { appendFileSync, chmodSync, mkdtempSync, mkdirSync, utimesSync, writeFileSync, rmSync } from "fs";
 import { join } from "path";
 import { tmpdir } from "os";
@@ -23,6 +23,11 @@ import { runHistory } from "../src/commands/agent/history.ts";
 import { writeState } from "../src/lib/core/agent/session-state.ts";
 import { recordOriginIfResolved } from "../src/lib/core/agent/origin.ts";
 import type { SessionState } from "../src/lib/core/agent/model.ts";
+
+const openMock = vi.hoisted(() => vi.fn<typeof import("node:fs/promises").open>());
+vi.mock("node:fs/promises", async (original) => ({ ...(await original<typeof import("node:fs/promises")>()), open: openMock }));
+const { open: realOpen } = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+openMock.mockImplementation(realOpen);
 
 const ORIGINAL_HOME = process.env["HOME"];
 const ORIGINAL_AGENT_DIR = process.env["YACO_AGENT_SESSIONS_DIR"];
@@ -129,6 +134,15 @@ describe("claude history list", () => {
       await readClaude();
       appendFileSync(logOf("grows"), JSON.stringify({ type: "custom-title", customTitle: "Named" }) + "\n" + JSON.stringify(userLine("More", "2026-06-04T12:00:00.000Z")) + "\n");
       expect((await readClaude())[0]).toMatchObject({ title: "Named", summary: "First text", updatedAt: "2026-06-04T12:00:00.000Z" });
+    });
+
+    it("is read again when only the read of its end failed", async () => {
+      writeClaudeSession("half", [userLine("First text", "2026-01-01T10:00:00.000Z"), userLine("x".repeat(80_000), "2026-06-01T10:00:00.000Z"), userLine("Last", "2026-12-01T10:00:00.000Z")]);
+      let opens = 0;
+      openMock.mockImplementation((...args) => (opens++ === 0 ? Promise.reject(new Error("EMFILE")) : realOpen(...args)));
+      await readClaude();
+      openMock.mockImplementation(realOpen);
+      expect((await readClaude())[0]!.updatedAt).toBe("2026-12-01T10:00:00.000Z");
     });
 
     it("shows after a read that failed", async () => {

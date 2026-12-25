@@ -509,7 +509,7 @@ describe('worktreeStatuses', () => {
     expect((await worktreeStatuses('/once', worktrees))[0].dirty).toBe(true)
   })
 
-  it('answers after 1 s with the last flags, and tells one time when the slow batch has others', async () => {
+  it('answers after 1 s with the last flags, and tells each call that gave others', async () => {
     dirty = true
     const worktrees = many('/late', 100) // 2.5 s
     const late = vi.fn()
@@ -518,11 +518,13 @@ describe('worktreeStatuses', () => {
     await vi.advanceTimersByTimeAsync(1_200)
     expect(answer).toHaveLength(100)
     expect(answer!.at(-1)).toBe(false)
-    void worktreeStatuses('/late', worktrees, late)
+    const latePage2 = vi.fn()
+    void worktreeStatuses('/late', worktrees.slice(50), latePage2)
     expect(late).not.toHaveBeenCalled()
 
     await vi.advanceTimersByTimeAsync(5_000)
     expect(late).toHaveBeenCalledTimes(1)
+    expect(latePage2).toHaveBeenCalledTimes(1)
     expect((await settle(worktreeStatuses('/late', worktrees, late))).every(s => s.dirty)).toBe(true)
     expect(statusReads).toHaveLength(100)
 

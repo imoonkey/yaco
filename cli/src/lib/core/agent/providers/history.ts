@@ -240,6 +240,7 @@ interface ClaudeTail {
 const claudeLogEnd = keptPerLog(async (path, size) => {
   const tailLength = Math.min(size, TAIL_BYTES);
   const tail = await readSlice(path, size - tailLength, tailLength);
+  if (!tail) return null;
   let lastAt = parseLastTimestamp(tail);
   let cwd = parseCwd(tail);
   if ((lastAt === null || cwd === null) && size > TAIL_BYTES) {

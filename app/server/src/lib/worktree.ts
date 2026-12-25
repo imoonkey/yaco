@@ -189,7 +189,7 @@ export function forgetDirty(path: string): void {
 const DIRTY_WAIT_MS = 1_000
 
 /** A failed read is reused like the others: many reads that time out must not start again each
- * time. `onLate` runs when the reads that this call started end with other flags than it gave. */
+ * time. `onLate` runs when the reads end with other flags than this call gave. */
 async function dirtyFlags(repo: string, paths: string[], onLate?: () => void): Promise<boolean[]> {
   const start = Date.now()
   for (const [path, read] of dirtyReads) if (read.until <= start) dirtyReads.delete(path)
@@ -213,7 +213,7 @@ async function dirtyFlags(repo: string, paths: string[], onLate?: () => void): P
   const inTime = await Promise.race([all, new Promise<null>(resolve => { setTimeout(resolve, DIRTY_WAIT_MS, null) })])
   if (inTime) return inTime
   const given = paths.map(path => lastDirty.get(path) ?? false)
-  if (batch.length > 0) void all.then(flags => { if (flags.some((dirty, i) => dirty !== given[i])) onLate?.() })
+  void all.then(flags => { if (flags.some((dirty, i) => dirty !== given[i])) onLate?.() })
   return given
 }
 

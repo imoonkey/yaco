@@ -364,6 +364,13 @@ describe('the scope of a signal', () => {
     expect(new Set(vi.mocked(forgetDirty).mock.calls.flat())).toEqual(new Set([join(root, 'c')]))
   })
 
+  it('of git data also drops the dirty flags of the checkouts that use it: a commit changes no file of theirs', async () => {
+    await startProjectWatchers(mock.projects)
+    vi.mocked(forgetDirty).mockClear()
+    await scopesAfter('git', 'a/.git/worktrees/b/index')
+    expect(new Set(vi.mocked(forgetDirty).mock.calls.flat())).toEqual(new Set([join(root, 'a'), join(root, 'b')]))
+  })
+
   it('names the worktree as the page sent it, and the project of the same folder', async () => {
     await startProjectWatchers(mock.projects)
     await ensureWorktreeWatched(join(root, 'c'), { project: 'a', worktree: '/link/c' })
