@@ -48,6 +48,24 @@ it('a message that is not confirmed goes at a tap, also while the user reads fur
   expect(screen.queryByTestId('chat-sent')).toBeNull()
 })
 
+it('older rows come in also when the browser tells of the top before it tells of the scroll', () => {
+  let isNear = false
+  const watched: (() => void)[] = []
+  vi.stubGlobal('IntersectionObserver', class {
+    tell: () => void
+    constructor(callback: (entries: { isIntersecting: boolean }[]) => void) { this.tell = () => callback([{ isIntersecting: isNear }]) }
+    observe() { watched.push(this.tell); this.tell() }
+    disconnect() { watched.splice(watched.indexOf(this.tell), 1) }
+  })
+  mount(Array.from({ length: 250 }, (_, n) => item(n + 1, { kind: 'user', text: `ask ${n}.` })))
+  const scroller = screen.getByTestId('chat-scroller')
+  Object.defineProperty(scroller, 'scrollTop', { value: -9000, writable: true })
+  isNear = true
+  act(() => watched.forEach(tell => tell()))
+  fireEvent.scroll(scroller)
+  expect(screen.getByText('ask 0.')).toBeTruthy()
+})
+
 it('the line of a turn, which has the last key of the turn, is no reading place', () => {
   const items = [bash(1), result(2), item(3, { kind: 'assistant', text: 'the answer' }), item(4, { kind: 'turn_end', durationMs: 60_000 }), item(5, { kind: 'user', text: 'next' })]
   const tops: Record<string, number> = { '1:0': -90, '4:0': -10, '3:0': 10, '5:0': 100 }

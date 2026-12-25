@@ -166,6 +166,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
     else nav.jumpTo(next)
   }
 
+  const isHeld = frozen !== null
   useEffect(() => {
     if (!hasOlder && !hasUndrawn) return
     const observer = new IntersectionObserver(
@@ -181,7 +182,8 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
       observer.disconnect()
       onNearStart(false)
     }
-  }, [hasOlder, hasUndrawn, span, setSpan, onNearStart])
+  // `isHeld`: `setSpan` does nothing before, and WebKit can tell of the top before the scroll event.
+  }, [hasOlder, hasUndrawn, span, isHeld, setSpan, onNearStart])
 
   return (
     <div className="relative flex-1 min-h-0 flex flex-col">
