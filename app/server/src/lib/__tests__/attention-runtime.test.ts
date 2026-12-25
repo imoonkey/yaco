@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
   projects: [{ name: 'yaco', path: '/repo/yaco' }],
   registryFails: false,
   storeFails: false,
+  askFails: false,
   dismissed: new Set<string>(),
   eventReads: [] as Promise<void>[],
   tasks: {
@@ -31,7 +32,7 @@ const state = vi.hoisted(() => ({
   },
 }))
 
-vi.mock('yaco-cli/core/agent', async (original) => ({ ...await original<typeof import('yaco-cli/core/agent')>(), readAsks: async () => [] }))
+vi.mock('yaco-cli/core/agent', async (original) => ({ ...await original<typeof import('yaco-cli/core/agent')>(), readAsks: async (_id: undefined, onSkip: (path: string, reason: string) => void) => { if (state.askFails) onSkip('/asks/a.json', 'EIO'); return [] } }))
 vi.mock('../constants', () => ({ PENDING_SESSION_ID: 'pending' }))
 
 vi.mock('yaco-cli/core/paths', () => ({
@@ -232,6 +233,19 @@ describe('attention runtime task loading', () => {
       stopAttentionEngine()
     }
   })
+  it('says only once that it cannot read a question', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    state.askFails = true
+    try {
+      await currentAttentionSnapshot()
+      await currentAttentionSnapshot()
+      expect(warn.mock.calls).toEqual([['[attention] skipped the question /asks/a.json: EIO']])
+    } finally {
+      state.askFails = false
+      warn.mockRestore()
+    }
+  })
+
   it('reads again at once after a read that failed', async () => {
     notifyAttentionTaskChange()
     state.registryFails = true

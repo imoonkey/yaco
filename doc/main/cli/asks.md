@@ -13,7 +13,7 @@ yaco agent ask                       # what is open
 - **Who asks:** the session that runs the command. One that an agent started is told to ask that agent.
 - **A question:** one line of at most 200 characters, up to 3 options of 40, and `--else`: what happens with no answer. The same id replaces it. At most 5 are open for each session. No hidden characters: what the user sees is what the agent gets.
 - **`--final-option`** adds ", final" to the label. The app highlights the first option as the advice, but never a final one.
-- **Stored** in `${YACO_HOME}/asks/<sessionId>.<id>.json`. The key is the conversation, so a restore brings the question back, and `/clear` ends it. When Claude moves the conversation to the [background](state-contract.md#a-conversation-in-the-background), the question goes along under the new id. The row is there while a session of that conversation runs. A file of a conversation that never comes back stays.
+- **Stored** in `${YACO_HOME}/asks/<sessionId>.<id>.json`. The key is the conversation, so a restore brings the question back, and `/clear` ends it. When Claude moves the conversation to the [background](state-contract.md#a-conversation-in-the-background), the question goes along under the new id. The row is there while a session of that conversation runs. When a question is filed, each file older than 30 days goes, but not those of a conversation that a session still has. A file that cannot be read is skipped, with one line in the log of the app.
 
 ## In the app
 

@@ -74,9 +74,13 @@ function rereadTasks(): void {
 }
 
 /** The other rows of the bell must not go with a folder that cannot be read. */
+const skippedAsks = new Set<string>()
 async function readOpenAsks(): Promise<Ask[]> {
   try {
-    return await readAsks()
+    return await readAsks(undefined, (path, reason) => {
+      if (!skippedAsks.has(path)) console.warn(`[attention] skipped the question ${path}: ${reason}`)
+      skippedAsks.add(path)
+    })
   } catch (err) {
     console.warn('[attention] cannot read the open questions:', err)
     return []

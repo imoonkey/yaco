@@ -54,11 +54,27 @@ async function readAsk(path: string): Promise<Ask | null> {
   return raw === null ? null : parseAsk(raw);
 }
 
+type OnSkip = (path: string, reason: unknown) => void;
+
+/** One damaged file must not hide the others. */
+async function readOrSkip(path: string, onSkip: OnSkip): Promise<Ask | null> {
+  let reason: unknown = "damaged";
+  try {
+    const raw = await ifPresent(readFile(path, "utf-8"));
+    const ask = raw === null ? null : parseAsk(raw);
+    if (raw === null || ask) return ask;
+  } catch (error) {
+    reason = (error as NodeJS.ErrnoException).code ?? error;
+  }
+  onSkip(path, reason);
+  return null;
+}
+
 /** Of one conversation or of all, the oldest first. */
-export async function readAsks(sessionId?: string): Promise<Ask[]> {
+export async function readAsks(sessionId?: string, onSkip: OnSkip = () => {}): Promise<Ask[]> {
   const files = (await ifPresent(readdir(asksDir())) ?? [])
     .filter((file) => file.endsWith(".json") && (sessionId === undefined || file.startsWith(`${sessionId}.`)));
-  const asks = await Promise.all(files.map((file) => readAsk(join(asksDir(), file))));
+  const asks = await Promise.all(files.map((file) => readOrSkip(join(asksDir(), file), onSkip)));
   return asks.filter((ask) => ask !== null).sort((a, b) => a.at.localeCompare(b.at));
 }
 

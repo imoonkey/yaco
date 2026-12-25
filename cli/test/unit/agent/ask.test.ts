@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, readdirSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -92,6 +92,29 @@ describe("the files", () => {
     saveAsk({ ...held, at: "2026-12-25T11:00:00.000Z" });
     expect(await closeAsk("s1", "a", AT)).toBe(false);
     expect(await readAsks("s1")).toHaveLength(1);
+  });
+
+  it("deletes a file of 30 days when a question is filed, but not that of a conversation that runs", async () => {
+    const age = (sessionId: string, days: number) => {
+      saveAsk({ ...held, sessionId });
+      const then = new Date(Date.now() - days * 86_400_000);
+      utimesSync(askFile(sessionId, "a"), then, then);
+    };
+    session("other");
+    age("ended-long-ago", 31);
+    age("ended", 29);
+    age("id-other", 31);
+    await ask(["b", "Which?", "--else", "none"], caller("lead"));
+    expect(readdirSync(join(home, "asks")).sort()).toEqual(["ended.a.json", "id-lead.b.json", "id-other.a.json"]);
+  });
+
+  it("skips what it cannot read, names it, and shows the others", async () => {
+    const skipped: string[] = [];
+    saveAsk(held);
+    mkdirSync(join(home, "asks", "s1.folder.json"));
+    writeFileSync(join(home, "asks", "s1.half.json"), '{"sessionId":"s1"');
+    expect(await readAsks(undefined, (path, reason) => skipped.push(`${path.replace(home, "")} ${reason}`))).toEqual([held]);
+    expect(skipped.sort()).toEqual(["/asks/s1.folder.json EISDIR", "/asks/s1.half.json damaged"]);
   });
 
   it("leaves out a damaged file, and takes no path as a name", async () => {
