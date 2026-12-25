@@ -72,7 +72,7 @@ export interface AttentionBadge {
 export interface AttentionSnapshot {
   /** Open `critical` + `action` items (red/orange) — bell "Needs you" section. */
   needsYou: AttentionItem[]
-  /** At most one unread row for each session of the user (amber) — bell "Ready" section. */
+  /** At most one unread row for each session of the user (amber) — bell "Your turn" section. */
   ready: AttentionItem[]
   /** Read/resolved/FYI history rows, newest first — bell "Recent" section. */
   recent: AttentionItem[]

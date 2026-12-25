@@ -2,7 +2,7 @@ import { buildSessionLineage, type SessionLineageRow } from './sessionLineage'
 import { PENDING_SESSION_ID } from './sessionIds'
 import type { AgentSession } from '../types'
 
-/** What the attention feed says about a session: it is in "Needs you" or in "Ready" of the bell. */
+/** What the attention feed says about a session: it is in "Needs you" or in "Your turn" of the bell. */
 export interface SessionWait {
   kind: 'needs-you' | 'ready'
   /** When the wait began, in epoch ms. */

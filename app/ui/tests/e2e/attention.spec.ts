@@ -68,7 +68,7 @@ test.describe('Attention surfaces', () => {
     await expect(page.getByText('Crashed (exit 2)').first()).toBeVisible()
   })
 
-  test('the notification bell shows Needs-you (crashed) and Ready (your turn) sections', async ({ page, request }) => {
+  test('the notification bell shows the sections "Needs you" (crashed) and "Your turn"', async ({ page, request }) => {
     const project = await fixture(request)
     const enteredAt = new Date().toISOString()
 
@@ -112,12 +112,12 @@ test.describe('Attention surfaces', () => {
     // project-scoped), so parallel specs may seed their own items — assert on
     // THIS run's unique `project / handle` location rows, not on global counts.
     await expect(page.getByText('Needs you', { exact: true })).toBeVisible({ timeout: 10_000 })
-    await expect(page.getByText('Ready', { exact: true })).toBeVisible()
 
     // Scope to the panel (the bell dropdown is the only 340px-wide rounded card)
     // so we don't match the sidebar chips with the same text.
     const panel = page.locator('.rounded-xl.w-\\[340px\\]')
     await expect(panel).toBeVisible()
+    await expect(panel.locator('div.sticky').filter({ hasText: 'Your turn' })).toBeVisible()
 
     // Match the LEAF row container (NotificationPanel `Row`: `cursor-pointer`),
     // never a bare `div`. The feed is GLOBAL, so a sibling

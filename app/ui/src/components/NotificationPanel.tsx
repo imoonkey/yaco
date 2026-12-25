@@ -233,7 +233,7 @@ export function NotificationPanel({
               action={needsYou.length > 0 ? markAllReadButton : undefined}
             />
             <Section
-              label="Ready"
+              label="Your turn"
               tone="var(--sol-yellow)"
               items={ready}
               onClickItem={onClickItem}

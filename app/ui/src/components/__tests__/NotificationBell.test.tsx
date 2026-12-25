@@ -111,7 +111,7 @@ describe('NotificationBell', () => {
     render(<NotificationBell {...makeProps(snapshot)} />)
     fireEvent.click(screen.getByRole('button', { name: 'Notifications' }))
     expect(screen.getByText('Needs you')).toBeTruthy()
-    expect(screen.getByText('Ready')).toBeTruthy()
+    expect(screen.getByText('Your turn')).toBeTruthy()
     expect(await screen.findByText('Recent')).toBeTruthy()
     expect(screen.getByText('old')).toBeTruthy()
   })

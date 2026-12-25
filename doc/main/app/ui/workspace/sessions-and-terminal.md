@@ -57,7 +57,7 @@ Each session row shows:
 `placeSessions` (`sessionGroups.ts`) puts each subtree in the group of its most urgent member. The groups follow the attention feed, so the list and the bell say the same (-> See: [../notifications.md](../notifications.md)):
 1. **Pinned**: the root is pinned. Drag to reorder.
 2. **Needs you**: a member is in "Needs you" of the bell. The oldest wait is first.
-3. **Your turn**: a member is in "Ready" of the bell. The oldest wait is first.
+3. **Your turn**: a member is in "Your turn" of the bell. The oldest wait is first.
 4. **Working**: a member works, or is blocked without a row in the bell (dismissed, or left to its lead).
 5. **Quiet**: the rest. A click on this header folds it, for each project; a search shows it.
 
