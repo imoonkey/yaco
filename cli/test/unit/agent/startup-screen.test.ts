@@ -31,7 +31,7 @@ vi.mock("../../../src/lib/core/agent/tmux.ts", async (original) => {
   return {
     ...(await original<typeof import("../../../src/lib/core/agent/tmux.ts")>()),
     captureScreen: look, capturePane: () => stripAnsi(look()), hasSession: () => true, checkSessionAlive: () => true,
-    sendKeys: (_handle: string, text: string, beforeKey: (pasted: number, attached: number) => void) => { beforeKey(0, 0); m.keys.push(text); },
+    sendKeys: (_handle: string, text: string, beforeKey: (typed: string, attached: number) => void) => { beforeKey("", 0); m.keys.push(text); },
   };
 });
 

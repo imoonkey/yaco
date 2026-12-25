@@ -183,8 +183,8 @@ describe("pasteChunks", () => {
     expect(pasteChunks("/compact")).toEqual(["/compact"]);
   });
 
-  it("pastes each line separately so no paste folds into a [Pasted text] block", () => {
-    expect(pasteChunks("/compact Keep:\na\nb\n")).toEqual(["/compact Keep:\n", "a\n", "b\n"]);
+  it("pastes at most two lines at once so no paste folds into a [Pasted text] block", () => {
+    expect(pasteChunks("/compact Keep:\na\nb\n")).toEqual(["/compact Keep:\na\n", "b\n"]);
   });
 
   it("splits a long line into pieces of at most 500 characters and loses nothing", () => {

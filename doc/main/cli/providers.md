@@ -413,6 +413,7 @@ typed text has an explicit colour. Shell mode counts as typed text.
 | `isInputEmpty` | a box is open and holds no typed text | internal slash commands, `agent start` |
 | `hasTypedInput` | a box is open and holds typed text | `agent send`, the app after a Stop |
 | `inputImageMarks` | how many image marks are in an open box; 0 without one | [the send guard](state-contract.md#send-guard) |
+| `showsDraft` | the box holds all of a text. It compares letters and digits only; of a draft that is scrolled, its end; an image mark that is not in the text counts for a path | [the send guard](state-contract.md#send-guard) |
 | `suggestedReply` | the next prompt that Claude suggests; not `Try "…"`, not the queue hint, not a text cut off with `…` | the app |
 
 A screen with no box is neither empty nor typed. A Codex draft that starts with two
@@ -621,7 +622,8 @@ Done. Report: /repo/report-login.md
 The reader gives `{kind: "agent", from, text}` for it, and for the native Claude form.
 Only a record that is marks from start to end counts, and each mark is one item: Codex
 joins the messages that waited during a compaction. With text of the user before, between
-or after them, all of the record is a `user` item. A start or end tag in the text of a message is
+or after them, all of the record is a `user` item. A record that is only a start tag is a message of that agent, marked as incomplete;
+a start tag with text and no end stays a `user` item, because the user can have added words to it. A start or end tag in the text of a message is
 sent with a backslash, `<\/yaco-message>`, and the reader takes it away. An agent that no session holds is `unknown-agent`. A mark that is quoted in other text
 stays text of the user. A forged one changes only how the row looks; it gives no rights.
 

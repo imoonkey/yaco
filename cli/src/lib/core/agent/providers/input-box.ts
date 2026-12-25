@@ -18,6 +18,8 @@ interface BoxRules {
   isPlaceholder(style: Style): boolean;
   fixedHints: RegExp | null;
   popup: RegExp | null;
+  /** The rows of a draft; `cut` when the first ones are scrolled away. */
+  draft(lines: string[], rawLines: string[]): { rows: string[]; cut: boolean };
 }
 
 const isIndented = (line: string) => /^(\s|$)/.test(line);
@@ -59,15 +61,29 @@ function findCodexBox(lines: string[], rawLines: string[]): { start: number; end
   return { start, end: end === -1 ? lines.length : start + 1 + end };
 }
 
+/** A pane that is too short for the draft shows no upper rule. */
+function claudeDraft(lines: string[]): { rows: string[]; cut: boolean } {
+  const end = lines.findLastIndex((line) => CLAUDE_RULE.test(line));
+  const top = lines.slice(0, Math.max(end, 0)).findLastIndex((line) => CLAUDE_RULE.test(line));
+  return { rows: lines.slice(top + 1, Math.max(end, 0)), cut: top === -1 || CLAUDE_SCROLLED.test(lines[top]!) };
+}
+
+/** Nothing marks the end of the text: the footer follows, and the text can have blank lines too. */
+function codexDraft(lines: string[], rawLines: string[]): { rows: string[]; cut: boolean } {
+  const start = rawLines.findLastIndex((line) => CODEX_PROMPT.test(line));
+  return start === -1 ? { rows: [], cut: false } : { rows: lines.slice(start), cut: lines[start]!.endsWith("↑") };
+}
+
 const BOX_RULES = new Map<string, BoxRules>([
   ["claude", {
     find: findClaudeBox,
     isPlaceholder: (style) => style.dim || style.gray,
     fixedHints: /^(Try "|Press up to edit queued )/,
     popup: null,
+    draft: claudeDraft,
   }],
   // Its typed text has an explicit colour of the terminal theme, which can be gray.
-  ["codex", { find: findCodexBox, isPlaceholder: (style) => style.dim, fixedHints: null, popup: /(^|\s)[@$]\S*$/ }],
+  ["codex", { find: findCodexBox, isPlaceholder: (style) => style.dim, fixedHints: null, popup: /(^|\s)[@$]\S*$/, draft: codexDraft }],
 ]);
 
 const ANIMATION = /[\u2800-\u28ff]/g;
@@ -104,10 +120,14 @@ function styleAfter(raw: string): Style {
  * of the text starts after that one. */
 const BEFORE_TEXT = /^(?:\x1b\[[\d;]*m|[\s❯›])*(?:(?<=\x1b\[(?:0;)?(?:[1-5];)*7m(?:\x1b\[[\d;]*m)*)[^\x1b](?:\x1b\[[\d;]*m)+)?/u;
 
+function readScreen(rawScreen: string) {
+  const rawLines = rawScreen.replace(ANIMATION, " ").trimEnd().split("\n");
+  return { rawLines, lines: rawLines.map((line) => stripAnsi(line).trimEnd()) };
+}
+
 function findBox(rawScreen: string, providerId: string) {
   const rules = BOX_RULES.get(providerId);
-  const rawLines = rawScreen.replace(ANIMATION, " ").trimEnd().split("\n");
-  const lines = rawLines.map((line) => stripAnsi(line).trimEnd());
+  const { rawLines, lines } = readScreen(rawScreen);
   const box = rules?.find(lines, rawLines);
   return rules && box ? { rules, box, lines, rawLines } : null;
 }
@@ -136,6 +156,25 @@ export function isInputEmpty(rawScreen: string, providerId: string): boolean {
 export function hasTypedInput(rawScreen: string, providerId: string): boolean {
   const box = readInputBox(rawScreen, providerId);
   return box !== null && box.text !== "" && !box.placeholder;
+}
+
+/** Letters and digits only: a TUI wraps the text, indents it and draws some signs in its own way. */
+const lettersOf = (text: string): string => stripAnsi(text).normalize("NFC").replace(/[^\p{L}\p{N}]/gu, "");
+
+/** True when the box holds all of `text`. Of a draft that is scrolled, only its end can be
+ * compared. A path that the TUI made into an image counts as shown. */
+export function showsDraft(rawScreen: string, providerId: string, text: string): boolean {
+  const { lines, rawLines } = readScreen(rawScreen);
+  const draft = BOX_RULES.get(providerId)?.draft(lines, rawLines);
+  if (!draft) return false;
+  const wanted = lettersOf(text);
+  if (imageMarks(draft.rows.join("")) > imageMarks(text)) return true;
+  if (!draft.cut) return lettersOf(draft.rows.join("")).startsWith(wanted);
+  const footer = draft.rows.findLastIndex((row) => row === "" || CODEX_RULE.test(row));
+  return [draft.rows, draft.rows.slice(0, Math.max(footer, 0))].some((rows) => {
+    const shown = lettersOf(rows.join(""));
+    return shown !== "" && wanted.endsWith(shown);
+  });
 }
 
 /** A space after the last word closes the popup, which would take the Enter. */

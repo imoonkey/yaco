@@ -430,18 +430,30 @@ export function snapshotTmuxProbe(): TmuxProbe {
 }
 
 const PASTE_CHUNK_CHARS = 500;
+const PASTE_CHUNK_LINES = 2;
 
-/** Claude folds one paste of ~800 characters or 4 lines into a `[Pasted text]` block, and a slash
- * command in it does not run. */
+/** Claude folds one paste of ~800 characters or 3 line ends into a `[Pasted text]` block, and a
+ * slash command in it does not run. */
 export function pasteChunks(text: string): string[] {
-  return (text.match(/[^\n]*\n|[^\n]+/g) ?? []).flatMap((line) => {
+  const chunks: string[] = [];
+  let lines = PASTE_CHUNK_LINES;
+  let length = 0;
+  for (const line of text.match(/[^\n]*\n|[^\n]+/g) ?? []) {
     const chars = Array.from(line);
-    const chunks: string[] = [];
-    for (let i = 0; i < chars.length; i += PASTE_CHUNK_CHARS) {
-      chunks.push(chars.slice(i, i + PASTE_CHUNK_CHARS).join(""));
+    if (lines < PASTE_CHUNK_LINES && length + chars.length <= PASTE_CHUNK_CHARS) {
+      chunks[chunks.length - 1] += line;
+      lines += 1;
+      length += chars.length;
+      continue;
     }
-    return chunks;
-  });
+    for (let i = 0; i < chars.length; i += PASTE_CHUNK_CHARS) {
+      const piece = chars.slice(i, i + PASTE_CHUNK_CHARS);
+      chunks.push(piece.join(""));
+      length = piece.length;
+    }
+    lines = 1;
+  }
+  return chunks;
 }
 
 /** `beforeKey` gets the screen as it is just before the paste. The paste of one chunk, the load of
@@ -465,17 +477,17 @@ export function pasteText(handle: string, chunks: readonly string[], beforeKey: 
   }
 }
 
-/** `beforeKey` runs before each paste and before the Enter, and can throw to stop there: a dialog
- * that opened meanwhile would take the keys. */
+/** `beforeKey` runs before each paste and before the Enter, with the text that is pasted so far. It
+ * can throw to stop there: a dialog that opened meanwhile would take the keys. */
 export function sendKeys(
   handle: string,
   text: string,
-  beforeKey: (pasted: boolean, images: number, screen: string) => void = () => {},
+  beforeKey: (typed: string, images: number, screen: string) => void = () => {},
   images: readonly string[] = [],
 ): void {
   const chunks = pasteChunks(text);
-  pasteText(handle, [...chunks, ...images], (count, screen) => beforeKey(count > 0, Math.max(count - chunks.length, 0), screen));
-  beforeKey(true, images.length, captureScreen(handle));
+  pasteText(handle, [...chunks, ...images], (count, screen) => beforeKey(chunks.slice(0, count).join(""), Math.max(count - chunks.length, 0), screen));
+  beforeKey(text, images.length, captureScreen(handle));
   execTmux(["send-keys", "-t", keyTarget(handle), "Enter"]);
 }
 

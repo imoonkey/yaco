@@ -42,32 +42,34 @@ const LOOK = "capture-pane";
 const FIRST = `load-buffer ${LOOK}`;
 const NEXT = `paste-buffer ${FIRST}`;
 const PASTED = [FIRST, NEXT, "paste-buffer"];
+/** Two lines are one paste. */
+const TEXT = "one\ntwo\nthree";
 
 it("looks before each paste and before the Enter", () => {
-  const looks: [boolean, number][] = [];
-  sendKeys("fake", "one\ntwo", (pasted) => { looks.push([pasted, calls().length]); });
-  expect(looks).toEqual([[false, 1], [true, 2], [true, 4]]);
+  const looks: [string, number][] = [];
+  sendKeys("fake", TEXT, (typed) => { looks.push([typed, calls().length]); });
+  expect(looks).toEqual([["", 1], ["one\ntwo\n", 2], [TEXT, 4]]);
   expect(calls()).toEqual([...PASTED, LOOK, "send-keys"]);
 });
 
 it("presses no Enter when the last look throws", () => {
   let look = 0;
-  expect(() => sendKeys("fake", "one\ntwo", () => { if (++look === 3) throw new Error("a dialog opened"); }))
+  expect(() => sendKeys("fake", TEXT, () => { if (++look === 3) throw new Error("a dialog opened"); }))
     .toThrow("a dialog opened");
   expect(calls()).toEqual([...PASTED, LOOK]);
 });
 
 it("pastes nothing more when a look throws", () => {
-  expect(() => sendKeys("fake", "one\ntwo", (pasted) => { if (pasted) throw new Error("a dialog opened"); }))
+  expect(() => sendKeys("fake", TEXT, (pasted) => { if (pasted) throw new Error("a dialog opened"); }))
     .toThrow("a dialog opened");
   expect(calls()).toEqual([FIRST, NEXT, "delete-buffer"]);
 });
 
 it("looks before each image too, and pastes a path as one", () => {
-  const looks: [boolean, number][] = [];
+  const looks: [string, number][] = [];
   const path = `/u/${"long".repeat(200)}.png`;
-  sendKeys("fake", "one", (pasted, images) => { looks.push([pasted, images]); }, [path, "/u/b.png"]);
-  expect(looks).toEqual([[false, 0], [true, 0], [true, 1], [true, 2]]);
+  sendKeys("fake", "one", (typed, images) => { looks.push([typed, images]); }, [path, "/u/b.png"]);
+  expect(looks).toEqual([["", 0], ["one", 0], ["one", 1], ["one", 2]]);
   expect(calls()).toEqual([FIRST, NEXT, NEXT, "paste-buffer", LOOK, "send-keys"]);
 });
 

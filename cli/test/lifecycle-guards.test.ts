@@ -136,7 +136,7 @@ const { nextHasSession, nextCheckSessionAlive, captureSendKeys } = vi.hoisted(()
     m.hasSessionIdx++;
     return m.config.hasSession[idx]!;
   },
-  captureSendKeys: (handle: string, text?: string, beforeKey: (pasted: boolean) => void = () => {}): void => {
+  captureSendKeys: (handle: string, text = "", beforeKey: (typed: string, images: number, screen: string) => void = () => {}): void => {
     // G10: Snapshot state file at the moment sendKeys is called
     const path = join(stateDir(), `${handle}.json`);
     let state = null;
@@ -146,7 +146,7 @@ const { nextHasSession, nextCheckSessionAlive, captureSendKeys } = vi.hoisted(()
     m.sendKeysCaptures.push({ handle, text, stateAtCallTime: state });
     if (m.config.sendKeysThrow) throw new Error("sendKeys mock failure");
     m.duringPaste?.();
-    beforeKey(true);
+    beforeKey(text, 0, state?.provider === "codex" ? `${CODEX_BOX}${text}` : claudeBox(text));
     m.enters++;
   },
 }));

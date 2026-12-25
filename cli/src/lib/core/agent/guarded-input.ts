@@ -9,7 +9,7 @@ import { CliError, ErrCode } from "../errors.ts";
 import { sleepSync } from "../sleep.ts";
 import { withLock, withLockSync } from "../task/lock.ts";
 import type { SessionState } from "./model.ts";
-import { hasTypedInput, inputBoxOpen, inputImageMarks } from "./providers/input-box.ts";
+import { hasTypedInput, inputBoxOpen, inputImageMarks, showsDraft } from "./providers/input-box.ts";
 import { readState, stateDir } from "./session-state.ts";
 import { isStartupBlock, screenText } from "./startup-screen.ts";
 import { captureScreen, hasSession, sendKeys } from "./tmux.ts";
@@ -17,6 +17,11 @@ import { captureScreen, hasSession, sendKeys } from "./tmux.ts";
 /** A repaint can hide the box, and the TUI can still show the message before this one. */
 const INPUT_WAIT_MS = 1500;
 const INPUT_POLL_MS = 150;
+/** A paste shows after 15 to 60 ms; a TUI that is busy can need seconds. */
+const DRAFT_WAIT_MS = 10_000;
+const DRAFT_POLL_MS = 15;
+const DRAFT_SOON_MS = 500;
+const SUBMIT_WAIT_MS = 5000;
 /** Claude needs up to 9 s to read an image of 10 MB. */
 const IMAGE_WAIT_MS = 20_000;
 const SEND_LOCK_TIMEOUT_MS = 5000;
@@ -55,7 +60,9 @@ function startupHint(state: SessionState, screen: string): string {
 
 export interface InputCheck {
   accepts(state: SessionState): boolean;
-  empty?: boolean;
+  /** All that is pasted so far; "" when the box must be empty. Claude reads keys faster than it
+   * takes a paste in: an Enter or a paste that comes too early overtakes the text. */
+  typed?: string;
   /** Wait for so many image marks: before them Claude drops an Enter, and images get their places
    * in the order in which they are read. A dialog in this long wait ends it, also when it closes
    * again. */
@@ -65,10 +72,13 @@ export interface InputCheck {
   screen?: string;
 }
 
+const draftPoll = (start: number) => (Date.now() - start < DRAFT_SOON_MS ? DRAFT_POLL_MS : INPUT_POLL_MS);
+
 export function assertInputOpen(target: InputTarget, {
-  accepts, empty = false, marks = 0, waitMs = marks > 0 ? IMAGE_WAIT_MS : INPUT_WAIT_MS, screen: firstLook,
+  accepts, typed, marks = 0, waitMs = marks > 0 ? IMAGE_WAIT_MS : typed ? DRAFT_WAIT_MS : INPUT_WAIT_MS, screen: firstLook,
 }: InputCheck): SessionState {
-  const deadline = Date.now() + waitMs;
+  const start = Date.now();
+  const deadline = start + waitMs;
   let screen = firstLook ?? captureScreen(target.handle);
   while (true) {
     // After the screen: the hook of a dialog can come before its first paint.
@@ -76,23 +86,35 @@ export function assertInputOpen(target: InputTarget, {
     if (state?.createdAt !== target.createdAt) {
       throw new CliError(ErrCode.CONFLICT, "the session ended or was replaced");
     }
-    const open = inputBoxOpen(screen, target.provider);
+    const landed = marks > 0 || !typed || showsDraft(screen, target.provider, typed);
+    const open = inputBoxOpen(screen, target.provider) || (landed && Boolean(typed) && marks === 0);
     if (!accepts(state)) {
       throw new CliError(ErrCode.CONFLICT, `the session is ${state.status}; look at its terminal${open ? "" : startupHint(state, screen)}`);
     }
     const shown = inputImageMarks(screen, target.provider);
     // A draft of Codex that starts with blank lines reads as empty; its marks do not.
-    const occupied = empty && (shown > 0 || hasTypedInput(screen, target.provider));
-    if (open && !occupied && shown >= marks) return state;
+    const occupied = typed === "" && (shown > 0 || hasTypedInput(screen, target.provider));
+    if (open && landed && !occupied && shown >= marks) return state;
     if (Date.now() >= deadline || (!open && marks > 0)) {
       throw new CliError(ErrCode.CONFLICT, !open
         ? `the terminal does not show its input box; a dialog can be open there${startupHint(state, screen)}`
         : occupied
           ? "the input box of the terminal holds unsent text; send or delete it there first"
-          : "the agent did not take an image");
+          : landed ? "the agent did not take an image" : "the input box does not show the whole text");
     }
-    sleepSync(INPUT_POLL_MS);
+    sleepSync(landed ? INPUT_POLL_MS : draftPoll(start));
     screen = captureScreen(target.handle);
+  }
+}
+
+/** After the Enter. A box that is gone also took it: the text can be a command that opens a view. */
+export function assertSubmitted(target: InputTarget, text: string): void {
+  const start = Date.now();
+  while (hasSession(target.handle)) {
+    const screen = captureScreen(target.handle);
+    if (!hasTypedInput(screen, target.provider) || !showsDraft(screen, target.provider, text)) return;
+    if (Date.now() - start >= SUBMIT_WAIT_MS) throw new CliError(ErrCode.CONFLICT, "the agent did not take the Enter: the text is still in its input box");
+    sleepSync(draftPoll(start));
   }
 }
 
@@ -104,8 +126,8 @@ const isRefusal = (error: unknown) =>
 function trySlashCommand(target: InputTarget, text: string): boolean {
   try {
     withLockSync(sendLockPath(target.handle), () => {
-      assertInputOpen(target, { accepts: takesText, empty: true, waitMs: 0 });
-      sendKeys(target.handle, text, (pasted, _images, screen) => { assertInputOpen(target, { accepts: takesText, empty: !pasted, screen }); });
+      assertInputOpen(target, { accepts: takesText, typed: "", waitMs: 0 });
+      sendKeys(target.handle, text, (typed, _images, screen) => { assertInputOpen(target, { accepts: takesText, typed, screen }); });
     }, { timeoutMs: 0, command: "yaco agent slash command" });
     return true;
   } catch (error) {
