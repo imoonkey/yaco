@@ -33,6 +33,8 @@ export interface ChatPrompt {
   permission?: PromptPermission
   /** Of Codex, to read only. */
   patch?: string
+  /** The row of a plan that lets the edits run. `label` is for a phone. */
+  otherApproval?: { row: string; label: string }
   cwd?: string
   agentType?: string
   agentId?: string
@@ -46,7 +48,7 @@ export interface PromptAnswer {
   text?: string
 }
 
-export type PromptReply = { answers: PromptAnswer[] } | { decision: 'allow' | 'deny'; text?: string }
+export type PromptReply = { answers: PromptAnswer[] } | { decision: 'allow' | 'deny'; text?: string; row?: string }
 
 export interface AgentSession {
   name: string

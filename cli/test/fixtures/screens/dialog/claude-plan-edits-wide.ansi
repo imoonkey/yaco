@@ -1,0 +1,40 @@
+ [38;5;174m▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code [0m[38;5;240mv2.1.358[39m                   
+[38;5;174m▝▜[48;5;16m█████[49m█▀  [38;5;240mHaiku 5.5 with medium effort · Claude Ultra[39m                                              
+ [38;5;174m▝▝   ▝▝   [38;5;240m/tmp/demo-plan[39m                                     
+
+
+[38;5;240m[48;5;254m❯ [38;5;16mMake a plan of 3 short lines to add a title to README.md. Ask no question, read nothing, write [39m   
+  [38;5;16mthe plan and call ExitPlanMode.[39m                                                                   
+
+[38;5;19m[49m● [1m[39mUpdated plan[0m           
+  [38;5;240m⎿  /plan to preview[39m    
+
+[38;5;27m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m [1m[38;5;27mReady to code?[0m          
+ [38;5;240mHere is Claude's plan:[39m  
+
+[38;5;248m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+[39m 1. Context: [38;5;27mREADME.md [39mneeds a title.             
+ 2. Change: add [38;5;27m# demo-plan [39m(the folder name) as the first line of [38;5;27mREADME.md[39m.                       
+ 3. Verify: the first line of [38;5;27mREADME.md [39mis the title and the other text does not change.            
+[38;5;248m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+[38;5;27m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m Would you like to proceed?                       
+
+ [38;5;27m❯ [38;5;240m1. [38;5;27mYes, auto-accept edits[39m                      
+   [38;5;240m2. [39mYes, manually approve edits                 
+   [38;5;240m3. Tell Claude what to change[39m                  
+      [38;5;240mshift+tab to approve with this feedback[39m     
+
+ [38;5;240mctrl+g to edit in Vim · …elightful-eich-of-8818b083-90d0-482e-9308-1f5ad9f8912f.md · esc to cancel[39m 
+[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────── noauto ─
+
+
+
+
+
+
+
+
+

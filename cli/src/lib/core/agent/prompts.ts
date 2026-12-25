@@ -29,7 +29,7 @@ export interface QuestionAnswer {
   text?: string;
 }
 
-export type PromptReply = { answers: QuestionAnswer[] } | { decision: "allow" | "deny"; text?: string };
+export type PromptReply = { answers: QuestionAnswer[] } | { decision: "allow" | "deny"; text?: string; row?: string };
 
 export type PromptResult = PromptReply & {
   id: string;

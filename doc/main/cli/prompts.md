@@ -84,7 +84,8 @@ Text is compared row by row, in display columns: a Chinese character or an emoji
 
 The plan of Claude (`ExitPlanMode`) is a permission of the kind `plan`. `readPlan` reads its dialog (`plan.ts`, recorded with 2.1.358): "Ready to code?", the plan, "Would you like to proceed?", the rows that approve, a row for a text, and a footer with the end of the path of the plan file.
 
-- **Allow** takes the row "Yes, manually approve edits", with its number. The rows above it let the edits run, or bypass the permissions: they are for Terminal.
+- **Allow** takes the row "Yes, manually approve edits", with its number.
+- **Allow with a `row`** takes the row above it, which lets the edits run: `{"decision": "allow", "row": "Yes, and use auto mode"}`. The view names it in `otherApproval` only when it is the one row above and its words are one of the three that were recorded: "Yes, and use auto mode", "Yes, auto-accept edits" (with auto mode off) and "Yes, and switch to BYPASS PERMISSIONS (no further prompts) for this session". The screen must still show the same words. Its key is `1`. It is for the user only: an agent gets a `CONFLICT`, also the parent, and `answers.jsonl` keeps the row.
 - **Deny** is Escape and ends the turn. **Deny with a `text`** goes down to the last row, pastes the text line by line and presses Enter: the agent changes its plan, and the turn goes on. An empty line in the text is dropped.
 - When the cursor is in the last row, or a text is there, somebody began to answer.
 - The file name must be that of the record, and the rows that the pane shows must be the end of its plan. A low pane hides the start of the plan, and that part is not compared. Only letters and digits are compared, because the TUI draws Markdown: it drops marks, and gives nested lists letters. A table with a frame is not compared. Markdown that is drawn in another way needs Terminal.
@@ -116,7 +117,7 @@ yaco agent answer <name> --stdin --json
 { "id": "…", "decision": "deny", "text": "…" }
 ```
 
-A permission request takes `allow` (once) or `deny`. There is no "always allow". Only the denial of a [plan](#plans) takes a `text`.
+A permission request takes `allow` (once) or `deny`. There is no "always allow". Only a [plan](#plans) takes a `text` (with `deny`) or a `row` (with `allow`).
 
 One answer for each question: option indexes, and up to 500 characters of text with no hidden characters. A single select takes one option **or** a text. The command holds the send lock from start to end, so no send, Stop or second answer comes between.
 

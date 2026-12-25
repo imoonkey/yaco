@@ -265,7 +265,8 @@ Codex by default asks with a tool that does not stop it (`request_user_input_asy
 
 `PlanCard` is the card of a plan of Claude. It does not repeat the plan when the last text of the chat above is the same. Else it shows the plan of the request: when Claude changes the plan file and asks in one step, its log has the plan from before the change (2.1.358), and the chat then keeps that one.
 
-- **Approve**: Claude then asks before each edit. The rows of the terminal that let the edits run are for Terminal.
+- **Approve**: Claude then asks before each edit.
+- **The other row that approves** lets the edits run: auto mode, auto-accept, or no permissions at all. It is a plain button with the words of the terminal, short in a narrow chat, and only there when the terminal shows a row that yaco knows. No key and no focus leads to it.
 - **Refuse** stops the turn. With a text in the field, "Ask for changes" is the only answer: it refuses the plan and gives Claude the text, at most 500 characters. The text is kept as the choices of a question are.
 - Without `answerable` the card has the reason and "Open Terminal". -> See: [prompts.md](../../cli/prompts.md#plans)
 

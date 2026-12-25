@@ -37,6 +37,16 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       await expect(card(page)).toHaveCount(0)
     })
 
+    test('the other row that approves is taken by its own button', async ({ page }) => {
+      await openChat(page, project, session, device)
+      session.request(PLAN)
+      const other = button(page, 'Yes, and use auto mode')
+      await expect(other).toHaveText(device === 'phone' ? 'Use auto mode' : 'Yes, and use auto mode', { useInnerText: true })
+      await other.click()
+      await expect(lastUser(page)).toHaveText('TOOK row 1')
+      await expect(card(page)).toHaveCount(0)
+    })
+
     test('Refuse closes the dialog', async ({ page }) => {
       await openChat(page, project, session, device)
       session.request(PLAN)

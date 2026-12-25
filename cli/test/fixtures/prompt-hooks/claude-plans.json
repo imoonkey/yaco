@@ -30,5 +30,13 @@
  "named": {
   "plan": "# Plan: add `hello.txt`\n\n**Context:** You want a new file `hello.txt` that contains the text `hi`.\n\n1. Create `hello.txt` in `/tmp/demo`.\n2. Write the single line `hi`, with a final newline.\n3. Leave `README.md` and `draft.md` unchanged.\n\n**Verification**\n\n4. Run `cat hello.txt` and expect `hi`.\n5. Run `git status --short` and expect a new line `?? hello.txt`.\n",
   "planFilePath": "/home/user/.claude/plans/say-in-5-words-rippling-taco-of-bbccb914-e14c-4e31-b01b-8f428d53027f.md"
+ },
+ "edits": {
+  "plan": "1. Context: `README.md` needs a title.\n2. Change: add `# demo-plan` (the folder name) as the first line of `README.md`.\n3. Verify: the first line of `README.md` is the title and the other text does not change.\n",
+  "planFilePath": "/home/user/.claude/plans/make-a-plan-of-delightful-eich-of-8818b083-90d0-482e-9308-1f5ad9f8912f.md"
+ },
+ "bypass-narrow": {
+  "plan": "**Context:** `README.md` needs a title.\n**Change:** Add `# demo-plan` as the first line of `README.md`.\n**Verify:** `head -1 README.md` prints `# demo-plan`.\n",
+  "planFilePath": "/home/user/.claude/plans/make-a-plan-of-indexed-rain-of-da1121be-0de2-42a6-b8e1-b2cbb84fb94e.md"
  }
 }

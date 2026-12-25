@@ -15,6 +15,7 @@ export function PlanCard({ plan, ...target }: ReplyTarget & { plan: string }) {
   const { text } = choices[id]?.[0] ?? NO_CHOICE
   // Claude can log the plan from before its last change: only the request surely has the right one.
   const isAbove = page?.items.findLast(item => item.kind === 'assistant')?.text === plan.trim()
+  const other = target.prompt.otherApproval
   const disabled = !armed || sending
   const write = (next: string) => {
     clearError()
@@ -31,7 +32,7 @@ export function PlanCard({ plan, ...target }: ReplyTarget & { plan: string }) {
       )}
       {answerable && (
         <>
-          <p className="text-ui-md" style={{ color: 'var(--sol-text)' }}>{isAbove && 'The plan is the last text of the chat. '}After Approve, Claude asks before each edit. Terminal has the other choices. Refuse stops the turn.</p>
+          <p className="text-ui-md" style={{ color: 'var(--sol-text)' }}>{isAbove && 'The plan is the last text of the chat. '}After Approve, Claude asks before each edit. {!other && 'Terminal has the other choices. '}Refuse stops the turn.</p>
           <textarea
             rows={1} value={text} maxLength={MAX_ANSWER} disabled={sending}
             placeholder="Or say what to change" aria-label="What to change in the plan"
@@ -46,6 +47,14 @@ export function PlanCard({ plan, ...target }: ReplyTarget & { plan: string }) {
         <OpenTerminal primary={!answerable} />
         {answerable && text.trim() === '' && (
           <>
+            {other && (
+              <button
+                type="button" onClick={() => void send({ decision: 'allow', row: other.row })} disabled={disabled} aria-label={other.row}
+                className="chat-plain-button chat-question-button shrink-0 px-3 text-ui-md font-medium cursor-pointer"
+              >
+                <span className="hidden @2xl:inline">{other.row}</span><span className="@2xl:hidden">{other.label}</span>
+              </button>
+            )}
             <button
               type="button" onClick={() => void send({ decision: 'deny' })} disabled={disabled}
               className="chat-plain-button chat-question-button shrink-0 px-3 text-ui-md font-medium cursor-pointer"
