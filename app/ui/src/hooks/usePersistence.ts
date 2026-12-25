@@ -377,8 +377,10 @@ function draftChanges(
     const now: PersistedDraftEntry | undefined = to[key][path]
     const there: PersistedDraftEntry | undefined = stored[key]?.[path]
     const draft = now?.draft ?? null
+    // The other window saved its own text, and that took the draft of this one out of the storage.
+    const lost = !!now?.conflict && draft !== null && (there?.draft ?? null) === null
     // A new revision of the file alone goes only to the same text.
-    const newText = draft !== (old?.draft ?? null)
+    const newText = lost || draft !== (old?.draft ?? null)
       || (draft !== null && now?.baseRevision !== old?.baseRevision && there?.draft === draft)
     const newLine = (now?.viewportLine ?? 1) !== (old?.viewportLine ?? 1)
     if (!newText && !newLine) return []

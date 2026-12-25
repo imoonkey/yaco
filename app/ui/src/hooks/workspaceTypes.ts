@@ -60,6 +60,8 @@ export type PersistedDraftEntry = {
   baseRevision: number | null
   viewportLine: number
   updatedAt: number
+  /** Not stored: the disk has other text than the draft. */
+  conflict?: boolean
 }
 
 export type PersistedDraftsByWorktree = Record<string, Record<string, PersistedDraftEntry>>

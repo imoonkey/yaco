@@ -28,6 +28,7 @@ function serializeBucket(files: Record<string, FileState>): Record<string, Persi
         baseRevision: state.baseRevision,
         viewportLine: state.viewportLine,
         updatedAt: state.editedAt || Date.now(),
+        ...(state.status === 'conflict' && { conflict: true }),
       }
     }
   }
