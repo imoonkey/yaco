@@ -22,38 +22,47 @@ const seed = (handle: string, createdAt: string) =>
   seedSession({ handle, status: 'idle', statusEnteredAt: createdAt, createdAt, sessionPath: first.path, spawnedBy: 'user:web', pid: process.pid })
 const forget = (handle: string) => rmSync(join(requireEphemeralHome(), 'sessions', `${handle}.json`))
 
-test('the last known rows show at once, and a click on them never reaches another session', async ({ page }) => {
-  const tag = runTag()
-  const [renamed, reused] = [seed(`renamed-${tag}`, '2026-01-01T00:00:00.000Z'), seed(`reused-${tag}`, '2026-01-02T00:00:00.000Z')]
+/** `first` was open with one session and opens again. The server holds its answers until `answer`. */
+async function openAgain(page: Page, handle: string, meanwhile: () => void) {
+  seed(handle, '2026-01-01T00:00:00.000Z')
   const terminals: string[] = []
   page.on('websocket', socket => { if (socket.url().includes('/ws/terminal/')) terminals.push(socket.url()) })
-
   await page.goto('/')
   await waitForAppReady(page)
   await selectProject(page, first.name)
-  await expect(row(page, renamed)).toBeVisible({ timeout: 15_000 })
+  await expect(row(page, handle)).toBeVisible({ timeout: 15_000 })
   await expect(explorerRow(page, 'README.md')).toBeVisible()
   await selectProject(page, second.name)
-  await expect(row(page, renamed)).toHaveCount(0)
+  await expect(row(page, handle)).toHaveCount(0)
 
   let answer!: () => void
   const held = new Promise<void>(resolve => { answer = resolve })
   await page.route(url => url.pathname === '/api/sessions' || url.pathname.startsWith('/api/files/'), async route => { await held; await route.continue() })
-  forget(renamed)
-  seed(`new-name-${tag}`, '2026-01-01T00:00:00.000Z')
-  forget(reused)
-  seed(reused, '2026-01-09T00:00:00.000Z')
-
+  meanwhile()
   await page.locator('button', { hasText: first.name }).first().click()
-  await expect(row(page, renamed)).toBeVisible()
+  await expect(row(page, handle)).toBeVisible()
   await expect(explorerRow(page, 'README.md')).toBeVisible()
-  await row(page, reused).click()
-  await row(page, renamed).click()
-  expect(terminals).toEqual([])
+  return { answer, terminals }
+}
 
+test('the last known rows show at once, and a click on one opens its session by the new name', async ({ page }) => {
+  const [name, newName] = [`old-${runTag()}`, `new-${runTag()}`]
+  const { answer, terminals } = await openAgain(page, name, () => { forget(name); seed(newName, '2026-01-01T00:00:00.000Z') })
+  await row(page, name).click()
+  expect(terminals).toEqual([])
   answer()
-  await expect(row(page, `new-name-${tag}`)).toBeVisible()
-  await expect(page.getByText(`The session ${reused} has ended`)).toBeVisible()
-  await expect.poll(() => terminals.length).toBe(1)
-  expect(terminals[0]).toContain(`new-name-${tag}`)
+  await expect(row(page, newName)).toBeVisible()
+  await expect.poll(() => terminals.length).toBeGreaterThan(0)
+  expect(terminals.every(url => url.includes(newName))).toBe(true)
+})
+
+test('a click on the last known row of an ended session does not open the new one with its name', async ({ page }) => {
+  const name = `reused-${runTag()}`
+  const { answer, terminals } = await openAgain(page, name, () => { seed(name, '2026-01-09T00:00:00.000Z') })
+  await row(page, name).click()
+  answer()
+  await expect(page.getByText(`The session ${name} has ended`)).toBeVisible()
+  expect(terminals).toEqual([])
+  await row(page, name).click()
+  await expect.poll(() => terminals.length).toBeGreaterThan(0)
 })
