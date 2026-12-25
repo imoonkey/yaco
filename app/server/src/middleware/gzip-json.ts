@@ -1,7 +1,7 @@
 import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
 import type { MiddlewareHandler } from 'hono'
-import { appendVary, pickEncoding } from '../lib/static-encoding.js'
+import { pickEncoding } from '../lib/static-encoding.js'
 
 const gzipAsync = promisify(gzip)
 const MIN_SIZE = 1024
@@ -12,7 +12,7 @@ export const gzipJson: MiddlewareHandler = async (c, next) => {
   await next()
   if (!/^application\/json\b/i.test(c.res.headers.get('Content-Type') ?? '')) return
   const headers = new Headers(c.res.headers)
-  appendVary(headers, 'Accept-Encoding')
+  headers.append('Vary', 'Accept-Encoding')
   let body = Buffer.from(await c.res.arrayBuffer())
   if (body.length >= MIN_SIZE && pickEncoding(c.req.header('accept-encoding'), { br: false, gz: true }) === 'gzip') {
     body = await gzipAsync(body, { level: LEVEL })

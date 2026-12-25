@@ -68,6 +68,8 @@ beforeAll(async () => {
   await mkdir(bin)
   const realTmux = execFileSync('/bin/sh', ['-c', 'command -v tmux'], { encoding: 'utf8' }).trim()
   await writeFile(join(bin, 'tmux'), `#!/bin/sh\ncase "$1 $3" in 'attach-session =late'*) sleep 0.5;; esac\nexec '${realTmux}' "$@"\n`, { mode: 0o755 })
+  await mkdir(join(home, 'ui'))
+  await writeFile(join(home, 'ui', 'index.html'), '<p>app</p>')
   port = await freePort()
   child = spawn(process.execPath, ['--conditions=development', '--import', 'tsx', 'src/index.ts'], {
     cwd: SERVER_ROOT,
@@ -75,6 +77,7 @@ beforeAll(async () => {
       ...process.env,
       PATH: `${bin}:${process.env.PATH}`,
       YACO_HOME: home,
+      YACO_UI_DIST: join(home, 'ui'),
       YACO_REPO_ROOT: undefined,
       WORKFLOW_PORT: String(port),
       WORKFLOW_CORS_ORIGINS: ALLOWED_ORIGIN,
@@ -360,7 +363,8 @@ describe('server HTTP fallback routing', () => {
     expect((await fetch(`http://127.0.0.1:${port}/api/health`)).status).toBe(200)
     expect((await fetch(`http://127.0.0.1:${port}/api/attention/feed`)).status).toBe(200)
     const page = await fetch(`http://127.0.0.1:${port}/some/client/route`)
-    expect(page.status).not.toBe(404) // index.html, or 503 when the UI is unbuilt
+    expect(await page.text()).toBe('<p>app</p>')
+    expect(page.headers.get('vary')).toBe('Accept-Encoding, Origin')
   })
 })
 

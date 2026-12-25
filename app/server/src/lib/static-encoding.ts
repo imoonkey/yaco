@@ -37,38 +37,6 @@ export function pickEncoding(
   return candidates[0].coding
 }
 
-interface HeadersLike {
-  get(name: string): string | null
-  set(name: string, value: string): void
-}
-
-export function appendVary(headers: HeadersLike, field: string): void {
-  const existing = headers.get('Vary')
-
-  if (existing === null || existing.trim() === '') {
-    headers.set('Vary', field)
-    return
-  }
-
-  const parts = existing
-    .split(',')
-    .map((p) => p.trim())
-    .filter((p) => p.length > 0)
-
-  if (parts.some((p) => p === '*') || field === '*') {
-    headers.set('Vary', '*')
-    return
-  }
-
-  const lowerField = field.toLowerCase()
-  if (parts.some((p) => p.toLowerCase() === lowerField)) {
-    headers.set('Vary', parts.join(', '))
-    return
-  }
-
-  headers.set('Vary', [...parts, field].join(', '))
-}
-
 function parseAcceptEncoding(header: string): ParsedEntry[] {
   const entries: ParsedEntry[] = []
   for (const raw of header.split(',')) {

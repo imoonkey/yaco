@@ -51,9 +51,9 @@ Builds the checks of the `Origin` and `Host` headers, shared by the HTTP CORS mi
 
 ### static-encoding.ts
 
-Pure helpers for negotiating which precompressed sibling (`.br` / `.gz`) to serve a client based on `Accept-Encoding`, and for appending the matching `Vary` field. No I/O. Consumed by `serveUiFile` in `index.ts` (see [server.md § UI Serving](server.md#ui-serving)); the precompressed siblings come from the build step in [dev/workflow.md](../../../dev/app/workflow.md#build). Test suite at `__tests__/static-encoding.test.ts`.
+Pure helpers for negotiating which precompressed sibling (`.br` / `.gz`) to serve a client based on `Accept-Encoding`. No I/O. Consumed by `serveUiFile` in `index.ts` (see [server.md § UI Serving](server.md#ui-serving)); the precompressed siblings come from the build step in [dev/workflow.md](../../../dev/app/workflow.md#build). Test suite at `__tests__/static-encoding.test.ts`.
 
-**Exports**: `pickEncoding(acceptEncoding, {br, gz}): 'br' | 'gzip' | 'identity'`, `appendVary(headers, field)`
+**Exports**: `pickEncoding(acceptEncoding, {br, gz}): 'br' | 'gzip' | 'identity'`
 
 - RFC 9110 §12.4.2-aware q-value parsing: case-insensitive tokens, whitespace tolerant, missing q defaults to 1.0, numeric q outside [0, 1] is clamped (truly unparseable q drops the entry).
 - Effective q resolution: explicit listing > `*` fallback > implicit default. Implicit default is **0 for any unlisted coding** (br, gzip, AND identity — see divergence 1 below).
@@ -61,7 +61,6 @@ Pure helpers for negotiating which precompressed sibling (`.br` / `.gz`) to serv
 - **Deliberate divergence 1** — unlisted identity gets implicit q=0, NOT the RFC's q=1.0. Strict RFC would make an unlisted identity dominate any explicit compressed coding with q<1.0 (e.g. ship raw bytes when the client sent `Accept-Encoding: gzip;q=0.5`). Real-world servers (nginx, Apache) treat unmentioned identity as "not advertised, not preferred"; if the client bothered to advertise a compressed coding, they get it. The lenient fallback (divergence 3) is the safety net for the "client truly accepts nothing" case.
 - **Deliberate divergence 2** — when the client explicitly forbids identity (`identity;q=0`) but doesn't mention br/gzip, unlisted compressed codings inherit q=1.0. Strict RFC would 406; we ship compression because the client clearly wants it and we have it.
 - **Deliberate divergence 3** — when every candidate ends up at q=0, fall back to `identity` instead of 406 Not Acceptable. Matches nginx `gzip_static`. Safer for a single-user local app where serving any bytes beats a hard failure.
-- `appendVary` mutates a `Headers`-like target: unset Vary → set to field; existing `*` (alone or in a list) → collapse to `*`; field is `*` → set to `*`; otherwise comma-split, case-insensitive dedupe, append, re-join.
 
 ### middleware/project.ts
 

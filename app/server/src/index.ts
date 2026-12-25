@@ -31,7 +31,7 @@ import { pageHeaders, requireAllowedHost, requireAllowedOrigin } from './middlew
 import { PACKAGE_ROOT } from './package-root.js'
 import { ensureYacoHome, getYacoHome } from 'yaco-cli/core/paths'
 import { loadProjects } from './lib/projects.js'
-import { pickEncoding, appendVary } from './lib/static-encoding.js'
+import { pickEncoding } from './lib/static-encoding.js'
 import { createRequestGuard } from './lib/origin.js'
 import {
   CODEX_VOICE_MAX_PENDING_BYTES,
@@ -160,11 +160,11 @@ async function serveUiFile(
     'Cache-Control': pathname.startsWith('/assets/')
       ? 'public, max-age=31536000, immutable'
       : 'no-cache',
+    Vary: 'Accept-Encoding',
   })
   if (picked !== 'identity') {
     headers.set('Content-Encoding', picked === 'br' ? 'br' : 'gzip')
   }
-  appendVary(headers, 'Accept-Encoding')
   return new Response(body, { headers })
 }
 

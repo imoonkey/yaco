@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { pickEncoding, appendVary } from '../static-encoding'
+import { pickEncoding } from '../static-encoding'
 
 const both = { br: true, gz: true } as const
 const gzOnly = { br: false, gz: true } as const
@@ -165,76 +165,5 @@ describe('pickEncoding — sibling-on-disk gating', () => {
     // gzip 0.5, br default 0, identity default 0 → gzip ships, not identity.
     // Strict RFC would ship identity (implicit q=1.0). We don't.
     expect(pickEncoding('gzip;q=0.5', both)).toBe('gzip')
-  })
-})
-
-describe('appendVary', () => {
-  // The web standard Headers class satisfies the HeadersLike interface
-  // (case-insensitive get/set) and is what Hono passes through.
-  const headers = (init?: string) => {
-    const h = new Headers()
-    if (init !== undefined) h.set('Vary', init)
-    return h
-  }
-
-  it('unset Vary + Accept-Encoding → "Accept-Encoding"', () => {
-    const h = headers()
-    appendVary(h, 'Accept-Encoding')
-    expect(h.get('Vary')).toBe('Accept-Encoding')
-  })
-
-  it('empty Vary + Accept-Encoding → "Accept-Encoding"', () => {
-    const h = headers('')
-    appendVary(h, 'Accept-Encoding')
-    expect(h.get('Vary')).toBe('Accept-Encoding')
-  })
-
-  it('"Origin" + Accept-Encoding → "Origin, Accept-Encoding"', () => {
-    const h = headers('Origin')
-    appendVary(h, 'Accept-Encoding')
-    expect(h.get('Vary')).toBe('Origin, Accept-Encoding')
-  })
-
-  it('"Accept-Encoding" + "accept-encoding" → no dup, preserves original case', () => {
-    const h = headers('Accept-Encoding')
-    appendVary(h, 'accept-encoding')
-    expect(h.get('Vary')).toBe('Accept-Encoding')
-  })
-
-  it('"Origin, Cookie" + Accept-Encoding → "Origin, Cookie, Accept-Encoding"', () => {
-    const h = headers('Origin, Cookie')
-    appendVary(h, 'Accept-Encoding')
-    expect(h.get('Vary')).toBe('Origin, Cookie, Accept-Encoding')
-  })
-
-  it('"*" + Accept-Encoding → stays "*"', () => {
-    const h = headers('*')
-    appendVary(h, 'Accept-Encoding')
-    expect(h.get('Vary')).toBe('*')
-  })
-
-  it('"Origin, *" + Accept-Encoding → collapses to "*"', () => {
-    const h = headers('Origin, *')
-    appendVary(h, 'Accept-Encoding')
-    expect(h.get('Vary')).toBe('*')
-  })
-
-  it('"Origin" + "*" (field is *) → collapses to "*"', () => {
-    const h = headers('Origin')
-    appendVary(h, '*')
-    expect(h.get('Vary')).toBe('*')
-  })
-
-  it('whitespace-only Vary treated as unset', () => {
-    const h = headers('   ')
-    appendVary(h, 'Accept-Encoding')
-    expect(h.get('Vary')).toBe('Accept-Encoding')
-  })
-
-  it('idempotent: appending twice does not duplicate', () => {
-    const h = headers()
-    appendVary(h, 'Accept-Encoding')
-    appendVary(h, 'Accept-Encoding')
-    expect(h.get('Vary')).toBe('Accept-Encoding')
   })
 })

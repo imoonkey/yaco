@@ -117,7 +117,7 @@ in a checkout, the same directory inside the installed package, resolved through
 - SPA fallback: non-asset paths without extensions fall through to `index.html`
 - 503 response with instructions if the build dir is missing
 
-The build pipeline writes precompressed `.br` (brotli q11) and `.gz` (gzip 9) siblings next to compressible assets ≥1KB — see [doc/dev/app/workflow.md](../../../dev/app/workflow.md#build). `serveUiFile` reads the request's `Accept-Encoding`, stats the `.br` and `.gz` siblings of the resolved path, and delegates the choice to [`lib/static-encoding.ts`](libs.md#static-encodingts)'s `pickEncoding` helper. On a compressed pick it reads `<path>.br` / `<path>.gz` and sets `Content-Encoding: br|gzip`; on `identity` it reads the base file and omits the header. Every response (compressed or not) calls `appendVary(headers, 'Accept-Encoding')` so caches key correctly. Content-Length is left for `@hono/node-server` 1.19.14 to derive from the Uint8Array body.
+The build pipeline writes precompressed `.br` (brotli q11) and `.gz` (gzip 9) siblings next to compressible assets ≥1KB — see [doc/dev/app/workflow.md](../../../dev/app/workflow.md#build). `serveUiFile` reads the request's `Accept-Encoding`, stats the `.br` and `.gz` siblings of the resolved path, and delegates the choice to [`lib/static-encoding.ts`](libs.md#static-encodingts)'s `pickEncoding` helper. On a compressed pick it reads `<path>.br` / `<path>.gz` and sets `Content-Encoding: br|gzip`; on `identity` it reads the base file and omits the header. Every response (compressed or not) has `Vary: Accept-Encoding` so caches key correctly. Content-Length is left for `@hono/node-server` 1.19.14 to derive from the Uint8Array body.
 
 Two subtle invariants:
 
