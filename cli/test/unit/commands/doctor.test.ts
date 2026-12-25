@@ -674,7 +674,9 @@ describe("runAllChecks — individual failure modes", () => {
       return (await runAllChecks()).checks.find((c) => c.name === "skills-link")?.status;
     };
     expect(await status(`/mnt/not-mounted/skills/${SHIPPED_SKILL}`)).toBe("pass");
-    expect(await status(`/gone/yaco/agent-config/global/skills/${SHIPPED_SKILL}`)).toBe("fail");
+    const gone = `/gone/yaco/agent-config/./global//skills/${SHIPPED_SKILL}`;
+    expect(await status(gone)).toBe("fail");
+    expect(await status(join(PACKAGED_SKILLS_DIR, SHIPPED_SKILL))).toBe("pass");
   });
 
   it("skills-link answers from the package, with no checkout in sight", async () => {

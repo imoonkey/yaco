@@ -301,7 +301,7 @@ const isYacoLink = (link: string, skillsDir: string): boolean =>
   isYacoSkillsDir(skillsDir) || (!existsSync(link) && skillsDir.endsWith(sep + SKILLS_DIR_SHAPE));
 
 export function resolveLinkTarget(linkPath: string, current: string): string {
-  return current.startsWith("/") ? current : join(dirname(linkPath), current);
+  return resolve(dirname(linkPath), current);
 }
 
 function ensureSkillsContainer(
