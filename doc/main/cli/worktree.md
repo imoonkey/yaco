@@ -125,7 +125,7 @@ shared.
   would not match the link). A missing exclude file is the normal zero state
   and is created.
 
-Result: `{ slug, branch, path, base, reused }`.
+Result: `{ slug, branch, path, base, reused, hadBranch }`. `hadBranch` = `task/<slug>` was there before.
 
 ### Writing a provision hook
 

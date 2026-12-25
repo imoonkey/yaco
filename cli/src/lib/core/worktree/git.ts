@@ -81,11 +81,19 @@ export function branchExists(repoRoot: string, branch: string): boolean {
   return r.status === 0;
 }
 
+function hasRef(repoRoot: string, ref: string): boolean {
+  return runGit(["show-ref", "--verify", "--quiet", ref], repoRoot).status === 0;
+}
+
 /** `git init` still makes `master` unless its config says another name. */
 export function defaultBase(repoRoot: string): string {
-  const has = (ref: string) => runGit(["show-ref", "--verify", "--quiet", ref], repoRoot).status === 0;
-  const isOld = has("refs/heads/master") && !has("refs/heads/main") && !has("refs/remotes/origin/main");
+  const isOld = hasRef(repoRoot, "refs/heads/master") && !hasRef(repoRoot, "refs/heads/main") && !hasRef(repoRoot, "refs/remotes/origin/main");
   return isOld ? "master" : "main";
+}
+
+/** For a short name git takes a tag before the branch, and does not look at `origin`. */
+export function baseRef(repoRoot: string, base: string): string {
+  return [`refs/heads/${base}`, `refs/remotes/origin/${base}`].find((ref) => hasRef(repoRoot, ref)) ?? base;
 }
 
 export function isDirty(cwd: string): boolean {
