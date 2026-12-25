@@ -220,6 +220,16 @@ it.each(['Stacked', 'Gantt'])('%s: a click on a row selects it, and a click besi
   expect(selected()).toBeNull()
 })
 
+it('the graph stops to observe its pane when Now takes its place', async () => {
+  const [observe, disconnect] = [vi.fn(), vi.fn()]
+  vi.stubGlobal('ResizeObserver', class { observe = observe; disconnect = disconnect })
+  await open()
+  expect(observe).toHaveBeenCalled()
+  const running = observe.mock.calls.length - disconnect.mock.calls.length
+  fireEvent.click(screen.getByText('Now'))
+  expect(observe.mock.calls.length - disconnect.mock.calls.length).toBe(running - 1)
+})
+
 it('a click on a bar of the Gantt selects its task', async () => {
   await open()
   fireEvent.click(screen.getByText('Gantt'))

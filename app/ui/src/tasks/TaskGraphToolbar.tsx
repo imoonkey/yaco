@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, type ReactNode } from 'react'
 import { ChevronsRight, ChevronsDown } from 'lucide-react'
 import { ALL_STATES, ALL_WORKSETS, type TaskState, type Workset } from './taskGraphModel'
 import type { TaskWorkspaceLayout } from './useTaskGraphInteraction'
@@ -31,6 +31,20 @@ function ToggleChip({ on, label, dot, count, onClick, children }: {
       {dot && <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: on ? dot : undefined, boxShadow: on ? undefined : `inset 0 0 0 1px ${dot}` }} />}
       {children}
       {!!count && <span className="tabular-nums">{count}</span>}
+    </button>
+  )
+}
+
+function FoldButton({ label, keys, onClick, children }: { label: string; keys: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      className="w-6 h-6 rounded flex items-center justify-center cursor-pointer transition-colors hover:bg-sol-hover-bg"
+      style={{ color: 'var(--sol-text)' }}
+      aria-label={label}
+      title={withKeys(label, keys)}
+    >
+      {children}
     </button>
   )
 }
@@ -116,28 +130,8 @@ export function TaskGraphToolbar({ layout, stateCounts, stateFilters, worksets, 
 
         {showsDesktopFilters && (
           <div className="shrink-0 flex items-center gap-0.5">
-            {!allCollapsed && (
-              <button
-                onClick={onCollapseAll}
-                className="w-6 h-6 rounded flex items-center justify-center cursor-pointer transition-colors hover:bg-sol-hover-bg"
-                style={{ color: 'var(--sol-text)' }}
-                aria-label="Collapse all groups"
-                title={withKeys('Collapse all groups', KEYS.collapseAllTasks)}
-              >
-                <ChevronsRight size={13} />
-              </button>
-            )}
-            {!allExpanded && (
-              <button
-                onClick={onExpandAll}
-                className="w-6 h-6 rounded flex items-center justify-center cursor-pointer transition-colors hover:bg-sol-hover-bg"
-                style={{ color: 'var(--sol-text)' }}
-                aria-label="Expand all groups"
-                title={withKeys('Expand all groups', KEYS.expandAllTasks)}
-              >
-                <ChevronsDown size={13} />
-              </button>
-            )}
+            {!allCollapsed && <FoldButton label="Collapse all groups" keys={KEYS.collapseAllTasks} onClick={onCollapseAll}><ChevronsRight size={13} /></FoldButton>}
+            {!allExpanded && <FoldButton label="Expand all groups" keys={KEYS.expandAllTasks} onClick={onExpandAll}><ChevronsDown size={13} /></FoldButton>}
           </div>
         )}
 

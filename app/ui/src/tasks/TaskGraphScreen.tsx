@@ -42,30 +42,28 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
   const { status, graph, error, warnings, hint, refresh } = useTaskGraph(projectName)
   const isMobile = useIsMobile()
   const ganttCapable = useIsWideViewport()
-  const containerRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
-  const resizeObserverRef = useRef<ResizeObserver | null>(null)
   const [containerWidth, setContainerWidth] = useState(0)
   const [containerHeight, setContainerHeight] = useState(0)
   const [step, setStep] = useState(0)
 
   // A callback ref, because the element mounts only after the loading pane. `clientWidth` is
   // without the scrollbar, so the SVG never adds a horizontal one.
-  const attachScrollRef = useCallback((el: HTMLDivElement | null) => {
+  const attachScrollRef = useCallback((el: HTMLDivElement) => {
     scrollRef.current = el
-    resizeObserverRef.current?.disconnect()
-    resizeObserverRef.current = null
-    if (!el) return
     const measure = () => {
       setContainerWidth(el.clientWidth)
       setContainerHeight(el.clientHeight)
     }
     const ro = new ResizeObserver(measure)
     ro.observe(el)
-    resizeObserverRef.current = ro
     measure()
     el.scrollTop = taskPlace(projectName).scrollTop
     setStep(scrollStep(el.scrollTop))
+    return () => {
+      ro.disconnect()
+      scrollRef.current = null
+    }
   }, [projectName])
 
   const ix = useTaskGraphInteraction(projectName, graph, isMobile, selection, onSelectTask)
@@ -280,7 +278,7 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
             <TaskNowList projectName={projectName} graph={graph} groups={nowGroups} isSearching={!!ix.searchQuery.trim()} openTaskId={openTaskId} onOpen={handleTaskDoubleClick} />
           </div>
         ) : (
-        <div ref={containerRef} className="relative flex-1 overflow-hidden">
+        <div className="relative flex-1 overflow-hidden">
           <div
             ref={attachScrollRef}
             className="absolute inset-0 overflow-y-scroll overflow-x-auto"

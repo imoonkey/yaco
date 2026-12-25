@@ -44,11 +44,7 @@ export function TaskScreen({ projectName, onOpenTasksFile, onOpenFile, onOpenWor
 
   const handleSelectTask = useCallback((id: string | null) => {
     setSelectedTaskId(id)
-    if (id === null) {
-      setOpenTaskId(null)
-      return
-    }
-    setOpenTaskId(prev => prev ? id : prev)
+    setOpenTaskId(prev => prev && id)
   }, [])
 
   const handleOpenTask = useCallback((id: string) => {
