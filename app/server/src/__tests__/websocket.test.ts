@@ -61,15 +61,20 @@ async function expectRejected(path: string, origin = ALLOWED_ORIGIN): Promise<vo
 }
 
 beforeAll(async () => {
-  // The path of the tmux socket has about 100 characters at most, so not the long folder of macOS.
   home = await mkdtemp('/tmp/yaco-ws-')
   await chmod(home, 0o775)
   tmux('new-session', '-d', '-s', 'keep', 'sleep 600') // Else the server ends with the last session of a test.
+  // For the server, a terminal of a session with `late` in its name attaches late.
+  const bin = join(home, 'bin')
+  await mkdir(bin)
+  const realTmux = execFileSync('/bin/sh', ['-c', 'command -v tmux'], { encoding: 'utf8' }).trim()
+  await writeFile(join(bin, 'tmux'), `#!/bin/sh\ncase "$1 $3" in 'attach-session =late'*) sleep 0.5;; esac\nexec '${realTmux}' "$@"\n`, { mode: 0o755 })
   port = await freePort()
   child = spawn(process.execPath, ['--conditions=development', '--import', 'tsx', 'src/index.ts'], {
     cwd: SERVER_ROOT,
     env: {
       ...tmuxEnv(),
+      PATH: `${bin}:${process.env.PATH}`,
       YACO_HOME: home,
       YACO_REPO_ROOT: undefined,
       WORKFLOW_PORT: String(port),
@@ -179,6 +184,22 @@ describe('server WebSocket upgrade routing', () => {
       for (const ws of [alone, phone, desktop]) ws.close()
     } finally {
       tmux('kill-session', '-t', name)
+    }
+  }, 15_000)
+
+  it('gives the window to another device when the terminal is hidden before its attach is complete', async () => {
+    const name = `late-${process.pid}`
+    tmux('new-session', '-d', '-s', name, 'cat')
+    try {
+      const phone = await connect(`/ws/terminal/${name}?cols=50&rows=40`)
+      await vi.waitFor(() => expect(tmux('list-clients', '-t', `=${name}`, '-F', '#{client_width}').trim()).toBe('50'), { timeout: 4_000 })
+      const desktop = await connect(`/ws/terminal/${name}?cols=200&rows=50`)
+      desktop.send(JSON.stringify({ type: 'hidden' }))
+      await vi.waitFor(() => expect(tmux('list-clients', '-t', `=${name}`, '-F', '#{client_width} #{client_flags}')).toMatch(/^200 .*ignore-size/m), { timeout: 4_000 })
+      expect(tmux('display-message', '-p', '-t', `=${name}:`, '#{window_width}').trim()).toBe('50')
+      for (const ws of [phone, desktop]) ws.close()
+    } finally {
+      tmux('kill-session', '-t', `=${name}`)
     }
   }, 15_000)
 
