@@ -562,6 +562,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/agent/providers/transcript-diff.ts",
       "src/lib/core/agent/providers/transcript-image.ts",
       "src/lib/core/agent/providers/transcript-items.ts",
+      "src/lib/core/agent/providers/transcript-record.ts",
       "src/lib/core/agent/providers/transcript.ts",
       "src/lib/core/agent/providers/turn-end.ts",
       "src/lib/core/agent/words.ts",
@@ -578,6 +579,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
         "ChatContent",
         "ToolAction",
       ],
+      "src/lib/core/agent/providers/transcript-record.ts": ["ChatTextPart", "readChatText"],
       "src/lib/core/agent/providers/transcript.ts": [
         "ChatCursor",
         "ChatItem",
