@@ -31,6 +31,7 @@ async function walkSymlinkedDir(
   let entries
   try { entries = await readdir(dir, { withFileTypes: true }) } catch { return }
   for (const entry of entries) {
+    if (files.length >= SEARCH_INDEX_BUDGET) return
     if (shouldIgnoreEntry(entry.name)) continue
     const relPath = join(relPrefix, entry.name)
     const abs = join(dir, entry.name)
