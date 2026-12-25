@@ -3,6 +3,8 @@
 - `yaco agent ask` files a question with up to 3 options. It is a row with buttons in the bell, with no toast and no push, and the agent works on. Only a tap of the user answers it.
 - A question file that cannot be read hides no other question. When a question is filed, files older than 30 days are deleted, but not those of a session that is there.
 - The tasks view shows the state of the agent of each task, also in Gantt and on a phone, and the number of tasks in each state. The search finds an agent, a worktree or a tag, and the details say why a task is blocked and open its worktree.
+- The tasks view has the layout Now: what needs the user, waits, works, is blocked or can start, in the rows of the Sessions list. It is the default on a phone. Desktop and phone keep their own choice.
+- On a phone, back from the files that a task opened (Show Files) goes to that task.
 - **Fix:** a tick on one acceptance criterion set the whole task to done.
 - -> See: [asks.md](main/cli/asks.md), [notifications.md](main/app/ui/notifications.md), [components.md](main/app/frontend/components.md)
 
