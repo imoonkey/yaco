@@ -205,7 +205,7 @@ function SearchResultRow({ result, selected, index, hasQuery, onClick, onHover }
   return (
     <div onClick={onClick}
       data-search-result-idx={index}
-      className={`flex items-center gap-1.5 px-3 py-0.5 pointer-coarse:py-2 text-ui-md cursor-pointer ${selected ? 'bg-[var(--sol-blue)]/15 text-[var(--sol-blue)]' : 'hover:bg-sol-hover-bg'}`}
+      className={`quick-search-row flex items-center gap-1.5 px-3 py-0.5 text-ui-md cursor-pointer ${selected ? 'bg-[var(--sol-blue)]/15 text-[var(--sol-blue)]' : 'hover:bg-sol-hover-bg'}`}
       style={!selected ? { color: 'var(--sol-text)' } : undefined}
       // Not mouseenter: that also fires when a row appears under a pointer at rest.
       onMouseMove={onHover}>

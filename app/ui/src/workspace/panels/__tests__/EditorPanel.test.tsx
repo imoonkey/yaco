@@ -12,7 +12,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { EditorPanel, editorPanelDef } from '../EditorPanel'
-import type { GitChange } from '../../../types'
+import { getChatSession } from '../../../chat/sessionStore'
+import { setCompare } from '../../compareState'
+import type { AgentSession, GitChange } from '../../../types'
 import { PanelInstanceProvider } from '../../panelInstance'
 import {
   DEFAULT_LAYOUT, type FileState, type WorkspaceLayout,
@@ -116,6 +118,7 @@ type EditorPanelHarnessInput = {
   editorInsert?: { text: string; key: number; instanceId?: string; filePath?: string }
   // A go-to-line request on the selection ({ key, path, line, instanceId? }).
   changes?: GitChange[]
+  sessions?: Partial<AgentSession>[]
   jumpRequest?: { key: number; path: string; line: number; instanceId?: string }
   // When true, the screen voice surface marks the editor mic eligible.
   voiceEditorEligible?: boolean
@@ -181,12 +184,13 @@ function buildContexts(input: EditorPanelHarnessInput) {
 
   const env = {
     project: { name: 'demo', path: '/demo', worktree: undefined, effectivePath: '/demo' },
+    worktrees: [],
     viewport: { isMobile: input.isMobile ?? false, isLandscape: true, isTouch: false },
   } as unknown as WorkspaceEnv
 
   const data = {
     git: { changes: input.changes ?? [] },
-    sessions: { liveSessionHandles: new Set<string>() },
+    sessions: { liveSessionHandles: new Set<string>(), projectSessions: input.sessions ?? [] },
   } as unknown as WorkspaceData
 
   const files: Record<string, FileState> = {}
@@ -483,18 +487,72 @@ describe('EditorPanel — compare diff tabs', () => {
     expect(actions.openPreviewDiffTabByIdIn).toHaveBeenCalledWith('editor:2', 'diff:c.ts')
   })
 
-  it('copies the reference of a line, and of a range with Shift, and opens the file', async () => {
+  it('without an agent copies the reference of a line, and of a range with Shift, and opens the file', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
     mockFetchGitDiff.mockResolvedValue(FOO_DIFF)
     const { commands, container } = renderEditorPanel({ instanceId: 'editor:2', tabId: 'diff:src/foo.ts' })
     await screen.findByTestId('diff-scroller')
-    const line = (n: number) => container.querySelector(`[data-copy-line="${n}"]`)!
+    const line = (n: number) => container.querySelector(`[data-pick-line="${n}"]`)!
     fireEvent.click(line(2))
     fireEvent.click(line(1), { shiftKey: true })
     expect(writeText.mock.calls).toEqual([['src/foo.ts:2'], ['src/foo.ts:1-2']])
     fireEvent.click(screen.getByRole('button', { name: 'Open file' }))
     expect(commands.openFileAtLine).toHaveBeenCalledWith('src/foo.ts', 2)
+  })
+
+  it('gives a comment only to an agent that the user chose, when there are more', async () => {
+    Element.prototype.scrollIntoView = () => {} // jsdom has none.
+    mockFetchGitDiff.mockResolvedValue(FOO_DIFF)
+    const agent = (name: string, sessionPath: string) => ({ name, provider: 'claude', status: 'idle' as const, sessionPath })
+    const { container } = renderEditorPanel({
+      instanceId: 'editor:2', tabId: 'diff:src/foo.ts',
+      sessions: [agent('one', '/demo'), agent('two', '/demo/src'), agent('far', '/other'), { ...agent('sh', '/demo'), provider: 'shell' }],
+    })
+    await screen.findByTestId('diff-scroller')
+    fireEvent.click(container.querySelector('[data-pick-line="2"]')!)
+    const input = screen.getByRole('textbox', { name: 'Comment' })
+    fireEvent.change(input, { target: { value: 'Why?' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(screen.getByRole('button', { name: 'Add' })).toHaveProperty('disabled', true)
+    const choice = screen.getByRole('combobox')
+    expect([...choice.querySelectorAll('option')].map(o => o.textContent)).toEqual(['Choose an agent', 'one', 'two'])
+    fireEvent.change(choice, { target: { value: 'two' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(getChatSession('two').draft).toBe('/demo/src/foo.ts:2\n> new line\nWhy?')
+    expect(getChatSession('one').draft).toBe('')
+    expect(screen.queryByRole('textbox', { name: 'Comment' })).toBeNull()
+    expect(screen.getByText('1 in the draft')).toBeTruthy()
+  })
+
+  it('goes to no other agent when the chosen one ends, and says when the lines are not those of the comment', async () => {
+    Element.prototype.scrollIntoView = () => {} // jsdom has none.
+    mockFetchGitDiff.mockResolvedValue(FOO_DIFF)
+    setCompare('demo:', { agent: 'gone' })
+    const input = {
+      instanceId: 'editor:2', tabId: 'diff:src/foo.ts',
+      sessions: [
+        { name: 'other', provider: 'claude', status: 'idle' as const, sessionPath: '/demo' },
+        { name: 'unlisted', provider: 'claude', status: 'idle' as const, sessionPath: '/demo/.yaco/worktrees/new' },
+      ],
+    }
+    const first = renderEditorPanel(input)
+    await screen.findByTestId('diff-scroller')
+    fireEvent.click(first.container.querySelector('[data-pick-line="2"]')!)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Comment' }), { target: { value: 'Why?' } })
+    expect([...screen.getByRole('combobox').querySelectorAll('option')].map(o => o.textContent)).toEqual(['Choose an agent', 'other'])
+    expect(screen.getByRole('button', { name: 'Add' })).toHaveProperty('disabled', true)
+    cleanup()
+
+    mockFetchGitDiff.mockResolvedValue(FOO_DIFF.replace('+new line', '+newer line'))
+    const second = renderEditorPanel(input)
+    expect(await screen.findByText(/before the last change/)).toBeTruthy()
+    expect(second.container.querySelector('[data-picked]')).toBeNull()
+    fireEvent.click(second.container.querySelector('[data-pick-line="2"]')!)
+    expect(screen.queryByText(/before the last change/)).toBeNull()
+    expect(screen.getByRole('textbox', { name: 'Comment' })).toHaveProperty('value', 'Why?')
+    fireEvent.click(screen.getByRole('button', { name: 'Close the comment' }))
+    setCompare('demo:', { agent: null })
   })
 
   it('does not fetch a compare list for a plain (non-compare) diff tab', async () => {

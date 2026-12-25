@@ -1,8 +1,8 @@
 import { useEffect, useState, type RefObject } from 'react'
 import { TextQuote } from 'lucide-react'
-import { focusComposer, setDraftAt } from './dictation'
+import { addToDraft } from './addToDraft'
+import { focusComposer } from './dictation'
 import { quoteOf } from './quoteText'
-import { getChatSession, joinDraft } from './sessionStore'
 
 /** The user can still be on the way with the pointer. And a phone ends the selection at the start of
  * a tap, before the tap arrives. */
@@ -44,10 +44,9 @@ export function QuoteButton({ handle, rootRef }: { handle: string; rootRef: RefO
   }, [rootRef])
   if (!selected) return null
   const quote = () => {
-    const draft = `${joinDraft(getChatSession(handle).draft, quoteOf(selected.text))}\n`
     setSelected(null)
     window.getSelection()?.removeAllRanges()
-    setDraftAt(handle, draft, draft.length)
+    addToDraft(handle, `${quoteOf(selected.text)}\n`)
     focusComposer(handle)
   }
   return (

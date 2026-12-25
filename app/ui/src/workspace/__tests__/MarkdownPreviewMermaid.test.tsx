@@ -101,4 +101,14 @@ describe('MarkdownPreview mermaid orphan cleanup', () => {
     await waitFor(() => expect(view.container.textContent).toContain('second'))
     expect(view.container.textContent).not.toContain('first')
   })
+
+  it('draws equal diagrams one time, and keeps them while the text changes', async () => {
+    const twice = mermaidDoc('flowchart TD') + '\nmiddle\n\n' + mermaidDoc('flowchart TD')
+    const view = render(<MarkdownPreview content={twice} viewportLine={1} />)
+    await waitFor(() => expect(view.container.querySelectorAll('svg')).toHaveLength(2))
+    view.rerender(<MarkdownPreview content={'new\n\n' + twice} viewportLine={1} />)
+    await waitFor(() => expect(view.container.textContent).toContain('new'))
+    expect(view.container.querySelectorAll('svg')).toHaveLength(2)
+    expect(fakeMermaid.render).toHaveBeenCalledTimes(1)
+  })
 })

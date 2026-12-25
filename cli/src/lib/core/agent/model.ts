@@ -39,6 +39,8 @@ export interface SessionState {
   turn?: SessionTurn;
   pastTurns?: string[];
   beforeCompact?: IdleEdge;
+  /** A compaction runs, by the hooks. */
+  compacting?: true;
   /** The tmux pane of the agent (`%12`), in a tmux session that yaco did not start. Such an agent
    * has no wrapper: its session ends with its process, and the pane stays. */
   pane?: string;
@@ -73,6 +75,7 @@ type StatusWritable = {
   turn?: SessionTurn;
   pastTurns?: string[];
   beforeCompact?: IdleEdge;
+  compacting?: true;
 };
 
 /** A new `statusEnteredAt` only for a real change, also from one `blockReason` to another: the id
@@ -99,6 +102,7 @@ export function setStatus<T extends StatusWritable>(
     endTurn(state);
     if (status === "idle") Object.assign(state, state.beforeCompact);
     delete state.beforeCompact;
+    delete state.compacting;
   }
 }
 

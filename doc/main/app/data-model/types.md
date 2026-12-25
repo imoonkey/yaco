@@ -89,7 +89,7 @@ interface FileNode {
 
 interface GitChange {
   path: string           // project-relative path
-  status: 'M' | 'A' | 'D' | 'U'   // modified, added, deleted, untracked
+  status: 'M' | 'A' | 'D' | 'U' | 'C'   // modified, added, deleted, untracked, conflict
   from?: string          // the old path of a renamed file
 }
 ```

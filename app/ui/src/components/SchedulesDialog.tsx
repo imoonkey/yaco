@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Play, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { DialogShell } from './DialogShell'
 import { ScheduleForm } from './ScheduleForm'
-import { runScheduleNow, updateSchedule, useSchedules, type Schedule, type ScheduleRun } from '../hooks/useSchedules'
+import { readSchedule, runScheduleNow, updateSchedule, useSchedules, type Schedule, type ScheduleRun } from '../hooks/useSchedules'
 import { getProviderUi } from '../lib/providerUi'
 import type { Project } from '../types'
 
@@ -41,7 +41,7 @@ function Run({ run, label = '', timeZone, onOpenSession }: {
 function ScheduleRow({ schedule, timeZone, onEdit, onChanged, onOpenSession }: {
   schedule: Schedule
   timeZone: string
-  onEdit: () => void
+  onEdit: () => Promise<void>
   onChanged: () => Promise<void>
   onOpenSession: (project: string, session: string) => void
 }) {
@@ -61,7 +61,7 @@ function ScheduleRow({ schedule, timeZone, onEdit, onChanged, onOpenSession }: {
   }
 
   return (
-    <li className="flex items-start gap-2 px-4 py-2.5 border-b border-[var(--sol-tab-bg)]">
+    <li className="flex items-start gap-2 px-4 py-2.5 pointer-coarse:py-1.5 border-b border-[var(--sol-tab-bg)]">
       <button
         type="button" role="switch" aria-checked={enabled} aria-label={`${name} on or off`} disabled={busy}
         onClick={() => { void act(() => updateSchedule(id, { enabled: !enabled })) }}
@@ -71,7 +71,7 @@ function ScheduleRow({ schedule, timeZone, onEdit, onChanged, onOpenSession }: {
         {enabled ? 'On' : 'Off'}
       </button>
       <div className="flex-1 min-w-0 text-ui-sm text-[var(--sol-text)]" style={{ lineHeight: 'var(--lh-normal)' }}>
-        <button type="button" onClick={onEdit} title="Edit" className="block w-full text-left truncate cursor-pointer hover:underline">
+        <button type="button" disabled={busy} onClick={() => { void act(onEdit) }} title="Edit" className="block w-full text-left truncate cursor-pointer hover:underline">
           <span className="text-ui-md font-semibold text-[var(--sol-text-dark)]">{name}</span>
           {' '}{project} · {getProviderUi(provider).label}{session === 'same' && ' · same session'}
         </button>
@@ -104,6 +104,13 @@ export function SchedulesDialog({ projects, activeProject, onOpenSession, onClos
 }) {
   const { data, error, refresh } = useSchedules()
   const [editing, setEditing] = useState<Schedule | 'new' | null>(null)
+  const lastOpenRef = useRef(0)
+  // The list on the screen, and the answer to an earlier click, can be from before the last save.
+  const edit = async (id: string) => {
+    const click = ++lastOpenRef.current
+    const schedule = await readSchedule(id)
+    if (click === lastOpenRef.current) setEditing(schedule)
+  }
   const title = editing === null ? 'Schedules' : editing === 'new' ? 'New schedule' : 'Edit schedule'
 
   return (
@@ -114,7 +121,7 @@ export function SchedulesDialog({ projects, activeProject, onOpenSession, onClos
       <div className="shrink-0 flex items-center gap-1 pl-4 pr-2 h-11 border-b border-[var(--sol-tab-bg)]">
         <h2 id="schedules-title" className="flex-1 text-ui-lg font-semibold text-[var(--sol-text-dark)]">{title}</h2>
         {data && editing === null && (
-          <button type="button" onClick={() => setEditing('new')} aria-label="New schedule" title="New schedule" className={ICON_BUTTON}>
+          <button type="button" onClick={() => { lastOpenRef.current++; setEditing('new') }} aria-label="New schedule" title="New schedule" className={ICON_BUTTON}>
             <Plus size={15} />
           </button>
         )}
@@ -138,7 +145,7 @@ export function SchedulesDialog({ projects, activeProject, onOpenSession, onClos
             {data?.schedules.map((schedule) => (
               <ScheduleRow
                 key={schedule.id} schedule={schedule} timeZone={data.timeZone}
-                onEdit={() => setEditing(schedule)} onChanged={refresh} onOpenSession={onOpenSession}
+                onEdit={() => edit(schedule.id)} onChanged={refresh} onOpenSession={onOpenSession}
               />
             ))}
           </ul>

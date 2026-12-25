@@ -44,6 +44,8 @@ The hidden terminal obeys the rules of a hidden tab: it takes no input and sends
 
 The focus follows the switch: to the composer in Chat, and to the terminal in Terminal. If more than one pane changes, the focus stays in the terminal pane that has it. It also stays in an editor or another input that has it.
 
+On a desktop, a letter or a paste after a click in the text goes to the composer (`useTypingAnywhere`): no input has the focus then. Space and the page keys scroll. While a question of the agent is open or text is selected, the keys stay where they are.
+
 A pane in Chat waits for the session list before it mounts a view: it does not know yet if the session is a shell, and a terminal would attach to tmux.
 
 ## Transcript
@@ -69,19 +71,25 @@ A pane in Chat waits for the session list before it mounts a view: it does not k
 
 A cached page can be old: the log can be longer now, or another one. So Send, Stop and the 15 s of a sent message wait until the log was read once since the pane is on screen, and again when an older page shows that the log is another one. Each of them notes the log and its end, and an old end would let an older record settle a new message. Text and focus do not wait.
 
-**Tool groups.** Consecutive tool calls are one collapsed row, for example "Ran 6 commands, made 3 edits". Closed, it is grey: the counts, then the files that it edited (two names, with their lines, and the number of the others) or, without an edit, its last command. It opens to its calls, and a call opens to its input and result, with the exit code and duration when the log has them. A group of one call opens directly to them. A `thought` is a closed row of the group and does not part it. Open rows are kept by call, because an older page can extend a group at its top. A group draws again only when its calls, results or open rows change, because each new item draws the list again. Typed text and the [live text](#live-text) do not draw the list of the log again (`Blocks`). A result is matched to its call by id, and is dropped if the call is not loaded.
+**Tool groups.** Consecutive tool calls are one collapsed row, for example "Ran 6 commands, made 3 edits". Closed, it is grey: the counts, that of the last call at the end, then the files that it edited (two names, with their lines, and the number of the others) or, without an edit, the file or the command of its last call. One command alone has the description of Claude in place of the count; without one, the command, and a `cd` before it is left out. One tool of another kind has its name. It opens to its calls, and a call opens to its input and result, with the exit code and duration when the log has them. An open row hides the command and the folder in its first line, because they are below it in full. A group of one call opens directly to them. A `thought` is a closed row of the group and does not part it. Open rows are kept by call, because an older page can extend a group at its top. A group draws again only when its calls, results or open rows change, because each new item draws the list again. Typed text and the [live text](#live-text) do not draw the list of the log again (`Blocks`). A result is matched to its call by id, and is dropped if the call is not loaded.
 
 **A call that may not have run** is not said to be done: the group says "Requested 1 command", not "Ran". That is a call with no result, and a failed one with no exit code: it can have been declined, blocked or invalid. A call with no result says "No result yet" while its turn goes on, and "No result" after that.
 
 **A call that runs** is "Running 1 command", or "Ran 2 commands, running 1". The log cannot tell this: the ids come from [what the agent does now](#what-the-agent-does-now).
 
-**Edits.** `ToolDiff` draws the diff of the result in place of the input, in the colors of the diff view and with the signs. The row has the file name, then the folder, then the counts, so that a narrow row cuts the folder. A group of one call has them in its own row. A failed edit shows its error too.
+**Edits.** `ToolDiff` draws the diff of the result in place of the input, in the colors of the diff view and with the signs. The row has the file name, then the folder, then the counts, so that a narrow row cuts the folder. A path is relative to the folder of the session (`shownPath`). All lines of a new file are added ones. A group of one call has them in its own row. A failed edit shows its error too.
 
-**Events.** `info` (a line beside the conversation), `turn_end`, `branch` and `subagent_state` are not events. `lastEvent` skips them, so that such a line does not hide an interrupt or a returned prompt and does not unlock Stop. They do not settle a slash command either. A failed turn of Codex has no hook, so an error with a `turn_end` after it ends "Working" before the status does (`hasFailed`). `turn_end` is drawn as "Worked for 2m 14s · 14:05" from 10 s on.
+**Events.** `info` (a line beside the conversation), `turn_end`, `branch`, `subagent_state` and `compact_sizes` are not events. `lastEvent` skips them, so that such a line does not hide an interrupt or a returned prompt and does not unlock Stop. They do not settle a slash command either. A failed turn of Codex has no hook, so an error with a `turn_end` after it ends "Working" before the status does (`hasFailed`).
 
-**Long prompts.** A user message above 600 characters or 8 lines is clipped to 8 drawn lines, with "Show all". The rule reads only the text, so the first layout is final. A sent bubble has the same rule.
+**The end of a turn** is the thin line "Worked for 2m 14s · 14:05" from 10 s on. It stands above the answer: before the first text after the last work of the turn (`answerStart` in `transcript.ts`). A turn without tools has no line.
 
-**Messages of agents.** An `agent` item is one row with the name of the session that sent it and its first line (`AgentText`), and not a bubble. A long one opens in place, as a long notice does. It starts a turn, as a `user` item does (`isPrompt`), but it is no prompt of the user: the prompt history does not have it, and it settles no sent message, except one in which the user pasted the mark itself. -> See: [providers.md](../../cli/providers.md#messages-between-agents)
+**Time.** An answer has its time beside the copy button: on hover, and on touch only at the last text before a prompt or at the end. On a prompt it is a tooltip, and on touch it is in the list of prompts.
+
+**Compaction.** "Conversation compacted · 260k → 19k tokens". Claude logs the sizes before the command and the notice after it, so `toBlocks` joins the two.
+
+**Long prompts.** A user message above 600 characters or 8 lines is clipped to 8 drawn lines, with "Show all". When all of it fits in a wide chat, there is no button; that is measured before the first paint. A sent bubble has the same rule.
+
+**Messages of agents.** An `agent` item is one row with the name of the session that sent it and its first line (`AgentText`), and not a bubble. A long one opens in place, as a long notice does. The name opens that session (`useChatPeers`), as long as one of the project has it that is older than the message: a later one is another agent. It starts a turn, as a `user` item does (`isPrompt`), but it is no prompt of the user: the prompt history does not have it, and it settles no sent message, except one in which the user pasted the mark itself. -> See: [providers.md](../../cli/providers.md#messages-between-agents)
 
 **Unknown items.** An item of a kind that the page does not know draws nothing: the server can be newer than an open page.
 
@@ -103,11 +111,11 @@ The checkout is lexical, as in the explorer: a link in it can lead to a folder o
 
 A file that is nowhere gives "File not found" with the name. An absolute path is only itself. A line number stays. When the folder of the agent is not known, the search begins at the folder of the session, and a message names the file that opens.
 
-**Markdown.** Agent text can quote fetched web pages, so it is untrusted. `chatMarkdown.ts` uses its own `Marked` instance with the HTML tokenizers off: a tag in the source is text. Links open in a new tab and only for `http`, `https` and `mailto`; one that cannot open shows its label and its target. The copy and path controls in the HTML have no handlers: `MessageList` reads their `data-copy` and `data-path`. Text that nests too deep to parse is shown as it is. An image is shown as a link, because its URL would otherwise load without a click. Standard markdown does not end a bold text between punctuation and a letter, which Chinese writes without a space (`**完成。**下一步`); the rules of `lib/cjk.ts`, which the preview uses too, accept it. They also end an address before a CJK mark.
+**Markdown.** Agent text can quote fetched web pages, so it is untrusted. `chatMarkdown.ts` uses its own `Marked` instance with the HTML tokenizers off: a tag in the source is text. Links open in a new tab and only for `http`, `https` and `mailto`; one that cannot open shows its label and its target. The copy and path controls in the HTML have no handlers: `MessageList` reads their `data-copy` and `data-path`. Text that nests too deep to parse is shown as it is. An image is shown as a link, because its URL would otherwise load without a click. A table breaks at words only, and scrolls when it is wider than the chat. A `diff` block has the colors of a diff. Standard markdown does not end a bold text between punctuation and a letter, which Chinese writes without a space (`**完成。**下一步`); the rules of `lib/cjk.ts`, which the preview uses too, accept it. They also end an address before a CJK mark.
 
 ## Subagents
 
-The subagents of Claude Code and Codex. Those that start one after another are one block (`SubagentGroup`) with a row for each: state, name, kind and time. While one works, its row has a clock and its last step.
+The subagents of Claude Code and Codex. Those that start one after another are one block (`SubagentGroup`) with a row for each: state, name, kind and time. While one works, its row has a clock and its last step. The notice of Claude that one finished is shown only when its row is not loaded; the notice of a failure has the reason and always stays.
 
 - **State.** `foldSubagents` joins the start of each with all later states of the loaded items, so a row changes also while the user reads above. Without a state, a call runs while a hook or the open turn says so. One that worked when the process of the agent ended has "no result".
 - **Last step.** `useSubagentSteps` asks each 2 s, one request for a block, while the block is on the screen, the page is visible and no transcript covers it.
@@ -120,7 +128,7 @@ The subagents of Claude Code and Codex. Those that start one after another are o
 
 ## What the agent does now
 
-The last row of the messages says `Working 1:23 · npm test +1`: the time of the turn, the newest call that runs, and how many others run. The time comes first, so that a phone cuts the command. A call with no command, file, pattern or query shows the name of its tool.
+The last row of the messages says `Working 1:23 · npm test +1`, or `Compacting 0:14` while a compaction runs (`context.compacting`): the time of the turn, the newest call that runs, and how many others run. The time comes first, so that a phone cuts the command. A call with no command, file, pattern or query shows the name of its tool.
 
 The data is `live` in the answer to each `/chat` read: `{ turn, startedAt, tools: [{ id, tool, detail, startedAt }], text? }`, or null with no open turn. The hooks of the agent write it. -> See: [state-contract.md](../../cli/state-contract.md#running-tools)
 
@@ -177,8 +185,9 @@ A reply of Claude is on the screen while it is written. It is below the last ite
 The scroller is a reversed column (`flex-direction: column-reverse`) with one child that holds the items in normal order. The browser then holds the bottom, and an older page added at the top moves nothing.
 
 - **Only a part is drawn** (`Span` in `transcript.ts`): the newest 200 blocks, or those around the prompt of a [jump](#prompt-bar), 100 above it and 200 below. The part is counted from the end of the list, so an older page that comes in does not change it. 200 more are drawn when the reader comes near its start or to its end; those that are loaded come before a request. What comes in at the end would move the text, so `scrollTop` is corrected, 100 ms after the last scroll event: at the end of the list a touch scroll has no momentum left. The search of the browser finds only what is drawn.
-- **Frozen tail.** When the user scrolls away from the bottom, the end of the list freezes, sent bubbles included. New items show the pill "New messages". While the end of the list is not drawn, the pill is there too, as "Newest messages". A tap on it, a send from the composer, or a scroll to the bottom ends the freeze. An answer to a [question beside the work](#questions-beside-the-work) does not: it shows the pill.
-- **A chat that closes and opens again**, as each pane switch of a phone does, is where the user read it (`useReadingPlace`): the same frozen tail, the same open rows, and the block that was at the top at the same place. The rows around that block are drawn; when the list opens at the end of that part, it reads on by itself. A page that does not reach back to it, as that of a subagent can, opens at its end. What came in the meantime is behind the pill. A new log, a reload and a tap on a notification open the chat at its end; a chat that is open goes there (`showChatEnd`).
+- **Frozen tail.** When the user scrolls away from the bottom, the end of the list freezes, sent bubbles included. As long as it is frozen, a round arrow leads back to the end; when there is something new it is the pill "New messages". A tap on it, a send from the composer, or a scroll to the bottom ends the freeze. An answer to a [question beside the work](#questions-beside-the-work) does not: it shows the pill.
+- **A pane that gets another width** keeps the block at the top of the view where it is, for a reader who is not at the end.
+- **A chat that closes and opens again**, as each pane switch of a phone does, is where the user read it (`useReadingPlace`, which saves the place each time that the scroll rests, because a split builds the pane again): the same frozen tail, the same open rows, and the block that was at the top at the same place. The rows around that block are drawn; when the list opens at the end of that part, it reads on by itself. A page that does not reach back to it, as that of a subagent can, opens at its end. What came in the meantime is behind the pill. After a reload, the block, its place and the open rows come from `sessionStorage` (`storedPlace.ts`): older pages are read for at most 2 s until they have it. A new log and a tap on a notification open the chat at its end; a chat that is open goes there (`showChatEnd`).
 - **No code writes `scrollTop` in a scroll or touch handler.** Such a write ends the momentum of a touch scroll on iOS. Only what the user does on purpose writes it: the pill, a send, a [jump to a prompt](#prompt-bar), the opening of the chat, the rows that come in at the end of the drawn part, and a disclosure (a tool row, a folded prompt), whose top stays where it is while it opens downward, also when that is below the visible area.
 - **The foot row of the composer has a constant height.** It shows a problem of the session (`Starting…`, `Reconnecting…`, `Crashed`), a suggested reply or a take, Stop, the mic and Send. A row that comes and goes would move the text that the user reads.
 
@@ -187,10 +196,10 @@ The scroller is a reversed column (`flex-direction: column-reverse`) with one ch
 One line above the messages (`PromptBar`) has the prompt of the user that the visible text answers, a button for the previous and one for the next prompt, and, on a tap on its text, the list of all prompts. It is the same on a phone and a desktop. It is not there without a prompt, and not while the keyboard of a phone is open.
 
 - **Only prompts of the user**, drawn or not: the items of kind `user` that are not of a left branch. The first prompt of an agent that another one started is of that kind too.
-- **Previous** goes to the last prompt that starts above the visible text: in an answer, the prompt of that answer. **Next** goes to the next one, and after the newest to the end of the list. After a jump, both count from the prompt where it went (`around`), until the user scrolls or goes to the end: one on the last screen cannot reach the top.
+- **Previous** goes to the last prompt that starts above the visible text: in an answer, the prompt of that answer. In the last answer it goes first to the start of that answer (`stopAbove`), also while the agent writes it: a long one leaves the user at its end. That stop is left out when the prompt and the start of the answer are in one view. **Next** goes to the next one, and after the newest to the end of the list. After a jump, both count from the prompt where it went (`around`), until the user scrolls or goes to the end: one on the last screen cannot reach the top.
 - **The place.** The prompt is at the top. If it is so tall that its answer starts below the middle, that start is at the middle (`landingShift`).
 - **What is not loaded.** While the list is open, and after "previous" with no older prompt loaded, older pages are read with `large=1`: up to 1000 items or 64 MB each, until all is there, the list closes or the prompt is found. Between two of them the new items are read, so replies go on. A 461 MB log has 9 such pages. A bar with no prompt loaded says "Your prompts". A scroll drops a jump that waits.
-- **New output does not move the reader.** A jump freezes the tail, also at the bottom, where only the pill, "next" or a send ends that.
+- **New output does not move the reader.** A jump freezes the tail, also at the bottom, where only the arrow, "next" or a send ends that.
 - **Rows have their real height from the target of a jump to the end of the drawn part** (`laidFrom`), until the tail goes on. A row that was never drawn has a placeholder height. Without this a jump over many rows ends thousands of pixels away, and the text moves while the user reads on. Rows above the target grow upward and move nothing.
 - **One write of `scrollTop` for each tap**, at once or when its page is there.
 
@@ -201,8 +210,10 @@ One line above the messages (`PromptBar`) has the prompt of the user that the vi
 | `processing` | the clock, the running command and Stop; nothing after a Stop until a message is sent | enabled, the agent queues the text |
 | `idle` | the suggested reply, or empty | enabled |
 | `blocked` | empty; a [card](#questions) above has the question or the [permission request](#permissions), or the reason and "Open Terminal" | takes text for later; Send is disabled |
+| gone from the list, for the 3 s until a second look closes the pane | Ended | disabled; the last text stays |
 | `starting` | Starting… | takes text and images; Send waits for the agent |
-| `crashed` | Crashed (exit code) | disabled |
+| `crashed` | Crashed (exit code), and Continue: a new session goes on, as in the menu of the row | disabled |
+| `idle` at a usage limit | Usage limit, and Continue, as in the bell | open |
 
 **Text goes out only while `idle` or `processing`, as a safety rule.** A send ends with Enter, and Enter accepts an open permission or startup dialog. The server refuses such a send too (409). The input stays open while `blocked`, so that a dialog does not stop the user in the middle of a word, but a pane that opens then does not focus it. The status can be wrong while two subagents ask, so the CLI also looks at the screen before each key. -> See: [state-contract.md](../../cli/state-contract.md#send-guard)
 

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Copy } from 'lucide-react'
 import { toast } from 'sonner'
 import { isFileTab } from '../hooks/workspaceTypes'
@@ -42,10 +43,12 @@ export function WorkspaceBreadcrumbs({
   activeTab,
   rootPath,
   onNavigateDir,
+  contents,
 }: {
   activeTab: string | null
   rootPath: string
   onNavigateDir: (dirPath: string) => void
+  contents?: ReactNode
 }) {
   if (!isFileTab(activeTab)) return null
 
@@ -77,6 +80,7 @@ export function WorkspaceBreadcrumbs({
       })}
       <span className="shrink-0" style={{ color: 'var(--sol-text-dark)' }}>{fileName}</span>
       <CopyPathMenu path={activeTab} rootPath={rootPath} />
+      {contents}
     </div>
   )
 }

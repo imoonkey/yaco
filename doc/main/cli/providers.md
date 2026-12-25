@@ -478,7 +478,7 @@ The search for Codex goes back to the `UserMessage` before it, 32 MB at most. A 
 
 `readChatPage(session, cursor?, onLog?)` in `providers/transcript.ts` reads the chat of a
 live session as `ChatItem`s: `user`, `agent`, `assistant`, `thought`, `notice`, `info`, `recap`,
-`interrupted`, `turn_end`, `tool`, `tool_result`, `branch`. An `info` is a line beside the
+`interrupted`, `turn_end`, `compact_sizes`, `tool`, `tool_result`, `branch`. An `info` is a line beside the
 conversation: it starts, ends and answers nothing. `app/server` calls it in process through
 `yaco-cli/core/agent/transcript`. Provider differences end in
 `providers/transcript-items.ts` (one log line → 0..n items); `transcript-diff.ts` makes
@@ -556,14 +556,15 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 | `user` starting `<local-command-stdout>` | `notice`, ANSI stripped; none if empty |
 | `user` starting `<bash-input>` | `user` `! <command>`: the user ran it with `!` |
 | `user` starting `<bash-stdout>` | `notice` with its output and errors, ANSI stripped; none if empty |
-| `user` starting `<task-notification>` | `notice` with its `<summary>`; of a subagent also a `subagent_state` |
+| `user` starting `<task-notification>` | `notice` with its `<summary>`; of a subagent also a `subagent_state`, and `finished` with the `callId` when it is done |
 | `user` starting `[Request interrupted by user` | `interrupted` |
-| `user` `tool_result` block | `tool_result`; with `diff` when `toolUseResult.structuredPatch` has hunks. A new file has none: its content is the input of the call. `exitCode` when the first line of an error is "Exit code N". With `toolUseResult.agentId`, `.resumedAgentId`, or `.task_type` `local_agent` (a `TaskStop`) also a `subagent_state` |
+| `user` `tool_result` block | `tool_result`; with `diff` when `toolUseResult.structuredPatch` has hunks. A new file (`type` `create`) has its content as added lines. `exitCode` when the first line of an error is "Exit code N". With `toolUseResult.agentId`, `.resumedAgentId`, or `.task_type` `local_agent` (a `TaskStop`) also a `subagent_state` |
+| `assistant` `tool_use` block of `Bash` | `tool` with the `description` as `summary` and `isDescribed`, else with the command without a `cd` before it |
 | `assistant` `tool_use` block of `Agent` (old name `Task`) | `subagent` in place of `tool` |
 | `assistant` `text` / `tool_use` / `thinking` block | `assistant` / `tool` / `assistant` when the record has `thinkingDisplay: "updates"` (the text that the terminal shows between tool calls), else `thought`; none without text, which is most of it. With `isApiErrorMessage`, text is a `notice` with `isError`. `AskUserQuestion` gives only the formatted question as `assistant`, and its result an `info` "question → answer" for each question. `ExitPlanMode` gives the plan as `assistant`, and its result an `info` "Plan approved". A result with the words of a user who refused a call also gives an `info` "Refused: …" |
 | `attachment` / `queued_command` | as a `user` record with that text; an `origin` of kind `peer` gives `agent`, another one with `isMeta` none. A message taken up mid-turn is logged **only** here; one that waits for the end of the turn is logged only as `user` |
 | `system` / `local_command` | as a `user` record with that text |
-| `system` / `compact_boundary` | `notice` "Conversation compacted"; none for a `/compact`, where the output of the command (`repeatsCompactSummary`) is this notice |
+| `system` / `compact_boundary` | `compact_sizes` when it has the tokens before and after, then the `notice` "Conversation compacted"; no notice for a `/compact`, where the output of the command (`repeatsCompactSummary`) is this notice |
 | `system` / `away_summary` | `recap` |
 | `system` / `informational` | `info`; none if empty (state of a plugin) |
 | `system` / `scheduled_task_fire` | `notice`: it starts a turn |
@@ -578,7 +579,7 @@ A call is logged when it is complete, so each `tool` has a `tool_result`, if onl
 | `item_completed` / `UserMessage`, `AgentMessage`, `Plan` | `user` (with the count of its images), `assistant`, `assistant`; `skill` blocks give nothing. An `AgentMessage` of `request_user_input_async` also has `questions` (`title`, `options`; none for free text only) and its `callId`. The reply to it in the terminal, `<send_user_message_question_reply>`, is `info` "Answered: …" with the `callId` of the questions in `answers` |
 | `item_completed` / `Reasoning` | `thought` with its summary; none without one |
 | `item_completed` / `CommandExecution` | `tool` (run, without the `bash -lc` wrapper) + `tool_result` with `exitCode` and `durationMs`; error if the exit code is not 0. A declined one has no output or code: its text is the status |
-| `item_completed` / `FileChange` | `tool` (edit; file names) + `tool_result` with one `diff` of all files, each under a heading. An added or deleted file counts all its lines |
+| `item_completed` / `FileChange` | `tool` (edit; file names) + `tool_result` with one `diff` of all files, each under a heading; for several files, `files` has the counts of each. An added or deleted file counts all its lines |
 | `item_completed` / `McpToolCall`, `Extension`, `ImageView`, `CollabAgentToolCall` | `tool` + `tool_result`. The data of a generated picture is left out; its path is an argument |
 | `item_completed` / `ContextCompaction` | `notice` "Conversation compacted" |
 | `item_completed` / `SubAgentActivity` | `started`: `subagent` and `subagent_state`; `completed`, `interrupted`, `interacted`: `subagent_state` |
@@ -669,7 +670,7 @@ records change, the newest last. An absent field did not change. The rules are i
   after a resume until the first prompt.
 - `place` is `{ path, branch }`, and `background` is a count for each kind. Each is null when
   it is not known. `process` names the process of the agent: a caller that holds a page of
-  another one drops its `mode`. These are as they are at the read, so the newest page and
+  another one drops its `mode`. `compacting` says that a compaction runs. These are as they are at the read, so the newest page and
   each poll have them, and an older page has not.
 
 | | Claude | Codex |

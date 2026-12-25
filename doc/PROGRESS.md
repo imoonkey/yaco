@@ -1,3 +1,96 @@
+## 2026-12-25: Closer rows on a phone
+
+- On a phone each list has the row height of the session list, 26 px (`--touch-row`): projects, files, menus, commits, worktrees, search and the prompts of a chat. A red menu item keeps its height and its distance, because a wrong tap costs there.
+- -> See: [mobile.md](main/app/ui/mobile.md), [design-system.md](main/app/ui/design-system.md)
+
+## 2026-12-25: Chat is easier to read
+
+- A table breaks at words only and scrolls. Before, `overflow-wrap: anywhere` made a column as narrow as one letter.
+- A command row has the description of Claude, or the command without a `cd` before it. A path is relative to the session, and is said one time. A new file and each file of an edit of several have their counts.
+- "Worked for 2m 14s · 14:05" is a thin line above the answer. Answers and prompts have their time.
+- "Compacting" while a `/compact` runs, and "260k → 19k tokens" after it. No second notice for a subagent whose row says that it is done.
+- **Fix:** "Show all" below a prompt that was already complete.
+- -> See: [chat-view.md](main/app/ui/chat-view.md), [providers.md](main/cli/providers.md#chat-transcript)
+
+## 2026-12-25: Moving in a chat
+
+- A round arrow leads back to the end as soon as the user reads further up; it has words only for news. The way up stops first at the start of the last answer, also while the agent writes it.
+- On a desktop, a letter or a paste after a click in the text goes to the composer. "Copy message" is no stop of the Tab key, and the messages have a name for a screen reader.
+- After a reload a chat is where the user read it: the block and the open rows, without text, are in `sessionStorage`.
+- The name on a message of another agent opens its session. A crash and a usage limit have Continue in the chat, with the actions of the session menu and of the bell.
+- "Loading chat…" comes after 250 ms, a session that ends keeps its last text with "Ended" until its pane closes, and the last words of an agent in the session list have no Markdown signs.
+
+Docs: [chat-view.md](main/app/ui/chat-view.md).
+
+## 2026-12-25: Commands, menus and answers in Chat
+
+- A command such as `/usage` goes out as it is typed, and does not look like work. When it opens a menu in the terminal, Chat says so and can close it, but only a menu that says that Escape closes it, never a dialog that asks (`yaco agent close-menu`).
+- No message goes into the side question of Claude (`/btw`), and a command that the agent does not know comes back into the draft.
+- Several questions come one at a time, with the digits of the terminal. Words under a permission card go out with the denial ("Deny and send"). An edit shows its changed lines. Escape in the composer stops the agent, Alt+Enter makes a new line.
+- **Fix:** a question in plan mode can be answered in Chat.
+- **Fix:** a click on a schedule right after a save opened the form with the old text.
+- -> See: [chat-view.md](main/app/ui/chat-view.md), [providers.md](main/cli/providers.md#menus)
+
+## 2026-12-25: Lists that hold still
+
+- **Fix:** with `Cmd` held, the numbers in the Projects list made each row higher, and in the session list they pushed the name (`Cmd+Ctrl`). They stand in the free space before the name now, and nothing moves.
+- **Fix:** each change of the bell locked the answer buttons of all questions for 0.6 s, so a list that changes all the time never opened them. Only a row that moved is locked.
+- **Fix:** a timer of Claude, or the prompt of a schedule, with the quote of an open question closed the question. Only a message of the user does.
+- -> See: [asks.md](main/cli/asks.md#an-answer-in-own-words)
+
+## 2026-12-25: Two trials: WebGL in the terminal, and comments on lines of a diff
+
+- WebGL draws a terminal while it is shown, not on a phone. A hidden terminal gives its context back, because a browser has only some for each page. Without WebGL, or after a lost context, the DOM draws it as before.
+- A click on a line number of a diff opens a box. The comments collect in the chat draft of the agent, each with `path:line` and the code, and the user sends them.
+- Each one is a merge of its own, so one revert takes it away.
+- -> See: [sessions-and-terminal.md](main/app/ui/workspace/sessions-and-terminal.md), [explorer-and-changes.md](main/app/ui/workspace/explorer-and-changes.md#comments-on-lines)
+
+## 2026-12-25: A page from before a deploy loads the new build also on a slow network
+
+- **Fix:** on a touch screen the page cancelled its own reload when its document needed more than about 0.2 s, and stayed at "Loading the new version…". After 3 s there is a Reload button too.
+- -> See: [app-shell.md](main/app/ui/app-shell.md)
+
+## 2026-12-25: Reading and answering a document of an agent
+
+- **Fix:** the text in a Markdown preview moved when an agent wrote above it. Blocks that did not change stay the same elements, so the reading place, a selection and a drawn diagram stay.
+- **Fix:** a link in a document lost its line or heading, `[x](cart.ts:60)` did nothing or opened a file of that name, and a search hit in a preview did not scroll. Ids of headings are those of GitHub, each one time.
+- A Markdown file from a chat or a document opens as a page in a new tab.
+- **Fix:** in a narrow pane or on a phone, columns of a table were 54 px wide and a wide diagram 48 px high. Both keep a readable size and scroll.
+- **Fix:** on a phone a file could be saved only in the menu of a long press. An edited file has a Save button.
+- "Contents" beside the file name lists the headings.
+- Comment on a paragraph in the preview: a `>` quote under it, saved in the file, or the paragraph with the remark in the input of the open session.
+- -> See: [editor-and-preview.md](main/app/ui/workspace/editor-and-preview.md#reading-and-answering)
+
+## 2026-12-25: From "the agent is done" to merged and cleaned up
+
+- **Fix:** `yaco worktree merge` of a worktree that began at a milestone went to `main`, with the half milestone. A worktree now keeps the branch that it began at: merge, cleanup and "Show changes" use it. The merge is in the checkout that has that branch.
+- **Fix:** a commit or a merge in a worktree was in the worktree list and the task badges after up to 60 s. Now at once.
+- **Fix:** a rebase that stopped at a conflict showed as "(detached)" with a modified file. The list has its branch and "rebasing", and the file has a `C`.
+- **Fix:** an unsaved edit of a file in a worktree went out of sight with the worktree. The page offers it with Copy, and says that it shows the main folder now.
+- A conflict of a local merge names the files and the next step. A second `--mode pr` gives the URL of the open pull request. A merge says how many commits it brought and when the primary checkout left another branch.
+- `yaco worktree cleanup <slug>` takes a squash merge as merged. It needed `--force`, which also deletes changes that are not committed.
+- A command in a folder that was deleted says so.
+- -> See: [worktree.md](main/cli/worktree.md), [libs.md](main/app/backend/libs.md#project-watcherts), [persistence.md](main/app/data-model/persistence.md)
+
+## 2026-12-25: A file from a chat does not cover the chat
+
+- **Fix:** a file name in a chat opened over that chat, also when another group showed documents. It opens in that group now, the last used one if there are several. With one group it opens there, as before.
+- -> See: [state.md](main/app/frontend/state.md)
+
+## 2026-12-25: Several agents side by side
+
+Tried with 61 made-up sessions, four panes, 1920 and 1440 px.
+
+- **Fix:** "Open beside" gave the new group half of the last one: 701, 349, 172 and 173 px for four agents. The groups in one row or column are equal now, also after one closes, unless the user dragged a divider there.
+- **Fix:** the strip "next" in the top bar opened the same session again while the pointer rested on it.
+- **Fix:** Cmd+Ctrl with an arrow pinned each session on the way, because a modifier key alone counted as input. It left one tab for each.
+- **Fix:** the active tab could be out of view in a narrow strip.
+- **Fix:** a chat that the user read above its end jumped to the end when a split built its pane again, and moved when its width changed.
+- **Fix:** in a smaller window the pane that grows paid for the sidebars alone; all panes keep their proportions now.
+- **Fix:** a terminal that got narrower showed old cells after its last column.
+- `Cmd+Ctrl+0` opens the next session that needs the user. `Cmd+K Cmd+←/→` goes to the pane beside.
+- -> See: [sessions-and-terminal.md](main/app/ui/workspace/sessions-and-terminal.md#terminal-tabs), [keyboard.md](main/app/ui/keyboard.md)
+
 ## 2026-12-25: An answer of one's own in the bell
 
 - A tapped option arrives as `My answer: <label>` under the quote of the question.

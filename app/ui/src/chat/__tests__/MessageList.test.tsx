@@ -4,7 +4,8 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MessageList, type MessageListProps } from '../MessageList'
-import { updateChatSession } from '../sessionStore'
+import { getChatSession, updateChatSession } from '../sessionStore'
+import { placeIn } from '../storedPlace'
 import type { ChatItem, SentMessage } from '../transcript'
 
 const clipboard = vi.hoisted(() => ({ writeTextToClipboard: vi.fn() }))
@@ -45,6 +46,28 @@ it('a message that is not confirmed goes at a tap, also while the user reads fur
   click('Dismiss message')
   expect(onDismiss).toHaveBeenCalledWith(1)
   expect(screen.queryByTestId('chat-sent')).toBeNull()
+})
+
+it('the line of a turn, which has the last key of the turn, is no reading place', () => {
+  const items = [bash(1), result(2), item(3, { kind: 'assistant', text: 'the answer' }), item(4, { kind: 'turn_end', durationMs: 60_000 }), item(5, { kind: 'user', text: 'next' })]
+  const tops: Record<string, number> = { '1:0': -90, '4:0': -10, '3:0': 10, '5:0': 100 }
+  const rects = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const top = tops[(this as HTMLElement).dataset.block ?? '']
+    return (top === undefined ? { top: 0, bottom: 300, height: 300, width: 100 } : { top, bottom: top + 20, height: 20, width: 100 }) as DOMRect
+  })
+  mount(items)
+  expect([...document.querySelectorAll<HTMLElement>('[data-block]')].map(block => block.dataset.block)).toEqual(['1:0', '4:0', '3:0', '5:0'])
+  const scroller = screen.getByTestId('chat-scroller')
+  Object.defineProperty(scroller, 'scrollTop', { value: -200, writable: true })
+  fireEvent.scroll(scroller)
+  cleanup()
+  rects.mockRestore()
+  const { place } = getChatSession('a')
+  expect(place).toMatchObject({ key: '3:0', top: 10 })
+  // The page after a reload, without the work of the turn: it draws no line, and has the place.
+  const page = { epoch: 2, logId: 'l', start: 3, end: 999, items: items.slice(2), context: {} }
+  expect(placeIn(page, { logId: 'l', end: 999, key: place!.key, top: 10, openRows: [] })).toMatchObject({ key: '3:0' })
+  updateChatSession('a', () => ({ place: null }))
 })
 
 describe('the place where the user read, in a long list that opens again', () => {
@@ -112,6 +135,10 @@ describe('the preview', () => {
     mount([], { preview, work: { turnStart: null, statusStart: undefined, tools: [] } })
     expect(screen.getByTestId('chat-preview').nextElementSibling).toBe(screen.getByTestId('chat-working'))
   })
+  it('says that a compaction runs', () => {
+    mount([], { work: { turnStart: null, tools: [], compacting: true } })
+    expect(screen.getByTestId('chat-working').textContent).toBe('Compacting…')
+  })
   it('is no empty chat', () => {
     mount([], { preview })
     expect(screen.queryByText('No messages yet')).toBeNull()
@@ -134,6 +161,20 @@ describe('tool calls', () => {
     mount([...edit(1, '/r/a.ts', 2), ...edit(3, '/r/b.ts', 1), ...edit(5, '/r/a.ts', 3), ...edit(7, '/r/c.ts', 1)])
     expect(screen.getByTestId('chat-tool-group').textContent).toMatch(/a\.ts\+5 −2b\.ts\+1 −1\+1$/)
   })
+  it('one command says what it does in place of a count', () => {
+    const described = { ...bash(1), summary: 'Build the app', isDescribed: true } as ChatItem
+    const { update } = mount([described], { turnOpen: true, running: new Set(['c']) })
+    const row = () => screen.getByTestId('chat-tool-group').textContent
+    expect(row()).toBe('RunningBuild the app')
+    update({ running: new Set(), page: { epoch: 1, logId: 'l', start: 0, end: 999, items: [described, result(2)], context: {} } })
+    expect(row()).toBe('Build the app')
+    click('Build the app')
+    expect(screen.getByLabelText('Input').textContent).toBe('make')
+  })
+  it('one tool of another kind is named', () => {
+    mount([item(1, { kind: 'tool', callId: 'c', action: 'other', name: 'WebSearch', summary: 'median', input: 'query: median' }), result(2)])
+    expect(screen.getByTestId('chat-tool-group').textContent).toBe('Used WebSearchmedian')
+  })
   it('gets its result, and further calls, while the group is on the screen', () => {
     const page = (...items: ChatItem[]) => ({ page: { epoch: 1, logId: 'l', start: 0, end: 999, items, context: {} } })
     const call = bash(1)
@@ -152,6 +193,16 @@ describe('tool calls', () => {
     expect(button('Ran 1 command, requested 2 commands')).toBeTruthy()
     expect(screen.queryByText('running')).toBeNull()
   })
+  it('a group without edits ends with the file of its last call', () => {
+    const read = item(3, { kind: 'tool', callId: 'd', action: 'read', name: 'Read', summary: '/r/docs/a.md', input: '', path: '/r/docs/a.md' })
+    mount([bash(1), result(2), read, result(4, {}, 'd')])
+    expect(screen.getByTestId('chat-tool-group').textContent).toBe('Ran 1 command, looked up 1 itema.md docs/')
+  })
+  it('names each file of one call that edited several', () => {
+    const files = [{ path: '/r/a.ts', added: 2, removed: 1 }, { path: '/r/new.ts', added: 9, removed: 0 }]
+    mount([item(1, { kind: 'tool', callId: 'c', action: 'edit', name: 'Edit', summary: 'a.ts, new.ts', input: '' }), result(2, { diff: { text: '', added: 11, removed: 1, files } })])
+    expect(screen.getByTestId('chat-tool-group').textContent).toBe('Made 1 edita.ts+2 −1new.ts+9 −0')
+  })
   it('a call of a turn that was interrupted does not wait in the next one', () => {
     mount([bash(1), item(2, { kind: 'interrupted' }), item(3, { kind: 'user', text: 'again' })], { turnOpen: true })
     click('Requested 1 command')
@@ -169,9 +220,9 @@ describe('tool calls', () => {
 
   it('an edit has the name first and the counts in its row, then its diff in place of the input', () => {
     mount([edit(1, 'a', '/r/src/notes.md'), result(2, { diff }, 'a'), bash(3), result(4)])
-    click('Ran 1 command, made 1 edit')
+    click('Made 1 edit, ran 1 command')
     const row = button(/^Edit/)
-    expect(row.textContent).toBe('Editnotes.md /r/src/+1 −2')
+    expect(row.textContent).toBe('Editnotes.md src/+1 −2')
     fireEvent.click(row)
     const lines = [...screen.getByLabelText('Diff').children].map(line => [line.getAttribute('data-line'), line.textContent])
     expect(lines).toEqual([['hunk', '@@ -1 +1 @@'], ['context', ' x'], ['removed', '-a'], ['added', '+b']])
@@ -180,7 +231,7 @@ describe('tool calls', () => {
   })
   it('an edit alone has them in its closed row', () => {
     mount([edit(1, 'a', '/r/src/notes.md'), result(2, { diff }, 'a')])
-    expect(screen.getByRole('button').textContent).toBe('Made 1 editnotes.md /r/src/+1 −2')
+    expect(screen.getByRole('button').textContent).toBe('Made 1 editnotes.md src/+1 −2')
   })
   it('a relative path opens the file in the folder of the session', () => {
     mount([edit(1, 'a', 'src/a.ts'), result(2, {}, 'a')], { place: { root: '/r', folder: '/r/sub' } })
@@ -201,7 +252,7 @@ describe('tool calls', () => {
   it('opens the file of a call, unless it is outside of the checkout', () => {
     mount([edit(1, 'a', '/r/src/a.ts'), result(2, {}, 'a')])
     click(/^Made 1 edit/)
-    click('/r/src/a.ts')
+    click('src/a.ts')
     expect(onOpenFile).toHaveBeenCalledWith({ name: '/r/src/a.ts', folder: '/r' })
     cleanup()
     mount([edit(1, 'a', '/tmp/a.ts'), result(2, {}, 'a')])
@@ -239,8 +290,18 @@ describe('the folder of a path in a text', () => {
 
 describe('messages', () => {
   it('says how long a turn took', () => {
-    mount([{ ...item(1, { kind: 'turn_end', durationMs: 134_000 }), ts: new Date(2026, 11, 23, 14, 5).toISOString() }])
+    mount([bash(1), { ...item(2, { kind: 'turn_end', durationMs: 134_000 }), ts: new Date(2026, 11, 23, 14, 5).toISOString() }])
     expect(screen.getByText('Worked for 2m 14s · 14:05')).toBeTruthy()
+  })
+
+  it('has the time of an answer beside its copy button, and that of a prompt as a tooltip', () => {
+    const ts = new Date(2025, 11, 23, 14, 5).toISOString()
+    mount([{ ...item(1, { kind: 'user', text: 'Go.' }), ts }, { ...item(2, { kind: 'assistant', text: 'Done.' }), ts }])
+    const time = document.querySelector('time')!
+    expect(time.dateTime).toBe(ts)
+    expect(time.textContent).toMatch(/23/) // Of another day: the date.
+    expect(time.title).toMatch(/2025.*14:05/)
+    expect(document.querySelector<HTMLElement>('.chat-bubble')!.title).toBe(time.title)
   })
 
   it('marks only the notice of an error', () => {
@@ -355,4 +416,56 @@ describe('a message of another agent', () => {
     click(/w-login Done\./)
     expect(screen.getByText(/report\.md/)).toBeTruthy()
   })
+})
+
+describe('the name on a message of another agent', () => {
+  const open = vi.fn()
+  const agent = (text: string) => item(1, { kind: 'agent', from: 'w-login', text })
+  beforeEach(() => open.mockReset())
+  it.each(['Done.', 'Done.\nThe report is in report.md'])('opens its session when it lives: %j', (text) => {
+    mount([agent(text)], { peers: { opens: (name: string) => name === 'w-login', open } })
+    fireEvent.click(screen.getByRole('button', { name: 'Open session w-login' }))
+    expect(open).toHaveBeenCalledWith('w-login', null)
+    expect(screen.queryByText(/report\.md/)).toBeNull()
+  })
+  it('leaves the rest of the row for its text', () => {
+    mount([agent('Done.\nThe report is in report.md')], { peers: { opens: (name: string) => name === 'w-login', open } })
+    click(/w-login Done\./)
+    expect(screen.getByText(/report\.md/)).toBeTruthy()
+    expect(open).not.toHaveBeenCalled()
+  })
+  it('is text when the session has ended', () => {
+    mount([agent('Done.')], { peers: { opens: () => false, open } })
+    expect(screen.queryByRole('button', { name: /w-login/ })).toBeNull()
+  })
+})
+
+describe('the way back to the end', () => {
+  const scrollTo = (top: number) => {
+    const scroller = screen.getByTestId('chat-scroller')
+    Object.defineProperty(scroller, 'scrollTop', { value: top, writable: true, configurable: true })
+    fireEvent.scroll(scroller)
+  }
+  const pill = () => document.querySelector('.chat-pill')
+  const items = [item(1, { kind: 'assistant', text: 'a' })]
+  it('is an arrow as soon as the user reads further up, and has words only for news', () => {
+    const { update } = mount(items)
+    expect(pill()).toBeNull()
+    scrollTo(-100)
+    expect(screen.getByRole('button', { name: 'Newest messages' }).textContent).toBe('')
+    update({ page: { epoch: 1, logId: 'l', start: 0, end: 1999, items: [...items, item(1000, { kind: 'assistant', text: 'b' })], context: {} } })
+    expect(pill()!.textContent).toBe('New messages ')
+    fireEvent.click(pill()!)
+    expect(pill()).toBeNull()
+  })
+  it('does not take the focus from the message that the user writes', () => {
+    mount(items)
+    scrollTo(-100)
+    expect(fireEvent.mouseDown(pill()!)).toBe(false)
+  })
+})
+
+it('the messages have a name, and "Copy message" is no stop of the Tab key', () => {
+  mount([item(1, { kind: 'assistant', text: 'a' })])
+  expect(within(screen.getByRole('region', { name: 'Conversation' })).getByRole('button', { name: 'Copy message' }).tabIndex).toBe(-1)
 })

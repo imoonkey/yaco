@@ -39,6 +39,7 @@ interface StateFile {
   notice?: string                             // what the current state is about: the question, the permission request, or the last message
   pastTurns?: string[]                        // ids of the last 8 turns that ended or were replaced, newest last
   beforeCompact?: { statusEnteredAt, idleReason?, notice? }  // only during a `/compact`: the idle before it, which comes back at its end
+  compacting?: true                           // a compaction runs, a `/compact` or one in a turn: only shown
   pane?: string                               // tmux pane id of the agent; only in a tmux session that yaco did not start
   processStart?: string                       // start time of `pid`; only with `pane`, on Linux
 }

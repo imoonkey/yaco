@@ -38,8 +38,16 @@ it('puts the selected text as a quote below the draft, and goes away', async () 
   expect(quote()).toBeNull()
   await select('a', 'b', 'First line.\n\nSecond line.\n')
   fireEvent.click(quote()!)
-  expect(getChatSession('q-1').draft).toBe('before\n> First line.\n>\n> Second line.\n')
+  expect(getChatSession('q-1').draft).toBe('before\n\n> First line.\n>\n> Second line.\n')
   expect(quote()).toBeNull()
+})
+
+it('goes above the start of an answer, which stays the last thing', async () => {
+  updateChatSession('q-1', () => ({ draft: '> Which port?\nMy answer: ' }))
+  render(<Harness />)
+  await select('a', 'b', 'First line.')
+  fireEvent.click(quote()!)
+  expect(getChatSession('q-1').draft).toBe('> First line.\n\n\n> Which port?\nMy answer: ')
 })
 
 it('is there only for a selection inside the text of the chat', async () => {

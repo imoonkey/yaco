@@ -157,6 +157,18 @@ merges. A click on one shows only what that commit changed, also in the diff and
 **Show all**, goes back. One commit alone starts folded. A chosen commit that the branch loses (an amend, a rebase)
 gives way to the whole comparison. (`CommitList.tsx`, `shownOf` in `compareState.ts`)
 
+### Comments on lines
+
+A click on a line number of a diff against the working tree opens a box below the diff. A click on another number
+makes a range; a second click on the same number, or **Copy**, copies `path:line`. **Add** (Enter on a desktop) puts
+the reference, the text of at most 5 lines and the comment at the end of the chat draft of the session under **For**:
+the one that the user came from with **Show changes**, else the only one of the checkout, else the one that the user
+chooses. The start of an answer to a question (`My answer:`) stays last in the draft. Nothing is sent: **Open chat**
+goes to the draft. When the file changes under an open box, the marks go away and the next click starts again; the
+comment keeps the lines that it was written for. While agents show as terminals, the button is **Open terminal** and moves the draft into the input
+box of the agent; when that has other text, the draft stays in Chat and a notice says so. Images stay in Chat. With no such session, and
+for a commit or two commits, a click copies at once. (`LineComment.tsx`)
+
 ### Refresh
 
 Git status refreshes via SSE `git` channel with 30s fallback polling. The

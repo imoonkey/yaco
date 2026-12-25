@@ -8,6 +8,7 @@ import {
   mainGroup,
   runTag,
   type ExternalWorktreeFixture,
+  terminalText,
 } from './helpers/workspace'
 
 // End-to-end integration capstone for the worktree-as-view redesign (design §7.3).
@@ -66,7 +67,6 @@ const termWsReadyState = (page: Page): Promise<number> =>
 // --- Locators (the real affordances) ---
 const fileTree = (page: Page) => page.locator('[role="tree"]')
 const xterm = (page: Page) => page.locator('.yaco-terminal-xterm')
-const xtermRows = (page: Page) => page.locator('.yaco-terminal-xterm .xterm-rows')
 const sessionRow = (page: Page, name: string) => activityPanel(page).getByText(name, { exact: true }).first()
 const terminalTab = (page: Page, name: string) =>
   page.locator(`[data-testid="group-tab"][data-tab-kind="terminal"][title="${name}"]`)
@@ -194,7 +194,7 @@ test.describe('Worktree-as-view: external worktree end-to-end', () => {
     await xterm(page).click()
     await page.keyboard.type('echo EXTTERMREADY')
     await page.keyboard.press('Enter')
-    await expect(xtermRows(page)).toContainText('EXTTERMREADY', { timeout: 15_000 })
+    await expect.poll(() => terminalText(xterm(page)), { timeout: 15_000 }).toContain('EXTTERMREADY')
     const xtermNode = await xterm(page).elementHandle()
     expect(xtermNode).not.toBeNull()
     await xtermNode!.evaluate(el => el.setAttribute('data-ext-probe', 'attached'))

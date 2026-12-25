@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
 import { DEVICES, FakeSession, openChat, type Device, type Provider } from './helpers/chat'
-import { createFixtureProject, type FixtureProject } from './helpers/workspace'
+import { createFixtureProject, type FixtureProject, terminalText } from './helpers/workspace'
 
 // A question of an agent, answered in Chat: the real hook writes the record, the real
 // server compares it with the screen, and `yaco agent answer` presses the keys in a tmux
@@ -109,7 +109,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await expect(send(page)).toHaveCount(0)
         await expect(card(page).getByRole('radio', { name: 'Small' })).toBeDisabled()
         await card(page).getByRole('button', { name: 'Open Terminal' }).click()
-        await expect(page.locator('.yaco-terminal-xterm')).toContainText('Which extras do you want?')
+        await expect.poll(() => terminalText(page.locator('.yaco-terminal-xterm'))).toContain('Which extras do you want?')
       })
 
       test('a dialog that changed since the last look gets no key', async ({ page }) => {

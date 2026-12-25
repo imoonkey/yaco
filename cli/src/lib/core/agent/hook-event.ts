@@ -120,7 +120,10 @@ export function applyHookEvent(
 ): SessionState | null {
   if (isLate(state, event, turn)) return null;
   const next: SessionState = { ...state };
-  if (!COMPACT_EVENTS.has(event)) delete next.beforeCompact; // A turn, so its idle is a new one.
+  if (!COMPACT_EVENTS.has(event)) {
+    delete next.beforeCompact; // A turn, so its idle is a new one.
+    delete next.compacting;
+  }
   const isQuestionTool = toolName !== undefined && QUESTION_TOOLS.has(toolName);
 
   switch (event) {
@@ -172,12 +175,14 @@ export function applyHookEvent(
     // An automatic compaction is a part of its turn. A `/compact` runs between turns: no Stop follows,
     // and a turn that is open then was interrupted.
     case "PreCompact":
-      if (trigger !== "manual") return null;
+      next.compacting = true;
+      if (trigger !== "manual") return trigger === "auto" && next.status === "processing" ? next : null;
       startCompact(next);
       endTurn(next);
       return next;
     case "PostCompact":
-      if (trigger !== "manual" || next.turn) return null;
+      delete next.compacting;
+      if (trigger !== "manual" || next.turn) return state.compacting ? next : null;
       setStatus(next, "idle");
       return next;
     case "PermissionRequest":
@@ -290,9 +295,9 @@ async function refusedRequests({ handle, createdAt, provider }: SessionState): P
   }
 }
 
-/** Without what changes while no event of the session comes: a rename, the time of a message, a
- * `/clear` of the parent. */
-function momentOf({ handle: _, userAt: __, parentSession: ___, parentCreatedAt: ____, parentSessionId: _____, ...moment }: SessionState): string {
+/** Without what changes while no event of the session comes (a rename, the time of a message, a
+ * `/clear` of the parent), and without what is only shown. */
+function momentOf({ compacting: ______, handle: _, userAt: __, parentSession: ___, parentCreatedAt: ____, parentSessionId: _____, ...moment }: SessionState): string {
   return JSON.stringify(moment);
 }
 
@@ -352,9 +357,10 @@ export async function runHookEventForSession(
   // A rename can move the state while the hook waits.
   const moved = found ? null : followSession(before);
   if (moved) written = updateState(moved, change);
-  if (eventName === "UserPromptSubmit" && isFromUser(eventName, input)) await closeAnsweredAsks(written ?? before, input.prompt!);
   if (written && written.sessionId !== before.sessionId) followParentSession(before, written);
-  if (written && eventName === "UserPromptSubmit" && written.userAt !== before.userAt) await forgetTimer(before, written, input);
+  if (written && eventName === "UserPromptSubmit" && written.userAt !== before.userAt && !await forgetTimer(before, written, input)) {
+    await closeAnsweredAsks(written, input.prompt!);
+  }
   if (written && !isResolvedSessionId(before.sessionId) && (eventName === "SessionStart" || eventName === "UserPromptSubmit")) {
     (await import("./origin.ts")).recordOriginIfResolved(written);
   }
@@ -374,21 +380,22 @@ const PROMPT_RECORD_WAIT_MS = 500;
 const PROMPT_RECORD_POLL_MS = 25;
 
 /** A timer of Claude (`/loop`, a wakeup) sends a prompt as the user does, and only the log tells
- * them apart: then the message before it is still the last one of the user. */
-async function forgetTimer(before: SessionState, written: SessionState, input: HookInput): Promise<void> {
+ * them apart: then the message before it is still the last one of the user. True for a timer. */
+async function forgetTimer(before: SessionState, written: SessionState, input: HookInput): Promise<boolean> {
   const turn = turnOf(input);
   // A timer waits for the end of a turn, so a prompt during one is of the user.
-  if (written.provider !== "claude" || !turn || turn === before.turn?.id) return;
+  if (written.provider !== "claude" || !turn || turn === before.turn?.id) return false;
   // The first hook of a session comes before its log.
-  if (!input.transcript_path || !existsSync(input.transcript_path)) return;
+  if (!input.transcript_path || !existsSync(input.transcript_path)) return false;
   const { promptSourceOf } = await import("./providers/output.ts");
   let source: string | null = null;
   for (const end = Date.now() + PROMPT_RECORD_WAIT_MS; source === null && Date.now() < end;) {
     source = await promptSourceOf(input.transcript_path, turn);
     if (source === null) sleepSync(PROMPT_RECORD_POLL_MS);
   }
-  if (source !== "system") return;
+  if (source !== "system") return false;
   updateState(written, (state) => (state.userAt === written.userAt ? { ...state, userAt: before.userAt } : null));
+  return true;
 }
 
 /** This is only shown: the status must be written without it. */

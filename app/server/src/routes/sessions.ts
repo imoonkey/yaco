@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { UPLOAD_MAX_BYTES, UPLOAD_MAX_PER_MESSAGE } from '../lib/constants'
 import { getHistory } from '../lib/history'
+import { withoutMarkdown } from '../lib/plain-text'
 import { answerAgentSession, closeAgentSession, continueStoppedSessions, closeAgentMenu, interruptAgentSession, takeBackInput, readSessionsFromStateFiles, readSessionTree, readAllSessionsFromStateFiles, readStateFiles, renameAgentSession, sendToSession, openAgentSession, takesInputNow, type AgentSessionState } from '../lib/agent'
 import { YacoCommandError, failFromCliError } from '../lib/yaco-cli'
 import { loadProjects } from '../lib/projects'
@@ -67,6 +68,7 @@ async function buildSessionsResponse(projectName: string | null): Promise<unknow
   ]))
   const enriched = agentSessions.map(s => ({
     ...s,
+    ...(s.status === 'idle' && s.notice && { notice: withoutMarkdown(s.notice) }),
     summary: summaries.get(s.name) ?? '',
     worktree: worktreesByProject.has(s.project)
       ? extractWorktreeSlug(s.sessionPath, worktreesByProject.get(s.project)!)
@@ -333,10 +335,11 @@ function failKeys(c: Context, e: unknown): Response {
 app.post('/:handle/send', async (c) => {
   const handle = c.req.param('handle')
   if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
-  const body = await c.req.json<{ text?: unknown; images?: unknown } | null>().catch(() => null)
+  const body = await c.req.json<{ text?: unknown; images?: unknown; draft?: unknown } | null>().catch(() => null)
   const { text, images: names = [] } = body ?? {}
   if (!Array.isArray(names) || names.length > UPLOAD_MAX_PER_MESSAGE) return fail(c, 400, `images must be a list of at most ${UPLOAD_MAX_PER_MESSAGE}`)
   if (typeof text !== 'string' || (!text.trim() && names.length === 0)) return fail(c, 400, 'text required')
+  if (body?.draft === true && names.length > 0) return fail(c, 400, 'a draft has no images')
   const state = await readSessionState(handle)
   if (!state) return fail(c, 404, `no agent session named "${handle}"`)
   // A send ends with Enter, and Enter accepts an open dialog. A `starting` session can have one
@@ -347,7 +350,7 @@ app.post('/:handle/send', async (c) => {
   const images = await Promise.all(names.map(findUpload))
   if (!images.every(path => path !== null)) return fail(c, 400, 'an image is no longer on the server; remove it and attach it again')
   try {
-    await sendToSession(handle, text, { ifReady: true, images })
+    await sendToSession(handle, text, body?.draft === true ? { draft: true } : { ifReady: true, images })
     return c.json({})
   } catch (e) {
     return failKeys(c, e)

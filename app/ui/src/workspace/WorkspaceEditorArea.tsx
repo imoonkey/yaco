@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback, lazy, Suspense, Component, type ReactNode } from 'react'
+import { useState, useRef, useEffect, useCallback, useMemo, lazy, Suspense, Component, type ReactNode } from 'react'
 import { Editor } from '../components/Editor'
 import type { DiffHunk } from '../lib/parseDiff'
 import type { ParsedFileDiff } from '../lib/parseDiff'
@@ -6,6 +6,8 @@ import type { DiffFiles } from './diff/DiffTab'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { VResizeHandle, HResizeHandle } from './ResizeHandle'
 import { KEYS } from '../lib/keys'
+import type { FileLink } from './markdown'
+import type { JumpRequest, Quote } from './context'
 
 // The preview parses and lays out the WHOLE document, so in a large file even a throttled render
 // blocks the typing. Only a pause renders it.
@@ -79,6 +81,9 @@ export function WorkspaceEditorArea({
   onForceSave,
   onViewportLine,
   onActivateLine,
+  onComment,
+  onQuote,
+  instanceId,
   onNavigateToFile,
   onNavigateDir,
   onFocus,
@@ -95,6 +100,7 @@ export function WorkspaceEditorArea({
   diffFiles,
   projectName,
   worktree,
+  rootPath,
 }: {
   activeTab: string | null
   activeFilePath: string | null
@@ -115,12 +121,15 @@ export function WorkspaceEditorArea({
   isMissing: boolean
   isBinary: boolean
   readOnly?: boolean
-  jumpRequest: { key: number; path: string; line?: number; scroll?: boolean } | null
+  jumpRequest: JumpRequest | null
   onAcceptDisk: () => void
   onForceSave: () => void
   onViewportLine: (line: number) => void
   onActivateLine: (line: number) => void
-  onNavigateToFile?: (path: string) => void
+  onComment?: (content: string, line: number, comment: string) => string | null
+  onQuote?: Quote | null
+  instanceId: string
+  onNavigateToFile?: (link: FileLink) => void
   onNavigateDir?: (path: string) => void
   onFocus: () => void
   onCloseTab: () => void
@@ -136,11 +145,12 @@ export function WorkspaceEditorArea({
   diffFiles?: DiffFiles
   projectName: string
   worktree?: string | null
+  rootPath: string
 }) {
   const splitContainerRef = useRef<HTMLDivElement>(null)
   const [isDragging, setIsDragging] = useState(false)
 
-  const previewContent = useDebouncedValue(activeFileContent ?? '', PREVIEW_DEBOUNCE_MS, activeFilePath)
+  const previewContent = useDebouncedValue(activeFileContent ?? '', PREVIEW_DEBOUNCE_MS, activeFileContent === null ? null : activeFilePath)
 
   // Each side calls the scroll function of the other one directly, not through React.
   const syncRef = useRef<{
@@ -233,6 +243,9 @@ export function WorkspaceEditorArea({
   // limit.
   const tooLarge = activeFileError?.status === 413
 
+  const previewJump = useMemo(() => (showPreviewOnly && jumpRequest?.path === activeTab && jumpRequest?.line !== undefined
+    ? { key: jumpRequest.key, line: jumpRequest.line } : null), [showPreviewOnly, jumpRequest, activeTab])
+
   const editorElement = (
     <Editor content={activeFileContent!} filePath={activeTab!}
       viewportLine={localViewportLine}
@@ -241,6 +254,7 @@ export function WorkspaceEditorArea({
       jumpToLine={jumpRequest?.path === activeTab ? jumpRequest.line : null}
       jumpRequestKey={jumpRequest?.path === activeTab ? jumpRequest.key : undefined}
       jumpScroll={jumpRequest?.path === activeTab ? jumpRequest.scroll : undefined}
+      jumpKeepsFocus={jumpRequest?.keepFocus}
       onFocus={onFocus}
       onCloseRequest={onCloseTab}
       onChange={onDraftChange}
@@ -274,7 +288,12 @@ export function WorkspaceEditorArea({
         filePath={activeTab ?? undefined}
         projectName={projectName}
         worktree={worktree}
+        rootPath={rootPath}
         viewportLine={localViewportLine}
+        jump={previewJump}
+        onComment={onComment}
+        onQuote={onQuote}
+        paneId={instanceId}
         onViewportLine={handlePreviewViewportLine}
         onActivateLine={onActivateLine}
         onNavigateToFile={onNavigateToFile}
