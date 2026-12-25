@@ -127,14 +127,13 @@ describe('usePanelResize — right panel (re-authored sidebar cases)', () => {
   it('resolves the fixed activity child as the target, not the grow editor', () => {
     setViewport(2000)
     const { result } = renderResize(rootSplit(), { handleIndex: 1, minBasis: rightMin, maxBasis: rightMax })
-    expect(result.current.handle.target?.childId).toBe('activity')
-    expect(result.current.handle.target?.min).toBe(250)
+    expect(result.current.handle.targetId).toBe('activity')
   })
 
   it('grows past the old 900px cap on wide monitors', () => {
     setViewport(2400)
     const { result } = renderResize(rootSplit(), { handleIndex: 1, minBasis: rightMin, maxBasis: rightMax })
-    act(() => result.current.handle.setBasis(1500))
+    drag(result.current.handle, 'row', 420, -660) // to 1500: the pointer goes the other way
     expect(basisOf(result.current.node, 'activity')).toBe(1500)
   })
 
@@ -142,14 +141,14 @@ describe('usePanelResize — right panel (re-authored sidebar cases)', () => {
     setViewport(1200)
     const { result } = renderResize(rootSplit(), { handleIndex: 1, minBasis: rightMin, maxBasis: rightMax })
     // 1200 - 240 dock - 200 reserve = 760
-    act(() => result.current.handle.setBasis(2000))
+    drag(result.current.handle, 'row', 420, -1160) // to 2000: the pointer goes the other way
     expect(basisOf(result.current.node, 'activity')).toBe(760)
   })
 
   it('respects the 250px minimum', () => {
     setViewport(2000)
     const { result } = renderResize(rootSplit(), { handleIndex: 1, minBasis: rightMin, maxBasis: rightMax })
-    act(() => result.current.handle.setBasis(100))
+    drag(result.current.handle, 'row', 420, 740) // to 100: the pointer goes the other way
     expect(basisOf(result.current.node, 'activity')).toBe(250)
   })
 })
@@ -161,7 +160,7 @@ describe('usePanelResize — basis/grow drag math', () => {
     // col dock split [projects (fixed 120), files (grow)], handle 0.
     const tree = split('col', [fixed('projects', 120, 'projects'), grow('files', 'files')], 'dock')
     const { result } = renderResize(tree, { handleIndex: 0 })
-    expect(result.current.handle.target?.childId).toBe('projects')
+    expect(result.current.handle.targetId).toBe('projects')
 
     drag(result.current.handle, 'col', 100, 150) // +50 → projects grows
     expect(basisOf(result.current.node, 'projects')).toBe(170)
@@ -199,7 +198,7 @@ describe('usePanelResize — basis/grow drag math', () => {
       containerBasis: () => 903,
     }))
 
-    act(() => result.current.setBasis(160))
+    drag(result.current, 'row', 0, 60)
     expect(calls[0]?.[0]).toBe('split')
     expect(calls[0]?.[1]).toBe('a')
     expect(calls[0]?.[2]).toBe(160)
@@ -214,7 +213,7 @@ describe('usePanelResize — nearest fixed neighbor', () => {
     // col activity split [terminal (grow), sessions (fixed 180)], handle 0.
     const tree = split('col', [grow('terminal', 'terminal'), fixed('sessions', 180, 'sessions')], 'activity')
     const { result } = renderResize(tree, { handleIndex: 0 })
-    expect(result.current.handle.target?.childId).toBe('sessions')
+    expect(result.current.handle.targetId).toBe('sessions')
 
     drag(result.current.handle, 'col', 200, 260) // pointer +60 → sessions shrinks by 60
     expect(basisOf(result.current.node, 'sessions')).toBe(120)
@@ -227,16 +226,16 @@ describe('usePanelResize — nearest fixed neighbor', () => {
     // whichever min the production registry assembles for the leaves' panel.
     const { result } = renderResize(tree, { handleIndex: 0, minBasis: () => 100 })
     // visible pair is [a, c] → resize the fixed a, not the hidden ghost
-    expect(result.current.handle.target?.childId).toBe('a')
+    expect(result.current.handle.targetId).toBe('a')
     drag(result.current.handle, 'row', 0, 30)
     expect(basisOf(result.current.node, 'a')).toBe(150)
   })
 
-  it('returns a null target and no-ops setBasis when the handle index is out of range', () => {
+  it('returns a null target and ignores a drag when the handle index is out of range', () => {
     const tree = split('row', [fixed('a', 100), grow('b')])
     const { result } = renderResize(tree, { handleIndex: 5 })
-    expect(result.current.handle.target).toBeNull()
-    act(() => result.current.handle.setBasis(300))
+    expect(result.current.handle.targetId).toBeNull()
+    drag(result.current.handle, 'row', 0, 200)
     expect(basisOf(result.current.node, 'a')).toBe(100) // unchanged
   })
 
@@ -245,9 +244,8 @@ describe('usePanelResize — nearest fixed neighbor', () => {
     // to drag — resizing here must not corrupt either by inventing a basis.
     const tree = split('row', [grow('term'), { node: leaf('absorber') }])
     const { result } = renderResize(tree, { handleIndex: 0 })
-    expect(result.current.handle.target).toBeNull()
+    expect(result.current.handle.targetId).toBeNull()
 
-    act(() => result.current.handle.setBasis(300))
     drag(result.current.handle, 'row', 0, 80)
     mouseUp()
     expect(basisOf(result.current.node, 'term')).toBeUndefined()
@@ -263,7 +261,7 @@ describe('usePanelResize — both fixed neighbors (transfer)', () => {
   it('resizes the preceding child and the following child compensates', () => {
     const tree = split('row', [fixed('a', 200), fixed('b', 300)])
     const { result } = renderResize(tree, { handleIndex: 0, minBasis })
-    expect(result.current.handle.target?.childId).toBe('a')
+    expect(result.current.handle.targetId).toBe('a')
 
     drag(result.current.handle, 'row', 0, 50) // +50 → a:250, b:250
     expect(basisOf(result.current.node, 'a')).toBe(250)
@@ -274,7 +272,7 @@ describe('usePanelResize — both fixed neighbors (transfer)', () => {
     const tree = split('row', [fixed('a', 200), fixed('b', 300)])
     const { result } = renderResize(tree, { handleIndex: 0, minBasis })
     // Pull a far right: b can only give up 200 (300 → 100), so a stops at 400.
-    act(() => result.current.handle.setBasis(1000))
+    drag(result.current.handle, 'row', 0, 800)
     expect(basisOf(result.current.node, 'a')).toBe(400)
     expect(basisOf(result.current.node, 'b')).toBe(100)
   })
@@ -283,7 +281,7 @@ describe('usePanelResize — both fixed neighbors (transfer)', () => {
     const tree = split('row', [fixed('a', 200), fixed('b', 300)])
     const { result } = renderResize(tree, { handleIndex: 0, minBasis })
     // Pull a far left: a floors at 100, b absorbs the 100 it gave back.
-    act(() => result.current.handle.setBasis(0))
+    drag(result.current.handle, 'row', 0, -200)
     expect(basisOf(result.current.node, 'a')).toBe(100)
     expect(basisOf(result.current.node, 'b')).toBe(400)
   })
@@ -299,9 +297,10 @@ describe('usePanelResize — malformed clamp bounds', () => {
     const { result } = renderResize(tree, { handleIndex: 0, minBasis, maxBasis })
 
     // Either direction collapses to the min — never the smaller, impossible max.
-    act(() => result.current.handle.setBasis(1000))
+    drag(result.current.handle, 'row', 0, 750)
     expect(basisOf(result.current.node, 'a')).toBe(300)
-    act(() => result.current.handle.setBasis(0))
+    mouseUp()
+    drag(result.current.handle, 'row', 0, -300)
     expect(basisOf(result.current.node, 'a')).toBe(300)
   })
 })

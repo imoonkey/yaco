@@ -284,7 +284,7 @@ function SplitResizeHandle({ split, handleIndex, resizeSplitChild, maxBasis, con
   split: SplitNode; handleIndex: number; resizeSplitChild: ResizeSplitChild; maxBasis: BasisResolver; containerBasis: () => number
 }) {
   const handle = usePanelResize({ split, handleIndex, resizeSplitChild, maxBasis, containerBasis })
-  if (!handle.target) return null
+  if (!handle.targetId) return null
   return split.axis === 'row'
     ? <VResizeHandle onMouseDown={handle.onMouseDown} isDragging={handle.isDragging} />
     : <HResizeHandle onMouseDown={handle.onMouseDown} isDragging={handle.isDragging} />

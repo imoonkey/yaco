@@ -21,8 +21,8 @@ export interface UsePanelResizeOptions {
 export interface PanelResizeHandle {
   onMouseDown: (e: React.MouseEvent) => void
   isDragging: boolean
-  target: { childId: string; min: number; max: number } | null
-  setBasis: (basis: number) => void
+  /** The child that the handle resizes; null when it can resize none. */
+  targetId: string | null
 }
 
 type ResizePlan = {
@@ -156,21 +156,6 @@ export function usePanelResize(opts: UsePanelResizeOptions): PanelResizeHandle {
     e.preventDefault()
   }, [])
 
-  const setBasis = useCallback((basis: number) => {
-    const cfg = cfgRef.current
-    const plan = resolvePlan(cfg)
-    if (!plan) return
-    commit(cfg, plan, basis)
-  }, [])
-
-  const livePlan = resolvePlan({ split, handleIndex, minBasis, maxBasis, resizeSplitChild })
-  const target = livePlan
-    ? {
-        childId: livePlan.target.node.id,
-        min: minBasis(livePlan.target, livePlan.axis),
-        max: maxBasis(livePlan.target, livePlan.axis),
-      }
-    : null
-
-  return { onMouseDown, isDragging, target, setBasis }
+  const plan = resolvePlan({ split, handleIndex, minBasis, maxBasis, resizeSplitChild })
+  return { onMouseDown, isDragging, targetId: plan?.target.node.id ?? null }
 }
