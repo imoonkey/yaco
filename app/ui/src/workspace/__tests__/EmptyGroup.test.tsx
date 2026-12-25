@@ -21,3 +21,12 @@ it('makes its group the target of a file search', () => {
   expect(commands.setActiveGroup).toHaveBeenCalledExactlyOnceWith('group:2')
   expect(commands.actions.setShowSearch).toHaveBeenCalledWith(true)
 })
+
+it('lets a click on a button reach the document, which closes an open menu', () => {
+  const closeMenu = vi.fn()
+  document.addEventListener('click', closeMenu)
+  render(<EmptyGroup groupId="group:2" />)
+  fireEvent.click(screen.getByRole('button', { name: /Show the tasks/ }))
+  expect(closeMenu).toHaveBeenCalledOnce()
+  document.removeEventListener('click', closeMenu)
+})
