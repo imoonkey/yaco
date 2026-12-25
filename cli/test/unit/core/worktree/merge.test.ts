@@ -111,6 +111,29 @@ describe("merge --mode local", () => {
     expect(readFileSync(join(worktree, "notes"), "utf-8")).toBe("mine");
   });
 
+  it("does not lose an ignored file that a commit of the branch changes and the next one deletes", () => {
+    commit(repo, "notes", "old");
+    git(worktree, "rebase", "-q", "main");
+    git(repo, "rm", "-q", "notes");
+    git(repo, "commit", "-qm", "delete");
+    commit(worktree, "notes", "theirs");
+    git(worktree, "rm", "-q", "notes");
+    git(worktree, "commit", "-qm", "delete");
+    writeFileSync(join(repo, ".git", "info", "exclude"), ".yaco/\nnotes\n");
+    writeFileSync(join(worktree, "notes"), "mine");
+    expect(() => merge()).toThrow(expect.objectContaining({ message: expect.stringContaining("write over files") }));
+    expect(readFileSync(join(worktree, "notes"), "utf-8")).toBe("mine");
+  });
+
+  it("merges a branch that needs no rebase and keeps a file private that it does not track any more", () => {
+    git(worktree, "rm", "-q", "--cached", "a");
+    git(worktree, "commit", "-qm", "untrack");
+    writeFileSync(join(repo, ".git", "info", "exclude"), ".yaco/\na\n");
+    writeFileSync(join(worktree, "a"), "mine");
+    expect(merge()).toMatchObject({ merged: true });
+    expect(readFileSync(join(worktree, "a"), "utf-8")).toBe("mine");
+  });
+
   it("merges the branch and not a tag with its name", () => {
     git(repo, "tag", "task/one");
     commit(worktree, "c", "later");

@@ -85,11 +85,13 @@ export function mergeWorktree(slug: string, opts: MergeOptions = {}): MergeResul
   // Full names: a tag can have the name of a branch.
   const [baseRef, branchRef] = [`refs/heads/${base}`, `refs/heads/${branch}`];
   assertIgnoredFilesStay(repoRoot, addedFiles(repoRoot, baseRef));
-  // The rebase writes each commit, so also a file that a later one deletes.
-  assertIgnoredFilesStay(worktreeDir, [
-    ...addedFiles(worktreeDir, baseRef),
-    ...read(["log", "--format=", "--name-only", "--no-renames", "--diff-filter=A", "-z", `${baseRef}..HEAD`, "--"], worktreeDir),
-  ]);
+  if (runGit(["merge-base", "--is-ancestor", baseRef, "HEAD"], worktreeDir).status !== 0) {
+    // The rebase writes each commit, so also a file that a later one deletes.
+    assertIgnoredFilesStay(worktreeDir, [
+      ...addedFiles(worktreeDir, baseRef),
+      ...read(["log", "--format=", "--name-only", "--no-renames", "-z", `${baseRef}..HEAD`, "--"], worktreeDir),
+    ]);
+  }
   const rebase = runGit(["rebase", baseRef], worktreeDir);
   if (rebase.status !== 0) {
     runGit(["rebase", "--abort"], worktreeDir);
@@ -117,8 +119,8 @@ export function mergeWorktree(slug: string, opts: MergeOptions = {}): MergeResul
 }
 
 /** Git writes over an ignored file without a word, and `rebase` has no option against it. */
-function assertIgnoredFilesStay(checkout: string, added: string[]): void {
-  const taken = added.flatMap((file) => blockerOf(checkout, file) ?? []);
+function assertIgnoredFilesStay(checkout: string, written: string[]): void {
+  const taken = written.flatMap((file) => blockerOf(checkout, file) ?? []);
   if (taken.length === 0) return;
   // Not the tracked ones: a folder that becomes a file, or `a` → `A` on a disk that ignores the case.
   const lost = read(["ls-files", "--others", "-z", "--", ...new Set(taken.map((path) => `:(literal)${path}`))], checkout);
