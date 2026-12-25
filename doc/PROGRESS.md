@@ -1,3 +1,13 @@
+## 2026-12-25: Nothing of the user goes away by surprise
+
+- **Fix:** two files with the same name that were moved into one folder together became one file in the file explorer. The second one stays where it is now, and the page says so. A new file at a dead link does not write to its target.
+- **Fix:** `yaco worktree cleanup <slug>` with a folder that is gone lost the commits of its detached HEAD. It refuses, and names the command that keeps them.
+- **Fix:** `yaco worktree merge --mode local` wrote over files that git ignores. It refuses, with the names.
+- **Fix:** each start of a Claude session deleted `~/.claude/hooks/on-stop.sh` and hook groups that call it, and hooks that call a `hook-v2.sh`. `yaco install` deleted the links `mt` and `multmux` in its bin folder and, in a clone, the projects with the names `workflow`, `multmux` and `agent-config`. These were repairs for versions before 0.1.0 and are gone.
+- **Fix:** the installer deleted each folder `.yaco-cli-*` in the `lib` folder of its prefix, now only those with the names that it makes.
+- `yaco install` keeps a skills link of the user to a disk that is not mounted, but not one with the path of a yaco install (`agent-config/global/skills`). `yaco init links` names the old target of a link that it replaces.
+- -> See: [worktree.md](main/cli/worktree.md), [install.md](main/cli/install.md)
+
 ## 2026-12-25: Chinese, Japanese and full-width text
 
 - **Fix:** an address took the text after it: `https://a.com/b，然后` was one link. It ends before a CJK mark now, in the chat, the preview and the terminal. A Chinese letter in a path stays in the link.

@@ -45,6 +45,8 @@ export interface LinkAction {
   path: string;
   target: string;
   action: "created" | "replaced";
+  /** Only of a link that led to another place. */
+  previousTarget?: string;
 }
 
 export interface InitLinksResult {
@@ -84,6 +86,9 @@ export function runInitLinks(cwd: string): InitLinksResult {
     throw new CliError(ErrCode.CONFLICT, `CLAUDE.md is a link to ${inChain.name}, which this command makes a link to CLAUDE.md — put the text into CLAUDE.md first`);
   }
 
+  const taken = LINKS.map(({ name }) => join(root, name)).find((path) => inspectPath(path) === "other");
+  if (taken) throw new CliError(ErrCode.IO, `will not overwrite non-symlink at ${taken}`);
+
   try {
     mkdirSync(join(root, ".claude"), { recursive: true });
   } catch (e) {
@@ -97,13 +102,8 @@ export function runInitLinks(cwd: string): InitLinksResult {
   for (const { name, target } of LINKS) {
     const path = join(root, name);
     const kind = inspectPath(path);
-    if (kind === "other") {
-      throw new CliError(
-        ErrCode.IO,
-        `will not overwrite non-symlink at ${path}`,
-      );
-    }
     let action: LinkAction["action"] = "created";
+    const previousTarget = kind === "symlink" ? readlinkSync(path) : target;
     if (kind === "symlink") {
       try {
         unlinkSync(path);
@@ -123,7 +123,7 @@ export function runInitLinks(cwd: string): InitLinksResult {
         `failed to symlink ${path} -> ${target}: ${(e as Error).message}`,
       );
     }
-    actions.push({ path, target, action });
+    actions.push({ path, target, action, ...(previousTarget !== target && { previousTarget }) });
   }
   return { cwd: root, links: actions };
 }
@@ -176,7 +176,9 @@ function handleInitLinks(argv: string[], json: boolean): Result<unknown> {
     );
   }
   const result = runInitLinks(cwd);
-  return dual(json, result, () =>
-    `linked ${result.links.length} path${result.links.length === 1 ? "" : "s"} in ${result.cwd}\n`,
-  );
+  return dual(json, result, () => [
+    `linked ${result.links.length} paths in ${result.cwd}`,
+    ...result.links.flatMap(({ path, target, previousTarget }) =>
+      previousTarget === undefined ? [] : `  ${path} -> ${target} (it was a link to ${previousTarget})`),
+  ].join("\n") + "\n");
 }

@@ -42,7 +42,7 @@ symlinks always resolve immediately after `init links` returns.
 | `CLAUDE.md` is missing (no regular file and no symlink) | **ENV** (exit 3) — `no CLAUDE.md found in <root> — create it before running 'yaco init links'`. Hardens the shell baseline's silent warn-and-skip. |
 | `CLAUDE.md` is a symlink (even broken) | OK — accepted as satisfying the precondition (same as shell). |
 | Target path (`.agents`, `.codex`, `AGENTS.md`, `GEMINI.md`) is a regular file or directory | **IO** (exit 1) — `will not overwrite non-symlink at <path>`. Hardens the shell baseline's silent skip. |
-| Target path is an existing symlink (broken or live) | Removed and re-created idempotently — re-running `init links` always converges to the four canonical targets. |
+| Target path is an existing symlink (broken or live) | Removed and re-created idempotently — re-running `init links` always converges to the four canonical targets. The answer names the old target when it was another one (`previousTarget` with `--json`). |
 
 
 ## Tests

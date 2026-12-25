@@ -86,6 +86,8 @@ cleanup() {
   link="$(readlink "$BIN_DIR/yaco" || true)"
   for left in "$PREFIX"/lib/.yaco-cli-*; do
     case "$link" in *"/${left##*/}/"*) continue ;; esac
+    # Only the names that this script makes.
+    [[ "${left##*/}" =~ ^\.yaco-cli-[0-9]+-[0-9]+$ ]] || continue
     alive "$left" || rm -rf "$left"
   done
 }

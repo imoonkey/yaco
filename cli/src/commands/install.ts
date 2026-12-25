@@ -45,7 +45,7 @@ Options:
   --skip-doctor    Do not run \`yaco doctor\` after install
   --dry-run        Print planned actions to stderr without changing files
   --repo <path>    The yaco checkout to install from (default: \$YACO_REPO_ROOT)
-  --bin-dir <path> Override the bin dir for legacy symlink cleanup
+  --bin-dir <path> The folder of the yaco that the hooks call
                    (default: \$YACO_BIN_DIR or \$HOME/.local/bin)
   --force          Overwrite existing global links + project registry entry
                    whose targets differ from this install (default: refuse)
@@ -190,16 +190,6 @@ function upsertSymlink(
   actions.push(`symlink ${linkPath} -> ${target}`);
 }
 
-function removeLegacySymlink(p: string, actions: string[], dryRun: boolean): void {
-  if (pathKind(p) !== "symlink") return;
-  if (dryRun) {
-    actions.push(`remove legacy symlink ${p}`);
-    return;
-  }
-  unlinkSync(p);
-  actions.push(`removed legacy symlink ${p}`);
-}
-
 function installAgentWrapper(actions: string[], dryRun: boolean): void {
   const path = agentWrapperPath();
   if (dryRun) {
@@ -244,27 +234,19 @@ function upsertRegistry(repoRoot: string, force: boolean, actions: string[], dry
 }
 
 function withYacoEntry(existing: Project[], repoRoot: string, force: boolean): Project[] | null {
-  const filtered = existing.filter((p) => !["workflow", "multmux", "agent-config"].includes(p.name));
-  const idx = filtered.findIndex((p) => p.name === "yaco");
+  const idx = existing.findIndex((p) => p.name === "yaco");
   const target: Project = { name: "yaco", path: repoRoot };
-  if (idx >= 0) {
-    const currentPath = filtered[idx]!.path;
-    const samePath = realpathOr(currentPath) === realpathOr(repoRoot);
-    if (samePath && filtered.length === existing.length) {
-      return null;
-    }
-    if (!samePath && !force) {
-      throw new CliError(
-        ErrCode.CONFLICT,
-        `projects.json already registers "yaco" at ${currentPath}; refusing to rebind to ${repoRoot} (re-run with --force, or edit ${projectsRegistryPath()})`,
-        { existingPath: currentPath, newPath: repoRoot, registryPath: projectsRegistryPath() },
-      );
-    }
-    filtered[idx] = target;
-  } else {
-    filtered.unshift(target);
+  if (idx < 0) return [target, ...existing];
+  const currentPath = existing[idx]!.path;
+  if (realpathOr(currentPath) === realpathOr(repoRoot)) return null;
+  if (!force) {
+    throw new CliError(
+      ErrCode.CONFLICT,
+      `projects.json already registers "yaco" at ${currentPath}; refusing to rebind to ${repoRoot} (re-run with --force, or edit ${projectsRegistryPath()})`,
+      { existingPath: currentPath, newPath: repoRoot, registryPath: projectsRegistryPath() },
+    );
   }
-  return filtered;
+  return existing.with(idx, target);
 }
 
 function installGlobalLinks(force: boolean, actions: string[], dryRun: boolean): void {
@@ -303,6 +285,11 @@ export function isYacoSkillsDir(path: string): boolean {
   return isYacoCheckout(path.slice(0, -(SKILLS_DIR_SHAPE.length + 1)));
 }
 
+/** Of an install of yaco, also of one that is gone. Any other link that leads nowhere can be one of
+ * the user, to a disk that is not mounted. */
+const isYacoLink = (link: string, skillsDir: string): boolean =>
+  isYacoSkillsDir(skillsDir) || (!existsSync(link) && skillsDir.endsWith(sep + SKILLS_DIR_SHAPE));
+
 export function resolveLinkTarget(linkPath: string, current: string): string {
   return current.startsWith("/") ? current : join(dirname(linkPath), current);
 }
@@ -327,8 +314,7 @@ function ensureSkillsContainer(
   }
   if (st.isSymbolicLink()) {
     const current = readlinkSync(path);
-    const dangling = !existsSync(path);
-    if (!dangling && !isYacoSkillsDir(resolveLinkTarget(path, current)) && !force) {
+    if (!isYacoLink(path, resolveLinkTarget(path, current)) && !force) {
       throw new CliError(
         ErrCode.CONFLICT,
         `${path} already points at ${current}; refusing to retarget to a per-skill directory (re-run with --force, or --skip-links to leave it alone)`,
@@ -375,8 +361,7 @@ function plantSkillLink(
   const current = readlinkSync(linkPath);
   const resolved = resolveLinkTarget(linkPath, current);
   if (realpathOr(resolved) === realpathOr(target)) return;
-  const dangling = !existsSync(linkPath);
-  if (!dangling && !isYacoSkillsDir(dirname(resolved)) && !force) {
+  if (!isYacoLink(linkPath, dirname(resolved)) && !force) {
     actions.push(`skip ${name}: links to ${current} (user-managed; --force to retarget)`);
     return;
   }
@@ -504,9 +489,6 @@ export async function runInstall(opts: InstallOptions): Promise<InstallReport> {
   if (!opts.skipLinks) {
     installGlobalLinks(opts.force, actions, opts.dryRun);
   }
-
-  removeLegacySymlink(join(binDir, "mt"), actions, opts.dryRun);
-  removeLegacySymlink(join(binDir, "multmux"), actions, opts.dryRun);
 
   // `npm install` runs scripts of the checkout, and the current folder can belong to anybody.
   const isGuess = named === undefined && isYacoCheckout(repoRoot);

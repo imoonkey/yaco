@@ -38,6 +38,11 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 
 - A tick on one acceptance criterion no longer sets the whole task to done.
 - **Your unsaved text.** A save in one window no longer deletes the unsaved text of another window.
+- **Your files stay.** Two files with the same name that you move into one folder together stay two
+  files. `yaco worktree merge --mode local` does not write over files that git ignores, and a cleanup
+  refuses when commits of a deleted folder would be lost.
+- **Your hooks and links stay.** YACO deleted a hook of yours with the name `on-stop.sh` or `hook-v2.sh`,
+  links with the name `mt`, and skills links to a disk that is not mounted.
 - **Messages to agents.** A message from the app or from another agent arrives whole, or is refused with a
   reason, also when a phone makes the terminal small.
 - **After a crash of the machine.** A damaged file of tasks, projects or schedules is never written over, and

@@ -156,7 +156,7 @@ function checkSkillsLink(): CheckResult {
   if (missing.length > 0) {
     const shown = missing.slice(0, 3).join(", ");
     const more = missing.length > 3 ? `, +${missing.length - 3} more` : "";
-    return fail(name, `${missing.length} skill link(s) missing (${shown}${more}) — re-run \`yaco install\``);
+    return fail(name, `${missing.length} skill link(s) missing (${shown}${more}) — re-run \`yaco install\`, with --force if your own link leads nowhere`);
   }
   const overrides = skills.filter((s) => !resolvesInside(join(claudeSkills, s), join(skillsDir, s)));
   const note = overrides.length > 0 ? `; ${overrides.length} user override(s)` : "";
