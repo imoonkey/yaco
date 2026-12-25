@@ -86,9 +86,10 @@ export function assertInputOpen(target: InputTarget, {
     if (state?.createdAt !== target.createdAt) {
       throw new CliError(ErrCode.CONFLICT, "the session ended or was replaced");
     }
-    const landed = marks > 0 || !typed || showsDraft(screen, target.provider, typed);
+    const shows = marks === 0 && Boolean(typed) && showsDraft(screen, target.provider, typed!);
+    const landed = shows || marks > 0 || !typed?.trim();
     // A draft that fills a short pane hides the rule that tells the box.
-    const open = inputBoxOpen(screen, target.provider) || (marks === 0 && Boolean(typed) && landed);
+    const open = inputBoxOpen(screen, target.provider) || shows;
     if (!accepts(state)) {
       throw new CliError(ErrCode.CONFLICT, `the session is ${state.status}; look at its terminal${open ? "" : startupHint(state, screen)}`);
     }

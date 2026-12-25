@@ -225,6 +225,18 @@ describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
       expect(recorded("keys")).toEqual([...keys(3), "Enter"]);
     });
 
+    it("sends an image without a text", async () => {
+      showAfter("paste-2", holding("[Image #1]"));
+      await sendExclusive("worker", "", { images: ["/u/a.png"] });
+      expect(recorded("keys")).toEqual([...keys(2), "Enter"]);
+    });
+
+    it("pastes no image when a dialog opens after the space of an empty text", async () => {
+      showAfter("paste-1", dialog);
+      await expect(sendExclusive("worker", "", { images: ["/u/a.png"] })).rejects.toThrow("a dialog can be open there");
+      expect(recorded("keys")).toEqual(keys(1));
+    });
+
     it("presses no more key when the agent does not take the first or the last one", async () => {
       showAfter("paste-1", holding("explain [Image #1] please"));
       await expect(sendExclusive("worker", "explain [Image #1] please", { images })).rejects.toThrow("did not take an image");
@@ -412,6 +424,12 @@ describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
     expect(await interrupt("worker")).toBe(true);
     expect(sendKeysWhenInputEmpty(state, "/rename worker")).toBe("sent");
     expect(recorded("keys")).toEqual(["paste", "paste", "Enter", "Escape", "paste", "Enter"]);
+  });
+
+  it("sends a text that starts with a blank line", async () => {
+    show(box);
+    await sendExclusive("worker", "\nPlease check\nthe report");
+    expect(recorded("keys")).toEqual(["paste", "paste", "Enter"]);
   });
 
   it("presses no Enter while the box does not show the whole text", async () => {
