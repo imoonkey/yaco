@@ -79,7 +79,7 @@ A cached page can be old: the log can be longer now, or another one. So Send, St
 
 **Edits.** `ToolDiff` draws the diff of the result in place of the input, in the colors of the diff view and with the signs. The row has the file name, then the folder, then the counts, so that a narrow row cuts the folder. A path is relative to the folder of the session (`shownPath`). All lines of a new file are added ones. A group of one call has them in its own row. A failed edit shows its error too.
 
-**Events.** `info` (a line beside the conversation), `turn_end`, `branch`, `subagent_state` and `compact_sizes` are not events. `lastEvent` skips them, so that such a line does not hide an interrupt or a returned prompt and does not unlock Stop. They do not settle a slash command either. A failed turn of Codex has no hook, so an error with a `turn_end` after it ends "Working" before the status does (`hasFailed`). 
+**Events.** `info` (a line beside the conversation), `turn_end`, `branch`, `subagent_state` and `compact_sizes` are not events. `lastEvent` skips them, so that such a line does not hide an interrupt or a returned prompt and does not unlock Stop. They do not settle a slash command either. A failed turn of Codex has no hook, so an error with a `turn_end` after it ends "Working" before the status does (`hasFailed`).
 
 **The end of a turn** is the thin line "Worked for 2m 14s · 14:05" from 10 s on. It stands above the answer: before the first text after the last work of the turn (`answerStart` in `transcript.ts`). A turn without tools has no line.
 
