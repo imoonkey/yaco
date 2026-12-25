@@ -217,14 +217,12 @@ function waitForSessionId(
   target: SessionKey,
   pid: number,
   prov: TuiProvider,
-  sessionCreatedMs?: number,
-  sessionPath?: string,
 ): string {
   const start = Date.now();
   while (Date.now() - start < SID_POLL_TIMEOUT_MS) {
     const state = followSession(target);
     if (state && isResolvedSessionId(state.sessionId)) return state.sessionId;
-    const resolved = prov.sessionId.resolve({ pid, sessionCreatedMs, sessionPath });
+    const resolved = prov.sessionId.resolve({ pid });
     if (resolved) return resolved.sessionId;
     if (checkSessionAlive((state ?? target).handle) === false) break;
     sleepSync(SID_POLL_MS);
@@ -445,7 +443,7 @@ export function start(provider: string, args: string[]): SessionState {
     if (prov.sessionId.startResolution === "state-file-only") {
       sessionId = followSession(state)?.sessionId || PENDING_SESSION_ID;
     } else {
-      sessionId = waitForSessionId(state, pid ?? 0, prov, new Date(createdAt).getTime(), cwd);
+      sessionId = waitForSessionId(state, pid ?? 0, prov);
     }
   }
 
