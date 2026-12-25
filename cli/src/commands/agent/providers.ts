@@ -1,8 +1,4 @@
-import { providerCatalog, type ProviderCatalogEntry } from "../../lib/core/agent/provider-catalog.ts";
-
-export type { ProviderCatalogEntry };
-
-export const runProviders = providerCatalog;
+import type { ProviderCatalogEntry } from "../../lib/core/agent/provider-catalog.ts";
 
 export function renderProviders(catalog: ProviderCatalogEntry[]): string {
   if (catalog.length === 0) return "(no providers)\n";

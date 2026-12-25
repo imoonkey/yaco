@@ -6,8 +6,6 @@ import {
 } from "../../lib/core/agent/providers/summary-read.ts";
 import { listByPath } from "../../lib/core/agent/session-state.ts";
 
-export type { SessionSummary };
-
 export async function runSummaries(projectPath: string, json: boolean): Promise<Result<unknown>> {
   const result = await readSessionSummaries(listByPath(projectPath));
   if (isErr(result)) return result;

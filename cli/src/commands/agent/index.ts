@@ -24,7 +24,8 @@ import { status, renderStatus, list, renderList, listUnmanaged } from "./status.
 import { whoami } from "./whoami.ts";
 import { HISTORY_USAGE, parseHistoryArgs, queryHistory, renderHistory } from "./history.ts";
 import { runSummaries } from "./summaries.ts";
-import { runProviders, renderProviders } from "./providers.ts";
+import { renderProviders } from "./providers.ts";
+import { providerCatalog } from "../../lib/core/agent/provider-catalog.ts";
 import { parseUsageArgs, runUsage, renderUsage, USAGE_USAGE } from "./usage.ts";
 import { runAccount, ACCOUNT_USAGE } from "./account.ts";
 import { runOutputCursor, runOutputFollow, parseOutputFollowArgs, OUTPUT_FOLLOW_USAGE } from "./output.ts";
@@ -629,7 +630,7 @@ export async function handleAgent(
 
     case "providers": {
       const { options } = parseSubArgs("providers", rest);
-      const catalog = runProviders();
+      const catalog = providerCatalog();
       return dual(options.json || opts.json, catalog, () => renderProviders(catalog));
     }
 
