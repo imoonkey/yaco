@@ -3,6 +3,7 @@
 import { parseAgentMessages } from "../agent-message.ts";
 import { stripAnsi } from "../model.ts";
 import { formatQuestion, type ClaudeQuestion } from "./output.ts";
+import { tagText } from "./prompt-label.ts";
 import { claudeContext, codexContext, type SessionContext } from "./session-context.ts";
 import { diffOf, signedLines, toolText, type Diff } from "./transcript-diff.ts";
 
@@ -212,10 +213,6 @@ const CLAUDE_ACTIONS = new Map<string, ToolAction>([
   ["Grep", "read"],
   ["Glob", "read"],
 ]);
-
-function tagText(text: string, tag: string): string {
-  return new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(text)?.[1]?.trim() ?? "";
-}
 
 function unescapeXml(text: string): string {
   return text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");

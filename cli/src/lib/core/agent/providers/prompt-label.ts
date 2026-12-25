@@ -9,15 +9,8 @@ export function extractUserText(content: unknown): string {
   return "";
 }
 
-function extractCommandArgs(text: string): string | null {
-  const match = text.match(/<command-args>([\s\S]*?)<\/command-args>/);
-  const args = match?.[1]?.trim();
-  return args ? args : null;
-}
-
-function extractCommandName(text: string): string | null {
-  const match = text.match(/<command-name>([\s\S]*?)<\/command-name>/);
-  return match ? match[1]!.trim() || null : null;
+export function tagText(text: string, tag: string): string {
+  return new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(text)?.[1]?.trim() ?? "";
 }
 
 const NOISE_BLOCKS =
@@ -30,11 +23,9 @@ export function collapseUserMessage(raw: string): string {
   const stripped = (sent ? sent.map(({ text }) => text).join(" ") : raw).replace(NOISE_BLOCKS, "");
   const prose = stripped.replace(COMMAND_BLOCKS, "").replace(/\s+/g, " ").trim();
   if (prose) return prose;
-  const name = extractCommandName(stripped);
-  if (!name) return "";
+  const name = tagText(stripped, "command-name");
   if (META_COMMANDS.has(name)) return "";
-  const args = extractCommandArgs(stripped);
-  return (args ? `${name} ${args}` : name).replace(/\s+/g, " ").trim();
+  return name && `${name} ${tagText(stripped, "command-args")}`.replace(/\s+/g, " ").trim();
 }
 
 /** A list has hundreds of labels, and a prompt can have megabytes. */
