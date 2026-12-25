@@ -273,9 +273,9 @@ spoken rewrite. Request body `{ text }`:
 - `text` (string, required) — the notice (the agent's near-full final message); capped at `VOICE_MAX_SPEAK_CHARS` (2400, counted by codepoints) → 413.
 
 Flow: validate → blank `text` → `204` → paraphrase into spoken text when keyed
-(`rewriteForSpeech`, raw text otherwise) → re-validate (trim + re-cap, raw on empty) →
+(`rewriteForSpeech`, `speakable` otherwise) → re-validate (trim + re-cap, raw on empty) →
 `synthesizeSpeech` (edge-tts) → `200 audio/mpeg` bytes (`Cache-Control: no-store`). The
-client plays the mp3 and degrades to browser TTS on any non-200. -> See:
+client plays the mp3 and degrades to browser TTS on any non-200; a 502 has the text for it in `spoken`. -> See:
 [../ui/notifications.md § Voice read-back](../ui/notifications.md#voice-read-back-tts), [libs.md § tts.ts](libs.md#ttsts).
 
 **Error responses** — stable JSON `{ "error": "<message>" }`:

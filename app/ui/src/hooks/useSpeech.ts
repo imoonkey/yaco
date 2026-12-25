@@ -1,9 +1,12 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { toast } from 'sonner'
 import { API } from './useApi'
 
 const SUPPORTED = typeof window !== 'undefined' && typeof Audio !== 'undefined'
 
 const STORAGE_KEY = 'yaco.voiceReadback'
+
+const FALLBACK_TOLD_KEY = 'yaco.voiceFallbackTold'
 
 const CJK = /[\u3400-\u9FFF\uF900-\uFAFF]/
 
@@ -32,11 +35,42 @@ function isAbortError(err: unknown): boolean {
   return typeof err === 'object' && err !== null && (err as { name?: unknown }).name === 'AbortError'
 }
 
+/** One time for each browser, until the service works again. */
+function tellFallback(): void {
+  try {
+    if (localStorage.getItem(FALLBACK_TOLD_KEY)) return
+    localStorage.setItem(FALLBACK_TOLD_KEY, '1')
+  } catch { return }
+  toast(browserTtsAvailable()
+    ? 'The natural voice is not available now. The voice of your browser reads instead.'
+    : 'Read aloud is not available now.')
+}
+
+function forgetFallback(): void {
+  try { localStorage.removeItem(FALLBACK_TOLD_KEY) } catch { /* ignore */ }
+}
+
+/** True in one window of this browser. The lock stays until the page closes, so a slow window does
+ * not read the notice again. */
+function claimNotice(key: string): Promise<boolean> {
+  if (!navigator.locks) return Promise.resolve(true) // Only in a secure context.
+  return new Promise(resolve => {
+    navigator.locks.request(`yaco.speak:${key}`, { ifAvailable: true }, lock => {
+      resolve(lock !== null)
+      return lock ? new Promise<void>(() => {}) : undefined
+    }).catch(() => resolve(true))
+  })
+}
+
+/** A window without a gesture can be mute, so it lets the others claim first. */
+const UNPRIMED_WAIT_MS = 500
+
 export interface UseSpeech {
   supported: boolean
   enabled: boolean
   setEnabled: (on: boolean) => void
-  speak: (text: string) => void
+  /** `key` names the notice in all windows. */
+  speak: (text: string, key: string) => void
 }
 
 export type VoiceReadback = Pick<UseSpeech, 'supported' | 'enabled' | 'setEnabled'>
@@ -103,7 +137,7 @@ export function useSpeech(): UseSpeech {
     }
   }, [ensureAudio])
 
-  const speak = useCallback((text: string) => {
+  const speak = useCallback((text: string, key: string) => {
     if (!SUPPORTED || !enabledRef.current || !text) return
     const id = ++speakIdRef.current
     preempt()
@@ -111,6 +145,9 @@ export function useSpeech(): UseSpeech {
     const current = () => id === speakIdRef.current && enabledRef.current
 
     void (async () => {
+      if (!primedRef.current) await new Promise(resolve => setTimeout(resolve, UNPRIMED_WAIT_MS))
+      if (!current() || !await claimNotice(key) || !current()) return
+
       const controller = new AbortController()
       abortRef.current = controller
       let res: Response
@@ -128,7 +165,14 @@ export function useSpeech(): UseSpeech {
       }
       if (!current()) return
       if (res.status === 204) return
-      if (!res.ok) { speakViaBrowser(text); return }
+      if (!res.ok) {
+        const body = await res.json().catch(() => null) as { spoken?: string } | null
+        if (!current()) return
+        tellFallback()
+        speakViaBrowser(body?.spoken || text)
+        return
+      }
+      forgetFallback()
 
       let blob: Blob
       try {
@@ -154,19 +198,28 @@ export function useSpeech(): UseSpeech {
     })()
   }, [preempt, speakViaBrowser, ensureAudio, revokeUrl])
 
-  const setEnabled = useCallback((on: boolean) => {
+  const apply = useCallback((on: boolean) => {
     enabledRef.current = on // At once, for speak().
     setEnabledState(on)
-    try { localStorage.setItem(STORAGE_KEY, on ? '1' : '0') } catch { /* ignore */ }
+    if (on) return
+    // Else a speak in flight goes on when the user turns this on again.
+    speakIdRef.current++
+    preempt()
+  }, [preempt])
+
+  const setEnabled = useCallback((on: boolean) => {
     if (!SUPPORTED) return
-    if (on) {
-      prime()
-    } else {
-      // Else a speak in flight goes on when the user turns this on again.
-      speakIdRef.current++
-      preempt()
-    }
-  }, [prime, preempt])
+    try { localStorage.setItem(STORAGE_KEY, on ? '1' : '0') } catch { /* ignore */ }
+    apply(on)
+    if (on) prime()
+  }, [apply, prime])
+
+  useEffect(() => {
+    if (!SUPPORTED) return
+    const onStorage = (e: StorageEvent) => { if (e.key === STORAGE_KEY) apply(e.newValue === '1') }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [apply])
 
   useEffect(() => {
     if (!SUPPORTED || !enabled || primedRef.current) return

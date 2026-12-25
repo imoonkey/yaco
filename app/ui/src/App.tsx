@@ -140,7 +140,7 @@ function App() {
 
   const { supported: speechSupported, enabled: speechEnabled, setEnabled: setSpeechEnabled, speak } = useSpeech()
   const speakItems = useCallback(
-    (items: AttentionItem[]) => speak(speechTextFor(items)),
+    (items: AttentionItem[]) => speak(speechTextFor(items), items.map(item => item.generation).join()),
     [speak],
   )
   const attention = useAttention(activeTarget, handleNotificationClick, speakItems)
