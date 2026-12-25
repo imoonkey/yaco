@@ -240,11 +240,6 @@ export function countNewlines(value: string): number {
   return count
 }
 
-export function clampLine(line: number): number {
-  if (!Number.isFinite(line)) return 1
-  return Math.max(1, Math.round(line))
-}
-
 export function resolveRelativePath(currentFile: string, href: string): string {
   const clean = href.split('#')[0].split('?')[0]
   if (clean.startsWith('/')) return clean.slice(1)

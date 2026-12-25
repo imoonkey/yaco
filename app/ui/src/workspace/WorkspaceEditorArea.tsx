@@ -1,5 +1,4 @@
 import { useState, useRef, useEffect, useCallback, lazy, Suspense, Component, type ReactNode } from 'react'
-import { Editor } from '../components/Editor'
 import type { DiffHunk } from '../lib/parseDiff'
 import type { ParsedFileDiff } from '../lib/parseDiff'
 import type { CompareContext } from './diff/DiffTab'
@@ -16,7 +15,7 @@ import { ImagePreview } from './ImagePreview'
 import { PdfPreview } from './PdfPreview'
 import { VideoPreview } from './VideoPreview'
 import { HtmlPreview } from './HtmlPreview'
-import { LazyDiffTab, LazyMarkdownPreview } from './partsAhead'
+import { LazyDiffTab, LazyEditor, LazyMarkdownPreview } from './partsAhead'
 
 const LazyDelimitedPreview = lazy(() => import('./DelimitedPreview').then((m) => ({ default: m.DelimitedPreview })))
 
@@ -221,7 +220,7 @@ export function WorkspaceEditorArea({
   const tooLarge = activeFileError?.status === 413
 
   const editorElement = (
-    <Editor content={activeFileContent!} filePath={activeTab!}
+    <Suspense fallback={Loading}><LazyEditor content={activeFileContent!} filePath={activeTab!}
       viewportLine={localViewportLine}
       onViewportLine={handleEditorViewportLine}
       onRegisterSync={registerEditorSync}
@@ -239,7 +238,7 @@ export function WorkspaceEditorArea({
       autocompleteEnabled={autocompleteEnabled}
       projectName={projectName}
       worktree={worktree}
-    />
+    /></Suspense>
   )
 
   const editorSlot = activeFileContent !== null

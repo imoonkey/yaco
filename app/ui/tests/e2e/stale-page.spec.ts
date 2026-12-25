@@ -37,7 +37,7 @@ test('the switch to Terminal gets the new build and keeps the draft', async ({ p
 })
 
 test('the switch to Tasks gets the new build also while another part loads ahead', async ({ page }) => {
-  await page.route('**/assets/Terminal-*.js', () => new Promise(() => {})) // The first one ahead. Never answered.
+  await page.route('**/assets/Terminal-*.js', () => new Promise(() => {})) // Ahead of the task graph. Never answered.
   const ahead = page.waitForRequest('**/assets/Terminal-*.js')
   await openChat(page, project, session, 'phone')
   await ahead
