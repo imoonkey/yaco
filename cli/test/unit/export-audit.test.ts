@@ -593,6 +593,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
         "ScheduleView",
         "lookedUntil",
         "readScheduleList",
+        "schedulerLookFile",
         "schedulerTickFile",
       ],
     },

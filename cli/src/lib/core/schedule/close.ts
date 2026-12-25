@@ -12,15 +12,27 @@ import { isAttached } from "../agent/tmux.ts";
 import { uiStateDir } from "../paths/index.ts";
 
 const CLOSE_TIMEOUT_MS = 10_000;
+const READ_STAYS_MS = 24 * 60 * 60_000;
 
-async function isPinned(handle: string): Promise<boolean> {
+async function readUiState(name: string): Promise<unknown> {
   try {
-    const pinned = JSON.parse(await readFile(join(uiStateDir(), "pinned-sessions.json"), "utf-8")) as Record<string, string[]>;
-    return Object.values(pinned).some((handles) => handles.includes(handle));
+    return JSON.parse(await readFile(join(uiStateDir(), name), "utf-8"));
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return {};
     throw err;
   }
+}
+
+async function isPinned(handle: string): Promise<boolean> {
+  const pinned = await readUiState("pinned-sessions.json") as Record<string, string[]>;
+  return Object.values(pinned).some((handles) => handles.includes(handle));
+}
+
+/** It can be open in Chat, which tmux does not know. */
+async function isReadToday({ handle, statusEnteredAt = "" }: SessionState): Promise<boolean> {
+  const { sessionReadAt = {} } = await readUiState("unread-watermarks.json") as { sessionReadAt?: Record<string, number> };
+  const isRead = Object.keys(sessionReadAt).some((key) => key.endsWith(`::${handle}`));
+  return isRead && Date.now() - Date.parse(statusEnteredAt) < READ_STAYS_MS;
 }
 
 /** Claude tells what it runs in the background, Codex does not. */
@@ -30,14 +42,15 @@ async function hasBackgroundWork(session: SessionState): Promise<boolean> {
   return background === null || Object.keys(background).length > 0;
 }
 
-/** Open in a terminal, pinned, or with work below it. */
+/** Open in a terminal, read by the user, pinned, or with work below it. */
 export async function isInUse(session: SessionState): Promise<boolean> {
   return isAttached(session.handle)
     || readStates().some(({ parentSession }) => parentSession === session.handle)
     || await isPinned(session.handle)
+    || await isReadToday(session)
     || await hasBackgroundWork(session);
 }
 
 export async function closeSession(handle: string): Promise<void> {
-  await promisify(execFile)(yacoExecutable(), ["agent", "kill", handle], { timeout: CLOSE_TIMEOUT_MS });
+  await promisify(execFile)(yacoExecutable(), ["agent", "kill", handle, "--if-unused"], { timeout: CLOSE_TIMEOUT_MS });
 }

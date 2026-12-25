@@ -51,12 +51,12 @@ function parseFields(value: unknown): ScheduleInput | string {
   return { name, project, provider, prompt, cron: (cron as string).trim(), enabled };
 }
 
-export function checkScheduleInput(value: unknown): ScheduleInput {
+export function checkScheduleInput(value: unknown, isNewTime = true): ScheduleInput {
   const input = parseFields(value);
   if (typeof input === "string") throw new CliError(ErrCode.INVALID, input);
   const { name, project, provider, cron, enabled } = input;
   if (isScheduleId(name)) throw new CliError(ErrCode.INVALID, "the name must not look like an id");
-  if (enabled && !nextCronTime(parseCron(cron)!, new Date())) {
+  if (enabled && isNewTime && !nextCronTime(parseCron(cron)!, new Date())) {
     throw new CliError(ErrCode.INVALID, isDate(cron) ? "this time is over, or the day does not exist" : "this time never comes");
   }
   if (enabled && !readProjects().some((p) => p.name === project)) {

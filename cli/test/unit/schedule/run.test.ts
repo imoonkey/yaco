@@ -174,6 +174,15 @@ describe('a time that nobody looked at', () => {
     expect(fake.start).toHaveBeenCalledTimes(1)
   })
 
+  it('is over when its run was skipped, also when the scheduler looks again', async () => {
+    await entry()
+    await runDue(at('09:00:01'))
+    await runDue(at('10:00:01'))
+    fake.states[0]!.status = 'idle'
+    await runDue(at('10:01:01'), at('09:59:01'))
+    expect(fake.start).toHaveBeenCalledTimes(1)
+  })
+
   it('has no note when the run is in its minute', async () => {
     await entry()
     await runDue(NINE)
@@ -226,12 +235,25 @@ describe('the sessions of old runs', () => {
     expect(handles()).toEqual(['0100', '0500', '0600', '0700'])
   })
 
-  it('closes none when the new run does not start', async () => {
+  it('closes none for a run that does not start, and keeps one file of those', async () => {
     const { id } = await entry()
     await hours(id, 1, 3)
+    fake.states[2]!.idleReason = 'limit'
     fake.start.mockRejectedValue(new Error('claude not found'))
     for (const hour of [4, 5, 6, 7]) await runSchedule(id, new Date(2026, 11, 24, hour))
     expect(handles()).toEqual(['0100', '0200', '0300'])
+    expect(files(id)).toHaveLength(4)
+  })
+
+  it('closes one later that works at the time of the look', async () => {
+    const { id } = await entry()
+    await hours(id, 1, 3)
+    fake.states[0]!.status = 'processing'
+    await hours(id, 4, 4)
+    expect(handles()).toEqual(['0100', '0200', '0300', '0400'])
+    fake.states[0]!.status = 'idle'
+    await hours(id, 5, 5)
+    expect(handles()).toEqual(['0300', '0400', '0500'])
   })
 
   it('leaves one run that waits for the usage limit: each one goes on by itself after it', async () => {
@@ -269,6 +291,15 @@ describe('a change while an earlier schedule of the same minute starts', () => {
     fake.start.mockClear()
     await duringFirstStart((s) => changeSchedule(s.id, { cron: '5 * * * *' }))
     expect(names()).not.toContain('second-1224-0900')
+  })
+
+  it('does not start one that has another time in the pause now', async () => {
+    await entry({ name: 'first' })
+    const { id } = await entry({ name: 'second', cron: '0 8 * * *' })
+    const start = fake.start.getMockImplementation()!
+    fake.start.mockImplementationOnce(async (...args) => { await changeSchedule(id, { cron: '0 7 * * *' }); return start(...args) })
+    await runDue(NINE, new Date('2026-12-24T06:30'))
+    expect(names()).toEqual(['first-1224-0900'])
   })
 
   it('starts the new prompt', async () => {

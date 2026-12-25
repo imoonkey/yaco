@@ -92,7 +92,10 @@ export async function readRuns(id: string): Promise<Run[]> {
 }
 
 export async function readLastRun(id: string): Promise<Run | null> {
-  return (await readRuns(id))[0] ?? null;
+  const minutes = await runMinutes(id);
+  if (minutes.length === 0) return null;
+  // Null: the schedule is gone. The newest file stays as long as it is there.
+  return readRun(id, Math.max(...minutes));
 }
 
 function viewOf(schedule: Schedule, last: Run | null, sessions: RunSession[], now: Date): ScheduleView {
@@ -135,8 +138,11 @@ export async function readScheduleList(
   };
 }
 
-/** Its time is that of the last look of the scheduler. It is empty while that one runs. */
+/** Its time is that of the last minute in which the scheduler ran. */
 export const schedulerTickFile = (): string => join(scheduleRunsDir(), ".tick");
+
+/** Its time is that of the last look for due schedules that came to its end. */
+export const schedulerLookFile = (): string => join(scheduleRunsDir(), ".look");
 
 async function changedAt(file: string): Promise<number | null> {
   try {
@@ -149,17 +155,17 @@ async function changedAt(file: string): Promise<number | null> {
 
 export async function isSchedulerRunning(now: Date): Promise<boolean> {
   const tick = await changedAt(schedulerTickFile());
-  return tick !== null && now.getTime() - tick < TICK_LIMIT_MS && (await readFile(schedulerTickFile(), "utf-8")) === "";
+  return tick !== null && now.getTime() - tick < TICK_LIMIT_MS;
 }
 
 /** The times after this one are new to the scheduler. A change of the schedules during a pause
  * ends the look back: a time from before it can be that of another cron text. */
 export async function lookedUntil(now: Date): Promise<Date> {
   const beforeMinute = (time: number) => Math.floor(time / MINUTE_MS) * MINUTE_MS - 1;
-  const [tick, change] = await Promise.all([changedAt(schedulerTickFile()), changedAt(schedulesFile())]);
+  const [look, change] = await Promise.all([changedAt(schedulerLookFile()), changedAt(schedulesFile())]);
   const isPast = (time: number) => time <= now.getTime(); // The clock can go back.
   return new Date(Math.max(
-    tick !== null && isPast(tick) ? tick : beforeMinute(now.getTime()),
+    look !== null && isPast(look) ? look : beforeMinute(now.getTime()),
     change !== null && isPast(change) ? beforeMinute(change) : 0,
     now.getTime() - LATE_LIMIT_MS,
   ));

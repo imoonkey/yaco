@@ -19,11 +19,12 @@ import { reclaimRequestedHandleIfDead } from "../src/commands/agent/start.ts";
 
 // `vi.mock` is hoisted above every import, so the state its factory closes
 // over has to be hoisted with it.
-const tmux = vi.hoisted(() => ({ aliveResult: (() => true) as (handle: string) => boolean | null, killCalled: false }));
+const tmux = vi.hoisted(() => ({ aliveResult: (() => true) as (handle: string) => boolean | null, killCalled: false, isAttached: false }));
 
 vi.mock("../src/lib/core/agent/tmux.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/core/agent/tmux.ts")>()),
   checkSessionAlive: (handle: string) => tmux.aliveResult(handle),
+  isAttached: () => tmux.isAttached,
   killSession: () => { tmux.killCalled = true; },
   hasSession: (handle: string) => tmux.aliveResult(handle) === true,
 }));
@@ -58,6 +59,22 @@ describe("kill", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     rmSync(home, { recursive: true, force: true });
+  });
+
+  it.each([
+    ["it works", { status: "processing" }, false],
+    ["the user wrote to it", { userAt: "2026-04-12T00:00:00.000Z" }, false],
+    ["it is open", {}, true],
+  ] as const)("with ifUnused, refuses a session when %s", (_case, state, isAttached) => {
+    const handle = `${testPrefix}-unused`;
+    writeState(makeState(handle, state));
+    tmux.isAttached = isAttached;
+    expect(() => kill(handle, true)).toThrow("is in use");
+    expect(tmux.killCalled).toBe(false);
+    tmux.isAttached = false;
+    writeState(makeState(handle));
+    kill(handle, true);
+    expect(tmux.killCalled).toBe(true);
   });
 
   it("keeps an agent that runs where this tmux cannot see it, and so does a start with its name", async () => {

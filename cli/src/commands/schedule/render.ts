@@ -15,7 +15,7 @@ const warning = ({ isServerRunning }: ListContext): string[] =>
   isServerRunning ? [] : ["the YACO server does not run: no schedule starts until it does"];
 
 function row({ name, project, provider, cron, enabled, nextRun, lastRun }: ScheduleView): string {
-  const next = nextRun ? `next ${time(nextRun)}` : enabled ? "no next time" : "off";
+  const next = nextRun ? `next ${time(nextRun)}` : !enabled ? "off" : lastRun ? "no next time" : "missed";
   return `${name}  ${project}  ${provider}  "${cron}"  ${next}  ${lastText(lastRun)}`;
 }
 

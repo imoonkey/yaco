@@ -6,7 +6,7 @@ import { existsSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import type { SessionStatus } from "../agent/model.ts";
+import type { SessionState, SessionStatus } from "../agent/model.ts";
 import { readStates } from "../agent/session-state.ts";
 import { CliError, ErrCode } from "../errors.ts";
 import { readProjects } from "../paths/index.ts";
@@ -18,7 +18,6 @@ import {
   hasResult, isStarting, minuteOf, readLastRun, readRuns, runMinutes, runsDir, sessionOf, type RunResult,
 } from "./view.ts";
 
-/** With the new one. */
 const SESSIONS_KEPT = 3;
 const AT_WORK = new Set<SessionStatus>(["starting", "processing", "blocked"]);
 
@@ -41,13 +40,15 @@ async function claim(id: string, minute: number): Promise<void> {
 /** The conversation of a closed session stays in History. One that waits for the usage limit goes
  * on by itself after it, so only the newest may wait. */
 async function closeOldRuns(id: string): Promise<void> {
-  const [, ...older] = await readRuns(id);
-  let kept = 1;
+  const [newest, ...older] = await readRuns(id);
+  const isOver = (session: SessionState | undefined) => !session || session.status === "crashed" || Boolean(session.userAt);
+  let kept = newest && !isOver(sessionOf(newest, readStates())) ? 1 : 0;
   for (const run of older) {
     const session = sessionOf(run, readStates());
-    if (session?.status === "idle" && !session.userAt) {
-      if (session.idleReason !== "limit" && ++kept <= SESSIONS_KEPT) continue;
-      if (await isInUse(session)) continue;
+    if (session && !isOver(session)) {
+      const isWaiting = session.idleReason === "limit" && kept > 0;
+      if (!isWaiting && ++kept <= SESSIONS_KEPT) continue;
+      if (session.status !== "idle" || await isInUse(session)) continue;
       await closeSession(session.handle);
     }
     await rm(runFile(id, run.minute), { force: true });
@@ -77,6 +78,8 @@ function claimRun(id: string, now: Date, dueOf: (schedule: Schedule) => Date | n
     const due = schedule && dueOf(schedule);
     if (!schedule || !due) throw new RunRefused("the schedule changed", false);
     const last = await readLastRun(id);
+    const isSkipped = last?.skippedAt !== undefined && minuteOf(new Date(last.skippedAt)) >= minuteOf(due);
+    if (isSkipped && minuteOf(due) < minuteOf(now)) throw new RunRefused("it was skipped", false);
     if (last && last.minute >= minuteOf(due)) throw new RunRefused("it already started in this minute", false);
     if (last) {
       const session = sessionOf(last, readStates());
@@ -99,9 +102,7 @@ export async function runSchedule(
     // The schedule can be deleted during the start, and its runs go with it.
     if ((await runMinutes(id)).includes(minuteOf(now))) await writeScheduleJson(runFile(id, minuteOf(now)), result);
   });
-  if (result.session) {
-    await closeOldRuns(id).catch((err: Error) => console.error(`yaco: cannot close the old sessions of ${schedule.name}: ${err.message}`));
-  }
+  await closeOldRuns(id).catch((err: Error) => console.error(`yaco: cannot close the old sessions of ${schedule.name}: ${err.message}`));
   return result;
 }
 
@@ -116,11 +117,14 @@ function noteSkip(id: string, now: Date): Promise<void> {
 
 /** One run for all the times of a schedule after `since`. */
 export async function runDue(since: Date, now: Date): Promise<string[]> {
-  const due = (schedule: Schedule) => dueTime(schedule, since, now);
   const errors: string[] = [];
-  for (const { id, name } of (await readSchedules()).filter(due)) {
+  for (const schedule of await readSchedules()) {
+    const { id, name } = schedule;
+    const due = dueTime(schedule, since, now);
+    if (!due) continue;
+    const sameDue = (present: Schedule) => (dueTime(present, since, now)?.getTime() === due.getTime() ? due : null);
     try {
-      await runSchedule(id, now, due).catch((err) => {
+      await runSchedule(id, now, sameDue).catch((err) => {
         if (!(err instanceof RunRefused)) throw err;
         return err.isBusy ? noteSkip(id, now) : undefined;
       });

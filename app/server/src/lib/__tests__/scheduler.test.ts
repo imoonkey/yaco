@@ -1,6 +1,6 @@
 /** The timer, with a fake clock and a `yaco` that only records its arguments. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -84,23 +84,22 @@ it('makes Node read the time zone again at each tick, unless TZ is set', async (
   }
 })
 
-const tick = () => join(home, 'schedule-runs', '.tick')
-
-it('has an empty tick file while it runs, and keeps the time of its last look', async () => {
+it('has a tick file while it runs', async () => {
   startScheduler()
-  await vi.waitFor(() => expect(readFileSync(tick(), 'utf-8')).toBe(''))
-  vi.setSystemTime(new Date('2026-12-24T09:00:50'))
+  const file = join(home, 'schedule-runs', '.tick')
+  await vi.waitFor(() => expect(existsSync(file)).toBe(true))
   stopScheduler()
-  expect(readFileSync(tick(), 'utf-8')).toBe('stopped')
-  expect(statSync(tick()).mtime).toEqual(new Date('2026-12-24T09:00:30'))
+  expect(existsSync(file)).toBe(false)
 })
 
 const LONG_AGO = new Date('2026-12-01T00:00')
+const HALF_PAST_EIGHT = new Date('2026-12-24T08:30:00')
+const lookedAt = () => statSync(join(home, 'schedule-runs', '.look'), { throwIfNoEntry: false })?.mtime
 /** The server ran until 08:30, and starts again at the time of the clock. */
 async function runUntilHalfPastEight(): Promise<void> {
-  vi.setSystemTime(new Date('2026-12-24T08:30:00'))
+  vi.setSystemTime(HALF_PAST_EIGHT)
   startScheduler()
-  await vi.waitFor(() => expect(readFileSync(tick(), 'utf-8')).toBe(''))
+  await vi.waitFor(() => expect(lookedAt()).toEqual(HALF_PAST_EIGHT))
   stopScheduler()
 }
 
@@ -111,10 +110,24 @@ it('asks for what came while it was down, one time', async () => {
   startScheduler()
   await vi.waitFor(() => expect(yaco).toHaveBeenCalledTimes(1))
   expect((yaco.mock.calls[0] as unknown as [string[]])[0]).toEqual([
-    'schedule', 'run', '--due', new Date('2026-12-24T11:10').toISOString(), '--since', new Date('2026-12-24T08:30').toISOString(), '--json',
+    'schedule', 'run', '--due', new Date('2026-12-24T11:10').toISOString(), '--since', HALF_PAST_EIGHT.toISOString(), '--json',
   ])
   await nextMinute()
   expect(yaco).toHaveBeenCalledTimes(1)
+})
+
+it('asks again for a minute whose starts did not come to their end', async () => {
+  save('0 9 * * *', true, LONG_AGO)
+  await runUntilHalfPastEight()
+  vi.setSystemTime(new Date('2026-12-24T09:00:01'))
+  yaco.mockRejectedValueOnce(new Error('killed'))
+  startScheduler()
+  await vi.waitFor(() => expect(yaco).toHaveBeenCalledTimes(1))
+  stopScheduler()
+  expect(lookedAt()).toEqual(HALF_PAST_EIGHT)
+  vi.setSystemTime(new Date('2026-12-24T09:00:20'))
+  startScheduler()
+  await vi.waitFor(() => expect(yaco).toHaveBeenCalledTimes(2))
 })
 
 it.each([

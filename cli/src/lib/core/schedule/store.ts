@@ -54,7 +54,8 @@ export function changeSchedule(ref: string, changes: Partial<ScheduleInput>): Pr
   return exclusive(async () => {
     const schedules = await readSchedules();
     const old = findSchedule(schedules, ref);
-    const schedule = { id: old.id, ...checkScheduleInput({ ...old, ...changes }) };
+    const isNewTime = changes.cron !== undefined || changes.enabled !== undefined;
+    const schedule = { id: old.id, ...checkScheduleInput({ ...old, ...changes }, isNewTime) };
     await writeSchedules(schedules.map((s) => (s === old ? schedule : s)));
     return schedule;
   });

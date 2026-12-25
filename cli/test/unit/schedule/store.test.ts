@@ -41,11 +41,12 @@ describe("validation", () => {
   });
 });
 
-it("turns off, reads and deletes one whose date is over", async () => {
+it("changes, turns off and deletes one whose date is over", async () => {
   const { id } = await addSchedule(INPUT);
   const file = join(home, "schedules.json");
   writeFileSync(file, JSON.stringify([{ ...INPUT, id, cron: "2020-01-01 09:00" }]));
-  await expect(changeSchedule(id, { prompt: "new" })).rejects.toThrow("this time is over");
+  expect(await changeSchedule(id, { prompt: "new" })).toMatchObject({ prompt: "new", enabled: true });
+  await expect(changeSchedule(id, { enabled: true })).rejects.toThrow("this time is over");
   expect(await changeSchedule(id, { enabled: false })).toMatchObject({ enabled: false });
   await removeSchedule(id);
   expect(await readSchedules()).toEqual([]);

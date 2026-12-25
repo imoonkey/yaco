@@ -74,7 +74,7 @@ const USAGE = `  yaco agent start <provider> ["prompt"] [-n|--name <handle>] [--
   yaco agent output-follow <name> [--cursor <token>] [--offset <bytes>] [--json]
   yaco agent messages <name|id> [--index <i>|--summary] [--role r] [--type t,t] [--range a..b] [--last <n>] [--full|--preview[=N]] [--ts] [--json]
                                                 (also of a session that has ended; --type text --last 20 --full: the conversation)
-  yaco agent kill <name> | --all                (--all: each session at or below the current folder)
+  yaco agent kill <name> [--if-unused] | --all  (--if-unused: only when it is idle, not open and has no message of the user; --all: each session at or below the current folder)
   yaco agent rename <old> <new>
   yaco agent mark-crashed <name> --exit <code> --created-at <ts>   (called by the wrapper EXIT trap)
   yaco agent hooks install
@@ -143,6 +143,7 @@ interface ParsedSubArgs {
     path?: string;
     stdin: boolean;
     ifReady: boolean;
+    ifUnused: boolean;
     conversation?: string;
     images: string[];
     reconcile: boolean;
@@ -157,6 +158,7 @@ function emptyOpts(): ParsedSubArgs["options"] {
     json: false,
     stdin: false,
     ifReady: false,
+    ifUnused: false,
     images: [],
     reconcile: false,
   };
@@ -189,7 +191,7 @@ const SUB_FLAGS = {
   interrupt: [],
   continue: ["--all"],
   capture: ["--lines", "--strip-ansi", "--wait"],
-  kill: ["--all"],
+  kill: ["--all", "--if-unused"],
   list: ["--all", "--path", "--reconcile"],
   status: ["--reconcile"],
   whoami: [],
@@ -224,6 +226,7 @@ function parseSubArgs(sub: keyof typeof SUB_FLAGS, argv: string[]): ParsedSubArg
     switch (flag) {
       case "--json": options.json = true; break;
       case "--all": options.all = true; break;
+      case "--if-unused": options.ifUnused = true; break;
       case "--wait": options.wait = true; break;
       case "--stdin": options.stdin = true; break;
       case "--if-ready": options.ifReady = true; break;
@@ -540,8 +543,8 @@ export async function handleAgent(
       const parsed = parseSubArgs("kill", rest);
       const json = parsed.options.json || opts.json;
       if (parsed.options.all) {
-        if (parsed.positional.length > 0) {
-          throw new CliError(ErrCode.USAGE, "yaco agent kill --all takes no positional");
+        if (parsed.positional.length > 0 || parsed.options.ifUnused) {
+          throw new CliError(ErrCode.USAGE, "yaco agent kill --all takes no name and no --if-unused");
         }
         const { killed, notKilled } = killAll();
         if (notKilled.length > 0) {
@@ -555,7 +558,7 @@ export async function handleAgent(
       if (!name || parsed.positional.length !== 1) {
         throw new CliError(ErrCode.USAGE, "yaco agent kill <name> | --all");
       }
-      kill(name);
+      kill(name, parsed.options.ifUnused);
       return dual(json, { killed: name }, () => `killed ${name}\n`);
     }
 

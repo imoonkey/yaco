@@ -26,10 +26,11 @@ beforeEach(() => {
 });
 
 const session = (provider = "claude") => ({ handle: "watch-1", provider }) as SessionState;
-const pin = (text: string) => {
-  mkdirSync(join(home, "ui-state"));
-  writeFileSync(join(home, "ui-state", "pinned-sessions.json"), text);
+const uiState = (name: string, text: string) => {
+  mkdirSync(join(home, "ui-state"), { recursive: true });
+  writeFileSync(join(home, "ui-state", name), text);
 };
+const pin = (text: string) => uiState("pinned-sessions.json", text);
 
 it("is not in use with none of these", async () => {
   pin('{"demo": ["watch-2"]}');
@@ -54,6 +55,14 @@ it("is in use with work in the background, or when Claude does not tell", async 
   fake.background = null;
   expect(await isInUse(session())).toBe(true);
   expect(await isInUse(session("codex"))).toBe(false);
+});
+
+it("is in use for a day when the user read it: it can be open in Chat", async () => {
+  uiState("unread-watermarks.json", '{"sessionReadAt": {"demo::watch-1": 1}}');
+  const idleFor = (hours: number) => ({ ...session(), statusEnteredAt: new Date(Date.now() - hours * 3_600_000).toISOString() });
+  expect(await isInUse(idleFor(23))).toBe(true);
+  expect(await isInUse(idleFor(25))).toBe(false);
+  expect(await isInUse({ ...idleFor(1), handle: "watch-2" })).toBe(false);
 });
 
 it("does not guess when the pins cannot be read", async () => {
