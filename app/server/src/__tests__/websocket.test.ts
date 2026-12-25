@@ -10,9 +10,7 @@ import WebSocket from 'ws'
 const SERVER_ROOT = resolve(import.meta.dirname, '../..')
 const ALLOWED_ORIGIN = 'http://allowed.test'
 
-/** A tmux server of its own, never that of the user. */
-const tmuxEnv = () => ({ ...process.env, TMUX: undefined, TMUX_TMPDIR: home })
-const tmux = (...args: string[]) => execFileSync('tmux', args, { env: tmuxEnv(), encoding: 'utf8' })
+const tmux = (...args: string[]) => execFileSync('tmux', args, { encoding: 'utf8' })
 
 let child: ChildProcess
 let home: string
@@ -74,7 +72,7 @@ beforeAll(async () => {
   child = spawn(process.execPath, ['--conditions=development', '--import', 'tsx', 'src/index.ts'], {
     cwd: SERVER_ROOT,
     env: {
-      ...tmuxEnv(),
+      ...process.env,
       PATH: `${bin}:${process.env.PATH}`,
       YACO_HOME: home,
       YACO_REPO_ROOT: undefined,

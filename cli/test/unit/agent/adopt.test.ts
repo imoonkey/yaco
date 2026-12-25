@@ -93,7 +93,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  spawnSync("tmux", ["-L", "default", "kill-server"], { env });
+  spawnSync("tmux", ["-S", join(env["TMUX_TMPDIR"]!, `tmux-${process.getuid!()}`, "default"), "kill-server"]);
   rmSync(root, { recursive: true, force: true });
 });
 

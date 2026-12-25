@@ -282,14 +282,14 @@ provider homes, the tmux client, the Git variables of a hook), and gives each fi
 tmux server of its own. `HOME` stays: a test that writes to `~/.yaco`, `~/.claude`
 or `~/.codex` sets its own `HOME` or `YACO_HOME`.
 
-`test/run-tmpdir.setup.ts` sets `TMPDIR` to one new folder for the run. At the end it stops
-the tmux servers in that folder and deletes it, so use `tmpdir()` and not `/tmp`. A tmux
-command whose `TMUX_TMPDIR` does not exist goes to the server of the user: do not delete that
-folder in a test while a child process can still call tmux.
-
 `test/real-home-guard.setup.ts` enforces that: a write to one of them through `node:fs`
 throws, and the test fails also when its subject catches the error. It does not see
 the writes of a child process or of SQLite.
+
+`test/run-tmpdir.setup.ts` sets `TMPDIR` to one new folder for the run. At the end it stops
+the tmux servers in that folder and deletes it, so use `tmpdir()` and not `/tmp`. A tmux
+command whose `TMUX_TMPDIR` does not exist goes to the server of the user: a test does not
+delete that folder, and `kill-server` names its socket with `-S`.
 
 ### One runner, two projects
 

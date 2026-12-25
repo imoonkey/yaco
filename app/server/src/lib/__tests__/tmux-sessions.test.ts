@@ -7,7 +7,6 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 const root = vi.hoisted(() => {
   const dir = process.getBuiltinModule('node:fs').mkdtempSync(`${process.env.TMPDIR}/yaco-tmux-sessions-`)
   process.env.YACO_HOME = `${dir}/yaco`
-  process.env.TMUX_TMPDIR = dir
   return dir
 })
 const { closeShellSession, captureSessionScreen, listShellSessions } = await import('../terminal')
@@ -47,7 +46,7 @@ beforeEach(() => {
 })
 afterEach(async () => {
   const server = Number(tmux('display-message', '-p', '#{pid}'))
-  spawnSync('tmux', ['-L', 'default', 'kill-server'])
+  spawnSync('tmux', ['-S', join(process.env.TMUX_TMPDIR!, `tmux-${process.getuid!()}`, 'default'), 'kill-server'])
   await vi.waitFor(() => expect(() => process.kill(server, 0)).toThrow()) // The next test must not reach it.
   rmSync(join(root, 'yaco'), { recursive: true, force: true })
 })

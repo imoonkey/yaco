@@ -80,7 +80,7 @@ beforeAll(() => {
 
 afterAll(() => {
   server?.kill();
-  spawnSync("tmux", ["kill-server"], { env });
+  spawnSync("tmux", ["-S", join(sandbox, "tmux", `tmux-${process.getuid!()}`, "default"), "kill-server"]);
   rmSync(sandbox, { recursive: true, force: true });
 });
 

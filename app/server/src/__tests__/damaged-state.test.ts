@@ -33,7 +33,7 @@ async function startUntil(text: string): Promise<void> {
   output = ''
   child = spawn(process.execPath, ['--conditions=development', '--import', 'tsx', 'src/index.ts'], {
     cwd: resolve(import.meta.dirname, '../..'),
-    env: { ...process.env, TMUX: undefined, TMUX_TMPDIR: home, HOME: home, YACO_HOME: home, WORKFLOW_PORT: String(port), YACO_LISTEN_ADDRESS: '127.0.0.1' },
+    env: { ...process.env, HOME: home, YACO_HOME: home, WORKFLOW_PORT: String(port), YACO_LISTEN_ADDRESS: '127.0.0.1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   child.stdout!.on('data', (chunk) => { output += chunk })

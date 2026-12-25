@@ -32,7 +32,7 @@ function start(address: string): void {
   output = ''
   child = spawn(process.execPath, ['--conditions=development', '--import', 'tsx', 'src/index.ts'], {
     cwd: resolve(import.meta.dirname, '../..'),
-    env: { ...process.env, TMUX: undefined, TMUX_TMPDIR: home, YACO_HOME: home, WORKFLOW_PORT: String(port), YACO_LISTEN_ADDRESS: address },
+    env: { ...process.env, YACO_HOME: home, WORKFLOW_PORT: String(port), YACO_LISTEN_ADDRESS: address },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   child.stdout!.on('data', (chunk) => { output += chunk })
