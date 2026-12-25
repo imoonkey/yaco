@@ -5,7 +5,8 @@ import { addSSEListener, readFailed, useSSERefresh } from './useSSE'
 import { assertOk } from '../lib/apiError'
 import { badgeColorVar, tierColor } from '../lib/attentionColors'
 import { alertParts, identityKey } from '../lib/attentionContent'
-import { reportShown } from '../lib/webPush'
+import { isUserActive } from '../lib/userActive'
+import { reportSeen, reportShown } from '../lib/webPush'
 import { write } from '../lib/write'
 
 // Mirrors `app/server/src/lib/attention-projection.ts`; the UI does not import the server.
@@ -168,6 +169,8 @@ export function useAttention(
     // This device needs no push for what a page here has shown. An OS notification reports itself
     // from its `show` event below.
     if (visible) reportShown(fresh.map((item) => item.generation))
+    // An item that blocks an agent goes to the other devices also then.
+    if (visible && isUserActive()) reportSeen(fresh.filter((item) => item.type === 'session_idle').map((item) => item.generation))
 
     const items = fresh.filter((item) => !isViewed(item, targetRef.current))
     if (items.length === 0) return

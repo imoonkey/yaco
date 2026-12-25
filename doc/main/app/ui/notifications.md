@@ -307,6 +307,9 @@ engine snapshot ──► PushQueue.onSnapshot ──► SSE `attention` ──�
   items when it loads the feed (the page was opened, came back, or lost the SSE
   stream for a time). A hidden page
   reports from the `show` event of its `Notification`.
+- A page that shows an item of "Your turn" while the user is at it (it has the focus, and a key,
+  pointer or wheel event in the last 60 s) reports it to `POST /api/push/seen`: then no device
+  gets the push. An item of "Needs you" still goes to each other device.
 - A page that is closed or frozen cannot report, so its device gets the push. The
   server has no presence state that could be wrong.
 - At the end of the 5 s the queue projects the state again from the disk: an answer or a

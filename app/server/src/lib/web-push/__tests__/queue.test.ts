@@ -127,6 +127,14 @@ describe('PushQueue', () => {
     expect([...deliver.mock.calls[0][1]]).toEqual(['laptop'])
   })
 
+  it('sends nothing to any device for an item that the user has seen', async () => {
+    const seen = item('session_idle', { group: 'ready' })
+    show(snapshot([item('session_blocked')], [seen]))
+    queue.markSeen([seen.generation, 'unknown'])
+    await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS)
+    expect(deliver.mock.calls.map(([i]) => i.type)).toEqual(['session_blocked'])
+  })
+
   it('checks the disk at the end: an answer that the engine has not projected yet stops the push', async () => {
     show(snapshot([item('session_blocked')]))
     readSnapshot = async () => snapshot([])

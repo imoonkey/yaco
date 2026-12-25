@@ -59,5 +59,10 @@ describe('push routes', () => {
     expect((await post('/shown', { endpoint: 'e', generations: ['g'] })).status).toBe(204)
     expect(spy).toHaveBeenCalledWith('e', ['g'])
     expect((await post('/shown', { endpoint: 'e', generations: [1] })).status).toBe(400)
+
+    const seen = vi.spyOn(pushQueue, 'markSeen')
+    expect((await post('/seen', { generations: ['g'] })).status).toBe(204)
+    expect(seen).toHaveBeenCalledWith(['g'])
+    expect((await post('/seen', {})).status).toBe(400)
   })
 })

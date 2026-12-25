@@ -63,6 +63,13 @@ export class PushQueue {
     for (const generation of generations) this.pending.get(generation)?.shownOn.add(endpoint)
   }
 
+  markSeen(generations: readonly string[]): void {
+    for (const generation of generations) {
+      const entry = this.pending.get(generation)
+      if (entry && !entry.sending) this.drop(generation, entry)
+    }
+  }
+
   stop(): void {
     for (const [generation, entry] of this.pending) this.drop(generation, entry)
   }

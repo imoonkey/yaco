@@ -34,9 +34,18 @@ app.post('/unsubscribe', async (c) => {
   return c.body(null, 204)
 })
 
+const isStringArray = (value: unknown): value is string[] => Array.isArray(value) && value.every((v) => typeof v === 'string')
+
+app.post('/seen', async (c) => {
+  const { generations } = await readBody(c)
+  if (!isStringArray(generations)) return fail(c, 400, 'generations is required')
+  pushQueue.markSeen(generations)
+  return c.body(null, 204)
+})
+
 app.post('/shown', async (c) => {
   const { endpoint, generations } = await readBody(c)
-  if (typeof endpoint !== 'string' || !Array.isArray(generations) || !generations.every((g) => typeof g === 'string')) {
+  if (typeof endpoint !== 'string' || !isStringArray(generations)) {
     return fail(c, 400, 'endpoint and generations are required')
   }
   pushQueue.markShown(endpoint, generations)

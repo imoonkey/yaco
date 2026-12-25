@@ -87,6 +87,12 @@ export async function disablePush(): Promise<PushState> {
   return 'off'
 }
 
+/** The user saw them, so no device needs a push. */
+export function reportSeen(generations: string[]): void {
+  if (generations.length === 0) return
+  post('seen', { generations }).catch((err) => console.warn('[webPush] report failed:', err))
+}
+
 /** A lost report gives a repeated push, never a missed one. */
 export function reportShown(generations: string[]): void {
   if (generations.length === 0) return
