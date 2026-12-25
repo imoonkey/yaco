@@ -85,6 +85,27 @@ describe('move onto an existing entry', () => {
   })
 })
 
+describe('two files that go to one name at the same moment', () => {
+  it.each(['move', 'rename'])('%s: the second answers 409 and keeps its file', async (action) => {
+    for (const dir of ['a', 'b', 'to']) await mkdir(join(project, dir))
+    for (const dir of ['a', 'b']) await writeFile(join(project, dir, 'x.txt'), dir)
+    const answers = await Promise.all(['a', 'b'].map(dir => post(action, action === 'move'
+      ? { sourcePath: `${dir}/x.txt`, destDir: 'to' }
+      : { oldPath: `${dir}/x.txt`, newPath: 'to/x.txt' })))
+    expect(answers.map(answer => answer.status).sort()).toEqual([200, 409])
+    const kept = answers[0].status === 409 ? 'a' : 'b'
+    expect(await readFile(join(project, kept, 'x.txt'), 'utf-8')).toBe(kept)
+  })
+})
+
+describe('a new file at a dead link', () => {
+  it('answers 409 and writes nothing at the target', async () => {
+    await symlink(join(outside, 'new.txt'), join(project, 'dead'))
+    expect((await post('create-file', { path: 'dead' })).status).toBe(409)
+    expect(await readdir(outside)).toEqual(['keep.txt'])
+  })
+})
+
 describe('saves at the same moment', () => {
   it.each([['the same path', 'a.txt'], ['a link to it', 'alias.txt']])('keeps only the first of two with one base, through %s', async (_, second) => {
     await writeFile(join(project, 'a.txt'), 'base')
