@@ -586,6 +586,7 @@
 .markdown-preview.chat-markdown > :first-child { margin-top: 0; }
 /* `anywhere` makes a column as narrow as one letter, and the table then never scrolls. */
 .markdown-preview.chat-markdown :is(th, td), .markdown-preview.chat-markdown :is(th, td) code { overflow-wrap: break-word; }
+.markdown-preview.chat-markdown .chat-long-cell { min-width: 12rem; }
 .markdown-preview.chat-markdown > :last-child { margin-bottom: 0; }
 .chat-disclosure {
   min-height: 26px;

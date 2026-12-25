@@ -82,6 +82,10 @@ describe('markdown', () => {
     expect(root.querySelector('pre code.language-ts .tok-keyword')!.textContent).toBe('const')
     expect(root.querySelector('.table-scroll table')).not.toBeNull()
   })
+  it('marks the cells of a table that hold a text, also a Chinese one', () => {
+    const root = render('| Name | Notes |\n|---|---|\n| median | sorts a copy of the input first |\n| 中位数 | 先复制输入再排序不改变原来的列表 |')
+    expect([...root.querySelectorAll('.chat-long-cell')].map(cell => cell.textContent)).toEqual(['sorts a copy of the input first', '先复制输入再排序不改变原来的列表'])
+  })
 })
 
 describe('file paths', () => {

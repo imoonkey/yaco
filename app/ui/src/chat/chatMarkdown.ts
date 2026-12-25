@@ -18,6 +18,11 @@ function diffBlock(text: string): string {
   return `<pre><code class="chat-diff">${lines.map((line, i) => `<span data-line="${kindOf(line, i)}">${escapeHtml(line)}</span>`).join('')}</code></pre>`
 }
 
+const LONG_CELL = 24
+
+/** In half widths: a Chinese character takes two. */
+const widthOf = (text: string): number => text.replace(/[\u3000-\u9fff\uac00-\ud7af\uff00-\uffef]/g, 'xx').length
+
 export function chatMarkdown(place: ChatPlace | undefined, folder?: string | null): (text: string) => string {
   /** Inside the label of a link, where another control cannot be. */
   let inLabel = false
@@ -58,6 +63,10 @@ export function chatMarkdown(place: ChatPlace | undefined, folder?: string | nul
         return linkTo(href, label)
       },
       image: ({ href, text }: Tokens.Image) => linkTo(href, escapeHtml(text || href)),
+      tablecell(token: Tokens.TableCell) {
+        const cell = Renderer.prototype.tablecell.call(this, token)
+        return widthOf(token.text) > LONG_CELL ? cell.replace(/^<t[hd]/, '$& class="chat-long-cell"') : cell
+      },
       table(token: Tokens.Table) {
         return `<div class="table-scroll">${Renderer.prototype.table.call(this, token)}</div>`
       },

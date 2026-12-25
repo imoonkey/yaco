@@ -130,6 +130,8 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         const table = scroller(page).locator('table')
         const heights = await table.locator('th').evaluateAll(cells => cells.map(cell => cell.getClientRects()[0]!.height))
         expect(Math.max(...heights)).toBeLessThan(40)
+        // A column of text that is as narrow as its longest word makes a row of ten lines.
+        expect((await table.locator('td').first().boundingBox())!.height).toBeLessThan(140)
         const box = scroller(page).locator('.table-scroll')
         expect(await box.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(device === 'phone')
         expect(await scroller(page).evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
