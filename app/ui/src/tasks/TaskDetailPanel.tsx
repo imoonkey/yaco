@@ -1,6 +1,7 @@
 import { useMemo, useCallback, useEffect, useRef } from 'react'
 import { X, ExternalLink, Terminal, Tag, FileCode, Link2, ChevronRight, FileText, FolderGit2, GitBranch } from 'lucide-react'
 import { useIsMobile } from '../hooks/useIsMobile'
+import { useBackLayer } from '../hooks/useBackLayer'
 import type { TaskV2, TaskState, Priority, RawTaskV2 } from './model/taskModel'
 import type { UpdateTask } from './hooks/useTaskData'
 import { STATE_COLORS } from './taskGraphConstants'
@@ -204,6 +205,7 @@ export function TaskDetailPanel({
 }: TaskDetailPanelProps) {
   const isMobile = useIsMobile()
   const panelRef = useRef<HTMLDivElement>(null)
+  useBackLayer(isMobile, onClose)
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {

@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
 import type { MenuPosition, ContextMenuHandlers } from './Menu'
 import { nativeContextMenuDisabledProps } from './nativeContextMenu'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 const LONG_PRESS_MS = 350
 const LONG_PRESS_MOVE_TOLERANCE_PX = 10
@@ -89,6 +90,8 @@ export function useContextMenu() {
     clearArmTimer()
     setExiting(true)
   }, [cleanupTouchGuard, clearArmTimer])
+
+  useBackLayer(position !== null && !exiting, close)
 
   const onExitDone = useCallback(() => {
     setPosition(null)

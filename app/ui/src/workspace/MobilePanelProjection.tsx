@@ -18,6 +18,7 @@ import {
 import { mobileDockToPane, isDiffTab, isFileTab, type MobilePane, type EditorGroupTab } from '../hooks/workspaceTypes'
 import { Menu, MenuItem } from '../components/Menu'
 import { useContextMenu } from '../components/useContextMenu'
+import { useBackLayer } from '../hooks/useBackLayer'
 import { VoiceControl } from '../components/VoiceControl'
 import { EditorActions } from './EditorActions'
 
@@ -71,6 +72,12 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
 
   const activeDock = panelLayout.mobile.activeDock
   const activePane = mobileDockToPane(activeDock)
+  // How the user came here: back goes the same way, and each pane is there once.
+  const [trail, setTrail] = useState<MobilePane[]>(['files'])
+  if (trail.at(-1) !== activePane) {
+    const at = trail.indexOf(activePane)
+    setTrail(at === -1 ? [...trail, activePane] : trail.slice(0, at + 1))
+  }
   // From the whole desktop tree: the active instance can be in a group of a sidebar.
   const { activeEditorId, activeTerminalId } = useWorkspaceSelection()
   const tree = panelLayout.desktop
@@ -156,6 +163,7 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
         onTouchStartCapture={onInteractionCapture}
         onKeyDownCapture={onInteractionCapture}
       >
+        {trail.slice(1).map((pane, i) => <BackStep key={pane} onBack={() => setMobilePane(trail[i]!)} />)}
         {searchOverlay}
         <div
           className="flex-1 min-w-0 flex flex-col relative"
@@ -212,6 +220,11 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
       </div>
     </PanelChromeContext.Provider>
   )
+}
+
+function BackStep({ onBack }: { onBack: () => void }) {
+  useBackLayer(true, onBack)
+  return null
 }
 
 function ActiveDockPanes({ dock, browseTopRef, onBrowseFocus, editorInstanceId, terminalInstanceId, editorTabStrip }: {

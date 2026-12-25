@@ -1,6 +1,7 @@
 import { createContext, useContext, useCallback, useState, useEffect, useRef } from 'react'
 import type { ReactNode, CSSProperties, RefObject } from 'react'
 import { isImeKey } from '../lib/typing'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
 
@@ -62,6 +63,8 @@ export function DialogShell({
   const requestClose = useCallback(() => {
     setExiting(true)
   }, [])
+
+  useBackLayer(!exiting, requestClose)
 
   const handleAnimationEnd = useCallback(() => {
     if (exiting) onClose()
