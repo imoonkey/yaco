@@ -5,6 +5,8 @@ import { defaultFileState, type FileState } from '../../hooks/workspaceTypes'
 import type { WorktreeInfo } from '../../hooks/useProjectWorktrees'
 
 const offerCopy = vi.hoisted(() => vi.fn())
+const dismiss = vi.hoisted(() => vi.fn())
+vi.mock('sonner', () => ({ toast: { dismiss } }))
 vi.mock('../../lib/offerCopy', () => ({ offerCopy }))
 
 import { useGoneDrafts } from '../useGoneDrafts'
@@ -31,5 +33,15 @@ it('offers each draft of a removed worktree one time, and forgets it when the us
   expect(offerCopy).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/docs.*a\.md/), 'mine', expect.any(String), expect.any(Function))
   expect(forget).not.toHaveBeenCalled()
   offerCopy.mock.calls[0][3]()
-  expect(forget).toHaveBeenCalledExactlyOnceWith('a.md', '/p/wt/docs')
+  expect(forget).toHaveBeenCalledExactlyOnceWith('a.md', '/p/wt/docs', 'mine')
+})
+
+it('ends the offer without the draft when the worktree is back, and offers a later removal again', () => {
+  const { rerender } = renderHook(useGoneDrafts, { initialProps: { ...props, worktrees: list('/p') } })
+  rerender({ ...props })
+  expect(dismiss).toHaveBeenCalledExactlyOnceWith(offerCopy.mock.calls[0][2])
+  offerCopy.mock.calls[0][3]()
+  expect(forget).not.toHaveBeenCalled()
+  rerender({ ...props, worktrees: list('/p') })
+  expect(offerCopy).toHaveBeenCalledTimes(2)
 })

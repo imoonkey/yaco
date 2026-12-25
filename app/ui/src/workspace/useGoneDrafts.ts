@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { toast } from 'sonner'
 import type { FileState } from '../hooks/workspaceTypes'
 import type { WorktreeInfo } from '../hooks/useProjectWorktrees'
 import { offerCopy } from '../lib/offerCopy'
@@ -11,19 +12,27 @@ export function useGoneDrafts({ filesByWorktree, projectPath, worktrees, isListC
   projectPath: string
   worktrees: WorktreeInfo[]
   isListCurrent: boolean
-  forget: (path: string, worktree: string) => void
+  forget: (path: string, worktree: string, draft: string) => void
 }): void {
-  const offeredRef = useRef(new Set<string>())
+  const offersRef = useRef(new Map<string, string>())
   useEffect(() => {
     if (!isListCurrent || worktrees.length === 0) return
+    const offers = offersRef.current
+    for (const [id, worktree] of offers) {
+      if (!worktrees.some(w => w.id === worktree)) continue
+      offers.delete(id) // First: the end of the offer must not take the draft with it.
+      toast.dismiss(id)
+    }
     for (const [worktree, files] of Object.entries(filesByWorktree)) {
-      if (worktree === projectPath || worktrees.some(({ id }) => id === worktree)) continue
+      if (worktree === projectPath || worktrees.some(w => w.id === worktree)) continue
       for (const [path, { draft }] of Object.entries(files)) {
         const id = `gone:${worktree}:${path}`
-        if (draft === null || offeredRef.current.has(id)) continue
-        offeredRef.current.add(id)
+        if (draft === null || offers.has(id)) continue
+        offers.set(id, worktree)
         const name = worktree.split('/').pop()
-        offerCopy(`The worktree ${name} was removed. Your edits of ${path} were not saved`, draft, id, () => forget(path, worktree))
+        offerCopy(`The worktree ${name} is gone. Your edits of ${path} were not saved`, draft, id, () => {
+          if (offers.has(id)) forget(path, worktree, draft)
+        })
       }
     }
   }, [filesByWorktree, projectPath, worktrees, isListCurrent, forget])

@@ -41,7 +41,7 @@ export function useActiveWorktree(project: string): {
     saveWorktree(project, activeWorktree)
   }, [project, activeWorktree])
   useEffect(() => {
-    if (gone) toast(`The worktree ${gone.split('/').pop()} was removed. This is the main folder`, { id: `gone:${gone}` })
+    if (gone) toast(`The worktree ${gone.split('/').pop()} is gone. This is the main folder`, { id: `gone:${gone}` })
   }, [gone])
   // An old list without the active one would show the primary as the active one.
   const lacksActive = !current && activeWorktree && !worktrees.some(w => w.id === activeWorktree)

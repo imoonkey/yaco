@@ -55,7 +55,7 @@ describe('useActiveWorktree', () => {
     const { result } = mount('c')
     await waitFor(() => expect(result.current.activeWorktree).toBeNull())
     expect(localStorage.getItem('yaco-worktree:c')).toBeNull()
-    expect(toast).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('worktree gone was removed'), expect.anything())
+    expect(toast).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('worktree gone is gone'), expect.anything())
   })
 
   it('remembers a selection', () => {

@@ -133,9 +133,9 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     setMobilePane, updateLayout,
     saveFile, forceSave, acceptDisk, updateFileDraft, updateFileViewport,
     retargetPaths: retargetTabPaths, onDeletePath,
-    filesByWorktree, removeFilesUnder,
+    filesByWorktree, dropDraft,
   } = ws
-  useGoneDrafts({ filesByWorktree, projectPath, worktrees, isListCurrent, forget: removeFilesUnder })
+  useGoneDrafts({ filesByWorktree, projectPath, worktrees, isListCurrent, forget: dropDraft })
   const focusTarget = focusedPane.kind
 
   const [selectedFilePath, setSelectedFilePath] = useState<string | null>(() => (
