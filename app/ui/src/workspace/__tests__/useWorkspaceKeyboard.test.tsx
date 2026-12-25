@@ -225,9 +225,13 @@ describe('useWorkspaceKeyboard — split chords (Cmd+\\ / Cmd+K Cmd+\\)', () => 
     cmd('k', 'KeyK')
     cmd('ArrowRight', 'ArrowRight')
     expect(commands.focusPane).toHaveBeenCalledWith('terminal', 'terminal:2')
+    const input = document.body.appendChild(document.createElement('textarea'))
+    input.focus()
     cmd('k', 'KeyK')
     cmd('ArrowLeft', 'ArrowLeft')
     expect(commands.setActiveGroup).toHaveBeenCalledWith('group:3')
+    expect(document.activeElement).toBe(document.body)
+    input.remove()
   })
 
   it('Cmd can go up and down again between Cmd+K and Cmd+\\', () => {

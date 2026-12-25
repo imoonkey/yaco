@@ -34,18 +34,20 @@ export function NextUp({ waiting, viewed, onOpen }: {
     if (holders.current.size === 0) setHeld(null)
   }
   const next = holds(held) ? held : fresh
-  const first = fresh?.item
+  const named = next?.item
   useEffect(() => {
-    if (!first) return
+    if (!named) return
     const onKey = (event: KeyboardEvent) => {
       if (!event.metaKey || !event.ctrlKey || event.shiftKey || event.altKey || event.code !== 'Digit0') return
       event.preventDefault()
       event.stopPropagation()
-      if (!event.repeat) onOpen(first)
+      if (event.repeat || document.activeElement?.closest('[role="dialog"]')) return
+      setHeld(null)
+      onOpen(named)
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [first, onOpen])
+  }, [named, onOpen])
   if (!next) return <div className="next-up-place" />
   const label = stateLabel(next.item)
   const text = noticeDisplay(next.item) || label

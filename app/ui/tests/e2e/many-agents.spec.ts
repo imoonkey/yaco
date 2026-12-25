@@ -141,3 +141,22 @@ test('the place of the reader in a chat stays when its pane gets another width',
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect.poll(atTop).toBe(before)
 })
+
+test('a split right after the way to the end stays at the end', async ({ page }) => {
+  for (let i = 0; i < 60; i++) agents[0].write('assistant', `Paragraph ${i}. ${'Some words to fill the line. '.repeat(20)}`)
+  await open(page, 'chat')
+  const scroller = page.getByTestId('chat-scroller').first()
+  await scroller.hover()
+  await page.mouse.wheel(0, -1500)
+  await page.waitForTimeout(500) // The place is saved.
+  await page.evaluate(() => {
+    const el = document.querySelector('[data-testid="chat-scroller"]')!
+    el.scrollTop = 0
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '\\', code: 'Backslash', metaKey: true, bubbles: true }))
+    }))
+  })
+  await expect(allGroups(page)).toHaveCount(2)
+  await page.waitForTimeout(500)
+  expect(await scroller.evaluate(el => Math.round(el.scrollTop))).toBe(0)
+})

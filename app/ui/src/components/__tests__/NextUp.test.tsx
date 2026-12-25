@@ -62,16 +62,19 @@ describe('NextUp', () => {
     expect(onOpen.mock.calls.map(([opened]) => opened)).toEqual([FIRST, second, third])
   })
 
-  it('opens with its key what waits now, not what a pointer holds', () => {
+  it('opens with its key the session that it names, but not from a dialog', () => {
     const onOpen = vi.fn()
-    const strip = (waiting: AttentionItem[]) => <NextUp waiting={waiting} viewed={null} onOpen={onOpen} />
+    const strip = (waiting: AttentionItem[]) => <><NextUp waiting={waiting} viewed={null} onOpen={onOpen} /><div role="dialog"><input /></div></>
     const { rerender } = render(strip([FIRST]))
     fireEvent.pointerEnter(screen.getByRole('button'))
-    const other = item('other', 3)
-    rerender(strip([other]))
+    rerender(strip([item('other', 3), FIRST]))
     fireEvent.keyDown(window, { code: 'Digit0', metaKey: true })
+    screen.getByRole('textbox').focus()
     fireEvent.keyDown(window, { code: 'Digit0', metaKey: true, ctrlKey: true })
-    expect(onOpen.mock.calls).toEqual([[other]])
+    expect(onOpen).not.toHaveBeenCalled()
+    screen.getByRole('textbox').blur()
+    fireEvent.keyDown(window, { code: 'Digit0', metaKey: true, ctrlKey: true })
+    expect(onOpen.mock.calls).toEqual([[FIRST]])
   })
 
   it('leaves the focus where it is on a click', () => {

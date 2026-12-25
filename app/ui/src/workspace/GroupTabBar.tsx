@@ -119,6 +119,7 @@ export function GroupTabBar(props: GroupTabBarProps) {
     onCloseTab(tab.instanceId)
   }, [onCloseTab, onDiscardDirty])
 
+  const order = tabs.map((t) => t.instanceId).join()
   useEffect(() => {
     const strip = stripRef.current
     if (!strip) return
@@ -127,7 +128,7 @@ export function GroupTabBar(props: GroupTabBarProps) {
     const observer = new ResizeObserver(show)
     observer.observe(strip)
     return () => observer.disconnect()
-  }, [activeTab, tabs])
+  }, [activeTab, order])
 
   // A foreign drag has no pane mime, so check it and the payload.
   const measureTabs = useCallback((): Rect[] => {

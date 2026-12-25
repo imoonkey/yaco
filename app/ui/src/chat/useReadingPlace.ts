@@ -29,22 +29,28 @@ export function useReadingPlace(handle: string, { epoch, items }: Transcript, sc
     return span && { ...kept, frozen: { ...kept.frozen, span, laidFrom: Number.parseInt(kept.key, 10) } }
   })
   const shown = useRef<Pick<ReadingPlace, 'openRows'> & { frozen: FrozenTail | null }>({ frozen: null, openRows: new Set() })
-  const leaveAt = useCallback((frozen: FrozenTail | null, openRows: ReadonlySet<string>) => { shown.current = { frozen, openRows } }, [])
+  const reading = useRef<Pick<ReadingPlace, 'key' | 'top'> | null>(place)
+  const leaveAt = useCallback((frozen: FrozenTail | null, openRows: ReadonlySet<string>) => {
+    shown.current = { frozen, openRows }
+    if (frozen || !reading.current) return
+    reading.current = null
+    updateChatSession(handle, () => ({ place: null }))
+  }, [handle])
 
   useLayoutEffect(() => {
     const owner = chatOwner(handle)
     const scroller = scrollerRef.current!
-    let reading: Pick<ReadingPlace, 'key' | 'top'> | null = place
     const goBack = () => {
-      const block = reading && scroller.querySelector(`[data-block="${reading.key}"]`)
-      if (block) scroller.scrollTop += block.getBoundingClientRect().top - scroller.getBoundingClientRect().top - reading!.top
+      const at = reading.current
+      const block = at && scroller.querySelector(`[data-block="${at.key}"]`)
+      if (block) scroller.scrollTop += block.getBoundingClientRect().top - scroller.getBoundingClientRect().top - at.top
     }
     goBack()
     let { width, height } = scroller.getBoundingClientRect()
     const save = () => {
       const { frozen, openRows } = shown.current
       const at = frozen && blockAtTop(scroller, height)
-      reading = at
+      reading.current = at
       updateChatSession(owner.name, () => ({ place: at && { epoch, frozen, openRows, ...at } }))
     }
     // Not only at the end: a split builds the pane again, and the new list reads the place before

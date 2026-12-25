@@ -121,7 +121,10 @@ export function useWorkspaceKeyboard(opts: UseWorkspaceKeyboardOpts) {
       if (!group) return
       const tab = group.tabs.find((t) => t.instanceId === group.activeTab)
       if (tab) focusPane(tab.kind, tab.instanceId)
-      else setActiveGroup(group.id)
+      else {
+        setActiveGroup(group.id)
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur() // Else the keys still go to the old pane.
+      }
     }
 
     const handler = (e: KeyboardEvent) => {
