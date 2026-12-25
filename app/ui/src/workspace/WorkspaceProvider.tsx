@@ -112,7 +112,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   const ws = useWorkspaceState(projectName, projectPath, worktree)
   const {
     activeGroupId, activeEditorTab, activeEditorTabId, activeSession,
-    mobilePane, layout, panelLayout, setPanelLayout, files, filesRef, dirtyTabs, conflictTabs, recentFiles,
+    mobilePane, mobileBack, layout, panelLayout, setPanelLayout, files, filesRef, dirtyTabs, conflictTabs, recentFiles,
     terminalBindings, focusedPane,
     activeEditorId, activeTerminalId,
     focusPane, bindTerminal, movePane, moveLeafToEdge,
@@ -752,8 +752,8 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   )
 
   const layoutValue = useMemo<WorkspaceLayoutContextValue>(() => ({
-    layout, mobilePane, panelLayout,
-  }), [layout, mobilePane, panelLayout])
+    layout, mobilePane, mobileBack, panelLayout,
+  }), [layout, mobilePane, mobileBack, panelLayout])
 
   return (
     <WorkspaceEnvContext.Provider value={env}>

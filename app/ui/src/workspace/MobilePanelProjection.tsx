@@ -63,7 +63,7 @@ const MARGIN_TOP = 'max(env(safe-area-inset-top, 0px), 24px)'
 export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCapture }: MobilePanelProjectionProps) {
   const { viewport, notificationBell, usageIndicator } = useWorkspaceEnv()
   const { isLandscape, isTouch } = viewport
-  const { panelLayout, layout } = useWorkspaceLayout()
+  const { panelLayout, layout, mobileBack } = useWorkspaceLayout()
   const commands = useWorkspaceCommands()
   const voice = useWorkspaceVoiceSurface()
   const setMobilePane = commands.actions.setMobilePane
@@ -164,6 +164,7 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
         onKeyDownCapture={onInteractionCapture}
       >
         {trail.slice(1).map((pane, i) => <BackStep key={pane} onBack={() => setMobilePane(trail[i]!)} />)}
+        {mobileBack && <BackStep key={`from:${mobileBack}`} onBack={() => setMobilePane(mobileBack)} />}
         {searchOverlay}
         <div
           className="flex-1 min-w-0 flex flex-col relative"
@@ -171,7 +172,7 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
         >
           {isLandscape ? (
             <>
-              <LandscapeNav activePane={activePane} onPaneChange={setMobilePane} />
+              <LandscapeNav activePane={activePane} onPaneChange={(pane) => setMobilePane(pane)} />
               <div className="absolute z-50 flex flex-col items-center gap-1.5" style={{ top: MARGIN_TOP, right: MARGIN_RIGHT, width: 32 }}>
                 {notificationBell}
                 {usageIndicator}

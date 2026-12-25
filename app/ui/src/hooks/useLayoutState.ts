@@ -14,6 +14,7 @@ import {
   parseDiffTab,
   TASKS_INSTANCE_ID,
 } from './workspaceTypes'
+import type { MobilePane } from './workspaceTypes'
 import type { FocusTarget, SplitSide, GroupPlacement } from '../workspace/context'
 import {
   normalizeDesktopTree,
@@ -606,7 +607,9 @@ export function useLayoutState(
   dirtyPathsRef: MutableRefObject<ReadonlySet<string>>,
 ) {
   const [state, dispatch] = useReducer(instanceReducer, initialLayout, buildInstanceState)
-  const [mobilePane, setMobilePane] = useState(initialLayout.mobilePane)
+  const [{ pane: mobilePane, back: mobileBack }, setMobilePlace] =
+    useState<{ pane: MobilePane; back: MobilePane | null }>({ pane: initialLayout.mobilePane, back: null })
+  const setMobilePane = useCallback((pane: MobilePane, back: MobilePane | null = null) => setMobilePlace({ pane, back }), [])
   const [layout, setLayout] = useState<WorkspaceLayout>(initialLayout.layout)
   const [recentFiles, setRecentFiles] = useState<string[]>(initialLayout.recentFiles)
 
@@ -783,6 +786,7 @@ export function useLayoutState(
     activeTerminalId,
     activeSession,
     mobilePane,
+    mobileBack,
     layout,
     recentFiles,
     setPanelLayout,

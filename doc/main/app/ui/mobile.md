@@ -74,7 +74,7 @@ Only the active pane is mounted. Each pane opens again where the user read it: t
 
 ### Back
 
-The back button and the back swipe go one step and do not leave the app: first they close what is open (dialog, sheet, menu, bell, task details, subagent), then they go to the pane that the user came from, and at last to Browse. In Browse with nothing open, back leaves the app. Each open layer has one entry in the history of the browser (`useBackLayer`); one that the user closes in the page takes its entry with it. A dialog that a tap beside it does not close (a form, the compose tray) stays open on back too. Only with `pointer: coarse`. Chrome on Android skips entries that a page adds before the first tap, so an app that starts in the chat, and a form after a first back, can still end with the next one.
+The back button and the back swipe go one step and do not leave the app: first they close what is open (dialog, sheet, menu, bell, task details, subagent), then they go to the pane that the user came from, and at last to Browse. From the files that a link in the task details opened (Show Files), back goes to that task. In Browse with nothing open, back leaves the app. Each open layer has one entry in the history of the browser (`useBackLayer`); one that the user closes in the page takes its entry with it. A dialog that a tap beside it does not close (a form, the compose tray) stays open on back too. Only with `pointer: coarse`. Chrome on Android skips entries that a page adds before the first tap, so an app that starts in the chat, and a form after a first back, can still end with the next one.
 
 -> See: `ui/src/hooks/useBackLayer.ts`
 

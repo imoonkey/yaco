@@ -211,6 +211,7 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     terminalBindings: ls.terminalBindings,
     focusedPane: ls.focusedPane,
     mobilePane: ls.mobilePane,
+    mobileBack: ls.mobileBack,
     layout: ls.layout,
     panelLayout: ls.panelLayout,
     setPanelLayout: ls.setPanelLayout,

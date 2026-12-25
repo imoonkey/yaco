@@ -45,7 +45,7 @@ export function TaskGraphPanel() {
     }
     selectWorktree(worktree.id)
     setFilesMode('tree')
-    setMobilePane('files')
+    setMobilePane('files', 'tasks')
   }, [worktrees, selectWorktree, setFilesMode, setMobilePane])
 
   const handleOpenTasksFile = useCallback(() => openFile(TASKS_FILE_PATH), [openFile])
