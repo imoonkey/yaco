@@ -16,6 +16,13 @@ const topOf = (page: Page, text: string): Promise<number> => scroller(page).eval
   return row ? row.getBoundingClientRect().top - el.getBoundingClientRect().top : NaN
 }, text)
 const scrollBy = (page: Page, distance: number) => scroller(page).evaluate((el, by) => { el.scrollTop += by }, distance)
+/** A key scrolls smoothly. */
+const scrollRest = (page: Page) => scroller(page).evaluate(async (el) => {
+  for (let last = NaN, still = 0; still < 5; last = el.scrollTop) {
+    await new Promise(requestAnimationFrame)
+    still = el.scrollTop === last ? still + 1 : 0
+  }
+})
 
 test.describe.configure({ mode: 'parallel' })
 test.skip(!ephemeralYacoHome(), 'needs the isolated server: it writes provider logs')
@@ -134,9 +141,13 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       session.write('assistant', 'the last words')
       await openChat(page, project, session, device)
       await expect(chat(page).getByText('the last words')).toBeVisible()
+      // In the page: that state lasts 3 s.
+      const atEnd = page.waitForFunction(() => {
+        const text = document.querySelector<HTMLElement>('[data-testid="chat-view"]')?.innerText
+        return text?.includes('Ended') && text
+      })
       session.end()
-      await expect(chat(page).getByText('Ended', { exact: true })).toBeVisible()
-      await expect(chat(page).getByText('the last words')).toBeVisible()
+      expect(await (await atEnd).jsonValue()).toContain('the last words')
       await expect(chat(page)).toHaveCount(0, { timeout: 15_000 })
     })
 
@@ -161,6 +172,61 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await page.keyboard.press('Shift+Space')
         await expect(arrow(page)).toBeVisible()
         await expect(composer(page)).toHaveValue(/^hello youreply line 58\s*$/)
+      })
+
+      test('after a click in the text an input method composes from the first letter on', async ({ page }) => {
+        session.write('assistant', lines('reply', 60))
+        await openChat(page, project, session, device)
+        const top = await topOf(page, 'reply line 58')
+        await scroller(page).getByText('reply line 58').click()
+        expect(await topOf(page, 'reply line 58')).toBe(top)
+        const cdp = await page.context().newCDPSession(page)
+        for (const text of ['n', 'ni', 'nihao']) await cdp.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length })
+        await cdp.send('Input.insertText', { text: '你好' })
+        await expect(composer(page)).toHaveValue('你好')
+      })
+
+      test('until the user types, the keys after a click are those of a reader', async ({ page }) => {
+        session.write('assistant', lines('reply', 200))
+        session.setStatus('processing')
+        await openChat(page, project, session, device)
+        await expect(page.getByRole('button', { name: 'Stop' })).toBeEnabled()
+        await composer(page).fill('a draft')
+        let requests = 0
+        page.on('request', (r) => { if (r.method() === 'POST' && /\/(send|interrupt)$/.test(r.url())) requests++ })
+        const at = () => scroller(page).evaluate(el => Math.round(el.scrollTop))
+        const text = scroller(page).getByText('reply line 198')
+        const higher = async (key: string) => {
+          const before = await at()
+          await page.keyboard.press(key)
+          await expect.poll(at).toBeLessThan(before)
+          await scrollRest(page)
+          await expect(composer(page)).toBeFocused()
+        }
+        await text.click()
+        for (const key of ['PageUp', 'Shift+Space', 'ArrowUp', 'ArrowUp', 'Home']) await higher(key)
+        await page.keyboard.press('Space')
+        await expect.poll(at).toBeGreaterThan(await scroller(page).evaluate(el => el.clientHeight - el.scrollHeight))
+        for (const key of ['Enter', 'Escape', 'Backspace']) await page.keyboard.press(key)
+        await expect(composer(page)).toHaveValue('a draft')
+        expect(requests).toBe(0)
+        await page.keyboard.type('!')
+        await expect(composer(page)).toHaveValue('a draft!')
+      })
+
+      test('a selection can still grow with Shift from the place of a click, and a double click selects', async ({ page }) => {
+        session.write('assistant', lines('reply', 60))
+        await openChat(page, project, session, device)
+        const selected = () => page.evaluate(() => getSelection()!.toString())
+        const line = (n: number) => scroller(page).getByText(`reply line ${n}`)
+        await line(56).click({ position: { x: 2, y: 5 } })
+        await expect(composer(page)).toBeFocused()
+        await line(58).click({ position: { x: 2, y: 5 }, modifiers: ['Shift'] })
+        await expect.poll(selected).toContain('reply line 57')
+        await expect(composer(page)).not.toBeFocused()
+        await line(56).click({ position: { x: 2, y: 5 } })
+        await line(56).dblclick({ position: { x: 8, y: 5 } })
+        await expect.poll(selected).toMatch(/^reply\s*$/)
         await expect(composer(page)).not.toBeFocused()
       })
     }

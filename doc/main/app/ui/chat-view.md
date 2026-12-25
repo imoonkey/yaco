@@ -44,7 +44,7 @@ The hidden terminal obeys the rules of a hidden tab: it takes no input and sends
 
 The focus follows the switch: to the composer in Chat, and to the terminal in Terminal. If more than one pane changes, the focus stays in the terminal pane that has it. It also stays in an editor or another input that has it.
 
-On a desktop, a letter or a paste after a click in the text goes to the composer (`useTypingAnywhere`): no input has the focus then. Space and the page keys scroll. While a question of the agent is open or text is selected, the keys stay where they are.
+On a desktop, what the user types after a click in the text goes to the composer (`useTypingAnywhere`). It gets the focus at the end of the click, because a browser asks an input method only while an input has the focus: with a focus at the first key, `nihao` gives a raw `n` in Chrome on a Mac. Until the user types, the keys are still those of a reader: Space, the page keys and the arrows scroll, Enter sends nothing, and Escape does not stop the agent. A click on a link, a button or a row that opens leaves the focus alone, and so does selected text or an open question of the agent.
 
 A pane in Chat waits for the session list before it mounts a view: it does not know yet if the session is a shell, and a terminal would attach to tmux.
 

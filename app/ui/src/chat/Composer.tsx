@@ -80,6 +80,7 @@ export function Composer({
   }, [focused, disabled, focusAgain])
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.defaultPrevented) return // `useTypingAnywhere` took it for the list.
     const composing = isImeKey(e.nativeEvent)
     if (e.key === 'Enter' && e.altKey && !composing) {
       e.preventDefault()
