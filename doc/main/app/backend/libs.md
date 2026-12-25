@@ -314,11 +314,11 @@ The disk of a Mac ignores the case and the Unicode form of a name. Git reports t
 
 - **Linux:** the freedesktop rules, without `gio`. `$XDG_DATA_HOME/Trash` (default `~/.local/share/Trash`) when it is on the disk of the file; else `.Trash/<uid>` (only below a folder with the sticky bit) or `.Trash-<uid>` at the top of that disk. The `.trashinfo` is written first and keeps the name, so Files can restore it too.
 - **macOS:** `~/.Trash`, or `.Trashes/<uid>` on another disk that has a `.Trashes`. A service cannot list `~/.Trash`, so the code only asks for one name at a time. "Put Back" of Finder does not know these files; Undo does.
-- A second file with one name gets a number: `x.txt`, `x.2.txt`.
+- A second file with one name gets a number: `x.txt`, `x.2.txt`. A name of more than 240 bytes gets a random one on Linux; Files shows the old name from the `.trashinfo`.
 - Each failure (another disk below a bind mount, no permission, no space) changes nothing, and the route answers `noTrash`.
-- The ids for Undo are in memory. Undo compares the inode, because the trash can be emptied and get another file with that name.
+- The ids for Undo are in memory, the newest 10,000. Undo compares the disk, the inode and the time of birth, because the trash can be emptied and get another file with that name.
 
-**Exports**: `moveToTrash(path)`, `trashedItem(id)`, `forgetTrashed(id)`
+**Exports**: `moveToTrash(path)`, `trashedItem(id)`, `forgetTrashed(id)`, `entryId(stats)`
 
 ### terminal.ts
 

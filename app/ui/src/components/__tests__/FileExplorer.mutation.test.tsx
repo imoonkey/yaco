@@ -154,14 +154,14 @@ describe('Delete', () => {
   const select = (...ids: string[]) => Object.assign(api, { selectedNodes: ids.map(id => ({ id })) })
   const pressDelete = () => act(async () => { fireEvent.keyDown(view.container.firstElementChild!, { key: 'Delete' }) })
   const clickUndo = () => act(async () => { toastMessage.mock.lastCall![1].action.onClick() })
-  const noTrash = (folder: boolean) => new ApiError(409, { error: 'it cannot go to the trash', noTrash: true, folder })
+  const noTrash = (folder: boolean) => new ApiError(409, { error: 'it cannot go to the trash', noTrash: true, folder, entry: 'entry of it' })
 
   it('does not ask, takes a folder one time with what is in it, and offers Undo', async () => {
     vi.mocked(deleteFile).mockResolvedValue({ undo: 'id-1' })
     select('dir', 'dir/c.txt')
     await pressDelete()
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(vi.mocked(deleteFile).mock.calls).toEqual([['p', 'dir', '/wt/a', false]])
+    expect(vi.mocked(deleteFile).mock.calls).toEqual([['p', 'dir', '/wt/a', undefined]])
     expect(onFileDeleted).toHaveBeenCalledWith('dir', '/wt/a')
     expect(toastMessage.mock.lastCall![0]).toBe('Moved “dir” to the trash')
     view.rerender(explorer('/wt/b'))
@@ -196,19 +196,19 @@ describe('Delete', () => {
     expect(screen.getByText('It cannot go to the trash, so this cannot be undone.')).toBeTruthy()
     vi.mocked(deleteFile).mockReset().mockResolvedValue({})
     await act(async () => { fireEvent.click(screen.getByText('Delete')) })
-    expect(vi.mocked(deleteFile).mock.calls).toEqual([['p', 'dir', '/wt/a', true]])
+    expect(vi.mocked(deleteFile).mock.calls).toEqual([['p', 'dir', '/wt/a', 'entry of it']])
     expect(toastMessage).toHaveBeenCalledTimes(1)
   })
 
   it('does not ask in another worktree than the one of the delete', async () => {
-    let refuse = (_: unknown) => {}
-    vi.mocked(deleteFile).mockReturnValue(new Promise((_, reject) => { refuse = reject }))
-    select('a.txt')
+    let answer = () => {}
+    vi.mocked(deleteFile).mockRejectedValueOnce(noTrash(false)).mockReturnValueOnce(new Promise(resolve => { answer = () => resolve({ undo: 'id' }) }))
+    select('a.txt', 'b.txt')
     await pressDelete()
     view.rerender(explorer('/wt/b'))
-    await act(async () => { refuse(noTrash(false)) })
+    await act(async () => { answer() })
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(toastError.mock.lastCall![0]).toContain('Failed to delete a.txt')
+    expect(toastError.mock.lastCall![0]).toContain('Failed to delete 1 of 2 items')
   })
 })
 

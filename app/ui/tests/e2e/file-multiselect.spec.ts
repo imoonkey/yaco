@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { ephemeralYacoHome } from './helpers/cleanup'
 import {
   provisionWorkspace,
   createTestFile,
@@ -8,6 +9,8 @@ import {
   uniqueFileName,
   type FixtureProject,
 } from './helpers/workspace'
+
+test.skip(!ephemeralYacoHome(), 'needs the isolated server: a delete goes to the trash of its HOME')
 
 test.describe('File Explorer: multi-select', () => {
   let fixture: FixtureProject

@@ -35,6 +35,9 @@ const NAMED = 5
 
 const UNDO_DELETE_MS = 8000
 
+/** What cannot go to the trash. `entry` is for `deleteFile`. */
+interface Refused { path: string; folder: boolean; entry: string }
+
 const nameOf = (path: string) => path.split('/').pop()
 
 /** What is in a selected folder goes with that folder. */
@@ -139,7 +142,7 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
   const menu = useContextMenu()
   const [menuTarget, setMenuTarget] = useState<{ path: string; type: 'file' | 'dir' } | null>(null)
   const [pendingCreate, setPendingCreate] = useState<{ path: string; type: 'file' | 'dir' } | null>(null)
-  const [confirmDelete, setConfirmDelete] = useState<{ path: string; folder: boolean }[] | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState<Refused[] | null>(null)
   const pendingRef = useRef(pendingCreate)
   pendingRef.current = pendingCreate
 
@@ -243,7 +246,8 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
     void refreshTree?.()
   }, [projectName, worktree, refreshTree])
 
-  const deletePaths = useCallback(async (paths: string[], forever: boolean) => {
+  const deleteItems = useCallback(async (items: { path: string; entry?: string }[]) => {
+    const paths = items.map(({ path }) => path)
     const isGone = (id: string) => paths.some(path => id === path || id.startsWith(`${path}/`))
     const visible: { id: string }[] = treeRef.current?.visibleNodes ?? []
     const last = visible.findLastIndex(({ id }) => isGone(id))
@@ -252,18 +256,20 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
     if (next) setTimeout(() => treeRef.current?.focus(next.id))
     patchTree?.(prev => prev && paths.reduce(removeNodeFromTree, prev))
     const trashed: { path: string; id: string }[] = []
-    const refused: { path: string; folder: boolean }[] = []
+    const refused: Refused[] = []
     const failures: unknown[] = []
-    await Promise.all(paths.map(async (path) => {
+    await Promise.all(items.map(async ({ path, entry }) => {
       try {
-        const { undo } = await deleteFile(projectName, path, worktree, forever)
+        const { undo } = await deleteFile(projectName, path, worktree, entry)
         onFileDeleted?.(path, worktree ?? null)
         if (undo) trashed.push({ path, id: undo })
       } catch (err) {
-        if (err instanceof ApiError && err.body.noTrash && worktreeRef.current === worktree) refused.push({ path, folder: err.body.folder === true })
+        if (err instanceof ApiError && err.body.noTrash) refused.push({ path, folder: err.body.folder === true, entry: String(err.body.entry) })
         else failures.push(err)
       }
     }))
+    // The question would be about the files of another worktree.
+    if (refused.length && worktreeRef.current !== worktree) failures.push(...refused.splice(0).map(() => new Error('it cannot go to the trash')))
     if (trashed.length) {
       toast.message(trashed.length === 1 ? `Moved “${nameOf(trashed[0]!.path)}” to the trash` : `Moved ${trashed.length} items to the trash`, {
         duration: UNDO_DELETE_MS,
@@ -278,8 +284,8 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
   const handleDelete = useCallback((path: string) => {
     menu.close()
     const selected = selectedPaths()
-    void deletePaths(topLevel(selected.includes(path) ? selected : [path]), false)
-  }, [menu, deletePaths])
+    void deleteItems(topLevel(selected.includes(path) ? selected : [path]).map(path => ({ path })))
+  }, [menu, deleteItems])
 
   const handleCopyRelativePath = useCallback((path: string) => {
     menu.close()
@@ -496,7 +502,7 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
             : 'It cannot go to the trash, so this cannot be undone.'}
           confirmLabel="Delete"
           danger
-          onConfirm={() => void deletePaths(confirmDelete.map(({ path }) => path), true)}
+          onConfirm={() => void deleteItems(confirmDelete)}
           onClose={() => setConfirmDelete(null)}
         />
       )}

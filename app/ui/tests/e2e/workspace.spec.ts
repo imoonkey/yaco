@@ -3,7 +3,6 @@ import {
   provisionWorkspace,
   waitForAppReady,
   createTestFile,
-  deleteTestFile,
   openFileViaSearch,
   writeFileViaAPI,
   waitForSSERefresh,
@@ -118,9 +117,6 @@ test.describe('Workspace regression', () => {
     await tab(page, fileB).click()
     await expect(editor).toContainText('BRAVO updated externally', { timeout: 10_000 })
     await expect(editor).not.toContainText('BRAVO original content')
-
-    await deleteTestFile(page, project.name, fileA)
-    await deleteTestFile(page, project.name, fileB)
   })
 
   test('conflict detection: dirty tab + external change shows banner', async ({ page, request }) => {
@@ -151,8 +147,6 @@ test.describe('Workspace regression', () => {
     await page.locator('button', { hasText: 'Accept Disk Version' }).click()
     await expect(banner).not.toBeVisible({ timeout: 5000 })
     await expect(editor).toContainText('externally modified content')
-
-    await deleteTestFile(page, project.name, filePath)
   })
 
   test('draft persistence across browser refresh', async ({ page, request }) => {
@@ -204,7 +198,5 @@ test.describe('Workspace regression', () => {
     await expect(restoredTab).toBeVisible({ timeout: 10_000 })
     await restoredTab.click()
     await expect(page.locator('.cm-content')).toContainText('DRAFT CONTENT', { timeout: 5000 })
-
-    await deleteTestFile(page, project.name, filePath)
   })
 })

@@ -12,7 +12,7 @@ import { buildSearchIndex, shouldIgnoreEntry } from '../lib/search-index'
 import { differOnlyInForm, diskOf } from '../lib/disk-names'
 import { editorText, isCrlf, withCrlf } from '../lib/line-ends'
 import { withKeyedLock } from '../lib/keyed-lock'
-import { forgetTrashed, moveToTrash, trashedItem } from '../lib/trash'
+import { entryId, forgetTrashed, moveToTrash, trashedItem } from '../lib/trash'
 import { fail } from '../lib/response'
 import { withProject, type ProjectEnv } from '../middleware/project'
 
@@ -97,6 +97,12 @@ async function makeFolder(projectPath: string, folder: string): Promise<void> {
   await stat(projectPath)
   await mkdir(folder, { recursive: true })
 }
+
+/** False when a link has the place of a folder on the way. What is not there yet does not count. */
+const leadsToItself = (folder: string): Promise<boolean> => realpath(folder).then(real => real === folder, (err: NodeJS.ErrnoException) => {
+  if (err.code !== 'ENOENT') throw err
+  return leadsToItself(dirname(folder))
+})
 
 /** A read of a pipe or a device can wait forever, and it holds one of the few I/O threads. */
 const NOT_A_FILE = 'not a regular file'
@@ -358,13 +364,15 @@ app.post('/:project/reveal', withProject, async (c) => {
 
 app.post('/:project/delete', withProject, async (c) => {
   const proj = c.var.project
-  const { path: filePath, forever } = await c.req.json<{ path: string; forever?: boolean }>()
+  // `forever` is the `entry` of the answer without a trash: the user agreed to delete that one only.
+  const { path: filePath, forever } = await c.req.json<{ path: string; forever?: unknown }>()
   if (!filePath) return c.json({ error: 'path required' }, 400)
 
   const result = await resolveEntry(proj.path, filePath)
   if ('error' in result) return fail(c, result.error === 'not_found' ? 404 : 403, result.error === 'not_found' ? 'File not found' : 'Path traversal denied')
 
-  if (forever) {
+  if (forever !== undefined) {
+    if (forever !== entryId(await lstat(result.path))) return fail(c, 409, 'another one has its place now')
     await rm(result.path, { recursive: true })
     return c.json({})
   }
@@ -374,7 +382,7 @@ app.post('/:project/delete', withProject, async (c) => {
     const entry = await lstat(result.path).catch(() => null)
     if (!entry) return fail(c, 404, 'File not found')
     console.warn(`[files] no trash for ${result.path}:`, err)
-    return fail(c, 409, 'it cannot go to the trash', { noTrash: true, folder: entry.isDirectory() })
+    return fail(c, 409, 'it cannot go to the trash', { noTrash: true, folder: entry.isDirectory(), entry: entryId(entry) })
   }
 })
 
@@ -383,6 +391,7 @@ app.post('/:project/restore', withProject, async (c) => {
   const item = await trashedItem(id)
   if (!item) return fail(c, 404, 'it is not in the trash any more')
 
+  if (!await leadsToItself(dirname(item.from))) return fail(c, 409, 'its folder is another one now. The deleted one is still in the trash')
   await makeFolder(c.var.project.path, dirname(item.from))
   if (!await renameToFree(item.to, item.from)) return fail(c, 409, 'a new one has its place. The deleted one is still in the trash')
   await forgetTrashed(id)

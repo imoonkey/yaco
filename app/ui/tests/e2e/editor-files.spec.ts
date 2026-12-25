@@ -1,9 +1,12 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
+import { ephemeralYacoHome } from './helpers/cleanup'
 import { explorerRow, groupTab, openPinnedFile, provisionWorkspace, selectProject, sidebar, type FixtureProject } from './helpers/workspace'
 
 const LINES = Array.from({ length: 300 }, (_, i) => `line ${i + 1}`).join('\n') + '\n'
+
+test.skip(!ephemeralYacoHome(), 'needs the isolated server: a delete goes to the trash of its HOME')
 
 let project: FixtureProject
 test.beforeEach(async ({ page, request }) => {

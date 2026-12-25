@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto'
+import type { Stats } from 'fs'
 import { lstat, mkdir, open, realpath, rename, rm, stat } from 'fs/promises'
 import { homedir } from 'os'
 import { basename, dirname, isAbsolute, join, parse, relative } from 'path'
@@ -9,11 +10,15 @@ export interface Trashed {
   to: string
   /** The `.trashinfo` of Linux: where the file manager puts it back. */
   info: string | null
-  ino: number
+  entry: string
 }
 
 /** For the Undo of the page. Lost with the server; the file is still in the trash then. */
 const undoable = new Map<string, Trashed>()
+const MAX_UNDOABLE = 10_000
+
+/** A disk gives the inode of a deleted file to the next new one, so the time of its birth is in it too. */
+export const entryId = ({ dev, ino, birthtimeMs }: Stats): string => `${dev}:${ino}:${birthtimeMs}`
 
 const isMissing = (err: NodeJS.ErrnoException): boolean => {
   if (err.code !== 'ENOENT') throw err
@@ -83,12 +88,14 @@ const localTime = (now = new Date()): string =>
 /** The id is for `trashedItem`. Throws, and changes nothing, when one rename cannot do it. */
 export async function moveToTrash(path: string): Promise<string> {
   const from = join(await realpath(dirname(path)), basename(path))
-  const { ino } = await lstat(from)
+  const entry = entryId(await lstat(from))
   const folder = dirname(from)
   const { dev } = await stat(folder)
   const trash = await (process.platform === 'darwin' ? macTrash : desktopTrash)(folder, dev)
   const text = `[Trash Info]\nPath=${trash.nameOf(from).split('/').map(encodeURIComponent).join('/')}\nDeletionDate=${localTime()}\n`
-  const { name, ext, base } = parse(from)
+  const file = basename(from)
+  // The information has a longer name, and 255 bytes is the limit of a disk. Files shows the name in `Path`.
+  const { name, ext, base } = parse(trash.info && Buffer.byteLength(file) > 240 ? randomUUID() : file)
   for (let n = 1; ; n++) {
     const label = n === 1 ? base : `${name}.${n}${ext}`
     const to = join(trash.files, label)
@@ -105,7 +112,8 @@ export async function moveToTrash(path: string): Promise<string> {
     }
     if (!isMoved) continue
     const id = randomUUID()
-    undoable.set(id, { from, to, info, ino })
+    undoable.set(id, { from, to, info, entry })
+    if (undoable.size > MAX_UNDOABLE) undoable.delete(undoable.keys().next().value!)
     return id
   }
 }
@@ -114,7 +122,7 @@ export async function moveToTrash(path: string): Promise<string> {
 export async function trashedItem(id: string): Promise<Trashed | null> {
   const item = undoable.get(id)
   const now = item && await lstat(item.to).catch(() => null)
-  return now && now.ino === item.ino ? item : null
+  return now && entryId(now) === item.entry ? item : null
 }
 
 export async function forgetTrashed(id: string): Promise<void> {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rm, symlink, writeFile } from 'fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rm, symlink, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
@@ -8,6 +8,7 @@ let project: string
 /** Folders below it are on another disk, as `stat` tells it. */
 let otherDisk: string | null = null
 let renameError: string | null = null
+let sameInode = false
 vi.mock('../../lib/projects', () => ({ loadProjects: () => Promise.resolve([{ name: 'p', path: project }]) }))
 vi.mock('fs/promises', async (importOriginal) => {
   const fs = await importOriginal<typeof import('fs/promises')>()
@@ -19,7 +20,8 @@ vi.mock('fs/promises', async (importOriginal) => {
     if (renameError) throw Object.assign(new Error(renameError), { code: renameError })
     return fs.rename(from, to)
   }
-  return { ...fs, stat, rename }
+  const lstat = async (path: string) => Object.assign(await fs.lstat(path), sameInode && { ino: 7 })
+  return { ...fs, stat, lstat, rename }
 })
 
 const { fileRoutes } = await import('../files')
@@ -50,6 +52,7 @@ beforeEach(async () => {
 afterEach(async () => {
   otherDisk = null
   renameError = null
+  sameInode = false
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
   await rm(root, { recursive: true, force: true })
@@ -82,6 +85,17 @@ describe('a delete on Linux', () => {
     expect(await text(trash, 'files/x.txt')).toBe('old')
     expect((await undo(answers[0]!)).status).toBe(200)
     expect(await text(project, 'x.txt')).toBe('one')
+  })
+
+  it('takes a name that leaves no room for the one of its information', async () => {
+    const name = `${'x'.repeat(246)}.txt`
+    await writeFile(join(project, name), 'long')
+    const answer = await remove(name)
+    expect(answer.status).toBe(200)
+    const [info] = await readdir(join(trash, 'info'))
+    expect(await text(trash, 'info', info!)).toContain(`/${name}\n`)
+    await undo(answer)
+    expect(await text(project, name)).toBe('long')
   })
 
   it('takes a folder with all in it, and of a link only the link', async () => {
@@ -154,16 +168,27 @@ describe('undo', () => {
     expect(await text(project, 'dir/x')).toBe('x')
   })
 
-  it('does not take another file that has the name in the trash now', async () => {
-    const answer = await remove('a b%.txt')
-    await writeFile(join(trash, 'files/other'), 'other')
-    await rm(join(trash, 'files/a b%.txt'))
-    await writeFile(join(trash, 'files/a b%.txt'), 'other')
-    await rm(join(trash, 'files/other'))
-    const now = await lstat(join(trash, 'files/a b%.txt'))
-    expect(now.isFile()).toBe(true)
-    expect((await undo(answer)).status).toBe(404)
-    expect(await readdir(project)).toEqual([])
+  it('does not take another file that has the name and the inode in the trash now', async () => {
+    sameInode = true
+    const first = await remove('a b%.txt')
+    await rm(trash, { recursive: true })
+    await mkdir(join(project, 'dir'))
+    await writeFile(join(project, 'dir/a b%.txt'), 'other')
+    const second = await remove('dir/a b%.txt')
+    expect((await undo(first)).status).toBe(404)
+    expect(await readdir(project)).toEqual(['dir'])
+    expect((await undo(second)).status).toBe(200)
+  })
+
+  it('does not follow a link that has the place of the folder now', async () => {
+    await mkdir(join(project, 'dir/deep'), { recursive: true })
+    await writeFile(join(project, 'dir/deep/x'), 'x')
+    const answer = await remove('dir/deep/x')
+    await rm(join(project, 'dir'), { recursive: true })
+    await symlink(join(root, 'home'), join(project, 'dir'))
+    expect((await undo(answer)).status).toBe(409)
+    expect(await readdir(join(root, 'home'))).toEqual(['.Trash'])
+    expect(await text(trash, 'files/x')).toBe('x')
   })
 })
 
@@ -176,8 +201,19 @@ describe('without a trash', () => {
     expect(await remove('a b%.txt')).toMatchObject({ status: 409, body: { noTrash: true, folder: false } })
     expect(await text(project, 'dir/x')).toBe('x')
     expect(await readdir(join(trash, 'info'))).toEqual([])
-    expect((await post('delete', { path: 'dir', forever: true })).status).toBe(200)
+    const { entry } = (await remove('dir')).body
+    expect((await post('delete', { path: 'dir', forever: entry })).status).toBe(200)
     expect(await readdir(project)).toEqual(['a b%.txt'])
+  })
+
+  it('never deletes for ever what came to the place after the question', async () => {
+    renameError = 'EXDEV'
+    sameInode = true
+    const { entry } = (await remove('a b%.txt')).body
+    await rm(join(project, 'a b%.txt'))
+    await mkdir(join(project, 'a b%.txt/new'), { recursive: true })
+    for (const forever of [entry, true, 'false']) expect((await post('delete', { path: 'a b%.txt', forever })).status).toBe(409)
+    expect(await readdir(join(project, 'a b%.txt'))).toEqual(['new'])
   })
 
   it('takes no folder of the disk that is a link', async () => {
