@@ -96,8 +96,9 @@ own overrides — `GROQ_TRANSCRIPTION_MODEL`, `VOICE_FORMATTER_MODELS`,
 `AUTOCOMPLETE_MODELS`, `VOICE_TTS_VOICE` — all optional. `YACO_PATH` names the `yaco`
 that the app runs, in place of the first one on `PATH`.
 
-Set these in the server's environment, or in a `.env` file in the directory you
-start `yaco-app` from.
+Set these in the server's environment, or in `~/.yaco/.env` (`$YACO_HOME/.env`). A `.env`
+in the directory you start `yaco-app` from is not read, because it can belong to a
+repository of somebody else.
 
 Inline suggestions are markdown-only and **off by default**: nothing leaves the
 machine until you turn them on.

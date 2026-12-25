@@ -14,6 +14,13 @@
 - **Fix:** a session could stay "processing" after a failed turn.
 - -> See: [state-contract.md](main/cli/state-contract.md#yaco-agent-continue), [notifications.md](main/app/ui/notifications.md)
 
+## 2026-12-24: Settings do not come from the start folder
+
+- The server reads `${YACO_HOME}/.env` and, in a clone, `app/server/.env`. A `.env` of the start folder with a setting of the server ends the start with an error. After the start it works in `/`.
+- `yaco install` runs `npm install` only in a checkout that `--repo` or `YACO_REPO_ROOT` names, and `yaco agent usage` starts the provider CLIs in the home folder.
+- Limits for the `.gitignore` of a project and for the index of a linked folder. A damaged owner file of a messaging channel binds nobody.
+- -> See: [security.md](main/app/security.md#settings-files)
+
 ## 2026-12-24: Last fixes for 0.2.0
 
 - What is typed while a new agent starts waits for its input box. If it cannot be sent, the page offers it for copying.
