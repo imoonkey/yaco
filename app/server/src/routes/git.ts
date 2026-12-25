@@ -322,7 +322,7 @@ app.get('/:project/diff', withProject, async (c) => {
     if (!range) return fail(c, 500, NO_ANSWER)
     const result = await git(proj.path, ['diff', ...range, '--', filePath])
     if (!result.ok) return compareFailed(c, result, base, compare)
-    const isNew = !result.stdout && compare === WORKING_TREE && (await untrackedFiles(proj.path, filePath))?.includes(filePath)
+    const isNew = compare === WORKING_TREE && (await untrackedFiles(proj.path, filePath))?.includes(filePath)
     return c.json({ diff: isNew ? await newFileDiff(proj.path, filePath) : await withOldPath(proj.path, range, filePath, result.stdout) })
   }
 
@@ -361,8 +361,10 @@ async function readCompare(cwd: string, base: string, compare: string) {
     if (letter === 'R' || letter === 'C') i++ // The old path comes first.
     files.push({ path: fields[i + 1], status: statusMap[letter] ?? 'M', ...(letter === 'R' && { from: fields[i] }) })
   }
-  for (const path of untracked) files.push({ path, status: 'U' })
-  return { result, answer: { base, files, stats: parseShortstat(statResult.stdout) } }
+  // A file that git deleted and that is written again is one row, the new one.
+  const isNew = new Set(untracked)
+  const all = [...files.filter(({ path }) => !isNew.has(path)), ...untracked.map((path): GitChange => ({ path, status: 'U' }))]
+  return { result, answer: { base, files: all, stats: parseShortstat(statResult.stdout) } }
 }
 
 /** The page and an open diff ask at the same signal. */

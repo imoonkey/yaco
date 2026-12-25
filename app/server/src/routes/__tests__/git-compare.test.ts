@@ -53,6 +53,14 @@ describe('a branch against its base', () => {
     expect(await diff('later.txt', 'main', 'HEAD')).toBe('')
   })
 
+  it('shows a deleted file that is written again as one new file', async () => {
+    git('rm', '-q', 'kept.txt')
+    git('commit', '-qm', 'delete')
+    await write('kept.txt', 'again\n')
+    expect((await compare('main', 'Working Tree')).files).toEqual([{ path: 'task.txt', status: 'A' }, { path: 'kept.txt', status: 'U' }])
+    expect(await diff('kept.txt', 'main', 'Working Tree')).toContain('+again')
+  })
+
   it('compares two branches without a common commit directly', async () => {
     git('checkout', '-q', '--orphan', 'alone')
     commit('alone')
