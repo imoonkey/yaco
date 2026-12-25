@@ -4,7 +4,9 @@ import { NODE_HEIGHT } from './taskGraphModel'
 import type { HighlightModel } from './taskGraphSelection'
 import type { TooltipTarget } from './TaskGraphTooltip'
 import { STATE_COLORS, getWorktreeColor } from './taskGraphConstants'
-import { buildRail, RAIL_GAP } from './metadataRail'
+import { AGENT_MARK_W, buildRail, RAIL_GAP, RAIL_PADX } from './metadataRail'
+import { lookOf, looksForTask, type AgentLooks } from './agentLook'
+import { StateGlyph } from '../components/StateMark'
 import { TITLE_FONT_SIZE, ESTIMATE_FONT_SIZE, COUNT_FONT_SIZE, COUNT_CHAR_W, RAIL_FONT_SIZE } from './graphType'
 
 let _titleMeasureCtx: CanvasRenderingContext2D | null | undefined
@@ -88,13 +90,14 @@ function getNodeFillOpacity(node: LayoutNode, highlight: HighlightModel, worktre
   return 1
 }
 
-export const TaskGraphNode = memo(function TaskGraphNode({ node, task, group, highlight, isSelected, isSearchMatch, isLinkedToActiveSession, isAttentionBlocked, isAttentionDone, isCollapsed, depCount, onClick, onOpen, onToggleCollapse, onPointerEnter, onPointerLeave }: {
+export const TaskGraphNode = memo(function TaskGraphNode({ node, task, group, highlight, isSelected, isSearchMatch, agentLooks, isLinkedToActiveSession, isAttentionBlocked, isAttentionDone, isCollapsed, depCount, onClick, onOpen, onToggleCollapse, onPointerEnter, onPointerLeave }: {
   node: LayoutNode
   task: TaskGraphTask
   group?: LayoutGroup
   highlight: HighlightModel
   isSelected: boolean
   isSearchMatch: boolean
+  agentLooks: AgentLooks
   isLinkedToActiveSession: boolean
   isAttentionBlocked: boolean
   isAttentionDone: boolean
@@ -127,19 +130,20 @@ export const TaskGraphNode = memo(function TaskGraphNode({ node, task, group, hi
   const rightLabelX = node.x + node.width - rightLabelWidth
   const titleAreaEnd = rightLabelX - RAIL_GAP
   const fullTitleWidth = measureTitleWidth(task.title)
-  const titleFitsFull = titleTextX + fullTitleWidth <= titleAreaEnd
-  const rail = titleFitsFull
-    ? buildRail(task, titleTextX + fullTitleWidth + RAIL_GAP, titleAreaEnd)
-    : []
+  // The mark of the agents has its room also beside a long title.
+  const railStart = Math.min(titleTextX + fullTitleWidth + RAIL_GAP, titleAreaEnd - AGENT_MARK_W)
+  const rail = buildRail(task, railStart, titleAreaEnd, agentLooks)
   const clipRight = rail.length ? rail[0].x - RAIL_GAP : titleAreaEnd
   const titleClipWidth = Math.max(0, clipRight - titleClipX)
+  const looks = looksForTask(agentLooks, task.state)
+  const agentsLabel = looks ? task.agents.map(agent => `, agent ${agent}: ${lookOf(looks, agent).label}`).join('') : ''
   const railTextY = node.y + NODE_HEIGHT / 2 + 3.7
 
   return (
     <g
       tabIndex={0}
       role="button"
-      aria-label={`Task: ${task.title}, status: ${task.state}`}
+      aria-label={`Task: ${task.title}, status: ${task.state}${agentsLabel}`}
       aria-pressed={isSelected}
       data-task-id={node.id}
       data-selected={isSelected ? 'true' : 'false'}
@@ -305,7 +309,7 @@ export const TaskGraphNode = memo(function TaskGraphNode({ node, task, group, hi
         letterSpacing="-0.01em"
         clipPath={`url(#clip-${node.id})`}
       >
-        {fitTitle(task.title, titleAreaEnd - titleTextX)}
+        {fitTitle(task.title, clipRight - titleTextX)}
       </text>
 
       {hasGroupAffordances && progressText && (
@@ -338,19 +342,26 @@ export const TaskGraphNode = memo(function TaskGraphNode({ node, task, group, hi
 
       {rail.map(item => (
         <g key={item.key}>
-          <rect
-            x={item.x}
-            y={node.y + NODE_HEIGHT / 2 - 9}
-            width={item.width}
-            height={18}
-            rx={4}
-            fill={item.color}
-            fillOpacity={0.12}
-          />
+          {item.text && (
+            <rect
+              x={item.x}
+              y={node.y + NODE_HEIGHT / 2 - 9}
+              width={item.width}
+              height={18}
+              rx={4}
+              fill={item.color}
+              fillOpacity={0.12}
+            />
+          )}
+          {item.mark && (
+            <g data-agent-mark={item.mark} transform={`translate(${item.text ? item.x + RAIL_PADX : item.x} ${node.y + NODE_HEIGHT / 2 - 6})`}>
+              <StateGlyph kind={item.mark} />
+            </g>
+          )}
           <text
-            x={item.x + item.width / 2}
+            x={item.x + item.width - RAIL_PADX}
             y={railTextY}
-            textAnchor="middle"
+            textAnchor="end"
             fontSize={RAIL_FONT_SIZE}
             fontWeight={500}
             fill={item.color}

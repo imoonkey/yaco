@@ -63,7 +63,9 @@ TaskScreen — workspace shell: loads task data, owns selectedTaskId/openTaskId
 │   ├── TaskGraphToolbar — the one toolbar: layout switch (Stacked / Gantt;
 │   │     Gantt shows only when the viewport is wide enough — landscape phone
 │   │     qualifies, portrait does not), workset filter (active/backlog/archive),
-│   │     state filter, search (`/` focuses it), collapse/expand. Mobile folds
+│   │     state filter with the number of tasks (of the shown worksets, without
+│   │     groups), search (`/` focuses it), collapse/expand. Mobile shows the
+│   │     numbers of running and blocked in the bar, and folds
 │   │     workset+state into a Filter popover (each group labeled, with a divider
 │   │     between) and hides the collapse controls. A switch that is on has a
 │   │     neutral surface; the color of a state is only in its dot.
@@ -89,12 +91,13 @@ TaskScreen — workspace shell: loads task data, owns selectedTaskId/openTaskId
     ├── Mobile: bottom sheet (75vh max) with backdrop overlay + close button
     ├── InlineEdit — click-to-edit with custom dropdown popover
     ├── State/Priority/Estimate/Workset row (workset is display-only, and so is the
-    │   state of a group, which follows its tasks)
-    ├── Agents section: every linked session handle; a live handle shows a pulsing
-    │   green dot + Open/Show Terminal action (opens/reveals the existing terminal
-    │   surface for that session), the attached one is badged; dead handles stay
-    │   visible but inactive and are never auto-removed
-    ├── Worktree section: branch name, dirty/clean status, ahead/behind counts
+    │   state of a group, which follows its tasks; a blocked task has its `blockReason` there)
+    ├── Agents section: every linked session handle with its state and what it asks or said
+    │   last; one with a session has the Open/Show Terminal action (opens/reveals the
+    │   existing terminal surface for that session), the attached one is badged; handles
+    │   without a session stay visible as "No session here" and are never auto-removed
+    ├── Worktree section: branch name, dirty/clean status, ahead/behind counts, and Show
+    │   Files, which selects the worktree in the explorer
     ├── Children progress bar (for parent tasks)
     └── Design doc link → opens in editor (file paths) or new tab (URLs)
 ```
@@ -112,7 +115,7 @@ A failed read shows its error above the graph, which then has the last tasks.
 Only the rows near the view are in the DOM, with the bars, guides and edges that meet
 that part, and the row with the focus (`rowWindow.ts`). The SVG keeps its full height. The
 browser find (Ctrl+F) thus finds only those rows; the search of the toolbar (`/`) finds
-each task by its title or id.
+each task by its title, id, agent, worktree or tag.
 
 A link of the detail panel and the search go to a task through `handleNavigate`:
 it opens the collapsed groups above the task, sets the workset and state filters
@@ -125,7 +128,9 @@ task screen. Tab and Enter need the focus on the graph or the page. The menu of
 an `InlineEdit` takes its keys first. An `InlineEdit` with typed text keeps it
 when the task changes, and shows the new text of the other writer below it.
 Visible same-level tasks are ranked by workset (`active`, then `backlog`, then
-`archive`) before the existing group/state/title tie-breaks. Root-level backlog
+`archive`), then groups before single tasks, then by state (`blocked`, `running`,
+`ready`, `done`, `cancelled`) and title. Single root rows are as close as siblings; a
+group has more room around it. Root-level backlog
 and archive blocks get subtle section dividers when those worksets are visible.
 
 Task selection is distinct from opening details. A first click selects/highlights
@@ -143,7 +148,7 @@ even when an unrelated selection dims the graph, and a dead handle never highlig
 calls `onOpenTerminal(handle)`, which `TaskGraphPanel` binds to the `clickSession`
 command: focus the terminal tab of the session, or open one, and show the terminal
 surface. `TaskGraphPanel` also gives `TaskScreen` `activeSession` and
-`liveSessionHandles`, on desktop and mobile. No app-server route is added; the UI only
+`agentLooks`, on desktop and mobile. No app-server route is added; the UI only
 displays links, opens terminals, and highlights.
 
 Navigation is native vertical scroll (no horizontal infinite canvas, no zoom).
@@ -162,10 +167,12 @@ teardown.
 
 The node metadata rail (`metadataRail.ts` `buildRail`, rendered by
 `TaskGraphNode.tsx`) is width-driven, not
-CSS breakpoints: badges are kept in priority order `id > agent > priority` and
-dropped from the right as the row narrows (priority first, then agent, then id),
+CSS breakpoints: badges are kept in the order `agents > priority > id` as the row narrows,
 so the rail collapses before overlapping the title or the right `depends`
-gutter. A title that is wider than its row ends with an ellipsis (`fitTitle`). Workset is not rendered as a per-row badge because the row ordering and
+gutter. An open task shows the state of each agent (`agentLook.ts`) with the mark and
+the words of the Sessions list; a question beside the work has the mark of a wait. Where the names have no room, one mark of the most
+urgent agent stays, and the title gives way to it. While the sessions are not known,
+and for a `done` or `cancelled` task, there is no mark. A title that is wider than its row ends with an ellipsis (`fitTitle`). Workset is not rendered as a per-row badge because the row ordering and
 section dividers carry that grouping; full metadata still lives in the tooltip
 chips and `TaskDetailPanel`.
 

@@ -1,7 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { createFixtureProject, openFileViaSearch, selectProject, type FixtureProject } from './helpers/workspace'
+import { execFileSync } from 'node:child_process'
+import { createFixtureProject, openFileViaSearch, seedSession, selectProject, type FixtureProject } from './helpers/workspace'
 
 // V1 task workspace: a single stacked graph workspace. No Board/List/Archive
 // panels, no milestone columns, no horizontal pan/zoom canvas — roots stack
@@ -886,4 +887,32 @@ test.describe('Task workspace (more rows than the view)', () => {
       expect(await rowsAfterScroll(page, 3000)).toBeGreaterThan(8)
     } finally { await context.close() }
   })
+})
+
+test('a task shows the state of its agent, and its details open the worktree', async ({ page }) => {
+  const agent = `w-${process.pid}-${Date.now() % 1e6}`
+  const since = new Date(Date.now() - 60_000).toISOString()
+  const seed = (status: 'processing' | 'blocked') => seedSession({
+    handle: agent, status, statusEnteredAt: since, sessionPath: fixture.path, pid: process.pid,
+    ...(status === 'blocked' ? { blockReason: 'permission' as const, notice: 'Run the import?' } : {}),
+  })
+  seed('processing')
+  execFileSync('git', ['worktree', 'add', '-q', '-b', 'task/eta', '.yaco/worktrees/eta'], { cwd: fixture.path })
+  writeFileSync(join(fixture.path, '.yaco/plan/tasks/tasks.json'), JSON.stringify({
+    ...TASK_GRAPH, 'eta-task': { ...TASK_GRAPH['eta-task'], state: 'running', agents: [agent, 'w-gone'], worktree: 'eta' },
+  }))
+  await openTaskGraph(page)
+  const row = nodeById(page, 'eta-task')
+  await expect(row.locator('[data-agent-mark="works"]')).toBeVisible({ timeout: 10_000 })
+  await expect(row.locator('[data-agent-mark="gone"]')).toHaveCount(1)
+  await expect(page.getByLabel('Filter: running')).toHaveText('running1')
+  seed('blocked')
+  await expect(row.locator('[data-agent-mark="waits"]')).toBeVisible({ timeout: 10_000 })
+  await row.dblclick()
+  const details = page.getByRole('complementary', { name: 'Task details' })
+  await expect(details).toContainText('Needs approval')
+  await expect(details).toContainText('Run the import?')
+  await details.getByRole('button', { name: 'Show Files' }).click()
+  await expect(page.getByText('task/eta').first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Tasks', exact: true }).or(page.locator('[data-tab-kind="tasks"]')).first()).toBeVisible()
 })

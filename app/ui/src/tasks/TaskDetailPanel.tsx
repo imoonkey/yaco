@@ -1,13 +1,16 @@
 import { useMemo, useCallback, useEffect, useRef } from 'react'
-import { X, ExternalLink, Terminal, Tag, FileCode, Link2, ChevronRight, FileText, FolderGit2, GitBranch } from 'lucide-react'
+import { X, ExternalLink, Terminal, Tag, FileCode, Link2, ChevronRight, FileText, FolderGit2, FolderOpen, GitBranch } from 'lucide-react'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useBackLayer } from '../hooks/useBackLayer'
 import type { TaskV2, TaskState, Priority, RawTaskV2 } from './model/taskModel'
 import type { UpdateTask } from './hooks/useTaskData'
 import { STATE_COLORS } from './taskGraphConstants'
+import { STATE_PRIORITY } from './taskGraphModel'
 import { StateDot } from './shared/StateDot'
 import { InlineEdit } from './shared/InlineEdit'
 import { isTaskScreenKey } from './taskKeys'
+import { lookOf, type AgentLooks } from './agentLook'
+import { StateGlyph } from '../components/StateMark'
 
 const ALL_STATES: { value: TaskState; label: string }[] = [
   { value: 'ready', label: 'Ready' },
@@ -97,36 +100,6 @@ function DepRow({ task, onSelect }: { task: TaskV2; onSelect: (id: string) => vo
   )
 }
 
-function AcceptCriteriaItem({ text, checked, onToggle }: {
-  text: string
-  checked: boolean
-  onToggle: () => void
-}) {
-  return (
-    <label className="flex items-start gap-2 py-0.5 cursor-pointer group">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={onToggle}
-        className="mt-0.5 accent-[var(--sol-green)]"
-      />
-      <span
-        className="text-ui-md"
-        style={{
-          color: checked ? 'var(--sol-base1)' : 'var(--sol-base01)',
-          textDecoration: checked ? 'line-through' : 'none',
-        }}
-      >
-        {text}
-      </span>
-    </label>
-  )
-}
-
-const STATE_PRIORITY: Record<string, number> = {
-  blocked: 0, ready: 1, running: 2, done: 3, cancelled: 4,
-}
-
 function getLeafDescendants(taskId: string, allTasks: Map<string, TaskV2>): TaskV2[] {
   const children = Array.from(allTasks.values()).filter(t => t.parent === taskId)
   if (children.length === 0) return []
@@ -181,7 +154,8 @@ export type TaskDetailPanelProps = {
   onSelectTask: (id: string) => void
   onOpenTerminal?: (handle: string) => void
   onOpenFile?: (path: string) => void
-  liveSessionHandles?: Set<string>
+  onOpenWorktree?: (slug: string) => void
+  agentLooks: AgentLooks
   activeSession?: string | null
   updateTask: UpdateTask
   width?: number
@@ -196,7 +170,8 @@ export function TaskDetailPanel({
   onSelectTask,
   onOpenTerminal,
   onOpenFile,
-  liveSessionHandles,
+  onOpenWorktree,
+  agentLooks,
   activeSession,
   updateTask,
   width = 380,
@@ -223,7 +198,7 @@ export function TaskDetailPanel({
   const children = useMemo(() => {
     const kids = Array.from(allTasks.values()).filter(t => t.parent === taskId)
     return kids.sort((a, b) => {
-      const sp = (STATE_PRIORITY[a.state] ?? 4) - (STATE_PRIORITY[b.state] ?? 4)
+      const sp = STATE_PRIORITY[a.state] - STATE_PRIORITY[b.state]
       return sp !== 0 ? sp : a.title.localeCompare(b.title)
     })
   }, [allTasks, taskId])
@@ -285,6 +260,14 @@ export function TaskDetailPanel({
             />
           )}
         </div>
+        {task.state === 'blocked' && task.blockReason && (
+          <div className="flex items-center gap-1.5">
+            <SectionHeader divider={false}>Reason</SectionHeader>
+            <span className="text-ui-sm font-semibold" style={{ color: STATE_COLORS.blocked }}>
+              {task.blockReason.replaceAll('-', ' ')}
+            </span>
+          </div>
+        )}
         <div className="flex items-center gap-1.5">
           <SectionHeader divider={false}>Priority</SectionHeader>
           <InlineEdit
@@ -318,18 +301,16 @@ export function TaskDetailPanel({
         <div className="flex flex-col gap-1">
           <SectionHeader>{task.agents.length > 1 ? 'Agents' : 'Agent'}</SectionHeader>
           {task.agents.map(agent => {
-            const isLive = liveSessionHandles?.has(agent) ?? false
+            const look = agentLooks && lookOf(agentLooks, agent)
+            const isLive = !!agentLooks?.has(agent)
             const isActive = !!activeSession && agent === activeSession
             return (
-              <div key={agent} className="flex items-center gap-2">
-                <span
-                  className={`w-2 h-2 rounded-full shrink-0${isLive ? ' animate-pulse' : ''}`}
-                  style={{ backgroundColor: isLive ? 'var(--sol-green)' : 'var(--sol-base1)' }}
-                  title={isLive ? 'Live session' : 'No live session'}
-                />
+              <div key={agent} className="flex items-center gap-2 flex-wrap">
+                {look && <StateGlyph kind={look.kind} />}
                 <span className="font-mono" style={{ color: isLive ? 'var(--sol-text)' : 'var(--sol-text-faint)' }}>
                   {agent}
                 </span>
+                {look && <span className="text-ui-sm" style={{ color: 'var(--sol-text)' }}>{look.label}</span>}
                 {isActive && (
                   <span
                     className="text-ui-2xs font-semibold uppercase tracking-[0.04em] px-1.5 py-0.5 rounded"
@@ -347,6 +328,9 @@ export function TaskDetailPanel({
                     <Terminal size={12} />
                     {isActive ? 'Show Terminal' : 'Open Terminal'}
                   </button>
+                )}
+                {look?.notice && (
+                  <p className="basis-full pl-5 text-ui-sm line-clamp-3" style={{ color: 'var(--sol-text)' }} title={look.notice}>{look.notice}</p>
                 )}
               </div>
             )
@@ -368,6 +352,16 @@ export function TaskDetailPanel({
                 >
                   Active
                 </span>
+              )}
+              {task.worktreeStatus?.active && onOpenWorktree && (
+                <button
+                  onClick={() => onOpenWorktree(task.worktree!)}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-ui-sm cursor-pointer transition-colors hover:bg-sol-hover-bg"
+                  style={{ border: '1px solid var(--sol-border)' }}
+                >
+                  <FolderOpen size={12} />
+                  Show Files
+                </button>
               )}
             </div>
             {task.worktreeStatus?.active && (
@@ -435,17 +429,9 @@ export function TaskDetailPanel({
       {task.acceptCriteria.length > 0 && (
         <div className="flex flex-col gap-1">
           <SectionHeader>Acceptance Criteria</SectionHeader>
-          {task.acceptCriteria.map((ac, i) => (
-            <AcceptCriteriaItem
-              key={i}
-              text={ac}
-              checked={task.state === 'done'}
-              onToggle={() => {
-                // The schema has no state for one criterion, so this sets the state of the task.
-                patch('state', task.state === 'done' ? 'ready' : 'done')
-              }}
-            />
-          ))}
+          <ul className="list-disc pl-5 flex flex-col gap-1">
+            {task.acceptCriteria.map((criterion, i) => <li key={i}>{criterion}</li>)}
+          </ul>
         </div>
       )}
 

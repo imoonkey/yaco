@@ -15,6 +15,7 @@ export type RawTaskEntry = {
   scope?: string[]
   acceptCriteria?: string | string[]
   note?: string | null
+  blockReason?: string | null
   worktree?: string | null
   estimate?: string | null
   workset?: Workset
@@ -130,10 +131,10 @@ export const GRAPH_PADDING = 12
 export const DEPENDS_GUTTER = 32
 export const ARC_OFFSET = 18
 
-const STATE_PRIORITY: Record<TaskState, number> = {
+export const STATE_PRIORITY: Record<TaskState, number> = {
   blocked: 0,
-  ready: 1,
-  running: 2,
+  running: 1,
+  ready: 2,
   done: 3,
   cancelled: 4,
 }
@@ -636,8 +637,12 @@ function layoutRows(
 
   let rootY = GRAPH_PADDING
   let previousRootWorkset: Workset | null = null
+  let previousRootId: string | null = null
   for (const root of measuredRoots) {
     const rootWorkset = tasks.get(root.id)?.workset ?? 'active'
+    // Not by the shown children: a group keeps its place when it opens.
+    const areSingleTasks = previousRootWorkset === rootWorkset && ![previousRootId!, root.id].some(id => tasks.get(id)?.hasChildren)
+    if (previousRootId) rootY += areSingleTasks ? NODE_GAP : ROOT_GAP
     const label = WORKSET_SECTION_LABEL[rootWorkset]
     if (label && rootWorkset !== previousRootWorkset) {
       sections.push({
@@ -650,9 +655,9 @@ function layoutRows(
       })
       rootY += WORKSET_SECTION_HEIGHT
     }
-    const endY = positionTree(root, GRAPH_PADDING, rootY, 0, rightEdge, tasks, leafProgressByTask, groups, nodes, visibleOrder, visibleChildrenByTask)
-    rootY = endY + ROOT_GAP
+    rootY = positionTree(root, GRAPH_PADDING, rootY, 0, rightEdge, tasks, leafProgressByTask, groups, nodes, visibleOrder, visibleChildrenByTask)
     previousRootWorkset = rootWorkset
+    previousRootId = root.id
   }
 
   let maxY = 0
@@ -876,6 +881,13 @@ function resolveVisibleAnchor(
     current = task.parent
   }
   return null
+}
+
+/** A group has no work of its own, so it does not count. */
+export function countStates(tasks: Map<string, TaskGraphTask>, worksets: Set<Workset>): Record<TaskState, number> {
+  const counts: Record<TaskState, number> = { ready: 0, running: 0, done: 0, blocked: 0, cancelled: 0 }
+  for (const { state, workset, hasChildren } of tasks.values()) if (!hasChildren && worksets.has(workset)) counts[state]++
+  return counts
 }
 
 export function buildTaskGraphModel(raw: RawTaskMap): { model: TaskGraphModel; warnings: string[] } {

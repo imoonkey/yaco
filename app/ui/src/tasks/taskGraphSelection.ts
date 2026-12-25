@@ -143,7 +143,7 @@ export function searchTasks(query: string, model: TaskGraphModel): string[] {
   const lower = query.toLowerCase()
   const results: string[] = []
   for (const [id, task] of model.tasks) {
-    if (task.title.toLowerCase().includes(lower) || id.toLowerCase().includes(lower)) {
+    if ([task.title, id, task.worktree ?? '', ...task.agents, ...task.tags].some(text => text.toLowerCase().includes(lower))) {
       results.push(id)
     }
   }

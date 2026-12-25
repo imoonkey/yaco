@@ -2,6 +2,7 @@
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TaskGraphNode } from '../TaskGraphNode'
+import type { AgentLooks } from '../agentLook'
 import { EMPTY_HIGHLIGHT } from '../taskGraphSelection'
 import { NODE_HEIGHT, type LayoutGroup, type LayoutNode, type TaskGraphTask } from '../taskGraphModel'
 
@@ -20,7 +21,7 @@ function task(over: Partial<TaskGraphTask> = {}): TaskGraphTask {
   }
 }
 
-function renderNode(props: { isAttentionBlocked?: boolean; isAttentionDone?: boolean; taskOver?: Partial<TaskGraphTask>; group?: LayoutGroup }) {
+function renderNode(props: { isAttentionBlocked?: boolean; isAttentionDone?: boolean; agentLooks?: AgentLooks; taskOver?: Partial<TaskGraphTask>; group?: LayoutGroup }) {
   return render(
     <svg>
       <TaskGraphNode
@@ -30,6 +31,7 @@ function renderNode(props: { isAttentionBlocked?: boolean; isAttentionDone?: boo
         highlight={EMPTY_HIGHLIGHT}
         isSelected={false}
         isSearchMatch={false}
+        agentLooks={props.agentLooks ?? null}
         isLinkedToActiveSession={false}
         isAttentionBlocked={props.isAttentionBlocked ?? false}
         isAttentionDone={props.isAttentionDone ?? false}
@@ -85,6 +87,22 @@ describe('TaskGraphNode — title', () => {
     expect(shownTitle(title, group(1, 4)).end).toBeLessThanOrEqual(200 - 32)
     cleanup()
     expect(shownTitle(title, group(100, 123)).end).toBeLessThanOrEqual(200 - 46)
+  })
+})
+
+describe('TaskGraphNode — agents', () => {
+  const long = { state: 'running', title: 'End to end tests of the complete checkout', agents: ['w-tests'] } as const
+  const looks: AgentLooks = new Map([['w-tests', { kind: 'waits', label: 'Needs approval' }]])
+
+  it('shows the state of the agent beside a title that is too long', () => {
+    const { container } = renderNode({ taskOver: { ...long, agents: [...long.agents] }, agentLooks: looks })
+    expect(container.querySelector('[data-agent-mark="waits"]')).toBeTruthy()
+    expect(container.querySelector('[data-task-id]')!.getAttribute('aria-label')).toMatch(/status: running, agent w-tests: Needs approval$/)
+  })
+
+  it('shows no state while the sessions are not known', () => {
+    const { container } = renderNode({ taskOver: { ...long, agents: [...long.agents] } })
+    expect(container.querySelector('[data-agent-mark]')).toBeNull()
   })
 })
 

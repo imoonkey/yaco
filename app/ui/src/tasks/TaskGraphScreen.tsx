@@ -3,7 +3,7 @@ import { useState, useCallback, useEffect, useImperativeHandle, useLayoutEffect,
 import { createFile, saveFileContent } from '../hooks/useApi'
 import { TASKS_FILE_PATH, useTaskGraph } from '../hooks/useTaskGraph'
 import { useIsMobile, useIsWideViewport } from '../hooks/useIsMobile'
-import { computeDisplayLayout, computeGanttLayout, type GanttLayout, type GraphLayout, type TaskGraphModel } from './taskGraphModel'
+import { computeDisplayLayout, computeGanttLayout, countStates, type GanttLayout, type GraphLayout, type TaskGraphModel } from './taskGraphModel'
 import { TaskGraphTooltip } from './TaskGraphTooltip'
 import { TaskGraphCanvas } from './TaskGraphCanvas'
 import { TaskGanttCanvas } from './TaskGanttCanvas'
@@ -16,6 +16,7 @@ import { rowWindow, scrollStep } from './rowWindow'
 import { viewShift } from './viewShift'
 import { computeLinkedTaskIds, EMPTY_HIGHLIGHT, type Selection } from './taskGraphSelection'
 import type { AttentionTaskIds } from '../hooks/useAttention'
+import type { AgentLooks } from './agentLook'
 
 const EMPTY_ATTENTION_TASK_IDS: AttentionTaskIds = { blocked: new Set(), done: new Set() }
 
@@ -31,10 +32,11 @@ type TaskGraphScreenProps = {
   onCloseTask?: (id: string) => void
   openTaskId?: string | null
   activeSession?: string | null
+  agentLooks: AgentLooks
   attentionTaskIds?: AttentionTaskIds
 }
 
-export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, onSelectTask, onOpenTask, onCloseTask, openTaskId, activeSession, attentionTaskIds = EMPTY_ATTENTION_TASK_IDS }: TaskGraphScreenProps) {
+export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, onSelectTask, onOpenTask, onCloseTask, openTaskId, activeSession, agentLooks, attentionTaskIds = EMPTY_ATTENTION_TASK_IDS }: TaskGraphScreenProps) {
   const { status, graph, error, warnings, hint, refresh } = useTaskGraph(projectName)
   const isMobile = useIsMobile()
   const ganttCapable = useIsWideViewport()
@@ -80,6 +82,8 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
     }
     return computeDisplayLayout(model, viewState, containerWidth)
   }, [graph, ix.collapsedTaskIds, ix.filters, isGantt, containerWidth, ix.ganttLeftWidth])
+
+  const stateCounts = useMemo(() => countStates(graph?.tasks ?? new Map(), ix.filters.worksets), [graph, ix.filters.worksets])
 
   const graphHeight = displayLayout?.bounds.height ?? 0
   const rows = useMemo(() => rowWindow(step, containerHeight, graphHeight), [step, containerHeight, graphHeight])
@@ -205,6 +209,7 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
     <div className="flex flex-col h-full">
       <TaskGraphToolbar
         layout={ix.layout}
+        stateCounts={stateCounts}
         stateFilters={ix.filters.states}
         worksets={ix.filters.worksets}
         searchQuery={ix.searchQuery}
@@ -260,6 +265,7 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
                 layout={displayLayout as GanttLayout}
                 searchMatchIds={ix.searchMatchIds}
                 linkedTaskIds={linkedTaskIds}
+                agentLooks={agentLooks}
                 attentionTaskIds={attentionTaskIds}
                 highlight={highlight}
                 selection={selection}
@@ -279,6 +285,7 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
                 layout={displayLayout}
                 searchMatchIds={ix.searchMatchIds}
                 linkedTaskIds={linkedTaskIds}
+                agentLooks={agentLooks}
                 attentionTaskIds={attentionTaskIds}
                 highlight={highlight}
                 selection={selection}
@@ -297,6 +304,7 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
             <TaskGraphTooltip
               target={ix.tooltipTarget}
               graph={graph}
+              agentLooks={agentLooks}
               containerRef={scrollRef}
             />
           )}

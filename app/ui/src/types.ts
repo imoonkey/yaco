@@ -63,6 +63,8 @@ export interface AgentSession {
   idleReason?: 'interrupted' | 'limit'
   exitCode?: number
   notice?: string
+  /** An open question, which can stand beside the work. */
+  question?: { text: string }
   statusEnteredAt?: string
   project: string
   sessionPath?: string

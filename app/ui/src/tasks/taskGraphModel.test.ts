@@ -3,10 +3,14 @@ import {
   buildTaskGraphModel,
   computeDisplayLayout,
   computeGanttLayout,
+  countStates,
   normalizeTasks,
   GRAPH_PADDING,
   INDENT,
   NODE_WIDTH,
+  NODE_HEIGHT,
+  NODE_GAP,
+  ROOT_GAP,
   DEPENDS_GUTTER,
   type RawTaskMap,
   type RawTaskEntry,
@@ -160,6 +164,53 @@ describe('stacked layout — vertical roots, indented children, width-driven row
 
 // --- Criterion 3: only real `depends` edges render ---------------------------
 
+it('counts the tasks of the shown worksets by state, without the groups', () => {
+  const { model } = buildTaskGraphModel({
+    g: entry({ title: 'G', state: 'running' }),
+    a: entry({ title: 'A', parent: 'g', state: 'running' }),
+    b: entry({ title: 'B', parent: 'g' }),
+    old: entry({ title: 'Old', state: 'done', workset: 'archive' }),
+  })
+  expect(countStates(model.tasks, new Set(['active', 'backlog']))).toEqual({ ready: 1, running: 1, done: 0, blocked: 0, cancelled: 0 })
+  expect(countStates(model.tasks, new Set(['archive'])).done).toBe(1)
+})
+
+describe('stacked layout — order and distance of the roots', () => {
+  it('puts the blocked and the running tasks before the ready ones', () => {
+    const layout = layoutFor({
+      a: entry({ title: 'A' }),
+      b: entry({ title: 'B', state: 'done' }),
+      c: entry({ title: 'C', state: 'running' }),
+      d: entry({ title: 'D', state: 'blocked' }),
+    }, new Set(['active']))
+    expect(layout.visibleOrder).toEqual(['d', 'c', 'a', 'b'])
+  })
+
+  it('keeps single rows close, and a group and a section apart', () => {
+    const { nodes, sections } = layoutFor({
+      g: entry({ title: 'Group' }),
+      g1: entry({ title: 'Child', parent: 'g' }),
+      s: entry({ title: 'Single one' }),
+      t: entry({ title: 'Single two' }),
+      later: entry({ title: 'Later', workset: 'backlog' }),
+    }, new Set(['active', 'backlog']))
+    const gap = (above: string, y: number) => y - nodes.get(above)!.y - NODE_HEIGHT
+    expect(gap('g1', nodes.get('s')!.y)).toBe(ROOT_GAP)
+    expect(gap('s', nodes.get('t')!.y)).toBe(NODE_GAP)
+    expect(gap('t', sections[0].y)).toBe(ROOT_GAP)
+  })
+})
+
+it('a group stays in its place when it opens', () => {
+  const { model } = buildTaskGraphModel({
+    g: entry({ title: 'G' }), g1: entry({ title: 'G1', parent: 'g' }),
+    h: entry({ title: 'H' }), h1: entry({ title: 'H1', parent: 'h' }),
+  })
+  const y = (collapsed: string[]) =>
+    computeDisplayLayout(model, { collapsedTaskIds: new Set(collapsed), filters: ALL_STATES }, 1200).nodes.get('h')!.y
+  expect(y(['g'])).toBe(y(['g', 'h']))
+})
+
 describe('edges — only real dependency relationships, never structural ones', () => {
   it('renders exactly one edge for a single depends, none for parent/sibling links', () => {
     const raw: RawTaskMap = {
@@ -236,7 +287,7 @@ describe('metadata rail — width-driven collapse (buildRail)', () => {
 
   it('shows id, agent, and priority, but not the workset badge', () => {
     const rail = buildRail(task, 0, 1000)
-    expect(rail.map(i => i.key)).toEqual(['id', 'agent', 'priority'])
+    expect(rail.map(i => i.key)).toEqual(['id', 'agent:claude', 'priority'])
     // Right-aligned: the last badge ends exactly at the right bound.
     const last = rail[rail.length - 1]
     expect(last.x + last.width).toBe(1000)
@@ -245,14 +296,22 @@ describe('metadata rail — width-driven collapse (buildRail)', () => {
   it('drops fields from the low-priority end as the row narrows, through every intermediate prefix', () => {
     // Field badge widths for this task (railItemWidth = ceil(len*6.3) + 10):
     //   id 'long-task-id'(12)=86, agent 'claude'(6)=48, priority 'high'(4)=36
-    // Greedy cumulative thresholds (first item has no leading gap; RAIL_GAP=5):
-    //   id 86 | +agent 139 | +priority 180
+    // Cumulative thresholds (first item has no leading gap; RAIL_GAP=5):
+    //   agent 48 | +priority 89 | +id 180
     // Each width below lands squarely inside one band so the exact prefix is asserted.
-    expect(buildRail(task, 0, 250).map(i => i.key)).toEqual(['id', 'agent', 'priority'])
-    expect(buildRail(task, 0, 200).map(i => i.key)).toEqual(['id', 'agent', 'priority'])
-    expect(buildRail(task, 0, 160).map(i => i.key)).toEqual(['id', 'agent'])
-    expect(buildRail(task, 0, 110).map(i => i.key)).toEqual(['id'])
+    expect(buildRail(task, 0, 200).map(i => i.key)).toEqual(['id', 'agent:claude', 'priority'])
+    expect(buildRail(task, 0, 160).map(i => i.key)).toEqual(['agent:claude', 'priority'])
+    expect(buildRail(task, 0, 80).map(i => i.key)).toEqual(['agent:claude'])
     expect(buildRail(task, 0, 30).map(i => i.key)).toEqual([])
+  })
+
+  it('shows the state of each agent, and one mark of the most urgent where the names have no room', () => {
+    const two = makeTask({ title: 'X', state: 'running', agents: ['w-a', 'w-b', 'w-c'] }, 'id')
+    const looks = new Map([['w-a', { kind: 'works', label: 'Working' }], ['w-b', { kind: 'waits', label: 'Needs approval' }]] as const)
+    const marks = (right: number, task = two) => buildRail(task, 0, right, looks).map(i => i.mark)
+    expect(marks(1000)).toEqual([undefined, 'works', 'waits', 'gone'])
+    expect(buildRail(two, 0, 20, looks)).toMatchObject([{ text: '', mark: 'waits' }])
+    expect(marks(1000, { ...two, state: 'done' })).toEqual([undefined, undefined, undefined, undefined])
   })
 
   it('hides default-valued fields (normal priority, no agent)', () => {

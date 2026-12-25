@@ -29,8 +29,13 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Faster:** the worktree list of a large repository, and the history after its first opening.
 - The app has the name YACO in the tab and on a phone.
 
+- **Tasks** show the state of their agent: works, waits for you, crashed, at its limit, or no session, also
+  in Gantt and on the phone. The filter counts the tasks of each state, the search finds an agent, a
+  worktree or a tag, and the details open the worktree. Running tasks come before ready ones.
+
 ### Fixed
 
+- A tick on one acceptance criterion no longer sets the whole task to done.
 - **Your unsaved text.** A save in one window no longer deletes the unsaved text of another window.
 - **Messages to agents.** A message from the app or from another agent arrives whole, or is refused with a
   reason, also when a phone makes the terminal small.

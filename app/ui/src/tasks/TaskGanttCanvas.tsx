@@ -3,6 +3,7 @@ import type { GanttLayout, TaskGraphModel } from './taskGraphModel'
 import type { HighlightModel, Selection } from './taskGraphSelection'
 import type { TooltipTarget } from './TaskGraphTooltip'
 import type { AttentionTaskIds } from '../hooks/useAttention'
+import type { AgentLooks } from './agentLook'
 import { TaskGraphEdges } from './TaskGraphEdges'
 import { TaskGraphRows } from './TaskGraphRows'
 import { edgesInWindow, nodesInWindow, type RowWindow } from './rowWindow'
@@ -12,12 +13,13 @@ import { TaskGanttRuler, RULER_HEIGHT } from './TaskGanttRuler'
 const DIVIDER_GUTTER = 19
 
 // Both panes share the `y` of the rows and one vertical scroll, so nothing has to sync them.
-export const TaskGanttCanvas = memo(function TaskGanttCanvas({ graph, rows, layout, searchMatchIds, linkedTaskIds, attentionTaskIds, highlight, selection, collapsedTaskIds, onSelectTask, onOpenTask, onClearSelection, onToggleCollapse, onPointerEnter, onPointerLeave, onResizeLeftWidth }: {
+export const TaskGanttCanvas = memo(function TaskGanttCanvas({ graph, rows, layout, searchMatchIds, linkedTaskIds, agentLooks, attentionTaskIds, highlight, selection, collapsedTaskIds, onSelectTask, onOpenTask, onClearSelection, onToggleCollapse, onPointerEnter, onPointerLeave, onResizeLeftWidth }: {
   graph: TaskGraphModel
   rows: RowWindow
   layout: GanttLayout
   searchMatchIds: Set<string>
   linkedTaskIds: Set<string>
+  agentLooks: AgentLooks
   attentionTaskIds: AttentionTaskIds
   highlight: HighlightModel
   selection: Selection
@@ -68,6 +70,7 @@ export const TaskGanttCanvas = memo(function TaskGanttCanvas({ graph, rows, layo
             layout={layout}
             searchMatchIds={searchMatchIds}
             linkedTaskIds={linkedTaskIds}
+            agentLooks={agentLooks}
             attentionTaskIds={attentionTaskIds}
             highlight={highlight}
             selection={selection}

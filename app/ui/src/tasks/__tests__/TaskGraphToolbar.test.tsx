@@ -16,6 +16,7 @@ function renderToolbar() {
   return render(
     <TaskGraphToolbar
       layout="stacked"
+      stateCounts={{ ready: 2, running: 9, done: 0, blocked: 1, cancelled: 0 }}
       stateFilters={new Set<TaskState>(['ready', 'running', 'done', 'blocked', 'cancelled'])}
       worksets={new Set<Workset>(['active', 'backlog'])}
       searchQuery=""

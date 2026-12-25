@@ -114,11 +114,14 @@ describe('keys', () => {
     expect(patches).toEqual([])
   })
 
-  it('Escape closes the panel also after a click on a check box', async () => {
-    tasks['a-1']!.acceptCriteria = ['ships']
+  it('a click on a criterion does not change the task, and Escape still closes the panel', async () => {
+    tasks['a-1']!.acceptCriteria = ['ships', 'has a test']
     await open()
     fireEvent.doubleClick(row('a-1')!)
-    inPanel().getByRole('checkbox').focus()
+    expect(inPanel().queryByRole('checkbox')).toBeNull()
+    fireEvent.click(inPanel().getByText('ships'))
+    await settle()
+    expect(patches).toEqual([])
     press('Escape')
     expect(panel()).toBeNull()
   })
@@ -182,6 +185,16 @@ describe('links to a task that the graph hides', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Collapse all groups' }))
     search('needle')()
     expect(selected()).toBe('b-g-1')
+  })
+
+  it('search finds a task by its agent, its worktree or a tag', async () => {
+    tasks['b-1'] = { ...tasks['b-1'], agents: ['w-beta'], worktree: 'beta-tree', tags: ['Urgent'] }
+    await open()
+    for (const text of ['w-beta', 'beta-tree', 'urgent']) {
+      fireEvent.click(row('s')!)
+      search(text)()
+      expect([text, selected()]).toEqual([text, 'b-1'])
+    }
   })
 
   it('Enter goes to the next match, and to the archive only when no other task matches', async () => {
