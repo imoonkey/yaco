@@ -2,24 +2,49 @@ import type { CapabilityState, InteractionState } from '../hooks/useVoice'
 import { LoaderCircle, Mic, Square } from 'lucide-react'
 import { KEYS, withKeys } from '../lib/keys'
 
-type VisualState = 'ready' | 'recording' | 'processing'
+type Visual = 'ready' | 'recording' | 'processing'
 
-function resolveVisualState(interaction: InteractionState): VisualState {
-  switch (interaction) {
-    case 'recording': return 'recording'
-    case 'requesting_permission':
-    case 'transcribing':
-      return 'processing'
-    default: return 'ready'
-  }
+const VISUAL: Partial<Record<InteractionState, Visual>> = {
+  recording: 'recording', requesting_permission: 'processing', transcribing: 'processing',
 }
 
-function getAriaLabel(visual: VisualState): string {
-  switch (visual) {
-    case 'recording': return 'Stop recording'
-    case 'processing': return 'Voice processing'
-    case 'ready': return 'Start voice recording'
-  }
+const LABEL: Record<Visual, string> = {
+  recording: 'Stop recording', processing: 'Voice processing', ready: 'Start voice recording',
+}
+
+type VoiceControlProps = {
+  capability: CapabilityState
+  state: InteractionState
+  onRecord: () => void
+  onStop: () => void
+}
+
+export function VoiceButton({ capability, state, onRecord, onStop, canRecord = true, disabled, size, className, styles }: VoiceControlProps & {
+  canRecord?: boolean
+  disabled?: boolean
+  size: number
+  className?: string
+  styles: Partial<Record<Visual, React.CSSProperties>>
+}) {
+  const visual = VISUAL[state] ?? 'ready'
+  return (
+    <button
+      className={className}
+      style={styles[visual]}
+      onMouseDown={e => e.preventDefault()} // The focused input keeps the focus and the keyboard.
+      onClick={() => { if (visual === 'recording') onStop(); else if (visual === 'ready') onRecord() }}
+      disabled={disabled || (visual === 'ready' && !canRecord)}
+      aria-label={LABEL[visual]}
+      title={capability.status === 'unavailable' ? capability.message : withKeys(LABEL[visual], KEYS.voice)}
+      aria-busy={visual === 'processing'}
+    >
+      {visual === 'processing'
+        ? <LoaderCircle size={size} aria-hidden="true" style={{ animation: 'spinner 0.8s linear infinite' }} />
+        : visual === 'recording'
+          ? <Square size={12} aria-hidden="true" fill="currentColor" />
+          : <Mic size={size} aria-hidden="true" />}
+    </button>
+  )
 }
 
 const BASE_STYLE: React.CSSProperties = {
@@ -39,61 +64,17 @@ const BASE_STYLE: React.CSSProperties = {
   transition: 'all 120ms cubic-bezier(0.2, 0, 0, 1)',
 }
 
-const VISUAL_STYLES: Record<VisualState, React.CSSProperties> = {
-  ready: {
-    background: 'var(--sol-subtle-bg)',
-    color: 'var(--sol-base01)',
-    opacity: 1,
-  },
+const STYLES: Record<Visual, React.CSSProperties> = {
+  ready: { ...BASE_STYLE, background: 'var(--sol-subtle-bg)', color: 'var(--sol-base01)' },
   recording: {
+    ...BASE_STYLE,
     background: 'color-mix(in srgb, var(--sol-red) 15%, transparent)',
     color: 'var(--sol-red)',
-    opacity: 1,
     animation: 'recording-scale 1.2s ease-in-out infinite',
   },
-  processing: {
-    background: 'var(--sol-subtle-bg)',
-    color: 'var(--sol-text)',
-    opacity: 1,
-    cursor: 'default',
-  },
+  processing: { ...BASE_STYLE, background: 'var(--sol-subtle-bg)', color: 'var(--sol-text)', cursor: 'default' },
 }
 
-export function VoiceControl({
-  capability,
-  state,
-  onRecord,
-  onStop,
-}: {
-  capability: CapabilityState
-  state: InteractionState
-  onRecord: () => void
-  onStop: () => void
-}) {
-  const visual = resolveVisualState(state)
-  const unavailable = capability.status === 'unavailable' ? capability.message : undefined
-
-  const handleClick = () => {
-    if (visual === 'recording') onStop()
-    else if (visual === 'ready') onRecord()
-  }
-
-  return (
-    <button
-      style={{ ...BASE_STYLE, ...VISUAL_STYLES[visual] }}
-      onMouseDown={e => e.preventDefault()} // The focused input keeps the focus and the keyboard.
-      onClick={handleClick}
-      aria-label={getAriaLabel(visual)}
-      title={unavailable ?? withKeys(getAriaLabel(visual), KEYS.voice)}
-      aria-busy={visual === 'processing'}
-    >
-      {visual === 'processing' ? (
-        <LoaderCircle size={14} aria-hidden="true" style={{ animation: 'spinner 0.8s linear infinite' }} />
-      ) : visual === 'recording' ? (
-        <Square size={12} aria-hidden="true" fill="currentColor" />
-      ) : (
-        <Mic size={14} aria-hidden="true" />
-      )}
-    </button>
-  )
+export function VoiceControl(props: VoiceControlProps) {
+  return <VoiceButton {...props} size={14} styles={STYLES} />
 }

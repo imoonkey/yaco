@@ -1,11 +1,11 @@
 /* eslint-disable react-refresh/only-export-components -- the pure target resolver
    ships in this file alongside its sole consumer so it can be unit-tested directly */
-import { LoaderCircle, Mic, Square } from 'lucide-react'
+import type { ComponentProps } from 'react'
 import { chatOwner } from '../chat/sessionStore'
-import type { CapabilityState, InteractionState, VoiceTargetContext } from '../hooks/useVoice'
+import type { VoiceTargetContext } from '../hooks/useVoice'
 import { isFileTab, type GroupTab, type LayoutNode } from '../hooks/workspaceTypes'
 import { isPreviewableFile } from '../lib/binaryFiles'
-import { KEYS, withKeys } from '../lib/keys'
+import { VoiceButton, type VoiceControl } from './VoiceControl'
 import { tabByInstance, editorTabView } from '../workspace/panelLayoutModel'
 
 export type VoiceInstanceKind = 'editor' | 'terminal'
@@ -97,64 +97,17 @@ export function targetContextOf(inst: VoiceInstance): VoiceTargetContext {
     : { surface: 'terminal', owner: chatOwner(inst.sessionName!), instanceId: inst.instanceId }
 }
 
-type Visual = 'ready' | 'recording' | 'processing'
+const STYLES = { recording: { color: 'var(--sol-red)', animation: 'recording-scale 1.2s ease-in-out infinite' } }
 
-function resolveVisual(state: InteractionState): Visual {
-  switch (state) {
-    case 'recording': return 'recording'
-    case 'requesting_permission':
-    case 'transcribing':
-      return 'processing'
-    default: return 'ready'
-  }
-}
-
-const MIC_LABEL: Record<Visual, string> = {
-  recording: 'Stop recording',
-  processing: 'Voice processing',
-  ready: 'Start voice recording',
-}
-
-type GlobalVoiceControlProps = {
-  capability: CapabilityState
-  state: InteractionState
-  target: VoiceInstance | null
-  onRecord: () => void
-  onStop: () => void
-}
-
-export function GlobalVoiceControl({
-  capability, state, target, onRecord, onStop,
-}: GlobalVoiceControlProps) {
-  const visual = resolveVisual(state)
-  const ready = capability.status === 'ready'
-  const unavailable = capability.status === 'unavailable' ? capability.message : undefined
-  const hasTarget = !!target
-  const micDisabled = !ready || (visual === 'ready' && !hasTarget)
-
-  const handleMic = () => {
-    if (visual === 'recording') onStop()
-    else if (visual === 'ready' && hasTarget) onRecord()
-  }
-
+export function GlobalVoiceControl({ target, ...voice }: ComponentProps<typeof VoiceControl> & { target: VoiceInstance | null }) {
   return (
-    <button
+    <VoiceButton
+      {...voice}
+      canRecord={target !== null}
+      disabled={voice.capability.status !== 'ready'}
+      size={15}
       className="chrome-icon-btn flex items-center justify-center cursor-pointer w-7 h-7 rounded disabled:opacity-40 disabled:cursor-default"
-      onMouseDown={e => e.preventDefault()} // The focused input keeps the focus.
-      onClick={handleMic}
-      disabled={micDisabled}
-      aria-label={MIC_LABEL[visual]}
-      aria-busy={visual === 'processing'}
-      title={unavailable ?? withKeys(MIC_LABEL[visual], KEYS.voice)}
-      style={visual === 'recording'
-        ? { color: 'var(--sol-red)', animation: 'recording-scale 1.2s ease-in-out infinite' }
-        : undefined}
-    >
-      {visual === 'processing'
-        ? <LoaderCircle size={15} aria-hidden="true" style={{ animation: 'spinner 0.8s linear infinite' }} />
-        : visual === 'recording'
-          ? <Square size={12} aria-hidden="true" fill="currentColor" />
-          : <Mic size={15} aria-hidden="true" />}
-    </button>
+      styles={STYLES}
+    />
   )
 }

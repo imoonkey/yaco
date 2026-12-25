@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import { GlobalVoiceControl, type VoiceInstance } from '../GlobalVoiceControl'
+import { VoiceControl } from '../VoiceControl'
 import type { CapabilityState, InteractionState } from '../../hooks/useVoice'
 
 const READY: CapabilityState = { status: 'ready', maxUploadBytes: 1_000_000 }
@@ -64,4 +65,11 @@ describe('GlobalVoiceControl — the nav mic', () => {
     renderControl({ capability: { status: 'unavailable', reason: 'server', message: 'down' } })
     expect((screen.getByRole('button', { name: 'Start voice recording' }) as HTMLButtonElement).disabled).toBe(true)
   })
+})
+
+it('VoiceControl of a pane takes a click also without voice, and the hook says why', () => {
+  const capability: CapabilityState = { status: 'unavailable', reason: 'server', message: 'down' }
+  render(<VoiceControl capability={capability} state="idle" onRecord={onRecord} onStop={onStop} />)
+  fireEvent.click(screen.getByTitle('down'))
+  expect(onRecord).toHaveBeenCalledTimes(1)
 })
