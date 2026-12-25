@@ -100,6 +100,10 @@ export function hasSession(handle: string): boolean {
   return execOk(`tmux has-session -t ${quotedTarget(handle)} 2>/dev/null`);
 }
 
+/** Somebody has it open in a terminal. */
+export const isAttached = (handle: string): boolean =>
+  execTmux(["display-message", "-p", "-t", agentTarget(handle), "#{session_attached}"]).trim() !== "0";
+
 /** null = uncertain (a timeout, an error of tmux). Only `false` permits a delete. */
 export function checkSessionAlive(handle: string): boolean | null {
   try {

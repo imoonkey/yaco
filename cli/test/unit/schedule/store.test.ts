@@ -30,7 +30,7 @@ describe("validation", () => {
     ["name", ""], ["name", "-x"], ["name", "a b"], ["name", "../x"], ["name", "a".repeat(41)], ["name", "a.b"], ["name", "00000000-0000-4000-8000-000000000001"],
     ["project", "none"], ["project", 3], ["provider", "shell"], ["provider", "none"],
     ["prompt", "  "], ["prompt", "--dangerous"], ["prompt", "a\0b"], ["prompt", "x".repeat(8193)], ["prompt", "'".repeat(2049)], ["prompt", "中".repeat(2731)],
-    ["cron", "x"], ["cron", "0 0 30 2 *"], ["cron", null], ["enabled", "yes"],
+    ["cron", "x"], ["cron", "0 0 30 2 *"], ["cron", "2020-01-01 09:00"], ["cron", null], ["enabled", "yes"],
   ])("refuses %s = %j", async (field, value) => {
     await expect(addSchedule({ ...INPUT, [field]: value })).rejects.toMatchObject({ code: "INVALID" });
     expect(await readSchedules()).toEqual([]);
@@ -39,6 +39,17 @@ describe("validation", () => {
   it("takes a prompt at the limit", async () => {
     await addSchedule({ ...INPUT, prompt: "'".repeat(2048) });
   });
+});
+
+it("changes, turns off and deletes one whose date is over", async () => {
+  const { id } = await addSchedule(INPUT);
+  const file = join(home, "schedules.json");
+  writeFileSync(file, JSON.stringify([{ ...INPUT, id, cron: "2020-01-01 09:00" }]));
+  expect(await changeSchedule(id, { prompt: "new" })).toMatchObject({ prompt: "new", enabled: true });
+  await expect(changeSchedule(id, { enabled: true })).rejects.toThrow("this time is over");
+  expect(await changeSchedule(id, { enabled: false })).toMatchObject({ enabled: false });
+  await removeSchedule(id);
+  expect(await readSchedules()).toEqual([]);
 });
 
 describe("the file", () => {

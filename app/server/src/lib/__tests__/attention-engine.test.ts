@@ -1085,6 +1085,17 @@ describe('engine — which idles interrupt', () => {
     engine.stop()
   })
 
+  it('a run that ends at once, such as one that is not signed in, has a row too', async () => {
+    const { engine, state, news, set } = await orchestrator()
+    await engine.start()
+    const at = ISO(state.nowMs)
+    state.nowMs += EDGE_DEBOUNCE_MS
+    await set(sess({ name: 'watch-1', spawnedBy: 'schedule', status: 'idle', statusEnteredAt: at, notice: 'Not logged in' }))
+    expect(state.lastSnapshot!.ready).toMatchObject([{ message: 'Not logged in', interrupt: false }])
+    expect(news).toEqual([])
+    engine.stop()
+  })
+
   it('a state file with no userAt: a quiet row, and an interrupt after the first message', async () => {
     const { engine, state, news, turn, rests } = await orchestrator()
     await engine.start()

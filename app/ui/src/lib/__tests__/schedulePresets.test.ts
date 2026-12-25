@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { choosePreset, fromCron, toCron } from '../schedulePresets'
 
 describe('schedule presets', () => {
@@ -8,6 +8,7 @@ describe('schedule presets', () => {
     ['30 14 * * 1-5', 'weekdays'],
     ['0 2 * * 4', 'weekly'],
     ['0 2 * * 0', 'weekly'],
+    ['2027-01-31 09:05', 'once'],
     ['*/15 * * * *', 'custom'],
     ['0 9 1 * *', 'custom'],
     ['0 * * * 1', 'custom'],
@@ -20,6 +21,18 @@ describe('schedule presets', () => {
 
   it('reads the time and the weekday', () => {
     expect(fromCron('5 14 * * 4')).toMatchObject({ time: '14:05', weekday: 4 })
+  })
+
+  it('goes from a date to a weekly time and back', () => {
+    const once = fromCron('2027-01-31 14:05')
+    expect(toCron({ ...once, preset: 'weekdays' })).toBe('5 14 * * 1-5')
+    expect(toCron({ ...fromCron('5 14 * * 4'), date: '2027-01-31', preset: 'once' })).toBe('2027-01-31 14:05')
+  })
+
+  it('proposes tomorrow as the date', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-31T23:30') })
+    expect(fromCron('0 9 * * *').date).toBe('2027-01-01')
+    vi.useRealTimers()
   })
 
   it('keeps the time from one preset to the next', () => {

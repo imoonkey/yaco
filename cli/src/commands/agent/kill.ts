@@ -4,7 +4,7 @@ import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { agentWrapperPath } from "../../lib/core/paths/yaco-home.ts";
 import { sleepSync } from "../../lib/core/sleep.ts";
 import { claudeJobOf } from "../../lib/core/agent/claude-job.ts";
-import { checkSessionAlive, getPanePid, hasSession, isAgentRunning, isProcessAlive, killSession } from "../../lib/core/agent/tmux.ts";
+import { checkSessionAlive, getPanePid, isAttached, hasSession, isAgentRunning, isProcessAlive, killSession } from "../../lib/core/agent/tmux.ts";
 import { withSendLockSync } from "../../lib/core/agent/guarded-input.ts";
 import { deleteSession, hasEnded, isStateDamaged, listByPath, readState, stateMissing, readStates, sessionOwners } from "../../lib/core/agent/session-state.ts";
 import { validateName, type SessionState } from "../../lib/core/agent/model.ts";
@@ -42,10 +42,14 @@ function oldWrapperPid(name: string, state: SessionState): number | null {
 
 /** `state` is from before the wait for the lock: a start or a rename can give its name to another
  * one meanwhile. */
-function killOne(name: string, state: SessionState): void {
+function killOne(name: string, state: SessionState, ifUnused = false): void {
   withSendLockSync(name, "yaco agent kill", () => {
-    if (readState(name)?.createdAt !== state.createdAt) {
+    const present = readState(name);
+    if (present?.createdAt !== state.createdAt) {
       throw new CliError(ErrCode.CONFLICT, `session "${name}" ended or was replaced`);
+    }
+    if (ifUnused && (present.status !== "idle" || present.userAt || isAttached(name))) {
+      throw new CliError(ErrCode.CONFLICT, `session "${name}" is in use`);
     }
     // A pane without its agent is a shell of the user, and so is a session with the name of a
     // crashed agent.
@@ -96,10 +100,10 @@ export function killAll(): KillAllResult {
   return result;
 }
 
-export function kill(name: string): void {
+export function kill(name: string, ifUnused = false): void {
   validateName(name);
   const state = readState(name);
-  if (state) return killOne(name, state);
+  if (state) return killOne(name, state, ifUnused);
   if (!isStateDamaged(name) && hasSession(name)) {
     throw new CliError(ErrCode.CONFLICT, `yaco has no agent in "${name}". To end the complete tmux session: tmux kill-session -t '=${name}'`);
   }

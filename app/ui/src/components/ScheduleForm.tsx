@@ -95,6 +95,11 @@ export function ScheduleForm({ schedule, projects, defaultProject, timeZone, onD
               {PRESETS.map((preset) => <option key={preset} value={preset}>{PRESET_LABELS[preset]}</option>)}
             </select>
           </Field>
+          {when.preset === 'once' && (
+            <Field label="Date" className="flex-1">
+              <input className={CONTROL} type="date" required value={when.date} onChange={(e) => setWhen({ ...when, date: e.target.value })} />
+            </Field>
+          )}
           {when.preset === 'weekly' && (
             <Field label="Day" className="flex-1">
               <select className={CONTROL} value={when.weekday} onChange={(e) => setWhen({ ...when, weekday: Number(e.target.value) })}>
@@ -125,8 +130,8 @@ export function ScheduleForm({ schedule, projects, defaultProject, timeZone, onD
           )}
         </div>
         <p className="text-ui-sm text-[var(--sol-text)]" style={{ lineHeight: 'var(--lh-normal)' }}>
-          {when.preset === 'custom' && 'Minute, hour, day of month, month, day of week. '}
-          {when.preset === 'hourly' && 'Each run leaves a session open until you close it. '}
+          {when.preset === 'custom' && 'Minute, hour, day of month, month, day of week: */30 * * * * is each 30 minutes. '}
+          {when.preset !== 'once' && 'The sessions of the last 3 runs stay open. '}
           Time zone: {timeZone}.
         </p>
         {error && <p role="alert" className="text-ui-sm text-[var(--sol-red)]">{error}</p>}

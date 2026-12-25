@@ -1,7 +1,7 @@
 import { rmSync } from 'node:fs'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, utimes, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { isDue, readSchedules, schedulerTickFile } from 'yaco-cli/core/schedule'
+import { dueTime, lookedUntil, readSchedules, schedulerLookFile, schedulerTickFile } from 'yaco-cli/core/schedule'
 import { runYacoJson } from './yaco-cli'
 import { emitRefresh } from './notify'
 
@@ -18,10 +18,20 @@ async function touchTickFile(): Promise<void> {
   if (timer) await writeFile(file, '')
 }
 
-async function runDue(now: Date): Promise<void> {
-  if (!(await readSchedules()).some((schedule) => isDue(schedule, now))) return
+/** Each look takes all times since the last one that came to its end. So a pause, and a restart
+ * during the starts, only make the next look longer. A run claims its minute: none starts twice. */
+async function look(now: Date): Promise<void> {
+  const since = await lookedUntil(now)
+  if ((await readSchedules()).some((schedule) => dueTime(schedule, since, now))) await runDue(since, now)
+  const file = schedulerLookFile()
+  await mkdir(dirname(file), { recursive: true, mode: 0o700 })
+  await writeFile(file, '')
+  await utimes(file, now, now)
+}
+
+async function runDue(since: Date, now: Date): Promise<void> {
   try {
-    await runYacoJson(['schedule', 'run', '--due', now.toISOString(), '--json'], RUN_DUE_TIMEOUT_MS)
+    await runYacoJson(['schedule', 'run', '--due', now.toISOString(), '--since', since.toISOString(), '--json'], RUN_DUE_TIMEOUT_MS)
   } finally {
     emitRefresh('sessions')
   }
@@ -33,15 +43,13 @@ function refreshTimeZone(): void {
   if (process.env.TZ === undefined) delete process.env.TZ
 }
 
-/** The first tick is at the start: a restart does not lose the runs of its minute. A run claims
- * its minute, so a second tick in one minute starts nothing. */
 export function startScheduler(): void {
   const now = Date.now()
   timer = setTimeout(startScheduler, MINUTE_MS - ((now - TICK_OFFSET_MS) % MINUTE_MS))
   timer.unref()
   touchTickFile().catch((err) => console.error('[scheduler]', err))
   refreshTimeZone()
-  runDue(new Date(now)).catch((err) => console.error('[scheduler]', err))
+  look(new Date(now)).catch((err) => console.error('[scheduler]', err))
 }
 
 export function stopScheduler(): void {
