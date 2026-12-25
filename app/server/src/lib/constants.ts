@@ -71,6 +71,9 @@ export const YACO_TASK_COMMAND_TIMEOUT_MS = DEFAULT_TASK_LOCK_TIMEOUT_MS + 5_000
 /** It runs the exit gate of the project. A browser gives a request up after 300 s. */
 export const YACO_TASK_DONE_TIMEOUT_MS = 290_000
 
+/** It runs the provision script of the project, which can install packages. */
+export const YACO_WORKTREE_CREATE_TIMEOUT_MS = 290_000
+
 export const GIT_COMMAND_TIMEOUT_MS = 5_000
 
 export const SEARCH_INDEX_GIT_TIMEOUT_MS = 60_000

@@ -7,7 +7,7 @@ import {
   GitBranch, Search, SearchCode, Undo2,
 } from 'lucide-react'
 import { KEYS, withKeys } from '../../lib/keys'
-import { useFileTree } from '../../hooks/useApi'
+import { createWorktree, useFileTree } from '../../hooks/useApi'
 import { FileExplorer, type FileExplorerHandle } from '../../components/FileExplorer'
 import { WorktreePicker, currentWorktreeEntry } from '../../components/WorktreePicker'
 import { SectionRefreshButton } from '../SectionHeader'
@@ -175,6 +175,7 @@ export function FilesPanel() {
         open={pickerOpen}
         onOpenChange={(o) => setWorktreePickerOpen(projectName, o)}
         onStart={(provider) => { void data.sessions.startSession(provider, { cwd: env.activeWorktree ?? undefined }) }}
+        onCreate={(name) => createWorktree(projectName, name)}
       />
       {showTextSearch ? (
         <Suspense fallback={TextSearchFallback}>

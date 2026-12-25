@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { WorktreeInfo } from '../../hooks/useProjectWorktrees'
 import type { AgentSession } from '../../types'
@@ -18,7 +18,7 @@ function row(info: WorktreeInfo, sessions: AgentSession[] | null) {
   render(
     <WorktreePicker
       worktrees={[info]} activeWorktree={null} sessions={sessions}
-      onSelect={() => {}} open onOpenChange={() => {}} onStart={() => {}}
+      onSelect={() => {}} open onOpenChange={() => {}} onStart={() => {}} onCreate={vi.fn()}
     />,
   )
   return within(screen.getByRole('option'))
@@ -57,7 +57,53 @@ describe('WorktreePicker — merged and sessions', () => {
 
 it('starts an agent in the selected worktree', () => {
   const onStart = vi.fn()
-  render(<WorktreePicker worktrees={[wt({})]} activeWorktree="/r/.yaco/worktrees/a" sessions={[]} onSelect={() => {}} open={false} onOpenChange={() => {}} onStart={onStart} />)
+  render(<WorktreePicker worktrees={[wt({})]} activeWorktree="/r/.yaco/worktrees/a" sessions={[]} onSelect={() => {}} open={false} onOpenChange={() => {}} onStart={onStart} onCreate={vi.fn()} />)
   fireEvent.click(screen.getByRole('button', { name: 'New Codex in this worktree' }))
   expect(onStart).toHaveBeenCalledWith('codex')
+})
+
+describe('New worktree', () => {
+  const primary = wt({ id: '/r', isPrimary: true, branch: 'main' })
+  function setup(onCreate: (name: string) => Promise<{ id: string; reused: boolean }>) {
+    const onSelect = vi.fn()
+    const picker = (worktrees: WorktreeInfo[], open = true) => (
+      <WorktreePicker worktrees={worktrees} activeWorktree={null} sessions={[]} onSelect={onSelect} open={open} onOpenChange={() => {}} onStart={() => {}} onCreate={onCreate} />
+    )
+    const { rerender } = render(picker([primary]))
+    const field = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Name of the new worktree' })
+    const create = async (name: string) => {
+      fireEvent.change(field(), { target: { value: name } })
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Create' })) })
+    }
+    return { onSelect, field, create, show: (worktrees: WorktreeInfo[], open?: boolean) => rerender(picker(worktrees, open)) }
+  }
+
+  it('is selected when the list has it, and not before', async () => {
+    const onCreate = vi.fn(async () => ({ id: '/r/.yaco/worktrees/a', reused: false }))
+    const { onSelect, field, create, show } = setup(onCreate)
+    await create(' Fix the_Login ')
+    fireEvent.submit(field().form!)
+    expect(onCreate.mock.calls).toEqual([['fix-the-login']])
+    expect(onSelect).not.toHaveBeenCalled()
+    show([primary, wt({})])
+    expect(onSelect.mock.calls).toEqual([['/r/.yaco/worktrees/a']])
+    expect(field().value).toBe('')
+  })
+
+  it('does not change the selection after the list was closed', async () => {
+    const { onSelect, create, show } = setup(async () => ({ id: '/r/.yaco/worktrees/a', reused: false }))
+    await create('a')
+    show([primary], false)
+    show([primary, wt({})], false)
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('shows the reason of a failure and keeps the name, also when the list is closed and opened', async () => {
+    const { field, create, show } = setup(async () => { throw new Error('the base "main" has no commit') })
+    await create('Fix it')
+    expect(screen.getByRole('alert').textContent).toBe('the base "main" has no commit')
+    show([primary], false)
+    show([primary])
+    expect(field().value).toBe('Fix it')
+  })
 })

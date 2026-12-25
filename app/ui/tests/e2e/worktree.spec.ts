@@ -181,6 +181,41 @@ test.describe('Worktree features', () => {
   })
 })
 
+for (const [device, use] of Object.entries({ desktop: {}, phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } })) {
+  test.describe(`a new worktree on a ${device}`, () => {
+    test.use(use)
+    let fixture: FixtureProject
+    test.beforeEach(async ({ request }) => { fixture = await createWorktreeFixture(request) })
+    test.afterEach(async () => { await fixture?.dispose() })
+
+    test('is made by its name and selected, and New Claude starts in it', async ({ page }, testInfo) => {
+      const starts: unknown[] = []
+      await page.route('**/api/sessions/start', async (route) => {
+        starts.push(route.request().postDataJSON())
+        await route.fulfill({ status: 500, json: { error: 'no agent in this test' } })
+      })
+      await page.goto('/')
+      await selectProject(page, fixture.name)
+      await page.getByLabel('Select worktree').click()
+      const field = page.getByRole('textbox', { name: 'Name of the new worktree' })
+      await field.fill('fix/login')
+      await page.getByRole('button', { name: 'Create' }).click()
+      await expect(page.getByRole('alert')).toContainText("invalid slug 'fix/login'")
+      await expect(field).toHaveValue('fix/login')
+      await page.getByRole('option').last().click({ trial: true }) // The list scrolls in a short pane.
+      await page.screenshot({ path: testInfo.outputPath(`${device}-reason.png`) })
+
+      await field.fill('Fix login')
+      await field.press('Enter')
+      await expect(page.getByRole('button', { name: 'Worktree: task/fix-login' })).toBeVisible({ timeout: 15_000 })
+      await expect(page.getByRole('listbox', { name: 'Worktrees' })).toHaveCount(0)
+      await page.screenshot({ path: testInfo.outputPath(`${device}-made.png`) })
+      await page.getByRole('button', { name: 'New Claude in this worktree' }).click()
+      await expect.poll(() => starts).toEqual([expect.objectContaining({ provider: 'claude', cwd: join(fixture.path, '.yaco/worktrees/fix-login') })])
+    })
+  })
+}
+
 // Worktree metadata is surfaced through the GRAPH path: open the task workspace,
 // click a worktree-bearing task node, and read its detail panel. Runs against the
 // isolated per-run fixture whose auth-v2 root task carries an active worktree.
