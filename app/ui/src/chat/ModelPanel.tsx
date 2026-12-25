@@ -73,7 +73,7 @@ export function ModelPanel({ handle, model, effort, isIdle, onDone, onRefused }:
       {error && <div role="alert" className="px-2 py-1"><Reason text={error} /></div>}
       <div className="flex items-center gap-3 px-2 py-1.5">
         <p className="flex-1 min-w-0 text-ui-sm">{isIdle ? 'Only for this session. New sessions keep their default.' : 'The agent works. You can change the model when it is done.'}</p>
-        <button type="button" disabled={!isIdle || saving || !isNew || !next.model || !next.effort} onClick={() => void save()} className="chat-primary-button chat-question-button shrink-0 px-3 text-ui-md font-medium cursor-pointer">
+        <button type="button" disabled={!isIdle || saving || !isNew || !next.model || !next.effort} onClick={() => void save()} className="chat-primary-button h-8 shrink-0 px-3 text-ui-md font-medium cursor-pointer">
           {saving ? 'Changing…' : 'Change'}
         </button>
       </div>
