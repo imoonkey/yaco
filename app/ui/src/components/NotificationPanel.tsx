@@ -6,12 +6,15 @@ import { StateMark, type StateKind } from './StateMark'
 import { badgeColorVar, tierColor } from '../lib/attentionColors'
 import { identityKey, stateLabel, noticeDisplay } from '../lib/attentionContent'
 import { coalesce } from '../lib/refresh'
+import { toastFailure } from '../lib/write'
+import { continueStopped } from '../hooks/useApi'
 import { shortAge } from '../lib/shortAge'
 import { fetchRecent, type AttentionItem, type AttentionSnapshot, type AttentionType } from '../hooks/useAttention'
 
 const STATE_KIND: Record<AttentionType, StateKind> = {
   session_crashed: 'crashed',
   session_blocked: 'waits',
+  session_limit: 'stopped',
   task_blocked: 'waits',
   session_idle: 'your-turn',
   task_done: 'your-turn',
@@ -22,6 +25,32 @@ function PanelCloseButton() {
   return (
     <button onClick={close ?? undefined} className="cursor-pointer" style={{ color: 'var(--sol-text)' }}>
       <X size={14} />
+    </button>
+  )
+}
+
+function ContinueButton({ sessions }: { sessions: { project: string; name: string }[] }) {
+  const [busy, setBusy] = useState(false)
+  const run = async () => {
+    setBusy(true)
+    try {
+      await continueStopped(sessions.map(({ name }) => name))
+    } catch (err) {
+      toastFailure('continue all stopped sessions', err, 'continue-stopped')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={(e) => { e.stopPropagation(); void run() }}
+      title={sessions.map(({ project, name }) => `${name} · ${project}`).join('\n')}
+      className="mt-1.5 px-2 py-0.5 pointer-coarse:py-2 rounded text-ui-sm font-semibold cursor-pointer disabled:opacity-60 disabled:cursor-default"
+      style={{ color: 'var(--sol-text-dark)', border: '1px solid var(--sol-border)', backgroundColor: 'var(--sol-subtle-bg)' }}
+    >
+      {busy ? 'Continuing…' : sessions.length === 1 ? 'Continue' : 'Continue all'}
     </button>
   )
 }
@@ -57,7 +86,7 @@ function Row({ item, muted, onClick, onDismiss }: {
           )}
           <span className="ml-auto shrink-0 flex items-center gap-1 text-ui-xs tabular-nums" style={{ color: 'var(--sol-text-faint)' }}>
             {item.subject.kind === 'task' && <ListChecks size={11} aria-label="Task" />}
-            <span className="truncate max-w-[96px]" title={item.subject.project}>{item.subject.project}</span>
+            {item.subject.kind !== 'sessions' && <span className="truncate max-w-[96px]" title={item.subject.project}>{item.subject.project}</span>}
             <span className="min-w-[20px] text-right" title={`Since ${new Date(item.tsMs).toLocaleString()}`}>{shortAge(item.tsMs)}</span>
             {onDismiss && (
               <button
@@ -75,6 +104,7 @@ function Row({ item, muted, onClick, onDismiss }: {
           <span className="font-semibold" style={{ color: accent ? badgeColorVar(accent) : undefined }}>{label}</span>
           {notice && <> <span className="ml-0.5">{notice}</span></>}
         </div>
+        {item.subject.kind === 'sessions' && <ContinueButton sessions={item.subject.sessions} />}
       </div>
     </div>
   )

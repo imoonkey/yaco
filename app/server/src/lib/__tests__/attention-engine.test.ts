@@ -378,6 +378,33 @@ describe('engine — change-driven edge detection', () => {
     expect(state.lastSnapshot?.ready.some((i) => i.type === 'session_idle')).toBe(false)
   })
 
+  it('a usage limit interrupts once, also when more sessions stop or one stops again', async () => {
+    const t0 = Date.parse('2026-06-20T01:00:00.000Z')
+    const { state, engine } = harness()
+    state.nowMs = t0
+    await engine.start()
+    const stopped = (name: string, at: number) =>
+      sess({ name, status: 'idle', idleReason: 'limit', statusEnteredAt: ISO(at), notice: 'weekly limit', spawnedBy: 'user:web' })
+    const interrupts = async (sessions: LiveSession[]) => {
+      state.sessions = sessions
+      await engine.recompute()
+      return state.lastSnapshot!.needsYou.map((item) => item.interrupt)
+    }
+
+    expect(await interrupts([stopped('a', t0)])).toEqual([true])
+    expect(await interrupts([stopped('a', t0), stopped('b', t0 + 20_000)])).toEqual([false])
+    expect(await interrupts([])).toEqual([])
+    expect(await interrupts([stopped('a', t0 + 60_000)])).toEqual([false])
+    expect((state.events.get('proj') ?? []).map((e) => e.kind)).toEqual(['session_limit'])
+  })
+
+  it('a usage limit from before the start of the server does not interrupt', async () => {
+    const { state, engine } = harness({ sessions: [sess({ name: 'a', status: 'idle', idleReason: 'limit', statusEnteredAt: ISO(1_000), notice: 'weekly limit' })] })
+    await engine.start()
+    await engine.recompute()
+    expect(state.lastSnapshot!.needsYou.map((item) => item.interrupt)).toEqual([false])
+  })
+
   it.each([['trust', 0], [undefined, 0], ['permission', 1]] as const)('idle after a block with the reason %s gives %i idle events', async (blockReason, count) => {
     const t0 = Date.parse('2026-06-20T01:00:00.000Z')
     const { state, engine } = harness()

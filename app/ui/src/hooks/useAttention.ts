@@ -17,6 +17,7 @@ export type AttentionType =
   | 'session_blocked'
   | 'task_blocked'
   | 'session_idle'
+  | 'session_limit'
   | 'task_done'
 
 export type AttentionGroup = 'needs-you' | 'ready' | 'recent'
@@ -24,6 +25,7 @@ export type AttentionGroup = 'needs-you' | 'ready' | 'recent'
 export type AttentionSubject =
   | { kind: 'session'; project: string; sessionName: string }
   | { kind: 'task'; project: string; taskId: string; sessionNames: string[] }
+  | { kind: 'sessions'; project: string; sessions: { project: string; name: string }[] }
 
 export interface AttentionItem {
   generation: string
@@ -102,7 +104,7 @@ async function post(path: 'ack' | 'clear' | 'dismiss', body: Record<string, stri
 
 /** The session comes first, because a phone cuts the end. */
 function osTitle(item: AttentionItem): string {
-  return `${identityKey(item)} · ${item.subject.project}`
+  return item.subject.kind === 'sessions' ? identityKey(item) : `${identityKey(item)} · ${item.subject.project}`
 }
 
 function kindIcon(item: AttentionItem) {
@@ -114,7 +116,7 @@ function hasPermission(): boolean {
 }
 
 export function isAbout({ subject: s }: AttentionItem, target: AttentionTarget | null): boolean {
-  if (!target || s.project !== target.project) return false
+  if (!target || s.kind === 'sessions' || s.project !== target.project) return false
   return s.kind === 'session' ? s.sessionName === target.sessionName : s.sessionNames.includes(target.sessionName)
 }
 
@@ -166,7 +168,8 @@ export function useAttention(
     const visible = document.visibilityState === 'visible'
 
     // Also in a hidden tab: only the toast and the OS notification depend on that.
-    onSpeakRef.current?.(fresh)
+    const spoken = fresh.filter((item) => item.type !== 'session_limit')
+    if (spoken.length > 0) onSpeakRef.current?.(spoken)
 
     // This device needs no push for what a page here has shown. An OS notification reports itself
     // from its `show` event below.
@@ -195,7 +198,7 @@ export function useAttention(
               createElement('span', {
                 className: 'text-ui-2xs',
                 style: { flexShrink: 0, color: 'var(--sol-text-faint)' },
-              }, item.subject.project),
+              }, item.subject.kind === 'sessions' ? '' : item.subject.project),
             ),
             createElement('div', {
               className: 'text-ui-lg',
@@ -296,7 +299,7 @@ export function useAttention(
 
   const dismissNeedsYou = useCallback((item: AttentionItem) => {
     const s = item.subject
-    const key = s.kind === 'session' ? s.sessionName : s.taskId
+    const key = s.kind === 'session' ? s.sessionName : s.kind === 'task' ? s.taskId : item.type
     // The server wants the exact generation: a stale click gets 409, and the refresh below shows
     // what is true.
     post('dismiss', { project: s.project, kind: s.kind, key, generation: item.generation })
@@ -338,6 +341,7 @@ export function useAttention(
       if (engagedAcks.current.has(item.generation)) continue
       if (!isViewed(item, activeTarget)) continue
       const s = item.subject
+      if (s.kind === 'sessions') continue
       engagedAcks.current.add(item.generation)
       post('ack', { scope: s.kind, project: s.project, key: s.kind === 'session' ? s.sessionName : s.taskId })
         .catch(() => { engagedAcks.current.delete(item.generation) }) // The next snapshot sends it again.

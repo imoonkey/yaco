@@ -43,7 +43,7 @@ The row active highlight follows what the user can actually see: desktop highlig
 
 Each session row shows:
 - A chevron, only for a session with visible children: it folds the subtree.
-- The state mark (`StateMark`), a shape and a color: an orange disk is `blocked`, a red cross `crashed`, an open cyan ring `processing` (yellow: `starting`), a yellow check mark is a result that the user has not read ("Your turn"), a thin ring is quiet.
+- The state mark (`StateMark`), a shape and a color: an orange disk is `blocked`, a red cross `crashed`, two orange bars a stop at the usage limit, an open cyan ring `processing` (yellow: `starting`), a yellow check mark is a result that the user has not read ("Your turn"), a thin ring is quiet.
 - The name on one line, bold while the session waits. A long one is cut, and the tooltip has it.
 - What it says: the reason of a wait ("Needs approval", or in gray "Asked its parent" while [the parent has the request](../notifications.md#a-permission-request-of-a-child), "Has a question", "Needs trust review", "Needs you", "Crashed (exit N)") with the `notice` of the agent, or the notice of an unread result. Else the summary: the first *meaningful* user message of the log.
 - At the right: a pin when it is pinned, a folder when the session is in a worktree, the provider, and the time in this state. The name of the worktree is before the folder, unless the name of the session has it; it is cut at about 14 characters, and the tooltip has it. In a narrow line it gets shorter before the name of the session does, down to nothing. A search hit in it is at its start.

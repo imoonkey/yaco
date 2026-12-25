@@ -336,6 +336,21 @@ describe('NotificationBell', () => {
     expect(screen.queryByText('Clear')).toBeNull()
   })
 
+  it('one row continues all sessions that a usage limit stopped', async () => {
+    const sessions = [{ project: 'p', name: 'one' }, { project: 'q', name: 'two' }]
+    const props = makeProps(makeSnapshot({
+      needsYou: [{ ...sessionItem({ project: 'p', sessionName: '' }), type: 'session_limit', title: 'Usage limit', message: 'resets 4pm', subject: { kind: 'sessions', project: 'p', sessions } }],
+    }))
+    render(<NotificationBell {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }))
+    fireEvent.click(screen.getByText('2 sessions stopped'))
+    expect(props.onItemClick).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue all' }))
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/sessions/continue-stopped', expect.objectContaining({ method: 'POST', body: JSON.stringify({ sessions: ['one', 'two'] }) })))
+    expect(await screen.findByRole('button', { name: 'Continue all' })).toBeTruthy()
+  })
+
   it('toggles voice read-back from the speaker button beside the bell', () => {
     const setEnabled = vi.fn()
     const props = {

@@ -56,6 +56,9 @@ yaco agent send <handle> "message" --wait
 # Stop the current turn (one Escape; refused while a dialog is open)
 yaco agent interrupt <handle> --json
 
+# Go on with your own children that stopped at the usage limit (closes its menu)
+yaco agent continue <handle>... --json
+
 # Wait until a session does not work any more (prints its last answer)
 yaco agent wait <handle> --idle
 

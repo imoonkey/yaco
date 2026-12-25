@@ -28,10 +28,8 @@ const isParent = (caller: CallingAgent, child: SessionState): boolean =>
   caller !== "unknown" && caller.handle === child.parentSession && caller.createdAt === child.parentCreatedAt;
 
 /** The dialog of another agent waits for its user, or for the agent that started it. */
-export function assertMayAnswer(from: CallingAgent | null, session: SessionState): void {
-  if (from !== null && !isParent(from, session)) {
-    throw new CliError(ErrCode.CONFLICT, "the session waits for an answer, and only its user or its parent can give one");
-  }
+export function assertMayAnswer(from: CallingAgent | null, session: SessionState, refusal = "the session waits for an answer, and only its user or its parent can give one"): void {
+  if (from !== null && !isParent(from, session)) throw new CliError(ErrCode.CONFLICT, refusal);
 }
 
 const isReady = ({ status }: SessionState) => status === "idle" || status === "processing";

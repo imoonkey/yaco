@@ -11,6 +11,7 @@ export type AttentionType =
   | 'session_blocked'
   | 'task_blocked'
   | 'session_idle'
+  | 'session_limit'
   | 'task_done'
 
 export type OwnerClass = 'OWNED' | 'DELEGATED'
@@ -20,6 +21,8 @@ export type AttentionGroup = 'needs-you' | 'ready' | 'recent'
 export type AttentionSubject =
   | { kind: 'session'; project: string; sessionName: string }
   | { kind: 'task'; project: string; taskId: string; sessionNames: string[] }
+  /** All that one usage limit stopped, in any project. `project` is that of the first one. */
+  | { kind: 'sessions'; project: string; sessions: { project: string; name: string }[] }
 
 export interface AttentionItem {
   generation: string
@@ -64,7 +67,7 @@ export interface LiveSession {
   statusEnteredAt?: string
   exitCode?: number
   blockReason?: string
-  idleReason?: 'interrupted'
+  idleReason?: 'interrupted' | 'limit'
   spawnedBy?: 'user:web' | 'user:terminal' | 'agent'
   parentSession?: string
   userAt?: string
@@ -103,7 +106,7 @@ export interface ProjectionInput {
 const SESSION_KINDS = new Set(['session_idle', 'session_blocked', 'session_crashed'])
 const TASK_KINDS = new Set(['task_done', 'task_blocked'])
 
-export const ACT_TYPES: ReadonlySet<AttentionType> = new Set<AttentionType>(['session_crashed', 'session_blocked', 'task_blocked'])
+export const ACT_TYPES: ReadonlySet<AttentionType> = new Set<AttentionType>(['session_crashed', 'session_blocked', 'session_limit', 'task_blocked'])
 
 export function sessionGenerationId(
   type: 'session_idle' | 'session_blocked' | 'session_crashed',
@@ -129,6 +132,7 @@ export function taskGenerationId(
 const TIER_BY_TYPE: Record<AttentionType, AttentionTier> = {
   session_crashed: 'critical',
   session_blocked: 'action',
+  session_limit: 'action',
   task_blocked: 'action',
   session_idle: 'handoff',
   task_done: 'handoff',
@@ -146,11 +150,11 @@ function isPinned(pins: Record<string, Set<string>>, project: string, name: stri
 }
 
 export function idleNotifiable(session: { idleReason?: string } | null | undefined): boolean {
-  return session?.idleReason !== 'interrupted'
+  return session?.idleReason === undefined
 }
 
-function interruptedIdleGeneration(session: LiveSession): string | null {
-  if (session.status !== 'idle' || session.idleReason !== 'interrupted' || !session.statusEnteredAt) return null
+function silentIdleGeneration(session: LiveSession): string | null {
+  if (session.status !== 'idle' || idleNotifiable(session) || !session.statusEnteredAt) return null
   return sessionGenerationId('session_idle', session.project, session.name, session.statusEnteredAt)
 }
 
@@ -295,7 +299,48 @@ function buildOpenAct(input: ProjectionInput): AttentionItem[] {
     })
   }
 
-  return items
+  return [...items, ...limitItems(input.sessions)]
+}
+
+const sinceMs = (s: LiveSession): number => Date.parse(s.statusEnteredAt ?? '') || 0
+
+const HAS_DATE = /[A-Z][a-z]{2} \d/
+const CLOCK = /\b(\d{1,2})(?::(\d\d))?(am|pm)\b/
+
+/** The day of the reset, the same for all that one limit stops: "resets 6pm" is the next 6 pm. */
+function resetDay(text: string, stoppedMs: number): string {
+  const day = new Date(stoppedMs)
+  const [, hour, minute, half] = CLOCK.exec(text) ?? []
+  if (hour) {
+    day.setHours((Number(hour) % 12) + (half === 'pm' ? 12 : 0), Number(minute ?? 0), 0, 0)
+    if (day.getTime() <= stoppedMs) day.setDate(day.getDate() + 1)
+  }
+  return day.toDateString()
+}
+
+/** One item for each limit: its text names the limit and the reset. */
+function limitItems(sessions: LiveSession[]): AttentionItem[] {
+  const stopped = sessions.filter((s) => s.status === 'idle' && s.idleReason === 'limit').sort((a, b) => sinceMs(a) - sinceMs(b))
+  const byText = new Map<string, LiveSession[]>()
+  for (const s of stopped) {
+    const text = noticeText(s.notice)
+    byText.set(text, [...(byText.get(text) ?? []), s])
+  }
+  return [...byText].map(([message, group]) => {
+    const tsMs = sinceMs(group[0]!)
+    return {
+      generation: ['session_limit', ...(HAS_DATE.test(message) ? [] : [resetDay(message, tsMs)]), message].join(':'),
+      type: 'session_limit',
+      tier: TIER_BY_TYPE.session_limit,
+      group: 'needs-you',
+      subject: { kind: 'sessions', project: group[0]!.project, sessions: group.map(({ project, name }) => ({ project, name })) },
+      title: 'Usage limit',
+      message,
+      tsMs,
+      count: 1,
+      interrupt: false,
+    }
+  })
 }
 
 /** A permission request stays hidden while its parent has it, and another fresh delegated block
@@ -389,14 +434,15 @@ export function newsToKeep(events: readonly YacoEvent[], { project, name, userAt
   return news.filter((_, i) => i === 0 || i === news.length - 1)
 }
 
-export function workBelowEndedAt(name: string, sessions: LiveSession[]): number | null {
+/** `stoppedWorks`: one that the usage limit stopped goes on later, so the work is not finished. */
+export function workBelowEndedAt(name: string, sessions: LiveSession[], stoppedWorks = false): number | null {
   let endedAt = 0
   const below = new Set([name])
   // The set grows while it is read, so this goes down the whole tree.
   for (const parent of below) {
     for (const s of sessions) {
       if (s.parentSession !== parent || below.has(s.name)) continue
-      if (s.status !== 'idle' && s.status !== 'crashed') return null
+      if ((s.status !== 'idle' && s.status !== 'crashed') || (stoppedWorks && s.idleReason === 'limit')) return null
       below.add(s.name)
       endedAt = Math.max(endedAt, Date.parse(s.statusEnteredAt ?? '') || 0)
     }
@@ -419,7 +465,7 @@ function buildReview(input: ProjectionInput): AttentionItem[] {
     const isOver = current !== undefined && workBelowEndedAt(s.name, input.sessions) !== null
     const finished = current && edges.findLast((edge) => metaOf(edge).finished && tsMsOf(edge) > tsMsOf(current))
     const ev = isOver ? finished ?? current : newsOf(edges).findLast((news) =>
-      news === current || (s.userAt !== undefined && news.ts >= s.userAt && news.id !== interruptedIdleGeneration(s)))
+      news === current || (s.userAt !== undefined && news.ts >= s.userAt && news.id !== silentIdleGeneration(s)))
     if (!ev) continue
     const tsMs = tsMsOf(ev)
     if (tsMs <= Math.max(projectReadAt[s.project] ?? 0, sessionReadAt[key] ?? 0)) continue
@@ -476,7 +522,7 @@ function buildHistory(
     }
     if (type === 'session_idle' && subject.kind === 'session') {
       const liveSession = live.sessionByKey.get(liveKey(ev.projectId, subject.sessionName))
-      if (liveSession && interruptedIdleGeneration(liveSession) === generation) continue
+      if (liveSession && silentIdleGeneration(liveSession) === generation) continue
     }
 
     if (liveOutOfRecent.has(generation) || readyGenerations.has(generation)) continue
@@ -553,6 +599,8 @@ function buildBadges(
 
   const account = (item: AttentionItem) => {
     const color = badgeColorForTier(item.tier)
+    add(global, color)
+    if (item.subject.kind === 'sessions') return
     const proj = item.subject.project
     byProject.set(proj, add(byProject.get(proj) ?? { count: 0, color: null }, color))
 
@@ -561,8 +609,6 @@ function buildBadges(
     for (const key of sessionRollupKeys(names.map((name) => liveKey(proj, name)), parents)) {
       bySession.set(key, add(bySession.get(key) ?? { count: 0, color: null }, color))
     }
-
-    add(global, color)
   }
 
   for (const it of needsYou) account(it)
@@ -574,7 +620,9 @@ function buildBadges(
 export function projectAttention(input: ProjectionInput): AttentionSnapshot {
   const live = buildLiveIndex(input)
   const classified = classifyAct(input, live)
-  const needsYou = byWait(classified.filter((c) => c.disposition === 'NEEDS_YOU').map((c) => c.item))
+  const open = classified.filter((c) => c.disposition === 'NEEDS_YOU').map((c) => c.item)
+  // A limit can stay for days: a question comes first.
+  const needsYou = [...byWait(open.filter((item) => item.type !== 'session_limit')), ...open.filter((item) => item.type === 'session_limit')]
   const liveOutOfRecent = new Set(
     classified.filter((c) => c.disposition !== 'ACKED').map((c) => c.item.generation),
   )
@@ -609,6 +657,8 @@ export function openAndReviewGenerations(input: ProjectionInput): {
     if (it.subject.kind === 'session') {
       const s = live.sessionByKey.get(liveKey(it.subject.project, it.subject.sessionName))
       meta = { exitCode: s?.exitCode, blockReason: s?.blockReason, notice: s?.notice }
+    } else if (it.subject.kind === 'sessions') {
+      meta = { notice: it.message }
     } else {
       const t = live.taskByKey.get(liveKey(it.subject.project, it.subject.taskId))
       meta = { agents: it.subject.sessionNames, notice: t?.notice }

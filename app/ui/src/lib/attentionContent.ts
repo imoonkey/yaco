@@ -2,6 +2,7 @@ import type { AttentionItem } from '../hooks/useAttention'
 
 export function identityKey(item: AttentionItem): string {
   const s = item.subject
+  if (s.kind === 'sessions') return `${s.sessions.length} ${s.sessions.length === 1 ? 'session' : 'sessions'} stopped`
   return s.kind === 'session' ? s.sessionName : s.taskId
 }
 

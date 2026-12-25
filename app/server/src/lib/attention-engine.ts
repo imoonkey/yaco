@@ -362,6 +362,12 @@ export class AttentionEngine {
       if (!liveSessionKeys.has(key)) { this.sessionCache.delete(key); this.clearWakeTimer(key) }
     }
 
+    for (const { type, generation, subject, meta, tsMs } of openAndReviewGenerations(snapshot)) {
+      if (type !== 'session_limit' || this.knownGenerations.has(generation) || this.liveEdgeGenerations.has(generation)) continue
+      await this.appendEdge(subject.project, type, generation, subject, meta, tsMs)
+      this.noteEdge(type, generation, false)
+    }
+
     const liveTaskKeys = new Set<string>()
     for (const t of snapshot.tasks) {
       const key = sKey(t.project, t.id)
@@ -477,6 +483,7 @@ export class AttentionEngine {
       kind: type,
       ...(subject.kind === 'session'
         ? { sessionId: subject.sessionName, payload: { sessionName: subject.sessionName, ...meta } }
+        : subject.kind === 'sessions' ? { payload: { sessions: subject.sessions, ...meta } }
         : { taskId: subject.taskId, payload: { taskId: subject.taskId, agents: subject.sessionNames, ...meta } }),
     })
   }
@@ -512,7 +519,7 @@ export class AttentionEngine {
       const generation = sessionGenerationId('session_idle', s.project, s.name, s.statusEnteredAt)
       const isLive = this.liveEdgeGenerations.has(generation)
       if (!isLive && this.booted) continue
-      const endedAt = workBelowEndedAt(s.name, snapshot.sessions)
+      const endedAt = workBelowEndedAt(s.name, snapshot.sessions, true)
       if (endedAt === null) continue
       const id = sessionKeyOf(s)
       const holdMs = endedAt + FINISHED_HOLD_MS - snapshot.nowMs
@@ -535,7 +542,7 @@ export class AttentionEngine {
       const id = sessionKeyOf(s)
       if (this.finishedFor.get(id) === s.userAt) continue
       if (ownerClass(s, snapshot.pins[s.project]?.has(s.name) ?? false) !== 'OWNED') continue
-      const endedAt = workBelowEndedAt(s.name, snapshot.sessions)
+      const endedAt = workBelowEndedAt(s.name, snapshot.sessions, true)
       if (endedAt === null || endedAt <= Date.parse(s.statusEnteredAt)) continue
       const age = snapshot.nowMs - endedAt
       if (age < FINISHED_HOLD_MS) {

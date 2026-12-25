@@ -5,8 +5,9 @@ import { open, readdir, stat } from "node:fs/promises";
 import { createReadStream, existsSync } from "node:fs";
 import { join } from "node:path";
 import { encodeClaudeCwd } from "../../project/encode.ts";
-import { isResolvedSessionId, type SessionState } from "../model.ts";
+import { isResolvedSessionId, isUsageLimit, type IdleReason, type SessionState } from "../model.ts";
 import { userHome } from "./provider-home.ts";
+import { turnEndOf } from "./turn-end.ts";
 import type { AgentOutputEvent, OutputCursor, ProviderOutput } from "./types.ts";
 
 type LogTarget = Pick<SessionState, "sessionId" | "sessionPath">;
@@ -155,7 +156,8 @@ export function claudeOutput(): ProviderOutput {
 
 export interface TranscriptTurnState {
   status: "idle" | "processing";
-  idleReason?: "interrupted";
+  idleReason?: IdleReason;
+  notice?: string;
 }
 
 async function tailLines(path: string, tailBytes = 256 * 1024): Promise<string[] | null> {
@@ -234,6 +236,12 @@ export function isLocalRecord(entry: { type?: unknown; content?: unknown; messag
   const content = entry.type === "system" ? entry.content : entry.message?.content;
   const text = Array.isArray(content) ? (content[0] as { text?: unknown } | undefined)?.text : content;
   return typeof text === "string" && LOCAL_RECORD.test(text);
+}
+
+function failedTurn(line: string): TranscriptTurnState | null {
+  const end = turnEndOf(line);
+  if (end?.kind !== "failed") return null;
+  return { status: "idle", notice: end.text, ...(end.isRateLimit && isUsageLimit(end.text) && { idleReason: "limit" }) };
 }
 
 function parseClaudeTurnLine(line: string): TranscriptTurnState | null {
@@ -399,7 +407,7 @@ async function lastTurnState(
   parseLine: (line: string) => TranscriptTurnState | null,
 ): Promise<TranscriptTurnState | null> {
   for (const line of ((path && await tailLines(path)) || []).reverse()) {
-    const state = parseLine(line);
+    const state = failedTurn(line) ?? parseLine(line);
     if (state) return state;
   }
   return null;

@@ -8,7 +8,7 @@ import { claudeJobOf } from "./claude-job.ts";
 import { applyToolEvent } from "./live-store.ts";
 import { keyArgument } from "./tool-input.ts";
 import { sleepSync } from "../sleep.ts";
-import { clampClosing, clampNotice, endTurn, isResolvedSessionId, openTurn, setStatus, type HookEvent, type SessionState } from "./model.ts";
+import { clampClosing, clampNotice, endTurn, isResolvedSessionId, isUsageLimit, openTurn, setStatus, type HookEvent, type SessionState } from "./model.ts";
 
 /** The Stop of a turn can come together with the prompt of the next one. Wait, read the state
  * again, and give up when it changed. Short, because Codex waits for its hooks. */
@@ -19,6 +19,9 @@ export interface HookInput extends BackgroundEvent {
   session_id?: string;
   notification_type?: string;
   reason?: string;
+  /** Of `StopFailure`. */
+  error?: string;
+  last_assistant_message?: string;
   tool_name?: string;
   tool_input?: unknown;
   tool_response?: unknown;
@@ -126,6 +129,10 @@ export function applyHookEvent(
         return next;
       }
       setStatus(next, "idle");
+      if (sessionId && sessionId !== next.sessionId && next.idleReason === "limit") {
+        next.idleReason = "interrupted"; // The user left the stopped thread.
+        delete next.notice;
+      }
       if (sessionId) next.sessionId = sessionId;
       return next;
     case "UserPromptSubmit":
@@ -136,6 +143,8 @@ export function applyHookEvent(
       return next;
     case "Stop":
     case "StopFailure":
+      // The end of a turn that had no event before it.
+      if (next.idleReason === "limit") setStatus(next, "processing");
       setStatus(next, "idle");
       if (turn) endTurn(next, turn);
       return next;
@@ -270,6 +279,8 @@ export async function runHookEventForSession(
   if (!before) return;
 
   const isStop = eventName === "Stop" || eventName === "StopFailure";
+  // Claude names the session of the parent when a subagent fails.
+  if (isStop && input.agent_id) return;
   let moment: BackgroundMoment | null = null;
   trackLive(before, "background work", () => {
     if (before.provider === "claude" && input.transcript_path) moment = backgroundMoment(before, input.transcript_path);
@@ -298,6 +309,7 @@ export async function runHookEventForSession(
       const at = moment;
       trackLive(state, "background work", () => applyBackgroundEvent(state, eventName as HookEvent, input, at));
     }
+    if (next?.status === "idle" && input.error === "rate_limit" && isUsageLimit(closing ?? "")) next.idleReason = "limit";
     if (next?.status === "idle" && closing) fillNotice(next, clampClosing(closing));
     return next;
   };
@@ -354,6 +366,7 @@ async function idleFinalMessage(state: SessionState, input: HookInput, isFailure
   const { claudeOutput, codexOutput, lastFinalFromTranscript, resolveCodexLogPath } = await import("./providers/output.ts");
   if (state.provider === "claude" && input.transcript_path) {
     if (!isFailure) return lastFinalFromTranscript(input.transcript_path, claudeOutput().classifyLine);
+    if (input.last_assistant_message) return input.last_assistant_message;
     // An answer or an error before the last prompt is of an older turn.
     const { isTurnRecord, turnEndOf } = await import("./providers/turn-end.ts");
     let failure: string | null = null;
