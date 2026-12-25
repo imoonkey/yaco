@@ -162,11 +162,10 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
     onNodeFocused?.(path)
   }, [onContextFolder, onNodeFocused])
 
-  const handleRename = useCallback(async (path: string) => {
+  const handleRename = (path: string) => {
     menu.close()
-    const node = treeRef.current?.get(path)
-    if (node) node.edit()
-  }, [menu])
+    treeRef.current?.get(path)?.edit()
+  }
 
   /** Only of rows on screen: the tree also keeps the selection in a closed folder. */
   const selectedPaths = (): string[] => (treeRef.current?.selectedNodes ?? []).map((node: { id: string }) => node.id)
@@ -206,22 +205,6 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
       void refreshTree?.()
     }
   }, [confirmDelete, projectName, worktree, patchTree, refreshTree, onFileDeleted])
-
-  const handleCopyRelativePath = useCallback((path: string) => {
-    menu.close()
-    void writeTextToClipboard(path)
-  }, [menu])
-
-  const handleCopyAbsolutePath = useCallback((path: string) => {
-    menu.close()
-    const root = worktree ?? projectPath
-    void writeTextToClipboard(`${root}/${path}`)
-  }, [menu, projectPath, worktree])
-
-  const handleReveal = useCallback((path: string) => {
-    menu.close()
-    void revealInFinder(projectName, path, worktree)
-  }, [projectName, worktree, menu])
 
   const onMove = useCallback(async ({ dragIds, parentId }: { dragIds: string[]; parentId: string | null; index: number }) => {
     if (!dragIds.length) return
@@ -351,7 +334,7 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
     // The row with the focus can be another one than the highlighted ones.
     const selected = selectedPaths()
     if (isDelete && selected.length > 0) handleDelete(selected[0])
-    else if (!isDelete && selected.length === 1) void handleRename(selected[0])
+    else if (!isDelete && selected.length === 1) handleRename(selected[0])
     e.preventDefault()
     e.stopPropagation()
   }
@@ -408,9 +391,9 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
           <MenuItem label="Rename" onClick={() => handleRename(menuTarget.path)} />
           <MenuItem label="Delete" danger onClick={() => handleDelete(menuTarget.path)} />
           <MenuDivider />
-          <MenuItem label="Copy Relative Path" onClick={() => handleCopyRelativePath(menuTarget.path)} />
-          <MenuItem label="Copy Absolute Path" onClick={() => handleCopyAbsolutePath(menuTarget.path)} />
-          <MenuItem label="Reveal in Finder" onClick={() => handleReveal(menuTarget.path)} />
+          <MenuItem label="Copy Relative Path" onClick={() => { menu.close(); void writeTextToClipboard(menuTarget.path) }} />
+          <MenuItem label="Copy Absolute Path" onClick={() => { menu.close(); void writeTextToClipboard(`${worktree ?? projectPath}/${menuTarget.path}`) }} />
+          <MenuItem label="Reveal in Finder" onClick={() => { menu.close(); void revealInFinder(projectName, menuTarget.path, worktree) }} />
         </Menu>
       )}
 

@@ -62,7 +62,7 @@ function EditingRow({ node, style, dragHandle, data, pendingNewId, cancelCreate 
 }
 
 export function FileNodeRenderer({ node, style, dragHandle }: NodeRendererProps<FileNode>) {
-  const { gitMap, gitFolders, bindContextMenu, reportContextFolder, onPreviewFile, onPinFile, pendingNewId, cancelCreate } = useContext(ExplorerContext)
+  const { gitMap, gitFolders, bindContextMenu, reportContextFolder, onPreviewFile, onPinFile, pendingNewId, cancelCreate } = useContext(ExplorerContext)!
   const d = node.data
   const gitStatus = gitMap.get(d.path)
   const folderChanged = d.type === 'dir' && gitFolders.has(d.path)
@@ -106,9 +106,7 @@ export function FileNodeRenderer({ node, style, dragHandle }: NodeRendererProps<
 
   const handleDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     e.stopPropagation()
-    if (d.type === 'file' && onPinFile) {
-      onPinFile(d.path)
-    }
+    if (d.type === 'file') onPinFile(d.path)
   }
 
   return (

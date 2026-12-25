@@ -1,6 +1,5 @@
 import { createContext } from 'react'
 import type { ContextMenuHandlers } from './Menu'
-import { nativeContextMenuDisabledProps } from './nativeContextMenu'
 
 export const ExplorerContext = createContext<{
   gitMap: Map<string, string>
@@ -8,21 +7,7 @@ export const ExplorerContext = createContext<{
   bindContextMenu: (path: string, type: 'file' | 'dir') => ContextMenuHandlers
   reportContextFolder: (path: string, type: 'file' | 'dir') => void
   onPreviewFile?: (path: string) => void
-  onPinFile?: (path: string) => void
+  onPinFile: (path: string) => void
   pendingNewId: string | null
   cancelCreate: () => void
-}>({
-  gitMap: new Map(),
-  gitFolders: new Set(),
-  bindContextMenu: () => ({
-    ...nativeContextMenuDisabledProps,
-    onContextMenu: () => {},
-    onTouchStart: () => {},
-    onTouchMove: () => {},
-    onTouchEnd: () => {},
-    onTouchCancel: () => {},
-  }),
-  reportContextFolder: () => {},
-  pendingNewId: null,
-  cancelCreate: () => {},
-})
+} | null>(null)
