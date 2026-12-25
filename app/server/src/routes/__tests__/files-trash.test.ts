@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { chmod, link, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rename, rm, symlink, writeFile } from 'fs/promises'
+import { chmod, link, lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rename, rm, symlink, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
@@ -191,11 +191,12 @@ describe('undo', () => {
     expect(await text(project, 'dir/a b%.txt')).toBe('A')
   })
 
-  it('brings back both names of one file', async () => {
-    await link(join(project, 'a b%.txt'), join(project, 'b.txt'))
-    const answers = [await remove('a b%.txt'), await remove('b.txt')]
+  it('brings back both names of one file, also when they differ only in the case', async () => {
+    for (const name of ['x', 'X']) await link(join(project, 'a b%.txt'), join(project, name))
+    const answers = [await remove('x'), await remove('X')]
     for (const answer of answers) expect((await undo(answer)).status).toBe(200)
-    expect((await readdir(project)).sort()).toEqual(['a b%.txt', 'b.txt'])
+    const inodes = await Promise.all(['a b%.txt', 'x', 'X'].map(async name => (await lstat(join(project, name))).ino))
+    expect(new Set(inodes).size).toBe(1)
   })
 
   it('does not follow a link that has the place of the folder now', async () => {

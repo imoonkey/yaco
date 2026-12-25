@@ -83,6 +83,13 @@ async function writeNew(path: string, text: string): Promise<boolean> {
   return true
 }
 
+/** Before a new entry takes the free place `to`: an older one that was there has no Undo any more. The disk says if `x` is also `X`. */
+async function forgetGone(to: string): Promise<void> {
+  for (const [id, item] of undoable) {
+    if (differOnlyInForm(item.to, to) && await lstat(item.to).then(() => false, isMissing)) undoable.delete(id)
+  }
+}
+
 const localTime = (now = new Date()): string =>
   new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 19)
 
@@ -105,6 +112,7 @@ export async function moveToTrash(path: string): Promise<string> {
     let isMoved = false
     try {
       if (await lstat(to).then(() => false, isMissing)) {
+        await forgetGone(to)
         await rename(from, to)
         isMoved = true
       }
@@ -113,9 +121,6 @@ export async function moveToTrash(path: string): Promise<string> {
     }
     if (!isMoved) continue
     const id = randomUUID()
-    // The place was free, so what an older delete put there is gone. On a Mac `x` is also `X`.
-    const isHere = (other: string) => other === to || (process.platform === 'darwin' && differOnlyInForm(other, to))
-    for (const [old, item] of undoable) if (isHere(item.to)) undoable.delete(old)
     undoable.set(id, { from, to, info, entry })
     if (undoable.size > MAX_UNDOABLE) undoable.delete(undoable.keys().next().value!)
     return id
