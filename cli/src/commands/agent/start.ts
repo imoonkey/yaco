@@ -87,7 +87,8 @@ function syncStateAfterStart(
   ready: boolean,
   sessionId: string,
 ): SessionState | null {
-  const written = updateState(followSession(target) ?? target, (state) => {
+  const session = followSession(target) ?? target;
+  const written = updateState(session, (state) => {
     const current = { ...state };
     if (pid !== null && pid > 0) current.pid = pid;
     // Only `starting` to `idle`: the hook decides the rest.
@@ -95,7 +96,10 @@ function syncStateAfterStart(
     if (sessionIdPriority(sessionId) > sessionIdPriority(current.sessionId)) current.sessionId = sessionId;
     return JSON.stringify(current) === JSON.stringify(state) ? null : current;
   });
-  return written ?? followSession(target);
+  if (written) return written;
+  const current = followSession(target);
+  // A rename came before the lock.
+  return current && current.handle !== session.handle ? syncStateAfterStart(current, pid, ready, sessionId) : current;
 }
 
 type InterstitialOutcome = "none" | "handled" | "blocked";
