@@ -130,7 +130,7 @@ function resolveBinDir(opt?: string): string {
   return join(userHome(), ".local", "bin");
 }
 
-function isDirectory(p: string): boolean {
+export function isDirectory(p: string): boolean {
   try {
     return statSync(p).isDirectory();
   } catch {

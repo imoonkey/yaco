@@ -209,6 +209,15 @@ describe("yaco project move — preconditions", () => {
     }
   });
 
+  it("accepts a file at <old-path>", async () => {
+    const fix = fixture();
+    process.env["YACO_HOME"] = fix.yacoHome;
+    mkdirSync(join(fix.oldPath, ".."), { recursive: true });
+    writeFileSync(fix.oldPath, "");
+    stageRegistry(fix, [{ id: "alpha", path: fix.oldPath }]);
+    expect(isOk(await handleProject(["move", fix.oldPath, fix.newPath, "--dry-run"], { json: false }))).toBe(true);
+  });
+
   it("--force overrides the precondition check", async () => {
     const fix = fixture();
     process.env["YACO_HOME"] = fix.yacoHome;

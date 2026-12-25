@@ -1,7 +1,6 @@
 /** -> See: `doc/main/cli/init.md` */
 
 import {
-  lstatSync,
   mkdirSync,
   readlinkSync,
   symlinkSync,
@@ -12,6 +11,7 @@ import { dirname, join, resolve } from "node:path";
 import { CliError, ErrCode } from "../lib/core/errors.ts";
 import { ok, type Result } from "../lib/core/result.ts";
 import { dual } from "../lib/core/render.ts";
+import { pathKind } from "./install.ts";
 
 const HELP = `yaco init — initialize a YACO project
 
@@ -54,27 +54,16 @@ export interface InitLinksResult {
   links: LinkAction[];
 }
 
-type PathKind = "missing" | "symlink" | "other";
-
-function inspectPath(path: string): PathKind {
-  try {
-    const st = lstatSync(path);
-    return st.isSymbolicLink() ? "symlink" : "other";
-  } catch {
-    return "missing";
-  }
-}
-
 /** Each link of the chain that begins at `path`. */
 function linksOf(path: string, seen: string[] = []): string[] {
-  if (seen.includes(path) || inspectPath(path) !== "symlink") return seen;
+  if (seen.includes(path) || pathKind(path) !== "symlink") return seen;
   return linksOf(resolve(dirname(path), readlinkSync(path)), [...seen, path]);
 }
 
 export function runInitLinks(cwd: string): InitLinksResult {
   const root = resolve(cwd);
 
-  if (inspectPath(join(root, "CLAUDE.md")) === "missing") {
+  if (pathKind(join(root, "CLAUDE.md")) === "missing") {
     throw new CliError(
       ErrCode.ENV,
       `no CLAUDE.md found in ${root} — create it before running 'yaco init links'`,
@@ -86,7 +75,7 @@ export function runInitLinks(cwd: string): InitLinksResult {
     throw new CliError(ErrCode.CONFLICT, `CLAUDE.md is a link to ${inChain.name}, which this command makes a link to CLAUDE.md — put the text into CLAUDE.md first`);
   }
 
-  const taken = LINKS.map(({ name }) => join(root, name)).find((path) => inspectPath(path) === "other");
+  const taken = LINKS.map(({ name }) => join(root, name)).find((path) => pathKind(path) === "other");
   if (taken) throw new CliError(ErrCode.IO, `will not overwrite non-symlink at ${taken}`);
 
   try {
@@ -101,7 +90,7 @@ export function runInitLinks(cwd: string): InitLinksResult {
   const actions: LinkAction[] = [];
   for (const { name, target } of LINKS) {
     const path = join(root, name);
-    const kind = inspectPath(path);
+    const kind = pathKind(path);
     let action: LinkAction["action"] = "created";
     const previousTarget = kind === "symlink" ? readlinkSync(path) : target;
     if (kind === "symlink") {

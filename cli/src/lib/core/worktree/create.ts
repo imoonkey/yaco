@@ -18,6 +18,7 @@ import { dirname, isAbsolute, join, relative, sep } from "node:path";
 
 import { CliError, ErrCode } from "../errors.ts";
 import { PLAN_DIR, WORKTREES_DIR } from "../paths/index.ts";
+import { canonicalPath } from "../project/match.ts";
 import { isPidAlive } from "../task/lock.ts";
 import {
   baseRef,
@@ -130,7 +131,7 @@ function provisionPlanStore(repoRoot: string, worktreeDir: string): void {
         `plan location already exists and is not a symlink: ${location}`,
       );
     }
-    if (physicalPath(location) !== realpathSync(target)) {
+    if (canonicalPath(location) !== canonicalPath(target)) {
       throw new CliError(
         ErrCode.CONFLICT,
         `stale plan link at ${location}: points to ${readlinkSync(location)}, expected ${target}`,
@@ -145,14 +146,6 @@ function provisionPlanStore(repoRoot: string, worktreeDir: string): void {
   // be wrong.
   mkdirSync(dirname(location), { recursive: true });
   symlinkSync(relative(realpathSync(dirname(location)), realpathSync(target)), location, "dir");
-}
-
-function physicalPath(path: string): string | null {
-  try {
-    return realpathSync(path);
-  } catch {
-    return null;
-  }
 }
 
 /** A link in an existing part of the path must not lead out of `owner`. Call it before a deletion

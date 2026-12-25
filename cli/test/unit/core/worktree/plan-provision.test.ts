@@ -257,12 +257,12 @@ describe("worktree plan provisioning", () => {
     expect(existsSync(join(preserved, "all", "repair", "qa-orphan.md"))).toBe(true);
   });
 
-  it("reports a stale link that resolves somewhere other than the primary plan", () => {
+  it.each(["elsewhere", "gone"])("reports a stale link that leads to another place: %s", (name) => {
     const fix = fixture("private");
     const created = data(runYaco(fix, fix.repo, ["worktree", "create", "stale", "--json"]));
     const worktree = created["path"] as string;
-    const elsewhere = join(fix.root, "elsewhere");
-    mkdirSync(elsewhere);
+    const elsewhere = join(fix.root, name);
+    if (name === "elsewhere") mkdirSync(elsewhere);
     unlinkSync(join(worktree, PLAN));
     symlinkSync(elsewhere, join(worktree, PLAN));
 

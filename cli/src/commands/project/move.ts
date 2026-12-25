@@ -1,9 +1,10 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync } from "node:fs";
 
 import { basename, dirname, join, resolve } from "node:path";
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { ok, type Result } from "../../lib/core/result.ts";
+import { isDirectory } from "../install.ts";
 import {
   applyPlan,
   countsFor,
@@ -56,7 +57,7 @@ export function runMove(
         `<new-path> does not exist: ${newPath}. Move the files first (or pass --force).`,
       );
     }
-    if (existsSync(oldPath) && isDirectory(oldPath)) {
+    if (isDirectory(oldPath)) {
       throw new CliError(
         ErrCode.IO,
         `<old-path> still exists as a directory: ${oldPath}. Finish the move first (or pass --force).`,
@@ -98,14 +99,6 @@ export function runMove(
 
   if (opts.json) return ok(report);
   return ok({ text: renderText(report) });
-}
-
-function isDirectory(p: string): boolean {
-  try {
-    return statSync(p).isDirectory();
-  } catch {
-    return false;
-  }
 }
 
 function renderText(report: MoveReport): string {
