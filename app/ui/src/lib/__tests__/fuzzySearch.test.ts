@@ -29,6 +29,13 @@ describe('order of equal scores', () => {
   })
 })
 
+it('lists the recent files that are still there first without a query, each one time and 30 in all', () => {
+  const files = Array.from({ length: 40 }, (_, i) => `f${i}`)
+  const rest = files.filter(path => path !== 'f7' && path !== 'f3')
+  expect(paths(files, ' ', ['f7', 'gone', 'f3', 'f7'])).toEqual(['f7', 'f3', ...rest.slice(0, 28)])
+  expect(paths(['a', 'b'], '', [])).toEqual(['a', 'b'])
+})
+
 it('gives the positions of the match', () => {
   expect(fuzzySearch([toEntry('src/foo.ts'), toEntry('README.md')], 'foo', [])[0]!.positions).toEqual(new Set([4, 5, 6]))
 })

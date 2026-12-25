@@ -85,25 +85,10 @@ export function fuzzySearch(
 ): FuzzyResult[] {
   const trimmed = foldWidth(query.trim())
   if (!trimmed) {
-    const fileMap = new Map(files.map(f => [f.path, f]))
-    const seen = new Set<string>()
-    const result: FuzzyResult[] = []
-    for (const path of recentFiles) {
-      const f = fileMap.get(path)
-      if (f && !seen.has(path)) {
-        seen.add(path)
-        result.push({ entry: f, positions: new Set() })
-      }
-      if (result.length >= MAX_RESULTS) return result
-    }
-    for (const f of files) {
-      if (!seen.has(f.path)) {
-        seen.add(f.path)
-        result.push({ entry: f, positions: new Set() })
-      }
-      if (result.length >= MAX_RESULTS) return result
-    }
-    return result
+    const byPath = new Map(files.map(f => [f.path, f]))
+    const recent = recentFiles.flatMap(path => byPath.get(path) ?? [])
+    const all = new Map([...recent, ...files].map(f => [f.path, f]))
+    return [...all.values()].slice(0, MAX_RESULTS).map(entry => ({ entry, positions: new Set() }))
   }
 
   const terms = plainTerms(trimmed)
