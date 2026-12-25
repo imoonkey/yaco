@@ -155,17 +155,21 @@ describe('a question of an agent in the bell', () => {
     expect(screen.getByRole('button', { name: 'Merge now' })).toHaveProperty('disabled', false)
   })
 
-  it('waits for the 60 s of the server: a second tap could answer twice', async () => {
-    vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => new Promise((_, reject) => {
-      init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
-    })))
+  it('asks what became of an answer when the connection is lost: a second tap could answer twice', async () => {
+    let isBack = false
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (!isBack) throw new TypeError('Failed to fetch')
+      return Response.json(url.startsWith('/api/requests/') ? { answer: { status: 200, body: {} } } : {})
+    }))
     render(bell([A]))
     await wait(600)
     tap('Merge now')
     await wait(60_000)
     expect(screen.getByRole('button', { name: 'Merge now' })).toHaveProperty('disabled', true)
-    await wait(10_000)
-    expect(toast.error).toHaveBeenCalledTimes(1)
+    isBack = true
+    await wait(3000)
+    expect(vi.mocked(fetch).mock.lastCall![0]).toMatch('/api/requests/')
+    expect(toast.error).not.toHaveBeenCalled()
   })
 
   it('stays when all is marked as read, and goes with its own X', () => {
