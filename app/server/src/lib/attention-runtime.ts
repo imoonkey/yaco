@@ -53,7 +53,7 @@ async function loadLiveTasks(): Promise<LiveTask[]> {
 
 /** A signal of the watcher ends it at once. A change without a signal, as behind a link, shows at
  * the first pass after this time. */
-const TASKS_REUSE_MS = 5_000
+const TASKS_REUSE_MS = 30_000
 /** The watcher drops a change of a file within 50 ms of the one before. */
 const TASKS_REREAD_MS = 100
 let tasksRead: { tasks: Promise<LiveTask[]>; until: number } | null = null
