@@ -92,7 +92,7 @@ afterAll(async () => {
     await new Promise<void>((resolveExit) => child.once('exit', () => resolveExit()))
     clearTimeout(force)
   }
-  tmux('kill-server')
+  if (home) tmux('kill-session', '-t', 'keep')
   await rm(home, { recursive: true, force: true })
 })
 
