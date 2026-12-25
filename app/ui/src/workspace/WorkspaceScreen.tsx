@@ -13,7 +13,8 @@ import {
 } from '../components/GlobalVoiceControl'
 import { FileSearch } from './WorkspaceSearch'
 import type { SearchEntry } from './WorkspaceSearch'
-import { WorkspaceLayoutShell } from './WorkspaceLayoutShell'
+import { DesktopPanelTreeLayout } from './DesktopPanelTreeLayout'
+import { MobilePanelProjection } from './MobilePanelProjection'
 import { ShortcutSheet } from './ShortcutSheet'
 import type { Project } from '../types'
 import type { SessionWait } from './sessionGroups'
@@ -231,10 +232,10 @@ function WorkspaceScreen({ voice, voiceSlot }: Pick<WorkspaceProps, 'voice' | 'v
     commands.openToSide(entry.path)
   }, [commands])
 
+  const PanelLayout = isMobile ? MobilePanelProjection : DesktopPanelTreeLayout
   return (
     <WorkspaceVoiceContext.Provider value={voiceSurface}>
-      <WorkspaceLayoutShell
-        isMobile={isMobile}
+      <PanelLayout
         rootRef={rootRef}
         searchOverlay={showSearch ? <FileSearch projectName={projectName} worktree={worktree} recentFiles={recentFiles} onSelect={handleSearchSelect} onOpenToSide={handleSearchOpenToSide} onClose={() => actions.setShowSearch(false)} /> : null}
         onInteractionCapture={() => { void lockCloseShortcut() }}

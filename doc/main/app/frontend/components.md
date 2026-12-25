@@ -24,13 +24,12 @@ App
 └── Workspace (re-export → workspace/WorkspaceScreen)
     └── WorkspaceProvider — workspace model, contexts and commands
         └── WorkspaceScreen — voice surface, shortcuts, overlays
-            ├── WorkspaceLayoutShell — picks the renderer for the viewport
-            │   ├── DesktopPanelTreeLayout — recursive split / tabs / leaf tree
-            │   │   ├── PanelHost → PanelFrame (SectionHeader) → a dock panel
-            │   │   └── PanelGroup — one tab group
-            │   │       ├── GroupTabBar
-            │   │       └── PanelHost → EditorPanel | TerminalPanel | TaskGraphPanel
-            │   └── MobilePanelProjection — PaneSwitch (portrait) / LandscapeNav, then PanelHost
+            ├── DesktopPanelTreeLayout (desktop) — recursive split / tabs / leaf tree
+            │   ├── PanelHost → PanelFrame (SectionHeader) → a dock panel
+            │   └── PanelGroup — one tab group
+            │       ├── GroupTabBar
+            │       └── PanelHost → EditorPanel | TerminalPanel | TaskGraphPanel
+            ├── MobilePanelProjection (phone) — PaneSwitch (portrait) / LandscapeNav, then PanelHost
             ├── ComposeTray
             ├── GlobalVoiceControl — desktop, portaled into the top bar of App
             ├── FileSearch — quick open
@@ -239,7 +238,7 @@ Multi-pane workspace with file explorer, code editor, terminal, and git integrat
 
 ### Layout renderers
 
-`WorkspaceLayoutShell` mounts one of two renderers; both draw the panels of `panelRegistry.tsx`.
+`WorkspaceScreen` mounts one of two renderers; both draw the panels of `panelRegistry.tsx`.
 
 **Desktop** (`DesktopPanelTreeLayout`): the panel tree — left dock (Projects + Files + Changes), the working area (a grid of tab groups; the singleton Tasks tab opens via `Meta+Shift+T`), right dock (Sessions)
 **Mobile** (`MobilePanelProjection`): four panes — Browse | Editor | Tasks | Terminal
@@ -248,9 +247,8 @@ Multi-pane workspace with file explorer, code editor, terminal, and git integrat
 
 | Module | Purpose |
 |--------|---------|
-| `WorkspaceScreen.tsx` | Voice surface, shortcuts, overlays |
+| `WorkspaceScreen.tsx` | Voice surface, shortcuts, overlays; picks the desktop or mobile renderer |
 | `WorkspaceProvider.tsx` | Workspace model, contexts, commands |
-| `WorkspaceLayoutShell.tsx` | Picks the desktop or mobile renderer |
 | `DesktopPanelTreeLayout.tsx` | Desktop renderer: splits, groups, leaves, resize handles |
 | `MobilePanelProjection.tsx` | Mobile renderer and its chrome (pane switch, safe areas) |
 | `panelRegistry.tsx`, `PanelHost.tsx` | The panel definitions and the bridge that renders one |
