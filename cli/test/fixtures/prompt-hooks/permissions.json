@@ -83,5 +83,53 @@
     "input": {
       "command": "echo \"alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega\" >> long.txt"
     }
+  },
+  "claude-perm-edit-no-newline": {
+    "tool": "Edit",
+    "cwd": "/tmp/demo",
+    "input": {
+      "file_path": "/tmp/demo/t/nonl.txt",
+      "old_string": "beta",
+      "new_string": "gamma",
+      "replace_all": false
+    }
+  },
+  "claude-perm-edit-last-line": {
+    "tool": "Edit",
+    "cwd": "/tmp/demo",
+    "input": {
+      "file_path": "/tmp/demo/t/nl.txt",
+      "old_string": "beta\n",
+      "new_string": "beta\ngamma\n",
+      "replace_all": false
+    }
+  },
+  "claude-perm-edit-wrapped": {
+    "tool": "Edit",
+    "cwd": "/tmp/demo",
+    "input": {
+      "file_path": "/tmp/demo/t/wrap.md",
+      "old_string": "lazy dog",
+      "new_string": "sleepy cat",
+      "replace_all": false
+    }
+  },
+  "claude-perm-edit-wrapped-cjk": {
+    "tool": "Edit",
+    "cwd": "/tmp/demo",
+    "input": {
+      "file_path": "/tmp/demo/t/wrap.md",
+      "old_string": "手机",
+      "new_string": "电脑",
+      "replace_all": false
+    }
+  },
+  "claude-perm-write-wrapped": {
+    "tool": "Write",
+    "cwd": "/tmp/demo",
+    "input": {
+      "file_path": "/tmp/demo/t/w.md",
+      "content": "# T\nThe quick brown fox jumps over the lazy dog near the river bank while the sun sets slowly over the distant hills and 这个项目的目标是让用户在手机上也能很方便地查看.\nend\n"
+    }
   }
 }

@@ -6,7 +6,7 @@ import { deleteSession, followSession, hasEnded, readStates, sessionOwners, upda
 import { applyBackgroundEvent, backgroundMoment, type BackgroundEvent, type BackgroundMoment } from "./background-store.ts";
 import { claudeJobOf } from "./claude-job.ts";
 import { applyToolEvent } from "./live-store.ts";
-import { keyArgument } from "./tool-input.ts";
+import { keyArgument, toolSubject } from "./tool-input.ts";
 import { sleepSync } from "../sleep.ts";
 import { clampClosing, clampNotice, endTurn, isResolvedSessionId, isUsageLimit, openTurn, setStatus, type HookEvent, type SessionState } from "./model.ts";
 
@@ -18,6 +18,8 @@ export interface HookInput extends BackgroundEvent {
   hook_event_name?: string;
   session_id?: string;
   notification_type?: string;
+  /** Of a compaction: "manual" or "auto". */
+  trigger?: string;
   reason?: string;
   /** Of `StopFailure`. */
   error?: string;
@@ -46,7 +48,7 @@ function questionNotice(toolInput: unknown): string | undefined {
 }
 
 function permissionNotice(toolName: string | undefined, toolInput: unknown): string | undefined {
-  const keyArg = keyArgument(toolInput);
+  const keyArg = toolSubject(toolInput) || keyArgument(toolInput);
   if (!keyArg) return undefined;
   return toolName ? `${toolName}: ${keyArg}` : keyArg;
 }
@@ -112,6 +114,7 @@ export function applyHookEvent(
   toolName?: string,
   toolInput?: unknown,
   turn?: string,
+  trigger?: string,
 ): SessionState | null {
   if (isLate(state, event, turn)) return null;
   const next: SessionState = { ...state };
@@ -163,10 +166,17 @@ export function applyHookEvent(
       // Also after a failure, or a question that was cancelled would stay `blocked`.
       setStatus(next, "processing");
       return next;
+    // An automatic compaction is a part of its turn. A `/compact` runs between turns: no Stop follows,
+    // and a turn that is open then was interrupted.
     case "PreCompact":
+      if (trigger !== "manual") return null;
+      setStatus(next, "processing");
+      endTurn(next);
+      return next;
     case "PostCompact":
-      // After a `/compact` between turns no Stop follows, so a status that is set here would stay.
-      return null;
+      if (trigger !== "manual" || next.turn) return null;
+      setStatus(next, "idle");
+      return next;
     case "PermissionRequest":
       // Claude fires PermissionRequest for a question tool too.
       setBlocked(next, toolName, toolInput);
@@ -215,6 +225,7 @@ export function processHookEvent(
     input.tool_name,
     input.tool_input,
     turnOf(input),
+    input.trigger,
   );
 }
 

@@ -24,6 +24,7 @@ import {
   clampNotice,
   NOTICE_MAX,
   setStatus,
+  type HookEvent,
   type SessionState,
 } from "../src/lib/core/agent/model.ts";
 import { isOk } from "../src/lib/core/result.ts";
@@ -210,13 +211,32 @@ describe("applyHookEvent", () => {
     expect(applyHookEvent(makeState({ status: "processing" }), event, "", true)).toBeNull();
   });
 
-  it("compaction between turns leaves the agent idle", () => {
-    // Claude's idle compaction: PreCompact → PostCompact → SessionStart(compact), no Stop.
-    let state = makeState({ status: "idle" });
-    for (const event of ["PreCompact", "PostCompact", "SessionStart"] as const) {
-      state = applyHookEvent(state, event, "s1", true) ?? state;
+  const compact = (state: SessionState, event: HookEvent, trigger = "manual") =>
+    applyHookEvent(state, event, "s1", true, undefined, undefined, undefined, undefined, trigger) ?? state;
+
+  it("an automatic compaction keeps the current status", () => {
+    const state = makeState({ status: "processing" });
+    for (const event of ["PreCompact", "SessionStart", "PostCompact"] as const) expect(compact(state, event, "auto").status).toBe("processing");
+  });
+
+  it("a `/compact` works until it ends, also after an interrupted turn", () => {
+    const interrupted = applyHookEvent(makeState({ status: "idle" }), "UserPromptSubmit", "s1", true, undefined, undefined, undefined, "t1")!;
+    for (const start of [makeState({ status: "idle" }), makeState({ status: "processing" }), interrupted]) {
+      const working = compact(compact(start, "PreCompact"), "SessionStart");
+      expect(working.status).toBe("processing");
+      expect(compact(working, "PostCompact").status).toBe("idle");
     }
-    expect(state.status).toBe("idle");
+  });
+
+  it("a `/compact` leaves a turn that was interrupted: its late events change nothing", () => {
+    const interrupted = applyHookEvent(makeState({ status: "idle" }), "UserPromptSubmit", "s1", true, undefined, undefined, undefined, "t1")!;
+    const done = compact(compact(interrupted, "PreCompact"), "PostCompact");
+    expect(applyHookEvent(done, "PostToolUse", "s1", true, undefined, "Bash", undefined, "t1")).toBeNull();
+  });
+
+  it("a late end of a `/compact` does not end the turn after it", () => {
+    const next = applyHookEvent(compact(makeState({ status: "idle" }), "PreCompact"), "UserPromptSubmit", "s1", true, undefined, undefined, undefined, "t2")!;
+    expect(compact(next, "PostCompact").status).toBe("processing");
   });
 
   it("PermissionRequest sets status to blocked(permission)", () => {
@@ -410,6 +430,12 @@ describe("applyHookEvent — notice capture (line-2 content)", () => {
       { cmd: "rm -rf build" },
     );
     expect(next?.notice).toBe("exec_command: rm -rf build");
+  });
+
+  it("a patch of Codex is named by its files", () => {
+    const command = "*** Begin Patch\n*** Update File: a.md\n@@\n+hello\n*** Add File: b.md\n+x\n*** End Patch";
+    const next = applyHookEvent(makeState({ status: "processing" }), "PermissionRequest", "", true, undefined, "apply_patch", { command });
+    expect(next?.notice).toBe("apply_patch: a.md, b.md");
   });
 
   it("PermissionRequest(Edit) keys on file_path", () => {

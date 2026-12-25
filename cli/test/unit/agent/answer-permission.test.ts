@@ -373,7 +373,7 @@ it("a kind that Chat does not know is for Terminal", async () => {
   await fire("PostToolUse", tui, "call-1");
   const patch = Object.create(tui, { call: { value: { tool: "apply_patch", input: { command: "*** Begin Patch" } } } }) as FakePermission;
   await ask(patch, "call-2");
-  expect(view()).toEqual({ id: open()[0]!.id, answerable: false, reason: "Chat cannot check this request. Answer it in Terminal." });
+  expect(view()).toEqual({ id: open()[0]!.id, patch: "*** Begin Patch", answerable: false, reason: "Chat cannot check this request. Answer it in Terminal." });
   await expect(decide("allow")).rejects.toThrow("cannot check");
 });
 

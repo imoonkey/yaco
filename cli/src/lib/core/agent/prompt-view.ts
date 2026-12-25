@@ -2,6 +2,7 @@
 
 import type { OpenPrompt, OpenPrompts, PromptPermission, PromptQuestion, PromptRecord, PromptResult } from "./prompts.ts";
 import { questionsOf, QUESTION_TOOLS } from "./prompts.ts";
+import { patchOf } from "./tool-input.ts";
 import { isUntouched, readDialog, showsQuestions, type Dialog } from "./providers/dialog.ts";
 import { couldShow, permissionOf, readPermission, showsPermission, type PermissionDialog } from "./providers/permission.ts";
 import { responseKeys } from "./providers/question-response.ts";
@@ -24,6 +25,8 @@ export interface PromptView {
   id?: string;
   questions?: PromptQuestion[];
   permission?: PromptPermission;
+  /** Of a request that Chat cannot check: the dialog of Codex does not show it. */
+  patch?: string;
   cwd?: string;
   agentType?: string;
   agentId?: string;
@@ -102,6 +105,7 @@ export function viewPrompt(prompts: OpenPrompts, results: PromptResult[], rawScr
     : "permission" in match || isUntouched(match.dialog) ? undefined : REASONS.begun;
   const questions = record && recordQuestions(record);
   const permission = record && recordPermission(record);
+  const patch = record && patchOf(record.input);
   const left = typeof match === "string" ? null : secondsLeft(match.dialog);
   const note = left !== null ? `The agent goes on without an answer in ${left} s.`
     : typeof match !== "string" && "permission" in match ? match.dialog.warning : undefined;
@@ -109,6 +113,7 @@ export function viewPrompt(prompts: OpenPrompts, results: PromptResult[], rawScr
     ...(record ? { id: record.id } : {}),
     ...(questions ? { questions } : {}),
     ...(permission ? { permission, cwd: record.cwd } : {}),
+    ...(patch ? { patch } : {}),
     ...(record?.agentType ? { agentType: record.agentType } : {}),
     ...(record?.agentId ? { agentId: record.agentId } : {}),
     answerable: reason === undefined,

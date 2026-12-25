@@ -31,6 +31,7 @@ export class FakeSession {
   private sessionId: string
   private readonly path: string
   private n = 0
+  private ended = false
   /** Where the agent works, in the records from now on. If unset they are of an old process. */
   cwd: string | null = null
   /** What the next record of a Claude log follows, when that is not the last one. */
@@ -279,11 +280,18 @@ export class FakeSession {
     }
   }
 
-  dispose(): void {
+  /** As an `/exit`: the log stays. */
+  end(): void {
+    if (this.ended) return
+    this.ended = true
     execFileSync('tmux', ['kill-session', '-t', `=${this.name}`])
     rmSync(join(requireEphemeralHome(), 'sessions', `${this.name}.json`), { force: true })
     rmSync(join(requireEphemeralHome(), 'running', this.name), { recursive: true, force: true })
     rmSync(join(requireEphemeralHome(), 'prompts', this.name), { recursive: true, force: true })
+  }
+
+  dispose(): void {
+    this.end()
     for (const log of this.logs) rmSync(log, { recursive: true, force: true })
   }
 }

@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { AgentSession, BlockReason, PromptAnswer, PromptQuestion } from '../types'
 import { PermissionCard } from './PermissionCard'
 import { FromSubagent, OpenTerminal, Reason, type OpenAgent } from './promptParts'
 import { QuestionFields } from './QuestionFields'
 import { isComplete, NO_CHOICE, updateChatSession, useChatSession, type PromptChoice } from './sessionStore'
 import { usePrompt } from './usePrompt'
+import { showHidden } from './showHidden'
 import { useReply, type ReplyTarget } from './useReply'
 
 const BLOCK_TITLE: Record<BlockReason, string> = {
@@ -44,20 +45,33 @@ export function PromptCard({ session, visible, onOpenAgent }: { session: AgentSe
             onAnswered={setAnsweredId} reload={reload} onOpenAgent={onOpenAgent}
           />
         )
-        : <ReasonCard session={session} reason={prompt?.reason} />}
+        : <ReasonCard session={session} reason={prompt?.reason} patch={prompt?.patch} />}
     </>
   )
 }
 
-function ReasonCard({ session, reason }: { session: AgentSession; reason?: string }) {
+/** The chat above has the whole plan. */
+const isPlan = ({ blockReason, notice }: AgentSession): boolean => blockReason === 'permission' && notice?.startsWith('ExitPlanMode:') === true
+
+function ReasonCard({ session, reason, patch }: { session: AgentSession; reason?: string; patch?: string }) {
+  if (isPlan(session)) {
+    return <BlockedCard title="Approve the plan?"><Reason text="Answer it in Terminal." /></BlockedCard>
+  }
   return (
-    <div role="alert" className="chat-blocked flex items-center gap-3 px-3 py-2.5">
-      <div className="flex-1 min-w-0">
-        <p className="text-ui-lg font-semibold" style={{ color: 'var(--sol-text-dark)' }}>
-          {session.blockReason ? BLOCK_TITLE[session.blockReason] : 'Waits for you'}
-        </p>
-        {session.notice && <p className="chat-blocked-notice text-ui-md" style={{ color: 'var(--sol-text)' }}>{session.notice}</p>}
-        {session.blockReason !== 'trust' && reason && <Reason text={reason} />}
+    <BlockedCard title={session.blockReason ? BLOCK_TITLE[session.blockReason] : 'Waits for you'}>
+      {patch && <pre className="chat-permission-text max-h-[35vh] overflow-y-auto my-1.5">{showHidden(patch)}</pre>}
+      {!patch && session.notice && <p className="chat-blocked-notice text-ui-md" style={{ color: 'var(--sol-text)' }}>{session.notice}</p>}
+      {session.blockReason !== 'trust' && reason && <Reason text={reason} />}
+    </BlockedCard>
+  )
+}
+
+function BlockedCard({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div role="alert" className="chat-blocked flex flex-wrap items-center justify-end gap-x-3 gap-y-2 px-3 py-2.5">
+      <div className="flex-1 basis-60 min-w-0">
+        <p className="text-ui-lg font-semibold" style={{ color: 'var(--sol-text-dark)' }}>{title}</p>
+        {children}
       </div>
       <OpenTerminal primary />
     </div>

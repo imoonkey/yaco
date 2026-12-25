@@ -237,7 +237,8 @@ One line above the messages (`PromptBar`) has the prompt of the user that the vi
 - Without `answerable`, the questions are shown but disabled, with the reason: somebody began in the terminal, a subagent asks, or the screen does not match. When it is not known what the screen shows, the card has the notice of the session.
 - Codex goes on without an answer after 2 minutes. In the last one the card says how much time is left. When a narrow terminal cuts that time off, the question needs Terminal.
 - The card is at most 60% of the visible height and scrolls inside; its buttons stay in view. Rows are at least 44 px high. No key is bound to Send.
-- Plans and trust questions are answered in Terminal.
+- Plans and trust questions are answered in Terminal. The chat has the plan as text, so its card does not repeat it.
+- A patch of Codex is answered in Terminal, too. The card shows it, because no record of the log does before the approval.
 
 ## Questions beside the work
 

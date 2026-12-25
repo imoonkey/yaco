@@ -213,6 +213,11 @@ describe('messages', () => {
     expect(screen.getByText('Worked for 2m 14s · 14:05')).toBeTruthy()
   })
 
+  it('marks only the notice of an error', () => {
+    mount([item(1, { kind: 'notice', text: 'Limit', isError: true }), item(2, { kind: 'notice', text: `${'x'.repeat(200)}`, isError: true }), item(3, { kind: 'notice', text: 'Done' })])
+    expect([...document.querySelectorAll<HTMLElement>('.chat-notice')].map(row => row.dataset.error)).toEqual(['true', 'true', undefined])
+  })
+
   const LONG = 'x'.repeat(601)
   it.each([['601 characters', LONG], ['9 lines', '1\n2\n3\n4\n5\n6\n7\n8\n9']])('folds a user message of %s', (_name, text) => {
     mount([item(1, { kind: 'user', text })])

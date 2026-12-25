@@ -1,0 +1,25 @@
+[38;5;27m──────────────────────────────────────────────────────────────────────────────────────────
+[39m [1m[38;5;27mEdit file[0m
+ [38;5;240mt/wrap.md[39m
+
+[38;5;248m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+[39m [2m1  [0m# Plan
+ [2m2[0m
+[38;5;124m[48;5;224m 3 -[38;5;236mThe quick brown fox jumps over the lazy dog near the river bank while the sun sets slo
+[38;5;124m   -[38;5;236mwly over the distant hills.
+[38;5;24m[48;5;195m 3 +[38;5;236mThe quick brown fox jumps over the [48;5;153msleepy[48;5;195m [48;5;153mcat[48;5;195m near the river bank while the sun sets s
+[38;5;24m   +[38;5;236mlowly over the distant hills.
+[39m[49m [2m4[0m
+ [2m5  [0m这个项目的目标是让用户在手机上也能很方便地查看并且回答代理提出的所有问题而不需要打开终
+    端。
+ [2m6[0m
+[38;5;248m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+[39m Do you want to make this edit to [1mwrap.md[0m?
+ [38;5;27m❯ [38;5;240m1. [38;5;27mYes[39m
+   [38;5;240m2. [39mYes, and switch to [1maccept edits (auto-approve file edits and common file commands)[0m
+      for this session [1m(shift+tab)[0m
+   [38;5;240m3. [39mNo
+
+ [38;5;240mtab to amend · ctrl+x r to report unwanted prompt · esc to cancel[39m
+[38;5;245m───────────────────────────────────────────────────────────────────────────────── w2c-e3 ─

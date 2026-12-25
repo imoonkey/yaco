@@ -72,9 +72,10 @@ Text is compared row by row, in display columns: a Chinese character or an emoji
 | Row that allows once | exactly "Yes" | exactly "Yes, proceed (y)" |
 
 - The whole command and its description must be equal, space by space. When the pane is too small, the TUI hides a part and the dialog does not match.
-- An edit matches when the old text is at one place only in the shown old side, and that side with the new text in its place is the shown new side. A line of a file that wraps does not match.
+- An edit matches when the old text is at one place only in the shown old side, and that side with the new text in its place is the shown new side. A line that wraps is joined again: Claude cuts it where the pane ends. The line break at the end of a file counts, too.
 - Each row between the first and the last must start with "Yes, and", and in Codex must not name `(y)` or `(esc)`. Those rows get no key. The title of Codex must be there once: a command can have the words of a dialog in it.
 - Claude puts a bar before a text that has several rows when the dialog opens. A wrap without a bar, after the terminal became narrow, is not taken for a line break.
+- The view has `patch` for a patch of Codex: to read only, because the dialog names the files and not the change.
 - The view has `background` and `timeoutMs` of the call, and Chat shows them: the dialog does not.
 - A warning of Claude between the command and the question ("A variable in this command can't be checked before it runs") is not compared. The view gives it as `note`, and Chat shows it.
 - `permissionOf` gives the request of a call. It gives none, so the prompt needs Terminal, for each other tool, for an input field that is not known, for `replace_all`, for another sandbox of Codex, and for text with a character that does not show, a tab, a space that is not the plain one, or a space or blank line that the screen drops.
@@ -141,5 +142,6 @@ A permission takes one key: `1` (Claude) or `y` (Codex) allows once, and Escape 
 
 - Between the last look and the key are 10-25 ms, up to the 100 ms limit. When a person answers in the terminal in that time and another dialog opens, the key goes there. `1` and `y` then allow that request once.
 - The proof of a decision does not say who pressed the key: when somebody in the terminal decides in the same moment, Chat reports its own decision, and the log has the real one.
+- In a changed file, a space that is cut off before a wide character does not show: a request that differs only by that space looks equal.
 - A text with two spaces exactly where a row ends is not recognized: `partial` for a question, Terminal for a permission.
 - Two requests that differ only in a space or a line break where a full row ends look equal. It matters only when the hook of the shown one was lost: with both records there is no key.

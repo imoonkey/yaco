@@ -61,7 +61,8 @@ export function Composer({
   useLayoutEffect(fitHeight, [draft, fitHeight])
   // Another width wraps the draft again. The foot row has that width, and a height that
   // the fit does not change.
-  useEffect(() => {
+  // A layout effect: the observer must end before the input leaves the page.
+  useLayoutEffect(() => {
     const observer = new ResizeObserver(fitHeight)
     observer.observe(footRef.current!)
     return () => observer.disconnect()

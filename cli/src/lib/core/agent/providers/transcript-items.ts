@@ -18,7 +18,9 @@ export interface AsyncQuestion {
 }
 
 export type ChatContent =
-  | { kind: Exclude<TextKind, "assistant" | "info">; text: string }
+  | { kind: Exclude<TextKind, "assistant" | "info" | "notice">; text: string }
+  /** `isError`: the provider stopped the turn, for example at a usage limit. */
+  | { kind: "notice"; text: string; isError?: true }
   | { kind: "assistant"; text: string; questions?: AsyncQuestion[]; callId?: string }
   | { kind: "info"; text: string; answers?: string[] }
   | { kind: "agent"; from: string; text: string }
@@ -104,6 +106,8 @@ function message(kind: TextKind, text: string): ChatContent[] {
   const trimmed = text.trim();
   return trimmed ? [{ kind, text: trimmed }] : [];
 }
+
+const errorNotice = (text: string): ChatContent[] => message("notice", text).map((item) => ({ ...item, isError: true }) as ChatContent);
 
 function inputText(text: string): ChatContent[] {
   const messages = parseAgentMessages(text);
@@ -256,16 +260,27 @@ function subagent(callId: Json, name: Json, role: Json, agentId?: Json): ChatCon
 function claudeToolUse(block: Json): ChatContent[] {
   const { id, name, input } = block;
   if ((name === "Agent" || name === "Task") && typeof input?.prompt === "string") return [subagent(id, input.description ?? input.prompt, input.subagent_type)];
-  const call = toolCall(
+  if (name === "AskUserQuestion" && Array.isArray(input?.questions)) return message("assistant", formatQuestion(input.questions as ClaudeQuestion[]));
+  if (name === "ExitPlanMode" && typeof input?.plan === "string") return message("assistant", input.plan);
+  return [toolCall(
     id,
     CLAUDE_ACTIONS.get(name) ?? "other",
     name,
     fieldSummary(input),
     name === "Bash" ? String(input?.command ?? "") : fieldLines(input),
     input?.file_path ?? input?.notebook_path,
-  );
-  if (name !== "AskUserQuestion" || !Array.isArray(input?.questions)) return [call];
-  return [...message("assistant", formatQuestion(input.questions as ClaudeQuestion[])), call];
+  )];
+}
+
+const REFUSAL = /^The user doesn't want to proceed[^\n]* the user said:\n([\s\S]*?)(?:\n\nNote: |$)/;
+
+/** What the user decided in a dialog. */
+function claudeAnswers(block: Json, result: Json): ChatContent[] {
+  const reason = block.is_error === true && REFUSAL.exec(blockText(block.content))?.[1];
+  if (reason) return message("info", `Refused: ${reason}`);
+  if (typeof result?.plan === "string") return message("info", "Plan approved");
+  if (!Array.isArray(result?.questions) || typeof result.answers !== "object") return [];
+  return Object.entries(result.answers ?? {}).flatMap(([question, answer]) => message("info", `${question} → ${String(answer)}`));
 }
 
 function claudeDiff(patch: Json): ResultFacts {
@@ -339,7 +354,9 @@ function claudeLink(e: Json): LineLink {
 
 function claudeContents(e: Json): ChatContent[] {
   // Before the `isMeta` test: some of these records carry that flag.
-  if (e.type === "system" && e.subtype === "compact_boundary") return [COMPACTED];
+  if (e.type === "system" && e.subtype === "compact_boundary") return e.compactMetadata?.trigger === "manual" ? [] : [COMPACTED];
+  // The output of a `/compact`. Its boundary comes before the command.
+  if (e.repeatsCompactSummary) return [COMPACTED];
   const peer = e.type === "user" ? claudePeerMessage(e.origin) : null;
   if (peer) return peer;
   if (e.isMeta || e.isCompactSummary) return [];
@@ -349,13 +366,13 @@ function claudeContents(e: Json): ChatContent[] {
       const results = Array.isArray(content) ? content.filter((b) => b?.type === "tool_result") : [];
       const typed = Array.isArray(content) ? content.filter((b) => b?.type !== "tool_result") : content;
       return [
-        ...results.flatMap((b) => [claudeToolResult(b, e.toolUseResult), ...claudeSubagentState(b.tool_use_id, e.toolUseResult)]),
+        ...results.flatMap((b) => [claudeToolResult(b, e.toolUseResult), ...claudeAnswers(b, e.toolUseResult), ...claudeSubagentState(b.tool_use_id, e.toolUseResult)]),
         ...claudeUserText(userText(typed)),
       ];
     }
     case "assistant":
       return (Array.isArray(content) ? content : []).flatMap((block: Json) => {
-        if (block?.type === "text") return message(e.isApiErrorMessage ? "notice" : "assistant", block.text);
+        if (block?.type === "text") return e.isApiErrorMessage ? errorNotice(block.text) : message("assistant", block.text);
         if (block?.type === "tool_use") return claudeToolUse(block);
         if (block?.type === "thinking") {
           return message(e.thinkingDisplay === "updates" ? "assistant" : "thought", block.thinking ?? "");
@@ -540,7 +557,7 @@ function codexContents(e: Json): ChatContent[] {
         ? [{ kind: "interrupted" }]
         : message("notice", `Turn stopped: ${payload.reason}`);
     case "error":
-      return message("notice", payload.message);
+      return errorNotice(payload.message);
     default:
       return [];
   }

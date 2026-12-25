@@ -84,7 +84,7 @@ End-to-end user flows across explorer, changes, editor, and sessions.
 1. Right-click / long-press a session row → **"Open beside"** (`openBeside`)
 2. If the session is already shown → its terminal tab is focused; else an empty group is split and a **new** terminal tab opens in it bound to the session (1-per-session guard)
 3. Both terminals tile. Only the session of the active terminal is marked read
-4. When a session ends (`/exit`, kill, or crash), the reconcile closes its terminal tab after 2 missed polls → the session moves to History
+4. When a session ends (`/exit`, kill, or crash), the reconcile closes its terminal tab after 2 answers without the session, the second one 3 s after the first → the session moves to History
 
 ## Flow: Detach/Kill Session
 

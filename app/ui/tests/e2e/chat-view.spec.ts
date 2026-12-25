@@ -432,6 +432,14 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await expect(second).toBeVisible()
         await expect(first).toHaveCount(0)
       })
+
+      test('a session that ends does not stay on the screen', async ({ page }) => {
+        session.write('assistant', 'Bye')
+        await openChat(page, project, session.name, device)
+        await expect(scroller(page).getByText('Bye')).toBeVisible()
+        session.end()
+        await expect(page.getByText(device === 'phone' ? 'Select a session to attach terminal' : 'No files open')).toBeVisible({ timeout: 10_000 })
+      })
     })
   }
 

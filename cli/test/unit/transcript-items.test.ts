@@ -268,7 +268,7 @@ describe("claude records", () => {
     expect(claude({
       type: "assistant", isApiErrorMessage: true, error: "authentication_failed",
       message: { model: "<synthetic>", role: "assistant", content: [{ type: "text", text: "Login expired · Please run /login" }] },
-    })).toEqual([{ kind: "notice", text: "Login expired · Please run /login" }]);
+    })).toEqual([{ kind: "notice", text: "Login expired · Please run /login", isError: true }]);
   });
 
   it("the recap after an absence", () => {
@@ -296,13 +296,37 @@ describe("claude records", () => {
     expect(use("mcp__app__tabs", {})).toMatchObject([{ action: "other", summary: "", input: "" }]);
   });
 
-  it("AskUserQuestion: the question as assistant text, then the call", () => {
+  it("AskUserQuestion: the question as assistant text, and each answer as a line", () => {
     const items = claudeAssistant({
       type: "tool_use", id: "toolu_1", name: "AskUserQuestion",
       input: { questions: [{ question: "Which one?", options: [{ label: "A", description: "first" }, { label: "B" }] }] },
     });
-    expect(items.map((i) => i.kind)).toEqual(["assistant", "tool"]);
-    expect(items[0]).toMatchObject({ text: expect.stringMatching(/Which one\?[\s\S]*1\) A — first\n2\) B/) });
+    expect(items).toEqual([{ kind: "assistant", text: expect.stringMatching(/Which one\?[\s\S]*1\) A — first\n2\) B/) }]);
+
+    const result = [{ type: "tool_result", tool_use_id: "toolu_1", content: "Your questions have been answered: …" }];
+    const questions = [{ question: "Which one?" }, { question: "Which days?" }];
+    expect(claudeUser(result, { toolUseResult: { questions, answers: { "Which one?": "A", "Which days?": "Mon, Tue" } } })).toEqual([
+      expect.objectContaining({ kind: "tool_result" }),
+      { kind: "info", text: "Which one? → A" },
+      { kind: "info", text: "Which days? → Mon, Tue" },
+    ]);
+    expect(claudeUser(result, { toolUseResult: "Error: The user doesn't want to proceed" }).map(({ kind }) => kind)).toEqual(["tool_result"]);
+  });
+
+  it("ExitPlanMode: the plan as assistant text, and the approval as a line", () => {
+    expect(claudeAssistant({ type: "tool_use", id: "toolu_1", name: "ExitPlanMode", input: { plan: "# Plan\n1. Go", planFilePath: "/p.md" } }))
+      .toEqual([{ kind: "assistant", text: "# Plan\n1. Go" }]);
+    const result = (toolUseResult: unknown) => claudeUser([{ type: "tool_result", tool_use_id: "toolu_1", content: "…" }], { toolUseResult });
+    expect(result({ plan: "# Plan\n1. Go", isAgent: false, filePath: "/p.md" })).toMatchObject([{ kind: "tool_result" }, { kind: "info", text: "Plan approved" }]);
+    expect(result("User rejected tool use")).toMatchObject([{ kind: "tool_result" }]);
+  });
+
+  it("a refusal: the words of the user", () => {
+    const refuse = (content: string) => claudeUser([{ type: "tool_result", tool_use_id: "toolu_1", content, is_error: true }], { toolUseResult: `Error: ${content}` });
+    const REJECTED = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. …).";
+    expect(refuse(`${REJECTED} To tell you how to proceed, the user said:\nuse Postgres,\nnot files\n\nNote: The user's next message may contain a correction.`))
+      .toMatchObject([{ kind: "tool_result" }, { kind: "info", text: "Refused: use Postgres,\nnot files" }]);
+    expect(refuse(`${REJECTED} STOP what you are doing.\n\nNote: x`)).toMatchObject([{ kind: "tool_result" }]);
   });
 
   it("queued command: same as the user record with that text", () => {
@@ -323,6 +347,11 @@ describe("claude records", () => {
 
   it("compact boundary, with and without isMeta", () => {
     const boundary = { type: "system", subtype: "compact_boundary", content: "Conversation compacted" };
+    expect(claude({ ...boundary, compactMetadata: { trigger: "auto" } })).toEqual([{ kind: "notice", text: "Conversation compacted" }]);
+    // Of a `/compact`, the output says it, below the command.
+    expect(claude({ ...boundary, compactMetadata: { trigger: "manual" } })).toEqual([]);
+    expect(claudeUser("<local-command-stdout>Compacted (ctrl+o to see full summary)\nPreCompact [x] completed</local-command-stdout>", { repeatsCompactSummary: true }))
+      .toEqual([{ kind: "notice", text: "Conversation compacted" }]);
     const notice = [{ kind: "notice", text: "Conversation compacted" }];
     expect(claude(boundary)).toEqual(notice);
     expect(claude({ ...boundary, isMeta: true })).toEqual(notice);
@@ -543,7 +572,7 @@ describe("codex records", () => {
 
   it("error", () => {
     expect(codexEvent({ type: "error", message: "stream disconnected", codex_error_info: "other" }))
-      .toEqual([{ kind: "notice", text: "stream disconnected" }]);
+      .toEqual([{ kind: "notice", text: "stream disconnected", isError: true }]);
   });
 
   it("reasoning, when it has a summary", () => {

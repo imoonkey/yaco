@@ -298,7 +298,7 @@ const Message = memo(function Message({ item, render, open, onToggle }: {
       return <AssistantText text={item.text} render={render} />
     case 'notice':
     case 'info':
-      return <NoticeText id={item.key} kind={item.kind} text={item.text} open={open} onToggle={onToggle} />
+      return <NoticeText id={item.key} kind={item.kind} text={item.text} isError={item.kind === 'notice' && item.isError} open={open} onToggle={onToggle} />
     case 'turn_end':
       return <div className="chat-notice" data-chat-kind="turn_end">Worked for {formatDuration(item.durationMs)}{item.ts && ` · ${clockTime(item.ts)}`}</div>
     case 'recap':

@@ -75,6 +75,8 @@ export type WorkspaceProviderProps = {
 
 /** How long an attach intent waits for its session to appear in the list. */
 const ATTACH_INTENT_MS = 10_000
+/** After this the two answers are not of one bad read. */
+const SECOND_LOOK_MS = 3000
 
 const NOOP_CONTROLLERS: WorkspaceControllers = {
   drainReveal: () => {},
@@ -206,6 +208,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   // Two answers without a bound session close its terminal. Counts answers, not changes of the
   // list: the second answer is often equal to the first.
   const sessionIdsRef = useRef<ReadonlyMap<string, string> | null>(null)
+  const refreshSessionsRef = useRef<() => Promise<void>>(async () => {})
   const reconcileSessions = useCallback((sessions: AgentSession[]) => {
     const stored = loadSessionIds(projectName)
     const before = sessionIdsRef.current ?? stored
@@ -223,6 +226,8 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     const bound = new Set(Object.values(bindings).filter(Boolean))
     const { next, dead } = stepSessionMisses(missRef.current, bound, live)
     missRef.current = next
+    // The next poll can be 30 s away, and a Chat of an ended session is empty until then.
+    if (next.size > 0) setTimeout(() => void refreshSessionsRef.current(), SECOND_LOOK_MS)
     for (const [id, session] of Object.entries(bindings)) {
       if (dead.includes(session)) closeGroupTab(groupForInstance(id), id, true)
     }
@@ -239,6 +244,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   })
   const { liveSessionHandles, projectSessions } = data.sessions
   const { sessionsLoaded, sessionsError } = data
+  useEffect(() => { refreshSessionsRef.current = data.sessions.refresh })
 
   const panelResources = useMemo<WorkspacePanelResources>(() => ({
     fileTree: {

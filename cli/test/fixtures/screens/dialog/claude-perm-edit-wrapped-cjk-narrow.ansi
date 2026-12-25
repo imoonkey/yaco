@@ -1,0 +1,27 @@
+[38;5;27m──────────────────────────────────────────────────────────
+[39m [1m[38;5;27mEdit file[0m
+ [38;5;240mt/wrap.md[39m
+
+[38;5;248m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+[39m [2m2[0m
+ [2m3  [0mThe quick brown fox jumps over the lazy dog near the r
+    iver bank while the sun sets slowly over the distant h
+    ills.
+ [2m4[0m
+[38;5;124m[48;5;224m 5 -[38;5;236m这个项目的目标是让用户在手机上也能很方便地查看并且回答
+[38;5;124m   -[38;5;236m代理提出的所有问题而不需要打开终端。
+[38;5;24m[48;5;195m 5 +[38;5;236m这个项目的目标是让用户在电脑上也能很方便地查看并且回答
+[38;5;24m   +[38;5;236m代理提出的所有问题而不需要打开终端。
+[39m[49m [2m6[0m
+ [2m7  [0mend
+[38;5;248m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+[39m Do you want to make this edit to [1mwrap.md[0m?
+ [38;5;27m❯ [38;5;240m1. [38;5;27mYes[39m
+   [38;5;240m2. [39mYes, and switch to [1maccept edits (auto-approve file[0m
+      [1medits and common file commands) [0mfor this session
+      [1m(shift+tab)[0m
+   [38;5;240m3. [39mNo
+
+ [38;5;240mtab to amend · esc to cancel
+[38;5;245m───────────────────────────────────────────────── w2c-e4 ─

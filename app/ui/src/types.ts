@@ -30,6 +30,8 @@ export interface ChatPrompt {
   id?: string
   questions?: PromptQuestion[]
   permission?: PromptPermission
+  /** Of Codex, to read only. */
+  patch?: string
   cwd?: string
   agentType?: string
   agentId?: string

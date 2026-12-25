@@ -483,6 +483,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/agent/providers/permission.ts",
       "src/lib/core/agent/providers/question-response.ts",
       "src/lib/core/agent/providers/screen-text.ts",
+      "src/lib/core/agent/tool-input.ts",
       "src/lib/core/agent/words.ts",
       "src/lib/core/errors.ts",
       "src/lib/core/paths/yaco-home.ts",

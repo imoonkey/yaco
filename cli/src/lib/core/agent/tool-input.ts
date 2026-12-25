@@ -20,6 +20,11 @@ const PATCH_FILE = /^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm;
  * process. */
 const SUBJECT_FIELDS = ["command", "cmd", "file_path", "notebook_path", "pattern", "query", "url", "path", "description", "task_name"];
 
+export function patchOf(toolInput: unknown): string | undefined {
+  const { command } = (toolInput ?? {}) as Record<string, unknown>;
+  return typeof command === "string" && command.startsWith("*** Begin Patch") ? command : undefined;
+}
+
 export function toolSubject(toolInput: unknown): string {
   const input = (toolInput ?? {}) as Record<string, unknown>;
   const subject = SUBJECT_FIELDS.map((field) => argString(input[field])).find((arg) => arg !== undefined) ?? "";

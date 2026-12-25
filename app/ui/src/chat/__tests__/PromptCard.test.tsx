@@ -185,3 +185,18 @@ it('says so when an own answer is as long as it can be', async () => {
   fireEvent.change(own, { target: { value: 'x'.repeat(500) } })
   expect(screen.getByText(/500 characters/)).toBeTruthy()
 })
+
+it('does not repeat the plan, which the chat has', async () => {
+  api.fetchPrompt.mockResolvedValue({ id: 'p1', answerable: false, reason: 'Chat cannot check this request. Answer it in Terminal.' })
+  render(<PromptCard session={{ ...session, blockReason: 'permission', notice: 'ExitPlanMode: # Plan' }} onOpenAgent={onOpenAgent} visible />)
+  await tick()
+  expect(screen.getByRole('alert').textContent).toBe('Approve the plan?Answer it in Terminal. Open Terminal')
+})
+
+it('shows the patch of Codex with its lines, in place of the notice', async () => {
+  const patch = '*** Begin Patch\n*** Update File: a.md\n@@\n+hello\n*** End Patch'
+  api.fetchPrompt.mockResolvedValue({ id: 'p1', answerable: false, reason: 'Answer it in Terminal.', patch })
+  render(<PromptCard session={{ ...session, blockReason: 'permission', notice: 'apply_patch: a.md' }} onOpenAgent={onOpenAgent} visible />)
+  await tick()
+  expect(screen.getByRole('alert').textContent).toBe(`Needs approval${patch}Answer it in Terminal. Open Terminal`)
+})

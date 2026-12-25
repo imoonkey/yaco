@@ -100,8 +100,8 @@ Hook is the **primary** status signal; screen scraping is fallback only (trust d
 | PostToolUse | Yes | Yes (Bash only) | → processing (error correction + mtime refresh) |
 | PostToolUseFailure | Yes | No | → processing |
 | PermissionRequest | Yes | Yes | → blocked(permission), or blocked(question) for a question tool |
-| PreCompact | Yes | Yes | no change |
-| PostCompact | Yes | Yes | no change |
+| PreCompact | Yes | Yes | `processing` when `trigger` is `manual`, else no change |
+| PostCompact | Yes | Yes | `idle` when `trigger` is `manual` and no turn is open, else no change |
 | Notification (`idle_prompt`/`permission_prompt`) | Yes | No | `idle_prompt` → idle; `permission_prompt` → blocked(permission), unless blocked(question) |
 | SessionEnd | Yes | No | → idle |
 | MessageDisplay | Yes | No | none: it writes the [live text](state-contract.md#live-text) |
@@ -539,10 +539,10 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 | `user` starting `[Request interrupted by user` | `interrupted` |
 | `user` `tool_result` block | `tool_result`; with `diff` when `toolUseResult.structuredPatch` has hunks. A new file has none: its content is the input of the call. `exitCode` when the first line of an error is "Exit code N". With `toolUseResult.agentId`, `.resumedAgentId`, or `.task_type` `local_agent` (a `TaskStop`) also a `subagent_state` |
 | `assistant` `tool_use` block of `Agent` (old name `Task`) | `subagent` in place of `tool` |
-| `assistant` `text` / `tool_use` / `thinking` block | `assistant` / `tool` / `assistant` when the record has `thinkingDisplay: "updates"` (the text that the terminal shows between tool calls), else `thought`; none without text, which is most of it. With `isApiErrorMessage`, text is a `notice`. `AskUserQuestion` gives the formatted question as `assistant`, then the `tool` |
+| `assistant` `text` / `tool_use` / `thinking` block | `assistant` / `tool` / `assistant` when the record has `thinkingDisplay: "updates"` (the text that the terminal shows between tool calls), else `thought`; none without text, which is most of it. With `isApiErrorMessage`, text is a `notice` with `isError`. `AskUserQuestion` gives only the formatted question as `assistant`, and its result an `info` "question → answer" for each question. `ExitPlanMode` gives the plan as `assistant`, and its result an `info` "Plan approved". A result with the words of a user who refused a call also gives an `info` "Refused: …" |
 | `attachment` / `queued_command` | as a `user` record with that text; an `origin` of kind `peer` gives `agent`, another one with `isMeta` none. A message taken up mid-turn is logged **only** here; one that waits for the end of the turn is logged only as `user` |
 | `system` / `local_command` | as a `user` record with that text |
-| `system` / `compact_boundary` | `notice` "Conversation compacted" |
+| `system` / `compact_boundary` | `notice` "Conversation compacted"; none for a `/compact`, where the output of the command (`repeatsCompactSummary`) is this notice |
 | `system` / `away_summary` | `recap` |
 | `system` / `informational` | `info`; none if empty (state of a plugin) |
 | `system` / `scheduled_task_fire` | `notice`: it starts a turn |
@@ -564,7 +564,7 @@ A call is logged when it is complete, so each `tool` has a `tool_result`, if onl
 | `item_completed` / another type | `info` "Not shown: <type>" |
 | `task_complete` | `turn_end` when it has `duration_ms` |
 | `turn_aborted` | `interrupted` when that is the reason, else `notice` |
-| `error` | `notice` with the message |
+| `error` | `notice` with the message and `isError` |
 | `user_message`, `agent_message`, `context_compacted`, `exec_command_end`, `patch_apply_end`, `web_search_end` | up to the first builds of Codex 0.147, as the item of today. No record is logged in both forms. From 0.129 on, a command of that time is only in a `response_item` and is not shown. A turn that was taken back (`thread_rolled_back`) stays |
 
 A path can be a `file:` URL; items have the plain path. Every other record gives none:
