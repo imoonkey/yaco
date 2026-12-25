@@ -45,6 +45,8 @@ export interface LinkAction {
   path: string;
   target: string;
   action: "created" | "replaced";
+  /** Only of a link that led to another place. */
+  previousTarget?: string;
 }
 
 export interface InitLinksResult {
@@ -104,6 +106,7 @@ export function runInitLinks(cwd: string): InitLinksResult {
       );
     }
     let action: LinkAction["action"] = "created";
+    const previousTarget = kind === "symlink" ? readlinkSync(path) : target;
     if (kind === "symlink") {
       try {
         unlinkSync(path);
@@ -123,7 +126,7 @@ export function runInitLinks(cwd: string): InitLinksResult {
         `failed to symlink ${path} -> ${target}: ${(e as Error).message}`,
       );
     }
-    actions.push({ path, target, action });
+    actions.push({ path, target, action, ...(previousTarget !== target && { previousTarget }) });
   }
   return { cwd: root, links: actions };
 }
@@ -176,7 +179,9 @@ function handleInitLinks(argv: string[], json: boolean): Result<unknown> {
     );
   }
   const result = runInitLinks(cwd);
-  return dual(json, result, () =>
-    `linked ${result.links.length} path${result.links.length === 1 ? "" : "s"} in ${result.cwd}\n`,
-  );
+  return dual(json, result, () => [
+    `linked ${result.links.length} paths in ${result.cwd}`,
+    ...result.links.flatMap(({ path, target, previousTarget }) =>
+      previousTarget === undefined ? [] : `  ${path} -> ${target} (it was a link to ${previousTarget})`),
+  ].join("\n") + "\n");
 }
