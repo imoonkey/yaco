@@ -28,7 +28,6 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
   file can be moved to the root of the project.
 - **Faster:** the worktree list of a large repository, and the history after its first opening.
 - The app has the name YACO in the tab and on a phone.
-
 - **Tasks** show the state of their agent: works, waits for you, crashed, at its limit, or no session, also
   in Gantt and on the phone. The filter counts the tasks of each state, the search finds an agent, a
   worktree or a tag, and the details open the worktree. Running tasks come before ready ones.

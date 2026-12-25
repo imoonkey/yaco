@@ -1,3 +1,10 @@
+## 2026-12-25: An agent asks in the bell and works on, and the tasks show their agents
+
+- `yaco agent ask` files a question with up to 3 options. It is a row with buttons in the bell, with no toast and no push, and the agent works on. Only a tap of the user answers it.
+- The tasks view shows the state of the agent of each task, also in Gantt and on a phone, and the number of tasks in each state. The search finds an agent, a worktree or a tag, and the details say why a task is blocked and open its worktree.
+- **Fix:** a tick on one acceptance criterion set the whole task to done.
+- -> See: [asks.md](main/cli/asks.md), [notifications.md](main/app/ui/notifications.md), [components.md](main/app/frontend/components.md)
+
 ## 2026-12-25: A plan is answered in Chat in the fullscreen renderer of Claude too
 
 - **Fix:** Chat gave only "Open Terminal" for a plan when Claude ran with `tui: fullscreen`. The dialog is read in both renderers now, also when the plan is scrolled in its window.
