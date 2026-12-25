@@ -1,4 +1,4 @@
-import { dictate } from '../chat/dictation'
+import { addToDraft } from '../chat/addToDraft'
 import { newRequestKey } from '../lib/takeRequest'
 import { useState, useCallback, useEffect, useRef, useMemo, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -139,7 +139,7 @@ function WorkspaceScreen({ voice, voiceSlot }: Pick<WorkspaceProps, 'voice' | 'v
     return {
       session,
       send: (text) => {
-        if (inChat(session)) dictate(session, text)
+        if (inChat(session)) addToDraft(session, text)
         else setTerminalSend({ text, key: newRequestKey(), instanceId: id })
         commands.clickSession(session)
       },

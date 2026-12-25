@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { writeTextToClipboard } from '../lib/clipboard'
 import { toLf } from '../lib/lineEnds'
+import { isImeKey } from '../lib/typing'
+import { useIsMobile } from '../hooks/useIsMobile'
 import type { Quote } from './context'
 
 const BUTTON = 'chat-plain-button h-8 px-3 text-ui-md cursor-pointer'
@@ -36,6 +38,7 @@ export function PreviewComment({ block, picked, html, content, filePath, keepKey
   const [text, setText] = useState(() => kept.get(keepKey) ?? '')
   const [shown, setShown] = useState({ isGone: false, first: 0 })
   const { isGone, first } = shown
+  const isMobile = useIsMobile()
   const boxRef = useRef<HTMLTextAreaElement>(null)
   // Only in an effect or an event: the preview moves the lines of a block after the render.
   const linesOf = () => ({ first: Number(block.dataset.sourceLineStart), last: Number(block.dataset.sourceLineEnd) })
@@ -78,7 +81,7 @@ export function PreviewComment({ block, picked, html, content, filePath, keepKey
     else toast.error('Copy failed')
   }
   const toSession = () => {
-    onQuote?.send(`${withSource('> ')}\n\n${text.trim()}`)
+    onQuote?.send(`${withSource('> ')}\n${text.trim()}`)
     close()
   }
 
@@ -93,8 +96,9 @@ export function PreviewComment({ block, picked, html, content, filePath, keepKey
         value={text}
         onChange={event => { setText(event.target.value); kept.set(keepKey, event.target.value) }}
         onKeyDown={event => {
-          if (event.nativeEvent.isComposing) return
-          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); save() }
+          if (isImeKey(event.nativeEvent)) return
+          // As in the composer: on a phone Enter makes a new line.
+          if (event.key === 'Enter' && !event.shiftKey && (!isMobile || event.metaKey || event.ctrlKey)) { event.preventDefault(); save() }
           if (event.key === 'Escape' && !text.trim()) { event.stopPropagation(); close() }
         }}
         className="preview-comment-box text-ui-xl"
