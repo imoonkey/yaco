@@ -55,4 +55,4 @@ export function sessionLogs(prefix = ""): Map<string, SessionLogs> {
 }
 
 export const sourceOf = ({ provider, sessionId, paths }: SessionLogs, handle = sessionId) =>
-  ({ handle, provider, sessionId, sessionPath: basename(dirname(paths.at(-1)!)) });
+  ({ handle, provider, pid: 0, sessionId, sessionPath: basename(dirname(paths.at(-1)!)) });

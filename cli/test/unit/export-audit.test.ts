@@ -290,7 +290,9 @@ const EXPECTED: Record<string, ExpectedExport> = {
   // exported reaches.
   "./core/agent/messages": {
     files: [
+      "src/lib/core/agent/claude-job.ts",
       "src/lib/core/agent/model.ts",
+      "src/lib/core/agent/providers/claude-chat-log.ts",
       "src/lib/core/agent/providers/message-read.ts",
       "src/lib/core/agent/providers/messages.ts",
       "src/lib/core/agent/providers/output.ts",
