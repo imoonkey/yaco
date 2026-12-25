@@ -31,7 +31,8 @@ import {
 //   - tasks-active keeps the activity column docked (migrated from the legacy
 //     close-surface case).
 
-const VHANDLE = 3 // ResizeHandle.tsx width
+const VHANDLE = 6 // The gap between two panes (index.css .resize-handle-v)
+const EDGE = 6 // The ground at each side of the panes (index.css .workspace-tree)
 const DOCK = 220 // default dock split basis
 const ACTIVITY = 280 // default activity split basis
 const PROJECTS = 120 // default projects leaf basis
@@ -95,7 +96,7 @@ test.describe('Desktop tree renderer — geometry', () => {
     const activityW = await widthOf(activity(page))
     expectApproxSize(activityW, ACTIVITY)
     // Editor group fills the remainder between dock and activity (two handles).
-    expectApproxSize(await widthOf(mainNode(page)), vw - dockW - activityW - 2 * VHANDLE, 16)
+    expectApproxSize(await widthOf(mainNode(page)), vw - dockW - activityW - 2 * (VHANDLE + EDGE), 16)
   })
 
   test('opening a file keeps the columns docked and shows the file in the working group', async ({ page, request }) => {
@@ -117,7 +118,7 @@ test.describe('Desktop tree renderer — geometry', () => {
     // Opening a file does NOT reflow the columns — the group already occupied its
     // width (no empty-editor-yields-space behavior anymore).
     expectApproxSize(mainW, emptyMain, 16)
-    expectApproxSize(mainW, vw - dockW - activityW - 2 * VHANDLE, 16)
+    expectApproxSize(mainW, vw - dockW - activityW - 2 * (VHANDLE + EDGE), 16)
     // The file shows in the working group's editor body.
     await expect(mainNode(page).locator('.cm-content')).toBeVisible({ timeout: 10_000 })
   })

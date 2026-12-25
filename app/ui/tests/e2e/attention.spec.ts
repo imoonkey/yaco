@@ -116,7 +116,7 @@ test.describe('Attention surfaces', () => {
     const panel = page.locator('.rounded-xl.w-\\[340px\\]')
     await expect(panel).toBeVisible()
 
-    // Match the LEAF row container (NotificationPanel `Row`: `cursor-pointer`),
+    // Match the LEAF row container (NotificationPanel `Row`: `list-row`),
     // never a bare `div`. The feed is GLOBAL, so a sibling
     // spec's Recent item ("Your turn", different location) coexists in the
     // panel; filtering on a bare `div` resolves to an ancestor that wraps BOTH
@@ -126,7 +126,7 @@ test.describe('Attention surfaces', () => {
     // spec's seeded items. The row renders the handle as its identity line, with
     // the project + time as faint meta — match on the handle, not a location.
     const row = (handleText: string) =>
-      panel.locator('div.cursor-pointer').filter({ hasText: handleText }).first()
+      panel.locator('div.list-row').filter({ hasText: handleText }).first()
 
     // The crashed item: title "Crashed (exit 3)".
     const crashedRow = row(crashed)
@@ -165,7 +165,7 @@ test.describe('Attention surfaces', () => {
     await expect(page.getByText('Needs you', { exact: true })).toBeVisible({ timeout: 10_000 })
 
     const panel = page.locator('.rounded-xl.w-\\[340px\\]')
-    const row = panel.locator('div.cursor-pointer').filter({ hasText: handle }).first()
+    const row = panel.locator('div.list-row').filter({ hasText: handle }).first()
     await expect(row).toBeVisible()
     // Title is the state; line-2 is the captured content (the state, then the notice),
     // NOT the old redundant `project / name` location template.
@@ -226,7 +226,7 @@ test.describe('Attention surfaces', () => {
 
     await loadProject(page, project)
     await page.getByRole('button', { name: 'Notifications', exact: true }).click()
-    const rows = page.locator('.rounded-xl.w-\\[340px\\] div.cursor-pointer')
+    const rows = page.locator('.rounded-xl.w-\\[340px\\] div.list-row')
     await expect(rows.filter({ hasText: works }).first()).toContainText('Replied The answer.')
     await expect(rows.filter({ hasText: over }).first()).toContainText('Your turn A report.')
     await expect(rows.filter({ hasText: waits }).first()).toContainText('Replied Started.')

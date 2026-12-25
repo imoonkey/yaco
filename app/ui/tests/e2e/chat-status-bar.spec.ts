@@ -163,13 +163,13 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
 
       test('a long place is cut, the branch at its start, and nothing else', async ({ page }, info) => {
         const { answer, model, left, bypass } = MODEL[provider]
-        const long = checkout(project, 'a-folder-with-a-long-name', 'task/a-branch-with-a-very-long-name-that-ends-in-its-task')
+        const long = checkout(project, 'a-folder-with-a-very-long-name', 'task/a-branch-with-a-very-long-name-that-ends-in-its-task')
         session.cwd = long.cwd
         session.write('answer', 'Old answer', { ...answer, bypass: true })
         for (let n = 0; n < 80; n++) session.write('user', `Prompt ${n}`)
         session.write('user', 'Hello agent')
         await open(page)
-        await expect(part(page, 'folder')).toHaveText('a-folder-with-a-long-name')
+        await expect(part(page, 'folder')).toHaveText('a-folder-with-a-very-long-name')
         if (isPhone) await expect(part(page, 'branch')).toHaveCount(0)
         else await expect(part(page, 'branch')).toHaveText(/^\(….*in-its-task\)$/)
         await expect(part(page, 'model')).toHaveText(model)

@@ -185,14 +185,14 @@ test.describe('Shared state: attention', () => {
       // siblings inside the same wrapper. Scope a row lookup to ONE section so we
       // can tell "in Ready" from "in Recent" — both render the same "Your turn"
       // title and the same project. Anchor on the section's header, then take the
-      // sibling rows (`div.cursor-pointer`) filtered to the unique per-run
+      // sibling rows (`div.list-row`) filtered to the unique per-run
       // project name.
       const panel = (page: Page) => page.locator('.rounded-xl.w-\\[340px\\]')
       const sectionRow = (page: Page, label: string, location: string) =>
         panel(page)
           .locator('div.sticky')
           .filter({ hasText: label })
-          .locator('xpath=following-sibling::div[contains(@class,"cursor-pointer")]')
+          .locator('xpath=following-sibling::div[contains(@class,"list-row")]')
           .filter({ hasText: location })
 
       // Both tabs project the SAME server state → both show the Ready item in the

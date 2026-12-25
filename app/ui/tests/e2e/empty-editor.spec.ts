@@ -17,7 +17,8 @@ import {
 // whether a file is open. These boundingBox assertions pin that uniform geometry.
 
 const DOCKED_ACTIVITY = 280 // default activity split basis (with the working group present)
-const VHANDLE = 3 // VResizeHandle width (workspace/ResizeHandle.tsx)
+const VHANDLE = 6 // The gap between two panes (index.css .resize-handle-v)
+const EDGE = 6 // The ground at each side of the panes (index.css .workspace-tree)
 
 let provisioned: FixtureProject[] = []
 
@@ -74,7 +75,7 @@ test.describe('Working group sizing (geometry)', () => {
     // The activity column holds its docked width (no empty-editor-yields-space), and
     // the working group fills the middle between sidebar and activity (two handles).
     expectApproxSize(emptyActivity, DOCKED_ACTIVITY)
-    expectApproxSize(emptyMain, viewportWidth - sidebarWidth - emptyActivity - 2 * VHANDLE, 14)
+    expectApproxSize(emptyMain, viewportWidth - sidebarWidth - emptyActivity - 2 * (VHANDLE + EDGE), 14)
     // No working-area tabs yet.
     await expect(mainPane(page).locator('[data-testid="group-tab"]')).toHaveCount(0)
 
