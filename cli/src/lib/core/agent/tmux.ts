@@ -430,28 +430,16 @@ export function snapshotTmuxProbe(): TmuxProbe {
 }
 
 const PASTE_CHUNK_CHARS = 500;
-const PASTE_CHUNK_LINES = 2;
 
 /** Claude folds one paste of ~800 characters or 3 line ends into a `[Pasted text]` block, and a
  * slash command in it does not run. */
 export function pasteChunks(text: string): string[] {
   const chunks: string[] = [];
-  let lines = PASTE_CHUNK_LINES;
-  let length = 0;
-  for (const line of text.match(/[^\n]*\n|[^\n]+/g) ?? []) {
-    const chars = Array.from(line);
-    if (lines < PASTE_CHUNK_LINES && length + chars.length <= PASTE_CHUNK_CHARS) {
-      chunks[chunks.length - 1] += line;
-      lines += 1;
-      length += chars.length;
-      continue;
-    }
-    for (let i = 0; i < chars.length; i += PASTE_CHUNK_CHARS) {
-      const piece = chars.slice(i, i + PASTE_CHUNK_CHARS);
-      chunks.push(piece.join(""));
-      length = piece.length;
-    }
-    lines = 1;
+  const lines = text.match(/[^\n]*\n|[^\n]+/g) ?? [];
+  // An odd line is the first one: a TUI makes an image of a path that is a paste of its own.
+  for (let at = 0, next = 2 - (lines.length % 2); at < lines.length; at = next, next += 2) {
+    const chars = Array.from(lines.slice(at, next).join(""));
+    for (let i = 0; i < chars.length; i += PASTE_CHUNK_CHARS) chunks.push(chars.slice(i, i + PASTE_CHUNK_CHARS).join(""));
   }
   return chunks;
 }

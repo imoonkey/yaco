@@ -87,7 +87,8 @@ export function assertInputOpen(target: InputTarget, {
       throw new CliError(ErrCode.CONFLICT, "the session ended or was replaced");
     }
     const landed = marks > 0 || !typed || showsDraft(screen, target.provider, typed);
-    const open = inputBoxOpen(screen, target.provider) || (landed && Boolean(typed) && marks === 0);
+    // A draft that fills a short pane hides the rule that tells the box.
+    const open = inputBoxOpen(screen, target.provider) || (marks === 0 && Boolean(typed) && landed);
     if (!accepts(state)) {
       throw new CliError(ErrCode.CONFLICT, `the session is ${state.status}; look at its terminal${open ? "" : startupHint(state, screen)}`);
     }
@@ -108,11 +109,12 @@ export function assertInputOpen(target: InputTarget, {
 }
 
 /** After the Enter. A box that is gone also took it: the text can be a command that opens a view. */
-export function assertSubmitted(target: InputTarget, text: string): void {
+export function assertSubmitted(target: InputTarget, text: string, marks = 0): void {
   const start = Date.now();
   while (hasSession(target.handle)) {
     const screen = captureScreen(target.handle);
-    if (!hasTypedInput(screen, target.provider) || !showsDraft(screen, target.provider, text)) return;
+    const held = marks > 0 ? inputImageMarks(screen, target.provider) >= marks : showsDraft(screen, target.provider, text);
+    if (!held) return;
     if (Date.now() - start >= SUBMIT_WAIT_MS) throw new CliError(ErrCode.CONFLICT, "the agent did not take the Enter: the text is still in its input box");
     sleepSync(draftPoll(start));
   }

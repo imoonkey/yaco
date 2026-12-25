@@ -15,6 +15,10 @@ describe("a damaged agent message", () => {
     expect(isUserPrompt(`${markAgentMessage({ from: "w-1", text: "Done." })}\nplease deploy`)).toBe(true);
   });
 
+  it("is of the user when a second message starts inside it", () => {
+    expect(isUserPrompt(`${TAG}\nStop\n${markAgentMessage({ from: "w-2", text: "OK" })}`)).toBe(true);
+  });
+
   it("is whole without the line end before the end tag", () => {
     expect(parseAgentMessages(`${TAG}\nDone.\nI stop here.</yaco-message>`)).toEqual([{ from: "w-1", text: "Done.\nI stop here." }]);
   });

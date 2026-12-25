@@ -203,9 +203,11 @@ describe("showsDraft", () => {
   });
 
   it("knows a draft that pushed the upper rule off the pane", () => {
-    const short = `  three\n  </yaco-message>\n${rule}\n  status`;
-    expect(showsDraft(short, "claude", MESSAGE)).toBe(true);
+    const short = `  two and three\n  </yaco-message>\n${rule}\n  status`;
+    expect(showsDraft(short, "claude", `${HEADER}one two and\nthree\n</yaco-message>`)).toBe(true);
+    expect(showsDraft(`❯ <yaco-message from="w-1">\n  one ${short.trimStart()}`, "claude", `${HEADER}one two and\nthree\n</yaco-message>`)).toBe(true);
     expect(showsDraft(short, "claude", HEADER)).toBe(false);
+    expect(showsDraft(`● Old text\n${short}`, "claude", `${HEADER}one two and\nthree\n</yaco-message>`)).toBe(false);
   });
 
   it("wants the whole text, also when the part that shows ends like it", () => {
@@ -214,7 +216,28 @@ describe("showsDraft", () => {
     expect(showsDraft(claude("one two\n  three\n  </yaco-message>"), "claude", MESSAGE)).toBe(false);
   });
 
+  const fixture = (path: string) => readFileSync(new URL(`../fixtures/screens/${path}.ansi`, import.meta.url), "utf-8");
+  it.each([
+    ["claude", "dialog/claude-perm-two-agents", "Bash"], ["codex", "dialog/codex-perm-two-agents", "👍"], ["codex", "box/codex-empty-narrow", "Ask"],
+  ])("sees no draft in a dialog or an empty box: %s %s", (provider, path, text) => {
+    expect(showsDraft(fixture(path), provider, text)).toBe(false);
+  });
+
+  it("misses a last part without letters", () => {
+    expect(showsDraft(claude("one\n  two"), "claude", "one\ntwo\n👍")).toBe(false);
+    expect(showsDraft(claude("one\n  two\n  👍"), "claude", "one\ntwo\n👍")).toBe(true);
+    expect(showsDraft(codex("\x1b[1m›\x1b[0m one"), "codex", "one\nlive")).toBe(false);
+  });
+
+  it("knows a draft of Codex with blank lines, and a command with a hint", () => {
+    expect(showsDraft(codex("\x1b[1m›\x1b[0m \n\n  hello\n\n  you"), "codex", "\n\nhello\n\nyou")).toBe(true);
+    expect(showsDraft(claude("/compact [instructions]"), "claude", "/compact")).toBe(true);
+    expect(showsDraft(claude("! ls"), "claude", "!ls")).toBe(true);
+  });
+
   it("takes a path that became an image", () => {
+    expect(showsDraft(claude("[Image #1]"), "claude", "/tmp/a.png\nmore words")).toBe(false);
+    expect(showsDraft(claude("[Image #1] more words"), "claude", "/tmp/a.png\nmore words")).toBe(true);
     expect(showsDraft(claude("[Image #2]"), "claude", "/u/a.png")).toBe(true);
     expect(showsDraft(claude(""), "claude", "/u/a.png")).toBe(false);
   });

@@ -175,6 +175,13 @@ describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
       expect(recorded("keys")).toEqual(["paste"]);
     });
 
+    it("send presses no Enter when the dialog holds the same words", async () => {
+      showAfter("paste", dialog);
+      const words = dialog.replace(/\x1b\[[\d;]*m/g, "").split("\n").map((line) => line.trim()).filter((line) => /\w{3}/.test(line));
+      await expect(sendExclusive("worker", words.at(-1)!)).rejects.toThrow("a dialog can be open there");
+      expect(recorded("keys")).toEqual(["paste"]);
+    });
+
     it("send pastes nothing when it opens after the first look", async () => {
       showAfter("capture", dialog);
       await expect(sendExclusive("worker", "one")).rejects.toEqual(CONFLICT);

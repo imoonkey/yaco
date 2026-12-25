@@ -65,19 +65,19 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
   const marked = from === null || answers || isSlashCommand(message) ? message : markAgentMessage({ from: from === "unknown" ? "unknown-agent" : from.handle, text: message });
   // A space keeps the first path from the last word, and closes a popup too.
   const text = images.length > 0 ? `${marked} ` : answers ? marked : closePopup(marked, target.provider);
-  const typedMarks = imageMarks(message);
+  const marks = images.length > 0 ? imageMarks(message) + images.length : 0;
   const hint = writeProcessingHint(before, /^\/compact(\s|$)/.test(message));
   try {
     sendKeys(name, text, (typed, attached, screen) => {
       if (answers) return;
       try {
-        assertInputOpen(target, { accepts, typed, marks: attached > 0 ? typedMarks + attached : 0, screen });
+        assertInputOpen(target, { accepts, typed, marks: attached > 0 ? marks - images.length + attached : 0, screen });
       } catch (error) {
         if (!typed || !(error instanceof CliError)) throw error;
         throw new CliError(error.code, `${error.message}. Not sent: the text can be in the terminal`);
       }
     }, images);
-    if (!answers) assertSubmitted(target, text);
+    if (!answers) assertSubmitted(target, text, marks);
   } catch (error) {
     if (hint) revertHint(before, hint);
     throw error;

@@ -48,7 +48,7 @@ const TEXT = "one\ntwo\nthree";
 it("looks before each paste and before the Enter", () => {
   const looks: [string, number][] = [];
   sendKeys("fake", TEXT, (typed) => { looks.push([typed, calls().length]); });
-  expect(looks).toEqual([["", 1], ["one\ntwo\n", 2], [TEXT, 4]]);
+  expect(looks).toEqual([["", 1], ["one\n", 2], [TEXT, 4]]);
   expect(calls()).toEqual([...PASTED, LOOK, "send-keys"]);
 });
 

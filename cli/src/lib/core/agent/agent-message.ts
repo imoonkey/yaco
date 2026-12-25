@@ -7,7 +7,7 @@ export interface AgentMessage {
   text: string;
 }
 
-const MARKED = /<yaco-message from="([\w-]+)">\n([\s\S]*?)\n?<\/yaco-message>((?:\s*\[Image #\d+\])*)\s*/y;
+const MARKED = /<yaco-message from="([\w-]+)">\n((?:(?!<yaco-message\b)[\s\S])*?)\n?<\/yaco-message>((?:\s*\[Image #\d+\])*)\s*/y;
 
 /** A half message with more than the tag can hold words that the user added to it, so it stays theirs. */
 const ONLY_TAG = /^<yaco-message from="([\w-]+)">$/;
