@@ -289,7 +289,7 @@ app.get('/:project/compare', withProject, async (c) => {
   }
   if (unsafeRef(base) || unsafeRef(compare)) return fail(c, 400, 'invalid ref')
 
-  const result = await git(proj.path, ['diff', '--name-status', '-z', ...compareRange(base, compare)])
+  const result = await git(proj.path, ['diff', '--name-status', '-z', ...compareRange(base, compare), '--'])
   if (!result.ok) return compareFailed(c, result, base, compare)
 
   const statusMap: Record<string, GitChange['status']> = { M: 'M', A: 'A', D: 'D', R: 'M' }
@@ -302,7 +302,7 @@ app.get('/:project/compare', withProject, async (c) => {
     files.push({ path: fields[i + 1], status: statusMap[letter] ?? 'M' })
   }
 
-  const statResult = await git(proj.path, ['diff', '--shortstat', ...compareRange(base, compare)])
+  const statResult = await git(proj.path, ['diff', '--shortstat', ...compareRange(base, compare), '--'])
   const stats = parseShortstat(statResult.stdout)
 
   return c.json({ files, stats })

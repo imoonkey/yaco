@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { execFileSync } from 'child_process'
-import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
@@ -63,6 +63,11 @@ describe('git refs of a request', () => {
     git(repo, 'mv', '设计 1.md', 'b.md')
     git(repo, 'commit', '-q', '-am', 'renamed')
     expect((await files('HEAD~1', 'HEAD')).map((f: { path: string }) => f.path)).toContain('b.md')
+  })
+
+  it('does not take a folder for a ref', async () => {
+    mkdirSync(join(repo, 'folder'))
+    expect((await gitRoutes.request('/p/compare?base=folder&compare=Working%20Tree')).status).toBe(400)
   })
 
   it('says that a ref is unknown', async () => {
