@@ -161,3 +161,10 @@ it('puts a copy control on a code block, whose text is the source', () => {
   expect(control.getAttribute('aria-label')).toBe('Copy code')
   expect(control.parentElement!.querySelector('code')!.textContent).toBe('const a = "<b>"\n\nrun(a)')
 })
+
+it('colors the lines of a diff block, and its text stays the source', () => {
+  const text = '--- a/x\n+++ b/x\n@@ -1 +1 @@\n same\n-<b>\n+new\n\n+last'
+  const code = render(`\`\`\`diff\n${text}\n\`\`\``).querySelector('code')!
+  expect([...code.children].map(line => line.getAttribute('data-line'))).toEqual(['heading', 'heading', 'hunk', 'context', 'removed', 'added', 'heading', 'added'])
+  expect(code.textContent).toBe(text)
+})
