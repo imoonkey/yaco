@@ -106,5 +106,5 @@ yaco worktree cleanup <slug> [--base <target> | --force] --json # one worktree; 
 - `cleanup <slug>` refuses a worktree with a session, changes, local ignored files (`.env*`,
   a plan folder, a git repository), commits that no ref has, or a branch that is not merged into the
   base, and says why. A refusal deletes nothing. After a merged PR, first `git pull` in the main checkout;
-  a squash merge needs `--force`.
+  a squash or rebase merge needs `--force`.
 - **`--force` discards local state, unmerged commits and the folder of a session.** Use it only deliberately.

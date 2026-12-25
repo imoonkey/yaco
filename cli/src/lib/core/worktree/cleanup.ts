@@ -45,9 +45,9 @@ export function cleanupWorktree(slug: string, opts: CleanupOptions = {}): Cleanu
     try {
       assertMergedInto(repoRoot, branch, base, prefix);
     } catch (error) {
-      if (opts.base !== undefined || !(error instanceof CliError)) throw error;
-      throw new CliError(error.code, `${error.message}. If a pull request merged it, \`git pull\` in the main checkout first; ` +
-        `if another branch has its commits, use --base <branch>. --force deletes the branch, also after a squash merge`);
+      if (opts.base !== undefined || !(error instanceof CliError) || error.code !== ErrCode.CONFLICT) throw error;
+      throw new CliError(error.code, `${error.message}. If a pull request merged it, update ${base} first (\`git pull\` in its checkout); ` +
+        `if another branch has its commits, use --base <branch>. --force deletes the branch with its commits: a squash or rebase merge needs it`);
     }
   };
 
