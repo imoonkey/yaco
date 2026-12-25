@@ -13,8 +13,6 @@ import { optionId, usePicker } from './usePicker'
 import { usePromptHistory } from './usePromptHistory'
 import { MicButton, TakeFailure, TakeStatus, type ChatVoice } from './VoiceTake'
 
-const MAX_HEIGHT_PX = 168
-
 export interface ComposerProps {
   handle: string
   voice: ChatVoice
@@ -59,7 +57,7 @@ export function Composer({
   const fitHeight = useCallback(() => {
     const input = inputRef.current!
     input.style.height = 'auto'
-    input.style.height = `${Math.min(input.scrollHeight, MAX_HEIGHT_PX)}px`
+    input.style.height = `${input.scrollHeight}px`
   }, [])
   useLayoutEffect(fitHeight, [draft, fitHeight])
   // Another width wraps the draft again. The foot row has that width, and a height that

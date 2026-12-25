@@ -751,9 +751,10 @@
   border-color: color-mix(in srgb, var(--sol-blue) 58%, var(--sol-border));
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--sol-blue) 12%, transparent);
 }
-.chat-composer textarea { color: var(--sol-text-dark); line-height: var(--lh-normal); }
+.chat-composer textarea { max-height: 168px; color: var(--sol-text-dark); line-height: var(--lh-normal); }
 @media (pointer: fine) {
   .chat-composer textarea { min-height: 44px; }
+  .chat-foot:not(:has(> .chat-question)) .chat-composer textarea { max-height: max(168px, 40cqh); }
 }
 /* The box around it shows the focus. */
 .chat-composer textarea:focus-visible { outline: none; }

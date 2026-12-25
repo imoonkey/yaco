@@ -208,6 +208,7 @@ One line above the messages (`PromptBar`) has the prompt of the user that the vi
 
 - Desktop: Enter sends, Shift+Enter and Alt+Enter are a new line. Mobile: Enter is a new line. Enter during IME composition never sends.
 - The draft, the sent messages and the Stop lock are held in memory by session (`sessionStore.ts`), so a change of view or tab keeps them. The draft, the sent messages and the half-made answers of the newest five prompts are also in localStorage (`yaco-chat-draft:<handle>`, `yaco-chat-sent:<handle>`, `yaco-chat-choices:<handle>`), so a reload keeps them. All of it follows a rename of the session, and a send, a Stop, an upload or a dictation that still runs ends under the new name (`chatOwner`).
+- The input grows with its text: on the desktop to 40% of the height of the chat, on a phone and below an open card to 168 px.
 - Escape in the composer is Stop, with the same lock. An open list closes first, and during a voice take it does nothing.
 - Stop sends one Escape, but not while a dialog is open: then the reason is shown. It is then disabled until the status or the last item changes, or 3 s pass. A double Escape opens the rewind dialog of Claude.
 - The root carries `data-terminal-surface`, so that the keyboard shrinks the layout as it does for the terminal. -> See: [mobile.md](mobile.md#virtual-keyboard)
