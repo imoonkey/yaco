@@ -98,7 +98,7 @@ export function nextRecord(current: PromptRecord | null, event: PromptEvent, ses
       if (!current || !isCall(current.call, callText(event.tool ?? "", event.input))) {
         return { ...marker(event, session), ...(isUnknownAgent ? {} : { early: true }) };
       }
-      return { ...current, input: undefined, ...keptInput(event.input), open: true, cwd: event.cwd ?? current.cwd };
+      return { ...current, input: undefined, ...keptInput(event.input), open: true, at: new Date().toISOString(), cwd: event.cwd ?? current.cwd };
     }
     case "PostToolUse":
     case "PostToolUseFailure":

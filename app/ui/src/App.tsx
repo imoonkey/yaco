@@ -175,8 +175,9 @@ function App() {
     }
     add(snapshot.ready, 'ready')
     add(snapshot.needsYou, 'needs-you')
+    for (const key of snapshot.withParent) waits.set(key, { kind: 'with-parent', since: 0 })
     return waits
-  }, [snapshot.ready, snapshot.needsYou])
+  }, [snapshot.ready, snapshot.needsYou, snapshot.withParent])
 
   // Only a live row counts for "blocked": a dismissed or resolved one is in `recent`.
   const attentionTaskIds = useMemo(() => {

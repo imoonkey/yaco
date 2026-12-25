@@ -3,7 +3,7 @@ import { TASKS_DIR } from 'yaco-cli/core/paths'
 import { loadTaskStore } from 'yaco-cli/core/task'
 import { clampNotice } from 'yaco-cli/core/agent'
 import { loadProjects, type Project } from './projects'
-import { readAllSessionsFromStateFiles } from './agent'
+import { askParentSession, readAllSessionsFromStateFiles } from './agent'
 import { getAllPinnedSessions, renamePinnedSessions, getUnreadWatermarks, mergeUnreadWatermarks, addDismissedActGeneration, getDismissedActGenerations, removeDismissedActGenerations } from './ui-state'
 import { broadcastAttention, broadcastChange } from './notify'
 import { deliverPush } from './web-push'
@@ -109,7 +109,7 @@ export async function currentAttentionSnapshot(): Promise<AttentionSnapshot> {
     getDismissedActGenerations(),
   ])
   const events = await collectEvents(projects, { sessions, tasks }, readEvents)
-  return projectAttention({ events, sessions, tasks, pins, watermarks, nowMs: Date.now(), dismissedActGen })
+  return projectAttention({ events, sessions, tasks, pins, watermarks, nowMs: Date.now(), dismissedActGen, askedParent: engine?.askedParent() })
 }
 
 /** A task of a store that cannot be read is not gone. */
@@ -137,6 +137,7 @@ export async function startAttentionEngine(): Promise<void> {
     readEvents,
     appendEvent,
     now: () => Date.now(),
+    askParent: askParentSession,
     broadcast: (snapshot) => {
       pushQueue.onSnapshot(snapshot)
       broadcastAttention(snapshot)

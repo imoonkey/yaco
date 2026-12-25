@@ -121,7 +121,7 @@ yaco agent list --all
 yaco agent status <handle>
 ```
 
-Answer a dialog of your own child; a permission is for the user to decide. `yaco agent status <handle> --json`
+Answer a dialog of your own child; yaco sends you its permission requests, and what you may decide. `yaco agent status <handle> --json`
 has it in `prompt`: `echo '{"id":"<prompt.id>","answers":[{"options":[0]}]}' | yaco agent answer <handle> --stdin`,
 one answer for each question, options counted from 0.
 

@@ -162,10 +162,26 @@ mirrors the JSON shape). Builds `AttentionSnapshot`:
   `spawnedBy='agent'` → DELEGATED; unknown → OWNED (fail-safe: notify). Computed
   at projection time, so a later pin reclassifies. For **ACT** this drives
   `SUPPRESS`: a `session_crashed` and a `task_blocked` always page; a delegated
-  `session_blocked` is suppressed only while its immediate same-project parent is
+  `session_blocked` other than a permission is suppressed only while its immediate same-project parent is
   live + `processing` + the block's age `< GRACE_MS` (10 min) + not future-dated —
   otherwise it fails open and pages (pinned ⇒ OWNED ⇒ pages). `nowMs` is injected
   by the engine/cold-feed so the projector stays pure.
+
+## A permission request of a child
+
+A session that an agent started asks that agent first (`ASK_PARENT_MS`, 60 s; Claude refuses some
+requests itself after 2 minutes, so the user needs the rest). The engine holds the request from its
+first look, and after the debounce runs `yaco agent ask-parent`. -> See: [prompts](../../cli/prompts.md#the-parent-first)
+
+| Then | The user |
+|---|---|
+| the parent answers in time | sees only "Asked its parent" in the row of the session (`withParent` of the snapshot) |
+| the time is over | gets the row in the bell, the toast and the push |
+| the parent is gone, blocked or crashed, or the command failed | gets them at once |
+| the session is pinned | gets them at once |
+| the server started again meanwhile | gets them at once, perhaps a second time (only a request younger than 2 minutes) |
+
+The time is only in memory, so each doubt goes to the user. When two subagents of a child ask at once, the parent hears only of the one on the screen; the other goes to the user when the time is over. The parent can be in another project.
 
 ## Row anatomy & the `notice` field
 

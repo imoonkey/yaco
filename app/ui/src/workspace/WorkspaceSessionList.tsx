@@ -60,6 +60,7 @@ export function SessionItem({
   rollupBadge,
   ask,
   yourTurn = false,
+  withParent = false,
   waitSince,
   lines = 2,
   shortcutIndex,
@@ -93,6 +94,8 @@ export function SessionItem({
   ask?: string | null
   /** The session has an unread result in the bell. */
   yourTurn?: boolean
+  /** Its parent has its permission request now, so nothing is for the user yet. */
+  withParent?: boolean
   /** When the wait in the bell began (epoch ms); it orders the list. */
   waitSince?: number
   /** Height of the row. The list decides it, so that a new state does not move the rows below. */
@@ -149,7 +152,8 @@ export function SessionItem({
   const isPlaceholder = session.name.startsWith(STARTING_SESSION_PREFIX)
   const displayName = isPlaceholder ? 'Starting…' : session.name
   const summary = sanitizeSummary(session.summary, session.name)
-  const lead = waitLabel(session)
+  const lead = withParent ? 'Asked its parent' : waitLabel(session)
+  const leadColor = withParent ? 'var(--sol-text-faint)' : session.status === 'crashed' ? 'var(--sol-red)' : 'var(--sol-orange)'
   const nameMatch = fieldMatch(searchMatch, 'name')
   const summaryMatch = fieldMatch(searchMatch, 'summary')
   const worktreeMatch = fieldMatch(searchMatch, 'worktree')
@@ -163,7 +167,7 @@ export function SessionItem({
 
   const companionColor = 'var(--sol-text-faint)'
 
-  const waits = lead !== null || yourTurn || !!ask
+  const waits = (lead !== null && !withParent) || yourTurn || !!ask
   // What the agent asks or said last, else what it was asked to do.
   const notice = (lead !== null || yourTurn) && !summaryMatch && !summarySnippet ? session.notice : undefined
   const since = waitSince ?? Date.parse(session.statusEnteredAt ?? '')
@@ -174,7 +178,7 @@ export function SessionItem({
   )
   const says = (
     <>
-      {lead && <span className="font-semibold mr-1.5" style={{ color: session.status === 'crashed' ? 'var(--sol-red)' : 'var(--sol-orange)' }}>{lead}</span>}
+      {lead && <span className="font-semibold mr-1.5" style={{ color: leadColor }}>{lead}</span>}
       {!lead && ask && <span className="font-semibold mr-1.5" style={{ color: 'var(--sol-orange)' }}>{ask}</span>}
       {session.worktree && !worktreeIcon && (
         <span className="mr-1.5 whitespace-nowrap">
@@ -222,7 +226,7 @@ export function SessionItem({
           <ChevronRight size={12} aria-hidden="true" style={{ transform: collapsed ? undefined : 'rotate(90deg)' }} />
         </button>
       ) : <span className="shrink-0 w-3.5" />}
-      <StateMark kind={stateKind(session.status, yourTurn)} label={lead ? (session.status === 'blocked' ? `blocked: ${lead}` : lead) : yourTurn ? (session.status === 'idle' ? 'Your turn' : 'Replied') : session.status} />
+      <StateMark kind={withParent ? 'works' : stateKind(session.status, yourTurn)} label={lead ? (session.status === 'blocked' ? `blocked: ${lead}` : lead) : yourTurn ? (session.status === 'idle' ? 'Your turn' : 'Replied') : session.status} />
       {renaming ? (
         <input
           ref={inputRef}

@@ -51,6 +51,8 @@ export interface AttentionSnapshot {
   badgesBySession: Record<string, AttentionBadge>
   global: AttentionBadge
   hidden: string[]
+  /** `project::name` of the sessions whose permission request their parent has now. */
+  withParent: string[]
 }
 
 export interface LiveSession {
@@ -94,6 +96,8 @@ export interface ProjectionInput {
   watermarks: Watermarks
   nowMs: number
   dismissedActGen?: Set<string>
+  /** The permission requests that a parent has now. */
+  askedParent?: ReadonlySet<string>
 }
 
 const SESSION_KINDS = new Set(['session_idle', 'session_blocked', 'session_crashed'])
@@ -241,6 +245,13 @@ interface ClassifiedAct {
   disposition: ActDisposition
 }
 
+/** In any project: a session name is unique on the machine. */
+export const parentOf = (s: LiveSession, sessions: readonly LiveSession[]): LiveSession | undefined =>
+  s.parentSession === undefined ? undefined : sessions.find(({ name }) => name === s.parentSession)
+
+export const canDecide = (parent: LiveSession | undefined): boolean =>
+  parent?.status === 'idle' || parent?.status === 'processing'
+
 const GRACE_MS = 10 * 60 * 1000
 const ANSWER_MAX_CHARS = 200
 
@@ -287,7 +298,8 @@ function buildOpenAct(input: ProjectionInput): AttentionItem[] {
   return items
 }
 
-/** Only a fresh delegated block stays hidden, while its parent works. Each doubt (no parent,
+/** A permission request stays hidden while its parent has it, and another fresh delegated block
+ * while its parent works. Each doubt (no parent,
  * another project, a bad time) goes to the user. */
 function ownerDisposition(
   item: AttentionItem,
@@ -304,6 +316,11 @@ function ownerDisposition(
 
   const pinned = isPinned(input.pins, proj, name)
   if (ownerClass(session, pinned) === 'OWNED') return 'SURFACE'
+
+  if (session.blockReason === 'permission') {
+    const isAsked = input.askedParent?.has(item.generation) && canDecide(parentOf(session, input.sessions))
+    return isAsked ? 'SUPPRESS' : 'SURFACE'
+  }
 
   const parentName = session.parentSession
   if (!parentName) return 'SURFACE'
@@ -574,10 +591,13 @@ export function projectAttention(input: ProjectionInput): AttentionSnapshot {
   const recent = buildHistory(input, live, liveOutOfRecent, readyGenerations)
 
   const suppressed = classified.filter((c) => c.disposition === 'SUPPRESSED').map((c) => c.item.generation)
+  const withParent = input.sessions.filter((s) => s.blockReason === 'permission' && s.statusEnteredAt !== undefined
+    && suppressed.includes(sessionGenerationId('session_blocked', s.project, s.name, s.statusEnteredAt)))
+    .map((s) => liveKey(s.project, s.name))
 
   const badges = buildBadges(needsYou, ready, buildParentMap(input.sessions))
 
-  return { needsYou, ready, recent, ...badges, hidden: [...hiddenQuestions(input.sessions), ...suppressed] }
+  return { needsYou, ready, recent, ...badges, hidden: [...hiddenQuestions(input.sessions), ...suppressed], withParent }
 }
 
 export function openAndReviewGenerations(input: ProjectionInput): {

@@ -65,6 +65,7 @@ function taskItem(over: Partial<AttentionItem> & { project: string; taskId: stri
 function makeSnapshot(over: Partial<AttentionSnapshot> = {}): AttentionSnapshot {
   return {
     needsYou: [],
+    withParent: [],
     ready: [],
     recentDone: [],
     badgesByProject: {},

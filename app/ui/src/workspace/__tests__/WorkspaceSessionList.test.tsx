@@ -111,6 +111,12 @@ describe('SessionItem — blocked', () => {
     render(<SessionItem {...baseProps()} session={makeSession({ status: 'blocked', blockReason })} />)
     expect(screen.getByTitle(label)).toBeTruthy()
   })
+
+  it('is quiet while its parent has the request', () => {
+    render(<SessionItem {...baseProps()} session={makeSession({ status: 'blocked', blockReason: 'permission' })} withParent />)
+    expect(screen.getByText('Asked its parent').style.color).toBe('var(--sol-text-faint)')
+    expect(screen.queryByText('Needs approval')).toBeNull()
+  })
 })
 
 it('an Enter for the candidates of an IME does not end a rename', () => {

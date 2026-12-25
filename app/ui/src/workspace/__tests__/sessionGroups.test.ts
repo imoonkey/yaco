@@ -28,6 +28,11 @@ describe('placeSessions', () => {
       .toEqual(['Working: lead', 'Working: worker'])
   })
 
+  it('leaves a request that the parent has with the working ones', () => {
+    expect(shape(place([make('lead'), make('worker', { status: 'blocked', parentSession: 'lead' })], { worker: { kind: 'with-parent', since: 0 } })))
+      .toEqual(['Working: lead', 'Working: worker'])
+  })
+
   it('gives a second line only to what is for the user', () => {
     const lines = (over: Partial<AgentSession>, wait?: SessionWait['kind']) =>
       place([make('s', { summary: 'Do the work', worktree: 'other', ...over })], wait ? { s: { kind: wait, since: 1 } } : {})[0].lines

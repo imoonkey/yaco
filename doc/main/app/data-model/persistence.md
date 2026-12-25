@@ -32,6 +32,7 @@ ${YACO_HOME:-~/.yaco}/
   sessions/                  # yaco agent session state: <handle>.json
   running/<handle>/          # the tool calls that run now, one file each, and background.json (mode 0600)
   live-text/                 # the replies that Claude writes now, <sessionId>.jsonl, 0700; files 0600, only while a Chat reads
+  answers.jsonl              # who answered which prompt, 0600; no command and no text
   prompts/                   # the open question or permission request of each agent
   agent/origins/             # who started each provider session
   accounts/<provider>/       # saved logins

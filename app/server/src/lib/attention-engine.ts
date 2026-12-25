@@ -6,10 +6,12 @@ import {
   projectAttention,
   hiddenQuestions,
   openAndReviewGenerations,
+  canDecide,
   idleNotifiable,
   newsGenerations,
   newsToKeep,
   ownerClass,
+  parentOf,
   sessionGenerationId,
   taskGenerationId,
   workBelowEndedAt,
@@ -29,6 +31,10 @@ export const MIN_PROCESSING_MS = 1_500
 export const SAFETY_TICK_MS = 60_000
 
 export const FINISHED_HOLD_MS = 15_000
+
+const REFUSED_AFTER_MS = 2 * 60_000
+/** Claude refuses some requests itself after 2 minutes, so the user needs a part of that. */
+export const ASK_PARENT_MS = 60_000
 
 export const OLD_EDGE_MS = 10 * 60_000
 
@@ -50,6 +56,8 @@ export interface AttentionEngineDeps {
   removeDismissedActGen: (dead: Set<string>) => Promise<void>
   broadcast: (snapshot: AttentionSnapshot) => void
   now: () => number
+  /** Tell the parent of this session about its permission request. False: it was not told. */
+  askParent: (sessionName: string) => Promise<boolean>
 }
 
 interface SessionCacheEntry {
@@ -112,6 +120,9 @@ export class AttentionEngine {
   private taskCache = new Map<string, TaskCacheEntry>()
   private knownGenerations = new Set<string>()
   private liveEdgeGenerations = new Map<string, AttentionType>()
+  /** The permission requests that a parent has now, and until when. Only in memory: after a restart
+   * they go to the user. */
+  private askedUntil = new Map<string, number>()
   private finishedFor = new Map<string, string>()
   private booted = false
   private recomputeInFlight = false
@@ -150,8 +161,21 @@ export class AttentionEngine {
       await this.appendEdge(cond.subject.project, cond.type, cond.generation, cond.subject, cond.meta, cond.tsMs)
       this.knownGenerations.add(cond.generation)
     }
+    for (const s of snapshot.sessions) if (this.wasWithParent(s, snapshot)) {
+      const generation = sessionGenerationId('session_blocked', s.project, s.name, s.statusEnteredAt!)
+      this.knownGenerations.delete(generation)
+      this.liveEdgeGenerations.set(generation, 'session_blocked')
+    }
 
     try { await this.project(snapshot) } finally { this.booted = true }
+  }
+
+  /** The server before this one can have left it to the parent and told nobody, so it interrupts:
+   * one alert too many is better than none. */
+  private wasWithParent(s: LiveSession, { pins, nowMs }: ProjectionInput): boolean {
+    return s.status === 'blocked' && s.blockReason === 'permission' && s.statusEnteredAt !== undefined
+      && ownerClass(s, pins[s.project]?.has(s.name) ?? false) === 'DELEGATED'
+      && nowMs - Date.parse(s.statusEnteredAt) < REFUSED_AFTER_MS
   }
 
   async recompute(): Promise<void> {
@@ -193,6 +217,37 @@ export class AttentionEngine {
     })
     const dismissedActGen = await this.pruneDismissedToLive(input, input.dismissedActGen)
     return { ...input, dismissedActGen }
+  }
+
+  askedParent(): ReadonlySet<string> {
+    const now = this.deps.now()
+    return new Set([...this.askedUntil].filter(([, until]) => now < until).map(([generation]) => generation))
+  }
+
+  /** From the first look, so that the bell does not show it before the parent is asked. */
+  private holdForParent(s: LiveSession, generation: string, snapshot: ProjectionInput, now: number): void {
+    const isOwned = ownerClass(s, snapshot.pins[s.project]?.has(s.name) ?? false) === 'OWNED'
+    if (this.askedUntil.has(generation) || s.blockReason !== 'permission' || isOwned || !canDecide(parentOf(s, snapshot.sessions))) return
+    this.hold(generation, now + ASK_PARENT_MS, now)
+  }
+
+  private hold(generation: string, until: number, now: number): void {
+    this.askedUntil.set(generation, until)
+    this.ensureWakeTimer(`asked:${generation}`, until - now)
+  }
+
+  /** Not awaited by the pass: the message can take seconds. */
+  private askParent(s: LiveSession, generation: string): void {
+    if (!this.askedUntil.has(generation)) return
+    this.deps.askParent(s.name)
+      .catch((err: Error) => { console.error(`[attention] cannot ask the parent of ${s.name}: ${err.message}`); return false })
+      .then((told) => {
+        if (told) return
+        this.askedUntil.delete(generation)
+        this.clearWakeTimer(`asked:${generation}`)
+        return this.recompute()
+      })
+      .catch((err) => console.error('[attention] pass failed:', err))
   }
 
   /** Remove only the dead ones: a `/dismiss` can add a live one at the same time. */
@@ -258,6 +313,8 @@ export class AttentionEngine {
       if (type) {
         const from = sessionGenerationId(type, s.project, oldName, s.statusEnteredAt)
         const to = sessionGenerationId(type, s.project, s.name, s.statusEnteredAt)
+        const until = this.askedUntil.get(from)
+        if (until !== undefined) this.hold(to, until, snapshot.nowMs)
         if (dismissedActGen.has(from)) {
           await this.deps.dismissActGen(to)
           dismissedActGen.add(to)
@@ -293,13 +350,14 @@ export class AttentionEngine {
         s.status === 'blocked' ? 'session_blocked'
         : s.status === 'idle' && idleNotifiable(s) && idleIsRealWork(s, entry.activeSince) ? 'session_idle'
         : null
-      if (debounced && s.statusEnteredAt) await this.evaluateDebouncedEdge(key, debounced, s, now)
+      if (debounced && s.statusEnteredAt) await this.evaluateDebouncedEdge(key, debounced, s, now, snapshot)
       else this.clearWakeTimer(key)
 
       // Last: when an append above throws, the next recompute tries it again.
       this.sessionCache.set(key, entry)
     }
 
+    for (const [generation, until] of this.askedUntil) if (now >= until) this.askedUntil.delete(generation)
     for (const key of [...this.sessionCache.keys()]) {
       if (!liveSessionKeys.has(key)) { this.sessionCache.delete(key); this.clearWakeTimer(key) }
     }
@@ -328,6 +386,7 @@ export class AttentionEngine {
     type: 'session_blocked' | 'session_idle',
     s: LiveSession,
     now: number,
+    snapshot: ProjectionInput,
   ): Promise<void> {
     const generation = sessionGenerationId(type, s.project, s.name, s.statusEnteredAt!)
     // Else each tick would start the timer again.
@@ -335,11 +394,13 @@ export class AttentionEngine {
       this.clearWakeTimer(key)
       return
     }
+    if (type === 'session_blocked') this.holdForParent(s, generation, snapshot, now)
     const enteredMs = Date.parse(s.statusEnteredAt!)
     const elapsed = Number.isFinite(enteredMs) && enteredMs <= now ? now - enteredMs : EDGE_DEBOUNCE_MS
     if (elapsed >= EDGE_DEBOUNCE_MS) {
       this.clearWakeTimer(key)
       await this.appendSessionEdge(type, s, now)
+      this.askParent(s, generation)
     } else {
       this.ensureWakeTimer(key, EDGE_DEBOUNCE_MS - elapsed)
     }
@@ -422,7 +483,7 @@ export class AttentionEngine {
 
   private async project(snapshot: ProjectionInput): Promise<void> {
     const events = await collectEvents(await this.deps.listProjects(), snapshot, this.deps.readEvents)
-    const projected = projectAttention({ ...snapshot, events })
+    const projected = projectAttention({ ...snapshot, events, askedParent: this.askedParent() })
 
     const surfaced = new Set<string>()
     for (const item of projected.needsYou) {

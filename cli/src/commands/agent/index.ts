@@ -11,6 +11,7 @@ import { extractResume, firstWordIndex } from "../../lib/core/agent/providers/ar
 import { start, requireProviderExecutable } from "./start.ts";
 import { sendExclusive } from "./send.ts";
 import { answer, parseAnswerRequest } from "./answer.ts";
+import { askParent } from "./ask-parent.ts";
 import { interrupt } from "./interrupt.ts";
 import { capture } from "./capture.ts";
 import { kill, killAll } from "./kill.ts";
@@ -45,6 +46,7 @@ const USAGE = `  yaco agent start <provider> ["prompt"] [-n|--name <handle>] [--
   yaco agent answer <name> --stdin              (answer the question on its screen: {"id","answers":[{"options":[0],"text"}]},
                                                  or the permission request: {"id","decision":"allow"|"deny"};
                                                  \`status --json\` has the id and the options in \`prompt\`)
+  yaco agent ask-parent <name>                  (the app: tell the parent of a session about its permission request)
   yaco agent interrupt <name>                   (stop the current turn; refuses while a dialog is open)
   yaco agent wait <name> (--idle | --from-start | --cursor <token> --offset <bytes>) [--timeout-ms <ms>] [--json]
                                                 (--idle: until it does not work any more; prints its last answer)
@@ -108,7 +110,7 @@ function helpOf(sub: string): string {
 
 /** Subcommands without a help text of their own, where `--help` is a flag at any place. */
 const HELP_ANYWHERE = new Set([
-  "answer", "capture", "interrupt", "kill", "list", "mark-crashed", "rename", "status", "whoami",
+  "answer", "ask-parent", "capture", "interrupt", "kill", "list", "mark-crashed", "rename", "status", "whoami",
 ]);
 
 /** `send` passes text on: after its first argument, `--help` is a part of the message. `start`
@@ -173,6 +175,7 @@ const SUB_FLAGS = {
   "_send-when-input-empty": ["--timeout-ms"],
   send: ["--stdin", "--if-ready", "--image", "--wait", "--timeout-ms"],
   answer: ["--stdin"],
+  "ask-parent": [],
   interrupt: [],
   capture: ["--lines", "--strip-ansi", "--wait"],
   kill: ["--all"],
@@ -441,6 +444,14 @@ export async function handleAgent(
         sent ? {} : { already: true },
         () => (sent ? `answered ${name}\n` : `${name} already has this answer\n`),
       );
+    }
+
+    case "ask-parent": {
+      const parsed = parseSubArgs("ask-parent", rest);
+      const name = parsed.positional[0];
+      if (!name || parsed.positional.length !== 1) throw new CliError(ErrCode.USAGE, "yaco agent ask-parent <name>");
+      const parent = await askParent(name);
+      return dual(parsed.options.json || opts.json, { parent }, () => `asked ${parent}\n`);
     }
 
     case "interrupt": {

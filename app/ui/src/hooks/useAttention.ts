@@ -53,6 +53,8 @@ export interface AttentionSnapshot {
   badgesByProject: Record<string, AttentionBadge>
   badgesBySession: Record<string, AttentionBadge>
   global: AttentionBadge
+  /** `project::name` of the sessions whose permission request their parent has now. */
+  withParent: string[]
 }
 
 export interface AttentionTaskIds {
@@ -67,7 +69,7 @@ export interface AttentionTarget {
 
 const EMPTY: AttentionSnapshot = {
   needsYou: [], ready: [], recentDone: [],
-  badgesByProject: {}, badgesBySession: {}, global: { count: 0, color: null },
+  badgesByProject: {}, badgesBySession: {}, global: { count: 0, color: null }, withParent: [],
 }
 
 /** A stale server can leave out an array, and the page must still render. */
@@ -79,6 +81,7 @@ function normalizeSnapshot(raw: Partial<AttentionSnapshot> | null | undefined): 
     badgesByProject: raw?.badgesByProject ?? {},
     badgesBySession: raw?.badgesBySession ?? {},
     global: raw?.global ?? { count: 0, color: null },
+    withParent: Array.isArray(raw?.withParent) ? raw.withParent : [],
   }
 }
 
