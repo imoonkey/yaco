@@ -117,6 +117,18 @@ describe("claude history list", () => {
     expect([[...summary].length, summary.isWellFormed(), summary.startsWith("a🙂")]).toEqual([1001, true, true]);
   });
 
+  it("takes the log with the first path when a session has two logs of the same time", async () => {
+    const at = "2026-06-04T10:00:00.000Z";
+    for (const cwd of [`${PROJECT}/b`, `${PROJECT}/a`, `${PROJECT}/c`]) writeClaudeSession("twice", [userLine("Same", at, cwd)], cwd);
+    expect((await readClaude()).map(({ sessionId, cwd }) => [sessionId, cwd])).toEqual([["twice", `${PROJECT}/a`]]);
+  });
+
+  it("takes the log with the first path when a session has two logs of the same time", async () => {
+    const at = "2026-06-04T10:00:00.000Z";
+    for (const cwd of [`${PROJECT}/b`, `${PROJECT}/a`, `${PROJECT}/c`]) writeClaudeSession("twice", [userLine("Same", at, cwd)], cwd);
+    expect((await readClaude()).map(({ sessionId, cwd }) => [sessionId, cwd])).toEqual([["twice", `${PROJECT}/a`]]);
+  });
+
   describe("a log that did not change", () => {
     const logOf = (id: string) => join(sandbox, ".claude", "projects", encodeClaudeCwd(PROJECT), `${id}.jsonl`);
 

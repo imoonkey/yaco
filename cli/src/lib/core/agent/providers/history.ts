@@ -332,21 +332,12 @@ async function claudeProjectDirs(projectPath: string): Promise<string[]> {
   return [...new Set([own, ...names.filter((n) => n.startsWith(prefix)).map((n) => join(claudeProjectsRoot(), n))])];
 }
 
-/** A thread that was resumed in a second folder has two logs. The path decides between equal
- * times, so that the order of the read does not count. */
+/** The newest first, and one for each session: a thread that was resumed in a second folder has two
+ * logs. The path decides between equal times, so that the order of the read does not count. */
 function newestPerSession(tails: ClaudeTail[]): ClaudeTail[] {
-  const best = new Map<string, ClaudeTail>();
-  for (const tail of tails) {
-    const prev = best.get(tail.sessionId);
-    if (!prev) {
-      best.set(tail.sessionId, tail);
-      continue;
-    }
-    const rank = updatedAtRank(tail.updatedAt);
-    const prevRank = updatedAtRank(prev.updatedAt);
-    if (rank > prevRank || (rank === prevRank && tail.path < prev.path)) best.set(tail.sessionId, tail);
-  }
-  return [...best.values()];
+  const seen = new Set<string>();
+  return tails.toSorted((a, b) => byUpdatedAtThenSessionId(a, b) || (a.path < b.path ? -1 : 1))
+    .filter(({ sessionId }) => !seen.has(sessionId) && seen.add(sessionId));
 }
 
 async function claudeList(rawProjectPath: string, cap: number): Promise<HistorySession[]> {
@@ -360,9 +351,7 @@ async function claudeList(rawProjectPath: string, cap: number): Promise<HistoryS
   const tails = await chunked(logs, ({ d, file }) => claudeTail(d.dir, file, d.index));
   const window = newestPerSession(
     tails.filter((t): t is ClaudeTail => t !== null && isPathDescendantOrEqual(t.cwd, projectPath)),
-  )
-    .sort(byUpdatedAtThenSessionId)
-    .slice(0, cap);
+  ).slice(0, cap);
 
   return chunked(window, claudeRow);
 }
