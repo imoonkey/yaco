@@ -28,7 +28,7 @@ const cases = SKINS.flatMap(({ id, light, dark }) => {
 const solarized = (() => {
   const css = readFileSync('src/index.css', 'utf8')
   const palette = block(css.slice(css.indexOf('/* Solarized Light palette */')), ':root')
-  return [...Object.keys(palette), 'warning', 'bubble-bg', 'tint-green', 'tint-red', 'tint-blue', 'tint-yellow']
+  return [...Object.keys(palette), 'warning', 'bubble-bg', 'on-fill', 'on-badge', 'on-match', 'tint-green', 'tint-red', 'tint-blue', 'tint-yellow']
 })()
 
 it('lists each theme under the name of its folder', () => {
@@ -68,5 +68,10 @@ it.each(cases)('$name is readable', ({ tokens }) => {
   for (const name of ['code-fg', 'syntax-comment', ...ACCENTS]) check(name, color('code-bg'), 'code-bg', 3)
   for (const name of ANSI) check(name, color('editor-bg'), 'the terminal', 3)
   check('base3', color('accent'), 'accent', 3.5)
+  for (const surface of ['editor-bg', 'bg']) {
+    check('muted', color(surface), surface, 3)
+    check('on-match', color(surface).map((v, i) => v * 0.81 + color('yellow')[i] * 0.19), `a search hit on ${surface}`, 4)
+  }
+  for (const name of ACCENTS) for (const text of ['on-fill', 'on-badge']) check(text, color(name), name, 3)
   expect(low).toEqual([])
 })

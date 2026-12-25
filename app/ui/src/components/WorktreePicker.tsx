@@ -160,7 +160,7 @@ export function WorktreePicker({ worktrees, activeWorktree, sessions, onSelect, 
               size={10}
               className="shrink-0"
               style={{
-                color: open ? 'var(--sol-accent)' : 'var(--sol-text)',
+                color: open ? 'var(--sol-blue)' : 'var(--sol-text)',
                 transform: open ? 'rotate(180deg)' : 'rotate(0deg)',
                 transition: 'transform 200ms cubic-bezier(0.2, 0, 0, 1), color 120ms',
               }}
@@ -173,7 +173,7 @@ export function WorktreePicker({ worktrees, activeWorktree, sessions, onSelect, 
             className="flex items-center justify-center shrink-0 w-[18px] h-[18px] rounded-sm"
             style={{ color: 'var(--sol-text)', transition: 'color 120ms, background-color 120ms' }}
             onClick={() => { onSelect(null); onOpenChange(false) }}
-            onMouseEnter={e => { e.currentTarget.style.color = 'var(--sol-accent)'; e.currentTarget.style.backgroundColor = 'var(--sol-hover-bg)' }}
+            onMouseEnter={e => { e.currentTarget.style.color = 'var(--sol-blue)'; e.currentTarget.style.backgroundColor = 'var(--sol-hover-bg)' }}
             onMouseLeave={e => { e.currentTarget.style.color = 'var(--sol-text)'; e.currentTarget.style.backgroundColor = '' }}
           >
             <X size={12} />

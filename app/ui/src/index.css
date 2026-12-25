@@ -46,6 +46,11 @@
   --sol-tint-blue: #268bd2;
   --sol-tint-yellow: #b58900;
 
+  /* Text on a filled accent, on a count badge and on a text search hit */
+  --sol-on-fill: var(--sol-base3);
+  --sol-on-badge: white;
+  --sol-on-match: var(--sol-base02);
+
   /* Terminal colors that are no accent */
   --sol-ansi-contrast: 1; /* The lowest contrast of a text; a provider can ask for more. */
   --sol-ansi-black: var(--sol-base02);
