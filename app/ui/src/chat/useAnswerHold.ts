@@ -7,9 +7,7 @@ const LONG_PART = 0.75
 
 /** The list follows the end until the start of the last answer reaches the top of the view: then it
  * stops there, so that the user can read from the start. Null `hold`: it does not follow, or never stops. */
-export function useAnswerHold(scrollerRef: RefObject<HTMLElement | null>, hold: (() => void) | null): RefObject<number | null> {
-  /** Where the list stopped. It can be near the end, but the user did not scroll there. */
-  const stoppedAt = useRef<number | null>(null)
+export function useAnswerHold(scrollerRef: RefObject<HTMLElement | null>, putAtRef: RefObject<number | null>, hold: (() => void) | null): void {
   const before = useRef<{ key: string | null; top: number; height: number } | null>(null)
   // After each render: that is when the text grows.
   useLayoutEffect(() => {
@@ -29,7 +27,6 @@ export function useAnswerHold(scrollerRef: RefObject<HTMLElement | null>, hold: 
     if ((!isOther && !hasGrownOut) || answer.height < scroller.clientHeight * LONG_PART) return
     hold()
     scroller.scrollTop += answer.top - LINE
-    stoppedAt.current = scroller.scrollTop
+    putAtRef.current = scroller.scrollTop
   })
-  return stoppedAt
 }

@@ -9,7 +9,7 @@ let answer = { key: '1:0', top: 100, height: 40 }
 const hold = vi.fn()
 function List({ follows = true }: { follows?: boolean }) {
   const scroller = useRef<HTMLDivElement>(null)
-  useAnswerHold(scroller, follows ? hold : null)
+  useAnswerHold(scroller, useRef<number | null>(null), follows ? hold : null)
   return <div ref={scroller}><div data-copyable data-block={answer.key === 'live' ? undefined : answer.key} /></div>
 }
 const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {

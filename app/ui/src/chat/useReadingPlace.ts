@@ -20,7 +20,7 @@ function blockAtTop(scroller: HTMLElement, height: number): Pick<ReadingPlace, '
   return null
 }
 
-export function useReadingPlace(handle: string, page: Transcript, scrollerRef: RefObject<HTMLElement | null>, onLaidOut: RefObject<() => void>): {
+export function useReadingPlace(handle: string, page: Transcript, scrollerRef: RefObject<HTMLElement | null>, onLaidOut: RefObject<() => void>, putAtRef: RefObject<number | null>): {
   place: ReadingPlace | null
   leaveAt: (frozen: FrozenTail | null, openRows: ReadonlySet<string>) => void
 } {
@@ -50,7 +50,9 @@ export function useReadingPlace(handle: string, page: Transcript, scrollerRef: R
     const goBack = () => {
       const at = reading.current
       const block = at && rowOf(scroller, at.key)
-      if (block) scroller.scrollTop += block.getBoundingClientRect().top - scroller.getBoundingClientRect().top - at.top
+      if (!block) return
+      scroller.scrollTop += block.getBoundingClientRect().top - scroller.getBoundingClientRect().top - at.top
+      putAtRef.current = scroller.scrollTop
     }
     goBack()
     let restored: number | null = scroller.scrollTop
@@ -104,7 +106,7 @@ export function useReadingPlace(handle: string, page: Transcript, scrollerRef: R
       document.removeEventListener('visibilitychange', save)
       save()
     }
-  }, [handle, epoch, place, scrollerRef, onLaidOut])
+  }, [handle, epoch, place, scrollerRef, onLaidOut, putAtRef])
 
   return { place, leaveAt }
 }

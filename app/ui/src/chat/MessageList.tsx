@@ -84,7 +84,9 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
   const scrollerRef = useRef<HTMLDivElement>(null)
   const olderRef = useRef<HTMLDivElement>(null)
   const onLaidOut = useRef(() => {})
-  const { place: kept, leaveAt } = useReadingPlace(placeKey, page, scrollerRef, onLaidOut)
+  /** Where the list itself put the view. It can be near the end, but the user did not scroll there. */
+  const putAtRef = useRef<number | null>(null)
+  const { place: kept, leaveAt } = useReadingPlace(placeKey, page, scrollerRef, onLaidOut, putAtRef)
   const [frozen, setFrozen] = useState<FrozenTail | null>(kept?.frozen ?? null)
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(kept?.openRows ?? new Set())
   useEffect(() => leaveAt(frozen, openRows), [leaveAt, frozen, openRows])
@@ -189,7 +191,7 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
     if (same) scroller.scrollTop += same.getBoundingClientRect().top - top
     if (scroller.scrollTop > -BOTTOM_PX) release()
   }
-  const stoppedAt = useAnswerHold(scrollerRef, stopsAtAnswer && turnOpen && visible && !frozen ? () => setFrozen({ end: page.end, sent, preview, working, atAnswer: true }) : null)
+  useAnswerHold(scrollerRef, putAtRef, stopsAtAnswer && turnOpen && visible && !frozen ? () => setFrozen({ end: page.end, sent, preview, working, atAnswer: true }) : null)
   const rest = useRef<ReturnType<typeof setTimeout>>(undefined)
   /** The place can be at the end in a list that is higher or wider now, and no scroll event says so.
    * A pane that is not shown has no height, and says it when it gets one. */
@@ -212,7 +214,7 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
       rest.current = setTimeout(drawLater, SCROLL_REST_MS)
       return
     }
-    if (frozen?.atAnswer && scrollerRef.current!.scrollTop === stoppedAt.current) return
+    if (frozen?.atAnswer && scrollerRef.current!.scrollTop === putAtRef.current) return
     if (atBottom && frozen?.atAnswer && tail.hasNew) {
       rest.current = setTimeout(readOn, SCROLL_REST_MS)
       return

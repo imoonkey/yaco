@@ -203,6 +203,34 @@ for (const device of Object.keys(DEVICES) as Device[]) {
     }
 
     if (device === 'phone') {
+      test('a stop near the end is still a stop after another pane', async ({ page }) => {
+        writeTurn(session, 1)
+        session.write('user', 'prompt 2.')
+        session.setStatus('processing')
+        session.hook('UserPromptSubmit', 'A')
+        await openChat(page, project, session, device)
+        await expect.poll(() => existsSync(session.liveText)).toBe(true)
+        const reply = session.reply('A')
+        const arrow = chat(page).getByRole('button', { name: 'Newest messages' })
+        for (let n = 0; n < 60 && !(await arrow.isVisible()); n++) {
+          reply.piece(`text line ${n}.\n\n`)
+          await page.waitForTimeout(150)
+        }
+        await expect(arrow).toBeVisible()
+        await page.waitForTimeout(300)
+        const at = () => scroller(page).evaluate(el => el.scrollTop)
+        expect(await at()).toBeGreaterThan(-32)
+        const before = await topOf(page, 'text line 0.')
+        await page.getByRole('button', { name: 'Browse', exact: true }).click()
+        await expect(scroller(page)).toBeHidden()
+        await page.getByRole('button', { name: 'Terminal', exact: true }).click()
+        await expect(scroller(page)).toBeVisible()
+        await page.waitForTimeout(500)
+        reply.piece('more.\n\nand more.\n\nand the last.', true)
+        await page.waitForTimeout(500)
+        expect(Math.abs(await topOf(page, 'text line 0.') - before)).toBeLessThanOrEqual(1)
+        await expect(arrow).toBeVisible()
+      })
       for (const [name, goesOn, leaves] of [['is the answer', false, false], ['goes into the fold', true, false], ['goes into the fold behind another pane', true, true]] as const) {
         test(`the next prompt does not move a long text that the user reads on, when it ${name}`, async ({ page }) => {
           writeTurn(session, 1)
