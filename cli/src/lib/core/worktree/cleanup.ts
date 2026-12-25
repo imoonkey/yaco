@@ -57,9 +57,9 @@ export function cleanupWorktree(slug: string, opts: CleanupOptions = {}): Cleanu
     assertCommitsHaveRef(worktreeDir);
   }
   assertMerged();
+  assertNoOtherCheckout(repoRoot, branch, worktreeDir);
   // The entry of a folder that is gone also stops the deletion of a branch.
   runGit(["worktree", "prune"], repoRoot);
-  assertNoOtherCheckout(repoRoot, branch, worktreeDir);
 
   if (existsSync(worktreeDir)) {
     const args = force
@@ -109,7 +109,7 @@ function assertNoOtherCheckout(repoRoot: string, branch: string, worktreeDir: st
   const other = runGit(["worktree", "list", "--porcelain"], repoRoot).stdout
     .split("\n\n")
     .map((block) => block.split("\n"))
-    .filter((lines) => lines.includes(`branch refs/heads/${branch}`))
+    .filter((lines) => lines.includes(`branch refs/heads/${branch}`) && !lines.some((line) => line.startsWith("prunable")))
     .map(([first = ""]) => first.replace(/^worktree /, ""))
     .find((path) => path !== own);
   if (other) throw new CliError(ErrCode.CONFLICT, `${branch} is also checked out in ${other}`);
