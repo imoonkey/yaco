@@ -45,6 +45,7 @@ function sameGroup({ steps: a, running: ranBefore, ...before }: ToolGroupProps, 
 }
 
 export const ToolGroup = memo(function ToolGroup({ steps, running, disclosures, ...detail }: ToolGroupProps) {
+  const label = toolGroupLabel(steps, running)
   const failed = callsOf(steps).filter(call => call.result?.isError).length
   const only = steps.length === 1 ? steps[0]! : null
   const isRunning = steps.some(step => runs(step, running))
@@ -55,8 +56,8 @@ export const ToolGroup = memo(function ToolGroup({ steps, running, disclosures, 
       disclosures={disclosures}
       label={(
         <>
-          <span className="shrink-0">{toolGroupLabel(steps, running)}</span>
-          {only && 'tool' in only && only.tool.path ? <FileFacts call={only} path={only.tool.path} /> : !isRunning && <GroupFacts steps={steps} />}
+          {label && <span className="shrink-0">{label}</span>}
+          {only && 'tool' in only && only.tool.path ? <FileFacts call={only} path={only.tool.path} /> : (!isRunning || (only && 'tool' in only && only.tool.isDescribed)) && <GroupFacts steps={steps} />}
           {failed > 0 && <span className="shrink-0" style={{ color: 'var(--sol-status-error)' }}>{failed} failed</span>}
         </>
       )}
@@ -90,7 +91,7 @@ function GroupFacts({ steps }: { steps: ToolStep[] }) {
   }
   if (files.size === 0) {
     const last = calls.at(-1)
-    return last ? <Summary text={last.tool.summary} /> : null
+    return last ? <CallSummary {...last.tool} /> : null
   }
   return (
     <>
@@ -115,7 +116,7 @@ function StepLabel({ step, running }: { step: ToolStep; running: boolean }) {
       <span className="shrink-0">{tool.name}</span>
       {tool.path
         ? <FileFacts call={step} path={tool.path} />
-        : <><Summary text={tool.summary} />{result?.diff && <DiffCounts diff={result.diff} />}</>}
+        : <><CallSummary {...tool} />{result?.diff && <DiffCounts diff={result.diff} />}</>}
       {result?.isError && FAILED}
       {running && RUNNING}
     </>
@@ -135,8 +136,15 @@ function FileFacts({ call: { result }, path }: { call: ToolCall; path: string })
   )
 }
 
+function CallSummary({ summary, isDescribed }: ToolCall['tool']) {
+  return isDescribed
+    ? <span className="min-w-0 truncate" style={{ color: 'var(--sol-text)' }}>{summary}</span>
+    : <Summary text={summary} />
+}
+
+/** An open row has it below, in full. */
 function Summary({ text }: { text: string }) {
-  return <span className="min-w-0 truncate text-ui-sm" style={{ color: 'var(--sol-text-faint)', fontFamily: 'var(--font-mono)' }}>{text}</span>
+  return <span className="chat-closed-only min-w-0 truncate text-ui-sm" style={{ color: 'var(--sol-text-faint)', fontFamily: 'var(--font-mono)' }}>{text}</span>
 }
 
 function Disclosure({ ids, disclosures, label, testId, children }: {

@@ -63,7 +63,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await openChat(page, project, session, device)
 
         await expect(scroller(page).getByText(/^Worked for 2m 14s · \d\d:\d\d$/)).toBeVisible()
-        await button(page, 'Ran 1 command, made 1 edit').click()
+        await button(page, 'Made 1 edit, ran 1 command').click()
         const row = button(page, /^Edit/)
         await expect(row).toContainText('+1 −1')
         const name = (await row.getByText('parser.ts', { exact: true }).boundingBox())!

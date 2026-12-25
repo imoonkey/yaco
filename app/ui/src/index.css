@@ -582,6 +582,7 @@
   min-height: 26px;
   color: var(--sol-text-faint);
 }
+.chat-disclosure[aria-expanded='true'] > .chat-closed-only { visibility: hidden; }
 .chat-disclosure:hover { background: var(--sol-subtle-bg); }
 .chat-notice[data-error], .chat-notice[data-error] .chat-disclosure { color: var(--sol-status-error); }
 @media (pointer: coarse) {

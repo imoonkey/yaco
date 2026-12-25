@@ -286,6 +286,9 @@ describe("claude records", () => {
   it("tool_use: each action, with its summary and input", () => {
     const use = (name: string, input: object) => claudeAssistant({ type: "tool_use", id: "toolu_1", name, input });
     expect(use("Bash", { command: "make\nmake test", description: "Build" })).toEqual([{
+      kind: "tool", callId: "toolu_1", action: "run", name: "Bash", summary: "Build", isDescribed: true, input: "make\nmake test",
+    }]);
+    expect(use("Bash", { command: "make\nmake test" })).toEqual([{
       kind: "tool", callId: "toolu_1", action: "run", name: "Bash", summary: "make make test", input: "make\nmake test",
     }]);
     expect(use("Edit", { file_path: "/r/a.ts", old_string: "a\nb", new_string: "c", replace_all: false })).toEqual([{
@@ -470,6 +473,17 @@ describe("codex records", () => {
       .toMatchObject({ isError: true, exitCode: 2, durationMs: 7939 });
   });
 
+  it.each([
+    ["cd /r/app && npm test", "npm test"],
+    ["cd '/r/my app'; ls", "ls"],
+    ["cd /r\nmake", "make"],
+    ["cd /r", "cd /r"],
+    ["cd /r || exit 1", "cd /r || exit 1"],
+    ["cdk deploy && ls", "cdk deploy && ls"],
+  ])("the summary of a command says what it does, not where: %j", (text, summary) => {
+    expect(command({ command: ["/bin/bash", "-lc", text] })[0]).toMatchObject({ summary, input: text });
+  });
+
   it("command that the user declined: its status, with no exit code or duration", () => {
     expect(codexItem({ type: "CommandExecution", id: "call_1", command: ["/bin/bash", "-lc", "rm x"], source: "agent", status: "declined" })[1])
       .toEqual({ kind: "tool_result", callId: "call_1", text: "declined", isError: true });
@@ -543,7 +557,7 @@ describe("codex records", () => {
       { kind: "tool_result", callId: "ws_1", text: "T\nhttps://example.com\nS", isError: false },
     ]);
     expect(codexItem({ type: "Extension", kind: "clock.sleep", id: "s_1", durationMs: 5000 }))
-      .toMatchObject([{ kind: "tool", name: "clock.sleep", summary: "durationMs: 5000" }, { kind: "tool_result", callId: "s_1", text: "", isError: false }]);
+      .toMatchObject([{ kind: "tool", name: "clock.sleep", summary: "5 s" }, { kind: "tool_result", callId: "s_1", text: "", isError: false }]);
   });
 
   it("extension: a picture that was made, without its data", () => {

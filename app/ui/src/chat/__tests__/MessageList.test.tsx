@@ -134,6 +134,20 @@ describe('tool calls', () => {
     mount([...edit(1, '/r/a.ts', 2), ...edit(3, '/r/b.ts', 1), ...edit(5, '/r/a.ts', 3), ...edit(7, '/r/c.ts', 1)])
     expect(screen.getByTestId('chat-tool-group').textContent).toMatch(/a\.ts\+5 −2b\.ts\+1 −1\+1$/)
   })
+  it('one command says what it does in place of a count', () => {
+    const described = { ...bash(1), summary: 'Build the app', isDescribed: true } as ChatItem
+    const { update } = mount([described], { turnOpen: true, running: new Set(['c']) })
+    const row = () => screen.getByTestId('chat-tool-group').textContent
+    expect(row()).toBe('RunningBuild the app')
+    update({ running: new Set(), page: { epoch: 1, logId: 'l', start: 0, end: 999, items: [described, result(2)], context: {} } })
+    expect(row()).toBe('Build the app')
+    click('Build the app')
+    expect(screen.getByLabelText('Input').textContent).toBe('make')
+  })
+  it('one tool of another kind is named', () => {
+    mount([item(1, { kind: 'tool', callId: 'c', action: 'other', name: 'WebSearch', summary: 'median', input: 'query: median' }), result(2)])
+    expect(screen.getByTestId('chat-tool-group').textContent).toBe('Used WebSearchmedian')
+  })
   it('gets its result, and further calls, while the group is on the screen', () => {
     const page = (...items: ChatItem[]) => ({ page: { epoch: 1, logId: 'l', start: 0, end: 999, items, context: {} } })
     const call = bash(1)
@@ -169,7 +183,7 @@ describe('tool calls', () => {
 
   it('an edit has the name first and the counts in its row, then its diff in place of the input', () => {
     mount([edit(1, 'a', '/r/src/notes.md'), result(2, { diff }, 'a'), bash(3), result(4)])
-    click('Ran 1 command, made 1 edit')
+    click('Made 1 edit, ran 1 command')
     const row = button(/^Edit/)
     expect(row.textContent).toBe('Editnotes.md /r/src/+1 −2')
     fireEvent.click(row)

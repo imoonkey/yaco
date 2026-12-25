@@ -36,6 +36,8 @@ export type ChatContent =
       action: ToolAction;
       name: string;
       summary: string;
+      /** The summary is the agent's own words for what the command does. */
+      isDescribed?: true;
       input: string;
       path?: string;
     }
@@ -203,7 +205,6 @@ function fieldSummary(fields: Json): string {
 }
 
 const CLAUDE_ACTIONS = new Map<string, ToolAction>([
-  ["Bash", "run"],
   ["Edit", "edit"],
   ["MultiEdit", "edit"],
   ["Write", "edit"],
@@ -281,14 +282,12 @@ function claudeToolUse(block: Json): ChatContent[] {
   if ((name === "Agent" || name === "Task") && typeof input?.prompt === "string") return [subagent(id, input.description ?? input.prompt, input.subagent_type)];
   if (name === "AskUserQuestion" && Array.isArray(input?.questions)) return message("assistant", formatQuestion(input.questions as ClaudeQuestion[]));
   if (name === "ExitPlanMode" && typeof input?.plan === "string") return message("assistant", input.plan);
-  return [toolCall(
-    id,
-    CLAUDE_ACTIONS.get(name) ?? "other",
-    name,
-    fieldSummary(input),
-    name === "Bash" ? String(input?.command ?? "") : fieldLines(input),
-    input?.file_path ?? input?.notebook_path,
-  )];
+  if (name === "Bash") {
+    const { command = "", description } = input ?? {};
+    const call = toolCall(id, "run", name, description || commandSummary(String(command)), String(command));
+    return [description ? { ...call, isDescribed: true } as ChatContent : call];
+  }
+  return [toolCall(id, CLAUDE_ACTIONS.get(name) ?? "other", name, fieldSummary(input), fieldLines(input), input?.file_path ?? input?.notebook_path)];
 }
 
 const REFUSAL = /^The user doesn't want to proceed[^\n]* the user said:\n([\s\S]*?)(?:\n\nNote: |$)/;
@@ -410,6 +409,10 @@ function claudeContents(e: Json): ChatContent[] {
   }
 }
 
+const LEADING_CD = /^\s*cd\s+(?:"[^"\n]*"|'[^'\n]*'|[^\s;&|]+)[ \t]*(?:&&|;|\n)\s*(?=\S)/;
+
+const commandSummary = (command: string): string => command.replace(LEADING_CD, "");
+
 function codexCommand(command: Json): string {
   const argv = (command as Json[]).map(required);
   required(argv[0]);
@@ -441,7 +444,7 @@ function codexCommandRun(item: Json): ChatContent[] {
   const command = codexCommand(item.command);
   const { exit_code: exitCode, duration } = item;
   return [
-    toolCall(item.id, "run", "Shell", command, command),
+    toolCall(item.id, "run", "Shell", commandSummary(command), command),
     toolResult(item.id, item.aggregated_output ?? item.status ?? "", exitCode !== 0, {
       ...(typeof exitCode === "number" && { exitCode }),
       ...(duration && { durationMs: Math.round(duration.secs * 1000 + duration.nanos / 1e6) }),
@@ -502,7 +505,7 @@ function codexMcpCall(item: Json): ChatContent[] {
 
 function codexExtension(item: Json): ChatContent[] {
   const { type: _type, id, kind, results, result: _result, ...input } = item;
-  const call = toolCall(id, "other", kind, fieldSummary({ ...input, query: input.query || undefined }), fieldLines(input));
+  const call = toolCall(id, "other", kind, kind === "clock.sleep" ? `${Number(input.durationMs) / 1000} s` : fieldSummary({ ...input, query: input.query || undefined }), fieldLines(input));
   const text = (Array.isArray(results) ? results : [])
     .map((r) => [r.title, r.url, r.snippet].filter(Boolean).join("\n")).join("\n\n");
   return [call, toolResult(id, text, input.status === "failed")];

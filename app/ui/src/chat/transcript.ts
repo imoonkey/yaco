@@ -21,7 +21,7 @@ export type ChatItem = { key: string; ts: string | null; leaves?: number; folder
   /** What it does from here on. It draws nothing: `subagents.ts` joins it to its row. */
   | { kind: 'subagent_state'; agentId: string; callId?: string; state: 'running' | 'done' | 'failed' | 'stopped'; durationMs?: number }
   | { kind: 'turn_end'; durationMs: number }
-  | { kind: 'tool'; callId: string; action: ToolAction; name: string; summary: string; input: string; path?: string }
+  | { kind: 'tool'; callId: string; action: ToolAction; name: string; summary: string; isDescribed?: true; input: string; path?: string }
   | { kind: 'tool_result'; callId: string; text: string; isError: boolean; diff?: Diff; exitCode?: number; durationMs?: number }
 )
 export interface AskedQuestion {
@@ -219,10 +219,27 @@ function stateOf(call: ToolCall, running: ReadonlySet<string>): 'done' | 'runnin
   return !call.result.isError || exitCodeOf(call) !== undefined ? 'done' : 'requested'
 }
 
+/** Empty when the description says it all. */
+function callLabel(call: ToolCall, running: ReadonlySet<string>): string {
+  const { action, isDescribed, name } = call.tool
+  const state = stateOf(call, running)
+  if (!isDescribed && action !== 'other') return countLabel([call], running)
+  const verb = state === 'requested' ? state : ACTION_TEXT[action][state]
+  if (isDescribed) return state === 'done' ? '' : verb
+  return `${verb} ${name}`
+}
+
 export function toolGroupLabel(steps: ToolStep[], running: ReadonlySet<string>): string {
   const calls = callsOf(steps)
   if (calls.length === 0) return 'Thought'
-  const parts = (['done', 'running', 'requested'] as const).flatMap(state => (Object.keys(ACTION_TEXT) as ToolAction[]).flatMap((action) => {
+  const label = steps.length === 1 ? callLabel(calls[0]!, running) : countLabel(calls, running)
+  return label.charAt(0).toUpperCase() + label.slice(1)
+}
+
+function countLabel(calls: ToolCall[], running: ReadonlySet<string>): string {
+  // The row ends with what the last call did, so its count comes last.
+  const actions = [...new Set(calls.toReversed().map(({ tool }) => tool.action))].toReversed()
+  const parts = (['done', 'running', 'requested'] as const).flatMap(state => actions.flatMap((action) => {
     const n = calls.filter(call => call.tool.action === action && stateOf(call, running) === state).length
     return n > 0 ? [{ state, action, n }] : []
   })).map(({ state, action, n }, i, all) => {
@@ -230,8 +247,7 @@ export function toolGroupLabel(steps: ToolStep[], running: ReadonlySet<string>):
     const verb = state === 'requested' ? state : verbs[state]
     return state === 'running' && all[i - 1]?.action === action ? `${verb} ${n}` : `${verb} ${n} ${noun}${n === 1 ? '' : 's'}`
   })
-  const label = parts.join(', ')
-  return label.charAt(0).toUpperCase() + label.slice(1)
+  return parts.join(', ')
 }
 
 export interface SentMessage {

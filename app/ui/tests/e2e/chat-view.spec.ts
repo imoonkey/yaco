@@ -127,7 +127,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
 
         await expect(page.getByText('error TS2322 in parser.ts')).toHaveCount(0)
         await expect(page.getByText('npm run build')).toHaveCount(0)
-        const group = page.getByRole('button', { name: /Ran 2 commands, made 1 edit/ })
+        const group = page.getByRole('button', { name: /Made 1 edit, ran 2 commands/ })
         await expect(group).toContainText(/\w+\.ts\+\d+ −\d+/)
         await group.click()
         await page.getByRole('button', { name: /npm run build/ }).click()
