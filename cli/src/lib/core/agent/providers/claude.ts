@@ -1,5 +1,5 @@
 import { resolveSessionId } from "../session-id.ts";
-import { shellEscape } from "./shell-escape.ts";
+import { tmuxArg } from "./shell-escape.ts";
 import { hasNameFlag, hasPermissionFlag, extractResume, stripResume } from "./args.ts";
 import { claudeHooks } from "./hooks.ts";
 import { claudeOutput } from "./output.ts";
@@ -28,7 +28,7 @@ export const claudeProvider: TuiProvider = {
       if (!hasPermissionFlag(args, PERMISSION_FLAGS)) {
         parts.push("--dangerously-skip-permissions");
       }
-      for (const arg of args) parts.push(shellEscape(arg));
+      for (const arg of args) parts.push(tmuxArg(arg));
       return parts.join(" ");
     },
 

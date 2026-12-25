@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleAgent } from "../../../src/commands/agent/index.ts";
+import { getProvider, listProviderIds } from "../../../src/lib/core/agent/providers/index.ts";
 import { capturePane, createSession, snapshotTmuxProbe } from "../../../src/lib/core/agent/tmux.ts";
 
 const ORIGINAL_PATH = process.env.PATH;
@@ -32,6 +33,16 @@ describe("createSession", () => {
 
     const args = readFileSync(join(root, "args"), "utf-8").split("\n");
     expect(args[args.indexOf("-c") + 1]).toBe(join(root, "a$HOME`id`\"b' ##S####T#[x]\\;"));
+  });
+
+  it.each(listProviderIds())("gives %s a prompt with a last semicolon, which ends a command of tmux", (id) => {
+    fakeTmux(`if [ "$1" = new-session ]; then printf '%s\\n' "$@" > "${root}/args"; fi`);
+    const prompts = ["fix foo();", "find . -exec ls {} \\;", "a; b"];
+
+    createSession("h", getProvider(id).command.build([...prompts, "--last"]), root);
+
+    const args = readFileSync(join(root, "args"), "utf-8").trimEnd().split("\n");
+    expect(args.slice(-4)).toEqual(["fix foo()\\;", "find . -exec ls {} \\\\;", "a; b", "--last"]);
   });
 
   it("names the limit of tmux, and not the whole prompt, when the command is too long", () => {
