@@ -469,6 +469,7 @@ export async function readRange(path: string, from: number, to: number): Promise
 /** In chunks, so that no read depends on the size of the log. It splits at a newline only:
  * `node:readline` also splits at U+2028 and U+2029, which JSON has unescaped in a text. */
 export async function* readLines(path: string, from = 0, to = Infinity): AsyncGenerator<string> {
+  if (to <= from) return;
   let rest: Buffer[] = [];
   for await (const chunk of createReadStream(path, { start: from, end: to - 1, highWaterMark: 256 * 1024 }) as AsyncIterable<Buffer>) {
     let start = 0;
