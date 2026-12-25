@@ -98,6 +98,32 @@ describe('two files that go to one name at the same moment', () => {
   })
 })
 
+describe('a name that is taken by another path to it, or by a new entry', () => {
+  it('a link to the folder is the same target', async () => {
+    for (const dir of ['a', 'b']) {
+      await mkdir(join(project, dir))
+      await writeFile(join(project, dir, 'x.txt'), dir)
+    }
+    await mkdir(join(project, 'to'))
+    await symlink('to', join(project, 'alias'))
+    const answers = await Promise.all([['a', 'to'], ['b', 'alias']].map(([dir, destDir]) => post('move', { sourcePath: `${dir}/x.txt`, destDir })))
+    expect(answers.map(answer => answer.status).sort()).toEqual([200, 409])
+  })
+
+  it.each([
+    ['a new file', () => post('create-file', { path: 'to/x.txt' })],
+    ['a save of a deleted file', () => fileRoutes.request('/p/content?path=to/x.txt', { method: 'PUT', body: JSON.stringify({ content: 'saved' }) })],
+  ])('%s and a move at the same moment: only one works', async (_, create) => {
+    await mkdir(join(project, 'to'))
+    for (let i = 0; i < 40; i++) {
+      await writeFile(join(project, 'x.txt'), 'moved')
+      const answers = await Promise.all(i % 2 ? [create(), post('move', { sourcePath: 'x.txt', destDir: 'to' })] : [post('move', { sourcePath: 'x.txt', destDir: 'to' }), create()])
+      expect(answers.filter(answer => answer.ok)).toHaveLength(1)
+      await rm(join(project, 'to/x.txt'))
+    }
+  })
+})
+
 describe('a new file at a dead link', () => {
   it('answers 409 and writes nothing at the target', async () => {
     await symlink(join(outside, 'new.txt'), join(project, 'dead'))

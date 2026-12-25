@@ -93,12 +93,18 @@ function validateNewPath(projectPath: string, filePath: string): string | null {
 /** A read of a pipe or a device can wait forever, and it holds one of the few I/O threads. */
 const NOT_A_FILE = 'not a regular file'
 
-/** The check and the rename are one step for each target: the page moves all selected files at once,
- * and a rename writes over a file without a word. False when the name is taken. */
-const renameToFree = (from: string, to: string): Promise<boolean> => withKeyedLock(to, async () => {
+/** One at a time for all names: two paths can lead to one entry, by a link or by the case. */
+const takeName = <T>(fn: () => Promise<T>): Promise<T> => withKeyedLock('file names', fn)
+
+/** The page moves all selected files at once, and a rename writes over a file without a word. False
+ * when the name is taken. */
+const renameToFree = (from: string, to: string): Promise<boolean> => takeName(async () => {
   // On a case-insensitive disk, `a` → `A` finds the source itself as the target.
   const isCaseChange = from.toLowerCase() === to.toLowerCase()
-  const [source, target] = await Promise.all([lstat(from), lstat(to).catch(() => null)])
+  const [source, target] = await Promise.all([lstat(from), lstat(to).catch((err: NodeJS.ErrnoException) => {
+    if (err.code !== 'ENOENT') throw err
+    return null
+  })])
   if (target && !(isCaseChange && target.ino === source.ino && target.dev === source.dev)) return false
   await fsRename(from, to)
   return true
@@ -239,7 +245,7 @@ app.put('/:project/content', withProject, async (c) => {
     if (!absPath || await lstat(absPath).catch(() => null)) return fail(c, 404, 'File not found')
     await mkdir(dirname(absPath), { recursive: true })
     try {
-      await writeFile(absPath, content, { encoding: 'utf-8', flag: 'wx' })
+      await takeName(() => writeFile(absPath, content, { encoding: 'utf-8', flag: 'wx' }))
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
       return fail(c, 409, 'revision conflict')
@@ -274,7 +280,7 @@ app.post('/:project/create-file', withProject, async (c) => {
 
   await mkdir(dirname(absPath), { recursive: true })
   try {
-    await writeFile(absPath, '', { flag: 'wx' })
+    await takeName(() => writeFile(absPath, '', { flag: 'wx' }))
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
     return c.json({ error: 'already exists' }, 409)
@@ -291,7 +297,7 @@ app.post('/:project/create-dir', withProject, async (c) => {
   if (!absPath) return c.json({ error: 'invalid path' }, 400)
   if (existsSync(absPath)) return c.json({ error: 'already exists' }, 409)
 
-  await mkdir(absPath, { recursive: true })
+  await takeName(() => mkdir(absPath, { recursive: true }))
   return c.json({ path: dirPath })
 })
 
