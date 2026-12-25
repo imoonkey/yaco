@@ -242,7 +242,7 @@ server. No configuration: the server makes its keys at the first use.
 **iPhone or iPad (iOS 16.4 or later).** iOS gives push only to an app on the Home Screen:
 
 1. Open the HTTPS address of the app in Safari. Share → **Add to Home Screen**.
-2. Open the app from the new icon ("Workflow"), not from Safari.
+2. Open the app from the new icon ("YACO"), not from Safari.
 3. Tap the bell. iOS can ask for permission now or at the next tap: allow it. Then tap
    **Off** next to "Push notifications".
 4. The switch says **On**. Close the app, and let a session that you started finish a
@@ -255,7 +255,7 @@ the app is optional.
 If it does not work:
 
 - *"Add YACO to the Home Screen first"* — the page is in Safari, not in the app of step 1.
-- *"Blocked"* — allow it in Settings → Notifications → Workflow (iOS), or in the site
+- *"Blocked"* — allow it in Settings → Notifications → YACO (iOS), or in the site
   settings of the browser.
 - *"origin not allowed"* or *"host not allowed"* — add the host name to `YACO_ALLOWED_HOSTNAMES` (below).
 - **On**, but nothing comes — look for `[web-push]` in the server log. A device that
