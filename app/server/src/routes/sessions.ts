@@ -3,7 +3,7 @@ import { createMiddleware } from 'hono/factory'
 import { UPLOAD_MAX_PER_MESSAGE } from '../lib/constants'
 import { getHistory } from '../lib/history'
 import { answerAgentSession, closeAgentSession, interruptAgentSession, readSessionsFromStateFiles, readAllSessionsFromStateFiles, readStateFiles, renameAgentSession, sendToSession, openAgentSession, takesInputNow, type AgentSessionState } from '../lib/agent'
-import { YacoCommandError } from '../lib/yaco-cli'
+import { YacoCommandError, failFromCliError } from '../lib/yaco-cli'
 import { loadProjects } from '../lib/projects'
 import { computeProjectSessionCounts } from '../lib/session-counts'
 import { invalidateSummaryCache, resolveSessionSummaries, summaryEpoch } from '../lib/session-summary'
@@ -425,8 +425,8 @@ app.post('/:handle/close', async (c) => {
     await closeAgentSession(handle)
     signalSessionsChange()
     return c.json({})
-  } catch {
-    return c.json({ error: 'failed to close session' }, 500)
+  } catch (e) {
+    return failFromCliError(c, e)
   }
 })
 

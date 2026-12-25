@@ -33,7 +33,8 @@ vi.mock('../../lib/history', () => ({
 }))
 
 // Use real extractWorktreeSlug — that's what we're testing
-const { readAllSessionsFromStateFiles } = await import('../../lib/agent')
+const { closeAgentSession, readAllSessionsFromStateFiles } = await import('../../lib/agent')
+const { YacoCommandError } = await import('../../lib/yaco-cli')
 const { startShellSession } = await import('../../lib/terminal')
 const { resolveSessionSummaries } = await import('../../lib/session-summary')
 const { sessionRoutes } = await import('../sessions')
@@ -52,6 +53,13 @@ it('GET /counts gives the active and total sessions of each project', async () =
   ])
   const res = await sessionRoutes.request('/counts')
   expect(await res.json()).toEqual({ x: { active: 1, total: 2 }, y: { active: 0, total: 1 } })
+})
+
+it('POST /:handle/close gives the reason of a refused kill', async () => {
+  vi.mocked(closeAgentSession).mockRejectedValue(new YacoCommandError('agent kill', { code: 'CONFLICT', message: 'the agent runs on another tmux server' }))
+  const res = await sessionRoutes.request('/none/close', { method: 'POST' })
+  expect(res.status).toBe(409)
+  expect(await res.json()).toMatchObject({ error: 'the agent runs on another tmux server', code: 'CONFLICT' })
 })
 
 it.each([

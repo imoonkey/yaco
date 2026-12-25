@@ -51,7 +51,7 @@ HTTP API endpoint reference. All routes are prefixed with `/api`. Any `/api/*` p
 | POST | `/api/sessions/:handle/resume` | Send the optional prompt, else `continue`; refused as a send is (409) |
 | GET | `/api/sessions/:handle/text?lines=` | `{text}`: the pane text of an agent or shell session, scrollback included, to copy on a touch device. `lines` default 1,000, at most 10,000 |
 | POST | `/api/sessions/:handle/rename` | `{name}` → `yaco agent rename <handle> <name>` |
-| POST | `/api/sessions/:handle/close` | Close session. An agent: `yaco agent kill <handle>`. A shell: the complete tmux session. Body `{ provider }` is that of the row; when the session is not that kind any more, 409 and nothing ends. Without it only an agent or a shell of the app is closed |
+| POST | `/api/sessions/:handle/close` | Close session. An agent: `yaco agent kill <handle>`. A shell: the complete tmux session. Body `{ provider }` is that of the row; when the session is not that kind any more, 409 and nothing ends. A refusal of the CLI comes with its reason and status. Without it only an agent or a shell of the app is closed |
 
 ### Uploads
 
