@@ -1,19 +1,3 @@
-/** `yaco task <subcommand>` — area dispatcher.
- *
- *  Subcommands:
- *    set <id> --data | --stdin | --file [--repo <p>] [--json]
- *    attach <id> <session-handle> [--repo <p>] [--json]
- *    detach <id> <session-handle> [--repo <p>] [--json]
- *    rm <id> [--repo <p>] [--json]
- *    archive <id> [--repo <p>] [--json]
- *    validate [--id <id>] [--repo <p>] [--json]
- *    get <id> [--repo <p>] [--json]
- *    list [--workset active|backlog|archive|all] [--state <s>] [--grep <text>] [--repo <p>] [--json]
- *
- *  Every subcommand resolves the tasks location through resolveTaskPaths
- *  (`<repo>/.yaco/plan/tasks`).
- */
-
 import { unknownSubcommand } from "../unknown-subcommand.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { ok, type Result } from "../../lib/core/result.ts";

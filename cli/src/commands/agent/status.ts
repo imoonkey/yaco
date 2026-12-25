@@ -41,14 +41,10 @@ function sameStamp(a: StateStamp | null, b: StateStamp | null): boolean {
   return !!a && !!b && a.mtimeMs === b.mtimeMs && a.ino === b.ino;
 }
 
-/** Backfill PID/sessionId from the live process tree and local provider files.
- *  PURE: mutates the passed-in `state` object in memory only and returns whether
- *  anything changed. It never touches disk. */
+/** Changes only `state` in memory, never the disk. */
 function backfillStateMetadata(state: SessionState, handle: string, probe: TmuxProbe): boolean {
   let changed = false;
-  // Preferred process command is the provider executable, which the contract
-  // separates from the provider id. Synthetic "unknown" sessions have no
-  // adapter, so leave preferredCommand undefined and fall back to pane pid.
+  // A session of an unknown provider has no adapter.
   const preferredCommand = hasProvider(state.provider) ? getProvider(state.provider).executable : undefined;
   const agentPid = probe.agentPid(handle, preferredCommand);
 
@@ -66,8 +62,6 @@ function backfillStateMetadata(state: SessionState, handle: string, probe: TmuxP
   if (isResolvedSessionId(state.sessionId) || state.pid <= 0) return changed;
 
   const createdMs = state.createdAt ? new Date(state.createdAt).getTime() : undefined;
-  // Backfill from provider storage via the adapter. Unregistered providers
-  // (e.g. synthesized "unknown") have no adapter, so they stay pending.
   const resolved = hasProvider(state.provider)
     ? getProvider(state.provider).sessionId.resolve({
         pid: state.pid,
@@ -87,7 +81,6 @@ function backfillStateMetadata(state: SessionState, handle: string, probe: TmuxP
   return changed;
 }
 
-/** Synthesize a minimal state for sessions with no state file */
 function synthesizeState(handle: string, probe: TmuxProbe): RuntimeSessionState {
   const pid = probe.agentPid(handle) ?? 0;
   return {
@@ -101,23 +94,15 @@ function synthesizeState(handle: string, probe: TmuxProbe): RuntimeSessionState 
   };
 }
 
-/** A session is only safe to GC when tmux reports it gone AND its recorded
- *  process is no longer running. tmux sees one socket only: a caller
- *  whose $TMUX points at the wrong tmux server sees every live session as dead
- *  and would otherwise wipe all their state files. The PID check is global and
- *  authoritative — a live process means the session is alive on some socket. In a tmux
- *  session that yaco did not start, only the process counts. */
+/** tmux sees one socket only: with a wrong `$TMUX` each live session looks dead, so the process
+ * must be gone too. In a tmux session that yaco did not start, only the process counts. */
 export function confirmedDead(tmuxAlive: boolean | null, state: Pick<SessionState, "pid" | "pane"> | null): boolean {
   if (state && hasEnded(state)) return true;
-  if (tmuxAlive !== false) return false; // alive or uncertain → never delete
+  if (tmuxAlive !== false) return false; // alive or uncertain: never delete
   return !isProcessAlive(state?.pid);
 }
 
-/** A resolved runtime view plus the persistence intents a mutating caller would
- *  act on. `dead` means the session is confirmed gone (GC candidate). When not
- *  dead, `state` is the runtime view to display; `persist` holds the state value
- *  the reconcile path should write when a backfill or capture correction drifted
- *  from disk (null = nothing to persist). */
+/** `persist` is what a reconcile writes; null when the disk is right. */
 interface ResolveDetail {
   dead: boolean;
   state: RuntimeSessionState | null;
@@ -143,29 +128,20 @@ function stateDrifted(from: SessionState, to: SessionState, changed: boolean): b
     || from.notice !== to.notice;
 }
 
-/** Pure core of resolution — NO writes, NO deletes. Reads the state file, checks
- *  liveness for the dead/GC verdict, backfills metadata in memory, and (for a
- *  stale or missing status) captures the pane to derive a display status. The
- *  returned `persist` describes what a mutating caller could write; the pure
- *  callers ignore it. */
+/** NO writes and NO deletes: the callers that only read use it too. */
 async function resolveDetail(handle: string, probe: TmuxProbe): Promise<ResolveDetail> {
-  // Liveness. tmux sees one socket only, so a session is only dead when
-  // tmux says gone AND the recorded process is gone (see confirmedDead).
   const tmuxAlive = probe.alive(handle);
   const initialStamp = readStateStamp(handle);
   const state = readState(handle);
   const stamp = state ? initialStamp ?? readStateStamp(handle) : null;
-  // A `crashed` tombstone is dead-but-retained: the app must observe the crash
-  // and the user must act before it can be cleared. Short-circuit BEFORE the
-  // confirmedDead GC verdict so `list --reconcile` / `status --reconcile` never
-  // erase it. Only an explicit `yaco agent kill` deletes it.
+  // Before the check for a dead session: only an explicit kill deletes a crash that nobody has
+  // seen.
   if (state?.status === "crashed") {
     return { dead: false, state, persist: null, stamp };
   }
   if (confirmedDead(tmuxAlive, state)) {
     return { dead: true, state: null, persist: null, stamp };
   }
-  // tmuxAlive === null, or process still alive on another socket → continue.
 
   if (!state) {
     return { dead: false, state: { ...synthesizeState(handle, probe), ...turnOnScreen(handle) }, persist: null, stamp };
@@ -182,8 +158,8 @@ async function resolveDetail(handle: string, probe: TmuxProbe): Promise<ResolveD
   if (!isStale(handle) && !invalidStatus) return asRecorded;
 
   if (state.status === "blocked") {
-    // No hook comes when the user denies a request in the terminal, and the log can
-    // call a session idle while a subagent asks. Only the screen shows a closed dialog.
+    // No hook comes when the user denies a request in the terminal, and the log can call a session
+    // idle while a subagent asks. Only the screen shows a closed dialog.
     const isStartup = isStartupBlock(state);
     if (!isStartup && state.blockReason !== "permission" && state.blockReason !== "question") return asRecorded;
     const before = readOpenPromptsSync(handle, state.createdAt);
@@ -203,10 +179,9 @@ async function resolveDetail(handle: string, probe: TmuxProbe): Promise<ResolveD
   if (asking) return { dead: false, state: asking, persist: asking, stamp };
 
   const ts = state.status === "processing" ? await turnStateFromTranscript(state) : null;
-  // Claude logs a `/compact` only when it is done: until then the log ends with the
-  // turn before it, and only the screen shows the work.
+  // Claude logs a `/compact` only when it is done: until then the log ends with the turn before it,
+  // and only the screen shows the work.
   if (ts?.status === "idle" && isPaneBusy(handle)) return asRecorded;
-  // Without an answer of the log, the screen decides.
   const turn = ts ?? turnOnScreen(handle);
   if (!turn) return asRecorded;
   const corrected = applyTurnState(state, turn);
@@ -255,21 +230,13 @@ function isPaneBusy(handle: string): boolean {
   }
 }
 
-/** PURE read-only resolver — the single source of truth for runtime state.
- *  Used by `list` (default), `status`, `whoami`, and all polling callers.
- *  Returns the resolved runtime view, or null when the session is confirmed
- *  dead/not found. Performs NO writes and NO deletes: it never persists status
- *  corrections nor GCs tombstones. A caller that resolves many sessions passes
- *  one `snapshotTmuxProbe()` so tmux starts and the processes are read once, not once per session. */
+/** NO writes and NO deletes. For many sessions pass one `snapshotTmuxProbe()`, so that tmux and
+ * the processes are read once. */
 export async function resolveSession(handle: string, probe: TmuxProbe = snapshotTmuxProbe()): Promise<RuntimeSessionState | null> {
   return (await resolveDetail(handle, probe)).state;
 }
 
-/** MUTATING reconcile wrapper — the only resolver that writes. It runs the pure
- *  `resolveDetail`, then: GCs a confirmed-dead session's state file (gated on
- *  `confirmedDead` inside resolveDetail), and persists any backfill / stale
- *  status correction the pure pass computed. Used by `list --reconcile` and the
- *  app server's 60s reconcile loop. */
+/** The only one that writes: it deletes the state of a dead session and stores the corrections. */
 export async function reconcileSession(handle: string, probe: TmuxProbe = snapshotTmuxProbe()): Promise<RuntimeSessionState | null> {
   const before = readState(handle);
   const detail = await resolveDetail(handle, probe);
@@ -304,8 +271,7 @@ async function withContext<T extends object>(shown: T, session: RuntimeSessionSt
   return { ...shown, ...(contextLeft !== undefined && { contextLeft }) };
 }
 
-/** What a blocked session asks, as Chat shows it. Undefined when it cannot be read: the
- *  status is still right without it. */
+/** Undefined when it cannot be read: the status is still right without it. */
 async function openPrompt(session: RuntimeSessionState): Promise<PromptView | undefined> {
   if (session.status !== "blocked") return undefined;
   try {
@@ -317,13 +283,9 @@ async function openPrompt(session: RuntimeSessionState): Promise<PromptView | un
 
 const ASKS_MAX = 200;
 
-/** What a blocked session waits for, on one line; empty for each other session. */
 const asks = ({ status, blockReason, notice }: Pick<RuntimeSessionState, "blockReason" | "notice"> & { status: string }): string =>
   status !== "blocked" ? "" : clampNotice([blockReason, notice].filter(Boolean).join(": ") || "see `yaco agent capture`", ASKS_MAX);
 
-/** Render the resolved runtime state as a labeled detail block for text mode.
- *  Text-only enrichment: `project` is derived from `sessionPath` + the registry
- *  here, for display, and never enters the `--json` runtime-state record. */
 export function renderStatus(resolved: WithContext<RuntimeSessionState>): string {
   const project = resolveProjectForPath(resolved.sessionPath, readProjects());
   const rows: [string, string | number | undefined][] = [
@@ -346,9 +308,6 @@ export function renderStatus(resolved: WithContext<RuntimeSessionState>): string
     .join("\n");
 }
 
-/** Inspect a single session by handle. Single source for `yaco agent status
- *  <name>`. The collection view lives in `list()`. PURE read by default —
- *  `--reconcile` opts into the mutating resolver (persist corrections + GC). */
 export async function status(name: string, { reconcile = false } = {}): Promise<WithContext<RuntimeSessionState & { prompt?: PromptView }>> {
   validateName(name);
   const resolved = reconcile ? await reconcileSession(name) : await resolveSession(name);
@@ -362,46 +321,27 @@ export async function status(name: string, { reconcile = false } = {}): Promise<
 interface ListOptions {
   all?: boolean;
   path?: string;
-  /** When true, perform the mutating pass: GC confirmed-dead tombstones, persist
-   *  stale-status corrections, and clean up orphan breadcrumbs. Default false:
-   *  `list` is a pure read that filters dead sessions out without deleting. */
+  /** Also delete dead sessions and store corrections. Without it `list` only reads. */
   reconcile?: boolean;
 }
 
-/** Unregistered session paths still deserve a row — fall back to the path's
- *  basename so `yaco agent list` never hides a live session. */
+/** A live session outside of all projects still gets a row. */
 function deriveProject(sessionPath: string, projects: ProjectRef[]): ProjectRef {
   return resolveProjectForPath(sessionPath, projects)
     ?? { name: basename(sessionPath) || sessionPath, path: sessionPath };
 }
 
-/** List live sessions as shared projection rows. Source for `yaco agent list`.
- *  Default scope is the cwd subtree; `--all` spans every project; `--path`
- *  scopes to an explicit subtree.
- *
- *  PURE READ by default: enumerates state files, resolves each session
- *  read-only (`resolveSession`), filters confirmed-dead sessions OUT of the
- *  returned rows, and never deletes their files or persists corrections.
- *
- *  `--reconcile` is the single mutation point: it GCs confirmed-dead tombstones,
- *  cleans orphan breadcrumbs, and persists stale-status / backfill corrections
- *  via `reconcileSession`. The app server's 60s loop is the intended caller; its rows
- *  have no `contextLeft`, which that loop does not use. */
 export async function list(options: ListOptions = {}): Promise<WithContext<AgentSessionRow>[]> {
   const filterPath = options.path ?? (options.all ? undefined : process.cwd());
   const sessions = filterPath
     ? listByPath(filterPath)
     : listStateHandles().map(h => readState(h)).filter(Boolean) as SessionState[];
 
-  // One read of tmux and the processes serves the dead-filter and every resolver below.
   const probe = snapshotTmuxProbe();
 
-  // GC + orphan cleanup ONLY in the mutating path. The PID guard makes
-  // deletion socket-safe: a `list` run on the wrong tmux socket sees every
-  // session as dead, but must not wipe state for live processes.
+  // Only here. A `list` on the wrong tmux socket sees every session as dead.
   if (options.reconcile) {
     for (const session of sessions) {
-      // Never GC a crashed tombstone — it is dead-but-retained until observed.
       if (session.status !== "crashed" && confirmedDead(probe.alive(session.handle), session)) {
         deleteSession(session, { cleanup: true });
       }
@@ -409,9 +349,6 @@ export async function list(options: ListOptions = {}): Promise<WithContext<Agent
     if (isTmuxAvailable()) cleanupOrphans();
   }
 
-  // Filter confirmed-dead sessions out of the view (keep anything not confirmed
-  // dead). A crashed tombstone is dead-but-retained, so it always survives the
-  // filter. The pure path does this WITHOUT deleting their files.
   const liveSessions = sessions.filter(
     s => s.status === "crashed" || !confirmedDead(probe.alive(s.handle), s),
   );
@@ -430,8 +367,7 @@ export async function list(options: ListOptions = {}): Promise<WithContext<Agent
   return Promise.all(rows);
 }
 
-/** The tmux sessions that are neither an agent nor a shell of the app. Only for a person:
- *  the rows of `--json` are all agents. */
+/** Only for a person: the rows of `--json` are all agents. */
 export function listUnmanaged(rows: AgentSessionRow[]): UnmanagedRow[] {
   const agents = new Set(rows.map(({ name }) => name));
   const projects = readProjects();
@@ -447,7 +383,6 @@ interface UnmanagedRow {
 
 export function renderList(rows: WithContext<AgentSessionRow>[], unmanaged: UnmanagedRow[] = []): string {
   if (rows.length === 0 && unmanaged.length === 0) {
-    // Health check mode
     const lines: string[] = ["No active sessions.", "", "Health:"];
     lines.push(`  tmux: ${isTmuxAvailable() ? "ok" : "not found"}`);
     for (const provider of listProviders()) {

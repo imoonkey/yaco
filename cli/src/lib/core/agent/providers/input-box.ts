@@ -1,6 +1,5 @@
-/** The text of the user and that of an empty box (a hint, a suggested reply) differ only in
- * style. A dialog takes the place of the box, so an open box also says that no dialog has the
- * keys. -> See: `doc/main/cli/providers.md#input-box` */
+/** The text of the user and that of an empty box differ only in style. A dialog takes the place
+ * of the box. -> See: `doc/main/cli/providers.md#input-box` */
 
 import { stripAnsi } from "../model.ts";
 
@@ -30,8 +29,8 @@ const CLAUDE_PROMPT = /^[❯!]/;
 /** A tall draft scrolls its prompt away, and the rule above says so. */
 const CLAUDE_SCROLLED = /^─── ↑ \d+ more ─/;
 
-/** The box of the agents view (Left at an empty prompt) starts a new agent. Its hint is
- *  there while it is empty, and this footer while it holds text. */
+/** The box of the agents view (Left at an empty prompt) starts a new agent. Its hint is there
+ * while it is empty, and this footer while it holds text. */
 const CLAUDE_AGENTS_HINT = /^❯\s+describe a task for a new session/;
 const CLAUDE_AGENTS_FOOTER = /(^|· )enter to create( ·|$)/;
 
@@ -44,11 +43,11 @@ function findClaudeBox(lines: string[]): { start: number; end: number } | null {
   return CLAUDE_PROMPT.test(lines[start]!) || CLAUDE_SCROLLED.test(lines[top]!) ? { start, end } : null;
 }
 
-/** The prompt of the Codex box has a style of its own; the selected row of a dialog and
- *  a message in the history share one style with their marker. */
+/** The prompt of the Codex box has a style of its own; the selected row of a dialog and a message
+ * in the history share one style with their marker. */
 const CODEX_PROMPT = /^(?:\x1b\[[\d;]*m)*[›!]\x1b\[/;
-/** Codex colours its box, or draws a rule above and below it when it does not know the
- *  background of the terminal. */
+/** Codex draws a rule when it does not know the background of the terminal, else it colours its
+ * box. */
 const CODEX_RULE = /^─+$/;
 
 function findCodexBox(lines: string[], rawLines: string[]): { start: number; end: number } | null {

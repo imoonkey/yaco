@@ -17,10 +17,7 @@ import { cgroupEscapeArgv, cgroupLeaf, LIST_SESSIONS, needsCgroupEscape, paneTar
 
 export const MAX_TERMINAL_TEXT_PASTE_BYTES = 1_000_000
 
-/** tmux window sizing across attached clients: the window follows whichever
- *  client most recently became active, so the device you are currently using
- *  sees content fit to its own screen. With a single attached client — the
- *  normal case — this is simply that client's size. */
+/** The window follows the client that was active last, so it fits the device in use. */
 const WINDOW_SIZE_POLICY = 'latest'
 
 export type TerminalTextPasteErrorCode = 'too-large' | 'tmux-failed'
@@ -54,7 +51,6 @@ type TmuxSessionState = 'live' | 'missing' | 'unknown'
 
 let onSessionChange: (() => void) | null = null
 
-/** Register a callback invoked on shell session start, close, or process exit */
 export function setShellSessionChangeCallback(cb: () => void): void {
   onSessionChange = cb
 }
@@ -158,21 +154,13 @@ function writeShellState(state: ShellSession): void {
   renameSync(tmpPath, path)
 }
 
-/** Run tmux off the event loop. Every tmux call here sits on a request or
- *  WebSocket path, so a synchronous spawn would stall the whole server — including
- *  every other terminal's output — for the duration of the subprocess. */
+/** Not synchronous: that would stop the output of every other terminal for the time of the call. */
 function tmux(args: string[], env?: NodeJS.ProcessEnv, input?: string, timeoutMs?: number): Promise<RunResult> {
   return run('tmux', args, { env, input, timeoutMs })
 }
 
-// Push the discovered Linux graphical-session env (DISPLAY, XAUTHORITY,
-// WAYLAND_DISPLAY) into the running tmux server's global environment so any
-// shell or agent window that opens afterwards inherits it. Without this, the
-// tmux server keeps the env it had when it first started — usually empty for
-// graphical vars when launched from a systemd-user service — and downstream
-// tools like xclip refuse to talk to the X server. Already-running agent
-// processes still use their original env until they restart; this only fixes
-// future spawns.
+// The tmux server keeps the environment of its start, which has no DISPLAY below a systemd service,
+// and then xclip does not work. This helps only processes that start later.
 let pushedClipboardEnvToTmux = false
 async function pushClipboardEnvToTmux(): Promise<void> {
   if (pushedClipboardEnvToTmux) return
@@ -203,9 +191,6 @@ async function checkTmuxSession(name: string): Promise<TmuxSessionState> {
   return 'unknown'
 }
 
-/** Whether a `tmux new-session` issued here would found the server inside this
- *  service's cgroup. Probed off the event loop, and only on the rare call that
- *  finds no server running — so there is nothing here worth caching. */
 async function cgroupEscapeNeeded(): Promise<boolean> {
   if (process.platform !== 'linux') return false
   try {
@@ -217,12 +202,8 @@ async function cgroupEscapeNeeded(): Promise<boolean> {
   }
 }
 
-/** `tmux new-session`, escaped out of this service's cgroup when this call is
- *  the one that starts the tmux server. Without it the server is founded inside
- *  `yaco-server.service` and dies with the unit — a `systemctl restart`, or a
- *  systemd-oomd kill, SIGKILLs the whole cgroup and every agent session in it.
- *  The escape belongs only to the starting call: later sessions are forked by
- *  the running server into its cgroup whatever scope their client ran in. */
+/** A tmux server that starts in the cgroup of this service dies with it, and all agent sessions
+ * too. Only the call that starts the server needs the escape. */
 async function newTmuxSession(args: string[], env: NodeJS.ProcessEnv): Promise<void> {
   const sessions = await tmux(['list-sessions'], env)
   if (sessions.error) throw sessions.error
@@ -239,7 +220,6 @@ async function newTmuxSession(args: string[], env: NodeJS.ProcessEnv): Promise<v
   }
 }
 
-/** The stdout of a tmux command that must succeed. */
 async function runTmux(args: string[], env?: NodeJS.ProcessEnv, input?: string, timeoutMs?: number): Promise<string> {
   const result = await tmux(args, env, input, timeoutMs)
   if (result.error) throw result.error
@@ -279,22 +259,16 @@ export async function pasteTextToSession(sessionName: string, text: string): Pro
   }
 }
 
-/** The visible screen of an agent's pane, with its colour and style escapes. */
 export async function captureSessionScreen(sessionName: string): Promise<string> {
   return runTmux(['capture-pane', '-p', '-e', '-t', await agentTarget(sessionName)])
 }
 
-/** Plain text of a session's pane: the last `lines` lines of scrollback plus the
- *  visible screen, soft-wrapped lines joined back together (`-J`) so copied text
- *  reads as the program wrote it, trailing blank lines dropped. */
+/** `-J` joins the lines that tmux has wrapped. */
 export async function captureSessionText(sessionName: string, lines: number): Promise<string> {
   return (await runTmux(['capture-pane', '-p', '-J', '-S', `-${lines}`, '-t', tmuxPaneTarget(sessionName)])).trimEnd()
 }
 
-/** Apply the shell-session options in ONE tmux invocation. A tmux call costs ~30ms
- *  (client startup + server round trip) whatever it carries, and this runs on the
- *  attach path — so the options ride a single client as `;`-separated commands
- *  instead of paying that cost three times. */
+/** One tmux call for all options: each one costs about 30 ms, and an attach waits for this. */
 async function configureShellTmuxSession(name: string): Promise<void> {
   const target = tmuxPaneTarget(name)
   try {
@@ -329,7 +303,6 @@ async function hasAgentRow(name: string, projects: ProjectRef[]): Promise<boolea
   return state !== null && resolveProjectForPath(state.sessionPath, projects) !== null
 }
 
-/** The shells of the app, and each tmux session in one of `projects` that yaco did not start. */
 export async function listShellSessions(projects: ProjectRef[]): Promise<ShellSessionSummary[]> {
   const states = readShellStates() // Before tmux: a new shell gets its state after its session.
   const sessions = await listTmuxSessions()
@@ -364,18 +337,9 @@ export async function startShellSession(cwd: string, project: string, requestedN
   if (tmuxState === 'unknown') throw new Error('tmux does not answer. `yaco doctor` reports if it is installed')
 
   const shell = process.env.SHELL ?? 'bash'
-  // Strip npm_config_*, npm_lifecycle_*, npm_package_* from the session env.
-  // tmux server caches its initial env, so vars leaked by `npm run` persist
-  // there even after `buildChildProcessEnv` strips them from the child env we
-  // hand to `tmux new-session`. Unsetting inside the shell command itself is
-  // the only reliable hook — tmux just runs this string via /bin/sh -c.
-  // Only valid shell names: npm also exports names such as
-  // `npm_package_bin_yaco-app`, which `unset` rejects.
-  //
-  // `-li` = login + interactive: matches macOS Terminal.app default and gives
-  // us /etc/profile + ~/.profile + ~/.bashrc, so SSH_AUTH_SOCK (via keychain)
-  // and other env from the user's interactive shell are present. No `-c` here
-  // — bash drops into the user's REPL.
+  // The tmux server keeps the npm variables of its own start, so only the shell itself can remove
+  // them. `unset` rejects names such as `npm_package_bin_yaco-app`. A login shell also gets
+  // SSH_AUTH_SOCK from the profile.
   const shellCmd =
     `unset $(env | awk -F= '$1 ~ /^npm_(config|lifecycle|package)_[A-Za-z0-9_]*$/{print $1}'); ` +
     `exec ${shellQuote(shell)} -li`
@@ -401,7 +365,7 @@ export async function startShellSession(cwd: string, project: string, requestedN
   return name
 }
 
-/** End a complete tmux session. False when it is no shell of the app, unless `anyShell`. */
+/** False when it is no shell of the app, unless `anyShell`. */
 export async function closeShellSession(name: string, anyShell = false): Promise<boolean> {
   validateSessionName(name)
   if (!anyShell && !readShellState(name)) return false
@@ -434,7 +398,6 @@ export async function currentSessionName(name: string): Promise<string> {
   return await checkTmuxSession(name) === 'missing' ? await renamedTo(name) ?? name : name
 }
 
-/** Spawn a PTY attached to a tmux session. */
 export async function attachSession(sessionName: string, cols: number, rows: number): Promise<Pty> {
   validateSessionName(sessionName)
   assertCanSpawn()
@@ -450,36 +413,17 @@ export async function attachSession(sessionName: string, cols: number, rows: num
     env,
   })
 
-  // NOTHING may be awaited between the spawn above and the return below. node-pty
-  // drops output emitted while no listener is attached, and tmux sends the whole
-  // attach repaint ~30ms in; the caller subscribes on the microtask that resumes its
-  // `await attachSession(...)`, which still precedes every pty I/O callback. An await
-  // here would put a real I/O turn in that gap and swallow the repaint — the terminal
-  // then stays blank until tmux redraws for some other reason.
+  // NOTHING may be awaited between the spawn and the return: node-pty drops output without a
+  // listener, and the terminal stays blank without the repaint that tmux sends at the attach.
 
-  // Force window to this client's size. WINDOW_SIZE_POLICY is supposed to do
-  // this on attach, but a fresh attach isn't always counted as "latest active"
-  // until the user types — so a previously-attached small client (or a zombie
-  // from a leaked node-pty) can clamp the window. Explicit resize-window
-  // bypasses the policy.
-  //
-  // Side effect: tmux's `resize-window -x -y` automatically flips
-  // `window-size` to `manual` (documented). Restore the policy in the same
-  // invocation so future client size changes (laptop pane resize, device
-  // switch) still auto-resize the window.
-  //
-  // NOT awaited: tmux repaints the whole pane ~30ms after attach and the browser
-  // is waiting for exactly that, so holding the return for two more subprocess
-  // round trips (~60ms) delays the paint by more than it took to produce. The pty
-  // spawned at this client's size already, so the resize is a no-op in the common
-  // case and produces no second repaint.
+  // A new client is not always "latest" before the user types. `resize-window` sets `window-size`
+  // to `manual`, so the policy goes back in the same call. Not awaited: the browser waits for the
+  // repaint.
   void runTmux([
     'resize-window', '-t', tmuxPaneTarget(sessionName), '-x', String(cols), '-y', String(rows), ';',
     'set-option', '-t', tmuxPaneTarget(sessionName), 'window-size', WINDOW_SIZE_POLICY,
   ]).catch((e: unknown) => {
-    // tmux stops the sequence at the first failing command, so this covers either
-    // the resize or the policy restore — and a failed restore leaves the window
-    // pinned to `manual` until the next attach.
+    // The policy may not be back: then the window has a fixed size until the next attach.
     console.warn(`[terminal] failed to resize window / restore sizing policy for ${sessionName}:`, e)
   })
 

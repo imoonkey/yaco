@@ -77,10 +77,6 @@ import { claimWindow, releasePty, resizePty, writePty, type Pty } from './lib/pt
 
 const { isAllowedOrigin, isAllowedHost } = createRequestGuard(process.env)
 
-// Built UI to serve. It ships inside this package at `<package-root>/ui`, which
-// is also where `app/ui`'s vite build writes from a checkout, so one path is
-// right in both. e2e overrides it via YACO_UI_DIST so an isolated run serves its
-// own build without clobbering that one.
 const UI_DIST_DIR = process.env.YACO_UI_DIST
   ? resolve(process.env.YACO_UI_DIST)
   : join(PACKAGE_ROOT, 'ui')
@@ -122,9 +118,7 @@ async function serveUiFile(
   const filePath = resolveUiPath(pathname)
   if (!filePath) return new Response('Not found', { status: 404 })
 
-  // Reject direct requests for precompressed siblings. Check the RESOLVED
-  // path (post-decode), not the raw URL — `/assets/foo.js%2ebr` would
-  // otherwise decode to `foo.js.br` and bypass this guard.
+  // The RESOLVED path, not the URL: `/assets/foo.js%2ebr` decodes to `foo.js.br`.
   if (filePath.endsWith('.br') || filePath.endsWith('.gz')) {
     return new Response('Not found', { status: 404 })
   }
@@ -143,9 +137,7 @@ async function serveUiFile(
     body = await readFile(sourcePath)
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-    // If a compressed sibling vanished between stat and read (e.g. a live
-    // `npm run build` rebuilt dist mid-request), fall back to the canonical
-    // file. ENOENT on the canonical file is a genuine miss.
+    // A build can remove the compressed file between the stat and the read.
     if (sourcePath === filePath) return null
     try {
       body = await readFile(filePath)
@@ -156,8 +148,6 @@ async function serveUiFile(
     }
   }
 
-  // Content-Type ALWAYS from the BASE filename — `.br`/`.gz` are
-  // content-encoding markers, not media types.
   const headers = new Headers({
     'Content-Type': getContentType(filePath),
     'Cache-Control': pathname.startsWith('/assets/')
@@ -168,8 +158,6 @@ async function serveUiFile(
     headers.set('Content-Encoding', picked === 'br' ? 'br' : 'gzip')
   }
   appendVary(headers, 'Accept-Encoding')
-  // Content-Length is derived by @hono/node-server from the Uint8Array
-  // body — do not set it manually.
   return new Response(body, { headers })
 }
 
@@ -243,8 +231,7 @@ async function startRuntime(): Promise<void> {
   const projects = await loadProjects()
   startSessionReconciler()
   await startProjectWatchers(projects)
-  // Attention engine (Facet B): boot reconciliation + change-driven edges.
-  // Started after the watchers so their notify hooks reach a live engine.
+  // After the watchers, so that their notify hooks reach a live engine.
   await startAttentionEngine()
   startScheduler()
   deleteOldUploads()
@@ -257,9 +244,7 @@ async function startRuntime(): Promise<void> {
   }
 
   if (channels.whatsapp) {
-    // Don't await — WhatsApp init can take 10-30s while puppeteer launches Chrome
-    // and the LocalAuth session reconnects. Fire-and-forget so the HTTP server
-    // becomes available immediately; status route reports progress.
+    // Not awaited: Chrome can need 10 to 30 s to start.
     void initWhatsApp()
   }
 }
@@ -273,8 +258,6 @@ if (listenAddress && !isIP(listenAddress)) {
   process.exit(1)
 }
 
-// Bootstrap the YACO runtime dir before binding the HTTP port.
-// Top-level await is supported (ES2022 + ESNext modules).
 try {
   if (!ensureYacoHome()) console.warn(`[startup] other users can open ${getYacoHome()}, and only its owner can close it`)
   makeSpawnHelperExecutable()
@@ -284,7 +267,6 @@ try {
   process.exit(1)
 }
 
-// Start HTTP server
 const server = serve({ fetch: app.fetch, port, hostname: listenAddress }, () => {
   console.log(`YACO server running on http://${listenAddress ? urlHost(listenAddress) : 'localhost'}:${port}${listenAddress ? '' : ' (all interfaces)'}`)
   void startRuntime().catch((err) => {
@@ -304,7 +286,6 @@ server.on('error', (err: NodeJS.ErrnoException) => {
   process.exit(1)
 })
 
-// WebSocket server on the same HTTP server
 const wss = new WebSocketServer({ noServer: true })
 const voiceWss = new WebSocketServer({
   noServer: true,
@@ -323,22 +304,15 @@ type TerminalConnection = {
 }
 
 const connections = new Map<WebSocket, TerminalConnection>()
-// Serialize pastes per terminal session. For images, a rapid re-paste must never
-// spawn a second xclip owner while the previous one is still being read — that
-// churn is what makes the agent's `xclip -o` read fail and fall through to the
-// wl-paste path that hangs on Mutter's X11->Wayland bridge. For text, tmux
-// load-buffer/paste-buffer is a multi-step subprocess sequence, so two overlapping
-// pastes could otherwise interleave in the pane.
+// One paste at a time for each session: a second image must not replace the X11 owner that the
+// agent still reads, and the tmux steps of two texts would mix.
 const pasteKey = (sessionName: string): string => `paste ${sessionName}`
 
 function queuePaste(sessionName: string, run: () => Promise<void>): void {
   void withKeyedLock(pasteKey(sessionName), run)
 }
-// After Ctrl+V the agent reads the clipboard asynchronously and gives no
-// signal when it is done, so we hold the queue this long before the next paste
-// may replace the X11 owner. This is a best-effort bound, not a hard guarantee:
-// the agent's `xclip -o` read is well under this in practice (tens of ms), but
-// a paste arriving after the agent stalls past the window could still race.
+// The agent gives no signal when it has read the clipboard. It needs tens of ms, so this is a limit
+// and no guarantee.
 const IMAGE_PASTE_READ_WINDOW_MS = 500
 
 function cleanupConnection(ws: WebSocket): void {
@@ -351,8 +325,7 @@ function cleanupConnection(ws: WebSocket): void {
   console.log(`[ws] terminal detached: ${conn.sessionName}`)
 }
 
-// Ping all connected WebSocket clients periodically to detect dead connections.
-// Without this, dead connections linger for ~2h (TCP keepalive) leaking PTY FDs.
+// Without this a dead connection holds its PTY for about 2 h (TCP keepalive).
 const pingInterval = setInterval(() => {
   for (const [ws, conn] of connections) {
     if (!conn.alive) {
@@ -365,7 +338,6 @@ const pingInterval = setInterval(() => {
 }, WS_PING_INTERVAL_MS)
 pingInterval.unref()
 
-/** Close + clean up every tmux attach. The tmux sessions keep running. */
 function drainAttaches(): void {
   const drained = connections.size
   for (const ws of connections.keys()) {
@@ -414,8 +386,8 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
 })
 
 wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, requestedName: string, cols: number, rows: number, initialPalette: TerminalPalette) => {
-  // The client can send from the moment the socket opens. Nothing is read until the
-  // handlers below are there, else that input is lost.
+  // The client can send from the moment the socket opens. Nothing is read until the handlers below
+  // are there, else that input is lost.
   ws.pause()
   const sessionName = await currentSessionName(requestedName)
   let proc: Pty
@@ -433,8 +405,7 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, requestedName:
     return
   }
 
-  // The client can disconnect while the attach is in flight; without this the
-  // PTY would be orphaned, since no 'close' handler is registered yet.
+  // No 'close' handler is there yet, so a PTY of a client that left meanwhile would stay.
   if (ws.readyState !== WebSocket.OPEN) {
     releasePty(proc)
     return
@@ -451,8 +422,7 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, requestedName:
     if (result.output && ws.readyState === WebSocket.OPEN) ws.send(result.output)
   }
 
-  // Subscribed on the microtask that resumed the await above, so tmux's attach
-  // repaint — the first pty I/O turn — lands here rather than in the void.
+  // Nothing awaited before this: the first output is the repaint of tmux at the attach.
   const dataSub = proc.onData(forward)
 
   const exitSub = proc.onExit(() => {
@@ -514,20 +484,15 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, requestedName:
           return
         }
         if (msg.type === 'image-paste' && typeof msg.mime === 'string' && typeof msg.base64 === 'string') {
-          // Mirror the laptop's clipboard image into the desktop's X11 CLIPBOARD,
-          // then send Ctrl+V so the focused TUI agent (Claude Code, Codex) reads
-          // the bytes back via `xclip -o`. writeImageToClipboard only resolves
-          // once that read is verified serving, so we never send Ctrl+V into a
-          // stale/empty selection (which would send the agent to its hanging
-          // wl-paste fallback). Serialized per session so re-pastes don't race.
+          // Ctrl+V only after the image can be read back: with an empty selection the agent falls
+          // back to wl-paste, which hangs.
           const mime = msg.mime
           const bytes = Buffer.from(msg.base64, 'base64')
           queuePaste(sessionName, async () => {
             try {
               await writeImageToClipboard(mime, bytes)
               writePty(proc, '\x16')
-              // Keep the queue pending across the agent's read so a back-to-back
-              // paste can't replace the X11 owner while it is still being read.
+              // Hold the queue while the agent reads.
               await new Promise(resolve => setTimeout(resolve, IMAGE_PASTE_READ_WINDOW_MS))
             } catch (err: unknown) {
               const message = err instanceof ClipboardWriteError ? `${err.code}: ${err.message}` : String(err)
@@ -551,9 +516,7 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, requestedName:
   ws.resume()
 })
 
-// On server shutdown, destroy all PTY attach processes to avoid orphaned
-// tmux-client PTYs that leak /dev/ttys devices over repeated dev restarts.
-// This only kills attach clients — tmux sessions themselves keep running.
+// Only the attach clients: the tmux sessions go on.
 let cleanedUp = false
 function cleanupTerminalResources(): void {
   if (cleanedUp) return
@@ -575,10 +538,8 @@ function cleanupTerminalResources(): void {
   }
 }
 
-// Async shutdown sequence: must await Puppeteer's client.destroy() so the
-// headless Chrome holding the WhatsApp LocalAuth userDataDir releases its
-// SingletonLock before the node process exits. Without this, tsx watch
-// reloads leak orphan Chromes that block the next initWhatsApp.
+// Await the end of Chrome, or it keeps the SingletonLock of its profile and blocks the next start
+// of WhatsApp.
 async function shutdownGracefully(): Promise<void> {
   cleanupTerminalResources()
   await stopLiveText()
@@ -596,8 +557,8 @@ process.on('exit', () => {
   cleanupTerminalResources()
 })
 
-// When the reader of the log is gone, each line fails. Without these handlers the failure
-// is an uncaught exception, which logs a line, and the server does nothing else.
+// When the reader of the log is gone, each line fails. Without these handlers the failure is an
+// uncaught exception, which logs a line, and the server does nothing else.
 for (const log of [process.stdout, process.stderr]) log.on('error', () => {})
 
 process.on('unhandledRejection', (reason, promise) => {

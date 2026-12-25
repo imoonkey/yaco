@@ -1,10 +1,5 @@
-/** `yaco agent answer <name> --stdin` — answer the question or the permission
- *  request that a session shows.
- *
- *  An answer is for one prompt, by its id. Each key needs a fresh screen that shows this
- *  prompt, word for word, and no other record that could be meant. A result is written
- *  before the last key and never sent again: a retry after a lost response gets it.
- *  -> See: `doc/main/cli/prompts.md#answer`. */
+/** An answer is for one prompt, by its id. Each key needs a fresh screen that shows this prompt,
+ * and the result is written before the last key. -> See: `doc/main/cli/prompts.md#answer` */
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { inputTarget, withSendLock, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
@@ -34,7 +29,7 @@ const EFFECT_WAIT_MS = 1000;
 const CONFIRM_WAIT_MS = 5000;
 const POLL_MS = 20;
 /** With the waits for the lock and the hook, less than a caller waits before it stops this
- *  process. */
+ * process. */
 const TOTAL_MS = 18_000;
 
 /** All but the line break and the joiner of an emoji. */
@@ -44,7 +39,6 @@ const TOO_SLOW = "the terminal is too slow to answer safely";
 
 const invalid = (message: string) => new CliError(ErrCode.USAGE, `invalid answer: ${message}`);
 
-/** Validate the JSON of the caller; what it means for the questions comes later. */
 export function parseAnswerRequest(raw: string): AnswerRequest {
   let value: unknown;
   try {
@@ -125,10 +119,8 @@ const pageOf = (dialog: Dialog): number => (dialog.kind === "review" ? dialog.to
 
 type Look = PromptMatch & { at: number };
 
-/** One answer on its way, under the send lock. */
 class Answering {
   private touched = false;
-  /** The question that our own keys reached. */
   private page = 0;
   private readonly deadline = Date.now() + TOTAL_MS;
 
@@ -145,8 +137,8 @@ class Answering {
       if (this.save(this.touched ? "partial" : null)) return;
       throw this.touched ? partial() : error;
     }
-    // From here on the result is `unknown` until something proves it: also a key that failed
-    // can have arrived.
+    // From here on the result is `unknown` until something proves it: also a key that failed can
+    // have arrived.
     try {
       sendRawKeys(this.target.handle, lastKey);
     } catch {
@@ -197,8 +189,7 @@ class Answering {
     return step;
   }
 
-  /** Each round is one key, decided from its own look. Returns the last key when that look
-   *  allows it, with the result already written. */
+  /** Each round is one key, decided from its own look. */
   private pressUntilLast(): string {
     let saved = false;
     while (Date.now() < this.deadline) {
@@ -225,7 +216,6 @@ class Answering {
     throw new CliError(ErrCode.CONFLICT, TOO_SLOW);
   }
 
-  /** Return when a look that is young enough allows this paste. */
   private refresh(seen: Look, paste: string): void {
     while (Date.now() - seen.at > LOOK_MAX_AGE_MS) {
       if (Date.now() >= this.deadline) throw new CliError(ErrCode.CONFLICT, TOO_SLOW);
@@ -258,10 +248,8 @@ class Answering {
     }
   }
 
-  /** The hook of the call compares what the provider took with the result, and also closes
-   *  the record and sets the status. For a question the screen proves nothing: a cancel
-   *  closes the dialog too. A permission has no other proof in time: the hook after Allow
-   *  comes when the command ends, and a denial has none. */
+  /** For a question the screen proves nothing, because a cancel closes the dialog too: its hook
+   * compares what the provider took. A permission has no hook in time. */
   private isConfirmed(): boolean {
     const until = Date.now() + CONFIRM_WAIT_MS;
     let goneAt: number | null = null;
@@ -285,8 +273,8 @@ class Answering {
     return typeof next !== "string" && next.record.id !== this.request.id;
   }
 
-  /** Do for a permission what no hook does now: confirm the result, close the record and
-   *  set the status. False when a hook was here first and did not confirm it. */
+  /** Do for a permission what no hook does now. False when a hook was here first and did not
+   * confirm it. */
   private close(screen: string): boolean {
     const { handle, createdAt } = this.target;
     return withStateLock(handle, () => {
@@ -307,8 +295,8 @@ class Answering {
     });
   }
 
-  /** True, and nothing written, when a hook has confirmed the answer: somebody in the
-   *  terminal pressed the same last key first. */
+  /** True, and nothing written, when a hook has confirmed the answer: somebody in the terminal
+   * pressed the same last key first. */
   private save(state: PromptResult["state"] | null): boolean {
     const { handle, createdAt } = this.target;
     return withStateLock(handle, () => {

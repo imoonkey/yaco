@@ -1,15 +1,3 @@
-/** `yaco agent output-cursor` / `output-follow` — provider reply streaming.
- *
- *  `output-cursor <handle>` resolves an opaque cursor into the session's
- *  provider log (token + byte offset + mtime). `output-follow <handle>` tails
- *  that log and writes structured NDJSON event frames until the turn's final
- *  answer, the defensive lifetime cap, caller termination, or a read error.
- *
- *  Provider-home resolution and JSONL parsing live in the provider adapters, so
- *  app/server consumes these surfaces instead of opening `~/.claude` /
- *  `~/.codex` itself. One provider turn is one `output-follow` subprocess that
- *  polls internally — not one subprocess per poll. */
-
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { claudeJobOf, isMovedConversation } from "../../lib/core/agent/claude-job.ts";
 import { getProvider, hasProvider } from "../../lib/core/agent/providers/index.ts";
@@ -27,12 +15,8 @@ import { assertStarted } from "../../lib/core/agent/startup-screen.ts";
 import { followSession, readState } from "../../lib/core/agent/session-state.ts";
 import { checkSessionAlive } from "../../lib/core/agent/tmux.ts";
 
-/** Resolve a live session's output-capable provider, or throw a typed error. */
 export function resolveOutput(handle: string): { state: SessionState; output: ProviderOutput } {
-  // Validate before any state read so a traversal handle (e.g. `../foo`) can
-  // never aim `readState` at a `.json` outside the sessions dir — matching the
-  // name validation every other session-targeted command (status/rename/kill)
-  // applies. This surface is app/server-facing, so the handle is external input.
+  // Before the read: a handle such as `../foo` must not reach a file outside the sessions folder.
   validateName(handle);
   const state = readState(handle);
   if (!state) {
@@ -59,20 +43,15 @@ export async function runOutputCursor(handle: string): Promise<OutputCursor> {
 
 export interface OutputFollowArgs {
   handle: string;
-  /** Opaque cursor token from a prior `output-cursor` (resolved if omitted). */
   cursor?: string;
-  /** Byte offset to resume from (defaults to the resolved cursor's offset). */
   offset?: number;
-  /** Override the defensive lifetime cap (ms). */
   maxLifetimeMs?: number;
 }
 
-/** Sink for NDJSON frames — `process.stdout.write` in the CLI, an array in tests. */
 export interface FrameWriter {
   write(line: string): void;
 }
 
-/** Read the operational lifetime-cap override, if set and valid. */
 function envMaxLifetimeMs(): number | undefined {
   const raw = process.env["YACO_OUTPUT_FOLLOW_MAX_MS"];
   if (!raw) return undefined;
@@ -80,10 +59,7 @@ function envMaxLifetimeMs(): number | undefined {
   return Number.isFinite(n) && n > 0 ? n : undefined;
 }
 
-/** Validate a `--offset` flag value into a byte offset. Rejects missing,
- *  non-numeric, negative, fractional, and out-of-range values through the
- *  normal error envelope BEFORE any stream frame is emitted — a bad offset
- *  must never reach the follower as NaN. */
+/** Before the first frame: a bad offset must not reach the follower as NaN. */
 export function parseByteOffset(raw: string | undefined): number {
   if (raw === undefined || !/^\d+$/.test(raw)) {
     throw new CliError(
@@ -101,11 +77,6 @@ export function parseByteOffset(raw: string | undefined): number {
 export const OUTPUT_FOLLOW_USAGE =
   "yaco agent output-follow <name> [--cursor <token>] [--offset <bytes>] [--json]";
 
-/** A `--cursor` value (split or equal form) must be present, non-empty, and not
- *  flag-like. This rejects malformed invocations (`--cursor` with no value,
- *  `--cursor ''` / `--cursor=`, `--cursor --all`) as USAGE before any state read
- *  or stream. Token binding to the session/provider is a separate check that
- *  surfaces well-formed-but-wrong tokens (foreign id, raw path) as INVALID. */
 export function requireCursorValue(usage: string, value: string | undefined): string {
   if (value === undefined || value === "" || value.startsWith("-")) {
     throw new CliError(ErrCode.USAGE, `${usage} (--cursor requires a value)`);
@@ -113,13 +84,6 @@ export function requireCursorValue(usage: string, value: string | undefined): st
   return value;
 }
 
-/** Parse output-follow argv with a STRICT allowlist: exactly one handle plus
- *  only `--cursor`/`--cursor=`, `--offset`/`--offset=`, and `--json`. Any other
- *  flag-like token — including generic agent flags the shared parser would
- *  otherwise absorb (`--all`, `--wait`, `--stdin`, `--path`, `--name`,
- *  `--lines`, `--strip-ansi`) — fails with USAGE before the stream starts.
- *  `--offset` and `--cursor` values are validated here so a bad value never
- *  reaches state resolution or the follower. */
 export function parseOutputFollowArgs(args: string[]): OutputFollowArgs {
   let handle: string | undefined;
   let cursor: string | undefined;
@@ -127,7 +91,7 @@ export function parseOutputFollowArgs(args: string[]): OutputFollowArgs {
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
-    if (arg === "--json") continue; // envelope mode is the dispatcher's concern
+    if (arg === "--json") continue;
     if (arg === "--cursor") { cursor = requireCursorValue(OUTPUT_FOLLOW_USAGE, args[++i]); continue; }
     if (arg.startsWith("--cursor=")) { cursor = requireCursorValue(OUTPUT_FOLLOW_USAGE, arg.slice("--cursor=".length)); continue; }
     if (arg === "--offset") { offset = parseByteOffset(args[++i]); continue; }
@@ -145,8 +109,7 @@ export function parseOutputFollowArgs(args: string[]): OutputFollowArgs {
   return { handle, cursor, offset };
 }
 
-/** A frame as one line for any reader: `node:readline` also ends a line at U+2028 and
- *  U+2029, which JSON leaves as they are. */
+/** `node:readline` also ends a line at U+2028 and U+2029, which JSON leaves as they are. */
 const frameLine = (frame: FollowFrame): string =>
   `${JSON.stringify(frame).replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029")}\n`;
 
@@ -157,10 +120,7 @@ export async function runOutputFollow(
 ): Promise<void> {
   const { state, output } = resolveOutput(args.handle);
 
-  // A caller-supplied cursor must be one WE minted for THIS session/provider.
-  // The token is opaque: we validate its provider+sessionId binding and never
-  // use its embedded path as the read source, so `--cursor /etc/passwd` (or any
-  // foreign token) is rejected rather than streamed.
+  // Only the binding of the token counts. Its path is never read: `--cursor /etc/passwd` must fail.
   const decoded = args.cursor === undefined ? null : decodeCursorToken(args.cursor);
   if (args.cursor !== undefined) {
     if (!decoded || decoded.provider !== state.provider || decoded.sessionId !== state.sessionId) {
@@ -168,15 +128,13 @@ export async function runOutputFollow(
     }
   }
 
-  // Always re-resolve the read path from the session's own provider — never
-  // from caller input.
   const cursor = await output.resolveCursor(state);
   const sourcePath = cursor ? decodeCursorToken(cursor.token)?.path : undefined;
   if (!cursor || !sourcePath) {
     throw new CliError(ErrCode.NOT_FOUND, `no provider output log yet for "${args.handle}"`);
   }
-  // A Codex rewind moves the session to a new log, where the caller's offset
-  // would point at another turn's reply.
+  // A Codex rewind moves the session to a new log, where the offset of the caller would point at
+  // another turn's reply.
   if (decoded && decoded.path !== sourcePath) {
     throw new CliError(ErrCode.CONFLICT, `session "${args.handle}" moved to a new log after this cursor`);
   }
@@ -191,16 +149,6 @@ export async function runOutputFollow(
   });
 }
 
-// -- Completion wait --
-//
-// `waitForAgentCompletion` is the single provider-neutral path that turns a
-// follow over the existing provider-output layer into one terminal result. It
-// reuses `output.classifyLine` and `followOutput`; no second parser. The only
-// extras over `output-follow` are: stop on the first `question` (not just
-// `final`), and treat session death as "drain the log to EOF, then conclude".
-
-/** The four-field, shell-friendly success shape. `sessionId` is intentionally
- *  omitted — it is derivable from `handle` via `agent status`. */
 export interface AgentCompletionResult {
   handle: string;
   provider: string;
@@ -208,42 +156,30 @@ export interface AgentCompletionResult {
   text: string;
 }
 
-/** `cursor` begins at the offset in its log, `from-start` at byte 0. With `after` (ms), the time
- *  before a send or a start of this process, older records are no answer, and the session can
- *  have a new id since the cursor was taken. */
+/** With `after` (ms), the time before a send or a start, older records are no answer, and the
+ * session can have a new id since the cursor was taken. */
 export type WaitOrigin =
   | { kind: "from-start"; after?: number }
   | { kind: "cursor"; token: string; offset: number; after?: number };
 
 export interface WaitOptions {
-  /** Max lifetime before a TIMEOUT error (ms). */
   timeoutMs?: number;
   /** Refuse an answer that was old already when the wait began. */
   refuseOld?: boolean;
-  /** Poll cadence while the log is quiet (ms). */
   pollMs?: number;
-  /** Injectable clock for deterministic tests. */
   now?: () => number;
-  /** Injectable sleep for deterministic tests. */
   sleep?: (ms: number) => Promise<void>;
-  /** Liveness probe; default treats only a tmux-confirmed-dead session as gone. */
   isAlive?: (handle: string) => boolean;
 }
 
 const WAIT_POLL_MS = 250;
 const STARTUP_CHECK_MS = 2000;
-/** Bounded re-reads after a session is confirmed gone, to catch a trailing
- *  final/question line still being flushed before concluding ENDED_NO_FINAL. */
+/** The last line of a session that ended can still be on its way to the log. */
 const DRAIN_POLLS = 4;
 
-/** Pick the wait origin for `send --wait`, capturing the cursor BEFORE the send.
- *
- *  A resolved cursor means a prior provider log exists — wait from there so a
- *  fast reply cannot land between send and wait. If a log file exists at the path
- *  of the session but its cursor is momentarily unresolvable, fail. Else the log is
- *  not known: a first prompt has none yet, but a Codex session that was resumed
- *  without its id has an old one and names it only at its first prompt. So that
- *  wait reads from the start and takes only an answer from now on. */
+/** Call it BEFORE the send, or a fast reply is lost. Without a log the wait reads from the start
+ * and takes only an answer from now on: a resumed Codex session names its old log at its first
+ * prompt. */
 export async function resolveSendWaitOrigin(handle: string): Promise<WaitOrigin> {
   const { state, output } = resolveOutput(handle);
   const after = Date.now();
@@ -258,10 +194,7 @@ export async function resolveSendWaitOrigin(handle: string): Promise<WaitOrigin>
   return { kind: "from-start", after };
 }
 
-/** Resolve a resume session's provider-log cursor from its resume id, before a
- *  resumed session is launched. Returns null when the provider does not support
- *  output streaming or the log cannot be found, so `start --wait` fails rather
- *  than risk replaying the resumed conversation's old final answer. */
+/** Null when there is no log: the start must then fail, or the old answer returns. */
 export async function resolveResumeCursor(
   provider: string,
   sessionId: string,
@@ -283,15 +216,7 @@ export async function resolveResumeCursor(
   return cursor ? { token: cursor.token, offset: cursor.offset } : null;
 }
 
-/** Wait for a provider turn to reach a `final` or `question`, reading only the
- *  provider log (never tmux capture).
- *
- *  Race handling (per design state machine):
- *    - status going idle is NOT a completion signal — keep following;
- *    - on session death, drain the log to EOF (bounded re-read, not a fixed
- *      sleep) before concluding NOT_FOUND(reason=ENDED_NO_FINAL);
- *    - a `final`/`question` found during that drain is a normal success;
- *    - the lifetime cap is a TIMEOUT error, a read error is an IO error. */
+/** `idle` does NOT complete a wait, and a session that ended is read to the end of its log first. */
 export async function waitForAgentCompletion(
   handle: string,
   origin: WaitOrigin,
@@ -319,8 +244,6 @@ export async function waitForAgentCompletion(
     assertStarted(current());
   };
 
-  // A cursor origin must carry a token WE minted for THIS session/provider. A
-  // malformed or foreign token is INVALID — we never read its embedded path.
   let startOffset = 0;
   let sourcePath: string | undefined;
   let followedId = state.sessionId;
@@ -334,9 +257,7 @@ export async function waitForAgentCompletion(
     if (decoded.sessionId !== state.sessionId) sourcePath = decoded.path;
   }
 
-  // Resolve the read path from the session's own provider, waiting (bounded by
-  // the lifetime cap) for a not-yet-written log to appear. Re-read state each
-  // poll so a pending→resolved sessionId (Codex first prompt) is picked up.
+  // The state is read again each time: Codex gets its session id at the first prompt.
   /** The size of the log when the wait began to read it. */
   let sizeAtStart = 0;
   while (!sourcePath) {
@@ -362,9 +283,7 @@ export async function waitForAgentCompletion(
   let drainLeft = DRAIN_POLLS;
   const signal = { aborted: false };
 
-  // `followOutput` only sleeps once it has read to EOF, so this hook is the
-  // "caught up, nothing new" point. A captured question ends the wait; a dead
-  // session is granted a bounded re-read before we conclude no final arrived.
+  // `followOutput` sleeps only at the end of the log.
   const onCaughtUp = async (ms: number) => {
     movedTo = await newLog();
     if (firstEvent || movedTo) {
@@ -434,8 +353,7 @@ export async function waitForAgentCompletion(
     pollMs,
     maxLifetimeMs: maxLifetimeMs - (now() - followStart),
     signal,
-    // A session can die after writing its final record but before the closing
-    // newline; flush that trailing record on end so the drain still finds it.
+    // A session can die before the line break of its last record.
     flushPendingOnEnd: true,
   });
 
@@ -477,9 +395,6 @@ export async function waitForAgentCompletion(
   throw new CliError(ErrCode.TIMEOUT, `timed out waiting for "${handle}" to complete`);
 }
 
-/** Parse a yaco-side `--timeout-ms` value into a positive integer (ms). Shared
- *  by `agent wait`, `start --wait`, and `send --wait`; these flags are parsed
- *  before provider passthrough and never forwarded to the provider CLI. */
 export function parseTimeoutMs(raw: string | undefined): number {
   if (raw === undefined || !/^\d+$/.test(raw)) {
     throw new CliError(

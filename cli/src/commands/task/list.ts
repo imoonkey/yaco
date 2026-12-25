@@ -1,12 +1,3 @@
-/** `yaco task list` — emit the current task graph.
- *
- *  Text mode prints a flat `id  state  title` table; --json mode returns
- *  the raw graph so consumers can render whatever shape they need.
- *
- *  The read itself is `core/task#readTaskList`, the same function `app/server`
- *  calls in process — this file is only the argv/render adapter over it.
- */
-
 import { isErr, type Result } from "../../lib/core/result.ts";
 import { dual } from "../../lib/core/render.ts";
 import {
@@ -53,7 +44,6 @@ const withText = (tasks: TaskGraph, text: string): TaskGraph =>
   Object.fromEntries(Object.entries(tasks).filter(([, { title, description }]) =>
     [title, description].some((field) => plain(field).includes(plain(text)))));
 
-/** Empty when there are no tasks. */
 function renderText(tasks: TaskGraph): string {
   const ids = Object.keys(tasks);
   const widest = ids.reduce((m, id) => Math.max(m, id.length), 0);

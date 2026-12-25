@@ -1,25 +1,3 @@
-/** `yaco agent <subcommand>` — area dispatcher.
- *
- *  Subcommands:
- *    start <provider> [yaco-flags] [-- ...passthrough]    Start a session
- *    send <name> "message" | --stdin                      Send a message
- *    answer <name> --stdin                                Answer an open question or permission
- *    interrupt <name>                                     Stop the current turn
- *    capture <name>                                       Capture pane buffer
- *    list [--all] [--path <p>] [--reconcile]              List live sessions
- *    status <name> [--reconcile]                          Inspect one session
- *    whoami                                                Print current agent handle
- *    usage [provider]                                     Report subscription quota
- *    account list|save|use                                Saved provider logins
- *    kill <name> | --all                                  Kill a session
- *    rename <old> <new>                                   Rename an idle session
- *    hooks install                                        Install hook configs
- *    hook-event <EventName>                               Provider hook entry
- *
- *  Provider shortcut policy:
- *    - top-level `yaco claude ...` / `yaco codex ...` — accepted (dispatcher)
- *    - mid-layer `yaco agent claude ...` — REJECTED with USAGE exit 2
- */
 import { readFileSync, statSync } from "fs";
 import { resolve } from "path";
 import { err, ok, type Result } from "../../lib/core/result.ts";
@@ -123,7 +101,6 @@ ${READ_NOTE}
 
 const NOTES: Record<string, string> = { start: START_NOTE, list: READ_NOTE, status: READ_NOTE };
 
-/** The usage of one subcommand: its lines of `USAGE`, with their indented second lines. */
 function helpOf(sub: string): string {
   const lines = USAGE.match(new RegExp(`^  yaco agent ${sub} .*(\\n {4,}.*)*`, "gm")) ?? [];
   return ["Usage:", ...lines, ...(NOTES[sub] ? ["", NOTES[sub]] : []), ""].join("\n");
@@ -134,8 +111,8 @@ const HELP_ANYWHERE = new Set([
   "answer", "capture", "interrupt", "kill", "list", "mark-crashed", "rename", "status", "whoami",
 ]);
 
-/** `send` passes text on: after its first argument, `--help` is a part of the message.
- *  `start` looks for it itself. */
+/** `send` passes text on: after its first argument, `--help` is a part of the message. `start`
+ * looks for it itself. */
 function asksForHelp(sub: string, rest: string[]): boolean {
   const own = HELP_ANYWHERE.has(sub) ? rest : sub === "send" ? rest.slice(0, 1) : [];
   return own.some(isHelp);
@@ -192,7 +169,6 @@ function lineCount(arg: string | undefined): number {
   return Number(arg);
 }
 
-/** The flags of each subcommand that `parseSubArgs` reads; each one takes `--json` too. */
 const SUB_FLAGS = {
   "_send-when-input-empty": ["--timeout-ms"],
   send: ["--stdin", "--if-ready", "--image", "--wait", "--timeout-ms"],
@@ -211,12 +187,9 @@ const SUB_FLAGS = {
 
 const VALUE_FLAGS = new Set(["--timeout-ms", "--image", "--lines", "--strip-ansi", "--path"]);
 
-/** Subcommands that pass text on: after the first argument, a flag that is not
- *  theirs is a part of the text. */
+/** After the first argument, a flag that is not theirs is a part of the text. */
 const TEXT_SUBS = new Set(["_send-when-input-empty", "send"]);
 
-/** Parse the args for a generic agent subcommand (not start, which uses
- *  passthrough semantics handled separately). */
 function parseSubArgs(sub: keyof typeof SUB_FLAGS, argv: string[]): ParsedSubArgs {
   const flags = new Set<string>(["--json", ...SUB_FLAGS[sub]]);
   const parsed: ParsedSubArgs = { positional: [], options: emptyOpts() };
@@ -251,12 +224,7 @@ function parseSubArgs(sub: keyof typeof SUB_FLAGS, argv: string[]): ParsedSubArg
   return parsed;
 }
 
-/** Parse the args for `start <provider> [yaco-flags] [-- ...passthrough]`.
- *
- *  Per CLI contract: everything after the first standalone `--` is forwarded
- *  verbatim to the provider CLI. Before `--`, yaco binds only its own known
- *  flags (currently just `--json`); any other token is treated as passthrough
- *  to keep backward compatibility with callers that omit the `--`. */
+/** Before `--` yaco takes only its own flags; all others also go to the provider. */
 export function parseStartArgs(argv: string[]): {
   provider: string | undefined;
   passthrough: string[];
@@ -289,9 +257,7 @@ export function parseStartArgs(argv: string[]): {
     }
   }
 
-  // `--wait` / `--timeout-ms` are YACO-side flags wherever they appear: a
-  // post-`--` occurrence must still be consumed here and NEVER forwarded to the
-  // provider CLI. `--json` after `--` stays provider-side (unchanged).
+  // Also after `--` these are flags of yaco and never go to the provider.
   const afterSepPassthrough: string[] = [];
   for (let i = 0; i < afterSep.length; i++) {
     const arg = afterSep[i]!;
@@ -333,19 +299,13 @@ export async function runStart(
       `unknown provider: ${provider}. Available: ${listProviderIds().join(", ")}`,
     );
   }
-  // Before the `--wait` preflight, not only inside start(). `--wait --resume`
-  // resolves a cursor out of the provider's own logs first, and on a machine
-  // with no provider that fails as "cannot resolve resume cursor" — true, and
-  // not the reason. The executable is the first thing that is wrong, so it is
-  // the first thing checked. start() keeps its own copy for direct callers.
+  // Before the search for the cursor, or a machine without the provider gets an error about the
+  // cursor.
   requireProviderExecutable(getProvider(provider));
 
   if (wait) {
-    // Pick the wait origin BEFORE launching. A resumed session must wait from a
-    // cursor captured at the resume log's current EOF, or we risk replaying its
-    // old final answer; if that cursor cannot be resolved, fail rather than
-    // return a stale answer. Each other session waits from provider-log start for an
-    // answer from now on: `codex resume --last` names no id.
+    // BEFORE the start: a resumed session waits from the end of its log, or its old answer returns.
+    // `codex resume --last` names no id, so the others take only an answer from now on.
     let origin: WaitOrigin;
     const { valueFlags } = getProvider(provider).command;
     // Codex can write the old answers again at a fork, with the time of now.
@@ -373,19 +333,13 @@ export async function runStart(
       throw new CliError(ErrCode.CONFLICT, `session "${state.handle}" waits for a trust review; answer it in its terminal`);
     }
     const result = await waitForAgentCompletion(state.handle, origin, { timeoutMs });
-    // Text mode prints the reply text raw (pipe-friendly); --json keeps the
-    // AgentCompletionResult record.
     return dual(json || opts.json, result, () => result.text);
   }
 
   const state = start(provider, passthrough);
-  // Text mode prints the handle raw (pipe-friendly); --json keeps the full
-  // session-state record so callers can read pid/sessionId/path etc.
   return dual(json || opts.json, state, () => `${state.handle}\n`);
 }
 
-/** Read process.stdin to end-of-stream, returning the full payload as a UTF-8
- *  string. Used by `yaco agent send --stdin`. */
 function readAllStdin(): string {
   return readFileSync(0, "utf-8");
 }
@@ -402,8 +356,6 @@ export async function handleAgent(
   const rest = argv.slice(1);
   if (asksForHelp(sub, rest)) return ok({ help: helpOf(sub) });
 
-  // Provider shortcut policy — mid-layer `yaco agent claude ...` is REJECTED.
-  // Top-level `yaco claude ...` is handled by the dispatcher and never lands here.
   if (hasProvider(sub)) {
     throw new CliError(
       ErrCode.USAGE,
@@ -463,8 +415,7 @@ export async function handleAgent(
         throw new CliError(ErrCode.USAGE, 'yaco agent send <name> "message" | --stdin');
       }
       if (parsed.options.wait) {
-        // Pick the wait origin BEFORE sending so a fast reply cannot land
-        // between send and wait.
+        // BEFORE the send, because a fast reply can land between the send and the wait.
         const origin = await resolveSendWaitOrigin(name);
         await sendExclusive(name, message, { ifReady, images });
         const result = await waitForAgentCompletion(name, origin, { timeoutMs: parsed.options.timeoutMs });
@@ -533,8 +484,6 @@ export async function handleAgent(
         lines: parsed.options.lines,
         stripAnsiCodes: parsed.options.stripAnsi,
       });
-      // Dual mode: text-mode renderer recognizes `text` and writes it raw;
-      // JSON mode wraps as { ok: true, data: { text: "..." } }.
       return ok({ text: output });
     }
 
@@ -562,8 +511,6 @@ export async function handleAgent(
     }
 
     case "mark-crashed": {
-      // Internal: the wrapper EXIT trap calls this on a non-zero agent exit that
-      // is not an intentional kill. Generation/sentinel-guarded inside.
       const handle = rest[0];
       if (!handle) {
         throw new CliError(ErrCode.USAGE, "yaco agent mark-crashed <name> --exit <code> --created-at <ts>");
@@ -694,24 +641,14 @@ export async function handleAgent(
     }
 
     case "output-follow": {
-      // Help is only a STANDALONE request: exactly `--help`/`-h` (the global
-      // `--json` is parsed separately by the dispatcher). A `--help`/`-h` that
-      // appears as a flag value — e.g. `--cursor --help` — is NOT help; it falls
-      // through to strict parsing and fails as USAGE before any stream.
+      // Only alone: in `--cursor --help` it is a value, and must fail as USAGE.
       const nonGlobal = rest.filter((a) => a !== "--json");
       if (nonGlobal.length === 1 && (nonGlobal[0] === "--help" || nonGlobal[0] === "-h")) {
         return ok({ help: `${OUTPUT_FOLLOW_USAGE}\n` });
       }
-      // A dedicated strict-allowlist parser: only the handle, --cursor/--cursor=,
-      // --offset/--offset=, and --json are accepted. Generic agent flags and any
-      // other token fail with USAGE here — before any frame is written — and
-      // --offset is validated so a bad value never reaches the follower as NaN.
       const followArgs = parseOutputFollowArgs(rest);
-      // output-follow is a persistent NDJSON stdout stream, not a single
-      // envelope: frames are written directly and the process exits when the
-      // stream ends, so render() never appends a trailing envelope. Setup
-      // errors (unknown name / no log) still surface before any frame is
-      // written and route through the normal error envelope.
+      // This stream writes its own frames; only an error before the first one gets the usual
+      // envelope.
       const signal = { aborted: false };
       const abort = () => {
         signal.aborted = true;

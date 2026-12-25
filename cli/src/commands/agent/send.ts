@@ -9,17 +9,16 @@ import { validateName, setStatus, type SessionState } from "../../lib/core/agent
 import { callingAgent, type CallingAgent } from "../../lib/core/agent/whoami.ts";
 
 export interface SendOptions {
-  /** Refuse unless the session is `idle` or `processing`, so that the message never
-   *  answers a dialog. Without it a message can answer a question. */
+  /** Refuse unless the session is `idle` or `processing`. Without it a message can answer a
+   * question. */
   ifReady?: boolean;
-  /** Absolute paths of image files to attach after the text. Implies `ifReady`. */
+  /** Absolute paths. Implies `ifReady`. */
   images?: readonly string[];
-  /** The agent that sends. Null: a person does. */
   from?: CallingAgent | null;
 }
 
-/** The agent that calls, or null for a person. The app says that its user calls, because its
- *  server can run in the terminal of an agent. */
+/** Null for a person. The app says that its user calls, because its server can run in the
+ * terminal of an agent. */
 export const sender = (): CallingAgent | null =>
   process.env["YACO_AGENT_SPAWNED_BY"] === "user:web" ? null : callingAgent();
 
@@ -43,11 +42,11 @@ export async function sendExclusive(name: string, message: string, opts: SendOpt
   return withSendLock(name, "yaco agent send", () => send(target, message, { from, ...opts }));
 }
 
-/** Send under the lock that the caller holds. */
+/** The caller holds the send lock. */
 export function send(target: InputTarget, message: string, { ifReady = false, images = [], from = null }: SendOptions = {}): void {
   const name = target.handle;
-  // Only a plain send to a `blocked` session goes to a dialog: that is its purpose. An
-  // unknown startup screen gets nothing.
+  // Only a plain send to a `blocked` session goes to a dialog: that is its purpose. An unknown
+  // startup screen gets nothing.
   const now = readState(name);
   const mustBeReady = ifReady || images.length > 0;
   const answers = !mustBeReady && now !== null && !takesText(now) && now.createdAt === target.createdAt;
@@ -92,16 +91,14 @@ function firstLook(target: InputTarget, accepts: InputCheck["accepts"]): Session
   }
 }
 
-/** Write an optimistic `processing`, so that list/status show no pre-send idle buffer; the
- *  hook is still the authority and overwrites it. Text also *answers* a question, so that
- *  block clears. It grants no permission and approves no trust screen, so those stay:
- *  a flip would hide a real "needs you" state. */
+/** Text also answers a question, so that block clears. It grants no permission and approves no
+ * trust screen: those stay. */
 function writeProcessingHint(before: SessionState): SessionState | null {
   if (before.status !== "idle" && before.blockReason !== "question") return null;
   return updateState(before, (current) => {
     if (current.statusEnteredAt !== before.statusEnteredAt || current.status !== before.status) return null; // A hook knows better.
-    // One message can answer only the first of several questions: the hook says when the
-    // dialog is gone.
+    // One message can answer only the first of several questions: the hook says when the dialog is
+    // gone.
     if (readOpenPromptsSync(current.handle, current.createdAt).open.length > 0) return null;
     const hint = { ...current };
     setStatus(hint, "processing");
