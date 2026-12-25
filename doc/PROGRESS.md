@@ -69,6 +69,14 @@ That disk ignores the case and the Unicode form of a name. Tested on a real Mac.
 - **Fix:** the notice "This file was deleted" stayed after the file was back, and a key hid it. The change marks in the editor stayed after a commit.
 - A refused `yaco worktree cleanup` and `yaco project add` say what to do. After a merged pull request, `git pull` comes before the cleanup.
 - -> See: [doctor.md](main/cli/doctor.md), [worktree.md](main/cli/worktree.md), [state-contract.md](main/cli/state-contract.md)
+## 2026-12-25: Schedules that a person can leave alone
+
+- **Fix:** each run of a schedule left its session open for ever, about 160 MB each: one for each 30 minutes takes 54 GB in a week. The sessions of the last 3 runs stay open; an older one is closed when it is done and not in use. One to which the user wrote is never closed.
+- **Fix:** the runs that the usage limit stopped all went on at the reset. Only the newest one waits.
+- **Fix:** a run that ended in less than 1.5 s had no row in the bell, also one that was not signed in.
+- A run that was missed (server down, computer asleep) starts late, one time, up to 12 hours after its time. The list says so. Before, it was lost without a word.
+- One time: `yaco schedule add <name> --at "2027-01-31 09:00"`, and "Once" in the form.
+- -> See: [schedules.md](main/app/ui/schedules.md), [schedule.md](main/cli/schedule.md)
 
 ## 2026-12-25: What an agent changed, in one click
 

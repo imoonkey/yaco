@@ -101,7 +101,11 @@ function cacheEntry(prev: SessionCacheEntry | undefined, s: LiveSession, now: nu
   return { sessionId, status, statusEnteredAt, activeSince, idleBefore: idleBefore && { ...idleBefore, idleBefore: undefined } }
 }
 
+/** The run of a schedule can end at once, such as one that is not signed in. */
+const isEndOfRun = (s: LiveSession): boolean => s.spawnedBy === 'schedule' && !s.userAt && s.notice !== undefined
+
 function idleIsRealWork(s: LiveSession, activeSince: number | undefined): boolean {
+  if (isEndOfRun(s)) return true
   if (activeSince === undefined) return false
   const idleAt = Date.parse(s.statusEnteredAt ?? '')
   return Number.isFinite(idleAt) && idleAt - activeSince >= MIN_PROCESSING_MS

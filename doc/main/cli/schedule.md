@@ -9,9 +9,9 @@
 | Command | What |
 |---|---|
 | `list` | The schedules of all projects: next time, last run with its session or error, time zone |
-| `add <name> --cron "<cron>" (--prompt <text> \| --file <path> \| --stdin)` | Create one. `--project` (default: the project of the cwd), `--provider` (default: `claude`), `--off` |
+| `add <name> (--cron "<cron>" \| --at "<date> <time>") (--prompt <text> \| --file <path> \| --stdin)` | Create one. `--project` (default: the project of the cwd), `--provider` (default: `claude`), `--off` |
 | `set <name\|id>` | Change the given fields: the flags of `add`, `--name`, `--on`. The others stay |
-| `rm <name\|id>` | Delete it and its last run. Its sessions stay |
+| `rm <name\|id>` | Delete it and its last runs. Its sessions stay |
 | `run <name\|id>` | Start it now, also when it is off |
 
 - With `--json`, `list` answers `{timeZone, isServerRunning, schedules}`, and `add`, `set` and `run` answer `{timeZone, isServerRunning, schedule}`, with the next time. The fields of a schedule are those of [`GET /api/schedules`](../app/backend/routes.md#schedules). `rm` answers `{removed, schedule}`.
@@ -19,7 +19,8 @@
 - A schedule that is not valid is `INVALID`. `run` answers `CONFLICT` while the last run works or when it started in this minute, and `IO` when the session does not start. The last run then has the error too.
 - All commands work while the app server is down, but only the server starts a schedule at its time. `isServerRunning` is false, and the text output says so. The answer comes from the age of `schedule-runs/.tick`, so it can be wrong for 2 minutes after a crash.
 - The CLI and the server each use the time zone of their own process. They differ only when `TZ` differs, or for a minute after a change of the zone.
-- `run --due <ISO time>` is for the timer of the server: it starts all schedules that are due at that time, one after the other.
+- `--at "2027-01-31 09:00"` is one time. It goes into the field `cron`.
+- `run --due <ISO time> --since <ISO time>` is for the timer of the server: it starts all schedules with a time after `--since` until `--due`, one after the other. Each look of the timer begins where the last complete one ended (`schedule-runs/.look`), so a pause needs no special case.
 
 ## Shared code
 
@@ -27,12 +28,13 @@
 
 | File | What | Exported |
 |---|---|---|
-| `cron.ts` | Parses a cron text and finds the next time | `isDue` uses it |
+| `cron.ts` | Parses a cron text and finds the next and the last time | `dueTime` uses it |
 | `model.ts` | The types, the validation, the read of `schedules.json` | yes |
-| `view.ts` | The last run and the next time of each schedule, the tick file | yes |
+| `view.ts` | The last run and the next time of each schedule, the tick file, the end of the last look | yes |
 | `store.ts` | The writers, under the lock | no |
 | `run.ts` | The claim of a minute, the rules of a run | no |
 | `start.ts` | Starts the session through `yaco agent start` | no |
+| `close.ts` | Which old session is in use, and the close through `yaco agent kill --if-unused` | no |
 
 The app server reads in its process. It changes and starts through this command, as for tasks and projects: locks, writes and starts stay out of an export. -> See: [exports.md](exports.md), [read-path.md](read-path.md)
 

@@ -46,7 +46,7 @@ ${YACO_HOME:-~/.yaco}/
     dismissed-act-generations.json  # per-generation ACT dismiss tombstones (pruned to live)
   last-good/                 # projects, schedules and tasks files from before their last change
   schedules.json             # sessions to start at set times (mode 0600)
-  schedule-runs/<id>/        # the last run of a schedule, <epoch minute>.json, 0700; file 0600
+  schedule-runs/<id>/        # the last runs of a schedule, <epoch minute>.json, 0700; file 0600
   web-push.json              # VAPID key pair + push subscriptions (mode 0600)
   channels/                  # messaging channel scopes (WhatsApp, WeChat, …)
     enabled.json             # which channels are on
@@ -181,7 +181,7 @@ A JSON array of dismissed **ACT** generation ids (`string[]`). An ACT condition 
 
 `schedules.json` is an array of `{id, name, project, provider, prompt, cron, enabled}`. The server and the CLI read it for each use. `yaco schedule` is the one writer: it holds the lock `schedules.json.lock.d` and replaces the file in one step. When the file cannot be read, or one row is not valid (the `id` must be a UUID), that is an error for the whole file, and nothing writes over it. The error names the [last good copy](#damaged-files).
 
-`schedule-runs/<id>/<epoch minute>.json` is the last run. `yaco schedule run` creates the file, empty, before the start, with a flag that fails when the file exists: that is the claim of the minute. The result (`project`, `session`, `createdAt`, or `error`) then goes into it, and `skippedAt` later. The files of older runs are deleted at the claim. The server touches `schedule-runs/.tick` each minute while its timer runs. -> See: [../ui/schedules.md](../ui/schedules.md)
+`schedule-runs/<id>/<epoch minute>.json` is a run. A `cron` is a cron text or a date with a time. `yaco schedule run` creates the file, empty, before the start, with a flag that fails when the file exists: that is the claim of the minute. The result (`project`, `session`, `createdAt`, or `error`, and `dueAt` for a late one) then goes into it, and `skippedAt` later. The file of an older run goes when its session is closed, crashed or belongs to the user, or when it had none. The server touches `schedule-runs/.tick` each minute while its timer runs. The time of `schedule-runs/.look` is that of its last look for due schedules that came to its end. -> See: [../ui/schedules.md](../ui/schedules.md)
 
 ## In-Browser State
 

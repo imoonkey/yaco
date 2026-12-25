@@ -4,11 +4,16 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const fake = vi.hoisted(() => ({ states: [] as { handle: string; createdAt: string; status: string }[], start: vi.fn() }))
+interface FakeState { handle: string; createdAt: string; status: string; idleReason?: string; userAt?: string }
+const fake = vi.hoisted(() => ({ states: [] as FakeState[], start: vi.fn(), inUse: new Set<string>() }))
+vi.mock('../../../src/lib/core/schedule/close.ts', () => ({
+  isInUse: async ({ handle }: FakeState) => fake.inUse.has(handle),
+  closeSession: async (handle: string) => { fake.states = fake.states.filter((s) => s.handle !== handle) },
+}))
 vi.mock('../../../src/lib/core/schedule/start.ts', () => ({ startSession: fake.start }))
 vi.mock('../../../src/lib/core/agent/session-state.ts', () => ({ readStates: () => fake.states }))
 
-import { RunRefused, runDue, runSchedule } from '../../../src/lib/core/schedule/run.ts'
+import { RunRefused, runDue as runDueSince, runSchedule } from '../../../src/lib/core/schedule/run.ts'
 import type { Schedule, ScheduleInput } from '../../../src/lib/core/schedule/model.ts'
 import { addSchedule, changeSchedule, removeSchedule } from '../../../src/lib/core/schedule/store.ts'
 import { minuteOf, readScheduleList, type RunSession } from '../../../src/lib/core/schedule/view.ts'
@@ -26,6 +31,7 @@ beforeEach(() => {
   process.env.YACO_HOME = mkdtempSync(join(home, 'case-'))
   writeFileSync(join(process.env.YACO_HOME, 'projects.json'), JSON.stringify([{ id: 'demo', path: home }]))
   fake.states = []
+  fake.inUse.clear()
   fake.start.mockReset().mockImplementation(async (_provider: string, handle: string) => {
     const state = { handle, createdAt: `created-${handle}`, status: 'processing' }
     fake.states.push(state)
@@ -37,6 +43,8 @@ const NINE = new Date('2026-12-24T09:00:01')
 const TEN = new Date('2026-12-24T10:00:01')
 const entry = (over: Partial<ScheduleInput> = {}) =>
   addSchedule({ name: 'triage', project: 'demo', provider: 'claude', prompt: 'look', cron: '0 * * * *', enabled: true, ...over })
+/** The scheduler looked the last time a minute ago. */
+const runDue = (now: Date, since = new Date(now.getTime() - 60_000)) => runDueSince(since, now)
 const listSchedules = async (now: Date) => (await readScheduleList(now, () => fake.states as RunSession[])).schedules
 const lastRun = async (now = TEN) => (await listSchedules(now))[0]!.lastRun
 
@@ -65,13 +73,12 @@ describe('runDue', () => {
     expect(await lastRun()).toMatchObject({ session: 'triage-1224-0900', skippedAt: TEN.toISOString() })
   })
 
-  it('starts again when the last run is idle, and keeps only the new run', async () => {
-    const { id } = await entry()
+  it('starts again when the last run is idle', async () => {
+    await entry()
     await runDue(NINE)
     fake.states[0]!.status = 'idle'
     await runDue(TEN)
     expect(fake.start).toHaveBeenCalledTimes(2)
-    expect(readdirSync(join(process.env.YACO_HOME!, 'schedule-runs', id))).toHaveLength(1)
   })
 
   it('knows the last session by its new name', async () => {
@@ -131,8 +138,9 @@ describe('runDue', () => {
     await entry()
     vi.resetModules()
     const second = await import('../../../src/lib/core/schedule/run.ts')
-    expect(second.runDue).not.toBe(runDue)
-    await Promise.all([runDue(NINE), second.runDue(NINE), runDue(NINE), second.runDue(NINE)])
+    expect(second.runDue).not.toBe(runDueSince)
+    const other = () => second.runDue(new Date(NINE.getTime() - 60_000), NINE)
+    await Promise.all([runDue(NINE), other(), runDue(NINE), other()])
     expect(fake.start).toHaveBeenCalledTimes(1)
   })
 
@@ -145,6 +153,115 @@ describe('runDue', () => {
     expect(fake.start).not.toHaveBeenCalled()
     expect((await lastRun(NINE))?.error).toBeUndefined()
     expect((await lastRun(TEN))?.error).toBe('The start was stopped before it had a result')
+  })
+})
+
+describe('a time that nobody looked at', () => {
+  const at = (time: string) => new Date(`2026-12-24T${time}`)
+
+  it('starts one late run for all of them, and says for which time', async () => {
+    await entry()
+    await runDue(at('12:20:01'), at('08:30:01'))
+    expect(fake.start.mock.calls.map((call) => call[1])).toEqual(['triage-1224-1220'])
+    expect(await lastRun()).toMatchObject({ at: at('12:20').toISOString(), dueAt: at('12:00').toISOString() })
+  })
+
+  it('is over when a run started at it or after it', async () => {
+    const { id } = await entry()
+    await runSchedule(id, at('12:00:30'))
+    fake.states[0]!.status = 'idle'
+    await runDue(at('12:20:01'), at('11:30:01'))
+    expect(fake.start).toHaveBeenCalledTimes(1)
+  })
+
+  it('is over when its run was skipped, also when the scheduler looks again', async () => {
+    await entry()
+    await runDue(at('09:00:01'))
+    await runDue(at('10:00:01'))
+    fake.states[0]!.status = 'idle'
+    await runDue(at('10:01:01'), at('09:59:01'))
+    expect(fake.start).toHaveBeenCalledTimes(1)
+  })
+
+  it('has no note when the run is in its minute', async () => {
+    await entry()
+    await runDue(NINE)
+    expect((await lastRun())?.dueAt).toBeUndefined()
+  })
+})
+
+describe('a time with a date', () => {
+  it('runs one time, and then has no next time', async () => {
+    vi.useFakeTimers({ now: NINE, toFake: ['Date'] })
+    await entry({ cron: '2026-12-24 10:00' }).finally(() => vi.useRealTimers())
+    expect((await listSchedules(NINE))[0]!.nextRun).toBe(new Date('2026-12-24T10:00').toISOString())
+    await runDue(NINE)
+    expect(fake.start).not.toHaveBeenCalled()
+    await runDue(TEN)
+    fake.states[0]!.status = 'idle'
+    await runDue(new Date('2027-12-24T10:00:01'))
+    expect(fake.start).toHaveBeenCalledTimes(1)
+    expect((await listSchedules(TEN))[0]).toMatchObject({ enabled: true, nextRun: null, lastRun: { session: 'triage-1224-1000' } })
+  })
+})
+
+describe('the sessions of old runs', () => {
+  const handles = () => fake.states.map((s) => s.handle.slice(-4))
+  const files = (id: string) => readdirSync(join(process.env.YACO_HOME!, 'schedule-runs', id))
+  /** One run at each hour; each one is idle before the next. */
+  const hours = async (id: string, from: number, to: number) => {
+    for (let hour = from; hour <= to; hour++) {
+      await runSchedule(id, new Date(2026, 11, 24, hour))
+      fake.states.at(-1)!.status = 'idle'
+    }
+  }
+
+  it('closes them, except the last three', async () => {
+    const { id } = await entry()
+    await hours(id, 1, 7)
+    expect(handles()).toEqual(['0500', '0600', '0700'])
+    expect(files(id)).toHaveLength(3)
+  })
+
+  it('leaves one that the user wrote to, for ever, and one in use until it is not', async () => {
+    const { id } = await entry()
+    await hours(id, 1, 2)
+    fake.states[0]!.userAt = 'now'
+    fake.inUse.add(fake.states[1]!.handle)
+    await hours(id, 3, 6)
+    expect(handles()).toEqual(['0100', '0200', '0400', '0500', '0600'])
+    fake.inUse.clear()
+    await hours(id, 7, 7)
+    expect(handles()).toEqual(['0100', '0500', '0600', '0700'])
+  })
+
+  it('closes none for a run that does not start, and keeps one file of those', async () => {
+    const { id } = await entry()
+    await hours(id, 1, 3)
+    fake.states[2]!.idleReason = 'limit'
+    fake.start.mockRejectedValue(new Error('claude not found'))
+    for (const hour of [4, 5, 6, 7]) await runSchedule(id, new Date(2026, 11, 24, hour))
+    expect(handles()).toEqual(['0100', '0200', '0300'])
+    expect(files(id)).toHaveLength(4)
+  })
+
+  it('closes one later that works at the time of the look', async () => {
+    const { id } = await entry()
+    await hours(id, 1, 3)
+    fake.states[0]!.status = 'processing'
+    await hours(id, 4, 4)
+    expect(handles()).toEqual(['0100', '0200', '0300', '0400'])
+    fake.states[0]!.status = 'idle'
+    await hours(id, 5, 5)
+    expect(handles()).toEqual(['0300', '0400', '0500'])
+  })
+
+  it('leaves one run that waits for the usage limit: each one goes on by itself after it', async () => {
+    const { id } = await entry()
+    await hours(id, 1, 1)
+    fake.states[0]!.idleReason = 'limit'
+    await hours(id, 2, 2)
+    expect(handles()).toEqual(['0200'])
   })
 })
 
@@ -174,6 +291,15 @@ describe('a change while an earlier schedule of the same minute starts', () => {
     fake.start.mockClear()
     await duringFirstStart((s) => changeSchedule(s.id, { cron: '5 * * * *' }))
     expect(names()).not.toContain('second-1224-0900')
+  })
+
+  it('does not start one that has another time in the pause now', async () => {
+    await entry({ name: 'first' })
+    const { id } = await entry({ name: 'second', cron: '0 8 * * *' })
+    const start = fake.start.getMockImplementation()!
+    fake.start.mockImplementationOnce(async (...args) => { await changeSchedule(id, { cron: '0 7 * * *' }); return start(...args) })
+    await runDue(NINE, new Date('2026-12-24T06:30'))
+    expect(names()).toEqual(['first-1224-0900'])
   })
 
   it('starts the new prompt', async () => {

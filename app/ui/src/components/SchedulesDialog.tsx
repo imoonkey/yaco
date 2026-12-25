@@ -21,11 +21,11 @@ function LastRun({ run, timeZone, onOpenSession }: {
   onOpenSession: (project: string, session: string) => void
 }) {
   if (!run) return <>Never ran</>
-  const { at, project, session, error, skippedAt } = run
+  const { at, project, session, error, dueAt, skippedAt } = run
   const time = formatTime(at, timeZone)
   return (
     <>
-      Last {time}
+      Last {time}{dueAt && ` · late, for ${formatTime(dueAt, timeZone)}`}
       {error && <span className="text-[var(--sol-red)] break-words"> · {error}</span>}
       {!error && project && session && (
         <> · <button type="button" onClick={() => onOpenSession(project, session)} className="cursor-pointer text-[var(--sol-blue)] hover:underline">Open session</button></>
@@ -74,7 +74,7 @@ function ScheduleRow({ schedule, timeZone, onEdit, onChanged, onOpenSession }: {
           <span className="text-ui-md font-semibold text-[var(--sol-text-dark)]">{name}</span>
           {' '}{project} · {getProviderUi(provider).label}
         </button>
-        <div>{nextRun ? `Next ${formatTime(nextRun, timeZone)}` : 'Off'}</div>
+        <div>{nextRun ? `Next ${formatTime(nextRun, timeZone)}` : enabled ? 'Its time is over' : 'Off'}</div>
         <div><LastRun run={lastRun} timeZone={timeZone} onOpenSession={onOpenSession} /></div>
       </div>
       <button
@@ -135,7 +135,7 @@ export function SchedulesDialog({ projects, activeProject, onOpenSession, onClos
           </ul>
           {data && (
             <p className="px-4 py-3 text-ui-sm" style={{ lineHeight: 'var(--lh-normal)' }}>
-              Times are in {data.timeZone}. A run that is due while the server is down is lost.
+              Times are in {data.timeZone}. A run that the server missed starts late, up to 12 hours.
             </p>
           )}
         </div>

@@ -1,6 +1,6 @@
 /** The timer, with a fake clock and a `yaco` that only records its arguments. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -26,9 +26,13 @@ afterEach(() => {
 })
 
 /** As the CLI does: the server is not told. */
-const save = (cron: string, enabled = true) => writeFileSync(join(home, 'schedules.json'), JSON.stringify([
-  { id: '00000000-0000-4000-8000-000000000001', name: 'a', project: 'demo', provider: 'claude', prompt: 'x', cron, enabled },
-]))
+const save = (cron: string, enabled = true, at = new Date()) => {
+  const file = join(home, 'schedules.json')
+  writeFileSync(file, JSON.stringify([
+    { id: '00000000-0000-4000-8000-000000000001', name: 'a', project: 'demo', provider: 'claude', prompt: 'x', cron, enabled },
+  ]))
+  utimesSync(file, at, at)
+}
 const realTimeout = setTimeout
 const nextMinute = async () => {
   await vi.advanceTimersByTimeAsync(60_000)
@@ -46,7 +50,7 @@ it('asks the CLI to start what is due, sees a change of the file, and does not m
   await nextMinute()
   await vi.waitFor(() => expect(yaco).toHaveBeenCalledTimes(1))
   const [args] = yaco.mock.calls[0] as unknown as [string[]]
-  expect(args).toEqual(['schedule', 'run', '--due', new Date('2026-12-24T09:03:01').toISOString(), '--json'])
+  expect(args.slice(0, 4)).toEqual(['schedule', 'run', '--due', new Date('2026-12-24T09:03:01').toISOString()])
   save('* * * * *', false)
   await nextMinute()
   save('5 9 * * *')
@@ -86,4 +90,54 @@ it('has a tick file while it runs', async () => {
   await vi.waitFor(() => expect(existsSync(file)).toBe(true))
   stopScheduler()
   expect(existsSync(file)).toBe(false)
+})
+
+const LONG_AGO = new Date('2026-12-01T00:00')
+const HALF_PAST_EIGHT = new Date('2026-12-24T08:30:00')
+const lookedAt = () => statSync(join(home, 'schedule-runs', '.look'), { throwIfNoEntry: false })?.mtime
+/** The server ran until 08:30, and starts again at the time of the clock. */
+async function runUntilHalfPastEight(): Promise<void> {
+  vi.setSystemTime(HALF_PAST_EIGHT)
+  startScheduler()
+  await vi.waitFor(() => expect(lookedAt()).toEqual(HALF_PAST_EIGHT))
+  stopScheduler()
+}
+
+it('asks for what came while it was down, one time', async () => {
+  save('0 9 * * *', true, LONG_AGO)
+  await runUntilHalfPastEight()
+  vi.setSystemTime(new Date('2026-12-24T11:10:00'))
+  startScheduler()
+  await vi.waitFor(() => expect(yaco).toHaveBeenCalledTimes(1))
+  expect((yaco.mock.calls[0] as unknown as [string[]])[0]).toEqual([
+    'schedule', 'run', '--due', new Date('2026-12-24T11:10').toISOString(), '--since', HALF_PAST_EIGHT.toISOString(), '--json',
+  ])
+  await nextMinute()
+  expect(yaco).toHaveBeenCalledTimes(1)
+})
+
+it('asks again for a minute whose starts did not come to their end', async () => {
+  save('0 9 * * *', true, LONG_AGO)
+  await runUntilHalfPastEight()
+  vi.setSystemTime(new Date('2026-12-24T09:00:01'))
+  yaco.mockRejectedValueOnce(new Error('killed'))
+  startScheduler()
+  await vi.waitFor(() => expect(yaco).toHaveBeenCalledTimes(1))
+  stopScheduler()
+  expect(lookedAt()).toEqual(HALF_PAST_EIGHT)
+  vi.setSystemTime(new Date('2026-12-24T09:00:20'))
+  startScheduler()
+  await vi.waitFor(() => expect(yaco).toHaveBeenCalledTimes(2))
+})
+
+it.each([
+  ['more than 12 hours ago', '2026-12-24T21:10:00', LONG_AGO],
+  ['before the last change of the schedules', '2026-12-24T11:10:00', new Date('2026-12-24T10:00:10')],
+])('does not ask for a time %s', async (_case, now, changedAt) => {
+  save('0 9 * * *', true, changedAt)
+  await runUntilHalfPastEight()
+  vi.setSystemTime(new Date(now))
+  startScheduler()
+  await nextMinute()
+  expect(yaco).not.toHaveBeenCalled()
 })

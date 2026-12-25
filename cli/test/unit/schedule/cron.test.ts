@@ -11,13 +11,13 @@ afterAll(() => {
 const next = (text: string, after: string) => nextCronTime(parseCron(text)!, new Date(after))?.toISOString() ?? null
 
 describe('parseCron', () => {
-  it.each(['* * * * *', '*/15 9-17 * * 1-5', '0,30 0 1,15 * *', ' 5  4 * * 7 ', '10-50/20 * * * *'])('takes %j', (text) => {
+  it.each(['* * * * *', '*/15 9-17 * * 1-5', '0,30 0 1,15 * *', ' 5  4 * * 7 ', '10-50/20 * * * *', '2026-12-26 09:00', '2026-12-26T09:00'])('takes %j', (text) => {
     expect(parseCron(text)).not.toBeNull()
   })
 
   it.each([
     '', '* * * *', '* * * * * *', '60 * * * *', '* 24 * * *', '* * 0 * *', '* * * 13 *', '* * * * 8',
-    '5-1 * * * *', '*/0 * * * *', '5/10 * * * *', '1,,2 * * * *', '-1 * * * *', '@daily', '0 9 * * MON',
+    '5-1 * * * *', '*/0 * * * *', '5/10 * * * *', '1,,2 * * * *', '-1 * * * *', '@daily', '0 9 * * MON', '2026-12-26', '2026-12-26 24:00', '2026-13-01 09:00', '26-12-26 09:00',
   ])('refuses %j', (text) => {
     expect(parseCron(text)).toBeNull()
   })
@@ -53,6 +53,12 @@ describe('nextCronTime', () => {
   it('goes to the next weekday, month and leap year', () => {
     expect(next('0 9 * * 1-5', '2026-12-25T10:00-08:00')).toBe('2026-12-28T17:00:00.000Z')
     expect(next('0 0 29 2 *', '2026-12-24T00:00-08:00')).toBe('2028-02-29T08:00:00.000Z')
+  })
+
+  it('is one time for a date, and null after it', () => {
+    expect(next('2026-12-26 09:00', '2026-12-24T09:00-08:00')).toBe('2026-12-26T17:00:00.000Z')
+    expect(next('2026-12-26 09:00', '2026-12-26T09:00-08:00')).toBeNull()
+    expect(next('2027-02-30 09:00', '2026-12-24T09:00-08:00')).toBeNull()
   })
 
   it('is null for a day that never comes', () => {

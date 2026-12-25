@@ -19,6 +19,7 @@ export interface Schedule extends ScheduleInput {
     project?: string
     session?: string
     error?: string
+    dueAt?: string
     skippedAt?: string
   } | null
 }
