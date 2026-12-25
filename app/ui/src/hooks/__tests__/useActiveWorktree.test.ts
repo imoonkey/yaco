@@ -5,6 +5,9 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 
 vi.mock('../useSSE', () => ({ readFailed: () => {}, useSSERefresh: () => {} }))
 
+const toast = vi.hoisted(() => vi.fn())
+vi.mock('sonner', () => ({ toast }))
+
 import { useActiveWorktree } from '../useActiveWorktree'
 
 const LISTS: Record<string, string[]> = { a: ['/a', '/a/wt'], b: ['/b', '/b/wt'], c: ['/c'] }
@@ -52,6 +55,7 @@ describe('useActiveWorktree', () => {
     const { result } = mount('c')
     await waitFor(() => expect(result.current.activeWorktree).toBeNull())
     expect(localStorage.getItem('yaco-worktree:c')).toBeNull()
+    expect(toast).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('worktree gone was removed'), expect.anything())
   })
 
   it('remembers a selection', () => {

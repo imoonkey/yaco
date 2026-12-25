@@ -33,6 +33,7 @@ type WorkspaceProps = {
   projectPath: string
   worktree?: string | null
   worktrees: WorktreeInfo[]
+  isListCurrent: boolean
   activeWorktree: string | null
   onWorktreeSelect: (slug: string | null) => void
   refreshWorktrees: () => Promise<void>

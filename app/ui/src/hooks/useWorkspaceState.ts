@@ -217,6 +217,8 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     setPanelLayout: ls.setPanelLayout,
     files,
     filesRef,
+    filesByWorktree,
+    removeFilesUnder,
     dirtyTabs,
     conflictTabs,
     recentFiles: ls.recentFiles,

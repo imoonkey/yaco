@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
 import { store } from '../lib/storage'
 import { useProjectWorktrees, type WorktreeInfo } from './useProjectWorktrees'
 
@@ -15,6 +16,8 @@ function saveWorktree(project: string, worktree: string | null) {
 
 export function useActiveWorktree(project: string): {
   worktrees: WorktreeInfo[]
+  /** False while `worktrees` can lack a new one. */
+  isListCurrent: boolean
   activeWorktree: string | null
   setActiveWorktree: (id: string | null) => void
   refreshWorktrees: () => Promise<void>
@@ -23,19 +26,24 @@ export function useActiveWorktree(project: string): {
   const [activeWorktree, setActiveWorktree] = useState(() => loadWorktree(project))
 
   // During render: the workspace of a project must never mount with the worktree of another one.
+  const [gone, setGone] = useState<string | null>(null)
   const [prevProject, setPrevProject] = useState(project)
   if (project !== prevProject) {
     setPrevProject(project)
     setActiveWorktree(loadWorktree(project))
   } else if (activeWorktree && current && worktrees.length > 0 && !worktrees.some(w => w.id === activeWorktree)) {
     setActiveWorktree(null)
+    setGone(activeWorktree)
   }
 
   useEffect(() => {
     if (!project) return
     saveWorktree(project, activeWorktree)
   }, [project, activeWorktree])
+  useEffect(() => {
+    if (gone) toast(`The worktree ${gone.split('/').pop()} was removed. This is the main folder`, { id: `gone:${gone}` })
+  }, [gone])
   // An old list without the active one would show the primary as the active one.
   const lacksActive = !current && activeWorktree && !worktrees.some(w => w.id === activeWorktree)
-  return { worktrees: lacksActive ? NO_WORKTREES : worktrees, activeWorktree, setActiveWorktree, refreshWorktrees }
+  return { worktrees: lacksActive ? NO_WORKTREES : worktrees, isListCurrent: current, activeWorktree, setActiveWorktree, refreshWorktrees }
 }
