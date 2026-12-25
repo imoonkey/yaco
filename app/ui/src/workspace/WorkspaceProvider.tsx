@@ -29,6 +29,8 @@ import { isTyping } from '../lib/typing'
 import { renameChatSessions, showChatEnd } from '../chat/sessionStore'
 import type { AgentSession, Project } from '../types'
 import type { SessionWait } from './sessionGroups'
+import { checkoutOf } from '../chat/filePaths'
+import { compareKey, setCompare, WORKING_TREE } from './compareState'
 import type { WorktreeInfo } from '../hooks/useProjectWorktrees'
 import type { WorkspaceVisibilityReport, AttachSessionIntent } from './visibility'
 import type { AttentionBadge, AttentionTaskIds } from '../hooks/useAttention'
@@ -603,6 +605,20 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   }, [recordReveal])
   const expandFolderInFiles = useCallback((path: string) => { recordReveal('folder', path) }, [recordReveal])
 
+  const showChangesOf = useCallback((folder: string) => {
+    const checkout = checkoutOf(folder, [projectPath, ...worktrees.map(w => w.id)])
+    if (checkout === null || (checkout === projectPath && folder.startsWith(`${projectPath}/.yaco/worktrees/`))) {
+      toast.error(`No checkout of this project has the folder ${folder}`)
+      return
+    }
+    const target = checkout === projectPath ? null : checkout
+    setCompare(compareKey(projectName, target), { mode: target !== null, base: null, head: WORKING_TREE, reveal: true, roomy: true })
+    onWorktreeSelect(target)
+    updateLayout({ showSidebar: true, showChanges: true })
+    const from = latestRef.current.mobilePane
+    setMobilePane('files', from === 'files' ? undefined : from)
+  }, [projectName, projectPath, worktrees, onWorktreeSelect, updateLayout, setMobilePane])
+
   const setFilesMode = useCallback((mode: 'tree' | 'search') => {
     updateLayout({ showTextSearch: mode === 'search', showSidebar: true, showExplorer: true })
   }, [updateLayout])
@@ -691,7 +707,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     moveTab, moveTabToSplit, moveGroup,
     clickSession, openRow,
     setSelectedFilePath, setExplorerFocusedPath, setFocusTarget,
-    revealPathInFiles, expandFolderInFiles, setFilesMode, showQuickOpen, closeFocusedSurface,
+    revealPathInFiles, expandFolderInFiles, showChangesOf, setFilesMode, showQuickOpen, closeFocusedSurface,
     toggleTasks, showTasks,
     collapsePanel, resizeSplitChild, toggleDock, toggleActivity,
     resetLayout, setTabView, setAutocomplete, toggleSeparateKinds,
@@ -703,7 +719,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     splitGroup, closeGroup, setActiveGroup, pinFocusedTab,
     moveTab, moveTabToSplit, moveGroup,
     clickSession, openRow, setFocusTarget,
-    revealPathInFiles, expandFolderInFiles, setFilesMode, showQuickOpen, closeFocusedSurface,
+    revealPathInFiles, expandFolderInFiles, showChangesOf, setFilesMode, showQuickOpen, closeFocusedSurface,
     toggleTasks, showTasks,
     collapsePanel, resizeSplitChild, toggleDock, toggleActivity,
     resetLayout, setTabView, setAutocomplete, toggleSeparateKinds, rawActions,

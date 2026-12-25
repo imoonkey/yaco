@@ -1,11 +1,14 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react'
-import { GitCompare, ChevronLeft, ChevronRight, ChevronsUpDown, GitBranch } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ChevronsUpDown, FileText, GitBranch } from 'lucide-react'
+import { toast } from 'sonner'
 
 import type { ParsedFileDiff, DiffRow, DiffSegment } from '../../lib/parseDiff'
 import type { DiffHunk } from '../../lib/parseDiff'
 import type { GitChange } from '../../types'
 import { FileTypeIcon } from '../../components/fileExplorerIcons'
 import { GIT_COLORS } from '../../components/fileGitColors'
+import { writeTextToClipboard } from '../../lib/clipboard'
+import { ImagePreview } from '../ImagePreview'
 import { loadDiffHighlighter, mergeSyntaxAndWord, type LineTokenizer } from '../../lib/diffHighlight'
 
 const VIEW_MODE_KEY = 'yaco-diff-viewmode'
@@ -105,9 +108,12 @@ function Segments({ segments, highlight, tokenize }: { segments: DiffSegment[]; 
   )
 }
 
-function LineNum({ num, style }: { num: number | null; style?: React.CSSProperties }) {
+/** `isNew`: a number of the file as it is now. A click on it copies the reference of the line. */
+function LineNum({ num, isNew, style }: { num: number | null; isNew?: boolean; style?: React.CSSProperties }) {
   return (
     <span
+      data-line={isNew && num !== null ? num : undefined}
+      title={isNew && num !== null ? 'Copy the reference of this line. Shift: a range' : undefined}
       style={{
         display: 'inline-block',
         width: 34,
@@ -158,7 +164,7 @@ function UnifiedRow({ row, singleCol, tokenize }: { row: DiffRow; singleCol?: 'o
             </span>
           </div>
           <div style={{ display: 'flex', backgroundColor: COLORS.addBg, color: addColor, minHeight: 20 }}>
-            <LineNum num={row.newLine} />
+            <LineNum num={row.newLine} isNew />
             <span style={UNIFIED_TEXT}>
               <Segments segments={row.newSegments} highlight={COLORS.addWord} tokenize={tokenize} />
             </span>
@@ -169,7 +175,7 @@ function UnifiedRow({ row, singleCol, tokenize }: { row: DiffRow; singleCol?: 'o
 
     return (
       <div style={{ display: 'flex', backgroundColor: bg, color, minHeight: 20 }}>
-        <LineNum num={num} />
+        <LineNum num={num} isNew={singleCol === 'new'} />
         <span style={UNIFIED_TEXT}><CodeText text={row.text} tokenize={tokenize} /></span>
       </div>
     )
@@ -188,7 +194,7 @@ function UnifiedRow({ row, singleCol, tokenize }: { row: DiffRow; singleCol?: 'o
           </div>
           <div style={{ display: 'flex', backgroundColor: COLORS.addBg, color: addColor, minHeight: 20 }}>
             <LineNum num={null} />
-            <LineNum num={row.newLine} />
+            <LineNum num={row.newLine} isNew />
             <span style={UNIFIED_TEXT}>
               <Segments segments={row.newSegments} highlight={COLORS.addWord} tokenize={tokenize} />
             </span>
@@ -197,7 +203,7 @@ function UnifiedRow({ row, singleCol, tokenize }: { row: DiffRow; singleCol?: 'o
       ) : (
         <div style={{ display: 'flex', backgroundColor: bg, color, minHeight: 20 }}>
           <LineNum num={row.kind === 'added' ? null : row.oldLine} />
-          <LineNum num={row.kind === 'deleted' ? null : row.newLine} />
+          <LineNum num={row.kind === 'deleted' ? null : row.newLine} isNew />
           <span style={UNIFIED_TEXT}>
             {row.kind === 'context' || row.kind === 'added' || row.kind === 'deleted'
               ? <CodeText text={row.text} tokenize={tokenize} />
@@ -234,7 +240,7 @@ function SplitRow({ row, tokenize }: { row: DiffRow; tokenize: LineTokenizer | n
         <LineNum num={row.oldLine} />
         <span style={{ ...SPLIT_TEXT, color: ctxColor }}><CodeText text={row.text} tokenize={tokenize} /></span>
         <div style={{ backgroundColor: 'var(--sol-border)' }} />
-        <LineNum num={row.newLine} />
+        <LineNum num={row.newLine} isNew />
         <span style={{ ...SPLIT_TEXT, color: ctxColor }}><CodeText text={row.text} tokenize={tokenize} /></span>
       </div>
     )
@@ -258,7 +264,7 @@ function SplitRow({ row, tokenize }: { row: DiffRow; tokenize: LineTokenizer | n
         <LineNum num={null} style={{ backgroundColor: placeholderBg }} />
         <span style={{ backgroundColor: placeholderBg, minWidth: 0 }} />
         <div style={{ backgroundColor: 'var(--sol-border)' }} />
-        <LineNum num={row.newLine} style={{ backgroundColor: COLORS.addBg }} />
+        <LineNum num={row.newLine} isNew style={{ backgroundColor: COLORS.addBg }} />
         <span style={{ ...SPLIT_TEXT, backgroundColor: COLORS.addBg, color: addColor }}><CodeText text={row.text} tokenize={tokenize} /></span>
       </div>
     )
@@ -271,7 +277,7 @@ function SplitRow({ row, tokenize }: { row: DiffRow; tokenize: LineTokenizer | n
         <Segments segments={row.oldSegments} highlight={COLORS.delWord} tokenize={tokenize} />
       </span>
       <div style={{ backgroundColor: 'var(--sol-border)' }} />
-      <LineNum num={row.newLine} style={{ backgroundColor: COLORS.addBg }} />
+      <LineNum num={row.newLine} isNew style={{ backgroundColor: COLORS.addBg }} />
       <span style={{ ...SPLIT_TEXT, backgroundColor: COLORS.addBg, color: addColor }}>
         <Segments segments={row.newSegments} highlight={COLORS.addWord} tokenize={tokenize} />
       </span>
@@ -319,9 +325,9 @@ function CollapsedContextRow({ count, onExpand }: { count: number; onExpand: () 
   )
 }
 
-export interface CompareContext {
-  base: string
-  compare: string
+/** The list that the diff is in: the changes of the working tree, or those between two refs. */
+export interface DiffFiles {
+  refs?: { base: string; compare: string }
   files: GitChange[]
   currentPath: string
   onNavigate: (path: string) => void
@@ -411,7 +417,7 @@ function FileListDropdown({
       }}
     >
       <div className="px-2 pb-1 mb-1 text-ui-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--sol-text)', borderBottom: '1px solid var(--sol-border)' }}>
-        Files in comparison
+        Changed files
       </div>
       {files.map((file, idx) => {
         const name = file.path.split('/').pop() || file.path
@@ -457,9 +463,10 @@ function DiffToolbar({
   onPrev,
   onNext,
   isMobile,
-  compareContext,
+  diffFiles,
   onPrevFile,
   onNextFile,
+  onOpenFile,
 }: {
   parsed: ParsedFileDiff
   viewMode: ViewMode
@@ -469,9 +476,10 @@ function DiffToolbar({
   onPrev: () => void
   onNext: () => void
   isMobile: boolean
-  compareContext?: CompareContext
+  diffFiles?: DiffFiles
   onPrevFile?: () => void
   onNextFile?: () => void
+  onOpenFile?: () => void
 }) {
   const navBtnStyle: React.CSSProperties = {
     padding: '0 5px',
@@ -503,8 +511,9 @@ function DiffToolbar({
   const [showFileDropdown, setShowFileDropdown] = useState(false)
   const fileCountRef = useRef<HTMLButtonElement>(null)
 
-  const currentIdx = compareContext?.files.findIndex(f => f.path === compareContext.currentPath) ?? -1
-  const fileCount = compareContext?.files.length ?? 0
+  const currentIdx = diffFiles?.files.findIndex(f => f.path === diffFiles.currentPath) ?? -1
+  const from = diffFiles?.files[currentIdx]?.from
+  const fileCount = diffFiles?.files.length ?? 0
 
   return (
     <div
@@ -521,13 +530,13 @@ function DiffToolbar({
         flexShrink: 0,
       }}
     >
-      {compareContext && (
+      {diffFiles?.refs && !isMobile && (
         <>
           <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 'var(--text-ui-sm)', color: 'var(--sol-text-dim)', marginRight: 10 }}>
             <GitBranch size={10} style={{ color: 'var(--sol-blue)' }} />
-            <span className="font-semibold" style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-ui-xs)', color: 'var(--sol-text)' }}>{compareContext.base}</span>
+            <span className="font-semibold" style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-ui-xs)', color: 'var(--sol-text)' }}>{diffFiles.refs.base}</span>
             <span style={{ color: 'var(--sol-text-faint)', fontSize: 'var(--text-ui-xs)' }}>&rarr;</span>
-            <span className="font-semibold" style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-ui-xs)', color: 'var(--sol-text)' }}>{compareContext.compare}</span>
+            <span className="font-semibold" style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-ui-xs)', color: 'var(--sol-text)' }}>{diffFiles.refs.compare}</span>
           </span>
           <div className="toolbar-sep" />
         </>
@@ -558,12 +567,14 @@ function DiffToolbar({
         </>
       )}
 
-      <span style={{ flex: 1 }} />
+      <span className="truncate text-ui-sm" style={{ flex: 1, minWidth: 0, marginLeft: 10, color: 'var(--sol-text-dim)' }} title={from && `Renamed from ${from}`}>
+        {from && `Renamed from ${from}`}
+      </span>
 
-      {compareContext && fileCount > 0 && (
+      {diffFiles && fileCount > 0 && (
         <>
           <span style={{ display: 'flex', alignItems: 'center', gap: 3, marginRight: 10 }}>
-            <button style={navBtnStyle} onClick={onPrevFile} disabled={currentIdx <= 0} aria-label="Previous file">
+            <button className="touch-reach" style={navBtnStyle} onClick={onPrevFile} disabled={currentIdx <= 0} aria-label="Previous file">
               <ChevronLeft size={11} />
             </button>
             <button
@@ -585,7 +596,7 @@ function DiffToolbar({
             >
               {currentIdx + 1}<span className="font-normal" style={{ color: 'var(--sol-text-faint)' }}> / </span>{fileCount}
             </button>
-            <button style={navBtnStyle} onClick={onNextFile} disabled={currentIdx >= fileCount - 1} aria-label="Next file">
+            <button className="touch-reach" style={navBtnStyle} onClick={onNextFile} disabled={currentIdx >= fileCount - 1} aria-label="Next file">
               <ChevronRight size={11} />
             </button>
           </span>
@@ -594,26 +605,38 @@ function DiffToolbar({
       )}
 
       <span style={{ display: 'flex', alignItems: 'center', gap: 3, marginLeft: 10 }}>
-        <button style={navBtnStyle} onClick={onPrev} disabled={hunkCount === 0} aria-label="Previous change">&#8593;</button>
-        <button style={navBtnStyle} onClick={onNext} disabled={hunkCount === 0} aria-label="Next change">&#8595;</button>
+        <button className="touch-reach" style={navBtnStyle} onClick={onPrev} disabled={hunkCount === 0} aria-label="Previous change">&#8593;</button>
+        <button className="touch-reach" style={navBtnStyle} onClick={onNext} disabled={hunkCount === 0} aria-label="Next change">&#8595;</button>
         {hunkCount > 0 && (
           <span className="font-medium" style={{ fontSize: 'var(--text-ui-xs)', color: 'var(--sol-text-dim)', marginLeft: 4, whiteSpace: 'nowrap' }}>
             {activeIndex + 1}<span className="font-normal" style={{ color: 'var(--sol-text-faint)' }}> / </span>{hunkCount}
           </span>
         )}
+        {onOpenFile && (
+          <button className="touch-reach" style={{ ...navBtnStyle, marginLeft: 6 }} onClick={onOpenFile} title="Open the file here" aria-label="Open file">
+            <FileText size={11} />
+          </button>
+        )}
       </span>
 
-      {showFileDropdown && compareContext && (
+      {showFileDropdown && diffFiles && (
         <FileListDropdown
-          files={compareContext.files}
-          currentPath={compareContext.currentPath}
-          onNavigate={compareContext.onNavigate}
+          files={diffFiles.files}
+          currentPath={diffFiles.currentPath}
+          onNavigate={diffFiles.onNavigate}
           onClose={() => setShowFileDropdown(false)}
           anchorRef={fileCountRef}
         />
       )}
     </div>
   )
+}
+
+function noTextDiff({ mode, status }: ParsedFileDiff, raw: string | null): string {
+  const done = { added: 'added', deleted: 'deleted', modified: 'changed' }[status]
+  if (mode === 'binary') return `Binary file ${done}`
+  if (status !== 'modified') return `Empty file ${done}`
+  return raw ? 'Only the name or the mode of the file changed' : 'No changes'
 }
 
 interface DiffPlace { raw: string | null; scrollTop: number; hunk: number; contexts: Set<string> }
@@ -632,7 +655,9 @@ export function DiffTab({
   raw,
   parsed,
   isMobile,
-  compareContext,
+  diffFiles,
+  imageUrl,
+  onOpenFile,
 }: {
   /** Names the diff, over all projects and worktrees. Key the component by it. */
   placeKey: string
@@ -640,7 +665,10 @@ export function DiffTab({
   raw: string | null
   parsed: ParsedFileDiff
   isMobile: boolean
-  compareContext?: CompareContext
+  diffFiles?: DiffFiles
+  /** Of the file as it is now, when that is an image. */
+  imageUrl?: string
+  onOpenFile: (path: string, line?: number) => void
 }) {
   const [viewMode, setViewMode] = useState<ViewMode>(loadViewMode)
   const [kept] = useState(() => {
@@ -681,10 +709,9 @@ export function DiffTab({
   const [prevParsed, setPrevParsed] = useState(parsed)
   if (parsed !== prevParsed) {
     setPrevParsed(parsed)
-    setActiveHunkIndex(0)
+    // The agent changed the file: the user stays where they read.
+    setActiveHunkIndex(i => Math.max(0, Math.min(i, parsed.hunks.length - 1)))
     setExpandedContexts(new Set())
-    // Or the old language colors the new file until the effect has loaded.
-    if (parsed.path !== prevParsed.path) setTokenize(null)
   }
 
   const hunkCount = parsed.hunks.length
@@ -707,23 +734,23 @@ export function DiffTab({
 
   const navigateNext = useCallback(() => {
     setActiveHunkIndex(i => {
-      const next = Math.min(hunkCount - 1, i + 1)
+      const next = Math.max(0, Math.min(hunkCount - 1, i + 1))
       scrollToHunk(next)
       return next
     })
   }, [hunkCount, scrollToHunk])
 
-  const currentFileIdx = compareContext?.files.findIndex(f => f.path === compareContext.currentPath) ?? -1
+  const currentFileIdx = diffFiles?.files.findIndex(f => f.path === diffFiles.currentPath) ?? -1
 
   const navigatePrevFile = useCallback(() => {
-    if (!compareContext || currentFileIdx <= 0) return
-    compareContext.onNavigate(compareContext.files[currentFileIdx - 1].path)
-  }, [compareContext, currentFileIdx])
+    if (!diffFiles || currentFileIdx <= 0) return
+    diffFiles.onNavigate(diffFiles.files[currentFileIdx - 1].path)
+  }, [diffFiles, currentFileIdx])
 
   const navigateNextFile = useCallback(() => {
-    if (!compareContext || currentFileIdx >= compareContext.files.length - 1) return
-    compareContext.onNavigate(compareContext.files[currentFileIdx + 1].path)
-  }, [compareContext, currentFileIdx])
+    if (!diffFiles || currentFileIdx >= diffFiles.files.length - 1) return
+    diffFiles.onNavigate(diffFiles.files[currentFileIdx + 1].path)
+  }, [diffFiles, currentFileIdx])
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -760,24 +787,18 @@ export function DiffTab({
     })
   }, [])
 
-  if (parsed.mode === 'binary') {
-    return (
-      <div className="flex flex-col items-center justify-center h-full gap-2" style={{ color: 'var(--sol-text)' }}>
-        <div style={{ fontSize: 24, opacity: 0.3 }}>&#x1F4E6;</div>
-        <span className="text-ui-md font-medium">Binary file changed</span>
-        <span className="text-ui-xs">Preview not available for binary files</span>
-      </div>
-    )
-  }
-
-  if (hunkCount === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center h-full gap-2" style={{ color: 'var(--sol-text)' }}>
-        <GitCompare size={20} style={{ opacity: 0.3 }} />
-        <span className="text-ui-md font-medium">No changes detected</span>
-        <span className="text-ui-xs">The files are identical</span>
-      </div>
-    )
+  const rangeStart = useRef<number | null>(null)
+  const copyLine = (e: React.MouseEvent) => {
+    const line = Number((e.target as HTMLElement).closest<HTMLElement>('[data-line]')?.dataset.line)
+    if (!line) return
+    const start = e.shiftKey ? rangeStart.current ?? line : line
+    rangeStart.current = start
+    const range = start === line ? line : `${Math.min(start, line)}-${Math.max(start, line)}`
+    const reference = `${parsed.path}:${range}`
+    void writeTextToClipboard(reference).then(copied => {
+      if (copied) toast(`Copied ${reference}`, { id: 'line-reference', duration: 2000, ...(isMobile && { position: 'bottom-center' }) })
+      else toast.error('The browser refused the copy')
+    })
   }
 
   return (
@@ -791,13 +812,21 @@ export function DiffTab({
         onPrev={navigatePrev}
         onNext={navigateNext}
         isMobile={isMobile}
-        compareContext={compareContext}
+        diffFiles={diffFiles}
         onPrevFile={navigatePrevFile}
         onNextFile={navigateNextFile}
+        onOpenFile={parsed.status === 'deleted' ? undefined : () => onOpenFile(parsed.path, parsed.hunks[activeHunkIndex]?.anchorLine)}
       />
-      <div
+      {hunkCount === 0 ? (
+        <div className="flex-1 min-h-0">
+          {imageUrl && parsed.mode === 'binary' && parsed.status !== 'deleted'
+            ? <ImagePreview src={`${imageUrl}&version=${/^index (\S+)/m.exec(raw ?? '')?.[1] ?? ''}`} />
+            : <div className="flex items-center justify-center h-full text-ui-md" style={{ color: 'var(--sol-text)' }}>{noTextDiff(parsed, raw)}</div>}
+        </div>
+      ) : <div
         ref={scrollRef}
         data-testid="diff-scroller"
+        onClick={copyLine}
         onScroll={keepPlace}
         style={{
           flex: 1,
@@ -854,7 +883,7 @@ export function DiffTab({
             </div>
           )
         })}
-      </div>
+      </div>}
     </div>
   )
 }

@@ -15,6 +15,8 @@ import {
   normalizeDesktopTree,
   normalizeRegions,
   normalizeLayout,
+  withRoomForChanges,
+  resizeSplitChild,
   relayoutToViewport,
   firstGroupId,
   regionsOf,
@@ -977,5 +979,23 @@ describe('groupBodies', () => {
     const both = { t1: 's1', t2: 's1' }
     const bodies = groupBodies(tabs, 't2', both, groupBodies(tabs, 't1', both, [], 6), 6)
     expect(new Set(bodies.map((b) => b.key)).size).toBe(2)
+  })
+})
+
+describe('withRoomForChanges', () => {
+  const heights = (node: LayoutNode): Record<string, number | undefined> => (node.kind === 'split'
+    ? Object.assign({}, ...node.children.map(c => (c.node.kind === 'leaf' && node.axis === 'col' ? { [c.node.id]: c.basis } : heights(c.node))))
+    : {})
+  const layout = normalizeLayout({ desktop: defaultDesktopTree(), refSize: { w: 1440, h: 800 } })
+
+  it('gives half of the column, and leaves room for the others in a low window', () => {
+    expect(heights(withRoomForChanges(layout)).changes).toBe(400)
+    expect(heights(withRoomForChanges({ ...layout, refSize: { w: 1440, h: 380 } })).changes).toBe(380 - 120 - 80 - 4)
+    expect(heights(layout.desktop).changes).toBe(150)
+  })
+
+  it('keeps a size that the user dragged, also after a reload', () => {
+    const dragged = normalizeLayout(JSON.parse(JSON.stringify(resizeSplitChild(layout, 'dock', 'changes', 200))))
+    expect(heights(withRoomForChanges(dragged)).changes).toBe(200)
   })
 })

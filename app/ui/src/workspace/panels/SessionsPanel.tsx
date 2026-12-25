@@ -83,6 +83,7 @@ export function SessionsPanel() {
     projectName,
     clickSession: commands.clickSession,
     openRow: commands.openRow,
+    showChangesOf: commands.showChangesOf,
     refreshSessions: data.sessions.refresh,
   })
 

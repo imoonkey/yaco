@@ -345,8 +345,10 @@ Rich diff rendering for git-changed files. Uses `DiffTab` component (`ui/src/wor
 - **Split view**: side-by-side 5-column grid (desktop only, hidden on mobile)
 - **Syntax highlighting**: per-line tokenization reusing the editor's Lezer parsers + `editorHighlight` style (`lib/diffHighlight.ts`); syntax drives foreground, add/del drive background tint, word-diff backgrounds layer on top via `mergeSyntaxAndWord`. Per-line (GitHub-style) since a diff only carries hunk fragments — multi-line constructs may be approximate. Falls back to plain text for unsupported languages or before the async parser loads.
 - **View mode**: persisted to `localStorage["yaco-diff-viewmode"]`
-- **Navigation**: `j`/`k` keyboard shortcuts, toolbar prev/next buttons, "Change X of N" indicator
+- **Navigation**: `j`/`k` or ↑/↓ for the changes of the file, `[`/`]` or ‹/› for the files of the list that the diff is in (Changes or a comparison), and a click on `2 / 6` shows that list
+- **Reference of a line**: a click on a number of the new file copies `path:line`, and a Shift click `path:from-to`
+- **Open file**: opens the file at the active change
 - **Context collapse**: long in-hunk context runs collapse with expand-on-click; inter-hunk gaps show non-expandable "N unchanged lines omitted"
-- **Single line number column**: all-added files show only new line numbers, all-deleted show only old
-- **Binary files**: placeholder "Binary file changed"
-- **State**: `useWorkspaceDiff` stores the raw and parsed diff of the active path, re-fetches silently on SSE git events without flicker
+- **Single line number column**: a new file shows only new line numbers, a deleted one only old ones
+- **No text to compare**: an image shows as it is now, the old one does not show. Another binary file, an empty file and a rename without a change have a line that says so. The toolbar stays, so the way to the next file does too
+- **State**: `useWorkspaceDiff` stores the raw and parsed diff of the active path, re-fetches at each SSE git event, because a second edit of the same lines leaves the git status equal. The active change stays active

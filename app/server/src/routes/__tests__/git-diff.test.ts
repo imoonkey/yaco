@@ -153,7 +153,7 @@ describe('GET /:project/status — null-terminated parsing', () => {
     const res = await statusRequest()
     const json = await res.json() as { changes: Array<{ path: string; status: string }> }
     expect(json.changes).toEqual([
-      { path: 'new-name.ts', status: 'M' },  // R maps to M via parseStatus
+      { path: 'new-name.ts', status: 'M', from: 'old-name.ts' },  // R maps to M via parseStatus
       { path: 'other.ts', status: 'M' },
     ])
   })

@@ -216,7 +216,7 @@ function renderTwoBars(g1: Partial<GroupTabBarProps>, g2: Partial<GroupTabBarPro
   })
   const p1 = base({ groupId: 'g1', ...g1 })
   const p2 = base({ groupId: 'g2', ...g2 })
-  const env = { viewport: { isMobile: false, isLandscape: false, isTouch: false } } as unknown as WorkspaceEnv
+  const env = { project: { name: 'demo', path: '/demo', worktree: null, effectivePath: '/demo' }, viewport: { isMobile: false, isLandscape: false, isTouch: false } } as unknown as WorkspaceEnv
   const data = { sessions: { projectSessions: [] } } as unknown as WorkspaceData
   const editorTabs: WorkspaceEditorTabs = { dirtyTabs: new Set(), conflictTabs: new Set() }
   const wrap = (ui: ReactNode) => (
@@ -326,7 +326,7 @@ function renderPanelGroup(group: TabsNode, tree: LayoutNode) {
     layout: { autocompleteEnabled: false },
     panelLayout: { desktop: tree },
   } as unknown as WorkspaceLayoutContextValue
-  const env = { viewport: { isMobile: false, isLandscape: false, isTouch: false } } as unknown as WorkspaceEnv
+  const env = { project: { name: 'demo', path: '/demo', worktree: null, effectivePath: '/demo' }, viewport: { isMobile: false, isLandscape: false, isTouch: false } } as unknown as WorkspaceEnv
   const data = { sessions: { projectSessions: [] } } as unknown as WorkspaceData
   const markerFor = (): PaneMarker => ({ focused: false, active: false })
   render(

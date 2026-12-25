@@ -130,9 +130,21 @@ Displays git-changed files from `useGitStatus()`.
 - Each row shows: file path, status badge (M/A/D/U)
 - Click a file → opens Diff as a **preview tab** (italic title, replaced by next change click); Explorer selection is left unchanged
 - Double-click a file → opens Diff as a **pinned tab** (normal title, persists)
-- Click a **folder** row → expands that folder in the file explorer
-- Click the parent directory breadcrumb text → reveals the changed file itself in the file explorer, so the full file can be opened from the tree when needed
+- All of the row is one target. **Open file** in the diff opens the file at the change; a click on a folder of its breadcrumbs shows it in the explorer
+- A file that was renamed with git (staged or committed) has its old path in the tooltip and above its diff
+- The files of a new folder are rows of their own. Above 500 new files a new folder is one row, and a click expands it in the explorer
 - Preview tab behavior: diff tabs opened from Changes follow the same preview semantics as single-click files in explorer — they are replaced when clicking a different change, unless the user pins them (double-click the change row or tab title)
+
+### What an agent changed
+
+**Show changes** in the menu of a session row, or a click on the folder below the composer in Chat, selects the
+checkout of the session and opens the comparison `main` (`master` in a repository without `main`) → `Working Tree`: all commits of the branch, and what is not
+committed or not in git yet. For a session in the primary checkout it opens the plain list. On a phone, back returns
+to the chat. On a desktop the click gives Changes about half of its column until the comparison ends, or until another
+project or worktree is open. The stored layout does not change, and a size that the user dragged stays. (`showChangesOf` in `WorkspaceProvider.tsx`)
+
+A comparison starts at the commit where the two sides parted, so what `main` got later is not in it. The list
+loads again at each git signal, because a merge can leave the git status equal.
 
 ### Refresh
 

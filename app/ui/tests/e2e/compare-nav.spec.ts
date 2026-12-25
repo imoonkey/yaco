@@ -9,15 +9,15 @@ import { createFixtureProject, selectProject, getWorkspaceState, activeEditorTab
 // `diff:path?base=&compare=` ids + EditorPanel compare-nav).
 //
 // The compare list is `git diff --name-status <base> <compare>` for the app's
-// default refs (base `main`, compare `HEAD`). `createFixtureProject` leaves the
+// default refs (base `main`, compare `Working Tree`). `createFixtureProject` leaves the
 // repo on `main` with one commit, so we branch off and commit three new files:
-// `git diff main HEAD` then yields a deterministic, alphabetically-ordered list
+// that list then yields a deterministic, alphabetically-ordered list
 // the editor can page through.
 
 const COMPARE_FILES = ['alpha.txt', 'bravo.txt', 'charlie.txt'] as const
 
 /** Commit three files on a branch ahead of `main` so the default compare refs
- *  (main..HEAD) produce a stable multi-file list. */
+ *  (main..Working Tree) produce a stable multi-file list. */
 function buildCompareHistory(root: string): void {
   const git = (args: string[]) => execFileSync('git', args, { cwd: root, stdio: 'pipe' })
   git(['checkout', '-q', '-b', 'compare-src'])
@@ -33,7 +33,7 @@ function buildCompareHistory(root: string): void {
 }
 
 /** The self-describing compare diff tab id the app builds for a compare file. */
-const diffTabId = (path: string) => `diff:${path}?base=main&compare=HEAD`
+const diffTabId = (path: string) => `diff:${path}?base=main&compare=Working%20Tree`
 
 // Locators tied to the current DOM contract.
 const compareToggle = (page: Page) => page.getByRole('button', { name: 'Compare refs' })
@@ -81,7 +81,7 @@ test.describe('Compare prev/next navigation', () => {
     await fixture?.dispose()
   })
 
-  /** Enter compare mode and wait for the main..HEAD file list to populate. */
+  /** Enter compare mode and wait for the main..Working Tree file list to populate. */
   async function enterCompareMode(page: Page): Promise<void> {
     await compareToggle(page).click()
     // The section header relabels Changes -> Compare once the toggle engages.
@@ -95,7 +95,7 @@ test.describe('Compare prev/next navigation', () => {
 
     await enterCompareMode(page)
 
-    // The full main..HEAD diff is listed, in diff order.
+    // The full main..Working Tree diff is listed, in diff order.
     for (const name of COMPARE_FILES) {
       await expect(compareRow(page, name)).toBeVisible()
     }

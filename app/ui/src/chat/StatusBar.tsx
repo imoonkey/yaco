@@ -35,7 +35,7 @@ function useRoom() {
   return { bar, probe, room }
 }
 
-export function StatusBar({ context = {} }: { context: SessionContext | undefined }) {
+export function StatusBar({ context = {}, onShowChanges }: { context: SessionContext | undefined; onShowChanges: (folder: string) => void }) {
   const { bar, probe, room } = useRoom()
   const { mode, place, tokens } = context
   const texts = fitStatusBar(context, room.columns, room.twoRows)
@@ -47,10 +47,10 @@ export function StatusBar({ context = {} }: { context: SessionContext | undefine
       <span ref={probe} aria-hidden="true" className="chat-status-probe">{PROBE}</span>
       <div className="chat-status-row">
         {place && (
-          <span className="chat-status-place" title={[place.path, place.branch].filter(Boolean).join('\n')}>
+          <button type="button" className="chat-status-place" aria-label={`Show changes in ${texts.folder}`} title={['Show the changes', place.path, place.branch].filter(Boolean).join('\n')} onClick={() => onShowChanges(place.path)}>
             <span data-part="folder">{texts.folder}</span>
             {texts.branch && <>{' '}<span data-part="branch">{texts.branch}</span></>}
-          </span>
+          </button>
         )}
         {texts.context && <span data-part="context" data-level={levelOf(tokens?.left)}>{texts.context}</span>}
       </div>

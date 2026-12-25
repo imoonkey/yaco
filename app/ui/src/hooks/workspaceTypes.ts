@@ -167,6 +167,8 @@ export type LeafNode = {
 export type SplitChild = {
   node: LayoutNode
   basis?: number
+  /** The user dragged a divider to this `basis`. */
+  byHand?: boolean
   grow?: boolean
   hidden?: boolean
 }

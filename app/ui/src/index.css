@@ -694,7 +694,8 @@
 .chat-status-row { display: contents; }
 .chat-status-bar [data-part] { flex-shrink: 0; }
 /* A name in a script with wider letters is longer than its number of characters. */
-.chat-status-place { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.chat-status-place { min-width: 0; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.chat-status-place:hover { text-decoration: underline; }
 .chat-status-place [data-part='folder'] { color: var(--sol-green); }
 .chat-status-place [data-part='branch'] { color: var(--sol-yellow); }
 .chat-status-bar [data-part='context'] { order: 1; }
@@ -1555,6 +1556,9 @@ button, input, textarea, select { text-rendering: inherit; }
   background-color: color-mix(in srgb, var(--sol-blue) 6%, transparent);
   color: var(--sol-blue);
 }
+
+[data-line] { cursor: pointer; }
+[data-line]:hover { color: var(--sol-blue) !important; }
 
 /* Toolbar visual separator */
 .toolbar-sep {

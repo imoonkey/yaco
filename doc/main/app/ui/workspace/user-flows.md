@@ -45,8 +45,15 @@ End-to-end user flows across explorer, changes, editor, and sessions.
 3. Click a changed file → opens Diff as a **preview tab** (italic title, replaced by next change click)
 4. Diff shows unified format: green additions, red deletions, blue hunks
 5. Click a changed **folder** → expands it in the explorer (no diff tab)
-6. Click the folder text of a change row → shows the changed file in the explorer
+6. ‹ and › in the diff go to the file before and after it in the list
 7. A diff tab fetches its diff when it is shown
+
+## Flow: See What an Agent Changed
+
+1. In Chat, click the folder below the composer, or choose **Show changes** in the menu of the session row
+2. The worktree of the session is selected, and Changes lists its branch against `main`, with the files that are not committed
+3. Click a file, then use ‹ and › for the others
+4. Click a line number → its reference is in the clipboard, for the message to the agent
 
 ## Flow: Markdown Preview
 

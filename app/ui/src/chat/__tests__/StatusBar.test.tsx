@@ -9,20 +9,27 @@ afterEach(cleanup)
 vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
 
 const M = 1_000_000
+const showChanges = vi.fn()
 const show = (context: SessionContext | undefined) => {
   cleanup()
-  render(<StatusBar context={context} />)
+  render(<StatusBar context={context} onShowChanges={showChanges} />)
   return screen.getByTestId('chat-status-bar')
 }
 const part = (context: SessionContext | undefined, name: string) => show(context).querySelector(`[data-part="${name}"]`)
 const textOf = (context: SessionContext | undefined, name: string) => part(context, name)?.textContent
 
 describe('StatusBar', () => {
+  it('leads from the place of the agent to its changes', () => {
+    show({ place: { path: '/repo/wt', branch: 'task/wt' } } as SessionContext)
+    screen.getByRole('button', { name: 'Show changes in wt' }).click()
+    expect(showChanges).toHaveBeenCalledWith('/repo/wt')
+  })
+
   it('says where the agent works', () => {
     const place = { path: '/work/chat-ux', branch: 'task/chat-ux' }
     expect(textOf({ place }, 'folder')).toBe('chat-ux')
     expect(textOf({ place }, 'branch')).toBe('(task/chat-ux)')
-    expect(part({ place }, 'folder')!.parentElement!.title).toBe('/work/chat-ux\ntask/chat-ux')
+    expect(part({ place }, 'folder')!.parentElement!.title).toBe('Show the changes\n/work/chat-ux\ntask/chat-ux')
     expect(part({ place: { ...place, branch: null } }, 'branch')).toBeNull()
     expect(textOf({ place: { path: '/', branch: null } }, 'folder')).toBe('/')
   })

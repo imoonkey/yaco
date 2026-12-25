@@ -9,6 +9,7 @@ export interface ChatFiles {
   /** Absent while another checkout is open: the editor shows no file of this one. */
   place?: ChatPlace
   open: (file: FileRef) => void
+  showChanges: (folder: string) => void
 }
 
 export function useChatFiles(handle: string, sessionPath: string | undefined): ChatFiles {
@@ -52,5 +53,5 @@ export function useChatFiles(handle: string, sessionPath: string | undefined): C
     }, (e: unknown) => { toast.error(`Cannot open ${file.name}: ${errorText(e)}`) })
   }, [handle])
 
-  return { place, open }
+  return { place, open, showChanges: commands.showChangesOf }
 }

@@ -12,6 +12,8 @@ import { withProject, type ProjectEnv } from '../middleware/project'
 export interface GitChange {
   path: string
   status: 'M' | 'A' | 'D' | 'U'
+  /** The old path of a renamed file. */
+  from?: string
 }
 
 interface GitOutput { stdout: string; ok: boolean; code?: number | string; timedOut?: boolean }
@@ -47,10 +49,40 @@ function unsafeRef(ref: string): boolean {
 /** What the picker of the page offers beside the refs. It has a space, so no ref has this name. */
 const WORKING_TREE = 'Working Tree'
 
-function compareRange(base: string, compare: string): string[] {
-  if (compare === WORKING_TREE) return base === WORKING_TREE ? ['HEAD', 'HEAD'] : [base]
-  return base === WORKING_TREE ? ['-R', compare] : [base, compare]
+/** `git init` still makes `master` unless its config says another name. */
+async function defaultBase(cwd: string): Promise<string> {
+  const known = ['refs/heads/main', 'refs/remotes/origin/main', 'refs/heads/master']
+  const refs = (await git(cwd, ['for-each-ref', '--format=%(refname)', ...known])).stdout.split('\n')
+  return known.find(ref => refs.includes(ref))?.replace(/^refs\/(heads|remotes)\//, '') ?? 'main'
 }
+
+/** From the commit where the two parted: a base that moved on is no change of the branch. Null when
+ * git did not find out. */
+async function compareRange(cwd: string, base: string, compare: string): Promise<string[] | null> {
+  if (base === WORKING_TREE) return compare === WORKING_TREE ? ['HEAD', 'HEAD'] : ['-R', compare]
+  const head = compare === WORKING_TREE ? 'HEAD' : compare
+  const mergeBase = await git(cwd, ['merge-base', base, head])
+  // 1: no common commit. 128: a bad ref, which the diff then reports.
+  if (!mergeBase.ok && mergeBase.code !== 1 && mergeBase.code !== 128) return null
+  const from = mergeBase.stdout.trim() || base
+  return compare === WORKING_TREE ? [from] : [from, compare]
+}
+
+/** Above it, as for a cache that `.gitignore` does not have, a new folder is one entry. */
+const MAX_UNTRACKED = 500
+
+/** `git diff` does not know them, and `git status` gives a new folder as one entry. */
+async function untrackedFiles(cwd: string, path = '.'): Promise<string[] | null> {
+  const list = async (...flags: string[]) => {
+    const { stdout, ok } = await git(cwd, ['ls-files', '-z', '--others', '--exclude-standard', ...flags, '--', path])
+    return ok ? stdout.split('\0').filter(Boolean) : null
+  }
+  const files = await list()
+  if (files && files.length > MAX_UNTRACKED) return list('--directory', '--no-empty-directory')
+  return files && files.filter(file => !file.endsWith('/')) // A repository inside this one.
+}
+
+const NO_ANSWER = 'git did not answer in time'
 
 function compareFailed(c: Context, { code }: GitOutput, base: string, compare: string) {
   if (code === 128) return fail(c, 400, `git cannot compare ${base} with ${compare}`)
@@ -160,29 +192,31 @@ async function resolveRepoStatus(projectPath: string, prefix: string): Promise<R
   const cwd = prefix === '' ? projectPath : join(projectPath, prefix.slice(0, -1))
   const key = `${projectPath}\0${prefix}`
 
-  const [status, statResult, folder] = await Promise.all([
+  const [result, statResult, folder] = await Promise.all([
     git(cwd, ['status', '--porcelain', '-z', '--', '.']),
-    git(cwd, ['diff', '--shortstat', '--', '.']),
+    git(cwd, ['diff', 'HEAD', '--shortstat', '--', '.']),
     folderInRepo(cwd),
   ])
-
-  // A folder that is new as a whole is one entry.
-  const isNew = folder !== '' && status.stdout === `?? ${folder}\0`
-  const result = isNew ? await git(cwd, ['status', '--porcelain', '-z', '--untracked-files=all', '--', '.']) : status
 
   if (!result.ok) {
     return { prefix, changes: gitSnapshots.get(key) ?? [], fresh: false }
   }
 
-  const entries = result.stdout.split('\0').filter(Boolean)
+  const all = result.stdout.split('\0').filter(Boolean)
+  const newFiles = all.some(entry => entry.startsWith('?? ') && entry.endsWith('/')) ? await untrackedFiles(cwd) : null
+  // A folder with only repositories in it, such as worktrees, stays one entry.
+  const isListed = (entry: string) => entry.startsWith('?? ') && !!newFiles?.some(file => file.startsWith(entry.substring(3 + folder.length)))
+  const entries = all.filter(entry => !isListed(entry))
   const changes: GitChange[] = []
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i]
     const xy = entry.substring(0, 2)
     const path = prefix + entry.substring(3 + folder.length)
-    changes.push({ path, status: parseStatus(xy) })
-    if (/[RC]/.test(xy)) i++
+    const old = /[RC]/.test(xy) ? entries[++i] : undefined
+    const from = xy.includes('R') && old?.startsWith(folder) ? prefix + old.substring(folder.length) : undefined
+    changes.push({ path, status: parseStatus(xy), ...(from && { from }) })
   }
+  for (const path of newFiles ?? []) changes.push({ path: prefix + path, status: 'U' })
 
   gitSnapshots.set(key, changes)
   const stats = statResult.ok ? parseShortstat(statResult.stdout) : { added: 0, deleted: 0 }
@@ -253,6 +287,20 @@ app.get('/:project/baseline', withProject, async (c) => {
   return c.json({ content: editorText(result.stdout), exists: true })
 })
 
+/** With only its new path, git shows a renamed file as new as a whole. */
+async function withOldPath(cwd: string, range: string[], path: string, diff: string): Promise<string> {
+  if (!/^new file mode /m.test(diff)) return diff
+  const renames = (await git(cwd, ['diff', '--relative', '--name-status', '-z', '--diff-filter=R', ...range, '--'])).stdout.split('\0')
+  for (let i = 0; i + 2 < renames.length; i += 3) {
+    // The filter: a file that became a folder of its name matches all files in it.
+    if (renames[i + 2] === path) return (await git(cwd, ['diff', '--diff-filter=R', ...range, '--', renames[i + 1], path])).stdout
+  }
+  return diff
+}
+
+const newFileDiff = async (cwd: string, path: string): Promise<string> =>
+  (await git(cwd, ['diff', '--no-index', '--', '/dev/null', path])).stdout
+
 app.get('/:project/diff', withProject, async (c) => {
   const proj = c.var.project
 
@@ -270,16 +318,19 @@ app.get('/:project/diff', withProject, async (c) => {
 
   if (base && compare) {
     if (unsafeRef(base) || unsafeRef(compare)) return fail(c, 400, 'invalid ref')
-    const result = await git(proj.path, ['diff', ...compareRange(base, compare), '--', filePath])
+    const range = await compareRange(proj.path, base, compare)
+    if (!range) return fail(c, 500, NO_ANSWER)
+    const result = await git(proj.path, ['diff', ...range, '--', filePath])
     if (!result.ok) return compareFailed(c, result, base, compare)
-    return c.json({ diff: result.stdout })
+    const isNew = !result.stdout && compare === WORKING_TREE && (await untrackedFiles(proj.path, filePath))?.includes(filePath)
+    return c.json({ diff: isNew ? await newFileDiff(proj.path, filePath) : await withOldPath(proj.path, range, filePath, result.stdout) })
   }
 
   // Only a colocated repo gets its own root: git never runs in the target of a symlink.
   const colocated = await colocatedFileRepo(proj.path, filePath)
   const { cwd, relPath } = colocated ?? { cwd: proj.path, relPath: filePath }
 
-  let diff = (await git(cwd, ['diff', 'HEAD', '--', relPath])).stdout
+  let diff = await withOldPath(cwd, ['HEAD'], relPath, (await git(cwd, ['diff', 'HEAD', '--', relPath])).stdout)
 
   if (!diff) {
     diff = (await git(cwd, ['diff', '--cached', 'HEAD', '--', relPath])).stdout
@@ -287,39 +338,46 @@ app.get('/:project/diff', withProject, async (c) => {
 
   // Not for a path outside the project (a symlink): git would show its content.
   if (!diff && (colocated || !await escapesProjectTree(proj.path, join(proj.path, filePath)))) {
-    diff = (await git(cwd, ['diff', '--no-index', '--', '/dev/null', relPath])).stdout
+    diff = await newFileDiff(cwd, relPath)
   }
 
   return c.json({ diff })
 })
 
-app.get('/:project/compare', withProject, async (c) => {
-  const proj = c.var.project
-  const base = c.req.query('base')
-  const compare = c.req.query('compare')
-
-  if (!base || !compare) {
-    return fail(c, 400, 'base and compare query params are required')
-  }
-  if (unsafeRef(base) || unsafeRef(compare)) return fail(c, 400, 'invalid ref')
-
-  const result = await git(proj.path, ['diff', '--relative', '--name-status', '-z', ...compareRange(base, compare), '--'])
-  if (!result.ok) return compareFailed(c, result, base, compare)
+async function readCompare(cwd: string, base: string, compare: string) {
+  const range = await compareRange(cwd, base, compare)
+  const untracked = compare === WORKING_TREE && base !== WORKING_TREE ? await untrackedFiles(cwd) : []
+  if (!range || !untracked) return null
+  const [result, statResult] = await Promise.all([
+    git(cwd, ['diff', '--relative', '--name-status', '-z', ...range, '--']),
+    git(cwd, ['diff', '--relative', '--shortstat', ...range, '--']),
+  ])
 
   const statusMap: Record<string, GitChange['status']> = { M: 'M', A: 'A', D: 'D', R: 'M' }
-
   const files: GitChange[] = []
   const fields = result.stdout.split('\0')
   for (let i = 0; i + 1 < fields.length; i += 2) {
     const letter = fields[i][0]
     if (letter === 'R' || letter === 'C') i++ // The old path comes first.
-    files.push({ path: fields[i + 1], status: statusMap[letter] ?? 'M' })
+    files.push({ path: fields[i + 1], status: statusMap[letter] ?? 'M', ...(letter === 'R' && { from: fields[i] }) })
   }
+  for (const path of untracked) files.push({ path, status: 'U' })
+  return { result, answer: { base, files, stats: parseShortstat(statResult.stdout) } }
+}
 
-  const statResult = await git(proj.path, ['diff', '--relative', '--shortstat', ...compareRange(base, compare), '--'])
-  const stats = parseShortstat(statResult.stdout)
+/** The page and an open diff ask at the same signal. */
+const compareRuns: Runs<Awaited<ReturnType<typeof readCompare>>> = new Map()
 
-  return c.json({ files, stats })
+app.get('/:project/compare', withProject, async (c) => {
+  const { path } = c.var.project
+  const compare = c.req.query('compare')
+  if (!compare) return fail(c, 400, 'the compare query param is required')
+  const base = c.req.query('base') || await defaultBase(path)
+  if (unsafeRef(base) || unsafeRef(compare)) return fail(c, 400, 'invalid ref')
+
+  const read = await shareNext(compareRuns, `${path}\0${base}\0${compare}`, () => readCompare(path, base, compare))
+  if (!read) return fail(c, 500, NO_ANSWER)
+  return read.result.ok ? c.json(read.answer) : compareFailed(c, read.result, base, compare)
 })
 
 export const gitRoutes = app
