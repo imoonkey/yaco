@@ -37,6 +37,7 @@ async function open(page: Page, width: number): Promise<(...items: ReturnType<ty
   await page.goto('/')
   await waitForAppReady(page)
   await expect(page.locator('.usage-quota-metric').first()).toBeAttached()
+  await page.waitForLoadState('networkidle') // Voice adds its control when its status comes.
   return (...items) => live!.send(JSON.stringify({ event: 'attention', data: JSON.stringify(snapshot(...items)) }))
 }
 
