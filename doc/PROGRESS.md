@@ -1,3 +1,17 @@
+## 2026-12-25: On a phone a notice covers nothing
+
+- A notice of another session is one line in the free place of the pane, for 5 s; a tap opens the session. Before, a toast lay over the buttons, for example over "Next file" of a diff. While a dialog is open it is a toast above it.
+- Send and a question card stay in reach above the keyboard, also in landscape. The buttons of the diff bar fit on 360 px and are easier to touch.
+- **Fix:** a half-made answer to an agent outlives a reload.
+- **Fix:** the text of a chat moved on the way back to it when the draft had several lines.
+- -> See: [notifications.md](main/app/ui/notifications.md), [mobile.md](main/app/ui/mobile.md)
+
+## 2026-12-25: Messages between agents do not touch your input box
+
+- `yaco agent send` from an agent to Claude goes to the inbox of Claude, not through the input box: a draft and an open dialog stay as they are. For sessions that start from now on, also those of a schedule. `touch ~/.yaco/inbox-off` is the way back. `ask-parent` and `continue` still type.
+- **Fix:** on a busy machine a session could start without the number of its process.
+- -> See: [providers.md](main/cli/providers.md#the-inbox-of-claude)
+
 ## 2026-12-25: Schedules that a person can leave alone
 
 - **Fix:** each run of a schedule left its session open for ever, about 160 MB each: one for each 30 minutes takes 54 GB in a week. The sessions of the last 3 runs stay open; an older one is closed when it is done and not in use. One to which the user wrote, that has a question open or that is pinned is never closed. The sessions of runs from before this version are not known to the schedule, except the newest one: the user closes them.
