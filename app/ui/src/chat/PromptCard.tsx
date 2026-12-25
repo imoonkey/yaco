@@ -43,7 +43,7 @@ export function PromptCard({ session, visible, onOpenAgent }: { session: AgentSe
         : !prompt?.id || !permission
         ? <ReasonCard session={session} reason={prompt?.reason} patch={prompt?.patch} />
         : permission.kind === 'plan'
-        ? <PlanCard key={prompt.id} plan={permission.plan} handle={session.name} id={prompt.id} prompt={prompt} onAnswered={setAnsweredId} reload={reload} />
+        ? <PlanCard key={prompt.id} plan={permission.plan} isMenu={permission.path === undefined} handle={session.name} id={prompt.id} prompt={prompt} onAnswered={setAnsweredId} reload={reload} />
         : (
           <PermissionCard
             key={prompt.id} handle={session.name} id={prompt.id} permission={permission} prompt={prompt}
@@ -55,7 +55,8 @@ export function PromptCard({ session, visible, onOpenAgent }: { session: AgentSe
 }
 
 /** The chat above has the whole plan. */
-const isPlan = ({ blockReason, notice }: AgentSession): boolean => blockReason === 'permission' && notice?.startsWith('ExitPlanMode:') === true
+const isPlan = ({ blockReason, notice, provider }: AgentSession): boolean =>
+  blockReason === 'permission' && notice?.startsWith(provider === 'codex' ? 'Plan:' : 'ExitPlanMode:') === true
 
 function ReasonCard({ session, reason, patch }: { session: AgentSession; reason?: string; patch?: string }) {
   if (isPlan(session)) {

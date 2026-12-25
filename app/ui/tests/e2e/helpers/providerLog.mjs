@@ -108,6 +108,8 @@ export const RECORDS = {
       }),
       codexItem(n, { type: 'AgentMessage', content: [{ type: 'Text', text }], phase: 'final_answer' }),
     ],
+    /** In the log before the end of its turn. */
+    plan: (n, turn, text) => [codexEvent(n, { type: 'item_completed', turn_id: turn, item: { type: 'Plan', id: `plan-${n}`, text } })],
     turnEnd: (n, durationMs) => [codexEvent(n, { type: 'task_complete', turn_id: `turn-${n}`, last_agent_message: null, duration_ms: durationMs })],
     answer: (n, text, { model, effort, used, window, bypass }) => [
       {

@@ -8,6 +8,9 @@ export const QUESTION_TOOLS = new Set(["AskUserQuestion", "request_user_input"])
 
 export const ASYNC_QUESTION_TOOL = "request_user_input_async";
 
+/** Codex asks about its plan after the turn, with no call. The record has this name. */
+export const CODEX_PLAN = "Plan";
+
 export interface PromptRecord {
   id: string;
   /** `createdAt` of the session state: a record of an earlier session is ignored. */
@@ -40,7 +43,8 @@ export type PromptPermission =
   | { kind: "command"; command: string; description?: string; background?: true; timeoutMs?: number }
   | { kind: "write"; path: string; content: string }
   | { kind: "edit"; path: string; before: string; after: string }
-  | { kind: "plan"; path: string; plan: string };
+  /** That of Codex is in no file. */
+  | { kind: "plan"; path?: string; plan: string };
 
 export interface PromptQuestion {
   header: string;

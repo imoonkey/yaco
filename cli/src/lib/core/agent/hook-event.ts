@@ -1,7 +1,7 @@
 import { closeSync, existsSync, openSync, readSync } from "node:fs";
 import { isUserPrompt } from "./agent-message.ts";
 import { applyPromptEvent, deleteOpenRecords, readMainRecordId, readOpenPromptsSync } from "./prompt-store.ts";
-import { ASYNC_QUESTION_TOOL, QUESTION_TOOLS, type PromptRecord } from "./prompts.ts";
+import { ASYNC_QUESTION_TOOL, CODEX_PLAN, QUESTION_TOOLS, type PromptRecord } from "./prompts.ts";
 import { deleteSession, followSession, hasEnded, readStates, sessionOwners, updateState } from "./session-state.ts";
 import { applyBackgroundEvent, backgroundMoment, type BackgroundEvent, type BackgroundMoment } from "./background-store.ts";
 import { claudeJobOf } from "./claude-job.ts";
@@ -300,6 +300,9 @@ export async function runHookEventForSession(
   const lastCall = readMainRecordId(before.handle, before.createdAt);
   if (isStop) sleepSync(STOP_DEBOUNCE_MS);
   const closing = isStop ? await idleFinalMessage(before, input, eventName === "StopFailure") : null;
+  // After this hook Codex opens a menu about its plan, and tells nobody.
+  const plan = eventName === "Stop" && before.provider === "codex" ? await planOf(input) : null;
+  if (plan) input = { ...input, tool_name: CODEX_PLAN, tool_input: { plan } };
   const sessionAlive = eventName !== "SessionEnd" || (await import("./tmux.ts")).hasSession(before.handle);
 
   let found = false;
@@ -371,6 +374,10 @@ function trackTools(state: SessionState, event: HookEvent, input: HookInput): vo
   const turn = turnOf(input);
   if (!turn || (event === "PreToolUse" && isLate(state, event, turn))) return;
   applyToolEvent(state.handle, event, turn, input);
+}
+
+async function planOf({ transcript_path: path, turn_id: turn }: HookInput): Promise<string | null> {
+  return path && turn ? (await import("./providers/output.ts")).codexPlanOf(path, turn) : null;
 }
 
 async function idleFinalMessage(state: SessionState, input: HookInput, isFailure: boolean): Promise<string | null> {

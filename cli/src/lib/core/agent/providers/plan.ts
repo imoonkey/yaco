@@ -115,7 +115,7 @@ const plainPlan = (lines: string[]) => plain(lines
 export function showsPlan({ rows, isWhole, file }: PlanDialog, { plan, path }: PromptPermission & { kind: "plan" }): boolean {
   const lines = plan.split("\n").filter((line) => !/^[\s|:-]*\|[\s|:-]*$/.test(line));
   const forms = [lines.filter((line) => !TABLE_ROW.test(line)), listTables(lines)].map(plainPlan);
-  return path.endsWith(file) && forms.some((text) => endsWithRows(text, rows, isWhole));
+  return path !== undefined && path.endsWith(file) && forms.some((text) => endsWithRows(text, rows, isWhole));
 }
 
 function endsWithRows(text: string, rows: string[], isWhole: boolean): boolean {

@@ -481,6 +481,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/agent/prompts.ts",
       "src/lib/core/agent/providers/dialog.ts",
       "src/lib/core/agent/providers/permission.ts",
+      "src/lib/core/agent/providers/plan-menu.ts",
       "src/lib/core/agent/providers/plan.ts",
       "src/lib/core/agent/providers/question-response.ts",
       "src/lib/core/agent/providers/screen-text.ts",

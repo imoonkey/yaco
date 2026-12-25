@@ -65,6 +65,29 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       await expect(card(page)).toHaveCount(0)
     })
 
+    test('the menu of Codex: Implement, and then Stay in Plan mode for another plan', async ({ page }) => {
+      const codex = new FakeSession(project, 'codex')
+      try {
+        codex.write('user', 'Plan it')
+        await openChat(page, project, codex, device)
+        codex.planMenu(PLAN.plan)
+        await expect(card(page)).toContainText('Implement this plan?')
+        await expect(card(page).getByRole('textbox')).toHaveCount(0)
+        await expect(page.getByTestId('chat-scroller')).toContainText('Create hello.txt with hi.')
+        await button(page, 'Implement').click()
+        await expect(lastUser(page)).toHaveText('TOOK implement')
+        await expect(card(page)).toHaveCount(0)
+
+        codex.planMenu('Another plan')
+        await button(page, 'Stay in Plan mode').click()
+        await expect(lastUser(page)).toHaveText('TOOK stay')
+        await expect(card(page)).toHaveCount(0)
+        await expect(page.getByRole('textbox', { name: 'Message' })).toBeEditable()
+      } finally {
+        codex.dispose()
+      }
+    })
+
     test('when somebody is at the text in the terminal, only Open Terminal is left', async ({ page }) => {
       await openChat(page, project, session, device)
       session.request(PLAN)

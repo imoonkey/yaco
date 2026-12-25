@@ -61,6 +61,17 @@ it('the row that lets the edits run is a plain button with its words, before Ref
   expect(api.answerPrompt.mock.calls).toEqual([['plan-1', 'p1', { decision: 'allow', row }]])
 })
 
+it('the menu of Codex has no field for a text, and its own words', async () => {
+  api.fetchPrompt.mockResolvedValue(prompt({ permission: { kind: 'plan', plan: '# Plan' } }))
+  await mount()
+  await tick(600)
+  expect(screen.queryByRole('textbox')).toBeNull()
+  expect(buttons()).toEqual(['Open Terminal', 'Stay in Plan mode', 'Implement'])
+  fireEvent.click(button('Implement'))
+  await tick()
+  expect(api.answerPrompt.mock.calls).toEqual([['plan-1', 'p1', { decision: 'allow' }]])
+})
+
 it('shows the plan when the chat has another version of it', async () => {
   say('# Old plan')
   await mount()

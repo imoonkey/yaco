@@ -159,6 +159,16 @@ export class FakeSession {
     this.press('Enter')
   }
 
+  /** A turn of Codex that ends with a plan: its record, its Stop hook, and then the menu. */
+  planMenu(plan: string): void {
+    this.setStatus('processing')
+    appendFileSync(this.log, toLines(RECORDS.codex.plan(this.n++, 'turn-plan', plan)))
+    this.hook('Stop', 'turn-plan', { cwd: this.path })
+    const next = { hook_event_name: 'UserPromptSubmit', turn_id: 'turn-next', prompt: 'Implement the plan.' }
+    this.press('-l', `plan-menu:${JSON.stringify({ plan, hook: this.hookCall('UserPromptSubmit', next) })}`)
+    this.press('Enter')
+  }
+
   private hookCall(event: string, payload: object) {
     return { args: [CLI, 'agent', 'hook-event', event], home: requireEphemeralHome(), payload: { session_id: this.sessionId, ...payload } }
   }

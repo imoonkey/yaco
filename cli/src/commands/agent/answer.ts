@@ -195,7 +195,7 @@ class Answering {
   private lookUntouched(): void {
     const seen = this.look();
     if ("questions" in seen) checkAnswers(seen.questions, this.answers());
-    else if (this.decision() && this.isForPlan() && seen.permission.kind !== "plan") throw invalid("only a plan takes a text or a row");
+    else if (this.decision() && this.isForPlan() && seen.dialog.shown.kind !== "plan") throw invalid("only a plan of Claude takes a text or a row");
     if (!isDialogUntouched(seen.dialog)) throw new CliError(ErrCode.CONFLICT, REASONS.begun);
   }
 

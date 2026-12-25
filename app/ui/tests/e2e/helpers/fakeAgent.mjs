@@ -5,6 +5,7 @@
 // box with a hint in it, drawn as the provider draws it; Ctrl+U clears it. Ctrl+G opens a
 // permission dialog in its place: Enter logs "APPROVED" and Escape logs "DENIED".
 // "request:<JSON>" opens a permission dialog; what the key chose goes to the log.
+// "plan-menu:<JSON>" opens the menu of Codex after a plan.
 // "ask:<JSON>" opens a question dialog that takes the keys of the provider; its answers go
 // to the log and to the hook of the call.
 // A path of an image that is a paste of its own becomes a mark a moment later. An Enter
@@ -14,6 +15,7 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs
 import { FakeDialog } from '../../../../../cli/test/helpers/fake-dialog.ts'
 import { FakePermission } from '../../../../../cli/test/helpers/fake-permission.ts'
 import { FakePlan } from '../../../../../cli/test/helpers/fake-plan.ts'
+import { FakePlanMenu } from '../../../../../cli/test/helpers/fake-plan-menu.ts'
 import { RECORDS, toLines } from './providerLog.mjs'
 
 const [provider, log] = process.argv.slice(2)
@@ -59,7 +61,7 @@ function answer(data) {
   }
   if (asked.open) return
   append(records.user(n++, !(asked instanceof FakeDialog) ? `TOOK ${asked.taken}` : `ANSWERED ${asked.submitted.join(' | ')}`))
-  if (hook && !/^(denied|refused)/.test(asked.taken)) {
+  if (hook && !/^(denied|refused|stay)/.test(asked.taken)) {
     const { args, home, payload } = hook
     const child = spawn(process.execPath, args, { env: { ...process.env, YACO_HOME: home }, stdio: ['pipe', 'ignore', 'ignore'] })
     child.stdin.end(JSON.stringify({ ...payload, tool_response: asked.response }))
@@ -108,6 +110,10 @@ process.stdin.on('data', (data) => {
       if (input.startsWith('ask:')) {
         const request = JSON.parse(input.slice(4))
         asked = new FakeDialog(provider, request.questions, process.stdout.columns)
+        hook = request.hook
+      } else if (input.startsWith('plan-menu:')) {
+        const request = JSON.parse(input.slice(10))
+        asked = new FakePlanMenu(request.plan)
         hook = request.hook
       } else if (input.startsWith('request:')) {
         const { permission, agentType, hook: after } = JSON.parse(input.slice(8))

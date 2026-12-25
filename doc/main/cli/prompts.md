@@ -2,7 +2,7 @@
 
 > The question or permission request that an agent has open: the records of the hooks, the parser that compares them with the screen, and `yaco agent answer`.
 
-Last updated: 2026-12-24 · Code: `cli/src/lib/core/agent/{prompts,prompt-store,prompt-view,prompt-read,asking-screen}.ts`, `providers/{dialog,permission,plan,screen-text,dialog-keys,question-response}.ts`, `commands/agent/answer.ts` · Parent: [README.md](README.md)
+Last updated: 2026-12-24 · Code: `cli/src/lib/core/agent/{prompts,prompt-store,prompt-view,prompt-read,asking-screen}.ts`, `providers/{dialog,permission,plan,plan-menu,screen-text,dialog-keys,question-response}.ts`, `commands/agent/answer.ts` · Parent: [README.md](README.md)
 
 The state file says that a session is `blocked`. It does not say on what: with two agents that ask at once, it has the last hook and the screen shows the first. So an answer needs both: the **record** has the full text, and only the **screen** says which prompt is open.
 
@@ -37,6 +37,7 @@ The rest of this document is about the dialogs. A question of the last kind has 
 | `PreToolUse` or `PermissionRequest` of another call while one is open | a **marker**: open, for Terminal only, and no hook of a call removes it |
 | `PermissionRequest` with no record of its call | a marker that is `early`: a `PreToolUse` of that tool with exactly the same input makes a normal record of it, and the hook of another call, or the end of any, an ordinary marker |
 | `PostToolUse`, `PostToolUseFailure` | removed when the `tool_use_id` is equal |
+| `Stop` of a Codex turn that wrote a plan | `open`, with the [plan](#the-plan-of-codex) |
 | `UserPromptSubmit`, `Stop`, `StopFailure` of the main agent | its record is removed; a `Stop` that waited while a new call came does nothing |
 | `SessionStart` that the session accepts | all are removed |
 
@@ -90,7 +91,15 @@ The plan of Claude (`ExitPlanMode`) is a permission of the kind `plan`. `readPla
 - When the cursor is in the last row, or a text is there, somebody began to answer.
 - The file name must be that of the record, and the rows that the pane shows must be the end of its plan. A low pane hides the start of the plan, and that part is not compared. Only letters and digits are compared, because the TUI draws Markdown: it drops marks, and gives nested lists letters. A table with a frame is not compared. Markdown that is drawn in another way needs Terminal.
 - `yaco agent ask-parent` refuses a plan: it is for the user.
-- Codex has no such request. After a plan its turn is over, the session is `idle`, and "Implement this plan?" is a menu of the TUI with no hook.
+
+### The plan of Codex
+
+Codex asks after the turn: "Implement this plan?" is a menu of its TUI, with no call and no hook of its own. So the `Stop` hook looks in the log for a `Plan` item of this turn, which Codex writes before it runs the hook. With one, the session becomes `blocked(permission)` in place of `idle`, with a record of the tool `Plan`: a permission of the kind `plan` with no `path`.
+
+- `planMenuOpen` (`plan-menu.ts`, recorded with 0.180.0) reads the whole menu: title, three rows with their descriptions or without (a narrow pane has none), footer as the last thing on the pane. The menu does not show the plan, so only the record says which one it is.
+- **Allow** is the key `1`, "Yes, implement this plan". The proof is the next prompt, or the open input box. **Deny** is Escape: Codex stays in Plan mode, the session is `idle`, and the next message can change the plan. The menu takes no `text` and no `row`: "clear context and implement" is for Terminal.
+- The record ends with the next prompt or tool call. When somebody closes the menu in the terminal, or Codex opens none, reconcile sees the open input box after 15 s and the session is `idle`.
+- When the hook was lost, or ran before an update of yaco, the session is `idle` and Chat refuses a message, because the input box is not open.
 
 ### A dialog without a hook
 
@@ -149,7 +158,7 @@ It refuses, with nothing sent, when the parent is gone or another session has it
 
 ### Keys
 
-A permission takes one key: `1` (Claude), `y` (Codex) or the number of its row (a plan) allows once, and Escape denies. None of them depends on the current row, which can be "always allow"; Enter does. A question never gets a digit: in a permission dialog, 2 or 3 is "always allow". Rows are reached with Up and Down. Space, Tab and Enter go out only when the footer names them.
+A permission takes one key: `1` (Claude, and the plan menu of Codex), `y` (Codex) or the number of its row (a plan) allows once, and Escape denies. None of them depends on the current row, which can be "always allow"; Enter does. A question never gets a digit: in a permission dialog, 2 or 3 is "always allow". Rows are reached with Up and Down. Space, Tab and Enter go out only when the footer names them.
 
 ## Limits
 

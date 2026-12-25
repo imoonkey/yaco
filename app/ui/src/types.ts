@@ -24,7 +24,8 @@ export type PromptPermission =
   | { kind: 'command'; command: string; description?: string; background?: true; timeoutMs?: number }
   | { kind: 'write'; path: string; content: string }
   | { kind: 'edit'; path: string; before: string; after: string }
-  | { kind: 'plan'; path: string; plan: string }
+  /** That of Codex has no path. */
+  | { kind: 'plan'; path?: string; plan: string }
 
 export interface ChatPrompt {
   /** Absent when it is not known which prompt the terminal shows. */
