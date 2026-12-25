@@ -428,6 +428,14 @@ it('a stored collapse of a group that is gone does not hide a collapse control',
   expect(screen.queryByRole('button', { name: 'Expand all groups' })).toBeNull()
 })
 
+it('the details of a group count the tasks at its ends, not the groups in it', async () => {
+  await open()
+  await change({ ...TASKS, 'b-g-1': { ...TASKS['b-g-1'], state: 'done' } })
+  fireEvent.doubleClick(row('b')!)
+  expect(inPanel().getByText('1/2 done')).toBeTruthy()
+  expect(inPanel().getByText('1 ready')).toBeTruthy()
+})
+
 it('the state of a group is not a menu, because the server refuses to set it', async () => {
   await open()
   fireEvent.doubleClick(row('a')!)

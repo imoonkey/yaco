@@ -1,11 +1,11 @@
-import { useMemo, useCallback, useEffect, useRef } from 'react'
+import { useMemo, useCallback, useEffect } from 'react'
 import { X, ExternalLink, Terminal, Tag, FileCode, Link2, ChevronRight, FileText, FolderGit2, FolderOpen, GitBranch } from 'lucide-react'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useBackLayer } from '../hooks/useBackLayer'
-import type { TaskV2, TaskState, Priority, RawTaskV2 } from './model/taskModel'
+import type { TaskV2, Priority, RawTaskV2 } from './model/taskModel'
 import type { UpdateTask } from './hooks/useTaskData'
 import { STATE_COLORS } from './taskGraphConstants'
-import { STATE_PRIORITY } from './taskGraphModel'
+import { ALL_STATES, STATE_PRIORITY } from './taskGraphModel'
 import { StateDot } from './shared/StateDot'
 import { InlineEdit } from './shared/InlineEdit'
 import { isTaskScreenKey } from './taskKeys'
@@ -14,13 +14,7 @@ import { ProviderIcon } from '../components/SessionIcons'
 import { agentProviders, getProviderUi } from '../lib/providerUi'
 import { StateGlyph } from '../components/StateMark'
 
-const ALL_STATES: { value: TaskState; label: string }[] = [
-  { value: 'ready', label: 'Ready' },
-  { value: 'running', label: 'Running' },
-  { value: 'done', label: 'Done' },
-  { value: 'blocked', label: 'Blocked' },
-  { value: 'cancelled', label: 'Cancelled' },
-]
+const STATE_OPTIONS = ALL_STATES.map(state => ({ value: state, label: state[0].toUpperCase() + state.slice(1), color: STATE_COLORS[state] }))
 
 const ALL_PRIORITIES: { value: Priority; label: string; color?: string }[] = [
   { value: 'critical', label: 'Critical', color: 'var(--sol-red)' },
@@ -38,17 +32,30 @@ const ESTIMATE_OPTIONS = [
   { value: 'xl', label: 'XL' },
 ]
 
-function SectionHeader({ children, divider = true }: { children: React.ReactNode; divider?: boolean }) {
+const Label = ({ children }: { children: React.ReactNode }) => (
+  <div className="text-ui-xs font-semibold uppercase tracking-[0.06em]" style={{ color: 'var(--sol-text)' }}>{children}</div>
+)
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className={divider ? 'mb-1' : ''}>
-      <div
-        className="text-ui-xs font-semibold uppercase tracking-[0.06em]"
-        style={{ color: 'var(--sol-text)' }}
-      >
-        {children}
+    <div className="flex flex-col gap-1">
+      <div className="mb-1">
+        <Label>{title}</Label>
+        <div className="mt-1" style={{ height: 1, backgroundColor: 'var(--sol-border)' }} />
       </div>
-      {divider && <div className="mt-1" style={{ height: 1, backgroundColor: 'var(--sol-border)' }} />}
+      {children}
     </div>
+  )
+}
+
+function Badge({ tone, children }: { tone: string; children: string }) {
+  return (
+    <span
+      className="text-ui-2xs font-semibold uppercase tracking-[0.04em] px-1.5 py-0.5 rounded"
+      style={{ color: tone, backgroundColor: `color-mix(in srgb, ${tone} 10%, transparent)` }}
+    >
+      {children}
+    </span>
   )
 }
 
@@ -102,25 +109,14 @@ function DepRow({ task, onSelect }: { task: TaskV2; onSelect: (id: string) => vo
   )
 }
 
-function getLeafDescendants(taskId: string, allTasks: Map<string, TaskV2>): TaskV2[] {
-  const children = Array.from(allTasks.values()).filter(t => t.parent === taskId)
-  if (children.length === 0) return []
-  const leaves: TaskV2[] = []
-  const stack = [...children]
-  while (stack.length > 0) {
-    const t = stack.pop()!
-    const grandchildren = Array.from(allTasks.values()).filter(c => c.parent === t.id)
-    if (grandchildren.length === 0) {
-      leaves.push(t)
-    } else {
-      stack.push(...grandchildren)
-    }
-  }
-  return leaves
+function leavesBelow(taskId: string, allTasks: Map<string, TaskV2>): TaskV2[] {
+  return [...allTasks.values()].filter(t => t.parent === taskId).flatMap(t => {
+    const below = leavesBelow(t.id, allTasks)
+    return below.length > 0 ? below : [t]
+  })
 }
 
 function ChildrenProgressBar({ leaves }: { leaves: TaskV2[] }) {
-  if (leaves.length === 0) return null
   const counts: Record<string, number> = { done: 0, running: 0, ready: 0, blocked: 0, cancelled: 0 }
   for (const t of leaves) counts[t.state] = (counts[t.state] ?? 0) + 1
   const segments = ['done', 'running', 'ready', 'blocked', 'cancelled']
@@ -187,7 +183,6 @@ export function TaskDetailPanel({
   onResizeStart,
 }: TaskDetailPanelProps) {
   const isMobile = useIsMobile()
-  const panelRef = useRef<HTMLDivElement>(null)
   useBackLayer(isMobile, onClose)
 
   useEffect(() => {
@@ -211,10 +206,7 @@ export function TaskDetailPanel({
     })
   }, [allTasks, taskId])
 
-  const leafDescendants = useMemo(
-    () => children.length > 0 ? getLeafDescendants(taskId, allTasks) : [],
-    [taskId, allTasks, children.length],
-  )
+  const leafDescendants = useMemo(() => leavesBelow(taskId, allTasks), [taskId, allTasks])
 
   const deps = task.depends
     .map(id => allTasks.get(id))
@@ -222,11 +214,6 @@ export function TaskDetailPanel({
 
   const dependents = Array.from(allTasks.values())
     .filter(t => t.depends.includes(task.id))
-
-  const stateOptions = ALL_STATES.map(s => ({
-    ...s,
-    color: STATE_COLORS[s.value],
-  }))
 
   // Before the first list of sessions an agent can be at work that is not known yet.
   const canStart = task.state === 'ready' && children.length === 0 && deps.every(dep => dep.state === 'done' || dep.state === 'cancelled') && agentLooks !== null && !task.agents.some(agent => agentLooks.has(agent))
@@ -256,7 +243,7 @@ export function TaskDetailPanel({
 
       <div className="flex items-center gap-3 flex-wrap">
         <div className="flex items-center gap-1.5">
-          <SectionHeader divider={false}>State</SectionHeader>
+          <Label>State</Label>
           {children.length > 0 ? (
             <span className="text-ui-sm font-semibold capitalize" style={{ color: STATE_COLORS[task.state] }} title="The state of a group follows its tasks">
               {task.state}
@@ -266,21 +253,21 @@ export function TaskDetailPanel({
               value={task.state}
               onSave={v => patch('state', v)}
               type="dropdown"
-              options={stateOptions}
+              options={STATE_OPTIONS}
               displayClassName="text-ui-sm font-semibold"
             />
           )}
         </div>
         {task.state === 'blocked' && task.blockReason && (
           <div className="flex items-center gap-1.5">
-            <SectionHeader divider={false}>Reason</SectionHeader>
+            <Label>Reason</Label>
             <span className="text-ui-sm font-semibold" style={{ color: STATE_COLORS.blocked }}>
               {task.blockReason.replaceAll('-', ' ')}
             </span>
           </div>
         )}
         <div className="flex items-center gap-1.5">
-          <SectionHeader divider={false}>Priority</SectionHeader>
+          <Label>Priority</Label>
           <InlineEdit
             value={task.priority}
             onSave={v => patch('priority', v)}
@@ -290,7 +277,7 @@ export function TaskDetailPanel({
           />
         </div>
         <div className="flex items-center gap-1.5">
-          <SectionHeader divider={false}>Estimate</SectionHeader>
+          <Label>Estimate</Label>
           <InlineEdit
             value={task.estimate ?? ''}
             onSave={v => patch('estimate', v || null)}
@@ -300,7 +287,7 @@ export function TaskDetailPanel({
           />
         </div>
         <div className="flex items-center gap-1.5">
-          <SectionHeader divider={false}>Workset</SectionHeader>
+          <Label>Workset</Label>
           <span className="text-ui-sm font-semibold capitalize" style={{ color: 'var(--sol-text)' }}>
             {task.workset}
           </span>
@@ -328,8 +315,7 @@ export function TaskDetailPanel({
 
       {/* The attached session has the action too, because its terminal can be hidden. */}
       {task.agents.length > 0 && (
-        <div className="flex flex-col gap-1">
-          <SectionHeader>{task.agents.length > 1 ? 'Agents' : 'Agent'}</SectionHeader>
+        <Section title={task.agents.length > 1 ? 'Agents' : 'Agent'}>
           {task.agents.map(agent => {
             const look = agentLooks && lookOf(agentLooks, agent)
             const isLive = !!agentLooks?.has(agent)
@@ -342,12 +328,7 @@ export function TaskDetailPanel({
                 </span>
                 {look && <span className="text-ui-sm" style={{ color: 'var(--sol-text)' }}>{look.label}</span>}
                 {isActive && (
-                  <span
-                    className="text-ui-2xs font-semibold uppercase tracking-[0.04em] px-1.5 py-0.5 rounded"
-                    style={{ color: 'var(--sol-green)', backgroundColor: 'color-mix(in srgb, var(--sol-green) 10%, transparent)' }}
-                  >
-                    Attached
-                  </span>
+                  <Badge tone="var(--sol-green)">Attached</Badge>
                 )}
                 {isLive && onOpenTerminal && (
                   <button
@@ -365,24 +346,16 @@ export function TaskDetailPanel({
               </div>
             )
           })}
-        </div>
+        </Section>
       )}
 
       {task.worktree && (
-        <div className="flex flex-col gap-1">
-          <SectionHeader>Worktree</SectionHeader>
+        <Section title="Worktree">
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center gap-2">
               <FolderGit2 size={12} style={{ color: task.worktreeStatus?.active ? 'var(--sol-green)' : 'var(--sol-text)' }} />
               <span className="font-mono text-ui-md" style={{ color: 'var(--sol-text)' }}>{task.worktree}</span>
-              {task.worktreeStatus?.active && (
-                <span
-                  className="text-ui-2xs font-semibold uppercase tracking-[0.04em] px-1.5 py-0.5 rounded"
-                  style={{ color: 'var(--sol-green)', backgroundColor: 'color-mix(in srgb, var(--sol-green) 10%, transparent)' }}
-                >
-                  Active
-                </span>
-              )}
+              {task.worktreeStatus?.active && <Badge tone="var(--sol-green)">Active</Badge>}
               {task.worktreeStatus?.active && onOpenWorktree && (
                 <button
                   onClick={() => onOpenWorktree(task.worktree!)}
@@ -421,12 +394,11 @@ export function TaskDetailPanel({
               </>
             )}
           </div>
-        </div>
+        </Section>
       )}
 
       {task.tags.length > 0 && (
-        <div className="flex flex-col gap-1">
-          <SectionHeader>Tags</SectionHeader>
+        <Section title="Tags">
           <div className="flex items-center gap-1.5 flex-wrap">
             {task.tags.map(tag => (
               <span
@@ -442,11 +414,10 @@ export function TaskDetailPanel({
               </span>
             ))}
           </div>
-        </div>
+        </Section>
       )}
 
-      <div className="flex flex-col gap-1">
-        <SectionHeader>Description</SectionHeader>
+      <Section title="Description">
         <InlineEdit
           value={task.description ?? ''}
           onSave={v => patch('description', v || null)}
@@ -454,55 +425,48 @@ export function TaskDetailPanel({
           placeholder="Add description..."
           displayClassName="whitespace-pre-wrap"
         />
-      </div>
+      </Section>
 
       {task.acceptCriteria.length > 0 && (
-        <div className="flex flex-col gap-1">
-          <SectionHeader>Acceptance Criteria</SectionHeader>
+        <Section title="Acceptance Criteria">
           <ul className="list-disc pl-5 flex flex-col gap-1">
             {task.acceptCriteria.map((criterion, i) => <li key={i}>{criterion}</li>)}
           </ul>
-        </div>
+        </Section>
       )}
 
       {children.length > 0 && (
-        <div className="flex flex-col gap-1">
-          <SectionHeader>Children ({children.length})</SectionHeader>
-          {leafDescendants.length > 0 && (
-            <div className="mb-1">
-              <div className="text-ui-sm mb-1" style={{ color: 'var(--sol-text)' }}>
-                {leafDescendants.filter(t => t.state === 'done').length}/{leafDescendants.length} done
-              </div>
-              <ChildrenProgressBar leaves={leafDescendants} />
+        <Section title={`Children (${children.length})`}>
+          <div className="mb-1">
+            <div className="text-ui-sm mb-1" style={{ color: 'var(--sol-text)' }}>
+              {leafDescendants.filter(t => t.state === 'done').length}/{leafDescendants.length} done
             </div>
-          )}
+            <ChildrenProgressBar leaves={leafDescendants} />
+          </div>
           {children.map(child => (
             <DepRow key={child.id} task={child} onSelect={onSelectTask} />
           ))}
-        </div>
+        </Section>
       )}
 
       {deps.length > 0 && (
-        <div className="flex flex-col gap-1">
-          <SectionHeader>Dependencies ({deps.length})</SectionHeader>
+        <Section title={`Dependencies (${deps.length})`}>
           {deps.map(dep => (
             <DepRow key={dep.id} task={dep} onSelect={onSelectTask} />
           ))}
-        </div>
+        </Section>
       )}
 
       {dependents.length > 0 && (
-        <div className="flex flex-col gap-1">
-          <SectionHeader>Dependents ({dependents.length})</SectionHeader>
+        <Section title={`Dependents (${dependents.length})`}>
           {dependents.map(dep => (
             <DepRow key={dep.id} task={dep} onSelect={onSelectTask} />
           ))}
-        </div>
+        </Section>
       )}
 
       {task.scope.length > 0 && (
-        <div className="flex flex-col gap-1">
-          <SectionHeader>Scope</SectionHeader>
+        <Section title="Scope">
           {task.scope.map((s, i) => (
             <div
               key={i}
@@ -513,12 +477,11 @@ export function TaskDetailPanel({
               {s}
             </div>
           ))}
-        </div>
+        </Section>
       )}
 
       {task.design && (
-        <div className="flex flex-col gap-1">
-          <SectionHeader>Design Doc</SectionHeader>
+        <Section title="Design Doc">
           {/^https?:\/\//.test(task.design) ? (
             <a
               href={task.design}
@@ -541,11 +504,10 @@ export function TaskDetailPanel({
               {task.design}
             </button>
           )}
-        </div>
+        </Section>
       )}
 
-      <div className="flex flex-col gap-1">
-        <SectionHeader>Notes</SectionHeader>
+      <Section title="Notes">
         <InlineEdit
           value={task.note ?? ''}
           onSave={v => patch('note', v || null)}
@@ -553,7 +515,7 @@ export function TaskDetailPanel({
           placeholder="Add notes..."
           displayClassName="whitespace-pre-wrap"
         />
-      </div>
+      </Section>
     </div>
   )
 
@@ -567,7 +529,6 @@ export function TaskDetailPanel({
           aria-hidden
         />
         <div
-          ref={panelRef}
           role="complementary"
           aria-label="Task details"
           className="absolute bottom-0 left-0 right-0 rounded-t-xl shadow-lg overflow-y-auto z-20"
@@ -586,11 +547,7 @@ export function TaskDetailPanel({
               className="flex items-center justify-between px-4 pb-2"
               style={{ borderBottom: '1px solid var(--sol-border)' }}
             >
-              <span className="flex items-center gap-2">
-                <span className="text-ui-xs font-semibold uppercase tracking-[0.06em]" style={{ color: 'var(--sol-text)' }}>
-                  Task Details
-                </span>
-              </span>
+              <Label>Task Details</Label>
               <button
                 onClick={onClose}
                 className="w-7 h-7 flex items-center justify-center rounded cursor-pointer transition-colors hover:bg-sol-hover-bg"
@@ -609,7 +566,6 @@ export function TaskDetailPanel({
 
   return (
     <div
-      ref={panelRef}
       role="complementary"
       aria-label="Task details"
       className="absolute top-9 right-0 bottom-0 z-20 flex flex-col shadow-lg"
@@ -645,11 +601,7 @@ export function TaskDetailPanel({
         className="flex items-center justify-between px-3 shrink-0"
         style={{ height: 36, backgroundColor: 'var(--sol-bg)', borderBottom: '1px solid var(--sol-border)' }}
       >
-        <span className="flex items-center gap-2">
-          <span className="text-ui-xs font-semibold uppercase tracking-[0.06em]" style={{ color: 'var(--sol-text)' }}>
-            Task Details
-          </span>
-        </span>
+        <Label>Task Details</Label>
         <button
           onClick={onClose}
           className="w-6 h-6 flex items-center justify-center rounded cursor-pointer transition-colors hover:bg-sol-hover-bg"
