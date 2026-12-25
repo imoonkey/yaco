@@ -1,6 +1,6 @@
 // The foot row always has the same height: the list above is anchored at its bottom, so a row that
 // comes and goes would move the text that the user reads.
-import { isTyping } from '../lib/typing'
+import { isImeKey, isTyping } from '../lib/typing'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowUp, Square } from 'lucide-react'
 import { useDictationField } from './dictation'
@@ -78,8 +78,7 @@ export function Composer({
   }, [focused, disabled])
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    // An IME uses Enter to accept its candidate; 229 is Safari's word for it.
-    const composing = e.nativeEvent.isComposing || e.keyCode === 229
+    const composing = isImeKey(e.nativeEvent)
     if (!composing && (pickerInput.onKeyDown(e) || recallPrompt(e))) return
     if (e.key === 'Tab' && !e.shiftKey && !composing && onTab) {
       e.preventDefault()

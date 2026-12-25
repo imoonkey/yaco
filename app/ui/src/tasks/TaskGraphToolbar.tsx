@@ -6,6 +6,7 @@ import { KEYS, withKeys } from '../lib/keys'
 import { useIsMobile, useIsWideViewport } from '../hooks/useIsMobile'
 import { STATE_COLORS } from './taskGraphConstants'
 import { isTaskScreenKey } from './taskKeys'
+import { isImeKey } from '../lib/typing'
 
 const ALL_STATES: TaskState[] = ['ready', 'running', 'done', 'blocked', 'cancelled']
 const ALL_WORKSETS: Workset[] = ['active', 'backlog', 'archive']
@@ -165,7 +166,7 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
           title={withKeys('Search tasks', KEYS.searchTasks)}
           value={searchQuery}
           onChange={e => onSearchChange(e.target.value)}
-          onKeyDown={e => { if (e.nativeEvent.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') onSearchSubmit(); if (e.key === 'Escape') searchRef.current?.blur() }}
+          onKeyDown={e => { if (isImeKey(e.nativeEvent)) return; if (e.key === 'Enter') onSearchSubmit(); if (e.key === 'Escape') searchRef.current?.blur() }}
           className="h-6 px-2 rounded text-ui-sm outline-none focus:border-[var(--sol-focus-border)]"
           style={{
             width: isMobile ? 100 : 160,

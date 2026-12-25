@@ -16,6 +16,7 @@ import { fieldMatch, type SearchMatch } from './sessionSearch'
 import { namesWorktree } from './sessionGroups'
 import type { AgentSession, BlockReason, SessionStatus } from '../types'
 import type { AttentionBadge } from '../hooks/useAttention'
+import { isImeKey } from '../lib/typing'
 
 const INDENT_BASE = 0
 const INDENT_STEP = 14
@@ -226,6 +227,7 @@ export function SessionItem({
           onChange={e => setRenameValue(e.target.value)}
           onBlur={commitRename}
           onKeyDown={e => {
+            if (isImeKey(e.nativeEvent)) return
             if (e.key === 'Enter') commitRename()
             if (e.key === 'Escape') setRenaming(false)
           }}

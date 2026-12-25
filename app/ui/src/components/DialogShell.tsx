@@ -1,5 +1,6 @@
 import { createContext, useContext, useCallback, useState, useEffect, useRef } from 'react'
 import type { ReactNode, CSSProperties, RefObject } from 'react'
+import { isImeKey } from '../lib/typing'
 
 const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
 
@@ -89,6 +90,7 @@ export function DialogShell({
       // Only the topmost shell takes the keys.
       if (shellStack.length > 0 && shellStack[shellStack.length - 1] !== el) return
 
+      if (isImeKey(e)) return
       if (e.key === 'Escape') { e.stopImmediatePropagation(); requestClose(); return }
 
       if (!overlay || e.key !== 'Tab' || e.defaultPrevented) return
