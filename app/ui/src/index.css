@@ -420,7 +420,8 @@
 }
 .agent-view-toggle:hover { background: var(--sol-subtle-bg); color: var(--sol-text); }
 @media (pointer: coarse) {
-  .agent-view-toggle { width: 32px; height: 26px; background: var(--sol-subtle-bg); }
+  .agent-view-toggle { position: relative; width: 32px; height: 26px; background: var(--sol-subtle-bg); }
+  .agent-view-toggle::after { content: ''; position: absolute; inset: -7px -4px -4px; }
 }
 .chat-scroller {
   -webkit-overflow-scrolling: touch;
@@ -699,6 +700,8 @@
 /* A name in a script with wider letters is longer than its number of characters. */
 .chat-status-place { min-width: 0; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .chat-status-place:hover { text-decoration: underline; }
+/* A finger reaches it also on the row below, which has nothing to tap. Its own overflow would cut an `::after`. */
+@media (pointer: coarse) { .chat-status-place { position: relative; z-index: 1; padding-bottom: 16px; margin-bottom: -16px; } }
 .chat-status-place [data-part='folder'] { color: var(--sol-green); }
 .chat-status-place [data-part='branch'] { color: var(--sol-yellow); }
 .chat-status-bar [data-part='context'] { order: 1; }

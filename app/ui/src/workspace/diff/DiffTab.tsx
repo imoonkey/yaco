@@ -484,8 +484,11 @@ function DiffToolbar({
   onNextFile?: () => void
   onOpenFile?: () => void
 }) {
+  const navGap = isMobile ? 8 : 3
+  const navReach = 'touch-reach pointer-coarse:after:-inset-x-1!'
   const navBtnStyle: React.CSSProperties = {
     padding: '0 5px',
+    minWidth: isMobile ? 28 : undefined,
     height: 20,
     fontSize: 'var(--text-ui-sm)',
     border: '1px solid var(--sol-border)',
@@ -580,14 +583,14 @@ function DiffToolbar({
 
       {diffFiles && fileCount > 0 && (
         <>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 3, marginRight: 10 }}>
-            <button className="touch-reach" style={navBtnStyle} onClick={onPrevFile} disabled={currentIdx <= 0} aria-label="Previous file">
+          <span style={{ display: 'flex', alignItems: 'center', gap: navGap, marginRight: 10 }}>
+            <button className={navReach} style={navBtnStyle} onClick={onPrevFile} disabled={currentIdx <= 0} aria-label="Previous file">
               <ChevronLeft size={11} />
             </button>
             <button
               ref={fileCountRef}
               onClick={() => setShowFileDropdown(v => !v)}
-              className="font-semibold"
+              className={`${navReach} font-semibold`}
               style={{
                 fontSize: 'var(--text-ui-xs)',
                 color: 'var(--sol-text-dim)',
@@ -603,7 +606,7 @@ function DiffToolbar({
             >
               {currentIdx + 1}<span className="font-normal" style={{ color: 'var(--sol-text-faint)' }}> / </span>{fileCount}
             </button>
-            <button className="touch-reach" style={navBtnStyle} onClick={onNextFile} disabled={currentIdx >= fileCount - 1} aria-label="Next file">
+            <button className={navReach} style={navBtnStyle} onClick={onNextFile} disabled={currentIdx >= fileCount - 1} aria-label="Next file">
               <ChevronRight size={11} />
             </button>
           </span>
@@ -611,16 +614,16 @@ function DiffToolbar({
         </>
       )}
 
-      <span style={{ display: 'flex', alignItems: 'center', gap: 3, marginLeft: 10 }}>
-        <button className="touch-reach" style={navBtnStyle} onClick={onPrev} disabled={hunkCount === 0} aria-label="Previous change">&#8593;</button>
-        <button className="touch-reach" style={navBtnStyle} onClick={onNext} disabled={hunkCount === 0} aria-label="Next change">&#8595;</button>
+      <span style={{ display: 'flex', alignItems: 'center', gap: navGap, marginLeft: 10 }}>
+        <button className={navReach} style={navBtnStyle} onClick={onPrev} disabled={hunkCount === 0} aria-label="Previous change">&#8593;</button>
+        <button className={navReach} style={navBtnStyle} onClick={onNext} disabled={hunkCount === 0} aria-label="Next change">&#8595;</button>
         {hunkCount > 0 && (
-          <span className="font-medium" style={{ fontSize: 'var(--text-ui-xs)', color: 'var(--sol-text-dim)', marginLeft: 4, whiteSpace: 'nowrap' }}>
+          <span className="font-medium" style={{ fontSize: 'var(--text-ui-xs)', color: 'var(--sol-text-dim)', marginLeft: isMobile ? 0 : 4, whiteSpace: 'nowrap' }}>
             {activeIndex + 1}<span className="font-normal" style={{ color: 'var(--sol-text-faint)' }}> / </span>{hunkCount}
           </span>
         )}
         {onOpenFile && (
-          <button className="touch-reach" style={{ ...navBtnStyle, marginLeft: 6 }} onClick={onOpenFile} title="Open the file here" aria-label="Open file">
+          <button className={navReach} style={{ ...navBtnStyle, marginLeft: isMobile ? 0 : 6 }} onClick={onOpenFile} title="Open the file here" aria-label="Open file">
             <FileText size={11} />
           </button>
         )}
