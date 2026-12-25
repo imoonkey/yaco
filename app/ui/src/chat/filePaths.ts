@@ -69,3 +69,9 @@ export function fileRef(place: ChatPlace, folder: string | undefined, text: stri
 export function checkoutOf(folder: string, roots: string[]): string | null {
   return roots.filter(root => contains(root, folder)).sort((a, b) => b.length - a.length)[0] ?? null
 }
+
+/** Null for a worktree that the list lacks: the project itself has other changes. */
+export function listedCheckout(folder: string, project: string, worktrees: { id: string }[]): string | null {
+  const checkout = checkoutOf(folder, [project, ...worktrees.map(w => w.id)])
+  return checkout === project && /^\/\.(yaco|claude)\/worktrees\//.test(folder.slice(project.length)) ? null : checkout
+}

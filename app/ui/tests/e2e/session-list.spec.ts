@@ -45,6 +45,27 @@ const row = (page: Page, text: string) => rows(page).filter({ hasText: text })
 const groups = (page: Page) => activityPanel(page).locator('.session-group')
 const order = (page: Page) => rows(page).evaluateAll(all => all.map(el => el.querySelector('[title]')?.getAttribute('title') ?? ''))
 
+test('the numbers of the held keys move nothing in the lists', async ({ page }) => {
+  // Not the other projects: parallel tests add and remove them.
+  const own = page.locator('button.list-row', { hasText: project.name })
+  const boxes = () => own.or(rows(page)).locator('visible=true').evaluateAll(all => all.map(row => {
+    const name = row.querySelector('.truncate')!.getBoundingClientRect()
+    return [row.textContent!.replace(/^\d/, ''), name.left, name.width, row.getBoundingClientRect().height].join(' ')
+  }))
+  const before = await boxes()
+  for (const [list, keys] of [[own, ['Meta']], [rows(page), ['Meta', 'Control']]] as const) {
+    for (const key of keys) await page.keyboard.down(key)
+    const number = list.locator('.shortcut-number').first()
+    await expect(number).toHaveText(/^[1-9]$/)
+    expect(await boxes()).toEqual(before)
+    const name = (await list.filter({ has: page.locator('.shortcut-number') }).first().locator('.truncate').first().boundingBox())!
+    const box = (await number.boundingBox())!
+    expect(box.x + box.width).toBeLessThan(name.x) // It covers no letter.
+    for (const key of keys) await page.keyboard.up(key)
+    await expect(page.locator('.shortcut-number')).toHaveCount(0)
+  }
+})
+
 test('the groups say what waits, the oldest first, and agree with the badge of the project', async ({ page }) => {
   await expect(groups(page).first()).toContainText('Needs you')
   const waiting = await groups(page).getByLabel(/^\d+ waiting$/).allTextContents()

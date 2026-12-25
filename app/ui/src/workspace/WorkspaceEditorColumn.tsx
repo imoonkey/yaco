@@ -1,14 +1,15 @@
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import { isDiffTab, isFileTab, type FileState, type PreviewMode, type SplitDirection, type EditorTabView } from '../hooks/workspaceTypes'
 import { WorkspaceBreadcrumbs } from './WorkspaceBreadcrumbs'
+import { ContentsMenu } from './ContentsMenu'
 import { WorkspaceEditorArea } from './WorkspaceEditorArea'
-import { clampLine } from './markdown'
+import { clampLine, readMarkdown, withComment, type FileLink, type Heading } from './markdown'
 import { isDelimitedFile, isHtmlFile, isMarkdownFile } from '../lib/binaryFiles'
 import type { DiffState } from './useWorkspaceDiff'
 import type { DiffHunk } from '../lib/parseDiff'
 import type { DiffFiles } from './diff/DiffTab'
-import type { JumpRequest } from './context'
-import { newRequestKey } from '../lib/takeRequest'
+import type { JumpRequest, Quote } from './context'
+import { isTaken, newRequestKey } from '../lib/takeRequest'
 
 export interface WorkspaceEditorColumnProps {
   activeTab: string | null
@@ -33,7 +34,8 @@ export interface WorkspaceEditorColumnProps {
   onUpdateDraft: (path: string, content: string) => void
   onUpdateViewport: (path: string, line: number) => void
   onSetJumpRequest: (req: JumpRequest) => void
-  onNavigateToFile: (path: string) => void
+  onQuote: Quote | null
+  onNavigateToFile: (link: FileLink) => void
   onNavigateDir: (dir: string) => Promise<void>
   onFocusEditor: () => void
   onCloseTab: () => void
@@ -49,7 +51,7 @@ export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
     projectName, worktree, rootPath, diffFiles,
     instanceId, onSetView,
     onSaveFile, onForceSave, onAcceptDisk, onUpdateDraft, onUpdateViewport,
-    onSetJumpRequest, onNavigateToFile, onNavigateDir, onFocusEditor, onCloseTab, onFindFile, onOpenDiffFile,
+    onSetJumpRequest, onQuote, onNavigateToFile, onNavigateDir, onFocusEditor, onCloseTab, onFindFile, onOpenDiffFile,
   } = props
 
   const { previewMode, splitDirection, splitSize, autocompleteEnabled } = layout
@@ -79,9 +81,30 @@ export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
     onFocusEditor()
   }, [activeFilePath, previewMode, instanceId, onSetJumpRequest, onSetView, onFocusEditor])
 
+  const jump = useMemo(() => {
+    if (!jumpRequest?.anchor || activeFileContent === null || isTaken(jumpRequest.key)) return jumpRequest
+    return { ...jumpRequest, line: readMarkdown(activeFileContent).headings.find(({ id }) => id === jumpRequest.anchor)?.line }
+  }, [jumpRequest, activeFileContent])
+
+  const goToHeading = ({ line }: Heading) => {
+    if (activeFilePath) onSetJumpRequest({ key: newRequestKey(), path: activeFilePath, line, instanceId })
+  }
+
+  // Unsaved text of the user stays unsaved, with the comment in it.
+  const canComment = !!activeFilePath && !hasConflict && !activeFileState?.readOnly && activeFileState?.status !== 'missing'
+  const addComment = (seen: string, line: number, comment: string): string | null => {
+    if (!activeFilePath || seen !== activeFileContent) return 'The file changed just now. Save the comment again.'
+    const content = withComment(seen, line, comment)
+    if (content === null) return 'This code has no end yet. Save the comment again when the agent is done.'
+    onUpdateDraft(activeFilePath, content)
+    if (activeFileState?.draft == null) void onSaveFile(activeFilePath, content)
+    return null
+  }
+
   return (
     <div className="flex-1 flex flex-col overflow-hidden min-w-0" style={{ backgroundColor: 'var(--sol-editor-bg)' }} onMouseDown={onFocusEditor}>
-      <WorkspaceBreadcrumbs activeTab={activeTab} rootPath={rootPath} onNavigateDir={onNavigateDir} />
+      <WorkspaceBreadcrumbs activeTab={activeTab} rootPath={rootPath} onNavigateDir={onNavigateDir}
+        contents={isMd && activeFileContent !== null ? <ContentsMenu content={activeFileContent} onSelect={goToHeading} /> : null} />
 
       <WorkspaceEditorArea
         activeTab={activeTab}
@@ -103,7 +126,11 @@ export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
         isBinary={isBinary}
         isMissing={activeFileState?.status === 'missing'}
         readOnly={activeFileState?.readOnly}
-        jumpRequest={jumpRequest}
+        jumpRequest={jump}
+        onComment={canComment ? addComment : undefined}
+        onQuote={onQuote}
+        instanceId={instanceId}
+        rootPath={rootPath}
         onAcceptDisk={() => activeFilePath && onAcceptDisk(activeFilePath)}
         onForceSave={() => activeFilePath && void onForceSave(activeFilePath, activeFileContent ?? '')}
         onViewportLine={handleViewportLine}

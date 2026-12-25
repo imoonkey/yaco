@@ -1,6 +1,9 @@
+import { existsSync } from "node:fs";
+
 import { err, type Result } from "../../lib/core/result.ts";
 import { ErrCode } from "../../lib/core/errors.ts";
 import { dual } from "../../lib/core/render.ts";
+import { resolveRepoRoot } from "../../lib/core/worktree/git.ts";
 import { cleanupWorktree } from "../../lib/core/worktree/cleanup.ts";
 import {
   cleanupMerged,
@@ -15,9 +18,12 @@ export interface CleanupHandlerOpts {
 }
 
 export function runCleanup(slug: string, opts: CleanupHandlerOpts): Result<unknown> {
+  const cwd = process.cwd();
+  const repoRoot = resolveRepoRoot(cwd);
   const result = cleanupWorktree(slug, { force: opts.force, base: opts.base });
   return dual(opts.json, result, () =>
-    `cleaned up '${result.slug}' (worktree: ${result.removed.worktree ? "removed" : "absent"}, branch: ${result.removed.branch ? "removed" : "absent"})\n`,
+    `cleaned up '${result.slug}' (worktree: ${result.removed.worktree ? "removed" : "absent"}, branch: ${result.removed.branch ? "removed" : "absent"})\n` +
+    (existsSync(cwd) ? "" : `This shell is in the deleted folder: cd ${repoRoot}\n`),
   );
 }
 

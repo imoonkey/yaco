@@ -43,11 +43,16 @@ const CLAUDE_SCROLLED = /^─── ↑ \d+ more ─/;
 const CLAUDE_AGENTS_HINT = /^❯\s+describe a task for a new session/;
 const CLAUDE_AGENTS_FOOTER = /(^|· )enter to create( ·|$)/;
 
+/** The last row of the side question (`/btw`) while it has the keys, beside or above the box. */
+const CLAUDE_SIDE_HINT = /│ {2,}esc to (?:go back|stop) · ctrl\+x/;
+const CLAUDE_SIDE_ROWS = 3;
+
 function findClaudeBox(lines: string[]): { start: number; end: number } | null {
   const end = lines.findLastIndex((line) => CLAUDE_RULE.test(line));
   const top = lines.slice(0, Math.max(end, 0)).findLastIndex((line) => CLAUDE_RULE.test(line));
   if (top === -1 || !lines.slice(end + 1).every(isIndented)) return null;
   const start = top + 1;
+  if (lines.slice(Math.max(top - CLAUDE_SIDE_ROWS, 0), top).some((line) => CLAUDE_SIDE_HINT.test(line))) return null;
   if (CLAUDE_AGENTS_HINT.test(lines[start]!) || lines.slice(end + 1).some((line) => CLAUDE_AGENTS_FOOTER.test(line))) return null;
   return CLAUDE_PROMPT.test(lines[start]!) || CLAUDE_SCROLLED.test(lines[top]!) ? { start, end } : null;
 }
@@ -208,6 +213,16 @@ export function showsDraft(rawScreen: string, providerId: string, text: string):
 /** The user can have written more after it. */
 export const startsWithDraft = (rawScreen: string, providerId: string, text: string): boolean =>
   hasTypedInput(rawScreen, providerId) && visible(readInputBox(rawScreen, providerId)!.text).startsWith(visible(text));
+
+/** How many rows of the open box hold `text`, or a part of it from its start on. Null when there is
+ * no box, or another text in it. `isRest`: a part from anywhere, after some of it was deleted. */
+export function rowsOfOwnText(rawScreen: string, providerId: string, text: string, isRest = false): number | null {
+  const box = readInputBox(rawScreen, providerId);
+  if (!box) return null;
+  if (box.text === "" || box.placeholder) return 0;
+  const at = visible(text).indexOf(visible(box.text));
+  return at === 0 || (isRest && at > 0) ? box.text.split("\n").length : null;
+}
 
 /** A space after the last word closes the popup, which would take the Enter. */
 export function closePopup(message: string, providerId: string): string {

@@ -179,6 +179,11 @@ export async function interruptAgentSession(handle: string): Promise<boolean> {
   return (data as { interrupted: boolean }).interrupted
 }
 
+export async function closeAgentMenu(handle: string): Promise<void> {
+  validateSessionName(handle)
+  await runYacoJson(['agent', 'close-menu', handle, '--json'], YACO_AGENT_SEND_TIMEOUT_MS)
+}
+
 export async function continueStoppedSessions(handles: string[]): Promise<void> {
   handles.forEach(validateSessionName)
   await runYacoJson(['agent', 'continue', ...handles, '--json'], YACO_AGENT_CONTINUE_TIMEOUT_MS)

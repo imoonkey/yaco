@@ -1,6 +1,7 @@
 // Outside the pane, so that a switch of view or tab keeps it. Draft, images, half-made answers and sent
 // messages are also in localStorage: a message that waits in the TUI may be in no log.
 import { useCallback, useSyncExternalStore } from 'react'
+import type { OpenMenu } from '../types'
 import { movePlaces, storePlace } from './storedPlace'
 import type { FrozenTail, HeldInput, SentMessage, Transcript } from './transcript'
 
@@ -19,6 +20,8 @@ export interface ChatSession {
   stoppedAt: string | null
   stopping: boolean
   held: HeldInput | null
+  /** A menu of the TUI that has the keys, as far as somebody looked. */
+  menu: OpenMenu | null
   choices: Record<string, PromptChoice[]>
   /** The prompt whose answer possibly did not arrive. Its card can be gone before that is known. */
   unsureAnswer: string | null
@@ -41,7 +44,7 @@ export interface PromptChoice {
 export const NO_CHOICE: PromptChoice = { options: [], other: false, text: '' }
 export const isComplete = ({ options, other, text }: PromptChoice) => (other ? text.trim() !== '' : options.length > 0)
 
-const EMPTY: ChatSession = { draft: '', images: [], uploading: 0, imageError: null, imagesUnsaved: false, sent: [], page: null, place: null, endRequests: 0, stoppedAt: null, stopping: false, held: null, choices: {}, unsureAnswer: null }
+const EMPTY: ChatSession = { draft: '', images: [], uploading: 0, imageError: null, imagesUnsaved: false, sent: [], page: null, place: null, endRequests: 0, stoppedAt: null, stopping: false, held: null, menu: null, choices: {}, unsureAnswer: null }
 const sessions = new Map<string, ChatSession>()
 const listeners = new Set<() => void>()
 

@@ -25,6 +25,7 @@ const bell = (needsYou: AttentionItem[]) => (
   />
 )
 let answerStatus = 204
+let scrolled = 0
 const answers = () => vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/attention/answer').map(([, init]) => JSON.parse(String(init?.body)))
 const tap = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
@@ -32,11 +33,18 @@ const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
 beforeEach(() => {
   vi.useFakeTimers()
   answerStatus = 204
+  scrolled = 0
+  // jsdom has no layout: each row is 100 px high, and one with two lines 200.
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const rows = [...document.querySelectorAll('.notif-row')]
+    const above = rows.slice(0, rows.indexOf(this.closest('.notif-row')!))
+    return { top: above.reduce((sum, row) => sum + (row.textContent!.includes('two lines') ? 200 : 100), -scrolled) } as DOMRect
+  })
   vi.stubGlobal('fetch', vi.fn(async (url: string) => (url === '/api/attention/answer'
     ? new Response(answerStatus === 204 ? null : JSON.stringify({ error: 'the input box has unsent text' }), { status: answerStatus })
     : Response.json({ recent: [] }))))
 })
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); vi.clearAllMocks() })
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); vi.clearAllMocks(); vi.restoreAllMocks() })
 
 describe('a question of an agent in the bell', () => {
   it('sends the tapped option once, and does not open the session', async () => {
@@ -73,6 +81,37 @@ describe('a question of an agent in the bell', () => {
     await wait(600)
     tap('Keep')
     expect(answers()).toEqual([{ generation: 'b', option: 1 }])
+  })
+
+  it('stays open to a tap while the list changes and its row does not move', async () => {
+    const blocked = (generation: string) => ({ ...A, generation, ask: undefined }) as AttentionItem
+    const { rerender } = render(bell([blocked('old-0'), A]))
+    for (let i = 1; i <= 4; i++) {
+      await wait(300)
+      rerender(bell([blocked(`old-${i}`), A, ...(i % 2 ? [B] : [])]))
+    }
+    tap('Merge now')
+    expect(answers()).toEqual([{ generation: 'a', option: 0 }])
+  })
+
+  it('ignores a tap after a row came to the place that the question had before a scroll', async () => {
+    const { rerender } = render(bell([B, A]))
+    await wait(600)
+    scrolled = 100
+    fireEvent.scroll(document.body)
+    expect(screen.getByRole('button', { name: 'Merge now' }).getAttribute('aria-disabled')).toBe('false') // A scroll of the user locks nothing.
+    rerender(bell([{ ...B, generation: 'c' }, B, A]))
+    tap('Merge now')
+    expect(answers()).toEqual([])
+  })
+
+  it('ignores a tap after a row above got higher', async () => {
+    const blocked = (notice: string) => ({ ...A, generation: 'old', type: 'session_blocked', ask: undefined, message: notice, notice }) as AttentionItem
+    const { rerender } = render(bell([blocked('short'), A]))
+    await wait(600)
+    rerender(bell([blocked('two lines'), A]))
+    tap('Merge now')
+    expect(answers()).toEqual([])
   })
 
   it('starts the time again when a list goes and comes back', async () => {

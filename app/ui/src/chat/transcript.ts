@@ -252,16 +252,27 @@ export const isCovered = (message: SentMessage, page: ChatPage): boolean =>
   || (message.logId !== null && message.logId !== page.logId)
   || message.after >= page.start
 
-/** With an image it is a message, maybe about a path: only its own record settles it. */
-export const isCommand = ({ text, images }: SentMessage): boolean => text.startsWith('/') && !images?.length
+/** A path is no command. With an image it is a message: only its own record settles it. */
+export const isCommand = ({ text, images }: SentMessage): boolean => /^\/[\w:.-]+(\s|$)/.test(text) && !images?.length
 
 export const IMAGE_MARK = /(\[Image #\d+\])/
 /** The marks at the end say no more than the pictures beside them. */
 export const withoutLastMarks = (text: string) => text.replace(/(\s*\[(Image #\d+|image)\])+\s*$/, '')
 export const withoutImages = (text: string) => text.replace(new RegExp(IMAGE_MARK, 'g'), '').trim()
 
+/** Of the TUI, or of its shell. A path is no command. */
+export const isCommandText = (text: string): boolean => /^(!|\/[\w:.-]+(\s|$))/.test(text)
+
+/** The log of Claude has `! ls` for `!ls`. */
 const contentKey = (text: string): string =>
-  `${text.split(IMAGE_MARK).length} ${withoutImages(text).replace(/\s+/g, ' ')}`
+  `${text.split(IMAGE_MARK).length} ${withoutImages(text).replace(/\s+/g, ' ').replace(/^! /, '!')}`
+
+/** The answers to a command that have no record of the command itself: a name that Claude does not
+ * know, and a shell command in Codex. */
+function answersCommand(item: ChatItem, text: string): boolean {
+  if (item.kind === 'info') return /^Unknown command: (\/[^\s.]+)/.exec(item.text)?.[1] === text.split(/\s/)[0]
+  return item.kind === 'tool' && item.action === 'run' && text.startsWith('!') && [item.input, item.summary].some(run => run.trim() === text.slice(1).trim())
+}
 
 /** The user can paste marks of agents into the composer, and each mark of a record is an item. */
 function typedRecords(items: ChatItem[]): { offset: number; text: string }[] {
@@ -316,6 +327,11 @@ export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
       return []
     }
     const waits = message.queued && message.state === 'pending'
+    const answer = !sending && isCommandText(message.text) && page.items.find(item => offsetOf(item) >= after && answersCommand(item, message.text))
+    if (answer) {
+      floor = offsetOf(answer) + 1
+      return []
+    }
     if (isCommand(message) && !sending && !waits && page.items.some(item => isEvent(item) && offsetOf(item) >= after)) return []
     return [after === message.after && message.logId === page.logId ? message : { ...message, after, logId: page.logId }]
   })

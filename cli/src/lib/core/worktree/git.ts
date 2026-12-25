@@ -81,7 +81,7 @@ export function branchExists(repoRoot: string, branch: string): boolean {
   return r.status === 0;
 }
 
-function hasRef(repoRoot: string, ref: string): boolean {
+export function hasRef(repoRoot: string, ref: string): boolean {
   return runGit(["show-ref", "--verify", "--quiet", ref], repoRoot).status === 0;
 }
 
@@ -120,6 +120,14 @@ export function isDirty(cwd: string): boolean {
     );
   }
   return r.stdout.trim().length > 0;
+}
+
+export function worktreeGitDir(worktreeDir: string): string {
+  const r = runGit(["rev-parse", "--absolute-git-dir"], worktreeDir);
+  if (r.status !== 0) {
+    throw new CliError(ErrCode.IO, `could not find the git folder of ${worktreeDir}: ${r.stderr.trim()}`);
+  }
+  return r.stdout.trim();
 }
 
 export function isWorktreeRegistered(repoRoot: string, dir: string): boolean {

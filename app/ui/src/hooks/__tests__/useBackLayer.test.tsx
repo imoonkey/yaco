@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PromptBar } from '../../chat/PromptBar'
+import { AppErrorBoundary } from '../../components/AppErrorBoundary'
+import { reloadOnStaleBuild } from '../../lib/staleBuild'
 import { useBackLayer } from '../useBackLayer'
 
 function Layer({ open = true, close }: { open?: boolean; close: () => void | false }) {
@@ -84,4 +86,43 @@ it('closes the open prompt list of a chat', async () => {
   await settle()
   await back()
   expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false)
+})
+
+/** A part of the old build is gone, and the page starts to load itself again. */
+function losePart(): Error {
+  const payload = new Error('gone')
+  window.dispatchEvent(Object.assign(new Event('vite:preloadError'), { payload }))
+  return payload
+}
+
+describe('a reload for a new build', () => {
+  const reload = vi.fn()
+  beforeAll(() => reloadOnStaleBuild(reload))
+  beforeEach(() => { sessionStorage.clear(); reload.mockClear() })
+
+  it('is not cancelled by the panes that its view replaces', async () => {
+    const Part = ({ error }: { error?: Error }) => { if (error) throw error; return <Layer close={vi.fn()} /> }
+    const view = render(<AppErrorBoundary><Part /></AppErrorBoundary>)
+    await settle()
+    const go = vi.spyOn(window.history, 'go')
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    view.rerender(<AppErrorBoundary><Part error={losePart()} /></AppErrorBoundary>)
+    await settle()
+    expect(view.container.textContent).toContain('Loading the new version')
+    expect(reload).toHaveBeenCalledOnce()
+    expect(go).not.toHaveBeenCalled()
+    expect(view.queryByRole('button', { name: 'Reload' })).toBeNull()
+    expect(await view.findByRole('button', { name: 'Reload' }, { timeout: 4000 })).toBeTruthy()
+    vi.restoreAllMocks()
+  })
+
+  it('leaves the back button at work when the page stays in use', async () => {
+    losePart() // As a theme does, which catches the error.
+    const dialog = vi.fn()
+    render(<Layer close={dialog} />)
+    await settle()
+    expect(reload).toHaveBeenCalledOnce()
+    await back()
+    expect(dialog).toHaveBeenCalledOnce()
+  })
 })

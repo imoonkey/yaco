@@ -15,9 +15,11 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
   session says how to open it, and `yaco-app` says what to do when it cannot start. `yaco worktree`
   works in a repository with the branch `master`. The README shows a second agent in a worktree, and the phone.
 - **What did this agent change?** One click on the folder below the chat, or "Show changes" in the menu of a session,
-  lists all that it changed in its worktree, committed or not. In a diff, ‹ and › go to the next file, a
-  click on a line number copies `file:line` for your next message, and Open file goes to the place in the file.
+  lists all that it changed in its worktree, committed or not. In a diff, ‹ and › go to the next file,
+  and Open file goes to the place in the file.
   The commits of the branch are above the files, and a click on one shows only that commit.
+- **Comments on lines of a diff** (a trial). A click on a line number opens a box, and your comments collect in the
+  message to the agent, each with its file, line and code. You send it. A second click on the number copies `file:line`.
 - **Schedules in one session.** All runs of a schedule can go on in the same session: "Session" in the form, or `--session same`.
 - **From an idea to an agent.** A field above the worktree list makes a worktree, and the bar of the selected
   worktree starts Claude or Codex in it. A ready task has a Start button: the agent works in the worktree of
@@ -25,7 +27,11 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
   agent starts.
 - **Delete goes to the trash.** A file or folder that you delete in the explorer is in the trash of your system, and
   Undo brings it back. YACO asks only where there is no trash. A tab with unsaved text stays open.
-
+- **Commands in Chat.** `/usage`, `/login` and all others are sent as you type them. When one opens a menu in the terminal,
+  Chat says so: "Close it", or "Open Terminal", which leads back to Chat by itself. A command no longer looks like work.
+- **Read a document of an agent, and answer it.** A Markdown file from a chat opens as a page and does not cover the
+  chat. "Contents" lists its headings, and it stays where you read while the agent writes. A comment on a paragraph
+  goes into the file, or into your message to the agent. On a phone, an edited file has a Save button.
 - **Your own answer to a question in the bell.** "Write an answer" opens the session with the question as a quote in
   its input. You finish and send it, and the question closes then.
 
@@ -43,9 +49,15 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
   your place, and what you type after a click in the text goes to the message. The name on a message of an agent
   opens its session, and a chat that crashed or is at its usage limit has Continue.
 - **Chat** shows your answers to a question, the reason of a refusal, and the patch that Codex asks for.
+- **Several agents side by side** get panes of equal width; a divider that you drag stays. `⌘ ⌃ 0` opens the next
+  session that needs you, and `⌘ K ⌘ ←/→` goes to the pane beside.
+- **Finish work in a worktree.** `yaco worktree merge` goes to the branch that the worktree began at, and a conflict names its files.
+  After a squash merge on GitHub, `yaco worktree cleanup` needs no `--force`. The page shows a commit, a merge
+  and a stopped rebase at once, and gives you an unsaved edit back when its worktree was removed.
 - **Phone.** Back goes one step and stays in the app, small controls are easier to touch, and the lists
   show more rows on a screen. A notice of another agent is one line that covers no button, Send stays
   above the keyboard, and a half-made answer is there after a reload.
+- **Terminal.** Box lines have no gaps, and busy terminals need less of the processor (WebGL, not on a phone).
 - **Editor and explorer.** A tab keeps its undo history and its place, Tab uses the indentation of the
   file, and text does not move when an agent writes above it. The explorer works with the keyboard, and a
   file can be moved to the root of the project.
@@ -68,6 +80,11 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Diffs.** A renamed file showed as new as a whole, an image had no picture, and an open diff could stay old while
   the agent changed the same lines again. The files of a new folder are in Changes, each with its diff.
 - **More than three worktrees open** at the same time, in windows or on devices: each page follows the disk now.
+- **The next one that needs you.** The strip in the top bar stayed on the session that you had answered, until
+  the mouse left it. Now one click after the other goes through all that wait.
+- **The numbers of the held keys** in the lists of projects and sessions moved rows and names. Nothing moves now.
+- **Session keys** opened one more tab for each session on the way. The active tab is always in view, and a chat
+  keeps your place when its pane gets another width.
 - **Words after New.** What you typed while a session started was lost, and each space started one more session.
 - **History.** A session of a worktree went on in the main folder.
 - **Tasks** of a project that has `.yaco/` in its `.gitignore` update at once, not only once a minute.

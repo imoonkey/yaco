@@ -15,9 +15,11 @@ import { holdPage, trimClosedPages } from './pageCache'
 import { previewOf } from './preview'
 import { PromptCard, UnsureAnswer } from './PromptCard'
 import { chatOwner, getChatSession, joinDraft, updateChatSession, useChatSession, type ChatSession } from './sessionStore'
-import { hasFailed, isAnswered, isCovered, isPrompt, lastEvent, openQuestion, unsettled, type ChatItem, type Transcript } from './transcript'
+import { hasFailed, isAnswered, isCommandText, isCovered, isPrompt, lastEvent, openQuestion, unsettled, type ChatItem, type Transcript } from './transcript'
 import { placeIn, storedPlace, storePlace } from './storedPlace'
+import { TerminalNote } from './TerminalNote'
 import { useChatTranscript } from './useChatTranscript'
+import { useMenu } from './useMenu'
 import { useSuggestion } from './useSuggestion'
 import { useTypingAnywhere } from './useTypingAnywhere'
 import type { ChatFiles } from './useChatFiles'
@@ -56,8 +58,17 @@ export interface ChatViewProps {
 export function ChatView({ session, isMobile, visible, focused, passive, ended = false, voice, files, peers, onContinue }: ChatViewProps) {
   const { name } = session
   const status = ended ? 'idle' : session.status
-  const { draft, images, uploading, imageError, imagesUnsaved, sent, page: lastRead, stoppedAt, stopping, held, unsureAnswer, endRequests } = useChatSession(name)
+  const { draft, images, uploading, imageError, imagesUnsaved, sent, page: lastRead, stoppedAt, stopping, held, menu, unsureAnswer, endRequests } = useChatSession(name)
   const [error, setError] = useState<string | null>(null)
+  /** What the terminal refused. It goes away with the menu that was the reason. */
+  const [refusal, setRefusal] = useState<{ text: string; byMenu: boolean } | null>(null)
+  const lookForMenu = useMenu(name, menu, visible && !ended)
+  const refuse = async (text: string, short: string) => {
+    setRefusal({ text, byMenu: false })
+    await lookForMenu()
+    if (getChatSession(name).menu !== null) setRefusal(now => now && { text: short, byMenu: true })
+  }
+  const refused = refusal && (menu !== null || !refusal.byMenu) ? refusal.text : null
   const [nearStart, setNearStart] = useState(false)
   const [wantAll, setWantAll] = useState(false)
   const [opened, setOpened] = useState<{ epoch: number; id: string } | null>(null)
@@ -145,6 +156,8 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     const id = nextId++
     const owner = chatOwner(name)
     setError(null)
+    setRefusal(null)
+    const heldBefore = getChatSession(name).held
     updateChatSession(name, s => ({
       held: null, unsureAnswer: null, ...(answer === undefined && { draft: '', images: [], imageError: null }), sent: [...s.sent, { id, text, images: files, state: 'sending', queued: working, logId: page.logId, after: page.end }],
     }))
@@ -159,6 +172,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     try {
       await sendToSession(name, text, files)
       updateChatSession(owner.name, s => ({ sent: answered(s) }))
+      if (isCommandText(text) && files.length === 0) await lookForMenu()
     } catch (e) {
       // A request can fail after its text arrived, but a refusal comes before it. A new
       // log says nothing about it.
@@ -171,9 +185,13 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
       const unsure = answer !== undefined && !refused && sameLog
       updateChatSession(owner.name, s => ({
         sent: open.flatMap(m => (m.id !== id ? m : unsure ? { ...m, state: 'unconfirmed' as const } : [])),
+        ...(refused && { held: heldBefore }),
         ...(!delivered && answer === undefined && { draft: joinDraft(text, s.draft), images: [...files, ...s.images] }),
       }))
-      if (!delivered && !unsure) setError(`${refused ? 'Not sent' : 'Not confirmed'}: ${errorText(e)}`)
+      if (delivered || unsure) return
+      const reason = `${refused ? 'Not sent' : 'Not confirmed'}: ${errorText(e)}`
+      if (e instanceof ApiError && e.status === 409) await refuse(reason, 'Your message was not sent.')
+      else setError(reason)
     } finally {
       trimClosedPages()
     }
@@ -190,6 +208,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
   const stateKey = `${session.statusEnteredAt} ${lastItem?.key}`
   const stop = async () => {
     setError(null)
+    setRefusal(null)
     const owner = chatOwner(name)
     updateChatSession(name, () => ({ stoppedAt: stateKey, stopping: true }))
     setTimeout(() => updateChatSession(owner.name, s => ({
@@ -205,7 +224,9 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
         sent: s.sent.map(m => (m.state === 'pending' ? { ...m, state: 'unconfirmed' } : m)),
       }))
     } catch (e) {
-      setError(`Could not stop: ${errorText(e)}`)
+      const reason = `Could not stop: ${errorText(e)}`
+      if (e instanceof ApiError && e.status === 409) await refuse(reason, 'The agent was not stopped.')
+      else setError(reason)
     } finally {
       updateChatSession(owner.name, () => ({ stopping: false }))
     }
@@ -250,10 +271,11 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
             The storage of the browser is full: a reload loses the images.
           </p>
         )}
-        {held !== null && (
-          <p role="alert" className="px-1 text-ui-md" style={{ color: 'var(--sol-status-warning)' }}>
-            Stopped. The input box in Terminal holds unsent text. Send or delete it there.
-          </p>
+        {!ended && status !== 'blocked' && (menu !== null || refused !== null || held !== null) && (
+          <TerminalNote
+            handle={name} menu={menu} onLook={lookForMenu}
+            text={refused ?? (held && 'Stopped. The input box in Terminal holds unsent text. Send or delete it there.')}
+          />
         )}
         {/* Text goes only to the main agent. It stays mounted: a dictation can run. */}
         <div hidden={openAgent !== null} className={openAgent === null ? 'flex flex-col gap-2' : undefined}>
@@ -261,7 +283,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
           handle={name}
           voice={voice}
           draft={draft}
-          onDraftChange={text => { setError(null); updateChatSession(name, () => ({ draft: text, imageError: null })) }}
+          onDraftChange={text => { setError(null); setRefusal(null); updateChatSession(name, () => ({ draft: text, imageError: null })) }}
           images={images}
           uploading={uploading}
           items={page?.items ?? NO_ITEMS}

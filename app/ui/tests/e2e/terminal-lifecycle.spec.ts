@@ -6,6 +6,7 @@ import {
   sectionHeader,
   runTag,
   type FixtureProject,
+  terminalText,
 } from './helpers/workspace'
 
 // --- T0h: terminal no-remount / PTY scrollback characterization ---
@@ -97,7 +98,6 @@ async function closeShellSession(request: APIRequestContext, name: string): Prom
 }
 
 const xtermLocator = (page: Page) => page.locator('.yaco-terminal-xterm')
-const xtermRows = (page: Page) => page.locator('.yaco-terminal-xterm .xterm-rows')
 // A bound terminal's identity shows in its GROUP TAB now (desktop has no per-pane
 // header). The tab lives in the working group, not the activity panel.
 const terminalHeader = (page: Page, name: string) =>
@@ -153,7 +153,7 @@ test.describe('Terminal lifecycle: no remount on unrelated re-render', () => {
     // Seed real output, then capture + stamp the live xterm node.
     let lastMarker = nextMarker()
     await typeMarker(lastMarker)
-    await expect(xtermRows(page)).toContainText(lastMarker, { timeout: 15_000 })
+    await expect.poll(() => terminalText(xtermLocator(page)), { timeout: 15_000 }).toContain(lastMarker)
 
     const node = await xtermLocator(page).elementHandle()
     expect(node).not.toBeNull()
@@ -173,7 +173,7 @@ test.describe('Terminal lifecycle: no remount on unrelated re-render', () => {
 
       // Prior output is still on screen, and a NEW command round-trips through the
       // same live PTY and lands after it (stream continuity, no reset).
-      await expect(xtermRows(page), `${label}: prior output lost`).toContainText(lastMarker)
+      await expect.poll(() => terminalText(xtermLocator(page)), { message: `${label}: prior output lost` }).toContain(lastMarker)
       const fresh = nextMarker()
       await typeMarker(fresh)
       // Poll one CONSISTENT capture until prior + fresh are both present and
@@ -183,7 +183,7 @@ test.describe('Terminal lifecycle: no remount on unrelated re-render', () => {
       const prior = lastMarker
       await expect
         .poll(async () => {
-          const text = await xtermRows(page).innerText()
+          const text = await terminalText(xtermLocator(page))
           const iPrev = text.indexOf(prior)
           const iFresh = text.indexOf(fresh)
           return iPrev >= 0 && iFresh > iPrev

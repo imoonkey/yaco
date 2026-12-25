@@ -3,6 +3,7 @@ import { ephemeralYacoHome } from './helpers/cleanup'
 import { FakeSession, type Provider } from './helpers/chat'
 import {
   activityPanel, createFixtureProject, groupTab, runTag, selectProject, sectionHeader, seedSession, waitForAppReady, type FixtureProject,
+  terminalText,
 } from './helpers/workspace'
 
 // The chat view of an agent session, end to end: the real server reads a provider
@@ -359,11 +360,12 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await composer(page).fill('go on')
         await send(page).click()
         const alert = chat(page).getByRole('alert')
-        await expect(alert).toContainText('Not sent: the terminal does not show its input box')
+        await expect(alert).toContainText('Your message was not sent.')
+        await expect(chat(page).getByRole('button', { name: 'Close it' })).toHaveCount(0) // Escape would answer a dialog.
         await expect(composer(page)).toHaveValue('go on')
         await composer(page).fill('')
         await chat(page).getByRole('button', { name: 'Stop' }).click()
-        await expect(alert).toContainText('Could not stop: the terminal does not show its input box')
+        await expect(alert).toContainText('The agent was not stopped.')
         await expect(scroller(page).locator('[data-chat-kind="user"]')).toHaveText(['Ask twice'])
 
         session.press('Enter') // The user answers it in the terminal.
@@ -406,7 +408,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
 
         await chat(page).getByRole('button', { name: 'Open Terminal' }).click()
         await expect(xterm(page)).toBeVisible()
-        await expect(xterm(page)).toContainText('FAKE AGENT READY')
+        await expect.poll(() => terminalText(xterm(page))).toContain('FAKE AGENT READY')
         await expect(chat(page)).toHaveCount(0)
 
         session.setStatus('idle')

@@ -440,11 +440,35 @@ const EXPECTED: Record<string, ExpectedExport> = {
         "inputImageMarks",
         "isInputEmpty",
         "readInputBox",
+        "rowsOfOwnText",
         "showsDraft",
         "startsWithDraft",
         "suggestedReply",
         "suggestsReplies",
       ],
+    },
+  },
+  // Pure too. The files are those that read the requests of an agent, which are no menus.
+  "./core/agent/menu": {
+    files: [
+      "src/lib/core/agent/model.ts",
+      "src/lib/core/agent/prompts.ts",
+      "src/lib/core/agent/providers/dialog.ts",
+      "src/lib/core/agent/providers/hidden-dialog.ts",
+      "src/lib/core/agent/providers/input-box.ts",
+      "src/lib/core/agent/providers/menu.ts",
+      "src/lib/core/agent/providers/permission.ts",
+      "src/lib/core/agent/providers/plan-menu.ts",
+      "src/lib/core/agent/providers/plan.ts",
+      "src/lib/core/agent/providers/screen-text.ts",
+      "src/lib/core/agent/words.ts",
+      "src/lib/core/errors.ts",
+      "src/lib/core/paths/yaco-home.ts",
+      "src/lib/core/result.ts",
+    ],
+    externals: ["node:fs/promises", "node:os", "node:path"],
+    names: {
+      "src/lib/core/agent/providers/menu.ts": ["OpenMenu", "readMenu"],
     },
   },
   // What runs in a session now. The writer is `live-store.ts`, which no export reaches.
@@ -614,6 +638,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
     externals: ["node:fs", "node:path"],
     names: {
       "src/lib/core/worktree/convention.ts": [
+        "BASE_FILE",
         "worktreeBranch",
         "worktreePath",
       ],

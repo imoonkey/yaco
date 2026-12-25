@@ -19,6 +19,8 @@ import type { FocusTarget, SplitSide, GroupPlacement } from '../workspace/contex
 import {
   normalizeDesktopTree,
   splitBeside,
+  shapeOf,
+  evenCenterGroups,
   closeGroup as closeGroupNode,
   ensureCenterGroup,
   moveLeaf,
@@ -46,6 +48,7 @@ import {
   moveGroupBeside,
   type LeafPlacement,
   editorInstancesInOrder,
+  shownGroups,
   terminalInstancesInOrder,
   resolveActiveEditor,
   resolveActiveTerminal,
@@ -95,16 +98,15 @@ type Action =
   | { type: 'MOVE_PANE_TO_EDGE'; id: string; side: 'left' | 'right' }
   | { type: 'FOCUS_PANE'; kind: FocusTarget; instanceId: string }
 
-function openEditorTab(group: TabsNode, tabId: string, newId: string): TabsNode {
-  const existing = group.tabs.find((t) => t.kind === 'editor' && t.tabId === tabId)
+function openEditorTab(group: TabsNode, tab: Extract<GroupTab, { kind: 'editor' }>): TabsNode {
+  const existing = group.tabs.find((t) => t.kind === 'editor' && t.tabId === tab.tabId)
   if (existing) {
     const tabs = existing.kind === 'editor' && existing.preview
       ? group.tabs.map((t) => (t === existing ? pinned(t) : t))
       : group.tabs
     return { ...group, tabs, activeTab: existing.instanceId }
   }
-  const tab: GroupTab = { instanceId: newId, kind: 'editor', tabId }
-  return { ...group, tabs: [...group.tabs, tab], activeTab: newId }
+  return { ...group, tabs: [...group.tabs, tab], activeTab: tab.instanceId }
 }
 
 function previewEditorTab(
@@ -222,6 +224,20 @@ export function resolveOpenTarget(kind: 'editor' | 'terminal', state: InstanceSt
     return { groupId: centerFirstId }
   }
   return { new: true }
+}
+
+/** A link in a session opens in another group where documents are open, or it would cover the
+ * session: one that shows a document before one that has it behind another tab. Null: as each other
+ * file. */
+export function linkGroup(state: InstanceState): string | null {
+  const tree = state.panelLayout.desktop
+  const focused = targetGroup(state)
+  if (activeTabKind(findGroup(tree, focused)) !== 'terminal') return null
+  const groups = shownGroups(tree).filter((group) => group.id !== focused)
+  // A document that never had the focus is not in the MRU.
+  const others = [...state.editorMru, ...editorInstancesInOrder(tree)]
+    .flatMap((id) => groups.find((group) => group.tabs.some((t) => t.instanceId === id)) ?? [])
+  return (others.find((group) => activeTabKind(group) === 'editor') ?? others[0])?.id ?? null
 }
 
 function mintGroupId(tree: LayoutNode): string {
@@ -375,6 +391,13 @@ function showNewTerminalTab(
 }
 
 export function instanceReducer(state: InstanceState, action: Action): InstanceState {
+  const next = reduceInstance(state, action)
+  return shapeOf(centerOf(next.panelLayout.desktop)) === shapeOf(centerOf(state.panelLayout.desktop))
+    ? next
+    : { ...next, panelLayout: evenCenterGroups(next.panelLayout) }
+}
+
+function reduceInstance(state: InstanceState, action: Action): InstanceState {
   switch (action.type) {
     case 'SET_PANEL_LAYOUT': {
       const raw = typeof action.update === 'function' ? action.update(state.panelLayout) : action.update
@@ -385,7 +408,7 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
     case 'OPEN_TAB': {
       const { groupId, tab } = action
       if (tab.kind !== 'editor') return state
-      return showEditorTab(state, state.panelLayout, groupId, tab.tabId, tab.instanceId, openEditorTab)
+      return showEditorTab(state, state.panelLayout, groupId, tab.tabId, tab.instanceId, (g) => openEditorTab(g, tab))
     }
     case 'OPEN_TASKS_TAB': {
       if (groupOf(state.panelLayout.desktop, TASKS_INSTANCE_ID)) return state
@@ -411,7 +434,8 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
     }
     case 'OPEN_ROUTED_TAB': {
       const { layout, groupId } = routeOpen(state, 'editor', action.newGroupBasis)
-      return showEditorTab(state, layout, groupId, action.tabId, newInstanceId(layout.desktop, 'editor'), openEditorTab)
+      return showEditorTab(state, layout, groupId, action.tabId, newInstanceId(layout.desktop, 'editor'),
+        (g, tabId, instanceId) => openEditorTab(g, { instanceId, kind: 'editor', tabId }))
     }
     case 'OPEN_ROUTED_BOUND_TERMINAL_TAB': {
       const { layout, groupId } = routeOpen(state, 'terminal', action.newGroupBasis)
@@ -635,6 +659,8 @@ export function useLayoutState(
 
   const resolveEditorTarget = useCallback((): OpenTarget => resolveOpenTarget('editor', stateRef.current), [])
 
+  const resolveLinkGroup = useCallback((): string | null => linkGroup(stateRef.current), [])
+
   const newCenterGroup = useCallback((): string => {
     const tree = stateRef.current.panelLayout.desktop
     const placement = newGroupPlacement('editor', tree)
@@ -661,11 +687,12 @@ export function useLayoutState(
     })
   }, [setPanelLayout])
 
-  const openTab = useCallback((groupId: string, tabId: string): string => {
+  /** `view` is for a new tab only: the user chose that of an open one. */
+  const openTab = useCallback((groupId: string, tabId: string, view?: Partial<EditorTabView>): string => {
     const newId = newEditorId()
     const existing = tabsInGroup(stateRef.current.panelLayout.desktop, groupId)
       .find((t) => t.kind === 'editor' && t.tabId === tabId)
-    dispatch({ type: 'OPEN_TAB', groupId, tab: { instanceId: newId, kind: 'editor', tabId } })
+    dispatch({ type: 'OPEN_TAB', groupId, tab: { instanceId: newId, kind: 'editor', tabId, ...view } })
     return existing?.instanceId ?? newId
   }, [])
 
@@ -798,6 +825,7 @@ export function useLayoutState(
     openRoutedTab,
     openRoutedPreviewTab,
     openRoutedBoundTerminalTab,
+    resolveLinkGroup,
     resolveEditorTarget,
     newCenterGroup,
     pinTab,

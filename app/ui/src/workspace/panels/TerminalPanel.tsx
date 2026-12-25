@@ -3,6 +3,7 @@ import { AgentViewToggle } from '../../chat/AgentViewToggle'
 import { hasChat, showsChat, useAgentView } from '../../chat/agentView'
 import { useChatFiles } from '../../chat/useChatFiles'
 import { useChatPeers } from '../../chat/useChatPeers'
+import { useReturnToChat } from '../../chat/useMenu'
 import { LazyChatView, LazyTerminal } from '../partsAhead'
 import { continueSessions } from '../../lib/continueSessions'
 import { VoiceControl } from '../../components/VoiceControl'
@@ -65,6 +66,7 @@ export function TerminalPanel() {
   }
 
   const showChat = showsChat(agentView, sessionInfo)
+  useReturnToChat(bound, bound !== '' && !showChat && visible)
   const [attached, setAttached] = useState('')
   const terminalOf = !showChat && visible ? bound
     : attached === bound && !(showChat && isMobile) ? attached : ''

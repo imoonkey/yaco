@@ -43,10 +43,17 @@ function sessionNamesIn(wt: WorktreeInfo, sessions: AgentSession[]): string[] {
     .map(s => s.name)
 }
 
-/** "merged" waits for the sessions: with an agent at work, a new worktree would look finished as
- * soon as main moves. */
+/** A rebase shows alone, so that a narrow sidebar has room for the name. "merged" waits for the
+ * sessions: with an agent at work, a new worktree would look finished as soon as main moves. */
 function WorktreeMeta({ wt, sessions }: { wt: WorktreeInfo; sessions: AgentSession[] | null }) {
   const names = sessionNamesIn(wt, sessions ?? [])
+  if (wt.rebasing) {
+    return (
+      <span className="text-ui-2xs shrink-0" style={{ color: 'var(--sol-status-error)' }} title="A rebase is not complete here: solve its conflicts and continue it, or abort it">
+        rebasing
+      </span>
+    )
+  }
   const merged = sessions !== null && names.length === 0 && !wt.isPrimary && wt.ahead === 0 && wt.behind > 0
   return (
     <>
