@@ -548,10 +548,14 @@ export async function handleInstall(
 
 function renderInstall(report: InstallReport): string {
   const verb = report.dryRun ? "would install" : "installed";
-  const lines = [`${verb} yaco (repo: ${report.repoRoot})`];
-  for (const a of report.actions) lines.push(`  ${a}`);
+  const isCheckout = isYacoCheckout(report.repoRoot);
+  const lines = [isCheckout ? `${verb} yaco (repo: ${report.repoRoot})` : `${verb} yaco`];
+  for (const a of report.actions) if (isCheckout || !a.startsWith("skipped ")) lines.push(`  ${a}`);
   if (report.doctor) {
     lines.push(`  doctor: ${report.doctor.summary.pass} pass, ${report.doctor.summary.fail} fail`);
+  }
+  if (!isCheckout && !report.dryRun) {
+    lines.push("", "next, in a repository of yours:", '  yaco claude "give me a tour of this repo"   # or: yaco codex …', "  yaco-app   # the app; after an update, start it again");
   }
   return lines.join("\n") + "\n";
 }
