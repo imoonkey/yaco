@@ -254,6 +254,8 @@ export async function reconcileSession(handle: string, probe: TmuxProbe = snapsh
   }
   const { persist, stamp, answered } = detail;
   if (persist) {
+    const isMoved = before?.sessionId !== persist.sessionId;
+    if (isMoved) await followAsks(persist);
     const written = updateState(persist, () => {
       if (stamp && !sameStamp(stamp, readStateStamp(handle))) return null;
       if (answered) {
@@ -264,10 +266,7 @@ export async function reconcileSession(handle: string, probe: TmuxProbe = snapsh
       return persist;
     });
     if (!written) return answered ? readState(handle) : resolveSession(handle, probe);
-    if (before?.sessionId !== persist.sessionId) {
-      recordOriginIfResolved(persist);
-      await followAsks(persist);
-    }
+    if (isMoved) recordOriginIfResolved(persist);
   }
   return detail.state;
 }

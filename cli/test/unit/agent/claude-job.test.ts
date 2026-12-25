@@ -16,6 +16,12 @@ import { readState, writeState, type SessionState } from "../../../src/lib/core/
 import { encodeClaudeCwd } from "../../../src/lib/core/project/encode.ts";
 
 vi.mock("../../../src/lib/core/sleep.ts", () => ({ sleepSync: () => {} }));
+/** The id in the state file when its questions begin to move. */
+const idAtMove = vi.hoisted((): (string | undefined)[] => []);
+vi.mock("../../../src/lib/core/agent/follow-asks.ts", async (original) => {
+  const { followAsks } = await original<typeof import("../../../src/lib/core/agent/follow-asks.ts")>();
+  return { followAsks: (state: SessionState) => (idAtMove.push(readState(state.handle)?.sessionId), followAsks(state)) };
+});
 
 const OLD = "53d6cb1f-0000-4000-8000-000000000001";
 const JOB = "a7d56152-0000-4000-8000-000000000002";
@@ -144,6 +150,18 @@ describe("a hook of the job", () => {
     await hook("UserPromptSubmit", job?.resumeSessionId ?? JOB, { prompt: "go on" });
     expect(readState("worker")?.sessionId).toBe(OLD);
   });
+});
+
+it.each(["a hook", "a reconcile"])("%s moves the questions before the id, so a move that a crash stopped is done again", async (by) => {
+  idAtMove.length = 0;
+  fileAsk();
+  writeJson(askFile(JOB, "moved-before"), { ...ASK, sessionId: JOB, id: "moved-before" });
+  park(JOB);
+  writeLog(JOB, answer("new", "2026-12-24T03:00:00.000Z"));
+  await (by === "a hook" ? hook("UserPromptSubmit", JOB, { prompt: "go on" }) : reconcileSession("worker", probe));
+  expect(idAtMove).toEqual([OLD]);
+  expect(readState("worker")?.sessionId).toBe(JOB);
+  expect((await readAsks()).map(({ id, sessionId }) => [id, sessionId]).sort()).toEqual([["merge-12", JOB], ["moved-before", JOB]]);
 });
 
 describe("the chat", () => {

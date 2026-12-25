@@ -78,11 +78,10 @@ export async function readAsks(sessionId?: string, onSkip: OnSkip = () => {}): P
   return asks.filter((ask) => ask !== null).sort((a, b) => a.at.localeCompare(b.at));
 }
 
-/** With `at`, only that version: the agent can have put another question under the same id. */
+/** With `at`, only that version: the agent can have put another question under the same id. Without it a
+ * damaged one goes too. */
 export async function closeAsk(sessionId: string, id: string, at?: string): Promise<boolean> {
   const path = askFile(sessionId, id);
-  const held = await readAsk(path);
-  if (!held || (at !== undefined && held.at !== at)) return false;
-  await rm(path, { force: true });
-  return true;
+  if (at !== undefined && (await readAsk(path))?.at !== at) return false;
+  return (await ifPresent(rm(path))) !== null;
 }
