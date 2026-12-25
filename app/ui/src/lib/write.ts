@@ -57,7 +57,7 @@ export async function write<T>(
 type Outcome = { answer: { status: number; body: unknown } } | { knownMs: number }
 
 /** What became of a write whose answer is lost. Without a network it waits for one. */
-async function askFor<T>(id: string, sentAt: number): Promise<T> {
+async function askFor<T>(id: string, ageMs: () => number): Promise<T> {
   let outcome: Outcome | null = null
   while (outcome === null) {
     outcome = await write<Outcome>('DELETE', `/api/requests/${id}`, undefined, ASK_LIMIT_MS).then(({ data }) => data, async (e: unknown) => {
@@ -71,8 +71,7 @@ async function askFor<T>(id: string, sentAt: number): Promise<T> {
     if (status >= 400) throw new ApiError(status, body as Record<string, unknown> ?? {})
     return body as T
   }
-  const age = Math.abs(Date.now() - sentAt)
-  throw age < outcome.knownMs ? new ApiError(408, { error: 'The connection was lost.' }) : new NoAnswerError()
+  throw ageMs() < outcome.knownMs ? new ApiError(408, { error: 'The connection was lost.' }) : new NoAnswerError()
 }
 
 const isNoAnswer = (e: unknown) => e instanceof NoAnswerError
@@ -80,11 +79,13 @@ const isNoAnswer = (e: unknown) => e instanceof NoAnswerError
 /** A POST that the user must not do twice by mistake: it ends when it is known what became of it. */
 export async function sureWrite<T>(url: string, body: unknown, limitMs: number): Promise<T> {
   const id = newId()
-  const sentAt = Date.now()
+  const [sentAt, startedAt] = [Date.now(), performance.now()]
+  // One clock can jump, and the other one can stand still while a phone sleeps.
+  const ageMs = () => Math.max(Date.now() - sentAt, performance.now() - startedAt)
   const sent = write<T>('POST', url, body, limitMs, id).then(({ data }) => data)
   const hasAnswer = await Promise.race([sent.then(() => true, e => !isNoAnswer(e)), sleep(ASK_AFTER_MS)])
   if (hasAnswer) return sent
-  const asked = askFor<T>(id, sentAt)
+  const asked = askFor<T>(id, ageMs)
   // Either one can know it, and the other one can fail to tell.
   return Promise.race([
     sent.catch((e: unknown) => (isNoAnswer(e) ? asked : Promise.reject(e))),

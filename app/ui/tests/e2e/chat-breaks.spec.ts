@@ -13,8 +13,9 @@ test.skip(!ephemeralYacoHome(), 'needs the isolated server: it writes provider l
 class Network {
   private readonly pairs = new Set<Socket[]>()
   private isDown = false
-  /** The server gets a message. */
-  readonly arrived = Promise.withResolvers<void>()
+  private hasHeld = false
+  /** The server has answered a message, and the page does not get the answer. */
+  readonly answered = Promise.withResolvers<void>()
   private readonly server: Server
 
   constructor(target: string) {
@@ -23,8 +24,18 @@ class Network {
       const pair = [page, connect(Number(new URL(target).port), '127.0.0.1')]
       this.pairs.add(pair)
       const end = () => { for (const socket of pair) socket.destroy(); this.pairs.delete(pair) }
-      page.on('data', (data: Buffer) => { if (data.includes('/send HTTP')) this.arrived.resolve() })
-      for (const [i, socket] of pair.entries()) socket.on('error', end).on('close', end).pipe(pair[1 - i]!)
+      const [, server] = pair as [Socket, Socket]
+      for (const socket of pair) socket.on('error', end).on('close', end)
+      let holdsSend = false
+      page.on('data', (data: Buffer) => {
+        holdsSend ||= !this.hasHeld && data.includes('/send HTTP')
+        server.write(data)
+      })
+      server.on('data', (data: Buffer) => {
+        if (!holdsSend) return page.write(data)
+        this.hasHeld = true
+        this.answered.resolve()
+      })
     })
   }
 
@@ -65,8 +76,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
           const composer = page.getByRole('textbox', { name: 'Message' })
           await composer.fill('List the files')
           await page.getByRole('button', { name: 'Send' }).click()
-          await network.arrived.promise
-          await page.waitForTimeout(50)
+          await network.answered.promise
           network.drop({ stays })
           if (stays) {
             await expect(page.getByText('Reconnecting…')).toBeVisible()
