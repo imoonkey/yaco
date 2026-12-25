@@ -150,7 +150,7 @@ The CLI makes all values, from the log, the settings, the git files and the hook
 | model, effort | cyan | what the next turn uses, also after a change by hand. A click opens a panel to choose another one for this session (`ModelPanel`); it waits while the agent works. -> See: [providers.md](../../cli/providers.md#model-and-effort) |
 | context | magenta | the percent that the terminal shows as left, and the size of the window. From 20% down in the warning color, from 10% down in red. Without a known window `420k used`; after a compact of Claude nothing until the next answer |
 | mode | red, violet, orange, cyan | the permission mode. The default mode says nothing |
-| background work | blue | the shells, monitors and subagents of a Claude session that run |
+| background work | blue | the shells, monitors and subagents of a Claude session that run. A click lists them with description and command (`BackgroundList`) |
 
 - **What is not known is not there.** No part has a placeholder.
 - **The mode is the newest of two sources.** Claude logs a change by Shift+Tab only at the next prompt, so `useMode` also reads the footer of its terminal: once when the chat gets visible, at each change of the status, and when the window gets the focus. A mode that the log brings after a look is newer. Codex logs each change at once.

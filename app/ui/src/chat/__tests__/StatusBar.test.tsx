@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { StatusBar } from '../StatusBar'
 import type { SessionContext } from '../transcript'
 
@@ -54,6 +54,15 @@ describe('StatusBar', () => {
     expect(textOf({ mode }, 'mode')).toBe('bypass permissions on')
     expect(part({ mode }, 'mode')!.getAttribute('data-tone')).toBe('bypass')
     expect(part({ mode: null }, 'mode')).toBeNull()
+  })
+  it('a tap on the background work lists what runs, until nothing runs', () => {
+    const context = { background: { shell: 1, agent: 1 }, running: [{ kind: 'shell' as const, description: 'Wait for CI', command: 'sleep 9' }, { kind: 'agent' as const }] }
+    const bar = (now: SessionContext) => <StatusBar handle="worker" context={now} isIdle onShowChanges={showChanges} onRefused={vi.fn()} />
+    const { rerender } = render(bar(context))
+    fireEvent.click(screen.getByRole('button', { name: 'Show what runs: 1 shell, 1 agent' }))
+    expect(screen.getAllByRole('listitem').map(li => li.textContent)).toEqual(['ShellWait for CIsleep 9', 'AgentIt has no description.'])
+    rerender(bar({ background: {}, running: [] }))
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
   it('counts the background work in the words of the CLI', () => {
     expect(textOf({ background: { shell: 1, monitor: 1, agent: 2 } }, 'background')).toBe('1 shell, 1 monitor, 2 agents')

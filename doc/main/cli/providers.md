@@ -682,7 +682,7 @@ records change, the newest last. An absent field did not change. The rules are i
   `left` is the percent that the TUI shows, and is null when the window is not known.
 - `mode` is `{ text, tone }` with the words of the TUI. It is null for the default mode, and
   after a resume until the first prompt.
-- `place` is `{ path, branch }`, and `background` is a count for each kind. Each is null when
+- `place` is `{ path, branch }`, `background` is a count for each kind, and `running` says for each task what it is: `{kind, description?, command?}`. Each is null when
   it is not known. `process` names the process of the agent: a caller that holds a page of
   another one drops its `mode`. These are as they are at the read, so the newest page and
   each poll have them, and an older page has not.

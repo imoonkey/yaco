@@ -1,4 +1,5 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
+import { BackgroundList } from './BackgroundList'
 import { ModelPanel } from './ModelPanel'
 import { fitStatusBar } from './statusBarFit'
 import { StatusPanel } from './StatusPanel'
@@ -46,18 +47,28 @@ interface StatusBarProps {
 }
 
 export function StatusBar({ handle, context = {}, isIdle, onShowChanges, onRefused }: StatusBarProps) {
-  const [opener, setOpener] = useState<HTMLElement | null>(null)
-  const close = useCallback(() => setOpener(null), [])
+  const [panel, setPanel] = useState<{ part: 'model' | 'background'; opener: HTMLElement } | null>(null)
+  const close = useCallback(() => setPanel(null), [])
+  const toggle = (part: 'model' | 'background') => ({
+    'data-part': part,
+    title: texts[part] === whole[part] ? undefined : whole[part],
+    'aria-expanded': panel?.part === part,
+    onClick: (e: MouseEvent<HTMLButtonElement>) => setPanel(panel?.part === part ? null : { part, opener: e.currentTarget }),
+  })
   const { bar, probe, room } = useRoom()
   const { mode, place, tokens } = context
   const texts = fitStatusBar(context, room.columns, room.twoRows)
   const whole = fitStatusBar(context, Infinity, room.twoRows)
-  const titleOf = (name: 'model' | 'background') => (texts[name] === whole[name] ? undefined : whole[name])
   return (
     <div className="relative">
-      {opener && (
-        <StatusPanel label="Model and effort" opener={opener} onClose={close}>
+      {panel?.part === 'model' && (
+        <StatusPanel label="Model and effort" opener={panel.opener} onClose={close}>
           <ModelPanel handle={handle} model={context.model} effort={context.effort} isIdle={isIdle} onDone={close} onRefused={onRefused} />
+        </StatusPanel>
+      )}
+      {panel?.part === 'background' && texts.background && (
+        <StatusPanel label="Background work" opener={panel.opener} onClose={close}>
+          <BackgroundList running={context.running ?? []} />
         </StatusPanel>
       )}
       <div ref={bar} data-testid="chat-status-bar" className="chat-status-bar">
@@ -73,10 +84,10 @@ export function StatusBar({ handle, context = {}, isIdle, onShowChanges, onRefus
         </div>
         <div className="chat-status-row">
           {texts.model && (
-            <button type="button" data-part="model" title={titleOf('model')} aria-label={`Change the model: ${whole.model}`} aria-expanded={opener !== null} onClick={e => setOpener(opener ? null : e.currentTarget)}>{texts.model}</button>
+            <button type="button" {...toggle('model')} aria-label={`Change the model: ${whole.model}`}>{texts.model}</button>
           )}
           {mode && <span data-part="mode" data-tone={mode.tone}>{texts.mode}</span>}
-          {texts.background && <span data-part="background" title={titleOf('background')}>{texts.background}</span>}
+          {texts.background && <button type="button" {...toggle('background')} aria-label={`Show what runs: ${whole.background}`}>{texts.background}</button>}
         </div>
       </div>
     </div>

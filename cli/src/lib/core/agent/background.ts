@@ -7,11 +7,19 @@ import type { SessionState } from "./model.ts";
 
 export type BackgroundKind = "shell" | "monitor" | "agent";
 
-export interface BackgroundTask {
+/** What a task is, in the words of the agent. */
+export interface BackgroundText {
+  description?: string;
+  command?: string;
+}
+
+export interface BackgroundTask extends BackgroundText {
   id: string;
   kind: BackgroundKind;
   since: LogMoment | null;
 }
+
+export type BackgroundWork = BackgroundText & { kind: BackgroundKind };
 
 type RunningTask = BackgroundTask & { since: LogMoment };
 
@@ -90,24 +98,34 @@ export function parseBackgroundFile(json: string, createdAt: string): Background
   }
 }
 
-export async function readBackground(
+export async function readBackground(...from: Parameters<typeof readBackgroundWork>): Promise<BackgroundCount | null> {
+  return countWork(await readBackgroundWork(...from));
+}
+
+export function countWork(work: BackgroundWork[] | null): BackgroundCount | null {
+  if (work === null) return null;
+  const count: BackgroundCount = {};
+  for (const { kind } of work) count[kind] = (count[kind] ?? 0) + 1;
+  return count;
+}
+
+export async function readBackgroundWork(
   { handle, createdAt }: SessionState,
   logId: string,
   size: number,
   readLog: (from: number) => Promise<Buffer>,
-): Promise<BackgroundCount | null> {
+): Promise<BackgroundWork[] | null> {
   const json = await readFile(backgroundPath(handle), "utf-8").catch(() => "");
   const file = parseBackgroundFile(json, createdAt);
   if (file?.logId !== logId || !file.isComplete) return null;
   const tasks = file.tasks.filter((task): task is RunningTask => task.since !== null);
-  if (tasks.length === 0) return {};
+  if (tasks.length === 0) return [];
   const from = Math.max(0, Math.min(...tasks.map(({ since }) => since.size)) - SLACK_BYTES);
   if (size - from > MAX_BYTES) return null;
   const ends = from < size ? endsIn(await readLog(from)) : new Map<string, number>();
-  const count: BackgroundCount = {};
-  for (const task of tasks) {
+  const runs = (task: RunningTask) => {
     const endedAt = ends.get(task.id);
-    if (endedAt === undefined || !endsTask(task, endedAt)) count[task.kind] = (count[task.kind] ?? 0) + 1;
-  }
-  return count;
+    return endedAt === undefined || !endsTask(task, endedAt);
+  };
+  return tasks.filter(runs).map(({ kind, description, command }) => ({ kind, description, command }));
 }

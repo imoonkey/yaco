@@ -116,7 +116,7 @@ One small file for each call that runs, written by the same hooks (`live-store.t
 ### Background work
 
 ```
-${YACO_HOME:-~/.yaco}/running/<handle>/background.json    { createdAt, logId, isComplete, tasks: [{ id, kind, since: { size, time } }] }
+${YACO_HOME:-~/.yaco}/running/<handle>/background.json    { createdAt, logId, isComplete, tasks: [{ id, kind, since: { size, time }, description?, command? }] }
 ```
 
 The shells, monitors and subagents that Claude runs in the background. The hooks tell what starts, and the log tells what ends. So the hooks keep a list (`background-store.ts`), and a reader takes from it what has its end in the log (`readBackground`, `background.ts`). `since` is the size of the log and the time when the task was known to run. The reader looks from 2 MB before that size, because a hook runs a moment after its event; for an agent, which can end more than once, the time says whether an end is the last one.
@@ -135,7 +135,7 @@ The end is an enqueued `<task-notification>` with the id and a `<status>` (`comp
 - **It is not known, and the reader gives null,** when the file is of another process (`createdAt`) or another log (`logId`), when the list is not complete, when more than 4 MB were logged since, or when the file cannot be read.
 - A subagent that ended stays in the list, 50 at most, because it can wake up. The next `Stop` sets its `since` to null. Its first event is the next tool call: until then it is not counted.
 - Not counted: workflows, teammates, cloud sessions, MCP tasks and timers. Codex tells nothing of its background terminals to its hooks, and logs a command only at its end.
-- It is written under the state lock and is no part of the state file, for the same reasons as the running tools. It has no command or output of a task.
+- It is written under the state lock and is no part of the state file, for the same reasons as the running tools. `description` and `command` are those of the agent, 300 characters at most; it has no output of a task.
 
 ### Live text
 

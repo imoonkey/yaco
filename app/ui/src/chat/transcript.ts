@@ -65,6 +65,7 @@ export interface SessionContext {
   mode?: { text: string; tone: 'bypass' | 'edits' | 'auto' | 'plan' | 'read' } | null
   place?: { path: string; branch: string | null } | null
   background?: { shell?: number; monitor?: number; agent?: number } | null
+  running?: { kind: 'shell' | 'monitor' | 'agent'; description?: string; command?: string }[] | null
 }
 
 export const offsetOf = (item: ChatItem): number => Number.parseInt(item.key, 10)

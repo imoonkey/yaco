@@ -202,7 +202,7 @@ describe("pages", () => {
   }
   /** Without the background work: `background.test.ts` has that. */
   const contextOf = async (...args: Parameters<typeof pageOf>) => {
-    const { background, place, process: _process, ...context } = (await pageOf(...args)).context;
+    const { background, running, place, process: _process, ...context } = (await pageOf(...args)).context;
     return { ...context, ...(place && { place }) };
   };
 
@@ -358,7 +358,7 @@ describe("pages", () => {
     expect(await contextOf("claude", log)).toEqual(resumed);
     // A poll names the process, and the caller drops the mode of another one.
     const poll = (await pageOf("claude", log, { after: log.length })).context;
-    expect(poll).toEqual({ process: "2026-12-20T00:00:00Z", place: resumed.place, background: null });
+    expect(poll).toEqual({ process: "2026-12-20T00:00:00Z", place: resumed.place, background: null, running: null });
     // An old prompt that the caller has not read, and then a new one.
     const unread = [{ ...old, permissionMode: "plan" }, claudeMode("plan")];
     expect((await contextOf("claude", text(unread), { after: 0 })).mode).toBeNull();
