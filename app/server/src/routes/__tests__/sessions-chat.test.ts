@@ -396,6 +396,28 @@ describe('POST /continue-stopped', () => {
   })
 })
 
+describe('GET /:handle/menu', () => {
+  const get = async () => (await sessionRoutes.request('/worker/menu')).json()
+  const MENU = '▔▔▔▔▔\n  Usage\n\n  ←/→ to switch · esc to close'
+
+  it('says that a menu is open, and if Escape closes it', async () => {
+    writeState('worker', 'idle')
+    writeFileSync(join(calls, 'screen'), MENU)
+    expect(await get()).toEqual({ menu: { closes: true } })
+    writeFileSync(join(calls, 'screen'), MENU.replace('close', 'go back'))
+    expect(await get()).toEqual({ menu: { closes: false } })
+    writeFileSync(join(calls, 'screen'), GHOST)
+    expect(await get()).toEqual({ menu: null })
+  })
+
+  it('leaves a session that waits for an answer to its card', async () => {
+    writeState('worker', 'blocked')
+    writeFileSync(join(calls, 'screen'), MENU)
+    expect(await get()).toEqual({ menu: null })
+    expect(recorded('tmux.argv')).toBeNull()
+  })
+})
+
 describe('GET /:handle/suggestion', () => {
   const get = async (handle: string) => {
     const res = await sessionRoutes.request(`/${handle}/suggestion`)

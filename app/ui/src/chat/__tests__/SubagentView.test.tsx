@@ -56,7 +56,7 @@ beforeEach(() => {
   api.fetchSubagentSteps.mockReset().mockResolvedValue({ one: 'Bash make' })
   api.fetchPrompt.mockReset().mockResolvedValue(null)
   api.fetchSuggestion.mockReset().mockResolvedValue(null)
-  api.fetchComposerCatalog.mockReset().mockResolvedValue({ skillPrefix: '/', filePrefix: '@', commands: [], skills: [] })
+  api.fetchComposerCatalog.mockReset().mockResolvedValue({ skillPrefix: '/', filePrefix: '@', commands: [], skills: [], builtins: [] })
   api.fetchSessionFiles.mockReset().mockResolvedValue([])
 })
 afterEach(() => { cleanup(); localStorage.clear(); vi.useRealTimers(); vi.unstubAllGlobals() })

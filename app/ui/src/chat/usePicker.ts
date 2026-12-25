@@ -62,6 +62,8 @@ export function usePicker(handle: string, draft: string, enabled: boolean) {
 
   const onKeyDown = (e: KeyboardEvent): boolean => {
     if (items.length === 0 || e.shiftKey) return false
+    // The word is complete: Enter sends it, as in the terminal.
+    if (e.key === 'Enter' && items[active]!.token === draft.slice(trigger!.start, trigger!.end) && trigger!.end === draft.length) return false
     if (e.key !== 'Enter' && (e.metaKey || e.ctrlKey || e.altKey)) return false
     const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
     if (step !== 0) setSelected((active + step + items.length) % items.length)

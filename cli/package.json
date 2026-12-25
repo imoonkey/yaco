@@ -71,6 +71,11 @@
       "types": "./dist/lib/core/agent/providers/input-box.d.ts",
       "default": "./dist/lib/core/agent/providers/input-box.js"
     },
+    "./core/agent/menu": {
+      "development": "./src/lib/core/agent/providers/menu.ts",
+      "types": "./dist/lib/core/agent/providers/menu.d.ts",
+      "default": "./dist/lib/core/agent/providers/menu.js"
+    },
     "./core/agent/prompts": {
       "development": "./src/lib/core/agent/prompt-read.ts",
       "types": "./dist/lib/core/agent/prompt-read.d.ts",
