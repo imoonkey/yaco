@@ -277,7 +277,7 @@ describe('metadata rail — width-driven collapse (buildRail)', () => {
 
   it('shows id, agent, and priority, but not the workset badge', () => {
     const rail = buildRail(task, 0, 1000)
-    expect(rail.map(i => i.key)).toEqual(['id', 'agent', 'priority'])
+    expect(rail.map(i => i.key)).toEqual(['id', 'agent:claude', 'priority'])
     // Right-aligned: the last badge ends exactly at the right bound.
     const last = rail[rail.length - 1]
     expect(last.x + last.width).toBe(1000)
@@ -286,14 +286,22 @@ describe('metadata rail — width-driven collapse (buildRail)', () => {
   it('drops fields from the low-priority end as the row narrows, through every intermediate prefix', () => {
     // Field badge widths for this task (railItemWidth = ceil(len*6.3) + 10):
     //   id 'long-task-id'(12)=86, agent 'claude'(6)=48, priority 'high'(4)=36
-    // Greedy cumulative thresholds (first item has no leading gap; RAIL_GAP=5):
-    //   id 86 | +agent 139 | +priority 180
+    // Cumulative thresholds (first item has no leading gap; RAIL_GAP=5):
+    //   agent 48 | +priority 89 | +id 180
     // Each width below lands squarely inside one band so the exact prefix is asserted.
-    expect(buildRail(task, 0, 250).map(i => i.key)).toEqual(['id', 'agent', 'priority'])
-    expect(buildRail(task, 0, 200).map(i => i.key)).toEqual(['id', 'agent', 'priority'])
-    expect(buildRail(task, 0, 160).map(i => i.key)).toEqual(['id', 'agent'])
-    expect(buildRail(task, 0, 110).map(i => i.key)).toEqual(['id'])
+    expect(buildRail(task, 0, 200).map(i => i.key)).toEqual(['id', 'agent:claude', 'priority'])
+    expect(buildRail(task, 0, 160).map(i => i.key)).toEqual(['agent:claude', 'priority'])
+    expect(buildRail(task, 0, 80).map(i => i.key)).toEqual(['agent:claude'])
     expect(buildRail(task, 0, 30).map(i => i.key)).toEqual([])
+  })
+
+  it('shows the state of each agent, and one mark of the most urgent where the names have no room', () => {
+    const two = makeTask({ title: 'X', state: 'running', agents: ['w-a', 'w-b', 'w-c'] }, 'id')
+    const looks = new Map([['w-a', { kind: 'works', label: 'Working' }], ['w-b', { kind: 'waits', label: 'Needs approval' }]] as const)
+    const marks = (right: number, task = two) => buildRail(task, 0, right, looks).map(i => i.mark)
+    expect(marks(1000)).toEqual([undefined, 'works', 'waits', 'gone'])
+    expect(buildRail(two, 0, 20, looks)).toMatchObject([{ text: '', mark: 'waits' }])
+    expect(marks(1000, { ...two, state: 'done' })).toEqual([undefined, undefined, undefined, undefined])
   })
 
   it('hides default-valued fields (normal priority, no agent)', () => {

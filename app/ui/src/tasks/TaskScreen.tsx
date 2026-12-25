@@ -5,6 +5,7 @@ import { TaskDetailPanel } from './TaskDetailPanel'
 import { keepTaskPlace, taskPlace } from './taskPlaces'
 import { useResize } from '../workspace/useResize'
 import type { AttentionTaskIds } from '../hooks/useAttention'
+import type { AgentLooks } from './agentLook'
 
 interface TaskScreenProps {
   projectName: string
@@ -12,12 +13,12 @@ interface TaskScreenProps {
   onOpenFile?: (path: string) => void
   onOpenWorktree?: (slug: string) => void
   activeSession?: string | null
-  liveSessionHandles?: Set<string>
+  agentLooks?: AgentLooks
   onOpenTerminal?: (handle: string) => void
   attentionTaskIds?: AttentionTaskIds
 }
 
-export function TaskScreen({ projectName, onOpenTasksFile, onOpenFile, onOpenWorktree, activeSession, liveSessionHandles, onOpenTerminal, attentionTaskIds }: TaskScreenProps) {
+export function TaskScreen({ projectName, onOpenTasksFile, onOpenFile, onOpenWorktree, activeSession, agentLooks = null, onOpenTerminal, attentionTaskIds }: TaskScreenProps) {
   const { tasks, updateTask } = useTaskData(projectName)
   const rootRef = useRef<HTMLDivElement>(null)
   const graphRef = useRef<TaskGraphHandle>(null)
@@ -61,6 +62,7 @@ export function TaskScreen({ projectName, onOpenTasksFile, onOpenFile, onOpenWor
         onCloseTask={handleCloseTask}
         openTaskId={openTaskId}
         activeSession={activeSession}
+        agentLooks={agentLooks}
         attentionTaskIds={attentionTaskIds}
       />
 
@@ -73,7 +75,7 @@ export function TaskScreen({ projectName, onOpenTasksFile, onOpenFile, onOpenWor
           onOpenFile={onOpenFile}
           onOpenWorktree={onOpenWorktree}
           onOpenTerminal={onOpenTerminal}
-          liveSessionHandles={liveSessionHandles}
+          agentLooks={agentLooks}
           activeSession={activeSession}
           updateTask={updateTask}
           width={detailPane.size}

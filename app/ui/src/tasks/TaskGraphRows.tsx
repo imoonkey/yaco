@@ -3,6 +3,7 @@ import type { GraphLayout, LayoutSection, TaskGraphModel } from './taskGraphMode
 import type { HighlightModel, Selection } from './taskGraphSelection'
 import type { TooltipTarget } from './TaskGraphTooltip'
 import type { AttentionTaskIds } from '../hooks/useAttention'
+import type { AgentLooks } from './agentLook'
 import { TaskGraphGroup } from './TaskGraphGroup'
 import { TaskGraphNode } from './TaskGraphNode'
 import { groupsInWindow, nodesInWindow, type RowWindow } from './rowWindow'
@@ -37,12 +38,13 @@ export function TaskGraphSectionHeader({ section }: { section: LayoutSection }) 
   )
 }
 
-export function TaskGraphRows({ graph, rows, layout, searchMatchIds, linkedTaskIds, attentionTaskIds, highlight, selection, collapsedTaskIds, onSelectTask, onOpenTask, onToggleCollapse, onPointerEnter, onPointerLeave, edges }: {
+export function TaskGraphRows({ graph, rows, layout, searchMatchIds, linkedTaskIds, agentLooks, attentionTaskIds, highlight, selection, collapsedTaskIds, onSelectTask, onOpenTask, onToggleCollapse, onPointerEnter, onPointerLeave, edges }: {
   graph: TaskGraphModel
   rows: RowWindow
   layout: GraphLayout
   searchMatchIds: Set<string>
   linkedTaskIds: Set<string>
+  agentLooks: AgentLooks
   attentionTaskIds: AttentionTaskIds
   highlight: HighlightModel
   selection: Selection
@@ -93,6 +95,7 @@ export function TaskGraphRows({ graph, rows, layout, searchMatchIds, linkedTaskI
               highlight={highlight}
               isSelected={selection === node.id}
               isSearchMatch={searchMatchIds.has(node.id)}
+              agentLooks={task.agents.length > 0 ? agentLooks : null}
               isLinkedToActiveSession={linkedTaskIds.has(node.id)}
               isAttentionBlocked={attentionTaskIds.blocked.has(node.id)}
               isAttentionDone={attentionTaskIds.done.has(node.id)}

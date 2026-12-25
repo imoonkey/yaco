@@ -1,5 +1,6 @@
 import { useRef, useLayoutEffect } from 'react'
 import type { TaskGraphModel } from './taskGraphModel'
+import { lookOf, looksForTask, type AgentLooks } from './agentLook'
 
 export type TooltipTarget = {
   id: string
@@ -27,9 +28,10 @@ function MetaChip({ children, color, mono }: { children: React.ReactNode; color?
 }
 
 // A scroll clears the tooltip, so the offsets that the layout effect reads stay right.
-export function TaskGraphTooltip({ target, graph, containerRef }: {
+export function TaskGraphTooltip({ target, graph, agentLooks, containerRef }: {
   target: TooltipTarget
   graph: TaskGraphModel
+  agentLooks: AgentLooks
   containerRef: React.RefObject<HTMLDivElement | null>
 }) {
   const tooltipRef = useRef<HTMLDivElement>(null)
@@ -68,6 +70,7 @@ export function TaskGraphTooltip({ target, graph, containerRef }: {
   const task = graph.tasks.get(target.id)
   if (!task) return null
 
+  const looks = looksForTask(agentLooks, task.state)
   const title = task.title
   const description = task.description
   const progress = task.hasChildren
@@ -126,7 +129,7 @@ export function TaskGraphTooltip({ target, graph, containerRef }: {
         <MetaChip color="var(--sol-base01)">{task.priority}</MetaChip>
         <MetaChip color="var(--sol-violet)">{task.workset}</MetaChip>
         {task.agents.map(a => (
-          <MetaChip key={a} color="var(--sol-cyan)">{a}</MetaChip>
+          <MetaChip key={a} color="var(--sol-cyan)">{looks ? `${a} · ${lookOf(looks, a).label}` : a}</MetaChip>
         ))}
         {task.tags.map(tag => (
           <MetaChip key={tag}>#{tag}</MetaChip>

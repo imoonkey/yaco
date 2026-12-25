@@ -6,15 +6,16 @@ import { getProviderUi, startableProviders } from '../lib/providerUi'
 import { Menu, MenuDivider, MenuItem } from '../components/Menu'
 import { useContextMenu } from '../components/useContextMenu'
 import { BadgeCount } from '../components/BadgeCount'
-import { StateMark, type StateKind } from '../components/StateMark'
+import { StateMark } from '../components/StateMark'
 import { sessionKeys } from '../lib/keys'
+import { stateKind, waitLabel } from '../lib/sessionLook'
 import { shortAge } from '../lib/shortAge'
 import { sanitizeSummary } from './sanitizeSummary'
 import { STARTING_SESSION_PREFIX } from './useWorkspaceSessions'
 import { SearchHighlightedText } from './SearchHighlightedText'
 import { fieldMatch, startAtHit, type SearchMatch } from './sessionSearch'
 import { namesWorktree } from './sessionGroups'
-import type { AgentSession, BlockReason } from '../types'
+import type { AgentSession } from '../types'
 import type { AttentionBadge } from '../hooks/useAttention'
 import { isImeKey } from '../lib/typing'
 
@@ -27,27 +28,6 @@ const RENAME_INPUT_STYLE: React.CSSProperties = { borderColor: 'var(--sol-accent
 const PIN_ICON_STYLE: React.CSSProperties = { transform: 'rotate(45deg)', transformOrigin: 'center' }
 
 const continueProviders = startableProviders.filter(provider => provider !== 'shell')
-
-function stateKind({ status, idleReason }: AgentSession, yourTurn: boolean): StateKind {
-  if (idleReason === 'limit') return 'stopped'
-  if (status === 'blocked') return 'waits'
-  if (status === 'crashed' || status === 'starting') return status
-  if (status === 'processing') return 'works'
-  return yourTurn ? 'your-turn' : 'quiet'
-}
-
-const BLOCK_REASON_LABEL: Record<BlockReason, string> = {
-  permission: 'Needs approval',
-  question: 'Has a question',
-  trust: 'Needs trust review',
-}
-
-// eslint-disable-next-line react-refresh/only-export-components
-export function waitLabel(session: AgentSession): string | null {
-  if (session.status === 'blocked') return session.blockReason ? BLOCK_REASON_LABEL[session.blockReason] : 'Needs you'
-  if (session.idleReason === 'limit') return 'Usage limit'
-  return session.status === 'crashed' ? `Crashed (exit ${session.exitCode ?? '?'})` : null
-}
 
 export function SessionItem({
   session,

@@ -9,6 +9,8 @@ import { STATE_PRIORITY } from './taskGraphModel'
 import { StateDot } from './shared/StateDot'
 import { InlineEdit } from './shared/InlineEdit'
 import { isTaskScreenKey } from './taskKeys'
+import { lookOf, type AgentLooks } from './agentLook'
+import { StateGlyph } from '../components/StateMark'
 
 const ALL_STATES: { value: TaskState; label: string }[] = [
   { value: 'ready', label: 'Ready' },
@@ -153,7 +155,7 @@ export type TaskDetailPanelProps = {
   onOpenTerminal?: (handle: string) => void
   onOpenFile?: (path: string) => void
   onOpenWorktree?: (slug: string) => void
-  liveSessionHandles?: Set<string>
+  agentLooks: AgentLooks
   activeSession?: string | null
   updateTask: UpdateTask
   width?: number
@@ -169,7 +171,7 @@ export function TaskDetailPanel({
   onOpenTerminal,
   onOpenFile,
   onOpenWorktree,
-  liveSessionHandles,
+  agentLooks,
   activeSession,
   updateTask,
   width = 380,
@@ -299,18 +301,16 @@ export function TaskDetailPanel({
         <div className="flex flex-col gap-1">
           <SectionHeader>{task.agents.length > 1 ? 'Agents' : 'Agent'}</SectionHeader>
           {task.agents.map(agent => {
-            const isLive = liveSessionHandles?.has(agent) ?? false
+            const look = agentLooks && lookOf(agentLooks, agent)
+            const isLive = !!agentLooks?.has(agent)
             const isActive = !!activeSession && agent === activeSession
             return (
-              <div key={agent} className="flex items-center gap-2">
-                <span
-                  className={`w-2 h-2 rounded-full shrink-0${isLive ? ' animate-pulse' : ''}`}
-                  style={{ backgroundColor: isLive ? 'var(--sol-green)' : 'var(--sol-base1)' }}
-                  title={isLive ? 'Live session' : 'No live session'}
-                />
+              <div key={agent} className="flex items-center gap-2 flex-wrap">
+                {look && <StateGlyph kind={look.kind} />}
                 <span className="font-mono" style={{ color: isLive ? 'var(--sol-text)' : 'var(--sol-text-faint)' }}>
                   {agent}
                 </span>
+                {look && <span className="text-ui-sm" style={{ color: 'var(--sol-text)' }}>{look.label}</span>}
                 {isActive && (
                   <span
                     className="text-ui-2xs font-semibold uppercase tracking-[0.04em] px-1.5 py-0.5 rounded"
@@ -328,6 +328,9 @@ export function TaskDetailPanel({
                     <Terminal size={12} />
                     {isActive ? 'Show Terminal' : 'Open Terminal'}
                   </button>
+                )}
+                {look?.notice && (
+                  <p className="basis-full pl-5 text-ui-sm line-clamp-3" style={{ color: 'var(--sol-text)' }} title={look.notice}>{look.notice}</p>
                 )}
               </div>
             )

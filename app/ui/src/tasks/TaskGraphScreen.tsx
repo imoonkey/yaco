@@ -16,6 +16,7 @@ import { rowWindow, scrollStep } from './rowWindow'
 import { viewShift } from './viewShift'
 import { computeLinkedTaskIds, EMPTY_HIGHLIGHT, type Selection } from './taskGraphSelection'
 import type { AttentionTaskIds } from '../hooks/useAttention'
+import type { AgentLooks } from './agentLook'
 
 const EMPTY_ATTENTION_TASK_IDS: AttentionTaskIds = { blocked: new Set(), done: new Set() }
 
@@ -31,10 +32,11 @@ type TaskGraphScreenProps = {
   onCloseTask?: (id: string) => void
   openTaskId?: string | null
   activeSession?: string | null
+  agentLooks: AgentLooks
   attentionTaskIds?: AttentionTaskIds
 }
 
-export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, onSelectTask, onOpenTask, onCloseTask, openTaskId, activeSession, attentionTaskIds = EMPTY_ATTENTION_TASK_IDS }: TaskGraphScreenProps) {
+export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, onSelectTask, onOpenTask, onCloseTask, openTaskId, activeSession, agentLooks, attentionTaskIds = EMPTY_ATTENTION_TASK_IDS }: TaskGraphScreenProps) {
   const { status, graph, error, warnings, hint, refresh } = useTaskGraph(projectName)
   const isMobile = useIsMobile()
   const ganttCapable = useIsWideViewport()
@@ -263,6 +265,7 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
                 layout={displayLayout as GanttLayout}
                 searchMatchIds={ix.searchMatchIds}
                 linkedTaskIds={linkedTaskIds}
+                agentLooks={agentLooks}
                 attentionTaskIds={attentionTaskIds}
                 highlight={highlight}
                 selection={selection}
@@ -282,6 +285,7 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
                 layout={displayLayout}
                 searchMatchIds={ix.searchMatchIds}
                 linkedTaskIds={linkedTaskIds}
+                agentLooks={agentLooks}
                 attentionTaskIds={attentionTaskIds}
                 highlight={highlight}
                 selection={selection}
@@ -300,6 +304,7 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
             <TaskGraphTooltip
               target={ix.tooltipTarget}
               graph={graph}
+              agentLooks={agentLooks}
               containerRef={scrollRef}
             />
           )}

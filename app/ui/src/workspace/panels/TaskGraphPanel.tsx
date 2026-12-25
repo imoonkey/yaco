@@ -1,5 +1,6 @@
-import { Suspense, useCallback } from 'react'
+import { Suspense, useCallback, useMemo } from 'react'
 import { TASKS_FILE_PATH } from '../../hooks/useTaskGraph'
+import { agentLook, type AgentLook, type AgentLooks } from '../../tasks/agentLook'
 import {
   useWorkspaceCommands,
   useWorkspaceDataContext,
@@ -24,7 +25,12 @@ export function TaskGraphPanel() {
 
   const projectName = env.project.name
   const activeSession = selection.activeSession
-  const liveSessionHandles = data.sessions.liveSessionHandles
+  const { projectSessions, getSessionWait } = data.sessions
+  // By its text: the sessions change often, and the rows render again only for a new look.
+  const looksText = data.sessionsLoaded
+    ? JSON.stringify(projectSessions.map(session => [session.name, agentLook(session, getSessionWait(session.name)?.kind)]))
+    : null
+  const agentLooks = useMemo<AgentLooks>(() => looksText === null ? null : new Map(JSON.parse(looksText) as [string, AgentLook][]), [looksText])
   const openFile = commands.openFile
   const { setFocusTarget } = commands
   const { updateLayout, setMobilePane } = commands.actions
@@ -55,7 +61,7 @@ export function TaskGraphPanel() {
           onOpenFile={openFile}
           onOpenWorktree={handleOpenWorktree}
           activeSession={activeSession}
-          liveSessionHandles={liveSessionHandles}
+          agentLooks={agentLooks}
           onOpenTerminal={commands.clickSession}
           attentionTaskIds={env.attentionTaskIds}
         />

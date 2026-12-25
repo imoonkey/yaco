@@ -1,5 +1,7 @@
 import type { TaskGraphTask, Priority } from './taskGraphModel'
 import { RAIL_CHAR_W } from './graphType'
+import type { StateKind } from '../components/StateMark'
+import { lookOf, looksForTask, mostUrgent, type AgentLooks } from './agentLook'
 
 export const RAIL_GAP = 5
 export const RAIL_PADX = 5
@@ -15,35 +17,37 @@ function railItemWidth(text: string): number {
   return Math.ceil(text.length * RAIL_CHAR_W) + RAIL_PADX * 2
 }
 
-export type RailItem = { key: string; text: string; color: string; width: number; x: number }
+/** The width of the mark that stands for the agents where their names have no room. */
+export const AGENT_MARK_W = 12
+const CHIP_MARK_W = AGENT_MARK_W + 3
 
-export function buildRail(task: TaskGraphTask, leftBound: number, rightBound: number): RailItem[] {
-  const avail = rightBound - leftBound
-  if (avail <= 0) return []
+export type RailItem = { key: string; text: string; color: string; mark?: StateKind; width: number; x: number }
 
-  const candidates: Omit<RailItem, 'x'>[] = []
-  candidates.push({ key: 'id', text: task.id, color: 'var(--sol-base1)', width: railItemWidth(task.id) })
-  if (task.agents.length > 0) {
-    const text = task.agents.join(' ')
-    candidates.push({ key: 'agent', text, color: 'var(--sol-cyan)', width: railItemWidth(text) })
+export function buildRail(task: TaskGraphTask, leftBound: number, rightBound: number, agentLooks: AgentLooks = null): RailItem[] {
+  let room = rightBound - leftBound
+  const takeAll = (items: Omit<RailItem, 'x'>[]): Omit<RailItem, 'x'>[] => {
+    const used = items.reduce((sum, item) => sum + item.width + RAIL_GAP, 0)
+    if (used - RAIL_GAP > room) return []
+    room -= used
+    return items
   }
-  if (task.priority !== 'normal') {
-    candidates.push({ key: 'priority', text: task.priority, color: PRIORITY_COLOR[task.priority], width: railItemWidth(task.priority) })
-  }
+  const chip = (key: string, text: string, color: string, mark?: StateKind) =>
+    ({ key, text, color, mark, width: railItemWidth(text) + (mark ? CHIP_MARK_W : 0) })
 
-  // The first field that does not fit drops itself and all after it, so the id goes last. Nothing
-  // is truncated: the tooltip has it all.
-  const kept: Omit<RailItem, 'x'>[] = []
-  let used = 0
-  for (const c of candidates) {
-    const add = c.width + (kept.length ? RAIL_GAP : 0)
-    if (used + add > avail) break
-    used += add
-    kept.push(c)
+  const looks = looksForTask(agentLooks, task.state)
+  let agents = takeAll(task.agents.map(name => {
+    const mark = looks ? lookOf(looks, name).kind : undefined
+    return chip(`agent:${name}`, name, mark === 'gone' ? 'var(--sol-base1)' : 'var(--sol-cyan)', mark)
+  }))
+  if (looks && task.agents.length > 0 && agents.length === 0) {
+    agents = takeAll([{ key: 'agents', text: '', color: '', mark: mostUrgent(looks, task.agents), width: AGENT_MARK_W }])
   }
-  if (kept.length === 0) return []
+  const priority = task.priority === 'normal' ? [] : takeAll([chip('priority', task.priority, PRIORITY_COLOR[task.priority])])
+  const id = takeAll([chip('id', task.id, 'var(--sol-base1)')])
 
-  let x = rightBound - used
+  // Nothing is truncated: the tooltip has it all.
+  const kept = [...id, ...agents, ...priority]
+  let x = rightBound - kept.reduce((sum, item) => sum + item.width + RAIL_GAP, -RAIL_GAP)
   return kept.map(c => {
     const item: RailItem = { ...c, x }
     x += c.width + RAIL_GAP
