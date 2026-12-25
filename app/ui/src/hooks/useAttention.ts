@@ -144,8 +144,8 @@ export function useAttention(
   activeTarget: AttentionTarget | null,
   onItemClick?: (item: AttentionItem) => void,
   onSpeak?: (items: AttentionItem[]) => void,
-  /** Takes the items that a visible page would show as a toast. */
-  onNotice?: (items: AttentionItem[]) => void,
+  /** Shows the items in one line, which names the first. False: it cannot now, and they get a toast. */
+  onNotice?: (items: AttentionItem[]) => boolean,
 ): UseAttention {
   const [snapshot, setSnapshot] = useState<AttentionSnapshot>(EMPTY)
 
@@ -186,13 +186,13 @@ export function useAttention(
     if (visible) reportShown(fresh.map((item) => item.generation))
 
     const items = fresh.filter((item) => !isViewed(item, targetRef.current))
-    // The toast of a burst does not name each one. The server keeps the push of a block.
+    const isLine = visible && items.length > 0 && onNoticeRef.current?.(items) === true
+    // A burst does not name each one. The server keeps the push of a block.
     if (visible && isUserActive()) {
-      const unnamed = new Set(items.slice(BURST_MAX))
+      const unnamed = new Set(items.slice(isLine ? 1 : BURST_MAX))
       reportSeen(fresh.filter((item) => !unnamed.has(item)).map((item) => item.generation))
     }
-    if (items.length === 0) return
-    if (visible && onNoticeRef.current) return onNoticeRef.current(items)
+    if (items.length === 0 || isLine) return
 
     if (items.length === 1) {
       const item = items[0]

@@ -252,21 +252,18 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await expect(composer(page)).toHaveValue('')
       })
 
-      test('a notification leaves the headers, the newest message and the composer free', async ({ page }) => {
+      test('a notice leaves the buttons of the header and all of the chat free', async ({ page }) => {
         test.skip(device !== 'phone', 'phone only')
         session.write('user', 'Fix the build.')
         session.write('assistant', 'Fixed.')
         await openChat(page, project, session.name, device)
         const crashed = `crash-${session.name}`
         seedSession({ handle: crashed, sessionPath: project.path, status: 'crashed', exitCode: 3, statusEnteredAt: new Date().toISOString(), spawnedBy: 'user:web' })
-        const toast = page.locator('[data-sonner-toast]', { hasText: 'Crashed (exit 3)' }).first()
-        await expect(toast).toBeVisible({ timeout: 15_000 })
-        await expect(async () => {
-          const box = (await toast.boundingBox())!
-          expect(box.y).toBeGreaterThanOrEqual((await chat(page).boundingBox())!.y)
-          expect(box.y + box.height).toBeLessThan(page.viewportSize()!.height / 2)
-        }).toPass({ timeout: 3000 })
-        if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/toast-${provider}.png` })
+        const notice = page.getByTestId('mobile-notice').filter({ hasText: 'Crashed (exit 3)' })
+        await expect(notice).toBeVisible({ timeout: 15_000 })
+        const box = (await notice.boundingBox())!
+        expect(box.y + box.height).toBeLessThanOrEqual((await chat(page).boundingBox())!.y)
+        expect(box.x + box.width).toBeLessThan((await page.getByRole('button', { name: 'Show terminal' }).boundingBox())!.x)
       })
 
       test('sits right above the keyboard when iOS also pans the page', async ({ page }) => {

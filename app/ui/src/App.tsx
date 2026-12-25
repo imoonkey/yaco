@@ -19,8 +19,9 @@ import { useVoice } from './hooks/useVoice'
 import { dictate } from './chat/dictation'
 import { useVersionNotice } from './hooks/useVersionNotice'
 import { useSpeech } from './hooks/useSpeech'
-import { identityKey, speechTextFor } from './lib/attentionContent'
+import { speechTextFor } from './lib/attentionContent'
 import { useKeyboardViewport } from './hooks/useKeyboardViewport'
+import { useNotices } from './hooks/useNotices'
 import { useIsMobile } from './hooks/useIsMobile'
 import { store } from './lib/storage'
 import { SkinPicker } from './components/SkinPicker'
@@ -145,10 +146,8 @@ function App() {
     (items: AttentionItem[]) => speak(speechTextFor(items), items.map(item => item.generation).join()),
     [speak],
   )
-  const [notices, setNotices] = useState<AttentionItem[]>([])
-  const addNotices = useCallback((items: AttentionItem[]) => setNotices(shown => [...shown.filter(old => !items.some(item => identityKey(item) === identityKey(old))), ...items]), [])
-  const endNotices = useCallback(() => setNotices([]), [])
-  const attention = useAttention(activeTarget, handleNotificationClick, speakItems, isMobile ? addNotices : undefined)
+  const { notices, takeNotices, endNotices } = useNotices(isMobile && activeProject !== '')
+  const attention = useAttention(activeTarget, handleNotificationClick, speakItems, takeNotices)
   const { snapshot, ackSession, ackTask, clear, dismissNeedsYou, requestPermission } = attention
 
   const notificationBellProps = {

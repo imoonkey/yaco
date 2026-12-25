@@ -1,9 +1,6 @@
-import { useEffect } from 'react'
 import type { AttentionItem } from '../hooks/useAttention'
 import { badgeColorVar, tierColor } from '../lib/attentionColors'
 import { alertParts, identityKey } from '../lib/attentionContent'
-
-const SHOWN_MS = 5000
 
 /** One line in the place that the pane gives it. */
 export function MobileNotice({ items, onOpen, onOpenAll, onEnd }: {
@@ -12,12 +9,6 @@ export function MobileNotice({ items, onOpen, onOpenAll, onEnd }: {
   onOpenAll: () => void
   onEnd: () => void
 }) {
-  // Its own timer: the one of a toast stops while the last tap was at its place.
-  useEffect(() => {
-    const timer = setTimeout(onEnd, SHOWN_MS)
-    return () => clearTimeout(timer)
-  }, [items, onEnd])
-
   const item = items[0]!
   const several = items.length > 1
   const { state, text } = alertParts(item)

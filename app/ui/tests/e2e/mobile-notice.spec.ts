@@ -18,7 +18,10 @@ let other: FixtureProject
 let session: FakeSession
 let asked = 0
 test.beforeEach(async ({ request }) => {
-  project = await createFixtureProject(request, { files: { 'a.txt': lines(60), 'b.txt': lines(60) } })
+  project = await createFixtureProject(request, {
+    files: { 'a.txt': lines(60), 'b.txt': lines(60) },
+    tasks: { one: { parent: null, depends: [], state: 'ready', workset: 'active', title: 'Task one', description: 'Do it.\n\n'.repeat(30), acceptCriteria: ['ships'], worktree: null } },
+  })
   other = await createFixtureProject(request)
   for (const file of ['a.txt', 'b.txt']) writeFileSync(join(project.path, file), lines(60).replace('line 9\n', 'line nine\n'))
   session = new FakeSession(project, 'claude')
@@ -81,4 +84,36 @@ test('a notice goes also when the last tap was at its place, and a tap opens its
   await expect(page.getByTestId('chat-view')).toBeVisible()
   await expect(page.getByText(handle, { exact: true }).first()).toBeVisible()
   await expect(notice(page)).toHaveCount(0)
+})
+
+test('a notice is over the sheet of a task and over a dialog, and at the end of a scrolled Browse', async ({ page }) => {
+  await openChat(page, project, session, 'phone')
+  /** What a tap in the middle of the notice reaches is the notice. */
+  const onTop = async () => {
+    const handle = ask()
+    const line = notice(page).filter({ hasText: handle }).last()
+    await expect(line).toBeVisible({ timeout: 15_000 })
+    await expect.poll(() => line.evaluate(el => {
+      const box = el.getBoundingClientRect()
+      return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+    })).toBe(true)
+    return line
+  }
+  await page.getByRole('button', { name: 'Tasks', exact: true }).tap()
+  await page.locator('[data-task-id="one"]').first().tap()
+  await expect(page.getByRole('complementary', { name: 'Task details' })).toBeVisible()
+  await onTop()
+  await page.goBack()
+
+  await page.getByRole('button', { name: 'Browse', exact: true }).tap()
+  await page.setViewportSize({ width: 844, height: 390 })
+  await page.getByTestId('mobile-browse').evaluate(el => { el.scrollTop = 150 })
+  await expect(notice(page)).toHaveCount(0, { timeout: 10_000 })
+  expect((await (await onTop()).boundingBox())!.y).toBeGreaterThan(300)
+  await page.setViewportSize({ width: 390, height: 844 })
+
+  await page.getByRole('button', { name: 'Schedules', exact: true }).tap()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(notice(page)).toHaveCount(0, { timeout: 10_000 })
+  await onTop()
 })
