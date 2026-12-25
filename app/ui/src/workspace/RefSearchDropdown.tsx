@@ -61,7 +61,6 @@ export function RefSearchDropdown({ open, anchorRef, onSelect, onClose, projectN
 
   return (
     <RefSearchDropdownInner
-      anchorRef={anchorRef}
       onSelect={onSelect}
       onClose={onClose}
       projectName={projectName}
@@ -73,7 +72,6 @@ export function RefSearchDropdown({ open, anchorRef, onSelect, onClose, projectN
 
 /** Mounts at each open, so its state starts new. */
 function RefSearchDropdownInner({ onSelect, onClose, projectName, worktree, posStyle }: {
-  anchorRef: React.RefObject<HTMLElement | null>
   onSelect: (ref: string) => void
   onClose: () => void
   projectName: string

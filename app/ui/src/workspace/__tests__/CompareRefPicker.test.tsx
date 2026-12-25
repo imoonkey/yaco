@@ -34,3 +34,16 @@ it('an Enter for an IME selects no ref', async () => {
   fireEvent.keyDown(input, { key: 'Enter' })
   expect(onChange).toHaveBeenCalled()
 })
+
+it('each row changes its own ref, and a click in the list keeps it open', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ branches: ['dev'], tags: [], recentCommits: [] }))
+  const onChange = vi.fn()
+  render(<CompareRefPicker base="main" compare="HEAD~1" onChange={onChange} projectName="p" worktree={null} />)
+  for (const [row, refs] of [['main', ['dev', 'HEAD~1']], ['HEAD~1', ['main', 'dev']]] as const) {
+    fireEvent.click(screen.getByText(row))
+    fireEvent.click(screen.getByRole('textbox'))
+    fireEvent.click(await screen.findByText('dev'))
+    expect(onChange).toHaveBeenLastCalledWith(...refs)
+    expect(screen.queryByRole('textbox')).toBeNull()
+  }
+})

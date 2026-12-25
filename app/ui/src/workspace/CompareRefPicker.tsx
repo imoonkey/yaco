@@ -13,8 +13,12 @@ interface CompareRefPickerProps {
 export function CompareRefPicker({ base, compare, onChange, projectName, worktree }: CompareRefPickerProps) {
   const [openRow, setOpenRow] = useState<'base' | 'compare' | null>(null)
   const [swapKey, setSwapKey] = useState(0)
-  const baseRef = useRef<HTMLDivElement>(null)
-  const compareRef = useRef<HTMLDivElement>(null)
+  const row = (id: 'base' | 'compare') => ({
+    open: openRow === id,
+    onToggle: () => setOpenRow(openRow === id ? null : id),
+    onClose: () => setOpenRow(null),
+    projectName, worktree,
+  })
 
   const handleSwap = useCallback(() => {
     setSwapKey(k => k + 1)
@@ -30,32 +34,7 @@ export function CompareRefPicker({ base, compare, onChange, projectName, worktre
         backgroundColor: 'color-mix(in srgb, var(--sol-accent) 3%, var(--sol-bg))',
       }}
     >
-      <div
-        ref={baseRef}
-        className="flex items-center h-[22px] cursor-pointer rounded-sm mx-1 mt-1"
-        style={{ transition: 'background-color 120ms' }}
-        onClick={() => setOpenRow(openRow === 'base' ? null : 'base')}
-        onMouseEnter={e => (e.currentTarget.style.backgroundColor = 'var(--sol-hover-bg)')}
-        onMouseLeave={e => (e.currentTarget.style.backgroundColor = '')}
-      >
-        <span
-          className="w-[50px] shrink-0 text-ui-2xs uppercase tracking-wider font-semibold px-1.5"
-          style={{ color: 'var(--sol-text)' }}
-        >base</span>
-        <span
-          className="flex-1 text-ui-md truncate font-medium"
-          style={{ color: 'var(--sol-text-dark)', fontFamily: 'var(--font-mono)', letterSpacing: '-0.01em' }}
-        >{base}</span>
-        <ChevronDown
-          size={10}
-          className="shrink-0 mr-1"
-          style={{
-            color: openRow === 'base' ? 'var(--sol-blue)' : 'var(--sol-text)',
-            transform: openRow === 'base' ? 'rotate(180deg)' : 'rotate(0deg)',
-            transition: 'transform 200ms cubic-bezier(0.2, 0, 0, 1), color 120ms',
-          }}
-        />
-      </div>
+      <RefRow label="base" value={base} className="mt-1" {...row('base')} onSelect={ref => onChange(ref, compare)} />
 
       <div className="flex justify-center h-[14px] items-center">
         <button
@@ -75,49 +54,53 @@ export function CompareRefPicker({ base, compare, onChange, projectName, worktre
         </button>
       </div>
 
+      <RefRow label="head" value={compare} className="mb-1" {...row('compare')} onSelect={ref => onChange(base, ref)} />
+    </div>
+  )
+}
+
+function RefRow({ label, value, className, open, onToggle, onSelect, onClose, projectName, worktree }: {
+  label: string
+  value: string
+  className: string
+  open: boolean
+  onToggle: () => void
+  onSelect: (ref: string) => void
+  onClose: () => void
+  projectName: string
+  worktree: string | null | undefined
+}) {
+  const rowRef = useRef<HTMLDivElement>(null)
+  return (
+    <>
       <div
-        ref={compareRef}
-        className="flex items-center h-[22px] cursor-pointer rounded-sm mx-1 mb-1"
+        ref={rowRef}
+        className={`flex items-center h-[22px] cursor-pointer rounded-sm mx-1 ${className}`}
         style={{ transition: 'background-color 120ms' }}
-        onClick={() => setOpenRow(openRow === 'compare' ? null : 'compare')}
+        onClick={onToggle}
         onMouseEnter={e => (e.currentTarget.style.backgroundColor = 'var(--sol-hover-bg)')}
         onMouseLeave={e => (e.currentTarget.style.backgroundColor = '')}
       >
         <span
           className="w-[50px] shrink-0 text-ui-2xs uppercase tracking-wider font-semibold px-1.5"
           style={{ color: 'var(--sol-text)' }}
-        >head</span>
+        >{label}</span>
         <span
           className="flex-1 text-ui-md truncate font-medium"
           style={{ color: 'var(--sol-text-dark)', fontFamily: 'var(--font-mono)', letterSpacing: '-0.01em' }}
-        >{compare}</span>
+        >{value}</span>
         <ChevronDown
           size={10}
           className="shrink-0 mr-1"
           style={{
-            color: openRow === 'compare' ? 'var(--sol-blue)' : 'var(--sol-text)',
-            transform: openRow === 'compare' ? 'rotate(180deg)' : 'rotate(0deg)',
+            color: open ? 'var(--sol-blue)' : 'var(--sol-text)',
+            transform: open ? 'rotate(180deg)' : 'rotate(0deg)',
             transition: 'transform 200ms cubic-bezier(0.2, 0, 0, 1), color 120ms',
           }}
         />
       </div>
-
-      <RefSearchDropdown
-        open={openRow === 'base'}
-        anchorRef={baseRef}
-        projectName={projectName}
-        worktree={worktree}
-        onSelect={ref => onChange(ref, compare)}
-        onClose={() => setOpenRow(null)}
-      />
-      <RefSearchDropdown
-        open={openRow === 'compare'}
-        anchorRef={compareRef}
-        projectName={projectName}
-        worktree={worktree}
-        onSelect={ref => onChange(base, ref)}
-        onClose={() => setOpenRow(null)}
-      />
-    </div>
+      {/* Beside the row and not in it, or a click in the list toggles the row. */}
+      <RefSearchDropdown open={open} anchorRef={rowRef} projectName={projectName} worktree={worktree} onSelect={onSelect} onClose={onClose} />
+    </>
   )
 }
