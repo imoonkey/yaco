@@ -93,17 +93,10 @@ export interface TaskStore {
 }
 
 export function resolveTasksPathForSessionPath(sessionPath: string): string | null {
-  let dir = resolve(sessionPath);
-  const visited = new Set<string>();
-  while (!visited.has(dir)) {
-    visited.add(dir);
-    const tasksPath = join(dir, TASKS_DIR);
-    if (existsSync(tasksPath)) return tasksPath;
-    const parent = dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
-  }
-  return null;
+  const dir = resolve(sessionPath);
+  const tasksPath = join(dir, TASKS_DIR);
+  if (existsSync(tasksPath)) return tasksPath;
+  return dirname(dir) === dir ? null : resolveTasksPathForSessionPath(dirname(dir));
 }
 
 /** About 6 microseconds per task: without a yield, a large graph blocks the event loop for 30 ms. */
