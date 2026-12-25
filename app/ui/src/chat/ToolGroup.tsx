@@ -1,5 +1,5 @@
 import { memo, type ReactNode } from 'react'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Copy } from 'lucide-react'
 import { formatDuration } from './duration'
 import { candidates, folderIn, shownPath, type ChatPlace } from './filePaths'
 import { MarkdownText } from './MarkdownText'
@@ -194,13 +194,22 @@ function CallDetail({ call, pending, place }: { call: ToolCall; pending: boolean
     <>
       {tool.path && <FilePath path={tool.path} folder={tool.folder} place={place} />}
       {diff && <ToolDiff diff={diff} />}
-      {!diff && tool.input && tool.input !== tool.path && <pre className="chat-tool-text" aria-label="Input">{tool.input}</pre>}
+      {!diff && tool.input && tool.input !== tool.path && <ToolText label="Input" text={tool.input} />}
       {facts && <span className="text-ui-sm" style={{ color: 'var(--sol-text-faint)' }}>{facts}</span>}
       {!result && <span className="text-ui-sm" style={{ color: 'var(--sol-text-faint)' }}>{pending ? 'No result yet' : 'No result'}</span>}
       {result && (!diff || result.isError) && (
-        <pre className="chat-tool-text" aria-label="Result" data-error={result.isError || undefined}>{result.text || '(no output)'}</pre>
+        <ToolText label="Result" text={result.text} isError={result.isError} />
       )}
     </>
+  )
+}
+
+function ToolText({ label, text, isError }: { label: 'Input' | 'Result'; text: string; isError?: boolean }) {
+  return (
+    <div className="chat-code">
+      <pre className="chat-tool-text" aria-label={label} data-error={isError || undefined}>{text || '(no output)'}</pre>
+      {text && <button type="button" className="chat-copy" data-copy aria-label={`Copy ${label.toLowerCase()}`}><Copy size={13} aria-hidden="true" /></button>}
+    </div>
   )
 }
 

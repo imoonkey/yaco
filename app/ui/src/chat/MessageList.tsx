@@ -1,11 +1,9 @@
 // The scroller is a reversed column, so the browser itself holds the bottom. No scroll or touch
 // handler writes `scrollTop`: that would end the momentum of a touch scroll on iOS.
-import { Fragment, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type Ref } from 'react'
+import { Fragment, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowDown, Copy, X } from 'lucide-react'
-import { toast } from 'sonner'
 import { chatImageUrl, uploadUrl } from '../hooks/useApi'
-import { writeTextToClipboard } from '../lib/clipboard'
 import { AgentText } from './AgentText'
 import { AsyncQuestion } from './AsyncQuestion'
 import { chatMarkdown } from './chatMarkdown'
@@ -25,6 +23,7 @@ import { blocksIn, isCommand, lastFolder, liveItems, NEWEST, openQuestion, openT
 import { clockTime, fullTime, shortTime } from './time'
 import { foldsAfter, foldTurns, type ChatRow } from './turnFold'
 import { TurnFoldRow } from './TurnFoldRow'
+import { copy, holdDisclosure, runTextControl } from './textControls'
 import { usePromptNav } from './usePromptNav'
 import { useReadingPlace } from './useReadingPlace'
 import { UserText } from './UserText'
@@ -206,7 +205,7 @@ export function MessageList({ ref, handle, placeKey = handle, promptsTitle = 'Yo
         onScroll={onScroll}
         onClick={(e) => {
           holdDisclosure(e, scrollerRef.current!)
-          runTextControl(e, onOpenFile)
+          runTextControl(e, scrollerRef.current!, onOpenFile)
         }}
       >
         <div className="chat-column flex flex-col gap-3 px-3 pt-3 mb-auto">
@@ -311,32 +310,6 @@ function rendererByFolder(place: ChatPlace | undefined): (folder?: string | null
     made.set(folder, render)
     return render
   }
-}
-
-async function copy(text: string): Promise<void> {
-  if (await writeTextToClipboard(text)) toast.success('Copied')
-  else toast.error('Copy failed')
-}
-
-/** A tap on a control in the text: that is HTML of `chatMarkdown`, with no handlers. */
-function runTextControl(e: MouseEvent, onOpenFile: (file: FileRef) => void): void {
-  const control = (e.target as Element).closest<HTMLElement>('[data-copy], [data-path]')
-  if (!control) return
-  e.preventDefault()
-  const { path, folder, line } = control.dataset
-  if (path === undefined) void copy(control.parentElement!.querySelector('code')!.textContent)
-  else onOpenFile({ name: path, folder, ...(line !== undefined && { line: Number(line) }) })
-}
-
-/** A disclosure opens downward, but the scroller holds the bottom, so everything from
- *  its top up would jump by the height of what it opened. Hold the top. */
-function holdDisclosure(e: MouseEvent, scroller: HTMLElement): void {
-  const row = (e.target as Element).closest('[data-disclosure] > [aria-expanded]')?.parentElement
-  if (!row) return
-  const before = row.getBoundingClientRect().top
-  // The click handler of the row has run; draw its result now, to measure it.
-  flushSync(() => {})
-  scroller.scrollTop += row.getBoundingClientRect().top - before
 }
 
 const Message = memo(function Message({ handle, logId, item, render, open, onToggle }: {

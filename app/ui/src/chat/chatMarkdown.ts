@@ -8,6 +8,7 @@ import { fileRef, folderIn, type ChatPlace } from './filePaths'
 
 const ALLOWED_LINK = /^(https?:\/\/|mailto:)/i
 
+const WRAP_ICON = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h15a3 3 0 1 1 0 6h-4M3 18h7"/><path d="m16 16-2 2 2 2"/></svg>'
 const COPY_ICON = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>'
 
 function diffBlock(text: string): string {
@@ -51,7 +52,7 @@ export function chatMarkdown(place: ChatPlace | undefined, folder?: string | nul
     renderer: {
       html: ({ text }: Tokens.HTML | Tokens.Tag) => escapeHtml(text),
       code: ({ text, lang }: Tokens.Code) =>
-        `<div class="chat-code">${lang === 'diff' || lang === 'patch' ? diffBlock(text) : renderCodeBlock(text, lang)}<button type="button" class="chat-copy" data-copy aria-label="Copy code">${COPY_ICON}</button></div>`,
+        `<div class="chat-code">${lang === 'diff' || lang === 'patch' ? diffBlock(text) : renderCodeBlock(text, lang)}<button type="button" class="chat-copy" data-wrap aria-label="Wrap lines" aria-pressed="false" hidden>${WRAP_ICON}</button><button type="button" class="chat-copy" data-copy aria-label="Copy code">${COPY_ICON}</button></div>`,
       codespan({ text }: Tokens.Codespan) {
         const label = `<code>${escapeHtml(text)}</code>`
         return fileControl(text, label) ?? label

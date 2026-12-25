@@ -471,6 +471,10 @@
 .chat-markdown a { position: relative; }
 .chat-copy:hover { color: var(--sol-text-dark); }
 .chat-code { position: relative; }
+.chat-code .chat-copy[hidden] { display: none; }
+.chat-code .chat-copy[data-wrap] { right: 33px; }
+.chat-copy[aria-pressed='true'] { color: var(--sol-blue); }
+.markdown-preview.chat-markdown [data-wrapped] pre code { width: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-code .chat-copy { top: 5px; right: 5px; bottom: auto; width: 26px; height: 24px; border-radius: calc(5px * var(--round)); background: var(--sol-code-bg); }
 @media (hover: hover) {
   .chat-copy, .chat-time { opacity: 0; transition: opacity var(--transition-fast); }

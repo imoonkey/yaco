@@ -185,6 +185,14 @@ describe('tool calls', () => {
     click('Requested 1 command')
     expect(screen.getByText('No result')).toBeTruthy()
   })
+  it('copies the command and the output', () => {
+    mount([bash(1), result(2)])
+    click('Ran 1 command')
+    click('Copy input')
+    expect(clipboard.writeTextToClipboard).toHaveBeenLastCalledWith('make')
+    click('Copy result')
+    expect(clipboard.writeTextToClipboard).toHaveBeenLastCalledWith('the output')
+  })
   it('shows the exit code and the duration when the log has them', () => {
     mount([bash(1), result(2, { isError: true, exitCode: 3, durationMs: 7939 })])
     click(/Ran 1 command/)
@@ -361,6 +369,21 @@ describe('messages', () => {
     expect(clipboard.writeTextToClipboard).toHaveBeenLastCalledWith(text)
     click('Copy code')
     expect(clipboard.writeTextToClipboard).toHaveBeenLastCalledWith('const a = "<b>"')
+  })
+  it('wraps the lines of a code block, when one is longer than the block', () => {
+    const box = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.textContent!.length > 100 ? 1 : 0 })
+    mount([item(1, { kind: 'assistant', text: `\`\`\`\n${'x'.repeat(200)}\n\`\`\`\n\n\`\`\`\nshort\n\`\`\`` })])
+    const wrap = button('Wrap lines')
+    fireEvent.click(wrap)
+    expect(wrap.getAttribute('aria-pressed')).toBe('true')
+    expect(wrap.closest('.chat-code')!.hasAttribute('data-wrapped')).toBe(true)
+    fireEvent.click(wrap)
+    expect(wrap.closest('.chat-code')!.hasAttribute('data-wrapped')).toBe(false)
+    box.mockRestore()
+  })
+  it('offers no wrap for a block that fits', () => {
+    mount([item(1, { kind: 'assistant', text: `\`\`\`\n${'x'.repeat(200)}\n\`\`\`` })])
+    expect(screen.queryByRole('button', { name: 'Wrap lines' })).toBeNull()
   })
   it('opens a file that the text names, at its line', () => {
     mount([item(1, { kind: 'assistant', text: 'See `src/a.ts:12`.' })])
