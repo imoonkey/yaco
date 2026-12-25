@@ -380,7 +380,7 @@ export function GroupTabBar(props: GroupTabBarProps) {
             only via the right-click menu. The last group is never closable. */}
         {tabs.length === 0 && canCloseGroup && (
           <button type="button" onClick={onCloseGroup}
-            data-testid="close-group" title={withKeys('Close group', KEYS.close)} aria-label="Close group"
+            data-testid="close-group" title={isActiveGroup ? withKeys('Close group', KEYS.close) : 'Close group'} aria-label="Close group"
             style={SPLIT_BTN_STYLE}>
             <X size={14} aria-hidden="true" />
           </button>

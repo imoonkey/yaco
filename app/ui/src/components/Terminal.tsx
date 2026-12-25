@@ -99,6 +99,8 @@ const SOCKET_ANSWER_MS = 5000
 const MAX_PASTE_BYTES = 1_000_000
 const TERMINAL_SCROLLBACK_ROWS = 0
 const FONT_SIZE = 12
+/** A font that hangs must not keep the pane empty. */
+const FONT_LIMIT_MS = 2000
 
 /** xterm cannot read a CSS variable. */
 const monoFont = () => getComputedStyle(document.documentElement).getPropertyValue('--font-mono').trim() || 'ui-monospace, monospace'
@@ -348,12 +350,14 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     const el = containerRef.current
     if (!el) return
     let mounted = true
+    let limit: ReturnType<typeof setTimeout> | undefined
     // xterm measures its cells once, so a web font must be there before it opens.
     const start = () => {
       const font = `${FONT_SIZE}px ${monoFont()}`
       if (document.fonts?.check(font) !== false) { setContainerReady(true); return }
       const open = () => { if (mounted) setContainerReady(true) }
       document.fonts.load(font).then(open, open)
+      limit = setTimeout(open, FONT_LIMIT_MS)
     }
     const observer = new ResizeObserver(() => {
       if (el.clientHeight > 0) {
@@ -363,7 +367,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     })
     if (el.clientHeight > 0) start()
     else observer.observe(el)
-    return () => { mounted = false; observer.disconnect() }
+    return () => { mounted = false; clearTimeout(limit); observer.disconnect() }
   }, [])
 
   // --- Effect 1: xterm lifecycle (lives for the component's mount lifetime) ---

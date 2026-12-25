@@ -34,14 +34,13 @@ Top bar (hidden on mobile via `useIsMobile()` conditional rendering, 40px height
 
 ### Next Session
 
-`NextUp` shows the first item of **Needs you** in the order of the bell, but not the session on the screen: its name, what it asks, and how many more wait. A click opens it, as a click on its row in the bell does, and leaves the focus where it is. With nothing to show, the strip is not there and its place stays empty. While a pointer or the focus is on the strip, its session does not change.
+`NextUp` shows the first item of **Needs you** that has a session, in the order of the bell, but not the session on the screen: its name, what it asks, and how many more wait. A click opens it, as a click on its row in the bell does, and leaves the focus where it is. With nothing to show, the strip is not there and its place stays empty. While a pointer or the focus is on the strip, its session does not change.
 
 The strip gets the width that the quota rail and the controls leave, 560 px at most. Below 200 px it is not shown. The parts beside it do not move when it comes or goes.
 
 ### Usage Quota Rail
 
 From 1400 px the rail shows each window with the time to its reset. Below that width each provider shows only its tightest window, the one with the highest percentage, also with the time to its reset. The rail is never cut.
-
 
 The desktop rail consumes only the normalized provider/window contract from `yaco agent usage`: Claude Session, Weekly, and Fable plus Codex Weekly; scoped Codex Spark remains in the details popover. Each visible cell is a left-to-right percentage fill, while the details view preserves every reported window, plan, provider error, check time, and exact reset time. Under the usage cards, an **Accounts** section lists the saved logins of each provider by email, with an active badge and the same quota windows as the rail; **Use** switches the machine-wide login, and **Save** shows when the live login has no profile. An open page polls the quota every 60 seconds, and each poll saves a changed live login; a usage card shows the reason when that save fails. When a provider gives no new numbers (rate limit, network error, timeout), the last ones stay: the card shows the error above them and the time of their check, and the rail and the Accounts section show them dimmed, with both in the tooltip. The mobile usage sheet has no Accounts section.
 

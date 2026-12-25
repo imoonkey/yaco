@@ -83,6 +83,12 @@ for (const [name, font] of Object.entries(FONTS)) {
       const before = await edges(page)
       expect(Math.max(...before.flat()), `header cut at ${width}`).toBeLessThanOrEqual(width)
 
+      await page.getByRole('button', { name: /Show usage details/ }).click()
+      const details = (await page.getByRole('region', { name: 'Usage details' }).boundingBox())!
+      expect(details.x, `details cut at ${width}`).toBeGreaterThanOrEqual(0)
+      expect(details.x + details.width, `details cut at ${width}`).toBeLessThanOrEqual(width)
+      await page.keyboard.press('Escape')
+
       push(item('w-first', 1))
       await expect(page.locator('.next-up')).toHaveCount(1)
       expect(await edges(page), `header moved at ${width}`).toEqual(before)

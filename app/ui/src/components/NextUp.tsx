@@ -1,4 +1,4 @@
-import { useState, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { badgeColorVar, tierColor } from '../lib/attentionColors'
 import { identityKey, noticeDisplay, stateLabel } from '../lib/attentionContent'
@@ -9,18 +9,28 @@ interface Next { item: AttentionItem; more: number }
 /** The click of a touch comes after the finger has left. */
 const TOUCH_RELEASE_MS = 350
 
-/** The first of "Needs you" that is not on the screen: what it asks, and the way to it. */
+/** The first of "Needs you" that has a session and is not on the screen: what it asks, and the way to it. */
 export function NextUp({ waiting, viewed, onOpen }: {
   waiting: AttentionItem[]
   viewed: AttentionTarget | null
   onOpen: (item: AttentionItem) => void
 }) {
-  const others = waiting.filter(item => !isAbout(item, viewed))
+  const others = waiting.filter(item => (item.subject.kind === 'session' || item.subject.sessionNames.length > 0) && !isAbout(item, viewed))
   const fresh: Next | null = others.length > 0 ? { item: others[0], more: others.length - 1 } : null
   // What a pointer or the focus is on stays as it is until they leave.
   const [held, setHeld] = useState<Next | null>(null)
-  const hold = () => setHeld(current => current ?? fresh)
-  const release = () => setHeld(null)
+  const holders = useRef(new Set<'pointer' | 'focus'>())
+  const touchEnd = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(touchEnd.current), [])
+  const hold = (by: 'pointer' | 'focus') => {
+    if (by === 'pointer') clearTimeout(touchEnd.current)
+    holders.current.add(by)
+    setHeld(current => current ?? fresh)
+  }
+  const release = (by: 'pointer' | 'focus') => {
+    holders.current.delete(by)
+    if (holders.current.size === 0) setHeld(null)
+  }
   const next = held ?? fresh
   if (!next) return <div className="next-up-place" />
   const label = stateLabel(next.item)
@@ -30,10 +40,10 @@ export function NextUp({ waiting, viewed, onOpen }: {
       <button
         type="button"
         className="next-up"
-        onPointerEnter={hold}
-        onPointerLeave={(event: PointerEvent) => { if (event.pointerType === 'touch') setTimeout(release, TOUCH_RELEASE_MS); else release() }}
-        onFocus={hold}
-        onBlur={release}
+        onPointerEnter={() => hold('pointer')}
+        onPointerLeave={(event: PointerEvent) => { if (event.pointerType === 'touch') touchEnd.current = setTimeout(() => release('pointer'), TOUCH_RELEASE_MS); else release('pointer') }}
+        onFocus={() => hold('focus')}
+        onBlur={() => release('focus')}
         onMouseDown={event => event.preventDefault()} // The focus stays where the user types.
         onClick={() => onOpen(next.item)}
         title={text}

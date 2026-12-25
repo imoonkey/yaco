@@ -50,7 +50,7 @@ export function UsageQuotaRail({ state }: UsageQuotaRailProps) {
   const label = summaryLabel(groups)
 
   return (
-    <div ref={rootRef} className="relative min-w-0">
+    <div ref={rootRef} className="min-w-0">
       <div className="usage-quota-shell flex h-8 max-w-full overflow-hidden rounded-lg border">
         <div
           className="usage-quota-summary flex min-w-0 flex-1 items-stretch overflow-hidden"

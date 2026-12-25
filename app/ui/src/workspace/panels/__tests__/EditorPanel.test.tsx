@@ -144,7 +144,7 @@ function makeEditorPanelCommands() {
     clickSession: vi.fn(), openBeside: vi.fn(), detachSession: vi.fn(),
     setSelectedFilePath: vi.fn(), setExplorerFocusedPath: vi.fn(), setFocusTarget: vi.fn(),
     revealPathInFiles: vi.fn(), expandFolderInFiles: vi.fn(), setFilesMode: vi.fn(),
-    showQuickOpen: vi.fn(), closeFocusedSurface: vi.fn(), toggleTasks: vi.fn(),
+    showQuickOpen: vi.fn(), closeFocusedSurface: vi.fn(), toggleTasks: vi.fn(), showTasks: vi.fn(),
     collapsePanel: vi.fn(), resizeSplitChild: vi.fn(), toggleDock: vi.fn(), toggleActivity: vi.fn(),
     resetLayout: vi.fn(),
     setTabView: vi.fn(), setAutocomplete: vi.fn(),

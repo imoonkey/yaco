@@ -687,6 +687,18 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     if (g) closeGroupTab(g, TASKS_INSTANCE_ID)
   }, [setMobilePane, closeGroupTab])
 
+  /** Open the tasks in the group, or show them where they are. */
+  const showTasks = useCallback((groupId: string) => {
+    const tree = latestRef.current.panelLayout.desktop
+    const g = groupOf(tree, TASKS_INSTANCE_ID)
+    if (!g) { openTasksTab(groupId); return }
+    setActiveGroupTab(g, TASKS_INSTANCE_ID)
+    const right = regionsOf(tree).right
+    if (right && groupOf(right, TASKS_INSTANCE_ID) && !latestRef.current.layout.showRightPanel) {
+      updateLayout({ showRightPanel: true })
+    }
+  }, [updateLayout, openTasksTab, setActiveGroupTab])
+
   // Cmd+Shift+T — "无则建 / 有则聚焦或关闭": absent → create+focus; present &
   // focused → close; present & unfocused → activate + focus (revealing a hidden
   // right sidebar so focusing the tab never disables editor voice with no visible
@@ -696,16 +708,8 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
       if (mainShowsTasks()) setMobilePane('editor'); else setMobilePane('tasks')
       return
     }
-    if (mainShowsTasks()) { closeTasks(); return }
-    const tree = latestRef.current.panelLayout.desktop
-    const g = groupOf(tree, TASKS_INSTANCE_ID)
-    if (!g) { openTasksTab(resolveTarget()); return }
-    setActiveGroupTab(g, TASKS_INSTANCE_ID)
-    const right = regionsOf(tree).right
-    if (right && groupOf(right, TASKS_INSTANCE_ID) && !latestRef.current.layout.showRightPanel) {
-      updateLayout({ showRightPanel: true })
-    }
-  }, [setMobilePane, updateLayout, mainShowsTasks, closeTasks, openTasksTab, setActiveGroupTab, resolveTarget])
+    if (mainShowsTasks()) closeTasks(); else showTasks(resolveTarget())
+  }, [setMobilePane, mainShowsTasks, closeTasks, showTasks, resolveTarget])
 
   const closeFocusedSurface = useCallback((): boolean => {
     const { showSearch: search, focusTarget: focus, activeEditorTabId: tab, activeTerminalId: tid, activeGroupId: gid, panelLayout: pl } = latestRef.current
@@ -768,7 +772,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     clickSession, openBeside, detachSession,
     setSelectedFilePath, setExplorerFocusedPath, setFocusTarget,
     revealPathInFiles, expandFolderInFiles, setFilesMode, showQuickOpen, closeFocusedSurface,
-    toggleTasks,
+    toggleTasks, showTasks,
     collapsePanel, resizeSplitChild, toggleDock, toggleActivity,
     resetLayout, setTabView, setAutocomplete, toggleSeparateKinds,
     actions: rawActions,
@@ -780,7 +784,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     moveTab, moveTabToSplit, moveGroup,
     clickSession, openBeside, detachSession, setFocusTarget,
     revealPathInFiles, expandFolderInFiles, setFilesMode, showQuickOpen, closeFocusedSurface,
-    toggleTasks,
+    toggleTasks, showTasks,
     collapsePanel, resizeSplitChild, toggleDock, toggleActivity,
     resetLayout, setTabView, setAutocomplete, toggleSeparateKinds, rawActions,
   ])

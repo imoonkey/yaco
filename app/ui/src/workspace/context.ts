@@ -240,6 +240,8 @@ export type WorkspaceCommands = {
   // Tasks (singleton working-area tab): toggle is "无则建/有则聚焦或关闭" — absent →
   // open+focus; focused → close; present-but-unfocused → focus.
   toggleTasks: () => void
+  /** Open the tasks in the group, or show them where they are. */
+  showTasks: (groupId: string) => void
 
   // Layout
   collapsePanel: (panel: PanelId, collapsed: boolean) => void

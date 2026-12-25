@@ -942,4 +942,11 @@ describe('Terminal font', () => {
     arrive()
     await waitFor(() => expect(container.querySelector('.xterm-screen')).toBeTruthy())
   })
+
+  it('opens with the font that is there when the web font hangs', async () => {
+    Object.defineProperty(document, 'fonts', { configurable: true, value: { check: () => false, load: () => new Promise(() => {}) } })
+    const Terminal = await loadTerminal()
+    const { container } = render(<Terminal sessionName="session-a" />)
+    await waitFor(() => expect(container.querySelector('.xterm-screen')).toBeTruthy(), { timeout: 4000 })
+  })
 })

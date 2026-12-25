@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { NextUp } from '../NextUp'
 import type { AttentionItem } from '../../hooks/useAttention'
 
@@ -47,5 +47,49 @@ describe('NextUp', () => {
   it('leaves the focus where it is on a click', () => {
     render(<NextUp waiting={[FIRST]} viewed={null} onOpen={vi.fn()} />)
     expect(fireEvent.mouseDown(screen.getByRole('button'))).toBe(false)
+  })
+})
+
+describe('NextUp hold', () => {
+  const [X, Y] = [item('x', 1), item('y', 2)]
+  const strip = (waiting: AttentionItem[], onOpen = vi.fn()) => <NextUp waiting={waiting} viewed={null} onOpen={onOpen} />
+
+  it('stays for the focus when a pointer crosses it, and for the pointer when the focus leaves', () => {
+    const { rerender } = render(strip([X]))
+    const button = screen.getByRole('button')
+    button.focus()
+    rerender(strip([Y]))
+    fireEvent.pointerEnter(button)
+    fireEvent.pointerLeave(button)
+    expect(document.activeElement).toBe(button)
+    expect(screen.getByText('Question of x')).toBeTruthy()
+    fireEvent.pointerEnter(button)
+    fireEvent.blur(button)
+    expect(screen.getByText('Question of x')).toBeTruthy()
+    fireEvent.pointerLeave(button)
+    expect(screen.getByText('Question of y')).toBeTruthy()
+  })
+
+  it('does not change below the second touch of a double tap', () => {
+    vi.useFakeTimers()
+    const { rerender } = render(strip([X, Y]))
+    const button = screen.getByRole('button')
+    fireEvent.pointerEnter(button, { pointerType: 'touch' })
+    fireEvent.pointerLeave(button, { pointerType: 'touch' })
+    rerender(strip([Y]))
+    act(() => { vi.advanceTimersByTime(300) })
+    fireEvent.pointerEnter(button, { pointerType: 'touch' })
+    act(() => { vi.advanceTimersByTime(300) })
+    expect(screen.getByText('Question of x')).toBeTruthy()
+    fireEvent.pointerLeave(button, { pointerType: 'touch' })
+    act(() => { vi.advanceTimersByTime(400) })
+    expect(screen.getByText('Question of y')).toBeTruthy()
+    vi.useRealTimers()
+  })
+
+  it('leaves out a task that has no session to open', () => {
+    const task = { ...X, type: 'task_blocked', subject: { kind: 'task', project: 'shop', taskId: 't', sessionNames: [] } } as AttentionItem
+    render(strip([task, Y]))
+    expect(screen.getByText('Question of y')).toBeTruthy()
   })
 })

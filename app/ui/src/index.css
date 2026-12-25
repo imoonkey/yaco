@@ -1199,14 +1199,14 @@ button, input, textarea, select { text-rendering: inherit; }
 /* The working panes are sheets on the ground of the page. The gap between them is the handle. */
 .pane-sheet { overflow: hidden; border: 1px solid var(--sol-border); border-radius: calc(9px * var(--round, 1)); background: var(--sol-editor-bg); }
 .pane-sheet[data-group-active] { box-shadow: var(--elevation-1); }
-.workspace-tree { padding: 0 6px 6px; }
+.workspace-tree { width: calc(100% - 12px); height: calc(100% - 6px); margin: 0 6px 6px; }
 .workspace-tree .section-header-bar { border-top-color: transparent; border-radius: calc(5px * var(--round, 1)); }
-.resize-handle:not(.pane-sheet *) { background: none; }
-.resize-handle-v:not(.pane-sheet *) { width: 6px; }
-.resize-handle-h:not(.pane-sheet *) { height: 6px; }
-.resize-handle-v:not(.pane-sheet *)::after { inset: 0 2px; border-radius: 1px; }
-.resize-handle-h:not(.pane-sheet *)::after { inset: 2px 0; border-radius: 1px; }
-:is([role="navigation"], [role="complementary"]) .resize-handle-h { background: linear-gradient(var(--sol-border), var(--sol-border)) center / calc(100% - 16px) 1px no-repeat; }
+.workspace-tree .resize-handle:not(.pane-sheet *) { background: none; }
+.workspace-tree .resize-handle-v:not(.pane-sheet *) { width: 6px; }
+.workspace-tree .resize-handle-h:not(.pane-sheet *) { height: 6px; }
+.workspace-tree .resize-handle-v:not(.pane-sheet *)::after { inset: 0 2px; border-radius: 1px; }
+.workspace-tree .resize-handle-h:not(.pane-sheet *)::after { inset: 2px 0; border-radius: 1px; }
+.workspace-tree :is([role="navigation"], [role="complementary"]) .resize-handle-h { background: linear-gradient(var(--sol-border), var(--sol-border)) center / calc(100% - 16px) 1px no-repeat; }
 .pane-tab { height: 24px; margin-left: 4px; border-radius: calc(5px * var(--round, 1)); transition: background-color var(--transition-fast), color var(--transition-fast); }
 .pane-tab:hover { background: var(--sol-hover-bg); }
 .pane-tab[data-tab-active] { background: var(--sol-subtle-bg-active); }
@@ -1499,11 +1499,11 @@ button, input, textarea, select { text-rendering: inherit; }
   user-select: text;
 }
 
-/* ═══ Reduced Motion ═══ */
-
 /* Pressed: the answer to a click, before the server answers. */
 :is(.section-header-icon-btn, .chrome-icon-btn, .session-tab-seg, .agent-view-toggle, .usage-quota-refresh, .usage-quota-toggle, .chat-disclosure, .chat-plain-button, .chat-choice, .list-row, .menu-item):active:not(:disabled, [data-selected]) { background-color: var(--sol-subtle-bg-active); transition-duration: 0s; }
 :is(.chat-round-button, .chat-primary-button):active:enabled { transform: scale(0.96); }
+
+/* ═══ Reduced Motion ═══ */
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
