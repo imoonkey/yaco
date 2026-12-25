@@ -10,7 +10,7 @@ import { deleteOpenRecords, readOpenPromptsSync, readResultsSync, saveResult } f
 import type { PromptQuestion, PromptReply, PromptResult, QuestionAnswer } from "../../lib/core/agent/prompts.ts";
 import { isDialogUntouched, matchPrompt, mayTakeKey, REASONS, type PermissionMatch, type PromptMatch, type QuestionMatch } from "../../lib/core/agent/prompt-view.ts";
 import { isPlaceholderText, isUntouched, type Dialog } from "../../lib/core/agent/providers/dialog.ts";
-import { nextKey, permissionKey, refusePlanKey, type DialogStep } from "../../lib/core/agent/providers/dialog-keys.ts";
+import { nextKey, otherApprovalKey, permissionKey, refusePlanKey, type DialogStep } from "../../lib/core/agent/providers/dialog-keys.ts";
 import { showsBusy } from "../../lib/core/agent/providers/idle.ts";
 import { inputBoxOpen } from "../../lib/core/agent/providers/input-box.ts";
 import { readState, withStateLock, writeState } from "../../lib/core/agent/session-state.ts";
@@ -49,10 +49,14 @@ export function parseAnswerRequest(raw: string): AnswerRequest {
   } catch {
     throw invalid("not JSON");
   }
-  const { id, answers, decision, text } = (value ?? {}) as Record<string, unknown>;
+  const { id, answers, decision, text, row } = (value ?? {}) as Record<string, unknown>;
   if (typeof id !== "string" || !id) throw invalid("id required");
   if (decision !== undefined) {
     if (answers !== undefined || (decision !== "allow" && decision !== "deny")) throw invalid("decision must be allow or deny, with no answers");
+    if (row !== undefined) {
+      if (typeof row !== "string" || decision !== "allow" || text !== undefined) throw invalid("a row is for allow, with no text");
+      return { id, decision, row };
+    }
     if (text === undefined) return { id, decision };
     if (decision !== "deny") throw invalid("only a refusal takes a text");
     return { id, decision, text: parseText(text).replace(/\n+/g, "\n") };
@@ -102,6 +106,7 @@ export async function answer(name: string, request: AnswerRequest): Promise<bool
   return withSendLock(name, "yaco agent answer", () => {
     const now = readState(name);
     if (now?.createdAt === target.createdAt) assertMayAnswer(from, now);
+    if (from !== null && "row" in request) throw new CliError(ErrCode.CONFLICT, "only the user can choose this row");
     const held = readResultsSync(name).find((result) => result.id === request.id);
     if (held) return repeat(held, request);
     try {
@@ -119,7 +124,7 @@ function logAnswer({ handle, createdAt }: InputTarget, request: AnswerRequest, f
   if (!result) return;
   const by = from === null ? "user" : from === "unknown" ? from : from.handle;
   const decision = "decision" in request ? request.decision : "answers";
-  const line = { at: new Date().toISOString(), session: handle, createdAt, id: request.id, by, decision, state: result.state };
+  const line = { at: new Date().toISOString(), session: handle, createdAt, id: request.id, by, decision, ...("row" in request && { row: request.row }), state: result.state };
   try {
     appendFileSync(answersLog(), `${JSON.stringify(line)}\n`, { mode: 0o600 });
   } catch (error) {
@@ -131,7 +136,7 @@ const ended = () => new CliError(ErrCode.CONFLICT, "the session ended or was rep
 const partial = () => new CliError(ErrCode.CONFLICT, REASONS.partial, { partial: true });
 const unknown = () => new CliError(ErrCode.INTERNAL, REASONS.unknown, { unknown: true });
 
-const replyOf = (reply: PromptReply): PromptReply => ("answers" in reply ? { answers: reply.answers } : { decision: reply.decision, text: reply.text });
+const replyOf = (reply: PromptReply): PromptReply => ("answers" in reply ? { answers: reply.answers } : { decision: reply.decision, text: reply.text, row: reply.row });
 
 function repeat(held: PromptResult, request: AnswerRequest): false {
   if (held.state === "partial") throw partial();
@@ -190,7 +195,7 @@ class Answering {
   private lookUntouched(): void {
     const seen = this.look();
     if ("questions" in seen) checkAnswers(seen.questions, this.answers());
-    else if (this.decision() === "deny" && this.refusal() !== undefined && seen.permission.kind !== "plan") throw invalid("only a plan takes a text");
+    else if (this.decision() && this.isForPlan() && seen.dialog.shown.kind !== "plan") throw invalid("only a plan of Claude takes a text or a row");
     if (!isDialogUntouched(seen.dialog)) throw new CliError(ErrCode.CONFLICT, REASONS.begun);
   }
 
@@ -204,8 +209,12 @@ class Answering {
     throw invalid("this prompt is a permission request");
   }
 
-  private refusal(): string | undefined {
-    return "decision" in this.request ? this.request.text : undefined;
+  private extra(field: "text" | "row"): string | undefined {
+    return "decision" in this.request ? this.request[field] : undefined;
+  }
+
+  private isForPlan(): boolean {
+    return this.extra("text") !== undefined || this.extra("row") !== undefined;
   }
 
   private nextStep(seen: Look): DialogStep {
@@ -214,11 +223,15 @@ class Answering {
 
   private nextPermissionStep({ dialog }: PermissionMatch): DialogStep {
     if (!this.touched && !isDialogUntouched(dialog)) throw new CliError(ErrCode.CONFLICT, REASONS.begun);
-    const text = this.refusal();
-    if (text === undefined || dialog.shown.kind !== "plan") return { key: permissionKey(dialog, this.decision()), commit: true, isDone: () => false };
-    const step = refusePlanKey(dialog.shown, text);
-    if (!step) throw new CliError(ErrCode.CONFLICT, REASONS.begun);
-    return step;
+    const [text, row] = [this.extra("text"), this.extra("row")];
+    if (dialog.shown.kind === "plan" && text !== undefined) {
+      const step = refusePlanKey(dialog.shown, text);
+      if (!step) throw new CliError(ErrCode.CONFLICT, REASONS.begun);
+      return step;
+    }
+    const key = dialog.shown.kind === "plan" && row !== undefined ? otherApprovalKey(dialog.shown, row) : permissionKey(dialog, this.decision());
+    if (!key) throw new CliError(ErrCode.CONFLICT, REASONS.otherRow);
+    return { key, commit: true, isDone: () => false };
   }
 
   private nextQuestionStep({ dialog, questions }: QuestionMatch): DialogStep {
@@ -327,9 +340,10 @@ class Answering {
       deleteOpenRecords(handle, [own]);
       if (own !== open[0]) return true; // The state is about the oldest one.
       // A denial ends the turn of the main agent, but not that of a subagent. One with a text goes on.
-      const isEnd = this.decision() === "deny" && this.refusal() === undefined && own.agentType === undefined && !showsBusy(stripAnsi(screen));
+      const isEnd = this.decision() === "deny" && this.extra("text") === undefined && own.agentType === undefined && !showsBusy(stripAnsi(screen));
       const next = { ...state };
       setStatus(next, isEnd ? "idle" : "processing");
+      if (isEnd) next.idleReason = "interrupted"; // By the user: no "Your turn".
       writeState(withOpenPrompts(next, open.slice(1)));
       return true;
     });

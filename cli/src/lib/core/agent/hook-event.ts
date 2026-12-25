@@ -1,7 +1,7 @@
 import { closeSync, existsSync, openSync, readSync } from "node:fs";
 import { isUserPrompt } from "./agent-message.ts";
 import { applyPromptEvent, deleteOpenRecords, readMainRecordId, readOpenPromptsSync } from "./prompt-store.ts";
-import { ASYNC_QUESTION_TOOL, QUESTION_TOOLS, type PromptRecord } from "./prompts.ts";
+import { ASYNC_QUESTION_TOOL, CODEX_PLAN, QUESTION_TOOLS, type PromptRecord } from "./prompts.ts";
 import { deleteSession, followParentSession, followSession, hasEnded, readStates, sessionOwners, updateState } from "./session-state.ts";
 import { applyBackgroundEvent, backgroundMoment, type BackgroundEvent, type BackgroundMoment } from "./background-store.ts";
 import { claudeJobOf } from "./claude-job.ts";
@@ -239,10 +239,12 @@ function isFromUser(eventName: string, { agent_id, prompt, tool_name }: HookInpu
 }
 
 function nextState(state: SessionState, eventName: string, input: HookInput, sessionAlive: boolean, refused: PromptRecord[]): SessionState | null {
-  const accepted = processHookEvent(state, eventName, input, sessionAlive);
+  const [oldest] = readOpenPromptsSync(state.handle, state.createdAt).open;
+  // The plan of Codex waits after its turn, and a Stop hook of the user can make that turn go on.
+  const before = oldest?.tool === CODEX_PLAN ? { ...state, status: "idle" as const, blockReason: undefined } : state;
+  const accepted = processHookEvent(before, eventName, input, sessionAlive);
   const isScheduled = eventName === "UserPromptSubmit" && state.spawnedBy === "schedule" && !state.turn && !state.pastTurns;
   if (accepted && !isScheduled && isFromUser(eventName, input)) accepted.userAt = new Date().toISOString();
-  const [oldest] = readOpenPromptsSync(state.handle, state.createdAt).open;
   if (refused.length > 0) deleteOpenRecords(state.handle, refused);
   if (accepted) {
     applyPromptEvent(state.handle, state.createdAt, {
@@ -313,6 +315,9 @@ export async function runHookEventForSession(
   const endsTurn = eventName === "PostCompact" && input.trigger === "manual" && !before.beforeCompact;
   const end = endsTurn ? await (await import("./providers/output.ts")).turnStateFromTranscript(before, input.transcript_path ?? undefined) : null;
   const closing = end?.idleReason || end?.notice ? end.notice ?? null : isStop || endsTurn ? await idleFinalMessage(before, input, eventName === "StopFailure") : null;
+  // After this hook Codex opens a menu about its plan, and tells nobody.
+  const plan = eventName === "Stop" && before.provider === "codex" ? await planOf(input) : null;
+  if (plan) input = { ...input, tool_name: CODEX_PLAN, tool_input: { plan } };
   const sessionAlive = eventName !== "SessionEnd" || (await import("./tmux.ts")).hasSession(before.handle);
 
   let found = false;
@@ -386,6 +391,10 @@ function trackTools(state: SessionState, event: HookEvent, input: HookInput): vo
   const turn = turnOf(input);
   if (!turn || (event === "PreToolUse" && isLate(state, event, turn))) return;
   applyToolEvent(state.handle, event, turn, input);
+}
+
+async function planOf({ transcript_path: path, turn_id: turn }: HookInput): Promise<string | null> {
+  return path && turn ? (await import("./providers/output.ts")).codexPlanOf(path, turn) : null;
 }
 
 async function idleFinalMessage(state: SessionState, input: HookInput, isFailure: boolean): Promise<string | null> {

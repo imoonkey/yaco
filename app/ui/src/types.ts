@@ -24,7 +24,8 @@ export type PromptPermission =
   | { kind: 'command'; command: string; description?: string; background?: true; timeoutMs?: number }
   | { kind: 'write'; path: string; content: string }
   | { kind: 'edit'; path: string; before: string; after: string }
-  | { kind: 'plan'; path: string; plan: string }
+  /** That of Codex has no path. */
+  | { kind: 'plan'; path?: string; plan: string }
 
 export interface ChatPrompt {
   /** Absent when it is not known which prompt the terminal shows. */
@@ -33,6 +34,8 @@ export interface ChatPrompt {
   permission?: PromptPermission
   /** Of Codex, to read only. */
   patch?: string
+  /** The row of a plan that lets the edits run. `label` is for a phone. */
+  otherApproval?: { row: string; label: string }
   cwd?: string
   agentType?: string
   agentId?: string
@@ -46,7 +49,7 @@ export interface PromptAnswer {
   text?: string
 }
 
-export type PromptReply = { answers: PromptAnswer[] } | { decision: 'allow' | 'deny'; text?: string }
+export type PromptReply = { answers: PromptAnswer[] } | { decision: 'allow' | 'deny'; text?: string; row?: string }
 
 export interface AgentSession {
   name: string

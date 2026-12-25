@@ -475,7 +475,7 @@ describe('GET /:handle/prompt and POST /:handle/answer', () => {
     writeFiles({ tool: 'ExitPlanMode', input })
     show('claude-plan-long-narrow')
     const permission = { kind: 'plan', plan: input.plan, path: input.planFilePath }
-    expect((await get()).body).toEqual({ prompt: { id: 'p1', permission, cwd: CWD, answerable: true } })
+    expect((await get()).body).toEqual({ prompt: { id: 'p1', permission, otherApproval: { row: 'Yes, and use auto mode', label: 'Use auto mode' }, cwd: CWD, answerable: true } })
     show('claude-plan-text-narrow')
     expect((await get()).body).toEqual({ prompt: expect.objectContaining({ permission, answerable: false, reason: expect.stringContaining('began to answer') }) })
   })
@@ -497,6 +497,8 @@ describe('GET /:handle/prompt and POST /:handle/answer', () => {
     expect(JSON.parse(recorded('yaco.stdin')!)).toEqual({ id: 'p1', answers })
     await post('/worker/answer', { id: 'p2', decision: 'deny', text: 'why' })
     expect(JSON.parse(recorded('yaco.stdin')!)).toEqual({ id: 'p2', decision: 'deny', text: 'why' })
+    await post('/worker/answer', { id: 'p3', decision: 'allow', row: 'Yes' })
+    expect(JSON.parse(recorded('yaco.stdin')!)).toEqual({ id: 'p3', decision: 'allow', row: 'Yes' })
   })
 
   it.each([

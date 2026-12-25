@@ -48,6 +48,30 @@ it.each([['Approve', 'allow'], ['Refuse', 'deny']])('%s sends the decision, 600 
   expect(screen.queryByTestId('chat-plan')).toBeNull()
 })
 
+it('the row that lets the edits run is a plain button with its words, before Refuse and Approve', async () => {
+  const row = 'Yes, auto-accept edits'
+  api.fetchPrompt.mockResolvedValue(prompt({ otherApproval: { row, label: 'Auto-accept edits' } }))
+  await mount()
+  expect(screen.getAllByRole('button').slice(1).map(b => b.getAttribute('aria-label') ?? b.textContent)).toEqual([row, 'Refuse', 'Approve'])
+  expect(button(row).className).toContain('chat-plain-button')
+  expect(document.activeElement).toBe(document.body)
+  await tick(600)
+  fireEvent.click(button(row))
+  await tick()
+  expect(api.answerPrompt.mock.calls).toEqual([['plan-1', 'p1', { decision: 'allow', row }]])
+})
+
+it('the menu of Codex has no field for a text, and its own words', async () => {
+  api.fetchPrompt.mockResolvedValue(prompt({ permission: { kind: 'plan', plan: '# Plan' } }))
+  await mount()
+  await tick(600)
+  expect(screen.queryByRole('textbox')).toBeNull()
+  expect(buttons()).toEqual(['Open Terminal', 'Stay in Plan mode', 'Implement'])
+  fireEvent.click(button('Implement'))
+  await tick()
+  expect(api.answerPrompt.mock.calls).toEqual([['plan-1', 'p1', { decision: 'allow' }]])
+})
+
 it('shows the plan when the chat has another version of it', async () => {
   say('# Old plan')
   await mount()

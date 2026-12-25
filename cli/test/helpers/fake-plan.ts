@@ -14,6 +14,8 @@ export class FakePlan {
   readonly path = "/home/user/.claude/plans/add-a-file-of-1234.md";
   width: number;
 
+  otherRow = "Yes, and use auto mode";
+
   constructor(plan: string, width = 80) {
     this.plan = plan;
     this.width = width;
@@ -47,7 +49,7 @@ export class FakePlan {
       rule, " Ready to code?", " Here is Claude's plan:", "",
       frame, ...this.plan.trimEnd().split("\n").flatMap((line) => wrap(line.replace(MARKS, ""), this.width - 2, 0)).map((row) => ` ${row}`.trimEnd()), frame, "",
       rule, " Would you like to proceed?", "",
-      ` ${mark(0)} 1. Yes, and use auto mode`, ` ${mark(1)} 2. Yes, manually approve edits`,
+      ` ${mark(0)} 1. ${this.otherRow}`, ` ${mark(1)} 2. Yes, manually approve edits`,
       ...rows.map((row, i) => (i === 0 ? ` ${mark(2)} 3. ${row.trimStart()}` : `      ${row.trimStart()}`)), "      shift+tab to approve with this feedback", "",
       " ctrl+g to edit in Vim · …file-of-1234.md · esc to cancel",
     ].join("\n");

@@ -218,6 +218,18 @@ export async function promptSourceOf(path: string, promptId: string): Promise<st
   return null;
 }
 
+/** The plan that this turn of Codex wrote. It is in the log before the Stop hook runs. */
+export async function codexPlanOf(path: string, turnId: string): Promise<string | null> {
+  for (const line of ((await tailLines(path)) ?? []).reverse()) {
+    if (!line.includes(turnId) || !line.includes('"Plan"')) continue;
+    try {
+      const { payload } = JSON.parse(line);
+      if (payload.type === "item_completed" && payload.turn_id === turnId && payload.item.type === "Plan") return payload.item.text;
+    } catch { /* The last line is still being written. */ }
+  }
+  return null;
+}
+
 export function claudeUserInterrupt(content: unknown): boolean {
   if (typeof content === "string") return content.startsWith("[Request interrupted by user");
   if (!Array.isArray(content)) return false;

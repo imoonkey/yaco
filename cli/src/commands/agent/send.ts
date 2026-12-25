@@ -5,6 +5,7 @@ import { closePopup, imageMarks } from "../../lib/core/agent/providers/input-box
 import { isParentOf } from "../../lib/core/agent/projection.ts";
 import { sendKeys, hasSession } from "../../lib/core/agent/tmux.ts";
 import { readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
+import { CODEX_PLAN } from "../../lib/core/agent/prompts.ts";
 import { readState, updateState } from "../../lib/core/agent/session-state.ts";
 import { noSession } from "./no-session.ts";
 import { validateName, setStatus, startCompact, type SessionState } from "../../lib/core/agent/model.ts";
@@ -49,6 +50,10 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
   if (answers) {
     assertSession(name);
     assertMayAnswer(from, now);
+    // The menu ignores the text, and the Enter starts the work.
+    if (readOpenPromptsSync(name, now.createdAt).open.some(({ tool }) => tool === CODEX_PLAN)) {
+      throw new CliError(ErrCode.CONFLICT, "Codex asks if it implements its plan: answer that first, in Chat, in the terminal or with `yaco agent answer`");
+    }
     // The Enter after the text would allow what the dialog shows now.
     if (from !== null && now.blockReason === "permission") {
       throw new CliError(ErrCode.CONFLICT, "the session waits for a permission: answer it with `yaco agent answer`");

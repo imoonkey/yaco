@@ -10,6 +10,7 @@ const PLANS = JSON.parse(fixture("prompt-hooks/claude-plans.json")) as Record<st
 const SHOWN: Record<string, string> = {
   "short-wide": "short", "bypass-wide": "bypass", "long-narrow": "long", "row-narrow": "long", "text-narrow": "long",
   "named-full": "named", "marks-wide": "marks-wide", "marks-narrow": "marks-narrow", "marks-low": "marks-low", "lines-low": "marks-low",
+  "edits-wide": "edits", "edits-narrow": "edits", "bypass-narrow": "bypass-narrow",
 };
 
 function shows(raw: string, input: Record<string, unknown>, agentType?: string): boolean {
@@ -28,6 +29,22 @@ describe("a recorded plan", () => {
 
   it("is approved by the row that asks for each edit", () => {
     for (const name of Object.keys(SHOWN)) expect(readPermission(screen(name), "claude")!.allowKey, name).toBe("2");
+  });
+
+  it.each([
+    ["short-wide", "Yes, and use auto mode"], ["edits-wide", "Yes, auto-accept edits"], ["edits-narrow", "Yes, auto-accept edits"],
+    ["bypass-wide", "Yes, and switch to BYPASS PERMISSIONS (no further prompts) for this session"],
+    ["bypass-narrow", "Yes, and switch to BYPASS PERMISSIONS (no further prompts) for this session"],
+  ])("%s has the other row that approves, in its words", (name, row) => {
+    expect(read(screen(name))!.other).toMatchObject({ row });
+  });
+
+  it("offers no other row when its words are not known, or when there are two", () => {
+    const raw = screen("short-wide");
+    expect(read(raw.replace("use auto mode", "use a new mode"))).toMatchObject({ other: null, approveKey: "2" });
+    const two = raw.replace(/^(.*)1\. (.*)Yes, and use auto mode(.*)\n(.*)2\. (.*)\n(.*)3\. /m,
+      "$11. $2Yes, and use auto mode$3\n   2. Yes, auto-accept edits\n$43. $5\n$64. ");
+    expect(read(two)).toMatchObject({ other: null, approveKey: "3" });
   });
 
   it("has the text of the last row, and its placeholder is none", () => {

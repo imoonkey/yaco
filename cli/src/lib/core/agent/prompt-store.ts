@@ -7,7 +7,7 @@ import { writePrivateJson } from "../replace-file.ts";
 import { uniqueName } from "../unique-name.ts";
 import type { HookEvent } from "./model.ts";
 import {
-  MAX_PROMPT_FILES, openPrompts, parseRecord, parseResults, promptDir, QUESTION_TOOLS, recordFiles, RESULTS_FILE,
+  CODEX_PLAN, MAX_PROMPT_FILES, openPrompts, parseRecord, parseResults, promptDir, QUESTION_TOOLS, recordFiles, RESULTS_FILE,
   type OpenPrompts, type PromptRecord, type PromptResult,
 } from "./prompts.ts";
 import { hasAnswers } from "./providers/question-response.ts";
@@ -89,7 +89,7 @@ export function nextRecord(current: PromptRecord | null, event: PromptEvent, ses
   const isUnknownAgent = agentKey(event.agentId) === UNKNOWN;
   switch (event.event) {
     case "PreToolUse":
-      if (current?.open) return pairEarly(current, event) ?? afterOtherCall(current, event, session);
+      if (current?.open && current.tool !== CODEX_PLAN) return pairEarly(current, event) ?? afterOtherCall(current, event, session);
       if (isUnknownAgent) return isQuestion ? marker(event, session) : null;
       return newRecord(event, session, isQuestion);
     case "PermissionRequest": {
@@ -104,8 +104,13 @@ export function nextRecord(current: PromptRecord | null, event: PromptEvent, ses
     case "PostToolUseFailure":
       if (current?.early) return afterOtherCall(current, event, session);
       return current?.toolUseId && current.toolUseId === event.toolUseId ? null : current;
-    case "UserPromptSubmit":
     case "Stop":
+      if (event.tool === CODEX_PLAN) {
+        const isSame = current?.open && isCall(current.call, callText(event.tool, event.input));
+        return isSame ? current : newRecord(event, session, true);
+      }
+      return event.agentId ? current : null;
+    case "UserPromptSubmit":
     case "StopFailure":
       return event.agentId ? current : null;
     default:
@@ -146,15 +151,16 @@ export function applyPromptEvent(handle: string, session: string, event: PromptE
   if (next === current) return;
   if (next) return writePrivateJson(path, next);
   rmSync(path, { force: true });
-  if (current) settleResult(handle, session, current.id, event);
+  if (current) settleResult(handle, session, current, event);
 }
 
 /** Somebody can have answered it in the terminal, so its result is confirmed only when the
- * provider reports the same answers. A call that ran was allowed. */
-function settleResult(handle: string, session: string, id: string, { event, input, response }: PromptEvent): void {
+ * provider reports the same answers. A call that ran was allowed, and so was the plan of Codex when
+ * its next turn starts. */
+function settleResult(handle: string, session: string, { id, tool }: PromptRecord, { event, input, response }: PromptEvent): void {
   const held = readResultsSync(handle).find((result) => result.id === id);
   if (!held) return;
-  const isDone = event === "PostToolUse" || event === "PostToolUseFailure";
+  const isDone = event === "PostToolUse" || event === "PostToolUseFailure" || (tool === CODEX_PLAN && event === "UserPromptSubmit");
   const isProven = "answers" in held ? hasAnswers(input, response, held.answers) : isDone && held.decision === "allow";
   saveResult(handle, session, id, isProven ? { ...held, state: "confirmed" } : held);
 }

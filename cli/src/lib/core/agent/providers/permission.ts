@@ -4,8 +4,9 @@
 
 import { basename, resolve } from "node:path";
 import { stripAnsi } from "../model.ts";
-import type { PromptPermission, PromptRecord } from "../prompts.ts";
+import { CODEX_PLAN, type PromptPermission, type PromptRecord } from "../prompts.ts";
 import { readPlan, showsPlan, type PlanDialog } from "./plan.ts";
+import { planMenuOpen } from "./plan-menu.ts";
 import { CLAUDE_FRAME, CLAUDE_HIDDEN_PART, CLAUDE_ROW, CLAUDE_RULE, displayWidth, isBlank, items, showsText, trimBlank, WRAP_SLACK, type Wrapped } from "./screen-text.ts";
 
 interface ShownText extends Wrapped {
@@ -17,7 +18,7 @@ type ShownCall =
   | { kind: "write"; path: string; content: string }
   | { kind: "edit"; path: string; before: string; after: string };
 
-type Shown = ShownCall | ({ kind: "plan" } & PlanDialog);
+type Shown = ShownCall | ({ kind: "plan" } & PlanDialog) | { kind: "planMenu" };
 
 export interface PermissionDialog {
   shown: Shown;
@@ -58,6 +59,7 @@ export function permissionOf(tool: string, input: unknown): PromptPermission | n
   if (tool === "Edit" && has(EDIT_FIELDS, EDIT_FIELDS.slice(0, 3)) && !fields["replace_all"] && before) {
     return { kind: "edit", path: path!, before, after: after! };
   }
+  if (tool === CODEX_PLAN && typeof fields["plan"] === "string") return { kind: "plan", plan: fields["plan"] };
   // A letter that does not show is no danger here: each step of the plan asks for itself.
   if (tool === "ExitPlanMode" && Object.keys(fields).every((field) => PLAN_FIELDS.includes(field)) && PLAN_FIELDS.every((field) => typeof fields[field] === "string")) {
     return { kind: "plan", plan: fields["plan"] as string, path: fields["planFilePath"] as string };
@@ -305,13 +307,15 @@ export function asksPermission(rawScreen: string, providerId: string): boolean {
 export function readPermission(rawScreen: string, providerId: string): PermissionDialog | null {
   const { lines, rawLines } = linesOf(rawScreen);
   if (providerId === "claude") return readClaude(lines) ?? readClaudePlan(lines);
-  return providerId === "codex" ? readCodex(lines, rawLines) : null;
+  if (providerId !== "codex") return null;
+  return planMenuOpen(lines) ? { shown: { kind: "planMenu" }, asker: null, compact: "", allowKey: "1" } : readCodex(lines, rawLines);
 }
 
 export function showsPermission(
   { shown, asker, allowKey }: PermissionDialog, permission: PromptPermission, { cwd, agentType }: Pick<PromptRecord, "cwd" | "agentType">,
 ): boolean {
   if ((asker !== null) !== (agentType !== undefined) || (asker?.type !== undefined && asker.type !== agentType)) return false;
+  if (shown.kind === "planMenu") return permission.kind === "plan" && permission.path === undefined;
   if (shown.kind === "plan" || permission.kind === "plan") return shown.kind === "plan" && permission.kind === "plan" && showsPlan(shown, permission);
   if (shown.kind === "command" && permission.kind === "command") {
     const { command, description } = permission;
@@ -335,6 +339,6 @@ export function showsPermission(
  * not count, and a text can have the words of a dialog in it. Two changes of one file can look
  * the same, so there only the name counts. */
 export function couldShow(dialog: PermissionDialog, permission: PromptPermission): boolean {
-  const texts = permission.kind === "command" ? [permission.command, permission.description ?? ""] : [basename(permission.path)];
+  const texts = permission.kind === "command" ? [permission.command, permission.description ?? ""] : [basename(permission.path ?? "")];
   return texts.every((text) => dialog.compact.includes(compact(text)));
 }

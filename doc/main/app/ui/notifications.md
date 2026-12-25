@@ -97,8 +97,8 @@ Recompute triggers: session fs-watch, task fs-watch, pin change
 | `session_idle` | active→idle | `session_idle:…:<statusEnteredAt>` | handoff(owned)/fyi(deleg); payload has `userAt` | debounced session edge (`EDGE_DEBOUNCE_MS` = 1.5s) + fixed ≥`MIN_PROCESSING_MS` (1.5s) work span (`idleAt − activeSince`) |
 | `task_done` | task→done | `task_done:…:<stateEnteredAt>` | handoff | immediate |
 
-User-interrupted idles are deliberately **silent**. The CLI reconciler marks
-only interrupt-derived `idle` corrections with `idleReason:'interrupted'`; the
+User-interrupted idles are deliberately **silent**. The CLI marks an `idle` that comes from an
+interrupt, or from a request that was denied in Chat, with `idleReason:'interrupted'`; the
 engine skips live `session_idle` edge creation for that generation, boot
 reconciliation does not create a missing idle event for it, and the projector
 hides only the current interrupted idle generation. Older normal idle history for the same session remains visible.

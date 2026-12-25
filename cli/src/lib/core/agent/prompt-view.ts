@@ -5,7 +5,7 @@ import { questionsOf, QUESTION_TOOLS } from "./prompts.ts";
 import { patchOf } from "./tool-input.ts";
 import { isUntouched, readDialog, showsQuestions, type Dialog } from "./providers/dialog.ts";
 import { couldShow, permissionOf, readPermission, showsPermission, type PermissionDialog } from "./providers/permission.ts";
-import { isPlanUntouched } from "./providers/plan.ts";
+import { isPlanUntouched, type OtherApproval } from "./providers/plan.ts";
 import { responseKeys } from "./providers/question-response.ts";
 
 export interface QuestionMatch {
@@ -28,6 +28,8 @@ export interface PromptView {
   permission?: PromptPermission;
   /** Of a request that Chat cannot check: the dialog of Codex does not show it. */
   patch?: string;
+  /** Of a plan: the row that lets the edits run, for the user only. */
+  otherApproval?: OtherApproval;
   cwd?: string;
   agentType?: string;
   agentId?: string;
@@ -59,6 +61,7 @@ export const REASONS = {
   uncertain: "It is not certain which request the terminal shows.",
   notRecorded: "Chat does not know what the terminal asks.",
   otherKind: "Chat cannot check this request. Answer it in Terminal.",
+  otherRow: "The terminal does not show this choice any more.",
   sameKey: "Two of the questions have the same name. Answer them in Terminal.",
   subagent: "A subagent asks. Answer it in Terminal.",
   expiring: "The agent soon goes on without an answer. Answer it in Terminal.",
@@ -118,11 +121,14 @@ export function viewPrompt(prompts: OpenPrompts, results: PromptResult[], rawScr
   const left = typeof match === "string" ? null : secondsLeft(match.dialog);
   const note = left !== null ? `The agent goes on without an answer in ${left} s.`
     : typeof match !== "string" && "permission" in match ? match.dialog.warning : undefined;
+  const shown = typeof match !== "string" && "permission" in match ? match.dialog.shown : null;
+  const otherApproval = shown?.kind === "plan" && reason === undefined ? shown.other : null;
   return {
     ...(record ? { id: record.id } : {}),
     ...(questions ? { questions } : {}),
     ...(permission ? { permission, cwd: record.cwd } : {}),
     ...(patch ? { patch } : {}),
+    ...(otherApproval ? { otherApproval } : {}),
     ...(record?.agentType ? { agentType: record.agentType } : {}),
     ...(record?.agentId ? { agentId: record.agentId } : {}),
     answerable: reason === undefined,

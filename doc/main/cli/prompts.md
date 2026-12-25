@@ -2,7 +2,7 @@
 
 > The question or permission request that an agent has open: the records of the hooks, the parser that compares them with the screen, and `yaco agent answer`.
 
-Last updated: 2026-12-24 · Code: `cli/src/lib/core/agent/{prompts,prompt-store,prompt-view,prompt-read,asking-screen}.ts`, `providers/{dialog,permission,plan,screen-text,dialog-keys,question-response}.ts`, `commands/agent/answer.ts` · Parent: [README.md](README.md)
+Last updated: 2026-12-24 · Code: `cli/src/lib/core/agent/{prompts,prompt-store,prompt-view,prompt-read,asking-screen}.ts`, `providers/{dialog,permission,plan,plan-menu,screen-text,dialog-keys,question-response}.ts`, `commands/agent/answer.ts` · Parent: [README.md](README.md)
 
 The state file says that a session is `blocked`. It does not say on what: with two agents that ask at once, it has the last hook and the screen shows the first. So an answer needs both: the **record** has the full text, and only the **screen** says which prompt is open.
 
@@ -37,6 +37,7 @@ The rest of this document is about the dialogs. A question of the last kind has 
 | `PreToolUse` or `PermissionRequest` of another call while one is open | a **marker**: open, for Terminal only, and no hook of a call removes it |
 | `PermissionRequest` with no record of its call | a marker that is `early`: a `PreToolUse` of that tool with exactly the same input makes a normal record of it, and the hook of another call, or the end of any, an ordinary marker |
 | `PostToolUse`, `PostToolUseFailure` | removed when the `tool_use_id` is equal |
+| `Stop` of a Codex turn that wrote a plan | `open`, with the [plan](#the-plan-of-codex) |
 | `UserPromptSubmit`, `Stop`, `StopFailure` of the main agent | its record is removed; a `Stop` that waited while a new call came does nothing |
 | `SessionStart` that the session accepts | all are removed |
 
@@ -84,12 +85,23 @@ Text is compared row by row, in display columns: a Chinese character or an emoji
 
 The plan of Claude (`ExitPlanMode`) is a permission of the kind `plan`. `readPlan` reads its dialog (`plan.ts`, recorded with 2.1.358): "Ready to code?", the plan, "Would you like to proceed?", the rows that approve, a row for a text, and a footer with the end of the path of the plan file.
 
-- **Allow** takes the row "Yes, manually approve edits", with its number. The rows above it let the edits run, or bypass the permissions: they are for Terminal.
+- **Allow** takes the row "Yes, manually approve edits", with its number.
+- **Allow with a `row`** takes the row above it, which lets the edits run: `{"decision": "allow", "row": "Yes, and use auto mode"}`. The view names it in `otherApproval` only when it is the one row above and its words are one of the three that were recorded: "Yes, and use auto mode", "Yes, auto-accept edits" (with auto mode off) and "Yes, and switch to BYPASS PERMISSIONS (no further prompts) for this session". The screen must still show the same words. Its key is `1`. It is for the user only: an agent gets a `CONFLICT`, also the parent, and `answers.jsonl` keeps the row.
 - **Deny** is Escape and ends the turn. **Deny with a `text`** goes down to the last row, pastes the text line by line and presses Enter: the agent changes its plan, and the turn goes on. An empty line in the text is dropped.
 - When the cursor is in the last row, or a text is there, somebody began to answer.
 - The file name must be that of the record, and the rows that the pane shows must be the end of its plan. A low pane hides the start of the plan, and that part is not compared. Only letters and digits are compared, because the TUI draws Markdown: it drops marks, and gives nested lists letters. A table with a frame is not compared. Markdown that is drawn in another way needs Terminal.
 - `yaco agent ask-parent` refuses a plan: it is for the user.
-- Codex has no such request. After a plan its turn is over, the session is `idle`, and "Implement this plan?" is a menu of the TUI with no hook.
+
+### The plan of Codex
+
+Codex asks after the turn: "Implement this plan?" is a menu of its TUI, with no call and no hook of its own. So the `Stop` hook looks in the log for a `Plan` item of this turn, which Codex writes before it runs the hook. With one, the session becomes `blocked(permission)` in place of `idle`, with a record of the tool `Plan`: a permission of the kind `plan` with no `path`.
+
+- `planMenuOpen` (`plan-menu.ts`, recorded with 0.180.0) reads the whole menu: title, three rows with their descriptions or without (a narrow pane has none), and the footer as the last line of the pane. The menu does not show the plan, so only the record says which one it is.
+- **Allow** is the key `1`, "Yes, implement this plan". The proof is the next prompt, or the open input box. **Deny** is Escape: Codex stays in Plan mode, the session is `idle`, and the next message can change the plan. The menu takes no `text` and no `row`: "clear context and implement" is for Terminal.
+- The record ends with the next prompt or tool call. A second `Stop` of the same turn, which a hook of the user made go on, keeps it when the plan is the same, and else opens a new one.
+- When somebody closes the menu in the terminal, no hook tells it. A reconcile at least 15 s after the last write finds the open input box, and the session is `idle` with `idleReason: "interrupted"`. The same repairs the block when Codex opened no menu, because another dialog was open or a message waited in its queue. While another dialog hides the input box, or the log shows that the same turn goes on, the block stays. A usage limit or an error in the log keeps its own reason.
+- A plain `yaco agent send` is refused, from anybody: the menu ignores the text, and the Enter would start the work.
+- The hook looks for the plan in the last 256 KB of the log. A turn that logs more than that after its plan is `idle`, as is one whose hook was lost. Then Chat refuses a message, because the input box is not open.
 
 ### A dialog without a hook
 
@@ -116,7 +128,7 @@ yaco agent answer <name> --stdin --json
 { "id": "…", "decision": "deny", "text": "…" }
 ```
 
-A permission request takes `allow` (once) or `deny`. There is no "always allow". Only the denial of a [plan](#plans) takes a `text`.
+A permission request takes `allow` (once) or `deny`. There is no "always allow". Only a [plan](#plans) takes a `text` (with `deny`) or a `row` (with `allow`).
 
 One answer for each question: option indexes, and up to 500 characters of text with no hidden characters. A single select takes one option **or** a text. The command holds the send lock from start to end, so no send, Stop or second answer comes between.
 
@@ -126,7 +138,7 @@ One answer for each question: option indexes, and up to 500 characters of text w
 4. The result `unknown` is written, then one more look, then the last key.
 5. The proof is the `PostToolUse` of the call. That hook compares the answers that the provider reports (`hasAnswers`) with the result, and makes it `confirmed` only when they are equal. It also removes the record and sets the status. The command waits 5 s for it. The screen is no proof: a cancel closes the dialog too.
 
-**The proof of a decision** is another one: the hook after Allow comes only when the command ends, and a denial has no hook. The dialog must be gone for 300 ms, with something that is known in its place: the open input box, or the dialog of another record. Then the command itself makes the result `confirmed`, removes the record and sets the status: `idle` after a denial without a text for the main agent, because that ends the turn, else `processing`. A `PostToolUse` that comes first confirms an Allow, but never a Deny.
+**The proof of a decision** is another one: the hook after Allow comes only when the command ends, and a denial has no hook. The dialog must be gone for 300 ms, with something that is known in its place: the open input box, or the dialog of another record. Then the command itself makes the result `confirmed`, removes the record and sets the status: `idle` after a denial without a text for the main agent, because that ends the turn, else `processing`. That idle has `idleReason: "interrupted"`: the user ended the turn, so there is no "Your turn". A `PostToolUse` that comes first confirms an Allow, but never a Deny.
 
 | Result | Exit |
 |---|---|
@@ -148,7 +160,7 @@ It refuses, with nothing sent, when the parent is gone or another session has it
 
 ### Keys
 
-A permission takes one key: `1` (Claude), `y` (Codex) or the number of its row (a plan) allows once, and Escape denies. None of them depends on the current row, which can be "always allow"; Enter does. A question never gets a digit: in a permission dialog, 2 or 3 is "always allow". Rows are reached with Up and Down. Space, Tab and Enter go out only when the footer names them.
+A permission takes one key: `1` (Claude, and the plan menu of Codex), `y` (Codex) or the number of its row (a plan) allows once, and Escape denies. None of them depends on the current row, which can be "always allow"; Enter does. A question never gets a digit: in a permission dialog, 2 or 3 is "always allow". Rows are reached with Up and Down. Space, Tab and Enter go out only when the footer names them.
 
 ## Limits
 

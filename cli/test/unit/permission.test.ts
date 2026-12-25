@@ -78,7 +78,7 @@ describe("a recorded screen", () => {
     }
   });
 
-  it.each(all.filter((name) => !(name in SHOWN) && !name.startsWith("claude-plan-")))("%s is no request that Chat can answer", (name) => {
+  it.each(all.filter((name) => !(name in SHOWN) && !/^(claude|codex)-plan-/.test(name)))("%s is no request that Chat can answer", (name) => {
     expect(readPermission(screen(name), provider(name))).toBeNull();
   });
 

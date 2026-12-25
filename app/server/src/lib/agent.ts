@@ -184,7 +184,7 @@ export async function continueStoppedSessions(handles: string[]): Promise<void> 
   await runYacoJson(['agent', 'continue', ...handles, '--json'], YACO_AGENT_CONTINUE_TIMEOUT_MS)
 }
 
-export async function answerAgentSession(handle: string, request: { id: unknown; answers?: unknown; decision?: unknown; text?: unknown }): Promise<boolean> {
+export async function answerAgentSession(handle: string, request: { id: unknown; answers?: unknown; decision?: unknown; text?: unknown; row?: unknown }): Promise<boolean> {
   validateSessionName(handle)
   const data = await runYacoJson(
     ['agent', 'answer', handle, '--stdin', '--json'],

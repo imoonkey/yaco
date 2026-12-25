@@ -19,6 +19,9 @@ export type DialogStep = ({ key: DialogKey } | { paste: string }) & {
 export const permissionKey = ({ allowKey }: PermissionDialog, decision: "allow" | "deny"): DialogKey =>
   (decision === "allow" ? allowKey : "Escape");
 
+/** Null when the plan has no such row now. */
+export const otherApprovalKey = ({ other }: PlanDialog, row: string): DialogKey | null => (other?.row === row ? "1" : null);
+
 const step = (key: DialogKey, isDone: (next: Dialog) => boolean): DialogStep => ({ key, commit: false, isDone: (next) => "kind" in next && isDone(next) });
 
 const planOf = (next: Dialog | PermissionDialog): PlanDialog | null => ("shown" in next && next.shown.kind === "plan" ? next.shown : null);

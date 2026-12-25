@@ -37,6 +37,16 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       await expect(card(page)).toHaveCount(0)
     })
 
+    test('the other row that approves is taken by its own button', async ({ page }) => {
+      await openChat(page, project, session, device)
+      session.request(PLAN)
+      const other = button(page, 'Yes, and use auto mode')
+      await expect(other).toHaveText(device === 'phone' ? 'Use auto mode' : 'Yes, and use auto mode', { useInnerText: true })
+      await other.click()
+      await expect(lastUser(page)).toHaveText('TOOK row 1')
+      await expect(card(page)).toHaveCount(0)
+    })
+
     test('Refuse closes the dialog', async ({ page }) => {
       await openChat(page, project, session, device)
       session.request(PLAN)
@@ -53,6 +63,29 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       await button(page, 'Ask for changes').click()
       await expect(lastUser(page)).toHaveText('TOOK refused: Use Postgres, not files, and say in the plan how long each of the steps takes and why\n2 files, not one', { timeout: 15_000 })
       await expect(card(page)).toHaveCount(0)
+    })
+
+    test('the menu of Codex: Implement, and then Stay in Plan mode for another plan', async ({ page }) => {
+      const codex = new FakeSession(project, 'codex')
+      try {
+        codex.write('user', 'Plan it')
+        await openChat(page, project, codex, device)
+        codex.planMenu(PLAN.plan)
+        await expect(card(page)).toContainText('Implement this plan?')
+        await expect(card(page).getByRole('textbox')).toHaveCount(0)
+        await expect(page.getByTestId('chat-scroller')).toContainText('Create hello.txt with hi.')
+        await button(page, 'Implement').click()
+        await expect(lastUser(page)).toHaveText('TOOK implement')
+        await expect(card(page)).toHaveCount(0)
+
+        codex.planMenu('Another plan')
+        await button(page, 'Stay in Plan mode').click()
+        await expect(lastUser(page)).toHaveText('TOOK stay')
+        await expect(card(page)).toHaveCount(0)
+        await expect(page.getByRole('textbox', { name: 'Message' })).toBeEditable()
+      } finally {
+        codex.dispose()
+      }
     })
 
     test('when somebody is at the text in the terminal, only Open Terminal is left', async ({ page }) => {
