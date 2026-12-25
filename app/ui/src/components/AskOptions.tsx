@@ -5,16 +5,14 @@ import { showHidden } from '../chat/showHidden'
 import { SESSION_LIMIT_MS, toastFailure, write } from '../lib/write'
 import type { AttentionItem } from '../hooks/useAttention'
 
-export function AskOptions({ item, ask, rows, onWrite }: {
+export function AskOptions({ item, ask, onWrite }: {
   item: AttentionItem
   ask: NonNullable<AttentionItem['ask']>
-  /** Changes with each change of the list. */
-  rows: string
   onWrite: (item: AttentionItem) => void
 }) {
   const { generation, message } = item
   const top = useRef<HTMLDivElement>(null)
-  const armed = useArmed(top, rows)
+  const armed = useArmed(top)
   const [sending, setSending] = useState(false)
   const answer = async (option: number) => {
     setSending(true)

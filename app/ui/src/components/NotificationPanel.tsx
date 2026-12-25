@@ -58,10 +58,9 @@ function ContinueButton({ sessions }: { sessions: { project: string; name: strin
   )
 }
 
-function Row({ item, muted, rows, onClick, onDismiss, onWriteAnswer }: {
+function Row({ item, muted, onClick, onDismiss, onWriteAnswer }: {
   item: AttentionItem
   muted: boolean
-  rows: string
   onClick: (item: AttentionItem) => void
   onDismiss?: (item: AttentionItem) => void
   onWriteAnswer?: (item: AttentionItem) => void
@@ -113,7 +112,7 @@ function Row({ item, muted, rows, onClick, onDismiss, onWriteAnswer }: {
             {notice && <> <span className="ml-0.5">{notice}</span></>}
           </div>
         )}
-        {item.ask && onWriteAnswer && <AskOptions item={item} ask={item.ask} rows={rows} onWrite={onWriteAnswer} />}
+        {item.ask && onWriteAnswer && <AskOptions item={item} ask={item.ask} onWrite={onWriteAnswer} />}
         {item.subject.kind === 'sessions' && <ContinueButton sessions={item.subject.sessions} />}
       </div>
     </div>
@@ -140,7 +139,6 @@ function Section({
   onWriteAnswer?: (item: AttentionItem) => void
 }) {
   if (items.length === 0) return null
-  const rows = items.map(({ generation }) => generation).join('\n')
   return (
     <div className="pb-1.5">
       <div
@@ -151,7 +149,7 @@ function Section({
         {tone && <span className="tabular-nums" style={{ color: tone }}>{items.length}</span>}
         <span className="ml-auto font-normal">{action}</span>
       </div>
-      {items.map(item => <Row key={item.generation} item={item} muted={muted} rows={rows} onClick={onClickItem} onDismiss={onDismissItem} onWriteAnswer={onWriteAnswer} />)}
+      {items.map(item => <Row key={item.generation} item={item} muted={muted} onClick={onClickItem} onDismiss={onDismissItem} onWriteAnswer={onWriteAnswer} />)}
     </div>
   )
 }
