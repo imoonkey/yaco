@@ -57,9 +57,7 @@ export function cleanupWorktree(slug: string, opts: CleanupOptions = {}): Cleanu
     assertCommitsHaveRef(worktreeDir);
   }
   assertMerged();
-  assertNoOtherCheckout(repoRoot, branch, worktreeDir);
-  // The entry of a folder that is gone also stops the deletion of a branch.
-  runGit(["worktree", "prune"], repoRoot);
+  dropOtherCheckouts(repoRoot, branch, worktreeDir);
 
   if (existsSync(worktreeDir)) {
     const args = force
@@ -103,16 +101,23 @@ function assertMergedInto(repoRoot: string, branch: string, base: string, prefix
   if (r.status !== 0) throw new CliError(ErrCode.CONFLICT, `${prefix}${branch} is not merged into ${base}`);
 }
 
-/** Git refuses to delete such a branch, also with `-D`. */
-function assertNoOtherCheckout(repoRoot: string, branch: string, worktreeDir: string): void {
+/** Git deletes no branch with another checkout, also with `-D`. The entry of a folder that is gone counts
+ * too. No `prune`: the entry of another worktree can be the only place of its commits. */
+function dropOtherCheckouts(repoRoot: string, branch: string, worktreeDir: string): void {
   const own = existsSync(worktreeDir) ? realpathSync(worktreeDir) : worktreeDir;
-  const other = runGit(["worktree", "list", "--porcelain"], repoRoot).stdout
+  const entries = runGit(["worktree", "list", "--porcelain"], repoRoot).stdout
     .split("\n\n")
     .map((block) => block.split("\n"))
-    .filter((lines) => lines.includes(`branch refs/heads/${branch}`) && !lines.some((line) => line.startsWith("prunable")))
-    .map(([first = ""]) => first.replace(/^worktree /, ""))
-    .find((path) => path !== own);
-  if (other) throw new CliError(ErrCode.CONFLICT, `${branch} is also checked out in ${other}`);
+    .map((lines) => ({
+      path: lines[0]!.replace(/^worktree /, ""),
+      isOnBranch: lines.includes(`branch refs/heads/${branch}`),
+      isGone: lines.some((line) => line.startsWith("prunable")),
+    }));
+  const live = entries.find(({ path, isOnBranch, isGone }) => isOnBranch && !isGone && path !== own);
+  if (live) throw new CliError(ErrCode.CONFLICT, `${branch} is also checked out in ${live.path}`);
+  for (const { path } of entries.filter(({ path, isOnBranch, isGone }) => isGone && (isOnBranch || path === own))) {
+    runGit(["worktree", "remove", path], repoRoot);
+  }
 }
 
 function assertNothingToKeep(worktreeDir: string): void {

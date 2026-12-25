@@ -478,6 +478,20 @@ esac
     expect(clean("leaf", "main").removed).toEqual({ worktree: true, branch: true });
   });
 
+  it.each([false, true])("leaves the entry of another worktree whose folder is away, own folder gone: %s", (ownGone) => {
+    const dir = mergedWorktree("leaf");
+    const other = inRoot(join(root, "other"));
+    const away = inRoot(join(root, "away"));
+    git(repo, "worktree", "add", "-q", "--detach", other);
+    commit(other, "only-here.txt");
+    renameSync(other, away);
+    if (ownGone) rmSync(inRoot(dir), { recursive: true });
+    expect(clean("leaf", "main").removed).toEqual({ worktree: !ownGone, branch: true });
+    expect(git(repo, "worktree", "list")).not.toContain("leaf");
+    renameSync(away, other);
+    expect(git(other, "log", "-1", "--format=%s")).toBe("only-here.txt");
+  });
+
   it("without --base, an unmerged branch keeps its worktree, as in --merged", () => {
     const dir = worktree("leaf");
     expect(row("leaf")).toMatchObject({ action: "keep", reason: expect.stringMatching(/not merged into main/) });
