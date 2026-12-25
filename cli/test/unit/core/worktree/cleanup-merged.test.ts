@@ -459,16 +459,30 @@ esac
     expect(git(repo, "log", "-1", "--format=%s", "task/leaf")).toBe("late");
   });
 
-  it("gives no advice when the branch has another checkout", () => {
+  it("keeps both when the branch has another checkout, and gives no advice", () => {
     const dir = mergedWorktree("leaf");
     git(dir, "switch", "-qc", "foo");
     git(repo, "worktree", "add", "-q", inRoot(join(root, "other")), "task/leaf");
-    expect(() => clean("leaf", "main")).toThrow(/^(?!.*--force).*task\/leaf stays: .*other/s);
+    for (const opts of [{ base: "main" }, {}, { force: true }]) {
+      expect(() => cleanupWorktree("leaf", { cwd: repo, ...opts })).toThrow(/^(?!.*--force).*task\/leaf .*other/s);
+      expect(existsSync(dir)).toBe(true);
+    }
   });
 
-  it("without --base, the refusal names it", () => {
-    worktree("leaf");
-    expect(() => clean("leaf")).toThrow(/cleanup leaf --base <branch>/);
+  it("without --base, an unmerged branch keeps its worktree, as in --merged", () => {
+    const dir = worktree("leaf");
+    expect(row("leaf")).toMatchObject({ action: "keep", reason: expect.stringMatching(/not merged into main/) });
+    expect(() => clean("leaf")).toThrow(/not merged into main.*cleanup leaf --base <branch>/);
+    expect(existsSync(dir)).toBe(true);
     expect(hasBranch("task/leaf")).toBe(true);
+  });
+
+  it("without --base, compares with main and not with the branch of the primary checkout", () => {
+    const dir = worktree("leaf");
+    git(repo, "switch", "-qc", "dev");
+    git(repo, "merge", "-q", "--no-edit", "task/leaf");
+    expect(() => clean("leaf")).toThrow(/not merged into main/);
+    expect(existsSync(dir)).toBe(true);
+    expect(clean("leaf", "dev").removed).toEqual({ worktree: true, branch: true });
   });
 });

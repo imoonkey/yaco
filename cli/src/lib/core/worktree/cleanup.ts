@@ -3,7 +3,7 @@
 import { existsSync, realpathSync } from "node:fs";
 
 import { CliError, ErrCode } from "../errors.ts";
-import { branchExists, resolveRepoRoot, runGit } from "./git.ts";
+import { branchExists, defaultBase, resolveRepoRoot, runGit } from "./git.ts";
 import { changesReason, localFilesReason, sessionReason } from "./keep-reasons.ts";
 import { validateSlug } from "./slug.ts";
 import { worktreeBranch, worktreePath } from "./convention.ts";
@@ -39,13 +39,27 @@ export function cleanupWorktree(slug: string, opts: CleanupOptions = {}): Cleanu
     removed: { worktree: false, branch: false },
   };
 
-  if (opts.base !== undefined) assertMergedInto(repoRoot, branch, opts.base);
+  const base = opts.base ?? defaultBase(repoRoot);
+  const assertMerged = (prefix = ""): void => {
+    if (force) return;
+    try {
+      assertMergedInto(repoRoot, branch, base, prefix);
+    } catch (error) {
+      if (opts.base !== undefined || !(error instanceof CliError)) throw error;
+      throw new CliError(error.code, `${error.message}. If another branch has its commits: ` +
+        `\`yaco worktree cleanup ${slug} --base <branch>\`. --force deletes them`);
+    }
+  };
+
+  // First: the message names all that --force deletes.
+  if (!force && existsSync(worktreeDir)) {
+    assertNothingToKeep(realpathSync(worktreeDir));
+    assertCommitsHaveRef(worktreeDir);
+  }
+  assertMerged();
+  assertNoOtherCheckout(repoRoot, branch, worktreeDir);
 
   if (existsSync(worktreeDir)) {
-    if (!force) {
-      assertNothingToKeep(realpathSync(worktreeDir));
-      assertCommitsHaveRef(worktreeDir);
-    }
     const args = force
       ? ["worktree", "remove", "--force", worktreeDir]
       : ["worktree", "remove", worktreeDir];
@@ -64,15 +78,10 @@ export function cleanupWorktree(slug: string, opts: CleanupOptions = {}): Cleanu
   if (branchExists(repoRoot, branch)) {
     const gone = result.removed.worktree ? "the worktree is removed, but " : "";
     // Again: a commit can come before the worktree goes.
-    if (opts.base !== undefined) assertMergedInto(repoRoot, branch, opts.base, gone);
-    const flag = force || opts.base !== undefined ? "-D" : "-d";
-    const r = runGit(["-c", "advice.forceDeleteBranch=false", "branch", flag, branch], repoRoot);
+    assertMerged(gone);
+    const r = runGit(["-c", "advice.forceDeleteBranch=false", "branch", "-D", branch], repoRoot);
     if (r.status !== 0) {
-      throw new CliError(
-        ErrCode.CONFLICT,
-        `${gone}${branch} stays: ${r.stderr.trim() || `exit ${r.status}`}` +
-          (flag === "-d" ? `. If another branch has its commits: \`yaco worktree cleanup ${slug} --base <branch>\`. --force deletes them` : ""),
-      );
+      throw new CliError(ErrCode.CONFLICT, `${gone}${branch} stays: ${r.stderr.trim() || `exit ${r.status}`}`);
     }
     result.removed.branch = true;
   }
@@ -92,6 +101,18 @@ function assertMergedInto(repoRoot: string, branch: string, base: string, prefix
   }
   const r = runGit(["merge-base", "--is-ancestor", `refs/heads/${branch}`, `refs/heads/${base}`], repoRoot);
   if (r.status !== 0) throw new CliError(ErrCode.CONFLICT, `${prefix}${branch} is not merged into ${base}`);
+}
+
+/** Git refuses to delete such a branch, also with `-D`. */
+function assertNoOtherCheckout(repoRoot: string, branch: string, worktreeDir: string): void {
+  const own = existsSync(worktreeDir) ? realpathSync(worktreeDir) : worktreeDir;
+  const other = runGit(["worktree", "list", "--porcelain"], repoRoot).stdout
+    .split("\n\n")
+    .map((block) => block.split("\n"))
+    .filter((lines) => lines.includes(`branch refs/heads/${branch}`) && !lines.some((line) => line.startsWith("prunable")))
+    .map(([first = ""]) => first.replace(/^worktree /, ""))
+    .find((path) => path !== own);
+  if (other) throw new CliError(ErrCode.CONFLICT, `${branch} is also checked out in ${other}`);
 }
 
 function assertNothingToKeep(worktreeDir: string): void {
