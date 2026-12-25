@@ -86,7 +86,7 @@ mid-layer `yaco agent claude ...` is rejected with USAGE (canonical is
 
 **Send optimistic hint:** `send()` writes `status=processing` to the state file before `sendKeys`, so `agent list` / `status` don't show a stale pre-send idle buffer. The hook remains authority and will overwrite. On sendKeys failure, the hint is reverted only if the session is still alive and the state file hasn't been replaced.
 
-**Input delivery:** `sendKeys()` pastes the text in parts of at most one line and 500 characters (bracketed paste, `paste-buffer -p`), because Claude folds a larger paste into a block. Then it sends a real `Enter`. The caller can check the screen before each paste and before the Enter. Text newlines stay part of the message; submission is always the final `Enter`. This avoids Codex slash-command autocomplete consuming partial input before the submit key arrives.
+**Input delivery:** `sendKeys()` pastes the text in parts of at most one line and 500 characters (bracketed paste, `paste-buffer -p`), because Claude folds a larger paste into a block. Then it sends a real `Enter`. The caller can check the screen before each paste and before the Enter. One start of tmux pastes a part, loads the next one and gives the screen for its check, so a message takes one start for each part. Text newlines stay part of the message; submission is always the final `Enter`. This avoids Codex slash-command autocomplete consuming partial input before the submit key arrives.
 
 **Internal slash commands:** provider-title sync (`/rename <handle>`) uses
 `sendKeysWhenInputEmpty()` in `guarded-input.ts`. If the input box is open and empty,

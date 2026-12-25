@@ -1,4 +1,4 @@
-/** The order of looks, pastes and Enter, over a fake tmux that records its calls. */
+/** The order of looks, pastes and Enter, over a fake tmux that records the commands of each start. */
 
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
@@ -21,7 +21,12 @@ const calls = () => {
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "yaco-send-keys-"));
-  writeFileSync(join(dir, "tmux"), `#!/bin/sh\necho "$1" >> "${dir}/calls"\ncat > /dev/null\n`);
+  writeFileSync(join(dir, "tmux"), `#!/bin/sh
+line="$1"; next=
+for arg in "$@"; do [ -n "$next" ] && line="$line $arg"; next=; [ "$arg" = ";" ] && next=1; done
+echo "$line" >> "${dir}/calls"
+cat > /dev/null
+`);
   chmodSync(join(dir, "tmux"), 0o755);
   process.env["PATH"] = `${dir}:${PATH}`;
   process.env["YACO_AGENT_SESSIONS_DIR"] = join(dir, "sessions");
@@ -33,13 +38,15 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const PASTED = ["load-buffer", "paste-buffer", "load-buffer", "paste-buffer"];
 const LOOK = "capture-pane";
+const FIRST = `load-buffer ${LOOK}`;
+const NEXT = `paste-buffer ${FIRST}`;
+const PASTED = [FIRST, NEXT, "paste-buffer"];
 
 it("looks before each paste and before the Enter", () => {
   const looks: [boolean, number][] = [];
   sendKeys("fake", "one\ntwo", (pasted) => { looks.push([pasted, calls().length]); });
-  expect(looks).toEqual([[false, 1], [true, 3], [true, 5]]);
+  expect(looks).toEqual([[false, 1], [true, 2], [true, 4]]);
   expect(calls()).toEqual([...PASTED, LOOK, "send-keys"]);
 });
 
@@ -53,7 +60,7 @@ it("presses no Enter when the last look throws", () => {
 it("pastes nothing more when a look throws", () => {
   expect(() => sendKeys("fake", "one\ntwo", (pasted) => { if (pasted) throw new Error("a dialog opened"); }))
     .toThrow("a dialog opened");
-  expect(calls()).toEqual(["load-buffer", "paste-buffer", "load-buffer", "delete-buffer"]);
+  expect(calls()).toEqual([FIRST, NEXT, "delete-buffer"]);
 });
 
 it("looks before each image too, and pastes a path as one", () => {
@@ -61,17 +68,17 @@ it("looks before each image too, and pastes a path as one", () => {
   const path = `/u/${"long".repeat(200)}.png`;
   sendKeys("fake", "one", (pasted, images) => { looks.push([pasted, images]); }, [path, "/u/b.png"]);
   expect(looks).toEqual([[false, 0], [true, 0], [true, 1], [true, 2]]);
-  expect(calls()).toEqual([...Array(3).fill(["load-buffer", "paste-buffer"]).flat(), LOOK, "send-keys"]);
+  expect(calls()).toEqual([FIRST, NEXT, NEXT, "paste-buffer", LOOK, "send-keys"]);
 });
 
 it("sends nothing when the session ended", () => {
   deleteSession(STATE);
   expect(() => sendKeys("fake", "one", () => {})).toThrow('the agent of "fake" ended');
-  expect(calls()).toEqual(["load-buffer", "delete-buffer"]);
+  expect(calls()).toEqual([FIRST, "delete-buffer"]);
 });
 
 it("sends nothing to the shell that an agent of the user left in its pane", () => {
   writeState({ ...STATE, pane: "%7", pid: spawnSync("true").pid });
   expect(() => sendKeys("fake", "one", () => {})).toThrow('the agent of "fake" ended');
-  expect(calls()).toEqual(["load-buffer", "delete-buffer"]);
+  expect(calls()).toEqual([FIRST, "delete-buffer"]);
 });
