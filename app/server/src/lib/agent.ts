@@ -1,7 +1,7 @@
 import { spawn } from 'child_process'
 import { existsSync } from 'fs'
 import { readdir, readFile } from 'fs/promises'
-import { join } from 'path'
+import { basename, join } from 'path'
 import { setTimeout as sleep } from 'timers/promises'
 import {
   buildDefaultSessionName,
@@ -31,6 +31,8 @@ import {
 } from './constants'
 
 export { isPathDescendantOrEqual } from 'yaco-cli/core/agent'
+
+type ProjectRef = Pick<Project, 'name' | 'path'>
 
 export type AgentSession = Omit<AgentSessionRow, 'projectPath'> & Partial<Pick<AgentSessionRow, 'projectPath'>>
 
@@ -94,6 +96,26 @@ export async function readSessionsFromStateFiles(project: Pick<Project, 'name' |
   }
 
   return sessions
+}
+
+/** The sessions in the path of a project and all that descend from them. One that runs elsewhere
+ * keeps its own project; a folder without a project gives its name. */
+export async function readSessionTree(project: ProjectRef, projects: ProjectRef[]): Promise<AgentSession[]> {
+  const states = (await readStateFiles()).flatMap((state) => {
+    const path = getStateSessionPath(state)
+    return path ? [{ state, path }] : []
+  })
+  const inProject = new Set(states.filter(({ path }) => isPathDescendantOrEqual(path, project.path)).map(({ state }) => state.handle))
+  const shown = new Set(inProject)
+  // The set grows while it is read, so this goes down the whole tree.
+  for (const parent of shown) {
+    for (const { state } of states) if (state.parentSession === parent) shown.add(state.handle)
+  }
+  return states.flatMap(({ state, path }) => {
+    if (!shown.has(state.handle)) return []
+    const home = inProject.has(state.handle) ? project : resolveProjectForPath(path, projects) ?? { name: basename(path), path }
+    return toSessionRow(state, home) ?? []
+  })
 }
 
 export async function readAllSessionsFromStateFiles(projects: Pick<Project, 'name' | 'path'>[]): Promise<AgentSession[]> {

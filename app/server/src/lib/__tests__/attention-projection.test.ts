@@ -890,6 +890,20 @@ describe('badges — actionable items roll up to ancestor sessions', () => {
     expect(snap.badgesBySession['proj::gp']).toMatchObject({ count: 1, color: 'orange' })
   })
 
+  it('a child of another project rolls up to its parent and counts in its own project only', () => {
+    const snap = projectAttention(
+      input({
+        sessions: [
+          sess({ name: 'parent', status: 'idle', statusEnteredAt: 'T1', spawnedBy: 'agent' }),
+          sess({ name: 'child', project: 'other', status: 'crashed', statusEnteredAt: 'T1', exitCode: 1, parentSession: 'parent' }),
+        ],
+      }),
+    )
+    expect(Object.keys(snap.badgesBySession).sort()).toEqual(['other::child', 'proj::parent'])
+    expect(Object.keys(snap.badgesByProject)).toEqual(['other'])
+    expect(snap.global.count).toBe(1)
+  })
+
   it('a multi-agent task does not double-count a shared ancestor', () => {
     // Two bound agents share the same parent; the single task item must add the
     // parent exactly once (dedupe keys per item), and the project badge counts

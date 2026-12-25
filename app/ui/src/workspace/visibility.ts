@@ -1,5 +1,6 @@
 /** While this session is visible, `useAttention` holds its interrupts back and marks it as read. */
 export type WorkspaceVisibilityReport = {
+  /** The project of the attached session, which can be another one than the open project. */
   projectName: string
   attachedSession: string | null
   terminalVisible: boolean

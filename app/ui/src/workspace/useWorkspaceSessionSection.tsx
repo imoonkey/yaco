@@ -282,7 +282,7 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
     const newName = sessionsMgr.renaming.get(s.name)
     return (
       // With the start time, an open menu or rename never goes over to another session.
-      <SessionItem key={`session:${s.name}:${s.createdAt}`} session={s} newName={newName} isActive={shownSessions.has(s.name)} focused={!!focusedSession && s.name === focusedSession} pinned={isPinned} depth={depth}
+      <SessionItem key={`session:${s.name}:${s.createdAt}`} session={s} otherProject={s.project === opts.projectName ? undefined : s.project} newName={newName} isActive={shownSessions.has(s.name)} focused={!!focusedSession && s.name === focusedSession} pinned={isPinned} depth={depth}
         hasChildren={hasChildren}
         collapsed={isCollapsed}
         onToggleCollapse={() => toggleCollapse(s.name)}
@@ -317,8 +317,9 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
     const members = placed.filter(row => row.group === group && !row.late)
     const present = members.filter(row => !row.gone)
     if (members.length === 0) continue
-    // The numbers of the waiting sessions add up to the badge of the project.
-    const waits = present.flatMap(row => sessionsMgr.getSessionWait(row.session.name) ?? [])
+    // The numbers of the waiting sessions add up to the badge of the project. A child of another
+    // project counts there.
+    const waits = present.flatMap(row => (row.session.project === opts.projectName && sessionsMgr.getSessionWait(row.session.name)) || [])
     const tone = waits.some(wait => wait.kind === 'needs-you') ? 'var(--sol-orange)' : 'var(--sol-yellow)'
     const folded = group === 'Quiet' && quietFolded && !searchActive
     const label = (

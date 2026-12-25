@@ -416,10 +416,11 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
       ? mobilePane === 'terminal'
       : visibleTerminalIds(panelLayout.desktop).includes(activeTerminalId)
   }, [isMobile, mobilePane, activeTerminalId, panelLayout.desktop])
+  const attachedProject = projectSessions.find(s => s.name === activeSession)?.project ?? projectName
   useEffect(() => {
     if (!onVisibilityReport) return
-    onVisibilityReport({ projectName, attachedSession: activeSession || null, terminalVisible })
-  }, [onVisibilityReport, projectName, activeSession, terminalVisible])
+    onVisibilityReport({ projectName: attachedProject, attachedSession: activeSession || null, terminalVisible })
+  }, [onVisibilityReport, attachedProject, activeSession, terminalVisible])
 
   useEffect(() => {
     if (!attachIntent || !clearAttachIntent) return

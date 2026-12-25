@@ -499,27 +499,22 @@ function buildHistory(
   return out
 }
 
-function buildParentMap(sessions: LiveSession[]): Map<string, Map<string, string>> {
-  const byProject = new Map<string, Map<string, string>>()
-  for (const s of sessions) {
-    if (!s.parentSession) continue
-    const m = byProject.get(s.project) ?? new Map<string, string>()
-    m.set(s.name, s.parentSession)
-    byProject.set(s.project, m)
-  }
-  return byProject
+/** The key of each session to that of its parent, which can be in another project. */
+function buildParentMap(sessions: LiveSession[]): Map<string, string> {
+  const keyByName = new Map(sessions.map((s) => [s.name, liveKey(s.project, s.name)]))
+  return new Map(sessions.flatMap((s) => {
+    const parent = s.parentSession && keyByName.get(s.parentSession)
+    return parent ? [[liveKey(s.project, s.name), parent] as const] : []
+  }))
 }
 
-function sessionRollupNames(
-  names: string[],
-  parents: Map<string, string> | undefined,
-): Set<string> {
+function sessionRollupKeys(sessionKeys: string[], parents: Map<string, string>): Set<string> {
   const keys = new Set<string>()
-  for (const name of names) {
-    let cur: string | undefined = name
+  for (const key of sessionKeys) {
+    let cur: string | undefined = key
     while (cur && !keys.has(cur)) {
       keys.add(cur)
-      cur = parents?.get(cur)
+      cur = parents.get(cur)
     }
   }
   return keys
@@ -528,7 +523,7 @@ function sessionRollupNames(
 function buildBadges(
   needsYou: AttentionItem[],
   ready: AttentionItem[],
-  parentByProject: Map<string, Map<string, string>>,
+  parents: Map<string, string>,
 ): Pick<AttentionSnapshot, 'badgesByProject' | 'badgesBySession' | 'global'> {
   const byProject = new Map<string, AttentionBadge>()
   const bySession = new Map<string, AttentionBadge>()
@@ -546,8 +541,7 @@ function buildBadges(
 
     const names =
       item.subject.kind === 'session' ? [item.subject.sessionName] : item.subject.sessionNames
-    for (const name of sessionRollupNames(names, parentByProject.get(proj))) {
-      const key = liveKey(proj, name)
+    for (const key of sessionRollupKeys(names.map((name) => liveKey(proj, name)), parents)) {
       bySession.set(key, add(bySession.get(key) ?? { count: 0, color: null }, color))
     }
 

@@ -153,6 +153,17 @@ describe('useWorkspaceSessionSection', () => {
     expect(screen.getByLabelText('1 waiting')).toBeTruthy()
   })
 
+  it('names the project of a child from elsewhere, below its parent, and does not count its wait', () => {
+    const child = { ...makeSession('child', 'blocked', 'lead'), project: 'other' }
+    render(<Harness sessions={[child, makeSession('lead', 'processing'), makeSession('asks', 'blocked')]}
+      waits={{ child: { kind: 'needs-you', since: 1 }, asks: { kind: 'needs-you', since: 2 } }} />)
+    const rows = [...document.querySelectorAll('.session-row')].map(el => el.textContent)
+    expect(rows[0]).toContain('lead')
+    expect(rows[1]).toContain('child')
+    expect(screen.getAllByLabelText(/^project /).map(el => el.getAttribute('aria-label'))).toEqual(['project other'])
+    expect(screen.getByLabelText('1 waiting')).toBeTruthy()
+  })
+
   it('folds the quiet sessions, also after a reload', () => {
     const sessions = [makeSession('works', 'processing'), makeSession('rests', 'idle')]
     const { unmount } = render(<Harness sessions={sessions} />)
