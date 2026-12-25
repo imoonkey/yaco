@@ -827,6 +827,19 @@ describe("G10: send optimistic processing hint", () => {
     expect(m.sendKeysCaptures).toHaveLength(0);
   });
 
+  it("sends nothing to another conversation that has the name by the time of the lock", async () => {
+    const handle = `${TEST_PREFIX}-g10-conversation`;
+    trackHandle(handle);
+    writeState(makeState({ handle, status: "idle", sessionId: "first" }));
+    const other = await acquireLock(join(stateDir(), `.send-${handle}`));
+
+    const sent = sendExclusive(handle, "test", { ifReady: true, conversation: "first" });
+    writeState(makeState({ handle, status: "idle", sessionId: "second" }));
+    other.release();
+    await expect(sent).rejects.toMatchObject({ code: "CONFLICT", message: expect.stringContaining("another conversation") });
+    expect(m.sendKeysCaptures).toHaveLength(0);
+  });
+
   it("with ifReady presses no Enter when a dialog opens during the paste, and keeps its status", () => {
     const handle = `${TEST_PREFIX}-g10-paste`;
     trackHandle(handle);

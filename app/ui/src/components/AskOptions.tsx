@@ -1,0 +1,40 @@
+import { useState } from 'react'
+import { showHidden } from '../chat/showHidden'
+import { toastFailure, write } from '../lib/write'
+import type { AttentionItem } from '../hooks/useAttention'
+
+export function AskOptions({ item: { generation, message }, ask, armed }: {
+  item: AttentionItem
+  ask: NonNullable<AttentionItem['ask']>
+  armed: boolean
+}) {
+  const [sending, setSending] = useState(false)
+  const answer = async (option: number) => {
+    setSending(true)
+    try {
+      await write('POST', '/api/attention/answer', { generation, option })
+    } catch (e) {
+      toastFailure('send the answer', e, generation) // In the row it would move the buttons below.
+      setSending(false)
+    }
+  }
+  return (
+    <>
+      <div className="text-ui-sm" style={{ color: 'var(--sol-text-faint)' }}>No answer: {showHidden(ask.otherwise)}</div>
+      {ask.options.length > 0 && (
+        <div role="group" aria-label={`Answers: ${message}`} className="flex flex-wrap gap-2 pt-1.5 pb-0.5" onClick={(e) => e.stopPropagation()}>
+          {ask.options.map(({ label, final }, i) => (
+            <button
+              key={i} type="button" disabled={sending} aria-disabled={!armed}
+              onClick={() => { if (armed) void answer(i) }}
+              className="chat-plain-button chat-choice px-3 text-left text-ui-md font-medium cursor-pointer"
+              style={i === 0 && !final ? { color: 'var(--sol-blue)', borderColor: 'var(--sol-blue)' } : undefined}
+            >
+              {showHidden(label)}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}

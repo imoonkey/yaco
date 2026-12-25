@@ -1,0 +1,104 @@
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ask, parseAsk } from "../../../src/commands/agent/ask.ts";
+import { askFile, closeAsk, readAsks, type Ask } from "../../../src/lib/core/agent/asks.ts";
+import type { CallingAgent } from "../../../src/lib/core/agent/whoami.ts";
+
+let home: string;
+const AT = "2026-12-25T10:00:00.000Z";
+const caller = (handle: string): CallingAgent => ({ handle, createdAt: AT, sessionId: `id-${handle}` });
+
+function session(handle: string, extra: Record<string, unknown> = {}): void {
+  writeFileSync(join(home, "sessions", `${handle}.json`), JSON.stringify({
+    handle, provider: "claude", sessionPath: home, pid: process.pid, sessionId: `id-${handle}`, status: "processing", createdAt: AT, spawnedBy: "user:web", ...extra,
+  }));
+}
+
+const MERGE = ["merge-12", "Merge pull request 12?", "--option", "Merge now", "--option", "Do not merge", "--else", "It stays open"];
+
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), "yaco-ask-"));
+  vi.stubEnv("YACO_HOME", home);
+  mkdirSync(join(home, "sessions"));
+  session("lead");
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  rmSync(home, { recursive: true, force: true });
+});
+
+describe("yaco agent ask", () => {
+  it("files a question of the conversation, and the same id replaces it", async () => {
+    await ask(MERGE, caller("lead"));
+    const open = await ask(["merge-12", "Merge it today?", "--else", "It stays open"], caller("lead"));
+    expect(open).toMatchObject([{ sessionId: "id-lead", id: "merge-12", question: "Merge it today?", options: [], otherwise: "It stays open" }]);
+  });
+
+  it("says in the label that an option is final", async () => {
+    expect(parseAsk(["a", "Delete them?", "--final-option", "Delete", "--option", "Keep", "--else", "They stay"]))
+      .toMatchObject({ options: [{ label: "Delete, final", final: true }, { label: "Keep" }] });
+  });
+
+  it("closes only its own question", async () => {
+    session("other");
+    await ask(MERGE, caller("lead"));
+    expect(await ask(["merge-12", "--close"], caller("other"))).toEqual([]);
+    expect(await ask([], caller("lead"))).toHaveLength(1);
+    expect(await ask(["merge-12", "--close"], caller("lead"))).toEqual([]);
+  });
+
+  it("sends an agent of another agent to its parent", async () => {
+    session("child", { spawnedBy: "agent", parentSession: "lead" });
+    await expect(ask(MERGE, caller("child"))).rejects.toThrow("yaco agent send lead");
+    expect(await readAsks()).toEqual([]);
+  });
+
+  it.each([null, "unknown"] as const)("refuses a caller that is no session (%s)", async (from) => {
+    await expect(ask(MERGE, from)).rejects.toThrow("only an agent");
+  });
+
+  it("holds at most five, and still takes a new text for one of them", async () => {
+    for (let i = 0; i < 5; i++) await ask([`q${i}`, "Which?", "--else", "none"], caller("lead"));
+    await expect(ask(["q5", "Which?", "--else", "none"], caller("lead"))).rejects.toThrow("5 questions are open");
+    expect(await ask(["q0", "What?", "--else", "none"], caller("lead"))).toHaveLength(5);
+  });
+
+  it.each([
+    [["merge-12", "Merge?"], "else"],
+    [["../x", "Merge?", "--else", "x"], "id"],
+    [["a", "Merge\nit?", "--else", "x"], "one line"],
+    [["a", "Merge \u202eit?", "--else", "x"], "hidden"],
+    [["a", "x".repeat(201), "--else", "x"], "at most 200"],
+    [["a", "Merge?", "--else", "x", "--option", "A", "--option", "A"], "the same"],
+    [["a", "Merge?", "--else", "x", "--option", "1", "--option", "2", "--option", "3", "--option", "4"], "at most 3"],
+    [["a", "--answer", "0"], "unknown flag"],
+    [["a", "Merge", "it", "--else", "x"], "quotes"],
+  ])("refuses %j", (argv, reason) => {
+    expect(() => parseAsk(argv)).toThrow(reason);
+  });
+});
+
+describe("the files", () => {
+  const held = { sessionId: "s1", id: "a", at: AT, question: "Merge?", options: [], otherwise: "x" };
+
+  const saveAsk = (ask: Ask) => {
+    mkdirSync(join(home, "asks"), { recursive: true });
+    writeFileSync(askFile(ask.sessionId, ask.id), JSON.stringify(ask));
+  };
+
+  it("does not close a newer version", async () => {
+    saveAsk({ ...held, at: "2026-12-25T11:00:00.000Z" });
+    expect(await closeAsk("s1", "a", AT)).toBe(false);
+    expect(await readAsks("s1")).toHaveLength(1);
+  });
+
+  it("leaves out a damaged file, and takes no path as a name", async () => {
+    saveAsk(held);
+    writeFileSync(join(home, "asks", "s1.b.json"), "{");
+    expect(await readAsks()).toEqual([held]);
+    expect(() => askFile("../s", "a")).toThrow();
+    expect(existsSync(join(home, "asks", "s1.a.json"))).toBe(true);
+  });
+});

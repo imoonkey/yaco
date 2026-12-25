@@ -12,6 +12,7 @@ import { extractResume, firstWordIndex } from "../../lib/core/agent/providers/ar
 import { start, requireProviderExecutable } from "./start.ts";
 import { sendExclusive } from "./send.ts";
 import { answer, parseAnswerRequest } from "./answer.ts";
+import { ask, ASK_USAGE, renderAsks } from "./ask.ts";
 import { askParent } from "./ask-parent.ts";
 import { interrupt } from "./interrupt.ts";
 import { continueStopped } from "./continue.ts";
@@ -44,12 +45,14 @@ const USAGE = `  yaco agent start <provider> ["prompt"] [-n|--name <handle>] [--
   yaco agent send <name> "message" [--wait [--timeout-ms <ms>]]
   yaco agent send <name> --stdin                (read message from stdin)
                           [--if-ready]         (refuse unless idle or processing)
+                          [--conversation <id>] (refuse when the session has another one now)
                           [--image <path>]     (attach an image file; can repeat)
   yaco agent answer <name> --stdin              (answer the question on its screen: {"id","answers":[{"options":[0],"text"}]},
                                                  or the permission request: {"id","decision":"allow"|"deny"};
                                                  a refused plan can have a "text": what to change;
                                                  the user can allow a plan with the "row" of \`otherApproval\`;
                                                  \`status --json\` has the id and the options in \`prompt\`)
+  ${ASK_USAGE}
   yaco agent ask-parent <name>                  (the app: tell the parent of a session about its permission request)
   yaco agent interrupt <name>                   (stop the current turn; refuses while a dialog is open)
   yaco agent continue <name>... | --all         (go on after the usage limit: closes its menu, then sends one message;
@@ -116,7 +119,7 @@ function helpOf(sub: string): string {
 
 /** Subcommands without a help text of their own, where `--help` is a flag at any place. */
 const HELP_ANYWHERE = new Set([
-  "answer", "ask-parent", "capture", "continue", "interrupt", "kill", "list", "mark-crashed", "rename", "status", "whoami",
+  "answer", "ask", "ask-parent", "capture", "continue", "interrupt", "kill", "list", "mark-crashed", "rename", "status", "whoami",
 ]);
 
 /** `send` passes text on: after its first argument, `--help` is a part of the message. `start`
@@ -140,6 +143,7 @@ interface ParsedSubArgs {
     path?: string;
     stdin: boolean;
     ifReady: boolean;
+    conversation?: string;
     images: string[];
     reconcile: boolean;
   };
@@ -179,7 +183,7 @@ function lineCount(arg: string | undefined): number {
 
 const SUB_FLAGS = {
   "_send-when-input-empty": ["--timeout-ms"],
-  send: ["--stdin", "--if-ready", "--image", "--wait", "--timeout-ms"],
+  send: ["--stdin", "--if-ready", "--conversation", "--image", "--wait", "--timeout-ms"],
   answer: ["--stdin"],
   "ask-parent": [],
   interrupt: [],
@@ -195,7 +199,7 @@ const SUB_FLAGS = {
   rename: [],
 } satisfies Record<string, string[]>;
 
-const VALUE_FLAGS = new Set(["--timeout-ms", "--image", "--lines", "--strip-ansi", "--path"]);
+const VALUE_FLAGS = new Set(["--timeout-ms", "--conversation", "--image", "--lines", "--strip-ansi", "--path"]);
 
 /** After the first argument, a flag that is not theirs is a part of the text. */
 const TEXT_SUBS = new Set(["_send-when-input-empty", "send"]);
@@ -225,6 +229,7 @@ function parseSubArgs(sub: keyof typeof SUB_FLAGS, argv: string[]): ParsedSubArg
       case "--if-ready": options.ifReady = true; break;
       case "--reconcile": options.reconcile = true; break;
       case "--timeout-ms": options.timeoutMs = parseTimeoutMs(value()); break;
+      case "--conversation": options.conversation = value(); break;
       case "--image": options.images.push(imagePath(value())); break;
       case "--lines": options.lines = lineCount(value()); break;
       case "--strip-ansi": options.stripAnsi = value() !== "false"; break;
@@ -429,18 +434,18 @@ export async function handleAgent(
       } else {
         message = parsed.positional.slice(1).join(" ");
       }
-      const { ifReady, images } = parsed.options;
+      const { ifReady, images, conversation } = parsed.options;
       if (!message.trim() && images.length === 0) {
         throw new CliError(ErrCode.USAGE, 'the message is empty: yaco agent send <name> "message" | --stdin');
       }
       if (parsed.options.wait) {
         // BEFORE the send, because a fast reply can land between the send and the wait.
         const origin = await resolveSendWaitOrigin(name);
-        await sendExclusive(name, message, { ifReady, images });
+        await sendExclusive(name, message, { ifReady, images, conversation });
         const result = await waitForAgentCompletion(name, origin, { timeoutMs: parsed.options.timeoutMs });
         return dual(parsed.options.json || opts.json, result, () => result.text);
       }
-      await sendExclusive(name, message, { ifReady, images });
+      await sendExclusive(name, message, { ifReady, images, conversation });
       return dual(
         parsed.options.json || opts.json,
         { sent: { name, length: message.length } },
@@ -460,6 +465,11 @@ export async function handleAgent(
         sent ? {} : { already: true },
         () => (sent ? `answered ${name}\n` : `${name} already has this answer\n`),
       );
+    }
+
+    case "ask": {
+      const open = await ask(rest.filter((arg) => arg !== "--json"));
+      return dual(opts.json || rest.includes("--json"), { open }, () => renderAsks(open));
     }
 
     case "ask-parent": {

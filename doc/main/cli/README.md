@@ -22,6 +22,7 @@
 16. **[gate.md](gate.md)** — `yaco gate` surface and `cli/src/lib/core/gate/`: the thin verb over `scripts/gate.sh` (floor-from-diff exit gate). Session-worktree root via `show-toplevel`, default base `merge-base(HEAD, main)` (or `master`), doctor-style `{ok,data}` status envelope (red gate ≠ CLI error), `dirty` as a separate signal, streamed (not buffered) stderr. `codify-process-gate` v1, stateless.
 17. **[schedule.md](schedule.md)** — `yaco schedule {list,add,set,rm,run}` surface and `cli/src/lib/core/schedule/` (exported as `yaco-cli/core/schedule`): cron, validation, the store with its lock, and the runs, shared with the app server.
 18. **[prompts.md](prompts.md)** — the question or permission request that an agent has open: hook records under `${YACO_HOME}/prompts/`, the strict dialog parsers, and `yaco agent answer`.
+19. **[asks.md](asks.md)** — `yaco agent ask`: a question to the user while the agent works on, and its row in the bell.
 
 ## Dev
 

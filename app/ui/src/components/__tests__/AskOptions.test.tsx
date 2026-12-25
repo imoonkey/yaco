@@ -1,0 +1,96 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
+import { NotificationBell } from '../NotificationBell'
+import type { AttentionItem } from '../../hooks/useAttention'
+
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
+
+const question = (id: string, options: { label: string; final?: true }[]): AttentionItem => ({
+  generation: id, type: 'session_ask', tier: 'action', group: 'needs-you', subject: { kind: 'session', project: 'p', sessionName: 'lead' },
+  title: 'Asks you', message: `Question ${id}?`, tsMs: Date.now(), count: 1, interrupt: false, ask: { options, otherwise: 'It stays open' },
+})
+const A = question('a', [{ label: 'Merge now' }, { label: 'Leave it' }])
+const B = question('b', [{ label: 'Delete, final', final: true }, { label: 'Keep' }])
+
+const dismiss = vi.fn()
+const click = vi.fn()
+const bell = (needsYou: AttentionItem[]) => (
+  <NotificationBell
+    snapshot={{ needsYou, ready: [], recentDone: [], badgesByProject: {}, badgesBySession: {}, global: { count: needsYou.length, color: 'orange' }, withParent: [] }}
+    onItemClick={click} ackSession={vi.fn()} ackTask={vi.fn()} dismissNeedsYou={dismiss} clear={vi.fn()} requestPermission={vi.fn()}
+    voiceReadback={{ supported: false } as never} open onOpenChange={vi.fn()}
+  />
+)
+let answerStatus = 204
+const answers = () => vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/attention/answer').map(([, init]) => JSON.parse(String(init?.body)))
+const tap = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  answerStatus = 204
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => (url === '/api/attention/answer'
+    ? new Response(answerStatus === 204 ? null : JSON.stringify({ error: 'the input box has unsent text' }), { status: answerStatus })
+    : Response.json({ recent: [] }))))
+})
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); vi.clearAllMocks() })
+
+describe('a question of an agent in the bell', () => {
+  it('sends the tapped option once, and does not open the session', async () => {
+    render(bell([A]))
+    expect(screen.getByText('No answer: It stays open')).toBeTruthy()
+    await wait(600)
+    tap('Leave it')
+    tap('Merge now')
+    await wait(0)
+    expect(answers()).toEqual([{ generation: 'a', option: 1 }])
+    expect(click).not.toHaveBeenCalled()
+  })
+
+  it('ignores a tap just after the list moved', async () => {
+    const { rerender } = render(bell([A, B]))
+    tap('Merge now')
+    await wait(600)
+    rerender(bell([B]))
+    tap('Keep')
+    expect(answers()).toEqual([])
+    await wait(600)
+    tap('Keep')
+    expect(answers()).toEqual([{ generation: 'b', option: 1 }])
+  })
+
+  it('starts the time again when a list goes and comes back', async () => {
+    const { rerender } = render(bell([A]))
+    await wait(600)
+    rerender(bell([B, A]))
+    rerender(bell([A]))
+    tap('Merge now')
+    expect(answers()).toEqual([])
+  })
+
+  it('highlights the advice, and never an option that is final', () => {
+    render(bell([A, B]))
+    const isHighlighted = (name: string) => screen.getByRole('button', { name }).style.color !== ''
+    expect(['Merge now', 'Leave it', 'Delete, final', 'Keep'].map(isHighlighted)).toEqual([true, false, false, false])
+  })
+
+  it('keeps the row and says why when the answer is refused', async () => {
+    answerStatus = 409
+    render(bell([A]))
+    await wait(600)
+    tap('Merge now')
+    await wait(0)
+    expect(toast.error).toHaveBeenCalledWith('Failed to send the answer: the input box has unsent text', { id: 'a' })
+    expect(screen.getByRole('button', { name: 'Merge now' })).toHaveProperty('disabled', false)
+  })
+
+  it('stays when all is marked as read, and goes with its own X', () => {
+    render(bell([A]))
+    tap('Mark all read')
+    expect(dismiss).not.toHaveBeenCalled()
+    tap('Dismiss')
+    expect(dismiss).toHaveBeenCalledWith(A)
+  })
+})

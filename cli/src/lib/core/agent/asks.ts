@@ -1,0 +1,72 @@
+/** The questions that an agent has open for the user while it works on. One file for each, by the
+ * conversation, so they are there again after a restore. -> See: `doc/main/cli/asks.md` */
+
+import { readdir, readFile, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { asksDir } from "../paths/yaco-home.ts";
+
+export interface AskOption {
+  /** What the button shows is what the agent gets. */
+  label: string;
+  final?: true;
+}
+
+export interface Ask {
+  sessionId: string;
+  id: string;
+  at: string;
+  question: string;
+  options: AskOption[];
+  /** What the agent does with no answer. */
+  otherwise: string;
+}
+
+export const ASK_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const SESSION_ID = /^[A-Za-z0-9-]{1,64}$/;
+
+export const askFile = (sessionId: string, id: string): string => {
+  if (!SESSION_ID.test(sessionId) || !ASK_ID.test(id)) throw new Error("invalid question");
+  return join(asksDir(), `${sessionId}.${id}.json`);
+};
+
+const isText = (value: unknown): value is string => typeof value === "string" && value !== "";
+
+function parseAsk(raw: string): Ask | null {
+  try {
+    const { sessionId, id, at, question, options, otherwise } = JSON.parse(raw) as Partial<Record<keyof Ask, unknown>>;
+    if (![sessionId, id, at, question, otherwise].every(isText) || Number.isNaN(Date.parse(at as string))) return null;
+    if (!Array.isArray(options) || !options.every((option) => isText((option as AskOption | null)?.label))) return null;
+    return { sessionId, id, at, question, otherwise, options: (options as AskOption[]).map(({ label, final }) => ({ label, ...(final && { final }) })) } as Ask;
+  } catch {
+    return null;
+  }
+}
+
+/** An answer or a close can take a file, or the folder can be new. */
+const ifPresent = <T>(read: Promise<T>): Promise<T | null> =>
+  read.catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  });
+
+async function readAsk(path: string): Promise<Ask | null> {
+  const raw = await ifPresent(readFile(path, "utf-8"));
+  return raw === null ? null : parseAsk(raw);
+}
+
+/** Of one conversation or of all, the oldest first. */
+export async function readAsks(sessionId?: string): Promise<Ask[]> {
+  const files = (await ifPresent(readdir(asksDir())) ?? [])
+    .filter((file) => file.endsWith(".json") && (sessionId === undefined || file.startsWith(`${sessionId}.`)));
+  const asks = await Promise.all(files.map((file) => readAsk(join(asksDir(), file))));
+  return asks.filter((ask) => ask !== null).sort((a, b) => a.at.localeCompare(b.at));
+}
+
+/** With `at`, only that version: the agent can have put another question under the same id. */
+export async function closeAsk(sessionId: string, id: string, at?: string): Promise<boolean> {
+  const path = askFile(sessionId, id);
+  const held = await readAsk(path);
+  if (!held || (at !== undefined && held.at !== at)) return false;
+  await rm(path, { force: true });
+  return true;
+}

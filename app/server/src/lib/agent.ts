@@ -160,11 +160,11 @@ export async function fetchAllSessionsFromCli(
 
 /** Through stdin: as an argument, a text that starts with `-` parses as a flag. */
 export async function sendToSession(
-  handle: string, message: string, { ifReady = false, images = [] }: { ifReady?: boolean; images?: string[] } = {},
+  handle: string, message: string, { ifReady = false, images = [], conversation }: { ifReady?: boolean; images?: string[]; conversation?: string } = {},
 ): Promise<void> {
   validateSessionName(handle)
   await runYacoJson(
-    ['agent', 'send', handle, '--stdin', ...(ifReady ? ['--if-ready'] : []), ...images.flatMap(path => ['--image', path]), '--json'],
+    ['agent', 'send', handle, '--stdin', ...(ifReady ? ['--if-ready'] : []), ...(conversation ? ['--conversation', conversation] : []), ...images.flatMap(path => ['--image', path]), '--json'],
     YACO_AGENT_SEND_TIMEOUT_MS + images.length * YACO_AGENT_SEND_IMAGE_TIMEOUT_MS,
     { input: message },
   )

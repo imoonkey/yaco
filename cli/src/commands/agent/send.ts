@@ -18,6 +18,8 @@ export interface SendOptions {
   /** Absolute paths. Implies `ifReady`. */
   images?: readonly string[];
   from?: CallingAgent | null;
+  /** The session id that the text is for: the name can have another one by now. */
+  conversation?: string;
 }
 
 /** Null for a person. The app says that its user calls, because its server can run in the
@@ -40,11 +42,12 @@ export async function sendExclusive(name: string, message: string, opts: SendOpt
 }
 
 /** The caller holds the send lock. */
-export function send(target: InputTarget, message: string, { ifReady = false, images = [], from = null }: SendOptions = {}): void {
+export function send(target: InputTarget, message: string, { ifReady = false, images = [], from = null, conversation }: SendOptions = {}): void {
   const name = target.handle;
   // Only a plain send to a `blocked` session goes to a dialog: that is its purpose. An unknown
   // startup screen gets nothing.
   const now = readState(name);
+  if (conversation !== undefined && now?.sessionId !== conversation) throw new CliError(ErrCode.CONFLICT, "the session has another conversation now");
   const mustBeReady = ifReady || images.length > 0;
   const answers = !mustBeReady && now !== null && !takesText(now) && now.createdAt === target.createdAt;
   if (answers) {

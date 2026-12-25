@@ -2,6 +2,7 @@
  * doc/main/app/ui/notifications.md */
 
 import { clampText, withoutMarkdown } from './plain-text'
+import type { Ask, AskOption } from 'yaco-cli/core/agent'
 import type { YacoEvent } from './eventsLog'
 
 export type AttentionTier = 'critical' | 'action' | 'handoff' | 'fyi'
@@ -9,6 +10,7 @@ export type AttentionTier = 'critical' | 'action' | 'handoff' | 'fyi'
 export type AttentionType =
   | 'session_crashed'
   | 'session_blocked'
+  | 'session_ask'
   | 'task_blocked'
   | 'session_idle'
   | 'session_limit'
@@ -37,6 +39,7 @@ export interface AttentionItem {
   tsMs: number
   count: number
   interrupt: boolean
+  ask?: { options: AskOption[]; otherwise: string }
 }
 
 export type BadgeColor = 'red' | 'orange' | 'yellow' | null
@@ -74,6 +77,7 @@ export interface LiveSession {
   workingSince?: string
   askedAt?: string
   notice?: string
+  asks?: Ask[]
 }
 
 export interface LiveTask {
@@ -132,6 +136,7 @@ export function taskGenerationId(
 const TIER_BY_TYPE: Record<AttentionType, AttentionTier> = {
   session_crashed: 'critical',
   session_blocked: 'action',
+  session_ask: 'action',
   session_limit: 'action',
   task_blocked: 'action',
   session_idle: 'handoff',
@@ -301,6 +306,33 @@ function buildOpenAct(input: ProjectionInput): AttentionItem[] {
 
   return [...items, ...limitItems(input.sessions)]
 }
+
+const askGeneration = (s: LiveSession, { id, at }: Ask): string => `session_ask:${s.project}::${s.name}:${id}:${at}`
+
+/** The question behind a row, also to answer it. */
+export function findAsk(sessions: LiveSession[], generation: string): { session: LiveSession; ask: Ask } | undefined {
+  for (const session of sessions) {
+    const ask = session.asks?.find((held) => askGeneration(session, held) === generation)
+    if (ask) return { session, ask }
+  }
+  return undefined
+}
+
+/** Not in `buildOpenAct`: a question makes no event, no alert and no history. */
+const askItems = (sessions: LiveSession[]): AttentionItem[] =>
+  sessions.filter(({ status }) => status !== 'crashed').flatMap((s) => (s.asks ?? []).map((ask) => ({
+    generation: askGeneration(s, ask),
+    type: 'session_ask' as const,
+    tier: TIER_BY_TYPE.session_ask,
+    group: 'needs-you' as const,
+    subject: { kind: 'session' as const, project: s.project, sessionName: s.name },
+    title: 'Asks you',
+    message: ask.question,
+    tsMs: Date.parse(ask.at),
+    count: 1,
+    interrupt: false,
+    ask: { options: ask.options, otherwise: ask.otherwise },
+  })))
 
 const sinceMs = (s: LiveSession): number => Date.parse(s.statusEnteredAt ?? '') || 0
 
@@ -636,7 +668,7 @@ export function projectAttention(input: ProjectionInput): AttentionSnapshot {
   const classified = classifyAct(input, live)
   const open = classified.filter((c) => c.disposition === 'NEEDS_YOU').map((c) => c.item)
   // A limit can stay for days: a question comes first.
-  const needsYou = [...byWait(open.filter((item) => item.type !== 'session_limit')), ...open.filter((item) => item.type === 'session_limit')]
+  const needsYou = [...byWait(open.filter((item) => item.type !== 'session_limit')), ...byWait(askItems(input.sessions)), ...open.filter((item) => item.type === 'session_limit')]
   const liveOutOfRecent = new Set(
     classified.filter((c) => c.disposition !== 'ACKED').map((c) => c.item.generation),
   )

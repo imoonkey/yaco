@@ -37,6 +37,8 @@ tab still gets interrupted. There is no capped notification inbox.
 - "Finished" waits until the last session below was idle for `FINISHED_HOLD_MS` (15 s), because its report can still wake the parent.
 - Both live sections go by project, the oldest wait first: of the projects, and in each.
 
+A question that an agent files with `yaco agent ask` is a silent row with buttons in "Needs you". -> See: [asks.md](../../cli/asks.md)
+
 ## Two Facets, Two Loci
 
 A backgrounded tab suppresses client fetches (`useApi.ts` returns early while
