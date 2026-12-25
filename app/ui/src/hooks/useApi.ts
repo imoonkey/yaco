@@ -8,6 +8,7 @@ import { readFailed, useSSERefresh, type RefreshScope } from './useSSE'
 import { assertOk, errorText } from '../lib/apiError'
 import { lastAnswers, type LastAnswers } from '../lib/lastAnswers'
 import { coalesce, keepEqual } from '../lib/refresh'
+import { liveFetch } from '../lib/liveFetch'
 import { write, WRITE_LIMIT_MS } from '../lib/write'
 
 declare global {
@@ -36,7 +37,7 @@ export async function fetchJson<T>(path: string, signal?: AbortSignal): Promise<
   const ahead = window.__ahead?.[path]
   if (ahead) delete window.__ahead![path]
   try {
-    const res = await (ahead ?? fetch(`${API}${path}`, signal ? { signal } : undefined))
+    const res = await (ahead ?? liveFetch(`${API}${path}`, signal))
     await assertOk(res)
     return await res.json()
   } catch (e) {
