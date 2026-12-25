@@ -205,7 +205,9 @@ describe('GET /:project/search-index — symlinked directories', () => {
     try {
       await Promise.all(Array.from({ length: SEARCH_INDEX_BUDGET + 5 }, (_, i) => writeFile(join(target, `${i}`), '')))
       await symlink(target, join(testProjectPath, 'linked'))
-      expect((await fetchIndex()).filter(e => e.type === 'file')).toHaveLength(SEARCH_INDEX_BUDGET)
+      await writeFile(join(testProjectPath, 'own.txt'), '')
+      const linked = (await fetchIndex()).filter(e => e.path.startsWith('linked/'))
+      expect(linked).toHaveLength(SEARCH_INDEX_BUDGET)
     } finally {
       await rm(target, { recursive: true, force: true })
     }

@@ -26,12 +26,12 @@ export function shouldIgnoreEntry(name: string): boolean {
 async function walkSymlinkedDir(
   dir: string, relPrefix: string, seen: Set<string>,
   files: SearchEntry[],
-  ancestors: Set<string>, colocated: Set<string>
+  ancestors: Set<string>, colocated: Set<string>, limit: number
 ) {
   let entries
   try { entries = await readdir(dir, { withFileTypes: true }) } catch { return }
   for (const entry of entries) {
-    if (files.length >= SEARCH_INDEX_BUDGET) return
+    if (files.length >= limit) return
     if (shouldIgnoreEntry(entry.name)) continue
     const relPath = join(relPrefix, entry.name)
     const abs = join(dir, entry.name)
@@ -45,7 +45,7 @@ async function walkSymlinkedDir(
       try { real = await realpath(abs) } catch { continue }
       if (ancestors.has(real)) continue
       ancestors.add(real)
-      await walkSymlinkedDir(abs, relPath, seen, files, ancestors, colocated)
+      await walkSymlinkedDir(abs, relPath, seen, files, ancestors, colocated, limit)
       ancestors.delete(real)
     } else if (!seen.has(relPath)) {
       seen.add(relPath)
@@ -65,6 +65,7 @@ async function collectSymlinkedFiles(
   try { entries = await readdir(projectPath, { withFileTypes: true }) } catch { return }
   let projectReal: string
   try { projectReal = await realpath(projectPath) } catch { return }
+  const limit = files.length + SEARCH_INDEX_BUDGET
   for (const entry of entries) {
     if (!entry.isSymbolicLink() || shouldIgnoreEntry(entry.name) || colocated.has(entry.name)) continue
     const abs = join(projectPath, entry.name)
@@ -75,7 +76,7 @@ async function collectSymlinkedFiles(
     } catch { continue }
     if (!isDir) continue
     if (real === projectReal || projectReal.startsWith(real + '/')) continue
-    await walkSymlinkedDir(abs, entry.name, seen, files, new Set([real]), colocated)
+    await walkSymlinkedDir(abs, entry.name, seen, files, new Set([real]), colocated, limit)
   }
 }
 
