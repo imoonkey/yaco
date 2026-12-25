@@ -47,8 +47,10 @@ export function fileTransition(state: FileState, event: FileEvent): FileState {
         // Take the new revision, or the next save gets a 409. Not in a conflict: there the stale
         // base makes the user choose before Ctrl+S overwrites the disk.
         if (state.serverContent === event.content) {
-          if (state.status === 'conflict') {
-            return state.serverRevision === event.revision ? state : { ...state, serverRevision: event.revision }
+          // Also a conflict whose file was away for a time.
+          if (state.status === 'conflict' || (state.status === 'missing' && state.baseRevision !== state.serverRevision)) {
+            return state.status === 'conflict' && state.serverRevision === event.revision
+              ? state : { ...state, status: 'conflict', serverRevision: event.revision }
           }
           const status = state.status === 'missing' ? 'dirty' : state.status
           return status === state.status && state.baseRevision === event.revision && state.serverRevision === event.revision
