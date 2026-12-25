@@ -119,9 +119,9 @@ Each frontend hook has a safety-net polling interval in case SSE disconnects:
 ## File Tree Caching
 
 - The server reads one folder level for each request and has no tree cache
-- A project or worktree switch shows a skeleton until the root is read
+- A project or worktree switch shows the last known root, or a skeleton, until the root is read
 - Background refresh updates the tree without blocking the UI
-- Focus/visibility events trigger immediate refresh
+- A focus of the window and a wake refresh at once
 
 ## Revision-Aware File Content API
 

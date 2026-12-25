@@ -148,9 +148,14 @@ The singleton auto-reconnects and fires all callbacks on reconnect to catch up o
 
 ## Caching Strategy
 
-### File Tree
+### Last known lists
 
-The file tree has no cache. A project or worktree switch shows a skeleton until the root is read.
+`lib/lastAnswers.ts` keeps the last answers in the memory of the page. A project or a worktree that was open before is drawn from them at once, and the new answer replaces them; a first open shows a skeleton.
+
+- Kept: the sessions, the pins and the worktrees of a project; the root of the file tree and the git changes of a checkout; the tasks of the last 4 projects. The other lists keep 40 places.
+- `usePolling` takes `last: { answers, key }`. Its `current` is false while `data` is a kept answer.
+- A kept session row can be a session that ended, or one whose name another session has now. `sessions.whenCurrent(name, act)` holds a click, Open beside, Continue, a kill and a rename on it until the first answer. The start time finds the session of the row, and `act` gets its name of now. A session that is gone gives a toast, and after 10 s without an answer the action is given up. A shell has no start time, so its name and provider identify it.
+- `sessionsLoaded`, the reconcile of the terminals and the reset of a removed worktree use only current answers.
 
 ### Session List
 
