@@ -9,7 +9,6 @@ import { getProjectGitignore, type PathIgnore } from '../lib/gitignore'
 import { getColocatedRepos } from '../lib/colocatedRepos'
 import { FILE_SIZE_LIMIT, RAW_FILE_SIZE_LIMIT } from '../lib/constants'
 import { buildSearchIndex, shouldIgnoreEntry } from '../lib/search-index'
-import { differOnlyInForm } from '../lib/disk-names'
 import { editorText, isCrlf, withCrlf } from '../lib/line-ends'
 import { withKeyedLock } from '../lib/keyed-lock'
 import { fail } from '../lib/response'
@@ -291,10 +290,12 @@ app.post('/:project/rename', withProject, async (c) => {
 
   const absNew = validateNewPath(proj.path, newPath)
   if (!absNew) return c.json({ error: 'invalid new path' }, 400)
-  // On a case-insensitive disk, `a` → `A` finds the source itself as the target.
-  const isSameName = differOnlyInForm(resolvedOld.path, absNew)
   const [source, target] = await Promise.all([lstat(resolvedOld.path), lstat(absNew).catch(() => null)])
-  if (target && !(isSameName && target.ino === source.ino && target.dev === source.dev)) return fail(c, 409, 'target already exists')
+  if (target) {
+    // The disk of a Mac finds `a` also as `A`: the folder then has no entry with the new name.
+    const isSource = target.ino === source.ino && target.dev === source.dev
+    if (!isSource || (await readdir(dirname(absNew))).includes(basename(absNew))) return fail(c, 409, 'target already exists')
+  }
 
   await fsRename(resolvedOld.path, absNew)
   return c.json({})

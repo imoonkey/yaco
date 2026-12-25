@@ -7,17 +7,20 @@ import { readGit } from './read-git'
 
 const folded = (path: string): string => path.normalize('NFC').toLowerCase()
 
-export const differOnlyInForm = (a: string, b: string): boolean => folded(a) === folded(b)
+const differOnlyInForm = (a: string, b: string): boolean => folded(a) === folded(b)
 
-/** `path` can be a folder with a slash at the end. A link and a file that is gone keep their name. */
-export async function diskName(root: string, path: string): Promise<string> {
-  if (process.platform !== 'darwin') return path
-  try {
-    const real = relative(await realpath(root), await realpath(join(root, path))) + (path.endsWith('/') ? '/' : '')
-    return differOnlyInForm(real, path) ? real : path
-  } catch {
-    return path
+/** A path can be a folder with a slash at the end. A link and a file that is gone keep their name. */
+export async function diskNames(cwd: string, paths: string[]): Promise<string[]> {
+  if (process.platform !== 'darwin' || paths.length === 0) return paths
+  const root = await realpath(cwd).catch(() => cwd)
+  const names: string[] = []
+  // One at a time: thousands of changes must not fill the few I/O threads.
+  for (const path of paths) {
+    const real = await realpath(join(root, path)).catch(() => null)
+    const name = real === null ? path : relative(root, real) + (path.endsWith('/') ? '/' : '')
+    names.push(differOnlyInForm(name, path) ? name : path)
   }
+  return names
 }
 
 /** The name in the index of the file that is `path` on the disk, when it is another one. */

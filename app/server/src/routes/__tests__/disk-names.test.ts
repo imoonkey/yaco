@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { execFileSync } from 'child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { basename, join } from 'path'
 
@@ -46,6 +46,29 @@ describe.skipIf(!ignoresCase)('names on a disk that ignores the case', () => {
     for (const path of ['A.txt', 'Sub/s.txt']) {
       expect(await file('baseline', path)).toEqual({ content: 'one\n', exists: true })
       expect((await file('diff', path)).diff).toContain('-one\n+two')
+    }
+  })
+
+  it('shows a staged edit that the working copy took back', async () => {
+    writeFileSync(join(project, 'a.txt'), 'two\n')
+    git('add', '-A')
+    writeFileSync(join(project, 'a.txt'), 'one\n')
+    renameSync(join(project, 'a.txt'), join(project, 'A.txt'))
+    expect((await file('diff', 'A.txt')).diff).toContain('-one\n+two')
+  })
+
+  it('shows the name on the disk in a linked repository', async () => {
+    const host = mkdtempSync(join(tmpdir(), 'disk-names-host-'))
+    const linked = project
+    try {
+      symlinkSync(linked, join(host, 'plan'))
+      renameSync(join(linked, 'a.txt'), join(linked, 'A.txt'))
+      writeFileSync(join(linked, 'A.txt'), 'two\n')
+      project = host
+      expect(await paths()).toContain('plan/A.txt')
+    } finally {
+      project = linked
+      rmSync(host, { recursive: true, force: true })
     }
   })
 

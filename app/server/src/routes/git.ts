@@ -4,7 +4,7 @@ import { realpath } from 'fs/promises'
 import { join, dirname, basename, relative, sep } from 'path'
 import { readGit, type GitRead } from '../lib/read-git'
 import { editorText } from '../lib/line-ends'
-import { diskName, indexName } from '../lib/disk-names'
+import { diskNames, indexName } from '../lib/disk-names'
 import { fail } from '../lib/response'
 import { shareNext, type Runs } from '../lib/share-running'
 import { getColocatedRepos } from '../lib/colocatedRepos'
@@ -186,15 +186,17 @@ async function resolveRepoStatus(projectPath: string, prefix: string): Promise<R
   const entries = result.stdout.split('\0').filter(Boolean)
   // By count and not by length: git can give the folder in another Unicode form than the disk.
   const depth = folder.split('/').length - 1
-  const found: GitChange[] = []
+  const paths: string[] = []
+  const statuses: GitChange['status'][] = []
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i]
     const xy = entry.substring(0, 2)
-    const path = prefix + entry.substring(3).split('/').slice(depth).join('/')
-    found.push({ path, status: parseStatus(xy) })
+    paths.push(entry.substring(3).split('/').slice(depth).join('/'))
+    statuses.push(parseStatus(xy))
     if (/[RC]/.test(xy)) i++
   }
-  const changes = await Promise.all(found.map(async (change) => ({ ...change, path: await diskName(projectPath, change.path) })))
+  const names = await diskNames(cwd, paths)
+  const changes = names.map((name, i): GitChange => ({ path: prefix + name, status: statuses[i] }))
 
   gitSnapshots.set(key, changes)
   const stats = statResult.ok ? parseShortstat(statResult.stdout) : { added: 0, deleted: 0 }
@@ -296,13 +298,11 @@ app.get('/:project/diff', withProject, async (c) => {
   const colocated = await colocatedFileRepo(proj.path, filePath)
   const file = colocated ?? { cwd: proj.path, relPath: filePath }
   const { cwd, relPath } = file
-  const diffHead = async (repo: FileRepo) => (await git(repo.cwd, ['diff', 'HEAD', '--', repo.relPath])).stdout
+  const diffHead = async (repo: FileRepo) =>
+    (await git(repo.cwd, ['diff', 'HEAD', '--', repo.relPath])).stdout
+    || (await git(repo.cwd, ['diff', '--cached', 'HEAD', '--', repo.relPath])).stdout
 
   let diff = await diffHead(file)
-
-  if (!diff) {
-    diff = (await git(cwd, ['diff', '--cached', 'HEAD', '--', relPath])).stdout
-  }
 
   if (!diff) {
     const indexed = await indexedFileRepo(file)
