@@ -343,6 +343,7 @@ class Answering {
       const isEnd = this.decision() === "deny" && this.extra("text") === undefined && own.agentType === undefined && !showsBusy(stripAnsi(screen));
       const next = { ...state };
       setStatus(next, isEnd ? "idle" : "processing");
+      if (isEnd) next.idleReason = "interrupted"; // By the user: no "Your turn".
       writeState(withOpenPrompts(next, open.slice(1)));
       return true;
     });

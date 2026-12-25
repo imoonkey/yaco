@@ -101,7 +101,7 @@ it("no agent can take the other row, also not the parent", async () => {
 it("refuses without a text by Escape, which ends the turn", async () => {
   await answer("worker", { id: id(), decision: "deny" });
   expect(tui).toMatchObject({ keys: ["Escape"], taken: "denied" });
-  expect(readState("worker")!.status).toBe("idle");
+  expect(readState("worker")).toMatchObject({ status: "idle", idleReason: "interrupted" });
 });
 
 it("refuses with a text, line by line, and the turn goes on", async () => {
