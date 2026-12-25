@@ -1,12 +1,18 @@
 ## 2026-12-25: An agent asks in the bell and works on, and the tasks show their agents
 
 - `yaco agent ask` files a question with up to 3 options. It is a row with buttons in the bell, with no toast and no push, and the agent works on. Only a tap of the user answers it.
-- A question file that cannot be read hides no other question. When a question is filed, files older than 30 days are deleted, but not those of a session that is there.
+- A question file that cannot be read hides no other question. When a question is filed, questions older than 30 days are deleted, but not those of a session that is there.
 - The tasks view shows the state of the agent of each task, also in Gantt and on a phone, and the number of tasks in each state. The search finds an agent, a worktree or a tag, and the details say why a task is blocked and open its worktree.
 - The tasks view has the layout Now: what needs the user, waits, works, is blocked or can start, in the rows of the Sessions list. It is the default on a phone. Desktop and phone keep their own choice.
 - On a phone, back from the files that a task opened (Show Files) goes to that task.
 - **Fix:** a tick on one acceptance criterion set the whole task to done.
 - -> See: [asks.md](main/cli/asks.md), [notifications.md](main/app/ui/notifications.md), [components.md](main/app/frontend/components.md)
+
+## 2026-12-25: Safari after a deploy, the scroll sync and read aloud
+
+- **Fix:** in Safari a page from before a deploy could end with "The app stopped", also after a reload: Safari kept the 404 of a script that was missing for a moment. The 404 has `Vary: *` now, so Safari asks again.
+- **Fix:** in Safari the scroll sync of a split preview did not come to its end. After a reload, read aloud unlocks its sound with a click and not with the touch before it, which allows no sound on a phone (by the standard, not tried on a phone).
+- -> See: [app-shell.md](main/app/ui/app-shell.md), [editor-and-preview.md](main/app/ui/workspace/editor-and-preview.md), [notifications.md](main/app/ui/notifications.md)
 
 ## 2026-12-25: A worktree operation does not take the page away
 

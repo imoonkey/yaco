@@ -46,6 +46,8 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - A terminal that attaches while a menu is open does not take the keyboard from it, and one that is
   hidden while it attaches gives up the window size.
 - Diagrams in a preview are readable in the dark themes.
+- **Safari** no longer says "The app stopped" after an update of the app, and the two sides of a split
+  preview scroll to the same place.
 
 ### Changed
 
