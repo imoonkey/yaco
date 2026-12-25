@@ -210,6 +210,15 @@ describe('the end of a turn', () => {
   })
 })
 
+describe('the notice that a subagent finished', () => {
+  const start: ChatItem = { key: '1:0', ts: null, kind: 'subagent', callId: 's', name: 'Look' }
+  const done: ChatItem = { key: '5:0', ts: null, kind: 'notice', text: 'Agent "Look" finished', finished: 's' }
+  it('is not drawn below its row, but is when the row is not loaded', () => {
+    expect(toBlocks([start, done]).map(({ key }) => key)).toEqual(['1:0'])
+    expect(toBlocks([done]).map(({ key }) => key)).toEqual(['5:0'])
+  })
+})
+
 describe('the last event', () => {
   it('is not a line beside the conversation, nor the end of the turn', () => {
     expect(lastEvent(page(0, 9, [user(1), interrupted(2), info(3), turnEnd(4)]))?.kind).toBe('interrupted')

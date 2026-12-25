@@ -176,7 +176,8 @@ describe("claude records", () => {
       const state = { kind: "subagent_state", agentId: "a1", callId: "toolu_1" };
       const rest = "<result>I saw <status>failed</status></result>\n<usage><duration_ms>7000</duration_ms></usage>\n";
       expect(ends("completed", 'Agent "x" finished', rest))
-        .toEqual([{ kind: "notice", text: 'Agent "x" finished' }, { ...state, state: "done", durationMs: 7000 }]);
+        .toEqual([{ kind: "notice", text: 'Agent "x" finished', finished: "toolu_1" }, { ...state, state: "done", durationMs: 7000 }]);
+      expect(ends("failed", 'Agent "x" failed: limit')[0]).toEqual({ kind: "notice", text: 'Agent "x" failed: limit' });
       expect(ends("failed", 'Agent "x" failed: limit')[1]).toEqual({ ...state, state: "failed" });
       expect(ends("killed", 'Agent "x" was stopped by user')[1]).toEqual({ ...state, state: "stopped" });
       expect(ends("completed", 'Agent "x" is waiting on its own background work', rest)[1]).toEqual({ ...state, state: "running" });

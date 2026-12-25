@@ -9,8 +9,9 @@ export type ChatItem = { key: string; ts: string | null; leaves?: number; folder
   /** `images`: how many pictures of it the server has. */
   | { kind: 'user'; text: string; images?: number }
   | { kind: 'recap'; text: string }
-  /** `isError`: the provider stopped the turn. */
-  | { kind: 'notice'; text: string; isError?: true }
+  /** `isError`: the provider stopped the turn. `finished`: it says only that the subagent with this
+   * `callId` is done. */
+  | { kind: 'notice'; text: string; isError?: true; finished?: string }
   | { kind: 'agent'; from: string; text: string }
   | { kind: 'assistant'; text: string; questions?: AskedQuestion[]; callId?: string }
   /** `answers`: the `callId` of the questions that this reply in the terminal ends. */
@@ -195,6 +196,7 @@ export function toBlocks(items: ChatItem[]): ChatBlock[] {
   for (const item of items) if (item.kind === 'tool_result') results.set(item.callId, item)
 
   const blocks: ChatBlock[] = []
+  const subagents = new Set<string>()
   let turnFrom = 0
   for (const item of items) {
     if (item.kind === 'tool_result' || item.kind === 'branch' || item.kind === 'subagent_state') continue
@@ -204,7 +206,9 @@ export function toBlocks(items: ChatItem[]): ChatBlock[] {
       turnFrom = blocks.length
       continue
     }
+    if (item.kind === 'notice' && item.finished !== undefined && subagents.has(item.finished)) continue
     if (item.kind === 'subagent') {
+      subagents.add(item.callId)
       const last = blocks.at(-1)
       if (last?.kind === 'subagents') last.items.push(item)
       else blocks.push({ kind: 'subagents', key: item.key, items: [item] })

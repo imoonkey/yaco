@@ -21,13 +21,14 @@ export type ChatContent =
   | { kind: Exclude<TextKind, "user" | "assistant" | "info" | "notice">; text: string }
   /** `images`: how many pictures of it `readChatImage` can give. */
   | { kind: "user"; text: string; images?: number }
-  /** `isError`: the provider stopped the turn, for example at a usage limit. */
-  | { kind: "notice"; text: string; isError?: true }
+  /** `isError`: the provider stopped the turn, for example at a usage limit. `finished`: the `callId`
+   * of the subagent of which the text says no more than that it is done. */
+  | { kind: "notice"; text: string; isError?: true; finished?: string }
   | { kind: "assistant"; text: string; questions?: AsyncQuestion[]; callId?: string }
   | { kind: "info"; text: string; answers?: string[] }
   | { kind: "agent"; from: string; text: string }
   | { kind: "subagent"; callId: string; name: string; role?: string; agentId?: string }
-  | { kind: "subagent_state"; agentId: string; callId?: string; state: SubagentState; durationMs?: number }
+  | SubagentStateContent
   | { kind: "interrupted" }
   | { kind: "turn_end"; durationMs: number }
   | {
@@ -42,6 +43,14 @@ export type ChatContent =
       path?: string;
     }
   | ({ kind: "tool_result"; callId: string; text: string; isError: boolean } & ResultFacts);
+
+interface SubagentStateContent {
+  kind: "subagent_state";
+  agentId: string;
+  callId?: string;
+  state: SubagentState;
+  durationMs?: number;
+}
 
 export type SubagentState = "running" | "done" | "failed" | "stopped";
 
@@ -236,7 +245,10 @@ function claudeUserText(raw: string): ChatContent[] {
     return message("notice", stripAnsi([tagText(text, "bash-stdout"), tagText(text, "bash-stderr")].filter(Boolean).join("\n")));
   }
   if (text.startsWith("<task-notification>")) {
-    return [...message("notice", unescapeXml(tagText(text, "summary"))), ...claudeSubagentEnd(text)];
+    const end = claudeSubagentEnd(text);
+    const finished = end?.state === "done" ? end.callId : undefined;
+    const notice = message("notice", unescapeXml(tagText(text, "summary"))).map((item) => ({ ...item, ...(finished && { finished }) }) as ChatContent);
+    return end ? [...notice, end] : notice;
   }
   return inputText(
     text.replace(/<pasted_content id="([^"]*)">\n?([\s\S]*?)\n?<\/pasted_content id="\1">/g, "$2"),
@@ -247,18 +259,18 @@ const SUBAGENT_ENDS = new Map<string, SubagentState>([["completed", "done"], ["f
 
 /** Only the notification of a subagent has a summary that starts so. One that waits for its own
  * background work also has the status `completed`, and goes on later. */
-function claudeSubagentEnd(notification: string): ChatContent[] {
+function claudeSubagentEnd(notification: string): SubagentStateContent | null {
   const summary = tagText(notification, "summary");
   // The result is any text, also one with tags.
   const facts = notification.replace(/<result>[\s\S]*<\/result>/, "");
   const state = SUBAGENT_ENDS.get(tagText(facts, "status"));
-  if (!summary.startsWith('Agent "') || !state) return [];
+  if (!summary.startsWith('Agent "') || !state) return null;
   const isWaiting = summary.endsWith("is waiting on its own background work");
   const duration = tagText(facts, "duration_ms");
-  return [{
+  return {
     kind: "subagent_state", agentId: tagText(facts, "task-id"), callId: tagText(facts, "tool-use-id"),
     state: isWaiting ? "running" : state, ...(duration && !isWaiting && { durationMs: Number(duration) }),
-  }];
+  };
 }
 
 function claudeSubagentState(callId: Json, result: Json): ChatContent[] {
