@@ -203,6 +203,7 @@ One line above the messages (`PromptBar`) has the prompt of the user that the vi
 | `processing` | the clock, the running command and Stop; nothing after a Stop until a message is sent | enabled, the agent queues the text |
 | `idle` | the suggested reply, or empty | enabled |
 | `blocked` | empty; a [card](#questions) above has the question or the [permission request](#permissions), or the reason and "Open Terminal" | takes text for later; Send is disabled |
+| gone from the list, for the 3 s until a second look closes the pane | Ended | disabled; the last text stays |
 | `starting` | Starting… | takes text and images; Send waits for the agent |
 | `crashed` | Crashed (exit code), and Continue: a new session goes on, as in the menu of the row | disabled |
 | `idle` at a usage limit | Usage limit, and Continue, as in the bell | open |

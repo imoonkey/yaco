@@ -41,6 +41,8 @@ export interface ChatViewProps {
   visible: boolean
   focused: boolean
   passive?: boolean
+  /** The list has it no more. Its text stays, and nothing is asked of the server. */
+  ended?: boolean
   voice: ChatVoice
   files: ChatFiles
   peers?: ChatPeers
@@ -48,8 +50,9 @@ export interface ChatViewProps {
   onContinue?: () => Promise<void>
 }
 
-export function ChatView({ session, isMobile, visible, focused, passive, voice, files, peers, onContinue }: ChatViewProps) {
-  const { name, status } = session
+export function ChatView({ session, isMobile, visible, focused, passive, ended = false, voice, files, peers, onContinue }: ChatViewProps) {
+  const { name } = session
+  const status = ended ? 'idle' : session.status
   const { draft, images, uploading, imageError, imagesUnsaved, sent, page: lastRead, stoppedAt, stopping, held, unsureAnswer, endRequests } = useChatSession(name)
   const [error, setError] = useState<string | null>(null)
   const [nearStart, setNearStart] = useState(false)
@@ -63,7 +66,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
   useEffect(() => holdPage(name), [name])
   const { page, live, current, failed } = useChatTranscript(name, {
     cached: lastRead,
-    visible,
+    visible: visible && !ended,
     busy: status === 'processing' || sent.some(m => m.state !== 'unconfirmed'),
     // What settles a message or the note after a Stop can be logged while the page is
     // away, further back than the newest page.
@@ -184,11 +187,11 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
     }
   }
 
-  const suggested = useSuggestion(name, visible && status === 'idle' && session.idleReason !== 'limit' ? session.statusEnteredAt ?? '' : null)
+  const suggested = useSuggestion(name, visible && !ended && status === 'idle' && session.idleReason !== 'limit' ? session.statusEnteredAt ?? '' : null)
   const suggestion = draft === '' && images.length + uploading === 0 && sent.length === 0 && !failed && voice.session === null ? suggested : null
   const takeSuggestion = suggestion === null ? null : () => dictate(name, suggestion)
 
-  const disabled = !page || !ACCEPTS_TEXT.has(status)
+  const disabled = ended || !page || !ACCEPTS_TEXT.has(status)
   const drop = useImageDrop(name, !disabled && openAgent === null)
   const alert = error ?? imageError
   const rootRef = useRef<HTMLDivElement>(null)
@@ -247,7 +250,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
           placeholder={status === 'blocked' ? 'Answer the agent first' : 'Message'}
           status={suggestion !== null && takeSuggestion
             ? <SuggestedReply text={suggestion} onTake={takeSuggestion} tabKey={!isMobile} />
-            : <StatusLine session={session} reconnecting={failed && page !== null} onContinue={onContinue} />}
+            : <StatusLine session={session} ended={ended} reconnecting={failed && page !== null} onContinue={onContinue} />}
           enterSends={!isMobile}
           focused={visible && focused && !isMobile && page !== null && openAgent === null} focusAgain={composed}
           passive={passive}
@@ -271,7 +274,8 @@ function ConfirmTimer({ handle, id }: { handle: string; id: number }) {
   return null
 }
 
-function StatusLine({ session, reconnecting, onContinue }: { session: AgentSession; reconnecting: boolean } & Pick<ChatViewProps, 'onContinue'>): ReactNode {
+function StatusLine({ session, ended, reconnecting, onContinue }: { session: AgentSession; ended: boolean; reconnecting: boolean } & Pick<ChatViewProps, 'onContinue'>): ReactNode {
+  if (ended) return <StatusText color="var(--sol-text-faint)" text="Ended" />
   if (reconnecting) return <StatusText color="var(--sol-status-warning)" text="Reconnecting…" />
   if (session.status === 'starting') return <StatusText color="var(--sol-status-active)" text="Starting…" />
   if (session.status === 'crashed') {
