@@ -46,7 +46,7 @@ yaco doctor [--repo <path>] [--json]
 | 11 | `task-graph` | The repo's task store loads and has no structural problem (in-process via `loadTaskStore + validateGraph`) — **skips** when that store is absent | `<tasksPath> ok`, and the number of tasks with a stale `blockReason` | `<N> integrity problem(s)` / `dangling symlink` / the errno that blocked the read |
 
 `skills-link` mirrors the installer's additive-merge tolerance: a user override
-of any shape at a shipped name passes; only a missing/dangling entry (install repairs a dangling link of the user only with `--force`), a legacy
+of any shape at a shipped name passes; only a missing/dangling entry (install repairs one that does not lead into `agent-config/global/skills` only with `--force`), a legacy
 whole-dir symlink container, or an unresolvable manifest fails. It **counts** the
 overrides in its detail, because a report that says "22 skills" while some of
 them are somebody else's copy is not saying what the reader hears. Failing on

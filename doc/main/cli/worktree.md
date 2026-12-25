@@ -168,7 +168,8 @@ Both modes refuse a dirty worktree, and one whose HEAD is not `task/<slug>`:
 detached, in a rebase, or on another branch (`CONFLICT` exit 1). `local`
 additionally refuses a dirty primary checkout, and a `--base` that is not a local
 branch (`NOT_FOUND` exit 1). It also refuses when the merge would write over an ignored file of
-one of the two checkouts (`CONFLICT` exit 1, with the names): git does that without a word.
+one of the two checkouts, also with a commit in the middle of the branch (`CONFLICT` exit 1, with the names):
+git does that without a word. After such a refusal for a file of the primary checkout, the branch can be rebased already.
 
 - **`pr`** (default): `git push -u origin task/<slug>` then `gh pr create
   --base <base> --head task/<slug> --fill`. gh's stdio is **captured**, not
