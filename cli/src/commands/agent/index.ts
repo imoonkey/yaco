@@ -337,7 +337,13 @@ export async function runStart(
   }
 
   const state = start(provider, passthrough);
-  return dual(json || opts.json, state, () => `${state.handle}\n`);
+  return dual(json || opts.json, state, () => `${state.handle}\n${process.stdout.isTTY ? openHint(state.handle) : ""}`);
+}
+
+function openHint(handle: string): string {
+  return process.env["TMUX"]
+    ? `open it: tmux switch-client -t ${handle}\n`
+    : `open it: tmux attach -t ${handle} (Ctrl+B, then D leaves it)\n`;
 }
 
 function readAllStdin(): string {
