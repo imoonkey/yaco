@@ -3,7 +3,7 @@
  *  the whole time, as it does after the first of two dialogs was answered. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleAgent } from "../../../src/commands/agent/index.ts";
@@ -197,6 +197,26 @@ describe("model", () => {
     showAfter("enter", screen("dialog/claude-model-wide"));
     blockWith("next enter;");
     await expect(setModel("worker", "Haiku 5.5", "low")).rejects.toEqual(CONFLICT);
+    expect(recorded("keys")).toEqual(["paste", "Enter"]);
+  });
+
+  it.each([["one effort", 1], ["no file", null], ["two efforts", 2]])("Codex with %s: Enter on the model only when it opens a list", async (_name, efforts) => {
+    writeState({ ...idle, provider: "codex" });
+    const codexBox = screen("box/codex-empty-narrow");
+    show(codexBox);
+    showAfter("enter", screen("dialog/codex-model-wide"));
+    showAfter("escape", codexBox);
+    vi.stubEnv("HOME", dir);
+    mkdirSync(at(".codex"));
+    if (efforts) writeFileSync(at(".codex/models_cache.json"), JSON.stringify({ models: [{ display_name: "GPT-6.3-Astra", supported_reasoning_levels: Array(efforts).fill({}) }] }));
+    const isList = efforts === 2;
+    await expect(setModel("worker", "GPT-6.3 Astra", "high")).rejects.toThrow(isList ? /./ : "could save it for all new sessions");
+    expect(recorded("keys").slice(0, 3)).toEqual(["paste", "Enter", isList ? "Enter" : "Escape"]);
+  });
+
+  it("a `/model` that the TUI does not take is named as such", async () => {
+    writeFileSync(at("keep-draft"), "");
+    await expect(setModel("worker", "Haiku 5.5", "low")).rejects.toThrow("did not take the Enter");
     expect(recorded("keys")).toEqual(["paste", "Enter"]);
   });
 

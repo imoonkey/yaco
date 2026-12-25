@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { chooseModel, listModels, type MenuTerminal } from "../../lib/core/agent/choose-model.ts";
-import { assertInputOpen, inputTarget, unsent, withSendLock, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
+import { assertInputOpen, assertSubmitted, inputTarget, unsent, withSendLock, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
 import { validateName } from "../../lib/core/agent/model.ts";
 import { closePopup } from "../../lib/core/agent/providers/input-box.ts";
 import { effortsOf, type ModelChoice } from "../../lib/core/agent/providers/model-menu.ts";
@@ -48,6 +48,7 @@ function menuTerminal(target: InputTarget): MenuTerminal {
       };
       check("");
       sendKeys(handle, text, (typed, _images, screen) => check(typed, screen));
+      assertSubmitted(target, text);
     },
     opensEfforts: (model) => (codexEfforts(model) ?? 0) > 1,
     press: (key) => sendRawKeys(handle, key),
