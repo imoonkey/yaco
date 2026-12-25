@@ -3,11 +3,13 @@
  * -> See: doc/main/app/security.md */
 import { config, parse } from 'dotenv'
 import { readFileSync, realpathSync, statSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { getYacoHome } from 'yaco-cli/core/paths'
 import { PACKAGE_ROOT } from '../package-root.js'
 
 config({ path: join(PACKAGE_ROOT, '.env'), quiet: true }) // A clone; it can name YACO_HOME.
+if (process.env.YACO_HOME) process.env.YACO_HOME = resolve(process.env.YACO_HOME)
 const homeFile = join(getYacoHome(), '.env')
 config({ path: homeFile, quiet: true })
 
@@ -23,3 +25,7 @@ if (!isOwn && statSync(startFile, { throwIfNoEntry: false })?.isFile()) {
     process.exit(1)
   }
 }
+
+/** Packages (puppeteer) and the programs that the server starts also look for a configuration in
+ * the current folder. Not the folder of the package: an update deletes it below a running server. */
+process.chdir(homedir())

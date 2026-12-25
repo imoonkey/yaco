@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -20,7 +20,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }))
 
 function load(env: NodeJS.ProcessEnv = {}) {
   const module = pathToFileURL(resolve(import.meta.dirname, '../lib/env.ts')).href
-  const code = `await import(${JSON.stringify(module)}); console.log(JSON.stringify([process.env.YACO_PATH, process.env.GROQ_API_KEY]))`
+  const code = `await import(${JSON.stringify(module)}); console.log(JSON.stringify([process.env.YACO_PATH, process.env.GROQ_API_KEY, process.cwd(), process.env.YACO_HOME]))`
   const { status, stdout, stderr } = spawnSync(process.execPath, ['--conditions=development', '--import', import.meta.resolve('tsx'), '--input-type=module', '-e', code], {
     cwd: folder, encoding: 'utf-8', env: { ...process.env, YACO_PATH: undefined, GROQ_API_KEY: undefined, YACO_HOME: home, ...env },
   })
@@ -34,7 +34,7 @@ it('reads the settings of the state folder', () => {
 
 it('takes no setting of the folder in which it starts', () => {
   writeFileSync(join(folder, '.env'), 'GROQ_API_KEY=of-the-repository\nPATH=/nowhere\n')
-  expect(load()).toMatchObject({ status: 0, values: [null, expect.not.stringContaining('of-the-repository')] })
+  expect(load()).toMatchObject({ status: 0, values: [null, null, homedir(), home] })
 })
 
 it('ends with a clear error when that folder has settings of the server', () => {
@@ -43,4 +43,8 @@ it('ends with a clear error when that folder has settings of the server', () => 
   expect(status).toBe(1)
   expect(stderr).toContain(`${join(folder, '.env')} is not read. Move YACO_PATH, WORKFLOW_PORT to ${join(home, '.env')}`)
   expect(load({ YACO_PATH: '/opt/yaco', WORKFLOW_PORT: '2' }).status).toBe(0)
+})
+
+it('keeps a state folder that is relative to the start folder', () => {
+  expect(load({ YACO_HOME: '../home' }).values[3]).toBe(home)
 })
