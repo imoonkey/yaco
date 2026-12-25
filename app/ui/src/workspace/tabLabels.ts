@@ -1,4 +1,5 @@
 import { isDiffTab, parseDiffTab } from '../hooks/workspaceTypes'
+import { parentOf } from './compareState'
 
 function truncateRef(ref: string): string {
   return ref.length > 12 ? ref.slice(0, 11) + '…' : ref
@@ -10,6 +11,7 @@ export function tabName(tab: string): string {
     if (!parsed) return tab
     const filename = parsed.path.split('/').pop() || parsed.path
     if (parsed.base && parsed.compare) {
+      if (parsed.base === parentOf(parsed.compare)) return `${filename} (${truncateRef(parsed.compare)})`
       return `${filename} (${truncateRef(parsed.base)}..${truncateRef(parsed.compare)})`
     }
     return filename

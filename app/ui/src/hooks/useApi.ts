@@ -680,7 +680,9 @@ export async function fetchGitRefs(projectName: string, worktree?: string | null
 }
 
 /** Without a base it is the default branch. */
-export async function fetchGitCompare(projectName: string, base: string | null, compare: string, worktree?: string | null): Promise<{ base: string; files: GitChange[]; stats: { added: number; deleted: number } }> {
+export interface Commit { hash: string; subject: string }
+
+export async function fetchGitCompare(projectName: string, base: string | null, compare: string, worktree?: string | null): Promise<{ base: string; files: GitChange[]; stats: { added: number; deleted: number }; commits: Commit[] }> {
   const refs = `compare=${encodeURIComponent(compare)}${base === null ? '' : `&base=${encodeURIComponent(base)}`}`
   return fetchJson(appendWorktree(`/git/${encodeURIComponent(projectName)}/compare?${refs}`, worktree))
 }

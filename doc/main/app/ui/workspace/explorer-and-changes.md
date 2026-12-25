@@ -146,6 +146,11 @@ project or worktree is open. The stored layout does not change, and a size that 
 A comparison starts at the commit where the two sides parted, so what `main` got later is not in it. The list
 loads again at each git signal, because a merge can leave the git status equal.
 
+The commits of the head that the base does not have are listed above the files, newest first, at most 100 and without
+merges. A click on one shows only what that commit changed, also in the diff and for `‹` `›`; a second click, or
+**Show all**, goes back. One commit alone starts folded. A chosen commit that the branch loses (an amend, a rebase)
+gives way to the whole comparison. (`CommitList.tsx`, `shownOf` in `compareState.ts`)
+
 ### Refresh
 
 Git status refreshes via SSE `git` channel with 30s fallback polling. The

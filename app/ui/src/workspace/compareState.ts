@@ -1,14 +1,17 @@
 // PanelFrame draws the header beside the body, so the two share no React state. In this module the
 // state also survives a collapse, and each project and worktree starts without it.
 import { useEffect, useSyncExternalStore } from 'react'
+import type { Commit } from '../hooks/useApi'
 import type { GitChange } from '../types'
 
 /** The name that the server knows for the files on disk. It has a space, so no ref has it. */
 export const WORKING_TREE = 'Working Tree'
 
-type CompareResult = { base?: string; files: GitChange[]; stats: { added: number; deleted: number }; key: string; error?: string }
+export type CompareResult = { base?: string; files: GitChange[]; stats: { added: number; deleted: number }; commits: Commit[]; key: string; error?: string }
 type CompareState = {
   mode: boolean; /** Null: the default branch, which the server names. */ base: string | null; head: string; result: CompareResult | null
+  /** One commit of the comparison, by its hash, and what it changed. */
+  commit: string | null; ofCommit: CompareResult | null
   /** Bring the section into view. */
   reveal: boolean
   /** Since "Show changes", the panel has half of its column. */
@@ -16,7 +19,7 @@ type CompareState = {
 }
 type CompareSlot = CompareState & { key: string }
 
-const DEFAULT_COMPARE: CompareState = { mode: false, base: null, head: WORKING_TREE, result: null, reveal: false, roomy: false }
+const DEFAULT_COMPARE: CompareState = { mode: false, base: null, head: WORKING_TREE, result: null, commit: null, ofCommit: null, reveal: false, roomy: false }
 
 // Discarded when the key changes: a way back to a project must not show its old compare.
 let compareSlot: CompareSlot | null = null
@@ -31,6 +34,15 @@ function readCompare(key: string): CompareState {
 }
 
 export const baseOf = ({ base, result }: CompareState): string => base ?? result?.base ?? 'main'
+
+/** A commit is compared with its parent. */
+export const parentOf = (commit: string): string => `${commit}^`
+
+/** What is on the screen: the chosen commit, while the branch has it, else all. */
+export function shownOf({ result, commit, ofCommit }: CompareState): { commit: string | null; result: CompareResult | null } {
+  if (commit === null || !result?.commits.some(({ hash }) => hash === commit)) return { commit: null, result }
+  return { commit, result: ofCommit?.key === commit ? ofCommit : null }
+}
 
 export function setCompare(key: string, patch: Partial<CompareState>): void {
   const current = compareSlot && compareSlot.key === key ? compareSlot : { key, ...DEFAULT_COMPARE }
