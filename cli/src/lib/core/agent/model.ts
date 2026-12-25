@@ -30,6 +30,8 @@ export interface SessionState {
   parentCreatedAt?: string;
   parentSessionId?: string;
   resumedFrom?: string;
+  /** It started with an open inbox. -> See: `inbox.ts` */
+  inbox?: true;
   notice?: string;
   userAt?: string;
   turn?: SessionTurn;

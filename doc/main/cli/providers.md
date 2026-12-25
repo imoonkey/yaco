@@ -631,6 +631,20 @@ Claude marks a message that came through its inbox itself: `isMeta`, and an
 `origin` of kind `peer`. The readers take our mark out of the words that Claude puts around it, and
 such a record starts a turn, as a prompt does.
 
+### The inbox of Claude
+
+An experiment, off by default. A session that starts with `YACO_AGENT_INBOX=1` in the environment of
+`yaco agent start` gets `--settings '{"crossSessionInbound":"accept"}'` and `inbox: true` in its state.
+`yaco agent send` from an agent then writes the message to the socket that Claude has for messages of
+other sessions (`inbox.ts`), and not into the input box: it meets no draft and no dialog.
+
+- "Sent" means that the log of the session has the whole text as `queue-operation` / `enqueue`. Not
+  there after 5 s: `CONFLICT`, and the text is not pasted, because that could make a duplicate.
+- The input box stays the way for a person, a slash command, images, the answer of a parent to a
+  dialog, Codex, a conversation in the background, and a start with `--settings` of the user.
+- `touch ~/.yaco/inbox-off` sends all through the input box again, at once.
+- Claude documents the socket and the setting, but not the form of a message. Measured with 2.1.358.
+
 ### Session state
 
 Each page has `context: { model?, effort?, tokens?, mode?, place?, background?, process? }`: what its

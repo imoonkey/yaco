@@ -2,6 +2,7 @@ import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { isSlashCommand, markAgentMessage } from "../../lib/core/agent/agent-message.ts";
 import { assertInputOpen, assertSubmitted, inputTarget, takesText, withSendLock, type InputCheck, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
 import { hiddenDialog } from "../../lib/core/agent/providers/hidden-dialog.ts";
+import { sendToInbox } from "../../lib/core/agent/inbox.ts";
 import { closePopup, imageMarks } from "../../lib/core/agent/providers/input-box.ts";
 import { isParentOf } from "../../lib/core/agent/projection.ts";
 import { sendKeys, hasSession } from "../../lib/core/agent/tmux.ts";
@@ -40,7 +41,27 @@ export async function sendExclusive(name: string, message: string, opts: SendOpt
   validateName(name);
   const target = inputTarget(name);
   const from = sender();
-  return withSendLock(name, "yaco agent send", () => send(target, message, { from, ...opts }));
+  return withSendLock(name, "yaco agent send", async () => {
+    if (!(await sentToInbox(target, message, { from, ...opts }))) send(target, message, { from, ...opts });
+  });
+}
+
+const markFrom = (from: CallingAgent, text: string): string =>
+  markAgentMessage({ from: from === "unknown" ? "unknown-agent" : from.handle, text });
+
+/** False when the message must go through the input box: also an answer, which goes to a dialog. */
+async function sentToInbox(target: InputTarget, message: string, { from = null, ifReady = false, images = [] }: SendOptions): Promise<boolean> {
+  const state = readState(target.handle);
+  if (from === null || images.length > 0 || isSlashCommand(message) || state?.createdAt !== target.createdAt) return false;
+  if (ifReady && !isReady(state)) return false;
+  if (!takesText(state) && from !== "unknown" && isParentOf(from, state)) return false;
+  const text = markFrom(from, message);
+  const hint = state.status === "idle" ? writeProcessingHint(state, false) : null;
+  const result = await sendToInbox(state, text);
+  if (result === "sent") return true;
+  if (hint) revertHint(state, hint);
+  if (result === "unavailable") return false;
+  throw new CliError(ErrCode.CONFLICT, `the message went to the inbox of the session, but its log does not show it. Do not send it again before you look: yaco agent capture ${target.handle}`);
 }
 
 /** They start no turn, and no hook would end the hint. Others, as `/plan <text>`, need it: a wait
@@ -71,7 +92,7 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
   const accepts = mustBeReady ? isReady : takesText;
   const before = answers ? now : firstLook(target, accepts);
 
-  const marked = from === null || answers || isSlashCommand(message) ? message : markAgentMessage({ from: from === "unknown" ? "unknown-agent" : from.handle, text: message });
+  const marked = from === null || answers || isSlashCommand(message) ? message : markFrom(from, message);
   // A space keeps the first path from the last word, and closes a popup too.
   const text = images.length > 0 ? `${marked} ` : answers ? marked : closePopup(marked, target.provider);
   const marks = images.length > 0 ? imageMarks(message) + images.length : 0;
