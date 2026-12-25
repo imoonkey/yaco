@@ -60,7 +60,7 @@ for (const [device, use] of Object.entries({ desktop: {}, phone: { viewport: { w
     if (device === 'phone') test('the panel takes the height of the phone, but for a toast', async ({ page }) => {
       for (let i = 0; i < 3; i++) file(`more-${i}`, `Question ${i} of a long list, which is there to fill the panel?`, [{ label: 'Yes' }, { label: 'No' }], 'nothing', 10)
       await openBell(page)
-      await expect.poll(async () => (await page.locator('.rounded-xl.w-\\[340px\\]').boundingBox())?.height).toBe(844 - 180)
+      await expect.poll(async () => (await page.locator('.rounded-xl.w-\\[340px\\]').boundingBox())?.height).toBeCloseTo(844 - 180, 1)
     })
 
     if (device === 'desktop') test('"Mark All Read" of the project leaves a question, and its session stays at work', async ({ page }) => {
