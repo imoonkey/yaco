@@ -6,7 +6,9 @@ export type ToolAction = 'run' | 'edit' | 'read' | 'other'
  * `leaves` up to the item is a branch that was left. `folder` is relative to the folder of the
  * session: absent for that one, null when nobody knows. */
 export type ChatItem = { key: string; ts: string | null; leaves?: number; folder?: string | null } & (
-  | { kind: 'user' | 'notice' | 'recap'; text: string }
+  | { kind: 'user' | 'recap'; text: string }
+  /** `isError`: the provider stopped the turn. */
+  | { kind: 'notice'; text: string; isError?: true }
   | { kind: 'agent'; from: string; text: string }
   | { kind: 'assistant'; text: string; questions?: AskedQuestion[]; callId?: string }
   /** `answers`: the `callId` of the questions that this reply in the terminal ends. */

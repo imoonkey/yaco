@@ -268,7 +268,7 @@ describe("claude records", () => {
     expect(claude({
       type: "assistant", isApiErrorMessage: true, error: "authentication_failed",
       message: { model: "<synthetic>", role: "assistant", content: [{ type: "text", text: "Login expired · Please run /login" }] },
-    })).toEqual([{ kind: "notice", text: "Login expired · Please run /login" }]);
+    })).toEqual([{ kind: "notice", text: "Login expired · Please run /login", isError: true }]);
   });
 
   it("the recap after an absence", () => {
@@ -564,7 +564,7 @@ describe("codex records", () => {
 
   it("error", () => {
     expect(codexEvent({ type: "error", message: "stream disconnected", codex_error_info: "other" }))
-      .toEqual([{ kind: "notice", text: "stream disconnected" }]);
+      .toEqual([{ kind: "notice", text: "stream disconnected", isError: true }]);
   });
 
   it("reasoning, when it has a summary", () => {

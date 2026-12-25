@@ -12,17 +12,18 @@ interface RowProps {
   id: string
   kind: string
   text: string
+  isError?: boolean
   open: boolean
   onToggle: (ids: string[], open: boolean) => void
 }
 
-export function FoldedRow({ id, kind, text, open, onToggle, lead, tail }: RowProps & { lead?: ReactNode; tail?: ReactNode }) {
+export function FoldedRow({ id, kind, text, isError, open, onToggle, lead, tail }: RowProps & { lead?: ReactNode; tail?: ReactNode }) {
   // By the text alone, so that the first layout is the final one.
   if (text.length <= ONE_ROW_CHARS && !text.includes('\n')) {
-    return <div className="chat-notice" data-chat-kind={kind}>{lead}{text}</div>
+    return <div className="chat-notice" data-chat-kind={kind} data-error={isError || undefined}>{lead}{text}</div>
   }
   return (
-    <div className="chat-notice" data-chat-kind={kind} data-disclosure>
+    <div className="chat-notice" data-chat-kind={kind} data-error={isError || undefined} data-disclosure>
       <button type="button" aria-expanded={open} onClick={() => onToggle([id], !open)} className="chat-disclosure flex items-center gap-1.5 w-full text-left cursor-pointer rounded">
         <ChevronRight
           size={12} aria-hidden="true" className="shrink-0"

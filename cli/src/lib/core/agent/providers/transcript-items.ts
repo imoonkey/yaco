@@ -18,7 +18,9 @@ export interface AsyncQuestion {
 }
 
 export type ChatContent =
-  | { kind: Exclude<TextKind, "assistant" | "info">; text: string }
+  | { kind: Exclude<TextKind, "assistant" | "info" | "notice">; text: string }
+  /** `isError`: the provider stopped the turn, for example at a usage limit. */
+  | { kind: "notice"; text: string; isError?: true }
   | { kind: "assistant"; text: string; questions?: AsyncQuestion[]; callId?: string }
   | { kind: "info"; text: string; answers?: string[] }
   | { kind: "agent"; from: string; text: string }
@@ -104,6 +106,8 @@ function message(kind: TextKind, text: string): ChatContent[] {
   const trimmed = text.trim();
   return trimmed ? [{ kind, text: trimmed }] : [];
 }
+
+const errorNotice = (text: string): ChatContent[] => message("notice", text).map((item) => ({ ...item, isError: true }) as ChatContent);
 
 function inputText(text: string): ChatContent[] {
   const messages = parseAgentMessages(text);
@@ -364,7 +368,7 @@ function claudeContents(e: Json): ChatContent[] {
     }
     case "assistant":
       return (Array.isArray(content) ? content : []).flatMap((block: Json) => {
-        if (block?.type === "text") return message(e.isApiErrorMessage ? "notice" : "assistant", block.text);
+        if (block?.type === "text") return e.isApiErrorMessage ? errorNotice(block.text) : message("assistant", block.text);
         if (block?.type === "tool_use") return claudeToolUse(block);
         if (block?.type === "thinking") {
           return message(e.thinkingDisplay === "updates" ? "assistant" : "thought", block.thinking ?? "");
@@ -549,7 +553,7 @@ function codexContents(e: Json): ChatContent[] {
         ? [{ kind: "interrupted" }]
         : message("notice", `Turn stopped: ${payload.reason}`);
     case "error":
-      return message("notice", payload.message);
+      return errorNotice(payload.message);
     default:
       return [];
   }
