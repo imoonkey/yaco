@@ -522,7 +522,8 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     )
 
     term.attachCustomKeyEventHandler((event) => {
-      if (event.type === 'keydown') {
+      // A modifier alone can be the start of a key of the page.
+      if (event.type === 'keydown' && !['Meta', 'Control', 'Alt', 'Shift'].includes(event.key)) {
         onInteractRef.current?.()
       }
 
