@@ -43,6 +43,7 @@ export interface MessageListProps {
   ref?: Ref<MessageListHandle>
   handle: string
   placeKey?: string
+  promptsTitle?: string
   page: Transcript
   sent: SentMessage[]
   preview: LiveText | null
@@ -64,7 +65,7 @@ export interface MessageListProps {
 }
 
 /** Key it by the epoch of the transcript: scroll, freeze and open rows are those of one content. */
-export function MessageList({ ref, handle, placeKey = handle, page, sent, preview, busy, turnOpen, work, running, process, visible, openAgent, onOpenAgent, place, onOpenFile, onNearStart, onWantAll, onDismiss, onAnswer }: MessageListProps) {
+export function MessageList({ ref, handle, placeKey = handle, promptsTitle = 'Your prompts', page, sent, preview, busy, turnOpen, work, running, process, visible, openAgent, onOpenAgent, place, onOpenFile, onNearStart, onWantAll, onDismiss, onAnswer }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const olderRef = useRef<HTMLDivElement>(null)
   const { place: kept, leaveAt } = useReadingPlace(placeKey, page, scrollerRef)
@@ -194,7 +195,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
     {(prompts.length > 0 || hasOlder) && (
       <PromptBar
         prompts={prompts} current={nav.current} hasOlder={hasOlder} open={nav.listOpen} onOpenChange={nav.setListOpen} onChoose={key => nav.jumpTo(key, true)}
-        onPrevious={nav.canGoPrevious ? nav.goPrevious : null} onNext={frozen ? goNext : null} waiting={nav.waiting}
+        onPrevious={nav.canGoPrevious ? nav.goPrevious : null} onNext={frozen ? goNext : null} waiting={nav.waiting} title={promptsTitle}
       />
     )}
     <div className="relative flex-1 min-h-0">

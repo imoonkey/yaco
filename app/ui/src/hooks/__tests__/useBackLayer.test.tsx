@@ -80,7 +80,7 @@ it('does nothing without a touch screen', async () => {
 it('closes the open prompt list of a chat', async () => {
   const onOpenChange = vi.fn()
   Element.prototype.scrollIntoView = () => {}
-  render(<PromptBar prompts={[]} current={null} hasOlder={false} open onOpenChange={onOpenChange} onChoose={vi.fn()} onPrevious={null} onNext={null} waiting={false} />)
+  render(<PromptBar prompts={[]} current={null} hasOlder={false} open onOpenChange={onOpenChange} onChoose={vi.fn()} onPrevious={null} onNext={null} waiting={false} title="Your prompts" />)
   await settle()
   await back()
   expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false)

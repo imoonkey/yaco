@@ -143,3 +143,13 @@ it('says when there is no transcript, and closes with the log of the session', a
   await tick(4000)
   expect(screen.queryByTestId('chat-subagent-view')).toBeNull()
 })
+
+it('a transcript has prompts, and not those of the user', async () => {
+  render(view())
+  await tick()
+  fireEvent.click(row(/^Subagent job one/))
+  await tick()
+  const bar = within(screen.getByTestId('chat-subagent-view'))
+  expect(bar.getByRole('button', { name: /^Prompts/ })).toBeTruthy()
+  expect(bar.queryByRole('button', { name: /^Your prompts/ })).toBeNull()
+})
