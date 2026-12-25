@@ -23,6 +23,8 @@ export function useTaskGraphKeyboard(
       }
 
       if (!displayLayout) return
+      const order = displayLayout.visibleOrder
+      const goTo = (id: string | undefined) => { if (id) interaction.handleNavigate(id) }
 
       if (e.key === 'c' && !e.shiftKey && selection && graph?.tasks.get(selection)?.hasChildren) {
         interaction.handleToggleCollapse(selection)
@@ -48,23 +50,15 @@ export function useTaskGraphKeyboard(
       if (e.key === 'Tab') {
         if (!isGraphKey(e)) return
         e.preventDefault()
-        const order = displayLayout.visibleOrder
-        if (order.length === 0) return
-        if (!selection) {
-          interaction.handleNavigate(order[0])
-        } else {
-          const idx = order.indexOf(selection)
-          const next = e.shiftKey
-            ? (idx <= 0 ? order.length - 1 : idx - 1)
-            : ((idx + 1) % order.length)
-          interaction.handleNavigate(order[next])
-        }
+        const last = order.length - 1
+        const at = selection ? order.indexOf(selection) : -1
+        if (e.shiftKey && selection) goTo(order[at <= 0 ? last : at - 1])
+        else goTo(order[at === last ? 0 : at + 1])
         return
       }
 
       if (!selection || !graph) return
 
-      const order = displayLayout.visibleOrder
       const roots = order.filter(id => !graph.tasks.get(id)?.parent)
       const task = graph.tasks.get(selection)
       if (!task) return
@@ -73,10 +67,7 @@ export function useTaskGraphKeyboard(
         e.preventDefault()
         const idx = order.indexOf(selection)
         if (idx === -1) return
-        const next = e.key === 'ArrowUp' ? idx - 1 : idx + 1
-        if (next >= 0 && next < order.length) {
-          interaction.handleNavigate(order[next])
-        }
+        goTo(order[e.key === 'ArrowUp' ? idx - 1 : idx + 1])
         return
       }
 
@@ -84,11 +75,8 @@ export function useTaskGraphKeyboard(
         e.preventDefault()
         if (task.hasChildren && !collapsedTaskIds.has(selection)) {
           interaction.handleToggleCollapse(selection)
-        } else if (task.parent) {
-          interaction.handleNavigate(task.parent)
         } else {
-          const rootIdx = roots.indexOf(selection)
-          if (rootIdx > 0) interaction.handleNavigate(roots[rootIdx - 1])
+          goTo(task.parent ?? roots[roots.indexOf(selection) - 1])
         }
         return
       }
@@ -98,26 +86,21 @@ export function useTaskGraphKeyboard(
         if (task.hasChildren && collapsedTaskIds.has(selection)) {
           interaction.handleToggleCollapse(selection)
         } else {
-          const visChildren = displayLayout.visibleChildrenByTask.get(selection) ?? []
-          if (visChildren.length > 0) {
-            interaction.handleNavigate(visChildren[0])
-          } else if (!task.parent) {
-            const rootIdx = roots.indexOf(selection)
-            if (rootIdx !== -1 && rootIdx < roots.length - 1) interaction.handleNavigate(roots[rootIdx + 1])
-          }
+          const firstChild = displayLayout.visibleChildrenByTask.get(selection)?.[0]
+          if (firstChild) goTo(firstChild)
+          else if (roots.includes(selection)) goTo(roots[roots.indexOf(selection) + 1])
         }
         return
       }
 
       if (e.key === 'Home') {
         e.preventDefault()
-        if (order.length > 0) interaction.handleNavigate(order[0])
+        goTo(order[0])
         return
       }
       if (e.key === 'End') {
         e.preventDefault()
-        if (order.length > 0) interaction.handleNavigate(order[order.length - 1])
-        return
+        goTo(order.at(-1))
       }
     }
 
