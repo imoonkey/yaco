@@ -184,34 +184,14 @@ function hooksMapAllYaco(map: unknown, shape: HookShape): boolean {
   return true;
 }
 
-function codexHooksJsonAllYaco(path: string): boolean {
+function hooksFileAllYaco(path: string, parse: (text: string) => any, shape: HookShape): boolean {
   if (!existsSync(path)) return true;
-  let parsed: any;
   try {
-    parsed = JSON.parse(readFileSync(path, "utf-8"));
+    const hooks = parse(readFileSync(path, "utf-8"))?.hooks;
+    return hooks === undefined || hooksMapAllYaco(hooks, shape);
   } catch {
     return false;
   }
-  if (parsed?.hooks === undefined) return true;
-  return hooksMapAllYaco(parsed.hooks, "json");
-}
-
-function codexConfigTomlAllYaco(path: string): boolean {
-  if (!existsSync(path)) return true;
-  let raw: string;
-  try {
-    raw = readFileSync(path, "utf-8");
-  } catch {
-    return false;
-  }
-  let parsed: any;
-  try {
-    parsed = parseToml(raw);
-  } catch {
-    return false;
-  }
-  if (parsed?.hooks === undefined) return true;
-  return hooksMapAllYaco(parsed.hooks, "toml");
 }
 
 const withParents = (dir: string): string[] => (dirname(dir) === dir ? [dir] : [dir, ...withParents(dirname(dir))]);
@@ -230,7 +210,7 @@ function codexProjectDirs(sessionPath: string): string[] | null {
 export function codexHooksAllYacoOwned(sessionPath: string): boolean {
   const projectDirs = codexProjectDirs(sessionPath);
   return projectDirs !== null && [userHome(), ...projectDirs].every((dir) =>
-    codexHooksJsonAllYaco(join(dir, ".codex", "hooks.json")) && codexConfigTomlAllYaco(join(dir, ".codex", "config.toml")));
+    hooksFileAllYaco(join(dir, ".codex", "hooks.json"), JSON.parse, "json") && hooksFileAllYaco(join(dir, ".codex", "config.toml"), parseToml, "toml"));
 }
 
 function hookGroupEqual(a: any, b: any): boolean {
