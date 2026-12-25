@@ -23,7 +23,7 @@ const STATE_KIND: Record<AttentionType, StateKind> = {
 function PanelCloseButton() {
   const close = useDialogClose()
   return (
-    <button onClick={close ?? undefined} className="cursor-pointer" style={{ color: 'var(--sol-text)' }}>
+    <button onClick={close ?? undefined} aria-label="Close" className="touch-reach cursor-pointer" style={{ color: 'var(--sol-text)' }}>
       <X size={14} />
     </button>
   )
@@ -215,7 +215,7 @@ export function NotificationPanel({
   const markAllReadButton = (
     <button
       onClick={(e) => { e.stopPropagation(); onMarkAllRead() }}
-      className="text-ui-sm cursor-pointer hover:underline"
+      className="touch-reach pointer-coarse:after:-inset-y-1! text-ui-sm cursor-pointer hover:underline"
       style={{ color: 'var(--sol-text)' }}
     >
       Mark all read
@@ -227,7 +227,7 @@ export function NotificationPanel({
       onClose={onClose}
       overlay={false}
       animation="panel"
-      className="absolute right-0 top-8 z-50 rounded-xl w-[340px] max-w-[calc(100vw-24px)] max-h-[min(440px,calc(100dvh-100px))] flex flex-col overflow-hidden"
+      className="absolute right-0 top-8 max-[500px]:fixed max-[500px]:right-3 max-[500px]:top-12 z-50 rounded-xl w-[340px] max-w-[calc(100vw-24px)] max-h-[min(440px,calc(100dvh-100px))] flex flex-col overflow-hidden"
       style={{ backgroundColor: 'var(--sol-float-bg)' }}
     >
       <div className="flex items-center justify-between px-3 h-10 shrink-0" style={{ borderBottom: '1px solid var(--sol-border)' }}>
@@ -267,7 +267,7 @@ export function NotificationPanel({
               action={(
                 <button
                   onClick={(e) => { e.stopPropagation(); clearRecent() }}
-                  className="text-ui-sm cursor-pointer hover:underline"
+                  className="touch-reach pointer-coarse:after:-inset-y-1! text-ui-sm cursor-pointer hover:underline"
                   style={{ color: 'var(--sol-text)' }}
                 >
                   Clear

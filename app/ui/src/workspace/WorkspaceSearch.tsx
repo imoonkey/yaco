@@ -115,7 +115,7 @@ export function FileSearch({ projectName, worktree, recentFiles, onSelect, onOpe
       onClose={onClose}
       autoFocusRef={inputRef}
       overlayBg="transparent"
-      overlayClassName="z-50 items-start justify-center pt-[15%]"
+      overlayClassName="z-50 items-start justify-center pt-[15%] pointer-coarse:pt-2 portrait:pointer-coarse:pt-14"
       className="w-[500px] rounded-xl overflow-hidden"
       style={{ backgroundColor: 'var(--sol-float-bg)' }}
     >
@@ -135,7 +135,7 @@ export function FileSearch({ projectName, worktree, recentFiles, onSelect, onOpe
           >.gitignore</button>
         </div>
       </div>
-      <div ref={listRef} className="max-h-[300px] overflow-y-auto">
+      <div ref={listRef} data-testid="file-search-results" className="max-h-[min(300px,calc(100dvh-72px))] overflow-y-auto">
         {isEmptyQuery && displayItems.length > 0 && (
           <div className="px-3 pt-2 pb-1 text-ui-xs font-medium uppercase tracking-wide" style={{ color: 'var(--sol-text)' }}>Recent</div>
         )}
@@ -203,7 +203,7 @@ function SearchResultRow({ result, selected, index, hasQuery, onClick, onHover }
   return (
     <div onClick={onClick}
       data-search-result-idx={index}
-      className={`flex items-center gap-1.5 px-3 py-0.5 text-ui-md cursor-pointer ${selected ? 'bg-[var(--sol-blue)]/15 text-[var(--sol-blue)]' : 'hover:bg-sol-hover-bg'}`}
+      className={`flex items-center gap-1.5 px-3 py-0.5 pointer-coarse:py-2 text-ui-md cursor-pointer ${selected ? 'bg-[var(--sol-blue)]/15 text-[var(--sol-blue)]' : 'hover:bg-sol-hover-bg'}`}
       style={!selected ? { color: 'var(--sol-text)' } : undefined}
       // Not mouseenter: that also fires when a row appears under a pointer at rest.
       onMouseMove={onHover}>

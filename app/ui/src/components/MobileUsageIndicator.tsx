@@ -15,7 +15,7 @@ export function MobileUsageIndicator({ state }: { state: UsageState }) {
       <span className="relative flex shrink-0 items-center">
         <button
           type="button"
-          className="chrome-icon-btn flex h-7 w-7 cursor-pointer items-center justify-center rounded"
+          className="touch-reach chrome-icon-btn flex h-7 w-7 cursor-pointer items-center justify-center rounded"
           onClick={() => setOpen(true)}
           title="Usage"
           aria-label={summary ? `Usage. ${summary}` : 'Usage'}

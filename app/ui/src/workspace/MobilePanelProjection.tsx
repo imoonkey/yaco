@@ -18,6 +18,7 @@ import {
 import { mobileDockToPane, isDiffTab, isFileTab, type MobilePane, type EditorGroupTab } from '../hooks/workspaceTypes'
 import { Menu, MenuItem } from '../components/Menu'
 import { useContextMenu } from '../components/useContextMenu'
+import { useBackLayer } from '../hooks/useBackLayer'
 import { VoiceControl } from '../components/VoiceControl'
 import { EditorActions } from './EditorActions'
 
@@ -71,6 +72,12 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
 
   const activeDock = panelLayout.mobile.activeDock
   const activePane = mobileDockToPane(activeDock)
+  // How the user came here: back goes the same way, and each pane is there once.
+  const [trail, setTrail] = useState<MobilePane[]>(['files'])
+  if (trail.at(-1) !== activePane) {
+    const at = trail.indexOf(activePane)
+    setTrail(at === -1 ? [...trail, activePane] : trail.slice(0, at + 1))
+  }
   // From the whole desktop tree: the active instance can be in a group of a sidebar.
   const { activeEditorId, activeTerminalId } = useWorkspaceSelection()
   const tree = panelLayout.desktop
@@ -156,6 +163,7 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
         onTouchStartCapture={onInteractionCapture}
         onKeyDownCapture={onInteractionCapture}
       >
+        {trail.slice(1).map((pane, i) => <BackStep key={pane} onBack={() => setMobilePane(trail[i]!)} />)}
         {searchOverlay}
         <div
           className="flex-1 min-w-0 flex flex-col relative"
@@ -191,8 +199,8 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
               </div>
               {usageIndicator}
               {notificationBell}
-              <SkinPicker size={14} className="p-1" />
-              <button className="theme-toggle-single shrink-0 rounded p-1 cursor-pointer text-[var(--sol-text-dim)] hover:text-[var(--sol-text)]" onClick={toggleTheme} title="Toggle theme" aria-label="Toggle theme" style={{ transition: 'color 120ms' }}>
+              <SkinPicker size={14} className="touch-reach p-1" />
+              <button className="touch-reach theme-toggle-single shrink-0 rounded p-1 cursor-pointer text-[var(--sol-text-dim)] hover:text-[var(--sol-text)]" onClick={toggleTheme} title="Toggle theme" aria-label="Toggle theme" style={{ transition: 'color 120ms' }}>
                 <Sun size={14} strokeWidth={2.5} className="icon-sun" />
                 <Moon size={14} strokeWidth={2.5} className="icon-moon" />
               </button>
@@ -212,6 +220,11 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
       </div>
     </PanelChromeContext.Provider>
   )
+}
+
+function BackStep({ onBack }: { onBack: () => void }) {
+  useBackLayer(true, onBack)
+  return null
 }
 
 function ActiveDockPanes({ dock, browseTopRef, onBrowseFocus, editorInstanceId, terminalInstanceId, editorTabStrip }: {
@@ -312,7 +325,7 @@ function MobileEditorTabs({ tabs, activeInstanceId, onSelect, onClose, onSave, o
               {isDiff
                 ? <FileDiff size={13} aria-hidden="true" className="shrink-0" />
                 : <FileTypeIcon name={tab.tabId} />}
-              <span className="truncate max-w-[140px]">{tabName(tab.tabId)}</span>
+              <span className="truncate max-w-[140px] pr-0.5">{tabName(tab.tabId)}</span>
               {suffix && <span className="text-ui-xs ml-0.5 shrink-0" style={{ color: 'var(--sol-text-faint)' }}>{suffix}</span>}
               {isConflict ? (
                 <span className="w-3.5 h-3.5 flex items-center justify-center shrink-0" style={{ color: 'var(--sol-warning)' }} title="File changed on disk"><AlertTriangle size={11} /></span>
@@ -321,7 +334,7 @@ function MobileEditorTabs({ tabs, activeInstanceId, onSelect, onClose, onSave, o
               ) : (
                 <button
                   onClick={(e) => { e.stopPropagation(); onClose(tab.instanceId) }}
-                  className="w-4 h-4 flex items-center justify-center rounded cursor-pointer hover:bg-sol-hover-bg shrink-0"
+                  className="touch-reach pointer-coarse:after:-inset-x-2! w-4 h-4 flex items-center justify-center rounded cursor-pointer hover:bg-sol-hover-bg shrink-0"
                   style={{ color: 'var(--sol-text-dim)' }}
                   aria-label={`Close ${tabName(tab.tabId)}`}
                 ><X size={12} /></button>

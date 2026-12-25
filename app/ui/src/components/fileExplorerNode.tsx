@@ -36,7 +36,7 @@ function EditingRow({ node, style, dragHandle, data, pendingNewId, cancelCreate 
   }, [data.name, data.type, isNew])
 
   return (
-    <div style={style} ref={dragHandle}>
+    <div className="h-full" style={style} ref={dragHandle}>
       <div className="flex items-center gap-1 h-full mx-1 px-1">
         <span className="list-row-icon">{data.type === 'dir' ? <FolderIcon open={node.isOpen} /> : <FileTypeIcon name={data.name} />}</span>
         <input
@@ -113,7 +113,7 @@ export function FileNodeRenderer({ node, style, dragHandle }: NodeRendererProps<
   }
 
   return (
-    <div style={style} ref={dragHandle}>
+    <div className="h-full" style={style} ref={dragHandle}>
       <div
         className="list-row flex items-center gap-1 h-full mx-1 px-1 text-ui-md"
         data-selected={isSelected || undefined}

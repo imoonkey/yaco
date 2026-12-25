@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Menu, X, FolderOpen, FileCode, ListTodo, SquareTerminal } from 'lucide-react'
 import type { MobilePane } from '../hooks/workspaceTypes'
+import { useBackLayer } from '../hooks/useBackLayer'
 
 const PANES: { id: MobilePane; icon: typeof FolderOpen; label: string }[] = [
   { id: 'files', icon: FolderOpen, label: 'Browse' },
@@ -23,6 +24,7 @@ export function LandscapeNav({
   const [open, setOpen] = useState(false)
 
   const close = useCallback(() => setOpen(false), [])
+  useBackLayer(open, close)
 
   useEffect(() => {
     if (!open) return
