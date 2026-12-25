@@ -1,7 +1,7 @@
 import { Clock3 } from 'lucide-react'
 import { ProviderIcon } from './SessionIcons'
 import {
-  displayWindowLabel, localTime, meterTone, orderedWindows, tone, windowLabel, type UsageGroup,
+  displayWindowLabel, localTime, orderedWindows, tone, windowLabel, type UsageGroup,
 } from './usageModel'
 
 export function UsageCards({ groups, className = '' }: { groups: UsageGroup[]; className?: string }) {
@@ -53,7 +53,7 @@ export function UsageCards({ groups, className = '' }: { groups: UsageGroup[]; c
                 <div className="usage-quota-progress mt-1 h-1 overflow-hidden rounded-full">
                   <div
                     className="h-full rounded-full"
-                    style={{ width: `${Math.min(100, window.percent)}%`, backgroundColor: meterTone(window.percent) }}
+                    style={{ width: `${Math.min(100, window.percent)}%`, backgroundColor: tone(window.percent) }}
                   />
                 </div>
                 <div className="mt-1 flex items-center gap-1 text-ui-sm tabular-nums" style={{ color: 'var(--sol-text)' }}>

@@ -62,55 +62,31 @@ export function tone(percent: number): string {
   return 'var(--sol-blue)'
 }
 
-export function meterTone(percent: number): string {
-  return percent >= 80 ? tone(percent) : 'var(--sol-blue)'
-}
-
-function findWindow(
-  usage: ProviderUsage,
-  windowName: string,
-  scope?: string,
-): UsageWindow | undefined {
-  return usage.windows.find((window) => (
-    window.window === windowName
-    && (scope === undefined ? window.scope === undefined : window.scope === scope)
-  ))
-}
-
-function metric(key: string, label: string, window: UsageWindow | undefined): UsageMetric | null {
-  if (!window) return null
-  return { key, label, percent: window.percent, resetsAt: window.resetsAt }
-}
+const GROUPS: { key: string; label: string; metrics: { key: string; label: string; window: string; scope?: string }[] }[] = [
+  {
+    key: 'claude',
+    label: 'Claude',
+    metrics: [
+      { key: 'claude-session', label: 'Session', window: 'session' },
+      { key: 'claude-weekly', label: 'Weekly', window: 'weekly' },
+      { key: 'claude-fable', label: 'Fable', window: 'weekly', scope: 'Fable' },
+    ],
+  },
+  { key: 'codex', label: 'Codex', metrics: [{ key: 'codex-7d', label: 'Weekly', window: '7d' }] },
+]
 
 export function compactGroups(data: ProviderUsage[] | null): UsageGroup[] {
-  if (!data) return []
-  const groups: UsageGroup[] = []
-  const claude = data.find((usage) => usage.provider === 'claude')
-  if (claude) {
-    groups.push({
-      key: 'claude',
-      label: 'Claude',
-      usage: claude,
-      metrics: [
-        metric('claude-session', 'Session', findWindow(claude, 'session')),
-        metric('claude-weekly', 'Weekly', findWindow(claude, 'weekly')),
-        metric('claude-fable', 'Fable', findWindow(claude, 'weekly', 'Fable')),
-      ].filter((value): value is UsageMetric => value !== null),
-    })
-  }
-
-  const codex = data.find((usage) => usage.provider === 'codex')
-  if (codex) {
-    groups.push({
-      key: 'codex',
-      label: 'Codex',
-      usage: codex,
-      metrics: [
-        metric('codex-7d', 'Weekly', findWindow(codex, '7d')),
-      ].filter((value): value is UsageMetric => value !== null),
-    })
-  }
-  return groups
+  return GROUPS.flatMap(({ key, label, metrics }) => {
+    const usage = data?.find(({ provider }) => provider === key)
+    if (!usage) return []
+    return [{
+      key, label, usage,
+      metrics: metrics.flatMap((metric) => {
+        const found = usage.windows.find(({ window, scope }) => window === metric.window && scope === metric.scope)
+        return found ? [{ key: metric.key, label: metric.label, percent: found.percent, resetsAt: found.resetsAt }] : []
+      }),
+    }]
+  })
 }
 
 export function staleNote(usage: ProviderUsage): string | undefined {
@@ -138,9 +114,7 @@ export function orderedWindows(group: UsageGroup): UsageWindow[] {
       if (window.window === 'weekly' && !window.scope) return 'claude-weekly'
       if (window.window === 'weekly' && window.scope === 'Fable') return 'claude-fable'
     }
-    if (group.key === 'codex' && window.window === '7d') {
-      return window.scope === SPARK_SCOPE ? 'codex-spark' : 'codex-7d'
-    }
+    if (group.key === 'codex' && window.window === '7d' && window.scope !== SPARK_SCOPE) return 'codex-7d'
     return ''
   }
   return [...group.usage.windows].sort((left, right) => (

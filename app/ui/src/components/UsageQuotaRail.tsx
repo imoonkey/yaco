@@ -136,10 +136,8 @@ export function UsageQuotaRail({ state }: UsageQuotaRailProps) {
           className="usage-quota-popover absolute right-0 top-full z-30 mt-1.5 w-[560px] max-w-[calc(100vw-24px)] rounded-xl border p-3.5"
         >
           <div>
-            <span>
-              <span className="text-ui-xl font-semibold" style={{ color: 'var(--sol-text-dark)' }}>Usage</span>
-              <span className="ml-2 text-ui-md" style={{ color: 'var(--sol-text)' }}>Quota consumed</span>
-            </span>
+            <span className="text-ui-xl font-semibold" style={{ color: 'var(--sol-text-dark)' }}>Usage</span>
+            <span className="ml-2 text-ui-md" style={{ color: 'var(--sol-text)' }}>Quota consumed</span>
           </div>
 
           {error && (
