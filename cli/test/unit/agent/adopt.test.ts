@@ -43,7 +43,7 @@ async function runAgent(pane: string, command = "claude"): Promise<void> {
 
 let turn = 0;
 async function hook(pane: string, event: string, input: object = {}): Promise<void> {
-  const mark = `n${++turn}`;
+  const mark = `<mark ${++turn}>`;
   const json = JSON.stringify({ session_id: "s1", cwd: project, mark, ...input });
   tmux("send-keys", "-t", pane, "-l", `${event} ${json}`);
   tmux("send-keys", "-t", pane, "Enter");
