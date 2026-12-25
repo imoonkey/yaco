@@ -99,7 +99,7 @@ function gap(page: Page, selector: string): Promise<number> {
 async function copied(page: Page, selector: string): Promise<string> {
   await page.locator(selector).first().evaluate(el => getSelection()!.selectAllChildren(el))
   await page.evaluate(() => navigator.clipboard.writeText('nothing copied'))
-  await page.keyboard.press('Control+c')
+  await page.keyboard.press('ControlOrMeta+c')
   return page.evaluate(() => navigator.clipboard.readText())
 }
 

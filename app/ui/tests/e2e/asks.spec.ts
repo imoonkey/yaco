@@ -70,6 +70,8 @@ for (const [device, use] of Object.entries({ desktop: {}, phone: { viewport: { w
       await expect(page.locator('.notif-row').filter({ hasText: 'Merge pull' }).filter({ hasText: handle })).toHaveCount(1)
       await expect(page.locator('.next-up').filter({ hasText: 'Merge pull' })).toHaveCount(0)
       await page.keyboard.press('Escape')
+      // While the panel slides out, a click on the bell still counts as a close.
+      await expect(page.locator('.rounded-xl.w-\\[340px\\]')).toHaveCount(0)
       await projectsSectionBody(page).getByText(project.name, { exact: true }).click({ button: 'right' })
       await page.getByRole('menuitem', { name: 'Mark All Read' }).click()
       await page.getByRole('button', { name: 'Notifications', exact: true }).click()
