@@ -19,7 +19,7 @@ import { chatOwner, getChatSession, updateChatSession, useChatSession, type Chat
 import { hasFailed, isAnswered, isCommandText, isCovered, isPrompt, lastEvent, openQuestion, unsettled, type ChatItem, type Transcript } from './transcript'
 import { placeIn, storedPlace, storePlace } from './storedPlace'
 import { TerminalNote } from './TerminalNote'
-import { useChatTranscript } from './useChatTranscript'
+import { useChatTranscript, useDocumentVisible } from './useChatTranscript'
 import { useMenu } from './useMenu'
 import { useSuggestion } from './useSuggestion'
 import { useTypingAnywhere } from './useTypingAnywhere'
@@ -77,6 +77,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
   const lost = useRef(stored)
   const [returning, setReturning] = useState(stored !== null)
   const readsBack = returning && lastRead !== null
+  const isSeen = useDocumentVisible() && visible
   const stopReturning = useCallback(() => {
     if (lost.current) storePlace(name, null, null)
     lost.current = null
@@ -103,10 +104,10 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     onRead: settle,
   })
   useEffect(() => {
-    if (!readsBack) return
+    if (!readsBack || !isSeen) return // Nothing is read then.
     const timer = setTimeout(stopReturning, RETURN_MS)
     return () => clearTimeout(timer)
-  }, [readsBack, stopReturning])
+  }, [readsBack, isSeen, stopReturning])
 
   const epoch = page?.epoch ?? 0
   const openAgent = opened?.epoch === epoch ? opened.id : null
