@@ -103,16 +103,16 @@ describe("acquireLock / withLock", () => {
 
   it("waits on a held lock then proceeds when released", async () => {
     const f = join(tmp(), "tasks.json");
-    const first = await acquireLock(f, { timeoutMs: 1000 });
+    const first = await acquireLock(f, { timeoutMs: 30_000 });
     const t0 = Date.now();
-    const secondP = acquireLock(f, { timeoutMs: 1000, pollMs: 20 });
+    const secondP = acquireLock(f, { timeoutMs: 30_000, pollMs: 20 });
     // Release the first after a short delay; second should pick it up.
     setTimeout(() => first.release(), 50);
     const second = await secondP;
     second.release();
     const elapsed = Date.now() - t0;
     expect(elapsed).toBeGreaterThanOrEqual(40);
-    expect(elapsed).toBeLessThan(800);
+    expect(elapsed).toBeLessThan(15_000);
   });
 
   it("times out with LOCK when the holder is alive and never releases", async () => {

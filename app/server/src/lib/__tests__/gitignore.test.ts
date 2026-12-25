@@ -43,16 +43,16 @@ it.each([
   ['one very long rule', 'a'.repeat(32_000), 'src/app.ts'],
 ])('answers soon for %s', async (name, rules, path) => {
   const ignored = (await ignoreOf(name, `${rules}\n`))!
-  const start = performance.now()
+  const start = process.cpuUsage()
   expect(ignored.ignores(path)).toBe(false)
-  expect(performance.now() - start).toBeLessThan(10_000)
+  expect(process.cpuUsage(start).user / 1000).toBeLessThan(10_000)
 })
 
 it('ignores nothing after rules that are too slow or that cannot be used', async () => {
   const slow = (await ignoreOf('slow', `*.log\n${Array.from({ length: 3_400 }, (_, i) => `*a*${i}z`).join('\n')}\n`))!
-  const start = performance.now()
+  const start = process.cpuUsage()
   for (let i = 0; i < 200; i++) slow.ignores(`${'a'.repeat(200)}${i}`)
-  expect(performance.now() - start).toBeLessThan(10_000)
+  expect(process.cpuUsage(start).user / 1000).toBeLessThan(10_000)
   expect(slow.ignores('x.log')).toBe(false)
 })
 
