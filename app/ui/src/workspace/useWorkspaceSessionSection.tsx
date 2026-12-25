@@ -23,6 +23,7 @@ interface SessionsMgr {
   loaded: boolean
   orderedSessions: AgentSession[]
   projectSessions: AgentSession[]
+  renaming: ReadonlyMap<string, string>
   pinnedSet: Set<string>
   getSessionBadge: (name: string) => AttentionBadge | null
   getSessionWait: (name: string) => SessionWait | undefined
@@ -281,8 +282,9 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
     const idx = sessionsMgr.orderedSessions.findIndex(x => x.name === s.name)
     const shortcutIndex = cmdCtrlHeld && idx >= 0 && idx < 9 ? idx + 1 : null
     const isCollapsed = collapsedSessions.has(s.name)
+    const newName = sessionsMgr.renaming.get(s.name)
     return (
-      <SessionItem key={`session:${s.name}`} session={s} isActive={shownSessions.has(s.name)} focused={!!focusedSession && s.name === focusedSession} pinned={isPinned} depth={depth}
+      <SessionItem key={`session:${s.name}`} session={s} newName={newName} isActive={shownSessions.has(s.name)} focused={!!focusedSession && s.name === focusedSession} pinned={isPinned} depth={depth}
         hasChildren={hasChildren}
         collapsed={isCollapsed}
         onToggleCollapse={() => toggleCollapse(s.name)}
@@ -297,7 +299,7 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
         onClick={() => clickSession(s.name)}
         onOpenBeside={isMobile ? undefined : () => openBeside(s.name)}
         onPin={() => { settle(); sessionsMgr.togglePin(s.name) }}
-        onRename={s.provider !== 'shell' ? (newName) => { void sessionsMgr.handleRenameSession(s.name, newName) } : undefined}
+        onRename={s.provider !== 'shell' && !newName ? (newName) => { void sessionsMgr.handleRenameSession(s.name, newName) } : undefined}
         onContinue={s.provider !== 'shell' ? (provider) => { void sessionsMgr.handleContinueSession(s.name, provider) } : undefined}
         onMarkSubtreeRead={hasChildren ? () => sessionsMgr.markSubtreeRead(s.name) : undefined}
         {...(isPinned ? {

@@ -21,6 +21,7 @@ function makeSessionsMgr(sessions: AgentSession[], loaded = true) {
     loaded,
     orderedSessions: sessions,
     projectSessions: sessions,
+    renaming: new Map<string, string>(),
     pinnedSet: new Set<string>(),
     getSessionBadge: () => null,
     getSessionWait: () => undefined,

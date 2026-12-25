@@ -45,6 +45,7 @@ export type _GitResourceIsExplicit = Expect<Equal<WorkspaceGitResource, {
 export type _SessionsResourceIsExplicit = Expect<Equal<WorkspaceSessionsResource, {
   projectSessions: AgentSession[]
   launching: ReadonlySet<string>
+  renaming: ReadonlyMap<string, string>
   whenCurrent: (name: string, act: (name: string) => void | Promise<void>) => void | Promise<void>
   followStart: (name: string) => Promise<boolean>
   orderedSessions: AgentSession[]

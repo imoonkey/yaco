@@ -122,6 +122,31 @@ describe('useWorkspaceSessions rename', () => {
     expect(renameSession).toHaveBeenCalledWith('s1', 's2')
     expect(onRenamed).toHaveBeenCalledWith('s1', 's2')
   })
+
+  it('has the new name until the list has it, and none after a failure', async () => {
+    vi.spyOn(toast, 'error').mockReturnValue('id')
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let end!: () => void
+    let fail!: (err: Error) => void
+    let listed!: () => void
+    vi.mocked(renameSession).mockReturnValueOnce(new Promise(resolve => { end = resolve }))
+    const refreshSessions = () => new Promise<void>(resolve => { listed = resolve })
+    const opts = makeOpts({ sessions: [makeSession('s1')], refreshSessions })
+    const { result } = renderHook(() => useWorkspaceSessions(opts))
+
+    act(() => { void result.current.handleRenameSession('s1', 's2') })
+    expect(result.current.renaming.get('s1')).toBe('s2')
+    await act(async () => { end() })
+    expect(result.current.renaming.get('s1')).toBe('s2')
+    await act(async () => { listed() })
+    expect(result.current.renaming.size).toBe(0)
+
+    vi.mocked(renameSession).mockReturnValueOnce(new Promise((_, reject) => { fail = reject }))
+    act(() => { void result.current.handleRenameSession('s1', 's3') })
+    expect(result.current.renaming.get('s1')).toBe('s3')
+    await act(async () => { fail(new Error('name is in use')) })
+    expect(result.current.renaming.size).toBe(0)
+  })
 })
 
 describe('useWorkspaceSessions orderedSessions', () => {

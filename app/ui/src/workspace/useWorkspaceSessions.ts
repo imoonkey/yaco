@@ -150,6 +150,8 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
   const pendingSeq = useRef(0)
   /** The sessions that this page started and whose provider does not run yet. */
   const [launching, setLaunching] = useState<ReadonlySet<string>>(new Set())
+  /** Old name to new name, until the list has the new one. */
+  const [renaming, setRenaming] = useState<ReadonlyMap<string, string>>(new Map())
 
   // Rows whose kill is in flight (about 1.4 s). A row with another provider is another one: the
   // tmux session of the user, without its agent.
@@ -314,15 +316,18 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
 
   const handleRenameSession = useCallback(async (oldName: string, newName: string) => {
     if (oldName.startsWith(STARTING_SESSION_PREFIX)) return
+    setRenaming(prev => new Map(prev).set(oldName, newName))
     try {
       await renameSession(oldName, newName)
       setPinnedSessions(prev => prev.map(n => n === oldName ? newName : n))
       onRenamed?.(oldName, newName)
-      void refreshSessions()
       onSessionChange?.()
+      await refreshSessions()
     } catch (err) {
       console.error('Failed to rename session:', err)
       toastFailure(`rename ${oldName}`, err)
+    } finally {
+      setRenaming(prev => new Map([...prev].filter(([name]) => name !== oldName)))
     }
   }, [refreshSessions, setPinnedSessions, onSessionChange, onRenamed])
 
@@ -354,6 +359,7 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
   return {
     projectSessions,
     launching,
+    renaming,
     followStart,
     pinnedSet,
     orderedSessions,

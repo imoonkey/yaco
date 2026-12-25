@@ -66,7 +66,7 @@ function renderBar(
   const env = {
     viewport: { isMobile: false, isLandscape: false, isTouch: ctx.isTouch ?? false },
   } as unknown as WorkspaceEnv
-  const data = { sessions: { projectSessions: ctx.sessions ?? [] } } as unknown as WorkspaceData
+  const data = { sessions: { projectSessions: ctx.sessions ?? [], renaming: new Map() } } as unknown as WorkspaceData
   const wrap = (ui: ReactNode) => (
     <WorkspaceEnvContext.Provider value={env}>
       <WorkspaceDataContext.Provider value={data}>
@@ -552,7 +552,7 @@ describe('GroupTabBar — Separate-editors-and-terminals toggle (design: separat
         toggleSeparateKinds: () => { setSeparateKinds((s) => !s); onToggle() },
       } as unknown as WorkspaceCommands
       const env = { viewport: { isMobile: false, isLandscape: false, isTouch: false } } as unknown as WorkspaceEnv
-      const data = { sessions: { projectSessions: [] } } as unknown as WorkspaceData
+      const data = { sessions: { projectSessions: [], renaming: new Map() } } as unknown as WorkspaceData
       const props = {
         groupId: 'g1', region: 'center', tabs: [EDITOR('editor:1', 'src/app.ts')], activeTab: 'editor:1',
         isActiveGroup: true, terminalBindings: {},

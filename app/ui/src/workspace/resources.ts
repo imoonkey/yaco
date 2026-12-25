@@ -21,6 +21,8 @@ export interface WorkspaceSessionsResource {
   projectSessions: AgentSession[]
   /** The sessions that this page started and whose provider does not run yet. */
   launching: ReadonlySet<string>
+  /** Old name to new name. The old one is the name of the session until the list has the new one. */
+  renaming: ReadonlyMap<string, string>
   whenCurrent: WhenCurrent
   followStart: (name: string) => Promise<boolean>
   orderedSessions: AgentSession[]
@@ -129,7 +131,7 @@ export function useWorkspaceSessionsResource(
   const { projectName, onSessionsAnswer } = opts
   const { data: rawSessions, current, refresh: refreshSessions } = useSessions(projectName, onSessionsAnswer)
   const {
-    projectSessions, launching, followStart, orderedSessions, pinnedSet, getSessionBadge, getSessionWait,
+    projectSessions, launching, renaming, followStart, orderedSessions, pinnedSet, getSessionBadge, getSessionWait,
     handleNewSession, handleContinueSession, killSession, handleRenameSession, togglePin,
     handlePinnedReorder, markSubtreeRead, refreshSessions: refresh,
   } = useWorkspaceSessions({
@@ -155,7 +157,7 @@ export function useWorkspaceSessionsResource(
   const sessions = useMemo<WorkspaceSessionsResource>(() => ({
     projectSessions,
     launching,
-   
+    renaming,
     whenCurrent,
     followStart,
     orderedSessions,
@@ -172,7 +174,7 @@ export function useWorkspaceSessionsResource(
     markSubtreeRead,
     refresh,
   }), [
-    projectSessions, launching, whenCurrent, followStart, orderedSessions, pinnedSet, liveSessionHandles,
+    projectSessions, launching, renaming, whenCurrent, followStart, orderedSessions, pinnedSet, liveSessionHandles,
     getSessionBadge, getSessionWait, handleNewSession, handleContinueSession, killSession, handleRenameSession,
     togglePin, handlePinnedReorder, markSubtreeRead, refresh,
   ])
