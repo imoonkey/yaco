@@ -507,8 +507,7 @@ function byWait(items: AttentionItem[]): AttentionItem[] {
 function buildHistory(
   input: ProjectionInput,
   live: LiveIndex,
-  liveOutOfRecent: Set<string>,
-  readyGenerations: Set<string>,
+  shownElsewhere: ReadonlySet<string>,
 ): AttentionItem[] {
   const recentClearedAt = input.watermarks.recentClearedAt ?? {}
   const out: AttentionItem[] = []
@@ -535,7 +534,7 @@ function buildHistory(
       if (liveSession && silentIdleGeneration(liveSession) === generation) continue
     }
 
-    if (liveOutOfRecent.has(generation) || readyGenerations.has(generation)) continue
+    if (shownElsewhere.has(generation)) continue
 
     const isAct = ACT_TYPES.has(type)
     const tier: AttentionTier = isAct
@@ -630,14 +629,13 @@ export function projectAttention(input: ProjectionInput): AttentionSnapshot {
   const open = classified.filter((c) => c.disposition === 'NEEDS_YOU').map((c) => c.item)
   // A limit can stay for days: a question comes first.
   const needsYou = [...byWait(open.filter((item) => item.type !== 'session_limit')), ...byWait(askItems(input.sessions)), ...open.filter((item) => item.type === 'session_limit')]
-  const liveOutOfRecent = new Set(
-    classified.filter((c) => c.disposition !== 'ACKED').map((c) => c.item.generation),
-  )
-
   const ready = byWait(buildReview(input))
-  const readyGenerations = new Set(ready.map((i) => i.generation))
+  const shownElsewhere = new Set([
+    ...classified.filter((c) => c.disposition !== 'ACKED').map((c) => c.item.generation),
+    ...ready.map((i) => i.generation),
+  ])
 
-  const recent = buildHistory(input, live, liveOutOfRecent, readyGenerations)
+  const recent = buildHistory(input, live, shownElsewhere)
 
   const suppressed = classified.filter((c) => c.disposition === 'SUPPRESSED').map((c) => c.item.generation)
   const withParent = input.sessions.filter((s) => s.blockReason === 'permission' && s.statusEnteredAt !== undefined

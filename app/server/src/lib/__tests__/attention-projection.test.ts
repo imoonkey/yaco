@@ -500,7 +500,7 @@ describe('history tense — ACT Recent rows are tier:fyi + past-tense', () => {
     })
   }
 
-  // ── A live SUPPRESSED delegated block is held out of Recent (liveOutOfRecent),
+  // ── A live SUPPRESSED delegated block is held out of Recent (shownElsewhere),
   //    even though a durable block event exists — it must not leak into history.
   it('a live SUPPRESSED delegated block is absent from Recent (not leaked as any tense)', () => {
     const childGen = sessionGenerationId('session_blocked', 'proj', 'child', T)
