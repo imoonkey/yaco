@@ -6,7 +6,7 @@ import { writeTextToClipboard } from '../lib/clipboard'
 import { ConfirmDialog } from './ConfirmDialog'
 import { Menu, MenuItem, MenuDivider } from './Menu'
 import { useContextMenu } from './useContextMenu'
-import { useIsTouch } from '../hooks/useIsMobile'
+import { useIsMobile, useIsTouch } from '../hooks/useIsMobile'
 import type { FileNode } from '../types'
 import { FileNodeRenderer } from './fileExplorerNode'
 import { ExplorerContext } from './explorerContext'
@@ -139,6 +139,7 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
   const treeRef = useRef<any>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const isTouch = useIsTouch()
+  const isMobile = useIsMobile()
   const menu = useContextMenu()
   const [menuTarget, setMenuTarget] = useState<{ path: string; type: 'file' | 'dir' } | null>(null)
   const [pendingCreate, setPendingCreate] = useState<{ path: string; type: 'file' | 'dir' } | null>(null)
@@ -273,13 +274,15 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
     if (trashed.length) {
       toast.message(trashed.length === 1 ? `Moved “${nameOf(trashed[0]!.path)}” to the trash` : `Moved ${trashed.length} items to the trash`, {
         duration: UNDO_DELETE_MS,
+        // The place of the other notices has the buttons of the session list in this pane.
+        ...(isMobile && { position: 'bottom-center' }),
         action: { label: 'Undo', onClick: () => void undoDelete(trashed) },
       })
     }
     if (failures.length) toastFailure(paths.length === 1 ? `delete ${paths[0]}` : `delete ${failures.length} of ${paths.length} items`, worst(failures))
     if (refused.length) setConfirmDelete(refused)
     if (failures.length || refused.length) void refreshTree?.()
-  }, [projectName, worktree, patchTree, refreshTree, onFileDeleted, undoDelete])
+  }, [projectName, worktree, patchTree, refreshTree, onFileDeleted, undoDelete, isMobile])
 
   const handleDelete = useCallback((path: string) => {
     menu.close()
