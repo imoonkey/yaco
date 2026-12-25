@@ -212,7 +212,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
   const suggestion = draft === '' && images.length + uploading === 0 && sent.length === 0 && !failed && voice.session === null ? suggested : null
   const takeSuggestion = suggestion === null ? null : () => dictate(name, suggestion)
 
-  const mode = useMode(name, page?.context.mode, session.statusEnteredAt ?? '', visible)
+  const mode = useMode(name, page?.context.mode, session.statusEnteredAt ?? '', visible && page !== null)
   const disabled = !page || !ACCEPTS_TEXT.has(status)
   const drop = useImageDrop(name, !disabled && openAgent === null)
   const alert = error ?? imageError

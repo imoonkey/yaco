@@ -97,6 +97,16 @@ beforeEach(() => {
 })
 afterEach(() => { vi.resetModules(); localStorage.clear(); cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
+it('the mode in the terminal is newer than the one of the first page', async () => {
+  api.fetchMode.mockResolvedValue({ text: 'plan mode on', tone: 'plan' } as never)
+  api.fetchChatPage.mockResolvedValue({ live: null, items: [], logId: 'l', start: 0, end: 0, context: { mode: { text: 'auto mode on', tone: 'auto' } } })
+  mount()
+  await tick()
+  await tick()
+  expect(screen.getByTestId('chat-status-bar').querySelector('[data-part="mode"]')!.textContent).toBe('plan mode on')
+  api.fetchMode.mockResolvedValue(undefined as never)
+})
+
 it('`/resume` and `/rename x` are work of yaco: they do not go to the agent', async () => {
   mount()
   await tick()
