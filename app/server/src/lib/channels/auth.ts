@@ -1,5 +1,4 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { channelScopeDir } from 'yaco-cli/core/paths'
 
@@ -18,21 +17,20 @@ export function createAuthStore(scope: string, whitelistEnvKey: string) {
     .filter(Boolean)
 
   let tofuBound: string | null = null
-  let loadedOnce: Promise<void> | null = null
 
-  async function loadTofuOnce(): Promise<void> {
-    if (loadedOnce) return loadedOnce
-    loadedOnce = (async () => {
-      if (!existsSync(authFile)) return
-      try {
-        const raw = await readFile(authFile, 'utf-8')
-        const parsed = JSON.parse(raw) as AuthFile
-        if (parsed?.boundConversationId) tofuBound = parsed.boundConversationId
-      } catch (e) {
-        console.warn(`[${scope}-auth] failed to read auth file, will TOFU-bind on next message:`, e)
-      }
-    })()
-    return loadedOnce
+  /** Only a missing file means that nobody is bound: with a damaged one, the next sender would
+   * become the owner. */
+  async function loadTofu(): Promise<void> {
+    if (tofuBound) return
+    let bound: unknown
+    try {
+      bound = (JSON.parse(await readFile(authFile, 'utf-8')) as AuthFile | null)?.boundConversationId
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return
+      throw new Error(`cannot read ${authFile}, repair or delete it: ${(e as Error).message}`, { cause: e })
+    }
+    if (typeof bound !== 'string' || !bound) throw new Error(`${authFile} names no conversation, repair or delete it`)
+    tofuBound ??= bound
   }
 
   async function persistTofu(conversationId: string): Promise<void> {
@@ -42,15 +40,13 @@ export function createAuthStore(scope: string, whitelistEnvKey: string) {
   }
 
   return {
-    async ensureLoaded(): Promise<void> {
-      await loadTofuOnce()
-    },
+    ensureLoaded: loadTofu,
 
     async authorize(conversationId: string): Promise<'allow' | 'deny'> {
       if (whitelist.length > 0) {
         return whitelist.includes(conversationId) ? 'allow' : 'deny'
       }
-      await loadTofuOnce()
+      await loadTofu()
       if (!tofuBound) {
         // Before the await, so that two first messages cannot both pass.
         tofuBound = conversationId

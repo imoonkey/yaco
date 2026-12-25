@@ -168,6 +168,15 @@ describe('wechat auth', () => {
     expect(JSON.parse(await readFile(authFile, 'utf-8')).boundConversationId).toBe('wxid_owner')
   })
 
+  it.each(['not json', '{}', 'null'])('binds nobody while its file is damaged (%s)', async (content) => {
+    const authFile = join(homeDir.value, '.yaco', 'channels', 'wechat', 'auth.json')
+    await writeFile(authFile, content)
+    const { authorize, getAuthSnapshot } = await import('../wechat/auth')
+    await expect(authorize('wxid_stranger')).rejects.toThrow('repair or delete it')
+    expect(getAuthSnapshot().tofuBound).toBeNull()
+    expect(await readFile(authFile, 'utf-8')).toBe(content)
+  })
+
   it('whitelist mode allows listed and denies unlisted, ignores TOFU', async () => {
     process.env.WECHAT_CONVERSATION_WHITELIST = 'wxid_a,wxid_b'
     vi.resetModules()
