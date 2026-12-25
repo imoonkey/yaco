@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { chatOwner, getChatSession, renameChatSessions, updateChatSession } from '../sessionStore'
-import { attachImages } from '../images'
+import { unsettled, type Transcript } from '../transcript'
+import { attachFiles } from '../images'
 
 const uploadImage = vi.hoisted(() => vi.fn())
 vi.mock('../../hooks/useApi', () => ({ uploadImage }))
@@ -30,6 +31,14 @@ describe('a renamed session', () => {
     expect(getChatSession(b)).toMatchObject({ draft: 'text', images: ['i.png'], sent })
     expect(getChatSession(a)).toMatchObject({ draft: '', images: [], sent: [] })
     expect(Object.keys(localStorage).sort()).toEqual([`yaco-chat-draft:${b}`, `yaco-chat-images:${b}`, `yaco-chat-sent:${b}`])
+  })
+
+  it('takes the marks of what is new, also when nothing else is there', () => {
+    const [a, b] = names('a', 'b')
+    const marks = { leftAt: { logId: 'l', end: 5 }, news: { logId: 'l', end: 2, until: 9, before: null } }
+    updateChatSession(a, () => marks)
+    rename([[a, b]])
+    expect(getChatSession(b)).toMatchObject(marks)
   })
 
   it('takes its half-made answers, and the storage holds those of the newest five prompts', () => {
@@ -131,7 +140,7 @@ describe('a renamed session', () => {
     const [a, b] = names('a', 'b')
     let uploaded = (_: string) => {}
     uploadImage.mockReturnValue(new Promise<string>((resolve) => { uploaded = resolve }))
-    const attached = attachImages(a, [new File(['x'], 'x.png')])
+    const attached = attachFiles(a, [new File(['x'], 'x.png')])
     const owner = chatOwner(a)
     rename([[a, b]])
     uploaded('x.png')
@@ -152,4 +161,12 @@ it('the draft follows a rename also when the browser cannot move the reading pla
     expect(getChatSession('a-much-longer-name').page).toBeNull()
     expect(warn).toHaveBeenCalled()
   } finally { full.mockRestore(); warn.mockRestore() }
+})
+
+it('a message that Edit took back during a reload stays, also when the log says that it is gone', () => {
+  localStorage.setItem('yaco-chat-sent:reload-1', JSON.stringify([{ id: 1, text: 'one', state: 'pending', queued: true, returns: true, logId: 'l', after: 10 }]))
+  const { sent } = getChatSession('reload-1')
+  expect(sent).toMatchObject([{ state: 'unconfirmed', returns: true }])
+  const page = { logId: 'l', start: 0, end: 40, items: [{ key: '30:0', ts: null, kind: 'taken_back', text: 'one' }] } as unknown as Transcript
+  expect(unsettled(sent, page)).toBe(sent)
 })

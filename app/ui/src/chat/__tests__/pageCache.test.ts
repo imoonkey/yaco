@@ -55,6 +55,12 @@ describe('holdPage', () => {
     for (const handle of others) visit(handle)()
     expect(getChatSession(first)).toMatchObject({ page: null, place: null })
   })
+  it('keeps the newest part for a place in a live text', () => {
+    updateChatSession('s-0', () => ({ page: pageOf(records(200)), place: { epoch: 3, frozen: { end: 2000, sent: [], preview: null }, openRows: new Set(), key: 'live', top: 0 } }))
+    holdPage('s-0')()
+    expect(getChatSession('s-0').page!.items).toHaveLength(60)
+    expect(getChatSession('s-0').page!.start).toBe(1400)
+  })
   it('keeps what is below the place where the user read, up to a limit', () => {
     const readAt = (n: number) => {
       const release = holdPage('s-0')

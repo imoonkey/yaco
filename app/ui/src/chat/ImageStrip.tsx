@@ -2,10 +2,12 @@ import { useRef, useState } from 'react'
 import { ImagePlus, Loader2, X } from 'lucide-react'
 import { uploadUrl } from '../hooks/useApi'
 import { ImageDialog } from './ImageDialog'
-import { attachImages, IMAGE_TYPES, removeImage } from './images'
+import { attachFiles, IMAGE_TYPES, removeImage } from './images'
 
-export function ImageStrip({ urls, uploading = 0, onRemove }: {
+export function ImageStrip({ urls, uploading = 0, hidesMissing = false, onRemove }: {
   urls: string[]
+  /** Not each log has the picture that an agent read. */
+  hidesMissing?: boolean
   uploading?: number
   onRemove?: (index: number) => void
 }) {
@@ -17,7 +19,7 @@ export function ImageStrip({ urls, uploading = 0, onRemove }: {
       {urls.map((url, i) => (
         <li key={url} className="chat-thumb relative">
           <button type="button" title={`Show image ${i + 1}`} onClick={() => setShown(i)} className="block w-full h-full cursor-pointer">
-            <img src={url} alt={`Image ${i + 1}`} loading="lazy" className="w-full h-full object-cover" />
+            <img src={url} alt={`Image ${i + 1}`} loading="lazy" onError={hidesMissing ? (e) => { e.currentTarget.closest('li')!.hidden = true } : undefined} className="w-full h-full object-cover" />
           </button>
           {onRemove && (
             <button type="button" aria-label={`Remove image ${i + 1}`} onClick={() => onRemove(i)} className="chat-thumb-remove absolute top-0 right-0">
@@ -58,7 +60,7 @@ export function AttachButton({ handle, disabled, onAttached }: { handle: string;
         hidden
         data-testid="chat-image-input"
         onChange={e => {
-          void attachImages(handle, [...e.target.files!])
+          void attachFiles(handle, [...e.target.files!])
           e.target.value = '' // The same file can be chosen again.
           onAttached()
         }}

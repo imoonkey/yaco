@@ -3,12 +3,14 @@
  *  the whole time, as it does after the first of two dialogs was answered. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleAgent } from "../../../src/commands/agent/index.ts";
 import { closeMenu } from "../../../src/commands/agent/close-menu.ts";
 import { interrupt } from "../../../src/commands/agent/interrupt.ts";
+import { takeBack } from "../../../src/commands/agent/take-back.ts";
+import { setModel } from "../../../src/commands/agent/model.ts";
 import { rename } from "../../../src/commands/agent/rename.ts";
 import { sendExclusive } from "../../../src/commands/agent/send.ts";
 import { applyHookEvent } from "../../../src/lib/core/agent/hook-event.ts";
@@ -38,7 +40,7 @@ const recorded = (name: string) => (existsSync(at(name)) ? readFileSync(at(name)
 const show = (text: string) => writeFileSync(at("screen"), text);
 /** The screen after the next `paste-buffer`, or after the n-th, or with `capture` after the
  *  next look. */
-const showAfter = (event: "paste" | "enter" | "clear" | "escape" | `paste-${number}` | "capture", text: string) => writeFileSync(at(`screen-after-${event}`), text);
+const showAfter = (event: "paste" | "enter" | "clear" | "escape" | "up" | `paste-${number}` | "capture", text: string) => writeFileSync(at(`screen-after-${event}`), text);
 
 const STATE: SessionState = {
   handle: "worker", provider: "claude", sessionPath: "/tmp/guarded-input", pid: 0, sessionId: "s",
@@ -67,7 +69,7 @@ while [ $# -gt 0 ] && [ "$1" != ";" ]; do last=$1; shift; done
 case "$name" in
   capture-pane) look ;;
   paste-buffer) cat buffer >> pasted; echo >> pasted; echo paste >> keys; draft; next paste; next "paste-$(grep -c paste keys)" ;;
-  send-keys) echo "$last" | sed 's/^C-u$/C-e C-u/' >> keys; [ "$last" != Enter ] || { enter; next enter; }; [ "$last" != C-u ] || { enter; next clear; }; [ "$last" != Escape ] || next escape ;;
+  send-keys) echo "$last" | sed 's/^C-u$/C-e C-u/' >> keys; [ "$last" != Enter ] || { enter; next enter; }; [ "$last" != C-u ] || { enter; next clear; }; [ "$last" != Escape ] || next escape; [ "$last" != Up ] || { next up; [ ! -e log-after-up ] || cat log-after-up >> .claude/projects/-tmp-guarded-input/s.jsonl; } ;;
   load-buffer) cat > buffer ;;
   rename-session) touch "live-$last" ;;
   has-session) [ "$last" = "=worker:" ] || { name=\${last#=}; [ -e "live-\${name%:}" ] || exit 1; } ;;
@@ -177,6 +179,197 @@ describe("close-menu", () => {
     show(screen("dialog/claude-menu-usage"));
     await expect(closeMenu("worker")).rejects.toEqual(CONFLICT);
     expect(recorded("keys")).toEqual([]);
+  });
+});
+
+describe("take-back", () => {
+  const EMPTY = "────\n❯ \n────\n";
+  const holding = (text: string) => `────\n❯ ${text}\n────\n`;
+  const queue = screen("box/claude-queued-wide");
+  const cleared = () => { show(holding("write a poem")); writeFileSync(at("before"), EMPTY); };
+  beforeEach(() => writeState(STATE));
+
+  it("empties the box of a prompt that a Stop gave back, and the turn is over", async () => {
+    cleared();
+    await takeBack("worker", "write a poem ");
+    expect(recorded("keys")).toEqual(["C-e C-u"]);
+    expect(readState("worker")).toMatchObject({ status: "idle", idleReason: "interrupted" });
+  });
+
+  it("empties a tall box that shows only the end of the prompt", async () => {
+    const lines = Array.from({ length: 40 }, (_, i) => `line ${i}`);
+    show(`─── ↑ 30 more ─\n${lines.slice(30).map((line) => `  ${line}`).join("\n")}\n────\n`);
+    writeFileSync(at("before"), EMPTY);
+    await takeBack("worker", lines.join("\n"));
+    expect(recorded("keys")).toEqual(["C-e C-u"]);
+  });
+
+  it("is not for Codex", async () => {
+    writeState({ ...STATE, provider: "codex" });
+    show("\x1b[1m›\x1b[0m one\n\n  mine\n\n  footer\n");
+    await expect(takeBack("worker", "one")).rejects.toEqual(CONFLICT);
+    expect(recorded("keys")).toEqual([]);
+  });
+
+  it.each(["write apoem", "writea poem"])("each space counts: %j", async (text) => {
+    cleared();
+    await expect(takeBack("worker", text)).rejects.toEqual(CONFLICT);
+    expect(recorded("keys")).toEqual([]);
+  });
+
+  it.each(["write a poem now", "a poem", "x"])("presses no key for a box that holds other text than %j", async (text) => {
+    cleared();
+    await expect(takeBack("worker", text)).rejects.toEqual(CONFLICT);
+    expect(recorded("keys")).toEqual([]);
+    expect(readState("worker")?.status).toBe("processing");
+  });
+
+  it("presses no key while a dialog is open", async () => {
+    show(PROVIDERS[0]!.dialog);
+    await expect(takeBack("worker", "write a poem")).rejects.toEqual(CONFLICT);
+    expect(recorded("keys")).toEqual([]);
+  });
+
+  describe("--waiting", () => {
+    const lines = (records: object[]) => records.map((record) => `${JSON.stringify({ type: "queue-operation", ...record })}\n`).join("");
+    const log = (...records: object[]) => {
+      const folder = join(dir, ".claude", "projects", "-tmp-guarded-input");
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(join(folder, "s.jsonl"), lines(records));
+    };
+    const logAfterUp = (...records: object[]) => writeFileSync(at("log-after-up"), lines(records));
+    const enqueue = (content: string) => ({ operation: "enqueue", content });
+    const popAll = (content: string) => ({ operation: "popAll", content });
+    beforeEach(() => {
+      vi.stubEnv("HOME", dir);
+      show(queue);
+      showAfter("up", holding("one\n  two"));
+      writeFileSync(at("before"), EMPTY);
+    });
+
+    it("brings all that waits into the box and empties it, and the turn goes on", async () => {
+      log(enqueue("old"), { operation: "dequeue" }, enqueue("one"), enqueue("<task-notification>\n<task-id>x</task-id>\n</task-notification>"), enqueue("two"));
+      logAfterUp({ operation: "dequeue" }, popAll("one"), popAll("two"));
+      await takeBack("worker", "one\ntwo", { waiting: true });
+      expect(recorded("keys")).toEqual(["Up", "C-e C-u"]);
+      expect(readState("worker")?.status).toBe("processing");
+    });
+
+    // With nothing in the queue the key brings the newest prompt of the history.
+    it.each([
+      ["one", ["one"], [{ operation: "remove", content: "one" }]],
+      ["one\ntwo", ["one", "two"], [{ operation: "dequeue" }, { operation: "dequeue" }]],
+    ])("refuses %j when the agent took it before the key, and empties the box of its copy", async (text, queued, taken) => {
+      log(...queued.map(enqueue));
+      logAfterUp(...taken);
+      showAfter("up", holding(queued.at(-1)!));
+      await expect(takeBack("worker", text, { waiting: true })).rejects.toMatchObject({ code: "CONFLICT", message: "the agent has the message already" });
+      expect(recorded("keys")).toEqual(["Up", "C-e C-u"]);
+    });
+
+    const UNKNOWN = expect.objectContaining({ code: "TIMEOUT", details: { unknown: true }, message: expect.stringContaining("input box of the terminal") });
+
+    it.each([["a dialog", PROVIDERS[0]!.dialog], ["other text", holding("mine")]])("does not refuse when the messages left the queue and %s is on the screen", async (_name, after) => {
+      log(enqueue("one"), enqueue("two"));
+      logAfterUp(popAll("one"), popAll("two"));
+      showAfter("up", after);
+      await expect(takeBack("worker", "one\ntwo", { waiting: true })).rejects.toEqual(UNKNOWN);
+      expect(recorded("keys")).toEqual(["Up"]);
+    });
+
+    const tall = Array.from({ length: 40 }, (_, i) => `line ${i}`);
+    const endOfTall = `─── ↑ 30 more ─\n${tall.slice(30).map((line) => `  ${line}`).join("\n")}\n────\n`;
+    it.each([
+      ["a short one came back", "two", holding("two"), [popAll("two")]],
+      ["a tall one came back", tall.join("\n"), endOfTall, [popAll(tall.join("\n"))]],
+      ["the log does not name the other one yet", "two", holding("two"), []],
+    ])("presses no more keys when the agent took one message and %s", async (_name, second, after, back) => {
+      log(enqueue("one"), enqueue(second));
+      logAfterUp({ operation: "dequeue" }, ...back);
+      showAfter("up", after);
+      await expect(takeBack("worker", `one\n${second}`, { waiting: true })).rejects.toMatchObject({ code: "TIMEOUT", details: { unknown: true } });
+      expect(recorded("keys")).toEqual(["Up"]);
+    });
+
+    it("leaves the text in the box when the log does not say where it came from", async () => {
+      log(enqueue("one"), enqueue("two"));
+      await expect(takeBack("worker", "one\ntwo", { waiting: true })).rejects.toMatchObject({ code: "TIMEOUT", details: { unknown: true } });
+      expect(recorded("keys")).toEqual(["Up"]);
+    });
+
+    it.each([
+      ["another one waits too", [enqueue("one"), enqueue("two"), enqueue("three")]],
+      ["one is gone", [enqueue("one"), enqueue("two"), { operation: "remove", content: "two" }]],
+      ["a text with a tag waits too", [enqueue("one"), enqueue("two"), enqueue("<div>mine</div>")]],
+      ["a text that only starts as one of a machine waits too", [enqueue("one"), enqueue("two"), enqueue("<task-notification>what is this?")]],
+      ["one is indented", [enqueue("one"), enqueue("  two")]],
+      ["the spaces are others", [enqueue("one"), enqueue("t wo")]],
+      ["none waits", []],
+      ["there is no log", null],
+    ])("presses no key when %s", async (_name, records) => {
+      if (records) log(...records);
+      await expect(takeBack("worker", "one\ntwo", { waiting: true })).rejects.toEqual(CONFLICT);
+      expect(recorded("keys")).toEqual([]);
+    });
+
+    it("presses no key when the box does not offer them, or holds text", async () => {
+      log(enqueue("one"), enqueue("two"));
+      for (const other of [EMPTY, holding("mine")]) {
+        show(other);
+        await expect(takeBack("worker", "one\ntwo", { waiting: true })).rejects.toEqual(CONFLICT);
+      }
+      expect(recorded("keys")).toEqual([]);
+    });
+  });
+});
+
+describe("model", () => {
+  const idle = { ...STATE, status: "idle" as const, statusEnteredAt: "2026-12-24T00:00:00.000Z" };
+  const box = screen("box/claude-empty-wide");
+  /** The hook of a dialog comes with a key, before its first paint. */
+  const blockWith = (event: string) => {
+    writeState({ ...idle, status: "blocked", blockReason: "permission" });
+    writeFileSync(at("blocked.json"), readFileSync(at("worker.json")));
+    writeState(idle);
+    writeFileSync(at("tmux"), readFileSync(at("tmux"), "utf-8").replace(event, `cp blocked.json worker.json; ${event}`));
+  };
+  beforeEach(() => { writeState(idle); show(box); });
+
+  it("no key follows when the session asks for a permission", async () => {
+    showAfter("enter", screen("dialog/claude-model-wide"));
+    blockWith("next enter;");
+    await expect(setModel("worker", "Haiku 5.5", "low")).rejects.toEqual(CONFLICT);
+    expect(recorded("keys")).toEqual(["paste", "Enter"]);
+  });
+
+  it.each([["one effort", 1], ["no file", null], ["two efforts", 2]])("Codex with %s: Enter on the model only when it opens a list", async (_name, efforts) => {
+    writeState({ ...idle, provider: "codex" });
+    const codexBox = screen("box/codex-empty-narrow");
+    show(codexBox);
+    showAfter("enter", screen("dialog/codex-model-wide"));
+    showAfter("escape", codexBox);
+    vi.stubEnv("HOME", dir);
+    mkdirSync(at(".codex"));
+    if (efforts) writeFileSync(at(".codex/models_cache.json"), JSON.stringify({ models: [{ display_name: "GPT-6.3-Astra", supported_reasoning_levels: Array(efforts).fill({}) }] }));
+    const isList = efforts === 2;
+    await expect(setModel("worker", "GPT-6.3 Astra", "high")).rejects.toThrow(isList ? /./ : "could save it for all new sessions");
+    expect(recorded("keys").slice(0, 3)).toEqual(["paste", "Enter", isList ? "Enter" : "Escape"]);
+  });
+
+  it("a `/model` that the TUI does not take is named as such", async () => {
+    writeFileSync(at("keep-draft"), "");
+    await expect(setModel("worker", "Haiku 5.5", "low")).rejects.toThrow("did not take the Enter");
+    expect(recorded("keys")).toEqual(["paste", "Enter"]);
+  });
+
+  it("a refusal before the Enter leaves nothing in the box", async () => {
+    showAfter("clear", box);
+    writeState({ ...idle, status: "processing" });
+    writeFileSync(at("busy.json"), readFileSync(at("worker.json")));
+    writeState(idle);
+    writeFileSync(at("tmux"), readFileSync(at("tmux"), "utf-8").replace("echo paste >> keys;", "echo paste >> keys; cp busy.json worker.json;"));
+    await expect(setModel("worker", "Haiku 5.5", "low")).rejects.toThrow("Not sent");
+    expect(recorded("keys")).toEqual(["paste", "C-e C-u"]);
   });
 });
 

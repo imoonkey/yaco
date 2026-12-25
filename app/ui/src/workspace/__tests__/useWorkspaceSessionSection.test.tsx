@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useWorkspaceSessionSection } from '../useWorkspaceSessionSection'
+import { setSessionTab } from '../sessionTab'
 import type { SessionWait } from '../sessionGroups'
 import type { AgentSession, HistorySession } from '../../types'
 
@@ -29,12 +30,14 @@ function makeSessionsMgr(sessions: AgentSession[], loaded = true) {
     handleNewSession: vi.fn<() => Promise<void>>(),
     followStart: vi.fn(async () => true),
     handleContinueSession: vi.fn<() => Promise<void>>(),
-    handleRenameSession: vi.fn<() => Promise<void>>(),
+    handleRenameSession: vi.fn<() => Promise<boolean>>(),
     togglePin: vi.fn<(name: string) => void>(),
     handlePinnedReorder: vi.fn<(from: string, to: string) => void>(),
     markSubtreeRead: vi.fn<() => Promise<void>>(),
   }
 }
+
+beforeEach(() => { cleanup(); setSessionTab('live') })
 
 function Harness({ sessions, loaded, waits = {}, pins = [], history = [], refreshHistory = vi.fn<() => Promise<void>>(), followStart = vi.fn(async () => true), killSession = vi.fn<() => Promise<void>>() }: { sessions: AgentSession[]; loaded?: boolean; waits?: Record<string, SessionWait>; pins?: string[]; history?: HistorySession[]; refreshHistory?: () => Promise<void>; followStart?: (name: string) => Promise<boolean>; killSession?: (row: AgentSession) => Promise<void> }) {
   const { sessionsActions, sessionsSearch, sessionsBody } = useWorkspaceSessionSection({
@@ -298,6 +301,12 @@ describe('useWorkspaceSessionSection', () => {
       expect(container.querySelectorAll('.session-row')).toHaveLength(1)
     } finally { vi.useRealTimers() }
   })
+})
+
+it('shows the history that somebody asked for before the panel was there', () => {
+  setSessionTab('history')
+  render(<Harness sessions={[]} />)
+  expect(screen.getByTitle('Show live sessions')).toBeTruthy()
 })
 
 it('reads the history each time that its tab opens', () => {

@@ -117,7 +117,7 @@ One small file for each call that runs, written by the same hooks (`live-store.t
 ### Background work
 
 ```
-${YACO_HOME:-~/.yaco}/running/<handle>/background.json    { createdAt, logId, isComplete, tasks: [{ id, kind, since: { size, time } }] }
+${YACO_HOME:-~/.yaco}/running/<handle>/background.json    { createdAt, logId, isComplete, tasks: [{ id, kind, since: { size, time }, description?, command? }] }
 ```
 
 The shells, monitors and subagents that Claude runs in the background. The hooks tell what starts, and the log tells what ends. So the hooks keep a list (`background-store.ts`), and a reader takes from it what has its end in the log (`readBackground`, `background.ts`). `since` is the size of the log and the time when the task was known to run. The reader looks from 2 MB before that size, because a hook runs a moment after its event; for an agent, which can end more than once, the time says whether an end is the last one.
@@ -136,7 +136,7 @@ The end is an enqueued `<task-notification>` with the id and a `<status>` (`comp
 - **It is not known, and the reader gives null,** when the file is of another process (`createdAt`) or another log (`logId`), when the list is not complete, when more than 4 MB were logged since, or when the file cannot be read.
 - A subagent that ended stays in the list, 50 at most, because it can wake up. The next `Stop` sets its `since` to null. Its first event is the next tool call: until then it is not counted.
 - Not counted: workflows, teammates, cloud sessions, MCP tasks and timers. Codex tells nothing of its background terminals to its hooks, and logs a command only at its end.
-- It is written under the state lock and is no part of the state file, for the same reasons as the running tools. It has no command or output of a task.
+- It is written under the state lock and is no part of the state file, for the same reasons as the running tools. `description` and `command` are those of the agent, 300 characters at most; it has no output of a task.
 
 ### Live text
 
@@ -341,6 +341,11 @@ the time of now. Start it without a prompt, then `send --wait`.
 3. Each other one gets one message through the [send guard](#send-guard), marked as from `yaco-app`, or from the agent that calls. It is no message of the user, so `userAt` stays.
 
 One that fails does not stop the others: `CONFLICT` with `{continued, failed: [{handle, error}]}`. A session that was restored from its log has no reason any more, so `--all` leaves it out. Too early is harmless: the session stops again with the same reason. When the reset is near, Claude shows no menu and goes on by itself at that time.
+
+### `yaco agent take-back`
+
+- `yaco agent take-back <name> --stdin` (Claude only: a blank line ends the box of Codex, so its text is never surely known) empties the input box when it holds exactly the text on stdin, each space of it too, line by line with Ctrl+U, and never presses Enter. The prompt of a turn that was stopped before its first output is there again, and no hook tells that this turn is over: so the session is idle after it, with `idleReason: interrupted`. Any other text, or a dialog, gets no key and a CONFLICT.
+- `--waiting` first presses Up, which brings all messages that wait into the box. It does so only when the queue in the log (`queue-operation`) is exactly that text, and the box is empty and offers it. The turn goes on. Claude can take the messages just before the key, and the key then brings a copy from its history. So the log must say that they came back (`popAll`). When it says that all left another way, the command empties the box of the copy and gives a CONFLICT. When it says neither for 3 s, or that only some came back, the box stays as it is and the error is a TIMEOUT with `unknown`. After they came back, each problem with the box, such as a dialog, is that error too: the messages are out of the queue, and only the terminal has them.
 
 ### `yaco agent interrupt`
 

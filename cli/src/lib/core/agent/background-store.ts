@@ -4,7 +4,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import { writePrivateJson } from "../replace-file.ts";
 import {
-  backgroundPath, parseBackgroundFile, type BackgroundFile, type BackgroundKind, type BackgroundTask, type LogMoment,
+  backgroundPath, parseBackgroundFile, type BackgroundFile, type BackgroundKind, type BackgroundTask, type BackgroundText, type LogMoment,
 } from "./background.ts";
 import type { HookEvent, SessionState } from "./model.ts";
 
@@ -12,6 +12,7 @@ export interface BackgroundEvent {
   source?: string;
   agent_id?: string;
   tool_name?: string;
+  tool_input?: unknown;
   tool_response?: unknown;
   background_tasks?: unknown;
 }
@@ -46,6 +47,17 @@ const MAX_ENDED = 50;
 
 const isId = (id: unknown): id is string => typeof id === "string" && id !== "";
 
+const MAX_TEXT = 300;
+
+const shorten = (text: string) => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT - 1)}…` : text);
+
+function textOf(from: unknown): BackgroundText {
+  const { description, command } = (from ?? {}) as Record<string, unknown>;
+  const cut = (text: unknown) => (typeof text === "string" && text.trim() ? shorten(text.trim()) : undefined);
+  const [what, how] = [cut(description), cut(command)];
+  return { ...(what && { description: what }), ...(how && { command: how }) };
+}
+
 function startedTask(tool: string | undefined, response: Record<string, unknown>): Omit<BackgroundTask, "since"> | null {
   const task = (id: unknown, kind: BackgroundKind) => (isId(id) ? { id, kind } : null);
   switch (tool) {
@@ -63,7 +75,7 @@ function startedTask(tool: string | undefined, response: Record<string, unknown>
 }
 
 const setTask = (tasks: BackgroundTask[], task: BackgroundTask): BackgroundTask[] =>
-  [...tasks.filter(({ id }) => id !== task.id), task];
+  [...tasks.filter(({ id }) => id !== task.id), { ...tasks.find(({ id }) => id === task.id), ...task }];
 
 const isEndedAgent = ({ kind, since }: BackgroundTask): boolean => kind === "agent" && since === null;
 const endTask = (task: BackgroundTask): BackgroundTask[] => (task.kind === "agent" ? [{ ...task, since: null }] : []);
@@ -77,7 +89,7 @@ function replaceTasks(before: BackgroundTask[], held: BackgroundTask[], payload:
   const running = payload.flatMap((entry): BackgroundTask[] => {
     const { id, type } = (entry ?? {}) as { id?: unknown; type?: unknown };
     const kind = KINDS.get(type);
-    return kind && isId(id) && !isNewer(id) ? [{ id, kind, since }] : [];
+    return kind && isId(id) && !isNewer(id) ? [{ id, kind, since, ...textOf(entry) }] : [];
   });
   const others = held.filter(({ id }) => !running.some((task) => task.id === id));
   return [...others.flatMap((task) => (isNewer(task.id) ? [task] : endTask(task))), ...running];
@@ -92,7 +104,7 @@ function nextTasks(held: BackgroundTask[], event: HookEvent, input: BackgroundEv
   if (event !== "PostToolUse") return null;
   const response = (input.tool_response ?? {}) as Record<string, unknown>;
   const started = startedTask(input.tool_name, response);
-  if (started) return setTask(held, { ...started, since: now });
+  if (started) return setTask(held, { ...started, since: now, ...(input.tool_name === "SendMessage" ? {} : textOf(input.tool_input)) });
   if (input.tool_name !== "TaskStop") return null;
   return held.flatMap((task) => (task.id === response.task_id ? endTask(task) : [task]));
 }

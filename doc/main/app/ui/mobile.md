@@ -61,6 +61,8 @@ Controlled by PaneSwitch component (`MobilePanelProjection` renders the active d
 
 The mobile Editor pane owns a single top row: editor tabs scroll horizontally on the left, while the mic and editor view actions stay fixed on the right. The editor body itself only renders breadcrumbs and content. The mobile Terminal pane still renders a single active terminal body, which for an agent session is the [chat view](chat-view.md) unless the user picks the terminal; terminal tabs can exist in the desktop tree, but the Sessions list highlights only the session bound to the currently visible mobile terminal.
 
+A tap on the name of the session in the Terminal pane opens the Sessions list as a sheet over it (`SessionsOverChat.tsx`). A choice, a tap beside it or the back gesture closes it.
+
 ### Auto-Switching
 
 - Selecting a file in `Files` pane → auto-switches to `Editor`
@@ -193,7 +195,7 @@ iOS Safari auto-zooms the viewport when an editable element receives focus if it
 
 ## Notices and toasts
 
-**A notice of another session** (`components/MobileNotice.tsx`) is one line and no toast. `MobilePanelProjection` gives it a place where it covers no button of the pane: over the title in Browse and Terminal, left of the buttons there, and at the bottom of the editor and the tasks, whose bars are all buttons. In Browse it covers the word "Projects", which closes that section, for this time; a scrolled Browse has it at the bottom, over what is there. At the bottom of the tasks it lies over the sheet of an open task. While a dialog is open the notice is a toast, which comes above it. Each one goes 5 s after it came, with a timer of its own (`hooks/useNotices.ts`). Those that are there together share the line: "3 agents need you". A tap opens the session, or the bell when there are several. The open bell lies over it and has the same rows.
+**A notice of another session** (`components/MobileNotice.tsx`) is one line and no toast. `MobilePanelProjection` gives it a place where it covers no button of the pane: over the title in Browse and Terminal, left of the buttons there, and at the bottom of the editor and the tasks, whose bars are all buttons. For this time it covers the name of the session in Terminal, which opens the session list, and in Browse the word "Projects", which closes that section; a scrolled Browse has it at the bottom, over what is there. At the bottom of the tasks it lies over the sheet of an open task. While a dialog is open the notice is a toast, which comes above it. Each one goes 5 s after it came, with a timer of its own (`hooks/useNotices.ts`). Those that are there together share the line: "3 agents need you". A tap opens the session, or the bell when there are several. The open bell lies over it and has the same rows.
 
 **Toasts** (copied, failed) come in at the top, below the bars of the pane (`UPRIGHT_TOAST_OFFSET`, `LANDSCAPE_TOAST_OFFSET` in `ui/src/App.tsx`). At the bottom they would cover the newest messages, the "New messages" pill, and Stop and Send of the chat composer. While the bell is open they come in at the bottom left. On a desktop they stay at the bottom right, 272 px wide: with the default layout they are over the session list and Send stays free.
 

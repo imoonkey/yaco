@@ -1,8 +1,8 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react'
-import type { Project, AgentSession, FileNode, GitChange, SessionProvider, HistorySession, ProviderUsage, ProviderAccounts, AccountUseResult, ChatPrompt, OpenMenu, PromptReply } from '../types'
+import type { Project, AgentSession, FileNode, GitChange, SessionProvider, HistorySession, ProviderUsage, ProviderAccounts, AccountUseResult, ChatPrompt, ModelChoices, OpenMenu, PromptReply } from '../types'
 import type { ComposerCatalog } from '../chat/picker'
 import type { LiveTurn } from '../chat/live'
-import type { ChatPage } from '../chat/transcript'
+import type { ChatPage, SessionContext } from '../chat/transcript'
 import type { SearchEntry } from '../lib/fuzzySearch'
 import { readFailed, useSSERefresh, type RefreshScope } from './useSSE'
 import { assertOk, errorText } from '../lib/apiError'
@@ -531,11 +531,28 @@ export async function uploadImage(image: Blob): Promise<string> {
   return (await write<{ name: string }>('POST', `${API}/uploads`, image, UPLOAD_LIMIT_MS)).data.name
 }
 
+/** The path on the computer of the agent. */
+export async function uploadFile(file: File): Promise<string> {
+  return (await write<{ path: string }>('POST', `${API}/uploads/files?name=${encodeURIComponent(file.name)}`, file, UPLOAD_LIMIT_MS)).data.path
+}
+
 export const uploadUrl = (name: string): string => `${API}/uploads/${encodeURIComponent(name)}`
 
+/** `agent` is the subagent whose log it is. */
+export interface ChatLogRef { handle: string; logId: string; agent?: string }
+
+const ofAgent = (agent: string | undefined): string => (agent === undefined ? '' : `?${new URLSearchParams({ agent })}`)
+
 /** `key` is that of the item in the transcript `logId`. */
-export const chatImageUrl = (name: string, logId: string, key: string, index: number): string =>
-  `${API}/sessions/${encodeURIComponent(name)}/chat-images/${encodeURIComponent(logId)}/${Number.parseInt(key, 10)}/${index}`
+export const chatImageUrl = ({ handle, logId, agent }: ChatLogRef, key: string, index: number): string =>
+  `${API}/sessions/${encodeURIComponent(handle)}/chat-images/${encodeURIComponent(logId)}/${Number.parseInt(key, 10)}/${index}${ofAgent(agent)}`
+
+/** All of a text that the page has cut. */
+export async function fetchChatText({ handle, logId, agent }: ChatLogRef, key: string, part: 'input' | 'text' | 'diff'): Promise<string> {
+  const res = await fetch(`${API}/sessions/${encodeURIComponent(handle)}/chat-texts/${encodeURIComponent(logId)}/${key.replace(':', '/')}/${part}${ofAgent(agent)}`, { signal: AbortSignal.timeout(SESSION_LIMIT_MS) })
+  if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `HTTP ${res.status}`)
+  return res.text()
+}
 
 const CONTINUE_LIMIT_MS = 5 * 60_000
 
@@ -551,8 +568,26 @@ export async function fetchMenu(name: string): Promise<OpenMenu | null> {
   return (await fetchChatJson<{ menu: OpenMenu | null }>(`/sessions/${encodeURIComponent(name)}/menu`, new AbortController().signal)).menu
 }
 
+/** Deletes `text` from the input box of the terminal. `waiting`: all messages that wait, joined. */
+export async function takeBack(name: string, text: string, waiting: boolean): Promise<void> {
+  await sureWrite(`${API}/sessions/${encodeURIComponent(name)}/take-back`, { text, waiting }, SESSION_LIMIT_MS)
+}
+
+/** Undefined: the terminal does not say it now. */
+export async function fetchMode(name: string, signal: AbortSignal): Promise<SessionContext['mode']> {
+  return (await fetchJson<{ mode?: SessionContext['mode'] }>(`/sessions/${encodeURIComponent(name)}/mode`, signal)).mode
+}
+
 export async function closeMenu(name: string): Promise<void> {
   await postJson(`/sessions/${encodeURIComponent(name)}/close-menu`, undefined, SESSION_LIMIT_MS)
+}
+
+export function fetchModelChoices(name: string, signal: AbortSignal): Promise<ModelChoices> {
+  return fetchJson<ModelChoices>(`/sessions/${encodeURIComponent(name)}/models`, signal)
+}
+
+export async function setSessionModel(name: string, model: string, effort: string): Promise<void> {
+  await postJson(`/sessions/${encodeURIComponent(name)}/model`, { model, effort }, SESSION_LIMIT_MS)
 }
 
 export function fetchComposerCatalog(name: string, signal: AbortSignal): Promise<ComposerCatalog> {

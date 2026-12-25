@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { DEVICES, FakeSession } from './helpers/chat'
-import { activityPanel, allGroups, createFixtureProject, groupBody, groupTab, selectProject, terminalText, waitForAppReady, type FixtureProject } from './helpers/workspace'
+import { activityPanel, allGroups, createFixtureProject, groupBody, groupTab, onlyOwnInBell, selectProject, terminalText, waitForAppReady, type FixtureProject } from './helpers/workspace'
 
 // One user with several agents side by side.
 
@@ -15,7 +15,8 @@ test.beforeEach(async ({ request }) => {
   project = await createFixtureProject(request)
   agents = NAMES.map(name => new FakeSession(project, 'claude', `${name}-${Math.random().toString(36).slice(2, 6)}`))
 })
-test.afterEach(async () => {
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
   for (const agent of agents) agent.dispose()
   await project.dispose()
 })
@@ -101,24 +102,8 @@ test('the active tab is in view when its strip is too narrow for all', async ({ 
   }
 })
 
-/** The strip has the sessions of all projects, so also those of parallel tests. */
-async function onlyOwnInBell(page: Page): Promise<void> {
-  const own = (feed: { needsYou?: { subject: { project?: string } }[] }) => ({ ...feed, needsYou: feed.needsYou?.filter(({ subject }) => subject.project === project.name) })
-  await page.route('**/api/attention/feed*', async route => {
-    const response = await route.fetch()
-    await route.fulfill({ response, json: own(await response.json()) })
-  })
-  await page.routeWebSocket('**/ws/notifications', socket => {
-    const server = socket.connectToServer()
-    server.onMessage(message => {
-      const { event, data } = JSON.parse(String(message))
-      socket.send(event === 'attention' ? JSON.stringify({ event, data: JSON.stringify(own(JSON.parse(data))) }) : message)
-    })
-  })
-}
-
 test('Next goes from one that waits to the next one, with the mouse at rest and with its key', async ({ page }) => {
-  await onlyOwnInBell(page)
+  await onlyOwnInBell(page, project)
   await open(page, 'terminal')
   const waiting = agents.slice(1)
   for (const agent of waiting) agent.request({ kind: 'command', command: `touch ${agent.name}` } as never)

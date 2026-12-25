@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MessageList, type MessageListProps } from '../MessageList'
 import { getChatSession, updateChatSession } from '../sessionStore'
 import { placeIn } from '../storedPlace'
-import type { ChatItem, SentMessage } from '../transcript'
+import { SPAN_STEP, type ChatItem, type SentMessage } from '../transcript'
 
 const clipboard = vi.hoisted(() => ({ writeTextToClipboard: vi.fn() }))
 vi.mock('../../lib/clipboard', () => clipboard)
@@ -23,7 +23,7 @@ function mount(items: ChatItem[], props: Partial<MessageListProps> = {}) {
   const view = (p: Partial<MessageListProps>) => (
     <MessageList
       handle="a" onAnswer={null} page={{ epoch: 1, logId: 'l', start: 0, end: 999, items, context: {} }} sent={[]} preview={null} busy={false} turnOpen={false} work={null} running={new Set()} visible openAgent={null} onOpenAgent={() => {}} place={R}
-      onOpenFile={onOpenFile} onNearStart={() => {}} onWantAll={() => {}} onDismiss={() => {}} {...p}
+      onOpenFile={onOpenFile} onNearStart={() => {}} onWantAll={() => {}} onEditWaiting={null} onDismiss={() => {}} {...p}
     />
   )
   const utils = render(view(props))
@@ -33,7 +33,15 @@ function mount(items: ChatItem[], props: Partial<MessageListProps> = {}) {
 const button = (name: string | RegExp) => screen.getByRole('button', { name: accessible => typeof name === 'string' ? accessible.startsWith(name) && accessible[name.length] !== ',' : name.test(accessible) })
 const click = (name: string | RegExp) => fireEvent.click(button(name))
 
-beforeEach(() => { for (const name of ['ResizeObserver', 'IntersectionObserver']) vi.stubGlobal(name, class { observe() {} disconnect() {} }); onOpenFile.mockReset(); clipboard.writeTextToClipboard.mockReset().mockResolvedValue(true) })
+class Observer {
+  tell: (entries: object[]) => void
+  constructor(tell: (entries: object[]) => void) { this.tell = tell }
+  /** As the browser does, but only for the code blocks. */
+  observe(target: Element) { if (target.tagName === 'PRE') this.tell([{ target }]) }
+  unobserve() {}
+  disconnect() {}
+}
+beforeEach(() => { for (const name of ['ResizeObserver', 'IntersectionObserver']) vi.stubGlobal(name, Observer); onOpenFile.mockReset(); clipboard.writeTextToClipboard.mockReset().mockResolvedValue(true) })
 afterEach(cleanup)
 
 it('a message that is not confirmed goes at a tap, also while the user reads further up', () => {
@@ -46,6 +54,24 @@ it('a message that is not confirmed goes at a tap, also while the user reads fur
   click('Dismiss message')
   expect(onDismiss).toHaveBeenCalledWith(1, false)
   expect(screen.queryByTestId('chat-sent')).toBeNull()
+})
+
+it('older rows come in also when the browser tells of the top before it tells of the scroll', () => {
+  let isNear = false
+  const watched: (() => void)[] = []
+  vi.stubGlobal('IntersectionObserver', class {
+    tell: () => void
+    constructor(callback: (entries: { isIntersecting: boolean }[]) => void) { this.tell = () => callback([{ isIntersecting: isNear }]) }
+    observe() { watched.push(this.tell); this.tell() }
+    disconnect() { watched.splice(watched.indexOf(this.tell), 1) }
+  })
+  mount(Array.from({ length: 250 }, (_, n) => item(n + 1, { kind: 'user', text: `ask ${n}.` })))
+  const scroller = screen.getByTestId('chat-scroller')
+  Object.defineProperty(scroller, 'scrollTop', { value: -9000, writable: true })
+  isNear = true
+  act(() => watched.forEach(tell => tell()))
+  fireEvent.scroll(scroller)
+  expect(screen.getByText('ask 0.')).toBeTruthy()
 })
 
 it('the line of a turn, which has the last key of the turn, is no reading place', () => {
@@ -90,8 +116,31 @@ describe('the place where the user read, in a long list that opens again', () =>
       open(texts(0, 999))
       const last = drawn().at(-1)!
       act(() => { vi.advanceTimersByTime(150) })
-      expect(drawn().at(-1)).toBe(last + 200)
+      expect(drawn().at(-1)).toBe(last + SPAN_STEP)
     } finally { vi.useRealTimers() }
+  })
+  it.each([0, 400])('a list that is built without a height, %d px wide, follows the end when it gets one and all of it fits', async (width) => {
+    let resize = () => {}
+    vi.stubGlobal('ResizeObserver', class { constructor(run: () => void) { resize = run } observe() {} disconnect() {} })
+    const size = { width, height: 0 }
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => ({ top: 0, bottom: size.height, ...size }) as DOMRect)
+    const height = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(() => size.height)
+    try {
+      const items = texts(0, 5)
+      updateChatSession('a', () => ({ place: { epoch: 1, frozen: { end: 4, sent: [], preview: null }, openRows: new Set(), key: '2:0', top: 0 } }))
+      mount(items, { page: { epoch: 1, logId: 'l', start: 0, end: 5, items, context: {} } })
+      expect(drawn()).toEqual([0, 1, 2, 3])
+      Object.assign(size, { width: 400, height: 600 })
+      await act(async () => {
+        resize()
+        await new Promise(requestAnimationFrame)
+      })
+      expect(drawn()).toEqual([0, 1, 2, 3, 4])
+      expect(screen.queryByRole('button', { name: /New/ })).toBeNull()
+    } finally {
+      rect.mockRestore()
+      height.mockRestore()
+    }
   })
   it('opens at its end when the page does not reach back to it', () => {
     open(texts(939, 999))
@@ -208,6 +257,40 @@ describe('tool calls', () => {
     click('Requested 1 command')
     expect(screen.getByText('No result')).toBeTruthy()
   })
+  it('copies the command and the output', () => {
+    mount([bash(1), result(2)])
+    click('Ran 1 command')
+    click('Copy input')
+    expect(clipboard.writeTextToClipboard).toHaveBeenLastCalledWith('make')
+    click('Copy result')
+    expect(clipboard.writeTextToClipboard).toHaveBeenLastCalledWith('the output')
+  })
+  it('shows and copies all of a long output, and says when it cannot', async () => {
+    const fetched = vi.fn().mockResolvedValueOnce(new Response('{"error":"too long"}', { status: 413 })).mockResolvedValue(new Response('all of it'))
+    vi.stubGlobal('fetch', fetched)
+    mount([bash(1), result(2, { text: 'start\n… [90 characters not shown]\nend', isCut: true })])
+    click('Ran 1 command')
+    click('Show all')
+    expect((await screen.findByRole('alert')).textContent).toContain('too long')
+    click('Copy result')
+    await vi.waitFor(() => expect(clipboard.writeTextToClipboard).toHaveBeenLastCalledWith('all of it'))
+    expect(fetched.mock.lastCall![0]).toMatch(/\/sessions\/a\/chat-texts\/l\/2\/0\/text$/)
+    expect(screen.getByLabelText('Result').textContent).toBe('all of it')
+    expect(screen.queryByRole('button', { name: 'Show all' })).toBeNull()
+  })
+  it('shows the rest of a long diff in its place', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('@@ -1 +1 @@\n+a\n+b\n+c')))
+    mount([edit(1, 'a', '/r/n'), result(2, { diff: { text: '@@ -1 +1 @@\n+a\n… [3 characters not shown]\n+c', isCut: true, added: 3, removed: 0 } }, 'a')])
+    click(/^Made 1 edit/)
+    click('Show all')
+    await vi.waitFor(() => expect(screen.getByLabelText('Diff').children).toHaveLength(4))
+  })
+  it('shows the pictures that the agent read, and no row for a text that is not there', () => {
+    mount([item(1, { kind: 'tool', callId: 'c', action: 'read', name: 'Read', summary: '/r/a.png', input: '/r/a.png', path: '/r/a.png' }), result(2, { text: '', images: 2 })], { agent: 'x1' })
+    click(/^Looked up 1 item/)
+    expect([...document.querySelectorAll('img')].map(img => img.getAttribute('src'))).toEqual([0, 1].map(i => `/api/sessions/a/chat-images/l/2/${i}?agent=x1`))
+    expect(screen.queryByLabelText('Result')).toBeNull()
+  })
   it('shows the exit code and the duration when the log has them', () => {
     mount([bash(1), result(2, { isError: true, exitCode: 3, durationMs: 7939 })])
     click(/Ran 1 command/)
@@ -288,6 +371,64 @@ describe('the folder of a path in a text', () => {
   })
 })
 
+describe('the work of an older turn', () => {
+  const says = (offset: number, text: string) => item(offset, { kind: 'assistant', text })
+  const items = [item(1, { kind: 'user', text: 'go' }), says(2, 'first'), bash(3), result(4), says(5, 'done'), item(6, { kind: 'turn_end', durationMs: 134_000 }), item(7, { kind: 'user', text: 'next' })]
+
+  it('is one line, that opens and closes it', () => {
+    mount(items)
+    expect(screen.queryByText('first')).toBeNull()
+    expect(screen.getByText('done')).toBeTruthy()
+    click('Worked for 2m 14s · 1 step · 1 message')
+    expect(screen.getByText('first')).toBeTruthy()
+    click('Worked for 2m 14s')
+    expect(screen.queryByText('first')).toBeNull()
+  })
+  it('opens for a prompt that was chosen in the list, but not on the way with the arrows', async () => {
+    mount(items)
+    Element.prototype.scrollIntoView = () => {}
+    const previous = button('Previous prompt')
+    await vi.waitFor(() => expect(previous).toHaveProperty('disabled', false))
+    fireEvent.click(previous)
+    await vi.waitFor(() => expect(button(/Now: next$/)).toBeTruthy())
+    fireEvent.click(previous)
+    await vi.waitFor(() => expect(button(/Now: go$/)).toBeTruthy())
+    expect(screen.queryByText('first')).toBeNull()
+    click(/^Your prompts/)
+    click(/^go$/)
+    expect(screen.getByText('first')).toBeTruthy()
+  })
+})
+
+describe('an agent of an older turn', () => {
+  const says = (offset: number, text: string) => item(offset, { kind: 'assistant', text })
+  const state = (offset: number, name: string) => item(offset, { kind: 'subagent_state', agentId: 'x', callId: 's', state: name })
+  const items = [item(1, { kind: 'user', text: 'go' }), says(2, 'first'), bash(3), result(4), item(5, { kind: 'subagent', callId: 's', name: 'Look' }), state(6, 'running'), bash(7, 'd'), result(8, {}, 'd'), says(9, 'middle'), bash(10, 'e'), says(11, 'done'), item(12, { kind: 'user', text: 'next' })]
+  const page = (all: ChatItem[]) => ({ epoch: 1, logId: 'l', start: 0, end: 999, items: all, context: {} })
+  const folds = () => screen.queryAllByTestId('chat-turn-fold')
+
+  it('stays in view while it runs, one tap opens all of the turn, and its end closes nothing', () => {
+    const { update } = mount(items)
+    expect(folds()).toHaveLength(2)
+    expect(screen.getByTestId('chat-subagents')).toBeTruthy()
+    fireEvent.click(within(folds()[0]!).getByRole('button'))
+    expect([screen.queryByText('first'), screen.queryByText('middle')]).not.toContain(null)
+    update({ page: page([...items, state(13, 'done')]) })
+    expect(folds()).toHaveLength(1)
+    expect([screen.queryByText('first'), screen.queryByText('middle')]).not.toContain(null)
+  })
+  it('does not fold what the user reads further up, when it ends or its process is another one', () => {
+    const { update } = mount(items)
+    const scroller = screen.getByTestId('chat-scroller')
+    Object.defineProperty(scroller, 'scrollTop', { value: -100, writable: true })
+    fireEvent.scroll(scroller)
+    update({ page: { ...page([...items, state(1000, 'done')]), end: 1001 } })
+    expect(folds()).toHaveLength(2)
+    update({ page: page(items), process: new Date(1e12).toISOString(), running: new Set() })
+    expect(folds()).toHaveLength(2)
+  })
+})
+
 describe('messages', () => {
   it('says how long a turn took', () => {
     mount([bash(1), { ...item(2, { kind: 'turn_end', durationMs: 134_000 }), ts: new Date(2026, 11, 23, 14, 5).toISOString() }])
@@ -360,6 +501,21 @@ describe('messages', () => {
     expect(clipboard.writeTextToClipboard).toHaveBeenLastCalledWith(text)
     click('Copy code')
     expect(clipboard.writeTextToClipboard).toHaveBeenLastCalledWith('const a = "<b>"')
+  })
+  it('wraps the lines of a code block, when one is longer than the block', () => {
+    const box = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.textContent!.length > 100 ? 1 : 0 })
+    mount([item(1, { kind: 'assistant', text: `\`\`\`\n${'x'.repeat(200)}\n\`\`\`\n\n\`\`\`\nshort\n\`\`\`` })])
+    const wrap = button('Wrap lines')
+    fireEvent.click(wrap)
+    expect(wrap.getAttribute('aria-pressed')).toBe('true')
+    expect(wrap.closest('.chat-code')!.hasAttribute('data-wrapped')).toBe(true)
+    fireEvent.click(wrap)
+    expect(wrap.closest('.chat-code')!.hasAttribute('data-wrapped')).toBe(false)
+    box.mockRestore()
+  })
+  it('offers no wrap for a block that fits', () => {
+    mount([item(1, { kind: 'assistant', text: `\`\`\`\n${'x'.repeat(200)}\n\`\`\`` })])
+    expect(screen.queryByRole('button', { name: 'Wrap lines' })).toBeNull()
   })
   it('opens a file that the text names, at its line', () => {
     mount([item(1, { kind: 'assistant', text: 'See `src/a.ts:12`.' })])

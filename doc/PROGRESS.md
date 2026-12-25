@@ -5,6 +5,35 @@
 - **Fix:** "Needs approval" with "Open Terminal" came back for some seconds after an answer.
 - -> See: [state.md](main/app/frontend/state.md), [server.md](main/app/backend/server.md#writes-that-lose-their-answer)
 
+## 2026-12-25: Take a message back, choose the model
+
+- A prompt of Claude that is stopped before its first output is in the draft again. "Edit" on a message that waits brings all that wait back (`yaco agent take-back`). When the terminal keeps the text, Chat says so and the message stays.
+- "Quote" on a selection of the chat. A file that is dropped or pasted is in the draft as a path. A patch of Codex can be allowed or denied in Chat.
+- A click on the model below the chat changes model and effort for this session only (`yaco agent model`), and never the default of new ones. The mode is the one that the terminal shows. A click on "1 shell" lists the background work. `/resume` opens History, `/rename x` renames the session.
+- -> See: [chat-view.md](main/app/ui/chat-view.md), [state-contract.md](main/cli/state-contract.md#yaco-agent-take-back)
+
+## 2026-12-25: Small repairs in Chat, documents and diffs
+
+- **Fix:** in Safari one jump from the end of a long chat to its top could stop at "Loading earlier messages…".
+- **Fix:** the text of a diff could not be selected on a desktop. A copy has the code with its empty lines, without line numbers.
+- **Fix:** after a reload the line "Worked for" could be taken for the reading place.
+
+## 2026-12-25: Moving in a chat, second part
+
+- After a click in the text the composer has the focus, so that a Chinese input method gets the first key. Until the user types, the keys scroll, and Enter and Escape do nothing.
+- A line "New" is above the first row that came while the user was away or read further up. "New messages" leads to it.
+- On a phone the list stops at the start of a long answer and reads on from there without a jump. The name of the session opens the session list over the chat, and the status lines go away while the keyboard is open.
+- `Cmd+F` finds in the prompts, answers and agent messages of the whole chat. A second one is the find of the browser.
+- **Fix:** a chat that opened in a pane without a size stayed held although all of it fitted. After a reload a turn could miss its line "Worked for".
+- -> See: [chat-view.md](main/app/ui/chat-view.md), [mobile.md](main/app/ui/mobile.md)
+
+## 2026-12-25: Older turns in Chat are one line
+
+- When the user sends the next prompt, the work of the turn before becomes "Worked for 4m 02s · 32 steps · 8 messages". A tap opens it. The answer, questions with their answers, errors and running subagents stay in view.
+- "Show all" of a long input, output or diff, by a route for one record. The pictures that an agent read are in the opened row, also in the transcript of a subagent.
+- An opened diff has the colors of its code. A code block can wrap. A command and its output have a Copy button. A command in the background "started".
+- -> See: [chat-view.md](main/app/ui/chat-view.md#transcript), [providers.md](main/cli/providers.md#one-record)
+
 ## 2026-12-25: Closer rows on a phone
 
 - On a phone each list has the row height of the session list, 26 px (`--touch-row`): projects, files, menus, commits, worktrees, search and the prompts of a chat. A red menu item keeps its height and its distance, because a wrong tap costs there.
@@ -64,6 +93,7 @@ Docs: [chat-view.md](main/app/ui/chat-view.md).
 - A Markdown file from a chat or a document opens as a page in a new tab.
 - **Fix:** in a narrow pane or on a phone, columns of a table were 54 px wide and a wide diagram 48 px high. Both keep a readable size and scroll.
 - **Fix:** on a phone a file could be saved only in the menu of a long press. An edited file has a Save button.
+- A file name in backticks, such as `src/cart.ts:40`, opens from a document as it does from a chat.
 - "Contents" beside the file name lists the headings.
 - Comment on a paragraph in the preview: a `>` quote under it, saved in the file, or the paragraph with the remark in the input of the open session.
 - -> See: [editor-and-preview.md](main/app/ui/workspace/editor-and-preview.md#reading-and-answering)

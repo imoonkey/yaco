@@ -14,6 +14,7 @@ const TITLE: Record<PromptPermission['kind'], string> = {
   command: 'Run this command?',
   write: 'Create this file?',
   edit: 'Edit this file?',
+  patch: 'Make these edits?',
 }
 
 const SIGN: Record<string, string> = { added: '+', removed: '-', context: ' ' }
@@ -80,6 +81,7 @@ export function PermissionCard({ permission, onOpenAgent, onSendAfter, ...target
 
 function Request({ permission }: { permission: PromptPermission }) {
   if (permission.kind === 'command') return <pre className="chat-permission-text">{permission.command}</pre>
+  if (permission.kind === 'patch') return <PatchDiff patch={permission.patch} />
   return (
     <>
       <p className="chat-question-text text-ui-md font-medium" style={{ color: 'var(--sol-text-dark)' }}>{permission.path}</p>
@@ -99,6 +101,18 @@ function EditDiff({ before, after }: { before: string; after: string }) {
   return (
     <pre className="chat-permission-text chat-diff" aria-label="Diff">
       {lines.map(({ kind, line }, i) => <span key={i} data-line={kind}>{SIGN[kind]}{line}</span>)}
+    </pre>
+  )
+}
+
+const KIND_OF_SIGN: Record<string, string> = { '+': 'added', '-': 'removed', ' ': 'context', '@': 'hunk' }
+
+function PatchDiff({ patch }: { patch: string }) {
+  return (
+    <pre className="chat-permission-text chat-diff" aria-label="Diff">
+      {patch.trimEnd().split('\n').slice(1, -1).map((line, i) => (
+        <span key={i} data-line={KIND_OF_SIGN[line.charAt(0)] ?? 'heading'}>{line.replace(/^\*{3} /, '') || ' '}</span>
+      ))}
     </pre>
   )
 }

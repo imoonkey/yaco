@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useState } from 'react'
+import { ChevronDown } from 'lucide-react'
 import { AgentViewToggle } from '../../chat/AgentViewToggle'
 import { hasChat, showsChat, useAgentView } from '../../chat/agentView'
 import { useChatFiles } from '../../chat/useChatFiles'
@@ -13,6 +14,7 @@ import {
   useWorkspaceDataContext, useWorkspaceCommands, useWorkspaceVoiceSurface,
   type InsertRequest,
 } from '../context'
+import { SessionsOverChat } from '../SessionsOverChat'
 import { usePanelInstance } from '../panelInstance'
 import { groupOf, tabsInGroup } from '../panelLayoutModel'
 import { PANEL_META } from '../panelMeta'
@@ -67,6 +69,9 @@ export function TerminalPanel() {
 
   const showChat = showsChat(agentView, sessionInfo)
   useReturnToChat(bound, bound !== '' && !showChat && visible)
+  /** The session that was shown when the list came over it. Another one closes the list. */
+  const [listAt, setListAt] = useState<string | null>(null)
+  if (listAt !== null && listAt !== bound) setListAt(null)
   const [attached, setAttached] = useState('')
   const terminalOf = !showChat && visible ? bound
     : attached === bound && !(showChat && isMobile) ? attached : ''
@@ -99,7 +104,10 @@ export function TerminalPanel() {
       {isMobile && (
         <div className="h-7 flex items-center gap-2 px-2 text-ui-md shrink-0" style={{ backgroundColor: 'var(--sol-header-bg)', borderBottom: '1px solid var(--sol-border)', color: 'var(--sol-text-brown)' }}>
           {sessionInfo && <ProviderIcon provider={sessionInfo.provider} className="w-4 h-4 shrink-0" />}
-          <span className="truncate flex-1 font-semibold">{data.sessions.renaming.get(bound) ?? bound}</span>
+          <button type="button" aria-haspopup="dialog" title="Other sessions" onClick={() => setListAt(bound)} className="touch-reach min-w-0 flex-1 flex items-center gap-1 font-semibold text-left cursor-pointer">
+            <span className="truncate">{data.sessions.renaming.get(bound) ?? bound}</span>
+            <ChevronDown size={12} className="shrink-0" aria-hidden="true" />
+          </button>
           {hasChat(sessionInfo?.provider) && <AgentViewToggle />}
           {(!showChat || voice.chat.available) && (
             <VoiceControl
@@ -111,6 +119,7 @@ export function TerminalPanel() {
           )}
         </div>
       )}
+      {isMobile && listAt !== null && <SessionsOverChat onClose={() => setListAt(null)} />}
       <div
         className="relative flex-1 min-h-0 overflow-hidden select-text"
         style={{ userSelect: 'text', WebkitUserSelect: 'text', backgroundColor: 'var(--sol-editor-bg)' }}
@@ -155,6 +164,11 @@ export function TerminalPanel() {
               passive={focusedPane.passive}
               voice={voice.chat}
               files={chatFiles}
+              onCommand={async (command) => {
+                if (command.kind === 'rename') return data.sessions.renameSession(chatSession, command.name)
+                commands.showHistory()
+                return true
+              }}
               peers={chatPeers}
               onContinue={() => (chatSession.status === 'crashed' ? data.sessions.continueSession(chatSession, chatSession.provider) : continueSessions([bound]))}
             />

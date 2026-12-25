@@ -2,6 +2,7 @@
  * of the box. -> See: `doc/main/cli/providers.md#input-box` */
 
 import { stripAnsi } from "../model.ts";
+import { displayWidth, showsText, WRAP_SLACK } from "./screen-text.ts";
 
 export interface InputBox {
   text: string;
@@ -222,6 +223,22 @@ export function rowsOfOwnText(rawScreen: string, providerId: string, text: strin
   if (box.text === "" || box.placeholder) return 0;
   const at = visible(text).indexOf(visible(box.text));
   return at === 0 || (isRest && at > 0) ? box.text.split("\n").length : null;
+}
+
+/** The box holds `text`, each space of it too. Of a box that is scrolled only the end can be compared. */
+export function holdsExactly(rawScreen: string, providerId: string, text: string): boolean {
+  const found = findBox(rawScreen, providerId);
+  if (!found || !hasTypedInput(rawScreen, providerId) || !showsDraft(rawScreen, providerId, text)) return false;
+  const { rules, box, lines, rawLines } = found;
+  if (rules.draft(lines, rawLines).cut) return true;
+  const rows = lines.slice(box.start, box.end).map((line) => line.slice(2));
+  return showsText({ rows, limit: Math.max(...lines.map(displayWidth)) - 2 - WRAP_SLACK }, text.replace(/[ \t]+$/gm, "").trim());
+}
+
+/** Claude: Up in the empty box takes the messages that wait. */
+export function offersQueue(rawScreen: string, providerId: string): boolean {
+  const box = readInputBox(rawScreen, providerId);
+  return providerId === "claude" && box !== null && box.placeholder && box.text.startsWith("Press up to edit queued ");
 }
 
 /** A space after the last word closes the popup, which would take the Enter. */

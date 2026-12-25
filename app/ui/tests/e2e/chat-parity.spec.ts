@@ -75,13 +75,19 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         const line = (kind: string) => scroller(page).locator(`[data-line=${kind}]`)
         await expect(line('added')).toHaveText('+const a = 0')
         await expect(line('removed')).toHaveText('-const a = ""')
-        const color = (kind: string) => line(kind).evaluate(el => getComputedStyle(el).color)
+        const color = (kind: string) => line(kind).locator('i').evaluate(el => getComputedStyle(el).color)
         expect(await color('added')).not.toBe(await color('removed'))
 
         // The end of a long output, where the error is.
         await button(page, /npm test/).click()
-        await expect(scroller(page).getByLabel('Result')).toContainText('LAST LINE')
-        await expect(scroller(page).getByLabel('Result')).toContainText('characters not shown')
+        await expect(scroller(page).getByLabel('Result', { exact: true })).toContainText('LAST LINE')
+        const output = scroller(page).getByLabel('Result', { exact: true })
+        await expect(output).toContainText('characters not shown')
+        const height = (await output.boundingBox())!.height
+        await output.getByRole('button', { name: 'Show all' }).click()
+        await expect(output).not.toContainText('characters not shown')
+        expect((await output.textContent())!.match(/ok/g)).toHaveLength(5000)
+        expect((await output.boundingBox())!.height).toBe(height)
         if (provider === 'codex') await expect(scroller(page).getByText('exit 1 · 1.0 s')).toBeVisible()
       })
 
@@ -101,6 +107,38 @@ for (const device of Object.keys(DEVICES) as Device[]) {
           expect((await bubble.boundingBox())!.height).toBe(folded.height)
         })
       }
+
+      test('wraps a long line of a code block in place, and offers it only there', async ({ page }) => {
+        session.write('assistant', `Above.\n\n\`\`\`\n${'word '.repeat(80)}\n\`\`\`\n\n\`\`\`\nshort\n\`\`\``)
+        await openChat(page, project, session, device)
+        const wrap = button(page, 'Wrap lines')
+        await expect(wrap).toHaveCount(1)
+        const block = scroller(page).locator('.chat-code').first()
+        const before = (await block.boundingBox())!
+        await block.hover()
+        await wrap.click()
+        expect(await block.locator('pre').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+        const after = (await block.boundingBox())!
+        expect(after.height).toBeGreaterThan(before.height)
+        expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1)
+        await wrap.click()
+        expect((await block.boundingBox())!.height).toBe(before.height)
+      })
+
+      test('a picture that the agent read is small in its row, and large after a click', async ({ page }) => {
+        const path = join(project.path, 'shot.png')
+        writeFileSync(path, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
+        session.write('look', path)
+        session.write('assistant', 'A red dot.')
+        await openChat(page, project, session, device)
+        await button(page, /^Looked up 1 item/).click()
+        const image = scroller(page).getByRole('img', { name: 'Image 1' })
+        await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(1)
+        expect((await image.boundingBox())!.height).toBeLessThan(120)
+        await expect(scroller(page).getByLabel('Result', { exact: true })).toHaveCount(0)
+        await image.click()
+        await expect(page.getByRole('dialog')).toBeVisible()
+      })
 
       test('a long prompt that fits has no button to show all', async ({ page }) => {
         session.write('user', 'word '.repeat(130).trim()) // 650 characters: 7 rows in a wide chat, about 16 on a phone.

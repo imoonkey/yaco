@@ -65,7 +65,11 @@ function collapseContextRows(rows: DiffRow[]): Array<DiffRow | { kind: 'collapse
   return result
 }
 
+/** A selection copies nothing for a block without text, so an empty line would be lost. */
+const EMPTY_LINE = '\n'
+
 function CodeText({ text, tokenize }: { text: string; tokenize: LineTokenizer | null }) {
+  if (text === '') return EMPTY_LINE
   if (!tokenize) return <>{text}</>
   return (
     <>
@@ -77,6 +81,8 @@ function CodeText({ text, tokenize }: { text: string; tokenize: LineTokenizer | 
 }
 
 function Segments({ segments, highlight, tokenize }: { segments: DiffSegment[]; highlight: string; tokenize: LineTokenizer | null }) {
+  const fullText = segments.map(s => s.text).join('')
+  if (fullText === '') return EMPTY_LINE
   if (!tokenize) {
     return (
       <>
@@ -92,7 +98,6 @@ function Segments({ segments, highlight, tokenize }: { segments: DiffSegment[]; 
     )
   }
 
-  const fullText = segments.map(s => s.text).join('')
   const merged = mergeSyntaxAndWord(tokenize(fullText), segments)
   return (
     <>
@@ -122,6 +127,7 @@ function LineNum({ num, isNew, style }: { num: number | null; isNew?: boolean; s
         paddingRight: 6,
         color: 'var(--sol-text-faint)',
         userSelect: 'none',
+        WebkitUserSelect: 'none',
         flexShrink: 0,
         fontSize: 'var(--text-ui-sm)',
         ...style,
@@ -289,6 +295,7 @@ function SplitRow({ row, tokenize }: { row: DiffRow; tokenize: LineTokenizer | n
 function HunkHeader({ hunk, isActive }: { hunk: DiffHunk; isActive: boolean }) {
   return (
     <div
+      className="select-none"
       style={{
         backgroundColor: COLORS.hunkBg,
         color: isActive ? 'var(--sol-blue)' : 'var(--sol-text-faint)',
@@ -840,6 +847,8 @@ export function DiffTab({
           fontSize: 'var(--text-ui-md)',
           lineHeight: 'var(--lh-normal)',
           backgroundColor: 'var(--sol-editor-bg)',
+          userSelect: 'text', // The panel tree has `select-none` for its drags.
+          WebkitUserSelect: 'text',
         }}
       >
         {parsed.hunks.map((hunk, hunkIdx) => {

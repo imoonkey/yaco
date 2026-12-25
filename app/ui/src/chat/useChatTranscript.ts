@@ -39,12 +39,14 @@ export interface TranscriptOptions {
   busy: boolean
   wantOlder: boolean
   wantAll: boolean
+  /** False: the user sees nothing of it yet, so an older page can change how the later rows look. */
+  isDrawn?: boolean
   onRead: (transcript: Transcript) => void
 }
 
 /** A change of an option starts the loop again and drops a request in flight. Key the component
  * that calls this by handle. */
-export function useChatTranscript(handle: string, { agent, cached, visible, busy, wantOlder, wantAll, onRead }: TranscriptOptions): {
+export function useChatTranscript(handle: string, { agent, cached, visible, busy, wantOlder, wantAll, isDrawn = true, onRead }: TranscriptOptions): {
   page: Transcript | null
   live: LiveTurn | null
   /** The page was read since the pane is on screen, and is not known to be of an old log.
@@ -88,7 +90,7 @@ export function useChatTranscript(handle: string, { agent, cached, visible, busy
       if (!current || current.start === 0 || !(wantOlder || wantAll || needsOlder(turn.current, current)) || Date.now() < olderRetryAt) return false
       const older = await fetchChatPage(handle, { before: current.start, ...(wantAll && { large: 1 }) }, abort.signal, agent)
       if (abort.signal.aborted) return false
-      const joined = mergeOlder(current, older)
+      const joined = mergeOlder(current, older, isDrawn)
       if (joined) {
         hold(joined)
         return true
@@ -138,7 +140,7 @@ export function useChatTranscript(handle: string, { agent, cached, visible, busy
       abort.abort()
       clearTimeout(timer)
     }
-  }, [handle, agent, polling, busy, wantOlder, wantAll, onRead])
+  }, [handle, agent, polling, busy, wantOlder, wantAll, isDrawn, onRead])
 
   return { page, live, current, failed }
 }

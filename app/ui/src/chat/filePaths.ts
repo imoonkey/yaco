@@ -1,3 +1,5 @@
+import type { SearchEntry } from '../lib/fuzzySearch'
+
 // Nothing asks the disk: a click finds out if the file exists.
 
 export interface ChatPlace {
@@ -49,6 +51,10 @@ export function candidates({ root, folder: session }: ChatPlace, { name, folder 
   const paths = [...upTo(root, folder), ...upTo(root, session)].map(from => resolve(from, name))
   return [...new Set(paths)].filter((path): path is string => path !== null && path !== root && contains(root, path))
 }
+
+/** The absolute paths of the files in the search index of `folder`. */
+export const filesIn = (folder: string, index: SearchEntry[]): string[] =>
+  index.flatMap(({ type, path }) => (type === 'file' ? [`${folder}/${path}`] : []))
 
 /** The closest to its folder first. An absolute name has none: it says where the file is. */
 export function matches({ root, folder: session }: ChatPlace, { name, folder = session }: FileRef, files: string[]): string[] {

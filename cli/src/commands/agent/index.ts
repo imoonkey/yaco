@@ -16,6 +16,8 @@ import { ask, ASK_USAGE, renderAsks } from "./ask.ts";
 import { askParent } from "./ask-parent.ts";
 import { interrupt } from "./interrupt.ts";
 import { closeMenu } from "./close-menu.ts";
+import { takeBack } from "./take-back.ts";
+import { modelChoices, setModel } from "./model.ts";
 import { continueStopped } from "./continue.ts";
 import { capture } from "./capture.ts";
 import { kill, killAll } from "./kill.ts";
@@ -59,6 +61,10 @@ const USAGE = `  yaco agent start <provider> ["prompt"] [-n|--name <handle>] [--
   yaco agent ask-parent <name>                  (the app: tell the parent of a session about its permission request)
   yaco agent interrupt <name>                   (stop the current turn; refuses while a dialog is open)
   yaco agent close-menu <name>                  (one Escape to a menu that says that Escape closes it)
+  yaco agent take-back <name> --stdin [--waiting]   (delete the text on stdin from the input box, if that is all it holds;
+                                                 --waiting: Claude, first bring all messages that wait into the box)
+  yaco agent model <name> [--set <model> --effort <effort>] [--json]
+                                                (list the models of an idle session, or choose one for this session only)
   yaco agent continue <name>... | --all         (go on after the usage limit: closes its menu, then sends one message;
                                                  --all: each session that stopped there, only for the user)
   yaco agent wait <name> [--idle | --from-start | --cursor <token> --offset <bytes>] [--timeout-ms <ms>] [--json]
@@ -123,7 +129,7 @@ function helpOf(sub: string): string {
 
 /** Subcommands without a help text of their own, where `--help` is a flag at any place. */
 const HELP_ANYWHERE = new Set([
-  "answer", "ask", "ask-parent", "capture", "close-menu", "continue", "interrupt", "kill", "list", "mark-crashed", "rename", "status", "whoami",
+  "answer", "ask", "ask-parent", "capture", "close-menu", "continue", "interrupt", "kill", "list", "mark-crashed", "model", "rename", "status", "take-back", "whoami",
 ]);
 
 /** `send` passes text on: after its first argument, `--help` is a part of the message. `start`
@@ -147,12 +153,15 @@ interface ParsedSubArgs {
     path?: string;
     stdin: boolean;
     ifReady: boolean;
+    waiting: boolean;
     ifUnused: boolean;
     scheduled: boolean;
     draft: boolean;
     conversation?: string;
     images: string[];
     reconcile: boolean;
+    model?: string;
+    effort?: string;
   };
 }
 
@@ -163,6 +172,7 @@ function emptyOpts(): ParsedSubArgs["options"] {
     stripAnsi: true,
     json: false,
     stdin: false,
+    waiting: false,
     ifReady: false,
     ifUnused: false,
     scheduled: false,
@@ -198,6 +208,8 @@ const SUB_FLAGS = {
   "ask-parent": [],
   interrupt: [],
   "close-menu": [],
+  "take-back": ["--stdin", "--waiting"],
+  model: ["--set", "--effort"],
   continue: ["--all"],
   capture: ["--lines", "--strip-ansi", "--wait"],
   kill: ["--all", "--if-unused"],
@@ -210,7 +222,7 @@ const SUB_FLAGS = {
   rename: [],
 } satisfies Record<string, string[]>;
 
-const VALUE_FLAGS = new Set(["--timeout-ms", "--conversation", "--image", "--lines", "--strip-ansi", "--path"]);
+const VALUE_FLAGS = new Set(["--timeout-ms", "--conversation", "--image", "--lines", "--strip-ansi", "--path", "--set", "--effort"]);
 
 /** After the first argument, a flag that is not theirs is a part of the text. */
 const TEXT_SUBS = new Set(["_send-when-input-empty", "send"]);
@@ -238,6 +250,7 @@ function parseSubArgs(sub: keyof typeof SUB_FLAGS, argv: string[]): ParsedSubArg
       case "--if-unused": options.ifUnused = true; break;
       case "--wait": options.wait = true; break;
       case "--stdin": options.stdin = true; break;
+      case "--waiting": options.waiting = true; break;
       case "--if-ready": options.ifReady = true; break;
       case "--scheduled": options.scheduled = true; break;
       case "--draft": options.draft = true; break;
@@ -248,6 +261,8 @@ function parseSubArgs(sub: keyof typeof SUB_FLAGS, argv: string[]): ParsedSubArg
       case "--lines": options.lines = lineCount(value()); break;
       case "--strip-ansi": options.stripAnsi = value() !== "false"; break;
       case "--path": options.path = pathValue(value()); break;
+      case "--set": options.model = value(); break;
+      case "--effort": options.effort = value(); break;
     }
   }
   return parsed;
@@ -517,6 +532,14 @@ export async function handleAgent(
       );
     }
 
+    case "take-back": {
+      const { positional, options } = parseSubArgs("take-back", rest);
+      const name = positional[0];
+      if (!name || positional.length !== 1 || !options.stdin) throw new CliError(ErrCode.USAGE, "yaco agent take-back <name> --stdin [--waiting]");
+      await takeBack(name, readAllStdin(), options);
+      return dual(options.json || opts.json, { takenBack: true }, () => `the input box of ${name} is empty\n`);
+    }
+
     case "close-menu": {
       const parsed = parseSubArgs("close-menu", rest);
       const name = parsed.positional[0];
@@ -527,6 +550,20 @@ export async function handleAgent(
         { closed },
         () => (closed ? `${name} shows its input box\n` : `${name} still shows a menu\n`),
       );
+    }
+
+    case "model": {
+      const { positional: [name, ...others], options: { model, effort, json } } = parseSubArgs("model", rest);
+      if (!name || others.length > 0 || (model === undefined) !== (effort === undefined)) {
+        throw new CliError(ErrCode.USAGE, "yaco agent model <name> [--set <model> --effort <effort>]");
+      }
+      if (model !== undefined) {
+        const chosen = await setModel(name, model, effort!);
+        return dual(json || opts.json, { model, effort: chosen }, () => `${name} has ${model}${chosen ? ` ${chosen}` : ""}, for this session only\n`);
+      }
+      const choices = await modelChoices(name);
+      return dual(json || opts.json, choices, () =>
+        `${choices.models.map((row) => `${row.name}  ${row.detail}\n`).join("")}Efforts: ${choices.efforts.join(", ")}\n`);
     }
 
     case "continue": {

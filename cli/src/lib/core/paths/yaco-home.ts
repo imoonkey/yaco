@@ -69,6 +69,10 @@ export function usageCacheFile(provider: string, account?: string): string {
   return join(getYacoHome(), "cache", account === undefined ? `usage-${provider}.json` : `usage-${provider}@${account}.json`);
 }
 
+export function modelsCacheFile(provider: string): string {
+  return join(getYacoHome(), "cache", `models-${provider}.json`);
+}
+
 export function channelsDir(): string {
   return join(getYacoHome(), "channels");
 }

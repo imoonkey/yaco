@@ -3,7 +3,7 @@
 import { clampNotice, setStatus, type SessionState } from "./model.ts";
 import { readDialog } from "./providers/dialog.ts";
 import { inputBoxOpen } from "./providers/input-box.ts";
-import { asksPermission, readPermission } from "./providers/permission.ts";
+import { asksPermission, readPermission, type PermissionDialog } from "./providers/permission.ts";
 
 function readAsked(rawScreen: string, provider: string): { reason: "question" | "permission"; text: string } | null {
   if (inputBoxOpen(rawScreen, provider)) return null;
@@ -11,7 +11,16 @@ function readAsked(rawScreen: string, provider: string): { reason: "question" | 
   if (dialog) return { reason: "question", text: dialog.kind === "question" ? dialog.question.rows.join(" ") : "" };
   if (!asksPermission(rawScreen, provider)) return null;
   const shown = readPermission(rawScreen, provider)?.shown;
-  return { reason: "permission", text: !shown || shown.kind === "plan" || shown.kind === "planMenu" ? "" : shown.kind === "command" ? shown.command.rows.join(" ") : shown.path };
+  return { reason: "permission", text: shown ? subjectOf(shown) : "" };
+}
+
+function subjectOf(shown: PermissionDialog["shown"]): string {
+  switch (shown.kind) {
+    case "command": return shown.command.rows.join(" ");
+    case "patch": return shown.files.map(({ rows }) => rows.join("").replace(/^Destination: ?/, "")).join(", ");
+    case "write": case "edit": return shown.path;
+    default: return "";
+  }
 }
 
 export function blockedOnScreen(state: SessionState, rawScreen: string): SessionState | null {

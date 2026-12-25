@@ -1,27 +1,30 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CornerDownLeft } from 'lucide-react'
 import { ApiError, errorText } from '../lib/apiError'
-import { interruptSession, sendToSession } from '../hooks/useApi'
+import { interruptSession, sendToSession, takeBack } from '../hooks/useApi'
 import { NoAnswerError, SESSION_LIMIT_MS } from '../lib/write'
 import type { AgentSession, SessionStatus } from '../types'
 import { ContinueButton } from '../components/ContinueButton'
 import { giveBack } from './addToDraft'
 import { Composer } from './Composer'
+import { ownCommand, type OwnCommand } from './ownCommands'
 import { StatusBar } from './StatusBar'
 import { isTypingEarly, onTypingGiven, takeTyping } from '../lib/earlyTyping'
-import { dictate, focusComposer } from './dictation'
-import { useImageDrop } from './images'
+import { dictate, focusComposer, prependToDraft } from './dictation'
+import { useFileDrop } from './images'
 import { openTurn, runningTools } from './live'
 import { MessageList, type MessageListHandle } from './MessageList'
 import { holdPage, trimClosedPages } from './pageCache'
 import { previewOf } from './preview'
 import { PromptCard, UnsureAnswer } from './PromptCard'
-import { chatOwner, getChatSession, updateChatSession, useChatSession, type ChatSession } from './sessionStore'
-import { hasFailed, isAnswered, isCommandText, isCovered, isPrompt, lastEvent, openQuestion, unsettled, type ChatItem, type Transcript } from './transcript'
+import { chatOwner, getChatSession, updateChatSession, useChatSession, type ChatOwner, type ChatSession } from './sessionStore'
+import { hasFailed, isAnswered, isCommand, isCommandText, isCovered, isPrompt, lastEvent, openQuestion, unsettled, type ChatItem, type SentMessage, type Transcript } from './transcript'
 import { placeIn, storedPlace, storePlace } from './storedPlace'
 import { TerminalNote } from './TerminalNote'
 import { readNewest, useChatTranscript, useDocumentVisible } from './useChatTranscript'
-import { useMenu } from './useMenu'
+import { QuoteButton } from './QuoteButton'
+import { useFirstLooks, useMenu } from './useMenu'
+import { useMode } from './useMode'
 import { useSuggestion } from './useSuggestion'
 import { useTypingAnywhere } from './useTypingAnywhere'
 import type { ChatFiles } from './useChatFiles'
@@ -52,12 +55,14 @@ export interface ChatViewProps {
   ended?: boolean
   voice: ChatVoice
   files: ChatFiles
+  /** False when it failed: the text comes back. */
+  onCommand: (command: OwnCommand) => Promise<boolean>
   peers?: ChatPeers
   /** For a session that crashed or is at its usage limit. */
   onContinue?: () => Promise<void>
 }
 
-export function ChatView({ session, isMobile, visible, focused, passive, ended = false, voice, files, peers, onContinue }: ChatViewProps) {
+export function ChatView({ session, isMobile, visible, focused, passive, ended = false, voice, files, peers, onContinue, onCommand }: ChatViewProps) {
   const { name } = session
   const status = ended ? 'idle' : session.status
   const { draft, images, uploading, imageError, imagesUnsaved, sent, page: lastRead, stoppedAt, stopping, held, menu, unsureAnswer, endRequests } = useChatSession(name)
@@ -102,6 +107,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     wantOlder: nearStart || readsBack || (lastRead !== null
       && (sent.some(m => !isCovered(m, lastRead)) || (held !== null && lastRead.start > held.end))),
     wantAll: wantAll || readsBack,
+    isDrawn: !returning,
     onRead: settle,
   })
   useEffect(() => {
@@ -109,6 +115,8 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     const timer = setTimeout(stopReturning, RETURN_MS)
     return () => clearTimeout(timer)
   }, [readsBack, isSeen, stopReturning])
+
+  useFirstLooks(visible && !ended && status === 'idle' && page?.items.length === 0 && sent.length === 0, lookForMenu)
 
   const epoch = page?.epoch ?? 0
   const openAgent = opened?.epoch === epoch ? opened.id : null
@@ -144,6 +152,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     if (hadFocus && !isTypingEarly()) focusComposer(name)
   }, [name, isLoaded, visible, composed])
 
+  const rootRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<MessageListHandle>(null)
   const seenEndRequests = useRef(endRequests)
   useEffect(() => {
@@ -170,6 +179,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
       stopReturning()
       listRef.current?.jumpToEnd()
     }
+    updateChatSession(name, () => ({ news: null }))
     const answered = (s: ChatSession, page = s.page) => {
       const open = s.sent.flatMap(m => (m.id !== id ? m : m.seen ? [] : { ...m, state: 'pending' as const }))
       return page ? unsettled(open, page) : open
@@ -213,6 +223,12 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
       trimClosedPages()
     }
   }
+  const submit = async () => {
+    const own = images.length + uploading === 0 ? ownCommand(draft) : null
+    if (own === null) return send()
+    updateChatSession(name, () => ({ draft: '' }))
+    if (!await onCommand(own)) updateChatSession(name, s => ({ draft: giveBack(draft, s.draft) }))
+  }
   const latestSend = useRef(send)
   useEffect(() => { latestSend.current = send })
   const answer = useCallback((text: string) => void latestSend.current(text), [])
@@ -225,6 +241,50 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     }))
     if (toDraft) focusComposer(name)
   }, [name])
+
+  /** The prompt of a turn that was stopped before its first output is a draft again. False when the
+   * box holds something else, or a picture, which only the terminal has. */
+  const promptCameBack = async (owner: ChatOwner): Promise<boolean> => {
+    const { sent, page } = getChatSession(owner.name)
+    const own = sent.filter(m => m.state === 'pending')
+    const last = page ? lastEvent(page) : undefined
+    const prompt = own.length > 0 ? own[0]! : last?.kind === 'user' ? last : undefined
+    if (own.length > 1 || !prompt || (Array.isArray(prompt.images) ? prompt.images.length > 0 : prompt.images)) return false
+    try {
+      await takeBack(owner.name, prompt.text, false)
+    } catch (e) {
+      console.warn('[chat] cannot take the prompt back:', e)
+      return false
+    }
+    updateChatSession(owner.name, s => ({ sent: s.sent.filter(m => m !== prompt), held: null, draft: giveBack(prompt.text, s.draft) }))
+    return true
+  }
+
+  const waitingTexts = session.provider === 'claude' && working ? sent.filter(m => m.state === 'pending' && m.queued) : []
+  /** All at once: the terminal has one key for all that waits. */
+  const editWaiting = async () => {
+    setError(null)
+    const owner = chatOwner(name)
+    const text = waitingTexts.map(m => m.text).join('\n')
+    const isTaken = (m: SentMessage) => waitingTexts.some(({ id }) => id === m.id)
+    updateChatSession(name, s => ({ stopping: true, sent: s.sent.map(m => (isTaken(m) ? { ...m, returns: true } : m)) }))
+    try {
+      await takeBack(name, text, true)
+      prependToDraft(owner.name, text)
+      updateChatSession(owner.name, s => ({ sent: s.sent.filter(m => !isTaken(m)) }))
+    } catch (e) {
+      const refused = e instanceof ApiError && e.status < 500
+      // Without an answer nobody knows if it still waits: in the draft too, it could go out twice.
+      updateChatSession(owner.name, s => {
+        const sent = s.sent.map(m => (!isTaken(m) ? m : refused ? { ...m, returns: undefined } : { ...m, state: 'unconfirmed' as const }))
+        return { sent: s.page ? unsettled(sent, s.page) : sent }
+      })
+      setError(`${refused ? 'Cannot edit it' : 'Not confirmed'}: ${errorText(e)}`)
+    } finally {
+      updateChatSession(owner.name, () => ({ stopping: false }))
+    }
+  }
+  const canEditWaiting = waitingTexts.length > 0 && !stopping && !sending && uploading === 0 && voice.session === null && waitingTexts.every(m => !m.images?.length && !isCommand(m))
 
   // One Escape for each state of the session: a second one opens the rewind dialog
   // of Claude.
@@ -239,7 +299,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     })), STOP_LOCK_MS)
     try {
       const { inputHeld } = await interruptSession(name)
-      if (!inputHeld) return
+      if (!inputHeld || (session.provider === 'claude' && await promptCameBack(owner))) return
       // What waited can be in that box now. If not, the log settles it.
       const left = { status: session.statusEnteredAt ?? '', logId: page?.logId ?? null, end: page?.end ?? 0 }
       updateChatSession(owner.name, s => ({
@@ -259,21 +319,21 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
   const suggestion = draft === '' && images.length + uploading === 0 && sent.length === 0 && !failed && voice.session === null ? suggested : null
   const takeSuggestion = suggestion === null ? null : () => dictate(name, suggestion)
 
+  const mode = useMode(name, page?.context.mode, session.statusEnteredAt ?? '', visible && !ended && page !== null)
   const disabled = ended || !page || !ACCEPTS_TEXT.has(status)
-  const drop = useImageDrop(name, !disabled && openAgent === null)
+  const drop = useFileDrop(name, !disabled && openAgent === null)
   const alert = error ?? imageError
-  const rootRef = useRef<HTMLDivElement>(null)
   const hasQuestion = useMemo(() => page !== null && openQuestion(page.items) !== null, [page])
-  useTypingAnywhere(rootRef, name, visible && focused && !isMobile && !disabled && !hasQuestion && openAgent === null)
+  useTypingAnywhere(rootRef, name, visible && focused && !isMobile && !disabled && openAgent === null, hasQuestion)
 
   return (
-    <div ref={rootRef} {...drop} data-terminal-surface data-testid="chat-view" className="chat-view h-full w-full flex flex-col" style={{ backgroundColor: 'var(--sol-editor-bg)' }}>
+    <div ref={rootRef} {...drop} data-terminal-surface data-testid="chat-view" className="chat-view relative h-full w-full flex flex-col" style={{ backgroundColor: 'var(--sol-editor-bg)' }}>
       {page && !returning
         ? (
           <MessageList
-            ref={listRef} key={page.epoch} handle={name} page={page} sent={sent} preview={preview} busy={status === 'processing'} turnOpen={working || status === 'blocked'}
+            ref={listRef} key={page.epoch} handle={name} page={page} sent={sent} preview={preview} busy={status === 'processing'} turnOpen={working || status === 'blocked'} stopsAtAnswer={isMobile} findable={visible && focused && !isMobile && openAgent === null}
             work={working ? { turnStart: turn?.startedAt ?? null, statusStart: current ? session.statusEnteredAt : undefined, tools, compacting: page.context.compacting } : null}
-            running={running} process={page.context.process} visible={visible} openAgent={openAgent} onOpenAgent={setOpenAgent} place={files.place} onOpenFile={files.open} peers={peers} onNearStart={setNearStart} onWantAll={setWantAll} onDismiss={dismiss}
+            running={running} process={page.context.process} visible={visible} openAgent={openAgent} onOpenAgent={setOpenAgent} place={files.place} onOpenFile={files.open} peers={peers} onNearStart={setNearStart} onWantAll={setWantAll} onDismiss={dismiss} onEditWaiting={canEditWaiting ? () => void editWaiting() : null}
             onAnswer={disabled || sending || failed || !current || stopping || sent.length > 0 ? null : answer}
           />
         )
@@ -282,6 +342,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
             {failed ? 'Cannot load the chat. Trying again…' : 'Loading chat…'}
           </div>
         )}
+      {page && openAgent === null && !ended && status !== 'crashed' && <QuoteButton handle={name} rootRef={rootRef} />}
       {status === 'idle' && page && current && sent.every(m => isCovered(m, page)) && sent.map(m => m.state === 'pending' && <ConfirmTimer key={m.id} handle={name} id={m.id} />)}
       <div className="chat-column w-full shrink-0 flex flex-col gap-2 px-2 pt-1 chat-foot">
         {status === 'blocked' && <PromptCard session={session} visible={visible} focused={visible && focused} onOpenAgent={setOpenAgent} onSendAfter={page && !sending && !stopping ? first => void send(undefined, first) : null} />}
@@ -311,7 +372,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
           images={images}
           uploading={uploading}
           items={page?.items ?? NO_ITEMS}
-          onSend={() => void send()}
+          onSend={() => void submit()}
           onStop={working ? () => void stop() : null}
           onTab={takeSuggestion}
           stopDisabled={!current || sending || stopping || stoppedAt === stateKey}
@@ -326,7 +387,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
           focused={visible && focused && !isMobile && page !== null && openAgent === null} focusAgain={composed}
           passive={passive}
         />
-        <StatusBar context={page?.context} onShowChanges={files.showChanges} />
+        <StatusBar key={name} handle={name} context={page ? { ...page.context, mode } : undefined} isIdle={status === 'idle'} ended={ended} onShowChanges={files.showChanges} onRefused={lookForMenu} />
         </div>
       </div>
     </div>

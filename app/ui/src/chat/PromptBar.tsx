@@ -14,9 +14,10 @@ export interface PromptBarProps {
   onPrevious: (() => void) | null
   onNext: (() => void) | null
   waiting: boolean
+  title: string
 }
 
-export function PromptBar({ prompts, current, hasOlder, open, onOpenChange, onChoose, onPrevious, onNext, waiting }: PromptBarProps) {
+export function PromptBar({ prompts, current, hasOlder, open, onOpenChange, onChoose, onPrevious, onNext, waiting, title }: PromptBarProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const toggleRef = useRef<HTMLButtonElement>(null)
   useBackLayer(open, () => onOpenChange(false))
@@ -49,12 +50,12 @@ export function PromptBar({ prompts, current, hasOlder, open, onOpenChange, onCh
           ref={toggleRef}
           type="button"
           aria-expanded={open}
-          aria-label={shown ? `Your prompts. Now: ${promptLabel(shown)}` : 'Your prompts'}
+          aria-label={shown ? `${title}. Now: ${promptLabel(shown)}` : title}
           onClick={() => onOpenChange(!open)}
           className="chat-prompt-toggle flex-1 min-w-0 h-full flex items-center gap-1.5 px-1 text-ui-md cursor-pointer"
         >
           <ChevronDown size={13} className="shrink-0" aria-hidden="true" />
-          <span className="truncate">{shown ? promptLabel(shown) : 'Your prompts'}</span>
+          <span className="truncate">{shown ? promptLabel(shown) : title}</span>
         </button>
         <button type="button" aria-label="Previous prompt" aria-busy={waiting} disabled={!onPrevious} onClick={onPrevious ?? undefined} className="chat-prompt-step">
           {waiting ? <LoaderCircle size={15} className="animate-spin" aria-hidden="true" /> : <ArrowUp size={15} aria-hidden="true" />}
@@ -64,13 +65,13 @@ export function PromptBar({ prompts, current, hasOlder, open, onOpenChange, onCh
         </button>
       </div>
       {open && (
-        <PromptList prompts={prompts} current={current} hasOlder={hasOlder} onChoose={(key) => { onChoose(key); focusToggle() }} />
+        <PromptList prompts={prompts} current={current} hasOlder={hasOlder} title={title} onChoose={(key) => { onChoose(key); focusToggle() }} />
       )}
     </div>
   )
 }
 
-function PromptList({ prompts, current, hasOlder, onChoose }: Pick<PromptBarProps, 'prompts' | 'current' | 'hasOlder' | 'onChoose'>) {
+function PromptList({ prompts, current, hasOlder, title, onChoose }: Pick<PromptBarProps, 'prompts' | 'current' | 'hasOlder' | 'title' | 'onChoose'>) {
   const listRef = useRef<HTMLDivElement>(null)
   // Only at the opening: after that the list is the user's, also when older ones come.
   useEffect(() => {
@@ -80,7 +81,7 @@ function PromptList({ prompts, current, hasOlder, onChoose }: Pick<PromptBarProp
 
   return (
     // Reversed, so that older prompts come in at the top and move nothing.
-    <div ref={listRef} tabIndex={-1} role="group" aria-label="Your prompts" className="chat-prompt-list flex flex-col-reverse">
+    <div ref={listRef} tabIndex={-1} role="group" aria-label={title} className="chat-prompt-list flex flex-col-reverse">
       <div className="mb-auto">
         {hasOlder && <div role="status" className="px-2.5 py-1.5 text-ui-sm">Loading earlier prompts…</div>}
         {!hasOlder && prompts.length === 0 && <div className="px-2.5 py-1.5 text-ui-sm">No prompts</div>}

@@ -69,7 +69,7 @@ export function SubagentView({ handle, id, agents, process, visible, place, onOp
         ? (
           <MessageList
             // The place where the user reads is kept by name, and this is not that of the session.
-            key={page.epoch} handle={handle} placeKey={`${handle} ${id}`} page={page} sent={[]} preview={null} busy={canGoOn} turnOpen={canGoOn}
+            key={page.epoch} handle={handle} agent={id} placeKey={`${handle} ${id}`} promptsTitle="Prompts" page={page} sent={[]} onEditWaiting={null} preview={null} busy={canGoOn} turnOpen={canGoOn}
             work={agent?.state === 'running' ? { turnStart: agent.startedAt, tools: [] } : null} running={NO_CALLS} process={process} visible={visible} openAgent={openAgent} onOpenAgent={setOpenAgent}
             place={place} onOpenFile={onOpenFile} onNearStart={setNearStart} onWantAll={setWantAll} onDismiss={ignore} onAnswer={null}
           />

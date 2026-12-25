@@ -4,6 +4,7 @@ import { WorkspaceBreadcrumbs } from './WorkspaceBreadcrumbs'
 import { ContentsMenu } from './ContentsMenu'
 import { WorkspaceEditorArea } from './WorkspaceEditorArea'
 import { clampLine, readMarkdown, withComment, type FileLink, type Heading } from './markdown'
+import type { FileRefs } from '../chat/useFileRefs'
 import { isDelimitedFile, isHtmlFile, isMarkdownFile } from '../lib/binaryFiles'
 import type { DiffState } from './useWorkspaceDiff'
 import type { DiffHunk } from '../lib/parseDiff'
@@ -35,6 +36,7 @@ export interface WorkspaceEditorColumnProps {
   onUpdateViewport: (path: string, line: number) => void
   onSetJumpRequest: (req: JumpRequest) => void
   onQuote: Quote | null
+  fileRefs: FileRefs
   onNavigateToFile: (link: FileLink) => void
   onNavigateDir: (dir: string) => Promise<void>
   onFocusEditor: () => void
@@ -51,7 +53,7 @@ export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
     projectName, worktree, rootPath, diffFiles,
     instanceId, onSetView,
     onSaveFile, onForceSave, onAcceptDisk, onUpdateDraft, onUpdateViewport,
-    onSetJumpRequest, onQuote, onNavigateToFile, onNavigateDir, onFocusEditor, onCloseTab, onFindFile, onOpenDiffFile,
+    onSetJumpRequest, onQuote, fileRefs, onNavigateToFile, onNavigateDir, onFocusEditor, onCloseTab, onFindFile, onOpenDiffFile,
   } = props
 
   const { previewMode, splitDirection, splitSize, autocompleteEnabled } = layout
@@ -135,6 +137,7 @@ export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
         onForceSave={() => activeFilePath && void onForceSave(activeFilePath, activeFileContent ?? '')}
         onViewportLine={handleViewportLine}
         onActivateLine={handleActivateLine}
+        fileRefs={fileRefs}
         onNavigateToFile={onNavigateToFile}
         onNavigateDir={onNavigateDir}
         onFocus={onFocusEditor}

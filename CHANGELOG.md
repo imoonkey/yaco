@@ -12,9 +12,12 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Answer faster in Chat.** Several questions come one at a time, with Back, and the digits choose as in the terminal.
   What you type under a permission request goes out with "Deny and send", and an edit shows its changed lines.
   Escape stops the agent, a long draft gets more room, and questions in plan mode can be answered too.
-- **Chat is easier to read.** A command row says what the command does, each changed file has its name and its lines,
-  and a thin line with the time stands above the answer of a turn. Wide tables scroll and do not break inside words.
-  Answers and prompts have their time, and Chat says when it compacts.
+- **Take a message back.** A prompt that you stop before Claude begins, and messages that wait ("Edit"), are in your draft
+  again. Quote puts a selection of the chat into it, and a file that you drop or paste is there as a path.
+  A patch of Codex can be allowed or denied in Chat.
+- **Chat is easier to read.** The work of older turns is one line that a tap opens; answers, questions and errors stay in view.
+  A command says what it does, a changed file has its name and lines, and a turn its time. A long output has "Show all",
+  a diff the colors of its code, a code block a wrap button, and you see the pictures that the agent looked at.
 - **Pictures in Chat.** The pictures that you sent stay in the chat, also after a reload. A click shows
   one large.
 - **Start with less guessing.** `yaco project add` without arguments takes the current repository, a new
@@ -23,7 +26,7 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **What did this agent change?** One click on the folder below the chat, or "Show changes" in the menu of a session,
   lists all that it changed in its worktree, committed or not. In a diff, ‹ and › go to the next file,
   and Open file goes to the place in the file.
-  The commits of the branch are above the files, and a click on one shows only that commit.
+  The commits of the branch are above the files, and a click on one shows only that commit. A drag over a diff copies the code.
 - **Comments on lines of a diff** (a trial). A click on a line number opens a box, and your comments collect in the
   message to the agent, each with its file, line and code. You send it. A second click on the number copies `file:line`.
 - **Schedules in one session.** All runs of a schedule can go on in the same session: "Session" in the form, or `--session same`.
@@ -34,7 +37,8 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Delete goes to the trash.** A file or folder that you delete in the explorer is in the trash of your system, and
   Undo brings it back. YACO asks only where there is no trash. A tab with unsaved text stays open.
 - **Commands in Chat.** `/usage`, `/login` and all others are sent as you type them. When one opens a menu in the terminal,
-  Chat says so: "Close it", or "Open Terminal", which leads back to Chat by itself. A command no longer looks like work.
+  Chat says so: "Close it", or "Open Terminal", which leads back. `/resume` opens History, `/rename x` renames the session.
+  Below the chat, a click on the model changes model and effort for this session only, and one on "1 shell" lists what runs.
 - **Read a document of an agent, and answer it.** A Markdown file from a chat opens as a page and does not cover the
   chat. "Contents" lists its headings, and it stays where you read while the agent writes. A comment on a paragraph
   goes into the file, or into your message to the agent. On a phone, an edited file has a Save button.
@@ -51,9 +55,9 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
   no "Your turn" after a `/compact` or after you refused a request.
 - **Long chats** are faster: your prompts, a jump to an old one and a message that you send. The search of the
   browser finds only the part of the chat that is on the page. After a long time away, a chat opens where you read.
-- **Moving in Chat.** An arrow leads back to the end, the way up stops at the start of a long answer, a reload keeps
-  your place, and what you type after a click in the text goes to the message. The name on a message of an agent
-  opens its session, and a chat that crashed or is at its usage limit has Continue.
+- **Moving in Chat.** An arrow leads back to the end, "New" marks what you missed, a reload keeps your place, and `⌘ F`
+  finds in the whole chat. Typing after a click in the text goes to the message, also in Chinese. A long answer stops
+  at its start on a phone. The name of an agent opens its session; a chat that crashed or is at its limit has Continue.
 - **Chat** shows your answers to a question, the reason of a refusal, and the patch that Codex asks for.
 - **Several agents side by side** get panes of equal width; a divider that you drag stays. `⌘ ⌃ 0` opens the next
   session that needs you, and `⌘ K ⌘ ←/→` goes to the pane beside.
