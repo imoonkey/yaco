@@ -142,6 +142,12 @@ does not disable MediaRecorder capture.
 
 `DELETE /api/requests/:id` gives the answer to a page that lost it. An id that the server does not know is refused from then on: the network can still bring the request later, and the user has the text back already. `knownMs` is how far back this server knows all writes: since its start, one hour at most. For an older write nobody knows, and the page says so.
 
+Known limits:
+
+- A proxy that holds the body of a write for more than 10 s, with a restart of the server in the same seconds, can still bring a message after the page said "Not sent": the new server does not know that it was given up.
+- A clock that is set back while "Deny and send" waits for the network makes its 70 s longer.
+- The same text sent two times within the 4 s to the next read of the log, when the answer to the first was not known and the second fails with an error of the server: the text of the second one is lost.
+
 ## Environment Variables
 
 | Var | Default | Description |

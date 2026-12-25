@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { CornerDownLeft } from 'lucide-react'
 import { ApiError, errorText } from '../lib/apiError'
 import { interruptSession, sendToSession } from '../hooks/useApi'
-import { SESSION_LIMIT_MS } from '../lib/write'
+import { NoAnswerError, SESSION_LIMIT_MS } from '../lib/write'
 import type { AgentSession, SessionStatus } from '../types'
 import { ContinueButton } from '../components/ContinueButton'
 import { giveBack } from './addToDraft'
@@ -216,8 +216,14 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
   const latestSend = useRef(send)
   useEffect(() => { latestSend.current = send })
   const answer = useCallback((text: string) => void latestSend.current(text), [])
-  const dismiss = useCallback((id: number) => {
-    updateChatSession(name, s => ({ sent: s.sent.filter(m => m.id !== id) }))
+  const dismiss = useCallback((id: number, toDraft: boolean) => {
+    const message = getChatSession(name).sent.find(m => m.id === id)
+    if (!message) return
+    updateChatSession(name, s => ({
+      sent: s.sent.filter(m => m.id !== id),
+      ...(toDraft && { draft: giveBack(message.text, s.draft), images: [...message.images ?? [], ...s.images] }),
+    }))
+    if (toDraft) focusComposer(name)
   }, [name])
 
   // One Escape for each state of the session: a second one opens the rewind dialog
@@ -241,7 +247,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
         sent: s.sent.map(m => (m.state === 'pending' ? { ...m, state: 'unconfirmed' } : m)),
       }))
     } catch (e) {
-      const reason = `Could not stop: ${errorText(e)}`
+      const reason = `${e instanceof NoAnswerError ? 'Not confirmed' : 'Could not stop'}: ${errorText(e)}`
       if (e instanceof ApiError && e.status === 409) await refuse(reason, 'The agent was not stopped.')
       else setError(reason)
     } finally {

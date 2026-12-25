@@ -421,13 +421,16 @@ describe('session status', () => {
     await tick(3000)
     expect(button('Stop').disabled).toBe(false)
   })
-  it('a failed Stop does not look like a failed message', async () => {
-    api.interruptSession.mockRejectedValue(new ApiError(500, { error: 'no pane' }))
+  it.each([
+    [new ApiError(500, { error: 'no pane' }), 'Could not stop: no pane'],
+    [new NoAnswerError(), 'Not confirmed: No answer from the server. It is not certain that this was done.'],
+  ])('a failed Stop does not look like a failed message', async (error, text) => {
+    api.interruptSession.mockRejectedValue(error)
     mount({ status: 'processing' })
     await tick()
     fireEvent.click(button('Stop'))
     await tick()
-    expect(screen.getByRole('alert').textContent).toBe('Could not stop: no pane')
+    expect(screen.getByRole('alert').textContent).toBe(text)
   })
   it('a menu of the terminal can be closed, or opened there', async () => {
     api.fetchMenu.mockResolvedValue({ closes: true })
@@ -651,6 +654,18 @@ describe('sending', () => {
     await tick(1000)
     expect(screen.getByText(given)).toBeTruthy()
     fireEvent.click(button('Dismiss message'))
+    expect(screen.queryByTestId('chat-sent')).toBeNull()
+  })
+  it('a message that is not confirmed can be a draft again', async () => {
+    mount()
+    await tick()
+    type('run it')
+    enter()
+    await tick(16_000)
+    type('and more')
+    fireEvent.click(button('Edit'))
+    expect(input().value).toBe('run it\nand more')
+    expect(document.activeElement).toBe(input())
     expect(screen.queryByTestId('chat-sent')).toBeNull()
   })
   it('Enter does not send with Shift, during IME composition, on a phone, or without text', async () => {

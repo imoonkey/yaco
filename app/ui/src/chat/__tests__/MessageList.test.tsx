@@ -44,7 +44,7 @@ it('a message that is not confirmed goes at a tap, also while the user reads fur
   Object.defineProperty(scroller, 'scrollTop', { value: -100, writable: true })
   fireEvent.scroll(scroller)
   click('Dismiss message')
-  expect(onDismiss).toHaveBeenCalledWith(1)
+  expect(onDismiss).toHaveBeenCalledWith(1, false)
   expect(screen.queryByTestId('chat-sent')).toBeNull()
 })
 

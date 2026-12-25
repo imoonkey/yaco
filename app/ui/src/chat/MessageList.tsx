@@ -60,7 +60,8 @@ export interface MessageListProps {
   peers?: ChatPeers
   onNearStart: (near: boolean) => void
   onWantAll: (want: boolean) => void
-  onDismiss: (id: number) => void
+  /** `toDraft`: its text is a draft again. */
+  onDismiss: (id: number, toDraft: boolean) => void
   onAnswer: ((text: string) => void) | null
 }
 
@@ -155,9 +156,9 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
   }
   useImperativeHandle(ref, () => ({ jumpToEnd }))
 
-  const dismiss = (id: number) => {
+  const dismiss = (id: number, toDraft: boolean) => {
     setFrozen(held => held && { ...held, sent: held.sent.filter(message => message.id !== id) })
-    onDismiss(id)
+    onDismiss(id, toDraft)
   }
 
   const goNext = () => {
@@ -393,7 +394,7 @@ function AssistantText({ text, ts, render }: { text: string; ts?: string | null;
 const sentRow = (message: SentMessage): string => `sent ${message.id}`
 
 function SentBubble({ message, waits, onDismiss, open, onToggle }: {
-  message: SentMessage; waits: boolean; onDismiss: (id: number) => void
+  message: SentMessage; waits: boolean; onDismiss: MessageListProps['onDismiss']
   open: boolean; onToggle: (ids: string[], open: boolean) => void
 }) {
   const unconfirmed = message.state === 'unconfirmed'
@@ -405,7 +406,10 @@ function SentBubble({ message, waits, onDismiss, open, onToggle }: {
       {unconfirmed && (
         <div className="flex items-center gap-1 text-ui-sm" style={{ color: 'var(--sol-text)' }}>
           {isCommand(message) ? 'Sent. See Terminal for the result.' : 'Not confirmed. Check Terminal.'}
-          <button type="button" aria-label="Dismiss message" className="p-1 cursor-pointer" onClick={() => onDismiss(message.id)}>
+          {!isCommand(message) && (
+            <button type="button" title="Back into the draft" className="p-1 underline cursor-pointer" onClick={() => onDismiss(message.id, true)}>Edit</button>
+          )}
+          <button type="button" aria-label="Dismiss message" className="p-1 cursor-pointer" onClick={() => onDismiss(message.id, false)}>
             <X size={12} aria-hidden="true" />
           </button>
         </div>
