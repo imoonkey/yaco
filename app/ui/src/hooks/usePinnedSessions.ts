@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { addSSEListener, useSSERefresh } from './useSSE'
 import { assertOk } from '../lib/apiError'
-import { write } from '../lib/write'
+import { toastFailure, write } from '../lib/write'
 
 const SAVE_DEBOUNCE_MS = 400
 
@@ -70,17 +70,18 @@ export function usePinnedSessions(project: string): {
     return () => document.removeEventListener('visibilitychange', onVis)
   }, [refetch])
 
+  const refetchRef = useRef(refetch)
+  useEffect(() => { refetchRef.current = refetch })
   const flushSave = useCallback(() => {
     const next = pendingSave.current
     pendingSave.current = null
     if (next == null || !project) return
     inFlightPuts.current += 1
     putPinned(project, next)
+      .finally(() => { inFlightPuts.current -= 1 })
       .catch(err => {
-        console.warn('[usePinnedSessions] save failed:', err)
-      })
-      .finally(() => {
-        inFlightPuts.current = Math.max(0, inFlightPuts.current - 1)
+        toastFailure('save the pins', err)
+        refetchRef.current()
       })
   }, [project])
 
