@@ -75,6 +75,46 @@ describe('useKeyboardViewport', () => {
     expect(parseFloat(css('--kb-viewport'))).toBe(height)
   })
 
+  describe('the estimate after a touch', () => {
+    const touch = (el: Element, type: string) => el.dispatchEvent(new Event(type, { bubbles: true }))
+    const tap = (el: Element) => { touch(el, 'touchstart'); touch(el, 'touchend') }
+
+    it('comes when the focus moves to the terminal only after the touch', () => {
+      const input = mount(TERMINAL)
+      tap(input.parentElement!)
+      vi.advanceTimersByTime(100)
+      input.focus()
+      expect(css('--kb-viewport')).toBe('')
+      vi.advanceTimersByTime(300)
+      expect(parseFloat(css('--kb-viewport'))).toBeLessThan(FULL)
+    })
+
+    it('does not come for another input', () => {
+      const input = mount(CHAT)
+      input.focus()
+      tap(input)
+      vi.advanceTimersByTime(300)
+      expect(css('--kb-viewport')).toBe('')
+    })
+
+    it.each([
+      ['before the touch', 0],
+      ['in the wait', 100],
+    ])('does not come when the keyboard opened %s', (_, opensAfter) => {
+      const input = mount(TERMINAL)
+      input.focus()
+      if (opensAfter === 0) iosViewport(FULL - KEYBOARD, 0)
+      tap(input)
+      vi.advanceTimersByTime(opensAfter)
+      if (opensAfter > 0) iosViewport(FULL - KEYBOARD, 0)
+      vi.advanceTimersByTime(250 - opensAfter)
+      if (opensAfter === 0) iosViewport(FULL, 0)
+      vi.advanceTimersByTime(100)
+      iosViewport(FULL, 0)
+      expect(css('--kb-viewport')).toBe('')
+    })
+  })
+
   it('restores the page when the keyboard closes', () => {
     mount(CHAT).focus()
     iosViewport(FULL - KEYBOARD, KEYBOARD)

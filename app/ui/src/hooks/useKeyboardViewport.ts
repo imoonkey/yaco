@@ -124,33 +124,27 @@ export function useKeyboardViewport(): void {
       input.focus({ preventScroll: true })
     }
 
+    /** Wait, so that visualViewport can give the real value first: an estimate before it is a
+     * visible jump. */
+    const estimateLater = () => {
+      const isKnown = () => isEstimated || fullHeight - vv.height > 50
+      if (isKnown()) return
+      setTimeout(() => { if (!isKnown()) setEstimate() }, 300)
+    }
+
     const handleTouchEnd = (e: Event) => {
       // The focusin comes after the touchend.
       touchCooldown = setTimeout(() => { userTouching = false }, 500)
 
       if (!isIOSLike || touchMoved) return
       focusWithoutPan(e)
-      if (isEstimated || fullHeight - vv.height > 50) return
-
-      // Wait, so that visualViewport can give the real value first: an estimate before it is a
-      // visible jump.
-      if (touchedTerminal && isKbInput(document.activeElement)) {
-        setTimeout(() => {
-          if (isEstimated || fullHeight - vv.height > 50) return
-          setEstimate()
-        }, 300)
-      }
+      if (touchedTerminal && isKbInput(document.activeElement)) estimateLater()
     }
 
     // Only after a touch: term.focus() in code opens no keyboard.
     const handleFocusIn = (e: FocusEvent) => {
       if (!isIOSLike || !userTouching || !touchedTerminal) return
-      if (!isKbInput(e.target as Element)) return
-      if (isEstimated || fullHeight - vv.height > 50) return
-      setTimeout(() => {
-        if (isEstimated || fullHeight - vv.height > 50) return
-        setEstimate()
-      }, 300)
+      if (isKbInput(e.target as Element)) estimateLater()
     }
 
     const handleFocusOut = () => {
