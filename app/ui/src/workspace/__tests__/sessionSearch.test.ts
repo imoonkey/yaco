@@ -201,6 +201,6 @@ it('finds full-width and half-width signs with each other', () => {
 })
 
 it('a full-width star is the sign itself, not a wildcard', () => {
-  const sessions = [liveSession({ name: 'a', summary: '桌面' }), liveSession({ name: 'b', summary: '修＊桌面' })]
+  const sessions = [liveSession({ name: 'a', summary: '桌面' }), liveSession({ name: 'b', summary: '修＊桌面' }), liveSession({ name: 'c', summary: '修x桌面' })]
   expect(matchAgentSessions(sessions, '修＊桌?').map(r => r.item.name)).toEqual(['b'])
 })

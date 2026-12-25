@@ -33,6 +33,7 @@ vi.mock('../projects', () => ({
 }))
 
 vi.mock('../worktree', () => ({ forgetDirty: vi.fn() }))
+vi.mock('../session-reconciler', () => ({ endReconcilerRest: vi.fn() }))
 
 vi.mock('../agent', () => ({
   isPathDescendantOrEqual: (candidatePath: string, rootPath: string) => {
@@ -52,6 +53,7 @@ vi.mock('../attention-runtime', () => ({
 
 import { notifyAttentionSessionChange, notifyAttentionTaskChange } from '../attention-runtime'
 import { forgetDirty } from '../worktree'
+import { endReconcilerRest } from '../session-reconciler'
 import { clearGitignoreCache } from '../gitignore'
 import {
   ensureWorktreeWatched,
@@ -130,15 +132,18 @@ describe('project-watcher agent session refreshes', () => {
     await sleep(400)
     mock.emitCalls = []
     vi.mocked(notifyAttentionSessionChange).mockClear()
+    vi.mocked(endReconcilerRest).mockClear()
 
     write('processing')
     await sleep(400)
     expect(mock.emitCalls).not.toContain('sessions')
     expect(notifyAttentionSessionChange).not.toHaveBeenCalled()
+    expect(endReconcilerRest).not.toHaveBeenCalled()
 
     write('idle')
     await vi.waitFor(() => expect(mock.emitCalls).toContain('sessions'))
     expect(notifyAttentionSessionChange).toHaveBeenCalled()
+    expect(endReconcilerRest).toHaveBeenCalled()
   })
 
   it('emits sessions refresh when a primed agent session state file is deleted', async () => {

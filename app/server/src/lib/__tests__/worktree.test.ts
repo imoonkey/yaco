@@ -358,6 +358,12 @@ describe('the base of the counts', () => {
     expect(revLists()).toHaveLength(0)
   })
 
+  it('is origin/main before an old master', async () => {
+    await countsWith('refs/heads/master\nrefs/remotes/origin/main\n')
+    expect(execFileMock.mock.calls.flatMap(([, args]) => args).filter((arg: string) => arg.includes('ahead-behind')))
+      .toEqual(['--format=%(refname) %(ahead-behind:refs/remotes/origin/main)'])
+  })
+
   it('stays when git does not answer', async () => {
     await countsWith('refs/heads/master\n')
     const answer = execFileMock.getMockImplementation()!
