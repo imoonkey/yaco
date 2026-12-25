@@ -31,6 +31,9 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Long chats** are faster: your prompts, a jump to an old one and a message that you send. The search of the
   browser finds only the part of the chat that is on the page. After a long time away, a chat opens where you read.
 - **Chat** shows your answers to a question, the reason of a refusal, and the patch that Codex asks for.
+- **Finish work in a worktree.** `yaco worktree merge` goes to the branch that the worktree began at, and a conflict names its files.
+  After a squash merge on GitHub, `yaco worktree cleanup` needs no `--force`. The page shows a commit, a merge
+  and a stopped rebase at once, and gives you an unsaved edit back when its worktree was removed.
 - **Phone.** Back goes one step and stays in the app, small controls are easier to touch, and the lists
   show more rows on a screen.
 - **Editor and explorer.** A tab keeps its undo history and its place, Tab uses the indentation of the
