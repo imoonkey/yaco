@@ -1,12 +1,11 @@
-import { useEffect, useCallback, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import type { UseVoiceReturn } from '../hooks/useVoice'
 import type { FileNode } from '../types'
 import { writeTextToClipboard } from '../lib/clipboard'
 import { isTyping } from '../lib/typing'
 import { hasChat, toggleAgentView } from '../chat/agentView'
 import { splitSideFromGeometry, orthogonalSide } from './panelInstance'
-import { editorTabsInGroup, tabsInGroup, editorTabView } from './panelLayoutModel'
-import type { LayoutNode } from '../hooks/workspaceTypes'
+import { editorTabsInGroup, tabsInGroup, editorTabView, groupCount } from './panelLayoutModel'
 import { useWorkspaceCommands, useWorkspaceSelection, useWorkspaceLayout, useWorkspaceDataContext, useWorkspaceEnv, useOptionalWorkspacePanelResources } from './context'
 
 function findNodeType(nodes: FileNode[] | null, path: string): 'file' | 'dir' | null {
@@ -19,16 +18,26 @@ function findNodeType(nodes: FileNode[] | null, path: string): 'file' | 'dir' | 
   return null
 }
 
-function groupCount(node: LayoutNode): number {
-  if (node.kind === 'tabs') return 1
-  if (node.kind === 'split') return node.children.reduce((n, c) => n + groupCount(c.node), 0)
-  return 0
-}
-
 type KeyboardLockHandle = {
   lock?: (keyCodes?: string[]) => Promise<void>
   unlock?: () => void
 }
+
+function getKeyboardLock(): KeyboardLockHandle | null {
+  if (!window.isSecureContext) return null
+  const keyboard = (navigator as Navigator & { keyboard?: KeyboardLockHandle }).keyboard
+  return keyboard?.lock && keyboard.unlock ? keyboard : null
+}
+
+async function lockCloseShortcut() {
+  try {
+    await getKeyboardLock()?.lock?.(['KeyW'])
+  } catch {
+    // Browser support varies
+  }
+}
+
+const unlockCloseShortcut = () => getKeyboardLock()?.unlock?.()
 
 interface UseWorkspaceKeyboardOpts {
   canTogglePreview: boolean
@@ -77,28 +86,6 @@ export function useWorkspaceKeyboard(opts: UseWorkspaceKeyboardOpts) {
 
   // No timer: the next key completes or cancels it.
   const chordPendingRef = useRef(false)
-
-  const getKeyboardLock = useCallback((): KeyboardLockHandle | null => {
-    if (!window.isSecureContext) return null
-    const keyboard = (navigator as Navigator & { keyboard?: KeyboardLockHandle }).keyboard
-    if (!keyboard?.lock || !keyboard.unlock) return null
-    return keyboard
-  }, [])
-
-  const lockCloseShortcut = useCallback(async () => {
-    const keyboard = getKeyboardLock()
-    if (!keyboard?.lock) return
-    try {
-      await keyboard.lock(['KeyW'])
-    } catch {
-      // Browser support varies
-    }
-  }, [getKeyboardLock])
-
-  const unlockCloseShortcut = useCallback(() => {
-    const keyboard = getKeyboardLock()
-    keyboard?.unlock?.()
-  }, [getKeyboardLock])
 
   useEffect(() => {
     const splitFocusedPane = (orthogonal: boolean) => {
@@ -300,18 +287,17 @@ export function useWorkspaceKeyboard(opts: UseWorkspaceKeyboardOpts) {
   }, [actions, activeSession, activeEditorTab, activeEditorTabId, activeGroupId, panelLayout, canTogglePreview, closeFocusedSurface, closeGroup, openRow, editorVoiceEligible, explorerFocusedPath, fileTree, focusedPane, focusTarget, openToSide, recordEditor, recordTerminal, isMobile, orderedSessions, saveFile, setTabView, onToggleShortcutSheet, onToggleTextSearch, showSearch, splitGroup, terminalVoiceEligible, toggleActivity, toggleDock, toggleTasks, voice, setFocusTarget, setShowSearch])
 
   useEffect(() => {
-    const handleBlur = () => { unlockCloseShortcut() }
     const handleVisibilityChange = () => {
       if (document.hidden) unlockCloseShortcut()
     }
-    window.addEventListener('blur', handleBlur)
+    window.addEventListener('blur', unlockCloseShortcut)
     document.addEventListener('visibilitychange', handleVisibilityChange)
     return () => {
-      window.removeEventListener('blur', handleBlur)
+      window.removeEventListener('blur', unlockCloseShortcut)
       document.removeEventListener('visibilitychange', handleVisibilityChange)
       unlockCloseShortcut()
     }
-  }, [unlockCloseShortcut])
+  }, [])
 
   return { lockCloseShortcut }
 }

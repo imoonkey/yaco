@@ -10,6 +10,7 @@
 // (focus-or-create, never a rebind). The hook owns a window-level capture
 // listener, so the tests drive it by dispatching keydown on `window`.
 import { cleanup, fireEvent, render } from '@testing-library/react'
+import { useEffect } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useWorkspaceKeyboard } from '../useWorkspaceKeyboard'
 import {
@@ -133,8 +134,10 @@ function makeOpts() {
   } as unknown as Parameters<typeof useWorkspaceKeyboard>[0]
 }
 
+let lockCloseShortcut: () => Promise<void>
 function Harness({ opts }: { opts: Parameters<typeof useWorkspaceKeyboard>[0] }) {
-  useWorkspaceKeyboard(opts)
+  const keyboard = useWorkspaceKeyboard(opts)
+  useEffect(() => { lockCloseShortcut = keyboard.lockCloseShortcut })
   return null
 }
 
@@ -450,4 +453,21 @@ describe('useWorkspaceKeyboard — save outside the editor', () => {
     expect(vi.mocked(commands.saveFile).mock.calls).toEqual(saved)
     expect(passed).toBe(!taken)
   })
+})
+
+it('takes Cmd+W from the browser, and gives it back when the page loses the focus or goes', async () => {
+  const keyboard = { lock: vi.fn(() => Promise.reject(new Error('no'))), unlock: vi.fn() }
+  vi.stubGlobal('isSecureContext', true)
+  vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { keyboard }))
+  try {
+    renderKeyboard({})
+    await expect(lockCloseShortcut()).resolves.toBeUndefined()
+    expect(keyboard.lock).toHaveBeenCalledWith(['KeyW'])
+    window.dispatchEvent(new Event('blur'))
+    expect(keyboard.unlock).toHaveBeenCalledTimes(1)
+    cleanup()
+    expect(keyboard.unlock).toHaveBeenCalledTimes(2)
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
