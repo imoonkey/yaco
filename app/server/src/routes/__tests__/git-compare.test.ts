@@ -123,6 +123,12 @@ describe('a branch against its base', () => {
     expect((await compare('main', 'Working Tree')).files).toEqual([{ path: 'task.txt', status: 'A' }, { path: 'new.txt', status: 'U' }])
   })
 
+  it('says that a folder has no repository', async () => {
+    await rm(join(root, '.git'), { recursive: true })
+    const res = await gitRoutes.request('/test-project/compare?base=main&compare=Working%20Tree')
+    expect([res.status, (await res.json() as { error: string }).error]).toEqual([400, 'not a git repository'])
+  })
+
   it('counts staged lines too', async () => {
     await write('kept.txt', `${lines(20)}staged\n`)
     git('add', '-A')

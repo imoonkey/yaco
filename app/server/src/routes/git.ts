@@ -84,7 +84,9 @@ async function untrackedFiles(cwd: string, path = '.'): Promise<string[] | null>
 
 const NO_ANSWER = 'git did not answer in time'
 
-function compareFailed(c: Context, { code }: GitOutput, base: string, compare: string) {
+function compareFailed(c: Context, { code, timedOut }: GitOutput, base: string, compare: string) {
+  if (timedOut) return fail(c, 500, NO_ANSWER)
+  if (code === 129) return fail(c, 400, 'not a git repository') // `git diff` then shows its usage.
   if (code === 128) return fail(c, 400, `git cannot compare ${base} with ${compare}`)
   return fail(c, 500, 'git diff failed')
 }
@@ -347,11 +349,13 @@ app.get('/:project/diff', withProject, async (c) => {
 async function readCompare(cwd: string, base: string, compare: string) {
   const range = await compareRange(cwd, base, compare)
   const untracked = compare === WORKING_TREE && base !== WORKING_TREE ? await untrackedFiles(cwd) : []
-  if (!range || !untracked) return null
+  if (!range) return null
   const [result, statResult] = await Promise.all([
     git(cwd, ['diff', '--relative', '--name-status', '-z', ...range, '--']),
     git(cwd, ['diff', '--relative', '--shortstat', ...range, '--']),
   ])
+
+  if (result.ok && !untracked) return null
 
   const statusMap: Record<string, GitChange['status']> = { M: 'M', A: 'A', D: 'D', R: 'M' }
   const files: GitChange[] = []
@@ -361,7 +365,7 @@ async function readCompare(cwd: string, base: string, compare: string) {
     if (letter === 'R' || letter === 'C') i++ // The old path comes first.
     files.push({ path: fields[i + 1], status: statusMap[letter] ?? 'M', ...(letter === 'R' && { from: fields[i] }) })
   }
-  for (const path of untracked) files.push({ path, status: 'U' })
+  for (const path of untracked ?? []) files.push({ path, status: 'U' })
   return { result, answer: { base, files, stats: parseShortstat(statResult.stdout) } }
 }
 
