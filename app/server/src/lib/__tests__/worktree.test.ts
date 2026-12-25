@@ -16,6 +16,7 @@ vi.mock('fs', () => ({
 
 import {
   extractWorktreeSlug,
+  forgetDirty,
   getWorktreeStatuses,
   listRegisteredWorktrees,
   worktreeStatuses,
@@ -501,6 +502,30 @@ describe('worktreeStatuses', () => {
       cb(null, args[0] === 'status' ? ' M f\n' : '', '')
     })
     expect((await worktreeStatuses('/once', worktrees))[0].dirty).toBe(true)
+  })
+
+  it('reads only the checkout that changed again while the flags of a quick batch are young', async () => {
+    const worktrees = many('/changed', 3)
+    const first = worktreeStatuses('/changed', worktrees)
+    await vi.advanceTimersByTimeAsync(1_000)
+    await first
+    dirty = true
+    forgetDirty('/changed/wt1')
+    const second = worktreeStatuses('/changed', worktrees)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect((await second).map(s => s.dirty)).toEqual([false, true, false])
+    expect(statusReads.slice(3)).toEqual(['/changed/wt1'])
+  })
+
+  it('a change during a read is in the next answer', async () => {
+    const worktrees = many('/during', 1)
+    const first = worktreeStatuses('/during', worktrees)
+    await vi.advanceTimersByTimeAsync(SPAWN_MS / 2)
+    forgetDirty('/during/wt0')
+    const second = worktreeStatuses('/during', worktrees)
+    await vi.advanceTimersByTimeAsync(1_000)
+    await Promise.all([first, second])
+    expect(statusReads).toHaveLength(2)
   })
 
   it('reads a worktree again soon when its batch was quick, and a new one at once', async () => {

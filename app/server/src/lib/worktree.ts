@@ -177,6 +177,13 @@ const dirtyReads = new Map<string, DirtyRead>()
  * of the time, or more when DIRTY_MAX_AGE_MS comes first. */
 const DIRTY_REUSE_FACTOR = 9
 const DIRTY_MAX_AGE_MS = 60_000
+/** One process for each worktree, and each start blocks the event loop for some milliseconds. */
+const DIRTY_MIN_AGE_MS = 10_000
+
+/** The watcher saw a change in this checkout. */
+export function forgetDirty(path: string): void {
+  dirtyReads.delete(path)
+}
 
 /** A failed read is reused like the others: many reads that time out must not start again each
  * time. */
@@ -195,7 +202,7 @@ async function dirtyFlags(repo: string, paths: string[]): Promise<boolean[]> {
     return read.dirty
   })
   await Promise.all(batch.map(read => read.dirty))
-  const reuseMs = Math.min(gitMs / GIT_CONCURRENCY * DIRTY_REUSE_FACTOR, DIRTY_MAX_AGE_MS)
+  const reuseMs = Math.min(Math.max(gitMs / GIT_CONCURRENCY * DIRTY_REUSE_FACTOR, DIRTY_MIN_AGE_MS), DIRTY_MAX_AGE_MS)
   const until = Date.now() + reuseMs
   for (const read of batch) read.until = until
   return Promise.all(reads)
