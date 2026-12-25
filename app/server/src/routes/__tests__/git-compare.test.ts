@@ -97,6 +97,14 @@ describe('a branch against its base', () => {
     expect(await paths('compare', { base: 'main', compare: 'Working Tree' })).toEqual(['task.txt', 'cache/', 'new/'])
   })
 
+  it('keeps a folder of worktrees as one entry', async () => {
+    git('worktree', 'add', '-q', '-b', 'a', 'trees/a')
+    git('worktree', 'add', '-q', '-b', 'b', 'trees/b')
+    await write('new.txt', 'new\n')
+    expect((await get('status', {}) as unknown as { changes: object[] }).changes).toEqual([{ path: 'trees/', status: 'U' }, { path: 'new.txt', status: 'U' }])
+    expect((await compare('main', 'Working Tree')).files).toEqual([{ path: 'task.txt', status: 'A' }, { path: 'new.txt', status: 'U' }])
+  })
+
   it('counts staged lines too', async () => {
     await write('kept.txt', `${lines(20)}staged\n`)
     git('add', '-A')

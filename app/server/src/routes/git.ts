@@ -67,7 +67,8 @@ async function untrackedFiles(cwd: string, path = '.'): Promise<string[] | null>
     return ok ? stdout.split('\0').filter(Boolean) : null
   }
   const files = await list()
-  return files && files.length > MAX_UNTRACKED ? list('--directory', '--no-empty-directory') : files
+  if (files && files.length > MAX_UNTRACKED) return list('--directory', '--no-empty-directory')
+  return files && files.filter(file => !file.endsWith('/')) // A repository inside this one.
 }
 
 function compareFailed(c: Context, { code }: GitOutput, base: string, compare: string) {
@@ -190,7 +191,9 @@ async function resolveRepoStatus(projectPath: string, prefix: string): Promise<R
 
   const all = result.stdout.split('\0').filter(Boolean)
   const newFiles = all.some(entry => entry.startsWith('?? ') && entry.endsWith('/')) ? await untrackedFiles(cwd) : null
-  const entries = newFiles ? all.filter(entry => !entry.startsWith('?? ')) : all
+  // A folder with only repositories in it, such as worktrees, stays one entry.
+  const isListed = (entry: string) => entry.startsWith('?? ') && !!newFiles?.some(file => file.startsWith(entry.substring(3 + folder.length)))
+  const entries = all.filter(entry => !isListed(entry))
   const changes: GitChange[] = []
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i]
