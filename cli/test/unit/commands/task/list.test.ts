@@ -94,3 +94,17 @@ describe("yaco task list", () => {
     }
   });
 });
+
+it("names the flag that has no value", async () => {
+  for (const flag of ["--data", "--file", "--id", "--repo", "--workset", "--state"]) {
+    await expect(handleTask(["list", flag], { json: false })).rejects.toThrow(`${flag} requires a value`);
+  }
+});
+
+it("rm, archive, get and show take exactly one id", async () => {
+  for (const [sub, name] of [["rm", "rm"], ["archive", "archive"], ["get", "get"], ["show", "get"]] as const) {
+    for (const ids of [[], ["a", "b"]]) {
+      await expect(handleTask([sub, ...ids], { json: false })).rejects.toMatchObject({ code: "USAGE", message: `yaco task ${name} <id>` });
+    }
+  }
+});

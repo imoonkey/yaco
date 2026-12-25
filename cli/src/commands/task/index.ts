@@ -93,52 +93,36 @@ function parseSub(argv: string[]): ParsedSub {
 }
 
 function assignFlag(out: ParsedSub, key: string, val: string | boolean): void {
+  const text = (): string => {
+    if (typeof val !== "string") throw new CliError(ErrCode.USAGE, `--${key} requires a value`);
+    return val;
+  };
   switch (key) {
     case "json":
       out.flags.json = val === true || val === "true";
       return;
     case "data":
-      if (typeof val !== "string") {
-        throw new CliError(ErrCode.USAGE, "--data requires a value");
-      }
-      out.flags.data = val;
-      return;
     case "file":
-      if (typeof val !== "string") {
-        throw new CliError(ErrCode.USAGE, "--file requires a value");
-      }
-      out.flags.file = val;
-      return;
     case "id":
-      if (typeof val !== "string") {
-        throw new CliError(ErrCode.USAGE, "--id requires a value");
-      }
-      out.flags.id = val;
-      return;
     case "repo":
-      if (typeof val !== "string") {
-        throw new CliError(ErrCode.USAGE, "--repo requires a value");
-      }
-      out.flags.repo = val;
+      out.flags[key] = text();
       return;
-    case "workset":
-      if (typeof val !== "string") {
-        throw new CliError(ErrCode.USAGE, "--workset requires a value");
-      }
-      if (!["active", "backlog", "archive", "all"].includes(val)) {
+    case "workset": {
+      const workset = text();
+      if (!["active", "backlog", "archive", "all"].includes(workset)) {
         throw new CliError(ErrCode.USAGE, "--workset must be one of: active, backlog, archive, all");
       }
-      out.flags.workset = val as TaskWorksetFilter;
+      out.flags.workset = workset as TaskWorksetFilter;
       return;
-    case "state":
-      if (typeof val !== "string") {
-        throw new CliError(ErrCode.USAGE, "--state requires a value");
-      }
-      if (!isState(val)) {
+    }
+    case "state": {
+      const state = text();
+      if (!isState(state)) {
         throw new CliError(ErrCode.USAGE, `--state must be one of: ${STATES.join(", ")}`);
       }
-      out.flags.state = val;
+      out.flags.state = state;
       return;
+    }
     case "grep":
       if (typeof val !== "string" || !val.trim()) {
         throw new CliError(ErrCode.USAGE, "--grep requires a text");
@@ -163,6 +147,11 @@ export async function handleTask(
   const parsed = parseSub(rest);
   if (parsed.flags.help) return ok({ help: HELP });
   const json = opts.json || parsed.flags.json;
+  const onlyId = (name: string): string => {
+    const [id, ...more] = parsed.positional;
+    if (!id || more.length > 0) throw new CliError(ErrCode.USAGE, `yaco task ${name} <id>`);
+    return id;
+  };
 
   switch (sub) {
     case "set": {
@@ -182,13 +171,8 @@ export async function handleTask(
         repo: parsed.flags.repo,
       });
     }
-    case "rm": {
-      const id = parsed.positional[0];
-      if (!id || parsed.positional.length !== 1) {
-        throw new CliError(ErrCode.USAGE, "yaco task rm <id>");
-      }
-      return runRm(id, { json, repo: parsed.flags.repo });
-    }
+    case "rm":
+      return runRm(onlyId("rm"), { json, repo: parsed.flags.repo });
     case "attach":
     case "detach": {
       const id = parsed.positional[0];
@@ -198,13 +182,8 @@ export async function handleTask(
       }
       return runLink(sub, id, handle, { json, repo: parsed.flags.repo });
     }
-    case "archive": {
-      const id = parsed.positional[0];
-      if (!id || parsed.positional.length !== 1) {
-        throw new CliError(ErrCode.USAGE, "yaco task archive <id>");
-      }
-      return runArchive(id, { json, repo: parsed.flags.repo });
-    }
+    case "archive":
+      return runArchive(onlyId("archive"), { json, repo: parsed.flags.repo });
     case "validate": {
       if (parsed.positional.length > 0) {
         throw new CliError(
@@ -215,13 +194,8 @@ export async function handleTask(
       return runValidate({ json, id: parsed.flags.id, repo: parsed.flags.repo });
     }
     case "show":
-    case "get": {
-      const id = parsed.positional[0];
-      if (!id || parsed.positional.length !== 1) {
-        throw new CliError(ErrCode.USAGE, "yaco task get <id>");
-      }
-      return runGet(id, { json, repo: parsed.flags.repo });
-    }
+    case "get":
+      return runGet(onlyId("get"), { json, repo: parsed.flags.repo });
     case "list": {
       if (parsed.positional.length > 0) {
         throw new CliError(ErrCode.USAGE, "yaco task list takes no positional args");
