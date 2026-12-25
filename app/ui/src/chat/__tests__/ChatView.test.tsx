@@ -89,7 +89,7 @@ beforeEach(() => {
   api.interruptSession.mockReset().mockResolvedValue({ inputHeld: false })
   api.fetchSuggestion.mockReset().mockResolvedValue(null)
   api.fetchPrompt.mockReset().mockResolvedValue(null)
-  api.fetchComposerCatalog.mockReset().mockResolvedValue({ skillPrefix: '/', filePrefix: '@', commands: [], skills: [] })
+  api.fetchComposerCatalog.mockReset().mockResolvedValue({ skillPrefix: '/', filePrefix: '@', commands: [], skills: [], builtins: [] })
   api.fetchSessionFiles.mockReset().mockResolvedValue([])
 })
 afterEach(() => { vi.resetModules(); localStorage.clear(); cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })

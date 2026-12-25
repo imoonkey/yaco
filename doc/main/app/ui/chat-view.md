@@ -281,6 +281,8 @@ Codex by default asks with a tool that does not stop it (`request_user_input_asy
 | `/` at the start of a later word | skills. A second `/` makes it a path, and the list closes |
 | `$` at the start of a word, only if skills of the provider start with `$` | skills. `$HOME`, `$5`, `$(pwd)` and `$?` are shell and open nothing |
 
+A command or skill matches when its name holds the typed text as one piece; the start of the name or of a word in it comes first. The exact name of a built-in command lists no other entry. Enter on a complete word, or on a text with no match, sends.
+
 A choice puts the token of the provider and one space in the place of what was typed. All text behind the caret stays: Chinese has no space that ends a word there. It never sends. Thus `/rev` and the skill `code-review` give `/code-review` in Claude and `$code-review` in Codex. A file is `@path` in Claude and `path` in Codex, in quotes if it has a space. The tokens, skills and commands come from `GET /api/sessions/:handle/composer`; the UI has no rule for a provider.
 
 - **Keys.** Up and Down move, Enter and Tab choose, Escape closes the list for that word. With an open list, Enter never sends, also not with Ctrl, Cmd or Alt, and Tab does not take the suggested reply. A key that an IME uses does nothing in the list. A tap chooses also during a composition, because a phone keyboard composes each word.

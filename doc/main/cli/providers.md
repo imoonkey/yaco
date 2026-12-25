@@ -421,7 +421,7 @@ blank lines reads as empty.
 
 ## Composer
 
-`providers/composer.ts` tells what a message can name: `readComposer(provider, cwd)` gives `{skillPrefix, filePrefix, commands, skills}`, or null for a provider without rules. A test fails if a registered provider has none.
+`providers/composer.ts` tells what a message can name: `readComposer(provider, cwd)` gives `{skillPrefix, filePrefix, commands, skills, builtins}`, or null for a provider without rules. A test fails if a registered provider has none.
 
 | | Claude Code 2.1.357 | Codex 0.180.0 |
 |---|---|---|
@@ -436,6 +436,7 @@ blank lines reads as empty.
 
 - A skill that two roots reach through a link is listed once. Of two skills with one name, the first root wins, in the order of the table with these exceptions: the user roots of Claude are before the project roots.
 - `commands` is a short list of commands that open no menu. `/status` of Codex is not in it: its panel takes the keys of the next message.
+- `builtins` has the names of all commands of the TUI. The UI does not list them: they keep a skill with a similar name from the place of a command that the user typed. A name that is missing here costs only that.
 - Not listed: the skills that are built into Claude or come from claude.ai, and the folders that a Claude plugin names in its manifest. The user can still type a name.
 - Bounds: each folder of a root once, 2000 folders in a root, 2000 skills, 32 open files. A skill gives its first 16 KB. What is not a regular file is not read.
 - A settings file that does not parse counts as absent.
