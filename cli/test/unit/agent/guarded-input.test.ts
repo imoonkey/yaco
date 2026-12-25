@@ -45,12 +45,13 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "yaco-guard-"));
   writeFileSync(at("tmux"), `#!/bin/sh
 cd "${dir}"
+look() { cat screen; next capture; }
 next() { [ -e "screen-after-$1" ] && mv "screen-after-$1" screen; }
 case "$1" in
-  capture-pane) cat screen; next capture ;;
+  capture-pane) look ;;
   paste-buffer) cat buffer >> pasted; echo >> pasted; echo paste >> keys; next paste; next "paste-$(grep -c paste keys)" ;;
   send-keys) for key in "$@"; do last=$key; done; echo "$last" >> keys ;;
-  load-buffer) cat > buffer ;;
+  load-buffer) cat > buffer; [ "$5" = ";" ] && look ;;
 esac
 exit 0
 `);
@@ -64,6 +65,7 @@ exit 0
   for (const key of ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"]) vi.stubEnv(key, undefined);
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllEnvs(); // A new object in `process.env` would not set the PATH that finds tmux.
   rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); // A queued helper can still write there.
 });
@@ -329,6 +331,7 @@ describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
 
     it.each([["no list", "exit 1"], ["a missing ancestor", `echo "${process.pid} 999999999 node"`]])("reaches no dialog when the processes cannot be read (%s), also with the id of the parent", async (_what, ps) => {
       vi.stubEnv("CLAUDE_CODE_SESSION_ID", "w-1");
+      vi.spyOn(process, "platform", "get").mockReturnValue("darwin"); // There `ps` reads them.
       writeFileSync(at("ps"), `#!/bin/sh\n${ps}\n`);
       chmodSync(at("ps"), 0o755);
       blockedChildOf("w-1");
@@ -406,9 +409,9 @@ it("a failed send takes nothing back when a hook writes while tmux answers", asy
   const newer: SessionState = { ...STATE, status: "processing", statusEnteredAt: "2026-12-23T00:00:02.000Z" };
   writeState({ ...STATE, status: "idle" });
   writeFileSync(at("newer.json"), JSON.stringify(newer));
-  // The first `has-session` is the start of the send, the second is the rollback.
+  // Only the rollback asks for the session.
   writeFileSync(at("tmux"), readFileSync(at("tmux"), "utf-8")
-    .replace('case "$1" in', 'case "$1" in\n  has-session) [ -e seen ] && cp newer.json worker.json; touch seen ;;'));
+    .replace('case "$1" in', 'case "$1" in\n  has-session) cp newer.json worker.json ;;'));
   show(box);
   showAfter("paste", dialog);
   await expect(sendExclusive("worker", "one")).rejects.toEqual(CONFLICT);
@@ -475,4 +478,21 @@ describe("a slash command", () => {
     expect(waitForInputEmptyThenSend(STATE, "/rename worker", 2000)).toBe("sent");
     expect(recorded("keys")).toEqual(["paste", "Enter"]);
   });
+});
+
+it("starts tmux only for a look or a key", async () => {
+  writeState(STATE);
+  show(PROVIDERS[0]!.box);
+  writeFileSync(at("tmux"), readFileSync(at("tmux"), "utf-8").replace('case "$1" in', 'echo "$1" >> starts\ncase "$1" in'));
+  await sendExclusive("worker", "one\ntwo");
+  expect(recorded("starts")).toEqual([
+    "capture-pane", "load-buffer", "paste-buffer", "load-buffer", "paste-buffer", "capture-pane", "send-keys",
+  ]);
+});
+
+it.each(["processing", "blocked"] as const)("a session that is gone while its state says %s is not found", async (status) => {
+  writeState({ ...STATE, status, ...(status === "blocked" && { blockReason: "question" }) });
+  writeFileSync(at("tmux"), "#!/bin/sh\nexit 1\n");
+  await expect(sendExclusive("worker", "one")).rejects.toMatchObject({ code: "NOT_FOUND", message: 'Session "worker" not found' });
+  expect(readState("worker")?.status).toBe(status);
 });

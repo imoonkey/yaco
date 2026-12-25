@@ -1,4 +1,4 @@
-import { capturePane, captureScreen, isTmuxAvailable, checkSessionAlive, getAgentPid, isProcessAlive, mayAsk, listTmuxSessions, snapshotTmuxProbe, type TmuxProbe } from "../../lib/core/agent/tmux.ts";
+import { capturePane, captureScreen, isTmuxAvailable, isProcessAlive, listTmuxSessions, snapshotTmuxProbe, type TmuxProbe } from "../../lib/core/agent/tmux.ts";
 import { isIdle, showsBusy } from "../../lib/core/agent/providers/idle.ts";
 import { inputBoxOpen } from "../../lib/core/agent/providers/input-box.ts";
 import { deleteOpenRecords, readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
@@ -36,13 +36,6 @@ function readStateStamp(handle: string): StateStamp | null {
     return null;
   }
 }
-
-/** Probe tmux per call — for a command that resolves one session. */
-const liveTmuxProbe: TmuxProbe = {
-  alive: (handle) => checkSessionAlive(handle),
-  agentPid: (handle, preferredCommand) => getAgentPid(handle, preferredCommand),
-  mayAsk,
-};
 
 function sameStamp(a: StateStamp | null, b: StateStamp | null): boolean {
   return !!a && !!b && a.mtimeMs === b.mtimeMs && a.ino === b.ino;
@@ -109,7 +102,7 @@ function synthesizeState(handle: string, probe: TmuxProbe): RuntimeSessionState 
 }
 
 /** A session is only safe to GC when tmux reports it gone AND its recorded
- *  process is no longer running. `tmux has-session` is socket-scoped: a caller
+ *  process is no longer running. tmux sees one socket only: a caller
  *  whose $TMUX points at the wrong tmux server sees every live session as dead
  *  and would otherwise wipe all their state files. The PID check is global and
  *  authoritative — a live process means the session is alive on some socket. In a tmux
@@ -156,7 +149,7 @@ function stateDrifted(from: SessionState, to: SessionState, changed: boolean): b
  *  returned `persist` describes what a mutating caller could write; the pure
  *  callers ignore it. */
 async function resolveDetail(handle: string, probe: TmuxProbe): Promise<ResolveDetail> {
-  // Liveness. tmux has-session is socket-scoped, so a session is only dead when
+  // Liveness. tmux sees one socket only, so a session is only dead when
   // tmux says gone AND the recorded process is gone (see confirmedDead).
   const tmuxAlive = probe.alive(handle);
   const initialStamp = readStateStamp(handle);
@@ -267,8 +260,8 @@ function isPaneBusy(handle: string): boolean {
  *  Returns the resolved runtime view, or null when the session is confirmed
  *  dead/not found. Performs NO writes and NO deletes: it never persists status
  *  corrections nor GCs tombstones. A caller that resolves many sessions passes
- *  one `snapshotTmuxProbe()` so tmux and ps run once, not once per session. */
-export async function resolveSession(handle: string, probe: TmuxProbe = liveTmuxProbe): Promise<RuntimeSessionState | null> {
+ *  one `snapshotTmuxProbe()` so tmux starts and the processes are read once, not once per session. */
+export async function resolveSession(handle: string, probe: TmuxProbe = snapshotTmuxProbe()): Promise<RuntimeSessionState | null> {
   return (await resolveDetail(handle, probe)).state;
 }
 
@@ -277,7 +270,7 @@ export async function resolveSession(handle: string, probe: TmuxProbe = liveTmux
  *  `confirmedDead` inside resolveDetail), and persists any backfill / stale
  *  status correction the pure pass computed. Used by `list --reconcile` and the
  *  app server's 60s reconcile loop. */
-export async function reconcileSession(handle: string, probe: TmuxProbe = liveTmuxProbe): Promise<RuntimeSessionState | null> {
+export async function reconcileSession(handle: string, probe: TmuxProbe = snapshotTmuxProbe()): Promise<RuntimeSessionState | null> {
   const before = readState(handle);
   const detail = await resolveDetail(handle, probe);
   if (detail.dead) {
@@ -400,12 +393,12 @@ export async function list(options: ListOptions = {}): Promise<WithContext<Agent
     ? listByPath(filterPath)
     : listStateHandles().map(h => readState(h)).filter(Boolean) as SessionState[];
 
-  // One tmux + ps read serves the dead-filter and every resolver below.
+  // One read of tmux and the processes serves the dead-filter and every resolver below.
   const probe = snapshotTmuxProbe();
 
   // GC + orphan cleanup ONLY in the mutating path. The PID guard makes
   // deletion socket-safe: a `list` run on the wrong tmux socket sees every
-  // session as dead via has-session, but must not wipe state for live processes.
+  // session as dead, but must not wipe state for live processes.
   if (options.reconcile) {
     for (const session of sessions) {
       // Never GC a crashed tombstone — it is dead-but-retained until observed.

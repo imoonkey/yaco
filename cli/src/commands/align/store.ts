@@ -9,7 +9,6 @@ import {
   rmSync,
   statSync,
 } from "node:fs";
-import { createHash } from "node:crypto";
 import { basename, dirname, join, resolve } from "node:path";
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
@@ -143,6 +142,7 @@ export function hashFinal(bundle: string): string {
   const files: string[] = [];
   walk(root, root, files);
   files.sort();
+  const { createHash } = process.getBuiltinModule("node:crypto");
   const top = createHash("sha256");
   for (const rel of files) {
     const fileHash = createHash("sha256").update(readFileSync(join(root, rel))).digest("hex");

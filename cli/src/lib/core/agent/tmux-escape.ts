@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { uniqueName } from "../unique-name.ts";
 
 /** The unit name is new for each start of a server: a daemon that a session forked (`ssh-agent`)
  * keeps the old scope loaded, and a fixed name would then refuse the next start. */
@@ -11,7 +11,7 @@ function escapeFlags(): string[] {
   return [
     "--user",
     "--scope",
-    `--unit=${ESCAPE_UNIT_PREFIX}${randomUUID().slice(0, 8)}`,
+    `--unit=${ESCAPE_UNIT_PREFIX}${uniqueName()}`,
     "--property=ManagedOOMPreference=avoid",
     "--property=OOMPolicy=continue",
     "--collect",

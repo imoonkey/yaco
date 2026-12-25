@@ -1,12 +1,12 @@
 /** The validation and the writers of `schedules.json`. */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { readSchedules, type ScheduleInput } from "../../../src/lib/core/schedule/model.ts";
-import { addSchedule, changeSchedule, removeSchedule } from "../../../src/lib/core/schedule/store.ts";
+import { addSchedule, changeSchedule, removeSchedule, writeScheduleJson } from "../../../src/lib/core/schedule/store.ts";
 
 const originalHome = process.env["YACO_HOME"];
 let root: string;
@@ -38,6 +38,26 @@ describe("validation", () => {
 
   it("takes a prompt at the limit", async () => {
     await addSchedule({ ...INPUT, prompt: "'".repeat(2048) });
+  });
+});
+
+describe("the file", () => {
+  it("has a temporary name of its own for each of many writes at the same moment", async () => {
+    const clock = vi.spyOn(process.hrtime, "bigint").mockReturnValue(1n);
+    const file = join(home, "schedules.json");
+    try {
+      // The write refuses a name that is there already.
+      await Promise.all(Array.from({ length: 200 }, (_, i) => writeScheduleJson(file, [i])));
+    } finally {
+      clock.mockRestore();
+    }
+    expect(JSON.parse(readFileSync(file, "utf-8"))).toHaveLength(1);
+    expect(readdirSync(home).filter((name) => name.endsWith(".tmp"))).toEqual([]);
+  });
+
+  it("gives a new schedule a random UUID", async () => {
+    const { id } = await addSchedule(INPUT);
+    expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   });
 });
 

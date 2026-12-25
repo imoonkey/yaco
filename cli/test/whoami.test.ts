@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   callingAgent,
   resolveWhoamiMatch,
-  type WhoamiProcessInfo,
 } from "../src/lib/core/agent/whoami.ts";
+import type { ProcessArgs } from "../src/lib/core/agent/processes.ts";
 import type { SessionState } from "../src/lib/core/agent/model.ts";
 
 function makeState(overrides: Partial<SessionState> = {}): SessionState {
@@ -71,7 +71,7 @@ describe("resolveWhoamiMatch", () => {
   });
 
   it("falls back to the nearest ancestor agent pid", () => {
-    const processes: WhoamiProcessInfo[] = [
+    const processes: ProcessArgs[] = [
       { pid: 10, ppid: 1 },
       { pid: 100, ppid: 10 },
       { pid: 200, ppid: 100 },
@@ -99,7 +99,7 @@ describe("resolveWhoamiMatch", () => {
       readPane: () => ({ handle, pid: 100 }),
     });
     // The daemon is a descendant of the session that started it.
-    const daemonOf = (pid: number, args: string): WhoamiProcessInfo[] => [
+    const daemonOf = (pid: number, args: string): ProcessArgs[] => [
       { pid, ppid: 1, args: "/opt/codex -c features.hooks=true --yolo" },
       { pid: 200, ppid: pid, args },
       { pid: 300, ppid: 200, args: "node /opt/yaco agent hook-event Stop" },
@@ -139,7 +139,7 @@ describe("resolveWhoamiMatch", () => {
 
     it("is the process of an agent, also with no id, and a shell of a person is not", () => {
       const shell = [{ pid: 300, ppid: 1, args: "bash" }];
-      const call = (env: Record<string, string>, processes: WhoamiProcessInfo[]) => callingAgent({ env, processes, currentPid: 300, states: [other] });
+      const call = (env: Record<string, string>, processes: ProcessArgs[]) => callingAgent({ env, processes, currentPid: 300, states: [other] });
       expect(call({}, daemonOf(100, DAEMON))).toBe("unknown");
       expect(call({ CODEX_THREAD_ID: "x" }, shell)).toBe("unknown");
       expect(call({ CODEX_THREAD_ID: "other-id" }, shell)).toEqual({ handle: "other", createdAt: other.createdAt });
