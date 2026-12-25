@@ -2,7 +2,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { readAncestry, readProcesses } from "../../../src/lib/core/agent/processes.ts";
+import { callingAgent } from "../../../src/lib/core/agent/whoami.ts";
+import { readAncestry, readProcesses, type ProcessInfo } from "../../../src/lib/core/agent/processes.ts";
 
 let child: ChildProcess | undefined;
 afterEach(() => {
@@ -35,11 +36,20 @@ describe.runIf(process.platform === "linux")("/proc and ps", () => {
   it("agree on the name and the parent of each process", () => {
     const [proc, ps] = both(() => new Map(readProcesses().map((found) => [found.pid, found])));
     expect(proc!.get(process.pid)).toEqual({ ...ps!.get(process.pid)! });
-    const shared = [...proc!.values()].filter(({ pid }) => ps!.has(pid));
-    expect(shared.length).toBeGreaterThan(ps!.size / 2);
+    const again = new Map(readProcesses().map((found) => [found.pid, found])); // The last platform is the one with `ps`.
+    // The threads of the kernel, below pid 2, change their names all the time.
+    const isStable = ({ pid, ppid, command }: ProcessInfo) => ppid !== 2 && again.get(pid)?.ppid === ppid && again.get(pid)?.command === command;
+    const stable = [...ps!.values()].filter(isStable);
+    expect(stable.length).toBeGreaterThan(ps!.size / 2);
+    expect(stable.map(({ pid }) => proc!.get(pid)).filter((found) => found !== undefined)).toEqual(stable.filter(({ pid }) => proc!.has(pid)));
   });
 });
 
 it("leaves out a process that does not run", () => {
   expect(readAncestry([0x7ffffff0, 0])).toEqual([]);
+});
+
+it("does not know who calls when an ancestor cannot be read", () => {
+  expect(callingAgent({ env: {}, states: [], currentPid: 0x7ffffff0 })).toBe("unknown");
+  expect(callingAgent({ env: {}, states: [] })).toBeNull();
 });

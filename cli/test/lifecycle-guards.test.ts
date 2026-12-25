@@ -1306,6 +1306,24 @@ describe("start --json contract guarantees", () => {
     expect(state.status).toBe("idle");
   });
 
+  it("presses Down one time while Claude is slow to show it, because a second one goes back", () => {
+    const handle = `${TEST_PREFIX}-claude-trust-slow`;
+    trackHandle(handle);
+    m.config.hasSession = [false, false, true];
+    let downAt = 0;
+    m.onRawKey = (key) => { if (key === "Down") downAt = Date.now(); else m.config.captureOutput = claudeBox(); };
+    const dialog = (yes: boolean) => ` ${yes ? " " : "❯"} No, exit\n ${yes ? "❯" : " "} Yes, I trust this folder`;
+    let closed: string | null = null;
+    Object.defineProperty(m.config, "captureOutput", {
+      get: () => closed ?? dialog(downAt > 0 && Date.now() - downAt > 300),
+      set: (screen: string) => { closed = screen; },
+    });
+
+    start("claude", ["--name", handle]);
+
+    expect(m.rawKeyCaptures.map(({ key }) => key)).toEqual(["Down", "Enter"]);
+  });
+
   it("accepts the Codex trust-folder dialog before it reports the session ready", () => {
     const handle = `${TEST_PREFIX}-codex-trust-folder`;
     trackHandle(handle);
