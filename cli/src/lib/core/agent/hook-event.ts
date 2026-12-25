@@ -120,7 +120,10 @@ export function applyHookEvent(
 ): SessionState | null {
   if (isLate(state, event, turn)) return null;
   const next: SessionState = { ...state };
-  if (!COMPACT_EVENTS.has(event)) delete next.beforeCompact; // A turn, so its idle is a new one.
+  if (!COMPACT_EVENTS.has(event)) {
+    delete next.beforeCompact; // A turn, so its idle is a new one.
+    delete next.compacting;
+  }
   const isQuestionTool = toolName !== undefined && QUESTION_TOOLS.has(toolName);
 
   switch (event) {
@@ -172,12 +175,14 @@ export function applyHookEvent(
     // An automatic compaction is a part of its turn. A `/compact` runs between turns: no Stop follows,
     // and a turn that is open then was interrupted.
     case "PreCompact":
-      if (trigger !== "manual") return null;
+      next.compacting = true;
+      if (trigger !== "manual") return trigger === "auto" && next.status === "processing" ? next : null;
       startCompact(next);
       endTurn(next);
       return next;
     case "PostCompact":
-      if (trigger !== "manual" || next.turn) return null;
+      delete next.compacting;
+      if (trigger !== "manual" || next.turn) return state.compacting ? next : null;
       setStatus(next, "idle");
       return next;
     case "PermissionRequest":
@@ -290,9 +295,9 @@ async function refusedRequests({ handle, createdAt, provider }: SessionState): P
   }
 }
 
-/** Without what changes while no event of the session comes: a rename, the time of a message, a
- * `/clear` of the parent. */
-function momentOf({ handle: _, userAt: __, parentSession: ___, parentCreatedAt: ____, parentSessionId: _____, ...moment }: SessionState): string {
+/** Without what changes while no event of the session comes (a rename, the time of a message, a
+ * `/clear` of the parent), and without what is only shown. */
+function momentOf({ compacting: ______, handle: _, userAt: __, parentSession: ___, parentCreatedAt: ____, parentSessionId: _____, ...moment }: SessionState): string {
   return JSON.stringify(moment);
 }
 

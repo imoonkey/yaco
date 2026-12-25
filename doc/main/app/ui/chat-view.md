@@ -126,7 +126,7 @@ The subagents of Claude Code and Codex. Those that start one after another are o
 
 ## What the agent does now
 
-The last row of the messages says `Working 1:23 · npm test +1`, or `Compacting 0:14` while a `/compact` runs (`context.compacting`): the time of the turn, the newest call that runs, and how many others run. The time comes first, so that a phone cuts the command. A call with no command, file, pattern or query shows the name of its tool.
+The last row of the messages says `Working 1:23 · npm test +1`, or `Compacting 0:14` while a compaction runs (`context.compacting`): the time of the turn, the newest call that runs, and how many others run. The time comes first, so that a phone cuts the command. A call with no command, file, pattern or query shows the name of its tool.
 
 The data is `live` in the answer to each `/chat` read: `{ turn, startedAt, tools: [{ id, tool, detail, startedAt }], text? }`, or null with no open turn. The hooks of the agent write it. -> See: [state-contract.md](../../cli/state-contract.md#running-tools)
 

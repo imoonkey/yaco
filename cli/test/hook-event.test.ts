@@ -219,6 +219,17 @@ describe("applyHookEvent", () => {
     for (const event of ["PreCompact", "SessionStart", "PostCompact"] as const) expect(compact(state, event, "auto").status).toBe("processing");
   });
 
+  it("a compaction is known while it runs, also one in a turn", () => {
+    const auto = compact(makeState({ status: "processing" }), "PreCompact", "auto");
+    expect(auto.compacting).toBe(true);
+    expect(compact(auto, "PostCompact", "auto")).not.toHaveProperty("compacting");
+    expect(applyHookEvent(auto, "PreToolUse", "s1", true, undefined, "Bash")).not.toHaveProperty("compacting"); // Its end was lost.
+    expect(applyHookEvent(auto, "Stop", "s1", true)).not.toHaveProperty("compacting");
+    const manual = compact(makeState({ status: "idle" }), "PreCompact");
+    expect(manual.compacting).toBe(true);
+    expect(compact(manual, "PostCompact")).not.toHaveProperty("compacting");
+  });
+
   it("a `/compact` works until it ends, also after an interrupted turn", () => {
     const interrupted = applyHookEvent(makeState({ status: "idle" }), "UserPromptSubmit", "s1", true, undefined, undefined, undefined, "t1")!;
     for (const start of [makeState({ status: "idle" }), makeState({ status: "processing" }), interrupted]) {

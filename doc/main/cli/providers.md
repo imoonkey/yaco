@@ -661,7 +661,7 @@ records change, the newest last. An absent field did not change. The rules are i
   after a resume until the first prompt.
 - `place` is `{ path, branch }`, and `background` is a count for each kind. Each is null when
   it is not known. `process` names the process of the agent: a caller that holds a page of
-  another one drops its `mode`. `compacting` says that a `/compact` runs. These are as they are at the read, so the newest page and
+  another one drops its `mode`. `compacting` says that a compaction runs. These are as they are at the read, so the newest page and
   each poll have them, and an older page has not.
 
 | | Claude | Codex |

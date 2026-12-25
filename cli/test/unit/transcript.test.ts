@@ -179,6 +179,7 @@ describe("partial last line", () => {
     expect(await read()).toEqual({ logId: SESSION_ID, items: [], start: 0, end: 0, context: { process: session().createdAt, compacting: false, place: null, background: null } });
     const compacting = session({ status: "processing", beforeCompact: { statusEnteredAt: "2026-12-20T00:00:00Z" } });
     expect((await read(undefined, compacting)).context.compacting).toBe(true);
+    expect((await read(undefined, session({ status: "processing", compacting: true }))).context.compacting).toBe(true);
   });
 });
 

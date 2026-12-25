@@ -73,7 +73,7 @@ export interface SessionContext {
   } | null
   mode?: { text: string; tone: 'bypass' | 'edits' | 'auto' | 'plan' | 'read' } | null
   place?: { path: string; branch: string | null } | null
-  /** A `/compact` runs. */
+  /** A compaction runs. */
   compacting?: boolean
   background?: { shell?: number; monitor?: number; agent?: number } | null
 }
