@@ -56,6 +56,17 @@ describe("Claude records", () => {
     expect(contextOf(claudeMode(id))).toEqual({ mode });
     expect(contextOf({ type: "user", permissionMode: id, message: { content: "hi" } })).toEqual({ mode });
   });
+  it.each([
+    ["Set model to `Sonnet 5.6` for this session only with `xhigh` effort", { model: "claude-sonnet-5-6", effort: "xhigh" }],
+    ["Set model to `Haiku 5` and saved as your default for new sessions", { model: "claude-haiku-5" }],
+    ["Set model to `something new` for this session only", { model: "something new" }],
+    ["Set effort level to high (this session only): Comprehensive implementation", { effort: "high" }],
+    ["Kept model as `Haiku 5.5`", {}],
+    ["Wrote: Set model to `Haiku 5.5`", {}],
+  ])("the answer of a command: %s", (text, context) => {
+    expect(contextOf({ type: "user", message: { content: `<local-command-stdout>${text}</local-command-stdout>` } })).toEqual(context);
+    expect(contextOf({ type: "user", message: { content: text } })).toEqual({});
+  });
   it("each record says where the agent works, and one of a subagent does not", () => {
     expect(contextOf({ type: "user", cwd: "/work/a", timestamp, message: { content: "hi" } })).toEqual({ cwd: { path: "/work/a", ts: timestamp } });
     expect(contextOf({ ...compactBoundary, cwd: "/work/a", timestamp })).toEqual({ cwd: { path: "/work/a", ts: timestamp }, tokens: null });
@@ -85,6 +96,26 @@ describe("Codex records", () => {
     ["workspace-write", null],
   ])("the sandbox %s", (type, mode) => {
     expect(contextOf({ ...turnContext("gpt-7", null, { cwd: "/work/a", sandbox_policy: { type } }), timestamp })).toEqual({ model: "gpt-7", effort: null, cwd: { path: "/work/a", ts: timestamp }, mode });
+  });
+  describe("a change between two turns", () => {
+    const settings = (permission_profile: object, mode = "default") => contextOf({
+      type: "event_msg",
+      payload: { type: "thread_settings_applied", thread_settings: { model: "gpt-6-luna", reasoning_effort: "high", cwd: "/work/a", permission_profile, collaboration_mode: { mode } } },
+    });
+    const managed = (...access: string[]) => ({ type: "managed", file_system: { type: "restricted", entries: access.map((a) => ({ path: {}, access: a })) } });
+    it.each([
+      ["full access", { type: "disabled" }, { text: "Full Access", tone: "bypass" }],
+      ["read only", managed("read"), { text: "Read Only", tone: "read" }],
+      ["the workspace", managed("read", "write"), null],
+      ["a new profile", { type: "new" }, null],
+    ])("%s", (_name, profile, mode) => {
+      expect(settings(profile)).toEqual({ model: "gpt-6-luna", effort: "high", mode });
+    });
+    it("the plan mode comes before the sandbox, also in the record of a turn", () => {
+      const mode = { text: "Plan mode", tone: "plan" };
+      expect(settings({ type: "disabled" }, "plan").mode).toEqual(mode);
+      expect(contextOf(turnContext("gpt-7", null, { sandbox_policy: { type: "read-only" }, collaboration_mode: { mode: "plan" } })).mode).toEqual(mode);
+    });
   });
   // Pairs read from the status line of Codex 0.180.0.
   it.each([

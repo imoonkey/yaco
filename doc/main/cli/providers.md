@@ -674,12 +674,12 @@ records change, the newest last. An absent field did not change. The rules are i
 
 | | Claude | Codex |
 |---|---|---|
-| model, effort | `assistant` record: `message.model` ("Opus 5.6"), `effort` | `turn_context` |
+| model, effort | `assistant` record: `message.model` ("Opus 5.6"), `effort`. After a change by hand: the answer of `/model` or `/effort` | `turn_context`. After a change by hand: `thread_settings_applied` |
 | used | input + cache creation + cache read tokens of `message.usage` | `total_tokens` of `last_token_usage` in `token_count` |
 | window | the auto-compact window in `~/.claude/settings.json`: `modelSettings.<model id>.autoCompactWindow`, else `autoCompactWindow`. A value below 100,000 counts as not set. The log does not have it | `model_context_window` in `token_count`, the effective value of the session |
 | left | `1 - used / window` | the same after 12,000 tokens are taken from both: the TUI counts a new session as 100% |
 | compact | `compact_boundary` makes the number null | `compacted` makes the number null; a `token_count` with the new one follows |
-| mode | `permissionMode` of a prompt, and of a `permission-mode` record after a change during a turn. `bypassPermissions` "bypass permissions on", `dontAsk` "don't ask on", `acceptEdits` "accept edits on", `auto` "auto mode on", `plan` "plan mode on" | `sandbox_policy.type` of `turn_context`: `danger-full-access` "Full Access", `read-only` "Read Only". The footer of the TUI names the sandbox too, whatever the approval policy |
+| mode | `permissionMode` of a prompt, and of a `permission-mode` record after a change during a turn. `bypassPermissions` "bypass permissions on", `dontAsk` "don't ask on", `acceptEdits` "accept edits on", `auto` "auto mode on", `plan` "plan mode on" | `sandbox_policy.type` of `turn_context`: `danger-full-access` "Full Access", `read-only` "Read Only"; the plan mode, "Plan mode", comes before both. After a change by hand: `thread_settings_applied`. The footer of the TUI names the sandbox too, whatever the approval policy |
 | folder | `cwd` of each record: a `cd` of the agent changes it | `cwd` of `turn_context`: a `cd` in a command does not change it |
 
 **Folder and branch.** `providers/session-place.ts` reads the branch from `.git` (a folder,
