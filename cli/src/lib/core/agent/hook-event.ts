@@ -8,7 +8,7 @@ import { claudeJobOf } from "./claude-job.ts";
 import { applyToolEvent } from "./live-store.ts";
 import { keyArgument, toolSubject } from "./tool-input.ts";
 import { sleepSync } from "../sleep.ts";
-import { clampClosing, clampNotice, endTurn, isResolvedSessionId, isUsageLimit, openTurn, setStatus, type HookEvent, type SessionState } from "./model.ts";
+import { clampClosing, clampNotice, endTurn, isResolvedSessionId, isUsageLimit, openTurn, setStatus, startCompact, type HookEvent, type SessionState } from "./model.ts";
 
 /** The Stop of a turn can come together with the prompt of the next one. Wait, read the state
  * again, and give up when it changed. Short, because Codex waits for its hooks. */
@@ -58,6 +58,8 @@ function fillNotice(next: SessionState, raw: string | undefined): void {
   const notice = clampNotice(raw);
   if (notice) next.notice = notice;
 }
+
+const COMPACT_EVENTS: ReadonlySet<HookEvent> = new Set(["PreCompact", "PostCompact", "SessionStart", "Notification", "SessionEnd"]);
 
 const TURN_ID = /^[A-Za-z0-9_-]{1,100}$/;
 
@@ -118,6 +120,7 @@ export function applyHookEvent(
 ): SessionState | null {
   if (isLate(state, event, turn)) return null;
   const next: SessionState = { ...state };
+  if (!COMPACT_EVENTS.has(event)) delete next.beforeCompact; // A turn, so its idle is a new one.
   const isQuestionTool = toolName !== undefined && QUESTION_TOOLS.has(toolName);
 
   switch (event) {
@@ -170,13 +173,12 @@ export function applyHookEvent(
     // and a turn that is open then was interrupted.
     case "PreCompact":
       if (trigger !== "manual") return null;
-      setStatus(next, "processing");
+      startCompact(next);
       endTurn(next);
       return next;
     case "PostCompact":
       if (trigger !== "manual" || next.turn) return null;
       setStatus(next, "idle");
-      next.idleReason = "compacted";
       return next;
     case "PermissionRequest":
       // Claude fires PermissionRequest for a question tool too.
@@ -301,7 +303,10 @@ export async function runHookEventForSession(
   const refused = eventName === "PreToolUse" ? await refusedRequests(before) : [];
   const lastCall = readMainRecordId(before.handle, before.createdAt);
   if (isStop) sleepSync(STOP_DEBOUNCE_MS);
-  const closing = isStop ? await idleFinalMessage(before, input, eventName === "StopFailure") : null;
+  // It came before the Stop of its turn was written, so this is the end of that turn.
+  const endsTurn = eventName === "PostCompact" && input.trigger === "manual" && !before.beforeCompact;
+  const end = endsTurn ? await (await import("./providers/output.ts")).turnStateFromTranscript(before, input.transcript_path ?? undefined) : null;
+  const closing = end?.idleReason ? end.notice ?? null : isStop || endsTurn ? await idleFinalMessage(before, input, eventName === "StopFailure") : null;
   const sessionAlive = eventName !== "SessionEnd" || (await import("./tmux.ts")).hasSession(before.handle);
 
   let found = false;
@@ -323,6 +328,7 @@ export async function runHookEventForSession(
       trackLive(state, "background work", () => applyBackgroundEvent(state, eventName as HookEvent, input, at));
     }
     if (next?.status === "idle" && input.error === "rate_limit" && isUsageLimit(closing ?? "")) next.idleReason = "limit";
+    if (next?.status === "idle" && end?.idleReason) next.idleReason = end.idleReason;
     if (next?.status === "idle" && closing) fillNotice(next, clampClosing(closing));
     return next;
   };

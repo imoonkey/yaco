@@ -67,7 +67,7 @@ export interface LiveSession {
   statusEnteredAt?: string
   exitCode?: number
   blockReason?: string
-  idleReason?: 'interrupted' | 'limit' | 'compacted'
+  idleReason?: 'interrupted' | 'limit'
   spawnedBy?: 'user:web' | 'user:terminal' | 'agent' | 'schedule'
   parentSession?: string
   userAt?: string
@@ -490,7 +490,7 @@ function buildReview(input: ProjectionInput): AttentionItem[] {
       tier: 'handoff',
       group: 'ready',
       subject: { kind: 'session', project: s.project, sessionName: s.name },
-      title: metaOf(ev).finished && s.status === 'idle' ? 'Agents finished' : ev === current ? 'Your turn' : 'Replied',
+      title: ev === finished ? 'Agents finished' : ev === current ? 'Your turn' : 'Replied',
       message: noticeText(metaOf(ev).notice),
       answer: clampText(withoutMarkdown(noticeText(metaOf(ev).notice)), ANSWER_MAX_CHARS),
       tsMs,

@@ -6,7 +6,7 @@ import { sendKeys, hasSession } from "../../lib/core/agent/tmux.ts";
 import { readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
 import { readState, updateState } from "../../lib/core/agent/session-state.ts";
 import { noSession } from "./no-session.ts";
-import { validateName, setStatus, type SessionState } from "../../lib/core/agent/model.ts";
+import { validateName, setStatus, startCompact, type SessionState } from "../../lib/core/agent/model.ts";
 import { callingAgent, type CallingAgent } from "../../lib/core/agent/whoami.ts";
 
 export interface SendOptions {
@@ -64,7 +64,7 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
   // A space keeps the first path from the last word, and closes a popup too.
   const text = images.length > 0 ? `${marked} ` : answers ? marked : closePopup(marked, target.provider);
   const typedMarks = imageMarks(message);
-  const hint = writeProcessingHint(before);
+  const hint = writeProcessingHint(before, /^\/compact(\s|$)/.test(message));
   try {
     sendKeys(name, text, (pasted, attached, screen) => {
       if (answers) return;
@@ -96,7 +96,7 @@ function firstLook(target: InputTarget, accepts: InputCheck["accepts"]): Session
 
 /** Text also answers a question, so that block clears. It grants no permission and approves no
  * trust screen: those stay. */
-function writeProcessingHint(before: SessionState): SessionState | null {
+function writeProcessingHint(before: SessionState, isCompact: boolean): SessionState | null {
   if (before.status !== "idle" && before.blockReason !== "question") return null;
   return updateState(before, (current) => {
     if (current.statusEnteredAt !== before.statusEnteredAt || current.status !== before.status) return null; // A hook knows better.
@@ -104,7 +104,8 @@ function writeProcessingHint(before: SessionState): SessionState | null {
     // gone.
     if (readOpenPromptsSync(current.handle, current.createdAt).open.length > 0) return null;
     const hint = { ...current };
-    setStatus(hint, "processing");
+    if (isCompact) startCompact(hint);
+    else setStatus(hint, "processing");
     return hint;
   });
 }
@@ -114,6 +115,6 @@ function revertHint(before: SessionState, hint: SessionState): void {
   if (!hasSession(hint.handle)) return;
   const { status, statusEnteredAt, blockReason, idleReason, notice } = before;
   updateState(hint, (current) => (current.statusEnteredAt === hint.statusEnteredAt
-    ? { ...current, status, statusEnteredAt, blockReason, idleReason, notice }
+    ? { ...current, status, statusEnteredAt, blockReason, idleReason, notice, beforeCompact: undefined }
     : null));
 }

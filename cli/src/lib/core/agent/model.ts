@@ -5,8 +5,8 @@ export type SessionStatus = "starting" | "idle" | "processing" | "blocked" | "cr
 
 export type BlockReason = "permission" | "question" | "trust";
 
-/** `limit`: the usage limit of the provider ended the turn. `compacted`: no turn ended, only a `/compact`. */
-export type IdleReason = "interrupted" | "limit" | "compacted";
+/** `limit`: the usage limit of the provider ended the turn. */
+export type IdleReason = "interrupted" | "limit";
 
 /** Claude reports a short overload with the same error, and says so in the text. */
 export const isUsageLimit = (text: string): boolean => !text.includes("not your usage limit");
@@ -33,6 +33,7 @@ export interface SessionState {
   userAt?: string;
   turn?: SessionTurn;
   pastTurns?: string[];
+  beforeCompact?: IdleEdge;
   /** The tmux pane of the agent (`%12`), in a tmux session that yaco did not start. Such an agent
    * has no wrapper: its session ends with its process, and the pane stays. */
   pane?: string;
@@ -55,6 +56,9 @@ export type RuntimeSessionState = Omit<SessionState, "status"> & {
   status: SessionStatus | "stopped";
 };
 
+/** A `/compact` is no turn: at its end the session is idle as it was before. */
+export type IdleEdge = Pick<SessionState, "statusEnteredAt" | "idleReason" | "notice">;
+
 type StatusWritable = {
   status: string;
   blockReason?: BlockReason;
@@ -63,6 +67,7 @@ type StatusWritable = {
   notice?: string;
   turn?: SessionTurn;
   pastTurns?: string[];
+  beforeCompact?: IdleEdge;
 };
 
 /** A new `statusEnteredAt` only for a real change, also from one `blockReason` to another: the id
@@ -85,7 +90,18 @@ export function setStatus<T extends StatusWritable>(
     delete state.blockReason;
   }
   if (status !== "idle") delete state.idleReason;
-  if (status === "idle" || status === "crashed") endTurn(state);
+  if (status === "idle" || status === "crashed") {
+    endTurn(state);
+    if (status === "idle") Object.assign(state, state.beforeCompact);
+    delete state.beforeCompact;
+  }
+}
+
+/** It works from now on. A send of `/compact` can have done this already. */
+export function startCompact(state: SessionState): void {
+  const { status, statusEnteredAt, idleReason, notice } = state;
+  setStatus(state, "processing");
+  if (status === "idle") state.beforeCompact = { statusEnteredAt, idleReason, notice };
 }
 
 const PAST_TURNS = 8;

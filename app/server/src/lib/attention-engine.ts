@@ -65,6 +65,8 @@ interface SessionCacheEntry {
   status: LiveSession['status']
   statusEnteredAt?: string
   activeSince?: number
+  /** The idle before the present work. A `/compact` ends in that one. */
+  idleBefore?: SessionCacheEntry
 }
 
 const EDGE_OF_STATUS: Partial<Record<LiveSession['status'], 'session_idle' | 'session_blocked' | 'session_crashed'>> = {
@@ -88,12 +90,14 @@ function isActive({ status, blockReason }: LiveSession): boolean {
 
 function cacheEntry(prev: SessionCacheEntry | undefined, s: LiveSession, now: number): SessionCacheEntry {
   const { sessionId, status, statusEnteredAt } = s
-  let activeSince = status === 'idle' ? prev?.activeSince : undefined
+  const idleBefore = prev?.status === 'idle' ? prev : prev?.idleBefore
+  const isSameIdle = idleBefore?.statusEnteredAt === statusEnteredAt
+  let activeSince = status === 'idle' ? (isSameIdle ? idleBefore : prev)?.activeSince : undefined
   if (isActive(s)) {
     const since = Date.parse(s.workingSince ?? statusEnteredAt ?? '')
     activeSince = (prev?.status === 'idle' ? undefined : prev?.activeSince) ?? (Number.isFinite(since) ? since : now)
   }
-  return { sessionId, status, statusEnteredAt, activeSince }
+  return { sessionId, status, statusEnteredAt, activeSince, idleBefore: idleBefore && { ...idleBefore, idleBefore: undefined } }
 }
 
 function idleIsRealWork(s: LiveSession, activeSince: number | undefined): boolean {
@@ -538,7 +542,7 @@ export class AttentionEngine {
 
   private async detectFinished(snapshot: ProjectionInput): Promise<void> {
     for (const s of snapshot.sessions) {
-      if (s.status !== 'idle' || !(idleNotifiable(s) || s.idleReason === 'compacted') || !s.statusEnteredAt || !s.userAt) continue
+      if (s.status !== 'idle' || !idleNotifiable(s) || !s.statusEnteredAt || !s.userAt) continue
       const id = sessionKeyOf(s)
       if (this.finishedFor.get(id) === s.userAt) continue
       if (ownerClass(s, snapshot.pins[s.project]?.has(s.name) ?? false) !== 'OWNED') continue

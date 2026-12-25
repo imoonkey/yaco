@@ -25,7 +25,7 @@ interface StateFile {
   statusEnteredAt?: string                    // ISO time the current status was entered (stamped on every transition)
   exitCode?: number                           // agent process exit code; present iff status === "crashed"
   blockReason?: "permission" | "question" | "trust"  // only when status === "blocked"; absent there: an unknown startup screen
-  idleReason?: "interrupted" | "limit" | "compacted"  // only when status === "idle": the user stopped the turn, the usage limit of the provider did, or only a `/compact` ended; no "Your turn"
+  idleReason?: "interrupted" | "limit"        // only when status === "idle": the user stopped the turn, or the usage limit of the provider did; no "Your turn"
   createdAt: string                           // ISO 8601; `start` adds three random digits after the milliseconds, so it is an id
   spawnedBy?: "user:web" | "user:terminal" | "agent" | "schedule"  // spawn source, captured once at start
   parentSession?: string                      // parent handle; present only when spawnedBy === "agent"
@@ -36,6 +36,7 @@ interface StateFile {
   resumedFrom?: string                        // provider session id given to --resume or `resume <id>`
   notice?: string                             // what the current state is about: the question, the permission request, or the last message
   pastTurns?: string[]                        // ids of the last 8 turns that ended or were replaced, newest last
+  beforeCompact?: { statusEnteredAt, idleReason?, notice? }  // only during a `/compact`: the idle before it, which comes back at its end
   pane?: string                               // tmux pane id of the agent; only in a tmux session that yaco did not start
   processStart?: string                       // start time of `pid`; only with `pane`, on Linux
 }

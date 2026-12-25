@@ -10,6 +10,7 @@ import { handleAgent } from "../../../src/commands/agent/index.ts";
 import { interrupt } from "../../../src/commands/agent/interrupt.ts";
 import { rename } from "../../../src/commands/agent/rename.ts";
 import { sendExclusive } from "../../../src/commands/agent/send.ts";
+import { applyHookEvent } from "../../../src/lib/core/agent/hook-event.ts";
 import { sendKeysWhenInputEmpty, waitForInputEmptyThenSend } from "../../../src/lib/core/agent/guarded-input.ts";
 import { readState, writeState, type SessionState } from "../../../src/lib/core/agent/session-state.ts";
 import { acquireLock } from "../../../src/lib/core/task/lock.ts";
@@ -120,6 +121,18 @@ describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
       expect(await queued()).toContain("/rename other");
       expect(recorded("keys")).toEqual([]);
     });
+  });
+
+  it("a sent `/compact` keeps the idle that it ends in", async () => {
+    show(box);
+    const idle = { ...state, status: "idle" as const, statusEnteredAt: "2026-12-24T00:00:00.000Z", notice: "Done." };
+    writeState(idle);
+    await sendExclusive("worker", "/compact");
+    const working = readState("worker")!;
+    expect(working.status).toBe("processing");
+    const compact = (from: SessionState, event: "PreCompact" | "PostCompact") =>
+      applyHookEvent(from, event, "s", true, undefined, undefined, undefined, undefined, "manual")!;
+    expect(compact(compact(working, "PreCompact"), "PostCompact")).toEqual(idle);
   });
 
   describe("the helper", () => {

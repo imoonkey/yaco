@@ -50,7 +50,6 @@ export interface ProjectableSessionState {
 
 const VALID_STATUSES = new Set<string>(["starting", "idle", "processing", "blocked", "crashed"]);
 const VALID_BLOCK_REASONS = new Set<string>(["permission", "question", "trust"]);
-const VALID_IDLE_REASONS = new Set<string>(["interrupted", "limit", "compacted"]);
 const VALID_SPAWNED_BY = new Set<string>(["user:web", "user:terminal", "agent", "schedule"]);
 
 export function normalizeProjectPath(path: string): string {
@@ -123,8 +122,8 @@ export function toSessionRow(
   ) {
     row.blockReason = state.blockReason as BlockReason;
   }
-  if (state.status === "idle" && typeof state.idleReason === "string" && VALID_IDLE_REASONS.has(state.idleReason)) {
-    row.idleReason = state.idleReason as IdleReason;
+  if (state.status === "idle" && (state.idleReason === "interrupted" || state.idleReason === "limit")) {
+    row.idleReason = state.idleReason;
   }
   const { text, at } = state.turn?.question ?? {};
   if ((state.status === "processing" || state.status === "blocked") && typeof text === "string" && typeof at === "string") {

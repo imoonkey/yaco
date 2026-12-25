@@ -101,7 +101,7 @@ Hook is the **primary** status signal; screen scraping is fallback only (trust d
 | PostToolUseFailure | Yes | No | → processing |
 | PermissionRequest | Yes | Yes | → blocked(permission), or blocked(question) for a question tool |
 | PreCompact | Yes | Yes | `processing` when `trigger` is `manual`, else no change |
-| PostCompact | Yes | Yes | `idle` with `idleReason: "compacted"` when `trigger` is `manual` and no turn is open, else no change |
+| PostCompact | Yes | Yes | when `trigger` is `manual` and no turn is open: the `idle` from before the compact, with its time, reason and notice. A compact that began before the end of its turn was written ends that turn with the last answer of the log. Else no change |
 | Notification (`idle_prompt`/`permission_prompt`) | Yes | No | `idle_prompt` → idle; `permission_prompt` → blocked(permission), unless blocked(question) |
 | SessionEnd | Yes | No | → idle |
 | MessageDisplay | Yes | No | none: it writes the [live text](state-contract.md#live-text) |

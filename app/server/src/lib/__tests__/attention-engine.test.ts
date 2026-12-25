@@ -977,34 +977,52 @@ describe('engine — which idles interrupt', () => {
     engine.stop()
   })
 
-  it('a `/compact` gives no row, keeps an unread answer, and does not hold back the end of all work', async () => {
-    const { engine, state, news, set, turn, works, rests } = await orchestrator()
-    await engine.start()
-    const userAt = ISO(state.nowMs)
-    const worker = works()
-    const compact = async () => {
-      const at = ISO(state.nowMs)
-      await set(sess({ name: 'o', spawnedBy: 'user:web', status: 'processing', statusEnteredAt: at, userAt }), worker)
-      state.nowMs += MIN
-      const o = sess({ name: 'o', spawnedBy: 'user:web', status: 'idle', idleReason: 'compacted', statusEnteredAt: ISO(state.nowMs), userAt })
-      state.nowMs += EDGE_DEBOUNCE_MS
-      await set(o, worker)
-      return o
-    }
-    const messages = () => state.lastSnapshot!.ready.map(({ title, message }) => [title, message])
-    await turn('the answer', userAt, worker)
-    await compact()
-    expect(messages()).toEqual([['Replied', 'the answer']])
-    state.watermarks = { ...state.watermarks, sessionReadAt: { 'proj::o': state.nowMs } }
-    const o = await compact()
-    expect(messages()).toEqual([])
+  /** The idle after a `/compact` is the one before it. */
+  const compact = async (h: Awaited<ReturnType<typeof orchestrator>>, idle: LiveSession, ...others: LiveSession[]) => {
+    await h.set({ ...idle, status: 'processing', statusEnteredAt: ISO(h.state.nowMs), notice: undefined }, ...others)
+    h.state.nowMs += MIN
+    await h.set(idle, ...others)
+  }
 
+  it('a `/compact` gives no row and takes none away, and the end of all work still shows', async () => {
+    const h = await orchestrator()
+    const { engine, state, news, set, turn, works, rests } = h
+    await engine.start()
+    const first = ISO(state.nowMs)
+    await turn('started', first, works())
+    const worker = rests()
+    const idle = await turn('all merged', first, worker)
+    const messages = () => state.lastSnapshot!.ready.map(({ title, message }) => [title, message])
+    await compact(h, idle, worker)
+    expect(messages()).toEqual([['Your turn', 'all merged']])
+    state.watermarks = { ...state.watermarks, sessionReadAt: { 'proj::o': state.nowMs } }
+    await compact(h, idle, worker)
+    expect(messages()).toEqual([])
+    expect(news).toEqual(['started', 'all merged'])
+
+    const next = await turn('two more', ISO(state.nowMs), works())
+    await set({ ...next, status: 'processing', statusEnteredAt: ISO(state.nowMs), notice: undefined }, works())
     state.nowMs += MIN
     const done = rests()
-    state.nowMs += FINISHED_HOLD_MS
-    await set(o, done)
-    expect(messages()).toEqual([['Agents finished', '']])
-    expect(news).toEqual(['the answer', ''])
+    state.nowMs += MIN
+    await set(next, done)
+    expect(messages()).toEqual([['Agents finished', 'two more']])
+    engine.stop()
+  })
+
+  it.each([0, 300])('a `/compact` that starts %i ms after an answer does not hide it', async (ms) => {
+    const h = await orchestrator()
+    const { engine, state, news, set, works } = h
+    await engine.start()
+    const userAt = ISO(state.nowMs)
+    await set(sess({ name: 'o', spawnedBy: 'user:web', status: 'processing', statusEnteredAt: userAt, userAt }), works())
+    state.nowMs += MIN
+    const idle = sess({ name: 'o', spawnedBy: 'user:web', status: 'idle', statusEnteredAt: ISO(state.nowMs), userAt, notice: 'THE ANSWER' })
+    state.nowMs += ms
+    if (ms > 0) await set(idle, works())
+    await compact(h, idle, works())
+    expect(news).toEqual(['THE ANSWER'])
+    expect(state.lastSnapshot!.ready.map(({ message }) => message)).toEqual(['THE ANSWER'])
     engine.stop()
   })
 

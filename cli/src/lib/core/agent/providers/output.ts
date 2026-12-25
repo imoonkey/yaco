@@ -413,8 +413,8 @@ async function lastTurnState(
   return null;
 }
 
-export async function turnStateFromTranscript(session: SessionState): Promise<TranscriptTurnState | null> {
-  if (session.provider === "claude") return lastTurnState(resolveClaudeLogPath(session), parseClaudeTurnLine);
+export async function turnStateFromTranscript(session: SessionState, claudeLog?: string): Promise<TranscriptTurnState | null> {
+  if (session.provider === "claude") return lastTurnState(claudeLog ?? resolveClaudeLogPath(session), parseClaudeTurnLine);
   if (session.provider === "codex") return lastTurnState(await resolveCodexLogPath(session), parseCodexTurnLine);
   return null;
 }

@@ -224,7 +224,29 @@ describe("applyHookEvent", () => {
     for (const start of [makeState({ status: "idle" }), makeState({ status: "processing" }), interrupted]) {
       const working = compact(compact(start, "PreCompact"), "SessionStart");
       expect(working.status).toBe("processing");
-      expect(compact(working, "PostCompact")).toMatchObject({ status: "idle", idleReason: "compacted" });
+      expect(compact(working, "PostCompact").status).toBe("idle");
+    }
+  });
+
+  it.each([
+    ["an answer", { notice: "Done." }],
+    ["a usage limit", { notice: "weekly limit", idleReason: "limit" as const }],
+    ["an interrupt", { idleReason: "interrupted" as const }],
+  ])("a `/compact` is no turn: the idle with %s comes back as it was", (_what, over) => {
+    const idle = makeState({ status: "idle", statusEnteredAt: "2026-12-25T00:00:00.000Z", ...over });
+    expect(compact(compact(idle, "PreCompact"), "PostCompact")).toEqual(idle);
+    const stopped = { ...compact(idle, "PreCompact") };
+    setStatus(stopped, "idle"); // The check of a stale `processing`, when the compact was stopped.
+    expect(stopped).toEqual(idle);
+  });
+
+  it("a turn after a `/compact` that never ended has an end of its own", () => {
+    const idle = makeState({ status: "idle", statusEnteredAt: "2026-12-25T00:00:00.000Z", notice: "old" });
+    for (const event of ["UserPromptSubmit", "PreToolUse", "Stop"] as const) {
+      const next = applyHookEvent(compact(idle, "PreCompact"), event, "s1", true)!;
+      setStatus(next, "idle");
+      expect(next.notice, event).toBeUndefined();
+      expect(next.statusEnteredAt, event).not.toBe(idle.statusEnteredAt);
     }
   });
 
@@ -943,6 +965,22 @@ describe("Provider idle notice — Stop final message tail", () => {
     const after = readState(handle);
     expect(after?.status).toBe("idle");
     expect(after?.notice).toBe("All set — every test passes.");
+  });
+
+  it.each([
+    ["keeps the answer", false, [undefined, "THE ANSWER"]],
+    ["shows no answer of an older turn when the user stopped it", true, ["interrupted", undefined]],
+  ])("a `/compact` that starts before the end of its turn is written %s", async (_, isStopped, expected) => {
+    const handle = "compact-claude";
+    writeState(makeState({ handle, provider: "claude", status: "processing" }));
+    const transcript_path = writeTranscript("THE ANSWER");
+    if (isStopped) appendFileSync(transcript_path, JSON.stringify({ type: "user", message: { content: "[Request interrupted by user]" } }) + "\n");
+    for (const event of ["PreCompact", "PostCompact"]) {
+      await runHookEventForSession(readState(handle)!, event, { hook_event_name: event, transcript_path, trigger: "manual" } as never);
+    }
+    const { status, idleReason, notice } = readState(handle)!;
+    expect(status).toBe("idle");
+    expect([idleReason, notice]).toEqual(expected);
   });
 
   it.each([

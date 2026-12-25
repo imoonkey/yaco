@@ -103,8 +103,8 @@ engine skips live `session_idle` edge creation for that generation, boot
 reconciliation does not create a missing idle event for it, and the projector
 hides only the current interrupted idle generation. Older normal idle history for the same session remains visible.
 
-**`/compact`.** An idle with `idleReason:'compacted'` is silent in the same way: no turn ended. An unread answer from
-before it stays, and the end of all work below the session still shows.
+**`/compact`** is no turn. The idle after it is the one before it (`beforeCompact`, `idleBefore` in the engine), so it makes no
+row and takes none away, also when it starts at once after an answer.
 
 **Usage limit.** An idle with `idleReason:'limit'` is silent in the same way. All sessions that stopped with the
 same text and day of the reset make one `needsYou` item (`limitItems`, subject `sessions`), which interrupts once: one toast and one push for the limit, no

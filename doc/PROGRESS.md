@@ -1,9 +1,9 @@
 ## 2026-12-25: Quieter notices, a truer chat, and the phone
 
 - Only the first open question after a message of the user interrupts. The run of a schedule is a quiet row (`spawnedBy: "schedule"`), but its question, permission request or crash still interrupts. An answer that the user sees on a page is pushed to no device.
-- A `/compact` works until it ends, and its end is silent (`idleReason: "compacted"`): no empty "Your turn", and an unread answer stays.
+- A `/compact` works until it ends. Then the session is idle as it was before: no empty "Your turn", and no answer or usage limit is lost.
 - The chat shows the answers to a question, a plan as text, the reason of a refusal, and the patch that Codex asks for. It can answer an edit at the end of a file, and one with long lines.
-- On a phone, back goes one step and stays in the app, a tap reaches small controls, and reads on a connection that died in a sleep are sent again.
+- On a phone, back goes one step and stays in the app, a tap reaches small controls, and most reads on a connection that died in a sleep are sent again.
 - The app has the name YACO in the tab and below its icon.
 - -> See: [notifications.md](main/app/ui/notifications.md), [chat-view.md](main/app/ui/chat-view.md), [mobile.md](main/app/ui/mobile.md)
 
