@@ -65,7 +65,7 @@ export function chatMarkdown(place: ChatPlace | undefined, folder?: string | nul
       image: ({ href, text }: Tokens.Image) => linkTo(href, escapeHtml(text || href)),
       tablecell(token: Tokens.TableCell) {
         const cell = Renderer.prototype.tablecell.call(this, token)
-        return widthOf(token.text) > LONG_CELL ? cell.replace(/^<t[hd]/, '$& class="chat-long-cell"') : cell
+        return widthOf(cell.replace(/<[^>]*>/g, '').trim()) > LONG_CELL ? cell.replace(/^<t[hd]/, '$& class="chat-long-cell"') : cell
       },
       table(token: Tokens.Table) {
         return `<div class="table-scroll">${Renderer.prototype.table.call(this, token)}</div>`

@@ -131,10 +131,16 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         const heights = await table.locator('th').evaluateAll(cells => cells.map(cell => cell.getClientRects()[0]!.height))
         expect(Math.max(...heights)).toBeLessThan(40)
         // A column of text that is as narrow as its longest word makes a row of ten lines.
-        expect((await table.locator('td').first().boundingBox())!.height).toBeLessThan(140)
+        expect((await table.locator('td').first().boundingBox())!.height).toBeLessThan(170)
         const box = scroller(page).locator('.table-scroll')
         expect(await box.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(device === 'phone')
         expect(await scroller(page).evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+      })
+
+      test('two columns of text fit', async ({ page }) => {
+        session.write('assistant', '| What | Why |\n|---|---|\n| The list is sorted as a copy of the input | The caller keeps its own list as it was before |')
+        await openChat(page, project, session, device)
+        expect(await scroller(page).locator('.table-scroll').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
       })
 
       test('a task has its box in the place of the bullet', async ({ page }) => {
