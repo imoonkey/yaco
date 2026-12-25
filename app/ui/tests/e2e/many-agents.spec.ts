@@ -101,7 +101,24 @@ test('the active tab is in view when its strip is too narrow for all', async ({ 
   }
 })
 
+/** The strip has the sessions of all projects, so also those of parallel tests. */
+async function onlyOwnInBell(page: Page): Promise<void> {
+  const own = (feed: { needsYou?: { subject: { project?: string } }[] }) => ({ ...feed, needsYou: feed.needsYou?.filter(({ subject }) => subject.project === project.name) })
+  await page.route('**/api/attention/feed*', async route => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: own(await response.json()) })
+  })
+  await page.routeWebSocket('**/ws/notifications', socket => {
+    const server = socket.connectToServer()
+    server.onMessage(message => {
+      const { event, data } = JSON.parse(String(message))
+      socket.send(event === 'attention' ? JSON.stringify({ event, data: JSON.stringify(own(JSON.parse(data))) }) : message)
+    })
+  })
+}
+
 test('Next goes from one that waits to the next one, with the mouse at rest and with its key', async ({ page }) => {
+  await onlyOwnInBell(page)
   await open(page, 'terminal')
   const waiting = agents.slice(1)
   for (const agent of waiting) agent.request({ kind: 'command', command: `touch ${agent.name}` } as never)
