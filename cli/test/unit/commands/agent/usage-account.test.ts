@@ -5,7 +5,7 @@
  *  "refresh" by copying a rotated login into the home they were pointed at,
  *  and log that home and its mode, so a test can see where the probe ran.
  */
-import { describe, it, expect, afterAll } from "vitest";
+import { describe, it, expect, afterAll, vi } from "vitest";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -64,7 +64,7 @@ const RATE_LIMITS = JSON.stringify({
 function codexScript(w: World, answer: boolean): string {
   return (
     "#!/bin/sh\n" +
-    `echo "codex $CODEX_HOME $(stat -c %a "$CODEX_HOME")" >> ${w.log}\n` +
+    `echo "codex $CODEX_HOME $(ls -ld "$CODEX_HOME" | cut -c1-10)" >> ${w.log}\n` +
     `case "$CODEX_HOME" in ${w.tmp}/*) cp ${w.root}/rotated-codex.json "$CODEX_HOME/auth.json";; esac\n` +
     (answer
       ? "read -r _line\n" + `echo '{"id":1,"result":{}}'\n` + `echo '${RATE_LIMITS}'\n` + "cat > /dev/null\n"
@@ -76,7 +76,7 @@ function codexScript(w: World, answer: boolean): string {
 function claudeScript(w: World): string {
   return (
     "#!/bin/sh\n" +
-    `echo "claude $* $CLAUDE_CONFIG_DIR $(stat -c %a "$CLAUDE_CONFIG_DIR")" >> ${w.log}\n` +
+    `echo "claude $* $CLAUDE_CONFIG_DIR $(ls -ld "$CLAUDE_CONFIG_DIR" | cut -c1-10)" >> ${w.log}\n` +
     `cp ${w.root}/rotated-claude.json "$CLAUDE_CONFIG_DIR/.credentials.json"\n`
   );
 }
@@ -146,6 +146,20 @@ function codexWorld(): World {
   return w;
 }
 
+/** The same for claude. macOS needs the live login: without its file yaco looks for no saved account. */
+function claudeWorld(): World {
+  const w = makeWorld();
+  const { claudeAiOauth, oauthAccount } = claudeProfile("me");
+  put(join(w.env["CLAUDE_CONFIG_DIR"]!, ".credentials.json"), { claudeAiOauth });
+  put(join(w.env["CLAUDE_CONFIG_DIR"]!, ".claude.json"), { oauthAccount });
+  put(profile(w, "claude", "me"), claudeProfile("me"));
+  put(profile(w, "claude", "friend"), claudeProfile("friend", 1));
+  put(join(w.root, "rotated-claude.json"), { claudeAiOauth: claudeProfile("friend", 2).claudeAiOauth });
+  return w;
+}
+
+const until = (isTrue: () => boolean) => vi.waitFor(() => expect(isTrue()).toBe(true), { timeout: 30_000, interval: 20 });
+
 describe("inactive profile", () => {
   it("probes in a private temp home, writes the rotated login back, and removes the home", () => {
     const w = codexWorld();
@@ -155,7 +169,7 @@ describe("inactive profile", () => {
       expect.objectContaining({ provider: "codex", account: "friend", plan: "plus", windows: [expect.objectContaining({ window: "5h", percent: 42 })] }),
     ]);
     const [call] = calls(w);
-    expect(call).toMatch(new RegExp(`^codex ${w.tmp}/yaco-account-codex-\\S+ 700$`));
+    expect(call).toMatch(new RegExp(`^codex ${w.tmp}/yaco-account-codex-\\S+ drwx------$`));
     expect(readJson(profile(w, "codex", "friend"))).toEqual(codexAuth("friend", 2));
     expect(readdirSync(w.tmp)).toEqual([]);
     expect(existsSync(`${profile(w, "codex", "friend")}.lock`)).toBe(false);
@@ -190,11 +204,7 @@ describe("inactive profile", () => {
   });
 
   it("refreshes claude through `claude auth status` in the temp home before probing", () => {
-    const w = makeWorld();
-    put(join(w.env["CLAUDE_CONFIG_DIR"]!, ".credentials.json"), { claudeAiOauth: claudeProfile("me").claudeAiOauth });
-    put(join(w.env["CLAUDE_CONFIG_DIR"]!, ".claude.json"), { oauthAccount: claudeProfile("me").oauthAccount });
-    put(profile(w, "claude", "me"), claudeProfile("me"));
-    put(profile(w, "claude", "friend"), claudeProfile("friend", 1));
+    const w = claudeWorld();
     // The "refresh" yields an expired token, so the probe fails before any network call.
     const rotated = claudeProfile("friend", 2, Date.now() - 60_000);
     put(join(w.root, "rotated-claude.json"), { claudeAiOauth: rotated.claudeAiOauth });
@@ -202,15 +212,13 @@ describe("inactive profile", () => {
     const r = usage(w, ["claude", "--account", "friend"]);
     expect(r.error.code).toBe("ENV");
     expect(r.error.message).toContain("expired");
-    expect(calls(w)[0]).toMatch(new RegExp(`^claude auth status ${w.tmp}/yaco-account-claude-\\S+ 700$`));
+    expect(calls(w)[0]).toMatch(new RegExp(`^claude auth status ${w.tmp}/yaco-account-claude-\\S+ drwx------$`));
     expect(readJson(profile(w, "claude", "friend"))).toEqual(rotated);
     expect(readdirSync(w.tmp)).toEqual([]);
   });
 
   it("keeps the last numbers when the refreshed login gets no answer", () => {
-    const w = makeWorld();
-    put(profile(w, "claude", "friend"), claudeProfile("friend", 1));
-    put(join(w.root, "rotated-claude.json"), { claudeAiOauth: claudeProfile("friend", 2).claudeAiOauth });
+    const w = claudeWorld();
     const checkedAt = new Date(Date.now() - 3_600_000).toISOString();
     put(join(w.root, ".yaco", "cache", "usage-claude@friend.json"), {
       credentialGeneration: 1, checkedAt, windows: [{ window: "weekly", percent: 42 }],
@@ -267,10 +275,8 @@ globalThis.fetch = async () => {
   const fetches = (w: World) => readFileSync(join(w.root, "fetches.log"), "utf8").length;
 
   it("holds back a read that waited for the first one, also after a token refresh", async () => {
-    const w = makeWorld();
+    const w = claudeWorld();
     limited(w);
-    put(profile(w, "claude", "friend"), claudeProfile("friend", 1));
-    put(join(w.root, "rotated-claude.json"), { claudeAiOauth: claudeProfile("friend", 2).claudeAiOauth });
     const read = () => new Promise((resolve) => spawn(process.execPath, [CLI_ENTRY, "agent", "usage", "claude", "--account", "friend", "--json"], {
       env: { ...w.env, YACO_ACCOUNT_LOCK_TIMEOUT_MS: "20000" }, stdio: "ignore",
     }).once("exit", resolve));
@@ -312,7 +318,7 @@ describe("signals", () => {
     fake(w, "codex", codexScript(w, true).replace("read -r _line\n", "read -r _line\nsleep 1\n"));
     const child = spawn(process.execPath, [CLI_ENTRY, "agent", "usage", "codex", "--account", "friend", "--json"], { env: w.env });
     const exited = new Promise<number | null>((resolve) => child.once("exit", (code) => resolve(code)));
-    while (calls(w).length === 0) await new Promise((r) => setTimeout(r, 20));
+    await until(() => calls(w).length > 0);
     child.kill("SIGTERM");
     expect(await exited).toBe(143);
     expect(readJson(profile(w, "codex", "friend"))).toEqual(codexAuth("friend", 2));
@@ -324,15 +330,14 @@ describe("signals", () => {
 describe("a signal to the process group", () => {
   for (const [signal, code] of [["SIGINT", 130], ["SIGHUP", 129]] as const) {
     it(`${signal} during a token refresh still saves the new token and unlocks`, async () => {
-      const w = makeWorld();
-      put(profile(w, "claude", "friend"), claudeProfile("friend", 1));
+      const w = claudeWorld();
       put(join(w.root, "rotated-claude.json"), { claudeAiOauth: claudeProfile("friend", 2, 1).claudeAiOauth });
       fake(w, "claude", claudeScript(w).replace(`cp ${w.root}`, `sleep 0.5\ncp ${w.root}`));
       const child = spawn(process.execPath, [CLI_ENTRY, "agent", "usage", "claude", "--account", "friend", "--json"], {
         env: w.env, stdio: "ignore", detached: true,
       });
       const exited = new Promise<number | null>((resolve) => child.once("exit", resolve));
-      while (calls(w).length === 0) await new Promise((r) => setTimeout(r, 20));
+      await until(() => calls(w).length > 0);
       process.kill(-child.pid!, signal);
       expect(await exited).toBe(code);
       expect(readJson(profile(w, "claude", "friend"))).toEqual(claudeProfile("friend", 2, 1));
@@ -365,7 +370,7 @@ setTimeout(() => {
       const started = spawnSync("systemd-run", ["--user", "--quiet", "--collect", `--unit=${unit}`, ...env,
         process.execPath, CLI_ENTRY, "agent", "usage", provider, "--account", "friend", "--json"], { encoding: "utf8" });
       expect(started.stderr).toBe("");
-      while (calls(w).length === 0) await new Promise((r) => setTimeout(r, 20));
+      await until(() => calls(w).length > 0);
     } finally {
       systemctl("stop", `${unit}.service`); // returns when the service has no process
     }
@@ -374,9 +379,7 @@ setTimeout(() => {
   }
 
   it("still saves the token that claude gets, and asks for no quota", async () => {
-    const w = makeWorld();
-    put(profile(w, "claude", "friend"), claudeProfile("friend", 1));
-    put(join(w.root, "rotated-claude.json"), { claudeAiOauth: claudeProfile("friend", 2).claudeAiOauth });
+    const w = claudeWorld();
     writeFileSync(join(w.root, "fetch.mjs"), `import { appendFileSync } from "node:fs";
 globalThis.fetch = async () => { appendFileSync(${JSON.stringify(join(w.root, "fetches.log"))}, "x"); throw new TypeError("offline"); };`);
     w.env["NODE_OPTIONS"] = `--import=${join(w.root, "fetch.mjs")}`;
@@ -466,7 +469,7 @@ describe("autosave of the live login", () => {
       `echo '${RATE_LIMITS}'\ncat > /dev/null\n`);
     const read = spawn(process.execPath, [CLI_ENTRY, "agent", "usage", "codex", "--fresh", "--json"], { env: w.env, stdio: "ignore" });
     const ended = new Promise((resolve) => read.once("exit", resolve));
-    while (!existsSync(join(w.root, "began"))) await new Promise((r) => setTimeout(r, 20));
+    await until(() => existsSync(join(w.root, "began")));
 
     const use = () => runCli(["agent", "account", "use", "codex", "b@example.com", "--json"], { env: w.env });
     const first = use();
