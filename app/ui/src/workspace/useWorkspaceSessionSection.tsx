@@ -35,7 +35,6 @@ interface SessionsMgr {
   togglePin: (name: string) => void
   handlePinnedReorder: (from: string, to: string) => void
   markSubtreeRead: (row: AgentSession) => Promise<void>
-  detachActiveSession: () => boolean
 }
 
 interface UseWorkspaceSessionSectionOpts {

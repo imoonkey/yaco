@@ -61,8 +61,7 @@ export function SessionsPanel() {
     togglePin: data.sessions.togglePin,
     handlePinnedReorder: data.sessions.reorderPinned,
     markSubtreeRead: data.sessions.markSubtreeRead,
-    detachActiveSession: commands.detachSession,
-  }), [data.sessions, data.sessionsLoaded, commands.detachSession])
+  }), [data.sessions, data.sessionsLoaded])
 
   // A phone shows one terminal, so only its session reads as shown.
   const shownSessions = useMemo(

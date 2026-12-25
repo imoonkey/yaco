@@ -14,7 +14,6 @@ vi.mock('os', async (orig) => {
 homeDir.value = await mkdtemp(join(tmpdir(), 'wechat-state-test-'))
 await mkdir(join(homeDir.value, '.yaco', 'channels', 'wechat'), { recursive: true })
 
-const stateModule = await import('../wechat/state')
 const stateFile = join(homeDir.value, '.yaco', 'channels', 'wechat', 'state.json')
 
 describe('wechat state', () => {

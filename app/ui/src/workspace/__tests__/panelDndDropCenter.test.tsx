@@ -119,7 +119,7 @@ function renderOverlay(payload: DragPayload, overlay: Partial<DropOverlayProps> 
   return { root, transfer, props }
 }
 
-const TAB_PAYLOAD: DragPayload = { kind: 'tab', fromGroupId: 'gSrc', instanceId: 'editor:9', tabKind: 'editor' }
+const TAB_PAYLOAD: DragPayload = { kind: 'tab', fromGroupId: 'gSrc', instanceId: 'editor:9' }
 const GROUP_PAYLOAD: DragPayload = { kind: 'group', groupId: 'gSrc' }
 
 // The axis splitBeside derives from a side — the observable outcome of a split-drop.

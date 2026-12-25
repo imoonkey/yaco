@@ -3,7 +3,6 @@
  * -> See: doc/main/app/security.md */
 import { config, parse } from 'dotenv'
 import { readFileSync, realpathSync, statSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { getYacoHome } from 'yaco-cli/core/paths'
 import { PACKAGE_ROOT } from '../package-root.js'

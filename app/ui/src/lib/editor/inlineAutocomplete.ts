@@ -92,7 +92,7 @@ function clampGhostLines(text: string): string {
   return kept.join('\n').replace(/\s+$/, '')
 }
 
-type SuggestionState = { text: string; pos: number; docVersion: number } | null
+type SuggestionState = { text: string; pos: number } | null
 
 // This effect wins over the clear on a document change, so accept-word can change the text and keep
 // the rest visible.
@@ -223,7 +223,7 @@ function createFetchPlugin(provider: CompletionProvider, filePath: string, onEve
         if (text) {
           onEvent('shown')
           view.dispatch({
-            effects: setSuggestion.of({ text, pos, docVersion: myVersion }),
+            effects: setSuggestion.of({ text, pos }),
           })
         }
       } catch {

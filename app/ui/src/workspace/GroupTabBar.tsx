@@ -213,7 +213,7 @@ export function GroupTabBar(props: GroupTabBarProps) {
                 data-tab-kind={tab.kind}
                 data-tab-active={isActive || undefined}
                 draggable={!isTouch}
-                onDragStart={(e) => dragControls.start(e, { kind: 'tab', fromGroupId: groupId, instanceId: tab.instanceId, tabKind: tab.kind })}
+                onDragStart={(e) => dragControls.start(e, { kind: 'tab', fromGroupId: groupId, instanceId: tab.instanceId })}
                 onDragEnd={dragControls.clear}
                 onClick={() => onSelectTab(tab.instanceId)}
                 onDoubleClick={() => { if (isPreview) onPinTab(tab.instanceId) }}

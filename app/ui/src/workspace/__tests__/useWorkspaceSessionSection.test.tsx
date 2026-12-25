@@ -33,7 +33,6 @@ function makeSessionsMgr(sessions: AgentSession[], loaded = true) {
     togglePin: vi.fn<(name: string) => void>(),
     handlePinnedReorder: vi.fn<(from: string, to: string) => void>(),
     markSubtreeRead: vi.fn<() => Promise<void>>(),
-    detachActiveSession: vi.fn<() => boolean>(),
   }
 }
 

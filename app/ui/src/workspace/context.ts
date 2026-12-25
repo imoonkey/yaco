@@ -156,7 +156,6 @@ export type WorkspaceCommands = {
   clickSession: (name: string) => void
   /** For a row of the list, which can be older than its session. */
   openRow: (row: AgentSession, beside?: boolean) => void
-  detachSession: () => boolean
 
   setSelectedFilePath: (path: string | null) => void
   setExplorerFocusedPath: (path: string | null) => void
