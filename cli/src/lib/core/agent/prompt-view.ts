@@ -92,6 +92,8 @@ export function matchPrompt({ open, complete }: OpenPrompts, rawScreen: string, 
   }
   if ("permission" in match) {
     const others = open.filter((record) => record !== match.record).map(recordPermission);
+    // Its key is the row "always allow" of a dialog that opens next.
+    if (match.permission.kind === "plan" && others.length > 0) return REASONS.uncertain;
     return others.some((other) => other && couldShow(match.dialog, other)) ? REASONS.uncertain : match;
   }
   if (!responseKeys(match.record.input)) return REASONS.sameKey;

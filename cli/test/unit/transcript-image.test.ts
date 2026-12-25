@@ -87,6 +87,12 @@ it("a picture that waited during a turn of Claude", async () => {
   expect(await image(prompt!.offset, 0)).toBe("red picture");
 });
 
+it("Codex: a message to the model with another count of pictures is not that of the prompt", async () => {
+  const { prompts, image } = setup("codex", lines(input(RED), item(2)));
+  const [prompt] = await prompts();
+  expect(await image(prompt!.offset, 0)).toBeNull();
+});
+
 it("a picture in the result of a tool is not one of the user", async () => {
   const { prompts } = setup("claude", lines(claude({ type: "tool_result", tool_use_id: "t", content: [block(RED)] })));
   expect(await prompts()).toEqual([]);

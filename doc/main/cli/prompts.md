@@ -87,7 +87,7 @@ The plan of Claude (`ExitPlanMode`) is a permission of the kind `plan`. `readPla
 - **Allow** takes the row "Yes, manually approve edits", with its number. The rows above it let the edits run, or bypass the permissions: they are for Terminal.
 - **Deny** is Escape and ends the turn. **Deny with a `text`** goes down to the last row, pastes the text line by line and presses Enter: the agent changes its plan, and the turn goes on. An empty line in the text is dropped.
 - When the cursor is in the last row, or a text is there, somebody began to answer.
-- The file name must be that of the record, and the rows that the pane shows must be the end of its plan. A low pane hides the start of the plan, but the record has all of it. Only letters and digits are compared, because the TUI draws Markdown: it drops marks, and gives nested lists letters. A table with a frame is not compared. Markdown that is drawn in another way needs Terminal.
+- The file name must be that of the record, and the rows that the pane shows must be the end of its plan. A low pane hides the start of the plan, and that part is not compared. Only letters and digits are compared, because the TUI draws Markdown: it drops marks, and gives nested lists letters. A table with a frame is not compared. Markdown that is drawn in another way needs Terminal.
 - `yaco agent ask-parent` refuses a plan: it is for the user.
 - Codex has no such request. After a plan its turn is over, the session is `idle`, and "Implement this plan?" is a menu of the TUI with no hook.
 
@@ -152,7 +152,8 @@ A permission takes one key: `1` (Claude), `y` (Codex) or the number of its row (
 
 ## Limits
 
-- Between the last look and the key are 10-25 ms, up to the 100 ms limit. When a person answers in the terminal in that time and another dialog opens, the key goes there. `1` and `y` then allow that request once.
+- Between the last look and the key are 10-25 ms, up to the 100 ms limit. When a person answers in the terminal in that time and another dialog opens, the key goes there. `1` and `y` then allow that request once. The number that approves a plan could be "always allow" there, so a plan gets no key while another request is open; one that comes in just that time is not covered. The last Enter of a refusal with a text takes the row that is current then.
+- A plan that somebody edits from the dialog (ctrl+g) sends no hook. Chat has the plan from before the edit, and sees the difference only in the rows that the pane shows, or by "plan saved" in the footer, which goes away after some seconds.
 - The proof of a decision does not say who pressed the key: when somebody in the terminal decides in the same moment, Chat reports its own decision, and the log has the real one.
 - In a changed file, a space that is cut off before a wide character does not show: a request that differs only by that space looks equal.
 - A text with two spaces exactly where a row ends is not recognized: `partial` for a question, Terminal for a permission.

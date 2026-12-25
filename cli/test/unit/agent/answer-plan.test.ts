@@ -95,6 +95,19 @@ it.each(["allow", "deny"] as const)("%s sends no key when somebody is at the row
   expect(tui.keys).toEqual([]);
 });
 
+it("sends no key while a subagent waits too: its dialog can be next", async () => {
+  const plan = id();
+  for (const event of ["PreToolUse", "PermissionRequest"]) {
+    await runHookEventForSession(readState("worker")!, event, {
+      tool_name: "Bash", tool_input: { command: "make", description: "Build" }, cwd: "/tmp", agent_id: "sub-1", agent_type: "Explore",
+      ...(event === "PreToolUse" && { tool_use_id: "call-2" }),
+    });
+  }
+  expect(view().answerable).toBe(false);
+  await expect(answer("worker", { id: plan, decision: "allow" })).rejects.toEqual(CONFLICT);
+  expect(tui.keys).toEqual([]);
+});
+
 it("stops when somebody types between its keys", async () => {
   m.paste = (text) => tui.paste(`${text} and mine`);
   await expect(answer("worker", { id: id(), decision: "deny", text: "one" })).rejects.toEqual(expect.objectContaining({ details: { partial: true } }));

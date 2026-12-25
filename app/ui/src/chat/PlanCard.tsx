@@ -31,7 +31,7 @@ export function PlanCard({ plan, ...target }: ReplyTarget & { plan: string }) {
       )}
       {answerable && (
         <>
-          <p className="text-ui-md" style={{ color: 'var(--sol-text)' }}>After Approve, Claude asks before each edit. Terminal has the other choices. Refuse stops the turn.</p>
+          <p className="text-ui-md" style={{ color: 'var(--sol-text)' }}>{isAbove && 'The plan is the last text of the chat. '}After Approve, Claude asks before each edit. Terminal has the other choices. Refuse stops the turn.</p>
           <textarea
             rows={1} value={text} maxLength={MAX_ANSWER} disabled={sending}
             placeholder="Or say what to change" aria-label="What to change in the plan"

@@ -55,8 +55,10 @@ export async function readChatImage(session: SessionState, { logId, offset, inde
     try {
       const own = await readRecord(file, offset, (await file.stat()).size);
       const record = own && provider.imageMark ? await readRecordBefore(file, offset, provider.imageMark) : own;
-      const data = record && provider.imagesOf(JSON.parse(record.toString("utf-8")))[index];
-      return ok(data ? Buffer.from(data, "base64") : null);
+      if (!own || !record) return ok(null);
+      const images = provider.imagesOf(JSON.parse(record.toString("utf-8")));
+      const isOfPrompt = provider.parseLine(own.toString("utf-8")).contents.some((item) => item.kind === "user" && item.images === images.length);
+      return ok(isOfPrompt && images[index] ? Buffer.from(images[index], "base64") : null);
     } finally {
       await file.close();
     }
