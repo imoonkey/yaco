@@ -41,8 +41,8 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - The app has the name YACO in the tab and on a phone.
 - **Less guessing for agents.** `yaco agent wait <name>` needs no flag: it waits until the session is idle.
   `yaco agent status` without a name lists the sessions.
-- **Messages between agents** no longer go through the input box of Claude, so your draft and an open dialog stay
-  as they are. For sessions from now on; `touch ~/.yaco/inbox-off` is the way back.
+- **Messages between agents** (`yaco agent send`) no longer go through the input box of Claude, so your draft and an
+  open dialog stay as they are. For sessions from now on; `touch ~/.yaco/inbox-off` is the way back.
 - **Tasks** show the state of their agent: works, waits for you, crashed, at its limit, or no session, also
   in Gantt and on the phone. The filter counts the tasks of each state, the search finds an agent, a
   worktree or a tag, and the details open the worktree. Running tasks come before ready ones.

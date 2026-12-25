@@ -54,4 +54,4 @@ export const inboxMessage = (text: string): string | null =>
 /** The words before the tag are of Claude; a message that comes during a turn does not have them. */
 const NOT_OF_USER = /^\s*(?:<task-notification>|(?:Another Claude session sent a message:\s*)?<cross-session-message )/;
 
-export const isUserPrompt = (prompt: string): boolean => !NOT_OF_USER.test(prompt) && parseAgentMessages(prompt) === null;
+export const isUserPrompt = (prompt: string): boolean => !NOT_OF_USER.test(prompt) && parseAgentMessages(inboxMessage(prompt) ?? prompt) === null;

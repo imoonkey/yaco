@@ -54,6 +54,13 @@ it("a message that is delivered is not pasted, and the session works", async () 
   expect(readState("w")?.status).toBe("processing");
 });
 
+it("a session at its limit keeps that state until its turn begins", async () => {
+  session({ idleReason: "limit" });
+  m.deliver = () => true;
+  await sendExclusive("w", "go");
+  expect(readState("w")).toMatchObject({ status: "idle", idleReason: "limit" });
+});
+
 it("without an inbox a refused message does not touch the state", async () => {
   session();
   const seen: unknown[] = [];

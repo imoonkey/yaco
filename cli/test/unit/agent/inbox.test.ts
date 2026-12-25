@@ -80,6 +80,22 @@ describe("openInbox", () => {
     expect(received).toBe("");
   });
 
+  it("lets go of a long text that Claude does not read", async () => {
+    let taken = 0;
+    const closed = new Promise<void>((resolve) => {
+      server = createServer({ pauseOnConnect: true }, (socket) => {
+        socket.on("data", (data) => { taken += data.length; }).on("close", () => resolve());
+        setTimeout(() => vi.setSystemTime(Date.now() + 60_000), 200);
+        setTimeout(() => socket.resume(), 500);
+      }).listen(join(home, "s.sock"));
+    });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const long = "x".repeat(5_000_000);
+    expect(await (await openInbox(state))!.deliver(long)).toBe(false);
+    await closed;
+    expect(taken).toBeLessThan(long.length);
+  });
+
   it("no listener: no inbox, so the caller can paste", async () => {
     expect(await send()).toBeUndefined();
   });

@@ -48,7 +48,6 @@ function addressOf({ inbox, pid }: SessionState): Address | null {
 
 function open(path: string): Promise<Socket | null> {
   return new Promise((resolve) => {
-    // A Claude that hangs must not keep this process alive.
     const socket = connect(path, () => resolve(socket.unref()));
     socket.on("error", () => resolve(null));
   });
@@ -89,6 +88,7 @@ export async function openInbox(state: SessionState): Promise<Inbox | null> {
         if (await isQueued(logPath(), from, text)) return true;
         await sleep(RECEIPT_POLL_MS);
       }
+      socket.destroy(); // A long text that a stopped Claude does not read would keep this process alive.
       return false;
     },
   };

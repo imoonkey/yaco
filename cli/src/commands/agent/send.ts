@@ -58,7 +58,8 @@ async function sentToInbox(target: InputTarget, message: string, { from = null, 
   if (!takesText(state) && from !== "unknown" && isParentOf(from, state)) return false;
   const inbox = hasSession(target.handle) ? await openInbox(state) : null;
   if (!inbox) return false;
-  const hint = state.status === "idle" ? writeProcessingHint(state, false) : null;
+  // The menu of a limit can be open, and then the message waits.
+  const hint = state.status === "idle" && state.idleReason !== "limit" ? writeProcessingHint(state, false) : null;
   if (await inbox.deliver(markFrom(from, message))) return true;
   if (hint) revertHint(state, hint);
   throw new CliError(ErrCode.CONFLICT, `the message went to the inbox of the session, but its log does not show it. Do not send it again before you look: yaco agent capture ${target.handle}`);
