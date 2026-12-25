@@ -9,7 +9,7 @@ import { assertOk, errorText } from '../lib/apiError'
 import { lastAnswers, type LastAnswers } from '../lib/lastAnswers'
 import { coalesce, keepEqual } from '../lib/refresh'
 import { liveFetch } from '../lib/liveFetch'
-import { write } from '../lib/write'
+import { SESSION_LIMIT_MS, write } from '../lib/write'
 
 declare global {
   /** Requests that index.html sent, by path. */
@@ -20,8 +20,6 @@ export const API = '/api'
 const FILE_TREE_FALLBACK_MS = 60_000
 /** These are longer than what the server allows itself (`lib/constants.ts` there). */
 const USAGE_LIMIT_MS = 150_000
-/** The server gives 60 s to what waits for a send of the same session. */
-const SESSION_LIMIT_MS = 70_000
 const SEND_IMAGE_LIMIT_MS = 21_000
 /** An image of 10 MB from a phone. */
 const UPLOAD_LIMIT_MS = 300_000

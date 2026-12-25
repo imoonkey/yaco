@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { showHidden } from '../chat/showHidden'
-import { toastFailure, write } from '../lib/write'
+import { SESSION_LIMIT_MS, toastFailure, write } from '../lib/write'
 import type { AttentionItem } from '../hooks/useAttention'
 
 export function AskOptions({ item: { generation, message }, ask, armed }: {
@@ -12,7 +12,7 @@ export function AskOptions({ item: { generation, message }, ask, armed }: {
   const answer = async (option: number) => {
     setSending(true)
     try {
-      await write('POST', '/api/attention/answer', { generation, option })
+      await write('POST', '/api/attention/answer', { generation, option }, SESSION_LIMIT_MS)
     } catch (e) {
       toastFailure('send the answer', e, generation) // In the row it would move the buttons below.
       setSending(false)

@@ -7,6 +7,9 @@ import { assertOk, ApiError, errorText } from './apiError'
  *  large folder has none there. */
 export const WRITE_LIMIT_MS = 40_000
 
+/** The server gives 60 s to what waits for a send of the same session. */
+export const SESSION_LIMIT_MS = 70_000
+
 export class NoAnswerError extends Error {
   constructor() {
     super('No answer from the server. It is not certain that this was done.')
