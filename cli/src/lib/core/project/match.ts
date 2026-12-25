@@ -11,7 +11,7 @@ export type MatchMode = "exact" | "prefix";
 export function canonicalPath(p: string): string {
   const abs = resolve(p);
   try {
-    return realpathSync(abs);
+    return realpathSync.native(abs); // The other one keeps the case that the caller gave.
   } catch {
     return abs;
   }
