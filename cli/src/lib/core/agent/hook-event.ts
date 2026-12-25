@@ -18,6 +18,8 @@ export interface HookInput extends BackgroundEvent {
   hook_event_name?: string;
   session_id?: string;
   notification_type?: string;
+  /** Of a compaction: "manual" or "auto". */
+  trigger?: string;
   reason?: string;
   tool_name?: string;
   tool_input?: unknown;
@@ -109,6 +111,7 @@ export function applyHookEvent(
   toolName?: string,
   toolInput?: unknown,
   turn?: string,
+  trigger?: string,
 ): SessionState | null {
   if (isLate(state, event, turn)) return null;
   const next: SessionState = { ...state };
@@ -154,10 +157,17 @@ export function applyHookEvent(
       // Also after a failure, or a question that was cancelled would stay `blocked`.
       setStatus(next, "processing");
       return next;
+    // An automatic compaction is a part of its turn. A `/compact` runs between turns: no Stop follows,
+    // and a turn that is open then was interrupted.
     case "PreCompact":
+      if (trigger !== "manual") return null;
+      setStatus(next, "processing");
+      delete next.turn;
+      return next;
     case "PostCompact":
-      // After a `/compact` between turns no Stop follows, so a status that is set here would stay.
-      return null;
+      if (trigger !== "manual" || next.turn) return null;
+      setStatus(next, "idle");
+      return next;
     case "PermissionRequest":
       // Claude fires PermissionRequest for a question tool too.
       setBlocked(next, toolName, toolInput);
@@ -206,6 +216,7 @@ export function processHookEvent(
     input.tool_name,
     input.tool_input,
     turnOf(input),
+    input.trigger,
   );
 }
 

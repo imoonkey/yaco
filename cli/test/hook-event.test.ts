@@ -24,6 +24,7 @@ import {
   clampNotice,
   NOTICE_MAX,
   setStatus,
+  type HookEvent,
   type SessionState,
 } from "../src/lib/core/agent/model.ts";
 import { isOk } from "../src/lib/core/result.ts";
@@ -210,13 +211,26 @@ describe("applyHookEvent", () => {
     expect(applyHookEvent(makeState({ status: "processing" }), event, "", true)).toBeNull();
   });
 
-  it("compaction between turns leaves the agent idle", () => {
-    // Claude's idle compaction: PreCompact → PostCompact → SessionStart(compact), no Stop.
-    let state = makeState({ status: "idle" });
-    for (const event of ["PreCompact", "PostCompact", "SessionStart"] as const) {
-      state = applyHookEvent(state, event, "s1", true) ?? state;
+  const compact = (state: SessionState, event: HookEvent, trigger = "manual") =>
+    applyHookEvent(state, event, "s1", true, undefined, undefined, undefined, undefined, trigger) ?? state;
+
+  it("an automatic compaction keeps the current status", () => {
+    const state = makeState({ status: "processing" });
+    for (const event of ["PreCompact", "SessionStart", "PostCompact"] as const) expect(compact(state, event, "auto").status).toBe("processing");
+  });
+
+  it("a `/compact` works until it ends, also after an interrupted turn", () => {
+    const interrupted = applyHookEvent(makeState({ status: "idle" }), "UserPromptSubmit", "s1", true, undefined, undefined, undefined, "t1")!;
+    for (const start of [makeState({ status: "idle" }), makeState({ status: "processing" }), interrupted]) {
+      const working = compact(compact(start, "PreCompact"), "SessionStart");
+      expect(working.status).toBe("processing");
+      expect(compact(working, "PostCompact").status).toBe("idle");
     }
-    expect(state.status).toBe("idle");
+  });
+
+  it("a late end of a `/compact` does not end the turn after it", () => {
+    const next = applyHookEvent(compact(makeState({ status: "idle" }), "PreCompact"), "UserPromptSubmit", "s1", true, undefined, undefined, undefined, "t2")!;
+    expect(compact(next, "PostCompact").status).toBe("processing");
   });
 
   it("PermissionRequest sets status to blocked(permission)", () => {

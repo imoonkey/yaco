@@ -127,7 +127,7 @@ Transitions:
   SessionStart         → idle        (not from processing or blocked(permission|question); there it can only change `sessionId`)
   UserPromptSubmit     → processing  (from starting or idle)
   PreToolUse / PostToolUse → processing  (PreToolUse of a question tool → blocked(question))
-  PreCompact / PostCompact → no change (a compaction between turns has no Stop after it)
+  PreCompact / PostCompact → processing / idle for a manual one (no Stop comes after it), no change for an automatic one
   Notification         → idle (idle_prompt), or blocked(permission) (permission_prompt, unless blocked(question))
   PermissionRequest    → blocked(permission), or blocked(question) for a question tool
   [yaco agent send]    → processing  (optimistic hint; hook overwrites)
