@@ -1,14 +1,3 @@
-/** `yaco agent messages <name|id>` — structured navigation of a session's full
- *  message history, read from the provider's JSONL log (never PTY capture). The
- *  session can have ended.
- *
- *  Two modes: `--meta` (default) lists token-cheap rows `{index, role, types,
- *  chars}` with optional `--preview`/`--full`/`--ts`; `--index <i>` returns one full
- *  message. Indices are stable absolute ordinals in the kept-row sequence;
- *  filters (`--role`/`--type`/`--range`/`--last`) change which rows are shown, never an
- *  index. Text rendering is compact (single-letter role, human-readable chars,
- *  first-absolute-then-relative timestamps) while `--json` stays exact. */
-
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import {
   readMessageRows,
@@ -54,14 +43,12 @@ function usage(detail: string): CliError {
   return new CliError(ErrCode.USAGE, `${detail}\nUsage: ${MESSAGES_USAGE}`);
 }
 
-/** A value that must be present and not flag-like (role/type/preview). */
 function requireValue(label: string, v: string | undefined): string {
   if (v === undefined || v === "" || v.startsWith("-")) throw usage(`${label} requires a value`);
   return v;
 }
 
-/** `--index <i>` / `--range a..b` values legitimately start with `-`, so these
- *  consume the next token unconditionally and validate by shape. */
+/** These values can start with `-`, so the next token is always the value. */
 function parseIndexValue(v: string | undefined): number {
   if (v === undefined || !/^-?\d+$/.test(v)) throw usage(`--index requires an integer (got: ${v ?? "<missing>"})`);
   const n = Number.parseInt(v, 10);
@@ -87,8 +74,6 @@ function parseCount(label: string, v: string): number {
   return Number.parseInt(v, 10);
 }
 
-/** Strict allowlist parser. Exactly one handle plus only the documented flags;
- *  any other flag-like token or extra positional is USAGE. */
 export function parseMessagesArgs(args: string[]): MessagesArgs {
   let handle: string | undefined;
   let metaSeen = false;
@@ -104,7 +89,7 @@ export function parseMessagesArgs(args: string[]): MessagesArgs {
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
-    if (arg === "--json") continue; // envelope mode is the dispatcher's concern
+    if (arg === "--json") continue;
     if (arg === "--meta") { metaSeen = true; continue; }
     if (arg === "--summary") { summarySeen = true; continue; }
     if (arg === "--ts") { ts = true; continue; }
@@ -146,13 +131,8 @@ export function parseMessagesArgs(args: string[]): MessagesArgs {
 
 type MessageSource = Parameters<typeof readMessageRows>[0];
 
-/** The characters that name one id of a home with thousands of them. */
 const MIN_ID_PREFIX = 8;
 
-/** Resolve a session: the live one of this handle, else one that has ended. A name that is
- *  no handle never reaches a path: it can only be a title, or it is USAGE. Whether
- *  the provider has a message reader is `readMessageRows`' answer — one
- *  authority, so the CLI and the app cannot disagree about it. */
 async function resolveMessages(name: string): Promise<MessageSource> {
   const isHandle = isValidSessionHandle(name);
   const state = isHandle ? readState(name) : null;
@@ -171,7 +151,6 @@ async function resolveMessages(name: string): Promise<MessageSource> {
   return sourceOf(log, name);
 }
 
-/** The sessions of this project that have the title `name`, the newest first. */
 async function logsOfName(name: string): Promise<SessionLogs[]> {
   const { rows } = await runHistory(process.cwd(), { limit: Number.MAX_SAFE_INTEGER - 1 });
   const named = rows.filter(({ title }) => title === name);
@@ -194,8 +173,6 @@ function toMeta(row: MessageFull, { preview, full, ts }: Extract<MessagesMode, {
   return meta;
 }
 
-/** Which rows the shared read should return for a mode. `--summary` is computed
- *  over the whole inventory. A negative `--index` counts from the end of these rows. */
 function filterFor(mode: MessagesMode): MessageFilter {
   switch (mode.kind) {
     case "meta": return { role: mode.role, type: mode.type, range: mode.range };
@@ -225,9 +202,6 @@ export async function runMessages(args: MessagesArgs): Promise<MessageRow[] | Me
   return rows.value.slice(mode.last === undefined ? 0 : -mode.last).map((r) => toMeta(r, mode));
 }
 
-/** Constant-size session orientation: role/kind/tool histograms, the empty-row
- *  noise floor, and the prompt-landmark indices (real user messages — role
- *  user, not a tool_result). */
 function summarize(rows: MessageFull[]): MessagesSummary {
   const roles = { assistant: 0, user: 0 };
   const kinds: Record<string, number> = {};
@@ -260,9 +234,6 @@ function summarize(rows: MessageFull[]): MessagesSummary {
   return { total: rows.length, roles, toolResults, kinds, tools, empty, chars, prompts };
 }
 
-// -- Text rendering (compact; --json stays exact) --
-
-/** Largest 1–2 units of a millisecond gap: `5s`, `2m`, `2m5s`, `1h3m`, `3d4h`. */
 function formatDelta(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000));
   if (s < 60) return `${s}s`;
@@ -274,9 +245,6 @@ function formatDelta(ms: number): string {
   return h % 24 ? `${d}d${h % 24}h` : `${d}d`;
 }
 
-/** One ts cell per row: first timestamped row absolute (HH:MM:SS, date-prefixed
- *  only when the shown rows span more than one calendar day), later rows a `+Δ`
- *  from the previous timestamped row; null/unparseable → `-`. */
 function tsColumn(rows: MessageMeta[]): string[] {
   const days = new Set<string>();
   for (const r of rows) {
@@ -329,14 +297,12 @@ export function renderMetaTable(rows: MessageMeta[], opts: { ts: boolean; previe
   return `${lines.join("\n")}\n`;
 }
 
-/** Each message with its complete text. */
 function renderFull(rows: MessageRow[]): string {
   if (rows.length === 0) return "(no messages)\n";
   return rows.map(({ index, role, types, ts, text }) =>
     `[${index}] ${role} ${types.join(",")}${ts ? `  ${ts}` : ""}\n${text}\n`).join("\n");
 }
 
-/** `name N · name N` histogram, descending by count. */
 function histogram(m: Record<string, number>): string {
   const entries = Object.entries(m).sort((a, b) => b[1] - a[1]);
   return entries.length ? entries.map(([n, c]) => `${n} ${c}`).join(" · ") : "(none)";
@@ -353,7 +319,6 @@ export function renderSummary(s: MessagesSummary): string {
   ].join("\n") + "\n";
 }
 
-/** Render each mode's result for text output. */
 export function renderMessages(args: MessagesArgs, result: MessageRow[] | MessageFull | MessagesSummary): string {
   if (args.mode.kind === "summary") return renderSummary(result as MessagesSummary);
   if (args.mode.kind === "index") return (result as MessageFull).text;

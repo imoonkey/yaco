@@ -63,7 +63,7 @@ Each session row shows:
 
 The number at a group is the number of its sessions in the bell, in color, or else of all its sessions. The colored numbers add up to the badge of the project, without its task rows. The keys that go through the sessions use the same order.
 
-**No row moves below the pointer** (`useHeldRows`). From the moment the pointer is on the list until it leaves, each row keeps its order, group and height, and only its content changes. A session that ends leaves an empty place, a new one goes below all groups (no number counts it until then), and a renamed one keeps its place and its fold. A touch holds the rows until 350 ms after the finger leaves, because its click comes later. A pin or a reorder that the user makes in this list, and the text of the search, show at once; a pin from another device waits.
+**No row moves below the pointer** (`useHeldRows`). From the moment the pointer is on the list until it leaves, each row keeps its order, group and height, and only its content changes. A session that ends leaves an empty place, a new one goes below all groups (no number counts it until then), and a renamed one keeps its place and its fold, if it has a provider session id already (it has none before its first prompt). A touch holds the rows until 350 ms after the finger leaves, because its click comes later. A pin or a reorder that the user makes in this list, and the text of the search, show at once; a pin from another device waits.
 
 `blocked` counts toward the per-project active session count (`computeProjectSessionCounts` in `server/src/lib/session-counts.ts`, which the project list reads from `GET /api/sessions/counts`).
 
@@ -251,7 +251,7 @@ Fallback: `document.execCommand('copy')` when the async Clipboard API is unavail
 ### Selection Visibility
 
 - Terminal pane has explicit `user-select: text` (overrides workspace `select-none`)
-- Selection background: Solarized blue tint (`--sol-blue` at 28%) instead of terminal background color
+- Selection background: Solarized blue tint (`#268BD2` at 30%) instead of terminal background color
 
 ## Terminal Fit
 

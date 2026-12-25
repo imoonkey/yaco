@@ -98,7 +98,7 @@ The app is installable as an iPhone home-screen web app:
 - Render `favicon.svg` at each PNG size with a solid `#e3f2e7` background. This fills the transparent corners before iOS applies its mask.
 - `apple-mobile-web-app-capable` and `apple-mobile-web-app-status-bar-style` meta tags
 - `viewport-fit=cover` in viewport meta tag — enables `env(safe-area-inset-*)` for notch/gesture-zone padding
-- Theme color: `#f4eddb`, dark `#00212b`
+- Theme color: `#eee8d5`, dark `#00212b`
 
 ### Safe-Area Handling
 

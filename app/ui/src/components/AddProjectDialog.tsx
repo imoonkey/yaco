@@ -269,7 +269,7 @@ export function AddProjectDialog({
       >
         <button
           onClick={onClose}
-          className="px-3 h-7 rounded-md text-ui-md font-medium cursor-pointer transition-colors text-[var(--sol-text)] hover:text-[var(--sol-text-dark)] hover:bg-[var(--sol-hover-bg)]"
+          className="px-3 h-7 rounded-md text-ui-md font-medium cursor-pointer transition-colors text-[var(--sol-base01)] hover:text-[var(--sol-text-dark)] hover:bg-[var(--sol-hover-bg)]"
         >
           Cancel
         </button>

@@ -1,14 +1,3 @@
-/** Recording the durable origin index for provider sessions.
- *
- *  Provider history is read-through; this tiny YACO-owned side index preserves
- *  how a YACO-created provider session originated after the live session state
- *  is GC'd. One file per provider session id keeps reads bounded to the history
- *  window and lets exclusive create provide first-write-wins across processes.
- *
- *  Reading them is `origin-read.ts`, which this module imports: the history read
- *  runs inside `app/server`, and the write side is a CLI lifecycle concern that
- *  has no business in that closure. */
-
 import { mkdirSync, writeFileSync } from "node:fs";
 import { isSpawnedBy, originPathForSessionId, type OriginRecord } from "./origin-read.ts";
 import { originsDir } from "../paths/yaco-home.ts";
@@ -34,7 +23,6 @@ export function recordOriginIfResolved(state: SessionState): void {
     mkdirSync(originsDir(), { recursive: true });
     writeFileSync(path, JSON.stringify(record), { flag: "wx" });
   } catch {
-    // First-write-wins races (EEXIST) and operational errors alike should only
-    // lose the non-authoritative breadcrumb, never the live agent lifecycle.
+    // The record is not necessary: no error of it may stop the agent.
   }
 }

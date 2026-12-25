@@ -91,7 +91,7 @@ export function ProjectList({
               onClick={() => onSelect(project.name)}
               {...menu.bind(() => setMenuProject(project))}
               className={`list-row w-full text-left px-2 py-0.5 text-ui-md font-medium flex items-center gap-1 ${
-                isActive ? 'text-[var(--sol-text-dark)]' : 'text-[var(--sol-text)] hover:text-[var(--sol-text-dark)]'
+                isActive ? 'text-[var(--sol-blue)]' : 'text-[var(--sol-text)] hover:text-[var(--sol-text-dark)]'
               }`}
               style={{ opacity: draggedProject === project.name ? 0.55 : 1 }}
             >
@@ -114,7 +114,7 @@ export function ProjectList({
                 {sc && sc.total > 0 && (
                   <span
                     className="text-ui-md tabular-nums"
-                    style={{ color: isActive ? 'var(--sol-text)' : 'var(--sol-text-faint)' }}
+                    style={{ color: 'var(--sol-text-faint)' }}
                     title={`${sc.active} active / ${sc.total} total sessions`}
                   >
                     {sc.active}/{sc.total}

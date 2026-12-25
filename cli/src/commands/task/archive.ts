@@ -1,6 +1,3 @@
-/** `yaco task archive <id>` — mark a terminal subtree as archived.
- */
-
 import { type Result } from "../../lib/core/result.ts";
 import { dual } from "../../lib/core/render.ts";
 import { loadTaskStore } from "../../lib/core/task/index.ts";

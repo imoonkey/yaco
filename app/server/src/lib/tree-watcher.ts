@@ -3,27 +3,21 @@ import { readdir } from 'fs/promises'
 import { join } from 'path'
 import chokidar from 'chokidar'
 
-/** Directories read at the same time. The rest of the thread pool stays free for requests. */
+/** The rest of the thread pool stays free for requests. */
 const MAX_SCANS = 2
-/** Wait between an event in a directory and the second look at its subdirectories. */
 const RECHECK_MS = 1_000
 
 export interface TreeWatcher {
-  /** Settles when the first scan is complete. A later change is always reported. */
   ready: Promise<void>
-  /** False when the root has no watch, or when another directory took its place. */
   isCurrent(): boolean
   close(): void
 }
 
 export interface TreeWatchOptions {
-  /** True for a path that is not reported and, for a directory, not entered. It must also be
-   *  true for each path below such a directory: FSEvents reports them one by one.
-   *  `isDirectory` is absent when the type is not known, for example after a delete. */
+  /** It must also be true for each path below an ignored directory: FSEvents reports them one by
+   * one. `isDirectory` is absent when the type is not known, for example after a delete. */
   ignored(path: string, isDirectory?: boolean): boolean
-  /** A path was created, changed or deleted. One change can give more than one call. */
   onChange(path: string): void
-  /** Part of the tree has no watch. */
   onError(err: Error): void
 }
 
@@ -36,12 +30,11 @@ interface Dir {
 }
 
 const errorCode = (err: unknown): string | undefined => (err as NodeJS.ErrnoException).code
-/** The path went away, or this user cannot read it: there is nothing to watch. */
 const isUnreadable = (err: unknown): boolean =>
   ['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM'].includes(errorCode(err) ?? '')
 
-/** `true` directory, `false` other entry, `null` no entry. Symlinks are not followed.
- *  Synchronous, so that the results have the order of the events. */
+/** `null` for no entry. Symlinks are not followed. Synchronous, so that the results have the
+ * order of the events. */
 function isDirectory(path: string): boolean | null {
   try {
     return lstatSync(path).isDirectory()
@@ -56,8 +49,6 @@ function identity(root: string): string | null {
   return stat ? `${stat.dev}:${stat.ino}:${stat.birthtimeNs}` : null
 }
 
-/** One inotify watch for each directory. The watch of a directory reports its files too, so
- *  files need no watch of their own. */
 export function watchTreeByDirectory(root: string, options: TreeWatchOptions): TreeWatcher {
   const { ignored, onChange, onError } = options
   const rootIdentity = identity(root)
@@ -70,7 +61,6 @@ export function watchTreeByDirectory(root: string, options: TreeWatchOptions): T
 
   function fail(err: unknown): void {
     if (isUnreadable(err)) return
-    // The limit of inotify watches fails for each directory that is left: report it one time.
     if (errorCode(err) === 'ENOSPC') {
       if (limitReached) return
       limitReached = true
@@ -80,8 +70,8 @@ export function watchTreeByDirectory(root: string, options: TreeWatchOptions): T
     onError(err as Error)
   }
 
-  /** Watch first, then read: an entry that comes between the two is seen by one of them.
-   *  `report` is for a directory that appeared after the start: its entries are changes. */
+  /** Watch first, then read: an entry that comes between the two is seen by one of them. `report`
+   * is for a directory that appeared after the start: its entries are changes. */
   function open(path: string, report: boolean): Dir | null {
     let watcher: FSWatcher
     try {
@@ -113,7 +103,6 @@ export function watchTreeByDirectory(root: string, options: TreeWatchOptions): T
       if (!ignored(path, dir.children.has(name))) onChange(path)
       return
     }
-    // Created, deleted or moved: an old watch of this name is on an entry that is gone.
     const old = dir.children.get(name)
     if (old) {
       closeDir(old)
@@ -126,8 +115,8 @@ export function watchTreeByDirectory(root: string, options: TreeWatchOptions): T
     pump()
   }
 
-  /** Node does not tell when the event queue of the kernel was full and events are lost. So look again for
-   *  subdirectories without a watch after the events of a directory. */
+  /** Node does not tell when the event queue of the kernel was full and events are lost. So look
+   * again for subdirectories without a watch after the events of a directory. */
   function recheckLater(dir: Dir): void {
     dir.recheck ??= setTimeout(() => {
       dir.recheck = undefined
@@ -152,7 +141,6 @@ export function watchTreeByDirectory(root: string, options: TreeWatchOptions): T
     if (dir.closed) return
     for (const entry of entries) {
       const directory = entry.isDirectory()
-      // A subdirectory that is found after the start is new.
       const isNew = report || (directory && settled)
       if (directory ? dir.children.has(entry.name) : !isNew) continue
       const path = join(dir.path, entry.name)
@@ -188,7 +176,6 @@ export function watchTreeByDirectory(root: string, options: TreeWatchOptions): T
   }
 }
 
-/** chokidar: one FSEvents stream on macOS, but a watch for each file on Linux. */
 export function watchTreeByChokidar(root: string, options: TreeWatchOptions): TreeWatcher {
   const { ignored, onChange, onError } = options
   const rootIdentity = identity(root)

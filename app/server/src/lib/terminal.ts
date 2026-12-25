@@ -5,7 +5,7 @@ import { join } from 'path'
 import { AGENT_SESSIONS_DIR, TMUX_NEW_SESSION_TIMEOUT_MS } from './constants'
 import { run, type RunResult } from './run'
 import { SESSION_NAME_RE, validateSessionName } from './session-names'
-import { agentTarget, readSessionState } from './session-state'
+import { agentTarget, readSessionState, renamedTo } from './session-state'
 import { buildChildProcessEnv } from './ssh-auth'
 import { discoverClipboardEnv } from './clipboard-env'
 import { assertCanSpawn } from './pty-capacity'
@@ -427,6 +427,11 @@ export async function reconcileShellSessionExit(name: string): Promise<boolean> 
   removeShellState(name)
   onSessionChange?.()
   return true
+}
+
+/** The name to attach to: a page can still have the one from before a rename. */
+export async function currentSessionName(name: string): Promise<string> {
+  return await checkTmuxSession(name) === 'missing' ? await renamedTo(name) ?? name : name
 }
 
 /** Spawn a PTY attached to a tmux session. */

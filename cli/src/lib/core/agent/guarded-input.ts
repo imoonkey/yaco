@@ -1,9 +1,6 @@
-/** The one gate for text and keys that go to a running session.
- *
- *  An Enter accepts an open dialog and an Escape denies it, and the state file does not
- *  say what is on the screen: with two subagents that ask, the answer to the first
- *  makes the session `processing` while the second dialog is open. So each key needs a
- *  look at the screen, under the lock that keeps other senders out. */
+/** An Enter accepts an open dialog and an Escape denies it, and the state does not tell what is
+ * open: when two subagents ask, the first answer makes the session `processing`. So each key
+ * needs a look at the screen, under the lock that keeps other senders out. */
 
 import { spawn } from "node:child_process";
 import { join } from "node:path";
@@ -28,18 +25,17 @@ const QUEUE_TIMEOUT_MS = 5 * 60 * 1000;
 
 const sendLockPath = (handle: string) => join(stateDir(), `.send-${handle}`);
 
-/** The session that the caller means. `createdAt` tells it from a later one of that name. */
 export type InputTarget = Pick<SessionState, "handle" | "provider" | "createdAt">;
 
-/** The session of that name now. Take it before a wait for the send lock. */
+/** Take it before a wait for the send lock. */
 export function inputTarget(handle: string): InputTarget {
   const state = readState(handle);
   if (!state) throw new CliError(ErrCode.NOT_FOUND, `Session "${handle}" not found`);
   return state;
 }
 
-/** One writer at a time for each session, over all processes: a look at the screen, a
- *  paste and an Enter are several steps. */
+/** One writer at a time over all processes: a look at the screen, a paste and an Enter are
+ * several steps. */
 export function withSendLock<T>(handle: string, command: string, fn: () => T): Promise<T> {
   return withLock(sendLockPath(handle), fn, { timeoutMs: SEND_LOCK_TIMEOUT_MS, command });
 }
@@ -48,30 +44,25 @@ export function withSendLockSync<T>(handle: string, command: string, fn: () => T
   return withLockSync(sendLockPath(handle), fn, { timeoutMs: SEND_LOCK_TIMEOUT_MS, command });
 }
 
-/** Text can go to the input box. After an unknown startup screen no hook says that the box
- *  is open, so there only the screen tells. */
+/** After an unknown startup screen no hook says that the box is open, so there only the screen
+ * tells. */
 export const takesText = (state: SessionState): boolean => state.status !== "blocked" || isStartupBlock(state);
 
-/** What a start shows in place of its input box. */
 function startupHint(state: SessionState, screen: string): string {
   const text = state.status === "starting" || isStartupBlock(state) ? screenText(screen) : "";
   return text && `. It shows: ${text}`;
 }
 
 export interface InputCheck {
-  /** The states in which the caller may type. */
   accepts(state: SessionState): boolean;
-  /** Also refuse while the box holds typed text: a paste would join it. */
   empty?: boolean;
-  /** Wait until the box shows so many image marks. Before that Claude drops an Enter, and
-   *  images get their places in the order in which they are read. A dialog that opens in
-   *  this long wait ends it, also when it closes again: no repaint hides the box here. */
+  /** Wait for so many image marks: before them Claude drops an Enter, and images get their places
+   * in the order in which they are read. A dialog in this long wait ends it, also when it closes
+   * again. */
   marks?: number;
   waitMs?: number;
 }
 
-/** Throw CONFLICT unless a key would go to the open input box of this same session, and
- *  return the state that allows it. Call it under the send lock, directly before the key. */
 export function assertInputOpen(target: InputTarget, {
   accepts, empty = false, marks = 0, waitMs = marks > 0 ? IMAGE_WAIT_MS : INPUT_WAIT_MS,
 }: InputCheck): SessionState {
@@ -107,8 +98,6 @@ export type InputGatedSendResult = "sent" | "queued" | "timeout" | "missing";
 const isRefusal = (error: unknown) =>
   error instanceof CliError && (error.code === ErrCode.CONFLICT || error.code === ErrCode.LOCK);
 
-/** Send a slash command now, or return false: the box is occupied or not open, another
- *  sender is at work, or the session is gone. */
 function trySlashCommand(target: InputTarget, text: string): boolean {
   try {
     withLockSync(sendLockPath(target.handle), () => {
@@ -151,8 +140,6 @@ function queueInputEmptySend({ handle, provider, createdAt }: InputTarget, text:
   }
 }
 
-/** Submit an internal slash command only when it cannot merge into user input or
- *  reach a dialog; until then a detached helper waits for that. */
 export function sendKeysWhenInputEmpty(target: InputTarget, text: string): InputGatedSendResult {
   if (!hasSession(target.handle)) return "missing";
   return trySlashCommand(target, text) ? "sent" : queueInputEmptySend(target, text);

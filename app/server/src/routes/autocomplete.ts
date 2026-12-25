@@ -8,7 +8,6 @@ const MAX_BODY_BYTES = 32 * 1024
 
 const app = new Hono()
 
-/** Unicode letters and digits and spaces too: a Markdown file can have any legal name. */
 const PATH_CHARS = /^[\p{L}\p{N}._@+ /-]+$/u
 
 app.get('/status', (c) => {
@@ -23,7 +22,6 @@ app.post('/complete', async (c) => {
     return fail(c, 503, 'Autocomplete is unavailable. Set GROQ_API_KEY.')
   }
 
-  // Size gate (measure UTF-8 bytes, not UTF-16 code units)
   const raw = await c.req.text()
   if (Buffer.byteLength(raw, 'utf8') > MAX_BODY_BYTES) {
     return fail(c, 413, 'Request body too large.')

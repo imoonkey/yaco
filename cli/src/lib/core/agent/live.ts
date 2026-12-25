@@ -1,21 +1,13 @@
-/** What an agent does right now: the turn that is open and the tools that run in it. It is
- *  a read of its own, apart from the state file and the log, so it cannot change a status,
- *  start a notification or stay in a transcript.
- *
- *  Exported: the app server reads it in process. The writer is `live-store.ts`.
- *  -> See: `doc/main/cli/state-contract.md#running-tools`. */
+/** -> See: `doc/main/cli/state-contract.md#running-tools` */
 
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { runningDir } from "../paths/yaco-home.ts";
 import type { SessionState } from "./model.ts";
 
-/** A call that has begun and not ended. */
 export interface RunningTool {
-  /** The id of the call in the log of the provider. */
   id: string;
   tool: string;
-  /** The command, file, pattern or query in one line; empty when the call has none. */
   detail: string;
   startedAt: string;
 }
@@ -23,20 +15,16 @@ export interface RunningTool {
 export interface LiveTurn {
   turn: string;
   startedAt: string;
-  /** Oldest first. */
   tools: RunningTool[];
 }
 
-/** Beside the session states, also when an override moves those. */
 export function runningToolsRoot(): string {
   const override = process.env["YACO_AGENT_SESSIONS_DIR"];
   return override ? join(override, "running") : runningDir();
 }
 
-/** The folder of a session. It stays over its turns, so one watch covers them all. */
 export const runningToolsDir = (handle: string): string => join(runningToolsRoot(), handle);
 
-/** `<turn>.<call>.json`: neither id has a dot. */
 export const toolFile = (turn: string, id: string): string => `${turn}.${id}.json`;
 export const isOfTurn = (file: string, turn: string): boolean => file.startsWith(`${turn}.`);
 
@@ -62,7 +50,6 @@ async function readTools(handle: string, turn: string): Promise<RunningTool[]> {
   return tools.filter((tool) => tool !== null).sort((a, b) => a.startedAt.localeCompare(b.startedAt));
 }
 
-/** The open turn of a session, or null when it has none. */
 export async function readLiveTurn({ handle, status, turn }: SessionState): Promise<LiveTurn | null> {
   if (!turn || (status !== "processing" && status !== "blocked")) return null;
   return { turn: turn.id, startedAt: turn.startedAt, tools: await readTools(handle, turn.id) };

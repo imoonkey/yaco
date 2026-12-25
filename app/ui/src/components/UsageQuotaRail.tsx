@@ -88,7 +88,7 @@ export function UsageQuotaRail({ state }: UsageQuotaRailProps) {
                   className={`usage-quota-metric items-center gap-1 px-2 whitespace-nowrap text-ui-md ${item === tightest ? 'flex' : 'hidden min-[1400px]:flex'}`}
                   style={quotaFill(item.percent)}
                 >
-                  <span style={{ color: 'var(--sol-text)' }}>{item.label}</span>{' '}
+                  <span style={{ color: 'var(--sol-text-dark)' }}>{item.label}</span>{' '}
                   <span className="tabular-nums font-semibold" style={{ color: tone(item.percent) }}>{Math.round(item.percent)}%</span>{' '}
                   <span
                     className="text-ui-sm tabular-nums"

@@ -33,7 +33,7 @@ interface StateFile {
   userAt?: string                             // ISO time of the last message of the user
   turn?: { id: string; startedAt: string;     // the open turn; not present when idle
            question?: { text: string; at: string } }  // asked while the agent goes on
-  resumedFrom?: string                        // provider session id given to --resume
+  resumedFrom?: string                        // provider session id given to --resume or `resume <id>`
   notice?: string                             // what the current state is about: the question, the permission request, or the last message
   pastTurns?: string[]                        // ids of the last 8 turns that ended or were replaced, newest last
   pane?: string                               // tmux pane id of the agent; only in a tmux session that yaco did not start
@@ -263,6 +263,7 @@ The authoritative runtime view. This is the **single source of runtime truth**. 
 - Single-session view. **Default is a PURE READ** (`resolveSession`): same read-only resolution as `list`, no writes, no deletes. The handle is **required**: `yaco agent status` with no handle exits non-zero (`USAGE`). There is no no-arg collection mode — use `yaco agent list`. An absent or confirmed-dead session exits non-zero (`NOT_FOUND`) **without deleting** — the `--json` failure envelope is `{ok:false,error:{code:"NOT_FOUND"}}`, never `{ok:true,data:{error:"not found"}}`.
 - `--reconcile` mirrors `list --reconcile`: it persists a stale-status / backfill correction and GCs a confirmed-dead tombstone. Default `status` is pure; reach for `--reconcile` only when a single-session correction must be written.
 - `contextLeft` is as in `list`, also with `--reconcile`.
+- `prompt`, only of a `blocked` session: what it asks, with the `id`, the questions and options or the permission request, and `answerable`. It is the same read as in the app ([prompts.md](prompts.md#which-prompt)), and has what `yaco agent answer` needs. Absent when the screen cannot be read; with a record that cannot be read, `answerable` is false and `reason` says why. Text mode has only the line `asks`.
 
 ### `yaco agent capture <handle>`
 
@@ -297,6 +298,12 @@ in the new log, after the records that were copied to it. It does not follow the
 conversation (`/new`, `/clear`, `/resume`): when no message came to the log of the wait and the
 session has another conversation, it fails with `CONFLICT`.
 
+`send --wait` and `start --wait` begin at the end of the log when they know it. Else they read from its
+start and take only an answer from after the command began: `codex resume --last` gives a session whose
+old log is known only at its first prompt. With a name in place of an id, `start --wait` is `NOT_FOUND`.
+`start codex --wait` with `fork` is `USAGE` and starts nothing: Codex can write the old answers again with
+the time of now. Start it without a prompt, then `send --wait`.
+
 ### `yaco agent send`, `rename`, `kill`
 
 - Mutation APIs, handle-global
@@ -311,7 +318,7 @@ session has another conversation, it fails with `CONFLICT`.
 
 ### `yaco agent answer`
 
-- `yaco agent answer <name> --stdin [--json]` answers the question or permission request that the terminal shows, by the id of its [prompt record](prompts.md). -> See: [prompts.md](prompts.md#answer)
+- `yaco agent answer <name> --stdin [--json]` answers the question or permission request that the terminal shows, by the id of its [prompt record](prompts.md). An agent answers only for its own child, by the rule of `send` above; the user answers each session, in a terminal and in the app. -> See: [prompts.md](prompts.md#answer)
 
 ### `yaco agent interrupt`
 

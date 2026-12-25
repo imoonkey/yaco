@@ -1,11 +1,4 @@
-/** Alignment coordination — filesystem side of the protocol.
- *
- *  Owns everything the pure `protocol.ts` cannot: where the bundle lives, the
- *  atomic single-writer status file, the recursive `final/` fingerprint that
- *  drives vote inference, the per-turn snapshot under `discussion/.align/`, and
- *  the blocking wait loop. Callers cross this through the verb handlers; they
- *  never touch `status.txt` or `.align/` directly.
- */
+/** -> See: `doc/main/cli/align.md` */
 
 import {
   appendFileSync,
@@ -46,13 +39,10 @@ export interface WaitOptions {
   bundle: string;
   role: Role;
   intervalMs: number;
-  /** 0 means wait indefinitely. */
   timeoutMs: number;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
 }
-
-// ─── Path helpers ───────────────────────────────────────────────────────────
 
 const discussionDir = (bundle: string) => join(bundle, "discussion");
 export const finalDir = (bundle: string) => join(bundle, "final");
@@ -64,8 +54,6 @@ export function turnFilePath(bundle: string, turnSeq: number, role: Role): strin
   return join(discussionDir(bundle), `${pad(turnSeq)}_${role}.md`);
 }
 
-/** A turn is only closeable once the agent has written non-empty notes into its
- *  reserved discussion file. */
 export function turnFileFilled(bundle: string, turnSeq: number, role: Role): boolean {
   const path = turnFilePath(bundle, turnSeq, role);
   return existsSync(path) && readFileSync(path, "utf-8").trim() !== "";
@@ -73,17 +61,10 @@ export function turnFileFilled(bundle: string, turnSeq: number, role: Role): boo
 
 const pad = (n: number) => String(n).padStart(4, "0");
 
-// ─── Bundle resolution ──────────────────────────────────────────────────────
-
-/** Resolve the directory `init` should create the bundle in. Rejects a path
- *  that points at a file (e.g. a raw `status.txt`); defaults to cwd. */
 export function initTarget(dirArg: string | undefined): string {
   return rejectFilePath(resolve(dirArg ?? process.cwd()));
 }
 
-/** Resolve an existing bundle for wait/handoff/status. Explicit `<dir>` must
- *  hold `discussion/status.txt`; when omitted, walk up from cwd to the nearest
- *  bundle. */
 export function resolveBundle(dirArg: string | undefined): string {
   if (dirArg !== undefined) {
     const dir = rejectFilePath(resolve(dirArg));
@@ -120,16 +101,9 @@ function rejectFilePath(path: string): string {
   return path;
 }
 
-/** Resolve the bundle for `wait` without requiring it to exist yet: an explicit
- *  `<dir>` is taken as-is, and an omitted one walks up to the nearest bundle or
- *  falls back to cwd. A missing/uninitialized status then surfaces as the loop's
- *  `ERROR` outcome (exit 2), not a dispatcher `NOT_FOUND` — the waiter keeps the
- *  poll-era contract that an absent bundle is an alignment ERROR. */
 export function resolveWaitBundle(dirArg: string | undefined): string {
   return dirArg !== undefined ? rejectFilePath(resolve(dirArg)) : nearestBundle() ?? process.cwd();
 }
-
-// ─── status.txt (single writer, atomic) ─────────────────────────────────────
 
 export function readStatus(bundle: string): Status {
   const path = statusPath(bundle);
@@ -164,12 +138,6 @@ export function initBundle(dir: string, first: Role): Status {
   return status;
 }
 
-// ─── final/ fingerprint (recursive, mtime-independent) ──────────────────────
-
-/** Content hash of every file under `final/`, recursive and order-stable. Only
- *  bytes and relative paths feed the digest, so mtime/permission changes don't
- *  count as edits — exactly what vote inference needs. Absent `final/` hashes
- *  to a stable empty digest. */
 export function hashFinal(bundle: string): string {
   const root = finalDir(bundle);
   const files: string[] = [];
@@ -190,9 +158,6 @@ function walk(root: string, dir: string, out: string[]): void {
     if (entry.isDirectory()) walk(root, abs, out);
     else if (entry.isFile()) out.push(abs.slice(root.length + 1));
     else if (entry.isSymbolicLink()) {
-      // Follow one level: hash a symlink that resolves to a regular file so a
-      // symlinked design doc still counts toward vote inference. Dir symlinks
-      // are skipped (cycle-safe); broken links have no content to hash.
       try {
         if (statSync(abs).isFile()) out.push(abs.slice(root.length + 1));
       } catch {
@@ -202,11 +167,6 @@ function walk(root: string, dir: string, out: string[]): void {
   }
 }
 
-// ─── Open-turn snapshot (discussion/.align/turn.json) ───────────────────────
-
-/** Open (or resume) the turn `turnSeq` for `role`: snapshot the pre-turn
- *  `final/` hash so handoff can detect edits. Re-opening an already-open turn
- *  keeps the original baseline — re-running `wait` before a handoff is safe. */
 export function openTurn(bundle: string, role: Role, turnSeq: number): OpenTurn {
   const existing = readOpenTurn(bundle);
   if (existing && existing.turnSeq === turnSeq && existing.role === role) {
@@ -240,12 +200,6 @@ export function clearOpenTurn(bundle: string): void {
   rmSync(turnPath(bundle), { force: true });
 }
 
-// ─── Blocking wait loop ─────────────────────────────────────────────────────
-
-/** Block until NEXT is the caller's role (YOUR_TURN) or DONE. Mirrors the old
- *  poll loop: a missing/malformed status returns ERROR immediately (the CLI is
- *  the sole writer, so that means an uninitialized/corrupt bundle, not a torn
- *  line). Side-effect free beyond the best-effort wait.log. */
 export async function waitForTurn(opts: WaitOptions): Promise<WaitOutcome> {
   const now = opts.now ?? (() => Date.now());
   const sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));

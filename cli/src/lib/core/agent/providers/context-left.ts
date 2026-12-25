@@ -1,12 +1,9 @@
-/** The context that a session has left, as its TUI and the chat show it. One bounded read of
- *  the end of its log. -> See: `doc/main/cli/providers.md#session-state`. */
+/** -> See: `doc/main/cli/providers.md#session-state` */
 
 import type { SessionState } from "../model.ts";
 import { CHAT_PROVIDERS, openLog, scanBackward } from "./chat-log.ts";
 import type { SessionContext } from "./session-context.ts";
 
-/** In percent. Undefined when the log does not say it: before the first answer, after a
- *  compact until the next one, or without a window. */
 export async function readContextLeft(session: SessionState): Promise<number | undefined> {
   const provider = CHAT_PROVIDERS.get(session.provider);
   if (!provider) return undefined;

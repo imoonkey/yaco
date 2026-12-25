@@ -1,15 +1,8 @@
 import { lsof } from './run'
 
-/** macOS PTY table is 511 slots. Thresholds sit close to the ceiling because
- *  the cost of false-rejecting is high (every browser tab shows "Server
- *  overloaded") while the cost of letting actual climb is low: a single
- *  pty.spawn at 511 fails in isolation and the client retries.
- *  Soft  470 — start rejecting new attaches (40-slot headroom to ceiling).
- *  Hard  495 — drain the attaches (16-slot headroom to ceiling).
- *  Low   450 — recover threshold; paired with 2-sweep hysteresis. Old 320
- *              never let recovery fire because the natural leak floor was
- *              ~399, so a single transient spike trapped the server in
- *              degraded mode permanently. */
+/** macOS has 511 PTYs. The limits are near that, because a wrong refusal hits every tab and a
+ * failed spawn only one. LOW_WATER must be above the usual number of open PTYs (~400), or the
+ * refusals never end. */
 export const PTY_SOFT_LIMIT = 470
 export const PTY_HARD_LIMIT = 495
 export const PTY_LOW_WATER = 450
@@ -28,12 +21,10 @@ let state: PressureState = 'healthy'
 let cleanSweeps = 0
 let samplerFailed = false
 
-/** Throws PtyCapacityError when not healthy, so callers short-circuit before pty.spawn(). */
 export function assertCanSpawn(): void {
   if (state !== 'healthy') throw new PtyCapacityError()
 }
 
-/** Count PTY-master fds owned by this process via lsof on darwin. Returns null on failure. */
 async function countOwnedPtyFds(): Promise<number | null> {
   const { status, stdout } = await lsof(['-p', String(process.pid), '-F', 'tn'])
   if (status !== 0) return null
@@ -45,10 +36,6 @@ interface SweepInput {
   onDrain?: () => void
 }
 
-/** Sample real PTY ownership and transition pressure state.
- *  Pressure is the absolute count against the thresholds. The 511-slot ceiling
- *  is the real backstop.
- *  Sampler may return null on failure — in that case the state is left unchanged. */
 export async function sweep(input: SweepInput): Promise<PressureState> {
   const actual = await (input.sampler ?? countOwnedPtyFds)()
   if (actual == null) {
@@ -67,7 +54,6 @@ export async function sweep(input: SweepInput): Promise<PressureState> {
     state = 'degraded'
     cleanSweeps = 0
   } else if (state !== 'healthy') {
-    // Was degraded or draining; step down if pressure has relaxed.
     if (actual < PTY_LOW_WATER) {
       cleanSweeps += 1
       if (cleanSweeps >= 2) {
@@ -77,7 +63,6 @@ export async function sweep(input: SweepInput): Promise<PressureState> {
         state = 'degraded'
       }
     } else {
-      // Between low-water and soft-limit: hold at degraded.
       state = 'degraded'
       cleanSweeps = 0
     }
@@ -86,14 +71,11 @@ export async function sweep(input: SweepInput): Promise<PressureState> {
   if (state !== prev) {
     console.log(`[pty] pressure ${prev} -> ${state} (actual=${actual})`)
   } else if (actual >= PTY_LOW_WATER) {
-    // Heads-up logging once we cross half the soft limit, so leaks are visible
-    // before they trigger rejection.
     console.log(`[pty] sample actual=${actual} state=${state}`)
   }
   return state
 }
 
-/** Test-only reset. */
 export function __resetForTests(): void {
   state = 'healthy'
   cleanSweeps = 0

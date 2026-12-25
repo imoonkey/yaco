@@ -65,7 +65,7 @@ export function WorkspaceBreadcrumbs({
             <span
               className="cursor-pointer"
               style={{ color: 'var(--sol-text)', transition: 'color 120ms cubic-bezier(0.2, 0, 0, 1)' }}
-              onMouseEnter={e => (e.currentTarget.style.color = 'var(--sol-blue)')}
+              onMouseEnter={e => (e.currentTarget.style.color = 'var(--sol-accent)')}
               onMouseLeave={e => (e.currentTarget.style.color = 'var(--sol-text)')}
               onClick={() => onNavigateDir(dirPath)}
             >

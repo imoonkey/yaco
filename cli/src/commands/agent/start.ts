@@ -440,7 +440,7 @@ export function start(provider: string, args: string[]): SessionState {
   const cwd = process.cwd();
 
   // Extract --resume <id> from passthrough args (flag or positional form)
-  const resumeId = extractResume(args);
+  const resumeId = extractResume(args, prov.command.valueFlags);
 
   // Canonicalize resume args into the provider's native form (Claude: --resume
   // flag; Codex: resume subcommand). Adapters own the rewrite.
@@ -470,7 +470,7 @@ export function start(provider: string, args: string[]): SessionState {
   }
 
   const pane: StartupPane = { handle: resolvedName, prov, sessionPath: cwd, args, createdAt, handled: new Map() };
-  const typesOverPrompt = postStartInputs.length > 0 && hasPrompt(stripNameFlag(stripResume(args)), prov.command.valueFlags ?? []);
+  const typesOverPrompt = postStartInputs.length > 0 && hasPrompt(stripNameFlag(stripResume(args, prov.command.valueFlags)), prov.command.valueFlags ?? []);
   const ready = waitForReady(pane, typesOverPrompt ? PROMPT_IDLE_MS : STABLE_IDLE_MS) && submitPostStartInputs(pane, postStartInputs);
 
   // Resolve sessionId — skip polling if already known from --resume

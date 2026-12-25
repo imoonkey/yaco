@@ -1,7 +1,5 @@
-/** A push subscription as a client sends it. The server later sends requests to
- *  `endpoint`, so this is the SSRF boundary: only the push services that browsers
- *  use are accepted, and nothing else in the URL is free for the client to choose
- *  a target with. */
+/** The server sends requests to `endpoint`, so this is the SSRF boundary: only the push services
+ * that browsers use, and no other free part in the URL. */
 
 import { ECDH } from 'node:crypto'
 
@@ -10,7 +8,6 @@ export interface PushSubscription {
   keys: { p256dh: string; auth: string }
 }
 
-/** Exact hosts, or a domain with a leading dot for the hosts under it. */
 const PUSH_SERVICE_HOSTS = [
   'fcm.googleapis.com', // Chrome, Edge on Android, Brave, Samsung
   'jmt17.google.com', // Chromium development channels
@@ -27,14 +24,12 @@ export function isPushServiceEndpoint(endpoint: string): boolean {
   return PUSH_SERVICE_HOSTS.some((host) => (host.startsWith('.') ? url.hostname.endsWith(host) : url.hostname === host))
 }
 
-/** Decode an unpadded base64url value, or null when it is not one. */
 export function decodeKey(value: unknown): Buffer | null {
   if (typeof value !== 'string') return null
   const bytes = Buffer.from(value, 'base64url')
   return bytes.toString('base64url') === value ? bytes : null
 }
 
-/** An uncompressed point that is on the P-256 curve. */
 function isPublicKey(value: unknown): value is string {
   const bytes = decodeKey(value)
   if (bytes?.length !== 65 || bytes[0] !== 0x04) return false
@@ -46,7 +41,6 @@ function isPublicKey(value: unknown): value is string {
   }
 }
 
-/** The subscription in `body`, or null when any part of it is not acceptable. */
 export function parseSubscription(body: unknown): PushSubscription | null {
   const { endpoint, keys } = (body ?? {}) as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } | null }
   if (typeof endpoint !== 'string' || !isPushServiceEndpoint(endpoint)) return null

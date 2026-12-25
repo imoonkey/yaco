@@ -162,13 +162,14 @@ describe("reconcile", () => {
 });
 
 describe("a wait", () => {
+  const LATER = new Date(Date.now() + 60_000).toISOString();
   const OLD_ANSWER = answer("old", "2026-12-24T01:00:00.000Z");
   /** From before the last compaction: it is not copied. */
   beforeEach(() => writeLog(OLD, answer("x".repeat(1000), "2026-12-24T00:30:00.000Z"), OLD_ANSWER));
   /** The old log is touched long after the move. */
   const move = () => {
     park(JOB);
-    writeLog(JOB, OLD_ANSWER, answer("new", "2026-12-24T03:00:00.000Z"));
+    writeLog(JOB, OLD_ANSWER, answer("new", LATER));
     writeState({ ...STATE, sessionId: JOB });
   };
   const wait = (origin: WaitOrigin, onPoll: (n: number) => void = () => {}) => {
@@ -177,7 +178,7 @@ describe("a wait", () => {
   };
 
   it("goes over to the new log, and takes no answer that was copied to it", async () => {
-    const { isOwn: _, ...origin } = await resolveSendWaitOrigin("worker") as Extract<WaitOrigin, { kind: "cursor" }>;
+    const { after: _, ...origin } = await resolveSendWaitOrigin("worker") as Extract<WaitOrigin, { kind: "cursor" }>;
     expect(await wait(origin, (n) => { if (n === 2) move(); })).toMatchObject({ outcome: "final", text: "new" });
   });
 
@@ -207,8 +208,24 @@ describe("a wait", () => {
     park(JOB);
     writeState({ ...STATE, sessionId: JOB });
     const origin = await resolveSendWaitOrigin("worker");
-    expect(origin).toEqual({ kind: "from-start" });
-    expect(await wait(origin, (n) => { if (n === 2) writeLog(JOB, OLD_ANSWER); if (n === 5) move(); })).toMatchObject({ text: "new" });
+    expect(await wait(origin, (n) => { if (n === 2) writeLog(JOB, OLD_ANSWER); if (n === 5) writeLog(JOB, OLD_ANSWER, answer("new", LATER)); })).toMatchObject({ text: "new" });
+  });
+
+  it("whose cursor is inside the copied records takes none of them", async () => {
+    park(JOB);
+    writeState({ ...STATE, sessionId: JOB });
+    writeLog(JOB);
+    const origin = await resolveSendWaitOrigin("worker");
+    expect(origin).toMatchObject({ kind: "cursor", offset: 0 });
+    expect(await wait(origin, (n) => { if (n === 2) writeLog(JOB, OLD_ANSWER); if (n === 5) writeLog(JOB, OLD_ANSWER, answer("new", LATER)); })).toMatchObject({ text: "new" });
+  });
+
+  it("from the start of the log keeps its time over a move", async () => {
+    const after = Date.parse(LATER) + 1;
+    expect(await wait({ kind: "from-start", after }, (n) => {
+      if (n === 2) move(); // Its answer is from after the move and before the wait.
+      if (n === 5) appendFileSync(logOf(JOB), `${answer("newest", new Date(after + 1).toISOString())}\n`);
+    })).toMatchObject({ text: "newest" });
   });
 
   it("is not satisfied by what another thread still logs", async () => {
@@ -236,7 +253,7 @@ describe("a wait", () => {
     // The message is in the log: its answer can still come.
     appendFileSync(logOf(OLD), '{"type":"user","message":{"content":"task"}}\n');
     writeState(STATE);
-    expect(await wait(origin, (n) => { if (n === 2) open(); if (n === 4) appendFileSync(logOf(OLD), `${answer("own", "2026-12-24T04:00:00.000Z")}\n`); }))
+    expect(await wait(origin, (n) => { if (n === 2) open(); if (n === 4) appendFileSync(logOf(OLD), `${answer("own", LATER)}\n`); }))
       .toMatchObject({ text: "own" });
   });
 

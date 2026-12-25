@@ -14,6 +14,6 @@ export function StateGlyph({ kind, muted = false }: { kind: StateKind; muted?: b
     : kind === 'crashed' ? <path d="M2.5 2.5 9.5 9.5 M9.5 2.5 2.5 9.5" stroke={tone('var(--sol-red)')} strokeWidth="2.4" strokeLinecap="round" />
       : kind === 'works' || kind === 'starting' ? <circle cx="6" cy="6" r="4" fill="none" stroke={tone(kind === 'starting' ? 'var(--sol-yellow)' : 'var(--sol-cyan)')} strokeWidth="2.2" strokeDasharray="18 7.2" strokeLinecap="round" />
         : kind === 'your-turn' ? <path d="M2 6.4 4.8 9.2 10 3" fill="none" stroke={tone('var(--sol-yellow)')} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-          : <circle cx="6" cy="6" r="3.2" fill="none" stroke="var(--sol-text-faint)" strokeWidth="1.2" />
+          : <circle cx="6" cy="6" r="3.2" fill="none" stroke="var(--sol-base1)" strokeWidth="1.2" />
   return <svg width="12" height="12" viewBox="0 0 12 12" className="block shrink-0" aria-hidden="true">{mark}</svg>
 }

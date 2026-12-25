@@ -108,7 +108,7 @@ export function TaskGraphEdges({ edges, highlight }: {
                 y={mid.y - 4}
                 fontSize={COUNT_FONT_SIZE}
                 textAnchor="middle"
-                fill={'var(--sol-text)'}
+                fill={'var(--sol-base01)'}
                 opacity={edgeOpacity(edge, highlight)}
               >
                 ({edge.count})

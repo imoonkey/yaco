@@ -25,7 +25,7 @@ export function SearchHighlightedText({
     if (i === text.length || nextInMatch !== inMatch) {
       if (run) {
         parts.push(inMatch
-          ? <span key={runStart} className="font-semibold text-[var(--sol-text-dark)] bg-[var(--sol-yellow)]/20">{run}</span>
+          ? <span key={runStart} className="font-semibold text-[var(--sol-blue)]">{run}</span>
           : <span key={runStart}>{run}</span>)
       }
       run = i < text.length ? text[i] : ''

@@ -1,6 +1,4 @@
-/** The writer of the running tools: one small file for each call. Call it under the state
- *  lock of the session: the open turn and its tools change together. The reader is
- *  `live.ts`. */
+/** Call it under the state lock of the session: the open turn and its tools change together. */
 
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -12,18 +10,14 @@ import { toolSubject } from "./tool-input.ts";
 
 /** With a turn id of the same length the file name stays below the 255 bytes of a disk. */
 const CALL_ID = /^[A-Za-z0-9_-]{1,100}$/;
-/** A line of a phone or a desktop shows no more. */
 const DETAIL_MAX = 300;
 
-/** The part of a hook payload that a running tool is made of. */
 export interface ToolEvent {
   tool_name?: string;
   tool_input?: unknown;
   tool_use_id?: string;
 }
 
-/** Keep the files of `turn` in step with its hooks. An event that is late is harmless: it
- *  only touches files of its own turn, and a reader looks at the open one. */
 export function applyToolEvent(handle: string, event: HookEvent, turn: string, input: ToolEvent): void {
   const dir = runningToolsDir(handle);
   switch (event) {

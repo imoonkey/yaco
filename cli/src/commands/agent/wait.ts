@@ -1,12 +1,6 @@
-/** `yaco agent wait <handle>` — block on a provider turn's completion.
- *
- *  `--idle` waits for the session (`wait-idle.ts`). The other forms are the
- *  low-level primitive over `waitForAgentCompletion`. The command REQUIRES
- *  one of `--idle`, `--from-start` or `--cursor <token> --offset <bytes>`:
- *  defaulting to "current EOF" could miss a fast final answer written before the
- *  wait resolved its cursor, and silently replaying a resumed session's old
- *  final answer is worse. The `start --wait` / `send --wait` wrappers pick the
- *  correct origin internally, so ordinary callers never type an origin flag. */
+/** One of `--idle`, `--from-start` and `--cursor` is necessary. A default of "from now" could
+ * miss a fast answer, and one of "from the start" would replay the old answer of a resumed
+ * session. */
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import {
@@ -25,9 +19,6 @@ export interface WaitArgs {
   timeoutMs?: number;
 }
 
-/** Strict parse: exactly one handle and exactly one origin. `--idle`, `--from-start`
- *  and `--cursor`/`--offset` are mutually exclusive; a cursor needs an offset and
- *  an offset needs a cursor. */
 export function parseWaitArgs(args: string[]): WaitArgs {
   let handle: string | undefined;
   let idle = false;
@@ -38,7 +29,7 @@ export function parseWaitArgs(args: string[]): WaitArgs {
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
-    if (arg === "--json") continue; // envelope mode is the dispatcher's concern
+    if (arg === "--json") continue;
     if (arg === "--idle") { idle = true; continue; }
     if (arg === "--from-start") { fromStart = true; continue; }
     if (arg === "--cursor") { cursor = requireCursorValue(WAIT_USAGE, args[++i]); continue; }

@@ -1,5 +1,3 @@
-/** Web Push: notifications for a device on which no page of the app is open. */
-
 import { setTimeout as sleep } from 'node:timers/promises'
 import { webPushFile } from 'yaco-cli/core/paths'
 import { messageFor, sendPush, type PushItem, type PushMessage } from './send'
@@ -10,12 +8,10 @@ export const pushStore = new PushStore(webPushFile())
 
 const RETRY_DELAY_MS = 2_000
 
-/** The newest message of each session on each device, while it is sent. */
 const newest = new Map<string, PushMessage>()
 
-/** Send to one device, with one more try when the push service did not take the message.
- *  The log never holds the endpoint: it is a capability URL, and an error object can
- *  carry it. */
+/** One more try when the push service did not take the message. The log never holds the endpoint:
+ * it is a capability URL, and an error object can carry it. */
 async function sendTo(subscription: PushSubscription, message: PushMessage, shownOn: ReadonlySet<string>): Promise<void> {
   const { endpoint } = subscription
   const key = JSON.stringify([endpoint, message.project, message.session])

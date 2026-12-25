@@ -208,13 +208,12 @@ export interface AgentCompletionResult {
   text: string;
 }
 
-/** Where the wait begins. `from-start` reads the provider log from byte 0;
- *  `cursor` resumes from a previously captured, session-bound cursor. */
+/** `cursor` begins at the offset in its log, `from-start` at byte 0. With `after` (ms), the time
+ *  before a send or a start of this process, older records are no answer, and the session can
+ *  have a new id since the cursor was taken. */
 export type WaitOrigin =
-  | { kind: "from-start" }
-  | { kind: "cursor"; token: string; offset: number;
-    /** This process took it before a send, and the session can have a new id since then. */
-    isOwn?: true };
+  | { kind: "from-start"; after?: number }
+  | { kind: "cursor"; token: string; offset: number; after?: number };
 
 export interface WaitOptions {
   /** Max lifetime before a TIMEOUT error (ms). */
@@ -240,24 +239,23 @@ const DRAIN_POLLS = 4;
 /** Pick the wait origin for `send --wait`, capturing the cursor BEFORE the send.
  *
  *  A resolved cursor means a prior provider log exists — wait from there so a
- *  fast reply cannot land between send and wait. A null cursor is only safe to
- *  treat as "wait from log start" when NO provider log FILE existed before the
- *  send (true first prompt / Codex `awaiting-first-prompt`). If a log file
- *  already exists but its cursor is momentarily unresolvable — e.g. a pending
- *  session whose id the hook has not backfilled yet — from-start would replay
- *  that log's OLD final after backfill, so we fail instead. The discriminator is
- *  the actual presence of a log file, never the session-id state. */
+ *  fast reply cannot land between send and wait. If a log file exists at the path
+ *  of the session but its cursor is momentarily unresolvable, fail. Else the log is
+ *  not known: a first prompt has none yet, but a Codex session that was resumed
+ *  without its id has an old one and names it only at its first prompt. So that
+ *  wait reads from the start and takes only an answer from now on. */
 export async function resolveSendWaitOrigin(handle: string): Promise<WaitOrigin> {
   const { state, output } = resolveOutput(handle);
+  const after = Date.now();
   const cursor = await output.resolveCursor(state);
-  if (cursor) return { kind: "cursor", token: cursor.token, offset: cursor.offset, isOwn: true };
+  if (cursor) return { kind: "cursor", token: cursor.token, offset: cursor.offset, after };
   if (await output.logExists(state)) {
     throw new CliError(
       ErrCode.NOT_FOUND,
       `provider log exists but its cursor is unresolved for "${handle}"`,
     );
   }
-  return { kind: "from-start" };
+  return { kind: "from-start", after };
 }
 
 /** Resolve a resume session's provider-log cursor from its resume id, before a
@@ -328,7 +326,7 @@ export async function waitForAgentCompletion(
   let followedId = state.sessionId;
   if (origin.kind === "cursor") {
     const decoded = decodeCursorToken(origin.token);
-    if (!decoded || decoded.provider !== state.provider || (!origin.isOwn && decoded.sessionId !== state.sessionId)) {
+    if (!decoded || decoded.provider !== state.provider || (origin.after === undefined && decoded.sessionId !== state.sessionId)) {
       throw new CliError(ErrCode.INVALID, `cursor token does not match session "${handle}"`);
     }
     startOffset = origin.offset;
@@ -341,8 +339,6 @@ export async function waitForAgentCompletion(
   // poll so a pending→resolved sessionId (Codex first prompt) is picked up.
   /** The size of the log when the wait began to read it. */
   let sizeAtStart = 0;
-  /** A log that goes on with another one starts with a copy of its records. */
-  let copiedUntil = -Infinity;
   while (!sourcePath) {
     const session = current();
     const cursor = await output.resolveCursor(session);
@@ -350,8 +346,6 @@ export async function waitForAgentCompletion(
     if (sourcePath) {
       sizeAtStart = cursor!.offset;
       followedId = session.sessionId;
-      const job = claudeJobOf(session);
-      if (job?.sessionId === followedId && isMovedConversation(job)) copiedUntil = job.movedAt;
       break;
     }
     if (now() - start >= maxLifetimeMs || isGone()) {
@@ -413,7 +407,9 @@ export async function waitForAgentCompletion(
     return newPath ? { path: newPath, ...job } : undefined;
   };
   let movedTo: Awaited<ReturnType<typeof newLog>>;
-  const isCopied = (line: string) => Date.parse((JSON.parse(line) as { timestamp?: string }).timestamp ?? "") <= copiedUntil;
+  /** In ms. Raised at a move: the new log starts with a copy of older records. */
+  let skipUntil = origin.after ?? -Infinity;
+  const isOldRecord = (line: string) => Date.parse((JSON.parse(line) as { timestamp?: string }).timestamp ?? "") <= skipUntil;
   const followStart = now();
 
   const follow = (from: number) => followOutput({
@@ -421,7 +417,7 @@ export async function waitForAgentCompletion(
     startOffset: from,
     classify: (line) => {
       const event = output.classifyLine(line);
-      return event && !isCopied(line) ? event : null;
+      return event && !isOldRecord(line) ? event : null;
     },
     emit: (frame) => {
       if (frame.type === "event") {
@@ -445,7 +441,8 @@ export async function waitForAgentCompletion(
 
   await follow(startOffset);
   while (movedTo && !firstEvent) {
-    ({ path, sessionId: followedId, movedAt: copiedUntil } = movedTo);
+    ({ path, sessionId: followedId } = movedTo);
+    skipUntil = Math.max(skipUntil, movedTo.movedAt);
     movedTo = undefined;
     sizeAtStart = 0;
     signal.aborted = false;

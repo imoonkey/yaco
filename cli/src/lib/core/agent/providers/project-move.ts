@@ -1,27 +1,4 @@
-/** Provider project-move adapters.
- *
- *  Each provider owns the cwd-keyed rewrites in its own private storage so the
- *  generic mover (`core/project/move.ts`) never learns a provider's on-disk
- *  schema. A provider returns an opaque, serializable `ProviderMovePlan`; the
- *  generic mover persists it (dry-run JSON), renders it back through
- *  `renderText`, and applies it back through `apply` — without inspecting the
- *  payload.
- *
- *  Claude owns `~/.claude/projects/<encoded-cwd>/`: the encoded directory
- *  rename plus the per-file JSONL `cwd` rewrite. The rewrite preserves each
- *  file's mtime because the web app sorts the history list by mtime, so a naive
- *  write-temp + rename would float every migrated session to the top of the UI.
- *
- *  Codex owns three stores, none of them directory-keyed by cwd:
- *   - `~/.codex/sessions/<date>/rollout-<id>.jsonl` — `cwd` in `session_meta`
- *   - `~/.codex/config.toml`        — `[projects."<path>"]` section rename
- *   - `~/.codex/state_5.sqlite`     — `threads.cwd` (+ `threads.agent_path`);
- *     the web app queries `WHERE cwd = ?` so codex history is invisible without
- *     this step.
- *
- *  Plans are side-effect-free; `apply` performs the mutations. All operations
- *  are idempotent: re-planning a tree that was already rekeyed yields no items.
- */
+/** -> See: `doc/main/cli/providers.md#project-move` */
 
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -53,47 +30,34 @@ import type {
   ProviderProjectMove,
 } from "./types.ts";
 
-// --- payload item shapes (serializable; opaque to the generic mover) -------
-
 export interface ClaudeProjectPlanItem {
-  /** Absolute path to the encoded directory under `~/.claude/projects/`. */
   oldDir: string;
   newDir: string;
-  /** Old absolute cwd that lives inside each `.jsonl` line's `cwd` field. */
   oldCwd: string;
   newCwd: string;
-  /** JSONL files inside the directory (relative to oldDir). */
   files: string[];
-  /** When `merge` is true, `newDir` already exists and `oldDir`'s files will
-   *  be moved file-by-file into it (collision check on file basenames). */
   merge: boolean;
 }
 
 export interface CodexSessionPlanItem {
-  /** Absolute path to a `rollout-*.jsonl`. */
   file: string;
   oldCwd: string;
   newCwd: string;
 }
 
 export interface CodexConfigPlanItem {
-  /** Absolute path to `~/.codex/config.toml`. */
   file: string;
   oldHeader: string;
   newHeader: string;
 }
 
 export interface CodexThreadsPlanItem {
-  /** Absolute path to `~/.codex/state_5.sqlite`. */
   dbPath: string;
-  /** Thread row ids whose `cwd` (or `agent_path`) matches `oldCwd` (exact or
-   *  subtree under `oldCwd + "/"` in prefix mode). */
   ids: string[];
   oldCwd: string;
   newCwd: string;
 }
 
-/** The folder that moved, as the user named it. */
 interface MovedPath {
   oldPath: string;
   newPath: string;
@@ -113,12 +77,6 @@ function providerHome(inputs: ProjectMoveInputs, id: string, dir: string): strin
   return inputs.providerHomeOverrides?.[id] ?? join(userHome(), dir);
 }
 
-// --- shared fs helpers -----------------------------------------------------
-
-/** Directory entries, ascending. Sorted at the read because everything built
- *  from it is output: the plan rows a move reports, and — for a Claude project
- *  directory — *which* `.jsonl` file the item's `cwd` literal is read from. By
- *  code unit, so it is a property of the names alone. */
 function safeReaddir(dir: string): string[] {
   if (!existsSync(dir)) return [];
   try {
@@ -130,12 +88,10 @@ function safeReaddir(dir: string): string[] {
 
 const READ_BYTES = 64 * 1024;
 const CWD_KEY = '"cwd":"';
-// Claude: `"cwd":"…"` at message top-level.
-// Codex: `…"payload":{ …"cwd":"…", …}` inside session_meta.
 const CWD_FIELD = /"cwd":"([^"\\]*(?:\\.[^"\\]*)*)"/;
 
-/** Read the first `"cwd":"..."` literal from a JSONL file, and no more of the file than
- *  that takes: a log can be larger than the longest string. Returns null on any error. */
+/** Reads no more of the file than the first `cwd` takes: a log can be larger than the longest
+ * string. */
 function readFirstCwd(file: string): string | null {
   let fd: number;
   try { fd = openSync(file, "r"); } catch { return null; }
@@ -147,7 +103,6 @@ function readFirstCwd(file: string): string | null {
       text += decoder.write(buffer.subarray(0, n));
       const literal = CWD_FIELD.exec(text)?.[1];
       if (literal !== undefined) return JSON.parse(`"${literal}"`);
-      // Keep only what can be the start of the field.
       const start = text.lastIndexOf(CWD_KEY);
       text = text.slice(start === -1 ? 1 - CWD_KEY.length : start);
     }
@@ -172,7 +127,6 @@ function jsonEscape(s: string): string {
 
 const BLOCK_BYTES = 16 * 1024 * 1024;
 
-/** The text of a log in blocks of whole lines: a log can be larger than the longest string. */
 function* lineBlocks(file: string): Generator<string> {
   const fd = openSync(file, "r");
   try {
@@ -194,12 +148,9 @@ function* lineBlocks(file: string): Generator<string> {
   }
 }
 
-/** Rekey a log: each record of the moved folder, and of a folder below it. The agent can
- *  work in more than one, and history finds a log by the last folder that it names.
- *
- *  The file keeps its mode and its mtime, because the web app sorts by the mtime. A
- *  latest `"timestamp"` before the mtime is used instead of it: such a file went through a
- *  `cp` or `rsync` after its last message. */
+/** The agent can work in more than one folder, and history finds a log by the last one that it
+ * names. The mtime stays, because it gives the order of the logs of one session; an older last
+ * `timestamp` wins, because `cp` and `rsync` change the mtime. */
 function rewriteCwdInJsonl(file: string, { oldPath, newPath }: MovedPath): void {
   const { mode, mtime } = statSync(file);
   const oldKey = CWD_KEY + jsonEscape(oldPath);
@@ -211,7 +162,7 @@ function rewriteCwdInJsonl(file: string, { oldPath, newPath }: MovedPath): void 
     const out = openSync(tmp, "w", mode);
     try {
       for (const text of lineBlocks(file)) {
-        // Split on the literal (no regex DoS surface). One pass: each path can contain the other.
+        // One pass, because each path can contain the other.
         const [head, ...tails] = text.split(oldKey);
         const next = head + tails.map((tail) => (/^["/]/.test(tail) ? newKey : oldKey) + tail).join("");
         writeFileSync(out, next);
@@ -231,9 +182,6 @@ function rewriteCwdInJsonl(file: string, { oldPath, newPath }: MovedPath): void 
   try { utimesSync(file, time, time); } catch { /* best-effort */ }
 }
 
-/** Walk a JSONL buffer line by line, return the max top-level `timestamp`
- *  field as a Date. Returns null when no parseable timestamp is found.
- *  Uses a substring guard to skip non-message metadata lines cheaply. */
 function maxJsonlTimestamp(raw: string): Date | null {
   let best: number | null = null;
   let start = 0;
@@ -252,16 +200,8 @@ function maxJsonlTimestamp(raw: string): Date | null {
   return best === null ? null : new Date(best);
 }
 
-/** Every `rollout-*.jsonl` under `root`, ascending by full path — the order the
- *  codex section of a move plan reports them in.
- *
- *  The order comes from sorting the collected paths. Ordering the reads cannot
- *  produce it — no traversal order is path order: a directory and a file can
- *  share a prefix (`rollout-a/` next to `rollout-a.jsonl`), and the directory
- *  sorts first as an *entry name* while its children sort after the file as
- *  *paths*. Sorting the result is what makes the contract the one word
- *  "ascending", and it leaves the walk itself free to stay iterative, which owes
- *  nothing to how deep the tree turns out to be. */
+/** Sorted as paths: the entry `rollout-a` comes before `rollout-a.jsonl`, but its files come
+ * after it. */
 function rolloutFiles(root: string): string[] {
   const files: string[] = [];
   const stack: string[] = [root];
@@ -283,8 +223,6 @@ function rolloutFiles(root: string): string[] {
   return files.sort();
 }
 
-// --- Claude adapter --------------------------------------------------------
-
 function firstCwd(dir: string, files: string[]): string | null {
   for (const file of files) {
     const cwd = readFirstCwd(join(dir, file));
@@ -299,12 +237,6 @@ function planClaudeProjects(inputs: ProjectMoveInputs): ClaudeProjectPlanItem[] 
   const oldNorm = normalizePath(inputs.oldPath);
   const items: ClaudeProjectPlanItem[] = [];
 
-  // We compute, for the exact-old cwd and (in prefix mode) every existing
-  // directory whose decoded cwd would map to a child of old, the target
-  // encoded directory name. Because Claude's encoding is lossy we can't
-  // reliably decode arbitrary subpaths; instead we iterate over `.jsonl`
-  // files within each candidate directory and read the literal `cwd` from
-  // the first line that carries one.
   const encodedOld = encodeClaudeCwd(oldNorm);
 
   for (const entry of safeReaddir(root)) {
@@ -316,9 +248,7 @@ function planClaudeProjects(inputs: ProjectMoveInputs): ClaudeProjectPlanItem[] 
     try { isDir = statSync(dir).isDirectory(); } catch { /* skip */ }
     if (!isDir) continue;
 
-    // Read the cwd literal from the first JSONL file that carries one. We
-    // never trust the encoded directory name — the encoding is lossy, so
-    // two distinct cwds can collide on the same directory name.
+    // The encoding of a folder name loses information, so only the `cwd` in a log tells the folder.
     const files = safeReaddir(dir).filter((f) => f.endsWith(".jsonl"));
     if (files.length === 0) continue;
     const cwd = firstCwd(dir, files);
@@ -338,10 +268,6 @@ function planClaudeProjects(inputs: ProjectMoveInputs): ClaudeProjectPlanItem[] 
 
 function moveClaudeProjectDir(item: ClaudeProjectPlanItem, moved: MovedPath): void {
   if (!item.merge) {
-    // Simple case: rename the directory wholesale, then rewrite `cwd` inside
-    // each JSONL. The rename is atomic; the rewrite is per-file best-effort.
-    // rename(2) preserves per-file mtimes; the rewrite step preserves them
-    // again. Together: web app's "modified DESC" sort stays accurate.
     if (!existsSync(dirname(item.newDir))) mkdirSync(dirname(item.newDir), { recursive: true });
     renameSync(item.oldDir, item.newDir);
     for (const f of item.files) {
@@ -350,13 +276,10 @@ function moveClaudeProjectDir(item: ClaudeProjectPlanItem, moved: MovedPath): vo
     }
     return;
   }
-  // Merge case: target dir already exists (encoded collision). Move files one
-  // at a time; refuse to clobber existing files. Leftovers (collisions) stay
-  // in oldDir for manual resolution.
   for (const f of item.files) {
     const src = join(item.oldDir, f);
     const dst = join(item.newDir, f);
-    if (existsSync(dst)) continue; // refuse to clobber
+    if (existsSync(dst)) continue;
     renameSync(src, dst);
     rewriteCwdInJsonl(dst, moved);
   }
@@ -399,8 +322,6 @@ export function claudeProjectMove(): ProviderProjectMove {
   };
 }
 
-// --- Codex adapter ---------------------------------------------------------
-
 function planCodexSessions(inputs: ProjectMoveInputs): CodexSessionPlanItem[] {
   const root = join(providerHome(inputs, "codex", ".codex"), "sessions");
   if (!existsSync(root)) return [];
@@ -423,7 +344,6 @@ function planCodexConfig(inputs: ProjectMoveInputs): CodexConfigPlanItem[] {
 
   const items: CodexConfigPlanItem[] = [];
   const seen = new Set<string>();
-  // [projects."<path>"] — quoted-key table header.
   const re = /^\[projects\."([^"]+)"\]/gm;
   let match: RegExpExecArray | null;
   while ((match = re.exec(raw)) !== null) {
@@ -448,21 +368,15 @@ function planCodexThreads(inputs: ProjectMoveInputs): CodexThreadsPlanItem[] {
   try {
     db = new DatabaseSync(dbPath, { readOnly: true });
   } catch {
-    // Unreadable DB — silent no-op rather than aborting the whole move.
     return [];
   }
 
   try {
-    // Older codex installs may have a different shape; skip silently if the
-    // expected `threads` table isn't present.
     if (!hasThreadsTable(db)) return [];
 
     const oldNorm = normalizePath(inputs.oldPath);
     const newNorm = normalizePath(inputs.newPath);
 
-    // Group hits by (oldCwd, newCwd) so apply can UPDATE one bucket per
-    // transaction. In exact mode there is at most one cwd bucket; in prefix
-    // mode each distinct subtree path becomes its own bucket.
     const buckets = new Map<string, { oldCwd: string; newCwd: string; ids: string[] }>();
     const pushHit = (id: string, oldCwd: string, newCwd: string): void => {
       const key = `${oldCwd} ${newCwd}`;
@@ -471,9 +385,6 @@ function planCodexThreads(inputs: ProjectMoveInputs): CodexThreadsPlanItem[] {
       buckets.set(key, bucket);
     };
 
-    // cwd column — the one the web app filters on. `ORDER BY id`, because an
-    // unordered SELECT leaves the row order to the query plan and these rows
-    // become the plan's `ids` — reported by `project move --json`.
     const cwdRows = inputs.mode === "exact"
       ? db.prepare("SELECT id, cwd FROM threads WHERE cwd = ? ORDER BY id ASC").all(oldNorm) as Array<{ id: string; cwd: string }>
       : db.prepare("SELECT id, cwd FROM threads WHERE cwd = ? OR cwd LIKE ? ORDER BY id ASC")
@@ -484,8 +395,6 @@ function planCodexThreads(inputs: ProjectMoveInputs): CodexThreadsPlanItem[] {
       pushHit(row.id, row.cwd, next);
     }
 
-    // agent_path column — exists in the schema but typically empty. Rewrite if
-    // populated. Column may be absent on older state files, so probe first.
     if (hasColumn(db, "threads", "agent_path")) {
       const apRows = inputs.mode === "exact"
         ? db.prepare("SELECT id, agent_path FROM threads WHERE agent_path = ? ORDER BY id ASC").all(oldNorm) as Array<{ id: string; agent_path: string | null }>
@@ -495,22 +404,15 @@ function planCodexThreads(inputs: ProjectMoveInputs): CodexThreadsPlanItem[] {
         if (typeof row.agent_path !== "string") continue;
         const next = translatePath(row.agent_path, inputs.oldPath, inputs.newPath, inputs.mode);
         if (next === null || next === row.agent_path) continue;
-        // agent_path lives in the same row; we use the exact oldNorm/newNorm
-        // bucket so apply rewrites both columns in lockstep for the row.
         pushHit(row.id, oldNorm, newNorm);
       }
     }
 
     const items: CodexThreadsPlanItem[] = [];
     for (const bucket of buckets.values()) {
-      // Dedupe ids — a row can match via both cwd and agent_path. Sorted
-      // because the two queries contribute their hits one after the other, so
-      // each half is ascending but the concatenation is not.
       const ids = [...new Set(bucket.ids)].sort();
       items.push({ dbPath, ids, oldCwd: bucket.oldCwd, newCwd: bucket.newCwd });
     }
-    // `oldCwd` identifies a bucket — `newCwd` is a function of it — so ordering
-    // by it is total, and the reported subtrees read in path order.
     return items.sort((a, b) => (a.oldCwd < b.oldCwd ? -1 : a.oldCwd > b.oldCwd ? 1 : 0));
   } finally {
     try { db.close(); } catch { /* best-effort */ }
@@ -546,10 +448,6 @@ function rewriteCodexConfig(file: string, items: CodexConfigPlanItem[]): void {
   replaceFile(file, raw);
 }
 
-/** Apply codex threads-table rewrites. Each plan item carries a bucket of row
- *  ids that share the same (oldCwd, newCwd) translation. Wraps every db's
- *  worth of updates in BEGIN/COMMIT for atomicity. Returns the total number
- *  of rows updated. */
 function applyCodexThreads(
   dbPath: string,
   items: CodexThreadsPlanItem[],
@@ -557,7 +455,7 @@ function applyCodexThreads(
   if (!existsSync(dbPath)) return 0;
   let db: DatabaseSync;
   try {
-    db = new DatabaseSync(dbPath); // read-write
+    db = new DatabaseSync(dbPath);
   } catch {
     return 0;
   }
@@ -579,7 +477,6 @@ function applyCodexThreads(
           const r1 = updateCwd.run(item.newCwd, id, item.oldCwd);
           if ((r1.changes ?? 0) > 0) updated += 1;
           if (updateAgentPath) {
-            // Same oldCwd → newCwd applies to agent_path when it matches.
             updateAgentPath.run(item.newCwd, id, item.oldCwd);
           }
         }
@@ -629,7 +526,6 @@ export function codexProjectMove(): ProviderProjectMove {
         rewriteCwdInJsonl(item.file, moved);
       }
 
-      // Group codex config items by file so we read+write each file once.
       const configByFile = new Map<string, CodexConfigPlanItem[]>();
       for (const item of config) {
         const arr = configByFile.get(item.file) ?? [];
@@ -642,9 +538,6 @@ export function codexProjectMove(): ProviderProjectMove {
         codexConfig += items.length;
       }
 
-      // Group codex threads by db path; each DB gets one open + one transaction
-      // covering every bucket (we never have more than one DB in practice, but
-      // grouping keeps the structure honest).
       const threadsByDb = new Map<string, CodexThreadsPlanItem[]>();
       for (const item of threads) {
         const arr = threadsByDb.get(item.dbPath) ?? [];

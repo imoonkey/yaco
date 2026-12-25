@@ -1,13 +1,5 @@
-/** `yaco agent hook-event <EventName>` — provider hook entry point.
- *
- *  Reads JSON from stdin, applies the event to the live session state. The
- *  provider hook configs written by `yaco agent hooks install` point here.
- *
- *  Wire-protocol parity: silently no-op when the session isn't yaco-managed
- *  (no state file, no tmux session, malformed JSON), because hooks are
- *  invoked by Claude/Codex on every event regardless of whether yaco is
- *  tracking the session.
- */
+/** The providers call it for each event, also in a session that yaco does not manage: it then
+ * does nothing and gives no error. */
 import { readFileSync } from "fs";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { ok, type Result } from "../../lib/core/result.ts";
@@ -47,8 +39,6 @@ export async function handleHookEvent(
       input = JSON.parse(raw) as HookInput;
     }
   } catch {
-    // Malformed JSON or empty stdin — treat as no-op, mirroring the old
-    // shell handler's silent-on-error contract.
     return ok({ event: eventName, applied: false, reason: "no-input" });
   }
 
@@ -56,7 +46,6 @@ export async function handleHookEvent(
   return ok({ event: eventName, applied: true });
 }
 
-/** The process of a hook, started by `bin/yaco.mjs`. A failure never blocks the agent loop. */
 export async function runHook(argv: string[]): Promise<never> {
   try {
     await handleHookEvent(argv);

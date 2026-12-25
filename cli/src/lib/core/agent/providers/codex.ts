@@ -67,9 +67,9 @@ export const codexProvider: TuiProvider = {
     },
 
     normalizeResumeArgs(args: string[]): string[] {
-      const id = extractResume(args);
+      const id = extractResume(args, VALUE_FLAGS);
       if (!id) return [...args];
-      return ["resume", id, ...stripResume(args)];
+      return ["resume", id, ...stripResume(args, VALUE_FLAGS)];
     },
 
     normalizeStartArgs(ctx): string[] {

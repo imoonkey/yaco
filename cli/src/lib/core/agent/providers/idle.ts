@@ -1,14 +1,6 @@
-/** Provider-agnostic idle/busy detection over rendered tmux pane text.
- *
- *  Idle patterns come from every registered provider; busy patterns
- *  are structural (no verb lists, no spinner glyphs) and shared across
- *  providers. */
-
 import { listProviders } from "./index.ts";
 
-/** Patterns that indicate the agent is actively processing. Purely structural:
- *  no word lists (verbs rotate) and no specific spinner chars (they vary across
- *  versions/models). */
+/** No verbs and no spinner characters: they change with the version and the model. */
 const BUSY_PATTERNS: readonly RegExp[] = [
   /esc to interrupt/i,
   /\(\d+[smh][^)]*·/, // Timer with "·" separator: "(5s ·", "(57m 19s · ↓ ..."
@@ -22,20 +14,16 @@ function relevantOutputWindow(output: string, tail: number = 40): string {
   return lines.slice(-tail).join("\n");
 }
 
-/** True when the live UI area (last ~12 lines) shows a busy indicator. */
 export function showsBusy(output: string): boolean {
   const liveTail = relevantOutputWindow(output, 12);
   return BUSY_PATTERNS.some((pat) => pat.test(liveTail));
 }
 
-/** True when the rendered pane shows an idle prompt and no live busy indicator. */
 export function isIdle(output: string): boolean {
   const lastLines = relevantOutputWindow(output);
   if (!lastLines) return false;
-  // Busy indicators only count if they appear in the live UI area (last ~12
-  // lines). The MCP-boot "(0s · esc to interrupt)" line scrolls up into
-  // history once the prompt comes back; it stays detectable in the broader
-  // 40-line window for many seconds, which would otherwise mask idle.
+  // Only the last ~12 lines: "(0s · esc to interrupt)" from the start of the MCP servers scrolls up
+  // and stays in the 40 lines for some seconds.
   if (showsBusy(output)) return false;
   return listProviders().some((p) => p.detection.idlePatterns.some((pat) => pat.test(lastLines)));
 }

@@ -1,10 +1,3 @@
-/** Public surface of yaco-cli/core/paths.
- *
- *  Re-exports the runtime root resolver, the fixed project layout, and the
- *  registry helpers. Importers should always go through this barrel so
- *  the underlying file layout can change without churning callers.
- */
-
 export {
   getYacoHome,
   projectsFile,
