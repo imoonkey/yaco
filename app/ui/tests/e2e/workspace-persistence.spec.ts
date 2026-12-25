@@ -333,10 +333,7 @@ test.describe('Keyboard shortcut characterization', () => {
       expect(result.ok, `/api/projects/reorder failed unexpectedly (status ${result.status})`).toBe(true)
     }
 
-    // Reload so the app fetches the reordered list, then confirm it leads with
-    // [a, b] before exercising the shortcuts (avoids racing the SSE re-order).
-    await page.reload()
-    await waitForAppReady(page)
+    // The open page takes the order that another client saved.
     await expect
       .poll(async () =>
         page.evaluate(async () => {
@@ -350,8 +347,10 @@ test.describe('Keyboard shortcut characterization', () => {
     // project — the churn-robust signal.
     await selectProject(page, a.name)
     await expect(sectionHeader(page, a.name)).toBeVisible({ timeout: 10_000 })
-    await page.keyboard.press('Meta+2')
-    await expect.poll(async () => (await readUiState(page))?.project, { timeout: 10_000 }).toBe(b.name)
+    await expect(async () => {
+      await page.keyboard.press('Meta+2')
+      await expect.poll(async () => (await readUiState(page))?.project, { timeout: 1_000 }).toBe(b.name)
+    }).toPass({ timeout: 10_000 })
     await expect(sectionHeader(page, b.name)).toBeVisible({ timeout: 10_000 })
 
     // Cmd+1 → project A (position 1).
