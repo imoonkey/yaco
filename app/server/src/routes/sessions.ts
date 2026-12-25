@@ -3,7 +3,7 @@ import { createMiddleware } from 'hono/factory'
 import { UPLOAD_MAX_BYTES, UPLOAD_MAX_PER_MESSAGE } from '../lib/constants'
 import { getHistory } from '../lib/history'
 import { withoutMarkdown } from '../lib/plain-text'
-import { answerAgentSession, closeAgentSession, continueStoppedSessions, closeAgentMenu, interruptAgentSession, readSessionsFromStateFiles, readSessionTree, readAllSessionsFromStateFiles, readStateFiles, renameAgentSession, sendToSession, openAgentSession, takesInputNow, type AgentSessionState } from '../lib/agent'
+import { answerAgentSession, closeAgentSession, continueStoppedSessions, closeAgentMenu, interruptAgentSession, takeBackInput, readSessionsFromStateFiles, readSessionTree, readAllSessionsFromStateFiles, readStateFiles, renameAgentSession, sendToSession, openAgentSession, takesInputNow, type AgentSessionState } from '../lib/agent'
 import { YacoCommandError, failFromCliError } from '../lib/yaco-cli'
 import { loadProjects } from '../lib/projects'
 import { computeProjectSessionCounts } from '../lib/session-counts'
@@ -388,6 +388,17 @@ app.get('/:handle/menu', withState, async (c) => {
   }
 })
 
+app.post('/:handle/take-back', withState, async (c) => {
+  const { text, waiting } = await c.req.json<{ text?: unknown; waiting?: unknown }>().catch(() => ({ text: undefined, waiting: undefined }))
+  if (typeof text !== 'string' || !text.trim()) return fail(c, 400, 'text required')
+  try {
+    await takeBackInput(c.req.param('handle'), text, waiting === true)
+    return c.json({})
+  } catch (e) {
+    return failKeys(c, e)
+  }
+})
+
 app.post('/:handle/close-menu', withState, async (c) => {
   try {
     await closeAgentMenu(c.req.param('handle'))
@@ -425,12 +436,16 @@ app.post('/:handle/answer', async (c) => {
 })
 
 /** Time for the TUI to put a stopped prompt back into its input box. */
-const INPUT_RETURN_MS = 500
+const INPUT_RETURN_MS = 2000
+const INPUT_LOOK_MS = 250
 
 async function inputHeldAfterStop(handle: string, provider: string): Promise<boolean> {
-  await sleep(INPUT_RETURN_MS)
   try {
-    return hasTypedInput(await captureSessionScreen(handle), provider)
+    for (const end = Date.now() + INPUT_RETURN_MS; Date.now() < end;) {
+      await sleep(INPUT_LOOK_MS)
+      if (hasTypedInput(await captureSessionScreen(handle), provider)) return true
+    }
+    return false
   } catch (e) {
     console.warn(`[sessions] cannot read the input box of ${handle} after a stop:`, e)
     return false // The stop itself worked, and the next send looks again.

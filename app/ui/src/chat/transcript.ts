@@ -24,6 +24,8 @@ export type ChatItem = { key: string; ts: string | null; leaves?: number; folder
   /** In tokens, for the notice of the compaction that comes after it. */
   | { kind: 'compact_sizes'; before: number; after: number }
   | { kind: 'subagent'; callId: string; name: string; role?: string; agentId?: string }
+  /** A message that waited and is in the input box of the terminal again. It draws nothing. */
+  | { kind: 'taken_back'; text: string }
   /** What it does from here on. It draws nothing: `subagents.ts` joins it to its row. */
   | { kind: 'subagent_state'; agentId: string; callId?: string; state: 'running' | 'done' | 'failed' | 'stopped'; durationMs?: number }
   /** `isPlain`: it has no line. */
@@ -46,11 +48,11 @@ export interface Diff {
   files?: { path: string; added: number; removed: number }[]
 }
 type ItemOf<K extends ChatItem['kind']> = ChatItem & { kind: K }
+type HiddenKind = 'branch' | 'subagent_state' | 'compact_sizes' | 'taken_back'
 type ToolItem = ItemOf<'tool'>
 type ToolResultItem = ItemOf<'tool_result'>
 export type ThoughtItem = ItemOf<'thought'>
 export type SubagentItem = ItemOf<'subagent'>
-type HiddenKind = 'branch' | 'subagent_state' | 'compact_sizes'
 export type MessageItem = Exclude<ChatItem, ToolItem | ToolResultItem | ThoughtItem | SubagentItem | ItemOf<HiddenKind>>
 
 /** A byte range of one log; offsets of two logs do not compare. `logId` is null while the session
@@ -84,7 +86,7 @@ export interface SessionContext {
 export const offsetOf = (item: ChatItem): number => Number.parseInt(item.key, 10)
 
 const isHidden = (item: ChatItem): item is ItemOf<HiddenKind> =>
-  item.kind === 'branch' || item.kind === 'subagent_state' || item.kind === 'compact_sizes'
+  item.kind === 'branch' || item.kind === 'subagent_state' || item.kind === 'compact_sizes' || item.kind === 'taken_back'
 
 /** It says no more than the rows around it. */
 export const isAside = (item: ChatItem): boolean => item.kind === 'turn_end' || (item.kind === 'notice' && item.finished !== undefined)
@@ -343,6 +345,8 @@ export interface SentMessage {
   queued: boolean
   /** Its request has not begun: it waits for a denial. */
   waits?: true
+  /** Edit takes it back. The log can say so before the text is in the draft. */
+  returns?: true
   logId: string | null
   after: number
   /** The log shows this text although the request is still out. Another client can
@@ -411,9 +415,10 @@ export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
 
   const open = sent.flatMap((message, i) => {
     if (i < joined) return []
-    if (message.waits) return [message]
+    if (message.waits || message.returns) return [message]
     const sending = message.state === 'sending'
     if (message.logId !== null && message.logId !== page.logId) return sending ? [message] : []
+    if (!sending && page.items.some(item => item.kind === 'taken_back' && offsetOf(item) >= message.after && contentKey(item.text) === contentKey(message.text))) return []
     if (message.seen || (uncovered !== -1 && i >= uncovered)) return [message]
     const after = Math.max(message.after, floor)
     const text = asLogged(message)
@@ -472,7 +477,8 @@ export const loggedAnswer = (blocks: ChatBlock[], end: number): string | undefin
   blocks.find(block => block.kind === 'message' && block.item.kind === 'assistant' && !block.isOpenQuestion && Number.parseInt(block.key, 10) >= end)?.key
 
 export const SPAN_STEP = 200
-const BLOCKS_ABOVE = 100
+/** A jump waits for all of them. */
+const AROUND = { above: 50, below: 100 }
 export const NEWEST: Span = { from: SPAN_STEP, to: 0 }
 
 export const blocksIn = <Row>(blocks: Row[], { from, to }: Span): Row[] =>
@@ -485,7 +491,7 @@ export function spanAround(rows: { key: string; blocks?: ChatBlock[] }[], place:
   const own = find(place)
   const at = own === -1 ? find(place.replace(/ fold$/, '')) : own
   const below = rows.length - at
-  return at === -1 ? null : { from: below + BLOCKS_ABOVE, to: Math.max(0, below - SPAN_STEP) }
+  return at === -1 ? null : { from: below + AROUND.above, to: Math.max(0, below - AROUND.below) }
 }
 
 export function visibleItems(items: ChatItem[], end: number | undefined): ChatItem[] {

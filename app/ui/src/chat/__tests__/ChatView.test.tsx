@@ -15,7 +15,7 @@ import type { LiveTurn } from '../live'
 import { storedPlace, storePlace } from '../storedPlace'
 import type { ChatItem, ChatPage } from '../transcript'
 
-const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn(), fetchSuggestion: vi.fn(), fetchPrompt: vi.fn(), answerPrompt: vi.fn(), fetchMenu: vi.fn(), closeMenu: vi.fn(), fetchComposerCatalog: vi.fn(), fetchSessionFiles: vi.fn(), uploadImage: vi.fn(), uploadUrl: (name: string) => `/u/${name}` }))
+const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn(), fetchSuggestion: vi.fn(), fetchPrompt: vi.fn(), answerPrompt: vi.fn(), takeBack: vi.fn(), fetchMenu: vi.fn(), closeMenu: vi.fn(), fetchComposerCatalog: vi.fn(), fetchSessionFiles: vi.fn(), uploadImage: vi.fn(), uploadFile: vi.fn(async (file: File) => `/up/${file.name}`), uploadUrl: (name: string) => `/u/${name}`, chatImageUrl: () => '/i' }))
 vi.mock('../../hooks/useApi', () => api)
 
 const signals = vi.hoisted(() => new Set<(event: { data: string }) => void>())
@@ -92,6 +92,7 @@ beforeEach(() => {
   api.fetchSuggestion.mockReset().mockResolvedValue(null)
   api.fetchPrompt.mockReset().mockResolvedValue(null)
   api.fetchMenu.mockReset().mockResolvedValue(null)
+  api.takeBack.mockReset().mockRejectedValue(new ApiError(409, { error: 'the box holds other text' }))
   api.closeMenu.mockReset().mockResolvedValue(undefined)
   api.fetchComposerCatalog.mockReset().mockResolvedValue({ skillPrefix: '/', filePrefix: '@', commands: [], skills: [], builtins: [] })
   api.fetchSessionFiles.mockReset().mockResolvedValue([])
@@ -320,8 +321,9 @@ describe('session status', () => {
     })
 
     it('come back into the draft when the terminal refuses them', async () => {
-      const { finish } = await deny()
+      const { finish, update } = await deny()
       api.sendToSession.mockRejectedValue(new ApiError(409, { error: 'busy' }))
+      update({ status: 'idle' })
       await finish()
       expect(input().value).toBe('use python')
       expect(screen.getByText('Not sent: busy')).toBeTruthy()
@@ -671,9 +673,9 @@ describe('a message that waits its turn', () => {
     type('then run it')
     enter()
     await tick()
-    expect(sentText()).toBe('then run itQueued')
+    expect(sentText()).toBe('then run itQueued · Edit')
     await tick(60_000)
-    expect(sentText()).toBe('then run itQueued')
+    expect(sentText()).toBe('then run itQueued · Edit')
     log = { ...log, items: [...log.items, user(10, 'then run it')], end: 20 }
     await tick(1000)
     expect(screen.queryByTestId('chat-sent')).toBeNull()
@@ -698,7 +700,7 @@ describe('a message that waits its turn', () => {
     type('then run it')
     enter()
     await tick()
-    expect(screen.getAllByTestId('chat-sent')[1].textContent).toBe('then run itQueued')
+    expect(screen.getAllByTestId('chat-sent')[1].textContent).toBe('then run itQueued · Edit')
   })
 
   it('is there after a reload, and settles on a record older than the newest page', async () => {
@@ -713,7 +715,7 @@ describe('a message that waits its turn', () => {
     const reloaded = await import('../ChatView')
     const view = render(<reloaded.ChatView session={session({ status: 'processing' })} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} files={{ open: () => {}, showChanges: () => {} }} />)
     await tick()
-    expect(sentText()).toBe('then run itQueued')
+    expect(sentText()).toBe('then run itQueued · Edit')
     view.unmount()
 
     vi.resetModules()
@@ -787,6 +789,144 @@ describe('a message that waits its turn', () => {
     expect(button('Open Terminal')).toBeTruthy()
     expect(screen.queryByText(/^Working/)).toBeNull()
     expect(input().value).toBe('go on')
+  })
+})
+
+describe('a new session', () => {
+  it('says that a dialog is open in the terminal, before the first message', async () => {
+    log = { items: [], start: 0, end: 0, logId: 'log' }
+    api.fetchMenu.mockResolvedValue({ closes: false })
+    mount({ status: 'idle' })
+    await tick()
+    expect(api.fetchMenu).not.toHaveBeenCalled()
+    await tick(1000)
+    expect(screen.getByRole('alert').textContent).toBe('A menu or panel is open in Terminal')
+    expect(button('Open Terminal')).toBeTruthy()
+    api.fetchMenu.mockResolvedValue(null)
+    await tick(2000)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it.each([
+    ['one with messages', {}, true], ['one that works', { status: 'processing' as const }, false], ['one that nobody sees', {}, false],
+  ])('looks at no other session: %s', async (what, fields, hasItems) => {
+    if (!hasItems) log = { items: [], start: 0, end: 0, logId: 'log' }
+    mount(fields, { visible: what !== 'one that nobody sees' })
+    await tick(6000)
+    expect(api.fetchMenu).not.toHaveBeenCalled()
+  })
+})
+
+describe('a message that comes back', () => {
+  beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => {}); api.takeBack.mockResolvedValue(undefined) })
+
+  it('the prompt of a Stop before the first output is a draft again', async () => {
+    api.interruptSession.mockResolvedValue({ inputHeld: true })
+    log = { ...log, items: [user(10, 'write a poem')], end: 20 }
+    mount({ status: 'processing' })
+    await tick()
+    type('and more')
+    fireEvent.click(button('Stop'))
+    await tick()
+    expect(api.takeBack.mock.calls).toEqual([['a-1', 'write a poem', false]])
+    expect(input().value).toBe('write a poem\nand more')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('a prompt with a picture stays in the terminal, which says so', async () => {
+    api.interruptSession.mockResolvedValue({ inputHeld: true })
+    log = { ...log, items: [item(10, { kind: 'user', text: 'look', images: 1 })], end: 20 }
+    mount({ status: 'processing' })
+    await tick()
+    fireEvent.click(button('Stop'))
+    await tick()
+    expect(api.takeBack).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert').textContent).toMatch(/holds unsent text/)
+  })
+
+  it('Edit takes all that waits back into the draft', async () => {
+    log = { ...log, items: [user(0, 'go'), item(5, { kind: 'assistant', text: 'I work' })] }
+    mount({ status: 'processing' })
+    await tick()
+    for (const text of ['one', 'two']) { type(text); enter(); await tick() }
+    expect(screen.getAllByRole('button', { name: 'Edit' })).toHaveLength(1)
+    type('three')
+    fireEvent.click(button('Edit'))
+    await tick()
+    expect(api.takeBack.mock.calls).toEqual([['a-1', 'one\ntwo', true]])
+    expect(input().value).toBe('one\ntwo\nthree')
+    expect(screen.queryAllByTestId('chat-sent')).toEqual([])
+  })
+
+  const editOne = async (own = '') => {
+    log = { ...log, items: [user(0, 'go'), item(5, { kind: 'assistant', text: 'I work' })] }
+    mount({ status: 'processing' })
+    await tick()
+    type('one')
+    enter()
+    await tick()
+    type(own)
+    let settle = { resolve: () => {}, reject: (_: unknown) => {} }
+    api.takeBack.mockReturnValue(new Promise<void>((resolve, reject) => { settle = { resolve, reject } }))
+    fireEvent.click(button('Edit'))
+    return settle
+  }
+
+  it('stays as not confirmed when the answer is lost, and is not in the draft too', async () => {
+    const { reject } = await editOne()
+    expect(input().value).toBe('')
+    reject(new TypeError('Failed to fetch'))
+    await tick()
+    expect(input().value).toBe('')
+    expect(screen.getByTestId('chat-sent').textContent).toBe('oneNot confirmed. Check Terminal.')
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+    expect(screen.getByRole('alert').textContent).toBe('Not confirmed: Failed to fetch')
+  })
+
+  it('stays in its bubble until the draft has it', async () => {
+    const { resolve } = await editOne()
+    log = { ...log, end: 40, items: [...log.items, item(30, { kind: 'taken_back', text: 'one' })] }
+    await tick(3000)
+    expect(api.fetchChatPage.mock.calls.length).toBeGreaterThan(1)
+    expect(screen.getByTestId('chat-sent').textContent).toContain('one')
+    expect(JSON.parse(localStorage.getItem('yaco-chat-sent:a-1')!)).toMatchObject([{ text: 'one', returns: true }])
+    resolve()
+    await tick()
+    expect(input().value).toBe('one')
+    expect(localStorage.getItem('yaco-chat-sent:a-1')).toBeNull()
+  })
+
+  it('there is no Edit while a file is on its way into the draft', async () => {
+    log = { ...log, items: [user(0, 'go'), item(5, { kind: 'assistant', text: 'I work' })] }
+    mount({ status: 'processing' })
+    await tick()
+    type('one')
+    enter()
+    await tick()
+    act(() => updateChatSession('a-1', () => ({ uploading: 1 })))
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+  })
+
+  it('stays when the agent has it already, and the draft is the one of the user', async () => {
+    const { reject } = await editOne('\nmine')
+    enter()
+    act(() => addToDraft('a-1', '> a comment'))
+    reject(new ApiError(409, { error: 'the agent has the message already' }))
+    await tick()
+    expect(screen.getByRole('alert').textContent).toBe('Cannot edit it: the agent has the message already')
+    expect(screen.getAllByTestId('chat-sent')).toHaveLength(1)
+    expect(input().value).toBe('\nmine\n\n> a comment')
+    expect(api.sendToSession).toHaveBeenCalledTimes(1)
+  })
+
+  it('comes above what the user types meanwhile, with the caret in its words', async () => {
+    const { resolve } = await editOne('mine')
+    input().focus()
+    act(() => { type('mine too'); input().setSelectionRange(4, 4); fireEvent.select(input()) })
+    resolve()
+    await tick()
+    expect(input().value).toBe('one\nmine too')
+    expect(input().selectionStart).toBe(8)
   })
 })
 
@@ -1634,6 +1774,30 @@ describe('images', () => {
     fireEvent.drop(screen.getByTestId('chat-view'), { dataTransfer })
     await tick()
     expect(thumbs()).toEqual(['/u/srv-a', '/u/srv-b'])
+  })
+  it('puts the path of any other file into the draft', async () => {
+    mount()
+    await tick()
+    type('read')
+    paste([file('a.pdf', 4, 'application/pdf'), file('b'), file('photo.heic', 4, 'image/heic')], ['Files'])
+    expect(button('Send').disabled).toBe(true)
+    await tick()
+    expect(thumbs()).toEqual(['/u/srv-b'])
+    expect(input().value).toBe('read /up/a.pdf /up/photo.heic ')
+    input().setSelectionRange(0, 4) // To copy it, while the next one is on its way.
+    fireEvent.select(input())
+    paste([file('c.txt', 4, 'text/plain')], ['Files'])
+    await tick()
+    expect(input().value).toBe('read /up/a.pdf /up/photo.heic /up/c.txt ')
+    expect(button('Send').disabled).toBe(false)
+  })
+  it('a dropped folder says so', async () => {
+    mount()
+    await tick()
+    const items = [{ webkitGetAsEntry: () => ({ isDirectory: true }) }]
+    fireEvent.drop(screen.getByTestId('chat-view'), { dataTransfer: { files: [file('src', 4, '')], items, types: ['Files'], dropEffect: '' } })
+    await tick()
+    expect(screen.getByRole('alert').textContent).toBe('Not attached: a folder. Write its path.')
   })
   it('a blocked session takes no image, and a drop does not leave the app', async () => {
     mount({ status: 'blocked' })

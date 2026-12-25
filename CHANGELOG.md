@@ -12,6 +12,9 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Answer faster in Chat.** Several questions come one at a time, with Back, and the digits choose as in the terminal.
   What you type under a permission request goes out with "Deny and send", and an edit shows its changed lines.
   Escape stops the agent, a long draft gets more room, and questions in plan mode can be answered too.
+- **Take a message back.** A prompt that you stop before Claude begins, and messages that wait ("Edit"), are in your draft
+  again. Quote puts a selection of the chat into it, and a file that you drop or paste is there as a path.
+  A patch of Codex can be allowed or denied in Chat.
 - **Chat is easier to read.** The work of older turns is one line that a tap opens; answers, questions and errors stay in view.
   A command says what it does, a changed file has its name and lines, and a turn its time. A long output has "Show all",
   a diff the colors of its code, a code block a wrap button, and you see the pictures that the agent looked at.

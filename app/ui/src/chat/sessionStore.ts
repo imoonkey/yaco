@@ -89,10 +89,10 @@ function loadList<T>(key: string): T[] {
 }
 
 /** The answer to a request that was out at the reload never comes: the log decides. One that waited
- * for a denial possibly never went out. */
+ * for a denial possibly never went out, and one that Edit took back is possibly only here. */
 const loadSent = (handle: string): SentMessage[] =>
   loadList<SentMessage>(sentKey(handle)).filter(m => !m.seen)
-    .map(({ waits, ...m }) => (m.state === 'sending' ? { ...m, state: waits ? 'unconfirmed' : 'pending' } : m))
+    .map(({ waits, ...m }) => (m.state === 'sending' || m.returns ? { ...m, state: waits || m.returns ? 'unconfirmed' : 'pending' } : m))
 
 type Choices = ChatSession['choices']
 const loadChoices = (handle: string): Choices => Object.fromEntries(loadList<[string, PromptChoice[]]>(choicesKey(handle)))

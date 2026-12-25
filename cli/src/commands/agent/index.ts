@@ -16,6 +16,7 @@ import { ask, ASK_USAGE, renderAsks } from "./ask.ts";
 import { askParent } from "./ask-parent.ts";
 import { interrupt } from "./interrupt.ts";
 import { closeMenu } from "./close-menu.ts";
+import { takeBack } from "./take-back.ts";
 import { continueStopped } from "./continue.ts";
 import { capture } from "./capture.ts";
 import { kill, killAll } from "./kill.ts";
@@ -59,6 +60,8 @@ const USAGE = `  yaco agent start <provider> ["prompt"] [-n|--name <handle>] [--
   yaco agent ask-parent <name>                  (the app: tell the parent of a session about its permission request)
   yaco agent interrupt <name>                   (stop the current turn; refuses while a dialog is open)
   yaco agent close-menu <name>                  (one Escape to a menu that says that Escape closes it)
+  yaco agent take-back <name> --stdin [--waiting]   (delete the text on stdin from the input box, if that is all it holds;
+                                                 --waiting: Claude, first bring all messages that wait into the box)
   yaco agent continue <name>... | --all         (go on after the usage limit: closes its menu, then sends one message;
                                                  --all: each session that stopped there, only for the user)
   yaco agent wait <name> [--idle | --from-start | --cursor <token> --offset <bytes>] [--timeout-ms <ms>] [--json]
@@ -123,7 +126,7 @@ function helpOf(sub: string): string {
 
 /** Subcommands without a help text of their own, where `--help` is a flag at any place. */
 const HELP_ANYWHERE = new Set([
-  "answer", "ask", "ask-parent", "capture", "close-menu", "continue", "interrupt", "kill", "list", "mark-crashed", "rename", "status", "whoami",
+  "answer", "ask", "ask-parent", "capture", "close-menu", "continue", "interrupt", "kill", "list", "mark-crashed", "rename", "status", "take-back", "whoami",
 ]);
 
 /** `send` passes text on: after its first argument, `--help` is a part of the message. `start`
@@ -147,6 +150,7 @@ interface ParsedSubArgs {
     path?: string;
     stdin: boolean;
     ifReady: boolean;
+    waiting: boolean;
     ifUnused: boolean;
     scheduled: boolean;
     draft: boolean;
@@ -163,6 +167,7 @@ function emptyOpts(): ParsedSubArgs["options"] {
     stripAnsi: true,
     json: false,
     stdin: false,
+    waiting: false,
     ifReady: false,
     ifUnused: false,
     scheduled: false,
@@ -198,6 +203,7 @@ const SUB_FLAGS = {
   "ask-parent": [],
   interrupt: [],
   "close-menu": [],
+  "take-back": ["--stdin", "--waiting"],
   continue: ["--all"],
   capture: ["--lines", "--strip-ansi", "--wait"],
   kill: ["--all", "--if-unused"],
@@ -238,6 +244,7 @@ function parseSubArgs(sub: keyof typeof SUB_FLAGS, argv: string[]): ParsedSubArg
       case "--if-unused": options.ifUnused = true; break;
       case "--wait": options.wait = true; break;
       case "--stdin": options.stdin = true; break;
+      case "--waiting": options.waiting = true; break;
       case "--if-ready": options.ifReady = true; break;
       case "--scheduled": options.scheduled = true; break;
       case "--draft": options.draft = true; break;
@@ -515,6 +522,14 @@ export async function handleAgent(
         { interrupted },
         () => (interrupted ? `interrupted ${name}\n` : `${name} is not processing; nothing to interrupt\n`),
       );
+    }
+
+    case "take-back": {
+      const { positional, options } = parseSubArgs("take-back", rest);
+      const name = positional[0];
+      if (!name || positional.length !== 1 || !options.stdin) throw new CliError(ErrCode.USAGE, "yaco agent take-back <name> --stdin [--waiting]");
+      await takeBack(name, readAllStdin(), options);
+      return dual(options.json || opts.json, { takenBack: true }, () => `the input box of ${name} is empty\n`);
     }
 
     case "close-menu": {

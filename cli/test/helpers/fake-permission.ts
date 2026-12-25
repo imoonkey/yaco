@@ -4,7 +4,7 @@
 import type { PromptPermission } from "../../src/lib/core/agent/prompts.ts";
 import { wrap } from "./fake-dialog.ts";
 
-export type CallPermission = Exclude<PromptPermission, { kind: "plan" }>;
+export type CallPermission = Exclude<PromptPermission, { kind: "plan" | "patch" }>;
 
 export type Taken = "once" | "always" | "denied";
 

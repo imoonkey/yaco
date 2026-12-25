@@ -1,7 +1,7 @@
 // The place where the user reads, over a reload: a phone drops a page in the background. Only in
 // this window, and without any text.
 import { LIVE_ANSWER, toBlocks, visibleItems, type Transcript } from './transcript'
-import { foldTurns, loggedPlace } from './turnFold'
+import { foldTurns, loggedPlace, type ChatRow } from './turnFold'
 import type { ReadingPlace } from './sessionStore'
 
 interface StoredPlace {
@@ -47,6 +47,9 @@ export function movePlaces(renames: ReadonlyMap<string, string>): void {
   }
 }
 
+/** It has the last key of its turn, and stands above the answer. */
+const isTurnLine = (row: ChatRow): boolean => row.kind === 'message' && row.item.kind === 'turn_end'
+
 /** `wait`: an older page has it. Null: another log, or nothing is left there. With more of the log
  * read, a group of tools can start earlier, so the block that has the key now counts. */
 export function placeIn(page: Transcript, { logId, end, key, top, openRows, working: ids = [] }: StoredPlace): ReadingPlace | 'wait' | null {
@@ -62,6 +65,6 @@ export function placeIn(page: Transcript, { logId, end, key, top, openRows, work
   }
   const rows = foldTurns(toBlocks(visibleItems(page.items, end), page.items), working, page.start > 0)
     .flatMap(row => (row.kind === 'fold' && open.has(row.id) ? [row, ...row.blocks] : [row]))
-  const row = rows.find(row => row.key === key) ?? rows.findLast(row => Number.parseInt(row.key, 10) <= at)
+  const row = rows.find(row => row.key === key) ?? rows.findLast(row => !isTurnLine(row) && Number.parseInt(row.key, 10) <= at)
   return row ? { epoch: page.epoch, frozen: { end, sent: [], preview: null, working }, openRows: open, key: row.key, top } : null
 }

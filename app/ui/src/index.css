@@ -499,7 +499,7 @@
 .chat-fold-button:hover { color: var(--sol-text-dark); }
 .chat-path { color: var(--sol-blue); cursor: pointer; }
 .chat-path:hover { text-decoration: underline; }
-.markdown-preview.chat-markdown .chat-path code { color: inherit; }
+.markdown-preview .chat-path code { color: inherit; }
 .chat-file-path { font-family: var(--font-mono); overflow-wrap: anywhere; }
 .chat-bubble {
   width: fit-content;
@@ -618,6 +618,9 @@
 .chat-notice[data-error], .chat-notice[data-error] .chat-disclosure { color: var(--sol-status-error); }
 @media (pointer: coarse) {
   .chat-disclosure { min-height: 34px; }
+  /* Rows of one line, 30px from one to the next. They lie over each other by 4px, and to a text they keep their distance. */
+  .chat-block:has(> [data-disclosure] > .chat-disclosure) + .chat-block:has(> [data-disclosure] > .chat-disclosure) { margin-top: -16px; }
+  [data-disclosure] + [data-disclosure] { margin-top: -4px; }
 }
 .chat-subagents {
   border: 1px solid var(--sol-border);
@@ -736,6 +739,9 @@
   border: 1px solid color-mix(in srgb, var(--sol-text-dim) 30%, transparent);
   box-shadow: var(--elevation-2);
 }
+/* Below the end of the selection: above it a phone has its own menu. */
+.chat-quote { position: absolute; z-index: 5; height: 28px; padding: 0 10px; margin-top: 6px; transform: translateX(-100%); min-width: max-content; }
+@media (pointer: coarse) { .chat-quote { height: 40px; padding: 0 16px; margin-top: 28px; left: 50% !important; transform: translateX(-50%); } }
 .chat-pill[aria-label] { padding-inline: 0; }
 .chat-pill:hover { border-color: var(--sol-text-dim); }
 @media (pointer: coarse) { .chat-pill::after { content: ''; position: absolute; inset: -6px; } }
@@ -915,6 +921,8 @@
 }
 .chat-question-button { height: 32px; }
 @media (pointer: coarse) { .chat-question-button { height: 44px; } }
+.chat-edit-waiting:hover { text-decoration: underline; }
+@media (pointer: coarse) { .chat-edit-waiting { position: relative; } .chat-edit-waiting::after { content: ''; position: absolute; inset: -14px -12px; } }
 .chat-choice { min-height: 32px; padding-block: 5px; line-height: var(--lh-tight); overflow-wrap: anywhere; white-space: pre-wrap; background: var(--sol-editor-bg); }
 .chat-choice:disabled { opacity: 0.5; cursor: default; }
 @media (pointer: coarse) { .chat-choice { min-height: 44px; } }
@@ -1687,6 +1695,7 @@ button, input, textarea, select { text-rendering: inherit; }
   gap: 6px;
   padding: 1px 0;
   cursor: pointer;
+  -webkit-user-select: none;
   user-select: none;
   font-size: var(--text-ui-sm);
   color: var(--sol-base1);

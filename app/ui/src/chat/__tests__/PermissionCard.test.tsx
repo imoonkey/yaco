@@ -127,6 +127,16 @@ it.each([
   expect([...card().querySelectorAll('[data-line]')].map(line => line.textContent)).toEqual(lines)
 })
 
+it('shows each line of a patch of Codex', async () => {
+  const patch = '*** Begin Patch\n*** Update File: a.ts\n@@\n one\n-two\n+*** three\n*** Add File: b.ts\n+hi\n*** End Patch'
+  api.fetchPrompt.mockResolvedValue(prompt({ patch, permission: { kind: 'patch', patch, files: ['a.ts', 'b.ts'] } }))
+  await mount()
+  expect(card().textContent).toContain('Make these edits?')
+  expect([...card().querySelectorAll('[data-line]')].map(line => [line.getAttribute('data-line'), line.textContent])).toEqual([
+    ['heading', 'Update File: a.ts'], ['hunk', '@@'], ['context', ' one'], ['removed', '-two'], ['added', '+*** three'], ['heading', 'Add File: b.ts'], ['added', '+hi'],
+  ])
+})
+
 describe('words that are typed while the card is open', () => {
   const type = (draft: string) => act(async () => updateChatSession('a-1', () => ({ draft })))
   beforeEach(() => { updateChatSession('a-1', () => ({ draft: '', images: [] })); onSendAfter.mockReset() })

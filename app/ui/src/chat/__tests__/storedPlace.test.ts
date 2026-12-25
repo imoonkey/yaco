@@ -23,6 +23,11 @@ it('is the block that has it now, when more of the log is read', () => {
   const tool = (at: number) => ({ key: `${at}:0`, ts: null, kind: 'tool', callId: `${at}`, action: 'run', name: 'Bash' })
   expect(placeIn(page(0, { items: [tool(10), tool(20)] as never }), storedPlace('a')!)).toMatchObject({ key: '10:0' })
 })
+it('is not the line of a turn, which stands above its place in the log', () => {
+  storePlace('a', 'l', place)
+  const items = [{ key: '10:0', ts: null, kind: 'tool', callId: 'c', action: 'run', name: 'Bash' }, { key: '15:0', ts: null, kind: 'turn_end', durationMs: 60_000 }]
+  expect(placeIn(page(0, { items: items as never }), storedPlace('a')!)).toMatchObject({ key: '10:0' })
+})
 it('is no place in another log, or in one with nothing left there', () => {
   storePlace('a', 'l', place)
   expect(placeIn(page(0, { logId: 'other' }), storedPlace('a')!)).toBeNull()

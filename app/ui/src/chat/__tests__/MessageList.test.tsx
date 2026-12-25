@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MessageList, type MessageListProps } from '../MessageList'
 import { getChatSession, updateChatSession } from '../sessionStore'
 import { placeIn } from '../storedPlace'
-import type { ChatItem, SentMessage } from '../transcript'
+import { SPAN_STEP, type ChatItem, type SentMessage } from '../transcript'
 
 const clipboard = vi.hoisted(() => ({ writeTextToClipboard: vi.fn() }))
 vi.mock('../../lib/clipboard', () => clipboard)
@@ -23,7 +23,7 @@ function mount(items: ChatItem[], props: Partial<MessageListProps> = {}) {
   const view = (p: Partial<MessageListProps>) => (
     <MessageList
       handle="a" onAnswer={null} page={{ epoch: 1, logId: 'l', start: 0, end: 999, items, context: {} }} sent={[]} preview={null} busy={false} turnOpen={false} work={null} running={new Set()} visible openAgent={null} onOpenAgent={() => {}} place={R}
-      onOpenFile={onOpenFile} onNearStart={() => {}} onWantAll={() => {}} onDismiss={() => {}} {...p}
+      onOpenFile={onOpenFile} onNearStart={() => {}} onWantAll={() => {}} onEditWaiting={null} onDismiss={() => {}} {...p}
     />
   )
   const utils = render(view(props))
@@ -54,6 +54,24 @@ it('a message that is not confirmed goes at a tap, also while the user reads fur
   click('Dismiss message')
   expect(onDismiss).toHaveBeenCalledWith(1)
   expect(screen.queryByTestId('chat-sent')).toBeNull()
+})
+
+it('older rows come in also when the browser tells of the top before it tells of the scroll', () => {
+  let isNear = false
+  const watched: (() => void)[] = []
+  vi.stubGlobal('IntersectionObserver', class {
+    tell: () => void
+    constructor(callback: (entries: { isIntersecting: boolean }[]) => void) { this.tell = () => callback([{ isIntersecting: isNear }]) }
+    observe() { watched.push(this.tell); this.tell() }
+    disconnect() { watched.splice(watched.indexOf(this.tell), 1) }
+  })
+  mount(Array.from({ length: 250 }, (_, n) => item(n + 1, { kind: 'user', text: `ask ${n}.` })))
+  const scroller = screen.getByTestId('chat-scroller')
+  Object.defineProperty(scroller, 'scrollTop', { value: -9000, writable: true })
+  isNear = true
+  act(() => watched.forEach(tell => tell()))
+  fireEvent.scroll(scroller)
+  expect(screen.getByText('ask 0.')).toBeTruthy()
 })
 
 it('the line of a turn, which has the last key of the turn, is no reading place', () => {
@@ -98,7 +116,7 @@ describe('the place where the user read, in a long list that opens again', () =>
       open(texts(0, 999))
       const last = drawn().at(-1)!
       act(() => { vi.advanceTimersByTime(150) })
-      expect(drawn().at(-1)).toBe(last + 200)
+      expect(drawn().at(-1)).toBe(last + SPAN_STEP)
     } finally { vi.useRealTimers() }
   })
   it.each([0, 400])('a list that is built without a height, %d px wide, follows the end when it gets one and all of it fits', async (width) => {

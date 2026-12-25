@@ -29,6 +29,8 @@ export type ChatContent =
   | { kind: "info"; text: string; answers?: string[] }
   | { kind: "agent"; from: string; text: string }
   | { kind: "subagent"; callId: string; name: string; role?: string; agentId?: string }
+  /** A message that waited and is in the input box again. It draws nothing. */
+  | { kind: "taken_back"; text: string }
   | SubagentStateContent
   | { kind: "interrupted" }
   /** In tokens. The notice of the compaction comes after it, for a `/compact` in a later record. */
@@ -453,6 +455,8 @@ function claudeContents(e: Json): ChatContent[] {
       return claudeAttachment(e.attachment);
     case "system":
       return claudeSystem(e);
+    case "queue-operation":
+      return e.operation === "popAll" && typeof e.content === "string" ? [{ kind: "taken_back", text: e.content }] : [];
     default:
       return [];
   }
