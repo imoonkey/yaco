@@ -929,6 +929,7 @@ test('a phone starts with Now: a tap opens the details, and back comes home from
   try {
     await page.goto('/')
     await selectProject(page, fixture.name)
+    await page.getByRole('button', { name: 'Editor', exact: true }).tap()
     await page.getByRole('button', { name: 'Tasks', exact: true }).tap()
     const row = page.getByRole('region', { name: 'Nobody works on it' }).getByRole('button', { name: 'Zeta Task' })
     await expect(row).toBeVisible({ timeout: 15_000 })

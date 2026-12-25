@@ -1,3 +1,4 @@
+import { nextTrail } from './paneTrail'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Sun, Moon, X, AlertTriangle, FileDiff } from 'lucide-react'
 import { PaneSwitch } from '../components/PaneSwitch'
@@ -72,13 +73,9 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
 
   const activeDock = panelLayout.mobile.activeDock
   const activePane = mobileDockToPane(activeDock)
-  // How the user came here: back goes the same way. Each pane is there once, except one that a link
-  // opened: back goes to the pane of that link.
   const [trail, setTrail] = useState<MobilePane[]>(['files'])
-  if (trail.at(-1) !== activePane) {
-    const at = trail.at(-1) === mobileBack ? -1 : trail.lastIndexOf(activePane)
-    setTrail(at === -1 ? [...trail, activePane] : trail.slice(0, at + 1))
-  }
+  const nowTrail = nextTrail(trail, activePane, mobileBack)
+  if (nowTrail !== trail) setTrail(nowTrail)
   // From the whole desktop tree: the active instance can be in a group of a sidebar.
   const { activeEditorId, activeTerminalId } = useWorkspaceSelection()
   const tree = panelLayout.desktop

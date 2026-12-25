@@ -231,7 +231,7 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
         onSetLayout={(next) => {
           ix.setLayout(next)
           // The folds and the filters of the graph can hide a task that Now shows.
-          if (isNow && next !== 'now' && selection) handleNavigate(selection)
+          if (isNow && next !== 'now' && openTaskId) handleNavigate(openTaskId)
         }}
         onToggleState={ix.handleToggleFilter}
         onToggleWorkset={ix.handleToggleWorkset}
