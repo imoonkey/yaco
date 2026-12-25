@@ -4,13 +4,7 @@ import { loadProjects, type Project } from './projects'
 import { listRegisteredWorktrees } from './worktree'
 import type { RefreshScope } from './notify'
 
-async function canonicalize(path: string): Promise<string | null> {
-  try {
-    return await realpath(path)
-  } catch {
-    return null
-  }
-}
+const canonicalize = (path: string): Promise<string | null> => realpath(path).catch(() => null)
 
 /** Only a worktree that git lists for the project, by its real path or as git writes it, because the
  * watcher keeps each spelling. Git runs in the project root and never inside the path that was sent. */
