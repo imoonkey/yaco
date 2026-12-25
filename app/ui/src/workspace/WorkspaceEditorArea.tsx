@@ -43,9 +43,6 @@ const Notice = ({ children }: { children: ReactNode }) => (
   <div className="flex items-center justify-center h-full px-6 text-center text-ui-md" style={{ color: 'var(--sol-text)' }}>{children}</div>
 )
 
-/** As git does it: a text has no NUL at its start. */
-const isBinary = (content: string | null) => !!content?.slice(0, 8000).includes('\0')
-
 function FileTooLarge({ canPreview }: { canPreview?: boolean }) {
   return (
     <div className="flex flex-col items-center justify-center h-full gap-2 px-6 text-center" style={{ color: 'var(--sol-text)' }}>
@@ -75,6 +72,7 @@ export function WorkspaceEditorArea({
   onSplitResize,
   hasConflict,
   isMissing,
+  isBinary,
   readOnly,
   jumpRequest,
   onAcceptDisk,
@@ -114,6 +112,7 @@ export function WorkspaceEditorArea({
   onSplitResize: (size: number) => void
   hasConflict: boolean
   isMissing: boolean
+  isBinary: boolean
   readOnly?: boolean
   jumpRequest: { key: number; path: string; line?: number; scroll?: boolean } | null
   onAcceptDisk: () => void
@@ -309,7 +308,7 @@ export function WorkspaceEditorArea({
           This file was deleted or moved on disk. Your text is only here; a save creates the file again.
         </div>
       )}
-      {activeFilePath && readOnly && !isBinary(activeFileContent) && (
+      {activeFilePath && readOnly && !isBinary && (
         <div role="status" className="px-3 py-2 text-ui-md shrink-0" style={{ borderBottom: '1px solid var(--sol-border)', color: 'var(--sol-muted)' }}>
           Read-only: this file is not UTF-8 text, so a save would change its bytes.
         </div>
@@ -333,7 +332,7 @@ export function WorkspaceEditorArea({
             <VideoPreview src={rawFileUrl(projectName, activeFilePath, worktree)} />
           </PreviewErrorBoundary>
         ) : activeFileLoading ? Loading
-        : isBinary(activeFileContent) ? <Notice>This is a binary file, so there is no text to show.</Notice>
+        : isBinary ? <Notice>This is a binary file, so there is no text to show.</Notice>
         : activeFileContent !== null || (isHtml && tooLarge) ? (
           showSplit ? (
             <div ref={splitContainerRef} className={splitDirection === 'vertical' ? 'flex flex-col h-full' : 'flex h-full'} style={{ userSelect: isDragging ? 'none' : undefined }}>

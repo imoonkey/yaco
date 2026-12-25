@@ -371,14 +371,17 @@ const without = (record: PersistedDraftsByWorktree, ids: DraftId[]) =>
  * over what another one typed. */
 function draftChanges(
   from: PersistedDraftsByWorktree, to: PersistedDraftsByWorktree, stored: PersistedDraftsByWorktree,
+  loaded: PersistedDraftsByWorktree,
 ): DraftChange[] {
   return Object.keys(to).flatMap(key => Object.keys({ ...from[key], ...to[key] }).flatMap(path => {
     const old: PersistedDraftEntry | undefined = from[key]?.[path]
     const now: PersistedDraftEntry | undefined = to[key][path]
     const there: PersistedDraftEntry | undefined = stored[key]?.[path]
     const draft = now?.draft ?? null
-    // The other window saved its own text, and that took the draft of this one out of the storage.
-    const lost = !!now?.conflict && draft !== null && (there?.draft ?? null) === null
+    // Another window saved, discarded or deleted, and that took the text of this one out of the
+    // storage. A text that only came from the storage may go.
+    const isTypedHere = now?.updatedAt !== loaded[key]?.[path]?.updatedAt
+    const lost = draft !== null && (there?.draft ?? null) === null && (isTypedHere || !!now?.isOnlyHere)
     // A new revision of the file alone goes only to the same text.
     const newText = lost || draft !== (old?.draft ?? null)
       || (draft !== null && now?.baseRevision !== old?.baseRevision && there?.draft === draft)
@@ -444,9 +447,9 @@ export function usePersistence(projectName: string, projectPath: string) {
     if (!draftsSnapshotRef.current) return
     const drafts = draftsSnapshotRef.current()
     const stored = loadDraftsByWorktree(projectName, projectPath)
-    const changes = draftChanges(savedDraftsRef.current, drafts, stored)
+    const changes = draftChanges(savedDraftsRef.current, drafts, stored, initialDraftsByWorktree)
     if (changes.length > 0) noteSaved(drafts, saveDrafts(projectName, withChanges(stored, changes)))
-  }, [projectName, projectPath, noteSaved])
+  }, [projectName, projectPath, noteSaved, initialDraftsByWorktree])
 
   const layoutTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const draftsTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)

@@ -1,7 +1,7 @@
 import { useRef, useEffect } from 'react'
 import { isCloseShortcut } from '../lib/shortcuts'
 import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, scrollPastEnd } from '@codemirror/view'
-import { EditorState, EditorSelection, Compartment, Annotation } from '@codemirror/state'
+import { EditorState, EditorSelection, Compartment, Annotation, Transaction } from '@codemirror/state'
 import { markdown } from '@codemirror/lang-markdown'
 import { languages } from '@codemirror/language-data'
 import { defaultKeymap, indentWithTab, history, historyKeymap } from '@codemirror/commands'
@@ -63,7 +63,8 @@ function loadDynamicLang(filePath: string, compartment: Compartment, view: Edito
 }
 
 /** Replaces only the part that differs, so that the cursor keeps its place, and a change above the
- * first line on screen does not move the text. */
+ * first line on screen does not move the text. Not for the undo: that would put an old text over the
+ * work of an agent, and a save would then find no conflict. */
 function showText(view: EditorView, newText: string): void {
   const oldText = view.state.doc.toString()
   let prefix = 0
@@ -82,7 +83,7 @@ function showText(view: EditorView, newText: string): void {
   const isAbove = scrollTop > 0 && oldSuffix <= view.lineBlockAtHeight(scrollTop).from
   view.dispatch({
     changes,
-    annotations: ProgrammaticChange.of(true),
+    annotations: [ProgrammaticChange.of(true), Transaction.addToHistory.of(false)],
     effects: isAbove ? view.scrollSnapshot().map(changes) : undefined,
   })
 }

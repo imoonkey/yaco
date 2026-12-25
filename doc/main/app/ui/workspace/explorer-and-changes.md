@@ -66,7 +66,7 @@ Right-click on any tree node shows:
 | New File | Creates empty file in the node's directory (or parent if node is a file) |
 | New Folder | Creates directory in the node's directory |
 | Rename | Enters inline rename mode on the node |
-| Delete | Deletes the file or folder recursively. If the right-clicked node is part of a multi-selection, deletes **all** selected nodes; confirm dialog reads `Delete N items?`, without what is in another selected folder, and names files with unsaved text |
+| Delete | Deletes the file or folder recursively. If the right-clicked node is part of a multi-selection, deletes **all** selected nodes; confirm dialog reads `Delete N items?`, without what is in another selected folder, and names the first five and the files with unsaved text. The Delete key takes the highlighted rows |
 | Copy Relative Path | Copies project-relative path to clipboard |
 | Copy Absolute Path | Copies full filesystem path to clipboard (worktree-aware) |
 | Reveal in Finder | Opens the containing folder in OS file manager (macOS: Finder, Linux: xdg-open) |

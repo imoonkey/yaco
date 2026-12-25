@@ -60,6 +60,8 @@ export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
   const isDelimited = !!activeFilePath && isDelimitedFile(activeFilePath)
   const activeFileState = activeFilePath ? files[activeFilePath] : null
   const activeFileContent = activeFileState?.draft ?? activeFileState?.serverContent ?? null
+  // As git does it: a text has no NUL at its start. Unsaved text always shows.
+  const isBinary = activeFileState?.draft == null && !!activeFileState?.serverContent?.slice(0, 8000).includes('\0')
   const activeFileError = activeFileState?.loadError ?? null
   const activeFileLoading = activeFilePath != null && activeFileContent === null && activeFileState?.status !== 'missing' && activeFileError == null
   const activeViewportLine = activeFileState?.viewportLine ?? 1
@@ -97,6 +99,7 @@ export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
         splitSize={splitSize}
         onSplitResize={(size) => onSetView({ splitSize: size })}
         hasConflict={hasConflict}
+        isBinary={isBinary}
         isMissing={activeFileState?.status === 'missing'}
         readOnly={activeFileState?.readOnly}
         jumpRequest={jumpRequest}

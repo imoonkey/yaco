@@ -29,6 +29,9 @@ function addNodeToTree(nodes: FileNode[], node: FileNode, parentPath: string): F
 
 const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 
+/** How many files the question before a delete names. */
+const NAMED = 5
+
 /** What is in a selected folder goes with that folder. */
 const topLevel = (paths: string[]) => paths.filter(path => !paths.some(other => path.startsWith(`${other}/`)))
 
@@ -218,13 +221,13 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
     if (node) node.edit()
   }, [menu])
 
+  /** Only of rows on screen: the tree also keeps the selection in a closed folder. */
+  const selectedPaths = (): string[] => (treeRef.current?.selectedNodes ?? []).map((node: { id: string }) => node.id)
+
   const handleDelete = useCallback((path: string) => {
     menu.close()
-    const selectedIds = treeRef.current?.selectedIds as Set<string> | undefined
-    const targets = selectedIds && selectedIds.size > 1 && selectedIds.has(path)
-      ? Array.from(selectedIds)
-      : [path]
-    setConfirmDelete(topLevel(targets))
+    const selected = selectedPaths()
+    setConfirmDelete(topLevel(selected.includes(path) ? selected : [path]))
   }, [menu])
 
   const doDelete = useCallback(async () => {
@@ -395,12 +398,15 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
   }), [startCreate])
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    const node = treeRef.current?.focusedNode
-    if (!node || treeRef.current.isEditing) return
-    if (e.key === 'F2') node.edit()
-    else if (e.key === 'Delete' || (e.key === 'Backspace' && e.metaKey)) handleDelete(node.id)
-    else return
+    if (!treeRef.current || treeRef.current.isEditing) return
+    const isDelete = e.key === 'Delete' || (e.key === 'Backspace' && e.metaKey)
+    if (!isDelete && e.key !== 'F2' && e.key !== 'Enter') return
+    // The row with the focus can be another one than the highlighted ones.
+    const selected = selectedPaths()
+    if (isDelete && selected.length > 0) handleDelete(selected[0])
+    else if (!isDelete && selected.length === 1) void handleRename(selected[0])
     e.preventDefault()
+    e.stopPropagation()
   }
 
   const unsaved = [...dirtyPaths ?? []].filter(path => confirmDelete?.some(target => path === target || path.startsWith(`${target}/`)))
@@ -411,7 +417,7 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
 
   return (
     <ExplorerContext.Provider value={{ gitMap, gitFolders, bindContextMenu, reportContextFolder, onPreviewFile, onPinFile: onSelectFile, pendingNewId: pendingCreate?.path ?? null, cancelCreate }}>
-      <div ref={setContainerNode} className="flex-1 min-h-0 min-w-0 overflow-hidden" onMouseDown={onFocusExplorer} onFocus={onFocusExplorer} onKeyDown={handleKeyDown}>
+      <div ref={setContainerNode} className="flex-1 min-h-0 min-w-0 overflow-hidden" onMouseDown={onFocusExplorer} onFocus={onFocusExplorer} onKeyDownCapture={handleKeyDown}>
         {!treeData || size.height < 1 ? (
           <div className="px-3 py-2 flex flex-col gap-2.5">
             <div className="skeleton-row" style={{ width: '60%' }} />
@@ -431,6 +437,7 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
             rowHeight={isTouch ? 30 : 22}
             indent={12}
             openByDefault={false}
+            selectionFollowsFocus
             onToggle={(id) => { if (treeRef.current?.get(id)?.isOpen) onExpandDir?.(id) }}
             onFocus={(node) => reportContextFolder(node.data.path, node.data.type)}
             onMove={onMove}
@@ -465,7 +472,10 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
           title={confirmDelete.length === 1
             ? `Delete "${confirmDelete[0].split('/').pop()}"?`
             : `Delete ${confirmDelete.length} items?`}
-          description={unsaved.length > 0 ? `Your unsaved changes of ${unsaved.join(', ')} go too.` : undefined}
+          description={[
+            confirmDelete.length > 1 && `${confirmDelete.slice(0, NAMED).join(', ')}${confirmDelete.length > NAMED ? ` and ${confirmDelete.length - NAMED} more` : ''}.`,
+            unsaved.length > 0 && `Your unsaved changes of ${unsaved.join(', ')} go too.`,
+          ].filter(Boolean).join(' ')}
           confirmLabel="Delete"
           danger
           onConfirm={doDelete}

@@ -25,6 +25,7 @@ import {
 import { toast } from 'sonner'
 import { toastFailure } from '../lib/write'
 import { newRequestKey } from '../lib/takeRequest'
+import { isTyping } from '../lib/typing'
 import { renameChatSessions, showChatEnd } from '../chat/sessionStore'
 import type { AgentSession, Project } from '../types'
 import type { SessionWait } from './sessionGroups'
@@ -472,11 +473,23 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     if (!isTouch) setJumpRequest({ key: newRequestKey(), path })
   }, [isTouch])
 
+  // The file can load late or never: after the next act of the user it must not take the focus.
+  useEffect(() => {
+    if (!jumpRequest || jumpRequest.line !== undefined) return
+    const cancel = () => setJumpRequest(now => (now === jumpRequest ? null : now))
+    window.addEventListener('pointerdown', cancel, true)
+    window.addEventListener('keydown', cancel, true)
+    return () => {
+      window.removeEventListener('pointerdown', cancel, true)
+      window.removeEventListener('keydown', cancel, true)
+    }
+  }, [jumpRequest])
+
   const openFile = useCallback((path: string) => {
     openFileRouted(path)
     setSelectedFilePath(path)
     setMobilePane('editor')
-    focusEditor(path)
+    if (!isTyping()) focusEditor(path) // Some callers waited for the server first.
   }, [openFileRouted, setMobilePane, focusEditor])
 
   const previewFile = useCallback((path: string) => {

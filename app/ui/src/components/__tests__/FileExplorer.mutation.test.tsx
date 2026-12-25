@@ -148,7 +148,7 @@ it('a folder that opens with the keyboard loads its files', () => {
 })
 
 it('Delete asks one time for a folder and what is in it, and names the unsaved text', async () => {
-  Object.assign(api, { focusedNode: { id: 'dir' }, selectedIds: new Set(['dir', 'dir/c.txt']) })
+  Object.assign(api, { selectedNodes: [{ id: 'dir' }, { id: 'dir/c.txt' }] })
   fireEvent.keyDown(view.container.firstElementChild!, { key: 'Delete' })
   expect(screen.getByText('Delete "dir"?')).toBeTruthy()
   expect(screen.getByText('Your unsaved changes of dir/c.txt go too.')).toBeTruthy()
@@ -156,9 +156,16 @@ it('Delete asks one time for a folder and what is in it, and names the unsaved t
   expect(vi.mocked(deleteFile).mock.calls).toEqual([['p', 'dir', '/wt/a']])
 })
 
-it('F2 renames the row that has the focus', () => {
+it('Delete takes the highlighted rows, not the one with the focus, and names them', () => {
+  Object.assign(api, { focusedNode: { id: 'dir' }, selectedIds: new Set(['a.txt', 'b.txt', 'closed/x.txt']), selectedNodes: [{ id: 'a.txt' }, { id: 'b.txt' }] })
+  fireEvent.keyDown(view.container.firstElementChild!, { key: 'Delete' })
+  expect(screen.getByText('Delete 2 items?')).toBeTruthy()
+  expect(screen.getByText('a.txt, b.txt.')).toBeTruthy()
+})
+
+it('F2 renames the highlighted row', () => {
   const edit = vi.fn()
-  Object.assign(api, { focusedNode: { id: 'a.txt', edit } })
+  Object.assign(api, { focusedNode: { id: 'b.txt' }, selectedNodes: [{ id: 'a.txt' }], get: (id: string) => id === 'a.txt' && { edit } })
   fireEvent.keyDown(view.container.firstElementChild!, { key: 'F2' })
   expect(edit).toHaveBeenCalled()
 })

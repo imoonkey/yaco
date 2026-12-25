@@ -227,8 +227,10 @@ export function useWorkspaceKeyboard(opts: UseWorkspaceKeyboardOpts) {
       }
       // The editor saves by itself. This is for the explorer and the preview, where the browser would
       // offer to save the page.
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && key === 's' && focusTarget !== 'terminal' && !isTyping()) {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && key === 's' && (focusTarget === 'editor' || focusTarget === 'explorer') && !isTyping()) {
         e.preventDefault()
+        e.stopPropagation()
+        if (document.activeElement?.closest('[role="dialog"]')) return
         const draft = activeEditorTabId && actions.filesRef.current[activeEditorTabId]?.draft
         if (activeEditorTabId && draft != null) void saveFile(activeEditorTabId, draft)
         return

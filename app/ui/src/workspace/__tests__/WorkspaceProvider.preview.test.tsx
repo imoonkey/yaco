@@ -8,7 +8,7 @@ vi.mock('../../hooks/useSSE', () => ({ readFailed: () => {}, useSSERefresh: (cha
 import { toast } from 'sonner'
 import type { AgentSession } from '../../types'
 import { WorkspaceProvider, type WorkspaceProviderProps } from '../WorkspaceProvider'
-import { useWorkspaceCommands, useWorkspaceSelection, type WorkspaceCommands } from '../context'
+import { useWorkspaceCommands, useWorkspaceEditorBuffers, useWorkspaceSelection, type WorkspaceCommands } from '../context'
 
 beforeEach(() => {
   localStorage.clear()
@@ -42,6 +42,24 @@ it('opens a file before the explorer has loaded its folders', async () => {
   expect(active).toBe('src/deep/a.ts')
   await act(async () => { commands.openToSide('src/deep/b.ts') })
   expect(active).toBe('src/deep/b.ts')
+})
+
+it('an opened file asks for the focus only until the next act of the user, and not while they type', async () => {
+  let commands!: WorkspaceCommands
+  let asked: string | undefined
+  function Probe() {
+    commands = useWorkspaceCommands()
+    asked = useWorkspaceEditorBuffers().jumpRequest?.path
+    return <textarea />
+  }
+  const { container } = render(<WorkspaceProvider {...props}><Probe /></WorkspaceProvider>)
+  await act(async () => { commands.openFile('a.ts') })
+  expect(asked).toBe('a.ts')
+  act(() => { window.dispatchEvent(new Event('pointerdown')) })
+  expect(asked).toBeUndefined()
+  container.querySelector('textarea')!.focus()
+  await act(async () => { commands.openFile('b.ts') })
+  expect(asked).toBeUndefined()
 })
 
 it('moves a chat draft that another window wrote, also for a session that this one never saw', async () => {

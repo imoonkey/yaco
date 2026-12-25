@@ -122,6 +122,18 @@ describe('two windows on one project', () => {
     expect(savedDrafts()['a.ts']?.draft).toBe('my text')
   })
 
+  it('a discard in the other window keeps the unsaved text that was typed in this one', () => {
+    const mine = openWindow()
+    type(mine, 'my text')
+    save()
+    const other = openWindow()
+    act(() => { other.result.current.onDeletePath('a.ts', null) })
+    other.unmount()
+    expect(savedDrafts()).toEqual({})
+    mine.unmount()
+    expect(savedDrafts()['a.ts']?.draft).toBe('my text')
+  })
+
   it('a window without a change keeps the tabs that the other one opened', () => {
     const idle = openWindow()
     const busy = openWindow()

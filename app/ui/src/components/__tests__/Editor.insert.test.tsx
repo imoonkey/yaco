@@ -93,6 +93,8 @@ describe('an editor that comes back to the screen', () => {
     render(<Editor content="new text of an agent" filePath="changed.ts" onChange={onChange} />)
     expect(docText()).toBe('new text of an agent')
     expect(onChange).not.toHaveBeenCalled()
+    act(() => { undo(view()) })
+    expect(docText()).toBe('text of an agent') // Only the edit of the user goes.
   })
 
   it('does not jump again for the same request', () => {

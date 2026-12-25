@@ -25,10 +25,10 @@ The working area is a grid of **groups**; each group's strip mixes one **editor 
 
 - **Shared buffers.** File content / dirty state live in `useFileState` keyed by **path**, not by tab. The same file open as two editor tabs (in two groups) shows the same content and the same dirty dot; only the tab is duplicated, the buffer is one.
 - **Line ends.** The editor works with `\n`; edits and saves keep the line end that most lines of the file have (`lib/lineEnds.ts`).
-- **Tab events.** A tab click activates it via `setActiveGroupTab(groupId, instanceId)` and focuses it (`focusPane('editor', id)` on mousedown). `jumpRequest` (go-to-line) and `editorInsert` (voice) carry an `instanceId` and are consumed **iff** it matches — so the same path open in two tabs jumps only the one that was targeted. A `jumpRequest` without a line only gives the focus to the active editor: after quick open, a new file, a double-click or a tab click, not on a touch device. Each request works one time (`lib/takeRequest.ts`).
+- **Tab events.** A tab click activates it via `setActiveGroupTab(groupId, instanceId)` and focuses it (`focusPane('editor', id)` on mousedown). `jumpRequest` (go-to-line) and `editorInsert` (voice) carry an `instanceId` and are consumed **iff** it matches — so the same path open in two tabs jumps only the one that was targeted. A `jumpRequest` without a line only gives the focus to the active editor: after quick open, a new file, a double-click or a tab click, not on a touch device. The next key or click cancels it, because a file can load late. Each request works one time (`lib/takeRequest.ts`).
 - **A tab that comes back** has a new editor with the undo history and the cursor of the old one (`lib/editor/keptStates.ts`, the last 20 files, not over a reload).
 - **Indentation.** Tab and Enter use the step that the file has already (`lib/editor/indent.ts`).
-- **A change on disk** replaces only the part that differs. If it is above the first line on screen, the text stays in its place.
+- **A change on disk** replaces only the part that differs. If it is above the first line on screen, the text stays in its place. It is not in the undo history: undo takes back only what the user typed.
 - **Split.** The group tab bar has two visible split icons: **split right** and **split down**. Left-clicking one directly spawns an adjacent group in that direction, **seeded from the source group's active tab**: an editor tab is **duplicated** (a fresh instance on the same `tabId`, sharing the per-path buffer), a terminal tab is **moved** (same instance + binding, no new PTY), an empty source yields an empty group. Right-click / long-press either split icon, the tab-bar empty area, or a tab title to open the full **Split Up/Down/Left/Right** menu. The new group becomes the open target.
 - **Tab context menu.** Right-click / long-press an editor tab to open a tab-aware menu. File actions render first (`Save` for dirty file tabs, `Close` or `Close Without Saving`), then a divider, then group-level Split actions and the kind-affinity toggle. The tab and menu both carry the native-context-menu suppression marker so iOS does not show its system callout.
 - **Open to the side.** `Cmd+Enter` in the explorer / quick-open splits an **empty** group beside the active one and opens the focused file there (`openToSide`, non-seeding).
@@ -129,7 +129,7 @@ On touch/mobile devices, Split mode is hidden (only Edit/Preview available).
 
 ### Deleted and binary files
 
-A file that is gone shows "This file does not exist"; with unsaved text, the text stays with a bar above it, and a save creates the file again. A file with a NUL in its first 8000 characters shows a notice and no text.
+A file that is gone shows "This file does not exist"; with unsaved text, the text stays with a bar above it, and a save creates the file again. A file with a NUL in its first 8000 characters shows a notice and no text, unless it has unsaved text.
 
 ### Large files (over the content cap)
 
