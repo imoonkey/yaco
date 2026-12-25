@@ -1,5 +1,20 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: 'Instrument Sans';
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('./fonts/instrument-sans-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Instrument Sans';
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('./fonts/instrument-sans-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 /* Safe-area inset for mobile devices */
 :root {
   --safe-area-bottom: env(safe-area-inset-bottom);
@@ -8,12 +23,15 @@
 /* Design system tokens */
 :root {
   /* Typography */
-  --font-ui: 'Instrument Sans', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  /* After the generic font: a CJK font also has wide symbols and Latin letters.
+     Without a name, Linux takes the Japanese glyphs and punctuation. */
+  --font-cjk: 'PingFang SC', 'Noto Sans CJK SC', 'Noto Sans SC', 'Microsoft YaHei';
+  --font-ui: 'Instrument Sans', -apple-system, BlinkMacSystemFont, system-ui, sans-serif, var(--font-cjk);
   /* Non-Mac default: self-hosted JetBrains Mono. On Apple platforms an early
      inline script (index.html) overrides this to `ui-monospace, 'SF Mono', …`
      so Mac keeps its native SF Mono (system-restricted: can't be self-hosted or
      matched by name on the web — only `ui-monospace` reaches it). */
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace, var(--font-cjk);
 
   /* Line-height rhythm — applied only to multi-line / wrapping text.
      Single-line fixed-height rows intentionally set no line-height. */
@@ -566,7 +584,6 @@
 .markdown-preview.chat-markdown li :is(p, ul, ol) { margin-bottom: 4px; }
 .markdown-preview.chat-markdown :is(ul, ol) { padding-left: 1.6em; }
 .markdown-preview.chat-markdown pre { border-radius: calc(6px * var(--round)); }
-.markdown-preview.chat-markdown code { font-size: 0.93em; }
 .markdown-preview.chat-markdown pre code { padding: 10px 12px; font-size: var(--text-ui-md); line-height: var(--lh-normal); }
 .markdown-preview.chat-markdown > :first-child { margin-top: 0; }
 .markdown-preview.chat-markdown > :last-child { margin-bottom: 0; }
@@ -1043,7 +1060,7 @@ body {
   border-radius: calc(3px * var(--round));
   padding: 0.1em 0.35em;
   font-family: var(--font-mono);
-  font-size: 1em;
+  font-size: 0.93em; /* The x-height of the UI font beside it. */
   line-height: 1.357em;
 }
 
@@ -1062,6 +1079,7 @@ body {
   padding: 16px;
   color: var(--sol-preview-text);
   background: none;
+  line-height: var(--lh-normal);
   border-radius: 0;
   white-space: pre;
   width: max-content;

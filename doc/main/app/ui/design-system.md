@@ -93,8 +93,9 @@ Text uses **theme-split semantic tokens** (resolved per `[data-theme]`), not the
 
 ## Typography
 
-- **UI font**: `Instrument Sans` (loaded via Google Fonts, without a block of the first paint: the system font shows until it is there), `--font-ui`.
-- **Mono font**: platform-split via `--font-mono`. **Apple platforms** keep native **SF Mono** (reached through `ui-monospace` — SF Mono is system-restricted and can't be self-hosted or name-matched on the web); an early inline script in `index.html` sets `--font-mono: ui-monospace, 'SF Mono', monospace` when `navigator.platform`/UA is Mac/iOS. **Everywhere else** the CSS default is self-hosted **JetBrains Mono** (`@fontsource/jetbrains-mono`, woff2 bundled, local-first/no CDN) — fixing the old bare-`monospace`/DejaVu fallback. xterm can't read CSS vars, so `Terminal.tsx` reads the *resolved* `--font-mono` at init to match.
+- **UI font**: `Instrument Sans`, `--font-ui`. The files are in `ui/src/fonts/` (variable weight 400 to 700; the license is `ui/public/fonts/OFL-instrument-sans.txt`). `index.html` preloads the Latin one, so it is normally there before the first paint.
+- **Mono font**: platform-split via `--font-mono`. **Apple platforms** keep native **SF Mono** (reached through `ui-monospace` — SF Mono is system-restricted and can't be self-hosted or name-matched on the web); an early inline script in `index.html` sets `--font-mono: ui-monospace, 'SF Mono', monospace, var(--font-cjk)` when `navigator.platform`/UA is Mac/iOS. **Everywhere else** the CSS default is self-hosted **JetBrains Mono** (`@fontsource/jetbrains-mono`, woff2 bundled, local-first/no CDN) — fixing the old bare-`monospace`/DejaVu fallback. xterm can't read CSS vars, so `Terminal.tsx` reads the *resolved* `--font-mono` at init to match.
+- **Chinese**: `--font-cjk`, at the end of each font list, after the generic font: PingFang SC on Apple platforms, Noto Sans CJK SC on Linux. The page is `lang="en"`, so a list without it shows Japanese glyphs and punctuation on Linux; with it, Japanese text has the Chinese forms there. A theme that sets `--font-ui` ends it with `var(--font-cjk)`.
 - **Body text**: `#586E75` (base01) — deliberately darker than raw Solarized `#93A1A1` for readability
 - **Editor**: CodeMirror 6 with Solarized Light syntax theme (its own line-height metrics — not the `--lh-*` tokens below)
 - **Terminal**: xterm.js with Solarized Light terminal colors, through `buildXtermTheme`; the grays and the bright ones are `--sol-ansi-*`
@@ -179,7 +180,7 @@ Each px radius is `calc(Npx * var(--round))`, and the `rounded-*` classes follow
 `.markdown-preview` class in `index.css`:
 - Heading hierarchy with bottom borders (h1, h2)
 - Ordered/unordered list markers restored (global reset removes them)
-- Inline code: red foreground (`--sol-code-fg`, `#a31515` in light), light background
+- Inline code: red foreground (`--sol-code-fg`, `#a31515` in light), light background, 0.93em in the preview and in the chat: the x-height of the text beside it
 - Code blocks: `#EEE8D5` background with border, horizontal-only overflow (`overflow-x: auto; overflow-y: hidden`) with `overscroll-behavior-x: contain` so vertical wheel events propagate to the parent
 - Syntax tokens colored to match Solarized scheme
 - Tables wrapped in `.table-scroll` div (`overflow-x: auto`) for horizontal scrolling when content exceeds container width

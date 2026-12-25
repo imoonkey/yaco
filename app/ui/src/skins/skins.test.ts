@@ -75,3 +75,10 @@ it.each(cases)('$name is readable', ({ tokens }) => {
   for (const name of ACCENTS) for (const text of ['on-fill', 'on-badge']) check(text, color(name), name, 3)
   expect(low).toEqual([])
 })
+
+it('names a Chinese font after the generic one in each font list', () => {
+  const files = ['index.html', 'src/index.css', ...SKINS.map(({ id }) => `src/skins/${id}/skin.css`)]
+  const lists = files.flatMap(file => [...readFileSync(file, 'utf8').matchAll(/--font-(?:ui|mono)(?:: |', ")([^;"]+)/g)].map(m => m[1]))
+  expect(lists).toHaveLength(3 + SKINS.length)
+  for (const list of lists) expect(list).toMatch(/, (sans-serif|monospace), var\(--font-cjk\)$/)
+})
