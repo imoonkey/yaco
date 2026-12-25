@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { isSpawnedBy, originPathForSessionId, type OriginRecord } from "./origin-read.ts";
+import { originPathForSessionId, type OriginRecord } from "./origin-read.ts";
 import { originsDir } from "../paths/yaco-home.ts";
-import { isResolvedSessionId, type SessionState } from "./model.ts";
+import { isResolvedSessionId, isSpawnedBy, type SessionState } from "./model.ts";
 
 export function recordOriginIfResolved(state: SessionState): void {
   if (state.resumedFrom) return;

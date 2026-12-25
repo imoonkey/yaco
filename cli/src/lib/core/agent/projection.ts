@@ -1,6 +1,6 @@
 /** Pure: the app calls it in its hot path, so nothing here may look at tmux or the disk. */
 import { normalize, sep } from "node:path";
-import { clampNotice } from "./model.ts";
+import { clampNotice, isSpawnedBy } from "./model.ts";
 import type { BlockReason, IdleReason, SessionQuestion, SessionStatus, SpawnedBy } from "./model.ts";
 
 export interface ProjectRef {
@@ -50,7 +50,6 @@ export interface ProjectableSessionState {
 
 const VALID_STATUSES = new Set<string>(["starting", "idle", "processing", "blocked", "crashed"]);
 const VALID_BLOCK_REASONS = new Set<string>(["permission", "question", "trust"]);
-const VALID_SPAWNED_BY = new Set<string>(["user:web", "user:terminal", "agent", "schedule"]);
 
 /** The very session that started the child, not a later one of that name. A parent that was started
  * again in its conversation is still the parent. */
@@ -114,9 +113,7 @@ export function toSessionRow(
     sessionId: typeof state.sessionId === "string" ? state.sessionId : "",
     pid: typeof state.pid === "number" ? state.pid : 0,
   };
-  if (typeof state.spawnedBy === "string" && VALID_SPAWNED_BY.has(state.spawnedBy)) {
-    row.spawnedBy = state.spawnedBy as SpawnedBy;
-  }
+  if (isSpawnedBy(state.spawnedBy)) row.spawnedBy = state.spawnedBy;
   if (typeof state.createdAt === "string" && state.createdAt) row.createdAt = state.createdAt;
   if (typeof state.statusEnteredAt === "string" && state.statusEnteredAt) {
     row.statusEnteredAt = state.statusEnteredAt;

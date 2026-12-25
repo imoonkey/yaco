@@ -11,7 +11,9 @@ export type IdleReason = "interrupted" | "limit";
 /** Claude reports a short overload with the same error, and says so in the text. */
 export const isUsageLimit = (text: string): boolean => !text.includes("not your usage limit");
 
-export type SpawnedBy = "user:web" | "user:terminal" | "agent" | "schedule";
+const SPAWNERS = ["user:web", "user:terminal", "agent", "schedule"] as const;
+export type SpawnedBy = (typeof SPAWNERS)[number];
+export const isSpawnedBy = (value: unknown): value is SpawnedBy => (SPAWNERS as readonly unknown[]).includes(value);
 
 export interface SessionState {
   handle: string;

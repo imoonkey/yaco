@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { inBatches } from "../in-batches.ts";
 import { originsDir } from "../paths/yaco-home.ts";
-import { isResolvedSessionId, type SpawnedBy } from "./model.ts";
+import { isResolvedSessionId, isSpawnedBy, type SpawnedBy } from "./model.ts";
 
 export interface OriginRecord {
   sessionId: string;
@@ -16,10 +16,6 @@ export interface OriginRecord {
 }
 
 const READ_CONCURRENCY = 8;
-
-export function isSpawnedBy(value: unknown): value is SpawnedBy {
-  return value === "user:web" || value === "user:terminal" || value === "agent" || value === "schedule";
-}
 
 export function originPathForSessionId(sessionId: string): string | null {
   if (!isResolvedSessionId(sessionId)) return null;
