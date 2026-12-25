@@ -1634,12 +1634,12 @@ button, input, textarea, select { text-rendering: inherit; }
 /* A tap must not hit what it cannot see: a touch has pin and kill in the menu of a long press. */
 @media (hover: none) { .session-actions { pointer-events: none; } }
 @media (pointer: coarse) {
-  .session-row { padding-block: 8px; }
-  .session-row[data-lines] { height: 38px; }
-  .session-row[data-lines="2"] { height: 50px; }
-  .session-row[data-lines="3"] { height: 64px; }
+  .session-row { padding-block: 4px; overflow: hidden; }
+  .session-row[data-lines] { height: 26px; }
+  .session-row[data-lines="2"] { height: 40px; }
+  .session-row[data-lines="3"] { height: 54px; }
   .session-toggle { position: relative; }
-  .session-toggle::after { content: ''; position: absolute; inset: -10px -8px -14px -6px; }
+  .session-toggle::after { content: ''; position: absolute; inset: -4px -8px -18px -6px; }
 }
 .session-group { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 8px 1px 24px; font-size: var(--text-ui-sm); line-height: 16px; font-weight: 600; color: var(--sol-text-faint); }
 button.session-group { padding-left: 6px; }

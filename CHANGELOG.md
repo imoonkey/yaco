@@ -21,7 +21,8 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
   is quiet, unless it asks or crashes. What you see on a page is not pushed to your devices, and there is
   no "Your turn" after a `/compact` or after you refused a request.
 - **Chat** shows your answers to a question, the reason of a refusal, and the patch that Codex asks for.
-- **Phone.** Back goes one step and stays in the app, and small controls are easier to touch.
+- **Phone.** Back goes one step and stays in the app, small controls are easier to touch, and the lists
+  show more rows on a screen.
 - **Editor and explorer.** A tab keeps its undo history and its place, Tab uses the indentation of the
   file, and text does not move when an agent writes above it. The explorer works with the keyboard, and a
   file can be moved to the root of the project.

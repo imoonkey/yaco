@@ -434,7 +434,7 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
             childrenAccessor="children"
             width={size.width}
             height={size.height}
-            rowHeight={isTouch ? 30 : 22}
+            rowHeight={isTouch ? 26 : 22}
             indent={12}
             openByDefault={false}
             selectionFollowsFocus
