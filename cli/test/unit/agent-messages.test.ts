@@ -8,8 +8,8 @@
 import { describe, it, expect } from "vitest";
 import { claudeMessages, codexMessages } from "../../src/lib/core/agent/providers/messages.ts";
 
-const claude = claudeMessages().parseLine;
-const codex = codexMessages().parseLine;
+const claude = claudeMessages.parseLine;
+const codex = codexMessages.parseLine;
 
 const TS = "2026-06-11T06:44:24.840Z";
 

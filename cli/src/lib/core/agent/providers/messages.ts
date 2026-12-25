@@ -85,12 +85,10 @@ function parseClaudeLine(line: string): ParsedMessage | null {
   return { role, types: [...new Set(types)], text: segments.join("\n"), ts: tsOf(entry) };
 }
 
-export function claudeMessages(): ProviderMessages {
-  return {
-    resolveLogPath: async (session) => claudeChatLog(session),
-    parseLine: parseClaudeLine,
-  };
-}
+export const claudeMessages: ProviderMessages = {
+  resolveLogPath: async (session) => claudeChatLog(session),
+  parseLine: parseClaudeLine,
+};
 
 interface CodexPayload {
   type?: string;
@@ -172,9 +170,4 @@ function parseCodexLine(line: string): ParsedMessage | null {
   return { role, types: [pt || "unknown"], text: "", ts };
 }
 
-export function codexMessages(): ProviderMessages {
-  return {
-    resolveLogPath: resolveCodexLogPath,
-    parseLine: parseCodexLine,
-  };
-}
+export const codexMessages: ProviderMessages = { resolveLogPath: resolveCodexLogPath, parseLine: parseCodexLine };

@@ -22,13 +22,13 @@ export interface MessageFilter {
 
 /** Not `getProvider(id).messages`: that registry reaches tmux, which no exported module may. A
  * Map, because an object also has the keys `toString` and `constructor`. */
-const MESSAGE_PROVIDERS = new Map<string, () => ProviderMessages>([
+const MESSAGE_PROVIDERS = new Map<string, ProviderMessages>([
   ["claude", claudeMessages],
   ["codex", codexMessages],
 ]);
 
 export function messagesForProvider(provider: string): ProviderMessages | null {
-  return MESSAGE_PROVIDERS.get(provider)?.() ?? null;
+  return MESSAGE_PROVIDERS.get(provider) ?? null;
 }
 
 function matchesType(types: string[], t: string): boolean {
