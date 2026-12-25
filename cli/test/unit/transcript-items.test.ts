@@ -313,6 +313,14 @@ describe("claude records", () => {
     expect(claudeUser(result, { toolUseResult: "Error: The user doesn't want to proceed" }).map(({ kind }) => kind)).toEqual(["tool_result"]);
   });
 
+  it("ExitPlanMode: the plan as assistant text, and the approval as a line", () => {
+    expect(claudeAssistant({ type: "tool_use", id: "toolu_1", name: "ExitPlanMode", input: { plan: "# Plan\n1. Go", planFilePath: "/p.md" } }))
+      .toEqual([{ kind: "assistant", text: "# Plan\n1. Go" }]);
+    const result = (toolUseResult: unknown) => claudeUser([{ type: "tool_result", tool_use_id: "toolu_1", content: "…" }], { toolUseResult });
+    expect(result({ plan: "# Plan\n1. Go", isAgent: false, filePath: "/p.md" })).toMatchObject([{ kind: "tool_result" }, { kind: "info", text: "Plan approved" }]);
+    expect(result("User rejected tool use")).toMatchObject([{ kind: "tool_result" }]);
+  });
+
   it("queued command: same as the user record with that text", () => {
     expect(queued({ prompt: "also run lint", commandMode: "prompt", origin: { kind: "human" } }))
       .toEqual([{ kind: "user", text: "also run lint" }]);

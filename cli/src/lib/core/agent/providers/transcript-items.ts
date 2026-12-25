@@ -257,6 +257,7 @@ function claudeToolUse(block: Json): ChatContent[] {
   const { id, name, input } = block;
   if ((name === "Agent" || name === "Task") && typeof input?.prompt === "string") return [subagent(id, input.description ?? input.prompt, input.subagent_type)];
   if (name === "AskUserQuestion" && Array.isArray(input?.questions)) return message("assistant", formatQuestion(input.questions as ClaudeQuestion[]));
+  if (name === "ExitPlanMode" && typeof input?.plan === "string") return message("assistant", input.plan);
   return [toolCall(
     id,
     CLAUDE_ACTIONS.get(name) ?? "other",
@@ -267,8 +268,9 @@ function claudeToolUse(block: Json): ChatContent[] {
   )];
 }
 
-/** One item for each question, in the words of the terminal. */
+/** What the user decided. A refusal is another record. */
 function claudeAnswers(result: Json): ChatContent[] {
+  if (typeof result?.plan === "string") return message("info", "Plan approved");
   if (!Array.isArray(result?.questions) || typeof result.answers !== "object") return [];
   return Object.entries(result.answers ?? {}).flatMap(([question, answer]) => message("info", `${question} → ${String(answer)}`));
 }

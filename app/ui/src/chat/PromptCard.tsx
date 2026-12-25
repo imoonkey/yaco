@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { AgentSession, BlockReason, PromptAnswer, PromptQuestion } from '../types'
 import { PermissionCard } from './PermissionCard'
 import { FromSubagent, OpenTerminal, Reason, type OpenAgent } from './promptParts'
@@ -49,15 +49,27 @@ export function PromptCard({ session, visible, onOpenAgent }: { session: AgentSe
   )
 }
 
+/** The chat above has the whole plan. */
+const isPlan = ({ blockReason, notice }: AgentSession): boolean => blockReason === 'permission' && notice?.startsWith('ExitPlanMode:') === true
+
 function ReasonCard({ session, reason }: { session: AgentSession; reason?: string }) {
+  if (isPlan(session)) {
+    return <BlockedCard title="Approve the plan?"><Reason text="Answer it in Terminal." /></BlockedCard>
+  }
+  return (
+    <BlockedCard title={session.blockReason ? BLOCK_TITLE[session.blockReason] : 'Waits for you'}>
+      {session.notice && <p className="chat-blocked-notice text-ui-md" style={{ color: 'var(--sol-text)' }}>{session.notice}</p>}
+      {session.blockReason !== 'trust' && reason && <Reason text={reason} />}
+    </BlockedCard>
+  )
+}
+
+function BlockedCard({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div role="alert" className="chat-blocked flex items-center gap-3 px-3 py-2.5">
       <div className="flex-1 min-w-0">
-        <p className="text-ui-lg font-semibold" style={{ color: 'var(--sol-text-dark)' }}>
-          {session.blockReason ? BLOCK_TITLE[session.blockReason] : 'Waits for you'}
-        </p>
-        {session.notice && <p className="chat-blocked-notice text-ui-md" style={{ color: 'var(--sol-text)' }}>{session.notice}</p>}
-        {session.blockReason !== 'trust' && reason && <Reason text={reason} />}
+        <p className="text-ui-lg font-semibold" style={{ color: 'var(--sol-text-dark)' }}>{title}</p>
+        {children}
       </div>
       <OpenTerminal primary />
     </div>
