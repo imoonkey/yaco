@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { createPortal } from 'react-dom'
 import { isCloseShortcut, isCopyShortcut } from '../lib/shortcuts'
 import { Terminal as XTerm } from '@xterm/xterm'
+import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
 import { writeTextToClipboard } from '../lib/clipboard'
@@ -422,6 +423,8 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     })
     termRef.current = term
 
+    const fitAddon = new FitAddon()
+    term.loadAddon(fitAddon)
     term.loadAddon(new WebLinksAddon(undefined, { urlRegex: TERMINAL_URL }))
     term.open(container)
     if (term.element) {
@@ -439,6 +442,8 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     const renderer = matchMedia('(pointer: coarse)').matches ? null : drawWithWebgl(term, () => fitTerminal(term))
     rendererRef.current = renderer
     renderer?.setShown(visibleRef.current)
+    // The DOM renderer rounds the cell by the number of columns: without a first fit the last column can be lost.
+    fitAddon.fit()
     fitTerminal(term)
     if (visibleRef.current) takeOver(term)
 
