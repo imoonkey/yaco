@@ -466,7 +466,7 @@ synth half of voice read-back, behind [POST /api/voice/speak](routes.md#voice).
 **Exports**: `synthesizeSpeech(text, voice)`, `resolveTtsVoice()`, `escapeForSsml(text)`
 
 - `synthesizeSpeech(text, voice)` → `Promise<Buffer>` (mp3). One `MsEdgeTTS`
-  (`msedge-tts@2.0.6`) per request opens an outbound WSS, `setMetadata(voice,
+  (`msedge-tts@2.1.1`) per request opens an outbound WSS, `setMetadata(voice,
   AUDIO_24KHZ_48KBITRATE_MONO_MP3)`, streams audio, and collects it into a Buffer. A
   **single timer bounds the whole op** (connect + stream, 15s); every terminal path —
   success, empty audio, stream error, timeout, connect failure — runs one cleanup (destroy
