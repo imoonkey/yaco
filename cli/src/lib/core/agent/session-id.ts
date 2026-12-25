@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "fs";
-import { join } from "path";
+import { basename, join } from "path";
 import { homedir } from "os";
 import { DatabaseSync } from "node:sqlite";
 
@@ -85,37 +85,24 @@ function scanCodexRollouts(sessionCreatedMs: number): string {
   const sessionsRoot = join(homedir(), ".codex", "sessions");
   if (!existsSync(sessionsRoot)) return "";
 
-  const isDir = (p: string): boolean => { try { return statSync(p).isDirectory(); } catch { return false; } };
+  const isDir = (path: string): boolean => statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
+  const newestDirs = (dir: string, count: number): string[] =>
+    readdirSync(dir).map((name) => join(dir, name)).filter(isDir).sort().slice(-count);
 
   let bestPath = "";
   let bestId = "";
   let bestDelay = MAX_ROLLOUT_DELAY_MS + 1;
 
   try {
-    for (const year of readdirSync(sessionsRoot).filter(f => isDir(join(sessionsRoot, f))).sort().slice(-1)) {
-      const yearDir = join(sessionsRoot, year);
-      for (const month of readdirSync(yearDir).filter(f => isDir(join(yearDir, f))).sort().slice(-1)) {
-        const monthDir = join(yearDir, month);
-        for (const day of readdirSync(monthDir).filter(f => isDir(join(monthDir, f))).sort().slice(-7)) {
-          const dayDir = join(monthDir, day);
-          for (const file of readdirSync(dayDir).sort()) {
-            const m = file.match(ROLLOUT_RE);
-            if (!m) continue;
-            try {
-              const filePath = join(dayDir, file);
-              const birthtimeMs = statSync(filePath).birthtimeMs;
-              const delayMs = birthtimeMs - sessionCreatedMs;
-              if (delayMs < -MAX_ROLLOUT_CLOCK_SKEW_MS || delayMs > MAX_ROLLOUT_DELAY_MS) {
-                continue;
-              }
-              if (delayMs < bestDelay || (delayMs === bestDelay && filePath < bestPath)) {
-                bestDelay = delayMs;
-                bestId = m[1]!;
-                bestPath = filePath;
-              }
-            } catch { continue; }
-          }
-        }
+    const days = newestDirs(sessionsRoot, 1).flatMap((year) => newestDirs(year, 1)).flatMap((month) => newestDirs(month, 7));
+    for (const filePath of days.flatMap((day) => readdirSync(day).map((file) => join(day, file)))) {
+      const id = ROLLOUT_RE.exec(basename(filePath))?.[1];
+      const birthtimeMs = id && statSync(filePath, { throwIfNoEntry: false })?.birthtimeMs;
+      if (!birthtimeMs) continue;
+      const delayMs = birthtimeMs - sessionCreatedMs;
+      if (delayMs < -MAX_ROLLOUT_CLOCK_SKEW_MS || delayMs > MAX_ROLLOUT_DELAY_MS) continue;
+      if (delayMs < bestDelay || (delayMs === bestDelay && filePath < bestPath)) {
+        [bestDelay, bestId, bestPath] = [delayMs, id, filePath];
       }
     }
   } catch { /* ignore */ }
