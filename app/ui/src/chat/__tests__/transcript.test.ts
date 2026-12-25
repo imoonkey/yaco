@@ -218,6 +218,12 @@ describe('the end of a turn', () => {
     expect(kinds(user(1), says(2), tool(3, 'a'), result(4, 'a'), note(5), says(6), says(7), turnEnd(8, 10_000)))
       .toEqual(['user', 'assistant', 'tools', 'notice', 'turn_end', 'assistant', 'assistant'])
   })
+  it('is below a question that the user answered, but above one that is the answer', () => {
+    const asks = (offset: number) => ({ ...says(offset), asks: 'q' }) as ChatItem
+    const lines = (...items: ChatItem[]) => toBlocks(items).map(({ key }) => Number.parseInt(key, 10))
+    expect(lines(user(1), tool(2, 'a'), says(3), asks(4), result(5, 'q'), info(6), says(7), says(8), turnEnd(9))).toEqual([1, 2, 3, 4, 6, 9, 7, 8])
+    expect(lines(user(1), tool(2, 'a'), says(3), asks(4), result(5, 'q'), turnEnd(6))).toEqual([1, 2, 6, 3, 4])
+  })
   it('is the last line when the turn has no answer', () => {
     expect(kinds(user(1), says(2), tool(3, 'a'), result(4, 'a'), turnEnd(5, 10_000))).toEqual(['user', 'assistant', 'tools', 'turn_end'])
   })

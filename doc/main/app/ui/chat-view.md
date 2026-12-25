@@ -83,7 +83,7 @@ A cached page can be old: the log can be longer now, or another one. So Send, St
 
 **Events.** `info` (a line beside the conversation), `turn_end`, `branch`, `subagent_state` and `compact_sizes` are not events. `lastEvent` skips them, so that such a line does not hide an interrupt or a returned prompt and does not unlock Stop. They do not settle a slash command either. A failed turn of Codex has no hook, so an error with a `turn_end` after it ends "Working" before the status does (`hasFailed`).
 
-**The end of a turn** is the thin line "Worked for 2m 14s · 14:05" from 10 s on. It stands above the answer: before the first text after the last work of the turn (`answerStart` in `transcript.ts`). A turn without tools has no line.
+**The end of a turn** is the thin line "Worked for 2m 14s · 14:05" from 10 s on. It stands above the answer: before the first text after the last work of the turn, and after the last question that the user answered there (`answerStart` in `transcript.ts`). A turn without tools has no line.
 
 **An older turn is folded** (`foldTurns` in `turnFold.ts`). When the user sends the next prompt, the work of the turns before it becomes one line, "Worked for 4m 02s · 32 steps · 8 messages". A tap opens it in place, and it stays open. The newest turn never folds. A message of another agent has a turn of its own, but folds nothing. In view stay:
 

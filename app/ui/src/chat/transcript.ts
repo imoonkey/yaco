@@ -212,13 +212,20 @@ const COMPACTED = 'Conversation compacted'
 const isWork = (block: ChatBlock): boolean =>
   block.kind === 'subagents' || (block.kind === 'tools' && callsOf(block.steps).length > 0)
 
+export const isText = (block: ChatBlock): boolean => block.kind === 'message' && block.item.kind === 'assistant'
+
+/** The agent waits for the user here. */
+export const asks = (block: ChatBlock): boolean =>
+  block.kind === 'message' && block.item.kind === 'assistant' && (block.item.callId ?? block.item.asks ?? block.item.isPlan) !== undefined
+
 /** Where the answer of the turn that starts at `from` begins. Null when the turn did no work, so
  * that nothing parts the two. */
 function answerStart(blocks: ChatBlock[], from: number): number | null {
   const turn = blocks.slice(from)
   const work = turn.findLastIndex(isWork)
   if (work === -1) return null
-  const answer = turn.findIndex((block, i) => i > work && block.kind === 'message' && block.item.kind === 'assistant')
+  const asked = turn.findLastIndex((block, i) => asks(block) && turn.slice(i + 1).some(isText))
+  const answer = turn.findIndex((block, i) => i > Math.max(work, asked) && isText(block))
   return from + (answer === -1 ? turn.length : answer)
 }
 

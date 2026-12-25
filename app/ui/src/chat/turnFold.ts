@@ -1,6 +1,6 @@
 // The work of a turn that is over folds to one line when the user sends the next prompt. What a row
 // does depends only on the rows below it, so an older page changes nothing that is drawn.
-import { callsOf, isPrompt, type ChatBlock } from './transcript'
+import { asks, callsOf, isPrompt, isText, type ChatBlock } from './transcript'
 
 export interface TurnFold {
   kind: 'fold'
@@ -12,15 +12,9 @@ export interface TurnFold {
 }
 export type ChatRow = ChatBlock | TurnFold
 
-const messageOf = (block: ChatBlock | undefined) => (block?.kind === 'message' ? block.item : undefined)
-const isText = (block: ChatBlock) => messageOf(block)?.kind === 'assistant'
+const messageOf = (block: ChatBlock) => (block.kind === 'message' ? block.item : undefined)
 const isTurnEnd = (block: ChatBlock) => messageOf(block)?.kind === 'turn_end'
 const isBoundary = (block: ChatBlock) => isPrompt(messageOf(block))
-/** The agent waits for the user here. */
-const asks = (block: ChatBlock | undefined) => {
-  const item = messageOf(block)
-  return item?.kind === 'assistant' && (item.callId ?? item.asks ?? item.isPlan) !== undefined
-}
 
 /** They give a file or a picture to the user. */
 const DELIVERS: ReadonlySet<string> = new Set(['SendUserFile', 'image_gen.generation'])
@@ -31,7 +25,7 @@ function isKept(block: ChatBlock, next: ChatBlock | undefined, working: Readonly
   const { item } = block
   switch (item.kind) {
     case 'assistant':
-      return asks(block) || asks(next)
+      return asks(block) || (next !== undefined && asks(next))
     case 'info':
       return item.answers !== undefined
     case 'notice':
