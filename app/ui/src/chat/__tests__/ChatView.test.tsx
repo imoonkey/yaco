@@ -847,21 +847,40 @@ describe('a message that comes back', () => {
     expect(screen.queryAllByTestId('chat-sent')).toEqual([])
   })
 
-  it('is in the draft before the request, and stays there when the answer is lost', async () => {
-    let fail = (_: unknown) => {}
-    api.takeBack.mockReturnValue(new Promise((_, reject) => { fail = reject }))
+  const editOne = async (own = '') => {
     log = { ...log, items: [user(0, 'go'), item(5, { kind: 'assistant', text: 'I work' })] }
     mount({ status: 'processing' })
     await tick()
     type('one')
     enter()
     await tick()
+    type(own)
+    let settle = { resolve: () => {}, reject: (_: unknown) => {} }
+    api.takeBack.mockReturnValue(new Promise<void>((resolve, reject) => { settle = { resolve, reject } }))
     fireEvent.click(button('Edit'))
-    expect(localStorage.getItem('yaco-chat-draft:a-1')).toBe('one')
-    fail(new TypeError('Failed to fetch'))
+    return settle
+  }
+
+  it('is in the draft when the answer is lost', async () => {
+    const { reject } = await editOne()
+    expect(input().value).toBe('')
+    reject(new TypeError('Failed to fetch'))
     await tick()
     expect(input().value).toBe('one')
     expect(screen.getByRole('alert').textContent).toBe('Not confirmed: Failed to fetch')
+  })
+
+  it('stays in its bubble until the draft has it', async () => {
+    const { resolve } = await editOne()
+    log = { ...log, end: 40, items: [...log.items, item(30, { kind: 'taken_back', text: 'one' })] }
+    await tick(3000)
+    expect(api.fetchChatPage.mock.calls.length).toBeGreaterThan(1)
+    expect(screen.getByTestId('chat-sent').textContent).toContain('one')
+    expect(JSON.parse(localStorage.getItem('yaco-chat-sent:a-1')!)).toMatchObject([{ text: 'one', returns: true }])
+    resolve()
+    await tick()
+    expect(input().value).toBe('one')
+    expect(localStorage.getItem('yaco-chat-sent:a-1')).toBeNull()
   })
 
   it('there is no Edit while a file is on its way into the draft', async () => {
@@ -875,46 +894,26 @@ describe('a message that comes back', () => {
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
   })
 
-  it('stays when the agent has it already', async () => {
-    api.takeBack.mockRejectedValue(new ApiError(409, { error: 'the agent has the message already' }))
-    log = { ...log, items: [user(0, 'go'), item(5, { kind: 'assistant', text: 'I work' })] }
-    mount({ status: 'processing' })
-    await tick()
-    type('one')
+  it('stays when the agent has it already, and the draft is the one of the user', async () => {
+    const { reject } = await editOne('\nmine')
     enter()
-    await tick()
-    type('mine')
-    let refuse = (_: unknown) => {}
-    api.takeBack.mockReturnValue(new Promise((_, reject) => { refuse = reject }))
-    fireEvent.click(button('Edit'))
-    expect(input().readOnly).toBe(true)
-    enter({ altKey: true })
-    fireEvent.paste(input(), { clipboardData: { files: [new File(['x'], 'a.pdf')], types: ['Files'] } })
-    await tick()
-    expect(input().value).toBe('one\nmine')
-    refuse(new ApiError(409, { error: 'the agent has the message already' }))
+    act(() => addToDraft('a-1', '> a comment'))
+    reject(new ApiError(409, { error: 'the agent has the message already' }))
     await tick()
     expect(screen.getByRole('alert').textContent).toBe('Cannot edit it: the agent has the message already')
     expect(screen.getAllByTestId('chat-sent')).toHaveLength(1)
-    expect(input().value).toBe('mine')
-    expect(input().readOnly).toBe(false)
+    expect(input().value).toBe('\nmine\n\n> a comment')
+    expect(api.sendToSession).toHaveBeenCalledTimes(1)
   })
 
-  it.each([['', '> a comment'], ['mine', 'mine\n\n> a comment']])('a refusal takes only the message out of a draft that got a comment (%j)', async (own, left) => {
-    log = { ...log, items: [user(0, 'go'), item(5, { kind: 'assistant', text: 'I work' })] }
-    mount({ status: 'processing' })
+  it('comes above what the user types meanwhile, with the caret in its words', async () => {
+    const { resolve } = await editOne('mine')
+    input().focus()
+    act(() => { type('mine too'); input().setSelectionRange(4, 4); fireEvent.select(input()) })
+    resolve()
     await tick()
-    type('one')
-    enter()
-    await tick()
-    type(own)
-    let refuse = (_: unknown) => {}
-    api.takeBack.mockReturnValue(new Promise((_, reject) => { refuse = reject }))
-    fireEvent.click(button('Edit'))
-    act(() => addToDraft('a-1', '> a comment'))
-    refuse(new ApiError(409, { error: 'the agent has the message already' }))
-    await tick()
-    expect(input().value).toBe(left)
+    expect(input().value).toBe('one\nmine too')
+    expect(input().selectionStart).toBe(8)
   })
 })
 

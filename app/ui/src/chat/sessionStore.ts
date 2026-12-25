@@ -77,10 +77,10 @@ function loadList<T>(key: string): T[] {
 }
 
 /** The answer to a request that was out at the reload never comes: the log decides. One that waited
- * for a denial possibly never went out. */
+ * for a denial possibly never went out, and one that Edit took back is possibly only here. */
 const loadSent = (handle: string): SentMessage[] =>
   loadList<SentMessage>(sentKey(handle)).filter(m => !m.seen)
-    .map(({ waits, ...m }) => (m.state === 'sending' ? { ...m, state: waits ? 'unconfirmed' : 'pending' } : m))
+    .map(({ waits, ...m }) => (m.state === 'sending' || m.returns ? { ...m, state: waits || m.returns ? 'unconfirmed' : 'pending' } : m))
 
 type Choices = ChatSession['choices']
 const loadChoices = (handle: string): Choices => Object.fromEntries(loadList<[string, PromptChoice[]]>(choicesKey(handle)))
@@ -228,10 +228,4 @@ export function useChatSession(handle: string): ChatSession {
 
 export function joinDraft(first: string, second: string): string {
   return first && second ? `${first.trimEnd()}\n${second}` : first || second
-}
-
-/** `joinDraft` back again, also when more was added below since then. */
-export function withoutFirst(first: string, draft: string): string {
-  const start = first.trimEnd()
-  return draft.startsWith(start) ? draft.slice(start.length).replace(/^\s*(?:\n|$)/, '') : draft
 }

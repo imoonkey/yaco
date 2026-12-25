@@ -8,15 +8,15 @@ import { giveBack } from './addToDraft'
 import { Composer } from './Composer'
 import { StatusBar } from './StatusBar'
 import { isTypingEarly, onTypingGiven, takeTyping } from '../lib/earlyTyping'
-import { dictate, focusComposer } from './dictation'
+import { dictate, focusComposer, prependToDraft } from './dictation'
 import { useFileDrop } from './images'
 import { openTurn, runningTools } from './live'
 import { MessageList, type MessageListHandle } from './MessageList'
 import { holdPage, trimClosedPages } from './pageCache'
 import { previewOf } from './preview'
 import { PromptCard, UnsureAnswer } from './PromptCard'
-import { chatOwner, getChatSession, joinDraft, updateChatSession, useChatSession, withoutFirst, type ChatOwner, type ChatSession } from './sessionStore'
-import { hasFailed, isAnswered, isCommand, isCommandText, isCovered, isPrompt, lastEvent, openQuestion, unsettled, type ChatItem, type Transcript } from './transcript'
+import { chatOwner, getChatSession, updateChatSession, useChatSession, type ChatOwner, type ChatSession } from './sessionStore'
+import { hasFailed, isAnswered, isCommand, isCommandText, isCovered, isPrompt, lastEvent, openQuestion, unsettled, type ChatItem, type SentMessage, type Transcript } from './transcript'
 import { placeIn, storedPlace, storePlace } from './storedPlace'
 import { TerminalNote } from './TerminalNote'
 import { useChatTranscript, useDocumentVisible } from './useChatTranscript'
@@ -238,25 +238,27 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
   }
 
   const waitingTexts = session.provider === 'claude' && working ? sent.filter(m => m.state === 'pending' && m.queued) : []
-  /** The draft waits: a refusal takes the text out of it again. */
-  const [takesBack, setTakesBack] = useState(false)
   /** All at once: the terminal has one key for all that waits. */
   const editWaiting = async () => {
     setError(null)
     const owner = chatOwner(name)
     const text = waitingTexts.map(m => m.text).join('\n')
-    // First the draft: when the answer is lost, the text can be only here.
-    updateChatSession(name, s => ({ stopping: true, draft: joinDraft(text, s.draft) }))
-    setTakesBack(true)
+    const isTaken = (m: SentMessage) => waitingTexts.some(({ id }) => id === m.id)
+    const stay = () => updateChatSession(owner.name, s => {
+      const sent = s.sent.map(m => (isTaken(m) ? { ...m, returns: undefined } : m))
+      return { sent: s.page ? unsettled(sent, s.page) : sent }
+    })
+    updateChatSession(name, s => ({ stopping: true, sent: s.sent.map(m => (isTaken(m) ? { ...m, returns: true } : m)) }))
     try {
       await takeBack(name, text, true)
-      updateChatSession(owner.name, s => ({ sent: s.sent.filter(m => !waitingTexts.some(({ id }) => id === m.id)) }))
+      prependToDraft(owner.name, text)
+      updateChatSession(owner.name, s => ({ sent: s.sent.filter(m => !isTaken(m)) }))
     } catch (e) {
       const refused = e instanceof ApiError && e.status < 500
-      if (refused) updateChatSession(owner.name, s => ({ draft: withoutFirst(text, s.draft) }))
+      if (!refused) prependToDraft(owner.name, text)
+      stay()
       setError(`${refused ? 'Cannot edit it' : 'Not confirmed'}: ${errorText(e)}`)
     } finally {
-      setTakesBack(false)
       updateChatSession(owner.name, () => ({ stopping: false }))
     }
   }
@@ -296,7 +298,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
   const takeSuggestion = suggestion === null ? null : () => dictate(name, suggestion)
 
   const disabled = ended || !page || !ACCEPTS_TEXT.has(status)
-  const drop = useFileDrop(name, !disabled && !takesBack && openAgent === null)
+  const drop = useFileDrop(name, !disabled && openAgent === null)
   const alert = error ?? imageError
   const hasQuestion = useMemo(() => page !== null && openQuestion(page.items) !== null, [page])
   useTypingAnywhere(rootRef, name, visible && focused && !isMobile && !disabled && !hasQuestion && openAgent === null)
@@ -317,7 +319,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
             {failed ? 'Cannot load the chat. Trying again…' : 'Loading chat…'}
           </div>
         )}
-      {page && openAgent === null && !ended && status !== 'crashed' && !takesBack && <QuoteButton handle={name} rootRef={rootRef} />}
+      {page && openAgent === null && !ended && status !== 'crashed' && <QuoteButton handle={name} rootRef={rootRef} />}
       {status === 'idle' && page && current && sent.every(m => isCovered(m, page)) && sent.map(m => m.state === 'pending' && <ConfirmTimer key={m.id} handle={name} id={m.id} />)}
       <div className="chat-column w-full shrink-0 flex flex-col gap-2 px-2 pt-1 chat-foot">
         {status === 'blocked' && <PromptCard session={session} visible={visible} focused={visible && focused} onOpenAgent={setOpenAgent} onSendAfter={page && !sending && !stopping ? first => void send(undefined, first) : null} />}
@@ -353,7 +355,6 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
           stopDisabled={!current || sending || stopping || stoppedAt === stateKey}
           disabled={disabled}
           typeAhead={page !== null && status === 'blocked'}
-          readOnly={takesBack}
           sending={!current || sending || stopping}
           placeholder={status === 'blocked' ? 'Answer the agent first' : 'Message'}
           status={suggestion !== null && takeSuggestion

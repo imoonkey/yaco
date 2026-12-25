@@ -326,6 +326,8 @@ export interface SentMessage {
   queued: boolean
   /** Its request has not begun: it waits for a denial. */
   waits?: true
+  /** Edit takes it back. The log can say so before the text is in the draft. */
+  returns?: true
   logId: string | null
   after: number
   /** The log shows this text although the request is still out. Another client can
@@ -394,7 +396,7 @@ export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
 
   const open = sent.flatMap((message, i) => {
     if (i < joined) return []
-    if (message.waits) return [message]
+    if (message.waits || message.returns) return [message]
     const sending = message.state === 'sending'
     if (message.logId !== null && message.logId !== page.logId) return sending ? [message] : []
     if (!sending && page.items.some(item => item.kind === 'taken_back' && offsetOf(item) >= message.after && contentKey(item.text) === contentKey(message.text))) return []

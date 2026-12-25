@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { chatOwner, getChatSession, renameChatSessions, updateChatSession } from '../sessionStore'
+import { unsettled, type Transcript } from '../transcript'
 import { attachFiles } from '../images'
 
 const uploadImage = vi.hoisted(() => vi.fn())
@@ -152,4 +153,12 @@ it('the draft follows a rename also when the browser cannot move the reading pla
     expect(getChatSession('a-much-longer-name').page).toBeNull()
     expect(warn).toHaveBeenCalled()
   } finally { full.mockRestore(); warn.mockRestore() }
+})
+
+it('a message that Edit took back during a reload stays, also when the log says that it is gone', () => {
+  localStorage.setItem('yaco-chat-sent:reload-1', JSON.stringify([{ id: 1, text: 'one', state: 'pending', queued: true, returns: true, logId: 'l', after: 10 }]))
+  const { sent } = getChatSession('reload-1')
+  expect(sent).toMatchObject([{ state: 'unconfirmed', returns: true }])
+  const page = { logId: 'l', start: 0, end: 40, items: [{ key: '30:0', ts: null, kind: 'taken_back', text: 'one' }] } as unknown as Transcript
+  expect(unsettled(sent, page)).toBe(sent)
 })

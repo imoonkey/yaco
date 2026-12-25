@@ -29,8 +29,6 @@ export interface ComposerProps {
   disabled: boolean
   /** Text can still be typed for later. */
   typeAhead?: boolean
-  /** For a moment. The focus stays. */
-  readOnly?: boolean
   /** A message or a Stop is on its way to the terminal, or the log is not read yet;
    *  typing goes on. */
   sending: boolean
@@ -46,7 +44,7 @@ export interface ComposerProps {
 }
 
 export function Composer({
-  handle, voice, draft, onDraftChange, images, uploading, items, onSend, onStop, onTab, stopDisabled, disabled, typeAhead, readOnly, sending, placeholder, status, enterSends, focused, focusAgain, passive,
+  handle, voice, draft, onDraftChange, images, uploading, items, onSend, onStop, onTab, stopDisabled, disabled, typeAhead, sending, placeholder, status, enterSends, focused, focusAgain, passive,
 }: ComposerProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const footRef = useRef<HTMLDivElement>(null)
@@ -82,7 +80,6 @@ export function Composer({
   }, [focused, disabled, focusAgain])
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (readOnly) return
     const composing = isImeKey(e.nativeEvent)
     if (e.key === 'Enter' && e.altKey && !composing) {
       e.preventDefault()
@@ -120,9 +117,8 @@ export function Composer({
         onFocus={pickerInput.onFocus}
         onBlur={pickerInput.onBlur}
         onKeyDown={onKeyDown}
-        onPaste={e => { if (!disabled && !readOnly) pasteFiles(handle, e) }}
+        onPaste={e => { if (!disabled) pasteFiles(handle, e) }}
         disabled={disabled && !typeAhead}
-        readOnly={readOnly}
         placeholder={placeholder}
         aria-label="Message"
         aria-autocomplete="list"
@@ -140,7 +136,7 @@ export function Composer({
             <Square size={11} fill="currentColor" aria-hidden="true" />
           </button>
         )}
-        <AttachButton handle={handle} disabled={disabled || readOnly === true} onAttached={() => { if (enterSends) focusInput() }} />
+        <AttachButton handle={handle} disabled={disabled} onAttached={() => { if (enterSends) focusInput() }} />
         {voice.available && <MicButton voice={voice} handle={handle} />}
         <button type="button" onClick={onSend} disabled={!canSend} aria-label="Send" title="Send" className="chat-round-button" data-variant="send">
           <ArrowUp size={16} aria-hidden="true" />

@@ -1,7 +1,7 @@
 // The caret is kept by session, so text goes in also when the composer is not on screen.
 import { useEffect, useLayoutEffect, type RefObject, type SyntheticEvent } from 'react'
 import { spliceText, type TextSelection } from '../lib/spliceText'
-import { chatOwner, getChatSession, updateChatSession, type ChatOwner } from './sessionStore'
+import { chatOwner, getChatSession, joinDraft, updateChatSession, type ChatOwner } from './sessionStore'
 
 interface Field {
   input: HTMLTextAreaElement | null
@@ -53,6 +53,19 @@ export function appendToDraft(handle: string, text: string): void {
   const caret = selectionIn(field, before)?.end ?? before.length
   const { text: draft } = spliceText(before, { start: before.length, end: before.length }, text)
   setDraftAt(handle, draft, caret === before.length ? draft.length : caret)
+}
+
+/** Above the draft. The user can be at work in it, so the caret stays in its words. */
+export function prependToDraft(handle: string, text: string): void {
+  const field = fieldOf(chatOwner(handle))
+  if (field.composing) {
+    field.waiting.push(handle => prependToDraft(handle, text))
+    return
+  }
+  const before = getChatSession(handle).draft
+  const caret = selectionIn(field, before)?.end ?? before.length
+  const draft = joinDraft(text, before)
+  setDraftAt(handle, draft, draft.length - before.length + caret)
 }
 
 export function setDraftAt(handle: string, draft: string, caret: number): void {

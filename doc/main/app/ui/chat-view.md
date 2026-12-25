@@ -237,7 +237,7 @@ One line above the messages (`PromptBar`) has the prompt of the user that the vi
 | Stop while messages wait | they are sent at once, each on its own | during a turn: they are in the log, with no reply. During `/compact`: all go into the TUI input box as one text |
 | Stop before the first output | the prompt can go back into the TUI input box | the prompt stays in the log |
 
-**Edit a message that waits** (Claude). The last bubble that says "Queued" has "Edit": all messages that wait come back into the draft, because the terminal has one key for all of them. `yaco agent take-back --waiting` presses it only when the log says that exactly these messages wait: another device or an agent can have sent one too. The turn goes on. A picture or a command that waits has no Edit. When somebody takes them back in the terminal, the log says so (`taken_back`) and the bubbles go away.
+**Edit a message that waits** (Claude). The last bubble that says "Queued" has "Edit": all messages that wait come back into the draft, because the terminal has one key for all of them. `yaco agent take-back --waiting` presses it only when the log says that exactly these messages wait: another device or an agent can have sent one too. Until the answer comes the text stays in its bubble (`returns`), over a reload too, and the draft is free. The turn goes on. A picture or a command that waits has no Edit. When somebody takes them back in the terminal, the log says so (`taken_back`) and the bubbles go away.
 
 **Quote.** A selection in the transcript shows "Quote" below its end, on a phone in the middle below it. It puts the text as a Markdown quote below the draft, and the user writes under it.
 
