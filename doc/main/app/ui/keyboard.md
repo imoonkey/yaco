@@ -34,7 +34,7 @@ The page reads its key names from one list, `KEYS` in `lib/keys.ts`: the shortcu
 | `Cmd+Ctrl+←` / `Cmd+Ctrl+→` | Workspace | Cycle the **active group's** editor tabs left/right (wraps around) |
 | `Cmd+\` | Workspace (editor/terminal/tasks focused) | Split the **active group** (the focused tab's group) along its geometry-default axis (wide → right, tall → below) — the new group is **seeded** from the active tab (an editor tab is duplicated, a terminal tab is moved; a tasks split yields an empty group — the singleton is never cloned) |
 | `Cmd+K Cmd+\` | Workspace (editor/terminal/tasks focused) | Split the active group along the **orthogonal** axis |
-| `Cmd+Enter` | Workspace (explorer file focused) | Split an empty group beside the active one and open the focused file there (`openToSide`) |
+| `Cmd+Enter` | Workspace (explorer file focused, not in a text field) | Split an empty group beside the active one and open the focused file there (`openToSide`) |
 | `Cmd+Shift+T` | Workspace | Toggle the Tasks tab — absent → open + focus the task graph; focused → close; present but unfocused → focus it |
 | `Cmd+J` | Workspace (the active session is an agent) | Switch all agent panes between Chat and Terminal. The focus goes to the message box or the terminal, but stays in an editor that has it. No effect for a shell |
 | `Cmd+P` | Workspace | Open file search modal |
@@ -47,7 +47,7 @@ The page reads its key names from one list, `KEYS` in `lib/keys.ts`: the shortcu
 | `Cmd+W` | Workspace (empty non-last group active) | Close the empty group (`closeGroup`) |
 | `Cmd+W` | Workspace (another focus, such as the explorer) | Close the active editor tab; with none, no-op (does not close browser tab) |
 | `Cmd+Shift+V` | Workspace (previewable tab active) | Cycle the **active tab's own** view: edit → split → preview → edit (per-tab, via `setTabView`) |
-| `Cmd+C` | Workspace (explorer focused) | Copy selected file path |
+| `Cmd+C` | Workspace (explorer focused, not in a text field) | Copy selected file path |
 | `Cmd+S` | Editor | Save file |
 | `Cmd+F` | Editor | Find in the file |
 

@@ -112,3 +112,15 @@ describe('SessionItem — blocked', () => {
     expect(screen.getByTitle(label)).toBeTruthy()
   })
 })
+
+it('an Enter for the candidates of an IME does not end a rename', () => {
+  const onRename = vi.fn()
+  const { container } = render(<SessionItem {...baseProps()} session={makeSession()} onRename={onRename} />)
+  fireEvent.contextMenu(container.firstChild as Element)
+  fireEvent.click(screen.getByRole('menuitem', { name: /Rename/ }))
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'voi ce' } })
+  fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', isComposing: true })
+  expect(onRename).not.toHaveBeenCalled()
+  fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
+  expect(onRename).toHaveBeenCalled()
+})

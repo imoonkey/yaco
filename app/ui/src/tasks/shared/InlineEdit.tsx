@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { isTaskScreenKey } from '../taskKeys'
+import { isImeKey } from '../../lib/typing'
 
 type InlineEditProps = {
   value: string
@@ -104,14 +105,24 @@ export function InlineEdit({
     if (editing && type !== 'dropdown') inputRef.current?.focus()
   }, [editing, type])
 
-  const cancel = useCallback(() => setEdit(null), [])
-  const save = useCallback(() => {
-    setEdit(null)
-    if (edit && edit.draft !== edit.from && edit.draft !== value) onSave(edit.draft)
+  /** Absent when the edit has ended. */
+  const saveOpen = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    saveOpen.current = edit && edit.draft !== edit.from && edit.draft !== value ? () => onSave(edit.draft) : null
   }, [edit, value, onSave])
+  const cancel = useCallback(() => {
+    saveOpen.current = null
+    setEdit(null)
+  }, [])
+  const save = useCallback(() => {
+    saveOpen.current?.()
+    cancel()
+  }, [cancel])
+  // An input that goes away with its tab sends no `blur`.
+  useEffect(() => () => saveOpen.current?.(), [])
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
-    if (e.nativeEvent.isComposing || e.keyCode === 229) return
+    if (isImeKey(e.nativeEvent)) return
     if (e.key === 'Escape') { e.stopPropagation(); cancel() }
     if (e.key === 'Enter' && type !== 'textarea') { e.preventDefault(); save() }
     if (e.key === 'Enter' && e.metaKey && type === 'textarea') { e.preventDefault(); save() }

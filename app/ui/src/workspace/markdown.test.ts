@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { extractFrontmatter, renderMarkdown } from './markdown'
+import { extractFrontmatter, renderMarkdown, resolveRelativePath } from './markdown'
 
 describe('extractFrontmatter', () => {
   it('matches a leading --- fence and reports its line span', () => {
@@ -107,5 +107,35 @@ describe('renderMarkdown discuss blocks', () => {
     const html = renderMarkdown('> just a normal quote\n')
     expect(html).toContain('<blockquote>')
     expect(html).not.toContain('discuss-')
+  })
+})
+
+it('a relative link names the file, also with spaces, CJK or a sign of its own', () => {
+  expect(resolveRelativePath('doc/a.md', '%E8%AE%BE%E8%AE%A1.md#x')).toBe('doc/设计.md')
+  expect(resolveRelativePath('doc/a.md', '../my%20file.md')).toBe('my file.md')
+  expect(resolveRelativePath('doc/a.md', '100%.md')).toBe('doc/100%.md')
+})
+
+describe('renderMarkdown text', () => {
+  it('draws the marks in a heading, and gives it an id in any script', () => {
+    expect(renderMarkdown('## The `foo` **bar**\n')).toContain('<h2 id="the-foo-bar">The <code>foo</code> <strong>bar</strong></h2>')
+    expect(renderMarkdown('## 设计 方案\n')).toContain('id="设计-方案"')
+  })
+
+  it('knows a link that is defined in another block, and draws a line break', () => {
+    const html = renderMarkdown('one\ntwo [x][ref]\n\n[ref]: https://a.test/b\n')
+    expect(html).toContain('one<br>two <a href="https://a.test/b">x</a>')
+    expect(html.match(/markdown-block/g)).toHaveLength(1)
+  })
+
+  it('counts the lines of a CRLF file', () => {
+    expect(renderMarkdown('a\r\nb\r\nc\r\n\r\nlast\r\n')).toContain('data-source-line-start="5"')
+  })
+
+  it('keeps the keys beside a list with the indent of its key', () => {
+    const html = renderMarkdown('---\ntitle: T\ntags:\n- a\n-\n- b\nowner: me\n---\n')
+    expect(html).toContain('<td>title</td><td>T</td>')
+    expect(html).toContain('<td>tags</td><td>a, , b</td>')
+    expect(html).toContain('<td>owner</td><td>me</td>')
   })
 })

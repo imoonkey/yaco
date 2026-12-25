@@ -48,7 +48,7 @@ A pane in Chat waits for the session list before it mounts a view: it does not k
 
 ## Transcript
 
-`useChatTranscript` reads `GET /api/sessions/:handle/chat` when the server signals new log content, and also polls it: each second while the session is `processing` or a sent message waits, else each 4 s. It stops while the pane or the document is hidden, and reads at once when it is visible again. A pane has one request at a time. A failed request keeps the items, shows "Reconnecting…" and is tried again after 4 s; an older page at the first read after that. Older pages are read while the start of the list is near; each round reads the new items too, so a history that cannot be read does not hold up the replies.
+`useChatTranscript` reads `GET /api/sessions/:handle/chat` when the server signals new log content, and also polls it: each second while the session is `processing` or a sent message waits, else each 4 s. It stops while the pane or the document is hidden, and reads at once when it is visible again. A pane has one request at a time. A request without an answer ends after 20 s. A failed request keeps the items, shows "Reconnecting…" and is tried again after 4 s; an older page at the first read after that. Older pages are read while the start of the list is near; each round reads the new items too, so a history that cannot be read does not hold up the replies.
 
 **Signal.** The server watches only what a Chat reads now: the log, the folder of the running tools and the [live text](#live-text) (`chat-watch.ts`). It joins the changes of 50 ms and sends the SSE event `chat` with the session handle and no content. The client then reads after its offset, as a poll does; a signal during a read gives one more read after it. Append to screen, local, 40 samples for each provider and layout: p50 about 85 ms, p95 97 to 116 ms, and up to 171 ms on a machine under load. Two live sessions, 34 messages each: p95 107 ms (Claude) and 104 ms (Codex).
 
@@ -199,11 +199,11 @@ One line above the messages (`PromptBar`) has the prompt of the user that the vi
 |---|---|---|
 | `processing` | the clock, the running command and Stop; nothing after a Stop until a message is sent | enabled, the agent queues the text |
 | `idle` | the suggested reply, or empty | enabled |
-| `blocked` | empty; a [card](#questions) above has the question or the [permission request](#permissions), or the reason and "Open Terminal" | disabled |
+| `blocked` | empty; a [card](#questions) above has the question or the [permission request](#permissions), or the reason and "Open Terminal" | takes text for later; Send is disabled |
 | `starting` | Starting… | disabled |
 | `crashed` | Crashed (exit code) | disabled |
 
-**The input is enabled only while `idle` or `processing`, as a safety rule.** A send ends with Enter, and Enter accepts an open permission or startup dialog. The server refuses such a send too (409). The status can be wrong while two subagents ask, so the CLI also looks at the screen before each key. -> See: [state-contract.md](../../cli/state-contract.md#send-guard)
+**Text goes out only while `idle` or `processing`, as a safety rule.** A send ends with Enter, and Enter accepts an open permission or startup dialog. The server refuses such a send too (409). The input stays open while `blocked`, so that a dialog does not stop the user in the middle of a word, but a pane that opens then does not focus it. The status can be wrong while two subagents ask, so the CLI also looks at the screen before each key. -> See: [state-contract.md](../../cli/state-contract.md#send-guard)
 
 - Desktop: Enter sends, Shift+Enter is a new line. Mobile: Enter is a new line. Enter during IME composition never sends.
 - The draft, the sent messages and the Stop lock are held in memory by session (`sessionStore.ts`), so a change of view or tab keeps them. The draft and the sent messages are also in localStorage (`yaco-chat-draft:<handle>`, `yaco-chat-sent:<handle>`), so a reload keeps them. All of it follows a rename of the session, and a send, a Stop, an upload or a dictation that still runs ends under the new name (`chatOwner`).
@@ -289,7 +289,7 @@ Paste, drop or choose an image. On a phone the button offers the photo library a
 - **Send.** Send waits for the uploads. If a send fails, text and images return to the draft. If the agent did not take an image in 20 s, the message can also be in the input box of the terminal; the next send says so.
 - **In the transcript.** The log has a mark such as `[Image #3]` in the text for each image. The transcript shows it as a label, without the picture. A sent message settles on a record with the same words and as many marks. One that starts with `/` and has an image is not a command. The prompt history recalls a prompt without the marks.
 - **Paste of a table cell or rich text** often has a picture too. Chat takes the text.
-- **Drop.** The whole chat is the target. While the input is disabled, a drop does nothing.
+- **Drop.** The whole chat is the target. While Send is disabled for the status, a drop does nothing.
 
 ## Dictation
 

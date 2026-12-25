@@ -7,6 +7,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
 import { writeTextToClipboard } from '../lib/clipboard'
 import { offerCopy } from '../lib/offerCopy'
+import { takeInsert } from '../lib/takeInsert'
 import { isTyping } from '../lib/typing'
 import { getProviderUi } from '../lib/providerUi'
 import { getSkin, subscribeSkin } from '../lib/skin'
@@ -191,6 +192,8 @@ function suppressOscColorReportQuery(data: string, provider?: string): boolean {
 /** What xterm answers to a question of tmux, which waits for it only some seconds. */
 const isTerminalReply = (data: string) => data[0] === '\x1b' && /^(\[[?>]|[P\]].)/s.test(data.slice(1))
 const isMouseReport = (data: string) => data[0] === '\x1b' && /^\[[<M]/.test(data.slice(1))
+const FOCUS_REPORTS = ['\x1b[I', '\x1b[O']
+const isTyped = (data: string) => !isTerminalReply(data) && !isMouseReport(data) && !FOCUS_REPORTS.includes(data)
 
 const NO_MODIFIERS: Modifiers = { ctrl: false, shift: false, meta: false }
 
@@ -243,14 +246,13 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   const onDisconnectRef = useRef(onDisconnect)
   const visibleRef = useRef(visible)
   const takesFocusRef = useRef(takesFocus)
+  const shownSessionRef = useRef(sessionName)
   const resumeConnectionRef = useRef<(() => void) | null>(null)
   const resolvedProvider = inferProvider(provider, sessionName)
   const skin = useSyncExternalStore(subscribeSkin, getSkin)
   const providerRef = useRef(resolvedProvider)
   const isTouch = useIsTouch()
   const [containerReady, setContainerReady] = useState(false)
-  // Seeded with the key at mount: a remount must not paste an old text again.
-  const sendTextKeyRef = useRef<number | undefined>(sendTextKey)
   const [modifiers, setModifiers] = useState(NO_MODIFIERS)
   const [copyOpen, setCopyOpen] = useState(false)
   const modifiersRef = useRef(modifiers)
@@ -326,8 +328,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   }, [modified])
 
   useEffect(() => {
-    if (sendText == null || sendTextKeyRef.current === sendTextKey) return
-    sendTextKeyRef.current = sendTextKey
+    if (sendText == null || !takeInsert(sendTextKey)) return
     pasteText(sendText)
     termRef.current?.focus()
   }, [sendText, sendTextKey, pasteText])
@@ -495,7 +496,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     let imeInputHandled = false
     term.onData((data) => {
       imeInputHandled = true
-      const out = modified(data)
+      const out = isTyped(data) ? modified(data) : data
       if (out !== null) transmit({ type: 'input', data: out })
     })
 
@@ -529,6 +530,9 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       const items = event.clipboardData?.items
       if (!items) return
       onInteractRef.current?.()
+      // Cells and rich text also bring a picture of themselves.
+      const hasText = (type: string) => [...items].some(item => item.kind === 'string' && item.type === type)
+      if (hasText('text/plain') && hasText('text/html')) return
       for (const item of items) {
         if (item.kind !== 'file' || !item.type.startsWith('image/')) continue
         const file = item.getAsFile()
@@ -802,8 +806,12 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       term?.blur()
       if (wsRef.current?.readyState === WebSocket.OPEN) wsRef.current.send(JSON.stringify({ type: 'hidden' }))
     }
+    const isOther = shownSessionRef.current !== sessionName
+    shownSessionRef.current = sessionName
     if (!sessionName || !visible || !term) return
-    claimFocus(term, takesFocusRef.current)
+    // The session before it ended, and the next key of the user was for that one.
+    if (isOther && takesFocusRef.current !== true) term.blur()
+    else claimFocus(term, takesFocusRef.current)
     resumeConnectionRef.current?.()
   }, [sessionName, visible])
   useLayoutEffect(() => {

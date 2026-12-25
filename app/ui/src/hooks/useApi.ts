@@ -18,6 +18,8 @@ const SEND_IMAGE_LIMIT_MS = 21_000
 /** An image of 10 MB from a phone. */
 const UPLOAD_LIMIT_MS = 300_000
 const ACCOUNTS_READ_LIMIT_MS = 30_000
+/** The next look of a chat waits for this one, and a dead connection gives no error. */
+const CHAT_READ_LIMIT_MS = 20_000
 
 export function appendWorktree(url: string, worktree?: string | null): string {
   if (!worktree) return url
@@ -29,6 +31,20 @@ export async function fetchJson<T>(path: string, signal?: AbortSignal): Promise<
   const res = await fetch(`${API}${path}`, signal ? { signal } : undefined)
   await assertOk(res)
   return res.json()
+}
+
+async function fetchChatJson<T>(path: string, signal: AbortSignal): Promise<T> {
+  const controller = new AbortController()
+  const abort = () => controller.abort()
+  if (signal.aborted) abort()
+  signal.addEventListener('abort', abort)
+  const timer = setTimeout(abort, CHAT_READ_LIMIT_MS)
+  try {
+    return await fetchJson<T>(path, controller.signal)
+  } finally {
+    clearTimeout(timer)
+    signal.removeEventListener('abort', abort)
+  }
 }
 
 const postJson = async <T>(path: string, body?: unknown, limitMs?: number): Promise<T> =>
@@ -355,8 +371,7 @@ export function useFileTree(projectName: string | null, worktree?: string | null
             signal,
           ) }
         } catch {
-          if (!outdated()) loadedDirsRef.current.delete(dirPath)
-          return null
+          return null // Still in `loadedDirs`: the row stays open, and the folder can come back.
         }
       })
       if (outdated()) return
@@ -473,11 +488,11 @@ export function fetchChatPage(
   name: string, cursor: { before: number; large?: 1 } | { after: number } | null, signal: AbortSignal, agent?: string,
 ): Promise<ChatPage & { live: LiveTurn | null }> {
   const query = cursor ? `?${new URLSearchParams(Object.entries(cursor).map(([k, v]) => [k, String(v)]))}` : ''
-  return fetchJson<ChatPage & { live: LiveTurn | null }>(`${chatPath(name, agent)}${query}`, signal)
+  return fetchChatJson<ChatPage & { live: LiveTurn | null }>(`${chatPath(name, agent)}${query}`, signal)
 }
 
 export function fetchSubagentSteps(name: string, agents: string[], signal: AbortSignal): Promise<Record<string, string>> {
-  return fetchJson<Record<string, string>>(`/sessions/${encodeURIComponent(name)}/subagent-steps?${new URLSearchParams(agents.map(agent => ['agent', agent]))}`, signal)
+  return fetchChatJson<Record<string, string>>(`/sessions/${encodeURIComponent(name)}/subagent-steps?${new URLSearchParams(agents.map(agent => ['agent', agent]))}`, signal)
 }
 
 export async function sendToSession(name: string, text: string, images: string[]): Promise<void> {
@@ -504,11 +519,11 @@ export function fetchSessionFiles(name: string, signal: AbortSignal): Promise<Se
 }
 
 export async function fetchSuggestion(name: string, signal: AbortSignal): Promise<string | null> {
-  return (await fetchJson<{ text: string | null }>(`/sessions/${encodeURIComponent(name)}/suggestion`, signal)).text
+  return (await fetchChatJson<{ text: string | null }>(`/sessions/${encodeURIComponent(name)}/suggestion`, signal)).text
 }
 
 export async function fetchPrompt(name: string, signal: AbortSignal): Promise<ChatPrompt | null> {
-  return (await fetchJson<{ prompt: ChatPrompt | null }>(`/sessions/${encodeURIComponent(name)}/prompt`, signal)).prompt
+  return (await fetchChatJson<{ prompt: ChatPrompt | null }>(`/sessions/${encodeURIComponent(name)}/prompt`, signal)).prompt
 }
 
 /** To send the same answer again is safe: it goes out once. */

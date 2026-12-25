@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { rawFileUrl } from '../lib/binaryFiles'
 import { sanitizeHtml } from '../lib/sanitizeHtml'
-import { escapeHtml, clampLine, renderMarkdown, resolveRelativePath, loadMermaid } from './markdown'
+import { escapeHtml, clampLine, decodeHref, renderMarkdown, resolveRelativePath, loadMermaid } from './markdown'
 
 type CachedAnchor = {
   lineStart: number
@@ -267,7 +267,7 @@ export function MarkdownPreview({
         const href = anchor.getAttribute('href') ?? anchor.getAttribute('xlink:href') // In an SVG.
         if (!href) return
         if (href.startsWith('#')) {
-          const id = href.slice(1)
+          const id = decodeHref(href.slice(1))
           const el = containerRef.current
           const target = el?.querySelector(`[id="${CSS.escape(id)}"]`)
           if (target && el) {

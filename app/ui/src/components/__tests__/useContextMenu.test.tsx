@@ -165,3 +165,14 @@ describe('useContextMenu touch behavior', () => {
     expect(onAction).not.toHaveBeenCalled()
   })
 })
+
+it('a menu closes when another one opens', () => {
+  render(<><TestContextMenu onAction={() => {}} /><TestContextMenu onAction={() => {}} /></>)
+  const [first, second] = screen.getAllByTestId('target')
+  fireEvent.contextMenu(first)
+  fireEvent.contextMenu(second)
+  const open = () => screen.getAllByRole('menu').map(menu => menu.hasAttribute('data-exiting'))
+  expect(open()).toEqual([true, false])
+  fireEvent.contextMenu(second)
+  expect(open()).toEqual([true, false])
+})

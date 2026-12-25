@@ -269,3 +269,11 @@ describe('ChangesPanel — compare mode (self-contained refs + fetch + diff-by-t
     await waitFor(() => expect(mockedFetchGitCompare).toHaveBeenLastCalledWith('switch-a', 'main', 'HEAD', null))
   })
 })
+
+it('a compare that fails does not say that the refs are identical', async () => {
+  mockedFetchGitCompare.mockRejectedValue(new Error('unknown ref main'))
+  renderChangesPanel({ projectName: 'p-compare-fails' })
+  fireEvent.click(screen.getByRole('button', { name: 'Compare refs' }))
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('unknown ref main'))
+  expect(screen.queryByText('These refs are identical')).toBeNull()
+})

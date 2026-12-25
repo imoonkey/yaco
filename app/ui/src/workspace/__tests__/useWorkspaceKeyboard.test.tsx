@@ -423,3 +423,16 @@ describe('useWorkspaceKeyboard — cycling routes through the flat session resol
     expect(commands.setFocusTarget).toHaveBeenCalledWith('editor')
   })
 })
+
+it.each([['Enter', 'Enter'], ['c', 'KeyC']])('Cmd+%s in a text field stays there after a click in the explorer', (key, code) => {
+  const { commands } = renderKeyboard({
+    selection: { focusTarget: 'explorer', explorerFocusedPath: 'a.ts', showSearch: false },
+    fileTree: [{ name: 'a.ts', path: 'a.ts', type: 'file' }],
+  })
+  const input = document.body.appendChild(document.createElement('textarea'))
+  input.focus()
+  const notPrevented = fireEvent.keyDown(input, { key, code, metaKey: true })
+  input.remove()
+  expect(notPrevented).toBe(true)
+  expect(commands.openToSide).not.toHaveBeenCalled()
+})

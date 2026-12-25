@@ -122,7 +122,7 @@ Most data hooks return `{ data, error, refresh }`.
 
 `useUsage` returns `{ data, error, loading, refreshing, refresh }`. Its ordinary load calls cached `GET /api/usage`; `refresh()` calls `POST /api/usage/refresh`. Separate poll and refresh sequence counters make manual refresh authoritative over an overlapping poll, while the last successful `data` stays rendered during either request. It does not poll while the document is hidden, and loads when the document is shown.
 
-`useHistory` is on-demand only — not polled, not SSE-driven. Fetches when `refresh()` is called (first History tab open, after resume/close/rename). Returns `{ data, error, loading, refresh }`.
+`useHistory` is on-demand only — not polled, not SSE-driven. Fetches when `refresh()` is called (each time the History tab opens, after resume/close/rename). Returns `{ data, error, loading, refresh }`.
 
 ## useActiveWorktree.ts
 

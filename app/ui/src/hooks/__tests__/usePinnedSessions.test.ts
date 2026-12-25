@@ -14,6 +14,9 @@ vi.mock('../useSSE', () => ({
   useSSERefresh: (_channel: string, cb: () => void) => { onOpen = cb },
 }))
 
+const toastFailure = vi.hoisted(() => vi.fn())
+vi.mock('../../lib/write', async original => ({ ...await original<typeof import('../../lib/write')>(), toastFailure }))
+
 const { usePinnedSessions } = await import('../usePinnedSessions')
 
 type Resolver = (data: unknown) => void
@@ -135,4 +138,19 @@ describe('usePinnedSessions optimistic-edit protection', () => {
     await act(async () => { calls.shift()!.resolve(['a-renamed']) })
     expect(result.current.pinnedSessions).toEqual(['a-renamed'])
   })
+})
+
+it('says that a pin is not saved, and shows what the server has', async () => {
+  let gets = 0
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method === 'PUT') return { ok: false, status: 500, json: async () => ({ error: 'no' }) }
+    gets++
+    return { ok: true, status: 200, json: async () => ['old'] }
+  }))
+  const { result } = renderHook(() => usePinnedSessions('proj'))
+  await waitFor(() => expect(result.current.pinnedSessions).toEqual(['old']))
+  act(() => { result.current.setPinnedSessions(['old', 'new']) })
+  await waitFor(() => expect(toastFailure).toHaveBeenCalled())
+  await waitFor(() => expect(result.current.pinnedSessions).toEqual(['old']))
+  expect(gets).toBe(2)
 })

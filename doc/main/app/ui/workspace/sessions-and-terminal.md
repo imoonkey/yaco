@@ -189,7 +189,7 @@ Two rules keep an off-screen terminal harmless, both driven by its `visible` fla
   focus, sends the size the pane reached while hidden, and re-attaches at once if the socket
   dropped. It does not take the focus from another terminal pane that has it, nor from a
   dialog. If another panel has the workspace focus, or if the session of the tab before it
-  ended (`focusedPane.passive`), it also leaves the focus in an input that the user types in.
+  ended (`focusedPane.passive`), it also leaves the focus in an input that the user types in. On a phone the next terminal comes into the same input, which loses the focus then, so that the rest of the text does not go to another session.
   A terminal that is already on screen takes the focus by the same rules when its pane gets
   the workspace focus, for example after the close of an empty group or of another terminal. Not on a touch screen, because
   that would open the keyboard.
