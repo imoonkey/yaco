@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react'
+import { useEffect } from 'react'
 import { Bell, Volume2, VolumeX } from 'lucide-react'
 import { BadgeCount } from './BadgeCount'
 import { NotificationPanel } from './NotificationPanel'
@@ -34,35 +34,29 @@ export function NotificationBell({
   // unmount the bell before that.
   useEffect(() => () => onOpenChange(false), [onOpenChange])
 
-  const ackReady = useCallback((item: AttentionItem) => {
-    if (item.group !== 'ready') return
-    const s = item.subject
+  const ackReady = ({ subject: s }: AttentionItem) => {
     if (s.kind === 'session') ackSession(s.project, s.sessionName)
     else if (s.kind === 'task') ackTask(s.project, s.taskId)
-  }, [ackSession, ackTask])
+  }
 
-  const handleItemClick = useCallback((item: AttentionItem) => {
-    ackReady(item)
+  const handleItemClick = (item: AttentionItem) => {
+    if (item.group === 'ready') ackReady(item)
     if (item.subject.kind === 'sessions') return
     onItemClick(item)
     onOpenChange(false)
-  }, [ackReady, onItemClick, onOpenChange])
+  }
 
   // Row by row, not an ack of the project: that would also suppress a block that escalates later.
-  const handleMarkAllRead = useCallback(() => {
+  const handleMarkAllRead = () => {
     for (const item of snapshot.needsYou) if (!item.ask) dismissNeedsYou(item)
-    for (const item of snapshot.ready) {
-      const s = item.subject
-      if (s.kind === 'session') ackSession(s.project, s.sessionName)
-      else if (s.kind === 'task') ackTask(s.project, s.taskId)
-    }
-  }, [snapshot.needsYou, snapshot.ready, dismissNeedsYou, ackSession, ackTask])
+    snapshot.ready.forEach(ackReady)
+  }
 
-  const toggleOpen = useCallback(() => {
+  const toggleOpen = () => {
     // Browsers ask for this permission only after a gesture of the user.
     requestPermission()
     onOpenChange(!open)
-  }, [requestPermission, onOpenChange, open])
+  }
 
   return (
     <>

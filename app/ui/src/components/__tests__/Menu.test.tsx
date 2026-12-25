@@ -3,7 +3,7 @@
 // Menu / MenuItem — the checkable MenuItem API (role=menuitemcheckbox + aria-checked
 // + leading Check icon) and that keyboard nav (arrow + Enter) reaches and activates a
 // checkbox item alongside plain menuitems.
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Menu, MenuItem } from '../Menu'
 
@@ -62,4 +62,17 @@ describe('Menu — keyboard nav reaches a checkbox item', () => {
     fireEvent.keyDown(menu, { key: 'Enter' })
     expect(onToggle).toHaveBeenCalledTimes(1)
   })
+})
+
+it('takes the focus when nothing else is asked, and no click before it is armed', async () => {
+  const onClick = vi.fn()
+  const menu = (armed?: boolean) => <Menu position={POS} armed={armed}><MenuItem label="Split Left" onClick={onClick} /></Menu>
+  const { rerender } = render(menu(false))
+  const item = screen.getByRole('menuitem')
+  await waitFor(() => expect(document.activeElement).toBe(item))
+  fireEvent.click(item)
+  expect(onClick).not.toHaveBeenCalled()
+  rerender(menu())
+  fireEvent.click(item)
+  expect(onClick).toHaveBeenCalledTimes(1)
 })

@@ -131,3 +131,37 @@ describe('ProjectList on a phone', () => {
     expect((renderStrip(4).container.firstChild as HTMLElement).dataset.waits).toBeUndefined()
   })
 })
+
+describe('ProjectList on a desktop', () => {
+  const onReorder = vi.fn()
+  const names = ['alpha', 'beta']
+  beforeEach(() => {
+    onReorder.mockClear()
+    render(<ProjectList projects={names.map(name => ({ name, path: `/${name}` }))} activeProject="alpha" badgesByProject={{}} projectSessionCounts={{}}
+      onSelect={vi.fn()} onReorder={onReorder} onRemove={vi.fn()} onMarkAllRead={vi.fn()} />)
+  })
+  const pill = (name: string) => screen.getByText(name).closest('button')!
+
+  it('shows the number keys only while Meta is held', () => {
+    fireEvent.keyDown(window, { key: 'Meta', metaKey: true })
+    expect(screen.getByText('2')).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Control', metaKey: true, ctrlKey: true })
+    expect(screen.queryByText('2')).toBeNull()
+    fireEvent.keyDown(window, { key: 'Meta', metaKey: true })
+    fireEvent.keyUp(window, { key: 'Meta' })
+    expect(screen.queryByText('2')).toBeNull()
+  })
+
+  it('a project that is dropped on another one takes its place', () => {
+    const dataTransfer = { setData: vi.fn(), effectAllowed: '' }
+    fireEvent.dragStart(pill('beta'), { dataTransfer })
+    expect(dataTransfer).toMatchObject({ effectAllowed: 'move' })
+    expect(dataTransfer.setData).toHaveBeenCalledWith('text/plain', 'beta')
+    fireEvent.drop(pill('beta'), { dataTransfer })
+    expect(onReorder).not.toHaveBeenCalled()
+    fireEvent.drop(pill('alpha'), { dataTransfer })
+    expect(onReorder.mock.calls).toEqual([['beta', 'alpha']])
+    fireEvent.drop(pill('alpha'), { dataTransfer })
+    expect(onReorder).toHaveBeenCalledTimes(1)
+  })
+})

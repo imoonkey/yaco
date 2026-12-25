@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { flushSync } from 'react-dom'
 import { writeTextToClipboard } from '../lib/clipboard'
 import { projectKeys } from '../lib/keys'
@@ -38,33 +38,26 @@ export function ProjectList({
   const [metaHeld, setMetaHeld] = useState(false)
 
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => { setMetaHeld(e.metaKey && !e.ctrlKey) }
-    const onKeyUp = (e: KeyboardEvent) => { setMetaHeld(e.metaKey && !e.ctrlKey) }
+    const onKey = (e: KeyboardEvent) => { setMetaHeld(e.metaKey && !e.ctrlKey) }
     const clear = () => setMetaHeld(false)
-    window.addEventListener('keydown', onKeyDown)
-    window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('keyup', onKey)
     window.addEventListener('blur', clear)
     document.addEventListener('visibilitychange', clear)
     return () => {
-      window.removeEventListener('keydown', onKeyDown)
-      window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keyup', onKey)
       window.removeEventListener('blur', clear)
       document.removeEventListener('visibilitychange', clear)
     }
   }, [])
 
-  const handleDragStart = useCallback((e: React.DragEvent, name: string) => {
-    e.dataTransfer.setData('text/plain', name)
-    e.dataTransfer.effectAllowed = 'move'
-    setDraggedProject(name)
-  }, [])
-
-  const handleDrop = useCallback((e: React.DragEvent, targetName: string) => {
+  const handleDrop = (e: React.DragEvent, targetName: string) => {
     e.preventDefault()
     if (!draggedProject || draggedProject === targetName) return
     onReorder(draggedProject, targetName)
     setDraggedProject(null)
-  }, [draggedProject, onReorder])
+  }
 
   const [expanded, setExpanded] = useState(false)
   const { stripRef, sizes } = useStripSizes(isMobile, projects)
@@ -100,7 +93,11 @@ export function ProjectList({
               draggable
               data-active={isActive || undefined}
               data-selected={isActive || undefined}
-              onDragStart={e => handleDragStart(e, project.name)}
+              onDragStart={e => {
+                e.dataTransfer.setData('text/plain', project.name)
+                e.dataTransfer.effectAllowed = 'move'
+                setDraggedProject(project.name)
+              }}
               onDragEnd={() => setDraggedProject(null)}
               onDragOver={e => e.preventDefault()}
               onDrop={e => handleDrop(e, project.name)}

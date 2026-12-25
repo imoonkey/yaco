@@ -12,7 +12,7 @@ export type ContextMenuHandlers = {
   onTouchCancel: () => void
 } & NativeContextMenuDisabledProps
 
-export function Menu({ position, exiting, onExitDone, armed, focusOnOpen, children }: {
+export function Menu({ position, exiting, onExitDone, armed = true, focusOnOpen = true, children }: {
   position: MenuPosition
   exiting?: boolean
   onExitDone?: () => void
@@ -22,17 +22,11 @@ export function Menu({ position, exiting, onExitDone, armed, focusOnOpen, childr
 }) {
   const menuRef = useRef<HTMLDivElement>(null)
   const focusedRef = useRef(0)
-  const isArmed = armed ?? true
-  const shouldFocusOnOpen = focusOnOpen ?? true
 
   const getItems = () =>
     menuRef.current
       ? Array.from(menuRef.current.querySelectorAll<HTMLElement>('[role^="menuitem"]'))
       : []
-
-  const handleAnimationEnd = useCallback(() => {
-    if (exiting) onExitDone?.()
-  }, [exiting, onExitDone])
 
   useEffect(() => {
     const el = menuRef.current
@@ -44,19 +38,19 @@ export function Menu({ position, exiting, onExitDone, armed, focusOnOpen, childr
       if (rect.right > vw) el.style.left = `${Math.max(0, vw - rect.width - 4)}px`
       if (rect.bottom > vh) el.style.top = `${Math.max(0, vh - rect.height - 4)}px`
       const items = getItems()
-      if (items.length > 0 && shouldFocusOnOpen) {
+      if (items.length > 0 && focusOnOpen) {
         focusedRef.current = 0
         items.forEach((item, i) => { item.tabIndex = i === 0 ? 0 : -1 })
         items[0].focus()
       }
     })
-  }, [position, shouldFocusOnOpen])
+  }, [position, focusOnOpen])
 
-  const stopIfDisarmed = useCallback((e: React.SyntheticEvent) => {
-    if (isArmed) return
+  const stopIfDisarmed = (e: React.SyntheticEvent) => {
+    if (armed) return
     e.preventDefault()
     e.stopPropagation()
-  }, [isArmed])
+  }
 
   const onKeyDown = useCallback((e: React.KeyboardEvent) => {
     const items = getItems()
@@ -100,7 +94,7 @@ export function Menu({ position, exiting, onExitDone, armed, focusOnOpen, childr
       data-exiting={exiting || undefined}
       className="menu fixed z-50 text-ui-md normal-case font-normal tracking-normal"
       style={{ left: position.x, top: position.y }}
-      onAnimationEnd={handleAnimationEnd}
+      onAnimationEnd={() => { if (exiting) onExitDone?.() }}
       onPointerDownCapture={stopIfDisarmed}
       onPointerUpCapture={stopIfDisarmed}
       onTouchEndCapture={stopIfDisarmed}

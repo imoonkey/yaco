@@ -90,14 +90,13 @@ export function ComposeTray({
     if (!isOpen) { setEditText(''); setPreFormat(null); setFormatNote(null) }
   }
 
-  const autoSize = useCallback(() => {
+  useEffect(() => {
     const el = textareaRef.current
     if (!el) return
     el.style.height = 'auto'
     const maxH = window.innerHeight * 0.5
     el.style.height = `${Math.max(50, Math.min(el.scrollHeight, maxH))}px`
-  }, [])
-  useEffect(() => { autoSize() }, [editText, autoSize])
+  }, [editText])
 
   // Take the focus as soon as the tray opens, also during a recording: a terminal that keeps it
   // swallows Esc, and the tray would not close.
@@ -168,7 +167,6 @@ export function ComposeTray({
     <DialogShell
       onClose={onClose}
       dismissOnOverlayClick={false}
-      overlayBg="var(--sol-overlay-bg)"
       overlayClassName="z-[1000] items-center justify-center"
       style={{
         borderRadius: 'calc(8px * var(--round))',
@@ -319,7 +317,7 @@ export function ComposeTray({
             </button>
             <button
               className="font-medium"
-              style={{ ...COPY_BTN_STYLE, ...(editText.trim() ? {} : DISABLED_STYLE) }}
+              style={{ ...FORMAT_BTN_STYLE, ...(editText.trim() ? {} : DISABLED_STYLE) }}
               disabled={!editText.trim()}
               onClick={() => onCopy(editText)}
             >
@@ -495,12 +493,6 @@ const CONFIRM_BTN_STYLE: React.CSSProperties = {
   ...BTN_BASE,
   background: 'var(--sol-accent)',
   color: '#fff',
-}
-
-const COPY_BTN_STYLE: React.CSSProperties = {
-  ...BTN_BASE,
-  background: 'var(--sol-subtle-bg)',
-  color: 'var(--sol-text)',
 }
 
 const DISABLED_STYLE: React.CSSProperties = {
