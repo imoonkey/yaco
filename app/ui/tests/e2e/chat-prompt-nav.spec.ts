@@ -248,7 +248,9 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await frames(page)
         expect(Math.abs(await topOf(page, 'and now?') - top)).toBeLessThanOrEqual(1)
         await expect(scroller(page).getByText('It starts.')).toBeInViewport()
-        await pill(page).click()
+        await pill(page).click() // To the first new row, and then to the end.
+        await expect(scroller(page).getByText('more line 0', { exact: true })).toBeInViewport()
+        await chat(page).getByRole('button', { name: 'Newest messages' }).click()
         await expect(scroller(page).getByText('more line 29', { exact: true })).toBeInViewport()
       })
 

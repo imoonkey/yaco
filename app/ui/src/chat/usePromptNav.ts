@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { around, landingShift, stopAbove, type Prompt, type PromptPlace } from './promptNav'
-import { offsetOf } from './transcript'
+import { LIVE_ANSWER, offsetOf } from './transcript'
 
 export interface PromptNavOptions {
   scrollerRef: RefObject<HTMLDivElement | null>
@@ -17,15 +17,14 @@ export interface PromptNavOptions {
   onWantAll: (want: boolean) => void
 }
 
-/** The answer that is written now is the last row, and has no block yet. */
-export const LIVE_ANSWER = 'live'
-
-function lastAnswerIn(scroller: HTMLElement): PromptPlace | null {
+export function lastAnswerIn(scroller: HTMLElement): (PromptPlace & { height: number }) | null {
   const row = [...scroller.querySelectorAll<HTMLElement>('[data-copyable]')].at(-1)
-  return row ? { key: row.dataset.block ?? LIVE_ANSWER, top: row.getBoundingClientRect().top - scroller.getBoundingClientRect().top } : null
+  if (!row) return null
+  const { top, height } = row.getBoundingClientRect()
+  return { key: row.dataset.block ?? LIVE_ANSWER, top: top - scroller.getBoundingClientRect().top, height }
 }
 
-const rowOf = (scroller: HTMLElement, key: string) =>
+export const rowOf = (scroller: HTMLElement, key: string) =>
   scroller.querySelector<HTMLElement>(key === LIVE_ANSWER ? '[data-copyable]:not([data-block])' : `[data-block="${key}"]`)
 
 /** A prompt that is not drawn is above or below all that is. */

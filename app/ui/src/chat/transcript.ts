@@ -89,7 +89,7 @@ const isHidden = (item: ChatItem): item is ItemOf<HiddenKind> =>
   item.kind === 'branch' || item.kind === 'subagent_state' || item.kind === 'compact_sizes' || item.kind === 'taken_back'
 
 /** It says no more than the rows around it. */
-const isAside = (item: ChatItem): boolean => item.kind === 'turn_end' || (item.kind === 'notice' && item.finished !== undefined)
+export const isAside = (item: ChatItem): boolean => item.kind === 'turn_end' || (item.kind === 'notice' && item.finished !== undefined)
 
 /** The other kinds answer nothing, so what was the last event before them still is. */
 const isEvent = (item: ChatItem): boolean => item.kind !== 'info' && item.kind !== 'turn_end' && !isHidden(item)
@@ -155,9 +155,10 @@ export function mergeNewer(held: Transcript | null, page: ChatPage): Transcript 
   return { ...held, items: [...held.items, ...page.items], end: page.end, context }
 }
 
-export function mergeOlder(held: Transcript, page: ChatPage): Transcript | null {
+/** `isDrawn`: the user sees what is held. */
+export function mergeOlder(held: Transcript, page: ChatPage, isDrawn = true): Transcript | null {
   if (page.logId !== held.logId || page.end !== held.start) return null
-  return { ...held, items: [...page.items, ...asDrawn(held.items)], start: page.start }
+  return { ...held, items: [...page.items, ...(isDrawn ? asDrawn(held.items) : held.items)], start: page.start }
 }
 
 /** What is above decides if these two are drawn. The rows below the reader must stay the same when
@@ -458,6 +459,9 @@ export interface FrozenTail {
   /** From this offset on all rows have their real height: one that a jump passed would get it
    * later and move the text. */
   laidFrom?: number
+  /** The list stopped by itself at the start of a long answer. The rest comes in at the bottom as the
+   * user reads down to it. */
+  atAnswer?: true
   /** The calls of the subagents that ran at that time. Their turns are not folded further. */
   working?: ReadonlySet<string>
   /** Absent: `NEWEST`. */
@@ -467,6 +471,16 @@ export interface FrozenTail {
 /** The blocks that are drawn: from `from` to `to` blocks before the end of the list. Older pages
  * that come in change neither. */
 export interface Span { from: number; to: number }
+
+/** The answer that is written now is the last row, and has no block yet. */
+export const LIVE_ANSWER = 'live'
+
+/** Where a reading place is in the log. A live text comes there after what was held. */
+export const offsetOfPlace = (key: string, end: number): number => (key === LIVE_ANSWER ? end : Number.parseInt(key, 10))
+
+/** The log has taken over a live text that was held at `end`: it is the first answer from there on. */
+export const loggedAnswer = (blocks: ChatBlock[], end: number): string | undefined =>
+  blocks.find(block => block.kind === 'message' && block.item.kind === 'assistant' && !block.isOpenQuestion && Number.parseInt(block.key, 10) >= end)?.key
 
 export const SPAN_STEP = 200
 /** A jump waits for all of them. */

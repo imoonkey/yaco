@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mergeOlder, spanAround, toBlocks, type ChatItem, type Transcript } from '../transcript'
-import { foldTurns, turnFoldId, type ChatRow } from '../turnFold'
+import { foldTurns, foldWith, turnFoldId, type ChatRow } from '../turnFold'
 
 const at = (offset: number, content: object) => ({ key: `${offset}:0`, ts: null, ...content }) as ChatItem
 const user = (offset: number) => at(offset, { kind: 'user', text: 'u' })
@@ -45,6 +45,12 @@ describe('the fold of a turn', () => {
   it('the answer before each end of the work stays, when the agent woke up again, with the time of its own work', () => {
     const items = [user(1), says(2), tool(3), says(4), end(5), notice(6), tool(7), says(8), end(9, 12_000), says(10), end(11, 2_000), user(12)]
     expect(shown(items)).toEqual(['user 1', '1+1 60s', 'assistant 4', '1+0 12s', 'assistant 8', 'assistant 10', 'user 12'])
+  })
+  it('is found by a row inside it, and not by the answer', () => {
+    const rows = fold([...turn, user(9)])
+    const [, folded] = rows
+    expect([2, 3, 4].map(n => foldWith(rows, `${n}:0`))).toEqual([folded, folded, folded])
+    expect([1, 7, 9].map(n => foldWith(rows, `${n}:0`))).toEqual([undefined, undefined, undefined])
   })
   it('an agent that still runs stays in view', () => {
     const items = [user(1), says(2), tool(3), agent(4), tool(5), says(6), tool(7), says(8), user(9)]

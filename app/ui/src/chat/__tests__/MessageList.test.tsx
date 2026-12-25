@@ -119,6 +119,29 @@ describe('the place where the user read, in a long list that opens again', () =>
       expect(drawn().at(-1)).toBe(last + SPAN_STEP)
     } finally { vi.useRealTimers() }
   })
+  it.each([0, 400])('a list that is built without a height, %d px wide, follows the end when it gets one and all of it fits', async (width) => {
+    let resize = () => {}
+    vi.stubGlobal('ResizeObserver', class { constructor(run: () => void) { resize = run } observe() {} disconnect() {} })
+    const size = { width, height: 0 }
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => ({ top: 0, bottom: size.height, ...size }) as DOMRect)
+    const height = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(() => size.height)
+    try {
+      const items = texts(0, 5)
+      updateChatSession('a', () => ({ place: { epoch: 1, frozen: { end: 4, sent: [], preview: null }, openRows: new Set(), key: '2:0', top: 0 } }))
+      mount(items, { page: { epoch: 1, logId: 'l', start: 0, end: 5, items, context: {} } })
+      expect(drawn()).toEqual([0, 1, 2, 3])
+      Object.assign(size, { width: 400, height: 600 })
+      await act(async () => {
+        resize()
+        await new Promise(requestAnimationFrame)
+      })
+      expect(drawn()).toEqual([0, 1, 2, 3, 4])
+      expect(screen.queryByRole('button', { name: /New/ })).toBeNull()
+    } finally {
+      rect.mockRestore()
+      height.mockRestore()
+    }
+  })
   it('opens at its end when the page does not reach back to it', () => {
     open(texts(939, 999))
     expect(drawn()).toEqual(texts(939, 999).map(({ key }) => Number.parseInt(key, 10)))

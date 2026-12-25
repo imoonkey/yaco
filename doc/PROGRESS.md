@@ -1,3 +1,12 @@
+## 2026-12-25: Moving in a chat, second part
+
+- After a click in the text the composer has the focus, so that a Chinese input method gets the first key. Until the user types, the keys scroll, and Enter and Escape do nothing.
+- A line "New" is above the first row that came while the user was away or read further up. "New messages" leads to it.
+- On a phone the list stops at the start of a long answer and reads on from there without a jump. The name of the session opens the session list over the chat, and the status lines go away while the keyboard is open.
+- `Cmd+F` finds in the prompts, answers and agent messages of the whole chat. A second one is the find of the browser.
+- **Fix:** a chat that opened in a pane without a size stayed held although all of it fitted. After a reload a turn could miss its line "Worked for".
+- -> See: [chat-view.md](main/app/ui/chat-view.md), [mobile.md](main/app/ui/mobile.md)
+
 ## 2026-12-25: Older turns in Chat are one line
 
 - When the user sends the next prompt, the work of the turn before becomes "Worked for 4m 02s · 32 steps · 8 messages". A tap opens it. The answer, questions with their answers, errors and running subagents stay in view.

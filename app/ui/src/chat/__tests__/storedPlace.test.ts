@@ -53,6 +53,14 @@ it('is the line of a folded turn, or a row of an open one', () => {
   expect(found('40:0 fold', [])).toMatchObject({ key: '40:0 fold' })
   expect(found('30:0', ['fold 50:0'])).toMatchObject({ key: '30:0' })
 })
+it('of a live text is its record in an opened turn, or none when it is not there yet', () => {
+  const live = { ...place, key: 'live', openRows: new Set<string>() }
+  storePlace('a', 'l', live)
+  const items = [['user', 10], ['assistant', 90], ['tool', 100], ['assistant', 110], ['user', 120]].map(([kind, at]) => ({ key: `${at}:0`, ts: null, kind, text: 'x', ...(kind === 'tool' && { callId: 'c', action: 'run', name: 'Bash' }) }))
+  expect(placeIn(page(0, { items: items as never }), storedPlace('a')!)).toMatchObject({ key: '90:0', top: -12, frozen: { end: 200 }, openRows: new Set(['fold 120:0']) })
+  expect(placeIn(page(0, { items: items.slice(0, 1) as never }), storedPlace('a')!)).toBeNull()
+  expect(placeIn(page(95), storedPlace('a')!)).toBe('wait')
+})
 it('keeps which agents ran, so that the same turns are folded', () => {
   storePlace('a', 'l', { ...place, frozen: { ...place.frozen, working: new Set(['s']) } })
   expect(placeIn(page(0), storedPlace('a')!)).toMatchObject({ frozen: { working: new Set(['s']) } })

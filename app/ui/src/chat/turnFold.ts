@@ -1,6 +1,6 @@
 // The work of a turn that is over folds to one line when the user sends the next prompt. What a row
 // does depends only on the rows below it, so an older page changes nothing that is drawn.
-import { asks, callsOf, isPrompt, isText, type ChatBlock } from './transcript'
+import { asks, callsOf, isPrompt, isText, loggedAnswer, toBlocks, visibleItems, type ChatBlock, type Transcript } from './transcript'
 
 export interface TurnFold {
   kind: 'fold'
@@ -95,6 +95,22 @@ export function foldTurns(blocks: ChatBlock[], working: ReadonlySet<string>, isC
     from = i + 1
   }
   return [...rows, ...blocks.slice(from)]
+}
+
+/** The row itself, or the fold that it is in. */
+export const holds = (row: ChatRow, key: string): boolean =>
+  row.key === key || (row.kind === 'fold' && row.blocks.some(block => block.key === key))
+
+export const foldWith = (rows: ChatRow[], key: string): TurnFold | undefined =>
+  rows.find((row): row is TurnFold => row.kind === 'fold' && holds(row, key))
+
+/** Where a live text that was held at `end` is now, with its turn open. Null: not in the log yet. */
+export function loggedPlace(page: Transcript, end: number, openRows: ReadonlySet<string>, working: ReadonlySet<string>): { key: string; end: number; openRows: ReadonlySet<string> } | null {
+  const blocks = toBlocks(visibleItems(page.items, page.end), page.items)
+  const key = loggedAnswer(blocks, end)
+  if (key === undefined) return null
+  const fold = foldWith(foldTurns(blocks, working, page.start > 0), key)
+  return { key, end: page.end, openRows: fold ? new Set([...openRows, fold.id]) : openRows }
 }
 
 /** Null when the turn of the prompt has no fold. */

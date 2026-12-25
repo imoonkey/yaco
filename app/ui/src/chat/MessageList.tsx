@@ -15,17 +15,22 @@ import type { ChatPeers } from './useChatPeers'
 import { MarkdownText } from './MarkdownText'
 import { NoticeText } from './NoticeText'
 import { PromptBar } from './PromptBar'
-import { isUserPrompt } from './promptNav'
+import { isUserPrompt, LINE } from './promptNav'
 import { SubagentGroup, type SubagentRows } from './SubagentGroup'
 import { foldSubagents } from './subagents'
 import { SubagentView } from './SubagentView'
 import { ToolGroup, type Disclosures } from './ToolGroup'
-import { blocksIn, isCommand, lastFolder, liveItems, NEWEST, openQuestion, openTurnStart, SPAN_STEP, spanAround, textAboveChoices, toBlocks, visibleItems, visibleTail, withoutLastMarks, type ChatBlock, type FrozenTail, type MessageItem, type SentMessage, type Span, type Transcript } from './transcript'
+import { blocksIn, isCommand, lastFolder, LIVE_ANSWER, liveItems, loggedAnswer, NEWEST, openQuestion, openTurnStart, SPAN_STEP, spanAround, textAboveChoices, toBlocks, visibleItems, visibleTail, withoutLastMarks, type ChatBlock, type FrozenTail, type MessageItem, type SentMessage, type Span, type Transcript } from './transcript'
 import { clockTime, fullTime, shortTime } from './time'
-import { foldTurns, turnFoldId, type ChatRow } from './turnFold'
+import { foldTurns, foldWith, holds, turnFoldId, type ChatRow } from './turnFold'
 import { TurnFoldRow } from './TurnFoldRow'
 import { copy, holdDisclosure, runTextControl } from './textControls'
-import { LIVE_ANSWER, usePromptNav } from './usePromptNav'
+import { usePromptNav } from './usePromptNav'
+import { FindBar } from './FindBar'
+import { useFindKey } from './useFindKey'
+import { focusComposer } from './dictation'
+import { useAnswerHold } from './useAnswerHold'
+import { firstNew, useNewRows } from './useNewRows'
 import { useReadingPlace } from './useReadingPlace'
 import { UserText } from './UserText'
 import { WorkingLine, type Work } from './WorkingLine'
@@ -51,6 +56,10 @@ export interface MessageListProps {
   preview: LiveText | null
   busy: boolean
   turnOpen: boolean
+  /** On a phone: a long answer stops at its start. */
+  stopsAtAnswer?: boolean
+  /** Cmd+F is for this list. */
+  findable?: boolean
   work: Work | null
   running: ReadonlySet<string>
   process?: string
@@ -71,10 +80,13 @@ export interface MessageListProps {
 }
 
 /** Key it by the epoch of the transcript: scroll, freeze and open rows are those of one content. */
-export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitle = 'Your prompts', page, sent, preview, busy, turnOpen, work, running, process, visible, openAgent, onOpenAgent, place, onOpenFile, peers, onNearStart, onWantAll, onDismiss, onEditWaiting, onAnswer }: MessageListProps) {
+export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitle = 'Your prompts', page, sent, preview, busy, turnOpen, stopsAtAnswer = false, findable = false, work, running, process, visible, openAgent, onOpenAgent, place, onOpenFile, peers, onNearStart, onWantAll, onDismiss, onEditWaiting, onAnswer }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const olderRef = useRef<HTMLDivElement>(null)
-  const { place: kept, leaveAt } = useReadingPlace(placeKey, page, scrollerRef)
+  const onLaidOut = useRef(() => {})
+  /** Where the list itself put the view. It can be near the end, but the user did not scroll there. */
+  const putAtRef = useRef<number | null>(null)
+  const { place: kept, leaveAt } = useReadingPlace(placeKey, page, scrollerRef, onLaidOut, putAtRef)
   const [frozen, setFrozen] = useState<FrozenTail | null>(kept?.frozen ?? null)
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(kept?.openRows ?? new Set())
   useEffect(() => leaveAt(frozen, openRows), [leaveAt, frozen, openRows])
@@ -95,9 +107,11 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
   const agents = useMemo(() => foldSubagents(page.items, { process, running, pendingFrom }), [page.items, process, running, pendingFrom])
   const workingNow = useMemo(() => new Set([...agents.values()].filter(({ state }) => state === 'running').map(({ callId }) => callId)), [agents])
   const working = frozen?.working ?? workingNow
-  const rows = useMemo(() => foldTurns(toBlocks(items, page.items), working, hasOlder), [items, page.items, working, hasOlder])
+  const blocks = useMemo(() => toBlocks(items, page.items), [items, page.items])
+  const rows = useMemo(() => foldTurns(blocks, working, hasOlder), [blocks, working, hasOlder])
   const drawn = useMemo(() => blocksIn(rows, span), [rows, span])
   const hasUndrawn = rows.length > span.from
+  const news = useNewRows(placeKey, page, blocks, frozen?.end, visible && openAgent === null)
   const subagents: SubagentRows = useMemo(
     () => ({ handle, agents, active: visible && openAgent === null, onOpen: onOpenAgent }), [handle, agents, visible, openAgent, onOpenAgent],
   )
@@ -113,22 +127,38 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
   const disclosures: Disclosures = useMemo(() => ({ open: openRows, set: setRows }), [openRows, setRows])
 
   const prompts = useMemo(() => liveItems(page.items).filter(isUserPrompt), [page.items])
-  const nav = usePromptNav({
-    scrollerRef, prompts, drawn: tail, showsEnd, hasOlder, onWantAll,
-    freezeAt: (key, opensTurn) => {
-      if (key === LIVE_ANSWER) return flushSync(() => setFrozen(held => held ?? { end: page.end, sent, preview, working }))
-      const all = foldTurns(toBlocks(visibleItems(page.items, page.end), page.items), workingNow, hasOlder)
-      const opened = opensTurn && turnFoldId(all, key)
-      const around = spanAround(all, key)
-      if (!around) return
-      flushSync(() => {
-        if (opened) setRows([opened], true)
-        setFrozen(held => (
-          { end: page.end, sent, preview, working: workingNow, laidFrom: Math.min(Number.parseInt(key, 10), held?.laidFrom ?? Infinity), span: around }
-        ))
-      })
-    },
-  })
+  const allBlocks = () => toBlocks(visibleItems(page.items, page.end), page.items)
+  const allRows = () => foldTurns(allBlocks(), workingNow, hasOlder)
+  const freezeAt = (key: string, opensTurn = false) => {
+    if (key === LIVE_ANSWER) return flushSync(() => setFrozen(held => held ?? { end: page.end, sent, preview, working }))
+    const all = allRows()
+    const opened = opensTurn ? turnFoldId(all, key) : null
+    const around = spanAround(all, key)
+    if (!around) return
+    flushSync(() => {
+      if (opened) setRows([opened], true)
+      setFrozen(held => (
+        { end: page.end, sent, preview, working: workingNow, laidFrom: Math.min(Number.parseInt(key, 10), held?.laidFrom ?? Infinity), span: around }
+      ))
+    })
+  }
+  const [navWantsAll, setNavWantsAll] = useState(false)
+  const nav = usePromptNav({ scrollerRef, prompts, drawn: tail, showsEnd, hasOlder, onWantAll: setNavWantsAll, freezeAt })
+  const find = useFindKey(scrollerRef, findable)
+  const wantAll = navWantsAll || find.isOpen
+  useEffect(() => {
+    if (!wantAll) return
+    onWantAll(true)
+    return () => onWantAll(false)
+  }, [wantAll, onWantAll])
+  /** From here on the list follows. What came while it was held is new. */
+  const release = () => {
+    if (!frozen) return null
+    setFrozen(null)
+    if (frozen.atAnswer) return null
+    // Without the line from before: the user has been there.
+    return firstNew(allBlocks(), page.start, { ...news.mark(frozen.end), before: null })
+  }
 
   /** The scroller holds the bottom, so what comes in there would move the text up. */
   const drawLater = useCallback(() => {
@@ -139,12 +169,38 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
     flushSync(() => setSpan(({ from, to }) => ({ from, to: Math.max(0, to - SPAN_STEP) })))
     scroller.scrollTop += last.getBoundingClientRect().top - before
   }, [setSpan])
+  /** The rest of a long answer, below what the user has read of it. */
+  const readOn = () => {
+    const scroller = scrollerRef.current!
+    if (scroller.scrollTop <= -BOTTOM_PX) return
+    const answers = () => [...scroller.querySelectorAll<HTMLElement>('[data-copyable]')]
+    const answer = answers().at(-1)
+    if (!answer) return release()
+    const key = answer.dataset.block ?? loggedAnswer(allBlocks(), frozen!.end)
+    // Around the answer, as many rows can have come below it.
+    const all = allRows()
+    const span = key === undefined ? null : spanAround(all, key)
+    const fold = key === undefined ? null : foldWith(all, key)
+    const { top } = answer.getBoundingClientRect()
+    flushSync(() => {
+      // The next prompt can have folded the turn. What the user reads stays.
+      if (fold) setRows([fold.id], true)
+      setFrozen(held => held && { ...held, end: page.end, sent, preview, working: workingNow, ...(span && { span, laidFrom: Number.parseInt(key!, 10) }) })
+    })
+    const same = span ? scroller.querySelector(`[data-block="${key}"]`) : answers().at(-1)
+    if (same) scroller.scrollTop += same.getBoundingClientRect().top - top
+    if (scroller.scrollTop > -BOTTOM_PX) release()
+  }
+  useAnswerHold(scrollerRef, putAtRef, stopsAtAnswer && turnOpen && visible && !frozen ? () => setFrozen({ end: page.end, sent, preview, working, atAnswer: true }) : null)
   const rest = useRef<ReturnType<typeof setTimeout>>(undefined)
-  // The kept place can be at the end in a list that is higher now, and no scroll event says so.
-  useLayoutEffect(() => {
+  /** The place can be at the end in a list that is higher or wider now, and no scroll event says so.
+   * A pane that is not shown has no height, and says it when it gets one. */
+  const followAtBottom = () => {
     const { scrollTop, clientHeight } = scrollerRef.current!
-    if (kept?.frozen.span?.to === 0 && clientHeight > 0 && scrollTop > -BOTTOM_PX) setFrozen(null)
-  }, [kept])
+    if (frozen && !frozen.atAnswer && showsEnd && clientHeight > 0 && scrollTop > -BOTTOM_PX) release()
+  }
+  useLayoutEffect(() => { onLaidOut.current = followAtBottom })
+  useLayoutEffect(() => onLaidOut.current(), [])
   useLayoutEffect(() => {
     if (kept?.frozen.span?.to) rest.current = setTimeout(drawLater, SCROLL_REST_MS)
     return () => clearTimeout(rest.current)
@@ -158,14 +214,32 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
       rest.current = setTimeout(drawLater, SCROLL_REST_MS)
       return
     }
+    if (frozen?.atAnswer && scrollerRef.current!.scrollTop === putAtRef.current) return
+    if (atBottom && frozen?.atAnswer && tail.hasNew) {
+      rest.current = setTimeout(readOn, SCROLL_REST_MS)
+      return
+    }
     if (atBottom === !frozen) return
-    setFrozen(atBottom ? null : { end: page.end, sent, preview, working })
+    if (atBottom) release()
+    else setFrozen({ end: page.end, sent, preview, working })
   }
 
-  const jumpToEnd = () => {
-    flushSync(() => setFrozen(null))
+  const jumpToEnd = (): string | null => {
+    const first = flushSync(release)
     scrollerRef.current!.scrollTop = 0
     nav.reset()
+    return first
+  }
+  /** To the line above the first new row, or to the end when all that is new fits. */
+  const jumpToNews = () => {
+    const first = jumpToEnd()
+    if (first === null) return
+    const scroller = scrollerRef.current!
+    const { top } = scroller.getBoundingClientRect()
+    const above = () => { const line = scroller.querySelector('.chat-new'); return line && line.getBoundingClientRect().top - top - LINE }
+    if ((above() ?? -1) >= 0) return
+    freezeAt(first)
+    scroller.scrollTop += above() ?? 0
   }
   useImperativeHandle(ref, () => ({ jumpToEnd }))
 
@@ -173,6 +247,9 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
     setFrozen(held => held && { ...held, sent: held.sent.filter(message => message.id !== id) })
     onDismiss(id)
   }
+
+  // That a long answer goes on is no news.
+  const isNews = tail.hasNew && !frozen?.atAnswer
 
   const goNext = () => {
     const next = nav.findNext()
@@ -208,6 +285,17 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
         onPrevious={nav.canGoPrevious ? nav.goPrevious : null} onNext={frozen ? goNext : null} waiting={nav.waiting} title={promptsTitle}
       />
     )}
+    {find.isOpen && (
+      <FindBar
+        scrollerRef={scrollerRef} items={page.items} isWhole={!hasOlder} drawn={drawn} openRows={openRows}
+        show={(key) => {
+          freezeAt(key)
+          const fold = foldWith(allRows(), key)
+          flushSync(() => setRows(fold ? [fold.id, key] : [key], true))
+        }}
+        onClose={() => { find.close(); focusComposer(handle) }}
+      />
+    )}
     <div className="relative flex-1 min-h-0">
       <div
         ref={scrollerRef}
@@ -228,7 +316,7 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
             </div>
           )}
           <Blocks
-            handle={handle} log={log} rows={drawn} laidFrom={frozen?.laidFrom} asked={asked} questionId={`${page.logId} ${asked?.key}`} onAnswer={stillOpen ? onAnswer : null}
+            handle={handle} log={log} rows={drawn} newFrom={news.line} laidFrom={frozen?.laidFrom} asked={asked} questionId={`${page.logId} ${asked?.key}`} onAnswer={stillOpen ? onAnswer : null}
             disclosures={disclosures} running={running} pendingFrom={pendingFrom} place={place} renderIn={renderIn}
             subagents={subagents} peers={peers}
           />
@@ -256,12 +344,12 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
       {frozen && (
         <button
           type="button"
-          aria-label={tail.hasNew ? undefined : 'Newest messages'}
+          aria-label={isNews ? undefined : 'Newest messages'}
           onMouseDown={e => e.preventDefault()}
-          onClick={jumpToEnd}
+          onClick={isNews ? jumpToNews : jumpToEnd}
           className="chat-pill absolute left-1/2 -translate-x-1/2 bottom-3 inline-flex items-center justify-center gap-1 rounded-full text-ui-md font-medium cursor-pointer"
         >
-          {tail.hasNew && 'New messages '}<ArrowDown size={tail.hasNew ? 12 : 16} aria-hidden="true" />
+          {isNews && 'New messages '}<ArrowDown size={isNews ? 12 : 16} aria-hidden="true" />
         </button>
       )}
     </div>
@@ -279,6 +367,7 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
 interface BlocksProps extends Pick<MessageListProps, 'handle' | 'running' | 'place' | 'peers' | 'onAnswer'> {
   log: ChatLogRef | null
   rows: ChatRow[]
+  newFrom: string | null
   laidFrom: number | undefined
   asked: ReturnType<typeof openQuestion>
   questionId: string
@@ -288,11 +377,11 @@ interface BlocksProps extends Pick<MessageListProps, 'handle' | 'running' | 'pla
   renderIn: (folder?: string | null) => (text: string) => string
 }
 
-const Blocks = memo(function Blocks({ handle, log, rows, laidFrom, asked, questionId, onAnswer, disclosures, subagents, running, pendingFrom, place, peers, renderIn }: BlocksProps) {
+const Blocks = memo(function Blocks({ handle, log, rows, newFrom, laidFrom, asked, questionId, onAnswer, disclosures, subagents, running, pendingFrom, place, peers, renderIn }: BlocksProps) {
   const askedItem = useMemo(() => asked && { ...asked, text: textAboveChoices(asked) }, [asked])
   const drawBlock = (block: ChatBlock, isLaid: boolean) => (
     <div
-      key={block.key} className="chat-block" data-block={block.key}
+      className="chat-block" data-block={block.key}
       data-prompt={block.kind === 'message' && isUserPrompt(block.item) ? block.key : undefined}
       data-laid={isLaid || (laidFrom !== undefined && Number.parseInt(block.key, 10) >= laidFrom) || undefined}
       data-copyable={(block.kind === 'message' && block.item.kind === 'assistant' && !block.isOpenQuestion) || undefined}
@@ -310,11 +399,16 @@ const Blocks = memo(function Blocks({ handle, log, rows, laidFrom, asked, questi
       )}
     </div>
   )
-  // An opened turn has its real height at once: it would get it later and move the text.
-  return rows.map(row => row.kind !== 'fold' ? drawBlock(row, false) : (
+  return rows.map(row => (
     <Fragment key={row.key}>
-      <div className="chat-block" data-block={row.key} data-laid><TurnFoldRow fold={row} disclosures={disclosures} /></div>
-      {disclosures.open.has(row.id) && row.blocks.map(block => drawBlock(block, true))}
+      {newFrom !== null && holds(row, newFrom) && <div role="separator" aria-label="New" className="chat-new">New</div>}
+      {row.kind !== 'fold' ? drawBlock(row, false) : (
+        <>
+          {/* An opened turn has its real height at once: it would get it later and move the text. */}
+          <div className="chat-block" data-block={row.key} data-laid><TurnFoldRow fold={row} disclosures={disclosures} /></div>
+          {disclosures.open.has(row.id) && row.blocks.map(block => <Fragment key={block.key}>{drawBlock(block, true)}</Fragment>)}
+        </>
+      )}
     </Fragment>
   ))
 })

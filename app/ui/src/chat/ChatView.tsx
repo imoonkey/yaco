@@ -102,6 +102,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     wantOlder: nearStart || readsBack || (lastRead !== null
       && (sent.some(m => !isCovered(m, lastRead)) || (held !== null && lastRead.start > held.end))),
     wantAll: wantAll || readsBack,
+    isDrawn: !returning,
     onRead: settle,
   })
   useEffect(() => {
@@ -172,6 +173,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
       stopReturning()
       listRef.current?.jumpToEnd()
     }
+    updateChatSession(name, () => ({ news: null }))
     const answered = (s: ChatSession) => {
       const open = s.sent.flatMap(m => (m.id !== id ? m : m.seen ? [] : { ...m, state: 'pending' as const }))
       return s.page ? unsettled(open, s.page) : open
@@ -300,14 +302,14 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
   const drop = useFileDrop(name, !disabled && openAgent === null)
   const alert = error ?? imageError
   const hasQuestion = useMemo(() => page !== null && openQuestion(page.items) !== null, [page])
-  useTypingAnywhere(rootRef, name, visible && focused && !isMobile && !disabled && !hasQuestion && openAgent === null)
+  useTypingAnywhere(rootRef, name, visible && focused && !isMobile && !disabled && openAgent === null, hasQuestion)
 
   return (
     <div ref={rootRef} {...drop} data-terminal-surface data-testid="chat-view" className="chat-view relative h-full w-full flex flex-col" style={{ backgroundColor: 'var(--sol-editor-bg)' }}>
       {page && !returning
         ? (
           <MessageList
-            ref={listRef} key={page.epoch} handle={name} page={page} sent={sent} preview={preview} busy={status === 'processing'} turnOpen={working || status === 'blocked'}
+            ref={listRef} key={page.epoch} handle={name} page={page} sent={sent} preview={preview} busy={status === 'processing'} turnOpen={working || status === 'blocked'} stopsAtAnswer={isMobile} findable={visible && focused && !isMobile && openAgent === null}
             work={working ? { turnStart: turn?.startedAt ?? null, statusStart: current ? session.statusEnteredAt : undefined, tools, compacting: page.context.compacting } : null}
             running={running} process={page.context.process} visible={visible} openAgent={openAgent} onOpenAgent={setOpenAgent} place={files.place} onOpenFile={files.open} peers={peers} onNearStart={setNearStart} onWantAll={setWantAll} onDismiss={dismiss} onEditWaiting={canEditWaiting ? () => void editWaiting() : null}
             onAnswer={disabled || sending || failed || !current || stopping || sent.length > 0 ? null : answer}

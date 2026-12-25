@@ -552,6 +552,15 @@
 .chat-image-dialog img { max-width: 94vw; max-height: calc(92dvh - 52px); object-fit: contain; }
 .chat-image-dialog img[data-full] { max-width: none; max-height: none; }
 .chat-image-close { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; }
+.chat-new {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--sol-text-faint);
+  font-size: var(--text-ui-sm);
+  line-height: 14px;
+}
+.chat-new::before, .chat-new::after { content: ''; flex: 1; height: 1px; background: var(--sol-border); }
 .chat-notice {
   color: var(--sol-text-faint);
   font-size: var(--text-ui-md);
@@ -702,6 +711,24 @@
     .chat-prompt-bar { display: none; }
   }
 }
+.chat-find {
+  flex: none;
+  margin: 6px 14px 6px auto;
+  width: min(340px, calc(100% - 28px));
+  height: 32px;
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  border: 1px solid var(--sol-border);
+  border-radius: calc(8px * var(--round));
+  background: var(--sol-float-bg);
+  color: var(--sol-text);
+  box-shadow: var(--elevation-2);
+}
+.chat-find:focus-within { border-color: color-mix(in srgb, var(--sol-blue) 58%, var(--sol-border)); }
+.chat-find input:focus-visible { outline: none; box-shadow: none; }
+::highlight(chat-find) { background-color: color-mix(in srgb, var(--sol-yellow) 32%, transparent); }
+::highlight(chat-find-now) { background-color: color-mix(in srgb, var(--sol-orange) 55%, transparent); }
 .chat-pill {
   z-index: 2; /* Over the links in the text. */
   height: 32px;
@@ -769,10 +796,10 @@
   .chat-status-row { display: flex; gap: 2ch; height: 16px; }
   .chat-status-row > [data-part='context'] { margin-left: auto; }
 }
-/* The keyboard of a phone is open: only the first row. */
+/* The keyboard of a phone is open, upright or in landscape: the room is for the messages. */
 @media (pointer: coarse) {
-  @container (max-width: 680px) and (max-height: 430px) {
-    .chat-status-row:last-child { display: none; }
+  @container ((max-width: 680px) and (max-height: 430px)) or (max-height: 240px) {
+    .chat-status-bar { display: none; }
   }
 }
 @media (pointer: coarse) {

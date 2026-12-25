@@ -82,7 +82,7 @@ beforeEach(() => {
     observe() {}
     disconnect() {}
   })
-  updateChatSession('a-1', () => ({ draft: '', images: [], uploading: 0, imageError: null, sent: [], page: null, place: null, stoppedAt: null, stopping: false, held: null, menu: null, choices: {}, unsureAnswer: null }))
+  updateChatSession('a-1', () => ({ draft: '', images: [], uploading: 0, imageError: null, sent: [], page: null, place: null, leftAt: null, news: null, stoppedAt: null, stopping: false, held: null, menu: null, choices: {}, unsureAnswer: null }))
   live = null
   log = { items: [user(0, 'hello')], start: 0, end: 10, logId: 'log' }
   api.fetchChatPage.mockReset().mockImplementation(servePage)
@@ -141,6 +141,17 @@ it('a kept place that is at the end now follows what is new', async () => {
   await tick()
   expect(messages().getByText('later')).toBeTruthy()
   layout.mockRestore()
+})
+
+it('the line above the new rows goes with the next message of the user', async () => {
+  updateChatSession('a-1', () => ({ news: { logId: 'log', end: 0, until: 0, before: '0:0' } }))
+  mount()
+  await tick()
+  expect(screen.getByRole('separator', { name: 'New' })).toBeTruthy()
+  type('go on')
+  enter()
+  await tick()
+  expect(screen.queryByRole('separator', { name: 'New' })).toBeNull()
 })
 
 it('a request for the end reaches an open chat', async () => {
@@ -2001,6 +2012,16 @@ describe('the reading place after a reload', () => {
   beforeEach(() => { vi.spyOn(Element.prototype, 'scrollTop', 'get').mockReturnValue(-500) }) // There is no layout here.
   afterEach(() => { sessionStorage.clear(); vi.restoreAllMocks() })
 
+  it('a turn whose work is on an older page has its line, because nothing was drawn before', async () => {
+    const turn = items.map((each, n) => (n === 10 ? item(100, { kind: 'tool', callId: 'c', action: 'run', name: 'Bash', summary: 'make', input: 'make' })
+      : n === 24 ? item(240, { kind: 'turn_end', durationMs: 60_000 }) : each))
+    log = { ...log, items: turn }
+    storePlace('a-1', 'log', place)
+    mount()
+    await tick(200)
+    expect(texts()).toContain('t5')
+    expect(messages().getByText(/^Worked for/)).toBeTruthy()
+  })
   it('goes on with the way back when the pane is built again meanwhile', async () => {
     storePlace('a-1', 'log', place)
     api.fetchChatPage.mockImplementation(async (name: string, cursor: Cursor) => (cursor && 'before' in cursor ? new Promise(() => {}) : servePage(name, cursor)))
