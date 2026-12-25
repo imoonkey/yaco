@@ -1,3 +1,9 @@
+## 2026-12-24: Settings do not come from the start folder
+
+- The server reads `${YACO_HOME}/.env` and, in a clone, `app/server/.env`. A `.env` of the start folder with a setting of the server ends the start with an error.
+- Limits for the `.gitignore` of a project and for the index of a linked folder. A damaged owner file of a messaging channel binds nobody.
+- -> See: [security.md](main/app/security.md#settings-files)
+
 ## 2026-12-24: Last fixes for 0.2.0
 
 - What is typed while a new agent starts waits for its input box. If it cannot be sent, the page offers it for copying.

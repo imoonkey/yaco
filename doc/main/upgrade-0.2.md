@@ -50,12 +50,15 @@ yaco task list                                                # shows your tasks
 ## 3. Host names
 
 `localhost`, names that end in `.local`, and IP addresses need nothing. For another name, set this
-in the environment of the app, or in `.env` in the folder where you start `yaco-app` (from a clone:
-`app/server/.env`):
+in the environment of the app, or in `~/.yaco/.env` (from a clone also `app/server/.env`):
 
 ```bash
 YACO_ALLOWED_HOSTNAMES=my-desktop,.example.ts.net
 ```
+
+0.2.0 reads `.env` in the folder where you start `yaco-app` instead. From 0.2.1 that file is not
+read: move its settings to `~/.yaco/.env`. The app does not start while a `YACO_` or `WORKFLOW_`
+setting is only there, and names it.
 
 ## 4. Changed behavior
 
