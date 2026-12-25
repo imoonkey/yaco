@@ -32,7 +32,7 @@ strings, no command-injection surface**.
 ```
 yaco worktree create  <slug> [--base <branch>]                   [--json]
 yaco worktree merge   <slug> [--mode pr|local] [--base <branch>] [--json]
-yaco worktree cleanup <slug> [--force]                           [--json]
+yaco worktree cleanup <slug> [--base <branch>] [--force]         [--json]
 yaco worktree cleanup --merged [--base <branch>] [--yes]         [--json]
 ```
 
@@ -203,9 +203,10 @@ state that cannot be read. The message names all the reasons. End its sessions f
 Commits on a detached HEAD that no branch, tag or remote branch has are a
 `CONFLICT` too, because they would go with the worktree.
 
-Tolerant of partially-cleaned state: missing directory is skipped (and
-`git worktree prune` is run to clear any stale entry); missing branch is
-skipped. A missing slug entirely returns `removed: { worktree: false,
+Tolerant of partially-cleaned state: missing directory is skipped, and
+its stale entry is removed; missing branch is skipped. The entries of other
+worktrees stay, also when their folder is away: such an entry can be the only
+place of commits on a detached HEAD. A missing slug entirely returns `removed: { worktree: false,
 branch: false }` with no error.
 
 Result: `{ slug, branch, path, removed: { worktree, branch } }`.
@@ -319,4 +320,4 @@ On a failure, the same value is in `error.details`.
   - Provision hook: sentinel file created; non-executable script skipped;
     non-zero exit → `IO`, and the next `create` runs it again.
   - Strict flag validation: `create --mode`, `create --force`,
-    `cleanup --base`, `cleanup --mode`, `merge --force` all `USAGE` exit 2.
+    `cleanup --mode`, `merge --force` all `USAGE` exit 2.
