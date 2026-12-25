@@ -54,17 +54,6 @@ export function resolveSessionClick(
   return { kind: 'create' }
 }
 
-export type OpenBesideAction =
-  | { kind: 'focus'; terminalId: string }
-  | { kind: 'create' }
-
-export function resolveOpenBeside(name: string, terminalBindings: Record<string, string>): OpenBesideAction {
-  for (const [id, session] of Object.entries(terminalBindings)) {
-    if (session === name) return { kind: 'focus', terminalId: id }
-  }
-  return { kind: 'create' }
-}
-
 /** Gone after 2 misses. The caller seeds restored bindings at 1. */
 export function stepSessionMisses(
   prev: ReadonlyMap<string, number>, boundSessions: ReadonlySet<string>, live: ReadonlySet<string>,

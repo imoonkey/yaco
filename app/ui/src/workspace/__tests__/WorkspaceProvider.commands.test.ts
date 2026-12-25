@@ -9,7 +9,7 @@
 // themselves are pinned by instanceReducer.test.ts; this pins the wiring.
 import { describe, it, expect } from 'vitest'
 import {
-  resolveSessionClick, resolveOpenBeside, stepSessionMisses,
+  resolveSessionClick, stepSessionMisses,
 } from '../useWorkspaceSessions'
 import {
   instanceReducer, buildInstanceState, targetGroup, type InstanceState,
@@ -95,7 +95,7 @@ function clickSession(state: InstanceState, name: string): InstanceState {
 
 function openBeside(state: InstanceState, name: string): InstanceState {
   const tree = state.panelLayout.desktop
-  const action = resolveOpenBeside(name, state.terminalBindings)
+  const action = resolveSessionClick(name, state.terminalBindings)
   if (action.kind === 'focus') {
     const groupId = groupOf(tree, action.terminalId) ?? targetGroup(state)
     return instanceReducer(state, { type: 'SET_ACTIVE_GROUP_TAB', groupId, instanceId: action.terminalId })

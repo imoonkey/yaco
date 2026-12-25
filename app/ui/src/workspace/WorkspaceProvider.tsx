@@ -6,7 +6,7 @@ import { diffTabId, isFileTab, mobilePaneToDock, TASKS_INSTANCE_ID, type LayoutN
 import { useIsMobile, useIsLandscape, useIsTouch } from '../hooks/useIsMobile'
 import { useFileTree, useHistory } from '../hooks/useApi'
 import { useWorkspaceData } from './resources'
-import { nameNow, resolveSessionClick, resolveOpenBeside, stepSessionMisses, findRenames, loadSessionIds, saveSessionIds, sessionIdsByName, STARTING_SESSION_PREFIX } from './useWorkspaceSessions'
+import { nameNow, resolveSessionClick, stepSessionMisses, findRenames, loadSessionIds, saveSessionIds, sessionIdsByName, STARTING_SESSION_PREFIX } from './useWorkspaceSessions'
 import {
   collapsePanel as modelCollapsePanel,
   resizeSplitChild as modelResizeSplitChild,
@@ -329,7 +329,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   const openBeside = useCallback((name: string) => {
     if (name.startsWith(STARTING_SESSION_PREFIX)) return
     const { terminalBindings: bindings } = latestRef.current
-    const action = resolveOpenBeside(name, bindings)
+    const action = resolveSessionClick(name, bindings)
     if (action.kind === 'focus') {
       setActiveGroupTab(groupForInstance(action.terminalId), action.terminalId)
     } else {

@@ -6,7 +6,6 @@ import { renderHook, cleanup, act } from '@testing-library/react'
 import {
   useWorkspaceSessions,
   resolveSessionClick,
-  resolveOpenBeside,
   findRenames,
   nameNow,
   loadSessionIds,
@@ -67,18 +66,6 @@ describe('resolveSessionClick', () => {
   it('prefers focus over create when the session is already shown', () => {
     const bindings = { 'terminal': 's1', 'terminal:2': 's2' }
     expect(resolveSessionClick('s1', bindings)).toEqual({ kind: 'focus', terminalId: 'terminal' })
-  })
-})
-
-// --- resolveOpenBeside (1-per-session guard) --------------------------------
-
-describe('resolveOpenBeside', () => {
-  it('focuses the existing terminal for an already-shown session', () => {
-    expect(resolveOpenBeside('s1', { 'terminal:2': 's1' })).toEqual({ kind: 'focus', terminalId: 'terminal:2' })
-  })
-
-  it('signals create for a not-yet-shown session', () => {
-    expect(resolveOpenBeside('s9', { terminal: 's1' })).toEqual({ kind: 'create' })
   })
 })
 
