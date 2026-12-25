@@ -3,7 +3,7 @@ import { parseArgs } from "../../../src/lib/core/args.ts";
 
 describe("parseArgs", () => {
   it("returns empty shape for empty input", () => {
-    expect(parseArgs([])).toEqual({ positional: [], flags: {}, rest: [] });
+    expect(parseArgs([])).toEqual({ positional: [], flags: {} });
   });
 
   it("collects positionals in order", () => {
@@ -42,10 +42,8 @@ describe("parseArgs", () => {
     expect(r.flags).toEqual({ h: true });
   });
 
-  it("passes tokens after -- through into rest, untouched", () => {
-    const r = parseArgs(["start", "--", "--inner-flag", "value"]);
-    expect(r.positional).toEqual(["start"]);
-    expect(r.rest).toEqual(["--inner-flag", "value"]);
+  it("does not read what follows --", () => {
+    expect(parseArgs(["start", "--", "--inner-flag", "value"])).toEqual({ positional: ["start"], flags: {} });
   });
 
   it("interleaves positionals and flags", () => {

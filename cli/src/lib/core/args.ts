@@ -1,21 +1,16 @@
 interface ParsedArgs {
   positional: string[];
   flags: Record<string, string | boolean>;
-  rest: string[];
 }
 
 export function parseArgs(argv: string[]): ParsedArgs {
   const positional: string[] = [];
   const flags: Record<string, string | boolean> = {};
-  const rest: string[] = [];
 
   let i = 0;
   while (i < argv.length) {
     const a = argv[i]!;
-    if (a === "--") {
-      rest.push(...argv.slice(i + 1));
-      break;
-    }
+    if (a === "--") break;
     if (a.startsWith("--")) {
       const body = a.slice(2);
       const eq = body.indexOf("=");
@@ -38,5 +33,5 @@ export function parseArgs(argv: string[]): ParsedArgs {
     i++;
   }
 
-  return { positional, flags, rest };
+  return { positional, flags };
 }
