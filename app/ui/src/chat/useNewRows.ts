@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { chatOwner, getChatSession, updateChatSession, useChatSession, type NewsMark } from './sessionStore'
 import { useDocumentVisible } from './useChatTranscript'
 import { isUserPrompt } from './promptNav'
-import type { ChatBlock, Transcript } from './transcript'
+import { isAside, type ChatBlock, type Transcript } from './transcript'
 
 const offsetIn = (key: string) => Number.parseInt(key, 10)
 
@@ -20,7 +20,7 @@ export function firstNew(blocks: ChatBlock[], start: number, { end, until, befor
   if (start > end) return null
   const isNew = (block: ChatBlock) => {
     const ts = timeOf(block)
-    return offsetIn(block.key) >= end && ts !== null && Date.parse(ts) <= until && !(block.kind === 'message' && isUserPrompt(block.item))
+    return offsetIn(block.key) >= end && ts !== null && Date.parse(ts) <= until && !(block.kind === 'message' && (isUserPrompt(block.item) || isAside(block.item)))
   }
   return blocks.find(isNew)?.key ?? before
 }

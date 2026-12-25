@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 
 const ARM_MS = 600
 
@@ -18,7 +18,8 @@ export function useArmed(ref: RefObject<HTMLElement | null>): boolean {
     clearTimeout(timer.current)
     timer.current = setTimeout(() => setArmed(true), ARM_MS)
   })
-  useEffect(() => {
+  // Its cleanup must come before the element goes: a shorter list makes the browser scroll at once.
+  useLayoutEffect(() => {
     const follow = () => { top.current = ref.current!.getBoundingClientRect().top }
     window.addEventListener('scroll', follow, { capture: true, passive: true })
     return () => {

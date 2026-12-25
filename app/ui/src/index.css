@@ -100,6 +100,7 @@
 
 /* Solarized Light palette */
 :root {
+  --touch-row: 26px; /* A row of one line in a list, on a phone. */
   --sol-base03:  #002b36;
   --sol-base02:  #073642;
   --sol-base01:  #586e75;
@@ -466,6 +467,8 @@
   color: var(--sol-text-faint);
   cursor: pointer;
 }
+/* In the same gap, so it takes no height either. */
+.chat-time { position: absolute; right: 34px; bottom: 0; color: var(--sol-text-faint); font-size: var(--text-ui-sm); line-height: 13px; }
 /* A larger place to tap, below the links and buttons of the text. */
 .chat-block > .chat-copy::before { content: ''; position: absolute; inset: -9px 0 0; }
 .chat-markdown :is(a, .chat-copy) { z-index: 1; }
@@ -474,8 +477,13 @@
 .chat-code { position: relative; }
 .chat-code .chat-copy { top: 5px; right: 5px; bottom: auto; width: 26px; height: 24px; border-radius: calc(5px * var(--round)); background: var(--sol-code-bg); }
 @media (hover: hover) {
-  .chat-copy { opacity: 0; transition: opacity var(--transition-fast); }
-  .chat-block:hover > .chat-copy, .chat-code:hover > .chat-copy, .chat-copy:focus-visible { opacity: 1; }
+  .chat-copy, .chat-time { opacity: 0; transition: opacity var(--transition-fast); }
+  .chat-block:hover > :is(.chat-copy, .chat-time), .chat-block:focus-within > .chat-time, .chat-code:hover > .chat-copy, .chat-copy:focus-visible { opacity: 1; }
+}
+/* A finger cannot hover: the time is at the end of each answer, and not at each step. */
+@media (hover: none) {
+  .chat-time { display: none; }
+  .chat-block:is(:has(+ [data-prompt]), :has(+ .chat-working:empty)) > .chat-time { display: block; }
 }
 .chat-fold {
   display: -webkit-box;
@@ -556,6 +564,8 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.chat-turn-end { display: flex; align-items: center; gap: 10px; }
+.chat-turn-end::after { content: ''; flex: 1; border-top: 1px solid var(--sol-border); }
 .chat-recap {
   color: var(--sol-text-dark);
   font-size: var(--text-ui-lg);
@@ -581,14 +591,22 @@
 .markdown-preview.chat-markdown .chat-code pre { margin-bottom: 0; }
 .markdown-preview.chat-markdown li :is(p, ul, ol) { margin-bottom: 4px; }
 .markdown-preview.chat-markdown :is(ul, ol) { padding-left: 1.6em; }
+.markdown-preview.chat-markdown ul > li:has(> input:first-child, > p:first-child > input:first-child) { list-style: none; }
+.markdown-preview.chat-markdown ul > li > input:first-child,
+.markdown-preview.chat-markdown ul > li > p:first-child > input:first-child { margin: 0 0.4em 0 -1.4em; }
 .markdown-preview.chat-markdown pre { border-radius: calc(6px * var(--round)); }
 .markdown-preview.chat-markdown pre code { padding: 10px 12px; font-size: var(--text-ui-md); line-height: var(--lh-normal); }
 .markdown-preview.chat-markdown > :first-child { margin-top: 0; }
+/* `anywhere` makes a column as narrow as one letter, and the table then never scrolls. */
+.markdown-preview.chat-markdown :is(th, td), .markdown-preview.chat-markdown :is(th, td) code { overflow-wrap: break-word; }
+.markdown-preview.chat-markdown .chat-long-cell { min-width: 9rem; }
 .markdown-preview.chat-markdown > :last-child { margin-bottom: 0; }
 .chat-disclosure {
   min-height: 26px;
   color: var(--sol-text-faint);
 }
+/* An open row has it below, in full. */
+.chat-disclosure[aria-expanded='true'] .chat-closed-only { visibility: hidden; }
 .chat-disclosure:hover { background: var(--sol-subtle-bg); }
 /* Above the button of its row, with room for a finger. */
 .chat-peer { position: relative; padding-block: 5px; margin-block: -5px; color: var(--sol-text); }
@@ -675,7 +693,7 @@
 @media (pointer: coarse) {
   .chat-prompt-bar { height: 34px; }
   .chat-prompt-step { width: 40px; }
-  .chat-prompt-row { min-height: 44px; }
+  .chat-prompt-row { min-height: var(--touch-row); }
   /* The keyboard of a phone is open, upright or in landscape: the room is for the messages. */
   @container ((max-width: 680px) and (max-height: 430px)) or (max-height: 240px) {
     .chat-prompt-bar { display: none; }
@@ -701,6 +719,7 @@
 ::highlight(chat-find) { background-color: color-mix(in srgb, var(--sol-yellow) 32%, transparent); }
 ::highlight(chat-find-now) { background-color: color-mix(in srgb, var(--sol-orange) 55%, transparent); }
 .chat-pill {
+  z-index: 2; /* Over the links in the text. */
   height: 32px;
   min-width: 32px;
   padding-inline: 12px;
@@ -1398,7 +1417,12 @@ button, input, textarea, select { text-rendering: inherit; }
 .menu-item[data-danger] { color: var(--sol-red); }
 .menu-item[data-danger]:is(:hover, :focus) { background: color-mix(in srgb, var(--sol-red) 10%, transparent); color: var(--sol-red); }
 .menu-divider { height: 1px; margin: 4px 8px; background: var(--sol-border); }
-@media (pointer: coarse) { .menu-item { min-height: 40px; } }
+@media (pointer: coarse) {
+  .menu-item { min-height: var(--touch-row); }
+  /* A wrong tap costs here. */
+  .menu-item[data-danger] { min-height: 40px; }
+  .menu-item + .menu-item[data-danger] { margin-top: 8px; }
+}
 
 /* Sidebar section-header bar — solid header surface with a faint NEUTRAL hover
    (a few % of black/white over the header tint), not the warm list-selection
@@ -1426,7 +1450,7 @@ button, input, textarea, select { text-rendering: inherit; }
   color: var(--sol-text-dim);
   transition: color 120ms cubic-bezier(0.2, 0, 0, 1), background-color 120ms;
 }
-@media (pointer: coarse) { .section-header-icon-btn { --section-icon-box: 28px; --section-icon-size: 15px; } }
+@media (pointer: coarse) { .section-header-icon-btn { --section-icon-box: 28px; --section-icon-size: 15px; height: 26px; } }
 .section-header-icon-btn :is(svg, img) {
   width: var(--section-icon-size);
   height: var(--section-icon-size);
@@ -1456,7 +1480,7 @@ button, input, textarea, select { text-rendering: inherit; }
   color: var(--sol-text-dim);
   transition: color 120ms cubic-bezier(0.2, 0, 0, 1), background-color 120ms;
 }
-@media (pointer: coarse) { .session-tab-seg { padding: 7px 6px; } }
+@media (pointer: coarse) { .session-tab-seg { padding: 5px 6px; } }
 .session-tab-seg:hover {
   color: var(--sol-text);
   background: var(--sol-subtle-bg);
@@ -1487,7 +1511,7 @@ button, input, textarea, select { text-rendering: inherit; }
 .kbd { flex-shrink: 0; display: inline-block; padding: 1px 5px; border: 1px solid var(--sol-border); border-radius: calc(4px * var(--round)); background: var(--sol-code-bg); color: var(--sol-text); font-family: var(--font-mono); font-size: var(--text-ui-xs); line-height: 16px; }
 
 /* Projects on a phone: pills on some rows, and a control for the rest (projectStrip.ts). */
-.project-strip { position: relative; display: flex; flex-wrap: wrap; padding: 8px 10px; }
+.project-strip { position: relative; display: flex; flex-wrap: wrap; row-gap: 4px; padding: 7px 10px 5px; }
 /* The session counts give the pills their width: shown before them, the pills would jump. */
 .project-strip[data-waits] { visibility: hidden; animation: project-strip-show 0s 1s forwards; }
 @keyframes project-strip-show { to { visibility: visible; } }
@@ -1497,9 +1521,9 @@ button, input, textarea, select { text-rendering: inherit; }
 .project-strip > [data-pill] { flex-shrink: 0; width: max-content; max-width: 200px; }
 /* Out of the flow, but its width can still be measured. */
 .project-strip > [data-hidden] { position: absolute; top: 0; left: 0; visibility: hidden; }
-.project-strip button { height: 34px; padding-inline: 11px !important; border: 1px solid var(--sol-border) !important; border-radius: calc(8px * var(--round)); gap: 7px; font-size: var(--text-ui-lg); }
+.project-strip button { height: var(--touch-row); padding-inline: 9px 11px !important; border: 1px solid var(--sol-border) !important; border-radius: calc(8px * var(--round)); gap: 7px; font-size: var(--text-ui-lg); }
 /* On the corner: a badge that comes or goes moves no pill. */
-.project-strip-badge { position: absolute; top: -6px; right: -5px; }
+.project-strip-badge { position: absolute; top: -7px; right: -6px; }
 .project-strip button[data-active] { border-color: var(--sol-accent) !important; }
 
 .panel-search-box {
@@ -1516,6 +1540,11 @@ button, input, textarea, select { text-rendering: inherit; }
 .panel-search-input:focus,
 .panel-search-input:focus-visible {
   outline: none;
+}
+@media (pointer: coarse) {
+  .quick-search-row { height: var(--touch-row); }
+  .quick-search-row > span { flex-shrink: 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .quick-search-row > span:last-child { flex-shrink: 1; }
 }
 .quick-search-header {
   padding: 8px 8px 6px;
@@ -1702,7 +1731,7 @@ button, input, textarea, select { text-rendering: inherit; }
   :is(.touch-reach, .chat-round-button, .section-header-icon-btn) { position: relative; }
   :is(.touch-reach, .chat-round-button, .section-header-icon-btn)::after { content: ''; position: absolute; inset: -8px -2px; }
   .chat-round-button::after { inset: -7px -4px; }
-  .section-header-icon-btn::after { inset: -4px -1px; }
+  .section-header-icon-btn::after { inset: -1px; }
 }
 
 /* ═══ Reduced Motion ═══ */
@@ -1754,7 +1783,7 @@ button, input, textarea, select { text-rendering: inherit; }
 @media (hover: none) { .session-actions { pointer-events: none; } }
 @media (pointer: coarse) {
   .session-row { padding-block: 4px; overflow: hidden; }
-  .session-row[data-lines] { height: 26px; }
+  .session-row[data-lines] { height: var(--touch-row); }
   .session-row[data-lines="2"] { height: 40px; }
   .session-row[data-lines="3"] { height: 54px; }
   .session-toggle { position: relative; }

@@ -1807,6 +1807,23 @@ it('a session that has ended asks nothing about a menu that was open, and shows 
   expect(screen.queryByTestId('chat-terminal-note')).toBeNull()
 })
 
+it('says Compacting only while it works, not when it crashed, ended or went on', async () => {
+  let compacting = true
+  api.fetchChatPage.mockImplementation(async (...args: Parameters<typeof servePage>) => ({ ...await servePage(...args), context: { process: 'p', compacting } }))
+  const { update } = mount({ status: 'processing' })
+  await tick()
+  expect(screen.getByTestId('chat-working').textContent).toMatch(/^Compacting/)
+  update({ status: 'crashed', exitCode: 1 })
+  expect(screen.queryByText(/Compacting/)).toBeNull()
+  update({ status: 'processing' }, { ended: true })
+  expect(screen.queryByText(/Compacting/)).toBeNull()
+  compacting = false // The state of a continued session is new.
+  update({ status: 'processing' })
+  signal('a-1')
+  await tick(50)
+  expect(screen.getByTestId('chat-working').textContent).toMatch(/^Working/)
+})
+
 it('a session that has ended keeps its last text, says so, and asks the server nothing more', async () => {
   const { update } = mount({ status: 'blocked', blockReason: 'permission' })
   await tick()

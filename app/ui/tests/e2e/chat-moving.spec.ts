@@ -120,6 +120,32 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       await expect(scroller(page).getByText('reply 149 line 2')).toBeInViewport()
     })
 
+    test('a reload keeps the place also at the line of a turn', async ({ page }) => {
+      for (let n = 0; n < 60; n++) {
+        session.write('user', `ask ${n}.`)
+        session.write('edit', `/w/file-${n}.ts`, 'a', 'b')
+        session.write('assistant', lines(`reply ${n}`, 6))
+        session.write('turnEnd', 60_000)
+      }
+      await openChat(page, project, session, device)
+      await chat(page).getByRole('button', { name: /^Your prompts/ }).click()
+      await chat(page).getByRole('group', { name: 'Your prompts' }).getByRole('button', { name: 'ask 20.' }).click()
+      // The upper half of the line is above the view.
+      await scroller(page).evaluate(el => {
+        const top = el.getBoundingClientRect().top
+        const line = [...el.querySelectorAll('[data-turn-end]')].map(row => row.getBoundingClientRect()).find(box => box.top > top)!
+        el.scrollTop += line.top + line.height / 2 - top
+      })
+      await page.waitForTimeout(400)
+      const text = 'reply 20 line 0'
+      const before = await topOf(page, text)
+      expect(before).toBeGreaterThan(0)
+      await page.reload()
+      await waitForAppReady(page)
+      await expect(async () => expect(Math.abs(await topOf(page, text) - before)).toBeLessThanOrEqual(2)).toPass()
+      await expect(arrow(page)).toBeVisible()
+    })
+
     test('Loading chat… is not there for a short wait', async ({ page }) => {
       session.write('assistant', 'the text')
       let open = () => {}
@@ -159,17 +185,30 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       await expect(line).toHaveCount(0)
     })
 
+    test('a link in the text does not lie over the arrow', async ({ page }) => {
+      session.write('assistant', Array.from({ length: 60 }, (_, n) => `[${`link ${n} `.repeat(20)}](https://example.com/${n})`).join('\n\n'))
+      await openChat(page, project, session, device)
+      for (const distance of [-600, -11, -11, -11]) {
+        await scrollBy(page, distance)
+        await expect(arrow(page)).toBeVisible()
+        expect(await arrow(page).evaluate((button) => {
+          const { left, top, width, height } = button.getBoundingClientRect()
+          return [0.2, 0.5, 0.8].every(part => button.contains(document.elementFromPoint(left + width / 2, top + height * part)))
+        })).toBe(true)
+      }
+    })
+
     test('the text of a session that ends stays until its pane closes', async ({ page }) => {
       session.write('assistant', 'the last words')
       await openChat(page, project, session, device)
       await expect(chat(page).getByText('the last words')).toBeVisible()
-      // In the page: that state lasts 3 s.
-      const atEnd = page.waitForFunction(() => {
-        const text = document.querySelector<HTMLElement>('[data-testid="chat-view"]')?.innerText
-        return text?.includes('Ended') && text
-      })
+      // Each frame: with the signals of parallel tests, the pane closes less than a second later.
+      const ended = page.waitForFunction(() => {
+        const text = document.querySelector('[data-testid=chat-view]')?.textContent ?? ''
+        return text.includes('Ended') && text.includes('the last words')
+      }, null, { timeout: 10_000 })
       session.end()
-      expect(await (await atEnd).jsonValue()).toContain('the last words')
+      await ended
       await expect(chat(page)).toHaveCount(0, { timeout: 15_000 })
     })
 

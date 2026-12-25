@@ -23,6 +23,7 @@ import { foldSubagents } from './subagents'
 import { SubagentView } from './SubagentView'
 import { ToolGroup, type Disclosures } from './ToolGroup'
 import { blocksIn, isCommand, lastFolder, liveItems, NEWEST, openQuestion, openTurnStart, SPAN_STEP, spanAround, textAboveChoices, toBlocks, visibleItems, visibleTail, withoutLastMarks, type ChatBlock, type FrozenTail, type MessageItem, type SentMessage, type Span, type Transcript } from './transcript'
+import { clockTime, fullTime, shortTime } from './time'
 import { LIVE_ANSWER, usePromptNav } from './usePromptNav'
 import { FindBar } from './FindBar'
 import { useFindKey } from './useFindKey'
@@ -347,6 +348,7 @@ const Blocks = memo(function Blocks({ handle, logId, blocks, newFrom, laidFrom, 
       data-prompt={block.kind === 'message' && isUserPrompt(block.item) ? block.key : undefined}
       data-laid={(laidFrom !== undefined && Number.parseInt(block.key, 10) >= laidFrom) || undefined}
       data-copyable={(block.kind === 'message' && block.item.kind === 'assistant' && !block.isOpenQuestion) || undefined}
+      data-turn-end={(block.kind === 'message' && block.item.kind === 'turn_end') || undefined}
       data-open-question={(block.kind === 'message' && block.isOpenQuestion) || undefined}
     >
       {block.kind === 'tools'
@@ -414,12 +416,12 @@ const Message = memo(function Message({ handle, logId, item, render, peers, open
     case 'agent':
       return <AgentText id={item.key} from={item.from} onOpenPeer={peers?.opens(item.from, item.ts) ? () => peers.open(item.from, item.ts) : undefined} text={item.text} open={open} onToggle={onToggle} />
     case 'assistant':
-      return <AssistantText text={item.text} render={render} />
+      return <AssistantText text={item.text} ts={item.ts} render={render} />
     case 'notice':
     case 'info':
       return <NoticeText id={item.key} kind={item.kind} text={item.text} isError={item.kind === 'notice' && item.isError} open={open} onToggle={onToggle} />
     case 'turn_end':
-      return <div className="chat-notice" data-chat-kind="turn_end">Worked for {formatDuration(item.durationMs)}{item.ts && ` · ${clockTime(item.ts)}`}</div>
+      return <div className="chat-notice chat-turn-end" data-chat-kind="turn_end">Worked for {formatDuration(item.durationMs)}{item.ts && ` · ${clockTime(item.ts)}`}</div>
     case 'recap':
       return <div className="chat-recap" data-chat-kind="recap"><span aria-hidden="true">※ </span><b>Recap</b> <i>{item.text}</i></div>
     case 'interrupted':
@@ -427,30 +429,29 @@ const Message = memo(function Message({ handle, logId, item, render, peers, open
   }
 })
 
-function UserMessage({ handle, logId, item: { key, text, images = 0 }, open, onToggle }: {
+function UserMessage({ handle, logId, item: { key, ts, text, images = 0 }, open, onToggle }: {
   handle: string
   logId: string | null
   item: MessageItem & { kind: 'user' }
   open: boolean
   onToggle: (ids: string[], open: boolean) => void
 }) {
-  if (images === 0 || logId === null) return <UserText id={key} text={text} open={open} onToggle={onToggle} />
+  if (images === 0 || logId === null) return <UserText id={key} text={text} ts={ts} open={open} onToggle={onToggle} />
   const words = withoutLastMarks(text)
   // As `SentBubble`, so that the change to the record moves nothing.
   return (
     <div className="flex flex-col items-end gap-1">
       <ImageStrip urls={Array.from({ length: images }, (_, i) => chatImageUrl(handle, logId, key, i))} />
-      {words && <UserText id={key} text={words} open={open} onToggle={onToggle} />}
+      {words && <UserText id={key} text={words} ts={ts} open={open} onToggle={onToggle} />}
     </div>
   )
 }
 
-const clockTime = (ts: string): string => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
-
-function AssistantText({ text, render }: { text: string; render: (text: string) => string }) {
+function AssistantText({ text, ts, render }: { text: string; ts?: string | null; render: (text: string) => string }) {
   return (
     <>
       <MarkdownText text={text} render={render} kind="assistant" />
+      {ts && <time className="chat-time" dateTime={ts} title={fullTime(ts)}>{shortTime(ts)}</time>}
       <button type="button" tabIndex={-1} className="chat-copy" aria-label="Copy message" onClick={() => void copy(text)}>
         <Copy size={12} aria-hidden="true" />
       </button>

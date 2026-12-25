@@ -5,7 +5,7 @@ export function SectionHeader({ title, collapsed, onToggle, actions, badge, stat
   title: string; collapsed: boolean; onToggle: () => void; actions?: React.ReactNode; badge?: number; stats?: React.ReactNode
 }) {
   return (
-    <div className="section-header-bar flex items-center h-7 pointer-coarse:h-9 px-2 text-ui-md font-semibold cursor-pointer select-none shrink-0"
+    <div className="section-header-bar flex items-center h-7 px-2 text-ui-md font-semibold cursor-pointer select-none shrink-0"
       style={{ color: 'var(--sol-text-brown)', transition: 'background-color 120ms cubic-bezier(0.2, 0, 0, 1)' }}
       role="button" aria-expanded={!collapsed} aria-label={`${title} section`}
       onClick={onToggle}>

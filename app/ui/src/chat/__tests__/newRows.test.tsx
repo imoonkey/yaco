@@ -108,6 +108,15 @@ it('the pill goes to the line when the new rows do not fit, and the arrow then t
   expect(screen.queryByRole('button', { name: /Newest|New messages/ })).toBeNull()
   rects.mockRestore()
 })
+it('the end of a turn is not new: its answer was read already', () => {
+  const work = [{ key: '2:1', ts: at(-15), kind: 'tool', callId: 'c', action: 'run', name: 'Bash', summary: 'make', input: 'make' }, text(3, -10)] as ChatItem[]
+  mount([OLD[0]!, ...work])
+  update([OLD[0]!, ...work], { visible: false })
+  vi.setSystemTime(NOW + 20_000)
+  update([OLD[0]!, ...work, { key: '4:0', ts: at(5), kind: 'turn_end', durationMs: 60_000 }])
+  expect(screen.getByText(/^Worked for/)).toBeTruthy()
+  expect(marked()).toBeNull()
+})
 it('is not above the oldest row that is loaded when the first new one is further back, nor in another log', () => {
   const blocks = toBlocks([text(9, 10)])
   const mark = { end: 3, until: NOW + 20_000, before: null }

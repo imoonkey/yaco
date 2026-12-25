@@ -12,6 +12,9 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Answer faster in Chat.** Several questions come one at a time, with Back, and the digits choose as in the terminal.
   What you type under a permission request goes out with "Deny and send", and an edit shows its changed lines.
   Escape stops the agent, a long draft gets more room, and questions in plan mode can be answered too.
+- **Chat is easier to read.** A command row says what the command does, each changed file has its name and its lines,
+  and a thin line with the time stands above the answer of a turn. Wide tables scroll and do not break inside words.
+  Answers and prompts have their time, and Chat says when it compacts.
 - **Pictures in Chat.** The pictures that you sent stay in the chat, also after a reload. A click shows
   one large.
 - **Start with less guessing.** `yaco project add` without arguments takes the current repository, a new
@@ -57,8 +60,8 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Finish work in a worktree.** `yaco worktree merge` goes to the branch that the worktree began at, and a conflict names its files.
   After a squash merge on GitHub, `yaco worktree cleanup` needs no `--force`. The page shows a commit, a merge
   and a stopped rebase at once, and gives you an unsaved edit back when its worktree was removed.
-- **Phone.** Back goes one step and stays in the app, small controls are easier to touch, and the lists
-  show more rows on a screen. A notice of another agent is one line that covers no button, Send stays
+- **Phone.** Back goes one step and stays in the app, small controls are easier to touch, and all lists
+  show more rows on a screen, as close as the sessions. A notice of another agent is one line that covers no button, Send stays
   above the keyboard, and a half-made answer is there after a reload.
 - **Terminal.** Box lines have no gaps, and busy terminals need less of the processor (WebGL, not on a phone).
 - **Editor and explorer.** A tab keeps its undo history and its place, Tab uses the indentation of the

@@ -10,7 +10,8 @@ const SCROLL_REST_MS = 100
  *  and the list then grows at its top. */
 function blockAtTop(scroller: HTMLElement, height: number): Pick<ReadingPlace, 'key' | 'top'> | null {
   const top = scroller.getBoundingClientRect().bottom - height
-  for (const block of scroller.querySelectorAll<HTMLElement>('[data-block]')) {
+  // Not the line of a turn: it stands above the answer, but is the last one in the log.
+  for (const block of scroller.querySelectorAll<HTMLElement>('[data-block]:not([data-turn-end])')) {
     const box = block.getBoundingClientRect()
     if (box.bottom > top) return { key: block.dataset.block!, top: box.top - top }
   }

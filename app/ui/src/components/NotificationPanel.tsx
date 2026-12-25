@@ -54,7 +54,7 @@ function Row({ item, muted, onClick, onDismiss, onWriteAnswer }: {
   const label = stateLabel(item)
   return (
     <div
-      className="notif-row list-row flex items-start gap-1.5 mx-1 pl-2 pr-1.5 py-1 pointer-coarse:py-2 text-ui-md"
+      className={`notif-row list-row flex items-start gap-1.5 mx-1 pl-2 pr-1.5 py-1 text-ui-md ${onDismiss ? 'pointer-coarse:py-2' : ''}`}
       onClick={() => onClick(item)}
     >
       <StateMark kind={STATE_KIND[item.type]} label={label} muted={muted} />

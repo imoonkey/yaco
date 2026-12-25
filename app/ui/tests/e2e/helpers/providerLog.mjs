@@ -39,11 +39,11 @@ export const RECORDS = {
     }],
     assistant: (n, text) => [claudeRecord(n, 'assistant', [{ type: 'text', text }])],
     run: (n, command, output, failed = false) => [
-      claudeRecord(n, 'assistant', [{ type: 'tool_use', id: `toolu_${n}`, name: 'Bash', input: { command, description: 'Run it' } }]),
+      claudeRecord(n, 'assistant', [{ type: 'tool_use', id: `toolu_${n}`, name: 'Bash', input: { command } }]),
       claudeRecord(n, 'user', [{ type: 'tool_result', tool_use_id: `toolu_${n}`, content: failed ? `Exit code 1\n${output}` : output, is_error: failed }]),
     ],
     /** What the log has of a command while it runs: Codex logs it only at its end. */
-    running: (n, command) => [claudeRecord(n, 'assistant', [{ type: 'tool_use', id: `toolu_${n}`, name: 'Bash', input: { command, description: 'Run it' } }])],
+    running: (n, command) => [claudeRecord(n, 'assistant', [{ type: 'tool_use', id: `toolu_${n}`, name: 'Bash', input: { command } }])],
     edit: (n, path, before, after) => [
       claudeRecord(n, 'assistant', [{ type: 'tool_use', id: `toolu_${n}`, name: 'Edit', input: { file_path: path, old_string: before, new_string: after } }]),
       {

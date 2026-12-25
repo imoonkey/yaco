@@ -89,7 +89,7 @@ The back button and the back swipe go one step and do not leave the app: first t
 
 ### Touch Targets
 
-With `pointer: coarse`, section headers are 36 px high with icons of 30 px pitch, and the rows of the explorer and the changes (26 px) are higher than with a mouse. A small control with `.touch-reach` keeps its look and takes taps 8 px above and below it.
+A list shows much, so with `pointer: coarse` a row of one line is 26 px high: `--touch-row` in `ui/src/index.css`, for project pills, sessions, explorer, changes, commits, search results, tasks and menus. A section header is 28 px high. Controls where a wrong tap costs (allow, deny, send, the options of a question, a red menu item, Dismiss in the bell) keep a larger size. A small control with `.touch-reach` keeps its look and takes taps 8 px above and below it; an icon of a section header takes them in its header only.
 
 
 ### Touch Detection

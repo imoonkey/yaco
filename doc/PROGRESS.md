@@ -1,3 +1,17 @@
+## 2026-12-25: Closer rows on a phone
+
+- On a phone each list has the row height of the session list, 26 px (`--touch-row`): projects, files, menus, commits, worktrees, search and the prompts of a chat. A red menu item keeps its height and its distance, because a wrong tap costs there.
+- -> See: [mobile.md](main/app/ui/mobile.md), [design-system.md](main/app/ui/design-system.md)
+
+## 2026-12-25: Chat is easier to read
+
+- A table breaks at words only and scrolls. Before, `overflow-wrap: anywhere` made a column as narrow as one letter.
+- A command row has the description of Claude, or the command without a `cd` before it. A path is relative to the session, and is said one time. A new file and each file of an edit of several have their counts.
+- "Worked for 2m 14s · 14:05" is a thin line above the answer. Answers and prompts have their time.
+- "Compacting" while a `/compact` runs, and "260k → 19k tokens" after it. No second notice for a subagent whose row says that it is done.
+- **Fix:** "Show all" below a prompt that was already complete.
+- -> See: [chat-view.md](main/app/ui/chat-view.md), [providers.md](main/cli/providers.md#chat-transcript)
+
 ## 2026-12-25: Moving in a chat
 
 - A round arrow leads back to the end as soon as the user reads further up; it has words only for news. The way up stops first at the start of the last answer, also while the agent writes it.
@@ -7,6 +21,15 @@
 - "Loading chat…" comes after 250 ms, a session that ends keeps its last text with "Ended" until its pane closes, and the last words of an agent in the session list have no Markdown signs.
 
 Docs: [chat-view.md](main/app/ui/chat-view.md).
+
+## 2026-12-25: Commands, menus and answers in Chat
+
+- A command such as `/usage` goes out as it is typed, and does not look like work. When it opens a menu in the terminal, Chat says so and can close it, but only a menu that says that Escape closes it, never a dialog that asks (`yaco agent close-menu`).
+- No message goes into the side question of Claude (`/btw`), and a command that the agent does not know comes back into the draft.
+- Several questions come one at a time, with the digits of the terminal. Words under a permission card go out with the denial ("Deny and send"). An edit shows its changed lines. Escape in the composer stops the agent, Alt+Enter makes a new line.
+- **Fix:** a question in plan mode can be answered in Chat.
+- **Fix:** a click on a schedule right after a save opened the form with the old text.
+- -> See: [chat-view.md](main/app/ui/chat-view.md), [providers.md](main/cli/providers.md#menus)
 
 ## 2026-12-25: Lists that hold still
 
