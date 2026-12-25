@@ -1243,8 +1243,10 @@ button, input, textarea, select { text-rendering: inherit; }
 .workspace-tree .resize-handle-h:not(.pane-sheet *) { height: 4px; }
 .workspace-tree .resize-handle-v:not(.pane-sheet *)::after { inset: 0 1px; border-radius: 1px; }
 .workspace-tree .resize-handle-h:not(.pane-sheet *)::after { inset: 1px 0; border-radius: 1px; }
-/* In these themes a section header has the color of the ground. */
-:root[data-skin] .workspace-tree :is([role="navigation"], [role="complementary"]) .resize-handle-h { background: linear-gradient(var(--sol-border), var(--sol-border)) center / calc(100% - 16px) 1px no-repeat; }
+/* In these themes a section header has the color of the ground: a line parts two sections, on the
+   handle between them, or on the second header if a folded section left no handle. */
+:root[data-skin] .workspace-tree :is([role="navigation"], [role="complementary"]) > .resize-handle-h:not(.pane-sheet + *, :has(+ .pane-sheet)),
+:root[data-skin] .workspace-tree :is([role="navigation"], [role="complementary"]) > :not(.resize-handle, .pane-sheet) + :not(.resize-handle, .pane-sheet) .section-header-bar { background-image: linear-gradient(var(--sol-border), var(--sol-border)); background-position: top; background-size: calc(100% - 16px) 1px; background-repeat: no-repeat; }
 .pane-tab { height: 24px; margin-left: 4px; border-radius: calc(5px * var(--round)); transition: background-color var(--transition-fast), color var(--transition-fast); }
 .pane-tab:hover { background: var(--sol-hover-bg); }
 .pane-tab[data-tab-active] { background: var(--sol-subtle-bg-active); }

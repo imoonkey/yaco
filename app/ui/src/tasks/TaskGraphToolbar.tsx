@@ -25,7 +25,7 @@ function ToggleChip({ on, label, dot, onClick, children }: {
       className={`flex items-center gap-1.5 px-2 py-0.5 pointer-coarse:py-1.5 rounded text-ui-sm font-medium cursor-pointer transition-colors ${on ? '' : 'hover:bg-sol-hover-bg'}`}
       aria-label={label}
       aria-pressed={on}
-      style={{ backgroundColor: on ? `color-mix(in srgb, ${dot ?? 'var(--sol-accent)'} 15%, transparent)` : undefined, color: on ? dot ?? 'var(--sol-accent)' : 'var(--sol-text)' }}
+      style={{ backgroundColor: on ? `color-mix(in srgb, ${dot ?? 'var(--sol-blue)'} 15%, transparent)` : undefined, color: on ? dot ?? 'var(--sol-blue)' : 'var(--sol-text)' }}
     >
       {dot && <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: on ? dot : undefined, boxShadow: on ? undefined : `inset 0 0 0 1px ${dot}` }} />}
       {children}
