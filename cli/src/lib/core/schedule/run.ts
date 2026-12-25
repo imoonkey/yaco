@@ -51,10 +51,12 @@ async function closeOldRuns(id: string): Promise<void> {
   let kept = newest && !isOver(sessionOf(newest, readStates())) ? 1 : 0;
   const seen = new Set([newest?.createdAt]);
   const lastStarted = [newest, ...older].find((run) => run?.createdAt !== undefined);
+  // One that a schedule opened again can have words of the user from before, and `userAt` does not tell.
+  const mayClose = (session: SessionState) => session.spawnedBy === "schedule" && !session.resumedFrom && !isOver(session);
   for (const [index, run] of older.entries()) {
     const session = seen.has(run.createdAt) ? undefined : sessionOf(run, readStates());
     seen.add(run.createdAt);
-    if (session?.spawnedBy === "schedule" && !isOver(session)) {
+    if (session && mayClose(session)) {
       const isWaiting = session.idleReason === "limit" && kept > 0;
       if (!isWaiting && ++kept <= SESSIONS_KEPT) continue;
       if (session.status !== "idle" || await isInUse(session)) continue;

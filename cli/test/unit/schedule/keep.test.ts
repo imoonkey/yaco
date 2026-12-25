@@ -18,12 +18,15 @@ vi.mock("../../../src/lib/core/schedule/close.ts", async (original) => ({
 }));
 vi.mock("../../../src/lib/core/schedule/send.ts", () => ({ scheduledText: (text: string) => text, sendScheduled: async () => null }));
 vi.mock("../../../src/lib/core/schedule/start.ts", () => ({
-  startSession: async (provider: string, handle: string, sessionPath: string) => {
-    const state = { handle, provider, sessionPath, pid: 1, sessionId: `id-${handle}`, status: "idle", createdAt: `made-${handle}`, spawnedBy: "schedule" } as SessionState;
+  startSession: async (provider: string, name: string, sessionPath: string, _prompt: string, resumedFrom?: string) => {
+    const handle = resumedFrom ? `${name}-again` : name;
+    const state = { handle, provider, sessionPath, pid: 1, sessionId: resumedFrom ?? `id-${handle}`, status: "idle", createdAt: `made-${handle}`, spawnedBy: "schedule", resumedFrom } as SessionState;
     writeState(state);
     return state;
   },
 }));
+
+vi.mock("../../../src/lib/core/agent/providers/index.ts", () => ({ getProvider: () => ({ output: { logExists: async () => true } }) }));
 
 import { runSchedule } from "../../../src/lib/core/schedule/run.ts";
 import { addSchedule, changeSchedule } from "../../../src/lib/core/schedule/store.ts";
@@ -77,4 +80,15 @@ it("never closes the session of a `same` schedule, also with older runs and fail
   await run(id, [18, 19]);
   expect(open()).toContain(nameAt(2));
   expect(open()).not.toContain(nameAt(18));
+});
+
+it("keeps a conversation that it opened again: the words of the user in it have no mark any more", async () => {
+  const { id } = await schedule("same");
+  await run(id, [0]);
+  writeState({ ...readState(nameAt(0))!, userAt: "2026-12-25T00:10:00Z" });
+  deleteSession(readState(nameAt(0))!); // The computer restarts.
+  await run(id, [1]);
+  await changeSchedule(id, { session: "new" });
+  await run(id, [2, 3, 4, 5, 6]);
+  expect(open()).toEqual([`${nameAt(0)}-again`, nameAt(4), nameAt(5), nameAt(6)].sort());
 });
