@@ -6,6 +6,7 @@ import {
   type WorkspacePanelLayout,
   type PersistedState,
   type FocusedPane,
+  type EditorGroupTab,
   type GroupTab,
   type EditorTabView,
   type LayoutNode,
@@ -37,6 +38,7 @@ import {
   firstCenterGroupId,
   firstGroupId,
   tabByInstance,
+  tabIdToPath,
   tabsInGroup,
   removeTab,
   pinned,
@@ -50,8 +52,6 @@ import {
   resolveActiveEditor,
   resolveActiveTerminal,
 } from '../workspace/panelLayoutModel'
-
-export type EditorGroupTab = Extract<GroupTab, { kind: 'editor' }>
 
 export function editorTabByInstance(tree: LayoutNode, instanceId: string): EditorGroupTab | null {
   const t = tabByInstance(tree, instanceId)
@@ -143,8 +143,7 @@ function remapTab(tab: string, oldPath: string, newPath: string): string {
 }
 
 function tabMatchesPath(tab: string, path: string): boolean {
-  const diff = parseDiffTab(tab)
-  const p = diff ? diff.path : tab
+  const p = tabIdToPath(tab)
   return p === path || p.startsWith(path + '/')
 }
 
@@ -248,8 +247,16 @@ function pushMru(mru: string[], id: string): string[] {
   return [id, ...mru.filter((x) => x !== id)]
 }
 
-function focusKind(tab: GroupTab | null | undefined): FocusTarget {
+function focusKind(tab: GroupTab | null): FocusTarget {
   return tab ? tab.kind : 'editor'
+}
+
+function focusOn(state: InstanceState, kind: FocusTarget, instanceId: string): Pick<InstanceState, 'editorMru' | 'terminalMru' | 'focusedPane'> {
+  return {
+    editorMru: kind === 'editor' ? pushMru(state.editorMru, instanceId) : state.editorMru,
+    terminalMru: kind === 'terminal' ? pushMru(state.terminalMru, instanceId) : state.terminalMru,
+    focusedPane: { kind, instanceId },
+  }
 }
 
 function sessionsDockSide(tree: LayoutNode): 'left' | 'right' | null {
@@ -347,9 +354,8 @@ function showEditorTab(
   const activeId = existing?.instanceId ?? newId
   return gcMaps({
     ...state,
+    ...focusOn(state, 'editor', activeId),
     panelLayout: mapGroup(layout, groupId, (g) => open(g, tabId, newId)),
-    editorMru: pushMru(state.editorMru, activeId),
-    focusedPane: { kind: 'editor', instanceId: activeId },
     activeGroupId: groupId,
   })
 }
@@ -361,14 +367,13 @@ function showNewTerminalTab(
   const tab: GroupTab = { instanceId: newId, kind: 'terminal', ...(preview && { preview }) }
   return gcMaps({
     ...state,
+    ...focusOn(state, 'terminal', newId),
     panelLayout: mapGroup(layout, groupId, (g) => ({
       ...g,
       tabs: [...(preview ? dropOldPreview(g.tabs, newId, protectedPaths) : g.tabs), tab],
       activeTab: newId,
     })),
     terminalBindings: { ...state.terminalBindings, [newId]: session },
-    terminalMru: pushMru(state.terminalMru, newId),
-    focusedPane: { kind: 'terminal', instanceId: newId },
     activeGroupId: groupId,
   })
 }
@@ -421,7 +426,6 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
         ...g,
         tabs: g.tabs.map((t) => (t.instanceId === action.instanceId ? pinned(t) : t)),
       }))
-      if (panelLayout === state.panelLayout) return state
       return gcMaps({ ...state, panelLayout })
     }
     case 'SET_TAB_VIEW': {
@@ -436,7 +440,6 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
         tabs: g.tabs.map((t) =>
           t.instanceId === action.instanceId && t.kind === 'editor' ? { ...t, ...action.patch } : t),
       }))
-      if (panelLayout === state.panelLayout) return state
       return { ...state, panelLayout }
     }
     case 'CLOSE_GROUP_TAB': {
@@ -450,14 +453,7 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
       const successor = activeTabOf(panelLayout.desktop, action.groupId)
       let next: InstanceState = { ...state, panelLayout }
       if (wasFocused && successor) {
-        const sTab = tabByInstance(panelLayout.desktop, successor)
-        const kind = focusKind(sTab)
-        next = {
-          ...next,
-          editorMru: kind === 'editor' ? pushMru(state.editorMru, successor) : state.editorMru,
-          terminalMru: kind === 'terminal' ? pushMru(state.terminalMru, successor) : state.terminalMru,
-          focusedPane: { kind, instanceId: successor },
-        }
+        next = { ...next, ...focusOn(state, focusKind(tabByInstance(panelLayout.desktop, successor)), successor) }
       }
       next = gcMaps(next)
       return action.passive ? { ...next, focusedPane: { ...next.focusedPane, passive: true } } : next
@@ -471,14 +467,11 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
     }
     case 'SET_ACTIVE_GROUP_TAB': {
       const tab = tabByInstance(state.panelLayout.desktop, action.instanceId)
-      const kind = focusKind(tab)
       const panelLayout = mapGroup(state.panelLayout, action.groupId, (g) =>
         (g.activeTab === action.instanceId ? g : { ...g, activeTab: action.instanceId }))
       return gcMaps({
         ...state, panelLayout,
-        editorMru: kind === 'editor' ? pushMru(state.editorMru, action.instanceId) : state.editorMru,
-        terminalMru: kind === 'terminal' ? pushMru(state.terminalMru, action.instanceId) : state.terminalMru,
-        focusedPane: { kind, instanceId: action.instanceId },
+        ...focusOn(state, focusKind(tab), action.instanceId),
         activeGroupId: action.groupId,
       })
     }
@@ -507,12 +500,9 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
         state.panelLayout, action.fromGroupId, action.instanceId, action.toGroupId, action.toIndex, action.protectedPaths,
       )
       if (panelLayout === state.panelLayout) return state
-      const kind = focusKind(moved)
       return gcMaps({
         ...state, panelLayout,
-        editorMru: kind === 'editor' ? pushMru(state.editorMru, action.instanceId) : state.editorMru,
-        terminalMru: kind === 'terminal' ? pushMru(state.terminalMru, action.instanceId) : state.terminalMru,
-        focusedPane: { kind, instanceId: action.instanceId },
+        ...focusOn(state, focusKind(moved), action.instanceId),
         activeGroupId: action.toGroupId,
       })
     }
@@ -531,13 +521,9 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
       const wasActive = state.activeGroupId === groupId || state.activeGroupId === placement.targetGroupId
       if (!wasActive) return gcMaps({ ...state, panelLayout })
       const active = activeTabOf(panelLayout.desktop, placement.targetGroupId)
-      const aTab = active ? tabByInstance(panelLayout.desktop, active) : null
-      const kind = focusKind(aTab)
       return gcMaps({
         ...state, panelLayout,
-        editorMru: active && kind === 'editor' ? pushMru(state.editorMru, active) : state.editorMru,
-        terminalMru: active && kind === 'terminal' ? pushMru(state.terminalMru, active) : state.terminalMru,
-        focusedPane: active ? { kind, instanceId: active } : state.focusedPane,
+        ...(active && focusOn(state, focusKind(tabByInstance(panelLayout.desktop, active)), active)),
         activeGroupId: placement.targetGroupId,
       })
     }
