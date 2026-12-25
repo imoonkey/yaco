@@ -29,6 +29,8 @@ export interface ComposerProps {
   disabled: boolean
   /** Text can still be typed for later. */
   typeAhead?: boolean
+  /** For a moment. The focus stays. */
+  readOnly?: boolean
   /** A message or a Stop is on its way to the terminal, or the log is not read yet;
    *  typing goes on. */
   sending: boolean
@@ -44,7 +46,7 @@ export interface ComposerProps {
 }
 
 export function Composer({
-  handle, voice, draft, onDraftChange, images, uploading, items, onSend, onStop, onTab, stopDisabled, disabled, typeAhead, sending, placeholder, status, enterSends, focused, focusAgain, passive,
+  handle, voice, draft, onDraftChange, images, uploading, items, onSend, onStop, onTab, stopDisabled, disabled, typeAhead, readOnly, sending, placeholder, status, enterSends, focused, focusAgain, passive,
 }: ComposerProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const footRef = useRef<HTMLDivElement>(null)
@@ -119,6 +121,7 @@ export function Composer({
         onKeyDown={onKeyDown}
         onPaste={e => { if (!disabled) pasteFiles(handle, e) }}
         disabled={disabled && !typeAhead}
+        readOnly={readOnly}
         placeholder={placeholder}
         aria-label="Message"
         aria-autocomplete="list"

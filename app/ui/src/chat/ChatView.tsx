@@ -31,10 +31,6 @@ const NO_ITEMS: ChatItem[] = []
  * Enter approves the request. */
 const ACCEPTS_TEXT = new Set<SessionStatus>(['starting', 'processing', 'idle'])
 
-/** The way back of `joinDraft(first, …)`, also when the user wrote more. */
-const withoutFirst = (draft: string, first: string): string =>
-  (draft === first ? '' : draft.startsWith(`${first.trimEnd()}\n`) ? draft.slice(first.trimEnd().length + 1) : draft)
-
 /** Unique over reloads too, because sent messages outlive them. */
 let nextId = Date.now()
 
@@ -207,6 +203,8 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
   }
 
   const waitingTexts = session.provider === 'claude' && working ? sent.filter(m => m.state === 'pending' && m.queued) : []
+  /** The draft waits: a refusal takes the text out of it again. */
+  const [takesBack, setTakesBack] = useState(false)
   /** All at once: the terminal has one key for all that waits. */
   const editWaiting = async () => {
     setError(null)
@@ -214,14 +212,16 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
     const text = waitingTexts.map(m => m.text).join('\n')
     // First the draft: when the answer is lost, the text can be only here.
     updateChatSession(name, s => ({ stopping: true, draft: joinDraft(text, s.draft) }))
+    setTakesBack(true)
     try {
       await takeBack(name, text, true)
       updateChatSession(owner.name, s => ({ sent: s.sent.filter(m => !waitingTexts.some(({ id }) => id === m.id)) }))
     } catch (e) {
       const refused = e instanceof ApiError && e.status < 500
-      if (refused) updateChatSession(owner.name, s => ({ draft: withoutFirst(s.draft, text) }))
+      if (refused) updateChatSession(owner.name, s => (s.draft === joinDraft(text, draft) ? { draft } : {}))
       setError(`${refused ? 'Cannot edit it' : 'Not confirmed'}: ${errorText(e)}`)
     } finally {
+      setTakesBack(false)
       updateChatSession(owner.name, () => ({ stopping: false }))
     }
   }
@@ -315,6 +315,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
           stopDisabled={!current || sending || stopping || stoppedAt === stateKey}
           disabled={disabled}
           typeAhead={page !== null && status === 'blocked'}
+          readOnly={takesBack}
           sending={!current || sending || stopping}
           placeholder={status === 'blocked' ? 'Answer the agent first' : 'Message'}
           status={suggestion !== null && takeSuggestion
