@@ -77,3 +77,15 @@ it('waits for the end of a composition, also after the time limit', () => {
   vi.runAllTimers()
   expect(offerCopy).not.toHaveBeenCalled()
 })
+
+it('offers the text of a composition at its end when the start fails', () => {
+  const typing = catchTyping()
+  const field = document.activeElement as HTMLTextAreaElement
+  type("ni'hao")
+  field.dispatchEvent(new Event('compositionstart'))
+  typing.giveBack()
+  expect(offerCopy).not.toHaveBeenCalled()
+  field.value = '你好'
+  field.dispatchEvent(new Event('compositionend'))
+  expect(offerCopy).toHaveBeenCalledExactlyOnceWith(expect.any(String), '你好')
+})

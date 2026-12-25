@@ -33,6 +33,10 @@ export function catchTyping(): { giveTo: (session: string) => void; giveBack: ()
     field.focus({ preventScroll: true })
   }
   const giveBack = () => {
+    if (composing.has(field)) {
+      field.addEventListener('compositionend', giveBack, { once: true })
+      return
+    }
     const text = textOf(field)
     if (text.trim()) offerCopy('Not sent: the session did not take input', text)
   }
