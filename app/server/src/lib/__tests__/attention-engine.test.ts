@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { AttentionEngine, ASK_PARENT_MS, MIN_PROCESSING_MS, EDGE_DEBOUNCE_MS, FINISHED_HOLD_MS, SAFETY_TICK_MS } from '../attention-engine'
+import { AttentionEngine, ASK_PARENT_MS, MIN_PROCESSING_MS, EDGE_DEBOUNCE_MS, FINISHED_HOLD_MS, RETRY_MS, SAFETY_TICK_MS } from '../attention-engine'
 import type { AttentionEngineDeps } from '../attention-engine'
 import type { AttentionSnapshot, LiveSession, LiveTask, Watermarks } from '../attention-projection'
 import type { YacoEvent, EventInput } from '../eventsLog'
@@ -224,6 +224,17 @@ it('a start that fails is tried again by the next signal', async () => {
   await expect(engine.start()).rejects.toThrow('append failed')
   await engine.recompute()
   expect(state.lastSnapshot?.needsYou).toMatchObject([{ subject: { sessionName: 'w' }, interrupt: false }])
+  engine.stop()
+})
+
+it('a pass that fails is tried again soon, without a signal', async () => {
+  const { state, engine } = harness()
+  await engine.start()
+  state.tasks = [task({ id: 't', state: 'blocked', stateEnteredAt: ISO(state.nowMs) })]
+  state.throwOnNextAppend = true
+  await expect(engine.recompute()).rejects.toThrow('append failed')
+  await vi.advanceTimersByTimeAsync(RETRY_MS)
+  expect(state.lastSnapshot?.needsYou).toHaveLength(1)
   engine.stop()
 })
 

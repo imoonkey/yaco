@@ -29,6 +29,7 @@ import {
 export const EDGE_DEBOUNCE_MS = 1_500
 export const MIN_PROCESSING_MS = 1_500
 export const SAFETY_TICK_MS = 60_000
+export const RETRY_MS = 5_000
 
 export const FINISHED_HOLD_MS = 15_000
 
@@ -192,7 +193,10 @@ export class AttentionEngine {
           if (this.booted) await this.pass()
           else await this.boot()
         } catch (err) {
-          if (!this.recomputeQueued) throw err
+          if (!this.recomputeQueued) {
+            this.ensureWakeTimer('retry', RETRY_MS)
+            throw err
+          }
           console.error('[attention] pass failed, the queued one runs:', err)
         }
       } while (this.recomputeQueued)
