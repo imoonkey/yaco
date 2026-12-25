@@ -162,18 +162,6 @@ interface ClaudeIndexEntry {
   isSidechain?: boolean;
 }
 
-function claudeProjectsRoot(): string {
-  return join(userHome(), ".claude", "projects");
-}
-
-function descendantPrefix(projectPath: string): string {
-  return projectPath.endsWith(sep) ? projectPath : projectPath + sep;
-}
-
-function claudeProjectDir(projectPath: string): string {
-  return join(claudeProjectsRoot(), encodeClaudeCwd(projectPath));
-}
-
 const CWD_FIELD = /"cwd"\s*:\s*"((?:[^"\\]|\\.)*)"/g;
 
 /** From the bytes, because one record can be larger than the slice. The LAST match is the field
@@ -305,14 +293,11 @@ async function claudeLogDir(dir: string): Promise<ClaudeLogDir | null> {
  * the cwd of each log decides. The disk cannot tell: a merged worktree is gone, but
  * its history stays. */
 async function claudeProjectDirs(projectPath: string): Promise<string[]> {
-  const own = claudeProjectDir(projectPath);
-  let names: string[];
-  try {
-    names = await readdir(claudeProjectsRoot());
-  } catch { return [own]; }
-
-  const prefix = encodeClaudeCwd(descendantPrefix(projectPath));
-  return [...new Set([own, ...names.filter((n) => n.startsWith(prefix)).map((n) => join(claudeProjectsRoot(), n))])];
+  const root = join(userHome(), ".claude", "projects");
+  const prefix = encodeClaudeCwd(projectPath.endsWith(sep) ? projectPath : projectPath + sep);
+  const names = await readdir(root).catch(() => []);
+  const dirs = new Set([encodeClaudeCwd(projectPath), ...names.filter((name) => name.startsWith(prefix))]);
+  return [...dirs].map((dir) => join(root, dir));
 }
 
 /** The newest first, and one for each session: a thread that was resumed in a second folder has two
