@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode, type MutableRefObject, type Dispatch, type SetStateAction } from 'react'
-import type { Project, FileNode, HistorySession } from '../types'
+import type { AgentSession, Project, FileNode, HistorySession } from '../types'
 import type { WorktreeInfo } from '../hooks/useProjectWorktrees'
 import type {
   FileState, EditorTabView, MobilePane, WorkspaceLayout,
@@ -154,7 +154,8 @@ export type WorkspaceCommands = {
   moveGroup: (groupId: string, placement: GroupPlacement) => void
 
   clickSession: (name: string) => void
-  openBeside: (name: string) => void
+  /** For a row of the list, which can be older than its session. */
+  openRow: (row: AgentSession, beside?: boolean) => void
   detachSession: () => boolean
 
   setSelectedFilePath: (path: string | null) => void

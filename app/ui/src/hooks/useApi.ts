@@ -271,13 +271,14 @@ export function useSessionCounts() {
   return usePolling(fetcher, 30_000, 'sessions')
 }
 
+export function fetchSessions(projectName?: string | null, signal?: AbortSignal): Promise<AgentSession[]> {
+  return fetchJson(projectName ? `/sessions?project=${encodeURIComponent(projectName)}` : '/sessions', signal)
+}
+
 const keptSessions = lastAnswers<AgentSession[]>(KEPT_LISTS)
 
 export function useSessions(projectName?: string | null, onAnswer?: (sessions: AgentSession[]) => void) {
-  const fetcher = useCallback(
-    (signal: AbortSignal) => fetchJson<AgentSession[]>(projectName ? `/sessions?project=${encodeURIComponent(projectName)}` : '/sessions', signal),
-    [projectName]
-  )
+  const fetcher = useCallback((signal: AbortSignal) => fetchSessions(projectName, signal), [projectName])
   return usePolling(fetcher, 30_000, 'sessions', { onAnswer, last: { answers: keptSessions, key: projectName ?? '' } })
 }
 
@@ -409,8 +410,10 @@ export function useFileTree(projectName: string | null, worktree?: string | null
 
   const patchTree: typeof setData = useCallback((change) => {
     patchesRef.current++
+    const root = typeof change === 'function' ? change(keptRoots.get(key)) : change
+    if (root) keptRoots.set(key, root)
     setData(change)
-  }, [])
+  }, [key])
 
   return { data, error, refresh: refreshExpanded, expandDir, patchTree, clearLoadedDirs }
 }

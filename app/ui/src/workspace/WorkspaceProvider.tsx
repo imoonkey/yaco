@@ -6,7 +6,7 @@ import { diffTabId, isFileTab, mobilePaneToDock, TASKS_INSTANCE_ID, type LayoutN
 import { useIsMobile, useIsLandscape, useIsTouch } from '../hooks/useIsMobile'
 import { useFileTree, useHistory } from '../hooks/useApi'
 import { useWorkspaceData } from './resources'
-import { resolveSessionClick, resolveOpenBeside, stepSessionMisses, findRenames, loadSessionIds, saveSessionIds, sessionIdsByName, STARTING_SESSION_PREFIX } from './useWorkspaceSessions'
+import { nameNow, resolveSessionClick, resolveOpenBeside, stepSessionMisses, findRenames, loadSessionIds, saveSessionIds, sessionIdsByName, STARTING_SESSION_PREFIX } from './useWorkspaceSessions'
 import {
   collapsePanel as modelCollapsePanel,
   resizeSplitChild as modelResizeSplitChild,
@@ -23,6 +23,7 @@ import {
   relayoutToViewport as modelRelayoutToViewport,
 } from './panelLayoutModel'
 import { toast } from 'sonner'
+import { toastFailure } from '../lib/write'
 import { renameChatSessions, showChatEnd } from '../chat/sessionStore'
 import type { AgentSession, Project } from '../types'
 import type { SessionWait } from './sessionGroups'
@@ -236,8 +237,8 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     onAttachSession,
     badgesBySession, sessionWaits, ackSession,
   })
-  const { liveSessionHandles, whenCurrent } = data.sessions
-  const sessionsLoaded = data.sessionsLoaded
+  const { liveSessionHandles, projectSessions } = data.sessions
+  const { sessionsLoaded, sessionsError } = data
 
   const panelResources = useMemo<WorkspacePanelResources>(() => ({
     fileTree: {
@@ -269,12 +270,14 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     activeSession, activeEditorTabId, focusTarget, showSearch, isMobile,
     liveSessionHandles, layout, mobilePane, panelLayout,
     terminalBindings, activeGroupId, activeEditorId, activeTerminalId,
+    sessions: sessionsLoaded ? projectSessions : null,
   })
   useEffect(() => {
     latestRef.current = {
       activeSession, activeEditorTabId, focusTarget, showSearch, isMobile,
       liveSessionHandles, layout, mobilePane, panelLayout,
       terminalBindings, activeGroupId, activeEditorId, activeTerminalId,
+      sessions: sessionsLoaded ? projectSessions : null,
     }
   })
 
@@ -284,7 +287,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   }, [setMobilePane, updateLayout])
 
   // A second click pins a preview. It never rebinds an existing terminal.
-  const showSession = useCallback((name: string) => {
+  const clickSession = useCallback((name: string) => {
     if (name.startsWith(STARTING_SESSION_PREFIX)) return
     const action = resolveSessionClick(name, latestRef.current.terminalBindings)
     if (action.kind === 'focus') {
@@ -296,9 +299,8 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     }
     revealTerminalColumn()
   }, [setActiveGroupTab, pinTab, groupForInstance, openBoundTerminalRouted, revealTerminalColumn])
-  const clickSession = useCallback((name: string) => { void whenCurrent(name, showSession) }, [whenCurrent, showSession])
 
-  const showBeside = useCallback((name: string) => {
+  const openBeside = useCallback((name: string) => {
     if (name.startsWith(STARTING_SESSION_PREFIX)) return
     const { terminalBindings: bindings } = latestRef.current
     const action = resolveOpenBeside(name, bindings)
@@ -310,7 +312,38 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     }
     revealTerminalColumn()
   }, [setActiveGroupTab, groupForInstance, splitGroup, openBoundTerminalTab, resolveTarget, revealTerminalColumn])
-  const openBeside = useCallback((name: string) => { void whenCurrent(name, showBeside) }, [whenCurrent, showBeside])
+
+  // The row of an old list waits for the current one: its session can have ended, and its name can
+  // be that of another one now. The next act of the user takes its place.
+  const [heldRow, setHeldRow] = useState<{ row: AgentSession; beside: boolean } | null>(null)
+  const openRow = useCallback((row: AgentSession, beside = false) => {
+    const { sessions } = latestRef.current
+    if (row.createdAt && !sessions) { setHeldRow({ row, beside }); return }
+    const name = nameNow(row, sessions ?? [])
+    if (name === undefined) toast.message(`The session ${row.name} has ended`)
+    else if (beside) openBeside(name)
+    else clickSession(name)
+  }, [clickSession, openBeside])
+  useEffect(() => {
+    if (!heldRow) return
+    const release = () => setHeldRow(null)
+    if (sessionsLoaded) {
+      release()
+      openRow(heldRow.row, heldRow.beside)
+      return
+    }
+    if (sessionsError) {
+      release()
+      toastFailure(`open ${heldRow.row.name}`, sessionsError)
+      return
+    }
+    window.addEventListener('pointerdown', release, true)
+    window.addEventListener('keydown', release, true)
+    return () => {
+      window.removeEventListener('pointerdown', release, true)
+      window.removeEventListener('keydown', release, true)
+    }
+  }, [heldRow, sessionsLoaded, sessionsError, openRow])
 
   const detachSession = useCallback((): boolean => {
     const { activeSession: s, activeTerminalId: tid } = latestRef.current
@@ -319,8 +352,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     return true
   }, [bindTerminal])
 
-  // Not `clickSession`: a new session can have the name of a kept row.
-  useEffect(() => { attachSessionRef.current = showSession }, [showSession])
+  useEffect(() => { attachSessionRef.current = clickSession }, [clickSession])
 
   // The flat flags lead, and the tree follows here before the paint, so no path that shows a
   // sidebar has to know the tree. 0 when unmounted: no scaling.
@@ -625,7 +657,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     openToSide, closePane, focusPane, movePane, moveLeafToEdge,
     splitGroup, closeGroup, setActiveGroup, pinTab: pinFocusedTab,
     moveTab, moveTabToSplit, moveGroup,
-    clickSession, openBeside, detachSession,
+    clickSession, openRow, detachSession,
     setSelectedFilePath, setExplorerFocusedPath, setFocusTarget,
     revealPathInFiles, expandFolderInFiles, setFilesMode, showQuickOpen, closeFocusedSurface,
     toggleTasks, showTasks,
@@ -638,7 +670,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     openToSide, closePane, focusPane, movePane, moveLeafToEdge,
     splitGroup, closeGroup, setActiveGroup, pinFocusedTab,
     moveTab, moveTabToSplit, moveGroup,
-    clickSession, openBeside, detachSession, setFocusTarget,
+    clickSession, openRow, detachSession, setFocusTarget,
     revealPathInFiles, expandFolderInFiles, setFilesMode, showQuickOpen, closeFocusedSurface,
     toggleTasks, showTasks,
     collapsePanel, resizeSplitChild, toggleDock, toggleActivity,

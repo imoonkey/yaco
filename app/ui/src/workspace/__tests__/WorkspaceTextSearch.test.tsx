@@ -60,6 +60,11 @@ describe('WorkspaceTextSearch', () => {
       expect(signals).toHaveLength(1)
       fireEvent.change(input, { target: { value: 'needl' } })
       expect(signals[0].aborted).toBe(true)
+      expect(screen.getByText('Searching...')).toBeTruthy()
+      fireEvent.change(input, { target: { value: 'ne' } })
+      expect(screen.queryByText('Searching...')).toBeNull()
+      vi.advanceTimersByTime(1000)
+      expect(signals).toHaveLength(1)
     } finally {
       vi.useRealTimers()
     }

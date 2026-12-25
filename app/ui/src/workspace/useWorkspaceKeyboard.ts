@@ -62,7 +62,7 @@ export function useWorkspaceKeyboard(opts: UseWorkspaceKeyboardOpts) {
   const splitGroup = commands.splitGroup
   const setTabView = commands.setTabView
   const closeGroup = commands.closeGroup
-  const clickSession = commands.clickSession
+  const openRow = commands.openRow
   const openToSide = commands.openToSide
   const setShowSearch = commands.actions.setShowSearch
   const { activeSession, activeGroupId, activeEditorTab, activeEditorTabId, focusedPane, focusTarget, explorerFocusedPath, showSearch } = useWorkspaceSelection()
@@ -126,7 +126,7 @@ export function useWorkspaceKeyboard(opts: UseWorkspaceKeyboardOpts) {
         e.stopPropagation()
         const target = orderedSessions[Number(e.code.slice(5)) - 1]
         if (target) {
-          clickSession(target.name)
+          openRow(target)
           if (isMobile) actions.setMobilePane('terminal')
         }
         return
@@ -159,7 +159,7 @@ export function useWorkspaceKeyboard(opts: UseWorkspaceKeyboardOpts) {
           : e.key === 'ArrowDown'
             ? (cur + 1) % orderedSessions.length
             : (cur - 1 + orderedSessions.length) % orderedSessions.length
-        clickSession(orderedSessions[next].name)
+        openRow(orderedSessions[next])
         if (isMobile) actions.setMobilePane('terminal')
         return
       }
@@ -285,7 +285,7 @@ export function useWorkspaceKeyboard(opts: UseWorkspaceKeyboardOpts) {
     }
     window.addEventListener('keydown', handler, true)
     return () => window.removeEventListener('keydown', handler, true)
-  }, [actions, activeSession, activeEditorTab, activeEditorTabId, activeGroupId, panelLayout, canTogglePreview, closeFocusedSurface, closeGroup, clickSession, editorVoiceEligible, explorerFocusedPath, fileTree, focusedPane, focusTarget, openToSide, recordEditor, recordTerminal, isMobile, orderedSessions, setTabView, onToggleShortcutSheet, onToggleTextSearch, showSearch, splitGroup, terminalVoiceEligible, toggleActivity, toggleDock, toggleTasks, voice, setFocusTarget, setShowSearch])
+  }, [actions, activeSession, activeEditorTab, activeEditorTabId, activeGroupId, panelLayout, canTogglePreview, closeFocusedSurface, closeGroup, openRow, editorVoiceEligible, explorerFocusedPath, fileTree, focusedPane, focusTarget, openToSide, recordEditor, recordTerminal, isMobile, orderedSessions, setTabView, onToggleShortcutSheet, onToggleTextSearch, showSearch, splitGroup, terminalVoiceEligible, toggleActivity, toggleDock, toggleTasks, voice, setFocusTarget, setShowSearch])
 
   useEffect(() => {
     const handleBlur = () => { unlockCloseShortcut() }

@@ -197,4 +197,13 @@ describe('useFileTree worktree race guard', () => {
     await act(async () => { take(isChild).resolve([file('src/x.ts')]) })
     expect(result.current.data).toEqual([dir('src', [file('src/x.ts')]), file('new.ts')])
   })
+
+  it('a file that was deleted before a switch does not come back with the last rows', async () => {
+    const { result, rerender } = renderHook(({ wt }: { wt: string }) => useFileTree('deleted', wt), { initialProps: { wt: '/a' } })
+    await act(async () => { take(isRoot).resolve([file('x.ts'), file('y.ts')]) })
+    act(() => { result.current.patchTree(tree => tree!.filter(n => n.path !== 'x.ts')) })
+    rerender({ wt: '/b' })
+    rerender({ wt: '/a' })
+    expect(result.current.data).toEqual([file('y.ts')])
+  })
 })

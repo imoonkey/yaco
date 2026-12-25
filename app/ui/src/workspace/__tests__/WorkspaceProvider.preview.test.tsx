@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render } from '@testing-library/react'
 
 const signals = vi.hoisted(() => new Map<string, () => void>())
 vi.mock('../../hooks/useSSE', () => ({ useSSERefresh: (channel: string, refresh: () => void) => { signals.set(channel, refresh) }, addSSEListener: () => () => {} }))
 
+import { toast } from 'sonner'
+import type { AgentSession } from '../../types'
 import { WorkspaceProvider, type WorkspaceProviderProps } from '../WorkspaceProvider'
 import { useWorkspaceCommands, useWorkspaceSelection, type WorkspaceCommands } from '../context'
 
@@ -57,4 +59,81 @@ it('moves a chat draft that another window wrote, also for a session that this o
   await vi.waitFor(() => expect(localStorage.getItem('yaco-session-ids')).toContain('"b"'))
   expect(localStorage.getItem('yaco-chat-draft:b')).toBe('my text')
   expect(localStorage.getItem('yaco-chat-draft:a')).toBeNull()
+})
+
+describe('a click on a row of the last known list', () => {
+  const at = (name: string, createdAt: string) => ({ name, createdAt, provider: 'claude', status: 'idle', project: 'p', summary: '' }) as AgentSession
+  let answer!: (sessions: AgentSession[], ok?: boolean) => Promise<void>
+  let commands!: WorkspaceCommands
+  let bindings!: Record<string, string>
+  function Probe() {
+    commands = useWorkspaceCommands()
+    bindings = useWorkspaceSelection().terminalBindings
+    return null
+  }
+  const shown = () => Object.values(bindings).filter(Boolean)
+
+  /** The project was open with the sessions `a` and `b`, and opens again. */
+  async function openAgain(project: string, before?: () => void) {
+    vi.stubGlobal('fetch', vi.fn((url: string) => (url.startsWith('/api/sessions?')
+      ? new Promise(resolve => { answer = (sessions, ok = true) => act(async () => { resolve({ ok, status: ok ? 200 : 500, json: async () => (ok ? sessions : { error: 'no' }) }) }) })
+      : Promise.resolve({ ok: true, status: 200, json: async () => [] }))))
+    const ui = <WorkspaceProvider {...props} projectName={project}><Probe /></WorkspaceProvider>
+    const { unmount } = render(ui)
+    await answer([at('a', '1'), at('b', '2')])
+    if (before) act(before)
+    unmount()
+    render(ui)
+  }
+
+  it('waits for the list of now, and opens the session of the row by its new name', async () => {
+    await openAgain('one')
+    act(() => { commands.openRow(at('a', '1')) })
+    expect(shown()).toEqual([])
+    await answer([at('a-new', '1'), at('a', '9')])
+    expect(shown()).toEqual(['a-new'])
+  })
+
+  it('opens nothing for a session that ended, also when its name is in use again', async () => {
+    const said = vi.spyOn(toast, 'message').mockReturnValue('id')
+    await openAgain('two')
+    act(() => { commands.openRow(at('a', '1')) })
+    await answer([at('a', '9')])
+    expect(shown()).toEqual([])
+    act(() => { commands.openRow(at('b', '2')) })
+    expect(shown()).toEqual([])
+    expect(said.mock.calls.map(([text]) => text)).toEqual(['The session a has ended', 'The session b has ended'])
+  })
+
+  it('uses the terminal that already shows the session under its old name', async () => {
+    await openAgain('three', () => commands.openRow(at('a', '1')))
+    expect(shown()).toEqual(['a'])
+    act(() => { commands.openRow(at('a', '1')) })
+    await answer([at('a-new', '1')])
+    expect(shown()).toEqual(['a-new'])
+  })
+
+  it('only the last click counts, and another act of the user takes it back', async () => {
+    await openAgain('four')
+    act(() => { commands.openRow(at('a', '1'), true) })
+    act(() => { commands.openRow(at('b', '2'), true) })
+    await answer([at('a', '1'), at('b', '2')])
+    expect(shown()).toEqual(['b'])
+    cleanup()
+
+    await openAgain('five')
+    act(() => { commands.openRow(at('a', '1')) })
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'x' })) })
+    await answer([at('a', '1')])
+    expect(shown()).toEqual([])
+  })
+
+  it('says it at once when the list cannot be read', async () => {
+    const failed = vi.spyOn(toast, 'error').mockReturnValue('id')
+    await openAgain('six')
+    act(() => { commands.openRow(at('a', '1')) })
+    await answer([], false)
+    expect(failed.mock.calls[0]?.[0]).toBe('Failed to open a: no')
+    expect(shown()).toEqual([])
+  })
 })

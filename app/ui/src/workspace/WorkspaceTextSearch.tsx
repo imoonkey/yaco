@@ -176,8 +176,7 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
 
   const scheduleSearch = useCallback((q: string, opts: SearchOptions) => {
     clearTimeout(debounceRef.current)
-    if (!q) { executeSearch(q, opts); return }
-    if (q.length < MIN_QUERY_LEN) return
+    if (q.length < MIN_QUERY_LEN) { executeSearch('', opts); return }
     abortRef.current?.abort()
     requestRef.current = { q, opts }
     debounceRef.current = setTimeout(() => executeSearch(q, opts), DEBOUNCE_MS)

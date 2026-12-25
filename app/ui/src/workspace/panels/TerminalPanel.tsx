@@ -90,7 +90,7 @@ export function TerminalPanel() {
       {isMobile && (
         <div className="h-7 flex items-center gap-2 px-2 text-ui-md shrink-0" style={{ backgroundColor: 'var(--sol-header-bg)', borderBottom: '1px solid var(--sol-border)', color: 'var(--sol-text-brown)' }}>
           {sessionInfo && <ProviderIcon provider={sessionInfo.provider} className="w-4 h-4 shrink-0" />}
-          <span className="truncate flex-1 font-semibold">{bound}</span>
+          <span className="truncate flex-1 font-semibold">{data.sessions.renaming.get(bound) ?? bound}</span>
           {hasChat(sessionInfo?.provider) && <AgentViewToggle />}
           {(!showChat || voice.chat.available) && (
             <VoiceControl

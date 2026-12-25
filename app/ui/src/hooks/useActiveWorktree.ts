@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { store } from '../lib/storage'
 import { useProjectWorktrees, type WorktreeInfo } from './useProjectWorktrees'
 
+const NO_WORKTREES: WorktreeInfo[] = []
+
 const storageKey = (project: string) => `yaco-worktree:${project}`
 
 const loadWorktree = (project: string) => project ? localStorage.getItem(storageKey(project)) : null
@@ -32,5 +34,7 @@ export function useActiveWorktree(project: string): {
     if (!project) return
     saveWorktree(project, activeWorktree)
   }, [project, activeWorktree])
-  return { worktrees, activeWorktree, setActiveWorktree }
+  // An old list without the active one would show the primary as the active one.
+  const lacksActive = !current && activeWorktree && !worktrees.some(w => w.id === activeWorktree)
+  return { worktrees: lacksActive ? NO_WORKTREES : worktrees, activeWorktree, setActiveWorktree }
 }

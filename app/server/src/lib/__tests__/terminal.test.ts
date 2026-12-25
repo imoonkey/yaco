@@ -151,7 +151,7 @@ describe('attachSession', () => {
       const [action] = args.filter(arg => arg !== '-u')
       if (action === 'list-sessions') {
         return aliveTmuxSessions.size > 0
-          ? { status: 0, stdout: [...aliveTmuxSessions].map(name => `${name}::/tmp/project\n`).join(''), stderr: '' }
+          ? { status: 0, stdout: [...aliveTmuxSessions].map(name => `${name}::1767225600:$1:/tmp/project\n`).join(''), stderr: '' }
           : { status: 1, stdout: '', stderr: 'no server running' }
       }
       if (action === 'has-session') {
@@ -254,6 +254,7 @@ describe('attachSession', () => {
         provider: 'shell',
         status: 'idle',
         project: 'workflow',
+        createdAt: expect.any(String),
       },
     ])
   })
@@ -361,6 +362,7 @@ describe('attachSession', () => {
         provider: 'shell',
         status: 'idle',
         project: 'workflow',
+        createdAt: expect.any(String),
       },
     ])
   })
@@ -380,6 +382,7 @@ describe('attachSession', () => {
         provider: 'shell',
         status: 'idle',
         project: 'workflow',
+        createdAt: expect.any(String),
       },
     ])
     expect(readFileSync(join(TEST_STATE_DIR, 'shell-1.json'), 'utf-8')).toContain('shell-1')

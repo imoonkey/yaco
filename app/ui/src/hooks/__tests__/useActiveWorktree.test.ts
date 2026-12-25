@@ -67,7 +67,7 @@ describe('useActiveWorktree', () => {
     localStorage.setItem('yaco-worktree:a', '/a/new')
     LISTS.a = ['/a', '/a/new']
     rerender({ project: 'a' })
-    expect(result.current.worktrees.map(w => w.id)).toEqual(['/a', '/a/wt'])
+    expect(result.current.worktrees).toEqual([]) // Else the picker shows the primary as the active one.
     expect(result.current.activeWorktree).toBe('/a/new')
     await waitFor(() => expect(result.current.worktrees.map(w => w.id)).toEqual(LISTS.a))
     expect(result.current.activeWorktree).toBe('/a/new')

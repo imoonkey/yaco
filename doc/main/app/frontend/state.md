@@ -154,8 +154,11 @@ The singleton auto-reconnects and fires all callbacks on reconnect to catch up o
 
 - Kept: the sessions, the pins and the worktrees of a project; the root of the file tree and the git changes of a checkout; the tasks of the last 4 projects. The other lists keep 40 places.
 - `usePolling` takes `last: { answers, key }`. Its `current` is false while `data` is a kept answer.
-- A kept session row can be a session that ended, or one whose name another session has now. `sessions.whenCurrent(name, act)` holds a click, Open beside, Continue, a kill and a rename on it until the first answer. The start time finds the session of the row, and `act` gets its name of now. A session that is gone gives a toast, and after 10 s without an answer the action is given up. A shell has no start time, so its name and provider identify it.
-- `sessionsLoaded`, the reconcile of the terminals and the reset of a removed worktree use only current answers.
+- A row can be older than its session: the session ended, or another one has its name now. So an act takes the row and not its name, and the start time (`createdAt`) finds the session (`nameNow`). Shells and tmux sessions of the user have a start time too.
+  - `openRow` waits for the current list. Only the last click waits, and the next key or press of the user takes it back.
+  - A kill, a rename, Continue and "mark read" ask for the list first when it is not current.
+  - A session that has ended gives a toast.
+- `sessionsLoaded`, `liveSessionHandles`, the reconcile of the terminals and the reset of a removed worktree use only current answers.
 
 ### Session List
 
