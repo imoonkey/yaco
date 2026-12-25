@@ -96,6 +96,15 @@ export function extractHeadingPath(prefix: string): string[] {
   return path.map((p) => p.text)
 }
 
+/** Whole characters only. */
+function cutToBytes(text: string, maxBytes: number, keepEnd: boolean): string {
+  const bytes = Buffer.from(text)
+  const isInside = (at: number): boolean => (bytes[at] & 0xc0) === 0x80
+  let at = keepEnd ? Math.max(0, bytes.length - maxBytes) : Math.min(maxBytes, bytes.length)
+  while (isInside(at)) at += keepEnd ? 1 : -1
+  return (keepEnd ? bytes.subarray(at) : bytes.subarray(0, at)).toString()
+}
+
 function trimLinesToFit(text: string, maxBytes: number, keepEnd: boolean): string {
   const lines = text.split('\n')
   const ordered = keepEnd ? [...lines].reverse() : lines
@@ -103,7 +112,10 @@ function trimLinesToFit(text: string, maxBytes: number, keepEnd: boolean): strin
   let total = 0
   for (const line of ordered) {
     const lineBytes = Buffer.byteLength(line, 'utf8') + 1
-    if (total + lineBytes > maxBytes) break
+    if (total + lineBytes > maxBytes) {
+      if (kept.length === 0) kept.push(cutToBytes(line, maxBytes, keepEnd))
+      break
+    }
     kept.push(line)
     total += lineBytes
   }
