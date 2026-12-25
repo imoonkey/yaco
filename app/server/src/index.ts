@@ -55,6 +55,7 @@ import {
   attachSession,
   setSizeIgnored,
   currentSessionName,
+  hasSessionEnded,
   pasteTextToSession,
   reconcileShellSessionExit,
   setShellSessionChangeCallback,
@@ -437,8 +438,11 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, requestedName:
     void reconcileShellSessionExit(sessionName).catch(err => {
       console.warn(`[ws] failed to reconcile shell exit for ${sessionName}:`, err)
     })
-    if (ws.readyState === WebSocket.OPEN) ws.close(4001, 'session_ended')
     cleanupConnection(ws)
+    void hasSessionEnded(sessionName).then(ended => {
+      if (ended) ws.close(4001, 'session_ended')
+      else ws.close(4004, 'detached')
+    })
   })
 
   const conn: TerminalConnection = {

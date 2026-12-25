@@ -204,6 +204,22 @@ describe('server WebSocket upgrade routing', () => {
   }, 15_000)
 })
 
+it('says that the session ended only when it did, not for a detach', async () => {
+  const name = `detach-${process.pid}`
+  tmux('new-session', '-d', '-s', name, 'cat')
+  const attach = async () => {
+    const ws = await connect(`/ws/terminal/${name}`)
+    await new Promise(resolveOutput => ws.once('message', resolveOutput))
+    return { ended: new Promise<number>(resolveClosed => ws.once('close', resolveClosed)) }
+  }
+  const detached = await attach()
+  tmux('detach-client', '-s', name)
+  expect(await detached.ended).toBe(4004)
+  const killed = await attach()
+  tmux('kill-session', '-t', name)
+  expect(await killed.ended).toBe(4001)
+}, 15_000)
+
 describe('an attach with the old name of a session', () => {
   const statePath = (name: string) => join(home, 'sessions', `${name}.json`)
   const crumbPath = (name: string) => join(home, 'sessions', `.renamed-${name}`)
