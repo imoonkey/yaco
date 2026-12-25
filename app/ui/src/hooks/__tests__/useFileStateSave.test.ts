@@ -25,7 +25,7 @@ describe('useFileState save', () => {
       return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) })
     }))
     const openTabs = { current: ['a.ts'] }
-    const { result } = renderHook(() => useFileState('proj', '/repo/proj', null, {}, openTabs.current, openTabs))
+    const { result } = renderHook(() => useFileState('proj', '/repo/proj', null, {}, openTabs))
     await waitFor(() => expect(result.current.files['a.ts']?.serverRevision).toBe(10))
 
     act(() => { result.current.updateDraft('a.ts', 'one') })
@@ -50,7 +50,7 @@ describe('useFileState save', () => {
       return new Promise(resolve => { answers.push(() => resolve(ok({ revision }))) })
     }))
     const openTabs = { current: ['a.ts'] }
-    const { result } = renderHook(() => useFileState('proj', '/repo/proj', null, {}, openTabs.current, openTabs))
+    const { result } = renderHook(() => useFileState('proj', '/repo/proj', null, {}, openTabs))
     await waitFor(() => expect(result.current.files['a.ts']?.serverRevision).toBe(10))
 
     act(() => { result.current.updateDraft('a.ts', 'one') })
@@ -74,7 +74,7 @@ describe('useFileState save', () => {
       ? { ok: false, status: 404, json: () => Promise.resolve({ error: 'File not found' }) }
       : { ok: true, status: 200, json: () => Promise.resolve({ content: 'disk', revision: 10 }) })))
     const openTabs = { current: ['src/a.ts'] }
-    const { result } = renderHook(() => useFileState('proj', '/repo/proj', null, {}, openTabs.current, openTabs))
+    const { result } = renderHook(() => useFileState('proj', '/repo/proj', null, {}, openTabs))
     await waitFor(() => expect(result.current.files['src/a.ts']?.serverRevision).toBe(10))
 
     act(() => { result.current.updateDraft('src/a.ts', 'one') })
@@ -96,7 +96,7 @@ describe('useFileState save', () => {
       }))
       const error = vi.spyOn(toast, 'error').mockReset().mockReturnValue('id')
       const openTabs = { current: ['a.ts'] }
-      const { result } = renderHook(() => useFileState('proj', '/repo/proj', null, {}, openTabs.current, openTabs))
+      const { result } = renderHook(() => useFileState('proj', '/repo/proj', null, {}, openTabs))
       await act(() => vi.advanceTimersByTimeAsync(0))
       act(() => { result.current.updateDraft('a.ts', 'mine') })
       act(() => { void result.current.save('a.ts', 'mine') })
@@ -161,7 +161,7 @@ describe('useFileState save', () => {
       return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ revision: 13 }) })
     }))
     const openTabs = { current: ['a.ts'] }
-    const { result } = renderHook(() => useFileState('proj', '/repo/proj', null, {}, openTabs.current, openTabs))
+    const { result } = renderHook(() => useFileState('proj', '/repo/proj', null, {}, openTabs))
     await waitFor(() => expect(result.current.files['a.ts']?.serverRevision).toBe(10))
     act(() => { result.current.updateDraft('a.ts', 'mine') })
     disk = { content: 'theirs', revision: 12 }
@@ -189,7 +189,7 @@ describe('useFileState save', () => {
     }))
     const drafts = { '/repo/proj': { 'a.ts': { draft: 'mine', baseRevision: 10, viewportLine: 1, updatedAt: 1 } } }
     const openTabs = { current: ['a.ts'] }
-    const { result } = renderHook(() => useFileState('proj', '/repo/proj', null, drafts, openTabs.current, openTabs))
+    const { result } = renderHook(() => useFileState('proj', '/repo/proj', null, drafts, openTabs))
     await waitFor(() => expect(result.current.files['a.ts'].serverRevision).toBe(revision))
     expect(result.current.files['a.ts']).toMatchObject({ status, draft: 'mine', baseRevision: 10 })
 
@@ -203,7 +203,7 @@ describe('useFileState save', () => {
       ? { ok: true, status: 201, json: () => Promise.resolve({ revision: 11 }) }
       : { ok: true, status: 200, json: () => Promise.resolve({ content: 'disk', revision: 10 }) })))
     const openTabs = { current: ['a.ts'] }
-    const { result } = renderHook(() => useFileState('proj', '/repo/proj', null, {}, openTabs.current, openTabs))
+    const { result } = renderHook(() => useFileState('proj', '/repo/proj', null, {}, openTabs))
     await waitFor(() => expect(result.current.files['a.ts']?.serverRevision).toBe(10))
     act(() => { result.current.updateDraft('a.ts', 'mine') })
     await act(async () => { await result.current.save('a.ts', 'mine') })
@@ -220,7 +220,7 @@ describe('Undo of Accept Disk', () => {
     let disk = { content: 'disk', revision: 10 }
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(disk) })))
     const openTabs = { current: ['a.ts'] }
-    const view = renderHook(({ wt }: { wt: string | null }) => useFileState('proj', '/repo/proj', wt, {}, openTabs.current, openTabs),
+    const view = renderHook(({ wt }: { wt: string | null }) => useFileState('proj', '/repo/proj', wt, {}, openTabs),
       { initialProps: { wt: null as string | null } })
     const file = () => view.result.current.files['a.ts']
     await waitFor(() => expect(file()?.serverRevision).toBe(10))
@@ -282,7 +282,7 @@ it('a read that began before a save does not bring back the old text', async () 
     return new Promise(resolve => { reads.push(body => resolve(ok(body))) })
   }))
   const openTabs = { current: ['a.ts'] }
-  const { result } = renderHook(() => useFileState('proj', '/repo/proj', null, {}, openTabs.current, openTabs))
+  const { result } = renderHook(() => useFileState('proj', '/repo/proj', null, {}, openTabs))
   await act(async () => { reads[0]({ content: 'disk', revision: 10 }) })
   act(() => { refetch() })
   await waitFor(() => expect(reads).toHaveLength(2))

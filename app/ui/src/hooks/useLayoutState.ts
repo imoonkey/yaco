@@ -127,7 +127,7 @@ function previewEditorTab(
   return { ...group, tabs: [...tabs, tab], activeTab: newId }
 }
 
-function remapPlainPath(path: string, oldPath: string, newPath: string): string {
+export function remapPlainPath(path: string, oldPath: string, newPath: string): string {
   if (path === oldPath) return newPath
   if (path.startsWith(oldPath + '/')) return newPath + path.slice(oldPath.length)
   return path

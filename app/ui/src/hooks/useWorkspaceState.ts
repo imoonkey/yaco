@@ -48,7 +48,7 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     fetchForTab, retargetFile, removeFilesUnder,
     updateDraft, updateViewport,
     save, forceSave, acceptDisk,
-  } = useFileState(projectName, projectPath, worktree, initialDraftsByWorktree, initialOpenTabs, openTabsRef)
+  } = useFileState(projectName, projectPath, worktree, initialDraftsByWorktree, openTabsRef)
 
   const dirtyPathsRef = useRef<ReadonlySet<string>>(dirtyTabs)
   useEffect(() => { dirtyPathsRef.current = dirtyTabs })

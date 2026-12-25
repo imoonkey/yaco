@@ -38,7 +38,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); sseCallback = null })
 function mount(openTabs: string[]) {
   const openTabsRef = { current: openTabs }
   return renderHook(
-    ({ wt }: { wt: string | null }) => useFileState('proj', PROJECT_PATH, wt, NO_DRAFTS, openTabs, openTabsRef),
+    ({ wt }: { wt: string | null }) => useFileState('proj', PROJECT_PATH, wt, NO_DRAFTS, openTabsRef),
     { initialProps: { wt: null as string | null } },
   )
 }
@@ -83,7 +83,7 @@ describe('useFileState active-worktree projection', () => {
     const openTabs = ['a.ts']
     const openTabsRef = { current: openTabs }
     const { result, rerender } = renderHook(
-      ({ wt }: { wt: string | null }) => useFileState('proj', PROJECT_PATH, wt, NO_DRAFTS, openTabs, openTabsRef),
+      ({ wt }: { wt: string | null }) => useFileState('proj', PROJECT_PATH, wt, NO_DRAFTS, openTabsRef),
       { initialProps: { wt: null as string | null } },
     )
 
@@ -126,7 +126,7 @@ describe('useFileState active-worktree projection', () => {
     const openTabs = ['a.ts']
     const openTabsRef = { current: openTabs }
     const { result, rerender } = renderHook(
-      ({ wt }: { wt: string | null }) => useFileState('proj', PROJECT_PATH, wt, NO_DRAFTS, openTabs, openTabsRef),
+      ({ wt }: { wt: string | null }) => useFileState('proj', PROJECT_PATH, wt, NO_DRAFTS, openTabsRef),
       { initialProps: { wt: null as string | null } },
     )
 
@@ -181,7 +181,7 @@ describe('useFileState active-worktree projection', () => {
     vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
     const openTabsRef = { current: [] as string[] }
     const { result, rerender } = renderHook(
-      ({ wt }: { wt: string | null }) => useFileState('proj', PROJECT_PATH, wt, NO_DRAFTS, [], openTabsRef),
+      ({ wt }: { wt: string | null }) => useFileState('proj', PROJECT_PATH, wt, NO_DRAFTS, openTabsRef),
       { initialProps: { wt: null as string | null } },
     )
     act(() => { result.current.updateDraft('a.ts', 'primary'); result.current.updateDraft('c.ts', 'primary c') })
@@ -204,7 +204,7 @@ describe('useFileState active-worktree projection', () => {
 
     const openTabsRef = { current: [] as string[] }
     const { result, rerender } = renderHook(
-      ({ wt }: { wt: string | null }) => useFileState('proj', PROJECT_PATH, wt, NO_DRAFTS, [], openTabsRef),
+      ({ wt }: { wt: string | null }) => useFileState('proj', PROJECT_PATH, wt, NO_DRAFTS, openTabsRef),
       { initialProps: { wt: null as string | null } },
     )
 
@@ -242,7 +242,7 @@ describe('useFileState active-worktree projection', () => {
     const openTabs = ['a.ts']
     const openTabsRef = { current: openTabs }
     const { result } = renderHook(
-      () => useFileState('proj', PROJECT_PATH, null, NO_DRAFTS, openTabs, openTabsRef),
+      () => useFileState('proj', PROJECT_PATH, null, NO_DRAFTS, openTabsRef),
     )
 
     await waitFor(() => expect(pending.some(p => p.url.includes('/content'))).toBe(true))
@@ -278,7 +278,7 @@ describe('useFileState active-worktree projection', () => {
     const openTabs = ['a.ts']
     const openTabsRef = { current: openTabs }
     const { result } = renderHook(
-      () => useFileState('proj', PROJECT_PATH, null, NO_DRAFTS, openTabs, openTabsRef),
+      () => useFileState('proj', PROJECT_PATH, null, NO_DRAFTS, openTabsRef),
     )
 
     await waitFor(() => expect(pending.some(p => p.url.includes('/content'))).toBe(true))
@@ -313,7 +313,7 @@ describe('useFileState active-worktree projection', () => {
     const openTabs = ['a.ts']
     const openTabsRef = { current: openTabs }
     const { result } = renderHook(
-      () => useFileState('proj', PROJECT_PATH, null, NO_DRAFTS, openTabs, openTabsRef),
+      () => useFileState('proj', PROJECT_PATH, null, NO_DRAFTS, openTabsRef),
     )
 
     await waitFor(() => expect(pending.some(p => p.url.includes('/content'))).toBe(true))
@@ -358,7 +358,7 @@ describe('useFileState active-worktree projection', () => {
     const openTabs = ['a.ts']
     const openTabsRef = { current: openTabs }
     const { result } = renderHook(
-      () => useFileState('proj', PROJECT_PATH, null, NO_DRAFTS, openTabs, openTabsRef),
+      () => useFileState('proj', PROJECT_PATH, null, NO_DRAFTS, openTabsRef),
     )
 
     await waitFor(() => expect(pending.some(p => p.url.includes('/content'))).toBe(true))
@@ -403,7 +403,7 @@ describe('useFileState active-worktree projection', () => {
     const openTabs = ['a.ts']
     const openTabsRef = { current: openTabs }
     const { result } = renderHook(
-      () => useFileState('proj', PROJECT_PATH, null, NO_DRAFTS, openTabs, openTabsRef),
+      () => useFileState('proj', PROJECT_PATH, null, NO_DRAFTS, openTabsRef),
     )
 
     await waitFor(() => expect(pending.some(p => p.url.includes('/content'))).toBe(true))
@@ -418,6 +418,57 @@ describe('useFileState active-worktree projection', () => {
 
     expect(result.current.files['a.ts'].status).toBe('missing')
     expect(result.current.files['a.ts'].draft).toBeNull()
+  })
+})
+
+it.each([404, 500])('an edit after a cached accept stays as it is when the read of the disk gives %i', async (status) => {
+  const answer = (code: number, body: unknown = {}) => new Response(JSON.stringify(body), { status: code })
+  let respond: (res: Response) => void = () => {}
+  vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(res => { respond = res })))
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const { result } = mount(['a.ts'])
+  await act(async () => { respond(answer(200, { content: 'base', revision: 1 })) })
+  act(() => { result.current.updateDraft('a.ts', 'mine') })
+  act(() => { sseCallback?.() })
+  await act(async () => { respond(answer(200, { content: 'disk', revision: 2 })) })
+  act(() => { result.current.acceptDisk('a.ts') })
+  act(() => { result.current.updateDraft('a.ts', 'new edit') })
+  const before = result.current.files['a.ts']
+  await act(async () => { respond(answer(status)) })
+  expect(result.current.files['a.ts']).toEqual(before)
+  expect(before).toMatchObject({ draft: 'new edit', status: 'dirty', serverContent: 'disk' })
+})
+
+describe('a change of many buffers', () => {
+  it('renames and deletes what is in the folder, and nothing beside it', () => {
+    const { result } = mount([])
+    for (const path of ['dir', 'dir/a.ts', 'dir/sub/b.ts', 'dir2/c.ts', 'o.ts']) act(() => { result.current.updateDraft(path, `text of ${path}`) })
+    const drafts = () => Object.fromEntries(Object.entries(result.current.files).map(([path, { draft }]) => [path, draft]))
+    act(() => { result.current.retargetFile('dir', 'new', null) })
+    expect(drafts()).toEqual({
+      new: 'text of dir', 'new/a.ts': 'text of dir/a.ts', 'new/sub/b.ts': 'text of dir/sub/b.ts', 'dir2/c.ts': 'text of dir2/c.ts', 'o.ts': 'text of o.ts',
+    })
+    act(() => { result.current.retargetFile('new', 'dir', null); result.current.removeFilesUnder('dir', null) })
+    expect(drafts()).toEqual({ 'dir2/c.ts': 'text of dir2/c.ts', 'o.ts': 'text of o.ts' })
+  })
+
+  it('keeps each kind of unsaved work without a tab', async () => {
+    const { result } = mount(['draft.ts'])
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const answers: Record<string, Promise<Response>> = {
+      'saving.ts': new Promise(() => {}),
+      'dirty.ts': Promise.resolve(new Response('{"error":"no"}', { status: 500 })),
+      'conflict.ts': Promise.resolve(new Response('{}', { status: 409 })),
+      'draft.ts': Promise.resolve(new Response('{}', { status: 404 })),
+    }
+    vi.stubGlobal('fetch', vi.fn((url: string) => answers[new URL(url, 'http://x').searchParams.get('path')!]))
+    act(() => { for (const path of [...Object.keys(answers), 'clean.ts']) result.current.updateViewport(path, 2) })
+    await act(async () => { for (const path of ['saving.ts', 'dirty.ts', 'conflict.ts']) void result.current.save(path, 'x') })
+    act(() => { result.current.updateDraft('draft.ts', 'typed') })
+    await act(async () => { sseCallback?.() })
+    const statuses = () => Object.fromEntries(Object.entries(result.current.files).map(([path, { status, draft }]) => [path, `${status} ${draft}`]))
+    act(() => { result.current.gcBuffers(new Set()) })
+    expect(statuses()).toEqual({ 'draft.ts': 'missing typed', 'saving.ts': 'saving null', 'dirty.ts': 'dirty null', 'conflict.ts': 'conflict null' })
   })
 })
 

@@ -14,12 +14,19 @@ import {
 import { isBinaryPreviewFile } from '../lib/binaryFiles'
 import { coalesceEach } from '../lib/refresh'
 import { fileTransition, reconcileFile, type FileEvent } from './fileStateMachine'
+import { remapPlainPath } from './useLayoutState'
 
 type Files = Record<string, FileState>
 
 const EMPTY_FILES: Files = {}
 
 const OPEN_FILES_FALLBACK_MS = 60_000
+
+function filterFiles(files: Files, keep: (path: string, state: FileState) => boolean): Files {
+  const all = Object.entries(files)
+  const kept = all.filter(([path, state]) => keep(path, state))
+  return kept.length === all.length ? files : Object.fromEntries(kept)
+}
 
 async function fetchContent(
   project: string,
@@ -47,7 +54,6 @@ export function useFileState(
   projectPath: string,
   worktree: string | null | undefined,
   initialDraftsByWorktree: PersistedDraftsByWorktree,
-  initialOpenTabs: string[],
   openTabsRef: { readonly current: string[] },
 ) {
   // One bucket for each worktree, by absolute path; the primary has the project path.
@@ -150,22 +156,19 @@ export function useFileState(
   const readFile = useMemo(() => coalesceEach(loadFile), [loadFile])
   useLayoutEffect(() => { readFileRef.current = readFile })
 
-  const firstHydrate = useRef(true)
+  const readOpenFiles = useCallback(() => {
+    openTabsRef.current.filter(t => isFileTab(t) && !isBinaryPreviewFile(t)).forEach(path => { void readFile(path) })
+  }, [openTabsRef, readFile])
+
   useEffect(() => {
     const ac = new AbortController()
     wtAbortRef.current = ac
-    const source = firstHydrate.current ? initialOpenTabs : openTabsRef.current
-    firstHydrate.current = false
-
-    source.filter(t => isFileTab(t) && !isBinaryPreviewFile(t)).forEach(path => { void readFile(path) })
+    readOpenFiles()
     return () => ac.abort()
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [worktree])
 
-  const refetchOpenFiles = useCallback(() => {
-    if (document.hidden) return
-    openTabsRef.current.filter(t => isFileTab(t) && !isBinaryPreviewFile(t)).forEach(path => { void readFile(path) })
-  }, [openTabsRef, readFile])
+  const refetchOpenFiles = useCallback(() => { if (!document.hidden) readOpenFiles() }, [readOpenFiles])
 
   // A file can be a link to a place that no signal of this project covers.
   useEffect(() => {
@@ -198,16 +201,8 @@ export function useFileState(
 
   /** A buffer with unsaved work stays, also when no tab shows it. */
   const gcBuffers = useCallback((keepPaths: ReadonlySet<string>) => {
-    setActiveFiles(prev => {
-      let changed = false
-      const next: Files = {}
-      for (const [path, state] of Object.entries(prev)) {
-        const unsaved = state.draft != null || state.status === 'dirty' || state.status === 'saving' || state.status === 'conflict'
-        if (keepPaths.has(path) || unsaved) next[path] = state
-        else changed = true
-      }
-      return changed ? next : prev
-    })
+    setActiveFiles(prev => filterFiles(prev, (path, state) => keepPaths.has(path)
+      || state.draft != null || state.status === 'dirty' || state.status === 'saving' || state.status === 'conflict'))
   }, [setActiveFiles])
 
   /** The worktree of the rename can be in the background when the answer comes. */
@@ -216,33 +211,18 @@ export function useFileState(
       const next = { ...prev }
       let changed = false
       for (const key of Object.keys(prev)) {
-        if (key === oldPath) {
-          next[newPath] = prev[key]
-          delete next[key]
-          changed = true
-        } else if (key.startsWith(oldPath + '/')) {
-          const newKey = newPath + key.slice(oldPath.length)
-          next[newKey] = prev[key]
-          delete next[key]
-          changed = true
-        }
+        const to = remapPlainPath(key, oldPath, newPath)
+        if (to === key) continue
+        next[to] = prev[key]
+        delete next[key]
+        changed = true
       }
       return changed ? next : prev
     })
   }, [setFilesIn, projectPath])
 
   const removeFilesUnder = useCallback((path: string, wt: string | null) => {
-    setFilesIn(wt ?? projectPath, prev => {
-      const next = { ...prev }
-      let changed = false
-      for (const key of Object.keys(prev)) {
-        if (key === path || key.startsWith(path + '/')) {
-          delete next[key]
-          changed = true
-        }
-      }
-      return changed ? next : prev
-    })
+    setFilesIn(wt ?? projectPath, prev => filterFiles(prev, key => key !== path && !key.startsWith(path + '/')))
   }, [setFilesIn, projectPath])
 
   const updateDraft = useCallback((path: string, draft: string) => {
@@ -361,25 +341,25 @@ export function useFileState(
         return { ...prev, [path]: fileTransition(existing, { type: 'ACCEPT_DISK', content: cachedContent!, revision: cachedRevision!, readOnly: existing.readOnly }) }
       })
     }
+    const isStillCached = (existing: FileState) => usedCached
+      && existing.draft == null
+      && existing.status === 'clean'
+      && existing.editedAt === acceptEditedAt
+      && existing.serverContent === cachedContent
+      && existing.serverRevision === cachedRevision
+      && existing.baseRevision === cachedRevision
     const slot = slotOf(key, path)
     const saves = savesRef.current.get(slot)
     fetchContent(project, path, wt, signal).then(result => {
       if (signal?.aborted || saves !== savesRef.current.get(slot)) return
       setFilesIn(key, prev => {
         const existing = prev[path] ?? defaultFileState()
-        const stillCachedAccept = usedCached
-          && existing.draft == null
-          && existing.status === 'clean'
-          && existing.editedAt === acceptEditedAt
-          && existing.serverContent === cachedContent
-          && existing.serverRevision === cachedRevision
-          && existing.baseRevision === cachedRevision
         if (!result) {
-          return stillCachedAccept
+          return isStillCached(existing)
             ? { ...prev, [path]: fileTransition(existing, { type: 'SERVER_MISSING' }) }
             : prev
         }
-        const event = (usedCached ? stillCachedAccept : existing.editedAt === acceptEditedAt)
+        const event = (usedCached ? isStillCached(existing) : existing.editedAt === acceptEditedAt)
           ? { type: 'ACCEPT_DISK' as const, content: result.content, revision: result.revision, readOnly: result.readOnly }
           : { type: 'SERVER_SYNC' as const, content: result.content, revision: result.revision, readOnly: result.readOnly }
         return { ...prev, [path]: fileTransition(existing, event) }
@@ -388,15 +368,7 @@ export function useFileState(
       if (err?.name === 'AbortError' || signal?.aborted) return
       setFilesIn(key, prev => {
         const existing = prev[path]
-        if (!existing) return prev
-        const stillCachedAccept = usedCached
-          && existing.draft == null
-          && existing.status === 'clean'
-          && existing.editedAt === acceptEditedAt
-          && existing.serverContent === cachedContent
-          && existing.serverRevision === cachedRevision
-          && existing.baseRevision === cachedRevision
-        if (!stillCachedAccept) return prev
+        if (!existing || !isStillCached(existing)) return prev
         const status = err instanceof ApiError ? err.status : 0
         const message = err instanceof ApiError ? err.message : 'Failed to load file'
         return { ...prev, [path]: fileTransition(existing, { type: 'LOAD_ERROR', status, message }) }
