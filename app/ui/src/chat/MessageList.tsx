@@ -77,7 +77,8 @@ export interface MessageListProps {
 export function MessageList({ ref, handle, placeKey = handle, page, sent, preview, busy, turnOpen, stopsAtAnswer = false, findable = false, work, running, process, visible, openAgent, onOpenAgent, place, onOpenFile, peers, onNearStart, onWantAll, onDismiss, onAnswer }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const olderRef = useRef<HTMLDivElement>(null)
-  const { place: kept, leaveAt } = useReadingPlace(placeKey, page, scrollerRef, () => followAtBottom())
+  const onLaidOut = useRef(() => {})
+  const { place: kept, leaveAt } = useReadingPlace(placeKey, page, scrollerRef, onLaidOut)
   const [frozen, setFrozen] = useState<FrozenTail | null>(kept?.frozen ?? null)
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(kept?.openRows ?? new Set())
   useEffect(() => leaveAt(frozen, openRows), [leaveAt, frozen, openRows])
@@ -166,8 +167,8 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
     const { scrollTop, clientHeight } = scrollerRef.current!
     if (frozen && !frozen.atAnswer && showsEnd && clientHeight > 0 && scrollTop > -BOTTOM_PX) release()
   }
-  const opened = useRef(followAtBottom)
-  useLayoutEffect(() => opened.current(), [])
+  useLayoutEffect(() => { onLaidOut.current = followAtBottom })
+  useLayoutEffect(() => onLaidOut.current(), [])
   useLayoutEffect(() => {
     if (kept?.frozen.span?.to) rest.current = setTimeout(drawLater, SCROLL_REST_MS)
     return () => clearTimeout(rest.current)
