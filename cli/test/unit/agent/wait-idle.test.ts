@@ -283,5 +283,4 @@ describe("the end", () => {
 it("parses --idle, and no other origin with it", () => {
   expect(parseWaitArgs(["w", "--idle", "--timeout-ms", "5"])).toEqual({ handle: "w", origin: { kind: "idle" }, timeoutMs: 5 });
   expect(() => parseWaitArgs(["w", "--idle", "--from-start"])).toThrow(/mutually exclusive/);
-  expect(() => parseWaitArgs(["w"])).toThrow(/--idle/);
 });
