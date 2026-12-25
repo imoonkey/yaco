@@ -32,7 +32,7 @@ Flags:
   --workset <w>     Filter \`list\` by workset: active, backlog, archive, or all
   --state <s>       Filter \`list\` by state: ${STATES.join(", ")}
   --grep <text>     Filter \`list\` by a text in the title or the description, in any case
-  --repo <path>     Override repo root (defaults to cwd)
+  --repo <path>     Override repo root (defaults to cwd; in the plan folder, to its project)
   --json            Emit the {ok,data}/{ok,error} envelope
 `;
 
@@ -214,6 +214,7 @@ export async function handleTask(
       }
       return runValidate({ json, id: parsed.flags.id, repo: parsed.flags.repo });
     }
+    case "show":
     case "get": {
       const id = parsed.positional[0];
       if (!id || parsed.positional.length !== 1) {

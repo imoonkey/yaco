@@ -34,6 +34,25 @@ function repoWith(tasks: Record<string, unknown>): string {
   return root;
 }
 
+describe("in a folder of the plan", () => {
+  const T1 = { title: "One", state: "ready", workset: "active" };
+
+  it("the task is that of the project, also below a second, empty plan folder", async () => {
+    const repo = realpathSync(repoWith({ t1: T1 }));
+    const bundle = join(repo, ".yaco", "plan", "bundle");
+    mkdirSync(join(bundle, ".yaco", "plan"), { recursive: true });
+    const cwd = vi.spyOn(process, "cwd").mockReturnValue(bundle);
+    try {
+      for (const sub of ["get", "show"]) {
+        const result = await handleTask([sub, "t1"], { json: true });
+        expect(isOk(result) && result.value).toMatchObject({ id: "t1", tasksPath: join(repo, ".yaco/plan/tasks") });
+      }
+    } finally {
+      cwd.mockRestore();
+    }
+  });
+});
+
 describe("a task store that is not there", () => {
   it.each([["rm", "t1"], ["attach", "t1", "w-1"], ["detach", "t1", "w-1"], ["archive", "t1"]])("%s makes no plan folder and names --repo", async (...args) => {
     const repo = mkdtempSync(join(tmpdir(), "yaco-task-get-"));

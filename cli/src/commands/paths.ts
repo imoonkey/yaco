@@ -30,7 +30,7 @@ Subcommands:
   project  Absolute plan, tasks, worktrees and doc paths for a repo
 
 Flags for 'project':
-  --repo <path>   Override the repo root (defaults to cwd)
+  --repo <path>   Override the repo root (defaults to cwd; in the plan folder, to its project)
 `;
 
 export type RuntimePaths = {

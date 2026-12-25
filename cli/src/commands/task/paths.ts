@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
-import { TASKS_DIR } from "../../lib/core/paths/index.ts";
+import { PLAN_DIR, TASKS_DIR } from "../../lib/core/paths/index.ts";
 
 export function resolveTaskPaths(repoFlag: string | boolean | undefined): { tasksPath: string } {
   return { tasksPath: join(resolveRepoRoot(repoFlag), TASKS_DIR) };
@@ -16,7 +16,7 @@ export function existingTasksPath(repoFlag: string | boolean | undefined): strin
 }
 
 export function resolveRepoRoot(value: string | boolean | undefined): string {
-  if (value === undefined) return resolve(process.cwd());
+  if (value === undefined) return resolve(`${process.cwd()}/`.split(`/${PLAN_DIR}/`)[0]!);
   if (typeof value !== "string" || value.length === 0) {
     throw new CliError(ErrCode.USAGE, `--repo requires a value`);
   }
