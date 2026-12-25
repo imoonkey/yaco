@@ -18,7 +18,7 @@ import { hasFailed, isAnswered, isCommand, isCommandText, isCovered, isPrompt, l
 import { TerminalNote } from './TerminalNote'
 import { useChatTranscript } from './useChatTranscript'
 import { QuoteButton } from './QuoteButton'
-import { useMenu } from './useMenu'
+import { useFirstLooks, useMenu } from './useMenu'
 import { useSuggestion } from './useSuggestion'
 import type { ChatFiles } from './useChatFiles'
 import type { ChatVoice } from './VoiceTake'
@@ -78,6 +78,8 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
     wantAll,
     onRead: settle,
   })
+
+  useFirstLooks(visible && status === 'idle' && page?.items.length === 0 && sent.length === 0, lookForMenu)
 
   const epoch = page?.epoch ?? 0
   const openAgent = opened?.epoch === epoch ? opened.id : null

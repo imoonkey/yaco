@@ -744,6 +744,31 @@ describe('a message that waits its turn', () => {
   })
 })
 
+describe('a new session', () => {
+  it('says that a dialog is open in the terminal, before the first message', async () => {
+    log = { items: [], start: 0, end: 0, logId: 'log' }
+    api.fetchMenu.mockResolvedValue({ closes: false })
+    mount({ status: 'idle' })
+    await tick()
+    expect(api.fetchMenu).not.toHaveBeenCalled()
+    await tick(1000)
+    expect(screen.getByRole('alert').textContent).toBe('A menu or panel is open in Terminal')
+    expect(button('Open Terminal')).toBeTruthy()
+    api.fetchMenu.mockResolvedValue(null)
+    await tick(2000)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it.each([
+    ['one with messages', {}, true], ['one that works', { status: 'processing' as const }, false], ['one that nobody sees', {}, false],
+  ])('looks at no other session: %s', async (what, fields, hasItems) => {
+    if (!hasItems) log = { items: [], start: 0, end: 0, logId: 'log' }
+    mount(fields, { visible: what !== 'one that nobody sees' })
+    await tick(6000)
+    expect(api.fetchMenu).not.toHaveBeenCalled()
+  })
+})
+
 describe('a message that comes back', () => {
   beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => {}); api.takeBack.mockResolvedValue(undefined) })
 
