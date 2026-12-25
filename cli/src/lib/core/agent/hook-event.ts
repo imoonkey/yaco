@@ -305,6 +305,7 @@ export async function runHookEventForSession(
   const isStop = eventName === "Stop" || eventName === "StopFailure";
   // Claude names the session of the parent when a subagent fails.
   if (isStop && input.agent_id) return;
+  if (eventName === "PermissionRequest" && before.provider === "codex" && await isReviewedByCodex(input)) return;
   let moment: BackgroundMoment | null = null;
   trackLive(before, "background work", () => {
     if (before.provider === "claude" && input.transcript_path) moment = backgroundMoment(before, input.transcript_path);
@@ -392,6 +393,10 @@ function trackTools(state: SessionState, event: HookEvent, input: HookInput): vo
   const turn = turnOf(input);
   if (!turn || (event === "PreToolUse" && isLate(state, event, turn))) return;
   applyToolEvent(state.handle, event, turn, input);
+}
+
+async function isReviewedByCodex({ transcript_path: path, turn_id: turn }: HookInput): Promise<boolean> {
+  return Boolean(path && turn) && (await import("./providers/output.ts")).codexReviewsRequests(path!, turn!);
 }
 
 async function planOf({ transcript_path: path, turn_id: turn }: HookInput): Promise<string | null> {
