@@ -27,8 +27,8 @@ const loadNothingAhead = (page: Page) => page.addInitScript(() => { window.reque
 const answerMissing = (route: Route) => route.continue({ url: new URL('/assets/gone.js', route.request().url()).href })
 
 /** Longer than the time that the page needs to change what it shows. */
-const slowDocument = (page: Page, ms = 1000) => page.route(url => url.pathname === '/', async route => {
-  await new Promise(resolve => setTimeout(resolve, ms))
+const slowDocument = (page: Page) => page.route(url => url.pathname === '/', async route => {
+  await new Promise(resolve => setTimeout(resolve, 1000))
   await route.continue()
 })
 
@@ -57,20 +57,6 @@ test('the switch to Tasks gets the new build also while another part loads ahead
   await page.getByRole('button', { name: 'Tasks', exact: true }).tap()
   await expect(page.locator('[data-task-screen]')).toBeVisible()
   expect(missing).toBe(2)
-})
-
-test('a new build that does not come has a button', async ({ page }) => {
-  await loadNothingAhead(page)
-  await openChat(page, project, session, 'phone')
-  let missing = 0
-  await page.route('**/assets/TaskScreen-*.js', route => (missing++ === 0 ? answerMissing(route) : route.continue()))
-  let documents = 0
-  await page.route(url => url.pathname === '/', route => (documents++ === 0 ? undefined : route.continue()))
-  await page.getByRole('button', { name: 'Tasks', exact: true }).tap()
-  await expect(page.getByText('Loading the new version')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Reload' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Reload' }).tap()
-  await expect(page.locator('[data-task-screen]')).toBeVisible()
 })
 
 test('a file that never loads gives a message and no blank page', async ({ page }) => {

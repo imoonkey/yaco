@@ -111,6 +111,8 @@ describe('a reload for a new build', () => {
     expect(view.container.textContent).toContain('Loading the new version')
     expect(reload).toHaveBeenCalledOnce()
     expect(go).not.toHaveBeenCalled()
+    expect(view.queryByRole('button', { name: 'Reload' })).toBeNull()
+    expect(await view.findByRole('button', { name: 'Reload' }, { timeout: 4000 })).toBeTruthy()
     vi.restoreAllMocks()
   })
 
