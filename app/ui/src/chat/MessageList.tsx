@@ -64,7 +64,7 @@ export interface MessageListProps {
 export function MessageList({ ref, handle, placeKey = handle, page, sent, preview, busy, turnOpen, work, running, process, visible, openAgent, onOpenAgent, place, onOpenFile, onNearStart, onWantAll, onDismiss, onAnswer }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const olderRef = useRef<HTMLDivElement>(null)
-  const { place: kept, leaveAt } = useReadingPlace(placeKey, page.epoch, scrollerRef)
+  const { place: kept, leaveAt } = useReadingPlace(placeKey, page, scrollerRef)
   const [frozen, setFrozen] = useState<FrozenTail | null>(kept?.frozen ?? null)
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(kept?.openRows ?? new Set())
   useEffect(() => leaveAt(frozen, openRows), [leaveAt, frozen, openRows])
@@ -73,7 +73,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
   const setSpan = useCallback((next: (span: Span) => Span) => setFrozen(held => held && { ...held, span: next(held.span ?? NEWEST) }), [])
   // The kept place can be at the end in a list that is higher now, and no scroll event says so.
   useLayoutEffect(() => {
-    if (kept && !kept.frozen.span?.to && scrollerRef.current!.scrollTop > -BOTTOM_PX) setFrozen(null)
+    if (kept?.frozen.span?.to === 0 && scrollerRef.current!.scrollTop > -BOTTOM_PX) setFrozen(null)
   }, [kept])
   const items = useMemo(() => visibleItems(page.items, frozen?.end), [page.items, frozen?.end])
   const tail = useMemo(() => visibleTail(page, sent, preview, frozen), [page, sent, preview, frozen])

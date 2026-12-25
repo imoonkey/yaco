@@ -169,6 +169,25 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await expect(scroller(page).getByText('Loading earlier messages…')).toHaveCount(0)
       })
 
+      test('a reader far from the end is at the same place after a switch, also when the agent wrote for an hour', async ({ page }) => {
+        for (let n = 0; n < 500; n++) turn(n, 1)
+        await open(page, project, session, device)
+        await toggle(page).click()
+        await expect(list(page).getByRole('button')).toHaveCount(500)
+        await list(page).getByRole('button', { name: 'ask 100.' }).click()
+        await expectAtTop(page, 'ask 100.')
+        await scrollBy(page, 200)
+        const top = await topOf(page, 'reply 104 line 0')
+        const show = (view: 'terminal' | 'chat') => page.getByRole('button', { name: `Show ${view}`, exact: true }).click()
+        await show('terminal')
+        await expect(chat(page)).toHaveCount(0)
+        for (let i = 0; i < 6; i++) session.write('run', 'make', 'x'.repeat(1_000_000))
+        turn(500, 1)
+        await show('chat')
+        await expect(pill(page)).toBeVisible()
+        expect(Math.abs(await topOf(page, 'reply 104 line 0') - top)).toBeLessThanOrEqual(1)
+      })
+
       test('the button reads back to the prompt of a turn that is longer than a page', async ({ page }) => {
         turn(0)
         session.write('user', 'the long one')
