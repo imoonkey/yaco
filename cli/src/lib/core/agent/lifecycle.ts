@@ -136,7 +136,7 @@ const CODEX_WARNING_SETTING = "suppress_unstable_features_warning = true\n";
 
 function isYacoHookCommand(command: unknown): boolean {
   if (typeof command !== "string") return false;
-  return isLiveTextCommand(command) || /\bagent\s+hook-event\b/.test(command);
+  return isLiveTextCommand(command) || /\sagent\s+hook-event\b/.test(command);
 }
 
 function isYacoOwnedGroup(group: any): boolean {

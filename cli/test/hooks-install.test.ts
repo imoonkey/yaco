@@ -301,7 +301,7 @@ describe("hooks of the user", () => {
     mkdirSync(join(claudeDir, "hooks"), { recursive: true });
     const script = join(claudeDir, "hooks", "on-stop.sh");
     writeFileSync(script, "echo mine\n");
-    const mine = [script, join(sandbox, "hook-v2.sh")].map((command) => ({ hooks: [{ type: "command", command }] }));
+    const mine = [script, join(sandbox, "hook-v2.sh"), "/opt/other-agent hook-event Stop"].map((command) => ({ hooks: [{ type: "command", command }] }));
     writeFileSync(join(claudeDir, "settings.json"), JSON.stringify({ hooks: { Stop: mine } }));
 
     ensureClaudeHooks();
