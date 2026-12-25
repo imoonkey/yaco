@@ -7,11 +7,14 @@ const UI_STATE_DIR = uiStateDir()
 
 const withLock = <T>(fn: () => Promise<T>): Promise<T> => withKeyedLock(UI_STATE_DIR, fn)
 
+/** Each write starts from a read. So a file that cannot be read now is an error and not empty, or
+ * the write would lose what is in it. */
 async function readJson(name: string): Promise<unknown> {
   try {
     return JSON.parse(await readFile(join(UI_STATE_DIR, name), 'utf-8'))
-  } catch {
-    return undefined
+  } catch (err) {
+    if (err instanceof SyntaxError || (err as NodeJS.ErrnoException).code === 'ENOENT') return undefined
+    throw err
   }
 }
 
