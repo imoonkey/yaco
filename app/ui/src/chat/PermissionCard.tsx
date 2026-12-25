@@ -1,7 +1,7 @@
 // No button takes the focus, and no key is bound to one. -> See:
 // doc/main/app/ui/chat-view.md#permissions
 import type { PromptPermission as AnyPermission } from '../types'
-import { FromSubagent, OpenTerminal, Reason, ScrollDown, type OpenAgent } from './promptParts'
+import { ActionButton, FromSubagent, OpenTerminal, Reason, ScrollDown, type OpenAgent } from './promptParts'
 import { showHidden } from './showHidden'
 import { useReply, type ReplyTarget } from './useReply'
 
@@ -45,18 +45,8 @@ export function PermissionCard({ permission, onOpenAgent, ...target }: Permissio
         {target.prompt.isScrolledUp && <ScrollDown {...target} />}
         {answerable && (
           <>
-            <button
-              type="button" onClick={() => void send({ decision: 'deny' })} disabled={disabled}
-              className="chat-plain-button chat-question-button shrink-0 px-3 text-ui-md font-medium cursor-pointer"
-            >
-              Deny
-            </button>
-            <button
-              type="button" onClick={() => void send({ decision: 'allow' })} disabled={disabled}
-              className="chat-primary-button chat-question-button shrink-0 px-3 text-ui-md font-medium cursor-pointer"
-            >
-              {sending ? 'Sending…' : 'Allow once'}
-            </button>
+            <ActionButton onClick={() => void send({ decision: 'deny' })} disabled={disabled}>Deny</ActionButton>
+            <ActionButton primary onClick={() => void send({ decision: 'allow' })} disabled={disabled}>{sending ? 'Sending…' : 'Allow once'}</ActionButton>
           </>
         )}
       </div>

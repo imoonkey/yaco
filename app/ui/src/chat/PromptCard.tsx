@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import type { AgentSession, BlockReason, PromptAnswer, PromptQuestion } from '../types'
 import { PermissionCard } from './PermissionCard'
 import { PlanCard } from './PlanCard'
-import { FromSubagent, OpenTerminal, Reason, ScrollDown, type OpenAgent } from './promptParts'
+import { ActionButton, FromSubagent, OpenTerminal, Reason, ScrollDown, type OpenAgent } from './promptParts'
 import { QuestionFields } from './QuestionFields'
 import { isComplete, NO_CHOICE, updateChatSession, useChatSession, type PromptChoice } from './sessionStore'
 import { usePrompt } from './usePrompt'
@@ -122,14 +122,9 @@ function QuestionCard({ handle, id, questions, prompt, onAnswered, reload, onOpe
         <OpenTerminal primary={!answerable && !prompt.isScrolledUp} />
         {prompt.isScrolledUp && <ScrollDown handle={handle} id={id} reload={reload} />}
         {answerable && (
-          <button
-            type="button"
-            onClick={() => void reply.send({ answers: list.map(toAnswer) })}
-            disabled={!armed || sending || !list.every(isComplete)}
-            className="chat-primary-button chat-question-button shrink-0 px-3 text-ui-md font-medium cursor-pointer"
-          >
+          <ActionButton primary onClick={() => void reply.send({ answers: list.map(toAnswer) })} disabled={!armed || sending || !list.every(isComplete)}>
             {sending ? 'Sending…' : 'Send answer'}
-          </button>
+          </ActionButton>
         )}
       </div>
     </div>

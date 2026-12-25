@@ -1,3 +1,4 @@
+import type { ButtonHTMLAttributes } from 'react'
 import { SquareTerminal } from 'lucide-react'
 import { answerPrompt } from '../hooks/useApi'
 import type { ChatPrompt } from '../types'
@@ -20,6 +21,10 @@ export function Reason({ text }: { text: string }) {
   return <p className="text-ui-md" style={{ color: 'var(--sol-status-warning)' }}>{text}</p>
 }
 
+export function ActionButton({ primary, ...button }: ButtonHTMLAttributes<HTMLButtonElement> & { primary?: boolean }) {
+  return <button type="button" {...button} className={`${primary ? 'chat-primary-button' : 'chat-plain-button'} chat-question-button shrink-0 px-3 text-ui-md font-medium cursor-pointer`} />
+}
+
 export function OpenTerminal({ primary }: { primary: boolean }) {
   return (
     <button
@@ -34,9 +39,5 @@ export function OpenTerminal({ primary }: { primary: boolean }) {
 
 export function ScrollDown({ handle, id, reload }: { handle: string; id: string; reload(): Promise<void> }) {
   const scroll = () => answerPrompt(handle, id, { show: true }).then(reload, e => console.warn('[chat] cannot scroll the terminal down:', e))
-  return (
-    <button type="button" onClick={() => void scroll()} className="chat-primary-button chat-question-button shrink-0 px-3 text-ui-md font-medium cursor-pointer">
-      Scroll terminal down
-    </button>
-  )
+  return <ActionButton primary onClick={() => void scroll()}>Scroll terminal down</ActionButton>
 }

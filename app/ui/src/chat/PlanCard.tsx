@@ -1,7 +1,7 @@
 // The chat above normally has the plan. -> See: doc/main/app/ui/chat-view.md#plans
 import { chatMarkdown } from './chatMarkdown'
 import { MarkdownText } from './MarkdownText'
-import { OpenTerminal, Reason, ScrollDown } from './promptParts'
+import { ActionButton, OpenTerminal, Reason, ScrollDown } from './promptParts'
 import { MAX_ANSWER } from './QuestionFields'
 import { NO_CHOICE, updateChatSession, useChatSession } from './sessionStore'
 import { useReply, type ReplyTarget } from './useReply'
@@ -57,34 +57,20 @@ export function PlanCard({ plan, isMenu, ...target }: ReplyTarget & { plan: stri
         {answerable && text.trim() === '' && (
           <>
             {other && (
-              <button
-                type="button" onClick={() => void send({ decision: 'allow', row: other.row })} disabled={disabled} aria-label={other.row}
-                className="chat-plain-button chat-question-button shrink-0 px-3 text-ui-md font-medium cursor-pointer"
-              >
+              <ActionButton onClick={() => void send({ decision: 'allow', row: other.row })} disabled={disabled} aria-label={other.row}>
                 <span className="hidden @2xl:inline">{other.row}</span><span className="@2xl:hidden">{other.label}</span>
-              </button>
+              </ActionButton>
             )}
-            <button
-              type="button" onClick={() => void send({ decision: 'deny' })} disabled={disabled}
-              className="chat-plain-button chat-question-button shrink-0 px-3 text-ui-md font-medium cursor-pointer"
-            >
-              {isMenu ? 'Stay in Plan mode' : 'Refuse'}
-            </button>
-            <button
-              type="button" onClick={() => void send({ decision: 'allow' })} disabled={disabled}
-              className="chat-primary-button chat-question-button shrink-0 px-3 text-ui-md font-medium cursor-pointer"
-            >
+            <ActionButton onClick={() => void send({ decision: 'deny' })} disabled={disabled}>{isMenu ? 'Stay in Plan mode' : 'Refuse'}</ActionButton>
+            <ActionButton primary onClick={() => void send({ decision: 'allow' })} disabled={disabled}>
               {sending ? 'Sending…' : isMenu ? 'Implement' : 'Approve'}
-            </button>
+            </ActionButton>
           </>
         )}
         {answerable && text.trim() !== '' && (
-          <button
-            type="button" onClick={() => void send({ decision: 'deny', text: text.trim() })} disabled={disabled}
-            className="chat-primary-button chat-question-button shrink-0 px-3 text-ui-md font-medium cursor-pointer"
-          >
+          <ActionButton primary onClick={() => void send({ decision: 'deny', text: text.trim() })} disabled={disabled}>
             {sending ? 'Sending…' : 'Ask for changes'}
-          </button>
+          </ActionButton>
         )}
       </div>
     </div>
