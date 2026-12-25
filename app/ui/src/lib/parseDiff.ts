@@ -22,6 +22,7 @@ export type DiffHunk = {
 
 export type ParsedFileDiff = {
   path: string
+  /** Of the file: 'added' and 'deleted' only when it is new or gone as a whole. */
   status: ChangeType
   mode: 'text' | 'binary'
   stats: { added: number; deleted: number; hunks: number }
@@ -43,12 +44,12 @@ export function parseDiff(diffText: string, filePath = ''): ParsedFileDiff {
 
   const file = files[0]
 
-  if (file.chunks.length === 0 && (file.deleted || file.new || diffText.includes('Binary files'))) {
-    const status: ChangeType = file.deleted ? 'deleted' : file.new ? 'added' : 'modified'
+  const status: ChangeType = file.to === '/dev/null' ? 'deleted' : file.from === '/dev/null' ? 'added' : 'modified'
+  if (file.chunks.length === 0) {
     return {
       path: filePath,
       status,
-      mode: 'binary',
+      mode: /^Binary files /m.test(diffText) ? 'binary' : 'text',
       stats: { added: 0, deleted: 0, hunks: 0 },
       hunks: [],
     }
@@ -146,13 +147,6 @@ export function parseDiff(diffText: string, filePath = ''): ParsedFileDiff {
       stats,
     }
   })
-
-  const hasAdds = hunks.some(h => h.type === 'added' || h.type === 'modified')
-  const hasDels = hunks.some(h => h.type === 'deleted' || h.type === 'modified')
-  let status: ChangeType
-  if (hasAdds && hasDels) status = 'modified'
-  else if (hasDels) status = 'deleted'
-  else status = 'added'
 
   return {
     path: filePath,

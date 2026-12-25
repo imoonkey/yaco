@@ -6,7 +6,7 @@ import { clampLine } from './markdown'
 import { isDelimitedFile, isHtmlFile, isMarkdownFile } from '../lib/binaryFiles'
 import type { DiffState } from './useWorkspaceDiff'
 import type { DiffHunk } from '../lib/parseDiff'
-import type { CompareContext } from './diff/DiffTab'
+import type { DiffFiles } from './diff/DiffTab'
 import type { JumpRequest } from './context'
 import { newRequestKey } from '../lib/takeRequest'
 
@@ -24,7 +24,7 @@ export interface WorkspaceEditorColumnProps {
   worktree?: string | null
   // Absolute root the file paths are relative to (the worktree, else the project).
   rootPath: string
-  compareContext?: CompareContext
+  diffFiles?: DiffFiles
   instanceId: string
   onSetView: (patch: Partial<EditorTabView>) => void
   onSaveFile: (path: string, content: string) => Promise<{ conflict: boolean }>
@@ -38,6 +38,7 @@ export interface WorkspaceEditorColumnProps {
   onFocusEditor: () => void
   onCloseTab: () => void
   onFindFile: () => void
+  onOpenDiffFile: (path: string, line?: number) => void
 }
 
 export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
@@ -45,10 +46,10 @@ export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
     activeTab, conflictTabs,
     files, layout, isMobile,
     activeDiff, editorDiffHunks, jumpRequest, editorInsert,
-    projectName, worktree, rootPath, compareContext,
+    projectName, worktree, rootPath, diffFiles,
     instanceId, onSetView,
     onSaveFile, onForceSave, onAcceptDisk, onUpdateDraft, onUpdateViewport,
-    onSetJumpRequest, onNavigateToFile, onNavigateDir, onFocusEditor, onCloseTab, onFindFile,
+    onSetJumpRequest, onNavigateToFile, onNavigateDir, onFocusEditor, onCloseTab, onFindFile, onOpenDiffFile,
   } = props
 
   const { previewMode, splitDirection, splitSize, autocompleteEnabled } = layout
@@ -119,7 +120,8 @@ export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
         autocompleteEnabled={autocompleteEnabled}
         isMobile={isMobile}
         onFindFile={onFindFile}
-        compareContext={compareContext}
+        onOpenDiffFile={onOpenDiffFile}
+        diffFiles={diffFiles}
         projectName={projectName}
         worktree={worktree}
       />

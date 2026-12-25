@@ -96,6 +96,14 @@ describe('parseDiff', () => {
     expect(hunk.markedLines.length).toBe(0)
   })
 
+  it('takes a file for new or deleted only when git says so', () => {
+    const only = (sign: string) => `diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1,2 +1,2 @@\n one\n${sign}two\n`
+    expect(parseDiff(only('+')).status).toBe('modified')
+    expect(parseDiff(only('-')).status).toBe('modified')
+    expect(parseDiff('diff --git a/a.ts b/a.ts\ndeleted file mode 100644\n--- a/a.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-one\n').status).toBe('deleted')
+    expect(parseDiff('diff --git a/a.py b/a.py\nnew file mode 100644\nindex 0000000..e69de29\n')).toMatchObject({ status: 'added', mode: 'text', hunks: [] })
+  })
+
   it('detects binary diffs', () => {
     const result = parseDiff(binaryDiff, 'image.png')
     expect(result.mode).toBe('binary')

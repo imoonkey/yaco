@@ -12,6 +12,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { EditorPanel, editorPanelDef } from '../EditorPanel'
+import type { GitChange } from '../../../types'
 import { PanelInstanceProvider } from '../../panelInstance'
 import {
   DEFAULT_LAYOUT, type FileState, type WorkspaceLayout,
@@ -114,6 +115,7 @@ type EditorPanelHarnessInput = {
   // A queued voice insert ({ text, key, instanceId, filePath }) on the voice surface.
   editorInsert?: { text: string; key: number; instanceId?: string; filePath?: string }
   // A go-to-line request on the selection ({ key, path, line, instanceId? }).
+  changes?: GitChange[]
   jumpRequest?: { key: number; path: string; line: number; instanceId?: string }
   // When true, the screen voice surface marks the editor mic eligible.
   voiceEditorEligible?: boolean
@@ -183,7 +185,7 @@ function buildContexts(input: EditorPanelHarnessInput) {
   } as unknown as WorkspaceEnv
 
   const data = {
-    git: { changes: [] },
+    git: { changes: input.changes ?? [] },
     sessions: { liveSessionHandles: new Set<string>() },
   } as unknown as WorkspaceData
 
@@ -469,6 +471,30 @@ describe('EditorPanel — compare diff tabs', () => {
     expect(actions.openPreviewDiffTabByIdIn).toHaveBeenCalledWith('editor:2', 'diff:src/bar.ts?base=main&compare=HEAD')
     expect(commands.openDiffTabId).not.toHaveBeenCalled()
     expect(commands.focusPane).toHaveBeenCalledWith('editor', 'editor:2')
+  })
+
+  it('steps through the changes of the working tree, also over a binary file', async () => {
+    mockFetchGitDiff.mockResolvedValue('diff --git a/b.bin b/b.bin\nBinary files a/b.bin and b/b.bin differ\n')
+    const changes = [{ path: 'a.ts', status: 'M' }, { path: 'b.bin', status: 'M' }, { path: 'dir/', status: 'U' }, { path: 'c.ts', status: 'M' }]
+    const { actions } = renderEditorPanel({ instanceId: 'editor:2', tabId: 'diff:b.bin', changes: changes as GitChange[] })
+    expect(await screen.findByText('Binary file changed')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^2\s*\/\s*3$/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Next file' }))
+    expect(actions.openPreviewDiffTabByIdIn).toHaveBeenCalledWith('editor:2', 'diff:c.ts')
+  })
+
+  it('copies the reference of a line, and of a range with Shift, and opens the file', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    mockFetchGitDiff.mockResolvedValue(FOO_DIFF)
+    const { commands, container } = renderEditorPanel({ instanceId: 'editor:2', tabId: 'diff:src/foo.ts' })
+    await screen.findByTestId('diff-scroller')
+    const line = (n: number) => container.querySelector(`[data-line="${n}"]`)!
+    fireEvent.click(line(2))
+    fireEvent.click(line(1), { shiftKey: true })
+    expect(writeText.mock.calls).toEqual([['src/foo.ts:2'], ['src/foo.ts:1-2']])
+    fireEvent.click(screen.getByRole('button', { name: 'Open file' }))
+    expect(commands.openFileAtLine).toHaveBeenCalledWith('src/foo.ts', 2)
   })
 
   it('does not fetch a compare list for a plain (non-compare) diff tab', async () => {

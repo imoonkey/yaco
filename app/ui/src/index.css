@@ -1551,6 +1551,9 @@ button, input, textarea, select { text-rendering: inherit; }
   color: var(--sol-blue);
 }
 
+[data-line] { cursor: pointer; }
+[data-line]:hover { color: var(--sol-blue) !important; }
+
 /* Toolbar visual separator */
 .toolbar-sep {
   width: 1px;

@@ -135,6 +135,8 @@ export interface FileNode {
 export interface GitChange {
   path: string
   status: 'M' | 'A' | 'D' | 'U'
+  /** The old path of a renamed file. */
+  from?: string
 }
 
 export interface HistorySession {
