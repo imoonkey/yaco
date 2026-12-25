@@ -273,3 +273,22 @@ describe('Undo of Accept Disk', () => {
     expect(toast.message).not.toHaveBeenCalled()
   })
 })
+
+it('a read that began before a save does not bring back the old text', async () => {
+  const reads: ((body: unknown) => void)[] = []
+  vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => {
+    const ok = (body: unknown) => ({ ok: true, status: 200, json: () => Promise.resolve(body) })
+    if (init?.method === 'PUT') return Promise.resolve(ok({ revision: 20 }))
+    return new Promise(resolve => { reads.push(body => resolve(ok(body))) })
+  }))
+  const openTabs = { current: ['a.ts'] }
+  const { result } = renderHook(() => useFileState('proj', '/repo/proj', null, {}, openTabs.current, openTabs))
+  await act(async () => { reads[0]({ content: 'disk', revision: 10 }) })
+  act(() => { refetch() })
+  await waitFor(() => expect(reads).toHaveLength(2))
+  act(() => { result.current.updateDraft('a.ts', 'mine') })
+  await act(async () => { await result.current.save('a.ts', 'mine') })
+  await act(async () => { reads[1]({ content: 'disk', revision: 10 }) })
+  expect(result.current.files['a.ts']).toMatchObject({ serverContent: 'mine', baseRevision: 20, status: 'clean' })
+  await waitFor(() => expect(reads, 'the disk is read again').toHaveLength(3))
+})

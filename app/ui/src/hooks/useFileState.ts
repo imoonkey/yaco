@@ -116,15 +116,19 @@ export function useFileState(
     })
   }, [setActiveFiles])
 
+  const savesRef = useRef(0)
+  const readFileRef = useRef<(path: string) => Promise<void>>(async () => {})
   const loadFile = useCallback(async (path: string, limit: AbortSignal) => {
     const visit = wtAbortRef.current?.signal // Not the key alone: the user can switch away and back.
     const outdated = () => limit.aborted || visit?.aborted || worktreeKeyRef.current !== worktreeKey
     if (outdated()) return
+    const saves = savesRef.current
     const read = new AbortController()
     for (const end of [limit, visit]) end?.addEventListener('abort', () => read.abort(), { signal: read.signal })
     try {
       const result = await fetchContent(projectName, path, worktree, read.signal)
       if (outdated()) return
+      if (saves !== savesRef.current) return void readFileRef.current(path) // It can be from before the save.
       if (result && filesRef.current[path]?.draft === result.content) toast.dismiss(saveToast(path))
       setActiveFiles(prev => {
         const next = reconcileFile(prev[path], result)
@@ -140,7 +144,6 @@ export function useFileState(
   // Each file has one read at a time, so that a late answer never replaces a newer one.
   // eslint-disable-next-line react-hooks/refs
   const readFile = useMemo(() => coalesceEach(loadFile), [loadFile])
-  const readFileRef = useRef(readFile)
   useLayoutEffect(() => { readFileRef.current = readFile })
 
   const firstHydrate = useRef(true)
@@ -281,6 +284,7 @@ export function useFileState(
         const { status, data: { revision } } = await send<{ revision: number }>(
           'PUT', `${API}${appendWorktree(`/files/${encodeURIComponent(project)}/content?path=${encodeURIComponent(path)}`, wt)}`, { content, baseRevision },
         )
+        savesRef.current++
         dispatch({ type: 'SAVE_SUCCESS', content, revision })
         toast.dismiss(saveToast(path))
         if (status === 201) toast.success(`${path} was deleted on disk. The save created it again.`)

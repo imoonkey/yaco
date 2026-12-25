@@ -196,3 +196,10 @@ describe('fileStateMachine — a save that fails', () => {
     expect(fileTransition(conflict, { type: 'SAVE_ERROR' })).toMatchObject({ status: 'conflict', draft: 'mine' })
   })
 })
+
+it('shows a file that was put back with an older time', () => {
+  const shown = reconcileFile(undefined, { content: 'agent', revision: 200 })
+  expect(reconcileFile(shown, { content: 'before', revision: 100 })).toMatchObject({ serverContent: 'before', baseRevision: 100, status: 'clean' })
+  const missing = reconcileFile(shown, null)
+  expect(reconcileFile(missing, { content: 'before', revision: 100 })).toMatchObject({ serverContent: 'before', status: 'clean' })
+})
