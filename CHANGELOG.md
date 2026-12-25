@@ -14,10 +14,13 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Start with less guessing.** `yaco project add` without arguments takes the current repository, a new
   session says how to open it, and `yaco-app` says what to do when it cannot start. `yaco worktree`
   works in a repository with the branch `master`. The README shows a second agent in a worktree, and the phone.
-
 - **What did this agent change?** One click on the folder below the chat, or "Show changes" in the menu of a session,
   lists all that it changed in its worktree, committed or not. In a diff, ‹ and › go to the next file, a
   click on a line number copies `file:line` for your next message, and Open file goes to the place in the file.
+- **From an idea to an agent.** A field above the worktree list makes a worktree, and the bar of the selected
+  worktree starts Claude or Codex in it. A ready task has a Start button: the agent works in the worktree of
+  the task and is linked to it. You can type right after a click on New, and Chat takes your text while the
+  agent starts.
 
 ### Better
 
@@ -44,6 +47,9 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Compare** listed what `main` got after the branch began as changes of the branch.
 - **Diffs.** A renamed file showed as new as a whole, an image had no picture, and an open diff could stay old while
   the agent changed the same lines again. The files of a new folder are in Changes, each with its diff.
+- **Words after New.** What you typed while a session started was lost, and each space started one more session.
+- **History.** A session of a worktree went on in the main folder.
+- **Tasks** of a project that has `.yaco/` in its `.gitignore` update in the page without a reload.
 - A tick on one acceptance criterion no longer sets the whole task to done.
 - **Your unsaved text.** A save in one window no longer deletes the unsaved text of another window.
 - **Your files stay.** Two files with the same name that you move into one folder together stay two
