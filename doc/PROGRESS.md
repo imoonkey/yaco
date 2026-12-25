@@ -30,7 +30,7 @@
 ## 2026-12-25: Older turns in Chat are one line
 
 - When the user sends the next prompt, the work of the turn before becomes "Worked for 4m 02s · 32 steps · 8 messages". A tap opens it. The answer, questions with their answers, errors and running subagents stay in view.
-- "Show all" of a long input, output or diff, by a route for one record. The pictures that an agent read are in the opened row, also in the transcript of a subagent.
+- "Show all" of a long input, output or diff, by a route for one record. The pictures that an agent read are in the opened row, also in the transcript of a subagent. Those of Codex are below the calls of one script, all in one: its log does not say which is of which file.
 - An opened diff has the colors of its code. A code block can wrap. A command and its output have a Copy button. A command in the background "started".
 - -> See: [chat-view.md](main/app/ui/chat-view.md#transcript), [providers.md](main/cli/providers.md#one-record)
 

@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from 'react'
+import { Fragment, memo, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { formatDuration } from './duration'
 import { candidates, folderIn, shownPath, type ChatPlace } from './filePaths'
@@ -40,7 +40,7 @@ type ToolGroupProps = {
 const runs = (step: ToolStep, running: ReadonlySet<string>): boolean => 'tool' in step && running.has(step.tool.callId)
 
 const sameStep = (a: ToolStep, b: ToolStep): boolean =>
-  ('tool' in a && 'tool' in b ? a.tool === b.tool && a.result === b.result : keyOf(a) === keyOf(b))
+  ('tool' in a && 'tool' in b ? a.tool === b.tool && a.result === b.result && a.pictures?.length === b.pictures?.length : keyOf(a) === keyOf(b))
 
 /** The steps are collected again for each new item of the list; their items stay. */
 function sameGroup({ steps: a, running: ranBefore, ...before }: ToolGroupProps, { steps: b, running, ...after }: ToolGroupProps): boolean {
@@ -67,17 +67,19 @@ export const ToolGroup = memo(function ToolGroup({ steps, running, disclosures, 
       )}
     >
       {only
-        ? <StepDetail step={only} {...detail} />
+        ? <><StepDetail step={only} {...detail} />{'tool' in only && <SeenPictures call={only} log={detail.log} />}</>
         : steps.map(step => (
-          <Disclosure
-            key={keyOf(step)}
-            testId="chat-tool-call"
-            ids={[stepId(step)]}
-            disclosures={disclosures}
-            label={<StepLabel step={step} running={runs(step, running)} place={detail.place} />}
-          >
-            <StepDetail step={step} {...detail} />
-          </Disclosure>
+          <Fragment key={keyOf(step)}>
+            <Disclosure
+              testId="chat-tool-call"
+              ids={[stepId(step)]}
+              disclosures={disclosures}
+              label={<StepLabel step={step} running={runs(step, running)} place={detail.place} />}
+            >
+              <StepDetail step={step} {...detail} />
+            </Disclosure>
+            {'tool' in step && <SeenPictures call={step} log={detail.log} />}
+          </Fragment>
         ))}
     </Disclosure>
   )
@@ -201,12 +203,20 @@ function CallDetail({ call, pending, log, place }: { call: ToolCall; pending: bo
       {!diff && tool.input && tool.input !== tool.path && <ToolText label="Input" text={tool.input} isCut={tool.isCut} log={log} itemKey={tool.key} />}
       {facts && <span className="text-ui-sm" style={{ color: 'var(--sol-text-faint)' }}>{facts}</span>}
       {!result && <span className="text-ui-sm" style={{ color: 'var(--sol-text-faint)' }}>{pending ? 'No result yet' : 'No result'}</span>}
-      {result && (!diff || result.isError) && (result.text || images === 0) && (
+      {result && (!diff || result.isError) && (result.text || (images === 0 && tool.name !== 'View image')) && (
         <ToolText label="Result" text={result.text} isCut={result.isCut} isError={result.isError} log={log} itemKey={result.key} />
       )}
-      {log && images > 0 && <ImageStrip hidesMissing urls={Array.from({ length: images }, (_, i) => chatImageUrl(log, result!.key, i))} />}
+      {result && <Pictures log={log} itemKey={result.key} images={images} />}
     </>
   )
+}
+
+function Pictures({ log, itemKey, images }: { log: DetailProps['log']; itemKey: string; images: number }) {
+  return log && images > 0 ? <ImageStrip urls={Array.from({ length: images }, (_, i) => chatImageUrl(log, itemKey, i))} /> : null
+}
+
+function SeenPictures({ call: { pictures }, log }: { call: ToolCall; log: DetailProps['log'] }) {
+  return pictures?.map(({ key, images }) => <div key={key} className="pt-1 pb-2"><Pictures log={log} itemKey={key} images={images} /></div>)
 }
 
 function FilePath({ path, folder, place }: { path: string; folder?: string | null; place?: ChatPlace }) {
