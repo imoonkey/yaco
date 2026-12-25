@@ -52,6 +52,7 @@ function makeCommands(): CommandMocks {
     closeFocusedSurface: vi.fn(() => true),
     setFocusTarget: vi.fn(),
     setTabView: vi.fn(),
+    saveFile: vi.fn(),
     toggleTasks: vi.fn(),
     toggleDock: vi.fn(),
     toggleActivity: vi.fn(),
@@ -60,6 +61,7 @@ function makeCommands(): CommandMocks {
       setMobilePane: vi.fn(),
       updateLayout: vi.fn(),
       setShowSearch: vi.fn(),
+      filesRef: { current: { 'a.ts': { draft: 'typed' }, 'clean.ts': { draft: null } } },
     },
   } as unknown as CommandMocks
 }
@@ -435,4 +437,17 @@ it.each([['Enter', 'Enter'], ['c', 'KeyC']])('Cmd+%s in a text field stays there
   input.remove()
   expect(notPrevented).toBe(true)
   expect(commands.openToSide).not.toHaveBeenCalled()
+})
+
+describe('useWorkspaceKeyboard — save outside the editor', () => {
+  it.each([
+    ['the explorer', 'explorer', 'a.ts', [['a.ts', 'typed']], true],
+    ['a file without a change', 'explorer', 'clean.ts', [], true],
+    ['the terminal, which needs Ctrl+S itself', 'terminal', 'a.ts', [], false],
+  ] as const)('%s', (_, focusTarget, activeEditorTabId, saved, taken) => {
+    const { commands } = renderKeyboard({ selection: { focusTarget, activeEditorTabId } })
+    const passed = fireEvent.keyDown(window, { key: 's', ctrlKey: true })
+    expect(vi.mocked(commands.saveFile).mock.calls).toEqual(saved)
+    expect(passed).toBe(!taken)
+  })
 })
