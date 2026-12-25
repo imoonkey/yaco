@@ -167,8 +167,7 @@ Codex sessions explicitly export `COLORTERM=truecolor` before launch so the prov
 A provider declares an `output` capability (`ProviderOutput` in
 `src/lib/core/agent/providers/types.ts`) so YACO can reconstruct turn-scoped
 reply events from the provider's persisted JSONL log. Claude and Codex both
-declare it (`src/lib/core/agent/providers/output.ts`). A provider without
-`output` falls back to `capture` (rendered-pane snapshot).
+declare it (`src/lib/core/agent/providers/output.ts`).
 
 Two CLI surfaces drive it (consumed by `app/server`, so provider-home reads stay
 under `cli/`):
