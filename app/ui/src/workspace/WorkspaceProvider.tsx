@@ -605,9 +605,10 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     controllersRef.current.drainReveal()
   }, [setMobilePane, updateLayout])
 
+  // Null for a worktree that the list lacks: the project itself has other changes.
   const listedCheckout = useCallback((folder: string): string | null => {
     const checkout = checkoutOf(folder, [projectPath, ...worktrees.map(w => w.id)])
-    return checkout === projectPath && folder.startsWith(`${projectPath}/.yaco/worktrees/`) ? null : checkout
+    return checkout === projectPath && /^\/\.(yaco|claude)\/worktrees\//.test(folder.slice(projectPath.length)) ? null : checkout
   }, [projectPath, worktrees])
   const openChanges = useCallback((checkout: string) => {
     const target = checkout === projectPath ? null : checkout

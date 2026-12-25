@@ -64,8 +64,8 @@ describe('Show changes of a folder that is not in the list of worktrees', () => 
     await asked()
     expect(onWorktreeSelect.mock.calls).toEqual([[null]])
   })
-  it('says so when a new list does not have it', async () => {
-    const { onWorktreeSelect, asked } = setup()
+  it.each([folder, '/p/.claude/worktrees/x'])('says so when a new list does not have %s', async (folder) => {
+    const { onWorktreeSelect, asked } = setup(folder)
     await asked()
     expect(toastError).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(folder))
     expect(onWorktreeSelect).not.toHaveBeenCalled()
