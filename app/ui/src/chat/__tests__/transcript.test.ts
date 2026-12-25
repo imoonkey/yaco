@@ -138,6 +138,13 @@ describe('tool groups', () => {
     expect(toBlocks([result(1, 'gone')])).toEqual([])
     expect(toBlocks([tool(1, 'a'), result(2, 'gone'), tool(3, 'b')])).toHaveLength(1)
   })
+  it('says that a command in the background started, and not that it ran', () => {
+    const started = (offset: number, more = {}) => ({ ...tool(offset, `s${offset}`), isBackground: true, ...more }) as ChatItem
+    const label = (...items: ChatItem[]) => { const [block] = toBlocks(items); return block?.kind === 'tools' && toolGroupLabel(block.steps, NONE) }
+    expect(label(started(1), result(2, 's1'))).toBe('Started 1 command')
+    expect(label(started(1, { isDescribed: true }), result(2, 's1'))).toBe('Started')
+    expect(label(tool(1, 'a'), result(2, 'a'), tool(3, 'b'), result(4, 'b'), started(5), result(6, 's5'))).toBe('Ran 2 commands, started 1 command')
+  })
   it('labels a group by what its calls did', () => {
     const calls = (...tools: [ToolAction, string][]): ToolCall[] =>
       tools.map(([action, summary], i) => ({
@@ -210,6 +217,12 @@ describe('the end of a turn', () => {
   it('is a line above the answer, after the last work of the turn', () => {
     expect(kinds(user(1), says(2), tool(3, 'a'), result(4, 'a'), note(5), says(6), says(7), turnEnd(8, 10_000)))
       .toEqual(['user', 'assistant', 'tools', 'notice', 'turn_end', 'assistant', 'assistant'])
+  })
+  it('is below a question that the user answered, but above one that is the answer', () => {
+    const asks = (offset: number) => ({ ...says(offset), asks: 'q' }) as ChatItem
+    const lines = (...items: ChatItem[]) => toBlocks(items).map(({ key }) => Number.parseInt(key, 10))
+    expect(lines(user(1), tool(2, 'a'), says(3), asks(4), result(5, 'q'), info(6), says(7), says(8), turnEnd(9))).toEqual([1, 2, 3, 4, 6, 9, 7, 8])
+    expect(lines(user(1), tool(2, 'a'), says(3), asks(4), result(5, 'q'), turnEnd(6))).toEqual([1, 2, 6, 3, 4])
   })
   it('is the last line when the turn has no answer', () => {
     expect(kinds(user(1), says(2), tool(3, 'a'), result(4, 'a'), turnEnd(5, 10_000))).toEqual(['user', 'assistant', 'tools', 'turn_end'])

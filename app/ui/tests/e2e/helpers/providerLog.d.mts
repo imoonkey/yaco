@@ -5,6 +5,7 @@ export const RECORDS: Record<Provider, {
   assistant(n: number, text: string): Records
   run(n: number, command: string, output: string, failed?: boolean): Records
   running(n: number, command: string): Records
+  look(n: number, path: string): Records
   edit(n: number, path: string, before: string, after: string): Records
   workIn(n: number, cwd: string, text: string): Records
   turnEnd(n: number, durationMs: number): Records

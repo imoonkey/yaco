@@ -17,12 +17,13 @@ function paint(): void {
   }
 }
 
-/** `drawn` changes with the rows. `show` draws the rows around a message, and opens it when it is folded. */
-export function FindBar({ scrollerRef, items, isWhole, drawn, show, onClose }: {
+/** `drawn` and `openRows` change with what is on the screen. `show` draws the rows around a message, and opens it when it is folded. */
+export function FindBar({ scrollerRef, items, isWhole, drawn, openRows, show, onClose }: {
   scrollerRef: RefObject<HTMLElement | null>
   items: ChatItem[]
   isWhole: boolean
   drawn: object
+  openRows: ReadonlySet<string>
   show: (key: string) => void
   onClose: () => void
 }) {
@@ -69,7 +70,7 @@ export function FindBar({ scrollerRef, items, isWhole, drawn, show, onClose }: {
       bars.delete(marks)
       paint()
     }
-  }, [scrollerRef, query, found, chosen, drawn])
+  }, [scrollerRef, query, found, chosen, drawn, openRows])
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (isImeKey(e.nativeEvent)) return

@@ -159,7 +159,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await openChat(page, project, session.name, device)
         const group = scroller(page).getByRole('button', { name: /Ran 2 commands/ })
         // An open row hides its command, so the text finds it only while it is closed.
-        const call = page.getByTestId('chat-tool-call').first().getByRole('button')
+        const call = page.getByTestId('chat-tool-call').first().getByRole('button').first()
         await expect(scroller(page).getByText('Done.')).toBeInViewport()
         await scrollEnd(page)
         const groupTop = (await group.boundingBox())!.y

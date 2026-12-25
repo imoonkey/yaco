@@ -3,6 +3,7 @@
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { chatOwner, getChatSession, updateChatSession, type ReadingPlace } from './sessionStore'
 import { spanAround, toBlocks, visibleItems, type FrozenTail, type Transcript } from './transcript'
+import { foldTurns } from './turnFold'
 
 const SCROLL_REST_MS = 100
 
@@ -18,14 +19,14 @@ function blockAtTop(scroller: HTMLElement, height: number): Pick<ReadingPlace, '
   return null
 }
 
-export function useReadingPlace(handle: string, { epoch, items }: Transcript, scrollerRef: RefObject<HTMLElement | null>, onLaidOut: RefObject<() => void>): {
+export function useReadingPlace(handle: string, { epoch, items, start }: Transcript, scrollerRef: RefObject<HTMLElement | null>, onLaidOut: RefObject<() => void>): {
   place: ReadingPlace | null
   leaveAt: (frozen: FrozenTail | null, openRows: ReadonlySet<string>) => void
 } {
   const [place] = useState(() => {
     const kept = getChatSession(handle).place
     if (!kept || kept.epoch !== epoch) return null
-    const span = spanAround(toBlocks(visibleItems(items, kept.frozen.end), items), kept.key)
+    const span = spanAround(foldTurns(toBlocks(visibleItems(items, kept.frozen.end), items), kept.frozen.working ?? new Set(), start > 0), kept.key)
     // Null when the page does not reach back to the place.
     return span && { ...kept, frozen: { ...kept.frozen, span, laidFrom: Number.parseInt(kept.key, 10) } }
   })

@@ -1,6 +1,7 @@
 // The place where the user reads, over a reload: a phone drops a page in the background. Only in
 // this window, and without any text.
 import { toBlocks, visibleItems, type Transcript } from './transcript'
+import { foldTurns } from './turnFold'
 import type { ReadingPlace } from './sessionStore'
 
 interface StoredPlace {
@@ -10,6 +11,8 @@ interface StoredPlace {
   key: string
   top: number
   openRows: string[]
+  /** Absent in a place that an older page stored. */
+  working?: string[]
 }
 
 const storageKey = (handle: string) => `yaco-chat-place:${handle}`
@@ -18,7 +21,7 @@ export function storePlace(handle: string, logId: string | null, place: ReadingP
   try {
     if (!place || logId === null) return sessionStorage.removeItem(storageKey(handle))
     const { key, top, frozen, openRows } = place
-    sessionStorage.setItem(storageKey(handle), JSON.stringify({ logId, end: frozen.end, key, top, openRows: [...openRows] } satisfies StoredPlace))
+    sessionStorage.setItem(storageKey(handle), JSON.stringify({ logId, end: frozen.end, key, top, openRows: [...openRows], working: [...frozen.working ?? []] } satisfies StoredPlace))
   } catch (e) {
     console.warn('[chat] cannot store the reading place:', e) // The chat then opens at its end.
   }
@@ -46,11 +49,14 @@ export function movePlaces(renames: ReadonlyMap<string, string>): void {
 
 /** `wait`: an older page has it. Null: another log, or nothing is left there. With more of the log
  * read, a group of tools can start earlier, so the block that has the key now counts. */
-export function placeIn(page: Transcript, { logId, end, key, top, openRows }: StoredPlace): ReadingPlace | 'wait' | null {
+export function placeIn(page: Transcript, { logId, end, key, top, openRows, working: ids = [] }: StoredPlace): ReadingPlace | 'wait' | null {
   if (page.logId !== logId) return null
   const at = Number.parseInt(key, 10)
   if (page.start > at) return 'wait'
-  const blocks = toBlocks(visibleItems(page.items, end), page.items)
-  const block = blocks.find(block => block.key === key) ?? blocks.findLast(block => Number.parseInt(block.key, 10) <= at)
-  return block ? { epoch: page.epoch, frozen: { end, sent: [], preview: null }, openRows: new Set(openRows), key: block.key, top } : null
+  const open = new Set(openRows)
+  const working = new Set(ids)
+  const rows = foldTurns(toBlocks(visibleItems(page.items, end), page.items), working, page.start > 0)
+    .flatMap(row => (row.kind === 'fold' && open.has(row.id) ? [row, ...row.blocks] : [row]))
+  const row = rows.find(row => row.key === key) ?? rows.findLast(row => Number.parseInt(row.key, 10) <= at)
+  return row ? { epoch: page.epoch, frozen: { end, sent: [], preview: null, working }, openRows: open, key: row.key, top } : null
 }

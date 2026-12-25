@@ -107,6 +107,21 @@ describe('GET /:handle/chat', () => {
     expect(await Promise.all(statuses)).toEqual([404, 413, 404, 404, 404, 404, 404])
   })
 
+  it('gives all of a text that a page has cut, as plain text', async () => {
+    writeState('long', 'idle')
+    const line = (text: string) => `${JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't', content: text }] } })}\n`
+    const [all, huge] = [`<script>${'x'.repeat(9000)}`, 'y'.repeat(2_000_001)]
+    writeFileSync(join(home, '.claude', 'projects', CWD.replace(/[^a-zA-Z0-9-]/g, '-'), 'id-long.jsonl'), line(all) + line(huge))
+    const get = (path: string) => sessionRoutes.request(`/${path}`)
+
+    const res = await get('long/chat-texts/id-long/0/0/text')
+    expect(Object.fromEntries(res.headers)).toMatchObject({ 'content-type': expect.stringContaining('text/plain'), 'x-content-type-options': 'nosniff', 'cache-control': expect.stringContaining('private') })
+    expect(await res.text()).toBe(all)
+    const statuses = [`id-long/${line(all).length}/0/text`, 'id-long/0/1/text', 'id-long/0/0/diff', 'id-long/0/0/other', 'id-other/0/0/text', 'id-long/0/0/text?agent=../x']
+      .map(async path => (await get(`long/chat-texts/${path}`)).status)
+    expect(await Promise.all(statuses)).toEqual([413, 404, 404, 404, 404, 404])
+  })
+
   it('returns the newest page, an older page and an empty poll', async () => {
     const res = await sessionRoutes.request('/reader/chat')
     expect(res.status).toBe(200)
