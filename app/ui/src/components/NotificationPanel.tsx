@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { useMinute } from '../hooks/useMinute'
 import { X, ListChecks } from 'lucide-react'
 import { DialogShell, useDialogClose } from './DialogShell'
 import { AskOptions } from './AskOptions'
@@ -194,11 +195,7 @@ export function NotificationPanel({
   const { needsYou, ready } = snapshot
   const { recent, current, failed } = useRecent(snapshot)
 
-  const [, setTick] = useState(0)
-  useEffect(() => {
-    const id = setInterval(() => setTick(t => t + 1), 60_000)
-    return () => clearInterval(id)
-  }, [])
+  useMinute()
 
   const noRows = needsYou.length === 0 && ready.length === 0 && !recent?.length
   const empty = noRows && current

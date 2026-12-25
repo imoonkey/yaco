@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, RefreshCw } from 'lucide-react'
 import { ProviderIcon } from './SessionIcons'
 import { UsageCards } from './UsageCards'
 import { AccountList } from './AccountList'
+import { useMinute } from '../hooks/useMinute'
 import {
   compactGroups, localTime, remainingTime, staleNote, summaryLabel, tightestMetric, tone, type UsageState,
 } from './usageModel'
@@ -21,14 +22,9 @@ interface UsageQuotaRailProps {
 export function UsageQuotaRail({ state }: UsageQuotaRailProps) {
   const { data, error, loading, refresh, refreshing } = state
   const [open, setOpen] = useState(false)
-  const [nowMs, setNowMs] = useState(() => Date.now())
+  const nowMs = useMinute()
   const rootRef = useRef<HTMLDivElement>(null)
   const groups = useMemo(() => compactGroups(data), [data])
-
-  useEffect(() => {
-    const id = setInterval(() => { setNowMs(Date.now()) }, 60_000)
-    return () => clearInterval(id)
-  }, [])
 
   useEffect(() => {
     if (!open) return

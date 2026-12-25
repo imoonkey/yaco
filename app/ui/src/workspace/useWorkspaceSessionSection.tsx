@@ -1,4 +1,5 @@
-import { useState, useCallback, useRef, useEffect, useMemo, useReducer, type ReactNode } from 'react'
+import { useState, useCallback, useRef, useEffect, useMemo, type ReactNode } from 'react'
+import { useMinute } from '../hooks/useMinute'
 import { flushSync } from 'react-dom'
 import { ChevronRight, History, Radio, Search } from 'lucide-react'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -70,12 +71,7 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
   const sessionSearchRef = useRef<HTMLInputElement>(null)
   const [collapsedSessions, setCollapsedSessions] = useState(() => loadFolds(opts.projectName).collapsedSessions)
   const [quietFolded, setQuietFolded] = useState(() => loadFolds(opts.projectName).quietFolded)
-  // The ages in the rows go on while nothing else changes.
-  const [, tick] = useReducer((n: number) => n + 1, 0)
-  useEffect(() => {
-    const timer = setInterval(tick, 60_000)
-    return () => clearInterval(timer)
-  }, [])
+  useMinute()
 
   // The folds are kept by name, so a rename takes its fold along.
   const [seen, setSeen] = useState({ sessions: sessionsMgr.orderedSessions, ids: sessionIdsByName(sessionsMgr.orderedSessions, new Map()) })

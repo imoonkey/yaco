@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo } from 'react'
+import { useMinute } from '../hooks/useMinute'
 import { StateMark } from '../components/StateMark'
 import { shortAge } from '../lib/shortAge'
 import { SessionGroupLabel } from '../workspace/SessionGroupLabel'
@@ -59,11 +60,7 @@ export function TaskNowList({ projectName, graph, groups, isSearching, openTaskI
   openTaskId?: string | null
   onOpen: (id: string) => void
 }) {
-  const [, setTick] = useState(0)
-  useEffect(() => {
-    const id = setInterval(() => setTick(tick => tick + 1), 60_000)
-    return () => clearInterval(id)
-  }, [])
+  useMinute()
   const shown = useMemo(() => NOW_GROUPS.filter(group => groups.get(group)!.length > 0), [groups])
 
   const restoreScroll = useCallback((el: HTMLDivElement | null) => { if (el) el.scrollTop = taskPlace(projectName).nowScrollTop }, [projectName])
