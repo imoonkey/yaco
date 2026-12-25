@@ -156,6 +156,19 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       await expect(loading).toHaveCount(0)
     })
 
+    test('a link in the text does not lie over the arrow', async ({ page }) => {
+      session.write('assistant', Array.from({ length: 60 }, (_, n) => `[${`link ${n} `.repeat(20)}](https://example.com/${n})`).join('\n\n'))
+      await openChat(page, project, session, device)
+      for (const distance of [-600, -11, -11, -11]) {
+        await scrollBy(page, distance)
+        await expect(arrow(page)).toBeVisible()
+        expect(await arrow(page).evaluate((button) => {
+          const { left, top, width, height } = button.getBoundingClientRect()
+          return [0.2, 0.5, 0.8].every(part => button.contains(document.elementFromPoint(left + width / 2, top + height * part)))
+        })).toBe(true)
+      }
+    })
+
     test('the text of a session that ends stays until its pane closes', async ({ page }) => {
       session.write('assistant', 'the last words')
       await openChat(page, project, session, device)
