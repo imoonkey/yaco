@@ -117,7 +117,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
     const owner = chatOwner(name)
     setError(null)
     updateChatSession(name, s => ({
-      held: null, unsureAnswer: null, ...(answer === undefined && { draft: '', images: [], imageError: null }), sent: [...s.sent, { id, text, images: files, state: 'sending', queued: working, logId: page.logId, after: page.end }],
+      held: null, unsureAnswer: null, ...(answer === undefined && { draft: '', images: [], imageError: null }), sent: [...s.sent, { id, text, images: files, state: 'sending', queued: working, ...(first && { waits: true as const }), logId: page.logId, after: page.end }],
     }))
     if (answer === undefined) listRef.current?.jumpToEnd()
     const answered = (s: ChatSession) => {
@@ -128,6 +128,11 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
       if (first && !await first()) {
         updateChatSession(owner.name, s => ({ sent: s.sent.filter(m => m.id !== id), draft: joinDraft(text, s.draft) }))
         return
+      }
+      if (first) {
+        updateChatSession(owner.name, s => ({
+          sent: s.sent.map(({ waits: _, ...m }) => (m.id === id && s.page ? { ...m, logId: s.page.logId, after: s.page.end } : m)),
+        }))
       }
       await sendToSession(owner.name, text, files)
       updateChatSession(owner.name, s => ({ sent: answered(s) }))

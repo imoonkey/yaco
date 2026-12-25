@@ -231,7 +231,6 @@ describe('session status', () => {
       const { finish, update } = await deny()
       expect(input().value).toBe('')
       expect(screen.getByTestId('chat-sent').textContent).toContain('use python')
-      expect(localStorage.getItem('yaco-chat-sent:a-1')).toContain('use python') // A reload keeps them.
       type('user notes')
       update({ status: 'idle' }) // The state can come before the answer to the denial.
       enter()
@@ -240,6 +239,25 @@ describe('session status', () => {
       await finish()
       expect(api.sendToSession.mock.calls).toEqual([['a-1', 'use python', []]])
       expect(input().value).toBe('user notes')
+    })
+
+    it('are the draft again after a reload in between', async () => {
+      await deny()
+      type('and more')
+      vi.resetModules()
+      const { getChatSession: afterReload } = await import('../sessionStore')
+      expect(afterReload('a-1')).toMatchObject({ sent: [], draft: 'use python\nand more' })
+    })
+
+    it('are not taken for sent when the log has the same text before their request', async () => {
+      const { finish } = await deny()
+      log = { ...log, items: [...log.items, user(10, 'use python')], end: 20 }
+      signal('a-1')
+      await tick(50)
+      api.sendToSession.mockRejectedValue(new TypeError('Failed to fetch'))
+      await finish()
+      expect(input().value).toBe('use python')
+      expect(screen.getByText('Not confirmed: Failed to fetch')).toBeTruthy()
     })
 
     it('go out one time also when the view was left and opened again', async () => {

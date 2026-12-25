@@ -34,7 +34,7 @@ export function PermissionCard({ permission, onOpenAgent, onSendAfter, ...target
   const { draft, images, uploading } = useChatSession(target.handle)
   // Another draft is for later, also when the user goes on with it here.
   const [startsEmpty] = useState(draft.trim() === '' && images.length + uploading === 0)
-  const hasWords = startsEmpty && draft.trim() !== '' && onSendAfter !== null
+  const hasWords = startsEmpty && /^\s*[^\s/!]/.test(draft) && onSendAfter !== null
   const deny = () => send({ decision: 'deny' })
   // The buttons come after the text, so a long command is passed before they are reached.
   return (

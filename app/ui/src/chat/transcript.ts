@@ -250,6 +250,8 @@ export interface SentMessage {
   images?: string[]
   state: 'sending' | 'pending' | 'unconfirmed'
   queued: boolean
+  /** Its request has not begun: it waits for a denial. */
+  waits?: true
   logId: string | null
   after: number
   /** The log shows this text although the request is still out. Another client can
@@ -307,6 +309,7 @@ export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
 
   const open = sent.flatMap((message, i) => {
     if (i < joined) return []
+    if (message.waits) return [message]
     const sending = message.state === 'sending'
     if (message.logId !== null && message.logId !== page.logId) return sending ? [message] : []
     if (message.seen || (uncovered !== -1 && i >= uncovered)) return [message]

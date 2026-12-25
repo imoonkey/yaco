@@ -74,7 +74,7 @@ function loadList<T>(key: string): T[] {
 
 /** The answer to a request that was out at the reload never comes: the log decides. */
 const loadSent = (handle: string): SentMessage[] =>
-  loadList<SentMessage>(sentKey(handle)).filter(m => !m.seen).map(m => (m.state === 'sending' ? { ...m, state: 'pending' } : m))
+  loadList<SentMessage>(sentKey(handle)).filter(m => !m.seen).map(m => (m.state === 'sending' && !m.waits ? { ...m, state: 'pending' } : m))
 
 type Choices = ChatSession['choices']
 const loadChoices = (handle: string): Choices => Object.fromEntries(loadList<[string, PromptChoice[]]>(choicesKey(handle)))
@@ -91,15 +91,21 @@ function loadImageError(handle: string): string | null {
 export function getChatSession(handle: string): ChatSession {
   const held = sessions.get(handle)
   if (held) return held
+  const stored = loadSent(handle)
   const session = {
     ...EMPTY,
-    draft: localStorage.getItem(draftKey(handle)) ?? '',
+    // The reload ended what a message waited for.
+    draft: stored.filter(m => m.waits).reduceRight((draft, { text }) => joinDraft(text, draft), localStorage.getItem(draftKey(handle)) ?? ''),
     images: loadList<string>(imagesKey(handle)),
     imageError: loadImageError(handle),
-    sent: loadSent(handle),
+    sent: stored.filter(m => !m.waits),
     choices: loadChoices(handle),
   }
   sessions.set(handle, session)
+  if (session.sent.length < stored.length) {
+    save(draftKey(handle), session.draft)
+    save(sentKey(handle), toJson(session.sent))
+  }
   return session
 }
 

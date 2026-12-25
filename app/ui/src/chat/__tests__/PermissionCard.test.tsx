@@ -156,6 +156,12 @@ describe('words that are typed while the card is open', () => {
     expect(onSendAfter).toHaveBeenCalledTimes(1)
   })
 
+  it.each(['/compact', '!ls'])('a command is not for the agent that asks: %s', async (command) => {
+    await mount()
+    await type(command)
+    expect(buttons()).toEqual(['Open Terminal', 'Deny', 'Allow once'])
+  })
+
   it.each([{ draft: 'for later' }, { images: ['a.png'] }])('a draft from before the card stays, also when the user goes on with it: %j', async (before) => {
     updateChatSession('a-1', () => before)
     await mount()
