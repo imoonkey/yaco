@@ -240,7 +240,7 @@ A worktree is kept when one of these applies. The first one is the reason:
    session needs the folder to resume.
 5. It has uncommitted or untracked files, also if `status.showUntrackedFiles`
    hides them, or it has a `skip-worktree` or `assume-unchanged` file.
-6. It has an ignored `.env*` file or an ignored `.yaco/plan` folder (a symlink
+6. It has an ignored `.env*` file outside `node_modules` or an ignored `.yaco/plan` folder (a symlink
    does not count), or an ignored folder that can be a git
    repository (a nested one, or a `HEAD` file).
 7. It is not merged into the base.

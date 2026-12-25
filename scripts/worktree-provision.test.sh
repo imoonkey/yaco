@@ -311,6 +311,10 @@ fp before "$repo/node_modules"
 in_root "$wt"
 rm -rf "$wt/node_modules/@types" "$wt/node_modules/leftpad"
 ln -s "$repo/node_modules/@types" "$repo/node_modules/leftpad" "$wt/node_modules/"
+out="$(provision "$wt" --check)"
+rc=$?
+assert_eq "--check refuses links into main" 1 "$rc"
+assert_contains "and says why" "links lead into $repo" "$out"
 provision "$wt" >/dev/null
 assert_eq "a link to a scope of main is replaced" \
   "$wt/node_modules/@types" "$(realpath "$wt/node_modules/@types")"

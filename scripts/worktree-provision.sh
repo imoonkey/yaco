@@ -17,6 +17,7 @@
 #   worktree-provision.sh [<worktree path>]   provision, then self-check
 #   worktree-provision.sh --check             self-check an existing worktree only
 set -euo pipefail
+shopt -s nullglob
 
 say() { echo "worktree-provision: $*" >&2; }
 
@@ -41,11 +42,13 @@ workspaces="$(node -e '
 # share <dir> : replace <dir>/node_modules of the worktree with main's.
 share() {
   local src="$main/$1/node_modules" dst="$wt/$1/node_modules"
+  # Tools write in place into the npm record and the caches (.vite, .tmp): `*` skips them.
+  local entries=("$src"/*)
+  if [ -d "$src/.bin" ]; then entries+=("$src/.bin"); fi
   rm -rf "$dst"
-  [ -d "$src" ] || return 0
-  if [ "$(uname)" = Darwin ]; then /bin/cp -Rpc "$src" "$dst"; else cp -al "$src" "$dst"; fi
-  # Tools write in place into the npm record and the caches (.vite, .tmp).
-  find "$dst" -mindepth 1 -maxdepth 1 -name '.*' ! -name .bin -exec rm -rf {} +
+  [ "${#entries[@]}" -gt 0 ] || return 0
+  mkdir "$dst"
+  if [ "$(uname)" = Darwin ]; then /bin/cp -Rpc "${entries[@]}" "$dst/"; else cp -al "${entries[@]}" "$dst/"; fi
   if [ -f "$src/.package-lock.json" ]; then cp -p "$src/.package-lock.json" "$dst/"; fi
 }
 
@@ -76,6 +79,19 @@ while IFS=$'\t' read -r name dir; do
 done <<<"$workspaces"
 if [ "$bad" = 1 ]; then
   say "FAILED — tests run here would validate another checkout's source."
+  exit 1
+fi
+
+# into_main <dir> : print the links in <dir>/node_modules that lead out of this
+# worktree into the main checkout, as the layout before the hard links had them.
+into_main() {
+  find "$wt/$1/node_modules" -maxdepth 2 -type l -exec realpath {} + 2>/dev/null |
+    MAIN="$main/" WT="$wt/" awk 'index($0, ENVIRON["MAIN"]) == 1 && index($0, ENVIRON["WT"]) != 1' || true
+}
+shared="$(into_main .; while IFS=$'\t' read -r name dir; do into_main "$dir"; done <<<"$workspaces")"
+if [ -n "$shared" ]; then
+  say "FAILED — $(wc -l <<<"$shared" | tr -d ' ') links lead into $main, where an npm install here would do damage."
+  say "Run this script without --check to replace them."
   exit 1
 fi
 echo "worktree-provision: ✓ every workspace package resolves inside $wt"

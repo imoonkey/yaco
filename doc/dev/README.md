@@ -97,13 +97,14 @@ worktree: npm deletes and renames, and does not write into a file. What tools do
 place is not shared: `.package-lock.json` is a copy, and caches (`.vite`, `.tmp`) are left
 out.
 
-Limit on Linux: a write in place into a package file (`echo >> node_modules/x/y.js`) still
+Limits on Linux: the worktree must be on the file system of the main checkout, as
+`.yaco/worktrees` is. A write in place into a package file (`echo >> node_modules/x/y.js`) still
 changes that file everywhere. `npm rebuild` does this to four generated makefiles of
 `node-pty`, with the same content.
 
 | Situation | What to do |
 |---|---|
-| Audit a worktree without changing it | `bash scripts/worktree-provision.sh --check` — exits non-zero naming each package and where it wrongly resolved |
+| Audit a worktree without changing it | `bash scripts/worktree-provision.sh --check` — exits non-zero when a workspace package resolves to another checkout, or when links lead into the main tree |
 | A worktree provisioned before this change, or `Cannot find module` after main installed a new dependency | `bash scripts/worktree-provision.sh` from the worktree root, while nothing runs there. It replaces each `node_modules` of the worktree with main's current one; packages that only the worktree had are gone |
 | The branch needs another dependency | `npm install` in the worktree |
 | `yaco worktree create` still produced the old layout | The hook runs from the **main checkout's** copy of the script, so a change to it only reaches new worktrees once it lands on `main`. Repair the worktree by hand as above |

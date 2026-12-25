@@ -205,6 +205,14 @@ describe("worktree cleanup --merged", () => {
     expectKept("nested", "an ignored folder can be a git repository");
   });
 
+  it("deletes the .env file that a package ships", () => {
+    write(join(repo, ".git/info/exclude"), "node_modules\n");
+    const dir = mergedWorktree("installed");
+    mkdirSync(inRoot(join(dir, "node_modules/dep")), { recursive: true });
+    write(join(dir, "node_modules/dep/.env.example"));
+    expect(row("installed", { run: true }).removed).toEqual({ worktree: true, branch: true });
+  });
+
   it("keeps a real .env file at any depth, but not a link or other ignored files", () => {
     const nested = mergedWorktree("nested-env");
     mkdirSync(inRoot(join(nested, "app/server")), { recursive: true });
