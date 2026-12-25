@@ -82,10 +82,15 @@ export function mergeWorktree(slug: string, opts: MergeOptions = {}): MergeResul
       `primary checkout has uncommitted changes — commit or stash first`,
     );
   }
-  assertIgnoredFilesStay(worktreeDir, base);
-  assertIgnoredFilesStay(repoRoot, base);
-  assertIgnoredFilesStay(repoRoot, branch);
-  const rebase = runGit(["rebase", base], worktreeDir);
+  // Full names: a tag can have the name of a branch.
+  const [baseRef, branchRef] = [`refs/heads/${base}`, `refs/heads/${branch}`];
+  assertIgnoredFilesStay(repoRoot, addedFiles(repoRoot, baseRef));
+  // The rebase writes each commit, so also a file that a later one deletes.
+  assertIgnoredFilesStay(worktreeDir, [
+    ...addedFiles(worktreeDir, baseRef),
+    ...read(["log", "--format=", "--name-only", "--no-renames", "--diff-filter=A", "-z", `${baseRef}..HEAD`, "--"], worktreeDir),
+  ]);
+  const rebase = runGit(["rebase", baseRef], worktreeDir);
   if (rebase.status !== 0) {
     runGit(["rebase", "--abort"], worktreeDir);
     throw new CliError(
@@ -93,6 +98,7 @@ export function mergeWorktree(slug: string, opts: MergeOptions = {}): MergeResul
       `rebase of ${branch} onto ${base} failed (conflicts? aborted): ${rebase.stderr.trim() || rebase.stdout.trim() || `exit ${rebase.status}`}`,
     );
   }
+  assertIgnoredFilesStay(repoRoot, addedFiles(repoRoot, branchRef));
   const co = runGit(["checkout", base], repoRoot);
   if (co.status !== 0) {
     throw new CliError(
@@ -100,7 +106,7 @@ export function mergeWorktree(slug: string, opts: MergeOptions = {}): MergeResul
       `git checkout ${base} failed: ${co.stderr.trim() || `exit ${co.status}`}`,
     );
   }
-  const m = runGit(["merge", "--ff-only", branch], repoRoot);
+  const m = runGit(["merge", "--ff-only", branchRef], repoRoot);
   if (m.status !== 0) {
     throw new CliError(
       ErrCode.CONFLICT,
@@ -111,8 +117,7 @@ export function mergeWorktree(slug: string, opts: MergeOptions = {}): MergeResul
 }
 
 /** Git writes over an ignored file without a word, and `rebase` has no option against it. */
-function assertIgnoredFilesStay(checkout: string, target: string): void {
-  const added = read(["diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", "HEAD", `refs/heads/${target}`, "--"], checkout);
+function assertIgnoredFilesStay(checkout: string, added: string[]): void {
   const taken = added.flatMap((file) => blockerOf(checkout, file) ?? []);
   if (taken.length === 0) return;
   // Not the tracked ones: a folder that becomes a file, or `a` → `A` on a disk that ignores the case.
@@ -120,9 +125,12 @@ function assertIgnoredFilesStay(checkout: string, target: string): void {
   if (lost.length === 0) return;
   throw new CliError(
     ErrCode.CONFLICT,
-    `${target} has files that git ignores in ${checkout}, and the merge would write over them: ${lost.join(", ")} — move them first`,
+    `the merge would write over files that git ignores in ${checkout}: ${lost.join(", ")} — move them first`,
   );
 }
+
+const addedFiles = (checkout: string, ref: string): string[] =>
+  read(["diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", "HEAD", ref, "--"], checkout);
 
 function read(args: string[], cwd: string): string[] {
   const r = runGit(args, cwd);

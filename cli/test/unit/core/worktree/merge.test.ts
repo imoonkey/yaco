@@ -98,6 +98,37 @@ describe("merge --mode local", () => {
     expect(readFileSync(join(worktree, "notes"), "utf-8")).toBe("mine");
   });
 
+  it("does not lose an ignored file that a commit of the branch adds and the next one deletes", () => {
+    writeFileSync(join(repo, ".git", "info", "exclude"), ".yaco/\nnotes\n");
+    commit(repo, "c", "main moved");
+    writeFileSync(join(worktree, "notes"), "theirs");
+    git(worktree, "add", "-f", "notes");
+    git(worktree, "commit", "-qm", "add");
+    git(worktree, "rm", "-q", "notes");
+    git(worktree, "commit", "-qm", "delete");
+    writeFileSync(join(worktree, "notes"), "mine");
+    expect(() => merge()).toThrow(expect.objectContaining({ code: "CONFLICT" }));
+    expect(readFileSync(join(worktree, "notes"), "utf-8")).toBe("mine");
+  });
+
+  it("merges the branch and not a tag with its name", () => {
+    git(repo, "tag", "task/one");
+    commit(worktree, "c", "later");
+    merge();
+    expect(git(repo, "rev-parse", "refs/heads/main")).toBe(git(worktree, "rev-parse", "HEAD"));
+  });
+
+  it("merges when main deleted a file that is private now", () => {
+    commit(repo, "notes", "old");
+    git(worktree, "rebase", "-q", "main");
+    git(repo, "rm", "-q", "notes");
+    git(repo, "commit", "-qm", "delete");
+    writeFileSync(join(repo, ".git", "info", "exclude"), ".yaco/\nnotes\n");
+    writeFileSync(join(repo, "notes"), "mine");
+    expect(merge()).toMatchObject({ merged: true });
+    expect(readFileSync(join(repo, "notes"), "utf-8")).toBe("mine");
+  });
+
   it("merges a folder that becomes a file, and a file that becomes a folder", () => {
     mkdirSync(join(worktree, "dir"));
     commit(worktree, "dir/x", "x");
