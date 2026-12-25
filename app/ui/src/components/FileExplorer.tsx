@@ -95,9 +95,6 @@ interface FileExplorerProps {
 
 const FileExplorerInner = forwardRef<FileExplorerHandle, FileExplorerProps>(
 function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFolders, dirtyPaths, selectedFile, onSelectFile, onPreviewFile, onExpandDir, onFocusExplorer, onContextFolder, onNodeFocused, onFileRenamed, onFileDeleted, patchTree, refreshTree }, ref) {
-  const containerRef = useRef<HTMLDivElement>(null)
-  const resizeObserverRef = useRef<ResizeObserver | null>(null)
-  const rafIdRef = useRef<number | null>(null)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const treeRef = useRef<any>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
@@ -127,36 +124,16 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
     setPendingCreate(null)
   }, [])
 
-  const measureContainer = useCallback((node?: HTMLDivElement | null) => {
-    const container = node ?? containerRef.current
-    if (!container) return
-    const { width, height } = container.getBoundingClientRect()
-    const next = {
-      width: Math.round(width),
-      height: Math.round(height),
+  const setContainerNode = useCallback((node: HTMLDivElement) => {
+    const measure = () => {
+      const rect = node.getBoundingClientRect()
+      const next = { width: Math.round(rect.width), height: Math.round(rect.height) }
+      setSize(current => current.width === next.width && current.height === next.height ? current : next)
     }
-    setSize(current => current.width === next.width && current.height === next.height ? current : next)
-  }, [])
-
-  const setContainerNode = useCallback((node: HTMLDivElement | null) => {
-    if (rafIdRef.current != null) {
-      window.cancelAnimationFrame(rafIdRef.current)
-      rafIdRef.current = null
-    }
-    resizeObserverRef.current?.disconnect()
-    containerRef.current = node
-    if (!node) return
-    measureContainer(node)
-    resizeObserverRef.current = new ResizeObserver(() => measureContainer(node))
-    resizeObserverRef.current.observe(node)
-    rafIdRef.current = window.requestAnimationFrame(() => measureContainer(node))
-  }, [measureContainer])
-
-  useEffect(() => () => {
-    resizeObserverRef.current?.disconnect()
-    if (rafIdRef.current != null) {
-      window.cancelAnimationFrame(rafIdRef.current)
-    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    return () => observer.disconnect()
   }, [])
 
   useEffect(() => {
