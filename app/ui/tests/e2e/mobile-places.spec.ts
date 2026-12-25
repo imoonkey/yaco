@@ -73,6 +73,8 @@ test('the tap on a notification shows the end of a chat that was left further up
   await tap()
   await expect(answer(page, 39)).toBeInViewport()
 
+  // With a draft the list gets lower after it is there, and its place is set again.
+  await page.getByRole('textbox', { name: 'Message' }).fill('one\ntwo\nthree')
   await readAt(page, 20)
   await pane(page, 'Browse').click()
   await selectProject(page, other.name)
