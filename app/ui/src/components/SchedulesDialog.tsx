@@ -3,7 +3,7 @@ import { Play, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { DialogShell } from './DialogShell'
 import { ScheduleForm } from './ScheduleForm'
-import { runScheduleNow, updateSchedule, useSchedules, type Schedule } from '../hooks/useSchedules'
+import { runScheduleNow, updateSchedule, useSchedules, type Schedule, type ScheduleRun } from '../hooks/useSchedules'
 import { getProviderUi } from '../lib/providerUi'
 import type { Project } from '../types'
 
@@ -15,24 +15,25 @@ function formatTime(iso: string, timeZone: string): string {
   })
 }
 
-function LastRun({ run, timeZone, onOpenSession }: {
-  run: Schedule['lastRun']
+function Run({ run, label = '', timeZone, onOpenSession }: {
+  run: ScheduleRun
+  label?: string
   timeZone: string
   onOpenSession: (project: string, session: string) => void
 }) {
-  if (!run) return <>Never ran</>
-  const { at, project, session, error, dueAt, skippedAt } = run
+  const { at, project, session, error, newBecause, dueAt, skippedAt, skipReason = 'the last run still worked' } = run
   const time = formatTime(at, timeZone)
   return (
     <>
-      Last {time}{dueAt && ` · late, for ${formatTime(dueAt, timeZone)}`}
+      {label}{time}{dueAt && ` · late, for ${formatTime(dueAt, timeZone)}`}
       {error && <span className="text-[var(--sol-red)] break-words"> · {error}</span>}
       {!error && project && session && (
         <> · <button type="button" onClick={() => onOpenSession(project, session)} className="cursor-pointer text-[var(--sol-blue)] hover:underline">Open session</button></>
       )}
       {!error && project && !session && ' · session closed'}
       {!error && !project && ' · starting…'}
-      {skippedAt && <span className="block text-[var(--sol-orange)]">Skipped {formatTime(skippedAt, timeZone)}: the last run still worked</span>}
+      {newBecause && <span className="block break-words">New session: {newBecause}</span>}
+      {skippedAt && <span className="block text-[var(--sol-orange)] break-words">Skipped {formatTime(skippedAt, timeZone)}: {skipReason}</span>}
     </>
   )
 }
@@ -45,7 +46,7 @@ function ScheduleRow({ schedule, timeZone, onEdit, onChanged, onOpenSession }: {
   onOpenSession: (project: string, session: string) => void
 }) {
   const [busy, setBusy] = useState(false)
-  const { id, name, project, provider, enabled, nextRun, lastRun } = schedule
+  const { id, name, project, provider, session, enabled, nextRun, lastRun, earlierRuns } = schedule
 
   const act = async (action: () => Promise<void>) => {
     setBusy(true)
@@ -72,10 +73,18 @@ function ScheduleRow({ schedule, timeZone, onEdit, onChanged, onOpenSession }: {
       <div className="flex-1 min-w-0 text-ui-sm text-[var(--sol-text)]" style={{ lineHeight: 'var(--lh-normal)' }}>
         <button type="button" onClick={onEdit} title="Edit" className="block w-full text-left truncate cursor-pointer hover:underline">
           <span className="text-ui-md font-semibold text-[var(--sol-text-dark)]">{name}</span>
-          {' '}{project} · {getProviderUi(provider).label}
+          {' '}{project} · {getProviderUi(provider).label}{session === 'same' && ' · same session'}
         </button>
         <div>{nextRun ? `Next ${formatTime(nextRun, timeZone)}` : enabled ? 'Its time is over' : 'Off'}</div>
-        <div><LastRun run={lastRun} timeZone={timeZone} onOpenSession={onOpenSession} /></div>
+        <div>{lastRun ? <Run run={lastRun} label="Last " timeZone={timeZone} onOpenSession={onOpenSession} /> : 'Never ran'}</div>
+        {earlierRuns.length > 0 && (
+          <details>
+            <summary className="w-fit cursor-pointer hover:underline">Earlier runs ({earlierRuns.length})</summary>
+            <ul>
+              {earlierRuns.map((run) => <li key={run.at}><Run run={run} timeZone={timeZone} onOpenSession={onOpenSession} /></li>)}
+            </ul>
+          </details>
+        )}
       </div>
       <button
         type="button" aria-label={`Run ${name} now`} title="Run now" disabled={busy} className={ICON_BUTTON}

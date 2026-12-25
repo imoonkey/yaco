@@ -9,10 +9,10 @@ import { requireJson } from '../middleware/json'
 
 /** A change can wait 5 s for the lock. */
 const CHANGE_TIMEOUT_MS = 10_000
-/** A start takes 10 s at most, and it takes the lock two times. */
-const RUN_TIMEOUT_MS = 30_000
+/** A long prompt in a session on a busy computer. A start takes 30 s at most. */
+const RUN_TIMEOUT_MS = 270_000
 
-const TEXT_FIELDS = new Set(['name', 'project', 'provider', 'prompt', 'cron'])
+const TEXT_FIELDS = new Set(['name', 'project', 'provider', 'prompt', 'cron', 'session'])
 
 const app = new Hono()
 

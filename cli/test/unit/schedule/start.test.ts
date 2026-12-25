@@ -1,6 +1,6 @@
 /** The start of a run, with a stub `yaco` that is slow or fails. */
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -25,11 +25,20 @@ const stub = (body: string) => {
   chmodSync(join(dir, "yaco"), 0o755);
 };
 const state = (pid: number) => JSON.stringify({ handle: "a", createdAt: "now", status: "starting", pid });
-const run = (timeoutMs?: number) => startSession("codex", "a", dir, "look", timeoutMs);
+const run = (timeoutMs?: number) => startSession("codex", "a", dir, "look", undefined, timeoutMs);
 
 it("returns the session when it has a process", async () => {
   stub(`echo '${state(7)}' > '${dir}/sessions/a.json'; sleep 1`);
   expect(await run()).toMatchObject({ handle: "a", pid: 7 });
+});
+
+it("waits until an old conversation is open, or cannot open", async () => {
+  const resume = () => startSession("codex", "a", dir, "look", "id-1");
+  stub(`echo "$@" > '${dir}/args'; echo '${state(7)}' > '${dir}/sessions/a.json'; sleep 0.5; rm '${dir}/sessions/a.json'; echo '{"error":{"message":"no conversation"}}' >&2; exit 1`);
+  await expect(resume()).rejects.toThrow(/^no conversation$/);
+  expect(readFileSync(join(dir, "args"), "utf-8").trim()).toBe("agent start codex --resume id-1 look -n a --json");
+  stub(`echo '${state(7)}' > '${dir}/sessions/a.json'; sleep 0.5; echo '${state(7).replace("starting", "processing")}' > '${dir}/sessions/a.json'; sleep 1`);
+  expect(await resume()).toMatchObject({ handle: "a", status: "processing" });
 });
 
 it("gives the message of an error envelope", async () => {

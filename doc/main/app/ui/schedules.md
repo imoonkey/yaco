@@ -22,7 +22,7 @@ A schedule starts an agent session at set times. The session is a normal one: it
 
 The clock icon in the header of the Projects panel opens it, on a desktop and on a phone. The list is for all projects. Agents make schedules with `yaco schedule`; an open dialog shows such a change at once, and a start of the CLI that failed after 30 seconds at most.
 
-A row has the on/off switch, the name, the project, the agent, the next time, the last run and "Run now". The last run has a link to its session, or its error, and says when it started late. The link follows a rename. When the session is closed, there is no link. A click on the name opens the form.
+A row has the on/off switch, the name, the project, the agent, "same session" when all runs share one, the next time, the last run, the earlier runs (closed, up to 9, and more only while their sessions are open) and "Run now". The last run has a link to its session, or its error, and says when it started late. The link follows a rename. When the session is closed, there is no link; when its conversation is open in another session, the link leads there. A click on the name opens the form.
 
 The form has presets (once, hourly, daily, weekdays, weekly) and a cron text for all other times. The presets are only in the form: the server stores one text, and a text that fits a preset opens as that preset.
 
@@ -34,9 +34,23 @@ The form has presets (once, hourly, daily, weekdays, weekly) and a cron text for
 - When the hour field names hours, each time runs one time in a day. A time that a clock change removes runs later by the change (02:30 runs at 03:30), and a time that it repeats runs the first time. One exception: a time that a change over midnight removes from the evening before (`America/Nuuk`) is not run.
 - With `*` in the hour field, the runs follow the clock: a time that a clock change removes is not run, and a time that it repeats runs two times.
 
+## New Session or the Same One
+
+`session` says where a run works. `new` (the default, also for a schedule from before the setting): each run is a new session. `same`: all runs are in one conversation. Each prompt is then marked as a message of `yaco-schedule`, also the first one: Chat does not show it as text of the user, and it does not count as an answer of the user. A slash command has no mark, so Chat shows it as any command, but it does not count as the user either. A run does the first of these that is possible:
+
+1. The session of the last run is idle: the prompt goes to it as a message. A session that the user renamed or wrote to stays the session of the schedule, and so does one in which the user opened the conversation.
+2. The session is closed or crashed, or the computer started again: the conversation is opened again by its id, under the same name, with the prompt as its next message. A crashed row keeps its name until it is closed, so the new one then gets a number.
+3. A new session, and the run says why: the agent or the project of the schedule changed, or the conversation is gone or does not open.
+
+A session that works or asks skips the run, as for `new`. So does one whose terminal shows a dialog or unsent text: nothing is typed, and the row has the reason. "Run now" gives the reason as its error, and can be used again in the same minute.
+
+The context grows with each run, and the agent compacts it as in each long session. The session of a `same` schedule is not closed by a run while the setting is `same`.
+
+Two limits. A Codex session keeps the account of its start: after a change of the account, close it, and the next run opens the conversation with the new one. A `claude --resume` or `codex resume` outside tmux is not known to yaco, so a run can open the same conversation a second time.
+
 ## Rules of a Run
 
-- The session has the name `<schedule>-<MMDD>-<HHMM>` and starts in the root of the project.
+- A new session has the name `<schedule>-<MMDD>-<HHMM>` and starts in the root of the project.
 - While the last run is `starting`, `processing` or `blocked`, a new run is skipped, and the row says so. An idle session does not block. "Run now" and `yaco schedule run` obey the same rule.
 - One schedule starts at most one session in a minute, also after a restart.
 - Just before a start, the schedule is read again: one that is deleted, turned off or moved to another time in the meantime does not start.
@@ -46,6 +60,6 @@ The form has presets (once, hourly, daily, weekdays, weekly) and a cron text for
 - The same holds for a restart of the server during the starts of a minute: the next look takes those that did not start.
 - A start that fails is not tried again.
 - "Run now" also works for a schedule that is off.
-- The sessions of the last 3 runs stay open. After each start, an older one that is idle is closed, and its conversation stays in History. It stays open while it is open in a terminal, pinned, for a day after its end when the user read it, the parent of a session, has a question open (`yaco agent ask`, or the one of Codex that does not stop it), or has work in the background (only Claude tells this). One to which the user wrote is theirs and is never closed.
-- A run that the usage limit stopped goes on by itself after the reset. So the next run closes it, and only one waits.
+- The sessions of the last 3 runs stay open. After each start, an older one that a schedule started and that is idle is closed, and its conversation stays in History. It stays open while it is open in a terminal, pinned, for a day after its end when the user read it, the parent of a session, has a question open (`yaco agent ask`, or the one of Codex that does not stop it), or has work in the background (only Claude tells this). One to which the user wrote is theirs and is never closed.
+- A run that the usage limit stopped goes on by itself after the reset. So with `new` the next run closes it, and only one waits. With `same` the next run is skipped while the menu of the limit is open.
 - The prompt has at most 8 KB, because it is part of one tmux command. A single quote counts as 4 bytes. A prompt cannot start with `-`: the agent CLI reads that as an option.

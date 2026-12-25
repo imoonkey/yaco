@@ -11,7 +11,7 @@ import { readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
 import { CODEX_PLAN } from "../../lib/core/agent/prompts.ts";
 import { readState, updateState } from "../../lib/core/agent/session-state.ts";
 import { noSession } from "./no-session.ts";
-import { validateName, setStatus, startCompact, type SessionState } from "../../lib/core/agent/model.ts";
+import { SCHEDULE_SENDER, validateName, setStatus, startCompact, type SessionState } from "../../lib/core/agent/model.ts";
 import { callingAgent, type CallingAgent } from "../../lib/core/agent/whoami.ts";
 
 export interface SendOptions {
@@ -21,6 +21,8 @@ export interface SendOptions {
   /** Absolute paths. Implies `ifReady`. */
   images?: readonly string[];
   from?: CallingAgent | null;
+  /** The prompt of a schedule: not of the user, and only for an idle session. */
+  scheduled?: boolean;
   /** The session id that the text is for: the name can have another one by now. */
   conversation?: string;
 }
@@ -35,12 +37,15 @@ export function assertMayAnswer(from: CallingAgent | null, session: SessionState
   if (from !== null && (from === "unknown" || !isParentOf(from, session))) throw new CliError(ErrCode.CONFLICT, refusal);
 }
 
+const SCHEDULE: CallingAgent = { handle: SCHEDULE_SENDER, createdAt: "", sessionId: "" };
+
+const isIdle = ({ status }: SessionState) => status === "idle";
 const isReady = ({ status }: SessionState) => status === "idle" || status === "processing";
 
 export async function sendExclusive(name: string, message: string, opts: SendOptions = {}): Promise<void> {
   validateName(name);
   const target = inputTarget(name);
-  const from = sender();
+  const from = opts.scheduled ? SCHEDULE : sender();
   return withSendLock(name, "yaco agent send", async () => {
     if (!(await sentToInbox(target, message, { from, ...opts }))) send(target, message, { from, ...opts });
   });
@@ -49,10 +54,11 @@ export async function sendExclusive(name: string, message: string, opts: SendOpt
 const markFrom = (from: CallingAgent, text: string): string =>
   markAgentMessage({ from: from === "unknown" ? "unknown-agent" : from.handle, text });
 
-/** False when the message must go through the input box: also an answer, which goes to a dialog. */
-async function sentToInbox(target: InputTarget, message: string, { from = null, ifReady = false, images = [], conversation }: SendOptions): Promise<boolean> {
+/** False when the message must go through the input box: also an answer, which goes to a dialog, and the prompt of a
+ * schedule. That is an order of the user, and Claude tells the agent that a message in its inbox is not. */
+async function sentToInbox(target: InputTarget, message: string, { from = null, ifReady = false, images = [], scheduled = false, conversation }: SendOptions): Promise<boolean> {
   const state = readState(target.handle);
-  if (from === null || images.length > 0 || isSlashCommand(message) || state?.createdAt !== target.createdAt) return false;
+  if (from === null || scheduled || images.length > 0 || isSlashCommand(message) || state?.createdAt !== target.createdAt) return false;
   if (conversation !== undefined && state.sessionId !== conversation) return false;
   if (ifReady && !isReady(state)) return false;
   if (!takesText(state) && from !== "unknown" && isParentOf(from, state)) return false;
@@ -70,13 +76,13 @@ async function sentToInbox(target: InputTarget, message: string, { from = null, 
 const CODEX_QUIET_COMMAND = /^\/(clear|new|rename|model|status|permissions)(\s|$)/;
 
 /** The caller holds the send lock. */
-export function send(target: InputTarget, message: string, { ifReady = false, images = [], from = null, conversation }: SendOptions = {}): void {
+export function send(target: InputTarget, message: string, { ifReady = false, images = [], from = null, scheduled = false, conversation }: SendOptions = {}): void {
   const name = target.handle;
   // Only a plain send to a `blocked` session goes to a dialog: that is its purpose. An unknown
   // startup screen gets nothing.
   const now = readState(name);
   if (conversation !== undefined && now?.sessionId !== conversation) throw new CliError(ErrCode.CONFLICT, "the session has another conversation now");
-  const mustBeReady = ifReady || images.length > 0;
+  const mustBeReady = ifReady || scheduled || images.length > 0;
   const answers = !mustBeReady && now !== null && !takesText(now) && now.createdAt === target.createdAt;
   if (answers) {
     assertSession(name);
@@ -91,7 +97,7 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
     }
   }
   const accepts = mustBeReady ? isReady : takesText;
-  const before = answers ? now : firstLook(target, accepts);
+  const before = answers ? now : firstLook(target, scheduled ? isIdle : accepts); // The hint then says `processing`.
 
   const marked = from === null || answers || isSlashCommand(message) ? message : markFrom(from, message);
   // A space keeps the first path from the last word, and closes a popup too.
@@ -99,7 +105,7 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
   const marks = images.length > 0 ? imageMarks(message) + images.length : 0;
   const isCompact = /^\/compact(\s|$)/.test(message);
   const isQuiet = target.provider === "codex" && CODEX_QUIET_COMMAND.test(message);
-  const hint = isQuiet ? null : writeProcessingHint(before, isCompact);
+  const hint = isQuiet ? null : writeProcessingHint(before, isCompact, scheduled && isSlashCommand(message) ? message.trim() : undefined);
   try {
     sendKeys(name, text, (typed, attached, screen) => {
       if (answers) {
@@ -136,14 +142,14 @@ function firstLook(target: InputTarget, accepts: InputCheck["accepts"]): Session
 
 /** Text also answers a question, so that block clears. It grants no permission and approves no
  * trust screen: those stay. */
-function writeProcessingHint(before: SessionState, isCompact: boolean): SessionState | null {
+function writeProcessingHint(before: SessionState, isCompact: boolean, scheduledCommand?: string): SessionState | null {
   if (before.status !== "idle" && before.blockReason !== "question") return null;
   return updateState(before, (current) => {
     if (current.statusEnteredAt !== before.statusEnteredAt || current.status !== before.status) return null; // A hook knows better.
     // One message can answer only the first of several questions: the hook says when the dialog is
     // gone.
     if (readOpenPromptsSync(current.handle, current.createdAt).open.length > 0) return null;
-    const hint = { ...current };
+    const hint = { ...current, scheduledCommand };
     if (isCompact) startCompact(hint);
     else setStatus(hint, "processing");
     return hint;
@@ -155,6 +161,6 @@ function revertHint(before: SessionState, hint: SessionState): void {
   if (!hasSession(hint.handle)) return;
   const { status, statusEnteredAt, blockReason, idleReason, notice } = before;
   updateState(hint, (current) => (current.statusEnteredAt === hint.statusEnteredAt && current.turn?.id === hint.turn?.id
-    ? { ...current, status, statusEnteredAt, blockReason, idleReason, notice, beforeCompact: undefined }
+    ? { ...current, status, statusEnteredAt, blockReason, idleReason, notice, beforeCompact: undefined, scheduledCommand: undefined }
     : null));
 }

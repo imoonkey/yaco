@@ -113,3 +113,10 @@ it("a person and a slash command go through the input box", async () => {
   await sendExclusive("w", "hi");
   expect(m.pasted).toEqual(["/compact", "hi"]);
 });
+
+it("the prompt of a schedule goes through the input box with its mark: in the inbox it would not be of the user", async () => {
+  m.deliver = () => { throw new Error("inbox"); };
+  session();
+  await sendExclusive("w", "look", { scheduled: true });
+  expect(m.pasted).toEqual(['<yaco-message from="yaco-schedule">\nlook\n</yaco-message>']);
+});

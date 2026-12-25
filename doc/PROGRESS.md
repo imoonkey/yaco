@@ -1,3 +1,9 @@
+## 2026-12-25: A schedule can go on in one session
+
+- A schedule has the setting "Session": a new one for each run (as before), or the same one for all runs (`yaco schedule add|set --session same`). Then the prompt is a message of the schedule in the session of the last run. A closed session is opened again; when that is not possible, a new one starts and the run says why.
+- The list keeps the last 10 runs of a schedule, each with its session.
+- -> See: [schedules.md](main/app/ui/schedules.md), [schedule.md](main/cli/schedule.md)
+
 ## 2026-12-25: A delete in the explorer goes to the trash
 
 - One rename to the trash of the system on the same disk: `~/.local/share/Trash` or `.Trash-<uid>` at the top of another disk (freedesktop rules), `~/.Trash` or `.Trashes/<uid>` on a Mac. A toast offers Undo for 8 s. There is no question any more, except where a rename is not possible.

@@ -23,7 +23,7 @@ beforeEach(() => {
   writeFileSync(join(home, "projects.json"), JSON.stringify([{ id: "demo", path: "/demo" }]));
 });
 
-const INPUT: ScheduleInput = { name: "triage", project: "demo", provider: "codex", prompt: "look", cron: "0 9 * * 1-5", enabled: true };
+const INPUT: ScheduleInput = { name: "triage", project: "demo", provider: "codex", prompt: "look", cron: "0 9 * * 1-5", session: "new" as const, enabled: true };
 
 describe("validation", () => {
   it.each([

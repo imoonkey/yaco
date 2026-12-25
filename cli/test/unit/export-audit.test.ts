@@ -745,6 +745,8 @@ const FORBIDDEN_SUBSYSTEMS: Record<string, string[]> = {
     "src/lib/core/schedule/run.ts",
     "src/lib/core/schedule/start.ts",
     "src/lib/core/schedule/close.ts",
+    "src/lib/core/schedule/conversation.ts",
+    "src/lib/core/schedule/send.ts",
   ],
   // Not one of the design's five names, but the module's own header states the
   // same invariant: a blocked thread in an exported read is a stalled server.

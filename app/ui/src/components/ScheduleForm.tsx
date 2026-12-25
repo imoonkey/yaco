@@ -30,6 +30,7 @@ export function ScheduleForm({ schedule, projects, defaultProject, timeZone, onD
   const [project, setProject] = useState(schedule?.project ?? defaultProject)
   const [provider, setProvider] = useState(schedule?.provider ?? AGENTS[0])
   const [prompt, setPrompt] = useState(schedule?.prompt ?? '')
+  const [session, setSession] = useState(schedule?.session ?? 'new')
   const [when, setWhen] = useState(() => fromCron(schedule?.cron ?? DEFAULT_CRON))
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -51,7 +52,7 @@ export function ScheduleForm({ schedule, projects, defaultProject, timeZone, onD
 
   const save = (e: FormEvent) => {
     e.preventDefault()
-    const input = { name, project, provider, prompt, cron: toCron(when) }
+    const input = { name, project, provider, prompt, cron: toCron(when), session }
     if (!schedule) return void submit(() => createSchedule({ ...input, enabled: true }))
     // The form writes `05 9 * * *` as `5 9 * * *`: that is not a change of the user.
     const old = { ...schedule, cron: toCron(fromCron(schedule.cron)) }
@@ -129,9 +130,19 @@ export function ScheduleForm({ schedule, projects, defaultProject, timeZone, onD
             </Field>
           )}
         </div>
+        {when.preset !== 'once' && (
+          <Field label="Session">
+            <select className={CONTROL} value={session} onChange={(e) => setSession(e.target.value as typeof session)}>
+              <option value="new">A new session for each run</option>
+              <option value="same">All runs in the same session</option>
+            </select>
+          </Field>
+        )}
         <p className="text-ui-sm text-[var(--sol-text)]" style={{ lineHeight: 'var(--lh-normal)' }}>
           {when.preset === 'custom' && 'Minute, hour, day of month, month, day of week: */30 * * * * is each 30 minutes. '}
-          {when.preset !== 'once' && 'The sessions of the last 3 runs stay open. '}
+          {when.preset !== 'once' && (session === 'new'
+            ? 'The sessions of the last 3 runs stay open. '
+            : 'Each run is a message in that session. If it is closed, the next run opens it again. Its context grows with each run. ')}
           Time zone: {timeZone}.
         </p>
         {error && <p role="alert" className="text-ui-sm text-[var(--sol-red)]">{error}</p>}
