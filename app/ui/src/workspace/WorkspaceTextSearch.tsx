@@ -30,7 +30,7 @@ type SearchOptions = {
 
 const MAX_FILES = 30
 const MAX_MATCHES_PER_FILE = 10
-const DEBOUNCE_MS = 300
+const DEBOUNCE_MS = 150
 const MIN_QUERY_LEN = 3
 
 export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
@@ -178,6 +178,7 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
     clearTimeout(debounceRef.current)
     if (!q) { executeSearch(q, opts); return }
     if (q.length < MIN_QUERY_LEN) return
+    abortRef.current?.abort()
     requestRef.current = { q, opts }
     debounceRef.current = setTimeout(() => executeSearch(q, opts), DEBOUNCE_MS)
   }, [executeSearch])
