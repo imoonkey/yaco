@@ -15,9 +15,11 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
   session says how to open it, and `yaco-app` says what to do when it cannot start. `yaco worktree`
   works in a repository with the branch `master`. The README shows a second agent in a worktree, and the phone.
 - **What did this agent change?** One click on the folder below the chat, or "Show changes" in the menu of a session,
-  lists all that it changed in its worktree, committed or not. In a diff, ‹ and › go to the next file, a
-  click on a line number copies `file:line` for your next message, and Open file goes to the place in the file.
+  lists all that it changed in its worktree, committed or not. In a diff, ‹ and › go to the next file,
+  and Open file goes to the place in the file.
   The commits of the branch are above the files, and a click on one shows only that commit.
+- **Comments on lines of a diff** (a trial). A click on a line number opens a box, and your comments collect in the
+  message to the agent, each with its file, line and code. You send it. A second click on the number copies `file:line`.
 - **Schedules in one session.** All runs of a schedule can go on in the same session: "Session" in the form, or `--session same`.
 - **From an idea to an agent.** A field above the worktree list makes a worktree, and the bar of the selected
   worktree starts Claude or Codex in it. A ready task has a Start button: the agent works in the worktree of

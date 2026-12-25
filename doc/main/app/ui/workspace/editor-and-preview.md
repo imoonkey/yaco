@@ -346,7 +346,7 @@ Rich diff rendering for git-changed files. Uses `DiffTab` component (`ui/src/wor
 - **Syntax highlighting**: per-line tokenization reusing the editor's Lezer parsers + `editorHighlight` style (`lib/diffHighlight.ts`); syntax drives foreground, add/del drive background tint, word-diff backgrounds layer on top via `mergeSyntaxAndWord`. Per-line (GitHub-style) since a diff only carries hunk fragments — multi-line constructs may be approximate. Falls back to plain text for unsupported languages or before the async parser loads.
 - **View mode**: persisted to `localStorage["yaco-diff-viewmode"]`
 - **Navigation**: `j`/`k` or ↑/↓ for the changes of the file, `[`/`]` or ‹/› for the files of the list that the diff is in (Changes or a comparison), and a click on `2 / 6` shows that list
-- **Reference of a line**: a click on a number of the new file copies `path:line`, and a Shift click `path:from-to`
+- **Number of a line** of the new file: a click is for a [comment](explorer-and-changes.md#comments-on-lines) to an agent. With no agent to get it, the click copies `path:line`, and a Shift click `path:from-to`
 - **Open file**: opens the file at the active change
 - **Context collapse**: long in-hunk context runs collapse with expand-on-click; inter-hunk gaps show non-expandable "N unchanged lines omitted"
 - **Single line number column**: a new file shows only new line numbers, a deleted one only old ones

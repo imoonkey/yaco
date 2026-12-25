@@ -1,16 +1,15 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react'
 import { ChevronLeft, ChevronRight, ChevronsUpDown, FileText, GitBranch } from 'lucide-react'
-import { toast } from 'sonner'
 
 import type { ParsedFileDiff, DiffRow, DiffSegment } from '../../lib/parseDiff'
 import type { DiffHunk } from '../../lib/parseDiff'
 import type { GitChange } from '../../types'
 import { FileTypeIcon } from '../../components/fileExplorerIcons'
 import { GIT_COLORS } from '../../components/fileGitColors'
-import { writeTextToClipboard } from '../../lib/clipboard'
 import { ImagePreview } from '../ImagePreview'
 import { parentOf } from '../compareState'
 import { useBackLayer } from '../../hooks/useBackLayer'
+import { LineComment, type LinePicker } from './LineComment'
 import { loadDiffHighlighter, mergeSyntaxAndWord, type LineTokenizer } from '../../lib/diffHighlight'
 
 const VIEW_MODE_KEY = 'yaco-diff-viewmode'
@@ -110,12 +109,12 @@ function Segments({ segments, highlight, tokenize }: { segments: DiffSegment[]; 
   )
 }
 
-/** `isNew`: a number of the file as it is now. A click on it copies the reference of the line. */
+/** `isNew`: a number of the file as it is now. A click on it is for a comment on the line. */
 function LineNum({ num, isNew, style }: { num: number | null; isNew?: boolean; style?: React.CSSProperties }) {
   return (
     <span
-      data-copy-line={isNew && num !== null ? num : undefined}
-      title={isNew && num !== null ? 'Copy the reference of this line. Shift: a range' : undefined}
+      data-pick-line={isNew && num !== null ? num : undefined}
+      title={isNew && num !== null ? 'Comment on this line, or copy its reference' : undefined}
       style={{
         display: 'inline-block',
         width: 34,
@@ -773,7 +772,7 @@ export function DiffTab({
       const root = rootRef.current
       const target = e.target as HTMLElement
       if (!root || !(target === document.body || root.contains(target))) return
-      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return
+      if (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return
 
       if (e.key === 'j') {
         e.preventDefault()
@@ -801,18 +800,10 @@ export function DiffTab({
     })
   }, [])
 
-  const rangeStart = useRef<number | null>(null)
-  const copyLine = (e: React.MouseEvent) => {
-    const line = Number((e.target as HTMLElement).closest<HTMLElement>('[data-copy-line]')?.dataset.copyLine)
-    if (!line) return
-    const start = e.shiftKey ? rangeStart.current ?? line : line
-    rangeStart.current = start
-    const range = start === line ? line : `${Math.min(start, line)}-${Math.max(start, line)}`
-    const reference = `${parsed.path}:${range}`
-    void writeTextToClipboard(reference).then(copied => {
-      if (copied) toast(`Copied ${reference}`, { id: 'line-reference', duration: 2000, ...(isMobile && { position: 'bottom-center' }) })
-      else toast.error('The browser refused the copy')
-    })
+  const picker = useRef<LinePicker>(null)
+  const pickLine = (e: React.MouseEvent) => {
+    const line = Number((e.target as HTMLElement).closest<HTMLElement>('[data-pick-line]')?.dataset.pickLine)
+    if (line) picker.current?.(line, e.shiftKey)
   }
 
   return (
@@ -840,7 +831,7 @@ export function DiffTab({
       ) : <div
         ref={scrollRef}
         data-testid="diff-scroller"
-        onClick={copyLine}
+        onClick={pickLine}
         onScroll={keepPlace}
         style={{
           flex: 1,
@@ -898,6 +889,7 @@ export function DiffTab({
           )
         })}
       </div>}
+      <LineComment ref={picker} placeKey={placeKey} parsed={parsed} compare={diffFiles?.refs?.compare} scroller={scrollRef} isMobile={isMobile} />
     </div>
   )
 }

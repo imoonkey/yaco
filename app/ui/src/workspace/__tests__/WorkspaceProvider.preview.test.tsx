@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, render, renderHook } from '@testing-library/react'
 
 const signals = vi.hoisted(() => new Map<string, () => void>())
 vi.mock('../../hooks/useSSE', () => ({ readFailed: () => {}, useSSERefresh: (channel: string, refresh: () => void) => { signals.set(channel, refresh) }, addSSEListener: () => () => {} }))
 
 import { toast } from 'sonner'
 import type { AgentSession } from '../../types'
+import { compareKey, useCompareState } from '../compareState'
 import { WorkspaceProvider, type WorkspaceProviderProps } from '../WorkspaceProvider'
 import { useWorkspaceCommands, useWorkspaceEditorBuffers, useWorkspaceSelection, type WorkspaceCommands } from '../context'
 
@@ -40,7 +41,7 @@ describe('Show changes of a folder that is not in the list of worktrees', () => 
     function Probe() { commands = useWorkspaceCommands(); return null }
     const tree = (over: object) => <WorkspaceProvider {...props} onWorktreeSelect={onWorktreeSelect} refreshWorktrees={refreshWorktrees} {...over}><Probe /></WorkspaceProvider>
     const { rerender } = render(tree({}))
-    act(() => commands.showChangesOf(folder))
+    act(() => commands.showChangesOf(folder, 'fixer'))
     expect(toastError).not.toHaveBeenCalled()
     return { onWorktreeSelect, show: (over: object) => rerender(tree(over)), asked: () => act(async () => answer()) }
   }
@@ -49,6 +50,7 @@ describe('Show changes of a folder that is not in the list of worktrees', () => 
     show({ worktrees: [{ id: folder }] })
     await asked()
     expect(onWorktreeSelect.mock.calls).toEqual([[folder]])
+    expect(renderHook(() => useCompareState(compareKey('p', folder))).result.current.agent).toBe('fixer')
     expect(toastError).not.toHaveBeenCalled()
   })
   it('asks for the list first for a worktree in another folder of the project', async () => {

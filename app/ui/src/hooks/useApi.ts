@@ -523,6 +523,10 @@ export async function sendToSession(name: string, text: string, images: string[]
   await postJson(`/sessions/${encodeURIComponent(name)}/send`, { text, images }, SESSION_LIMIT_MS + images.length * SEND_IMAGE_LIMIT_MS)
 }
 
+/** Into its empty input box, and not sent. */
+export const draftToTerminal = (name: string, text: string): Promise<void> =>
+  postJson(`/sessions/${encodeURIComponent(name)}/send`, { text, draft: true }, SESSION_LIMIT_MS)
+
 export async function uploadImage(image: Blob): Promise<string> {
   return (await write<{ name: string }>('POST', `${API}/uploads`, image, UPLOAD_LIMIT_MS)).data.name
 }

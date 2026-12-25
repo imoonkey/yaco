@@ -64,5 +64,5 @@ export function useChatFiles(handle: string, sessionPath: string | undefined): C
     }, (e: unknown) => { toast.error(`Cannot open ${file.name}: ${errorText(e)}`) })
   }, [handle])
 
-  return { place, open, showChanges: commands.showChangesOf }
+  return { place, open, showChanges: folder => commands.showChangesOf(folder, handle) }
 }

@@ -16,10 +16,12 @@ type CompareState = {
   reveal: boolean
   /** Since "Show changes", the panel has half of its column. */
   roomy: boolean
+  /** The session that the user came from, or chose: it gets the comments on lines. */
+  agent: string | null
 }
 type CompareSlot = CompareState & { key: string }
 
-const DEFAULT_COMPARE: CompareState = { mode: false, base: null, head: WORKING_TREE, result: null, commit: null, ofCommit: null, reveal: false, roomy: false }
+const DEFAULT_COMPARE: CompareState = { mode: false, base: null, head: WORKING_TREE, result: null, commit: null, ofCommit: null, reveal: false, roomy: false, agent: null }
 
 // Discarded when the key changes: a way back to a project must not show its old compare.
 let compareSlot: CompareSlot | null = null
@@ -65,6 +67,11 @@ export function setOfCommit(key: string, ofCommit: CompareResult): void {
   const { commit, ofCommit: last } = readCompare(key)
   if (commit !== ofCommit.key || (ofCommit.error && last?.key === commit && !last.error)) return
   setCompare(key, { ofCommit })
+}
+
+export function renameCompareAgent(renames: ReadonlyMap<string, string>): void {
+  const agent = compareSlot?.agent && renames.get(compareSlot.agent)
+  if (agent) setCompare(compareSlot!.key, { agent })
 }
 
 function discardStaleCompare(key: string): void {

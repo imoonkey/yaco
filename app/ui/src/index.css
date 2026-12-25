@@ -1621,8 +1621,10 @@ button, input, textarea, select { text-rendering: inherit; }
   color: var(--sol-blue);
 }
 
-[data-copy-line] { cursor: pointer; }
-[data-copy-line]:hover { color: var(--sol-blue) !important; }
+[data-pick-line] { cursor: pointer; }
+[data-pick-line]:hover { color: var(--sol-blue) !important; }
+[data-pick-line][data-picked] { color: var(--sol-text-dark) !important; background: color-mix(in srgb, var(--sol-blue) 28%, transparent) !important; }
+.line-comment { display: flex; flex-direction: column; gap: 6px; padding: 6px 10px; flex-shrink: 0; border-top: 1px solid var(--sol-border); background: var(--sol-bg); color: var(--sol-text); }
 
 /* Toolbar visual separator */
 .toolbar-sep {
