@@ -1,8 +1,9 @@
 import { useCallback, useMemo } from 'react'
 import { isDiffTab, isFileTab, type FileState, type PreviewMode, type SplitDirection, type EditorTabView } from '../hooks/workspaceTypes'
 import { WorkspaceBreadcrumbs } from './WorkspaceBreadcrumbs'
+import { ContentsMenu } from './ContentsMenu'
 import { WorkspaceEditorArea } from './WorkspaceEditorArea'
-import { clampLine, readMarkdown, type FileLink } from './markdown'
+import { clampLine, readMarkdown, type FileLink, type Heading } from './markdown'
 import { isDelimitedFile, isHtmlFile, isMarkdownFile } from '../lib/binaryFiles'
 import type { DiffState } from './useWorkspaceDiff'
 import type { DiffHunk } from '../lib/parseDiff'
@@ -84,9 +85,14 @@ export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
     return { ...jumpRequest, line: readMarkdown(activeFileContent).headings.find(({ id }) => id === jumpRequest.anchor)?.line }
   }, [jumpRequest, activeFileContent])
 
+  const goToHeading = ({ line }: Heading) => {
+    if (activeFilePath) onSetJumpRequest({ key: newRequestKey(), path: activeFilePath, line, instanceId })
+  }
+
   return (
     <div className="flex-1 flex flex-col overflow-hidden min-w-0" style={{ backgroundColor: 'var(--sol-editor-bg)' }} onMouseDown={onFocusEditor}>
-      <WorkspaceBreadcrumbs activeTab={activeTab} rootPath={rootPath} onNavigateDir={onNavigateDir} />
+      <WorkspaceBreadcrumbs activeTab={activeTab} rootPath={rootPath} onNavigateDir={onNavigateDir}
+        contents={isMd && activeFileContent !== null ? <ContentsMenu content={activeFileContent} onSelect={goToHeading} /> : null} />
 
       <WorkspaceEditorArea
         activeTab={activeTab}
