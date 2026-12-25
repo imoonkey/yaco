@@ -216,6 +216,26 @@ describe('GET /:project/search-index — symlinked directories', () => {
     }
   })
 
+  it('lists a file with a conflict once, and an untracked repository only as a folder', async () => {
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: testProjectPath, stdio: 'pipe' })
+    const commit = async (text: string) => {
+      await writeFile(join(testProjectPath, 'both.txt'), text)
+      git('add', '.')
+      git('commit', '-q', '-m', text)
+    }
+    await commit('base')
+    git('checkout', '-q', '-b', 'side')
+    await commit('side')
+    git('checkout', '-q', '-')
+    await commit('main')
+    expect(() => git('merge', 'side')).toThrow()
+    await mkdir(join(testProjectPath, 'n/inner'), { recursive: true })
+    execFileSync('git', ['init', '-q', join(testProjectPath, 'n/inner')])
+    git('-C', 'n/inner', '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'x')
+
+    expect((await fetchIndex()).map(e => `${e.type} ${e.path}`).sort()).toEqual(['dir n', 'dir n/inner', 'file both.txt'])
+  })
+
   it('terminates on a self-referential symlink (loop -> .)', async () => {
     await symlink('.', join(testProjectPath, 'loop'))
     const entries = await Promise.race([
