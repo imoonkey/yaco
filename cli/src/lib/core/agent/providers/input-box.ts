@@ -13,11 +13,20 @@ interface Style {
   gray: boolean;
 }
 
+/** `cut`: the first rows are scrolled away in the box. `clipped`: they are above the pane, with the
+ * upper rule. */
+interface Draft {
+  rows: string[];
+  cut: boolean;
+  clipped: boolean;
+}
+
 interface BoxRules {
   find(lines: string[], rawLines: string[]): { start: number; end: number } | null;
   isPlaceholder(style: Style): boolean;
   fixedHints: RegExp | null;
   popup: RegExp | null;
+  draft(lines: string[], rawLines: string[]): Draft;
 }
 
 const isIndented = (line: string) => /^(\s|$)/.test(line);
@@ -59,15 +68,30 @@ function findCodexBox(lines: string[], rawLines: string[]): { start: number; end
   return { start, end: end === -1 ? lines.length : start + 1 + end };
 }
 
+/** The classic renderer does not scroll in the box: a short pane then shows no upper rule. */
+function claudeDraft(lines: string[]): Draft {
+  const end = lines.findLastIndex((line) => CLAUDE_RULE.test(line));
+  const top = lines.slice(0, Math.max(end, 0)).findLastIndex((line) => CLAUDE_RULE.test(line));
+  return { rows: lines.slice(top + 1, Math.max(end, 0)), cut: CLAUDE_SCROLLED.test(lines[top] ?? ""), clipped: top === -1 };
+}
+
+/** Nothing marks the end of the text: the footer follows, and the text can have blank lines too. */
+function codexDraft(lines: string[], rawLines: string[]): Draft {
+  const start = rawLines.findLastIndex((line) => CODEX_PROMPT.test(line));
+  return start === -1 ? { rows: [], cut: false, clipped: false }
+    : { rows: lines.slice(start), cut: lines[start]!.endsWith("↑"), clipped: false };
+}
+
 const BOX_RULES = new Map<string, BoxRules>([
   ["claude", {
     find: findClaudeBox,
     isPlaceholder: (style) => style.dim || style.gray,
     fixedHints: /^(Try "|Press up to edit queued )/,
     popup: null,
+    draft: claudeDraft,
   }],
   // Its typed text has an explicit colour of the terminal theme, which can be gray.
-  ["codex", { find: findCodexBox, isPlaceholder: (style) => style.dim, fixedHints: null, popup: /(^|\s)[@$]\S*$/ }],
+  ["codex", { find: findCodexBox, isPlaceholder: (style) => style.dim, fixedHints: null, popup: /(^|\s)[@$]\S*$/, draft: codexDraft }],
 ]);
 
 const ANIMATION = /[\u2800-\u28ff]/g;
@@ -104,10 +128,14 @@ function styleAfter(raw: string): Style {
  * of the text starts after that one. */
 const BEFORE_TEXT = /^(?:\x1b\[[\d;]*m|[\s❯›])*(?:(?<=\x1b\[(?:0;)?(?:[1-5];)*7m(?:\x1b\[[\d;]*m)*)[^\x1b](?:\x1b\[[\d;]*m)+)?/u;
 
+function readScreen(rawScreen: string) {
+  const rawLines = rawScreen.replace(ANIMATION, " ").trimEnd().split("\n");
+  return { rawLines, lines: rawLines.map((line) => stripAnsi(line).trimEnd()) };
+}
+
 function findBox(rawScreen: string, providerId: string) {
   const rules = BOX_RULES.get(providerId);
-  const rawLines = rawScreen.replace(ANIMATION, " ").trimEnd().split("\n");
-  const lines = rawLines.map((line) => stripAnsi(line).trimEnd());
+  const { rawLines, lines } = readScreen(rawScreen);
   const box = rules?.find(lines, rawLines);
   return rules && box ? { rules, box, lines, rawLines } : null;
 }
@@ -121,7 +149,8 @@ export function readInputBox(rawScreen: string, providerId: string): InputBox | 
   const text = lines.slice(box.start, box.end)
     .map((line, i) => (i === 0 ? line.replace(/^[❯›]/, "") : line).trim()).join("\n").trim();
   const beforeText = BEFORE_TEXT.exec(rawLines.slice(box.start, box.end).join("\n"))![0];
-  return { text, placeholder: text !== "" && rules.isPlaceholder(styleAfter(beforeText)) };
+  // A scrolled draft of Codex with a blank first row starts with its dim arrow.
+  return { text, placeholder: text !== "" && !text.startsWith("↑") && rules.isPlaceholder(styleAfter(beforeText)) };
 }
 
 export function inputBoxOpen(rawScreen: string, providerId: string): boolean {
@@ -136,6 +165,44 @@ export function isInputEmpty(rawScreen: string, providerId: string): boolean {
 export function hasTypedInput(rawScreen: string, providerId: string): boolean {
   const box = readInputBox(rawScreen, providerId);
   return box !== null && box.text !== "" && !box.placeholder;
+}
+
+/** A TUI wraps the text, indents it and turns tabs into spaces; animations draw in braille. */
+const visible = (text: string): string =>
+  stripAnsi(text).replace(ANIMATION, "").normalize("NFC").replace(/[\s\p{C}\p{M}]/gu, "");
+const DRAFT_END = /^$|^─+$/;
+/** So many characters of a draft that fills the pane tell it from a dialog. */
+const CLIPPED_MIN = 20;
+
+/** True when the box holds `text` and nothing else. Of a draft that is scrolled, only its end can be
+ * compared, and only when no line before ends in the same way: else the screen can be an older one.
+ * A path in the first line can show as an image, and a command with a hint after it. */
+export function showsDraft(rawScreen: string, providerId: string, text: string): boolean {
+  const { lines, rawLines } = readScreen(rawScreen);
+  const draft = BOX_RULES.get(providerId)?.draft(lines, rawLines);
+  if (!draft) return false;
+  const isDraftLine = (line: string, i: number) => isIndented(line) || CLAUDE_RULE.test(line) || (i === 0 && CLAUDE_PROMPT.test(line));
+  if (draft.clipped ? !lines.every(isDraftLine) : (readInputBox(rawScreen, providerId)?.placeholder ?? true)) return false;
+
+  const wanted = visible(text);
+  const endsEarlier = (shown: string): boolean => {
+    let end = 0;
+    return text.trimEnd().split("\n").slice(0, -1).some((line) => wanted.startsWith(shown, (end += visible(line).length) - shown.length) && end >= shown.length);
+  };
+  const holds = (shown: string): boolean => {
+    if (shown === "") return false;
+    if (shown === wanted || (/^\/[\w:.-]+\s*$/.test(text) && shown.startsWith(wanted))) return true;
+    if (draft.cut || (draft.clipped && shown.length >= CLIPPED_MIN)) return wanted.endsWith(shown) && !endsEarlier(shown);
+    return /^["'~/]/.test(text) && /^\[Image#\d+\]/.test(shown)
+      && shown.replace(/^\[Image#\d+\]/, "") === visible(text.replace(/^.*\n?/, ""));
+  };
+  const first = (draft.rows[0] ?? "").replace(/^[❯›]/, "");
+  // Codex marks a scrolled draft with an arrow, which can also be of the text.
+  return [first, first.replace(/↑$/, "")].some((start) => {
+    const rows = [start, ...draft.rows.slice(1)];
+    const ends = rows.flatMap((row, i) => (DRAFT_END.test(row) ? [i] : [])).concat(rows.length);
+    return ends.some((end) => holds(visible(rows.slice(0, end).join(""))));
+  });
 }
 
 /** A space after the last word closes the popup, which would take the Enter. */

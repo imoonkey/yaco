@@ -426,6 +426,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
         "inputImageMarks",
         "isInputEmpty",
         "readInputBox",
+        "showsDraft",
         "suggestedReply",
         "suggestsReplies",
       ],

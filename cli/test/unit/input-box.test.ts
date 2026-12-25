@@ -11,6 +11,7 @@ import {
   inputImageMarks,
   isInputEmpty,
   readInputBox,
+  showsDraft,
   suggestedReply,
 } from "../../src/lib/core/agent/providers/input-box.ts";
 
@@ -182,5 +183,84 @@ describe("image marks", () => {
 
   it("counts those that a message has as text", () => {
     expect(imageMarks("a [Image #1] b [Image\n#2] [image]")).toBe(2);
+  });
+});
+
+describe("showsDraft", () => {
+  const recorded = (name: string) => readFileSync(new URL(`../fixtures/screens/box/${name}.ansi`, import.meta.url), "utf-8");
+  const TALL = Array.from({ length: 30 }, (_, i) => `line ${i + 1} of a long message with some width so that it wraps on a phone`).join("\n");
+  const rule = "─".repeat(40);
+  const claude = (text: string, footer = "  status") => `${rule}\n❯ ${text}\n${rule}\n${footer}`;
+  const HEADER = '<yaco-message from="w-1">\n';
+  const MESSAGE = `${HEADER}one two\nthree\n</yaco-message>`;
+
+  it.each([
+    ["claude", "claude-tall-draft"], ["codex", "codex-tall-draft"], ["codex", "codex-ruled-tall-narrow"], ["codex", "codex-chunked-wide"],
+  ])("compares the end of a scrolled draft: %s %s", (provider, name) => {
+    const shown = name === "codex-ruled-tall-narrow" ? TALL.split("\n").slice(0, 25).join("\n") : TALL;
+    expect(showsDraft(recorded(name), provider, shown)).toBe(true);
+    expect(showsDraft(recorded(name), provider, `${shown}\none more`)).toBe(false);
+  });
+
+  it("knows a draft that pushed the upper rule off the pane", () => {
+    const short = `  two and three\n  </yaco-message>\n${rule}\n  status`;
+    expect(showsDraft(short, "claude", `${HEADER}one two and\nthree\n</yaco-message>`)).toBe(true);
+    expect(showsDraft(`❯ <yaco-message from="w-1">\n  one ${short.trimStart()}`, "claude", `${HEADER}one two and\nthree\n</yaco-message>`)).toBe(true);
+    expect(showsDraft(short, "claude", HEADER)).toBe(false);
+    expect(showsDraft(`● Old text\n${short}`, "claude", `${HEADER}one two and\nthree\n</yaco-message>`)).toBe(false);
+  });
+
+  it("wants the whole text, also when the part that shows ends like it", () => {
+    expect(showsDraft(claude('<yaco-message from="w-1">\n  one t\n  wo\n  three\n  </yaco-message>'), "claude", MESSAGE)).toBe(true);
+    expect(showsDraft(claude('<yaco-message from="w-1">'), "claude", MESSAGE)).toBe(false);
+    expect(showsDraft(claude("one two\n  three\n  </yaco-message>"), "claude", MESSAGE)).toBe(false);
+  });
+
+  const fixture = (path: string) => readFileSync(new URL(`../fixtures/screens/${path}.ansi`, import.meta.url), "utf-8");
+  it.each([
+    ["claude", "dialog/claude-perm-two-agents", "Bash"], ["codex", "dialog/codex-perm-two-agents", "👍"], ["codex", "box/codex-empty-narrow", "Ask"],
+  ])("sees no draft in a dialog or an empty box: %s %s", (provider, path, text) => {
+    expect(showsDraft(fixture(path), provider, text)).toBe(false);
+  });
+
+  it("misses a last part without letters", () => {
+    expect(showsDraft(claude("one\n  two"), "claude", "one\ntwo\n👍")).toBe(false);
+    expect(showsDraft(claude("one\n  two\n  👍"), "claude", "one\ntwo\n👍")).toBe(true);
+    expect(showsDraft(codex("\x1b[1m›\x1b[0m one"), "codex", "one\nlive")).toBe(false);
+  });
+
+  it("knows a draft of Codex with blank lines, and a command with a hint", () => {
+    expect(showsDraft(codex("\x1b[1m›\x1b[0m \n\n  hello\n\n  you"), "codex", "\n\nhello\n\nyou")).toBe(true);
+    expect(showsDraft(claude("/compact [instructions]"), "claude", "/compact")).toBe(true);
+    expect(showsDraft(claude("! ls"), "claude", "!ls")).toBe(true);
+  });
+
+  it("refuses the end of a scrolled draft when a line before ends in the same way", () => {
+    const pane = `${"  1234567890\n".repeat(3)}${rule}\n  status`;
+    expect(showsDraft(pane, "claude", "1234567890\n".repeat(10))).toBe(false);
+    expect(showsDraft(pane, "claude", `start\n${"1234567890\n".repeat(3)}`)).toBe(true);
+    expect(showsDraft(pane, "claude", `start${"1234567890".repeat(9)}\n`)).toBe(true);
+  });
+
+  it("reads a scrolled draft of Codex with a blank first row", () => {
+    const pane = codex("\x1b[1m›\x1b[0m   \x1b[2m↑\x1b[0m\n  row 19\n  row 20");
+    expect(showsDraft(pane, "codex", "row 18\n\nrow 19\nrow 20")).toBe(true);
+    expect(hasTypedInput(pane, "codex")).toBe(true);
+    expect(isInputEmpty(pane, "codex")).toBe(false);
+  });
+
+  it("compares signs that a TUI uses too", () => {
+    expect(showsDraft(claude(""), "claude", "!")).toBe(false);
+    expect(showsDraft(claude(""), "claude", "⠿")).toBe(false);
+    expect(showsDraft(claude("› explain this"), "claude", "› explain this")).toBe(true);
+    expect(showsDraft(codex("\x1b[1m›\x1b[0m › explain this"), "codex", "› explain this")).toBe(true);
+    expect(showsDraft(codex("\x1b[1m›\x1b[0m CPU usage ↑"), "codex", "CPU usage ↑")).toBe(true);
+  });
+
+  it("takes a path that became an image", () => {
+    expect(showsDraft(claude("[Image #1]"), "claude", "/tmp/a.png\nmore words")).toBe(false);
+    expect(showsDraft(claude("[Image #1] more words"), "claude", "/tmp/a.png\nmore words")).toBe(true);
+    expect(showsDraft(claude("[Image #2]"), "claude", "/u/a.png")).toBe(true);
+    expect(showsDraft(claude(""), "claude", "/u/a.png")).toBe(false);
   });
 });

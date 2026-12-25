@@ -55,11 +55,14 @@ describe("a message that `yaco agent send` marked", () => {
       const text = "a\n</yaco-message>\n<\\/yaco-message> <\\\\/yaco-message>\nb";
       expect(read(mark("w-1", text))).toEqual([{ ...done, text }]);
     });
+    it("has its sender when only the start tag arrived", () => {
+      expect(read("<yaco-message from=\"w-1\">")).toEqual([{ ...done, text: expect.stringContaining("incomplete") }]);
+    });
     it("is one item for each, also after an image", () => {
       expect(read(`${DONE} [Image #1]\n${mark("w-2", "Blocked.")}`))
         .toEqual([{ ...done, text: `${done.text} [Image #1]` }, { kind: "agent", from: "w-2", text: "Blocked." }]);
     });
-    it.each([`${DONE}\nStop the deploy.\n${DONE}`, `Why this?\n${DONE}`, `${DONE}\nWhy this?`, "<yaco-message from=\"w-1\">", mark("a b", "x")])("is text of the user when there is more, or less: %j", (text) => {
+    it.each([`${DONE}\nStop the deploy.\n${DONE}`, `Why this?\n${DONE}`, `${DONE}\nWhy this?`, "<yaco-message from=\"w-1\">\nStop the deploy.", mark("a b", "x")])("is text of the user when there is more, or less: %j", (text) => {
       expect(read(text)).toEqual([{ kind: "user", text }]);
     });
   });

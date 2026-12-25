@@ -49,14 +49,23 @@ beforeEach(() => {
 cd "${dir}"
 look() { cat screen; next capture; }
 next() { [ -e "screen-after-$1" ] && mv "screen-after-$1" screen; }
+# The box with all that was pasted, as the TUI draws it.
+draft() {
+  [ -e before ] || cp screen before
+  cat buffer >> typed
+  if grep -q '❯' screen; then { echo ────; printf '❯ '; cat typed; echo; echo ────; } > drawn
+  else { printf '\\033[1m›\\033[0m '; sed '2,$s/^/  /' typed; printf '\\n\\n  footer\\n'; } > drawn; fi
+  [ -e no-paint ] || mv drawn screen
+}
+enter() { rm -f typed; [ -e keep-draft ] || [ ! -e before ] || mv before screen; }
 while [ $# -gt 0 ]; do
 name=$1
 while [ $# -gt 0 ] && [ "$1" != ";" ]; do last=$1; shift; done
 [ $# -gt 0 ] && shift
 case "$name" in
   capture-pane) look ;;
-  paste-buffer) cat buffer >> pasted; echo >> pasted; echo paste >> keys; next paste; next "paste-$(grep -c paste keys)" ;;
-  send-keys) echo "$last" >> keys ;;
+  paste-buffer) cat buffer >> pasted; echo >> pasted; echo paste >> keys; draft; next paste; next "paste-$(grep -c paste keys)" ;;
+  send-keys) echo "$last" >> keys; [ "$last" != Enter ] || enter ;;
   load-buffer) cat > buffer ;;
   rename-session) touch "live-$last" ;;
   has-session) [ "$last" = "=worker:" ] || { name=\${last#=}; [ -e "live-\${name%:}" ] || exit 1; } ;;
@@ -154,15 +163,22 @@ describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
   describe("with a dialog that opens on the way", () => {
     beforeEach(() => show(box));
 
-    it("send pastes no second line and presses no Enter", async () => {
+    it("send pastes no second part and presses no Enter", async () => {
       showAfter("paste", dialog);
-      await expect(sendExclusive("worker", "one\ntwo")).rejects.toEqual(CONFLICT);
+      await expect(sendExclusive("worker", "one\ntwo\nthree")).rejects.toEqual(CONFLICT);
       expect(recorded("keys")).toEqual(["paste"]);
     });
 
     it("send presses no Enter after the last line", async () => {
       showAfter("paste", dialog);
       await expect(sendExclusive("worker", "one")).rejects.toThrow("the text can be in the terminal");
+      expect(recorded("keys")).toEqual(["paste"]);
+    });
+
+    it("send presses no Enter when the dialog holds the same words", async () => {
+      showAfter("paste", dialog);
+      const words = dialog.replace(/\x1b\[[\d;]*m/g, "").split("\n").map((line) => line.trim()).filter((line) => /\w{3}/.test(line));
+      await expect(sendExclusive("worker", words.at(-1)!)).rejects.toThrow("a dialog can be open there");
       expect(recorded("keys")).toEqual(["paste"]);
     });
 
@@ -207,6 +223,18 @@ describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
       await sendExclusive("worker", "explain [Image #1] please", { images });
       expect(recorded("pasted")).toEqual(["explain [Image #1] please ", ...images]);
       expect(recorded("keys")).toEqual([...keys(3), "Enter"]);
+    });
+
+    it("sends an image without a text", async () => {
+      showAfter("paste-2", holding("[Image #1]"));
+      await sendExclusive("worker", "", { images: ["/u/a.png"] });
+      expect(recorded("keys")).toEqual([...keys(2), "Enter"]);
+    });
+
+    it("pastes no image when a dialog opens after the space of an empty text", async () => {
+      showAfter("paste-1", dialog);
+      await expect(sendExclusive("worker", "", { images: ["/u/a.png"] })).rejects.toThrow("a dialog can be open there");
+      expect(recorded("keys")).toEqual(keys(1));
     });
 
     it("presses no more key when the agent does not take the first or the last one", async () => {
@@ -392,10 +420,30 @@ describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
 
   it("types when the box is open", async () => {
     show(box);
-    await sendExclusive("worker", "one\ntwo");
+    await sendExclusive("worker", "one\ntwo\nthree");
     expect(await interrupt("worker")).toBe(true);
     expect(sendKeysWhenInputEmpty(state, "/rename worker")).toBe("sent");
     expect(recorded("keys")).toEqual(["paste", "paste", "Enter", "Escape", "paste", "Enter"]);
+  });
+
+  it("sends a text that starts with a blank line", async () => {
+    show(box);
+    await sendExclusive("worker", "\nPlease check\nthe report");
+    expect(recorded("keys")).toEqual(["paste", "paste", "Enter"]);
+  });
+
+  it("presses no Enter while the box does not show the whole text", async () => {
+    show(box);
+    writeFileSync(at("no-paint"), "");
+    await expect(sendExclusive("worker", "one\ntwo\nthree")).rejects.toThrow("does not show the whole text. Not sent");
+    expect(recorded("keys")).toEqual(["paste"]);
+  });
+
+  it("does not say sent while the text stays in the box after the Enter", async () => {
+    show(box);
+    writeFileSync(at("keep-draft"), "");
+    await expect(sendExclusive("worker", "one")).rejects.toThrow("did not take the Enter");
+    expect(recorded("keys")).toEqual(["paste", "Enter"]);
   });
 
   it("waits for a box that a repaint hides", async () => {
@@ -521,9 +569,9 @@ it("starts tmux only for a look or a key", async () => {
   writeState(STATE);
   show(PROVIDERS[0]!.box);
   writeFileSync(at("tmux"), readFileSync(at("tmux"), "utf-8").replace('while [ $# -gt 0 ]; do\nname', 'echo "$1" >> starts\nwhile [ $# -gt 0 ]; do\nname'));
-  await sendExclusive("worker", "one\ntwo");
+  await sendExclusive("worker", "one\ntwo\nthree");
   expect(recorded("starts")).toEqual([
-    "capture-pane", "load-buffer", "paste-buffer", "paste-buffer", "capture-pane", "send-keys",
+    "capture-pane", "load-buffer", "paste-buffer", "paste-buffer", "capture-pane", "send-keys", "has-session", "capture-pane",
   ]);
 });
 

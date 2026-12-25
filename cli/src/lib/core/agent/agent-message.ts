@@ -7,7 +7,10 @@ export interface AgentMessage {
   text: string;
 }
 
-const MARKED = /<yaco-message from="([\w-]+)">\n([\s\S]*?)\n<\/yaco-message>((?:\s*\[Image #\d+\])*)\s*/y;
+const MARKED = /<yaco-message from="([\w-]+)">\n((?:(?!<yaco-message\b)[\s\S])*?)\n?<\/yaco-message>((?:\s*\[Image #\d+\])*)\s*/y;
+
+/** A half message with more than the tag can hold words that the user added to it, so it stays theirs. */
+const ONLY_TAG = /^<yaco-message from="([\w-]+)">$/;
 
 /** A tag in the text gets a backslash, so the first end tag is always the end, and no part of a text
  * looks like a message of its own. One that has backslashes gets one more, so that the reader knows
@@ -22,6 +25,8 @@ export const isSlashCommand = (text: string): boolean => /^\/[\w:.-]+(\s|$)/.tes
  * anything else, such as text of the user before, between or after. */
 export function parseAgentMessages(record: string): AgentMessage[] | null {
   const marks = record.trim();
+  const cut = ONLY_TAG.exec(marks);
+  if (cut) return [{ from: cut[1]!, text: "(incomplete: only the first line of this message arrived)" }];
   const messages: AgentMessage[] = [];
   for (let at = 0; at < marks.length; at = MARKED.lastIndex) {
     MARKED.lastIndex = at;

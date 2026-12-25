@@ -1,6 +1,6 @@
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { isSlashCommand, markAgentMessage } from "../../lib/core/agent/agent-message.ts";
-import { assertInputOpen, inputTarget, takesText, withSendLock, type InputCheck, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
+import { assertInputOpen, assertSubmitted, inputTarget, takesText, withSendLock, type InputCheck, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
 import { closePopup, imageMarks } from "../../lib/core/agent/providers/input-box.ts";
 import { isParentOf } from "../../lib/core/agent/projection.ts";
 import { sendKeys, hasSession } from "../../lib/core/agent/tmux.ts";
@@ -65,18 +65,19 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
   const marked = from === null || answers || isSlashCommand(message) ? message : markAgentMessage({ from: from === "unknown" ? "unknown-agent" : from.handle, text: message });
   // A space keeps the first path from the last word, and closes a popup too.
   const text = images.length > 0 ? `${marked} ` : answers ? marked : closePopup(marked, target.provider);
-  const typedMarks = imageMarks(message);
+  const marks = images.length > 0 ? imageMarks(message) + images.length : 0;
   const hint = writeProcessingHint(before, /^\/compact(\s|$)/.test(message));
   try {
-    sendKeys(name, text, (pasted, attached, screen) => {
+    sendKeys(name, text, (typed, attached, screen) => {
       if (answers) return;
       try {
-        assertInputOpen(target, { accepts, empty: !pasted, marks: attached > 0 ? typedMarks + attached : 0, screen });
+        assertInputOpen(target, { accepts, typed, marks: attached > 0 ? marks - images.length + attached : 0, screen });
       } catch (error) {
-        if (!pasted || !(error instanceof CliError)) throw error;
+        if (!typed || !(error instanceof CliError)) throw error;
         throw new CliError(error.code, `${error.message}. Not sent: the text can be in the terminal`);
       }
     }, images);
+    if (!answers) assertSubmitted(target, text, marks);
   } catch (error) {
     if (hint) revertHint(before, hint);
     throw error;
@@ -89,7 +90,7 @@ function assertSession(name: string): void {
 
 function firstLook(target: InputTarget, accepts: InputCheck["accepts"]): SessionState {
   try {
-    return assertInputOpen(target, { accepts, empty: true });
+    return assertInputOpen(target, { accepts, typed: "" });
   } catch (error) {
     if (!(error instanceof CliError)) assertSession(target.handle);
     throw error;
