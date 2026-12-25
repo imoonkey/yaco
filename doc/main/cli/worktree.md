@@ -20,7 +20,7 @@ strings, no command-injection surface**.
 | `git.ts` | `runGit`, `resolveRepoRoot`, `branchExists`, `isDirty`, `isWorktreeRegistered`, `ensureExcluded`, `GitResult` | Thin spawn wrapper. `runGit` answers with status 128 when `plantedRepositoryError` finds a fault, and sets `safe.bareRepository=explicit`. The repo root comes from `git rev-parse --git-common-dir`, made absolute in the code because git 2.30 and older have no `--path-format`, so linked worktrees still target the primary checkout. When a `.git` file names a folder beside it (`proj/.git` → `proj/.bare`), the root is `proj`. `ensureExcluded(repoRoot, entry)` appends a line to the host's shared `info/exclude` (resolved via `git rev-parse --git-path`); shared with `yaco plan init`. |
 | `planted-repository.ts` | `plantedRepositoryError(cwd)` | The error when git would take a folder that only has the layout of a git directory for the repository, else null. Holds with each version of git. Exported, and used by `app/server`. -> See: [security.md](../app/security.md#git-command-safety) |
 | `pr.ts` | `createPullRequest` | `gh pr create --fill` with captured stdio. URL extracted by regex from gh's stdout (or stderr fallback). |
-| `base.ts` | `rememberBase`, `rememberedBase` | The branch that a worktree began at, in the file `yaco-base` of its git folder, so that it goes with the worktree. |
+| `base.ts` | `rememberBase`, `rememberedBase` | The branch that a worktree began at, in the file `yaco-base` of its git folder, so that it goes with the worktree. A `create` with `--base` on a worktree that is there changes it. |
 | `checkouts.ts` | `listCheckouts` | The checkouts of `git worktree list`, for `merge` and `cleanup`. |
 | `create.ts` | `createWorktree`, `CreateResult` | Idempotent create + reuse + branch reattach. Writes the `/.yaco/worktrees/` exclude, provisions the plan per its privacy state on create and reuse, then runs `<repoRoot>/scripts/worktree-provision.sh` (if present + executable) on first create, and on reuse until it succeeded one time. |
 | `merge.ts` | `mergeWorktree`, `MergeMode`, `MergeResult` | Two modes: `pr` (push + `gh pr create`) and `local` (rebase + ff-merge). |
@@ -203,7 +203,8 @@ checks for work that would be lost, and removes a dirty worktree.
 
 The branch must be merged into `--base`; if not, `CONFLICT`. The default is the branch that the worktree
 began at, and `main` (else `master`) when that one is gone or not known. A squash or rebase merge also
-counts here: a merge of the branch would change nothing in the base (`git merge-tree`, git 2.38). A branch that has another checkout is a `CONFLICT` too, also with
+counts here: each file that the branch changed is in the base as the branch has it. When the base changed
+one of these files later, the branch stays. A branch that has another checkout is a `CONFLICT` too, also with
 `--force`, because git does not delete it.
 
 Without `--force` it also keeps, with `CONFLICT`, a worktree that `cleanup --merged`
