@@ -1,3 +1,10 @@
+## 2026-12-25: The same yaco with less code
+
+No change of behavior. The source of the CLI, the server and the page has about 3,300 lines less (4 %), without tests; the tests have about 1,700 more.
+
+- What was there two or more times is there once: walks over the layout tree and the task graph, readers of a log line, a session file and a missing file, the hook install of both providers, the flags of the commands.
+- Each topic is one commit that can be reverted alone.
+
 ## 2026-12-25: A long chat draws only the part around the reader
 
 Measured with a generated log of 157 MB, about twice the items of the largest real one; the phone has a processor 4 times slower.
