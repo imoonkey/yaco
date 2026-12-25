@@ -66,6 +66,22 @@ async function readSlice(path: string, position: number, length: number): Promis
   }
 }
 
+interface LogStamp { size: number; mtimeMs: number }
+
+/** What a log says, until its size or time changes. A read that finds nothing can be a read that
+ * failed, so it is not kept. */
+function keptPerLog<T>(read: (path: string, size: number) => Promise<T | null>): (path: string, log: LogStamp) => Promise<T | null> {
+  const kept = new Map<string, LogStamp & { value: T }>();
+  return async (path, { size, mtimeMs }) => {
+    const last = kept.get(path);
+    if (last && last.size === size && last.mtimeMs === mtimeMs) return last.value;
+    const value = await read(path, size);
+    if (value === null) kept.delete(path);
+    else kept.set(path, { size, mtimeMs, value });
+    return value;
+  };
+}
+
 function* linesFromEnd(text: string): Generator<string> {
   const lines = text.split("\n");
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -142,15 +158,16 @@ function parseLastCodexTokens(text: string): number | null {
   return null;
 }
 
+const codexLogTokens = keptPerLog(async (path, size) => {
+  const length = Math.min(size, TAIL_BYTES);
+  return parseLastCodexTokens(await readSlice(path, size - length, length));
+});
+
 async function codexRolloutTokens(rolloutPath: string | null): Promise<number | null> {
   if (!rolloutPath) return null;
-  let size: number;
   try {
-    size = (await stat(rolloutPath)).size;
+    return await codexLogTokens(rolloutPath, await stat(rolloutPath));
   } catch { return null; }
-  if (size === 0) return null;
-  const length = Math.min(size, TAIL_BYTES);
-  return parseLastCodexTokens(await readSlice(rolloutPath, size - length, length));
 }
 
 interface ClaudeIndexEntry {
@@ -209,15 +226,36 @@ async function loadClaudeIndex(projectDir: string): Promise<Map<string, ClaudeIn
 interface ClaudeTail {
   sessionId: string;
   path: string;
-  size: number;
+  log: LogStamp;
   entry: ClaudeIndexEntry | undefined;
   birthtime: string;
-  mtime: string;
   updatedAt: string;
   title: string | null;
   tokens: number | null;
-  cwd: string | null;
+  cwd: string;
 }
+
+/** Null without a cwd: the folder name can stand for two paths, so it cannot tell the project.
+ * Such a log never had a turn. */
+const claudeLogEnd = keptPerLog(async (path, size) => {
+  const tailLength = Math.min(size, TAIL_BYTES);
+  const tail = await readSlice(path, size - tailLength, tailLength);
+  let lastAt = parseLastTimestamp(tail);
+  let cwd = parseCwd(tail);
+  if ((lastAt === null || cwd === null) && size > TAIL_BYTES) {
+    const head = await readSlice(path, 0, HEAD_BYTES);
+    lastAt ??= parseLastTimestamp(head);
+    cwd ??= parseCwd(head);
+  }
+  return cwd === null ? null : { cwd, lastAt, title: parseLastTitle(tail), tokens: parseLastClaudeTokens(tail) };
+});
+
+const claudeLogStart = keptPerLog(async (path, size) => {
+  const head = await readSlice(path, 0, Math.min(HEAD_BYTES, size));
+  return head ? { title: parseLastTitle(head), firstAt: parseFirstTimestamp(head) } : null;
+});
+
+const claudeLogPrompt = keptPerLog((path) => claudeLogLabel(path, undefined, LABEL_BYTES));
 
 async function claudeTail(
   dir: string,
@@ -229,51 +267,37 @@ async function claudeTail(
   if (entry?.isSidechain) return null;
 
   const path = join(dir, file);
-  let birthtime: string;
-  let mtime: string;
-  let size: number;
+  let log;
   try {
-    const st = await stat(path);
-    birthtime = (st.birthtime ?? st.ctime).toISOString();
-    mtime = st.mtime.toISOString();
-    size = st.size;
+    log = await stat(path);
   } catch { return null; }
-
-  const tailLength = Math.min(size, TAIL_BYTES);
-  const tail = await readSlice(path, size - tailLength, tailLength);
-  let fromLog = parseLastTimestamp(tail);
-  let cwd = parseCwd(tail);
-  if ((fromLog === null || cwd === null) && size > TAIL_BYTES) {
-    const head = await readSlice(path, 0, HEAD_BYTES);
-    fromLog ??= parseLastTimestamp(head);
-    cwd ??= parseCwd(head);
-  }
+  const end = await claudeLogEnd(path, log);
+  if (!end) return null;
 
   return {
     sessionId,
     path,
-    size,
+    log: { size: log.size, mtimeMs: log.mtimeMs },
     entry,
-    birthtime,
-    mtime,
-    updatedAt: entry?.modified || fromLog || mtime,
-    title: parseLastTitle(tail),
-    tokens: parseLastClaudeTokens(tail),
-    cwd,
+    birthtime: (log.birthtime ?? log.ctime).toISOString(),
+    updatedAt: entry?.modified || end.lastAt || log.mtime.toISOString(),
+    title: end.title,
+    tokens: end.tokens,
+    cwd: end.cwd,
   };
 }
 
-async function claudeRow(tail: ClaudeTail): Promise<HistorySession> {
-  const head = await readSlice(tail.path, 0, Math.min(HEAD_BYTES, tail.size));
+async function claudeRow({ sessionId, path, log, entry, birthtime, updatedAt, title, tokens }: ClaudeTail): Promise<HistorySession> {
+  const start = await claudeLogStart(path, log);
   return {
-    sessionId: tail.sessionId,
+    sessionId,
     provider: "claude",
-    title: tail.title ?? parseLastTitle(head),
-    summary: clampLabel(tail.entry?.summary ?? "") || await claudeLogLabel(tail.path, undefined, LABEL_BYTES) || "(no prompt)",
-    created: tail.entry?.created || parseFirstTimestamp(head) || tail.birthtime,
-    updatedAt: tail.updatedAt,
-    tokens: tail.tokens,
-    gitBranch: tail.entry?.gitBranch ?? null,
+    title: title ?? start?.title ?? null,
+    summary: clampLabel(entry?.summary ?? "") || await claudeLogPrompt(path, log) || "(no prompt)",
+    created: entry?.created || start?.firstAt || birthtime,
+    updatedAt,
+    tokens,
+    gitBranch: entry?.gitBranch ?? null,
   };
 }
 
@@ -293,7 +317,7 @@ async function claudeLogDir(dir: string): Promise<ClaudeLogDir | null> {
 }
 
 /** More folders than needed: the encoding has no inverse, so `<project>-backups` matches too, and
- * `belongsToProject` decides for each log. The disk cannot tell: a merged worktree is gone, but
+ * the cwd of each log decides. The disk cannot tell: a merged worktree is gone, but
  * its history stays. */
 async function claudeProjectDirs(projectPath: string): Promise<string[]> {
   const own = claudeProjectDir(projectPath);
@@ -323,12 +347,6 @@ function newestPerSession(tails: ClaudeTail[]): ClaudeTail[] {
   return [...best.values()];
 }
 
-/** For each log and not for its folder: the name of a folder can stand for two paths. A log
- * without a cwd is out, for the same reason; it never had a turn. */
-function belongsToProject(tail: ClaudeTail, projectPath: string): boolean {
-  return tail.cwd !== null && isPathDescendantOrEqual(tail.cwd, projectPath);
-}
-
 async function claudeList(rawProjectPath: string, cap: number): Promise<HistorySession[]> {
   const projectPath = normalizeProjectPath(rawProjectPath);
   const dirs = (await chunked(await claudeProjectDirs(projectPath), claudeLogDir))
@@ -339,7 +357,7 @@ async function claudeList(rawProjectPath: string, cap: number): Promise<HistoryS
   const logs = dirs.flatMap((d) => d.files.map((file) => ({ d, file })));
   const tails = await chunked(logs, ({ d, file }) => claudeTail(d.dir, file, d.index));
   const window = newestPerSession(
-    tails.filter((t): t is ClaudeTail => t !== null && belongsToProject(t, projectPath)),
+    tails.filter((t): t is ClaudeTail => t !== null && isPathDescendantOrEqual(t.cwd, projectPath)),
   )
     .sort(byUpdatedAtThenSessionId)
     .slice(0, cap);

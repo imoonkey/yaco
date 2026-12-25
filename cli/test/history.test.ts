@@ -5,7 +5,7 @@
  *  redirected to a sandbox so no test touches a real provider home. */
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "fs";
+import { appendFileSync, chmodSync, mkdtempSync, mkdirSync, utimesSync, writeFileSync, rmSync } from "fs";
 import { join } from "path";
 import { tmpdir } from "os";
 import { DatabaseSync } from "node:sqlite";
@@ -110,6 +110,34 @@ describe("claude history list", () => {
     writeClaudeSession("long", [userLine(`a${"🙂".repeat(500_000)}`, "2026-06-04T10:00:00.000Z")]);
     const { summary } = (await readClaude())[0]!;
     expect([[...summary].length, summary.isWellFormed(), summary.startsWith("a🙂")]).toEqual([1001, true, true]);
+  });
+
+  describe("a log that did not change", () => {
+    const logOf = (id: string) => join(sandbox, ".claude", "projects", encodeClaudeCwd(PROJECT), `${id}.jsonl`);
+
+    it("is not read again", async () => {
+      writeClaudeSession("same", [userLine("First text", "2026-06-04T10:00:00.000Z")]);
+      utimesSync(logOf("same"), 1_780_000_000, 1_780_000_000);
+      const before = await readClaude();
+      writeClaudeSession("same", [userLine("Other text", "2026-06-04T11:00:00.000Z")]);
+      utimesSync(logOf("same"), 1_780_000_000, 1_780_000_000);
+      expect(await readClaude()).toEqual(before);
+    });
+
+    it("is read again after a new record", async () => {
+      writeClaudeSession("grows", [userLine("First text", "2026-06-04T10:00:00.000Z")]);
+      await readClaude();
+      appendFileSync(logOf("grows"), JSON.stringify({ type: "custom-title", customTitle: "Named" }) + "\n" + JSON.stringify(userLine("More", "2026-06-04T12:00:00.000Z")) + "\n");
+      expect((await readClaude())[0]).toMatchObject({ title: "Named", summary: "First text", updatedAt: "2026-06-04T12:00:00.000Z" });
+    });
+
+    it("shows after a read that failed", async () => {
+      writeClaudeSession("locked", [userLine("First text", "2026-06-04T10:00:00.000Z")]);
+      chmodSync(logOf("locked"), 0o000);
+      expect(await readClaude()).toEqual([]);
+      chmodSync(logOf("locked"), 0o600);
+      expect((await readClaude())[0]!.summary).toBe("First text");
+    });
   });
 
   it("finds the first prompt behind large records of the start", async () => {

@@ -267,6 +267,8 @@ accepted with its reason.
   tails, 867 down to 201 on the reference home. Nothing bounds the number of logs
   a project's directories hold, and since the read covers the project's whole
   subtree that is now every worktree it has ever had, live or deleted.
+  In the server, what a log says stays in memory until its size or mtime changes,
+  so only the first opening and the changed logs pay for the reads.
   -> See: [above](#a-project-is-a-subtree)
 
 ## What still spawns
