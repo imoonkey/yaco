@@ -81,7 +81,7 @@ const NOOP_CONTROLLERS: WorkspaceControllers = {
 
 function visibleTerminalIds(node: LayoutNode, out: string[] = []): string[] {
   if (node.kind === 'tabs') {
-    for (const t of node.tabs) if (t.kind === 'terminal') out.push(t.instanceId)
+    for (const t of node.tabs) if (t.kind === 'terminal' && t.instanceId === node.activeTab) out.push(t.instanceId)
   } else if (node.kind === 'split') {
     for (const c of node.children) if (c.hidden !== true) visibleTerminalIds(c.node, out)
   }

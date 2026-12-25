@@ -58,3 +58,29 @@ it('moves a chat draft that another window wrote, also for a session that this o
   expect(localStorage.getItem('yaco-chat-draft:b')).toBe('my text')
   expect(localStorage.getItem('yaco-chat-draft:a')).toBeNull()
 })
+
+it('a terminal behind an editor tab is not on screen', async () => {
+  const sessions = [{ name: 'a', createdAt: '1', provider: 'claude', status: 'idle', project: 'p', summary: '' }]
+  vi.stubGlobal('fetch', vi.fn((url: string) => (url.includes('/children')
+    ? new Promise(() => {})
+    : Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(url.startsWith('/api/sessions') ? sessions : []) }))))
+  let commands!: WorkspaceCommands
+  let groupOfTerminal = ''
+  function Probe() {
+    commands = useWorkspaceCommands()
+    groupOfTerminal = useWorkspaceSelection().activeGroupId
+    return null
+  }
+  const report = vi.fn()
+  render(<WorkspaceProvider {...props} onVisibilityReport={report}><Probe /></WorkspaceProvider>)
+  await act(async () => {})
+  await act(async () => { commands.clickSession('a') })
+  await act(async () => { commands.clickSession('a') }) // Pinned: the file does not take its tab.
+  expect(report.mock.lastCall![0]).toMatchObject({ attachedSession: 'a', terminalVisible: true })
+  const group = groupOfTerminal
+  await act(async () => { commands.previewFile('x.ts') })
+  expect(groupOfTerminal).toBe(group)
+  expect(report.mock.lastCall![0]).toMatchObject({ terminalVisible: false })
+  await act(async () => { commands.clickSession('a') })
+  expect(report.mock.lastCall![0]).toMatchObject({ terminalVisible: true })
+})
