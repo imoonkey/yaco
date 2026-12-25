@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mergeNewer, mergeOlder, spanAround, toBlocks, visibleItems, type ChatItem, type Transcript } from '../transcript'
-import { foldTurns, foldWith, turnFoldId, type ChatRow } from '../turnFold'
+import { foldTurns, foldWith, rowsBuilder, turnFoldId, type ChatRow } from '../turnFold'
 
 const at = (offset: number, content: object) => ({ key: `${offset}:0`, ts: null, ...content }) as ChatItem
 const user = (offset: number) => at(offset, { kind: 'user', text: 'u' })
@@ -75,7 +75,7 @@ it('an older page changes no row below the first one, wherever it is cut', () =>
   }
 })
 
-it('an older page decides at the seam what the full computation decides, in a long log', () => {
+it.each([true, false])('an older page decides at the seam what the full computation decides, in a long log (drawn: %s)', (isDrawn) => {
   let seed = 7
   const random = (n: number) => Math.floor((seed = (seed * 48271) % 0x7fffffff) / 0x7fffffff * n)
   const all: ChatItem[] = []
@@ -97,19 +97,44 @@ it('an older page decides at the seam what the full computation decides, in a lo
     ))
   }
   const page = (from: number, to: number): Transcript => ({ logId: 'l', start: from, end: to, items: all.slice(from, to), context: {}, epoch: 0 })
+  const build = rowsBuilder()
+  let seams = 0
+  let below: ChatRow | undefined
   let held = page(1_900, 1_950)
   let full = held
   for (let shownTo = 1_950; held.start > 0;) {
     const above = page(Math.max(0, held.start - 1 - random(60)), held.start)
-    held = mergeOlder(held, above)!
-    full = { ...full, start: above.start, items: [...above.items, ...decided(full.items)] }
+    held = mergeOlder(held, above, isDrawn)!
+    full = { ...full, start: above.start, items: [...above.items, ...(isDrawn ? decided(full.items) : full.items)] }
     if (shownTo < all.length) {
       const newer = page(shownTo, shownTo += 10)
       held = mergeNewer(held, newer)
       full = mergeNewer(full, newer)
     }
     expect(rowsOf(held), `from ${held.start}`).toEqual(rowsOf(full))
+    const { blocks, rows } = build(visibleItems(held.items, undefined), held.items, new Set(), held.start > 0)
+    expect(rows.map(seen), `from ${held.start}`).toEqual(rowsOf(held))
+    expect(blocks).toEqual(toBlocks(visibleItems(held.items, undefined), held.items))
+    if (rows.at(-1) === below) seams++
+    below = rows.at(-1)
   }
+  expect(seams).toBeGreaterThan(15)
+})
+
+it('a call above the seam gets the result that comes below it', () => {
+  const below = [user(9), at(10, { kind: 'tool_result', callId: 'c3', text: '', isError: false }), says(11), end(12), user(13), says(14)]
+  const build = rowsBuilder()
+  for (const items of [[...turn, ...below].slice(4), [...turn, ...below]]) {
+    expect(build(items, items, new Set(), false).blocks).toEqual(toBlocks(items))
+  }
+})
+
+it('a question of a held list closes with an answer that comes after the list', () => {
+  const items = [...turn, user(9), says(10, { asks: 'q' })]
+  const build = rowsBuilder()
+  const isOpen = (logged: ChatItem[]) => build(items, logged, new Set(), false).blocks.some(block => block.kind === 'message' && block.isOpenQuestion)
+  expect(isOpen(items)).toBe(true)
+  expect(isOpen([...items, at(11, { kind: 'tool_result', callId: 'q', text: '', isError: false })])).toBe(false)
 })
 
 it('a place inside a fold is found, and a prompt names the folds of its turn', () => {
