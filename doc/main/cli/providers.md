@@ -627,6 +627,10 @@ a start tag with text and no end stays a `user` item, because the user can have 
 sent with a backslash, `<\/yaco-message>`, and the reader takes it away. An agent that no session holds is `unknown-agent`. A mark that is quoted in other text
 stays text of the user. A forged one changes only how the row looks; it gives no rights.
 
+Claude marks a message that came through its inbox itself: `isMeta`, and an
+`origin` of kind `peer`. The readers take our mark out of the words that Claude puts around it, and
+such a record starts a turn, as a prompt does.
+
 ### Session state
 
 Each page has `context: { model?, effort?, tokens?, mode?, place?, background?, process? }`: what its
