@@ -8,8 +8,8 @@
 
 ### WhatsApp channel (not in the install)
 
-`whatsapp-web.js` is an optional peer of `app/server`: npm does not install it, and it is not in the
-lockfile. Its puppeteer brings a Chrome of 626 MB. To add it to a clone, run this in its root:
+`whatsapp-web.js` is an optional peer of `app/server`: npm does not install it, and the lockfile
+has no version of it. Its puppeteer brings a Chrome of 626 MB. To add it to a clone, run this in its root:
 
 ```bash
 npm install --prefix app --no-save --install-strategy=shallow whatsapp-web.js@1

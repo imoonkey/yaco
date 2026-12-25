@@ -36,8 +36,13 @@ await new Promise((r) => setTimeout(r, 1500))
 
 const afterBoot = asked
 
-const { loadWweb } = await import('../load.js')
-await loadWweb().catch(() => undefined)
+const { loadWweb, WHATSAPP_MISSING_DEPENDENCY } = await import('../load.js')
+const wweb = await loadWweb().catch((err: Error) => {
+  if (err.message !== WHATSAPP_MISSING_DEPENDENCY) throw err
+})
+if (wweb) for (const Constructor of [wweb.Client, wweb.LocalAuth, wweb.MessageMedia]) {
+  if (typeof Constructor !== 'function') throw new Error('the package does not have what the channel uses')
+}
 
 console.log(JSON.stringify({ afterBoot, afterLoad: asked }))
 process.exit(0)

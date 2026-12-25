@@ -16,8 +16,12 @@ export function installCommand(packageRoot: string): string {
     return 'npm install -g --allow-scripts=puppeteer whatsapp-web.js@1'
   }
   const app = resolve(packageRoot, '..')
-  return `npm install --prefix "${app}" --no-save --install-strategy=shallow whatsapp-web.js@1`
-    + ` && npx --prefix "${app}/node_modules/whatsapp-web.js" puppeteer browsers install chrome`
+  return `npm install --prefix ${shellQuote(app)} --no-save --install-strategy=shallow whatsapp-web.js@1`
+    + ` && npx --prefix ${shellQuote(`${app}/node_modules/whatsapp-web.js`)} puppeteer browsers install chrome`
+}
+
+function shellQuote(path: string): string {
+  return `'${path.replaceAll("'", `'\\''`)}'`
 }
 
 let cached: WwebModule | null = null

@@ -57,8 +57,12 @@ describe.concurrent('whatsapp-web.js is loaded lazily', () => {
     const probe = probeResult<{
       login: { phase: string; error?: string; ready: boolean }
       initialized: boolean
+      asked: number
+      savedLogin: string
     }>(stdout)
 
+    expect(probe.asked).toBe(1)
+    expect(probe.savedLogin).toBe('keep')
     expect(probe.login.phase).toBe('failed')
     expect(probe.login.ready).toBe(false)
     expect(probe.initialized).toBe(false)
@@ -71,9 +75,10 @@ describe.concurrent('whatsapp-web.js is loaded lazily', () => {
     expect(installCommand('/usr/lib/node_modules/yaco-app/'))
       .toBe('npm install -g --allow-scripts=puppeteer whatsapp-web.js@1')
     expect(installCommand('/src/yaco/app/server/')).toBe(
-      'npm install --prefix "/src/yaco/app" --no-save --install-strategy=shallow whatsapp-web.js@1'
-      + ' && npx --prefix "/src/yaco/app/node_modules/whatsapp-web.js" puppeteer browsers install chrome',
+      "npm install --prefix '/src/yaco/app' --no-save --install-strategy=shallow whatsapp-web.js@1"
+      + " && npx --prefix '/src/yaco/app/node_modules/whatsapp-web.js' puppeteer browsers install chrome",
     )
+    expect(installCommand("/it's $me/app/server/")).toContain(`--prefix '/it'\\''s $me/app' `)
   })
 })
 
