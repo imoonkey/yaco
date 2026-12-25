@@ -1567,3 +1567,28 @@ describe('a question that does not stop the agent', () => {
     expect(api.sendToSession.mock.calls).toEqual([['a-1', '> Which fruit?\nAnswer: Banana\n\n> Which\n> colour?\nAnswer: pink\n\n> Name?\nAnswer: Bo', []]])
   })
 })
+
+describe('a session that stopped', () => {
+  it.each([
+    [{ status: 'crashed', exitCode: 137 }, 'Crashed (exit 137)'],
+    [{ status: 'idle', idleReason: 'limit' }, 'Usage limit'],
+  ] as [Partial<AgentSession>, string][])('%j says so and can go on from the chat, one time for each tap', async (fields, text) => {
+    let done = () => {}
+    const onContinue = vi.fn(() => new Promise<void>((resolve) => { done = resolve }))
+    mount(fields, { onContinue })
+    await tick()
+    expect(footRow()).toContain(text)
+    fireEvent.click(button('Continue'))
+    expect(button('Continuing…').disabled).toBe(true)
+    expect(onContinue).toHaveBeenCalledTimes(1)
+    await act(async () => done())
+    expect(button('Continue').disabled).toBe(false)
+  })
+  it('has no such button while it is idle or at work', async () => {
+    const { update } = mount({}, { onContinue: vi.fn() })
+    await tick()
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull()
+    update({ status: 'processing' })
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull()
+  })
+})

@@ -4,6 +4,7 @@ import { hasChat, showsChat, useAgentView } from '../../chat/agentView'
 import { useChatFiles } from '../../chat/useChatFiles'
 import { useChatPeers } from '../../chat/useChatPeers'
 import { LazyChatView, LazyTerminal } from '../partsAhead'
+import { continueSessions } from '../../lib/continueSessions'
 import { VoiceControl } from '../../components/VoiceControl'
 import { ProviderIcon } from '../../components/SessionIcons'
 import {
@@ -148,6 +149,7 @@ export function TerminalPanel() {
               voice={voice.chat}
               files={chatFiles}
               peers={chatPeers}
+              onContinue={() => (sessionInfo.status === 'crashed' ? data.sessions.continueSession(sessionInfo, sessionInfo.provider) : continueSessions([bound]))}
             />
           </Suspense>
         ) : <Placeholder>Loading session…</Placeholder>)}

@@ -3,6 +3,7 @@ import { CornerDownLeft } from 'lucide-react'
 import { ApiError, errorText } from '../lib/apiError'
 import { interruptSession, sendToSession } from '../hooks/useApi'
 import type { AgentSession, SessionStatus } from '../types'
+import { ContinueButton } from '../components/ContinueButton'
 import { Composer } from './Composer'
 import { StatusBar } from './StatusBar'
 import { isTypingEarly, onTypingGiven, takeTyping } from '../lib/earlyTyping'
@@ -43,9 +44,11 @@ export interface ChatViewProps {
   voice: ChatVoice
   files: ChatFiles
   peers?: ChatPeers
+  /** For a session that crashed or is at its usage limit. */
+  onContinue?: () => Promise<void>
 }
 
-export function ChatView({ session, isMobile, visible, focused, passive, voice, files, peers }: ChatViewProps) {
+export function ChatView({ session, isMobile, visible, focused, passive, voice, files, peers, onContinue }: ChatViewProps) {
   const { name, status } = session
   const { draft, images, uploading, imageError, imagesUnsaved, sent, page: lastRead, stoppedAt, stopping, held, unsureAnswer, endRequests } = useChatSession(name)
   const [error, setError] = useState<string | null>(null)
@@ -181,7 +184,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
     }
   }
 
-  const suggested = useSuggestion(name, visible && status === 'idle' ? session.statusEnteredAt ?? '' : null)
+  const suggested = useSuggestion(name, visible && status === 'idle' && session.idleReason !== 'limit' ? session.statusEnteredAt ?? '' : null)
   const suggestion = draft === '' && images.length + uploading === 0 && sent.length === 0 && !failed && voice.session === null ? suggested : null
   const takeSuggestion = suggestion === null ? null : () => dictate(name, suggestion)
 
@@ -244,7 +247,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
           placeholder={status === 'blocked' ? 'Answer the agent first' : 'Message'}
           status={suggestion !== null && takeSuggestion
             ? <SuggestedReply text={suggestion} onTake={takeSuggestion} tabKey={!isMobile} />
-            : <StatusLine session={session} reconnecting={failed && page !== null} />}
+            : <StatusLine session={session} reconnecting={failed && page !== null} onContinue={onContinue} />}
           enterSends={!isMobile}
           focused={visible && focused && !isMobile && page !== null && openAgent === null} focusAgain={composed}
           passive={passive}
@@ -268,12 +271,25 @@ function ConfirmTimer({ handle, id }: { handle: string; id: number }) {
   return null
 }
 
-function StatusLine({ session, reconnecting }: { session: AgentSession; reconnecting: boolean }): ReactNode {
+function StatusLine({ session, reconnecting, onContinue }: { session: AgentSession; reconnecting: boolean } & Pick<ChatViewProps, 'onContinue'>): ReactNode {
   if (reconnecting) return <StatusText color="var(--sol-status-warning)" text="Reconnecting…" />
   if (session.status === 'starting') return <StatusText color="var(--sol-status-active)" text="Starting…" />
   if (session.status === 'crashed') {
     const code = session.exitCode === undefined ? '' : ` (exit ${session.exitCode})`
-    return <StatusText color="var(--sol-status-error)" text={`Crashed${code}`} />
+    return (
+      <>
+        <StatusText color="var(--sol-status-error)" text={`Crashed${code}`} />
+        {onContinue && <ContinueButton className="shrink-0" title="A new session goes on from here" onContinue={onContinue} />}
+      </>
+    )
+  }
+  if (session.idleReason === 'limit') {
+    return (
+      <>
+        <StatusText color="var(--sol-status-warning)" text="Usage limit" />
+        {onContinue && <ContinueButton className="shrink-0" title="Go on when the limit is over" onContinue={onContinue} />}
+      </>
+    )
   }
   return null
 }

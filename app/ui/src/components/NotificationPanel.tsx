@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { X, ListChecks } from 'lucide-react'
 import { DialogShell, useDialogClose } from './DialogShell'
 import { AskOptions } from './AskOptions'
+import { ContinueButton } from './ContinueButton'
 import { useArmed } from './useArmed'
 import { showHidden } from '../chat/showHidden'
 import { PushToggle } from './PushToggle'
@@ -9,8 +10,7 @@ import { StateMark, type StateKind } from './StateMark'
 import { badgeColorVar, tierColor } from '../lib/attentionColors'
 import { identityKey, stateLabel, noticeDisplay } from '../lib/attentionContent'
 import { coalesce } from '../lib/refresh'
-import { toastFailure } from '../lib/write'
-import { continueStopped } from '../hooks/useApi'
+import { continueSessions } from '../lib/continueSessions'
 import { shortAge } from '../lib/shortAge'
 import { fetchRecent, type AttentionItem, type AttentionSnapshot, type AttentionType } from '../hooks/useAttention'
 
@@ -33,29 +33,13 @@ function PanelCloseButton() {
   )
 }
 
-function ContinueButton({ sessions }: { sessions: { project: string; name: string }[] }) {
-  const [busy, setBusy] = useState(false)
-  const run = async () => {
-    setBusy(true)
-    try {
-      await continueStopped(sessions.map(({ name }) => name))
-    } catch (err) {
-      toastFailure('continue all stopped sessions', err, 'continue-stopped')
-    } finally {
-      setBusy(false)
-    }
-  }
+function ContinueStopped({ sessions }: { sessions: { project: string; name: string }[] }) {
   return (
-    <button
-      type="button"
-      disabled={busy}
-      onClick={(e) => { e.stopPropagation(); void run() }}
+    <ContinueButton
+      label={sessions.length === 1 ? 'Continue' : 'Continue all'} className="mt-1.5"
       title={sessions.map(({ project, name }) => `${name} · ${project}`).join('\n')}
-      className="mt-1.5 px-2 py-0.5 pointer-coarse:py-2 rounded text-ui-sm font-semibold cursor-pointer disabled:opacity-60 disabled:cursor-default"
-      style={{ color: 'var(--sol-text-dark)', border: '1px solid var(--sol-border)', backgroundColor: 'var(--sol-subtle-bg)' }}
-    >
-      {busy ? 'Continuing…' : sessions.length === 1 ? 'Continue' : 'Continue all'}
-    </button>
+      onContinue={() => continueSessions(sessions.map(({ name }) => name))}
+    />
   )
 }
 
@@ -115,7 +99,7 @@ function Row({ item, muted, armed, onClick, onDismiss, onWriteAnswer }: {
           </div>
         )}
         {item.ask && onWriteAnswer && <AskOptions item={item} ask={item.ask} armed={armed} onWrite={onWriteAnswer} />}
-        {item.subject.kind === 'sessions' && <ContinueButton sessions={item.subject.sessions} />}
+        {item.subject.kind === 'sessions' && <ContinueStopped sessions={item.subject.sessions} />}
       </div>
     </div>
   )
