@@ -282,10 +282,10 @@ export function useAttention(
               style: { display: 'flex', alignItems: 'center', gap: 7 },
             },
               createElement(kindIcon(it), { size: 12, color: 'var(--sol-text-faint)', style: { flexShrink: 0 } }),
-              createElement('span', { className: 'font-semibold', style: { flexShrink: 0, color: badgeColorVar(tierColor(it.tier)) } }, alertParts(it).state),
+              alertParts(it).state && createElement('span', { className: 'font-semibold', style: { flexShrink: 0, color: badgeColorVar(tierColor(it.tier)) } }, alertParts(it).state),
               createElement('span', {
                 style: { color: 'var(--sol-text-dark)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-              }, identityKey(it)),
+              }, osTitle(it)),
             ),
           ),
         ),

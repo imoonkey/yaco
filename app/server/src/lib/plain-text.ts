@@ -1,13 +1,13 @@
-const CODE = /```(?:[\w-]+\s)?([^`]*)```|`([^`]+)`/g
+const CODE = /```(?:[\w-]+\s)?([^`]*)```|(?<!`)(`{1,2})(?!`)(.+?)(?<!`)\2(?!`)/g
 const TABLE_RULE = /\|(?:\s*:?-{3,}:?\s*\|)+/g
-const LINK = /!?\[([^[\]]*)\]\((?:[^()\s]|\([^()\s]*\))+(?:\s+"[^"]*")?\)/g
-const BOLD = /\*\*(?=\S)([^*]*[^*\s])\*\*/g
+const LINK = /!?\[([^[\]]*)\]\(\s*(?:[^()\s]|\([^()\s]*\))+(?:\s+"[^"]*")?\s*\)/g
+const BOLD = /(?<![\w/])\*\*(?=\S)([^*]*[^*\s])\*\*(?![\w/])/g
 const HEADING = /(^|\s)#{1,6}\s+/g
 
 /** The words of an answer in one line, for a place that shows Markdown raw. Code stays as it is. */
 export function withoutMarkdown(text: string): string {
   const code: string[] = []
-  const words = text.replaceAll('\0', '').replace(CODE, (_, block?: string, span?: string) => {
+  const words = text.replaceAll('\0', '').replace(CODE, (_, block?: string, _ticks?: string, span?: string) => {
     code.push((block ?? span ?? '').trim())
     return '\0'
   })

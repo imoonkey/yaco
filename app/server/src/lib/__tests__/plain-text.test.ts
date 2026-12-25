@@ -9,6 +9,9 @@ describe('withoutMarkdown', () => {
     ['**`parse()` is fixed** and __init__ stays', 'parse() is fixed and __init__ stays'],
     ['See [the log](https://example.com/a_(b)?x=1) and ![a picture](/tmp/a.png).', 'See the log and a picture.'],
     ['See [`send.ts`](app/send.ts "the file") now', 'See send.ts now'],
+    ['See [the review]( /tmp/r.md) and [that]( /tmp/s.md ).', 'See the review and that.'],
+    ['Use ``a `b` c`` here', 'Use a `b` c here'],
+    ['结果**好**了', '结果好了'],
     ['Numbers: | Command | Time | |---|:---:| | `send` | 163 | | list | 90 | Good.', 'Numbers: Command Time send 163 list 90 Good.'],
     ['Run ```bash npm ci ``` first', 'Run npm ci first'],
     ['**修好了** `登录`页面 🎉', '修好了 登录页面 🎉'],
@@ -17,6 +20,8 @@ describe('withoutMarkdown', () => {
   it.each([
     'Changed `src/**/*.ts` and `test/**/*.ts`|Changed src/**/*.ts and test/**/*.ts',
     'The pattern is `**kw` or `[a](b)` or `# x`|The pattern is **kw or [a](b) or # x',
+    'x**2 + y**2, src/**/a and test/**/b|x**2 + y**2, src/**/a and test/**/b',
+    '``# Tasks Each `a/` folder has|``# Tasks Each a/ folder has',
     'C# 12, issue #5, 2 ** 3 ** 4, a[0] (1)|C# 12, issue #5, 2 ** 3 ** 4, a[0] (1)',
   ].map(row => row.split('|')))('leaves what is no mark: %s', (text, plain) => expect(withoutMarkdown(text)).toBe(plain))
 

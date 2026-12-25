@@ -208,6 +208,13 @@ describe('useAttention', () => {
     expect(show({ generation: 'g1' })).toBe('sessprojAll green')
     expect(show({ generation: 'g2', message: '', answer: '' })).toBe('sessprojYour turn')
     expect(show({ generation: 'g3', title: 'Agents finished' })).toBe('sessprojAgents finished — All green')
+
+    toastCustom.mockClear()
+    const approval = crashItem({ generation: 'g5', type: 'session_blocked', title: 'Needs approval', message: 'Bash: ls' })
+    pushAttention(makeSnapshot({ ready: [idleReadyItem({ generation: 'g4', interrupt: true, answer: 'All green' }), approval] }))
+    const { container } = render(toastCustom.mock.calls[0][0]('t'))
+    expect([...container.querySelectorAll('.text-ui-sm')].map(row => [...row.querySelectorAll('span')].map(part => part.textContent)))
+      .toEqual([['sess · proj'], ['Needs approval', 'sess · proj']])
   })
 
   it('still speaks the read-back while HIDDEN (audio is not foreground-gated)', async () => {

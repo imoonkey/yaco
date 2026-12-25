@@ -180,7 +180,8 @@ short age (`shortAge`). In Recent the mark and the state label have no color.
 - **Content line (the hero)** — the **state label** (`stateLabel`) leads in its
   tier color, then the captured `notice` on its own ≤2 lines (toast ≤3). This is
   the highest-information content for the state; the location is **not** repeated
-  here — the scan line already carries identity + project.
+  here — the scan line already carries identity + project. A toast of an answer has no
+  state label (`alertParts`).
 
 The notice is one transient string, `SessionState.notice`, **captured by the CLI**
 and flowed through the existing session-state read — no app-side `~/.claude` /
@@ -227,8 +228,8 @@ Stop, as the status does.
   `stateLabel` maps the id-bearing task titles (`Task done: T1`) to a bare verb
   (`Done`/`Blocked`) so the identity is never double-printed. An empty `message`
   means the content line is **just the state label** (a crashed row →
-  `Crashed (exit 1)`; a no-notice idle → just `Your turn`). The OS `Notification`
-  body uses the same `noticeContent`, so a no-notice interrupt has an empty body.
+  `Crashed (exit 1)`; a no-notice idle → just `Your turn`). The toast and the OS
+  `Notification` use `alertParts`.
 
 ## SSE Delivery — `notify.ts`
 
@@ -414,8 +415,8 @@ on no audio path at all:         toast still shows, silent        [silent]
 - **Display/speech fork.** The `notice` now carries the agent's (near-)full final
   message (`NOTICE_MAX` 2000). Speech reads the **whole** notice (`noticeContent`) and
   **paraphrases** it — preserving the information, describing a table in spoken words
-  rather than summarizing it away. The toast / panel / OS-notification clamp it to a
-  ~200-char teaser (`noticeDisplay`), so the visible surfaces stay terse and the
+  rather than summarizing it away. The panel clamps it to a
+  ~200-char teaser (`noticeDisplay`), and the toast and the OS notification do the same or show `answer`, so the visible surfaces stay terse and the
   speech-only paraphrase never alters the record.
 - **`useSpeech`** → `{ supported, enabled, setEnabled, speak }`. `enabled` is
   opt-in, **persisted** (`localStorage` `yaco.voiceReadback`, default off).
