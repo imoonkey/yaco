@@ -6,16 +6,19 @@ import { KEYS, withKeys } from '../lib/keys'
 import { useIsMobile, useIsWideViewport } from '../hooks/useIsMobile'
 import { useBackLayer } from '../hooks/useBackLayer'
 import { STATE_COLORS } from './taskGraphConstants'
+import { StateDot } from './shared/StateDot'
 import { isTaskScreenKey } from './taskKeys'
 import { isImeKey } from '../lib/typing'
 
 const ALL_STATES: TaskState[] = ['ready', 'running', 'done', 'blocked', 'cancelled']
+const PHONE_COUNTS: TaskState[] = ['running', 'blocked']
 const ALL_WORKSETS: Workset[] = ['active', 'backlog', 'archive']
 
-function ToggleChip({ on, label, dot, onClick, children }: {
+function ToggleChip({ on, label, dot, count, onClick, children }: {
   on: boolean
   label?: string
   dot?: string
+  count?: number
   onClick: () => void
   children: string
 }) {
@@ -29,12 +32,14 @@ function ToggleChip({ on, label, dot, onClick, children }: {
     >
       {dot && <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: on ? dot : undefined, boxShadow: on ? undefined : `inset 0 0 0 1px ${dot}` }} />}
       {children}
+      {!!count && <span className="tabular-nums">{count}</span>}
     </button>
   )
 }
 
-export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, searchMatchCount, allCollapsed, allExpanded, onSetLayout, onToggleState, onToggleWorkset, onSearchChange, onSearchSubmit, onCollapseAll, onExpandAll }: {
+export function TaskGraphToolbar({ layout, stateCounts, stateFilters, worksets, searchQuery, searchMatchCount, allCollapsed, allExpanded, onSetLayout, onToggleState, onToggleWorkset, onSearchChange, onSearchSubmit, onCollapseAll, onExpandAll }: {
   layout: TaskWorkspaceLayout
+  stateCounts: Record<TaskState, number>
   stateFilters: Set<TaskState>
   worksets: Set<Workset>
   searchQuery: string
@@ -92,7 +97,7 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
   const filterChips = (
     <div className={`flex items-center gap-0.5 pointer-coarse:gap-1 ${isMobile ? 'flex-wrap' : 'shrink-0'}`} role="group" aria-label="State filter">
       {ALL_STATES.map(state => (
-        <ToggleChip key={state} on={stateFilters.has(state)} label={`Filter: ${state}`} dot={STATE_COLORS[state]} onClick={() => onToggleState(state)}>{state}</ToggleChip>
+        <ToggleChip key={state} on={stateFilters.has(state)} label={`Filter: ${state}`} dot={STATE_COLORS[state]} count={stateCounts[state]} onClick={() => onToggleState(state)}>{state}</ToggleChip>
       ))}
     </div>
   )
@@ -168,6 +173,14 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
         )}
 
       </div>
+
+      {isMobile && (
+        <div className="min-w-0 flex gap-2 overflow-hidden whitespace-nowrap text-ui-sm tabular-nums">
+          {PHONE_COUNTS.map(state => stateCounts[state] > 0 && (
+            <span key={state} className="flex items-center gap-1" style={{ color: 'var(--sol-text)' }}><StateDot state={state} />{stateCounts[state]} {state}</span>
+          ))}
+        </div>
+      )}
 
       <div className="ml-auto shrink-0 flex items-center gap-1.5">
         <input

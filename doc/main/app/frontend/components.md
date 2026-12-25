@@ -63,7 +63,9 @@ TaskScreen — workspace shell: loads task data, owns selectedTaskId/openTaskId
 │   ├── TaskGraphToolbar — the one toolbar: layout switch (Stacked / Gantt;
 │   │     Gantt shows only when the viewport is wide enough — landscape phone
 │   │     qualifies, portrait does not), workset filter (active/backlog/archive),
-│   │     state filter, search (`/` focuses it), collapse/expand. Mobile folds
+│   │     state filter with the number of tasks (of the shown worksets, without
+│   │     groups), search (`/` focuses it), collapse/expand. Mobile shows the
+│   │     numbers of running and blocked in the bar, and folds
 │   │     workset+state into a Filter popover (each group labeled, with a divider
 │   │     between) and hides the collapse controls. A switch that is on has a
 │   │     neutral surface; the color of a state is only in its dot.

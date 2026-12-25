@@ -882,6 +882,13 @@ function resolveVisibleAnchor(
   return null
 }
 
+/** A group has no work of its own, so it does not count. */
+export function countStates(tasks: Map<string, TaskGraphTask>, worksets: Set<Workset>): Record<TaskState, number> {
+  const counts: Record<TaskState, number> = { ready: 0, running: 0, done: 0, blocked: 0, cancelled: 0 }
+  for (const { state, workset, hasChildren } of tasks.values()) if (!hasChildren && worksets.has(workset)) counts[state]++
+  return counts
+}
+
 export function buildTaskGraphModel(raw: RawTaskMap): { model: TaskGraphModel; warnings: string[] } {
   const { tasks, warnings } = normalizeTasks(raw)
 

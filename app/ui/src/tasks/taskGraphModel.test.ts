@@ -3,6 +3,7 @@ import {
   buildTaskGraphModel,
   computeDisplayLayout,
   computeGanttLayout,
+  countStates,
   normalizeTasks,
   GRAPH_PADDING,
   INDENT,
@@ -162,6 +163,17 @@ describe('stacked layout — vertical roots, indented children, width-driven row
 })
 
 // --- Criterion 3: only real `depends` edges render ---------------------------
+
+it('counts the tasks of the shown worksets by state, without the groups', () => {
+  const { model } = buildTaskGraphModel({
+    g: entry({ title: 'G', state: 'running' }),
+    a: entry({ title: 'A', parent: 'g', state: 'running' }),
+    b: entry({ title: 'B', parent: 'g' }),
+    old: entry({ title: 'Old', state: 'done', workset: 'archive' }),
+  })
+  expect(countStates(model.tasks, new Set(['active', 'backlog']))).toEqual({ ready: 1, running: 1, done: 0, blocked: 0, cancelled: 0 })
+  expect(countStates(model.tasks, new Set(['archive'])).done).toBe(1)
+})
 
 describe('stacked layout — order and distance of the roots', () => {
   it('puts the blocked and the running tasks before the ready ones', () => {
