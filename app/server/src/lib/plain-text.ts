@@ -1,7 +1,8 @@
 const CODE = /```(?:[\w-]+\s)?([^`]*)```|(?<!`)(`{1,2})(?!`)(.+?)(?<!`)\2(?!`)/g
 const TABLE_RULE = /\|(?:\s*:?-{3,}:?\s*\|)+/g
 const LINK = /!?\[([^[\]]*)\]\(\s*(?:[^()\s]|\([^()\s]*\))+(?:\s+"[^"]*")?\s*\)/g
-const BOLD = /(?<![\w/])\*\*(?=\S)([^*]*[^*\s])\*\*(?![\w/])/g
+/** Not `x**2 + y**2` or a glob: there both sides touch a letter or a slash. */
+const BOLD = /(?<![\w/])\*\*(?=\S)([^*]*[^*\s])\*\*|\*\*(?=\S)([^*]*[^*\s])\*\*(?![\w/])/g
 const HEADING = /(^|\s)#{1,6}\s+/g
 
 /** The words of an answer in one line, for a place that shows Markdown raw. Code stays as it is. */
@@ -14,7 +15,7 @@ export function withoutMarkdown(text: string): string {
   const rows = words.replace(TABLE_RULE, ' ')
   return (rows === words ? words : rows.replaceAll('|', ' '))
     .replace(LINK, '$1')
-    .replace(BOLD, '$1')
+    .replace(BOLD, '$1$2')
     .replace(HEADING, '$1')
     .split('\0').map((part, i) => part + (code[i] ?? '')).join('')
     .replace(/\s+/g, ' ')
