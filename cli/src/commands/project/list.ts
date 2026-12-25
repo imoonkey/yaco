@@ -1,13 +1,13 @@
+import { readRegistry } from "../../lib/core/project/registry.ts";
 import { type Result } from "../../lib/core/result.ts";
 import { dual } from "../../lib/core/render.ts";
 import {
   projectsRegistryPath,
-  readProjects,
   type Project,
 } from "../../lib/core/paths/index.ts";
 
 export function runList(opts: { json: boolean }): Result<unknown> {
-  const projects = readProjects();
+  const projects = readRegistry();
   const projectsFile = projectsRegistryPath();
   return dual(opts.json, { projects, projectsFile }, () => renderText(projects, projectsFile));
 }
