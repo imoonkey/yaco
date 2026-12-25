@@ -53,7 +53,7 @@ export function usePromptNav({ scrollerRef, prompts, drawn, showsEnd, hasOlder, 
     const scroller = scrollerRef.current!
     const places = placesIn(scroller, prompts)
     const landed = landedKey()
-    return { ...around(places, landed), previous: stopAbove(places, showsEnd ? lastAnswerIn(scroller) : null, landed) }
+    return { ...around(places, landed), previous: stopAbove(places, showsEnd ? lastAnswerIn(scroller) : null, landed, scroller.clientHeight) }
   }, [scrollerRef, prompts, landedKey, showsEnd])
   const track = useCallback(() => {
     cancelAnimationFrame(frame.current)

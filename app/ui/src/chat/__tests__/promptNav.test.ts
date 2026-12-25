@@ -45,17 +45,20 @@ describe('the prompts of a page', () => {
 describe('the way up', () => {
   const answer = { key: 'z', top: -120 }
   it('goes first to the start of the last answer, when that is above the view', () => {
-    expect(stopAbove(places, answer, null)).toBe('z')
+    expect(stopAbove(places, answer, null, 300)).toBe('z')
+  })
+  it('leaves it out when the prompt and the start of its answer are in one view', () => {
+    expect(stopAbove(places, answer, null, 400)).toBe('b')
   })
   it('then to the prompt', () => {
-    expect(stopAbove(places, { ...answer, top: 8 }, 'z')).toBe('b')
+    expect(stopAbove(places, { ...answer, top: 8 }, 'z', 300)).toBe('b')
   })
   it('knows no answer that is in view, or above the prompt that the user would get', () => {
-    expect(stopAbove(places, { ...answer, top: 40 }, null)).toBe('b')
-    expect(stopAbove(places, { ...answer, top: -700 }, null)).toBe('b')
-    expect(stopAbove(places, null, null)).toBe('b')
+    expect(stopAbove(places, { ...answer, top: 40 }, null, 300)).toBe('b')
+    expect(stopAbove(places, { ...answer, top: -700 }, null, 300)).toBe('b')
+    expect(stopAbove(places, null, null, 300)).toBe('b')
   })
   it('goes on from the prompt of a jump that did not reach the top', () => {
-    expect(stopAbove(places, answer, 'c')).toBe('b')
+    expect(stopAbove(places, answer, 'c', 300)).toBe('b')
   })
 })
