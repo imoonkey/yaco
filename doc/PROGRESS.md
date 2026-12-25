@@ -1,3 +1,15 @@
+## 2026-12-25: Several agents side by side
+
+Tried with 61 made-up sessions, four panes, 1920 and 1440 px.
+
+- **Fix:** "Open beside" gave the new group half of the last one: 701, 349, 172 and 173 px for four agents. The groups in one row or column are equal now, also after one closes, unless the user dragged a divider there.
+- **Fix:** the strip "next" in the top bar opened the same session again while the pointer rested on it.
+- **Fix:** Cmd+Ctrl with an arrow pinned each session on the way, because a modifier key alone counted as input. It left one tab for each.
+- **Fix:** the active tab could be out of view in a narrow strip.
+- **Fix:** a chat that the user read above its end jumped to the end when a split built its pane again, and moved when its width changed.
+- `Cmd+Ctrl+0` opens the next session that needs the user. `Cmd+K Cmd+←/→` goes to the pane beside.
+- -> See: [sessions-and-terminal.md](main/app/ui/workspace/sessions-and-terminal.md#terminal-tabs), [keyboard.md](main/app/ui/keyboard.md)
+
 ## 2026-12-25: A long chat draws only the part around the reader
 
 Measured with a generated log of 157 MB, about twice the items of the largest real one; the phone has a processor 4 times slower.

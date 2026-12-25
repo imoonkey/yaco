@@ -13,7 +13,7 @@ Complete keyboard shortcut reference.
 
 ## Related Code
 
-`ui/src/App.tsx`, `ui/src/workspace/useWorkspaceKeyboard.ts`, `ui/src/lib/keys.ts`, `ui/src/workspace/ShortcutSheet.tsx`, `ui/src/components/Editor.tsx`, `ui/src/components/Terminal.tsx`
+`ui/src/App.tsx`, `ui/src/workspace/useWorkspaceKeyboard.ts`, `ui/src/lib/keys.ts`, `ui/src/workspace/ShortcutSheet.tsx`, `ui/src/components/Editor.tsx`, `ui/src/components/Terminal.tsx`, `ui/src/components/NextUp.tsx`
 
 The page reads its key names from one list, `KEYS` in `lib/keys.ts`: the shortcut sheet, the hints and the tooltip of a button that has a key (`withKeys`). The key name is not in the accessible name.
 
@@ -30,10 +30,12 @@ The page reads its key names from one list, `KEYS` in `lib/keys.ts`: the shortcu
 | `Cmd+B` | Workspace | Toggle the left dock (Projects + Explorer + Changes) |
 | `Cmd+Shift+B` | Workspace | Toggle right session/terminal pane |
 | `Cmd+Ctrl+1` … `Cmd+Ctrl+9` | Workspace | Switch to session N (in display order). Holding `Cmd+Ctrl` reveals numeric index hints next to the first 9 session names in the sidebar. |
-| `Cmd+Ctrl+↑` / `Cmd+Ctrl+↓` | Workspace | Cycle to the previous/next session (focus-or-create its terminal tab; never rebinds the active terminal). Wraps around. |
+| `Cmd+Ctrl+0` | Any view | Open the next session that needs you: the one that the strip in the top bar names. No effect when none waits |
+| `Cmd+Ctrl+↑` / `Cmd+Ctrl+↓` | Workspace | Cycle to the previous/next session (focus-or-create its terminal tab; never rebinds the active terminal). A session that you only pass stays a preview, so one tab is enough. Wraps around. |
 | `Cmd+Ctrl+←` / `Cmd+Ctrl+→` | Workspace | Cycle the **active group's** editor tabs left/right (wraps around) |
 | `Cmd+\` | Workspace (editor/terminal/tasks focused) | Split the **active group** (the focused tab's group) along its geometry-default axis (wide → right, tall → below) — the new group is **seeded** from the active tab (an editor tab is duplicated, a terminal tab is moved; a tasks split yields an empty group — the singleton is never cloned) |
 | `Cmd+K Cmd+\` | Workspace (editor/terminal/tasks focused) | Split the active group along the **orthogonal** axis |
+| `Cmd+K Cmd+←` / `Cmd+K Cmd+→` | Workspace | Go to the previous / next group of the working area and to its active tab. Wraps around |
 | `Cmd+Enter` | Workspace (explorer file focused, not in a text field) | Split an empty group beside the active one and open the focused file there (`openToSide`) |
 | `Cmd+Shift+T` | Workspace | Toggle the Tasks tab — absent → open + focus the task graph; focused → close; present but unfocused → focus it |
 | `Cmd+J` | Workspace (the active session is an agent) | Switch all agent panes between Chat and Terminal. The focus goes to the message box or the terminal, but stays in an editor that has it. No effect for a shell |
