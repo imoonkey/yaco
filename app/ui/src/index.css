@@ -100,6 +100,7 @@
 
 /* Solarized Light palette */
 :root {
+  --touch-row: 26px; /* A row of one line in a list, on a phone. */
   --sol-base03:  #002b36;
   --sol-base02:  #073642;
   --sol-base01:  #586e75;
@@ -660,7 +661,7 @@
 @media (pointer: coarse) {
   .chat-prompt-bar { height: 34px; }
   .chat-prompt-step { width: 40px; }
-  .chat-prompt-row { min-height: 44px; }
+  .chat-prompt-row { min-height: var(--touch-row); }
   /* The keyboard of a phone is open, upright or in landscape: the room is for the messages. */
   @container ((max-width: 680px) and (max-height: 430px)) or (max-height: 240px) {
     .chat-prompt-bar { display: none; }
@@ -1316,7 +1317,10 @@ button, input, textarea, select { text-rendering: inherit; }
 .menu-item[data-danger] { color: var(--sol-red); }
 .menu-item[data-danger]:is(:hover, :focus) { background: color-mix(in srgb, var(--sol-red) 10%, transparent); color: var(--sol-red); }
 .menu-divider { height: 1px; margin: 4px 8px; background: var(--sol-border); }
-@media (pointer: coarse) { .menu-item { min-height: 40px; } }
+@media (pointer: coarse) {
+  .menu-item { min-height: var(--touch-row); }
+  .menu-item[data-danger] { min-height: 40px; } /* A wrong tap costs here. */
+}
 
 /* Sidebar section-header bar — solid header surface with a faint NEUTRAL hover
    (a few % of black/white over the header tint), not the warm list-selection
@@ -1344,7 +1348,7 @@ button, input, textarea, select { text-rendering: inherit; }
   color: var(--sol-text-dim);
   transition: color 120ms cubic-bezier(0.2, 0, 0, 1), background-color 120ms;
 }
-@media (pointer: coarse) { .section-header-icon-btn { --section-icon-box: 28px; --section-icon-size: 15px; } }
+@media (pointer: coarse) { .section-header-icon-btn { --section-icon-box: 28px; --section-icon-size: 15px; height: 26px; } }
 .section-header-icon-btn :is(svg, img) {
   width: var(--section-icon-size);
   height: var(--section-icon-size);
@@ -1374,7 +1378,7 @@ button, input, textarea, select { text-rendering: inherit; }
   color: var(--sol-text-dim);
   transition: color 120ms cubic-bezier(0.2, 0, 0, 1), background-color 120ms;
 }
-@media (pointer: coarse) { .session-tab-seg { padding: 7px 6px; } }
+@media (pointer: coarse) { .session-tab-seg { padding: 5px 6px; } }
 .session-tab-seg:hover {
   color: var(--sol-text);
   background: var(--sol-subtle-bg);
@@ -1405,7 +1409,7 @@ button, input, textarea, select { text-rendering: inherit; }
 .kbd { flex-shrink: 0; display: inline-block; padding: 1px 5px; border: 1px solid var(--sol-border); border-radius: calc(4px * var(--round)); background: var(--sol-code-bg); color: var(--sol-text); font-family: var(--font-mono); font-size: var(--text-ui-xs); line-height: 16px; }
 
 /* Projects on a phone: pills on some rows, and a control for the rest (projectStrip.ts). */
-.project-strip { position: relative; display: flex; flex-wrap: wrap; padding: 8px 10px; }
+.project-strip { position: relative; display: flex; flex-wrap: wrap; row-gap: 4px; padding: 7px 10px 5px; }
 /* The session counts give the pills their width: shown before them, the pills would jump. */
 .project-strip[data-waits] { visibility: hidden; animation: project-strip-show 0s 1s forwards; }
 @keyframes project-strip-show { to { visibility: visible; } }
@@ -1415,9 +1419,9 @@ button, input, textarea, select { text-rendering: inherit; }
 .project-strip > [data-pill] { flex-shrink: 0; width: max-content; max-width: 200px; }
 /* Out of the flow, but its width can still be measured. */
 .project-strip > [data-hidden] { position: absolute; top: 0; left: 0; visibility: hidden; }
-.project-strip button { height: 34px; padding-inline: 11px !important; border: 1px solid var(--sol-border) !important; border-radius: calc(8px * var(--round)); gap: 7px; font-size: var(--text-ui-lg); }
+.project-strip button { height: var(--touch-row); padding-inline: 9px !important; border: 1px solid var(--sol-border) !important; border-radius: calc(8px * var(--round)); gap: 7px; font-size: var(--text-ui-lg); }
 /* On the corner: a badge that comes or goes moves no pill. */
-.project-strip-badge { position: absolute; top: -6px; right: -5px; }
+.project-strip-badge { position: absolute; top: -4px; right: -5px; }
 .project-strip button[data-active] { border-color: var(--sol-accent) !important; }
 
 .panel-search-box {
@@ -1434,6 +1438,11 @@ button, input, textarea, select { text-rendering: inherit; }
 .panel-search-input:focus,
 .panel-search-input:focus-visible {
   outline: none;
+}
+@media (pointer: coarse) {
+  .quick-search-row { height: var(--touch-row); }
+  .quick-search-row > span { flex-shrink: 0; max-width: 75%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .quick-search-row > span:last-child { flex-shrink: 1; }
 }
 .quick-search-header {
   padding: 8px 8px 6px;
@@ -1618,7 +1627,7 @@ button, input, textarea, select { text-rendering: inherit; }
   :is(.touch-reach, .chat-round-button, .section-header-icon-btn) { position: relative; }
   :is(.touch-reach, .chat-round-button, .section-header-icon-btn)::after { content: ''; position: absolute; inset: -8px -2px; }
   .chat-round-button::after { inset: -7px -4px; }
-  .section-header-icon-btn::after { inset: -4px -1px; }
+  .section-header-icon-btn::after { inset: -1px; }
 }
 
 /* ═══ Reduced Motion ═══ */
@@ -1668,7 +1677,7 @@ button, input, textarea, select { text-rendering: inherit; }
 @media (hover: none) { .session-actions { pointer-events: none; } }
 @media (pointer: coarse) {
   .session-row { padding-block: 4px; overflow: hidden; }
-  .session-row[data-lines] { height: 26px; }
+  .session-row[data-lines] { height: var(--touch-row); }
   .session-row[data-lines="2"] { height: 40px; }
   .session-row[data-lines="3"] { height: 54px; }
   .session-toggle { position: relative; }

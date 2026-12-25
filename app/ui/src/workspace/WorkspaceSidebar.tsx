@@ -28,7 +28,7 @@ export function GitChangeItem({
       onDoubleClick={onOpenPinned ? (e) => { e.stopPropagation(); onOpenPinned() } : undefined}
       data-testid="git-change-item"
       data-change-path={cleanPath}
-      className="list-row flex items-center gap-1 h-[24px] pointer-coarse:h-[26px] mx-1 px-1 text-ui-md"
+      className="list-row flex items-center gap-1 h-[24px] pointer-coarse:h-[var(--touch-row)] mx-1 px-1 text-ui-md"
       data-selected={isActive || undefined}
       title={change.from ? `${cleanPath}\nRenamed from ${change.from}` : cleanPath}
     >

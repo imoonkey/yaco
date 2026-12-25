@@ -173,7 +173,7 @@ A working pane is a `.pane-sheet` on the ground of the page: `--sol-editor-bg`, 
 
 ## Floating Surfaces
 
-Menus, popovers and dialogs are opaque: `--sol-float-bg`, a `--sol-border` line and `--elevation-2` (menu) or `--elevation-3` (popover, dialog). A menu is `.menu` with `.menu-item` rows of 24px (40px on touch). A `MenuDivider` stands before a destructive item at the end.
+Menus, popovers and dialogs are opaque: `--sol-float-bg`, a `--sol-border` line and `--elevation-2` (menu) or `--elevation-3` (popover, dialog). A menu is `.menu` with `.menu-item` rows of 24px (on touch `--touch-row`, and 40px for a red item). A `MenuDivider` stands before a destructive item at the end.
 
 ## Native Controls
 

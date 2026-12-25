@@ -86,7 +86,7 @@ export function ProjectList({
       ref={stripRef}
       className={isMobile ? 'project-strip' : 'flex flex-col gap-0.5 px-1 py-1'}
       data-waits={(isMobile && !projectSessionCounts) || undefined}
-      style={isMobile ? { gap: STRIP_GAP } : undefined}
+      style={isMobile ? { columnGap: STRIP_GAP } : undefined}
     >
       {isMobile && <span data-room className="project-strip-room" />}
       {projects.map((project, idx) => {
