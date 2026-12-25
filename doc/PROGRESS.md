@@ -1,3 +1,12 @@
+## 2026-12-25: Schedules that a person can leave alone
+
+- **Fix:** each run of a schedule left its session open for ever, about 160 MB each: one for each 30 minutes takes 54 GB in a week. The sessions of the last 3 runs stay open; an older one is closed when it is done and not in use. One to which the user wrote is never closed.
+- **Fix:** the runs that the usage limit stopped all went on at the reset. Only the newest one waits.
+- **Fix:** a run that ended in less than 1.5 s had no row in the bell, also one that was not signed in.
+- A run that was missed (server down, computer asleep) starts late, one time, up to 12 hours after its time. The list says so. Before, it was lost without a word.
+- One time: `yaco schedule add <name> --at "2027-01-31 09:00"`, and "Once" in the form.
+- -> See: [schedules.md](main/app/ui/schedules.md), [schedule.md](main/cli/schedule.md)
+
 ## 2026-12-25: What an agent changed, in one click
 
 - "Show changes" (menu of a session, or the folder below the composer in Chat) selects the checkout of the session and lists `main` → `Working Tree`, with the commits and with what is not committed. Before: three to six clicks.

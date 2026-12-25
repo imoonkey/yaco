@@ -1,11 +1,15 @@
 /** Schedules with a fake clock and a fake start: no provider runs here. */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-interface FakeState { handle: string; createdAt: string; status: string }
-const fake = vi.hoisted(() => ({ states: [] as FakeState[], start: vi.fn() }))
+interface FakeState { handle: string; createdAt: string; status: string; idleReason?: string; userAt?: string }
+const fake = vi.hoisted(() => ({ states: [] as FakeState[], start: vi.fn(), inUse: new Set<string>() }))
+vi.mock('../../../src/lib/core/schedule/close.ts', () => ({
+  isInUse: async ({ handle }: FakeState) => fake.inUse.has(handle),
+  closeSession: async (handle: string) => { fake.states = fake.states.filter((s) => s.handle !== handle) },
+}))
 vi.mock('../../../src/lib/core/schedule/start.ts', () => ({ startSession: fake.start }))
 vi.mock('../../../src/lib/core/agent/session-state.ts', () => ({ readStates: () => fake.states }))
 
@@ -27,6 +31,7 @@ beforeEach(() => {
   process.env.YACO_HOME = mkdtempSync(join(home, 'case-'))
   writeFileSync(join(process.env.YACO_HOME, 'projects.json'), JSON.stringify([{ id: 'demo', path: home }]))
   fake.states = []
+  fake.inUse.clear()
   fake.start.mockReset().mockImplementation(async (_provider: string, handle: string) => {
     const state = { handle, createdAt: `created-${handle}`, status: 'processing' }
     fake.states.push(state)
@@ -188,6 +193,53 @@ describe('a time with a date', () => {
     await runDue(new Date('2027-12-24T10:00:01'))
     expect(fake.start).toHaveBeenCalledTimes(1)
     expect((await listSchedules(TEN))[0]).toMatchObject({ enabled: true, nextRun: null, lastRun: { session: 'triage-1224-1000' } })
+  })
+})
+
+describe('the sessions of old runs', () => {
+  const handles = () => fake.states.map((s) => s.handle.slice(-4))
+  const files = (id: string) => readdirSync(join(process.env.YACO_HOME!, 'schedule-runs', id))
+  /** One run at each hour; each one is idle before the next. */
+  const hours = async (id: string, from: number, to: number) => {
+    for (let hour = from; hour <= to; hour++) {
+      await runSchedule(id, new Date(2026, 11, 24, hour))
+      fake.states.at(-1)!.status = 'idle'
+    }
+  }
+
+  it('closes them, except the last three', async () => {
+    const { id } = await entry()
+    await hours(id, 1, 7)
+    expect(handles()).toEqual(['0500', '0600', '0700'])
+    expect(files(id)).toHaveLength(3)
+  })
+
+  it('leaves one that the user wrote to, for ever, and one in use until it is not', async () => {
+    const { id } = await entry()
+    await hours(id, 1, 2)
+    fake.states[0]!.userAt = 'now'
+    fake.inUse.add(fake.states[1]!.handle)
+    await hours(id, 3, 6)
+    expect(handles()).toEqual(['0100', '0200', '0400', '0500', '0600'])
+    fake.inUse.clear()
+    await hours(id, 7, 7)
+    expect(handles()).toEqual(['0100', '0500', '0600', '0700'])
+  })
+
+  it('closes none when the new run does not start', async () => {
+    const { id } = await entry()
+    await hours(id, 1, 3)
+    fake.start.mockRejectedValue(new Error('claude not found'))
+    for (const hour of [4, 5, 6, 7]) await runSchedule(id, new Date(2026, 11, 24, hour))
+    expect(handles()).toEqual(['0100', '0200', '0300'])
+  })
+
+  it('leaves one run that waits for the usage limit: each one goes on by itself after it', async () => {
+    const { id } = await entry()
+    await hours(id, 1, 1)
+    fake.states[0]!.idleReason = 'limit'
+    await hours(id, 2, 2)
+    expect(handles()).toEqual(['0200'])
   })
 })
 

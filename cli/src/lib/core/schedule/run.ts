@@ -10,13 +10,16 @@ import type { SessionStatus } from "../agent/model.ts";
 import { readStates } from "../agent/session-state.ts";
 import { CliError, ErrCode } from "../errors.ts";
 import { readProjects } from "../paths/index.ts";
+import { closeSession, isInUse } from "./close.ts";
 import { dueTime, readSchedules, type Schedule } from "./model.ts";
 import { startSession } from "./start.ts";
 import { exclusive, writeScheduleJson } from "./store.ts";
 import {
-  hasResult, isStarting, minuteOf, readLastRun, runMinutes, runsDir, sessionOf, type RunResult,
+  hasResult, isStarting, minuteOf, readLastRun, readRuns, runMinutes, runsDir, sessionOf, type RunResult,
 } from "./view.ts";
 
+/** With the new one. */
+const SESSIONS_KEPT = 3;
 const AT_WORK = new Set<SessionStatus>(["starting", "processing", "blocked"]);
 
 export class RunRefused extends CliError {
@@ -33,8 +36,22 @@ const runFile = (id: string, minute: number): string => join(runsDir(id), `${min
 async function claim(id: string, minute: number): Promise<void> {
   await mkdir(runsDir(id), { recursive: true, mode: 0o700 });
   await writeFile(runFile(id, minute), "", { mode: 0o600, flag: "wx" });
-  const older = (await runMinutes(id)).filter((other) => other < minute);
-  await Promise.all(older.map((other) => rm(runFile(id, other), { force: true })));
+}
+
+/** The conversation of a closed session stays in History. One that waits for the usage limit goes
+ * on by itself after it, so only the newest may wait. */
+async function closeOldRuns(id: string): Promise<void> {
+  const [, ...older] = await readRuns(id);
+  let kept = 1;
+  for (const run of older) {
+    const session = sessionOf(run, readStates());
+    if (session?.status === "idle" && !session.userAt) {
+      if (session.idleReason !== "limit" && ++kept <= SESSIONS_KEPT) continue;
+      if (await isInUse(session)) continue;
+      await closeSession(session.handle);
+    }
+    await rm(runFile(id, run.minute), { force: true });
+  }
 }
 
 async function start(schedule: Schedule, now: Date): Promise<RunResult> {
@@ -82,6 +99,9 @@ export async function runSchedule(
     // The schedule can be deleted during the start, and its runs go with it.
     if ((await runMinutes(id)).includes(minuteOf(now))) await writeScheduleJson(runFile(id, minuteOf(now)), result);
   });
+  if (result.session) {
+    await closeOldRuns(id).catch((err: Error) => console.error(`yaco: cannot close the old sessions of ${schedule.name}: ${err.message}`));
+  }
   return result;
 }
 
