@@ -191,6 +191,8 @@ function suppressOscColorReportQuery(data: string, provider?: string): boolean {
 /** What xterm answers to a question of tmux, which waits for it only some seconds. */
 const isTerminalReply = (data: string) => data[0] === '\x1b' && /^(\[[?>]|[P\]].)/s.test(data.slice(1))
 const isMouseReport = (data: string) => data[0] === '\x1b' && /^\[[<M]/.test(data.slice(1))
+const FOCUS_REPORTS = ['\x1b[I', '\x1b[O']
+const isTyped = (data: string) => !isTerminalReply(data) && !isMouseReport(data) && !FOCUS_REPORTS.includes(data)
 
 const NO_MODIFIERS: Modifiers = { ctrl: false, shift: false, meta: false }
 
@@ -495,7 +497,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     let imeInputHandled = false
     term.onData((data) => {
       imeInputHandled = true
-      const out = modified(data)
+      const out = isTyped(data) ? modified(data) : data
       if (out !== null) transmit({ type: 'input', data: out })
     })
 
