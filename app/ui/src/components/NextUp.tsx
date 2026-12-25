@@ -18,19 +18,21 @@ export function NextUp({ waiting, viewed, onOpen }: {
   const fresh: Next | null = others.length > 0 ? { item: others[0], more: others.length - 1 } : null
   // What a pointer or the focus is on stays as it is until they leave.
   const [held, setHeld] = useState<Next | null>(null)
+  // Not the session that a click has opened, or the next click opens it again.
+  const holds = (next: Next | null): next is Next => next !== null && !isAbout(next.item, viewed)
   const holders = useRef(new Set<'pointer' | 'focus'>())
   const touchEnd = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(touchEnd.current), [])
   const hold = (by: 'pointer' | 'focus') => {
     if (by === 'pointer') clearTimeout(touchEnd.current)
     holders.current.add(by)
-    setHeld(current => current ?? fresh)
+    setHeld(current => (holds(current) ? current : fresh))
   }
   const release = (by: 'pointer' | 'focus') => {
     holders.current.delete(by)
     if (holders.current.size === 0) setHeld(null)
   }
-  const next = held ?? fresh
+  const next = holds(held) ? held : fresh
   if (!next) return <div className="next-up-place" />
   const label = stateLabel(next.item)
   const text = noticeDisplay(next.item) || label
@@ -44,7 +46,12 @@ export function NextUp({ waiting, viewed, onOpen }: {
         onFocus={() => hold('focus')}
         onBlur={() => release('focus')}
         onMouseDown={event => event.preventDefault()} // The focus stays where the user types.
-        onClick={() => onOpen(next.item)}
+        onPointerMove={() => hold('pointer')}
+        onClick={event => {
+          if (event.detail > 1) return // The second click of a double click is not for the next one.
+          setHeld(null)
+          onOpen(next.item)
+        }}
         title={text}
         aria-label={`Next: ${identityKey(next.item)}. ${label}`}
       >
