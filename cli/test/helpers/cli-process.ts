@@ -28,5 +28,8 @@ export interface RunCliOptions {
 }
 
 export function runCli(args: string[], options: RunCliOptions = {}): SpawnSyncReturns<string> {
-  return spawnSync(process.execPath, [CLI_ENTRY, ...args], { encoding: "utf-8", ...options });
+  const result = spawnSync(process.execPath, [CLI_ENTRY, ...args], { encoding: "utf-8", ...options });
+  // The text can be complete or cut, by chance.
+  if ((result.error as NodeJS.ErrnoException | undefined)?.code === "ENOBUFS") throw result.error;
+  return result;
 }

@@ -129,6 +129,19 @@ describe("claude history list", () => {
     expect(Object.fromEntries(rows.map(r => [r.sessionId, r.summary]))).toEqual({ picture: "look at this", compacted: "go on" });
   });
 
+  it("cuts a long first prompt of each provider, and a long summary of the index of Claude", async () => {
+    writeClaudeSession("long", [userLine(`Read this\n${"😀 ".repeat(200_000)}`, "2026-06-04T10:00:00.000Z")]);
+    writeClaudeSession("indexed", [userLine("go", "2026-06-04T10:00:00.000Z")]);
+    writeFileSync(join(sandbox, ".claude", "projects", encodeClaudeCwd(PROJECT), "sessions-index.json"),
+      JSON.stringify([{ sessionId: "indexed", summary: "a".repeat(5000) }]));
+    const rows = await readClaude(PROJECT);
+    const summaryOf = (id: string) => rows.find((row) => row.sessionId === id)!.summary;
+    expect(summaryOf("long")).toMatch(/^Read this (😀 ){495}…$/u);
+    expect(summaryOf("indexed")).toBe(`${"a".repeat(1000)}…`);
+    createCodexDb([{ id: "codex-long", first: "b".repeat(5000), created: 1, updated: 2, cwd: PROJECT }]);
+    expect((await readCodex())[0]!.summary).toBe(`${"b".repeat(1000)}…`);
+  });
+
   it("parses summary, title, and timestamps from a project JSONL", async () => {
     writeClaudeSession("claude-1", [
       userLine("Fix the failing auth test", "2026-06-04T10:00:00.000Z"),

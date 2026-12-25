@@ -1,4 +1,5 @@
 import { parseAgentMessages } from "../agent-message.ts";
+import { clampNotice } from "../model.ts";
 
 export function extractUserText(content: unknown): string {
   if (typeof content === "string") return content;
@@ -36,12 +37,18 @@ export function collapseUserMessage(raw: string): string {
   return (args ? `${name} ${args}` : name).replace(/\s+/g, " ").trim();
 }
 
+/** A list has hundreds of labels, and a prompt can have megabytes. */
+const LABEL_MAX = 1000;
+
+/** The first cut keeps the split into code points small. */
+export const clampLabel = (text: string): string => clampNotice(text.slice(0, 4 * LABEL_MAX), LABEL_MAX);
+
 export function firstMeaningfulMessage(rawTexts: Iterable<string>, handle?: string): string | null {
   for (const raw of rawTexts) {
     const label = collapseUserMessage(raw);
     if (!label) continue;
     if (handle && handle.startsWith(label)) continue;
-    return label;
+    return clampLabel(label);
   }
   return null;
 }

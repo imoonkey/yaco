@@ -12,7 +12,7 @@ import { readOrigins } from "../origin-read.ts";
 import { isResolvedSessionId, type SpawnedBy } from "../model.ts";
 import { codexThreadWindow } from "./codex-thread-window.ts";
 import { claudeLogLabel } from "./log-label.ts";
-import { firstMeaningfulMessage } from "./prompt-label.ts";
+import { clampLabel, firstMeaningfulMessage } from "./prompt-label.ts";
 import { userHome } from "./provider-home.ts";
 import type { HistorySession, HistoryWindow } from "./types.ts";
 
@@ -269,7 +269,7 @@ async function claudeRow(tail: ClaudeTail): Promise<HistorySession> {
     sessionId: tail.sessionId,
     provider: "claude",
     title: tail.title ?? parseLastTitle(head),
-    summary: tail.entry?.summary || await claudeLogLabel(tail.path, undefined, LABEL_BYTES) || "(no prompt)",
+    summary: clampLabel(tail.entry?.summary ?? "") || await claudeLogLabel(tail.path, undefined, LABEL_BYTES) || "(no prompt)",
     created: tail.entry?.created || parseFirstTimestamp(head) || tail.birthtime,
     updatedAt: tail.updatedAt,
     tokens: tail.tokens,

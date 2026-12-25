@@ -110,6 +110,11 @@ describe("claude summarize", () => {
     expect(await labelOf(session({ sessionId: "c-1" }))).toBe("Implement the parser");
   });
 
+  it("cuts a long prompt", async () => {
+    writeClaudeSession("c-long", [{ type: "user", message: { content: "a".repeat(5000) } }]);
+    expect(await labelOf(session({ sessionId: "c-long" }))).toBe(`${"a".repeat(1000)}…`);
+  });
+
   it("skips a leading system-reminder and returns the real prompt", async () => {
     writeClaudeSession("c-rem", [
       { type: "user", message: { content: '<system-reminder>\nThe user named this session "worker".\n</system-reminder>' } },
@@ -394,11 +399,11 @@ describe("bounded scan", () => {
   }
 
   const CAP = 4 * 1024 * 1024;
+  const LABEL_LENGTH = 1001; // With the `…`.
 
   it("keeps a record of exactly MAX_RECORD_BYTES", async () => {
     writeSizedRecord("c-at-cap", CAP);
-    expect((await labelOf(session({ sessionId: "c-at-cap" })))?.length)
-      .toBe(CAP - Buffer.byteLength(JSON.stringify({ type: "user", message: { content: "" } })));
+    expect((await labelOf(session({ sessionId: "c-at-cap" })))?.length).toBe(LABEL_LENGTH);
   });
 
   it("skips a record one byte over the cap and reads on past it", async () => {
@@ -417,8 +422,7 @@ describe("bounded scan", () => {
 
   it("keeps an at-cap final record that has no trailing newline", async () => {
     writeSizedRecord("c-at-cap-tail", CAP, { trailingNewline: false });
-    expect((await labelOf(session({ sessionId: "c-at-cap-tail" })))?.length)
-      .toBe(CAP - Buffer.byteLength(JSON.stringify({ type: "user", message: { content: "" } })));
+    expect((await labelOf(session({ sessionId: "c-at-cap-tail" })))?.length).toBe(LABEL_LENGTH);
   });
 });
 

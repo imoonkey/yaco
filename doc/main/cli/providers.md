@@ -326,6 +326,8 @@ A summary is the label a live session is recognized by in the session list: the
 the rules `prompt-label.ts` also applies to history rows. The summary of a
 compaction and the text of a skill (`isCompactSummary`, `isMeta`) are no messages of
 the user. `log-label.ts` scans the log, for this read and for History.
+A label is one line of at most 1000 characters, then `…`, here and in History. `yaco agent
+messages <name> --index 0` gives the complete prompt.
 
 `readSessionSummaries(targets)` in `providers/summary-read.ts` is the one
 implementation. `yaco agent summaries --path <p>` enumerates the project's state
