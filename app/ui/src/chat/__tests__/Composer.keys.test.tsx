@@ -60,6 +60,7 @@ beforeEach(() => {
     skillPrefix: '$', filePrefix: '',
     commands: [{ name: 'compact', description: 'Summarize' }],
     skills: [{ name: 'code-review', description: 'Review' }, { name: 'tdd', description: 'Tests' }],
+    builtins: ['compact', 'review'],
   })
   api.fetchSessionFiles.mockReset().mockResolvedValue([{ name: 'a.ts', path: 'src/a.ts', type: 'file' }])
 })
@@ -102,6 +103,14 @@ describe('an open list', () => {
     expect(onTab).not.toHaveBeenCalled()
     key('Enter')
     expect(onSend).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['/compact', '$tdd', '/review', '/usage'])('Enter sends the complete word %s as it is', async (text) => {
+    await mount()
+    await type(text)
+    key('Enter')
+    expect(onSend).toHaveBeenCalledTimes(1)
+    expect(input().value).toBe(text)
   })
 
   it('Escape closes it for this word, and Enter then sends', async () => {

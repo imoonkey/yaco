@@ -386,10 +386,7 @@ function SentBubble({ message, waits, onDismiss, open, onToggle }: {
   open: boolean; onToggle: (ids: string[], open: boolean) => void
 }) {
   const unconfirmed = message.state === 'unconfirmed'
-  const hint = [
-    message.state === 'pending' && waits && 'Queued',
-    !unconfirmed && isCommand(message) && 'Menus open in Terminal',
-  ].filter(Boolean).join(' · ')
+  const hint = message.state === 'pending' && waits && 'Queued'
   return (
     <div className="flex flex-col items-end gap-1" data-testid="chat-sent" data-state={message.state}>
       <ImageStrip urls={(message.images ?? []).map(uploadUrl)} />

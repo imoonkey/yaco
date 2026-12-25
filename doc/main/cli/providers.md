@@ -419,9 +419,17 @@ typed text has an explicit colour. Shell mode counts as typed text.
 A screen with no box is neither empty nor typed. A Codex draft that starts with two
 blank lines reads as empty.
 
+## Menus
+
+`providers/menu.ts` (`readMenu`) reads a menu or panel of the TUI that no hook reports, such as `/usage`: the input box is away and the screen is not empty. Null means that the box is open. `closes` is true only when the last rows say that Escape closes it: `esc to close`, `esc close`. "esc to cancel" is not enough, because permissions, plans, the forms of MCP servers and logins say it, and not all of them have a hook. "esc back" can lead to another menu.
+
+`yaco agent close-menu <name>` sends one Escape to such a menu after a fresh look under the send lock, and waits up to 2 s for the input box. Anything else gets no key and a CONFLICT.
+
+The side question of Claude (`/btw`) leaves the box of the main chat on the screen. Its last row, "esc to go back · ctrl+x …" or "esc to stop · ctrl+x …", tells that it has the keys: the box then counts as away.
+
 ## Composer
 
-`providers/composer.ts` tells what a message can name: `readComposer(provider, cwd)` gives `{skillPrefix, filePrefix, commands, skills}`, or null for a provider without rules. A test fails if a registered provider has none.
+`providers/composer.ts` tells what a message can name: `readComposer(provider, cwd)` gives `{skillPrefix, filePrefix, commands, skills, builtins}`, or null for a provider without rules. A test fails if a registered provider has none.
 
 | | Claude Code 2.1.357 | Codex 0.180.0 |
 |---|---|---|
@@ -436,6 +444,7 @@ blank lines reads as empty.
 
 - A skill that two roots reach through a link is listed once. Of two skills with one name, the first root wins, in the order of the table with these exceptions: the user roots of Claude are before the project roots.
 - `commands` is a short list of commands that open no menu. `/status` of Codex is not in it: its panel takes the keys of the next message.
+- `builtins` has the names of all commands of the TUI. The UI does not list them: they keep a skill with a similar name from the place of a command that the user typed. A name that is missing here costs only that.
 - Not listed: the skills that are built into Claude or come from claude.ai, and the folders that a Claude plugin names in its manifest. The user can still type a name.
 - Bounds: each folder of a root once, 2000 folders in a root, 2000 skills, 32 open files. A skill gives its first 16 KB. What is not a regular file is not read.
 - A settings file that does not parse counts as absent.

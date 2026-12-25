@@ -43,6 +43,10 @@ it("knows every registered provider, and no other", async () => {
 it("gives the tokens of each provider", async () => {
   expect(await readComposer("claude", repo)).toMatchObject({ skillPrefix: "/", filePrefix: "@", skills: [] });
   expect(await readComposer("codex", repo)).toMatchObject({ skillPrefix: "$", filePrefix: "", skills: [] });
+  for (const provider of ["claude", "codex"]) {
+    const { builtins, commands } = (await readComposer(provider, repo))!;
+    expect(builtins).toEqual(expect.arrayContaining([...commands.map(({ name }) => name), "usage", "model", "fast"]));
+  }
 });
 
 describe("claude", () => {

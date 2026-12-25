@@ -6,6 +6,7 @@ const claude: ComposerCatalog = {
   skillPrefix: '/', filePrefix: '@',
   commands: [{ name: 'compact', description: 'Summarize' }, { name: 'clear', description: 'Start new' }],
   skills: [{ name: 'code-review', description: 'Review' }, { name: 'tdd', description: 'Tests first' }],
+  builtins: ['compact', 'clear', 'usage', 'status', 'review'],
 }
 const codex: ComposerCatalog = { ...claude, skillPrefix: '$', filePrefix: '' }
 const files = toFileIndex([
@@ -56,6 +57,24 @@ describe('what is listed', () => {
     expect(labels('$|', codex)).toEqual(['code-review', 'tdd'])
     expect(labels('/rev|')).toEqual(['code-review'])
     expect(labels('/zzz|')).toEqual([])
+  })
+
+  it('matches a part of a word, never scattered letters', () => {
+    const skills = ['cloudflare:sandbox-migrate-to-next', 'create-statusline', 'web-status', 'stat'].map(name => ({ name, description: '' }))
+    const catalog = { ...claude, skills }
+    expect(labels('/usag|', catalog)).toEqual([])
+    expect(labels('/STAT|', catalog)).toEqual(['stat', 'web-status', 'create-statusline'])
+    expect(labels('/box|', catalog)).toEqual(['cloudflare:sandbox-migrate-to-next'])
+  })
+
+  it('offers nothing else for the exact name of a built-in command', () => {
+    const catalog = { ...codex, skills: [{ name: 'create-statusline', description: '' }, { name: 'code-review', description: '' }] }
+    expect(labels('/status|', catalog)).toEqual([])
+    expect(labels('/review|', catalog)).toEqual([])
+    expect(labels('/compact|', catalog)).toEqual(['compact'])
+    expect(labels('$status|', catalog)).toEqual(['create-statusline'])
+    expect(labels('/review|', { ...codex, skills: [{ name: 'review', description: '' }] })).toEqual([])
+    expect(labels('/status|', { ...claude, skills: [{ name: 'status', description: '' }] })).toEqual(['status'])
   })
 
   it('lists files and folders, those near the top first', () => {

@@ -1,6 +1,7 @@
 /** The input box parser over screens captured from Claude Code 2.1.357 and Codex
  *  0.180.0 with `tmux capture-pane -e`. */
 
+import { rowsOfOwnText } from "../../src/lib/core/agent/providers/input-box.ts";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
@@ -263,4 +264,10 @@ describe("showsDraft", () => {
     expect(showsDraft(claude("[Image #2]"), "claude", "/u/a.png")).toBe(true);
     expect(showsDraft(claude(""), "claude", "/u/a.png")).toBe(false);
   });
+});
+
+it("our own text is a part from its start on, and from anywhere only after a deletion", () => {
+  const rows = (typed: string, isRest?: boolean) => rowsOfOwnText(`────\n❯ ${typed}\n────\n`, "claude", "one\ntwo\nthree", isRest);
+  expect([rows("one"), rows("one\n  tw"), rows(""), rows("two"), rows("mine", true)]).toEqual([1, 2, 0, null, null]);
+  expect(rows("two\n  three", true)).toBe(2);
 });
