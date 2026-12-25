@@ -19,6 +19,7 @@ import { useChatTranscript } from './useChatTranscript'
 import { useSuggestion } from './useSuggestion'
 import { useTypingAnywhere } from './useTypingAnywhere'
 import type { ChatFiles } from './useChatFiles'
+import type { ChatPeers } from './useChatPeers'
 import type { ChatVoice } from './VoiceTake'
 
 const CONFIRM_MS = 15_000
@@ -41,9 +42,10 @@ export interface ChatViewProps {
   passive?: boolean
   voice: ChatVoice
   files: ChatFiles
+  peers?: ChatPeers
 }
 
-export function ChatView({ session, isMobile, visible, focused, passive, voice, files }: ChatViewProps) {
+export function ChatView({ session, isMobile, visible, focused, passive, voice, files, peers }: ChatViewProps) {
   const { name, status } = session
   const { draft, images, uploading, imageError, imagesUnsaved, sent, page: lastRead, stoppedAt, stopping, held, unsureAnswer, endRequests } = useChatSession(name)
   const [error, setError] = useState<string | null>(null)
@@ -196,7 +198,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
           <MessageList
             ref={listRef} key={page.epoch} handle={name} page={page} sent={sent} preview={preview} busy={status === 'processing'} turnOpen={working || status === 'blocked'}
             work={working ? { turnStart: turn?.startedAt ?? null, statusStart: current ? session.statusEnteredAt : undefined, tools } : null}
-            running={running} process={page.context.process} visible={visible} openAgent={openAgent} onOpenAgent={setOpenAgent} place={files.place} onOpenFile={files.open} onNearStart={setNearStart} onWantAll={setWantAll} onDismiss={dismiss}
+            running={running} process={page.context.process} visible={visible} openAgent={openAgent} onOpenAgent={setOpenAgent} place={files.place} onOpenFile={files.open} peers={peers} onNearStart={setNearStart} onWantAll={setWantAll} onDismiss={dismiss}
             onAnswer={disabled || sending || failed || !current || stopping || sent.length > 0 ? null : answer}
           />
         )

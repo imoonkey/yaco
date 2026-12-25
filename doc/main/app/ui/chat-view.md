@@ -83,7 +83,7 @@ A cached page can be old: the log can be longer now, or another one. So Send, St
 
 **Long prompts.** A user message above 600 characters or 8 lines is clipped to 8 drawn lines, with "Show all". The rule reads only the text, so the first layout is final. A sent bubble has the same rule.
 
-**Messages of agents.** An `agent` item is one row with the name of the session that sent it and its first line (`AgentText`), and not a bubble. A long one opens in place, as a long notice does. It starts a turn, as a `user` item does (`isPrompt`), but it is no prompt of the user: the prompt history does not have it, and it settles no sent message, except one in which the user pasted the mark itself. -> See: [providers.md](../../cli/providers.md#messages-between-agents)
+**Messages of agents.** An `agent` item is one row with the name of the session that sent it and its first line (`AgentText`), and not a bubble. A long one opens in place, as a long notice does. The name opens that session, as long as one of the project has it (`useChatPeers`). It starts a turn, as a `user` item does (`isPrompt`), but it is no prompt of the user: the prompt history does not have it, and it settles no sent message, except one in which the user pasted the mark itself. -> See: [providers.md](../../cli/providers.md#messages-between-agents)
 
 **Unknown items.** An item of a kind that the page does not know draws nothing: the server can be newer than an open page.
 

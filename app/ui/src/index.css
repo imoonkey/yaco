@@ -581,6 +581,9 @@
   color: var(--sol-text-faint);
 }
 .chat-disclosure:hover { background: var(--sol-subtle-bg); }
+/* Above the button of its row, with room for a finger. */
+.chat-peer { position: relative; padding-block: 5px; margin-block: -5px; color: var(--sol-text); }
+.chat-peer:hover { color: var(--sol-blue); text-decoration: underline; }
 .chat-notice[data-error], .chat-notice[data-error] .chat-disclosure { color: var(--sol-status-error); }
 @media (pointer: coarse) {
   .chat-disclosure { min-height: 34px; }

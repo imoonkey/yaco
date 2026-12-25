@@ -2,6 +2,7 @@ import { Suspense, useEffect, useState } from 'react'
 import { AgentViewToggle } from '../../chat/AgentViewToggle'
 import { hasChat, showsChat, useAgentView } from '../../chat/agentView'
 import { useChatFiles } from '../../chat/useChatFiles'
+import { useChatPeers } from '../../chat/useChatPeers'
 import { LazyChatView, LazyTerminal } from '../partsAhead'
 import { VoiceControl } from '../../components/VoiceControl'
 import { ProviderIcon } from '../../components/SessionIcons'
@@ -44,6 +45,7 @@ export function TerminalPanel() {
   const bound = parked?.session ?? selection.terminalBindings[instanceId] ?? ''
   const sessionInfo = data.sessions.projectSessions.find(s => s.name === bound) ?? null
   const chatFiles = useChatFiles(bound, sessionInfo?.sessionPath)
+  const chatPeers = useChatPeers()
 
   const send = voice.terminalSend as (InsertRequest & { instanceId?: string }) | null
   const mySend = !parked && send?.instanceId === instanceId ? send : null
@@ -145,6 +147,7 @@ export function TerminalPanel() {
               passive={focusedPane.passive}
               voice={voice.chat}
               files={chatFiles}
+              peers={chatPeers}
             />
           </Suspense>
         ) : <Placeholder>Loading session…</Placeholder>)}

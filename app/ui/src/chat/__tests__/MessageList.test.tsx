@@ -357,6 +357,28 @@ describe('a message of another agent', () => {
   })
 })
 
+describe('the name on a message of another agent', () => {
+  const open = vi.fn()
+  const agent = (text: string) => item(1, { kind: 'agent', from: 'w-login', text })
+  beforeEach(() => open.mockReset())
+  it.each(['Done.', 'Done.\nThe report is in report.md'])('opens its session when it lives: %j', (text) => {
+    mount([agent(text)], { peers: { live: new Set(['w-login']), open } })
+    fireEvent.click(screen.getByRole('button', { name: 'Open session w-login' }))
+    expect(open).toHaveBeenCalledWith('w-login')
+    expect(screen.queryByText(/report\.md/)).toBeNull()
+  })
+  it('leaves the rest of the row for its text', () => {
+    mount([agent('Done.\nThe report is in report.md')], { peers: { live: new Set(['w-login']), open } })
+    click(/w-login Done\./)
+    expect(screen.getByText(/report\.md/)).toBeTruthy()
+    expect(open).not.toHaveBeenCalled()
+  })
+  it('is text when the session has ended', () => {
+    mount([agent('Done.')], { peers: { live: new Set(['other']), open } })
+    expect(screen.queryByRole('button', { name: /w-login/ })).toBeNull()
+  })
+})
+
 describe('the way back to the end', () => {
   const scrollTo = (top: number) => {
     const scroller = screen.getByTestId('chat-scroller')
