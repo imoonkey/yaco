@@ -32,8 +32,7 @@ describe("archiveTask", () => {
         acceptCriteria: "ok",
       },
     };
-    const out = archiveTask(t, "a");
-    expect(out.archivedIds.sort()).toEqual(["a", "b"]);
+    expect(archiveTask(t, "a").sort()).toEqual(["a", "b"]);
     expect(t["a"]!.workset).toBe("archive");
     expect(t["b"]!.workset).toBe("archive");
     expect(t["survivor"]!.depends).toEqual(["b"]);

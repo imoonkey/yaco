@@ -1,25 +1,12 @@
 import { CliError, ErrCode } from "../errors.ts";
+import { childrenOf } from "./graph.ts";
 import { TERMINAL, type TaskGraph } from "./model.ts";
 
 export function collectDescendants(tasks: TaskGraph, tid: string): string[] {
-  const result: string[] = [];
-  const walk = (pid: string): void => {
-    for (const [c, v] of Object.entries(tasks)) {
-      if (v.parent === pid) {
-        result.push(c);
-        walk(c);
-      }
-    }
-  };
-  walk(tid);
-  return result;
+  return childrenOf(tasks, tid).flatMap((child) => [child, ...collectDescendants(tasks, child)]);
 }
 
-export interface ArchiveOutcome {
-  archivedIds: string[];
-}
-
-export function archiveTask(tasks: TaskGraph, tid: string): ArchiveOutcome {
+export function archiveTask(tasks: TaskGraph, tid: string): string[] {
   const t = tasks[tid];
   if (!t) {
     throw new CliError(ErrCode.NOT_FOUND, `task '${tid}' not found`);
@@ -42,5 +29,5 @@ export function archiveTask(tasks: TaskGraph, tid: string): ArchiveOutcome {
   for (const id of toArchive) {
     tasks[id]!.workset = "archive";
   }
-  return { archivedIds: toArchive };
+  return toArchive;
 }

@@ -23,8 +23,7 @@ export async function runArchive(
     tasksPath,
     async () => {
       const store = await loadTaskStore(tasksPath);
-      const outcome = archiveTask(store.tasks, id);
-      archivedCount = outcome.archivedIds.length;
+      archivedCount = archiveTask(store.tasks, id).length;
       saveTaskStore(store);
     },
     { command: `yaco task archive ${id}`, timeoutMs: taskLockTimeoutMs() },
