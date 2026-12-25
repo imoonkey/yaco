@@ -413,7 +413,7 @@ typed text has an explicit colour. Shell mode counts as typed text.
 | `isInputEmpty` | a box is open and holds no typed text | internal slash commands, `agent start` |
 | `hasTypedInput` | a box is open and holds typed text | `agent send`, the app after a Stop |
 | `inputImageMarks` | how many image marks are in an open box; 0 without one | [the send guard](state-contract.md#send-guard) |
-| `showsDraft` | the box holds a text and nothing else, without a look at spaces. Of a draft that is scrolled, it compares the end. A path in the first line can show as an image, and a command with a hint after it. Without an upper rule, all that the pane shows must be the end of the text (20 characters or more) | [the send guard](state-contract.md#send-guard) |
+| `showsDraft` | the box holds a text and nothing else, without a look at spaces. Of a draft that is scrolled, it compares the end, and no line before may end in the same way: else the screen can be older than the last paste. A path in the first line can show as an image, and a command with a hint after it. Without an upper rule, all that the pane shows must be the end of the text (20 characters or more) | [the send guard](state-contract.md#send-guard) |
 | `suggestedReply` | the next prompt that Claude suggests; not `Try "…"`, not the queue hint, not a text cut off with `…` | the app |
 
 A screen with no box is neither empty nor typed. A Codex draft that starts with two

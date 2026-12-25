@@ -235,6 +235,28 @@ describe("showsDraft", () => {
     expect(showsDraft(claude("! ls"), "claude", "!ls")).toBe(true);
   });
 
+  it("refuses the end of a scrolled draft when a line before ends in the same way", () => {
+    const pane = `${"  1234567890\n".repeat(3)}${rule}\n  status`;
+    expect(showsDraft(pane, "claude", "1234567890\n".repeat(10))).toBe(false);
+    expect(showsDraft(pane, "claude", `start\n${"1234567890\n".repeat(3)}`)).toBe(true);
+    expect(showsDraft(pane, "claude", `start${"1234567890".repeat(9)}\n`)).toBe(true);
+  });
+
+  it("reads a scrolled draft of Codex with a blank first row", () => {
+    const pane = codex("\x1b[1m›\x1b[0m   \x1b[2m↑\x1b[0m\n  row 19\n  row 20");
+    expect(showsDraft(pane, "codex", "row 18\n\nrow 19\nrow 20")).toBe(true);
+    expect(hasTypedInput(pane, "codex")).toBe(true);
+    expect(isInputEmpty(pane, "codex")).toBe(false);
+  });
+
+  it("compares signs that a TUI uses too", () => {
+    expect(showsDraft(claude(""), "claude", "!")).toBe(false);
+    expect(showsDraft(claude(""), "claude", "⠿")).toBe(false);
+    expect(showsDraft(claude("› explain this"), "claude", "› explain this")).toBe(true);
+    expect(showsDraft(codex("\x1b[1m›\x1b[0m › explain this"), "codex", "› explain this")).toBe(true);
+    expect(showsDraft(codex("\x1b[1m›\x1b[0m CPU usage ↑"), "codex", "CPU usage ↑")).toBe(true);
+  });
+
   it("takes a path that became an image", () => {
     expect(showsDraft(claude("[Image #1]"), "claude", "/tmp/a.png\nmore words")).toBe(false);
     expect(showsDraft(claude("[Image #1] more words"), "claude", "/tmp/a.png\nmore words")).toBe(true);

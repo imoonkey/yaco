@@ -78,9 +78,8 @@ function claudeDraft(lines: string[]): Draft {
 /** Nothing marks the end of the text: the footer follows, and the text can have blank lines too. */
 function codexDraft(lines: string[], rawLines: string[]): Draft {
   const start = rawLines.findLastIndex((line) => CODEX_PROMPT.test(line));
-  const cut = start !== -1 && lines[start]!.endsWith("↑");
-  const rows = start === -1 ? [] : [cut ? lines[start]!.slice(0, -1) : lines[start]!, ...lines.slice(start + 1)];
-  return { rows, cut, clipped: false };
+  return start === -1 ? { rows: [], cut: false, clipped: false }
+    : { rows: lines.slice(start), cut: lines[start]!.endsWith("↑"), clipped: false };
 }
 
 const BOX_RULES = new Map<string, BoxRules>([
@@ -150,7 +149,8 @@ export function readInputBox(rawScreen: string, providerId: string): InputBox | 
   const text = lines.slice(box.start, box.end)
     .map((line, i) => (i === 0 ? line.replace(/^[❯›]/, "") : line).trim()).join("\n").trim();
   const beforeText = BEFORE_TEXT.exec(rawLines.slice(box.start, box.end).join("\n"))![0];
-  return { text, placeholder: text !== "" && rules.isPlaceholder(styleAfter(beforeText)) };
+  // A scrolled draft of Codex with a blank first row starts with its dim arrow.
+  return { text, placeholder: text !== "" && !text.startsWith("↑") && rules.isPlaceholder(styleAfter(beforeText)) };
 }
 
 export function inputBoxOpen(rawScreen: string, providerId: string): boolean {
@@ -170,29 +170,38 @@ export function hasTypedInput(rawScreen: string, providerId: string): boolean {
 /** A TUI wraps the text, indents it and turns tabs into spaces; animations draw in braille. */
 const visible = (text: string): string =>
   stripAnsi(text).replace(ANIMATION, "").normalize("NFC").replace(/[\s\p{C}\p{M}]/gu, "");
-/** The prompt glyph, and the `!` that can take its place in shell mode. */
-const withoutGlyph = (text: string): string => text.replace(/^[❯›]?\s*!?/, "");
-
 const DRAFT_END = /^$|^─+$/;
 /** So many characters of a draft that fills the pane tell it from a dialog. */
 const CLIPPED_MIN = 20;
 
 /** True when the box holds `text` and nothing else. Of a draft that is scrolled, only its end can be
- * compared. A path in the first line can show as an image, and a command with a hint after it. */
+ * compared, and only when no line before ends in the same way: else the screen can be an older one.
+ * A path in the first line can show as an image, and a command with a hint after it. */
 export function showsDraft(rawScreen: string, providerId: string, text: string): boolean {
   const { lines, rawLines } = readScreen(rawScreen);
   const draft = BOX_RULES.get(providerId)?.draft(lines, rawLines);
-  if (!draft || (draft.clipped ? !lines.every((line, i) => isIndented(line) || CLAUDE_RULE.test(line) || (i === 0 && CLAUDE_PROMPT.test(line))) : (readInputBox(rawScreen, providerId)?.placeholder ?? true))) return false;
-  const wanted = visible(withoutGlyph(text));
-  const rows = [withoutGlyph(draft.rows[0] ?? ""), ...draft.rows.slice(1)];
-  const ends = rows.flatMap((row, i) => (DRAFT_END.test(row) ? [i] : [])).concat(rows.length);
-  return ends.some((end) => {
-    const shown = visible(rows.slice(0, end).join(""));
-    if (draft.clipped) return shown.length >= CLIPPED_MIN && wanted.endsWith(shown);
-    if (draft.cut) return shown !== "" && wanted.endsWith(shown);
+  if (!draft) return false;
+  const isDraftLine = (line: string, i: number) => isIndented(line) || CLAUDE_RULE.test(line) || (i === 0 && CLAUDE_PROMPT.test(line));
+  if (draft.clipped ? !lines.every(isDraftLine) : (readInputBox(rawScreen, providerId)?.placeholder ?? true)) return false;
+
+  const wanted = visible(text);
+  const endsEarlier = (shown: string): boolean => {
+    let end = 0;
+    return text.trimEnd().split("\n").slice(0, -1).some((line) => wanted.startsWith(shown, (end += visible(line).length) - shown.length) && end >= shown.length);
+  };
+  const holds = (shown: string): boolean => {
+    if (shown === "") return false;
     if (shown === wanted || (/^\/[\w:.-]+\s*$/.test(text) && shown.startsWith(wanted))) return true;
+    if (draft.cut || (draft.clipped && shown.length >= CLIPPED_MIN)) return wanted.endsWith(shown) && !endsEarlier(shown);
     return /^["'~/]/.test(text) && /^\[Image#\d+\]/.test(shown)
       && shown.replace(/^\[Image#\d+\]/, "") === visible(text.replace(/^.*\n?/, ""));
+  };
+  const first = (draft.rows[0] ?? "").replace(/^[❯›]/, "");
+  // Codex marks a scrolled draft with an arrow, which can also be of the text.
+  return [first, first.replace(/↑$/, "")].some((start) => {
+    const rows = [start, ...draft.rows.slice(1)];
+    const ends = rows.flatMap((row, i) => (DRAFT_END.test(row) ? [i] : [])).concat(rows.length);
+    return ends.some((end) => holds(visible(rows.slice(0, end).join(""))));
   });
 }
 
