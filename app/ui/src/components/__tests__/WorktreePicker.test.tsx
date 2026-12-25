@@ -170,4 +170,17 @@ describe('New worktree', () => {
     await server.failed()
     expect(toast.error).toHaveBeenCalledOnce()
   })
+
+  it('leaves the field of another project free', async () => {
+    const first = setup()
+    const server = hold()
+    await first.create('a')
+    first.unmount()
+    const second = setup()
+    expect(second.field().readOnly).toBe(false)
+    expect(second.field().value).toBe('')
+    await server.made()
+    second.show([primary, other, fresh])
+    expect(second.onSelect).not.toHaveBeenCalled()
+  })
 })
