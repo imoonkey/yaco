@@ -181,7 +181,7 @@ export function buildFormatterUserMessage(rawTranscript: string): string {
   return `Below is the raw transcript from one voice input. Rewrite it according to the system rules.\n\n<raw_transcript>\n${escaped}\n</raw_transcript>\n\nReturn only the rewritten text.`
 }
 
-const SPEAKIFY_CORE = `You convert an AI coding agent's status notification into
+export const SPEAKIFY_PROMPT = `You convert an AI coding agent's status notification into
 natural spoken text for text-to-speech. Render it the way a person would say it
 aloud, preserving the information — this is a paraphrase, not a summary.
 
@@ -204,10 +204,6 @@ aloud, preserving the information — this is a paraphrase, not a summary.
   agent is asking.
 - Length follows the content: as long as it takes to convey it naturally, no more.
 - Output only the spoken text. No preamble, no quotes, no markdown.`
-
-export function buildSpeakifyPrompt(): string {
-  return SPEAKIFY_CORE
-}
 
 export function buildSpeakifyUserMessage(text: string): string {
   const escaped = text.replaceAll('</notification>', '<\\/notification>')

@@ -3,8 +3,8 @@ import {
   buildWhisperPrompt,
   buildFormatterPrompt,
   buildFormatterUserMessage,
-  buildSpeakifyPrompt,
   buildSpeakifyUserMessage,
+  SPEAKIFY_PROMPT,
   FILE_TYPE_MAP,
 } from '../voice-prompts'
 
@@ -134,8 +134,8 @@ describe('buildFormatterPrompt', () => {
   })
 })
 
-describe('buildSpeakifyPrompt', () => {
-  const prompt = buildSpeakifyPrompt()
+describe('SPEAKIFY_PROMPT', () => {
+  const prompt = SPEAKIFY_PROMPT
 
   it('frames the task as spoken text-to-speech, a paraphrase not a summary', () => {
     expect(prompt).toContain('text-to-speech')

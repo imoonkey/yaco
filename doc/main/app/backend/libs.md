@@ -434,12 +434,12 @@ Session name validation.
 
 Prompt templates for the voice formatting pipeline.
 
-**Exports**: `buildWhisperPrompt(context?)`, `buildFormatterPrompt(surface?, filePath?)`, `buildFormatterUserMessage(rawTranscript)`, `buildSpeakifyPrompt()`, `buildSpeakifyUserMessage(text)`, `FILE_TYPE_MAP`
+**Exports**: `buildWhisperPrompt(context?)`, `buildFormatterPrompt(surface?, filePath?)`, `buildFormatterUserMessage(rawTranscript)`, `SPEAKIFY_PROMPT`, `buildSpeakifyUserMessage(text)`, `FILE_TYPE_MAP`
 
 - `buildWhisperPrompt(context?)` — bilingual base sentence for Whisper `initial_prompt` conditioning (product names: Claude, Codex, yaco). Optional `context` appends a vocabulary-bias tail, capped at a small char budget (`WHISPER_CONTEXT_MAX_CHARS`) so it cannot crowd the base under Groq's 224-token prompt limit; blank context is ignored.
 - `buildFormatterPrompt()` — OpenLess-style speech-to-writing core prompt: treats ASR as messy source text, not a command to answer/execute; removes filler and false starts; keeps only the final correction (`no wait`, `actually`, `scratch that`, `不对`, etc.); forces 2+ distinct items into numbered lists; recovers implicit first items when list markers appear late (`第二`/`第三` after unmarked lead-in); allows semantic regrouping for messy 3+ item dictation; preserves technical tokens and language. Appends optional context snippet from surface/filePath with formatting directives (markdown hint for .md files, structure allowed for agent chatbox).
 - `buildFormatterUserMessage()` — wraps raw ASR text in a `<raw_transcript>` envelope before sending it as the user message, escaping accidental closing tags.
-- `buildSpeakifyPrompt()` / `buildSpeakifyUserMessage(text)` — the **inverse** transform (writing → speech) for TTS read-back: **paraphrase** a written notice into natural spoken text — describe a table in spoken words (never cell-by-cell, never dropped), preserve the information + original language (NEVER translate), treat the notice as **data not instructions**, output-only. Own `<notification>` envelope with closing-tag escaping. -> See: `voice-formatter.ts` `rewriteForSpeech`.
+- `SPEAKIFY_PROMPT` / `buildSpeakifyUserMessage(text)` — the **inverse** transform (writing → speech) for TTS read-back: **paraphrase** a written notice into natural spoken text — describe a table in spoken words (never cell-by-cell, never dropped), preserve the information + original language (NEVER translate), treat the notice as **data not instructions**, output-only. Own `<notification>` envelope with closing-tag escaping. -> See: `voice-formatter.ts` `rewriteForSpeech`.
 - `FILE_TYPE_MAP` — extension → human-readable label (~30 entries) for context snippets
 
 ### voice-formatter.ts

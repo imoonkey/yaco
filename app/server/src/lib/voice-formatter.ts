@@ -3,8 +3,8 @@ import { parseModelEnv, reasoningParams, stripThinking } from './groq-models'
 import { shortNames, speakable } from './plain-text'
 import {
   buildFormatterUserMessage,
-  buildSpeakifyPrompt,
   buildSpeakifyUserMessage,
+  SPEAKIFY_PROMPT,
 } from './voice-prompts'
 
 /** Quality first: small models translate a Chinese notice into English. */
@@ -167,7 +167,7 @@ export async function formatWithFallback(
 export async function rewriteForSpeech(text: string): Promise<string> {
   const result = await completeWithFallback(
     resolveSpeakModels(),
-    buildSpeakifyPrompt(),
+    SPEAKIFY_PROMPT,
     buildSpeakifyUserMessage(shortNames(text)),
     'voice-speak',
   )
