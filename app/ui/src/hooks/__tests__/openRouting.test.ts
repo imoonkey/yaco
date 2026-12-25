@@ -454,6 +454,13 @@ describe('linkGroup', () => {
     expect(at([doc, session, hidden], 's', ['e3', 'e1'])).toBe('d')
     expect(at([session, hidden], 's', ['e3'])).toBe('h')
   })
+  it('names no group of a hidden sidebar', () => {
+    const inSidebar = group('r', [editor('e4', 'd.md')])
+    const layout = (hidden: boolean) => layoutFrom([centerSplit([{ node: doc }, { node: session }]), { ...side(inSidebar), hidden } as Child])
+    const named = (hidden: boolean) => linkGroup(stateFrom(layout(hidden), { activeGroupId: 's', editorMru: ['e4', 'e1'] }))
+    expect(named(false)).toBe('r')
+    expect(named(true)).toBe('d')
+  })
   it('names none for one group, no document, or a link in a document', () => {
     expect(at([group('s', [term('t1'), editor('e1', 'a.md')])], 's', ['e1'])).toBeNull()
     expect(at([session, group('u', [term('t2')])], 's', [])).toBeNull()
