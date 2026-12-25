@@ -350,11 +350,12 @@ export interface Commit { hash: string; subject: string }
 
 const MAX_COMMITS = 100
 
-/** Newest first. Without merges: what came in with one is no work of its own. */
+/** Newest first, without the merges themselves. With a path, git compares the trees of the whole
+ * range, so only a project in a folder of its repository gives one. */
 async function commitsBetween(cwd: string, base: string, compare: string): Promise<Commit[]> {
   if (base === WORKING_TREE) return []
   const range = `${base}..${compare === WORKING_TREE ? 'HEAD' : compare}`
-  const { stdout } = await git(cwd, ['log', '--no-show-signature', `-${MAX_COMMITS}`, '--min-parents=1', '--max-parents=1', '--format=%h%x09%s', range, '--', '.'])
+  const { stdout } = await git(cwd, ['log', '--no-show-signature', `-${MAX_COMMITS}`, '--min-parents=1', '--max-parents=1', '--format=%h%x09%s', range, '--', ...(await folderInRepo(cwd) ? ['.'] : [])])
   return stdout.split('\n').filter(Boolean).map(line => {
     const tab = line.indexOf('\t')
     return { hash: line.slice(0, tab), subject: line.slice(tab + 1) }

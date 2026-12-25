@@ -103,6 +103,13 @@ for (const device of ['desktop', 'phone'] as Device[]) {
       if (device === 'phone') await page.goBack()
       await page.getByRole('button', { name: 'Show all' }).click()
       await expect(rows(page)).toHaveCount(8)
+
+      await page.getByTestId('commit-list').getByRole('button', { name: 'move' }).click()
+      await expect(rows(page)).toHaveCount(1)
+      if (device === 'phone') await page.goBack()
+      else await activityPanel(page).getByText(session.name, { exact: true }).first().click()
+      await page.getByRole('button', { name: 'Show changes in fix' }).click()
+      await expect(rows(page)).toHaveCount(8)
     })
 
     if (device === 'desktop') {

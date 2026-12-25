@@ -53,7 +53,7 @@ describe('a branch against its base', () => {
     expect(await diff('later.txt', 'main', 'HEAD')).toBe('')
   })
 
-  it('names the commits of the branch, newest first, without merges and what they brought', async () => {
+  it('names the commits of the branch, newest first, without merges', async () => {
     await write('second.txt', 'second\n')
     commit('a\ttab: 图')
     git('merge', '-q', '--no-edit', 'main')

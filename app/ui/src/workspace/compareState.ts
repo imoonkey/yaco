@@ -38,10 +38,15 @@ export const baseOf = ({ base, result }: CompareState): string => base ?? result
 /** A commit is compared with its parent. */
 export const parentOf = (commit: string): string => `${commit}^`
 
-/** What is on the screen: the chosen commit, while the branch has it, else all. */
-export function shownOf({ result, commit, ofCommit }: CompareState): { commit: string | null; result: CompareResult | null } {
-  if (commit === null || !result?.commits.some(({ hash }) => hash === commit)) return { commit: null, result }
-  return { commit, result: ofCommit?.key === commit ? ofCommit : null }
+export const refsKey = (base: string | null, head: string): string => `${base}:${head}`
+
+/** What is on the screen: the chosen commit, while the branch has it, else all. `result` is null until
+ * the answer for these refs is here. */
+export function shownOf({ base, head, result, commit, ofCommit }: CompareState): { commits: Commit[]; commit: string | null; result: CompareResult | null } {
+  const all = result?.key === refsKey(base, head) ? result : null
+  const commits = all?.commits ?? []
+  if (commit === null || !commits.some(({ hash }) => hash === commit)) return { commits, commit: null, result: all }
+  return { commits, commit, result: ofCommit?.key === commit ? ofCommit : null }
 }
 
 export function setCompare(key: string, patch: Partial<CompareState>): void {

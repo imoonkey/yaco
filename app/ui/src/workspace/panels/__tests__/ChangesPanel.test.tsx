@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PanelFrame } from '../../PanelFrame'
 import { resolvePanelTitle } from '../../panelMeta'
 import { changesPanelDef } from '../ChangesPanel'
+import { compareKey, setCompare } from '../../compareState'
 import {
   WorkspaceEnvContext, WorkspaceDataContext,
   WorkspaceSelectionContext, WorkspaceCommandsContext,
@@ -242,10 +243,33 @@ describe('ChangesPanel — compare mode (self-contained refs + fetch + diff-by-t
     ofBranch = [{ hash: 'ccc', subject: 'amended' }]
     act(() => signalGit())
     expect(await screen.findByText('two.ts')).toBeTruthy()
+    // The commits of the old refs go at once, before the answer for the new ones.
+    fireEvent.click(screen.getByRole('button', { name: '1 commit' }))
+    fireEvent.click(screen.getByRole('button', { name: 'amended' }))
+    mockedFetchGitCompare.mockImplementation(() => new Promise(() => {}))
+    act(() => setCompare(compareKey('commits', null), { base: 'dev', commit: null }))
+    expect(screen.queryByRole('button', { name: '1 commit' })).toBeNull()
+    expect(screen.queryByText('one.ts')).toBeNull()
+  })
+
+  it('folds one commit, and Refresh loads a commit again after an error', async () => {
+    const stats = { added: 1, deleted: 0 }
+    let fails = true
+    mockedFetchGitCompare.mockImplementation(async (_, base, head) => {
+      if (head !== 'Working Tree' && fails) throw new Error('too slow')
+      return { base: base ?? 'main', files: [{ path: 'one.ts', status: 'A' }], stats, commits: [{ hash: 'ccc', subject: 'amended' }] }
+    })
+    renderChangesPanel({ projectName: 'one-commit' })
+    fireEvent.click(screen.getByRole('button', { name: 'Compare refs' }))
+    expect(await screen.findByText('one.ts')).toBeTruthy()
     // One commit needs no list, until the user asks.
     expect(screen.queryByRole('button', { name: 'amended' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '1 commit' }))
-    expect(screen.getByRole('button', { name: 'amended' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'amended' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('too slow')
+    fails = false
+    fireEvent.click(screen.getByTitle('Refresh compare'))
+    expect(await screen.findByText('one.ts')).toBeTruthy()
   })
 
   it('shows "No differences" when nothing changed', async () => {
