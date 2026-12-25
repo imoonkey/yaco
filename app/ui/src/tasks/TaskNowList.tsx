@@ -72,7 +72,7 @@ export function TaskNowList({ graph, groups, openTaskId, onOpen }: {
         const rows = groups.get(group)!
         const wait = group === 'Needs you' ? 'needs-you' : group === 'Your turn' ? 'ready' : null
         return (
-          <section key={group} aria-label={group}>
+          <section key={group} aria-label={group} className="not-first:mt-2">
             <div className="session-group"><SessionGroupLabel name={group} waits={wait ? rows.map(() => wait) : []} total={rows.length} /></div>
             {rows.map(row => (
               <Row
