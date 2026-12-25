@@ -222,6 +222,13 @@ describe('useWorkspaceSessionSection', () => {
     expect(screen.getByText('live: Has a question')).toBeTruthy()
   })
 
+  it('says on a second line that an agent asks beside its work', () => {
+    render(<Harness sessions={[makeSession('asks', 'processing'), makeSession('works', 'processing')]} waits={{ asks: { kind: 'needs-you', since: 1 } }} />)
+    const lines = (name: string) => screen.getByTitle(name).closest('.session-row')!.getAttribute('data-lines')
+    expect(screen.getAllByText('Has a question')).toHaveLength(1)
+    expect([lines('asks'), lines('works')]).toEqual(['2', '1'])
+  })
+
   it('keeps the place of a new session that took the place of another new one', () => {
     const names = () => screen.getAllByTitle(/^(a|w\d)$/).map(row => row.textContent)
     const a = makeSession('a', 'idle')
