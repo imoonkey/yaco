@@ -357,6 +357,14 @@ commit_file "$r" doc/PROGRESS.md "progress"
 expect "reviewed_sha substring (unreviewed_sha) not parsed -> review fail" "$r" "$b" \
   '{"verify":"pass","doc":"pass","review":"fail","qa":"skip"}' 1
 
+# F0k. a package and a file with a name that git would quote are code too.
+for file in packages/demo/index.ts cli/größe.ts; do
+  r="$(mk 1)"; b="$(head_sha "$r")"
+  commit_file "$r" "$file" "docs: hidden code"
+  expect "$file -> verify + review" "$r" "$b" \
+    '{"verify":"fail","doc":"pass","review":"fail","qa":"skip"}' 1
+done
+
 # 9. invalid base sha -> hard error exit 2 (must not masquerade as empty diff)
 r="$(mk 0)"
 expect_exit "invalid base -> exit 2" "$r" "nonexistent" 2
