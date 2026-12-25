@@ -472,6 +472,9 @@ export interface Span { from: number; to: number }
 /** The answer that is written now is the last row, and has no block yet. */
 export const LIVE_ANSWER = 'live'
 
+/** Where a reading place is in the log. A live text comes there after what was held. */
+export const offsetOfPlace = (key: string, end: number): number => (key === LIVE_ANSWER ? end : Number.parseInt(key, 10))
+
 /** The log has taken over a live text that was held at `end`: it is the first answer from there on. */
 export const loggedAnswer = (blocks: ChatBlock[], end: number): string | undefined =>
   blocks.find(block => block.kind === 'message' && block.item.kind === 'assistant' && !block.isOpenQuestion && Number.parseInt(block.key, 10) >= end)?.key

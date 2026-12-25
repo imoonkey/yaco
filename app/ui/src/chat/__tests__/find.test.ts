@@ -24,6 +24,7 @@ it('leaves the marks of the query out only when no message has it as it is typed
   const plain = item(2, { kind: 'assistant', text: 'the word ab' })
   expect(findMessages([code, plain], 'a*b')).toEqual(['1:0'])
   expect(findMessages([plain], 'a*b')).toEqual(['2:0'])
+  expect(findMessages([plain], 'a*b', false)).toEqual([])
 })
 it('does not find what was rewound', () => {
   expect(findMessages([item(1, { kind: 'user', text: 'old' }), item(5, { kind: 'branch', leaves: 1 }), item(6, { kind: 'user', text: 'new old' })], 'old')).toEqual(['6:0'])

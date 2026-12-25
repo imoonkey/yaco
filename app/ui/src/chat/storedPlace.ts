@@ -1,6 +1,6 @@
 // The place where the user reads, over a reload: a phone drops a page in the background. Only in
 // this window, and without any text.
-import { LIVE_ANSWER, toBlocks, visibleItems, type Transcript } from './transcript'
+import { LIVE_ANSWER, offsetOfPlace, toBlocks, visibleItems, type Transcript } from './transcript'
 import { foldTurns, loggedPlace, type ChatRow } from './turnFold'
 import type { ReadingPlace } from './sessionStore'
 
@@ -54,12 +54,11 @@ const isTurnLine = (row: ChatRow): boolean => row.kind === 'message' && row.item
  * read, a group of tools can start earlier, so the block that has the key now counts. */
 export function placeIn(page: Transcript, { logId, end, key, top, openRows, working: ids = [] }: StoredPlace): ReadingPlace | 'wait' | null {
   if (page.logId !== logId) return null
-  const isLive = key === LIVE_ANSWER
-  const at = isLive ? end : Number.parseInt(key, 10)
+  const at = offsetOfPlace(key, end)
   if (page.start > at) return 'wait'
   const open = new Set(openRows)
   const working = new Set(ids)
-  if (isLive) {
+  if (key === LIVE_ANSWER) {
     const logged = loggedPlace(page, end, open, working)
     return logged && { epoch: page.epoch, frozen: { end: logged.end, sent: [], preview: null, working }, openRows: logged.openRows, key: logged.key, top }
   }

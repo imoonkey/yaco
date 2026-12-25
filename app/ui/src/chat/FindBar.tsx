@@ -29,7 +29,7 @@ export function FindBar({ scrollerRef, items, isWhole, drawn, openRows, show, on
 }) {
   const [query, setQuery] = useState('')
   const [chosen, setChosen] = useState<string | null>(null)
-  const found = useMemo(() => findMessages(items, query), [items, query])
+  const found = useMemo(() => findMessages(items, query, isWhole), [items, query, isWhole])
   // The messages that come in do not move the choice.
   const at = chosen === null ? -1 : found.indexOf(chosen)
 

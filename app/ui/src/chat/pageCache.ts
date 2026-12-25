@@ -1,5 +1,5 @@
 import { chatOwner, getChatSession, updateChatSession, type ChatOwner, type ChatSession, type ReadingPlace } from './sessionStore'
-import { offsetOf, type Transcript } from './transcript'
+import { offsetOf, offsetOfPlace, type Transcript } from './transcript'
 
 const KEPT_ITEMS = 60
 const KEPT_CHATS = 10
@@ -20,7 +20,7 @@ export function newestPart(page: Transcript, from = Infinity): Transcript {
 }
 
 function keptPart(page: Transcript, place: ReadingPlace | null): Pick<ChatSession, 'page' | 'place'> {
-  const part = newestPart(page, place ? Number.parseInt(place.key, 10) : undefined)
+  const part = newestPart(page, place ? offsetOfPlace(place.key, place.frozen.end) : undefined)
   return part.items.length <= KEPT_READING_ITEMS ? { page: part, place } : { page: newestPart(page), place: null }
 }
 
