@@ -104,7 +104,6 @@ yaco worktree cleanup <slug> [--base <target> | --force] --json # one worktree; 
   It keeps every worktree that is unmerged, changed, locked or new, or that has a local `.env*` file.
   **Read the preview before `--yes`.**
 - `cleanup <slug>` refuses a worktree with a session, changes, local ignored files (`.env*`,
-  a plan folder, a git repository) or commits that no ref has, and says why. Else it removes the directory
-  **first**, then runs `git branch -d`, which refuses a branch not merged into its upstream or, without
-  one, the primary's HEAD.
+  a plan folder, a git repository), commits that no ref has, or a branch that is not merged into the
+  base, and says why. A refusal deletes nothing.
 - **`--force` discards local state, unmerged commits and the folder of a session.** Use it only deliberately.

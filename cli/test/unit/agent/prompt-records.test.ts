@@ -318,3 +318,15 @@ it("hooks that run at the same time lose no record and no status", async () => {
   expect(open()).toEqual([]);
   expect(now().status).toBe("processing");
 });
+
+it("a damaged results file stops no hook and no later answer", async () => {
+  await fire(pre("git push", "t1"));
+  await fire(ask("git push"));
+  const file = join(promptDir(HANDLE), "_results.json");
+  writeFileSync(file, '[{"id": "x"');
+  await fire(post("t1"));
+  expect(open()).toEqual([]);
+  expect(now().status).toBe("processing");
+  saveResult(HANDLE, STATE.createdAt, "y", { id: "y", decision: "allow", state: "confirmed" });
+  expect(readResultsSync(HANDLE)).toMatchObject([{ id: "y" }]);
+});

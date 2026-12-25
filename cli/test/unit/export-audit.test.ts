@@ -67,6 +67,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
   "./core/paths": {
     files: [
       "src/lib/core/paths/index.ts",
+      "src/lib/core/paths/last-good.ts",
       "src/lib/core/paths/project-registry.ts",
       "src/lib/core/paths/project.ts",
       "src/lib/core/paths/yaco-home.ts",
@@ -136,7 +137,9 @@ const EXPECTED: Record<string, ExpectedExport> = {
   "./core/task": {
     files: [
       "src/lib/core/errors.ts",
+      "src/lib/core/last-good.ts",
       "src/lib/core/paths/index.ts",
+      "src/lib/core/paths/last-good.ts",
       "src/lib/core/paths/project-registry.ts",
       "src/lib/core/paths/project.ts",
       "src/lib/core/paths/yaco-home.ts",
@@ -564,6 +567,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/agent/provider-catalog.ts",
       "src/lib/core/errors.ts",
       "src/lib/core/paths/index.ts",
+      "src/lib/core/paths/last-good.ts",
       "src/lib/core/paths/project-registry.ts",
       "src/lib/core/paths/project.ts",
       "src/lib/core/paths/yaco-home.ts",

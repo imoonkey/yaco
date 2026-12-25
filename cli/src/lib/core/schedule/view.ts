@@ -62,6 +62,16 @@ export async function runMinutes(id: string): Promise<number[]> {
   }
 }
 
+/** A damaged file is a run without a result, as an empty one: an error here would stop the
+ * schedule and hide the list. */
+function parseRun(raw: string): RunResult {
+  try {
+    return (JSON.parse(raw) ?? {}) as RunResult;
+  } catch {
+    return {};
+  }
+}
+
 export async function readLastRun(id: string): Promise<Run | null> {
   const minutes = await runMinutes(id);
   if (minutes.length === 0) return null;
@@ -73,7 +83,7 @@ export async function readLastRun(id: string): Promise<Run | null> {
     if (isMissing(err)) return readLastRun(id); // A newer run replaced it, or the schedule is gone.
     throw err;
   }
-  return { ...(raw ? JSON.parse(raw) as RunResult : {}), minute };
+  return { ...parseRun(raw), minute };
 }
 
 function viewOf(schedule: Schedule, last: Run | null, sessions: RunSession[], now: Date): ScheduleView {

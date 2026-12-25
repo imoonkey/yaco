@@ -103,10 +103,15 @@ export function parseRecord(raw: string): PromptRecord | null {
   }
 }
 
+/** A damaged file has no results: an error here would stop each later answer and hook. A second
+ * answer to one prompt still needs its dialog on the screen. */
 export function parseResults(raw: string): PromptResult[] {
-  const value = JSON.parse(raw) as unknown;
-  if (!Array.isArray(value)) throw new Error("the results of the answers are not a list");
-  return value as PromptResult[];
+  try {
+    const value = JSON.parse(raw) as unknown;
+    return Array.isArray(value) ? value as PromptResult[] : [];
+  } catch {
+    return [];
+  }
 }
 
 const isMissing = (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT";

@@ -419,8 +419,7 @@ describe("yaco worktree cleanup", () => {
     expect(r.stdout).toBe("");
     const env = parseJson(r.stderr);
     expect(env.error!.code).toBe("CONFLICT");
-    // Worktree dir was removed (clean-removable), but branch -d refused —
-    // matches the shell helper's tolerant per-step semantics.
+    expect(existsSync(wt)).toBe(true);
     expect(git(repo, "rev-parse", "--verify", "task/unmerged").status).toBe(0);
   });
 

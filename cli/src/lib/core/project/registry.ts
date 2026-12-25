@@ -2,7 +2,7 @@
  * lost. The lock waits with a blocking sleep, so the app server changes the list through the
  * CLI. -> See: `doc/main/cli/paths.md` */
 
-import { existsSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
 
@@ -10,6 +10,7 @@ import { CliError, ErrCode } from "../errors.ts";
 import {
   ensureYacoHome, normalizePath, projectsRegistryPath, readProjects, type Project, type ProjectRecord,
 } from "../paths/project-registry.ts";
+import { keepLastGood } from "../last-good.ts";
 import { replaceFile } from "../replace-file.ts";
 import { canonicalPath } from "./match.ts";
 import { withLockSync } from "../task/lock.ts";
@@ -20,11 +21,7 @@ export function readRegistry(): Project[] {
   try {
     return readProjects();
   } catch (e) {
-    const file = projectsRegistryPath();
-    throw new CliError(
-      ErrCode.ENV,
-      `projects.json: ${(e as Error).message} at ${file}; refusing to overwrite (repair the file or remove it)`,
-    );
+    throw new CliError(ErrCode.ENV, (e as Error).message);
   }
 }
 
@@ -46,6 +43,7 @@ function registryTarget(): string {
 function writeProjects(file: string, projects: Project[]): void {
   ensureYacoHome();
   const onDisk: ProjectRecord[] = projects.map(({ name, path }) => ({ id: name, path: normalizePath(path) }));
+  if (existsSync(file)) keepLastGood(file, readFileSync(file, "utf-8"));
   replaceFile(file, JSON.stringify(onDisk, null, 2));
 }
 

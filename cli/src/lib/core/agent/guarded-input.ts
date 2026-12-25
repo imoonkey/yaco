@@ -10,7 +10,7 @@ import { sleepSync } from "../sleep.ts";
 import { withLock, withLockSync } from "../task/lock.ts";
 import type { SessionState } from "./model.ts";
 import { hasTypedInput, inputBoxOpen, inputImageMarks, showsDraft } from "./providers/input-box.ts";
-import { readState, stateDir } from "./session-state.ts";
+import { readState, stateMissing, stateDir } from "./session-state.ts";
 import { isStartupBlock, screenText } from "./startup-screen.ts";
 import { captureScreen, hasSession, sendKeys } from "./tmux.ts";
 
@@ -36,7 +36,7 @@ export type InputTarget = Pick<SessionState, "handle" | "provider" | "createdAt"
 /** Take it before a wait for the send lock. */
 export function inputTarget(handle: string): InputTarget {
   const state = readState(handle);
-  if (!state) throw new CliError(ErrCode.NOT_FOUND, `Session "${handle}" not found`);
+  if (!state) throw stateMissing(handle);
   return state;
 }
 

@@ -22,7 +22,7 @@ strings, no command-injection surface**.
 | `pr.ts` | `createPullRequest` | `gh pr create --fill` with captured stdio. URL extracted by regex from gh's stdout (or stderr fallback). |
 | `create.ts` | `createWorktree`, `CreateResult` | Idempotent create + reuse + branch reattach. Writes the `/.yaco/worktrees/` exclude, provisions the plan per its privacy state on create and reuse, then runs `<repoRoot>/scripts/worktree-provision.sh` (if present + executable) on first create, and on reuse until it succeeded one time. |
 | `merge.ts` | `mergeWorktree`, `MergeMode`, `MergeResult` | Two modes: `pr` (push + `gh pr create`) and `local` (rebase + ff-merge). |
-| `cleanup.ts` | `cleanupWorktree`, `CleanupResult` | `git worktree remove` + `git branch -d` (conservative; `--force` switches to `-D` and `--force`). Tolerant of partially-cleaned state. |
+| `cleanup.ts` | `cleanupWorktree`, `CleanupResult` | All checks, then `git worktree remove` and `git branch -D`; `--force` skips the checks for work that would be lost. Tolerant of partially-cleaned state. |
 | `cleanup-merged.ts` | `cleanupMerged`, `CleanupMergedResult`, `MergedRow` | Delete or keep for each linked worktree, with the reason; deletes only on a run. -> See: [cleanup --merged](#cleanup---merged---base-branch---yes) |
 | `keep-reasons.ts` | `sessionReason`, `changesReason`, `localFilesReason` | What both forms of cleanup keep a worktree for. |
 | `index.ts` | Re-exports `validateSlug`, `worktreePath`, `worktreeBranch`, `plantedRepositoryError` — nothing else | The published `yaco-cli/core/worktree`. Everything that *does* something to a worktree spawns git or gh synchronously and reads `process.cwd()`, so it fails export eligibility and is imported from its own module by `cli/src/commands/worktree/*`. -> See: [exports.md](exports.md) |
@@ -186,16 +186,14 @@ Result (local): `{ mode: "local", slug, branch, base, merged: true }`.
 
 ### `cleanup <slug> [--base <branch> | --force]`
 
-Conservative two-step: `git worktree remove <dir>` then `git branch -d
-task/<slug>`. `git branch -d` refuses unmerged branches by default — this
-is the safety net. `--force` switches to `git worktree remove --force` and
-`git branch -D` (deletes unmerged branches and force-removes dirty
-worktrees).
+All checks come before the first deletion, so a refusal leaves the worktree and the branch.
+Then `git worktree remove <dir>` and `git branch -D task/<slug>` run. `--force` goes past the
+checks for work that would be lost, and removes a dirty worktree.
 
-`git branch -d` compares with the upstream of the branch, or without one with HEAD of the
-primary checkout. For a leaf that is merged into a milestone, name the milestone: `--base task/<milestone>`. If that local
-branch does not have all commits of the leaf, the command stops with `CONFLICT` before it
-removes something. All other checks stay.
+The branch must be merged into `--base`, which is `main` (else `master`) by default, as in
+`cleanup --merged`; if not, `CONFLICT`. For a leaf that is merged into a milestone, name the milestone:
+`--base task/<milestone>`. A branch that has another checkout is a `CONFLICT` too, also with
+`--force`, because git does not delete it.
 
 Without `--force` it also keeps, with `CONFLICT`, a worktree that `cleanup --merged`
 keeps by its rules 4, 5, 6 and 9 below: a session, changes, local ignored files, or a
@@ -272,7 +270,7 @@ On a failure, the same value is in `error.details`.
 | Dirty worktree (or dirty primary on `local`) | `CONFLICT` | 1 |
 | `merge`: the worktree is not on `task/<slug>` | `CONFLICT` | 1 |
 | Rebase conflict in `local` mode (rebase aborted) | `CONFLICT` | 1 |
-| `git branch -d` refused (unmerged), or the branch is not merged into `--base` | `CONFLICT` | 1 |
+| `cleanup <slug>`: the branch is not merged into the base, or it has another checkout | `CONFLICT` | 1 |
 | `cleanup <slug>`: a session, changes or local ignored files in the worktree, or its state cannot be read | `CONFLICT` | 1 |
 | `cleanup <slug>`: commits on a detached HEAD that no ref has | `CONFLICT` | 1 |
 | `info/exclude` cannot be written | `IO` | 1 |

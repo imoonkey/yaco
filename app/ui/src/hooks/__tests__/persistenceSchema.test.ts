@@ -108,6 +108,7 @@ describe('loadDraftsByWorktree — legacy migration', () => {
 
     const record = loadDraftsByWorktree(PROJECT, PROJECT_PATH)
     expect(record[`${PROJECT_PATH}/.yaco/worktrees/feature`]['b.ts'].draft).toBe('survives')
+    expect(localStorage.getItem(`${draftsKey(PROJECT)}:damaged`)).toBe('not json{{{')
   })
 })
 

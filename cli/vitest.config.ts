@@ -29,7 +29,7 @@ export default defineConfig({
         test: {
           ...shared,
           name: "unit",
-          setupFiles: ["./test/hermetic-env.setup.ts", "./test/real-home-guard.setup.ts"],
+          setupFiles: ["./test/hermetic-env.setup.ts", "./test/own-home.setup.ts", "./test/real-home-guard.setup.ts"],
           // Both extensions, so a stray `*.integration.ts` outside the
           // integration tree lands in a suite rather than in none.
           include: ["test/**/*.{test,integration}.ts"],

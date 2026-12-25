@@ -50,7 +50,7 @@ describe("the file", () => {
     const before = statSync(projectsRegistryPath()).ino;
     addProject({ name: "b", path: realDir("b") });
     expect(statSync(projectsRegistryPath()).ino).not.toBe(before);
-    expect(readdirSync(process.env["YACO_HOME"]!)).toEqual(["projects.json"]);
+    expect(readdirSync(process.env["YACO_HOME"]!)).toEqual(["last-good", "projects.json"]);
   });
   it("keeps its mode; a link stays a link, and the lock is at its target", () => {
     const target = join(realDir("dotfiles"), "projects.json");

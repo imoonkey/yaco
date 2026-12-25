@@ -61,6 +61,25 @@ describe("loadTasks / saveTasks", () => {
     await expect(loadTasks(f)).rejects.toThrow(/not valid JSON/);
   });
 
+  it.each(["", "\0".repeat(20), '{"a": {"title": "x'])("never writes over a damaged file: %j", async (text) => {
+    const f = join(tmp(), "tasks.json");
+    writeFileSync(f, text);
+    await expect(loadTasks(f)).rejects.toMatchObject({ code: "INVALID" });
+    expect(() => saveTasks(f, {})).toThrow(/not valid JSON/);
+    expect(readFileSync(f, "utf-8")).toBe(text);
+  });
+
+  it("keeps the text before the last change, and names it when the file is damaged", async () => {
+    const f = join(tmp(), "tasks.json");
+    const graph = (title: string) => ({ x: { parent: null, depends: [], state: "ready" as const, title, description: "d" } });
+    saveTasks(f, graph("one"));
+    saveTasks(f, graph("two"));
+    writeFileSync(f, "");
+    const { message } = await loadTasks(f).then(() => new Error("no error"), (error: Error) => error);
+    const copy = /last change, at \S+, is (.+)$/.exec(message)?.[1];
+    expect(JSON.parse(readFileSync(copy!, "utf-8"))).toEqual(graph("one"));
+  });
+
   it("throws IO — not {} — when the path exists but cannot be read as a file", async () => {
     // ENOENT is the one "no tasks here" answer; every other failure is real.
     const dir = tmp();
@@ -382,15 +401,11 @@ describe("loadTaskStore agents normalization", () => {
 });
 
 describe("saveTaskStore and a file that something else writes", () => {
-  it.each([
-    ["was blank during the read", ""],
-    ["had older tasks during the read", JSON.stringify({ m1: task({ title: "older" }) })],
-  ])("leaves a file without a change of its own that %s", async (_, atRead) => {
+  it("leaves a file without a change of its own that had older tasks during the read", async () => {
     const dir = tmp();
     const [one, other] = [join(dir, "o", "tasks.json"), join(dir, "m1", "tasks.json")];
     writeGraph(one, { o: task() });
-    writeGraph(other, {});
-    writeFileSync(other, atRead);
+    writeGraph(other, { m1: task({ title: "older" }) });
     const store = await loadTaskStore(dir);
     const restored = JSON.stringify({ m1: task({ title: "of git" }) });
     writeFileSync(other, restored);

@@ -1,0 +1,12 @@
+{
+  "a": {
+    "parent": null,
+    "depends": [],
+    "state": "done",
+    "workset": "archive",
+    "title": "t",
+    "acceptCriteria": [
+      "x"
+    ]
+  }
+}

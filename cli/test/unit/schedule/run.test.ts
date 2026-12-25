@@ -11,7 +11,7 @@ vi.mock('../../../src/lib/core/agent/session-state.ts', () => ({ readStates: () 
 import { RunRefused, runDue, runSchedule } from '../../../src/lib/core/schedule/run.ts'
 import type { Schedule, ScheduleInput } from '../../../src/lib/core/schedule/model.ts'
 import { addSchedule, changeSchedule, removeSchedule } from '../../../src/lib/core/schedule/store.ts'
-import { readScheduleList, type RunSession } from '../../../src/lib/core/schedule/view.ts'
+import { minuteOf, readScheduleList, type RunSession } from '../../../src/lib/core/schedule/view.ts'
 
 const originalHome = process.env.YACO_HOME
 let home: string
@@ -227,6 +227,26 @@ describe('the file', () => {
     writeFileSync(file, '{broken')
     await expect(entry()).rejects.toThrow('not a valid schedule file')
     expect(readFileSync(file, 'utf-8')).toBe('{broken')
+  })
+
+  it('names the copy from before the last change', async () => {
+    await entry()
+    const file = join(process.env.YACO_HOME!, 'schedules.json')
+    const before = readFileSync(file, 'utf-8')
+    await addSchedule({ ...JSON.parse(before)[0], name: 'second' })
+    writeFileSync(file, '')
+    const { message } = await runDue(NINE).then(() => new Error('no error'), (error: Error) => error)
+    expect(readFileSync(/last change, at \S+, is (.+)$/.exec(message)![1]!, 'utf-8')).toBe(before)
+  })
+
+  it.each(['', '{"session": "a', '\0\0', 'null'])('a damaged last run %j stops neither the list nor the next run', async (text) => {
+    const { id } = await entry()
+    await runSchedule(id, NINE)
+    fake.states[0]!.status = 'idle'
+    writeFileSync(join(process.env.YACO_HOME!, 'schedule-runs', id, `${minuteOf(NINE)}.json`), text)
+    expect((await readScheduleList(TEN, () => [])).schedules).toHaveLength(1)
+    await runSchedule(id, TEN)
+    expect(fake.start).toHaveBeenCalledTimes(2)
   })
 
   const good = { id: '00000000-0000-4000-8000-000000000001', name: 'a', project: 'demo', provider: 'claude', prompt: 'x', cron: '0 * * * *', enabled: true }

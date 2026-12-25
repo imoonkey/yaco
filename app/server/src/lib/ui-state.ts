@@ -2,13 +2,14 @@ import { readFile, writeFile, mkdir, rename } from 'fs/promises'
 import { join } from 'path'
 import { uiStateDir } from 'yaco-cli/core/paths'
 import { withKeyedLock } from './keyed-lock'
+import { setAsideIfDamaged } from './set-aside'
 
 const UI_STATE_DIR = uiStateDir()
 
 const withLock = <T>(fn: () => Promise<T>): Promise<T> => withKeyedLock(UI_STATE_DIR, fn)
 
 /** Each write starts from a read. So a file that cannot be read now is an error and not empty, or
- * the write would lose what is in it. */
+ * the write would lose what is in it. A damaged one is empty here, and the write keeps its text. */
 async function readJson(name: string): Promise<unknown> {
   try {
     return JSON.parse(await readFile(join(UI_STATE_DIR, name), 'utf-8'))
@@ -26,7 +27,8 @@ const asRecord = (value: unknown): Record<string, unknown> =>
 async function replaceFile(name: string, data: unknown): Promise<void> {
   await mkdir(UI_STATE_DIR, { recursive: true })
   const file = join(UI_STATE_DIR, name)
-  await writeFile(`${file}.tmp`, JSON.stringify(data, null, 2), 'utf-8')
+  setAsideIfDamaged(file)
+  await writeFile(`${file}.tmp`, JSON.stringify(data, null, 2), { flush: true })
   await rename(`${file}.tmp`, file)
 }
 
