@@ -3,7 +3,7 @@
 // provider and assert it reproduces today's desktop tasks pane: the editor-bg
 // container chrome (unframed — no shared section header), the task-surface focus
 // handler (onMouseDown → setFocusTarget), and the exact prop wiring into the lazy
-// TaskScreen (projectName / activeSession / liveSessionHandles / openFile /
+// TaskScreen (projectName / activeSession / agentLooks / openFile /
 // openTerminalForSession + tasks-file open derived from openFile).
 //
 // Helpers are uniquely prefixed (TaskGraphPanel*) so this file never collides with
@@ -12,6 +12,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { TaskGraphPanel, taskGraphPanelDef } from '../TaskGraphPanel'
+import type { AgentLooks } from '../../../tasks/agentLook'
 import { TASKS_FILE_PATH } from '../../../hooks/useTaskGraph'
 import {
   WorkspaceCommandsContext,
@@ -31,7 +32,8 @@ type TaskScreenProps = {
   onOpenTasksFile?: () => void
   onOpenFile?: (path: string) => void
   activeSession?: string | null
-  liveSessionHandles?: Set<string>
+  agentLooks?: AgentLooks
+  onOpenWorktree?: (slug: string) => void
   onOpenTerminal?: (handle: string) => void
   attentionTaskIds?: { blocked: Set<string>; done: Set<string> }
 }
@@ -51,42 +53,49 @@ vi.mock('../../../tasks/TaskScreen', () => ({
 const taskGraphPanelOpenFile = vi.fn<(path: string) => void>()
 const taskGraphPanelOpenTerminal = vi.fn<(handle: string) => void>()
 const taskGraphPanelSetFocusTarget = vi.fn<(target: string) => void>()
-const taskGraphPanelLiveHandles = new Set(['handle-live'])
+const taskGraphPanelSelectWorktree = vi.fn<(id: string | null) => void>()
+const taskGraphPanelSetMobilePane = vi.fn<(pane: string) => void>()
 
 const taskGraphPanelAttentionTaskIds = { blocked: new Set(['T2']), done: new Set(['T7']) }
 
 const taskGraphPanelEnv = {
   project: { name: 'demo', path: '/demo', effectivePath: '/demo' },
   attentionTaskIds: taskGraphPanelAttentionTaskIds,
+  worktrees: [{ id: '/demo' }, { id: '/demo/.yaco/worktrees/my-fix' }, { id: '/demo/.yaco/worktrees/fix' }],
+  selectWorktree: taskGraphPanelSelectWorktree,
 } as unknown as WorkspaceEnv
 
 const taskGraphPanelSelection = {
   activeSession: 'sess-active',
 } as unknown as WorkspaceSelection
 
-const taskGraphPanelData = {
-  sessions: { liveSessionHandles: taskGraphPanelLiveHandles },
-} as unknown as WorkspaceData
+const taskGraphPanelData = (sessionsLoaded = true) => ({
+  sessionsLoaded,
+  sessions: {
+    projectSessions: [{ name: 'handle-live', status: 'processing' }, { name: 'handle-done', status: 'idle' }],
+    getSessionWait: (name: string) => (name === 'handle-done' ? { kind: 'ready' } : undefined),
+  },
+}) as unknown as WorkspaceData
 
 const taskGraphPanelCommands = {
   openFile: taskGraphPanelOpenFile,
   clickSession: taskGraphPanelOpenTerminal,
   setFocusTarget: taskGraphPanelSetFocusTarget,
+  actions: { updateLayout: vi.fn(), setMobilePane: taskGraphPanelSetMobilePane },
 } as unknown as WorkspaceCommands
 
-function renderTaskGraphPanel(ui: ReactNode) {
-  return render(
+const taskGraphPanelTree = (ui: ReactNode, data = taskGraphPanelData()) => (
     <WorkspaceEnvContext.Provider value={taskGraphPanelEnv}>
-      <WorkspaceDataContext.Provider value={taskGraphPanelData}>
+      <WorkspaceDataContext.Provider value={data}>
         <WorkspaceSelectionContext.Provider value={taskGraphPanelSelection}>
           <WorkspaceCommandsContext.Provider value={taskGraphPanelCommands}>
             {ui}
           </WorkspaceCommandsContext.Provider>
         </WorkspaceSelectionContext.Provider>
       </WorkspaceDataContext.Provider>
-    </WorkspaceEnvContext.Provider>,
-  )
-}
+    </WorkspaceEnvContext.Provider>
+)
+const renderTaskGraphPanel = (ui: ReactNode, data?: WorkspaceData) => render(taskGraphPanelTree(ui, data))
 
 afterEach(() => {
   cleanup()
@@ -122,7 +131,7 @@ describe('TaskGraphPanel — container chrome (unframed desktop tasks pane)', ()
 })
 
 describe('TaskGraphPanel — prop wiring into the lazy TaskScreen', () => {
-  it('passes projectName, activeSession, and liveSessionHandles from the contexts', async () => {
+  it('passes projectName, activeSession, and the attention from the contexts', async () => {
     renderTaskGraphPanel(<TaskGraphPanel />)
     const body = await screen.findByTestId('task-graph-panel-screen')
 
@@ -130,10 +139,29 @@ describe('TaskGraphPanel — prop wiring into the lazy TaskScreen', () => {
     expect(body.textContent).toContain('session:sess-active')
     expect(taskGraphPanelCapturedProps?.projectName).toBe('demo')
     expect(taskGraphPanelCapturedProps?.activeSession).toBe('sess-active')
-    // Same Set identity from the data context — not a copy.
-    expect(taskGraphPanelCapturedProps?.liveSessionHandles).toBe(taskGraphPanelLiveHandles)
     // Attention task-chip sets flow from env straight through.
     expect(taskGraphPanelCapturedProps?.attentionTaskIds).toBe(taskGraphPanelAttentionTaskIds)
+  })
+
+  it('gives the look of each session, and the same map until a look changes', async () => {
+    const { rerender } = renderTaskGraphPanel(<TaskGraphPanel />)
+    await screen.findByTestId('task-graph-panel-screen')
+    const looks = taskGraphPanelCapturedProps?.agentLooks
+    expect([...looks!].map(([name, { kind }]) => [name, kind])).toEqual([['handle-live', 'works'], ['handle-done', 'your-turn']])
+    rerender(taskGraphPanelTree(<TaskGraphPanel />))
+    expect(taskGraphPanelCapturedProps?.agentLooks).toBe(looks)
+    rerender(taskGraphPanelTree(<TaskGraphPanel />, taskGraphPanelData(false)))
+    expect(taskGraphPanelCapturedProps?.agentLooks).toBeNull()
+  })
+
+  it('opens the worktree of the slug, and does nothing for one that is gone', async () => {
+    renderTaskGraphPanel(<TaskGraphPanel />)
+    await screen.findByTestId('task-graph-panel-screen')
+    taskGraphPanelCapturedProps?.onOpenWorktree?.('gone')
+    expect(taskGraphPanelSelectWorktree).not.toHaveBeenCalled()
+    taskGraphPanelCapturedProps?.onOpenWorktree?.('fix')
+    expect(taskGraphPanelSelectWorktree).toHaveBeenCalledWith('/demo/.yaco/worktrees/fix')
+    expect(taskGraphPanelSetMobilePane).toHaveBeenCalledWith('files')
   })
 
   it('wires onOpenFile and onOpenTerminal straight to the commands surface', async () => {
