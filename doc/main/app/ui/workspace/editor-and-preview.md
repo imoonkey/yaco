@@ -190,7 +190,7 @@ This is more stable than scroll-percentage sync because editor and preview have 
 
 **Imperative sync channel** — split-mode scroll sync bypasses React state entirely. `WorkspaceEditorArea` maintains a `syncRef` with `scrollEditor`/`scrollPreview` functions. Each component registers a LERP-based scroll function via `onRegisterSync` on mount; the other side's scroll handler calls it directly.
 
-**LERP interpolation** — passive side uses `scrollTop += (target - scrollTop) * 0.2` in a rAF loop instead of instant `scrollTop = target`. This eliminates micro-jitter during momentum deceleration. `wheel`/`touchstart` events cancel the LERP when the user directly scrolls the passive pane.
+**LERP interpolation** — passive side goes 20 % of the way in each frame (`lib/easeScroll.ts`) instead of instant `scrollTop = target`. A step is at least 1 px, because Safari cuts `scrollTop` to a full pixel, and the loop also ends at the end of the content. This eliminates micro-jitter during momentum deceleration. `wheel`/`touchstart` events cancel the LERP when the user directly scrolls the passive pane.
 
 **Position cache** — `buildAnchorCache()` caches `{lineStart, lineEnd, top, bottom}` for each `.markdown-block` element. Rebuilt on `html` change (`useLayoutEffect`) and container resize (`ResizeObserver`). Zero DOM queries or layout reads during scroll. Requires `position: relative` on `.markdown-preview` so `offsetTop` is container-relative.
 

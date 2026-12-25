@@ -223,9 +223,10 @@ export function useSpeech(): UseSpeech {
 
   useEffect(() => {
     if (!SUPPORTED || !enabled || primedRef.current) return
+    // Not `pointerdown`: that of a finger does not allow sound.
     const onGesture = () => prime()
-    window.addEventListener('pointerdown', onGesture, { capture: true, once: true })
-    return () => window.removeEventListener('pointerdown', onGesture, true)
+    window.addEventListener('click', onGesture, { capture: true, once: true })
+    return () => window.removeEventListener('click', onGesture, true)
   }, [enabled, prime])
 
   // Do not clear enabledRef here: StrictMode runs this cleanup once at mount, and speak() would

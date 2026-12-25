@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { rawFileUrl } from '../lib/binaryFiles'
+import { easeScroll } from '../lib/easeScroll'
 import { sanitizeHtml } from '../lib/sanitizeHtml'
 import { escapeHtml, clampLine, decodeHref, renderMarkdown, resolveRelativePath, loadMermaid } from './markdown'
 import { mermaidConfig, useThemeKey } from './mermaidTheme'
@@ -178,14 +179,11 @@ export function MarkdownPreview({
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
-    const EASE = 0.2
     let lerpTarget = 0
     let raf = 0
 
     const lerpStep = () => {
-      const delta = lerpTarget - el.scrollTop
-      if (Math.abs(delta) < 0.5) { raf = 0; syncActiveRef.current = false; return }
-      el.scrollTop += delta * EASE
+      if (easeScroll(el, lerpTarget)) { raf = 0; syncActiveRef.current = false; return }
       raf = requestAnimationFrame(lerpStep)
     }
     const cancelLerp = () => {
