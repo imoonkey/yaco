@@ -180,7 +180,8 @@ short age (`shortAge`). In Recent the mark and the state label have no color.
 - **Content line (the hero)** — the **state label** (`stateLabel`) leads in its
   tier color, then the captured `notice` on its own ≤2 lines (toast ≤3). This is
   the highest-information content for the state; the location is **not** repeated
-  here — the scan line already carries identity + project.
+  here — the scan line already carries identity + project. A toast of an answer has no
+  state label (`alertParts`).
 
 The notice is one transient string, `SessionState.notice`, **captured by the CLI**
 and flowed through the existing session-state read — no app-side `~/.claude` /
@@ -227,8 +228,8 @@ Stop, as the status does.
   `stateLabel` maps the id-bearing task titles (`Task done: T1`) to a bare verb
   (`Done`/`Blocked`) so the identity is never double-printed. An empty `message`
   means the content line is **just the state label** (a crashed row →
-  `Crashed (exit 1)`; a no-notice idle → just `Your turn`). The OS `Notification`
-  body uses the same `noticeContent`, so a no-notice interrupt has an empty body.
+  `Crashed (exit 1)`; a no-notice idle → just `Your turn`). The toast and the OS
+  `Notification` use `alertParts`.
 
 ## SSE Delivery — `notify.ts`
 
@@ -285,7 +286,11 @@ itself: the switch at the bottom of the bell panel (`PushToggle`). Setup:
 ("finished"), one time for each generation. The push queue reads the `interrupt`
 items of the projected snapshot, so owner routing, pins, dismissals and silent
 interrupted idles apply to it with no second set of rules. Crashes and tasks are not
-pushed.
+pushed. The title is `<session> · <project>`. The body is the state and its text
+(`Needs approval: Bash: npm install`), at most 120 characters. An answer stands alone,
+without "Your turn", and without its Markdown (`answer`, made by `withoutMarkdown` in the
+projection). The toast and the `Notification` of a hidden page follow the same rule
+(`alertParts`).
 
 **No double alert.** The page reports what it has shown, and the server sends to the
 devices that did not report:
@@ -348,8 +353,8 @@ panel opens, a device with push on gives its subscription to the server again.
 Mozilla, Microsoft). The content is encrypted for the device, so the vendor cannot read
 it, but the vendor sees the IP address of the server, the time, the size, and an opaque
 code (`Topic`) that is the same for all pushes of one session. The
-content is the session name, its state and one line of the notice (120 characters at
-most), and the project name and event id that route the tap. The contact in the
+content is the name of the session and of the project, the state, one line of the notice
+(120 characters at most), and the event id. The contact in the
 signature is a fixed neutral address, not the user.
 
 ## Notification Bell & Panel
@@ -410,8 +415,8 @@ on no audio path at all:         toast still shows, silent        [silent]
 - **Display/speech fork.** The `notice` now carries the agent's (near-)full final
   message (`NOTICE_MAX` 2000). Speech reads the **whole** notice (`noticeContent`) and
   **paraphrases** it — preserving the information, describing a table in spoken words
-  rather than summarizing it away. The toast / panel / OS-notification clamp it to a
-  ~200-char teaser (`noticeDisplay`), so the visible surfaces stay terse and the
+  rather than summarizing it away. The panel clamps it to a
+  ~200-char teaser (`noticeDisplay`), and the toast and the OS notification do the same or show `answer`, so the visible surfaces stay terse and the
   speech-only paraphrase never alters the record.
 - **`useSpeech`** → `{ supported, enabled, setEnabled, speak }`. `enabled` is
   opt-in, **persisted** (`localStorage` `yaco.voiceReadback`, default off).

@@ -86,8 +86,8 @@ describe('deliverPush', () => {
     expect(received).toHaveLength(1)
     const message = phone.decrypt(received[0].body)
     expect(message).toEqual({
-      title: 'worker · Needs approval',
-      body: expect.stringMatching(/^Bash: ls é+…$/),
+      title: 'worker · proj',
+      body: expect.stringMatching(/^Needs approval: Bash: ls é+…$/),
       tag: item.generation,
       project: 'proj',
       session: 'worker',
