@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { rawFileUrl } from '../lib/binaryFiles'
 import { sanitizeHtml } from '../lib/sanitizeHtml'
 import { escapeHtml, clampLine, decodeHref, renderMarkdown, resolveRelativePath, loadMermaid } from './markdown'
+import { mermaidConfig, useThemeKey } from './mermaidTheme'
 
 type CachedAnchor = {
   lineStart: number
@@ -89,6 +90,7 @@ export function MarkdownPreview({
   })
   const rawHtml = useMemo(() => sanitizeHtml(renderMarkdown(content)), [content])
   const [html, setHtml] = useState(rawHtml)
+  const themeKey = useThemeKey()
 
   // Do not set the raw HTML when there is mermaid: its source text would flash.
   useEffect(() => {
@@ -116,6 +118,7 @@ export function MarkdownPreview({
         try {
           const mermaid = await loadMermaid()
           if (cancelled) return
+          mermaid.initialize(mermaidConfig())
           const { svg } = await mermaid.render(id, source)
           div.innerHTML = sanitizeHtml(svg, 'diagram')
         } catch (err: unknown) {
@@ -131,7 +134,7 @@ export function MarkdownPreview({
     }
     renderAll()
     return () => { cancelled = true }
-  }, [rawHtml])
+  }, [rawHtml, themeKey])
 
   // Only when the HTML changes, because it makes the DOM new. The <pre> elements keep their scroll
   // position.
