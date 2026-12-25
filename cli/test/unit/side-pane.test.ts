@@ -2,7 +2,6 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { stripAnsi } from "../../src/lib/core/agent/model.ts";
 import { readDialog } from "../../src/lib/core/agent/providers/dialog.ts";
 import { inputBoxOpen } from "../../src/lib/core/agent/providers/input-box.ts";
 import { permissionOf, readPermission, showsPermission } from "../../src/lib/core/agent/providers/permission.ts";
@@ -11,8 +10,8 @@ import { withoutSidePane } from "../../src/lib/core/agent/providers/screen-text.
 const recorded = (name: string) => readFileSync(new URL(`../fixtures/screens/side-pane/${name}.ansi`, import.meta.url), "utf-8");
 const cwd = "/var/tmp/qs122/demo";
 
-function shows(name: string, tool: string, input: Record<string, unknown>): boolean {
-  const dialog = readPermission(withoutSidePane(recorded(name)), "claude");
+function shows(name: string, tool: string, input: Record<string, unknown>, change = (raw: string) => raw): boolean {
+  const dialog = readPermission(change(recorded(name)), "claude");
   const permission = permissionOf(tool, input);
   return dialog !== null && permission !== null && showsPermission(dialog, permission, { cwd });
 }
@@ -33,26 +32,50 @@ describe("a dialog beside the pane of changed files", () => {
   });
 
   it("is a question with its options", () => {
-    const dialog = readDialog(withoutSidePane(recorded("claude-question")), "claude");
+    const dialog = readDialog(recorded("claude-question"), "claude");
     expect(dialog).toMatchObject({ kind: "question", question: { rows: ["Which CSV separator should be used?"] } });
   });
 });
 
-describe("a screen with no pane from its first to its last row", () => {
-  it("stays as it is", () => {
-    const idle = recorded("claude-idle");
-    expect(withoutSidePane(idle)).toBe(idle);
-    expect(inputBoxOpen(idle, "claude")).toBe(true);
-    expect(withoutSidePane("")).toBe("");
+describe("a dialog that must stay for Terminal", () => {
+  const call = (command: string) => ({ command, description: "Run node test runner and show last three lines" });
+  const row = "node --test 2>&1 | tail -3";
+  const asCommand = (command: string) => (raw: string) => {
+    expect(raw.split(row).length).toBeGreaterThan(1);
+    return raw.replaceAll(row, command);
+  };
+
+  it("has an edge in its command, wherever that is", () => {
+    for (const shown of ["echo 🇺🇸🇺🇸🇺🇸 done", "echo 👍🏽 done", "echo done"]) {
+      for (const gap of ["", "     ", " ".repeat(40)]) {
+        const change = asCommand(`${shown}${gap}│;touch /tmp/x`);
+        expect(shows("claude-perm-bash", "Bash", call(shown), change), `${shown}${gap}`).toBe(false);
+      }
+    }
   });
 
-  it("counts a wide character as two columns", () => {
-    expect(stripAnsi(withoutSidePane("中文│a\nabcd│b\n"))).toBe("中文\nabcd\n");
-    const uneven = "中文│a\nab│b\n";
-    expect(withoutSidePane(uneven)).toBe(uneven);
+  it("is beside a pane that has the keys", () => {
+    const change = (raw: string) => raw.replace(/│[^│\n]*\n?$/, "│  esc to go back · ctrl+x to close\n");
+    expect(shows("claude-perm-bash", "Bash", call(row))).toBe(true);
+    expect(shows("claude-perm-bash", "Bash", call(row), change)).toBe(false);
+  });
+});
+
+describe("other rows", () => {
+  it("with characters of any width above the dialog change nothing", () => {
+    const call = { command: "node --test 2>&1 | tail -3", description: "Run node test runner and show last three lines" };
+    const change = (raw: string) => raw.replace("I re-read it", "⚠️ 🇺🇸 it");
+    expect(change(recorded("claude-perm-bash"))).not.toBe(recorded("claude-perm-bash"));
+    expect(shows("claude-perm-bash", "Bash", call, change)).toBe(true);
   });
 
-  it("keeps the colors that the next row starts with", () => {
-    expect(withoutSidePane("\x1b[2ma│\x1b[0mx\nb│y\n")).toBe("\x1b[2ma\x1b[0m\nb\n");
+  it("stay whole without a dialog", () => {
+    const idle = recorded("claude-idle").replace(/\n$/, "").split("\n");
+    expect(withoutSidePane(idle)).toEqual(idle);
+    expect(inputBoxOpen(recorded("claude-idle"), "claude")).toBe(true);
+  });
+
+  it("keep the bar of a long command and the colors that the next row starts with", () => {
+    expect(withoutSidePane([" │ a│x", "\x1b[2mb│\x1b[0mx", "c│y"])).toEqual([" │ a", "\x1b[2mb\x1b[0m", "c"]);
   });
 });

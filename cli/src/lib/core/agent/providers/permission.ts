@@ -8,7 +8,7 @@ import { CODEX_PLAN, type PromptPermission, type PromptRecord } from "../prompts
 import { readPlan, showsPlan, type PlanDialog } from "./plan.ts";
 import { planMenuOpen } from "./plan-menu.ts";
 import { patchFiles, patchOf } from "../tool-input.ts";
-import { CLAUDE_FRAME, CLAUDE_HIDDEN_PART, CLAUDE_ROW, CLAUDE_RULE, displayWidth, isBlank, items, showsText, trimBlank, WRAP_SLACK, type Wrapped } from "./screen-text.ts";
+import { CLAUDE_FRAME, CLAUDE_HIDDEN_PART, CLAUDE_ROW, CLAUDE_RULE, displayWidth, isBlank, items, showsText, trimBlank, withoutSidePane, WRAP_SLACK, type Wrapped } from "./screen-text.ts";
 
 interface ShownText extends Wrapped {
   isBarred?: boolean;
@@ -331,18 +331,19 @@ function readCodexPatch(lines: string[], rawLines: string[]): PermissionDialog |
   };
 }
 
-function linesOf(rawScreen: string): { lines: string[]; rawLines: string[] } {
-  const rawLines = rawScreen.trimEnd().split("\n");
+function linesOf(rawScreen: string, providerId: string): { lines: string[]; rawLines: string[] } {
+  const screen = rawScreen.trimEnd().split("\n");
+  const rawLines = providerId === "claude" ? withoutSidePane(screen) : screen;
   return { rawLines, lines: rawLines.map((line) => stripAnsi(line).trimEnd()) };
 }
 
 export function asksPermission(rawScreen: string, providerId: string): boolean {
-  const { lines } = linesOf(rawScreen);
+  const { lines } = linesOf(rawScreen, providerId);
   return providerId === "claude" ? asksClaude(lines) : providerId === "codex" && asksCodex(lines);
 }
 
 export function readPermission(rawScreen: string, providerId: string): PermissionDialog | null {
-  const { lines, rawLines } = linesOf(rawScreen);
+  const { lines, rawLines } = linesOf(rawScreen, providerId);
   if (providerId === "claude") return readClaude(lines) ?? readClaudePlan(lines);
   if (providerId !== "codex") return null;
   return planMenuOpen(lines) ? { shown: { kind: "planMenu" }, asker: null, compact: "", allowKey: "1" } : readCodex(lines, rawLines) ?? readCodexPatch(lines, rawLines);

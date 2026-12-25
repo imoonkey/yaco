@@ -6,7 +6,6 @@ import { hasEnded, readState } from "./session-state.ts";
 import type { SessionState } from "./model.ts";
 import { readProcesses, type ProcessInfo } from "./processes.ts";
 import { listProviders } from "./providers/index.ts";
-import { withoutSidePane } from "./providers/screen-text.ts";
 import { shellEscape } from "./providers/shell-escape.ts";
 import { isPidAlive } from "../task/lock.ts";
 import { CliError, ErrCode } from "../errors.ts";
@@ -517,9 +516,9 @@ export function capturePane(
 const captureArgs = (handle: string): string[] => ["capture-pane", "-p", "-e", "-t", agentTarget(handle)];
 
 export function captureScreen(handle: string): string {
-  return withoutSidePane(execFileSync("tmux", captureArgs(handle), {
+  return execFileSync("tmux", captureArgs(handle), {
     encoding: "utf-8",
     stdio: ["ignore", "pipe", "pipe"],
     timeout: EXEC_TIMEOUT_MS,
-  }));
+  });
 }

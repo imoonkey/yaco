@@ -62,7 +62,7 @@ Claude does not wait for its hooks. In 2 of 10 recorded permissions the `Permiss
 
 Text is compared row by row, in display columns: a Chinese character or an emoji takes two. Only at the end of a row that has no room can the TUI have dropped one space, moved it to the next row, or cut a word. The comparison covers the question, all labels and descriptions, the headers and single or multi select.
 
-**The pane beside a dialog.** On a wide terminal Claude 2.1.358 shows the changed files in a pane on the right. While a dialog is open, its edge `│` is in the same column of each row, from the first to the last. `withoutSidePane` (`screen-text.ts`) cuts the capture there, in `captureScreen` and in the capture of the server. Without a dialog the input box has the whole width, so nothing is cut. A wrong cut can only make a text not match.
+**The pane beside a dialog.** On a wide terminal Claude 2.1.358 shows the changed files in a pane on the right, with an edge `│` in each row. The two readers of its dialogs cut the rows there (`withoutSidePane` in `screen-text.ts`), from the last row up to the first that has another `│`. They count no columns: a command could move such a count to a place inside its own text. So a dialog with a `│` in its text is still for Terminal, and so is one beside `/btw`, which has the keys. Codex and the other readers of the screen see it whole.
 
 ## Permissions
 

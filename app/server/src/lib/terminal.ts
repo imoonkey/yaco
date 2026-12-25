@@ -11,7 +11,6 @@ import { discoverClipboardEnv } from './clipboard-env'
 import { assertCanSpawn } from './pty-capacity'
 import { clientName, type Pty } from './pty-io'
 import { spawnPty } from './pty-spawn'
-import { withoutSidePane } from 'yaco-cli/core/agent/input-box'
 import { shellSessionsDir } from 'yaco-cli/core/paths'
 import { resolveProjectForPath, type ProjectRef } from 'yaco-cli/core/agent'
 import { cgroupEscapeArgv, cgroupLeaf, LIST_SESSIONS, needsCgroupEscape, paneTarget, parseSessions, tmuxFolder, type TmuxSession } from 'yaco-cli/core/agent/tmux-escape'
@@ -262,7 +261,7 @@ export async function pasteTextToSession(sessionName: string, text: string): Pro
 }
 
 export async function captureSessionScreen(sessionName: string): Promise<string> {
-  return withoutSidePane(await runTmux(['capture-pane', '-p', '-e', '-t', await agentTarget(sessionName)]))
+  return runTmux(['capture-pane', '-p', '-e', '-t', await agentTarget(sessionName)])
 }
 
 /** `-J` joins the lines that tmux has wrapped. */

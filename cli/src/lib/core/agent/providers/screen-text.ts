@@ -1,5 +1,7 @@
 /** -> See: `doc/main/cli/prompts.md#dialogs` */
 
+import { stripAnsi } from "../model.ts";
+
 export interface Wrapped {
   rows: string[];
   limit: number;
@@ -15,27 +17,27 @@ export function displayWidth(text: string): number {
   return width;
 }
 
-const CELLS = /\x1b\][\s\S]*?(?:\x07|\x1b\\)|\x1b\[[\d;:?]*[A-Za-z]|[\s\S]/gu;
+/** This pane, not the dialog, has the keys. */
+export const CLAUDE_SIDE_HINT = /│ {2,}esc to (?:go back|stop) · ctrl\+x/;
 const PANE_EDGE = "│";
+const ESCAPES = /\x1b\[[\d;:?]*[A-Za-z]/g;
 
-/** Claude shows the changed files in a pane beside a dialog, with an edge in the same column of
- * each row. The colors of the pane stay: tmux writes only what changes from cell to cell. */
-export function withoutSidePane(rawScreen: string): string {
-  const rows = rawScreen.replace(/\n$/, "").split("\n");
-  if (!rows.every((row) => row.includes(PANE_EDGE))) return rawScreen;
-  const cells = rows.map((row) => {
-    let column = 0;
-    return row.match(CELLS)!.map((text) => {
-      const cell = { text, column, isShown: !text.startsWith("\x1b") };
-      if (cell.isShown) column += displayWidth(text);
-      return cell;
-    });
-  });
-  const edge = cells[0]!.find(({ text, column }) => text === PANE_EDGE
-    && cells.every((row) => row.some((cell) => cell.text === PANE_EDGE && cell.column === column)))?.column;
-  if (edge === undefined) return rawScreen;
-  const left = cells.map((row) => row.filter(({ column, isShown }) => !isShown || column < edge).map(({ text }) => text).join(""));
-  return `${left.join("\n")}\n`;
+/** Claude shows the changed files in a pane beside a dialog, with an edge in each row. No column is
+ * counted: a command can have an edge of its own, and characters of a width that nobody knows. So
+ * the rows are cut from the last one up to the first with more than the edge of the pane. A command
+ * of several lines has a bar at its start. The colors stay: tmux writes only what changes. */
+export function withoutSidePane(rawLines: string[]): string[] {
+  const isBeside = (raw: string) => {
+    const text = stripAnsi(raw).replace(/^ │/, " ");
+    return text.includes(PANE_EDGE) && text.indexOf(PANE_EDGE) === text.lastIndexOf(PANE_EDGE);
+  };
+  const start = rawLines.findLastIndex((raw) => !isBeside(raw)) + 1;
+  const beside = rawLines.slice(start);
+  if (beside.some((raw) => CLAUDE_SIDE_HINT.test(stripAnsi(raw)))) return rawLines;
+  return [...rawLines.slice(0, start), ...beside.map((raw) => {
+    const edge = raw.lastIndexOf(PANE_EDGE);
+    return raw.slice(0, edge) + (raw.slice(edge).match(ESCAPES) ?? []).join("");
+  })];
 }
 
 /** At the end of a row the TUI can have dropped one space or moved it to the next row, but only

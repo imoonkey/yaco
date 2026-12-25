@@ -449,9 +449,6 @@ const EXPECTED: Record<string, ExpectedExport> = {
         "suggestedReply",
         "suggestsReplies",
       ],
-      "src/lib/core/agent/providers/screen-text.ts": [
-        "withoutSidePane",
-      ],
     },
   },
   // Pure too. The files are those that read the requests of an agent, which are no menus.
