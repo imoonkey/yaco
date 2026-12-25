@@ -181,6 +181,23 @@ it("a menu that somebody closed in the terminal ends without a second notificati
   expect(prompts().open).toEqual([]);
 });
 
+it("a `/compact` after a menu that somebody closed works, and its end is no news", async () => {
+  await fire("Stop");
+  await fire("PreCompact", { turn_id: undefined, trigger: "manual" });
+  expect(readState("worker")!.status).toBe("processing");
+  expect(prompts().open).toEqual([]);
+  await fire("PostCompact", { turn_id: undefined, trigger: "manual" });
+  expect(readState("worker")).toMatchObject({ status: "idle", idleReason: "interrupted" });
+});
+
+it("an automatic compaction leaves the plan open", async () => {
+  await fire("Stop");
+  const before = readState("worker");
+  await fire("PreCompact", { trigger: "auto" });
+  expect(prompts().open).toHaveLength(1);
+  expect(readState("worker")).toEqual(before);
+});
+
 it("no key when the terminal does not show the menu", async () => {
   await fire("Stop");
   const plan = id();

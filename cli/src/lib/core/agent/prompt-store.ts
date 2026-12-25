@@ -113,6 +113,8 @@ export function nextRecord(current: PromptRecord | null, event: PromptEvent, ses
     case "UserPromptSubmit":
     case "StopFailure":
       return event.agentId ? current : null;
+    case "PreCompact":
+      return current?.tool === CODEX_PLAN ? null : current; // The user closed its menu: no hook tells it.
     default:
       return current;
   }

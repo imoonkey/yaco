@@ -241,7 +241,8 @@ function isFromUser(eventName: string, { agent_id, prompt, tool_name }: HookInpu
 function nextState(state: SessionState, eventName: string, input: HookInput, sessionAlive: boolean, refused: PromptRecord[]): SessionState | null {
   const [oldest] = readOpenPromptsSync(state.handle, state.createdAt).open;
   // The plan of Codex waits after its turn, and a Stop hook of the user can make that turn go on.
-  const before = oldest?.tool === CODEX_PLAN ? { ...state, status: "idle" as const, blockReason: undefined } : state;
+  const idleReason = eventName === "PreCompact" ? "interrupted" as const : undefined;
+  const before = oldest?.tool === CODEX_PLAN ? { ...state, status: "idle" as const, blockReason: undefined, idleReason } : state;
   const accepted = processHookEvent(before, eventName, input, sessionAlive);
   const isScheduled = eventName === "UserPromptSubmit" && state.spawnedBy === "schedule" && !state.turn && !state.pastTurns;
   if (accepted && !isScheduled && isFromUser(eventName, input)) accepted.userAt = new Date().toISOString();
