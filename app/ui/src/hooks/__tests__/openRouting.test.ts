@@ -461,6 +461,13 @@ describe('linkGroup', () => {
     expect(named(false)).toBe('r')
     expect(named(true)).toBe('d')
   })
+  it('leaves no hidden group to the usual rule either', () => {
+    const inSidebar = group('r', [editor('e4', 'd.md')])
+    const layout = (hidden: boolean) => layoutFrom([center(session), { ...side(inSidebar), hidden } as Child], true)
+    const target = (hidden: boolean) => resolveOpenTarget('editor', stateFrom(layout(hidden), { activeGroupId: 's', editorMru: ['e4'] }))
+    expect(target(false)).toEqual({ groupId: 'r' })
+    expect(target(true)).toEqual({ new: true })
+  })
   it('names none for one group, no document, or a link in a document', () => {
     expect(at([group('s', [term('t1'), editor('e1', 'a.md')])], 's', ['e1'])).toBeNull()
     expect(at([session, group('u', [term('t2')])], 's', [])).toBeNull()
