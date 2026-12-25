@@ -22,26 +22,32 @@ export interface RenameOutcome {
 /** One order for all, so that two renames never wait for each other. */
 const inOrder = (a: string, b: string) => [a, b].sort() as [string, string];
 
+const isTaken = (name: string) => new CliError(ErrCode.CONFLICT, `Session "${name}" already exists; choose another name`);
+
 function renameSessionAndState(target: InputTarget, newName: string): SessionState {
   const oldName = target.handle;
   const state = readState(oldName);
   if (state?.createdAt !== target.createdAt) {
     throw new CliError(ErrCode.CONFLICT, "the session ended or was replaced");
   }
-  if (readState(newName)) {
-    throw new Error(`Session "${newName}" already exists`);
-  }
+  if (readState(newName) || hasSession(newName)) throw isTaken(newName);
   const alive = checkSessionAlive(oldName);
   if (alive === null) throw new Error(`Cannot determine tmux status for "${oldName}"; nothing was renamed`);
   if (alive) renameSession(oldName, newName);
   // tmux can take a while, so only the move has the state locks. A hook can have written
   // since the first read.
   const [first, second] = inOrder(oldName, newName);
-  return withStateLock(first, () => withStateLock(second, () => {
-    const current = readState(oldName) ?? state;
-    renameState(oldName, newName, current);
-    return current;
-  }));
+  try {
+    return withStateLock(first, () => withStateLock(second, () => {
+      const current = readState(oldName) ?? state;
+      renameState(oldName, newName, current);
+      return current;
+    }));
+  } catch (error) {
+    // Under two names yaco takes the agent for dead.
+    if (alive && !readState(newName)) renameSession(newName, oldName);
+    throw error;
+  }
 }
 
 export async function rename(oldName: string, newName: string): Promise<RenameOutcome> {
@@ -49,7 +55,7 @@ export async function rename(oldName: string, newName: string): Promise<RenameOu
   validateName(newName);
 
   const target = inputTarget(oldName);
-  if (oldName === newName) throw new Error(`Session "${newName}" already exists`);
+  if (oldName === newName) throw isTaken(newName);
   // Under the send locks of both names. A send that fails takes its `processing` hint back under
   // the old name, so the state must not move in between.
   const [first, second] = inOrder(oldName, newName);
