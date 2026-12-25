@@ -18,6 +18,7 @@ vi.mock('../../lib/projects', () => ({
 
 vi.mock('../../lib/notify', () => ({
   emitRefresh: vi.fn(),
+  emitWorktreeFlags: vi.fn(),
 }))
 
 // Mock getWorktreeStatuses to control worktree enrichment
@@ -27,6 +28,7 @@ vi.mock('../../lib/worktree', () => ({
 }))
 
 const { taskRoutes } = await import('../tasks')
+const { emitWorktreeFlags } = await import('../../lib/notify')
 
 function seedTasks(tasks: Record<string, Record<string, unknown>>): void {
   const dir = join(testProjectPath, '.yaco/plan/tasks')
@@ -59,6 +61,15 @@ describe('GET /:project — worktree enrichment', () => {
     const json = await res.json()
     expect(json.tasks['T1'].worktreeStatus).toEqual(mockStatus)
     expect(json.tasks['T2'].worktreeStatus).toBeUndefined()
+  })
+
+  it('signals the page when the flags come late', async () => {
+    seedTasks({ 'T1': { title: 'Task 1', worktree: 'feat-login' } })
+    getWorktreeStatusesMock.mockResolvedValue(new Map())
+    await taskRoutes.request('/test-project')
+    expect(emitWorktreeFlags).not.toHaveBeenCalled()
+    getWorktreeStatusesMock.mock.calls[0][2]()
+    expect(emitWorktreeFlags).toHaveBeenCalledWith('test-project')
   })
 
   it('passes the hint about an old layout on', async () => {

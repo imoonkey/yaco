@@ -5,7 +5,7 @@ import { fail } from '../lib/response'
 import { shareNext, type Runs } from '../lib/share-running'
 import { withProject, type ProjectEnv } from '../middleware/project'
 import type { Project } from '../lib/projects'
-import { emitRefresh } from '../lib/notify'
+import { emitRefresh, emitWorktreeFlags } from '../lib/notify'
 import { getWorktreeStatuses } from '../lib/worktree'
 import { YACO_TASK_COMMAND_TIMEOUT_MS, YACO_TASK_DONE_TIMEOUT_MS } from '../lib/constants'
 import { runYacoJson, statusOf, YacoCommandError } from '../lib/yaco-cli'
@@ -43,12 +43,12 @@ function signalTasksChange(project: Project): void {
   emitRefresh('filetree', [{ project: project.name }])
 }
 
-async function buildTasksResponse(projectPath: string): Promise<TasksResponse> {
+async function buildTasksResponse({ name, path: projectPath }: Project): Promise<TasksResponse> {
   const result = await readTaskList({ repoRoot: projectPath, workset: 'all' })
   if (isErr(result)) throw new YacoCommandError('task list', result)
   const tasks = result.value.tasks as Record<string, Record<string, unknown>>
 
-  const statuses = await getWorktreeStatuses(projectPath, tasks as Record<string, { worktree?: string }>)
+  const statuses = await getWorktreeStatuses(projectPath, tasks as Record<string, { worktree?: string }>, () => emitWorktreeFlags(name))
   for (const task of Object.values(tasks)) {
     const slug = task.worktree as string | undefined
     if (slug && statuses.has(slug)) {
@@ -60,7 +60,7 @@ async function buildTasksResponse(projectPath: string): Promise<TasksResponse> {
 
 app.get('/:project', withProject, async (c) => {
   const proj = c.var.project
-  return c.json(await shareNext(taskRuns, proj.path, () => buildTasksResponse(proj.path)))
+  return c.json(await shareNext(taskRuns, proj.path, () => buildTasksResponse(proj)))
 })
 
 async function setTask(c: Context<ProjectEnv>, body: Record<string, unknown>): Promise<Response> {

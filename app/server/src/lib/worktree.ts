@@ -152,7 +152,7 @@ const lastCounts = new Map<string, AheadBehind>()
 
 async function readAheadBehind(repo: string, absPath: string): Promise<AheadBehind> {
   try {
-    return parseAheadBehind(await git(repo, absPath, ['rev-list', '--count', '--left-right', 'main...HEAD']))
+    return parseAheadBehind(await git(`${repo} counts`, absPath, ['rev-list', '--count', '--left-right', 'main...HEAD']))
   } catch (e) {
     return ((e as ExecFileException).killed && lastCounts.get(absPath)) || { ahead: 0, behind: 0 }
   }
@@ -185,9 +185,12 @@ export function forgetDirty(path: string): void {
   dirtyReads.delete(path)
 }
 
+/** A first read of hundreds of worktrees takes half a minute. */
+const DIRTY_WAIT_MS = 1_000
+
 /** A failed read is reused like the others: many reads that time out must not start again each
- * time. */
-async function dirtyFlags(repo: string, paths: string[]): Promise<boolean[]> {
+ * time. `onLate` runs when the reads that this call started end with other flags than it gave. */
+async function dirtyFlags(repo: string, paths: string[], onLate?: () => void): Promise<boolean[]> {
   const start = Date.now()
   for (const [path, read] of dirtyReads) if (read.until <= start) dirtyReads.delete(path)
 
@@ -201,20 +204,27 @@ async function dirtyFlags(repo: string, paths: string[]): Promise<boolean[]> {
     batch.push(read)
     return read.dirty
   })
-  await Promise.all(batch.map(read => read.dirty))
-  const reuseMs = Math.min(Math.max(gitMs / GIT_CONCURRENCY * DIRTY_REUSE_FACTOR, DIRTY_MIN_AGE_MS), DIRTY_MAX_AGE_MS)
-  const until = Date.now() + reuseMs
-  for (const read of batch) read.until = until
-  return Promise.all(reads)
+  void Promise.all(batch.map(read => read.dirty)).then(() => {
+    const reuseMs = Math.min(Math.max(gitMs / GIT_CONCURRENCY * DIRTY_REUSE_FACTOR, DIRTY_MIN_AGE_MS), DIRTY_MAX_AGE_MS)
+    const until = Date.now() + reuseMs
+    for (const read of batch) read.until = until
+  })
+  const all = Promise.all(reads)
+  const inTime = await Promise.race([all, new Promise<null>(resolve => { setTimeout(resolve, DIRTY_WAIT_MS, null) })])
+  if (inTime) return inTime
+  const given = paths.map(path => lastDirty.get(path) ?? false)
+  if (batch.length > 0) void all.then(flags => { if (flags.some((dirty, i) => dirty !== given[i])) onLate?.() })
+  return given
 }
 
 export async function worktreeStatuses(
   primaryRoot: string,
   worktrees: Array<{ path: string; branch: string }>,
+  onLate?: () => void,
 ): Promise<WorktreeStatus[]> {
   const [branchCounts, dirty] = await Promise.all([
     branchAheadBehind(primaryRoot),
-    dirtyFlags(primaryRoot, worktrees.map(w => w.path)),
+    dirtyFlags(primaryRoot, worktrees.map(w => w.path), onLate),
   ])
   return Promise.all(worktrees.map(async ({ path, branch }, i) => {
     const aheadBehind = branchCounts.get(branch) ?? await readAheadBehind(primaryRoot, path)
@@ -233,6 +243,7 @@ export function extractWorktreeSlug(sessionPath: string, worktreesPath: string):
 export async function getWorktreeStatuses(
   projectPath: string,
   tasks: Record<string, { worktree?: string }>,
+  onLate?: () => void,
 ): Promise<Map<string, WorktreeStatus>> {
   const slugs = new Set<string>()
   for (const task of Object.values(tasks)) {
@@ -255,7 +266,7 @@ export async function getWorktreeStatuses(
     if (isRegistered(path, registered)) live.push({ slug, path, branch })
     else results.set(slug, { active: false, dirty: false, branch, ahead: 0, behind: 0 })
   }
-  const statuses = await worktreeStatuses(projectPath, live)
+  const statuses = await worktreeStatuses(projectPath, live, onLate)
   live.forEach(({ slug }, i) => results.set(slug, statuses[i]))
   return results
 }

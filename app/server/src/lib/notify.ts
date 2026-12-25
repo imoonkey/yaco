@@ -77,6 +77,11 @@ export function emitRefresh(channel: string, scopes: RefreshScope[] = []): void 
   send('refresh:scoped', JSON.stringify({ channel, scopes }), { scoped: true })
 }
 
+/** The list of the worktrees and the task badges show the same flags. */
+export function emitWorktreeFlags(project: string): void {
+  for (const channel of ['worktrees', 'tasks']) emitRefresh(channel, [{ project }])
+}
+
 export function addSSEClient(writer: SSEWriter, scoped = false): void {
   sseClients.set(writer, scoped)
   lastAttention = ''
