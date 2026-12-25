@@ -1,23 +1,27 @@
-/** A reader takes no lock: each run file appears in one step, and a new one is there before the
+/** A reader takes no lock: each run file appears in one step, and a new one is there before an
  * old one goes. */
 
+import { mkdirSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { SessionState } from "../agent/model.ts";
-import { scheduleRunsDir } from "../paths/index.ts";
+import { schedulesFile, scheduleRunsDir } from "../paths/index.ts";
 import { nextCronTime, parseCron } from "./cron.ts";
 import { readSchedules, type Schedule } from "./model.ts";
 
 const MINUTE_MS = 60_000;
 const START_LIMIT_MS = 2 * MINUTE_MS;
 const TICK_LIMIT_MS = 2 * MINUTE_MS;
+const LATE_LIMIT_MS = 12 * 60 * MINUTE_MS;
 
 export interface RunResult {
   project?: string;
   session?: string;
   createdAt?: string;
   error?: string;
+  /** The time that it is for, when it started late. */
+  dueAt?: string;
   skippedAt?: string;
 }
 
@@ -32,6 +36,7 @@ export interface ScheduleView extends Schedule {
     project?: string;
     session?: string;
     error?: string;
+    dueAt?: string;
     skippedAt?: string;
   } | null;
 }
@@ -72,18 +77,23 @@ function parseRun(raw: string): RunResult {
   }
 }
 
-export async function readLastRun(id: string): Promise<Run | null> {
-  const minutes = await runMinutes(id);
-  if (minutes.length === 0) return null;
-  const minute = Math.max(...minutes);
-  let raw: string;
+async function readRun(id: string, minute: number): Promise<Run | null> {
   try {
-    raw = await readFile(join(runsDir(id), `${minute}.json`), "utf-8");
+    return { ...parseRun(await readFile(join(runsDir(id), `${minute}.json`), "utf-8")), minute };
   } catch (err) {
-    if (isMissing(err)) return readLastRun(id); // A newer run replaced it, or the schedule is gone.
+    if (isMissing(err)) return null; // The schedule is gone, or its old runs are.
     throw err;
   }
-  return { ...parseRun(raw), minute };
+}
+
+/** The newest first. */
+export async function readRuns(id: string): Promise<Run[]> {
+  const runs = await Promise.all((await runMinutes(id)).map((minute) => readRun(id, minute)));
+  return runs.filter((run) => run !== null).sort((a, b) => b.minute - a.minute);
+}
+
+export async function readLastRun(id: string): Promise<Run | null> {
+  return (await readRuns(id))[0] ?? null;
 }
 
 function viewOf(schedule: Schedule, last: Run | null, sessions: RunSession[], now: Date): ScheduleView {
@@ -97,6 +107,7 @@ function viewOf(schedule: Schedule, last: Run | null, sessions: RunSession[], no
       project: last.project,
       session: sessionOf(last, sessions)?.handle,
       error: isLost ? "The start was stopped before it had a result" : last.error,
+      dueAt: last.dueAt,
       skippedAt: last.skippedAt,
     },
   };
@@ -125,13 +136,43 @@ export async function readScheduleList(
   };
 }
 
-export const schedulerTickFile = (): string => join(scheduleRunsDir(), ".tick");
+const tickFile = (): string => join(scheduleRunsDir(), ".tick");
 
-export async function isSchedulerRunning(now: Date): Promise<boolean> {
+/** Its time is that of the last look, and its text says that the scheduler stopped. */
+export function writeTick(lookedAt: Date, text: "" | "stopped" = ""): void {
+  mkdirSync(scheduleRunsDir(), { recursive: true, mode: 0o700 });
+  writeFileSync(tickFile(), text);
+  utimesSync(tickFile(), lookedAt, lookedAt);
+}
+
+export function stopTick(): void {
+  const tick = statSync(tickFile(), { throwIfNoEntry: false });
+  if (tick) writeTick(tick.mtime, "stopped");
+}
+
+async function changedAt(file: string): Promise<number | null> {
   try {
-    return now.getTime() - (await stat(schedulerTickFile())).mtimeMs < TICK_LIMIT_MS;
+    return (await stat(file)).mtimeMs;
   } catch (err) {
-    if (isMissing(err)) return false;
+    if (isMissing(err)) return null;
     throw err;
   }
+}
+
+export async function isSchedulerRunning(now: Date): Promise<boolean> {
+  const tick = await changedAt(tickFile());
+  return tick !== null && now.getTime() - tick < TICK_LIMIT_MS && (await readFile(tickFile(), "utf-8")) === "";
+}
+
+/** The times after this one are new to the scheduler. A change of the schedules during a pause
+ * ends the look back: a time from before it can be that of another cron text. */
+export async function lookedUntil(now: Date): Promise<Date> {
+  const beforeMinute = (time: number) => Math.floor(time / MINUTE_MS) * MINUTE_MS - 1;
+  const [tick, change] = await Promise.all([changedAt(tickFile()), changedAt(schedulesFile())]);
+  const isPast = (time: number) => time <= now.getTime(); // The clock can go back.
+  return new Date(Math.max(
+    tick !== null && isPast(tick) ? tick : beforeMinute(now.getTime()),
+    change !== null && isPast(change) ? beforeMinute(change) : 0,
+    now.getTime() - LATE_LIMIT_MS,
+  ));
 }

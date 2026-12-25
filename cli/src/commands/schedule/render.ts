@@ -14,17 +14,18 @@ export function renderSchedule({ schedule, ...context }: ListContext & { schedul
 const warning = ({ isServerRunning }: ListContext): string[] =>
   isServerRunning ? [] : ["the YACO server does not run: no schedule starts until it does"];
 
-function row({ name, project, provider, cron, nextRun, lastRun }: ScheduleView): string {
-  const next = nextRun ? `next ${time(nextRun)}` : "off";
+function row({ name, project, provider, cron, enabled, nextRun, lastRun }: ScheduleView): string {
+  const next = nextRun ? `next ${time(nextRun)}` : enabled ? "no next time" : "off";
   return `${name}  ${project}  ${provider}  "${cron}"  ${next}  ${lastText(lastRun)}`;
 }
 
 function lastText(run: ScheduleView["lastRun"]): string {
   if (!run) return "never ran";
-  const { at, project, session, error, skippedAt } = run;
+  const { at, project, session, error, dueAt, skippedAt } = run;
   const outcome = error ? `error: ${error}` : session ?? (project ? "session closed" : "starting");
   const skipped = skippedAt ? `; skipped ${time(skippedAt)}, the last run still worked` : "";
-  return `last ${time(at)} ${outcome}${skipped}`;
+  const late = dueAt ? ` (late, for ${time(dueAt)})` : "";
+  return `last ${time(at)}${late} ${outcome}${skipped}`;
 }
 
 function time(iso: string): string {

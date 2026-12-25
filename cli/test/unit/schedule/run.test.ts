@@ -1,14 +1,15 @@
 /** Schedules with a fake clock and a fake start: no provider runs here. */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const fake = vi.hoisted(() => ({ states: [] as { handle: string; createdAt: string; status: string }[], start: vi.fn() }))
+interface FakeState { handle: string; createdAt: string; status: string }
+const fake = vi.hoisted(() => ({ states: [] as FakeState[], start: vi.fn() }))
 vi.mock('../../../src/lib/core/schedule/start.ts', () => ({ startSession: fake.start }))
 vi.mock('../../../src/lib/core/agent/session-state.ts', () => ({ readStates: () => fake.states }))
 
-import { RunRefused, runDue, runSchedule } from '../../../src/lib/core/schedule/run.ts'
+import { RunRefused, runDue as runDueSince, runSchedule } from '../../../src/lib/core/schedule/run.ts'
 import type { Schedule, ScheduleInput } from '../../../src/lib/core/schedule/model.ts'
 import { addSchedule, changeSchedule, removeSchedule } from '../../../src/lib/core/schedule/store.ts'
 import { minuteOf, readScheduleList, type RunSession } from '../../../src/lib/core/schedule/view.ts'
@@ -37,6 +38,8 @@ const NINE = new Date('2026-12-24T09:00:01')
 const TEN = new Date('2026-12-24T10:00:01')
 const entry = (over: Partial<ScheduleInput> = {}) =>
   addSchedule({ name: 'triage', project: 'demo', provider: 'claude', prompt: 'look', cron: '0 * * * *', enabled: true, ...over })
+/** The scheduler looked the last time a minute ago. */
+const runDue = (now: Date, since = new Date(now.getTime() - 60_000)) => runDueSince(since, now)
 const listSchedules = async (now: Date) => (await readScheduleList(now, () => fake.states as RunSession[])).schedules
 const lastRun = async (now = TEN) => (await listSchedules(now))[0]!.lastRun
 
@@ -65,13 +68,12 @@ describe('runDue', () => {
     expect(await lastRun()).toMatchObject({ session: 'triage-1224-0900', skippedAt: TEN.toISOString() })
   })
 
-  it('starts again when the last run is idle, and keeps only the new run', async () => {
-    const { id } = await entry()
+  it('starts again when the last run is idle', async () => {
+    await entry()
     await runDue(NINE)
     fake.states[0]!.status = 'idle'
     await runDue(TEN)
     expect(fake.start).toHaveBeenCalledTimes(2)
-    expect(readdirSync(join(process.env.YACO_HOME!, 'schedule-runs', id))).toHaveLength(1)
   })
 
   it('knows the last session by its new name', async () => {
@@ -131,8 +133,9 @@ describe('runDue', () => {
     await entry()
     vi.resetModules()
     const second = await import('../../../src/lib/core/schedule/run.ts')
-    expect(second.runDue).not.toBe(runDue)
-    await Promise.all([runDue(NINE), second.runDue(NINE), runDue(NINE), second.runDue(NINE)])
+    expect(second.runDue).not.toBe(runDueSince)
+    const other = () => second.runDue(new Date(NINE.getTime() - 60_000), NINE)
+    await Promise.all([runDue(NINE), other(), runDue(NINE), other()])
     expect(fake.start).toHaveBeenCalledTimes(1)
   })
 
@@ -145,6 +148,46 @@ describe('runDue', () => {
     expect(fake.start).not.toHaveBeenCalled()
     expect((await lastRun(NINE))?.error).toBeUndefined()
     expect((await lastRun(TEN))?.error).toBe('The start was stopped before it had a result')
+  })
+})
+
+describe('a time that nobody looked at', () => {
+  const at = (time: string) => new Date(`2026-12-24T${time}`)
+
+  it('starts one late run for all of them, and says for which time', async () => {
+    await entry()
+    await runDue(at('12:20:01'), at('08:30:01'))
+    expect(fake.start.mock.calls.map((call) => call[1])).toEqual(['triage-1224-1220'])
+    expect(await lastRun()).toMatchObject({ at: at('12:20').toISOString(), dueAt: at('12:00').toISOString() })
+  })
+
+  it('is over when a run started at it or after it', async () => {
+    const { id } = await entry()
+    await runSchedule(id, at('12:00:30'))
+    fake.states[0]!.status = 'idle'
+    await runDue(at('12:20:01'), at('11:30:01'))
+    expect(fake.start).toHaveBeenCalledTimes(1)
+  })
+
+  it('has no note when the run is in its minute', async () => {
+    await entry()
+    await runDue(NINE)
+    expect((await lastRun())?.dueAt).toBeUndefined()
+  })
+})
+
+describe('a time with a date', () => {
+  it('runs one time, and then has no next time', async () => {
+    vi.useFakeTimers({ now: NINE, toFake: ['Date'] })
+    await entry({ cron: '2026-12-24 10:00' }).finally(() => vi.useRealTimers())
+    expect((await listSchedules(NINE))[0]!.nextRun).toBe(new Date('2026-12-24T10:00').toISOString())
+    await runDue(NINE)
+    expect(fake.start).not.toHaveBeenCalled()
+    await runDue(TEN)
+    fake.states[0]!.status = 'idle'
+    await runDue(new Date('2027-12-24T10:00:01'))
+    expect(fake.start).toHaveBeenCalledTimes(1)
+    expect((await listSchedules(TEN))[0]).toMatchObject({ enabled: true, nextRun: null, lastRun: { session: 'triage-1224-1000' } })
   })
 })
 

@@ -32,7 +32,7 @@ for (const { title, use } of SIZES) {
       await page.getByRole('combobox', { name: 'Agent', exact: true }).selectOption('codex')
       await page.getByLabel('Prompt').fill("Look at the new issues.\nSay what's urgent.")
       await page.getByRole('combobox', { name: 'When', exact: true }).selectOption('hourly')
-      await expect(dialog(page).getByText('Each run leaves a session open')).toBeVisible()
+      await expect(dialog(page).getByText('The sessions of the last 3 runs stay open')).toBeVisible()
       await page.getByRole('combobox', { name: 'When', exact: true }).selectOption('weekly')
       await page.getByRole('combobox', { name: 'Day', exact: true }).selectOption('Thursday')
       await page.getByLabel('Time').fill('14:05')

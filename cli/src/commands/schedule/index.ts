@@ -10,6 +10,7 @@ import { readProjects } from "../../lib/core/paths/index.ts";
 import { findProjectForCwd } from "../../lib/core/project/find-cwd.ts";
 import { dual } from "../../lib/core/render.ts";
 import { ok, type Result } from "../../lib/core/result.ts";
+import { isDate } from "../../lib/core/schedule/cron.ts";
 import { readSchedules, type Schedule, type ScheduleInput } from "../../lib/core/schedule/model.ts";
 import { runDue, runSchedule } from "../../lib/core/schedule/run.ts";
 import { addSchedule, changeSchedule, findSchedule, removeSchedule } from "../../lib/core/schedule/store.ts";
@@ -20,8 +21,8 @@ const HELP = `yaco schedule — agent sessions that start at set times
 
 Usage:
   yaco schedule list
-  yaco schedule add <name> --cron "<cron>" (--prompt <text> | --file <path> | --stdin) [options]
-  yaco schedule set <name|id> [--name <name>] [--cron "<cron>"] [--prompt | --file | --stdin] [--on] [options]
+  yaco schedule add <name> (--cron "<cron>" | --at "<date> <time>") (--prompt <text> | --file <path> | --stdin) [options]
+  yaco schedule set <name|id> [--name <name>] [--cron | --at] [--prompt | --file | --stdin] [--on] [options]
   yaco schedule rm  <name|id>
   yaco schedule run <name|id>
 
@@ -34,7 +35,9 @@ Subcommands:
 
 Options:
   --cron "<cron>"      minute hour day-of-month month day-of-week, in the time zone of this
-                       computer. "0 9 * * 1-5" is 09:00 from Monday to Friday
+                       computer. "0 9 * * 1-5" is 09:00 from Monday to Friday,
+                       "*/30 * * * *" is each 30 minutes
+  --at "<date> <time>" One time, such as "2027-01-31 09:00"
   --prompt <text>      The prompt of the session (8 KB or less)
   --file <path>        Read the prompt from a file
   --stdin              Read the prompt from stdin
@@ -43,26 +46,29 @@ Options:
   --on, --off          Turn it on or off
   --json               Emit the {ok,data}/{ok,error} envelope
 
-The YACO server starts the runs. A run that is due while it is down is lost.
+The YACO server starts the runs. When it was down or the computer slept, one run starts late,
+up to 12 hours after its time. A run whose time comes while the last one works is skipped.
+The sessions of the last 3 runs stay open. An older one is closed when it is done, unless you
+wrote to it, pinned it or have it open. Its conversation stays in the history.
 `;
 
 const FLAG = { type: "boolean" } as const;
 const TEXT = { type: "string" } as const;
-const FIELDS = { cron: TEXT, prompt: TEXT, file: TEXT, stdin: FLAG, project: TEXT, provider: TEXT, off: FLAG } as const;
+const FIELDS = { cron: TEXT, at: TEXT, prompt: TEXT, file: TEXT, stdin: FLAG, project: TEXT, provider: TEXT, off: FLAG } as const;
 const OPTIONS = {
   list: {},
   add: FIELDS,
   set: { ...FIELDS, name: TEXT, on: FLAG },
   rm: {},
-  run: { due: TEXT },
+  run: { due: TEXT, since: TEXT },
 } as const;
 
 type Command = keyof typeof OPTIONS;
 interface Values {
   json?: boolean; help?: boolean;
-  name?: string; cron?: string; project?: string; provider?: string;
+  name?: string; cron?: string; at?: string; project?: string; provider?: string;
   prompt?: string; file?: string; stdin?: boolean;
-  on?: boolean; off?: boolean; due?: string;
+  on?: boolean; off?: boolean; due?: string; since?: string;
 }
 
 const DUE_LIMIT_MS = 2 * 60_000;
@@ -115,7 +121,7 @@ export async function handleSchedule(argv: string[], opts: { json: boolean }): P
       return dual(json, { removed: true, schedule }, () => `removed schedule ${schedule.name}`);
     }
     case "run": {
-      if (values.due !== undefined) return runAllDue(json, values.due);
+      if (values.due !== undefined) return runAllDue(json, values.due, values.since);
       const schedule = findSchedule(await readSchedules(), ref);
       const { error } = await runSchedule(schedule.id, new Date());
       if (error !== undefined) throw new CliError(ErrCode.IO, `the session did not start: ${error}`);
@@ -124,12 +130,14 @@ export async function handleSchedule(argv: string[], opts: { json: boolean }): P
   }
 }
 
-async function runAllDue(json: boolean, due: string): Promise<Result<unknown>> {
+async function runAllDue(json: boolean, due: string, since = due): Promise<Result<unknown>> {
   const now = new Date(due);
   // A run claims its minute, so a time that is far away would block the true ones.
   const delay = Date.now() - now.getTime();
   if (!(delay >= 0 && delay < DUE_LIMIT_MS)) throw usage("--due must be the present time");
-  const errors = await runDue(now);
+  const lookedUntil = new Date(since);
+  if (!(lookedUntil <= now)) throw usage("--since must be before --due");
+  const errors = await runDue(lookedUntil, now);
   if (errors.length > 0) throw new CliError(ErrCode.IO, errors.join("; "));
   return dual(json, {}, () => "done");
 }
@@ -142,9 +150,11 @@ function projectOfCwd(): string {
 
 function changesOf(values: Values): Partial<ScheduleInput> {
   if (values.on && values.off) throw usage("--on and --off exclude each other");
+  if (values.cron !== undefined && values.at !== undefined) throw usage("--cron and --at exclude each other");
+  if (values.at !== undefined && !isDate(values.at)) throw new CliError(ErrCode.INVALID, '--at takes a date and a time, such as "2027-01-31 09:00"');
   const changes = {
     name: values.name,
-    cron: values.cron,
+    cron: values.cron ?? values.at,
     project: values.project,
     provider: values.provider,
     prompt: promptOf(values),

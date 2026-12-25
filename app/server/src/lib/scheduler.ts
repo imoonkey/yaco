@@ -1,7 +1,4 @@
-import { rmSync } from 'node:fs'
-import { mkdir, writeFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
-import { isDue, readSchedules, schedulerTickFile } from 'yaco-cli/core/schedule'
+import { dueTime, lookedUntil, readSchedules, stopTick, writeTick } from 'yaco-cli/core/schedule'
 import { runYacoJson } from './yaco-cli'
 import { emitRefresh } from './notify'
 
@@ -12,16 +9,15 @@ const RUN_DUE_TIMEOUT_MS = 10 * MINUTE_MS
 
 let timer: NodeJS.Timeout | null = null
 
-async function touchTickFile(): Promise<void> {
-  const file = schedulerTickFile()
-  await mkdir(dirname(file), { recursive: true, mode: 0o700 })
-  if (timer) await writeFile(file, '')
-}
-
+/** Each look takes all times since the one before it, so a pause of the server or of the computer
+ * is only a longer minute. */
 async function runDue(now: Date): Promise<void> {
-  if (!(await readSchedules()).some((schedule) => isDue(schedule, now))) return
+  const since = await lookedUntil(now)
+  if (!timer) return
+  writeTick(now)
+  if (!(await readSchedules()).some((schedule) => dueTime(schedule, since, now))) return
   try {
-    await runYacoJson(['schedule', 'run', '--due', now.toISOString(), '--json'], RUN_DUE_TIMEOUT_MS)
+    await runYacoJson(['schedule', 'run', '--due', now.toISOString(), '--since', since.toISOString(), '--json'], RUN_DUE_TIMEOUT_MS)
   } finally {
     emitRefresh('sessions')
   }
@@ -33,13 +29,10 @@ function refreshTimeZone(): void {
   if (process.env.TZ === undefined) delete process.env.TZ
 }
 
-/** The first tick is at the start: a restart does not lose the runs of its minute. A run claims
- * its minute, so a second tick in one minute starts nothing. */
 export function startScheduler(): void {
   const now = Date.now()
   timer = setTimeout(startScheduler, MINUTE_MS - ((now - TICK_OFFSET_MS) % MINUTE_MS))
   timer.unref()
-  touchTickFile().catch((err) => console.error('[scheduler]', err))
   refreshTimeZone()
   runDue(new Date(now)).catch((err) => console.error('[scheduler]', err))
 }
@@ -48,5 +41,5 @@ export function stopScheduler(): void {
   if (!timer) return
   clearTimeout(timer)
   timer = null
-  rmSync(schedulerTickFile(), { force: true })
+  stopTick()
 }
