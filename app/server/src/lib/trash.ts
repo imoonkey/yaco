@@ -113,8 +113,8 @@ export async function moveToTrash(path: string): Promise<string> {
     }
     if (!isMoved) continue
     const id = randomUUID()
-    // The place was free, so what an older delete put there is gone.
-    for (const [old, item] of undoable) if (item.to === to) undoable.delete(old)
+    // What an older delete put in this place is gone, and an entry has one Undo. Not by the name alone: on a Mac `x` is also `X`.
+    for (const [old, item] of undoable) if (item.to === to || item.entry === entry) undoable.delete(old)
     undoable.set(id, { from, to, info, entry })
     if (undoable.size > MAX_UNDOABLE) undoable.delete(undoable.keys().next().value!)
     return id

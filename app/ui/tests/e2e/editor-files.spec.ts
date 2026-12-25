@@ -186,7 +186,9 @@ test('Undo leaves a new file in the old place', async ({ page }) => {
 
 test('without a trash Delete asks, and says that it cannot be undone', async ({ page }) => {
   await page.route('**/delete', async route => {
-    if (route.request().postDataJSON().forever === 'entry of src') {
+    const { path, forever } = route.request().postDataJSON()
+    expect(path).toBe('src')
+    if (forever === 'entry of src') {
       rmSync(join(project.path, 'src'), { recursive: true })
       await route.fulfill({ json: {} })
     } else {
