@@ -4,10 +4,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const fake = vi.hoisted(() => ({ isAttached: false, states: [] as object[], background: {} as object | null }));
+const fake = vi.hoisted(() => ({ isAttached: false, states: [] as object[], background: {} as object | null, asks: false }));
 vi.mock("../../../src/lib/core/agent/tmux.ts", () => ({ isAttached: () => fake.isAttached }));
 vi.mock("../../../src/lib/core/agent/session-state.ts", () => ({ readStates: () => fake.states }));
-vi.mock("../../../src/lib/core/agent/providers/last-turn.ts", () => ({ readLastTurn: async () => ({ answer: null, background: fake.background }) }));
+vi.mock("../../../src/lib/core/agent/providers/last-turn.ts", () => ({
+  readLastTurn: async () => ({ answer: null, background: fake.background }),
+  hasOpenQuestion: async () => fake.asks,
+}));
 
 import type { SessionState } from "../../../src/lib/core/agent/model.ts";
 import { isInUse } from "../../../src/lib/core/schedule/close.ts";
@@ -22,7 +25,8 @@ afterAll(() => {
 beforeEach(() => {
   process.env["YACO_HOME"] = home;
   rmSync(join(home, "ui-state"), { recursive: true, force: true });
-  Object.assign(fake, { isAttached: false, states: [], background: {} });
+  Object.assign(fake, { isAttached: false, states: [], background: {}, asks: false });
+  rmSync(join(home, "asks"), { recursive: true, force: true });
 });
 
 const session = (provider = "claude") => ({ handle: "watch-1", provider }) as SessionState;
@@ -63,6 +67,22 @@ it("is in use for a day when the user read it: it can be open in Chat", async ()
   expect(await isInUse(idleFor(23))).toBe(true);
   expect(await isInUse(idleFor(25))).toBe(false);
   expect(await isInUse({ ...idleFor(1), handle: "watch-2" })).toBe(false);
+});
+
+it("is in use while a question of it is open: in the bell, in Chat, or one that cannot be read", async () => {
+  const asking = { ...session(), sessionId: "conversation-1" };
+  mkdirSync(join(home, "asks"));
+  const ask = (sessionId: string, text = JSON.stringify({ sessionId, id: "q", at: "2026-12-25T09:00:00Z", question: "Merge?", options: [], otherwise: "no" })) =>
+    writeFileSync(join(home, "asks", `${sessionId}.q.json`), text);
+  ask("conversation-2");
+  expect(await isInUse(asking)).toBe(false);
+  ask("conversation-1");
+  expect(await isInUse(asking)).toBe(true);
+  ask("conversation-1", "{");
+  expect(await isInUse(asking)).toBe(true);
+  rmSync(join(home, "asks", "conversation-1.q.json"));
+  fake.asks = true;
+  expect(await isInUse(asking)).toBe(true);
 });
 
 it("does not guess when the pins cannot be read", async () => {

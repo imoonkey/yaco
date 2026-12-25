@@ -4,9 +4,10 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 
 import { yacoExecutable } from "../../../package-root.ts";
+import { readAsks } from "../agent/asks.ts";
 import type { SessionState } from "../agent/model.ts";
 import { CLAUDE_IDENTITY } from "../agent/provider-catalog.ts";
-import { readLastTurn } from "../agent/providers/last-turn.ts";
+import { hasOpenQuestion, readLastTurn } from "../agent/providers/last-turn.ts";
 import { readStates } from "../agent/session-state.ts";
 import { isAttached } from "../agent/tmux.ts";
 import { uiStateDir } from "../paths/index.ts";
@@ -43,12 +44,21 @@ async function hasBackgroundWork(session: SessionState): Promise<boolean> {
   return background === null || Object.keys(background).length > 0;
 }
 
-/** Open in a terminal, read by the user, pinned, or with work below it. */
+/** One that cannot be read counts too. */
+async function hasOpenAsk({ sessionId }: SessionState): Promise<boolean> {
+  let damaged = 0;
+  const asks = await readAsks(sessionId, () => { damaged++; });
+  return asks.length + damaged > 0;
+}
+
+/** Open in a terminal, read by the user, pinned, with an open question, or with work below it. */
 export async function isInUse(session: SessionState): Promise<boolean> {
   return isAttached(session.handle)
     || readStates().some(({ parentSession }) => parentSession === session.handle)
     || await isPinned(session.handle)
     || await isReadAndNew(session)
+    || await hasOpenAsk(session)
+    || await hasOpenQuestion(session)
     || await hasBackgroundWork(session);
 }
 

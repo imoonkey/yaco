@@ -51,6 +51,26 @@ export async function readLastTurn(session: SessionState): Promise<LastTurn> {
   }
 }
 
+/** Codex can ask and work on, so a question can be open after its turn. True without a log: nobody knows. */
+export async function hasOpenQuestion(session: SessionState): Promise<boolean> {
+  const provider = CHAT_PROVIDERS.get(session.provider);
+  const file = await openLog(await provider?.resolveLogPath(session) ?? null);
+  if (!provider || !file) return true;
+  try {
+    const answered = new Set<string>();
+    let isOpen = false;
+    await scanBackward(file, (await file.stat()).size, (record) => provider.parseLine(record.toString("utf-8")).contents.toReversed().some((content) => {
+      if (content.kind === "info") for (const id of content.answers ?? []) answered.add(id);
+      if (content.kind !== "assistant" || !content.questions) return content.kind === "user" || content.kind === "interrupted";
+      isOpen = !answered.has(content.callId!);
+      return true;
+    }));
+    return isOpen;
+  } finally {
+    await file.close();
+  }
+}
+
 async function hasRecord(session: SessionState, path: string, from: number, to: number, is: (line: string, contents: ChatContent[]) => boolean): Promise<boolean> {
   const provider = CHAT_PROVIDERS.get(session.provider);
   if (!provider || from >= to) return false;
