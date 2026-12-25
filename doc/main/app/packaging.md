@@ -7,7 +7,7 @@ Code: `app/server/scripts/build.mjs`, `app/server/package.json`, `app/ui/vite.co
 | Package | Contents | Artifact |
 |---|---|---|
 | `yaco-cli` | CLI + the agent skills | esbuild command bundle + a `tsc` module emit -> See: [../cli/architecture.md](../cli/architecture.md) |
-| `yaco-app` | `app/server` + the built UI | one esbuild bundle, `dist/yaco-app.mjs`, which is also the `bin` |
+| `yaco-app` | `app/server` + the built UI | one esbuild bundle, `dist/yaco-app.mjs`, behind the `bin`, `bin/yaco-app.mjs` |
 
 **Two packages, not one.** `yaco-cli` has one small runtime dependency. Merging
 would make everyone running `yaco agent list` install `node-pty` and compile it
@@ -29,6 +29,13 @@ artifact a consumer vendors, not a registry entry. `test/pack.test.ts`
 (`npm run test:pack --workspace yaco-codex-transcribe`) is the gate — it installs
 the tarball into a temporary project outside this checkout and uses it from
 there.
+
+## The executable
+
+`bin/yaco-app.mjs` checks the Node version, answers `--help` and `--version`, and
+only then loads the bundle with a dynamic import. The bundle imports `node-pty`
+while it loads, so where npm did not compile it (npm 12 on Linux without
+`--allow-scripts=node-pty`) only this file can say what to do.
 
 ## The package root
 
@@ -84,7 +91,7 @@ feature instead of stopping the server at load.
 `yaco-cli` and `yaco-app` carry one shared version and release together; the
 app depends on the CLI by published range, never by workspace `*`. `prepack`
 cleans, builds the UI into `<package-root>/ui`, and bundles the server, so a
-successful `npm pack` has also proved the build. `files` ships `dist`, `ui` and
+successful `npm pack` has also proved the build. `files` ships `bin`, `dist`, `ui` and
 `LICENSE` — no sources.
 
 1. Set the version in `cli/package.json` and `app/server/package.json`, and the range

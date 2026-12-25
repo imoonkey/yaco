@@ -45,6 +45,31 @@ export function CartTotals({ lines, discounts }: { lines: CartLine[]; discounts:
 }
 `
 
+const DESIGN = `# Checkout design
+
+One page, three steps. A step opens when the one before it is complete.
+
+\`\`\`mermaid
+flowchart LR
+  C[Cart totals] --> A[Address] --> P[Payment] --> D((Done))
+  P -->|card refused| P
+\`\`\`
+
+## Rules
+
+- All amounts are in **cents**. Never use a float for money.
+- Shipping is free from $50, *after* the discount.
+- The address form works with the keyboard alone.
+
+| Step | File | State |
+|---|---|---|
+| Totals | \`CartTotals.tsx\` | done |
+| Address | \`AddressForm.tsx\` | in work |
+| Payment | \`PaymentStep.tsx\` | next |
+
+> Open question: do we keep the invoice for companies only?
+`
+
 const FILES: Record<string, string> = {
   'README.md': '# Lumen web\n\nThe shop of Lumen: catalog, cart and checkout.\n\n## Start\n\n```sh\nnpm ci\nnpm run dev\n```\n\n| Part | Folder | Owner |\n|---|---|---|\n| Catalog | `src/catalog` | search |\n| Checkout | `src/checkout` | payments |\n\n> Prices are in cents. Never use a float for money.\n',
   'package.json': '{\n  "name": "lumen-web",\n  "private": true\n}\n',
@@ -56,7 +81,7 @@ const FILES: Record<string, string> = {
   'src/catalog/SearchBox.tsx': 'export const SearchBox = () => null\n',
   'src/lib/money.ts': "export const formatMoney = (cents: number) => `$${(cents / 100).toFixed(2)}`\n",
   'src/types.ts': 'export interface CartLine { price: number; quantity: number }\nexport interface Discount { rate: number }\n',
-  'docs/checkout-design.md': '# Checkout design\n\nOne page, three steps.\n',
+  'docs/checkout-design.md': DESIGN,
 }
 
 const task = (parent: string | null, state: string, title: string, extra: object = {}) => ({

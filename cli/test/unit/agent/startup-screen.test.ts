@@ -207,9 +207,37 @@ describe("a wait", () => {
     await expect(wait()).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
+  it("shows the text of a welcome screen without its decoration", () => {
+    const welcome = "Welcome to Claude Code v2.1.358\n......................\n     *          ▓▓░\n *\n Let's get started.\n Choose 1.5 or a*b...\n";
+    expect(screenText(welcome)).toBe("Welcome to Claude Code v2.1.358 Let's get started. Choose 1.5 or a*b...");
+  });
+
   it("after a start that waits for a trust review ends at once", async () => {
     await expect(runStart(["codex", "--wait", "fix it"], { json: false })).rejects.toMatchObject({
       code: "CONFLICT", message: expect.stringContaining("trust review"),
     });
+  });
+});
+
+describe("the text of a start", () => {
+  const isTTY = process.stdout.isTTY;
+  const tmux = process.env["TMUX"];
+  afterEach(() => {
+    process.stdout.isTTY = isTTY;
+    if (tmux === undefined) delete process.env["TMUX"];
+    else process.env["TMUX"] = tmux;
+  });
+  const text = async (tty: boolean, inTmux = false) => {
+    process.stdout.isTTY = tty;
+    if (inTmux) process.env["TMUX"] = "/tmp/x,1,0";
+    else delete process.env["TMUX"];
+    const result = await runStart(["claude", "hello"], { json: false });
+    return result.ok && (result.value as { text: string }).text;
+  };
+
+  it("in a terminal says how to open the session, and is only the handle for a script", async () => {
+    expect(await text(true)).toContain("worker\nopen it: tmux attach -t worker ");
+    expect(await text(true, true)).toBe("worker\nopen it: tmux switch-client -t worker\n");
+    expect(await text(false)).toBe("worker\n");
   });
 });

@@ -15,7 +15,7 @@ Usage:
   yaco worktree cleanup --merged [--base <branch>] [--yes]        [--json]
 
 Flags:
-  --base <branch>     Base branch (default: main). cleanup <slug>: the branch that has
+  --base <branch>     Base branch (default: main, else master). cleanup <slug>: the branch that has
                       its commits (default: its upstream, else HEAD of the
                       primary checkout)
   --mode <pr|local>   Merge strategy (default: pr)

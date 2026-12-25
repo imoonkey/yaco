@@ -113,6 +113,16 @@ describe("yaco project list", () => {
 });
 
 describe("yaco project add", () => {
+  it("without arguments registers the repository of the current folder, else that folder", () => {
+    const fix = fixture();
+    const add = (cwd: string) => JSON.parse(runCli(["project", "add", "--json"], { cwd, env: { ...process.env, YACO_HOME: fix.yacoHome } }).stdout).data.project;
+    const path = fix.dir("recipe-box");
+    expect(add(path)).toEqual({ name: "recipe-box", path });
+    const repo = fix.dir("shop");
+    execFileSync("git", ["init", "-q", repo]);
+    expect(add(fix.dir("shop/src"))).toEqual({ name: "shop", path: repo });
+  });
+
   it("registers a name -> absolute directory", async () => {
     const fix = fixture();
     const path = fix.dir("alpha");
@@ -286,9 +296,9 @@ describe("yaco project — argument validation", () => {
     expect(registryRaw(fix).map((p) => p.id)).toEqual(["a", "b"]);
   });
 
-  it("add requires <name> <absolute-path>", async () => {
+  it("add takes at most a name and a path", async () => {
     fixture();
-    await expect(handleProject(["add", "only-name"], { json: false })).rejects.toThrow(/yaco project add/);
+    await expect(handleProject(["add", "a", "/b", "c"], { json: false })).rejects.toThrow(/yaco project add/);
   });
 
   it("remove requires <name>", async () => {

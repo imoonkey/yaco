@@ -320,18 +320,17 @@ Vite empties the output directory on every build, watch rebuilds included, so si
 
 ## Refreshing the screenshots
 
-`doc/assets/` feeds the root README and [doc/main/app/tour.md](../../main/app/tour.md). Every shot ships **twice** — `<name>-light.png` and `<name>-dark.png` — captured against a running instance at 1440×900 with `deviceScaleFactor: 2` (mobile: 390×844 @3), then downscaled (hero 1600px wide, wide panels 1200px, phone 420px). Force the theme by seeding `localStorage['yaco-theme']` before first paint; the app reads it in `index.html`.
-
-Two content rules the captures have to satisfy, both easiest to enforce in-page before the shot: **only this repo** (hide other project rows in the sidebar) and **English only** (drop `.notif-row`s from other projects, and check the attached session's transcript — a session that was prompted in another language will show it).
-
-The phone shot gets a **device frame** — a CSS bezel (rounded rect, speaker slit and lens in a thickened top band, side buttons, soft shadow) rendered around the raw capture and screenshotted. Without it a 390px-wide screenshot reads as just another cropped desktop panel next to the others. The frame's page background is the GitHub canvas that variant is served on (`#ffffff` light, `#0d1117` dark) rather than transparency, since the palette-quantized PNGs below only carry 1-bit alpha and would show jagged corners.
-
-Compress before committing — the set is committed twice over, so it earns it. PNGs are quantized in place to a 256-colour palette (`magick in.png -colors 256 PNG8:out.png`), which keeps the `.png` extension and therefore every existing reference; GIFs are re-encoded from the recording with a **diff-mode palette**, which is what makes a mostly-static screencast compress:
+`doc/assets/` feeds the root README and [doc/main/app/tour.md](../../main/app/tour.md). Every shot ships **twice** — `<name>-light.png` and `<name>-dark.png`. They show the made-up project of `app/ui/tests/e2e/design/world.ts`, so no picture has real content. One spec makes all of them on the isolated server, with the captions of the hero and the frame of the phone:
 
 ```bash
-ffmpeg -ss <start> -t <len> -i cap.webm -vf "fps=8,scale=900:-1:flags=lanczos,split[a][b];\
-[a]palettegen=max_colors=64:stats_mode=diff[p];[b][p]paletteuse=diff_mode=rectangle:dither=none" out.gif
+cd app/ui
+README_SHOTS=/tmp/readme-shots E2E_WORKERS=1 npx playwright test tests/e2e/design/readme.spec.ts
+cd ../.. && bash scripts/readme-pictures.sh /tmp/readme-shots   # scale and compress into doc/assets
 ```
+
+The frame of the phone has the GitHub canvas that its variant is served on (`#ffffff` light, `#0d1117` dark) rather than transparency, since the palette-quantized PNGs below only carry 1-bit alpha and would show jagged corners.
+
+`scripts/readme-pictures.sh` compresses, because the set is committed twice over. PNGs are quantized to a 256-colour palette, which keeps the `.png` extension and therefore every existing reference; GIFs are re-encoded from the recording with a **diff-mode palette**, which is what makes a mostly-static screencast compress.
 
 Do not reach for JPEG: measured on these screenshots it is *twice the size* of the quantized PNG at 2.4× the RMSE, because flat UI plus antialiased text is the case palette compression wins and DCT loses.
 

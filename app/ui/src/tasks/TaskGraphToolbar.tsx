@@ -75,14 +75,14 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
   }, [])
 
   const layoutControl = (
-    <div className="flex items-center gap-0.5" role="group" aria-label="Layout mode">
+    <div className="shrink-0 flex items-center gap-0.5" role="group" aria-label="Layout mode">
       <ToggleChip on={layout === 'stacked'} onClick={() => onSetLayout('stacked')}>Stacked</ToggleChip>
       <ToggleChip on={layout === 'gantt'} onClick={() => onSetLayout('gantt')}>Gantt</ToggleChip>
     </div>
   )
 
   const worksetChips = (
-    <div className="flex items-center gap-0.5 pointer-coarse:gap-1" role="group" aria-label="Workset filter">
+    <div className="shrink-0 flex items-center gap-0.5 pointer-coarse:gap-1" role="group" aria-label="Workset filter">
       {ALL_WORKSETS.map(ws => (
         <ToggleChip key={ws} on={worksets.has(ws)} label={`Workset: ${ws}`} onClick={() => onToggleWorkset(ws)}>{ws}</ToggleChip>
       ))}
@@ -90,7 +90,7 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
   )
 
   const filterChips = (
-    <div className="flex flex-wrap items-center gap-0.5 pointer-coarse:gap-1" role="group" aria-label="State filter">
+    <div className={`flex items-center gap-0.5 pointer-coarse:gap-1 ${isMobile ? 'flex-wrap' : 'shrink-0'}`} role="group" aria-label="State filter">
       {ALL_STATES.map(state => (
         <ToggleChip key={state} on={stateFilters.has(state)} label={`Filter: ${state}`} dot={STATE_COLORS[state]} onClick={() => onToggleState(state)}>{state}</ToggleChip>
       ))}
@@ -102,73 +102,74 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
       className="shrink-0 flex items-center gap-2 px-2"
       style={{ height: isMobile ? 40 : 36, backgroundColor: 'var(--sol-header-bg)', borderBottom: '1px solid var(--sol-border)' }}
     >
-      {ganttCapable && layoutControl}
+      <div className={`flex items-center gap-2 min-w-0 ${isMobile ? '' : 'py-1 overflow-x-auto [scrollbar-width:none]'}`}>
+        {ganttCapable && layoutControl}
 
-      {!isMobile && <div style={{ width: 1, height: 16, backgroundColor: 'var(--sol-border)' }} />}
+        {!isMobile && <div className="shrink-0" style={{ width: 1, height: 16, backgroundColor: 'var(--sol-border)' }} />}
 
-      {!isMobile && (
-        <div className="flex items-center gap-0.5">
-          {!allCollapsed && (
+        {!isMobile && (
+          <div className="shrink-0 flex items-center gap-0.5">
+            {!allCollapsed && (
+              <button
+                onClick={onCollapseAll}
+                className="w-6 h-6 rounded flex items-center justify-center cursor-pointer transition-colors hover:bg-sol-hover-bg"
+                style={{ color: 'var(--sol-text)' }}
+                aria-label="Collapse all groups"
+                title={withKeys('Collapse all groups', KEYS.collapseAllTasks)}
+              >
+                <ChevronsRight size={13} />
+              </button>
+            )}
+            {!allExpanded && (
+              <button
+                onClick={onExpandAll}
+                className="w-6 h-6 rounded flex items-center justify-center cursor-pointer transition-colors hover:bg-sol-hover-bg"
+                style={{ color: 'var(--sol-text)' }}
+                aria-label="Expand all groups"
+                title={withKeys('Expand all groups', KEYS.expandAllTasks)}
+              >
+                <ChevronsDown size={13} />
+              </button>
+            )}
+          </div>
+        )}
+
+        {!isMobile && <div className="shrink-0" style={{ width: 1, height: 16, backgroundColor: 'var(--sol-border)' }} />}
+
+        {isMobile ? (
+          <div ref={filtersRef} className="relative">
             <button
-              onClick={onCollapseAll}
-              className="w-6 h-6 rounded flex items-center justify-center cursor-pointer transition-colors hover:bg-sol-hover-bg"
-              style={{ color: 'var(--sol-text)' }}
-              aria-label="Collapse all groups"
-              title={withKeys('Collapse all groups', KEYS.collapseAllTasks)}
+              onClick={() => setFiltersOpen(!filtersOpen)}
+              className="touch-reach px-2 py-1 rounded text-ui-sm cursor-pointer"
+              aria-expanded={filtersOpen}
+              style={{ color: 'var(--sol-text)', border: '1px solid var(--sol-border)' }}
             >
-              <ChevronsRight size={13} />
+              Filter
             </button>
-          )}
-          {!allExpanded && (
-            <button
-              onClick={onExpandAll}
-              className="w-6 h-6 rounded flex items-center justify-center cursor-pointer transition-colors hover:bg-sol-hover-bg"
-              style={{ color: 'var(--sol-text)' }}
-              aria-label="Expand all groups"
-              title={withKeys('Expand all groups', KEYS.expandAllTasks)}
-            >
-              <ChevronsDown size={13} />
-            </button>
-          )}
-        </div>
-      )}
+            {filtersOpen && (
+              <div
+                className="absolute top-full left-0 mt-1 w-max max-w-[calc(100vw-16px)] p-2.5 rounded-md shadow-md z-10 flex flex-col gap-1.5"
+                style={{ backgroundColor: 'var(--sol-bg)', border: '1px solid var(--sol-border)' }}
+              >
+                <span className="text-ui-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--sol-text)' }}>Workset</span>
+                {worksetChips}
+                <div className="my-1" style={{ height: 1, backgroundColor: 'var(--sol-border)' }} />
+                <span className="text-ui-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--sol-text)' }}>State</span>
+                {filterChips}
+              </div>
+            )}
+          </div>
+        ) : (
+          <>
+            {worksetChips}
+            <div className="shrink-0" style={{ width: 1, height: 16, backgroundColor: 'var(--sol-border)' }} />
+            {filterChips}
+          </>
+        )}
 
-      {!isMobile && <div style={{ width: 1, height: 16, backgroundColor: 'var(--sol-border)' }} />}
+      </div>
 
-      {isMobile ? (
-        <div ref={filtersRef} className="relative">
-          <button
-            onClick={() => setFiltersOpen(!filtersOpen)}
-            className="touch-reach px-2 py-1 rounded text-ui-sm cursor-pointer"
-            aria-expanded={filtersOpen}
-            style={{ color: 'var(--sol-text)', border: '1px solid var(--sol-border)' }}
-          >
-            Filter
-          </button>
-          {filtersOpen && (
-            <div
-              className="absolute top-full left-0 mt-1 w-max max-w-[calc(100vw-16px)] p-2.5 rounded-md shadow-md z-10 flex flex-col gap-1.5"
-              style={{ backgroundColor: 'var(--sol-bg)', border: '1px solid var(--sol-border)' }}
-            >
-              <span className="text-ui-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--sol-text)' }}>Workset</span>
-              {worksetChips}
-              <div className="my-1" style={{ height: 1, backgroundColor: 'var(--sol-border)' }} />
-              <span className="text-ui-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--sol-text)' }}>State</span>
-              {filterChips}
-            </div>
-          )}
-        </div>
-      ) : (
-        <>
-          {worksetChips}
-          <div style={{ width: 1, height: 16, backgroundColor: 'var(--sol-border)' }} />
-          {filterChips}
-        </>
-      )}
-
-      <div className="flex-1" />
-
-      <div className="flex items-center gap-1.5">
+      <div className="ml-auto shrink-0 flex items-center gap-1.5">
         <input
           ref={searchRef}
           type="text"

@@ -12,7 +12,7 @@ Usage:
   yaco gate --help
 
 Flags:
-  --base <ref>   Diff baseline (default: merge-base of HEAD and main)
+  --base <ref>   Diff baseline (default: merge-base of HEAD and main, else master)
   --json         Emit {ok, data:{base, sha, checks, dirty}} on stdout (always —
                  a red gate is a status, not an error envelope; exit code is 1
                  when any check failed, 0 otherwise)

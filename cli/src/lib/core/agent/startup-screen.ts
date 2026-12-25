@@ -14,7 +14,7 @@ const EMPTY_STALL_MS = 5 * 60_000;
 const SECOND_LOOK_MS = 300;
 const TEXT_MAX = 500;
 
-const DRAWING = /[\u2500-\u259f\u2800-\u28ff]/g;
+const DRAWING = /[\u2500-\u259f\u2800-\u28ff]|\.{4,}|(?<!\S)\*(?!\S)/g;
 
 const FIELD = /│.*│/g;
 const SECRET = /\b(?:sk|pk|sess|gh[a-z]|xox[a-z])[-_]\S+|https?:\/\/\S+|(?=\S*\d)(?=\S*[a-z])\S{20,}/gi;

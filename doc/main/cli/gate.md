@@ -27,7 +27,7 @@ yaco gate [--base <ref>] [--json]
 
 | Flag | Effect |
 |------|--------|
-| `--base <ref>` | Diff baseline. Default: `merge-base(HEAD, main)`. |
+| `--base <ref>` | Diff baseline. Default: `merge-base(HEAD, main)`, or `master` in a repo that has only that. |
 | `--json` | Emit `{ok, data:{base, sha, checks, dirty}}` on stdout (see envelope). |
 
 `data.checks` is `{verify, doc, review, qa}`, each `pass`/`fail`/`skip` — verbatim

@@ -27,9 +27,10 @@
     "node": ">=24.15.0"
   },
   "bin": {
-    "yaco-app": "./dist/yaco-app.mjs"
+    "yaco-app": "./bin/yaco-app.mjs"
   },
   "files": [
+    "bin",
     "dist",
     "ui",
     "LICENSE"

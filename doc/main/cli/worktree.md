@@ -223,7 +223,7 @@ Shows one line for each linked worktree: delete or keep, with the reason. It
 deletes nothing without `--yes`.
 
 **Merged** means: the tip of `task/<slug>` is an ancestor of the local branch
-`--base` (default `main`). For the leaves of a milestone, name its branch:
+`--base` (default `main`, or `master` in a repo that has only that). For the leaves of a milestone, name its branch:
 `--base task/<milestone>`. The command does not accept "contained in some other
 branch", because two branches at one commit would each permit the deletion of the
 other. A squash merge or a rebase merge on GitHub is not an ancestor, so that

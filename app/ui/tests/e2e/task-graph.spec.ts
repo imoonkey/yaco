@@ -725,6 +725,22 @@ test.describe('Task workspace (V1 stacked graph)', () => {
     await expect.poll(() => taskNodes(page).count()).toBe(before)
   })
 
+  test('each filter and the search stay in the toolbar of a narrow pane', async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 700 })
+    await openTaskGraph(page)
+    // The labels are longer than the pane: the filters scroll, in one row, and the search stays.
+    const pane = (await page.locator('[role="main"]').boundingBox())!
+    const search = (await page.getByLabel('Search tasks').boundingBox())!
+    expect(search.x + search.width).toBeLessThanOrEqual(pane.x + pane.width)
+    const states = await page.getByRole('group', { name: 'State filter' }).getByRole('button').all()
+    for (const state of states) {
+      await state.scrollIntoViewIfNeeded()
+      const box = (await state.boundingBox())!
+      expect(Math.abs(box.y + box.height / 2 - search.y - search.height / 2)).toBeLessThan(2)
+      expect(box.x + box.width).toBeLessThanOrEqual(search.x)
+    }
+  })
+
   test('archive workset: an archived task NODE is hidden by default and rendered when enabled', async ({ page }) => {
     const project = await openTaskGraph(page)
     const { archiveTitle, activeTitle } = await discoverWorksetRoots(page, project.name)

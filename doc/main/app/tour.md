@@ -1,9 +1,9 @@
 # Visual Tour
 
-What the app looks like in use. Every screenshot is this repo, driving its own
-agents — nothing staged. Each one ships in both themes: your browser's
-`prefers-color-scheme` picks which you see, so the shots below are light unless
-your OS or browser is set to dark.
+What the app looks like in use. The pictures show the real app with a made-up
+project, a web shop named `lumen-web`. Each one ships in both themes: your
+browser's `prefers-color-scheme` picks which you see, so the shots below are light
+unless your OS or browser is set to dark.
 
 ## Owns
 
@@ -12,7 +12,7 @@ your OS or browser is set to dark.
 ## Does Not Own
 
 - Behavior specs (see [ui/](ui/)) and component/state detail (see [frontend/](frontend/))
-- Capture tooling — the shots are taken by hand against a running instance
+- Capture tooling (see [the workflow](../../dev/app/workflow.md#refreshing-the-screenshots))
 
 ## The layout
 
@@ -29,8 +29,8 @@ Three regions, and the middle one is the whole app:
   diffs, terminals, and the Tasks tab, and any group can split right or down.
   Editors and agent terminals sit side by side because they are the same kind
   of thing here.
-- **Right** — live agent sessions, nested parent → child, with status dots and
-  worktree badges. Clicking one attaches a terminal to it.
+- **Right** — live agent sessions: who needs you is on top, then who is done, then
+  who works, nested parent → child. Clicking one opens it as a chat or a terminal.
 
 ## Sessions are the point
 
@@ -40,7 +40,7 @@ Three regions, and the middle one is the whole app:
 </picture>
 
 The CLI and the app read the same session state. `spawnedBy: agent` plus
-`parentSession` is the entire lineage model — here an orchestrator started a
+`parentSession` is the entire lineage model — here a lead agent started a
 worker in its own worktree, and that worker can start its own reviewer in turn.
 Every one of them is a session you can list, capture, attach to, or kill,
 whoever created it.
@@ -93,7 +93,7 @@ editing the same doc an agent is writing into.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/notifications-dark.png">
-  <img src="../../assets/notifications-light.png" alt="The notification panel with finished tasks and sessions waiting on a reply">
+  <img src="../../assets/notifications-light.png" alt="The notification panel: sessions that ask or crashed, and sessions that finished">
 </picture>
 
 Sessions and tasks raise their own notifications with the actual content, not a
@@ -104,18 +104,18 @@ muted past tense.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/walkthrough-dark.gif">
-  <img src="../../assets/walkthrough-light.gif" alt="Opening the task graph, switching to the dependency view, splitting the working area, attaching to an agent session">
+  <img src="../../assets/walkthrough-light.gif" alt="Opening the task graph, switching to the Gantt view, opening an agent beside it, and reading the permission request of another one">
 </picture>
 
-Open the task graph, look at the dependencies, split the working area, and
-attach to the agent executing the plan — its transcript lands in the pane next
-to the task list it is working through.
+Open the task graph, look at the dependencies, and open the agent that works on
+the plan beside it. Then open the one that needs you: its question has buttons in
+the chat.
 
 ## From your phone
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/mobile-dark.png">
-  <img src="../../assets/mobile-light.png" alt="The same agent session on a phone">
+  <img src="../../assets/mobile-light.png" alt="The chat of an agent on a phone">
 </picture>
 
 The same workspace, laid out for a small screen: Browse / Editor / Tasks /

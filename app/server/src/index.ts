@@ -286,6 +286,8 @@ const server = serve({ fetch: app.fetch, port, hostname: listenAddress }, () => 
 server.on('error', (err: NodeJS.ErrnoException) => {
   if (listenAddress && ['EADDRNOTAVAIL', 'EINVAL'].includes(err.code ?? '')) {
     console.error(`[startup] YACO_LISTEN_ADDRESS=${listenAddress} is not an address of this computer (${err.code})`)
+  } else if (err.code === 'EADDRINUSE') {
+    console.error(`[startup] port ${port} is in use. If that is yaco-app, open http://localhost:${port}; else start this one with WORKFLOW_PORT=${port + 1}.`)
   } else {
     console.error(`[startup] failed to listen on port ${port}:`, err)
   }

@@ -51,6 +51,8 @@ yaco plan init [--remote <url>] [--force] [--cwd <path>] [--json]
    nothing is moved or symlinked). Ensure `.yaco/plan/.gitignore`
    carries runtime-noise patterns (`poll.log`, `poll.err`, `_monitor.log`,
    `*.lock`) — created only when absent, **never overwriting** an existing one.
+   In a new repo it is the first commit, so the app shows no change; without a
+   git identity it stays uncommitted.
 3. **Host exclusion.** Ensure `/.yaco/plan` is a line in the host's exclude
    file, resolved via `git rev-parse --git-path info/exclude` (so a linked
    worktree, where `.git` is a file, is handled correctly). No trailing slash:

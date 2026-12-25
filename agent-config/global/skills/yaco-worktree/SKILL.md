@@ -36,7 +36,7 @@ yaco worktree create <milestone-slug> --base <parent-target> --json     # only f
 worktree_path="$(yaco worktree create <slug> --base <target-branch> --json | jq -r .data.path)"
 ```
 
-`--base` defaults to `main`. Create is idempotent: it **reuses** the worktree of the same slug and
+`--base` defaults to `main` (`master` in a repo without `main`). Create is idempotent: it **reuses** the worktree of the same slug and
 repairs a missing plan link. A path that git does not register fails; create never deletes it.
 
 A new worktree gets two things:
@@ -100,7 +100,7 @@ yaco worktree cleanup --merged [--base <target>] --yes --json   # delete the mer
 yaco worktree cleanup <slug> [--base <target> | --force] --json # one worktree; --base: the branch that it merged into
 ```
 
-- `--merged` compares with `main`; for leaves merged into a milestone, pass `--base task/<milestone>`.
+- `--merged` compares with `main`/`master`; for leaves merged into a milestone, pass `--base task/<milestone>`.
   It keeps every worktree that is unmerged, changed, locked or new, or that has a local `.env*` file.
   **Read the preview before `--yes`.**
 - `cleanup <slug>` refuses a worktree with a session, changes, local ignored files (`.env*`,

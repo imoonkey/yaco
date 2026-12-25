@@ -21,6 +21,10 @@ npm install -g yaco-cli yaco-app
 yaco install
 ```
 
+The Node of a Linux distribution is often older than 24.15. npm 11 also downloads a Chrome of
+626 MB, which only the optional WhatsApp channel needs; `PUPPETEER_SKIP_DOWNLOAD=1` before the
+command leaves it out.
+
 npm 12 runs no install script without permission. With it on Linux, use
 `npm install -g --allow-scripts=node-pty yaco-cli yaco-app`; else the app does not start.
 
@@ -52,7 +56,8 @@ yaco-app
 Open <http://localhost:3001> and add your repo as a project. The server listens
 on all interfaces, so the same URL works from another machine on your LAN or
 tailnet. There is no login: whoever reaches the port has a shell on this computer.
-Behind a proxy, set `YACO_LISTEN_ADDRESS=127.0.0.1` (below). A name other than `localhost` or `*.local` gets 403 until it is in
+Voice input and push notifications on another device need HTTPS, for example
+`tailscale serve --bg 3001`. Behind such a proxy, set `YACO_LISTEN_ADDRESS=127.0.0.1` (below). A name other than `localhost` or `*.local` gets 403 until it is in
 `YACO_ALLOWED_HOSTNAMES` (below).
 
 ## What you get
