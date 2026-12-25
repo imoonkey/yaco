@@ -1,5 +1,4 @@
-import { readFile, writeFile, mkdir } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
+import { readFile, writeFile, mkdir, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { channelScopeDir } from 'yaco-cli/core/paths'
 import { withKeyedLock } from '../keyed-lock'
@@ -8,6 +7,8 @@ export interface Binding {
   project: string
   session: string
   boundAt: string
+  /** `createdAt` of the session: another one can get its name. */
+  startedAt?: string
 }
 
 export interface ConversationBindings {
@@ -20,29 +21,27 @@ type BindingFile = Record<string, ConversationBindings>
 export function createBindingStore(scope: string) {
   const scopeDir = channelScopeDir(scope)
   const stateFile = join(scopeDir, 'state.json')
-  let cache: BindingFile | null = null
+  let cache: Promise<BindingFile> | null = null
 
-  async function load(): Promise<BindingFile> {
-    if (cache) return cache
-    if (!existsSync(stateFile)) {
-      cache = {}
-      return cache
-    }
+  /** One read for all callers: each of them changes the same object. */
+  const load = (): Promise<BindingFile> => cache ??= read()
+
+  async function read(): Promise<BindingFile> {
     try {
-      const raw = await readFile(stateFile, 'utf-8')
-      const parsed = JSON.parse(raw) as BindingFile
-      cache = parsed && typeof parsed === 'object' ? parsed : {}
+      const parsed = JSON.parse(await readFile(stateFile, 'utf-8')) as BindingFile
+      return parsed && typeof parsed === 'object' ? parsed : {}
     } catch (e) {
-      console.warn(`[${scope}-state] failed to read state file, starting empty:`, e)
-      cache = {}
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') console.warn(`[${scope}-state] failed to read state file, starting empty:`, e)
+      return {}
     }
-    return cache
   }
 
   function persist(): Promise<void> {
     return withKeyedLock(stateFile, async () => {
       await mkdir(scopeDir, { recursive: true })
-      await writeFile(stateFile, JSON.stringify(cache, null, 2), 'utf-8')
+      const tmp = `${stateFile}.tmp`
+      await writeFile(tmp, JSON.stringify(await load(), null, 2), 'utf-8')
+      await rename(tmp, stateFile)
     })
   }
 
@@ -74,6 +73,15 @@ export function createBindingStore(scope: string) {
       conv.active = session
       await persist()
       return true
+    },
+
+    async renameSession(conversationId: string, from: string, to: string): Promise<void> {
+      const conv = (await load())[conversationId]
+      if (!conv) return
+      const sessions = conv.sessions.filter(s => s.session !== to)
+      conv.sessions = sessions.map(s => s.session === from ? { ...s, session: to } : s)
+      if (conv.active === from) conv.active = to
+      await persist()
     },
 
     async removeSession(conversationId: string, session: string): Promise<Binding | undefined> {

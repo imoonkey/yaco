@@ -113,3 +113,31 @@ describe('channel PTY fallback', () => {
     expect(await store.listSessions('chat')).toHaveLength(kept)
   })
 })
+
+describe('a session that got another name, or whose name has another session', () => {
+  const start = '2026-08-13T20:39:47.221Z'
+  const say = async (store: ReturnType<typeof createBindingStore>) => new Promise<string>((resolve) => {
+    void createRouter(store).handleMessage({ conversationId: 'chat' }, 'hi', async (message) => {
+      if (message.kind === 'text') resolve(message.text)
+    })
+  })
+
+  it('follows a rename', async () => {
+    sendToSession.mockClear()
+    captureSession.mockResolvedValue('› hi\n\n• Hello\n\n› x')
+    const store = createBindingStore('renamed')
+    await store.addSession('chat', { project: 'quant', session: 'before', boundAt: start, startedAt: start })
+    expect(await say(store)).toMatch(/^\[flight\]/)
+    expect(sendToSession).toHaveBeenCalledWith('flight', 'hi')
+    expect((await store.getActive('chat'))?.session).toBe('flight')
+  })
+
+  it('sends nothing to another session with the old name', async () => {
+    sendToSession.mockClear()
+    const store = createBindingStore('replaced')
+    await store.addSession('chat', { project: 'quant', session: 'flight', boundAt: start, startedAt: '2026-08-01T00:00:00.000Z' })
+    expect(await say(store)).toMatch(/no longer running/)
+    expect(sendToSession).not.toHaveBeenCalled()
+    expect(await store.listSessions('chat')).toEqual([])
+  })
+})

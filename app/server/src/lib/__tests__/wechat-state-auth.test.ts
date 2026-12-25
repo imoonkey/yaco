@@ -49,6 +49,14 @@ describe('wechat state', () => {
     expect(persisted.wxid_a.sessions[0].project).toBe('p')
   })
 
+  it('keeps a binding that is written while the file is read for the first time', async () => {
+    await writeFile(stateFile, '{}')
+    const { wechatStore } = await import('../wechat/state')
+    await Promise.all([wechatStore.addSession('wxid_a', bind('s')), wechatStore.getActive('wxid_a'), wechatStore.listSessions('wxid_b')])
+    expect((await wechatStore.getActive('wxid_a'))?.session).toBe('s')
+    expect(JSON.parse(await readFile(stateFile, 'utf-8')).wxid_a.active).toBe('s')
+  })
+
   it('writes again after a write that failed', async () => {
     const { wechatStore } = await import('../wechat/state')
     await mkdir(stateFile)

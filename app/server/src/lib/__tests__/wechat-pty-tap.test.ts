@@ -127,6 +127,30 @@ describe('pty-tap (real tmux)', () => {
     spawnSync('tmux', ['kill-session', '-t', sessionName], { stdio: 'ignore' })
   }, 8_000)
 
+  testIfTmux('taps a new session with the name of one that ended', async () => {
+    const open = (command: string) => spawnSync('tmux', ['new-session', '-d', '-s', sessionName, command])
+    open('sleep 0.3; echo first')
+    await acquireTap(sessionName)
+    await vi.waitFor(() => expect(hasTap(sessionName)).toBe(false), { timeout: 4000 })
+    expect(sliceFromOffset(sessionName, 0).text).toContain('first')
+
+    open('sleep 0.5; echo second; sleep 5')
+    await acquireTap(sessionName)
+    await vi.waitFor(() => expect(sliceFromOffset(sessionName, 0).text).toContain('second'), { timeout: 4000 })
+    expect(sliceFromOffset(sessionName, 0).text).not.toContain('first')
+    await releaseTap(sessionName)
+    spawnSync('tmux', ['kill-session', '-t', sessionName], { stdio: 'ignore' })
+  }, 12_000)
+
+  testIfTmux('sweepStaleTaps leaves a tap that is in use', async () => {
+    spawnSync('tmux', ['new-session', '-d', '-s', sessionName, 'sleep 0.5; echo after; sleep 5'])
+    await acquireTap(sessionName)
+    sweepStaleTaps()
+    await vi.waitFor(() => expect(sliceFromOffset(sessionName, 0).text).toContain('after'), { timeout: 4000 })
+    await releaseTap(sessionName)
+    spawnSync('tmux', ['kill-session', '-t', sessionName], { stdio: 'ignore' })
+  }, 8_000)
+
   testIfTmux('acquire fails for nonexistent tmux session', async () => {
     await expect(acquireTap('definitely-not-a-real-session-xyz')).rejects.toThrow()
   })
