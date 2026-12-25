@@ -114,6 +114,28 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         }
       })
 
+      test('a table breaks at words only, and scrolls when it is wider than the chat', async ({ page }) => {
+        const row = (cells: string[]) => `| ${cells.join(' | ')} |`
+        const names = ['Module', 'Function', 'Seeds', 'Passrate', 'Milliseconds', 'Notes', 'Nextaction']
+        session.write('assistant', [row(names), row(names.map(() => '---')), row(['statistics', 'median', '5', '100%', '0.61', 'It sorts a copy of the input, so the list of the caller is never changed by it.', 'Benchmark'])].join('\n'))
+        await openChat(page, project, session, device)
+        const table = scroller(page).locator('table')
+        const heights = await table.locator('th').evaluateAll(cells => cells.map(cell => cell.getClientRects()[0]!.height))
+        expect(Math.max(...heights)).toBeLessThan(40)
+        const box = scroller(page).locator('.table-scroll')
+        expect(await box.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(device === 'phone')
+        expect(await scroller(page).evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+      })
+
+      test('a task has its box in the place of the bullet', async ({ page }) => {
+        session.write('assistant', '- plain\n- [x] done\n- [ ] open')
+        await openChat(page, project, session, device)
+        const items = scroller(page).locator('li')
+        expect(await items.evaluateAll(all => all.map(li => getComputedStyle(li).listStyleType))).toEqual(['disc', 'none', 'none'])
+        const text = (await items.nth(0).boundingBox())!.x
+        expect((await items.nth(1).locator('input').boundingBox())!.x).toBeLessThan(text)
+      })
+
       test('the copy button of a message covers no text and moves nothing', async ({ page }) => {
         // Of several lengths, so that a last line is full at each width.
         for (let n = 40; n < 70; n++) session.write('assistant', `${n} ${'iiii '.repeat(n)}`)

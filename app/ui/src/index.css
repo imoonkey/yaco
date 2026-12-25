@@ -569,9 +569,14 @@
 .markdown-preview.chat-markdown .chat-code pre { margin-bottom: 0; }
 .markdown-preview.chat-markdown li :is(p, ul, ol) { margin-bottom: 4px; }
 .markdown-preview.chat-markdown :is(ul, ol) { padding-left: 1.6em; }
+.markdown-preview.chat-markdown ul > li:has(> input:first-child, > p:first-child > input:first-child) { list-style: none; }
+.markdown-preview.chat-markdown ul > li > input:first-child,
+.markdown-preview.chat-markdown ul > li > p:first-child > input:first-child { margin: 0 0.4em 0 -1.4em; }
 .markdown-preview.chat-markdown pre { border-radius: calc(6px * var(--round)); }
 .markdown-preview.chat-markdown pre code { padding: 10px 12px; font-size: var(--text-ui-md); line-height: var(--lh-normal); }
 .markdown-preview.chat-markdown > :first-child { margin-top: 0; }
+/* `anywhere` makes a column as narrow as one letter, and the table then never scrolls. */
+.markdown-preview.chat-markdown :is(th, td), .markdown-preview.chat-markdown :is(th, td) code { overflow-wrap: break-word; }
 .markdown-preview.chat-markdown > :last-child { margin-bottom: 0; }
 .chat-disclosure {
   min-height: 26px;
