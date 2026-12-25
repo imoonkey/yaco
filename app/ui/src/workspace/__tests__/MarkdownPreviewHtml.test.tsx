@@ -6,6 +6,7 @@ import { MarkdownPreview } from '../MarkdownPreview'
 
 vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
 vi.stubGlobal('matchMedia', () => ({ matches: false }))
+vi.stubGlobal('CSS', { escape: (id: string) => id }) // jsdom has none.
 afterEach(cleanup)
 
 const preview = (content: string) =>
