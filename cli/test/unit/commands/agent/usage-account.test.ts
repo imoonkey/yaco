@@ -246,6 +246,15 @@ describe("two reads of one profile", () => {
   it("the second one waits and takes the numbers of the first", async () => {
     const w = codexWorld();
     fake(w, "codex", codexScript(w, true).replace("read -r _line\n", "read -r _line\nsleep 0.5\n"));
+    // Each process stops for a moment after it gives a lock back.
+    writeFileSync(join(w.root, "late.mjs"), `import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+for (const name of ["rmSync", "unlinkSync"]) {
+  const real = fs[name];
+  fs[name] = (path, ...rest) => { real(path, ...rest); if (String(path).endsWith(".lock")) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000); };
+}
+syncBuiltinESMExports();`);
+    w.env["NODE_OPTIONS"] = `--import=${join(w.root, "late.mjs")}`;
     const read = () => {
       const child = spawn(process.execPath, [CLI_ENTRY, "agent", "usage", "codex", "--account", "friend", "--json"], {
         env: { ...w.env, YACO_ACCOUNT_LOCK_TIMEOUT_MS: "20000" },

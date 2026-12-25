@@ -582,12 +582,13 @@ export async function withLiveProfile<T>(provider: string, fn: () => Promise<T>)
 
 /** Never copies the live login: a refresh of the copy takes the token away from the sessions that run.
  * When a new token cannot be written back, the temporary home is its only copy and stays. The profile
- * lock is held to the end, so that no switch comes between. */
+ * lock is held to the end, so that no switch comes between, and a second reader finds what `store` kept. */
 export async function withProfile<T>(
   provider: string,
   name: string,
   fn: (home: string, live: boolean) => Promise<T>,
-): Promise<{ value: T; generation: number }> {
+  store: (value: T, generation: number) => void,
+): Promise<T> {
   const a = adapter(provider);
   const path = profileFile(provider, name);
   const unlock = await lock(provider, [name], lockDeadline());
@@ -603,7 +604,8 @@ export async function withProfile<T>(
       if (!after || a.identity(after) !== a.identity(profile)) {
         throw new CliError(ErrCode.CONFLICT, `the ${provider} login changed while '${name}' was being probed — retry`);
       }
-      return { value, generation: statSync(path).mtimeMs };
+      store(value, statSync(path).mtimeMs);
+      return value;
     }
     const home = mkdtempSync(join(tmpdir(), `yaco-account-${provider}-`));
     let value: T;
@@ -624,7 +626,8 @@ export async function withProfile<T>(
       }
       rmSync(home, { recursive: true, force: true });
     }
-    return { value, generation: statSync(path).mtimeMs };
+    store(value, statSync(path).mtimeMs);
+    return value;
   } finally {
     unlock();
   }

@@ -716,7 +716,7 @@ async function quotaOf(
     if (generation !== undefined) writeCache(usage, undefined, generation);
     return usage;
   }
-  const { value, generation: written } = await withProfile(provider, account, async (home, live) => {
+  const value = await withProfile<Omit<ProviderUsage, "provider">>(provider, account, async (home, live) => {
     if (live) return readOne(provider, { fresh: opts.fresh, isLocked: true });
     const current = opts.fresh ? undefined : credentialGeneration(profileFile(provider, account));
     if (current !== undefined) {
@@ -728,10 +728,10 @@ async function quotaOf(
     // The store of the new token must not wait for the quota: a service manager kills a slow stop.
     if (stopRequested()) throw new CliError(ErrCode.LOCK, "stopped by a signal");
     return { ...(await probe(home, live)), checkedAt: new Date().toISOString() };
+  }, (read, written) => {
+    if (!read.error) writeCache({ ...read, provider }, account, written);
   });
-  const usage: ProviderUsage = { provider, account, ...value };
-  if (!usage.error) writeCache(usage, account, written);
-  return usage;
+  return { ...value, provider, account };
 }
 
 async function readOne(provider: string, opts: ReadOptions): Promise<ProviderUsage> {
