@@ -1,13 +1,12 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { ConfirmDialog } from './ConfirmDialog'
 import { createSchedule, deleteSchedule, updateSchedule, type Schedule } from '../hooks/useSchedules'
-import { getProviderUi, startableProviders } from '../lib/providerUi'
+import { agentProviders, getProviderUi } from '../lib/providerUi'
 import { choosePreset, DEFAULT_CRON, fromCron, PRESET_LABELS, PRESETS, toCron, WEEKDAYS, type Preset } from '../lib/schedulePresets'
 import type { Project } from '../types'
 import { errorText } from '../lib/apiError'
 
 const CONTROL = 'w-full min-w-0 h-9 px-2 rounded-md text-ui-md border border-[var(--sol-border)] bg-[var(--sol-bg)] text-[var(--sol-text-dark)] outline-none focus:border-[var(--sol-focus-border)]'
-const AGENTS = startableProviders.filter((id) => id !== 'shell')
 
 function Field({ label, className = '', children }: { label: string; className?: string; children: ReactNode }) {
   return (
@@ -28,7 +27,7 @@ export function ScheduleForm({ schedule, projects, defaultProject, timeZone, onD
 }) {
   const [name, setName] = useState(schedule?.name ?? '')
   const [project, setProject] = useState(schedule?.project ?? defaultProject)
-  const [provider, setProvider] = useState(schedule?.provider ?? AGENTS[0])
+  const [provider, setProvider] = useState(schedule?.provider ?? agentProviders[0])
   const [prompt, setPrompt] = useState(schedule?.prompt ?? '')
   const [when, setWhen] = useState(() => fromCron(schedule?.cron ?? DEFAULT_CRON))
   const [error, setError] = useState<string | null>(null)
@@ -79,7 +78,7 @@ export function ScheduleForm({ schedule, projects, defaultProject, timeZone, onD
           </Field>
           <Field label="Agent">
             <select className={CONTROL} value={provider} onChange={(e) => setProvider(e.target.value)}>
-              {AGENTS.map((id) => <option key={id} value={id}>{getProviderUi(id).label}</option>)}
+              {agentProviders.map((id) => <option key={id} value={id}>{getProviderUi(id).label}</option>)}
             </select>
           </Field>
         </div>

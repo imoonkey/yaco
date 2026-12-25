@@ -10,7 +10,6 @@ export interface ProviderUiConfig {
     // Claude and a shell stop here, or the answer shows as text. An unknown provider passes.
     suppressOscColorReportQuery: boolean
   }
-  canStart: boolean
 }
 
 const PROVIDER_UI = {
@@ -18,7 +17,6 @@ const PROVIDER_UI = {
     label: 'Claude',
     icon: 'claude',
     terminal: { minimumContrastRatio: 1, suppressOscColorReportQuery: true },
-    canStart: true,
   },
   codex: {
     label: 'Codex',
@@ -27,13 +25,11 @@ const PROVIDER_UI = {
       minimumContrastRatio: 5,
       suppressOscColorReportQuery: false,
     },
-    canStart: true,
   },
   shell: {
     label: 'Shell',
     icon: 'terminal',
     terminal: { minimumContrastRatio: 1, suppressOscColorReportQuery: true },
-    canStart: true,
   },
 } satisfies Record<string, ProviderUiConfig>
 
@@ -43,7 +39,6 @@ const FALLBACK_PROVIDER_UI: ProviderUiConfig = {
   label: 'Terminal',
   icon: 'terminal',
   terminal: { minimumContrastRatio: 1, suppressOscColorReportQuery: false },
-  canStart: false,
 }
 
 export function getProviderUi(provider?: string | null): ProviderUiConfig {
@@ -51,8 +46,6 @@ export function getProviderUi(provider?: string | null): ProviderUiConfig {
   return (PROVIDER_UI as Record<string, ProviderUiConfig>)[provider] ?? FALLBACK_PROVIDER_UI
 }
 
-export const startableProviders: ProviderId[] = (Object.keys(PROVIDER_UI) as ProviderId[]).filter(
-  (id) => PROVIDER_UI[id].canStart,
-)
+export const startableProviders = Object.keys(PROVIDER_UI) as ProviderId[]
 
 export const agentProviders = startableProviders.filter(id => id !== 'shell')

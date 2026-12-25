@@ -354,8 +354,8 @@ the AskUserQuestion Escape side effect — the CLI never emits a `timeout` event
 
 **Browser presentation lives in app/ui, not the CLI.** `app/ui` owns a
 provider-keyed presentation config (`app/ui/src/lib/providerUi.ts`,
-`ProviderUiConfig`): icon, xterm contrast floor, OSC report suppression, and the
-`canStart` startable-controls flag. It is a UI-local **superset** of the CLI
+`ProviderUiConfig`): icon, xterm contrast floor and OSC report suppression. The
+controls that start a session offer each provider in it. It is a UI-local **superset** of the CLI
 catalog — it also carries `shell` and a generic terminal fallback, neither a CLI
 agent provider.
 

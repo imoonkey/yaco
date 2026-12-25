@@ -128,8 +128,8 @@ Codex's missing `SessionEnd` is compensated by the exit-trap wrapper (`${YACO_HO
 3. Register it in `src/lib/core/agent/providers/index.ts`, and in the registries of
    `history.ts`, `message-read.ts`, `summary-read.ts`, `transcript.ts`, `composer.ts` and
    `input-box.ts` beside it.
-4. Add browser presentation metadata (icon, contrast floor, OSC suppression,
-   `canStart`) in `app/ui/src/lib/providerUi.ts`.
+4. Add browser presentation metadata (icon, contrast floor, OSC suppression)
+   in `app/ui/src/lib/providerUi.ts`. The controls that start a session offer each provider there.
 
 Start/status/rename/whoami/lifecycle/tmux, install/doctor, project move, and the
 app boundary all read the registry, so no per-call-site provider branch is

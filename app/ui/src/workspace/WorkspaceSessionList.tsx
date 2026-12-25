@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { Pin, Folder, FolderGit2, ChevronRight, CircleX } from 'lucide-react'
 import { ProviderIcon } from '../components/SessionIcons'
-import { getProviderUi, startableProviders } from '../lib/providerUi'
+import { agentProviders, getProviderUi } from '../lib/providerUi'
 
 import { Menu, MenuDivider, MenuItem } from '../components/Menu'
 import { useContextMenu } from '../components/useContextMenu'
@@ -26,8 +26,6 @@ const GUIDE_OFFSET = 7
 const INACTIVE_COLOR: React.CSSProperties = { color: 'var(--sol-text)' }
 const RENAME_INPUT_STYLE: React.CSSProperties = { borderColor: 'var(--sol-accent)', color: 'inherit' }
 const PIN_ICON_STYLE: React.CSSProperties = { transform: 'rotate(45deg)', transformOrigin: 'center' }
-
-const continueProviders = startableProviders.filter(provider => provider !== 'shell')
 
 export function SessionItem({
   session,
@@ -329,7 +327,7 @@ export function SessionItem({
           {onRename && <MenuItem label="Rename" onClick={startRename} />}
           {onOpenBeside && <MenuItem label="Open beside" onClick={() => { menu.close(); onOpenBeside() }} />}
           {onShowChanges && <MenuItem label="Show changes" onClick={() => { menu.close(); onShowChanges() }} />}
-          {onContinue && continueProviders.map(provider => (
+          {onContinue && agentProviders.map(provider => (
             <MenuItem
               key={provider}
               label={`Continue in ${getProviderUi(provider).label}${provider === session.provider ? ' (fresh context)' : ''}`}
