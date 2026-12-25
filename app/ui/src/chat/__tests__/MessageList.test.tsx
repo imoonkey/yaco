@@ -356,3 +356,28 @@ describe('a message of another agent', () => {
     expect(screen.getByText(/report\.md/)).toBeTruthy()
   })
 })
+
+describe('the way back to the end', () => {
+  const scrollTo = (top: number) => {
+    const scroller = screen.getByTestId('chat-scroller')
+    Object.defineProperty(scroller, 'scrollTop', { value: top, writable: true, configurable: true })
+    fireEvent.scroll(scroller)
+  }
+  const pill = () => document.querySelector('.chat-pill')
+  const items = [item(1, { kind: 'assistant', text: 'a' })]
+  it('is an arrow as soon as the user reads further up, and has words only for news', () => {
+    const { update } = mount(items)
+    expect(pill()).toBeNull()
+    scrollTo(-100)
+    expect(screen.getByRole('button', { name: 'Newest messages' }).textContent).toBe('')
+    update({ page: { epoch: 1, logId: 'l', start: 0, end: 1999, items: [...items, item(1000, { kind: 'assistant', text: 'b' })], context: {} } })
+    expect(pill()!.textContent).toBe('New messages ')
+    fireEvent.click(pill()!)
+    expect(pill()).toBeNull()
+  })
+  it('does not take the focus from the message that the user writes', () => {
+    mount(items)
+    scrollTo(-100)
+    expect(fireEvent.mouseDown(pill()!)).toBe(false)
+  })
+})

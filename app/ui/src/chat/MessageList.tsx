@@ -229,13 +229,15 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
           </div>
         </div>
       </div>
-      {(tail.hasNew || !showsEnd) && (
+      {frozen && (
         <button
           type="button"
+          aria-label={tail.hasNew ? undefined : 'Newest messages'}
+          onMouseDown={e => e.preventDefault()}
           onClick={jumpToEnd}
-          className="chat-pill absolute left-1/2 -translate-x-1/2 bottom-3 inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-ui-md font-medium cursor-pointer"
+          className="chat-pill absolute left-1/2 -translate-x-1/2 bottom-3 inline-flex items-center justify-center gap-1 rounded-full text-ui-md font-medium cursor-pointer"
         >
-          {tail.hasNew ? 'New messages' : 'Newest messages'} <ArrowDown size={12} aria-hidden="true" />
+          {tail.hasNew && 'New messages '}<ArrowDown size={tail.hasNew ? 12 : 16} aria-hidden="true" />
         </button>
       )}
     </div>

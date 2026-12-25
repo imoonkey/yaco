@@ -667,11 +667,17 @@
   }
 }
 .chat-pill {
+  height: 32px;
+  min-width: 32px;
+  padding-inline: 12px;
   background: var(--sol-float-bg);
   color: var(--sol-text-dark);
   border: 1px solid color-mix(in srgb, var(--sol-text-dim) 30%, transparent);
   box-shadow: var(--elevation-2);
 }
+.chat-pill[aria-label] { padding-inline: 0; }
+.chat-pill:hover { border-color: var(--sol-text-dim); }
+@media (pointer: coarse) { .chat-pill::after { content: ''; position: absolute; inset: -6px; } }
 /* An open question gets lower, and never goes over the prompt bar. */
 .chat-foot { padding-bottom: 12px; max-height: calc(100cqh - 34px); }
 .chat-foot > :not(.chat-question) { flex-shrink: 0; }
