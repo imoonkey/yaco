@@ -5,11 +5,10 @@ import { lsof, run } from './run'
 type AgentStatus = 'ready' | 'empty' | 'invalid'
 
 const PROBE_TIMEOUT_MS = 2_000
-/** How long a check of the agent counts. The load of the keychain can ask the user, and
- *  has the same time, so there is one at a time. */
+/** A check of the agent counts this long. The load of the keychain can ask the user: it has the same
+ * limit, so only one runs at a time. */
 const REPAIR_REUSE_MS = 60_000
 
-/** An agent that does not answer is of no use to a child, so it is `invalid` too. */
 async function inspectAgent(socket: string | undefined): Promise<AgentStatus> {
   const { status } = await run('ssh-add', ['-l'], { env: { ...process.env, SSH_AUTH_SOCK: socket }, timeoutMs: PROBE_TIMEOUT_MS })
   if (status === 0) return 'ready'
@@ -17,7 +16,6 @@ async function inspectAgent(socket: string | undefined): Promise<AgentStatus> {
   return 'invalid'
 }
 
-/** The sockets of the ssh-agents of this user. */
 async function listAgentSockets(): Promise<string[]> {
   const uid = process.getuid?.()
   if (uid === undefined) return []
@@ -32,8 +30,6 @@ async function listAgentSockets(): Promise<string[]> {
   return [...new Set(paths)]
 }
 
-/** Point this process at a live ssh-agent that holds the keychain identities.
- *  Only macOS has a way to repair them. */
 async function repairSshAgent(): Promise<void> {
   let status = await inspectAgent(process.env.SSH_AUTH_SOCK)
 
@@ -62,9 +58,7 @@ export async function buildChildProcessEnv(): Promise<Record<string, string>> {
   }
 
   const env = { ...process.env } as Record<string, string>
-  // npm leaks `npm_config_*` into child env when launched via `npm run`.
-  // nvm refuses to initialize when `npm_config_prefix` is set, so strip them
-  // so user shells see a clean environment.
+  // nvm does not start when `npm_config_prefix` is set, and npm sets it for its children.
   for (const key of Object.keys(env)) {
     if (key.startsWith('npm_config_') || key === 'npm_package_name' || key.startsWith('npm_lifecycle_')) {
       delete env[key]

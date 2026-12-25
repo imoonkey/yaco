@@ -9,8 +9,8 @@ import { useContextMenu } from './useContextMenu'
 const SOLARIZED: Omit<Skin, 'load' | 'id'> & { id: null } = {
   id: null,
   name: 'Solarized',
-  light: ['#fdf6e3', '#f4eddb', '#3a5660', '#1f74b5'],
-  dark: ['#002b36', '#00212b', '#adbbba', '#1f74b5'],
+  light: ['#fdf6e3', '#eee8d5', '#586e75', '#268bd2'],
+  dark: ['#002b36', '#00212b', '#839496', '#268bd2'],
 }
 
 function Sample({ colors: [page, chrome, text, accent] }: { colors: Skin['light'] }) {

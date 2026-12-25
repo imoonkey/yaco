@@ -1,21 +1,5 @@
-/** Task graph model: types + enumerations.
- *
- *  Optional fields keep the JSON shape minimal — only present fields are
- *  serialized.
- */
-
-/** Default ms `acquireLock` waits for the tasks-file lock before raising LOCK.
- *
- *  It lives here, not in `lock.ts`, because out-of-process callers need the
- *  number without the lock: `app/server` sets its `yaco task` spawn timeouts
- *  strictly above it so the CLI gets to emit its structured LOCK envelope on
- *  contention. Re-exporting it from `lock.ts` would pull that module — a
- *  polling loop and the tasks-file mutation authority — into the exported
- *  closure for the sake of one integer.
- *
- *  Override per call with `AcquireOptions.timeoutMs`; the deadline is always an
- *  explicit argument, never an ambient read (see
- *  `cli/src/commands/task/lock-timeout.ts`). */
+/** Not in `lock.ts`, which must not be exported: the spawn timeouts of `app/server` are above
+ * this, so that the CLI can answer LOCK first. */
 export const DEFAULT_TASK_LOCK_TIMEOUT_MS = 10_000;
 
 export const STATES = ["ready", "running", "done", "blocked", "cancelled"] as const;
@@ -43,12 +27,8 @@ export type BlockReason = (typeof BLOCK_REASONS)[number];
 
 export const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 
-/** YACO agent session-handle syntax. Duplicated from agent core rather than
- *  imported so task validation stays dependency-free. */
 export const AGENT_HANDLE_RE = /^[a-zA-Z0-9_-]+$/;
 
-/** A single task record as stored on disk. Open-ended: callers may attach
- *  free-form metadata (notes, etc.) that the validator ignores. */
 export interface Task {
   parent: string | null;
   depends: string[];
@@ -68,9 +48,6 @@ export interface Task {
   worktree?: string;
   created?: string;
   updated?: string;
-  /** ISO time the current `state` was entered — stamped on every state
-   *  transition (incl. rollup-flipped parents). The durable task-state-edge
-   *  generation key (`task_done|task_blocked:<proj>::<id>:<stateEnteredAt>`). */
   stateEnteredAt?: string;
   [extra: string]: unknown;
 }

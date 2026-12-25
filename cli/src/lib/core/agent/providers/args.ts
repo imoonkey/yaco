@@ -28,22 +28,38 @@ export function stripNameFlag(args: readonly string[]): string[] {
   return result;
 }
 
+/** Where the first argument that is no flag stands: a subcommand or the prompt. Without
+ *  `valueFlags` only a name is skipped: what is behind another flag can be the value of that. */
+export function firstWordIndex(args: readonly string[], valueFlags?: readonly string[]): number {
+  let i = 0;
+  while (valueFlags ? args[i]?.startsWith("-") : hasNameFlag(args.slice(i, i + 1))) {
+    i += args[i] === "--name" || args[i] === "-n" || valueFlags?.includes(args[i]!) ? 2 : 1;
+  }
+  return i;
+}
+
+/** Where `resume <id>` stands as the subcommand, else -1. */
+function resumeIndex(args: readonly string[], valueFlags?: readonly string[]): number {
+  const i = firstWordIndex(args, valueFlags);
+  const id = args[i + 1];
+  return args[i] === "resume" && id !== undefined && !id.startsWith("-") ? i : -1;
+}
+
 /** Extract a resume id from passthrough args — flag form (`--resume <id>`,
- *  `--resume=<id>`) or leading positional `resume <id>`. */
-export function extractResume(args: readonly string[]): string | undefined {
+ *  `--resume=<id>`) or positional `resume <id>`. `valueFlags`: the flags of the provider
+ *  that take the next argument. */
+export function extractResume(args: readonly string[], valueFlags?: readonly string[]): string | undefined {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if (arg === "--resume" && i + 1 < args.length) return args[i + 1];
     if (arg.startsWith("--resume=")) return arg.slice("--resume=".length);
   }
-  if (args.length >= 2 && args[0] === "resume" && !args[1]!.startsWith("-")) {
-    return args[1];
-  }
-  return undefined;
+  const at = resumeIndex(args, valueFlags);
+  return at < 0 ? undefined : args[at + 1];
 }
 
 /** Remove the resume flag+value or positional `resume <id>` from args. */
-export function stripResume(args: readonly string[]): string[] {
+export function stripResume(args: readonly string[], valueFlags?: readonly string[]): string[] {
   const result: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
@@ -51,8 +67,6 @@ export function stripResume(args: readonly string[]): string[] {
     if (arg.startsWith("--resume=")) continue;
     result.push(arg);
   }
-  if (result.length >= 2 && result[0] === "resume" && !result[1]!.startsWith("-")) {
-    return result.slice(2);
-  }
-  return result;
+  const at = resumeIndex(result, valueFlags);
+  return at < 0 ? result : result.toSpliced(at, 2);
 }

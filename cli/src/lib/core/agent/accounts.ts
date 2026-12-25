@@ -1,25 +1,6 @@
-/** Saved provider logins ("accounts") and the machine-wide switch between them.
- *
- *  A profile is the provider's own credential material, copied verbatim into
- *  `<yacoHome>/accounts/<provider>/<name>.json`. The name comes from the login:
- *  its email (its account id when it has no email), plus `~<id prefix>` when a
- *  different account already holds that name. The identity inside the
- *  material, not the profile name, decides which profile is live.
- *
- *  Locks (O_EXCL files). `save`, `use` and a probe wait for live owners, 20 s at
- *  most in total, then fail with LOCK; autosave does not wait. A lock left by a killed
- *  process is not reclaimed: LOCK at once, and the error names it. Only that error tells
- *  the user to remove the lock file.
- *    - `<provider>/.live.lock` serializes every decision that reads the live
- *      login and then writes from it (`save`, autosave, `use`);
- *    - `<profile>.lock` makes each profile have one refresher at a time,
- *      because two refreshes of one refresh token can invalidate it.
- *  While a lock is held, SIGTERM/SIGINT/SIGHUP are deferred: the operation (bounded by
- *  its own child timeouts) finishes, writes back and unlocks, then the process
- *  exits with the signal's code. A signal before it has all its locks stops the operation.
- *
- *  Token values are never logged or returned.
- */
+/** The identity in the material decides which profile is live, not its name. Token values are
+ * never logged or returned. A lock that a killed process left is not taken over: the error names
+ * it, and only that error tells the user to remove it. -> See: `doc/main/cli/architecture.md` */
 
 import {
   chmodSync,
@@ -49,10 +30,8 @@ import { userHome } from "./providers/provider-home.ts";
 export type Material = Record<string, unknown>;
 
 interface Adapter {
-  /** The live login in `home`, or undefined when logged out. */
   readLive(home: string): Material | undefined;
   writeLive(home: string, material: Material): void;
-  /** The account id; undefined when the material is not a complete login. */
   identity(material: Material): string | undefined;
   email(material: Material): string | undefined;
 }
@@ -64,7 +43,6 @@ export interface AccountEntry {
 
 export interface ProviderAccounts {
   provider: string;
-  /** null when logged out; `profile` is absent when the live login has no profile. */
   live?: { email?: string; profile?: string } | null;
   accounts: AccountEntry[];
   error?: { code: ErrCode; message: string };
@@ -81,16 +59,13 @@ export interface UseResult {
 
 const NAME = /^[a-z0-9][a-z0-9._@+~-]*$/;
 
-/** A login file younger than this may be half of a sign-in still in progress. */
+/** A younger login file can be half of a sign-in. */
 const SETTLE_MS = 30_000;
 
 const LOCK_WAIT_MS = 20_000;
 const LOCK_POLL_MS = 50;
-/** No operation holds a lock for longer. */
 const LOCK_HOLD_MAX_MS = 3 * 60_000;
 
-/** The end of all lock waits of an operation that starts now.
- *  `YACO_ACCOUNT_LOCK_TIMEOUT_MS` replaces the default wait. */
 function lockDeadline(): number {
   const override = process.env["YACO_ACCOUNT_LOCK_TIMEOUT_MS"];
   return Date.now() + (override && /^\d+$/.test(override) ? Number(override) : LOCK_WAIT_MS);
@@ -103,8 +78,6 @@ const NOTICES: Record<string, string> = {
     "Running Codex agents and codex app-server keep the previous account until they restart: restart them now. " +
     "Continue a thread only under the account that created it.",
 };
-
-// -- File helpers --
 
 function readJsonFile(path: string): Material | undefined {
   let raw: string;
@@ -123,7 +96,6 @@ function readJsonFile(path: string): Material | undefined {
   throw new CliError(ErrCode.ENV, `${path} is not a JSON object`);
 }
 
-/** Exclusive temp file (mode 600), full write, fsync, rename, then a best-effort fsync of the directory. */
 function writePrivate(path: string, value: unknown): void {
   mkdirSync(join(path, ".."), { recursive: true, mode: 0o700 });
   const temp = `${path}.${process.pid}.tmp`;
@@ -141,7 +113,6 @@ function writePrivate(path: string, value: unknown): void {
     rmSync(temp, { force: true });
     throw new CliError(ErrCode.IO, `cannot write ${path}: ${(thrown as Error).message}`);
   }
-  // Durability only: once the rename is done the write has happened.
   try {
     const dir = openSync(join(path, ".."), "r");
     try {
@@ -162,14 +133,11 @@ function text(value: unknown): string | undefined {
   return typeof value === "string" && value !== "" ? value : undefined;
 }
 
-// -- Adapters --
-
-/** Claude Code keeps `.claude.json` inside CLAUDE_CONFIG_DIR, or in $HOME for the default dir. */
+/** Claude Code keeps `.claude.json` in CLAUDE_CONFIG_DIR, but in $HOME for the default folder. */
 function claudeConfigFile(home: string): string {
   return home === join(userHome(), ".claude") ? join(userHome(), ".claude.json") : join(home, ".claude.json");
 }
 
-/** The file in `home` that holds the provider's tokens. */
 export function credentialFile(provider: string, home: string): string {
   return join(home, provider === "claude" ? ".credentials.json" : "auth.json");
 }
@@ -206,8 +174,8 @@ const claude: Adapter = {
     const oauth = object(m["claudeAiOauth"]);
     const complete = text(oauth?.["accessToken"]) && text(oauth?.["refreshToken"]);
     const account = text(object(m["oauthAccount"])?.["accountUuid"]);
-    // Tokens and account live in two files. Newer Claude versions also stamp
-    // the tokens with their account: a mismatch is a mix of two logins.
+    // The tokens and the account are in two files. Newer versions of Claude also mark the tokens
+    // with their account: a difference is a mix of two logins.
     const owner = text(oauth?.["accountUuid"]) ?? account;
     return complete && owner === account ? account : undefined;
   },
@@ -216,7 +184,6 @@ const claude: Adapter = {
 
 const KEYRING_STORE = /^\s*["']?cli_auth_credentials_store["']?\s*=\s*["'](keyring|auto)["']/m;
 
-/** The top-level part of a TOML file: everything before the first table header. */
 function topLevel(toml: string): string {
   return toml.split(/^\s*\[/m)[0] ?? "";
 }
@@ -271,14 +238,12 @@ function adapter(provider: string): Adapter {
   return ADAPTERS[provider]!;
 }
 
-/** The provider home the provider CLI itself uses, from the environment. */
 export function liveHome(provider: string): string {
   const [variable, fallback] = provider === "claude" ? ["CLAUDE_CONFIG_DIR", ".claude"] : ["CODEX_HOME", ".codex"];
   const override = process.env[variable];
   return override && override !== "" ? override : join(userHome(), fallback);
 }
 
-/** Material that must be a complete login, else ENV naming `where`. */
 function complete(provider: string, material: Material, where: string): Material {
   if (adapter(provider).identity(material) === undefined) {
     throw new CliError(ErrCode.ENV, `the ${provider} login in ${where} is incomplete (no account id or refresh token, or tokens of another account)`);
@@ -286,19 +251,15 @@ function complete(provider: string, material: Material, where: string): Material
   return material;
 }
 
-/** The live login, or undefined when logged out. */
 function readLive(provider: string, home: string = liveHome(provider)): Material | undefined {
   const material = adapter(provider).readLive(home);
   return material && complete(provider, material, home);
 }
 
-// -- Profile store --
-
 function storeDir(provider: string): string {
   return join(getYacoHome(), "accounts", provider);
 }
 
-/** Create the store (700), and re-assert 700 on a store that already exists. */
 function ensureStore(provider: string): void {
   for (const dir of [join(getYacoHome(), "accounts"), storeDir(provider)]) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -339,15 +300,11 @@ function writeProfile(provider: string, name: string, material: Material): void 
   writePrivate(profileFile(provider, name), material);
 }
 
-/** The profile name whose identity matches `material`. */
 function profileOf(provider: string, material: Material): string | undefined {
   const id = adapter(provider).identity(material);
   return profileNames(provider).find((name) => adapter(provider).identity(readProfile(provider, name) ?? {}) === id);
 }
 
-/** The profile name of a complete login: its existing profile, else a name
- *  made from its email (or account id), suffixed with `~<id prefix>` when a
- *  different account already holds that name. */
 function nameFor(provider: string, material: Material): string {
   const a = adapter(provider);
   const saved = profileOf(provider, material);
@@ -361,7 +318,6 @@ function nameFor(provider: string, material: Material): string {
   throw new CliError(ErrCode.CONFLICT, `no free profile name for the ${provider} login ${base}`);
 }
 
-/** Resolve a profile name or a unique prefix of one. */
 function resolveName(provider: string, query: string): string {
   profileFile(provider, query);
   const names = profileNames(provider);
@@ -375,18 +331,16 @@ function resolveName(provider: string, query: string): string {
   );
 }
 
-// -- Locks --
-
 let held = 0;
 let deferredExit: number | undefined;
 const SIGNALS = { SIGTERM: () => (deferredExit = 143), SIGINT: () => (deferredExit = 130), SIGHUP: () => (deferredExit = 129) } as const;
 
-/** True after a deferred signal: the operation ends as soon as its login is stored. */
 export function stopRequested(): boolean {
   return deferredExit !== undefined;
 }
 
-/** Defer SIGTERM/SIGINT/SIGHUP until the returned `done` has run, one time, for every hold. */
+/** A signal in the middle of a write-back would lose the login, so it waits for the end of the
+ * operation. */
 function holdSignals(): () => void {
   if (held++ === 0) for (const [signal, handler] of Object.entries(SIGNALS)) process.on(signal, handler);
   return () => {
@@ -396,7 +350,6 @@ function holdSignals(): () => void {
   };
 }
 
-/** The pid in the lock file: undefined when it has none, null when there is no file. */
 function lockOwner(path: string): number | undefined | null {
   try {
     const pid = Number.parseInt(readFileSync(path, "utf8"), 10);
@@ -406,14 +359,12 @@ function lockOwner(path: string): number | undefined | null {
   }
 }
 
-/** True when `pid` is a process that started after `ms`: its number was used again. */
 function startedAfter(pid: number, ms: number): boolean {
   const ps = spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
   return Date.parse(ps.stdout ?? "") > ms + 60_000; // The margin is for a corrected clock.
 }
 
-/** Take the lock: the file appears with the owner pid already in it (link of a
- *  written temp file), so a lock is never seen empty. */
+/** The link of a complete file: a lock is never seen without its owner. */
 function tryAcquire(lock: string): boolean {
   const temp = `${lock}.${process.pid}.tmp`;
   writeFileSync(temp, String(process.pid), { mode: 0o600 });
@@ -428,7 +379,6 @@ function tryAcquire(lock: string): boolean {
   }
 }
 
-/** Another operation that runs now has the lock. */
 class BusyError extends CliError {}
 
 function lockError(lock: string, owner: number | undefined, alive: boolean): CliError {
@@ -444,7 +394,6 @@ function lockError(lock: string, owner: number | undefined, alive: boolean): Cli
   return old ? new CliError(ErrCode.LOCK, message) : new BusyError(ErrCode.LOCK, message);
 }
 
-/** Take the lock, or wait for its live owner until `deadline` or a signal. */
 async function acquire(lock: string, deadline: number): Promise<void> {
   while (!tryAcquire(lock)) {
     const owner = lockOwner(lock);
@@ -463,8 +412,9 @@ function release(lock: string): void {
   if (lockOwner(lock) === process.pid) rmSync(lock, { force: true });
 }
 
-/** Take every lock (live lock first, then profiles sorted; no wait after `deadline`) or
- *  none; returns the release, which attempts every lock and rethrows the first failure. */
+/** The live lock is for a read of the live login that a write follows. The profile lock lets only one
+ * process refresh: two refreshes of one refresh token can make it invalid. Always in this order, so
+ * that two operations cannot wait for each other. */
 async function lock(provider: string, names: Array<string | undefined>, deadline: number): Promise<() => void> {
   ensureStore(provider);
   const paths = [...new Set(names)]
@@ -499,11 +449,8 @@ async function lock(provider: string, names: Array<string | undefined>, deadline
   return releaseAll;
 }
 
-// -- Operations --
-
-/** The live login must still be `before`, which was read before a wait for a lock. A
- *  different one can also be half of a sign-in, with the tokens of one account and the
- *  identity of another. */
+/** `before` was read before the wait for the lock. A different login can also be half of a
+ * sign-in, with the tokens of one account and the identity of another. */
 function requireSameLive(provider: string, before: Material | undefined): void {
   if (!isDeepStrictEqual(readLive(provider), before)) {
     throw new CliError(ErrCode.CONFLICT, `the ${provider} login changed during the operation — retry`);
@@ -534,7 +481,6 @@ export function listAccounts(provider: string): ProviderAccounts {
   }
 }
 
-/** Save the live login to its own profile, created on the first save. */
 export async function saveAccount(
   provider: string,
   deadline: number = lockDeadline(),
@@ -558,9 +504,6 @@ export async function saveAccount(
   }
 }
 
-/** Save the live login when its profile is missing or out of date. A login
- *  that changed in the last SETTLE_MS, or that another operation has locked, is left
- *  for a later call. */
 export async function autosaveAccount(provider: string): Promise<void> {
   const file = statSync(credentialFile(provider, liveHome(provider)), { throwIfNoEntry: false });
   if (file && Date.now() - file.mtimeMs < SETTLE_MS) return;
@@ -575,8 +518,6 @@ export async function autosaveAccount(provider: string): Promise<void> {
   }
 }
 
-/** Save the live login to its own profile (created when it has none), then
- *  make profile `query` (a name or a unique prefix of one) live. */
 export async function useAccount(provider: string, query: string): Promise<UseResult> {
   const a = adapter(provider);
   const deadline = lockDeadline();
@@ -593,8 +534,6 @@ export async function useAccount(provider: string, query: string): Promise<UseRe
 
     const unlockProfiles = await lock(provider, previous ? [previous, name] : [name], deadline);
     try {
-      // Re-read under the profile locks: a probe may have just written back,
-      // and the provider may have signed in or out since the first read.
       requireSameLive(provider, live);
       const incoming = readProfile(provider, name);
       if (!incoming) throw new CliError(ErrCode.NOT_FOUND, `${provider} profile '${name}' was removed`);
@@ -609,18 +548,9 @@ export async function useAccount(provider: string, query: string): Promise<UseRe
   }
 }
 
-/** Run `fn` for saved account `name` while holding its profile lock, so no
- *  switch can make it live or take it away meanwhile.
- *
- *  - Live account: `fn(liveHome, true)` — the live login is never copied,
- *    because refreshing a copy would rotate the token away from running sessions.
- *  - Inactive account: `fn(tempHome, false)` on a throwaway home (700) holding a
- *    copy of the profile; the (possibly rotated) login is then written back.
- *    The temp home is removed, unless the write-back failed: then it is the
- *    only copy and is kept, and the error names it.
- *
- *  `generation` is the profile file's mtime after any write-back, read under
- *  the lock. */
+/** Never copies the live login: a refresh of the copy takes the token away from the sessions that run.
+ * When a new token cannot be written back, the temporary home is its only copy and stays. The profile
+ * lock is held to the end, so that no switch comes between. */
 export async function withProfile<T>(
   provider: string,
   name: string,
@@ -635,8 +565,8 @@ export async function withProfile<T>(
     const live = readLive(provider);
     if (live && a.identity(live) === a.identity(profile)) {
       const value = await fn(liveHome(provider), true);
-      // A provider sign-in does not take our lock: make sure the numbers
-      // still belong to this account before they are tagged with its name.
+      // A sign-in of the provider does not take our lock: the numbers must still be of this
+      // account.
       const after = readLive(provider);
       if (!after || a.identity(after) !== a.identity(profile)) {
         throw new CliError(ErrCode.CONFLICT, `the ${provider} login changed while '${name}' was being probed — retry`);

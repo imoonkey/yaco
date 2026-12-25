@@ -1,10 +1,4 @@
-/** gh-CLI PR creation, captured so callers never see raw gh stdout.
- *
- *  `gh pr create --fill` prints the PR URL to stdout on success. We capture
- *  it and parse the URL out so the dispatcher can return it via envelope
- *  `data.url`. stdio is `pipe` (NOT inherited) so the user's stdout stays
- *  the dispatcher's exclusive envelope channel.
- */
+/** The output of gh is captured: stdout is for the envelope. */
 
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 

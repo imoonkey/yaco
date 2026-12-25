@@ -11,7 +11,7 @@ app.get('/stream', (c) => {
     addSSEClient(writer, c.req.query('scoped') === '1')
     stream.onAbort(() => removeSSEClient(writer))
 
-    // Heartbeat every 30s to keep connection alive through proxies
+    // It keeps the connection open through a proxy.
     while (!stream.aborted) {
       await stream.writeSSE({ data: '', event: 'heartbeat' })
       await stream.sleep(SSE_HEARTBEAT_MS)

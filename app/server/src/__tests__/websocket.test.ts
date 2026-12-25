@@ -1,7 +1,7 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { request } from 'node:http'
 import { createConnection, createServer } from 'node:net'
-import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import WebSocket from 'ws'
@@ -168,6 +168,58 @@ describe('server WebSocket upgrade routing', () => {
       expect(tmux('list-clients', '-t', name), 'a client that left holds no attach').toBe('')
     } finally {
       tmux('kill-session', '-t', name)
+    }
+  }, 15_000)
+})
+
+describe('an attach with the old name of a session', () => {
+  const statePath = (name: string) => join(home, 'sessions', `${name}.json`)
+  const crumbPath = (name: string) => join(home, 'sessions', `.renamed-${name}`)
+  const writeState = (name: string) => writeFile(statePath(name), JSON.stringify({ handle: name, provider: 'claude', status: 'idle' }))
+  const closeCode = (ws: WebSocket) => new Promise<number>(resolveClosed => ws.once('close', resolveClosed))
+  /** What `yaco agent rename` does after tmux has the new name. */
+  const moveState = async (from: string, to: string) => {
+    await writeState(to)
+    await writeFile(crumbPath(from), to)
+    await rm(statePath(from))
+  }
+  beforeAll(() => mkdir(join(home, 'sessions'), { recursive: true }))
+
+  it.each([['after', 0], ['during', 1500]])('gets the session %s a rename, and so does its input', async (_when, delayMs) => {
+    const [from, to] = [`old-${delayMs}-${process.pid}`, `new-${delayMs}-${process.pid}`]
+    await writeState(from)
+    tmux('new-session', '-d', '-s', to, 'cat')
+    try {
+      if (!delayMs) await moveState(from, to)
+      const ws = await connect(`/ws/terminal/${from}`)
+      const messages: string[] = []
+      ws.on('message', data => messages.push(data.toString()))
+      ws.send(JSON.stringify({ type: 'text-paste', data: 'DICTATED' }))
+      if (delayMs) {
+        await new Promise(resolveWait => setTimeout(resolveWait, delayMs))
+        await moveState(from, to)
+      }
+      await vi.waitFor(() => expect(tmux('capture-pane', '-p', '-t', to)).toContain('DICTATED'), { timeout: 4_000 })
+      expect(messages.join('')).not.toContain("can't find session")
+      expect(ws.readyState).toBe(WebSocket.OPEN)
+      ws.close()
+    } finally {
+      tmux('kill-session', '-t', to)
+    }
+  }, 15_000)
+
+  it('is refused when the session ended, also when an earlier one with this name has another name now', async () => {
+    const [ended, other] = [`ended-${process.pid}`, `other-${process.pid}`]
+    tmux('new-session', '-d', '-s', other, 'cat')
+    try {
+      expect(await closeCode(await connect(`/ws/terminal/${ended}`))).toBe(4001)
+      await writeState(other)
+      await writeFile(crumbPath(ended), other)
+      const hourAgo = Date.now() / 1000 - 3600
+      await utimes(crumbPath(ended), hourAgo, hourAgo)
+      expect(await closeCode(await connect(`/ws/terminal/${ended}`))).toBe(4001)
+    } finally {
+      tmux('kill-session', '-t', other)
     }
   }, 15_000)
 })

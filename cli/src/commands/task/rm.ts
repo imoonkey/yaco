@@ -1,11 +1,3 @@
-/** `yaco task rm <id>` — delete a task and re-derive the milestones.
- *
- *  Refuses to remove a running task or one that's still referenced by
- *  others (parent or depends). After deletion the milestone states are
- *  re-derived, so a parent whose last open child is gone settles on what
- *  the children it has left imply.
- */
-
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { type Result } from "../../lib/core/result.ts";
 import { dual } from "../../lib/core/render.ts";

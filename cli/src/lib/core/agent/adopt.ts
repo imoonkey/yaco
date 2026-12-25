@@ -1,12 +1,9 @@
-/** The state of an agent that the user started by hand in a tmux session of their own. */
 import { isAbsolute } from "node:path";
 import type { SessionState } from "./model.ts";
 import { processStart } from "../task/lock.ts";
 import { deleteState, hasEnded, readState, withStateLock, writeState } from "./session-state.ts";
 import { unmanagedAgent } from "./whoami.ts";
 
-/** Make the state for the agent that runs this hook, or return null when it is not one to
- *  manage or its tmux session has an agent already. The hook then gives it its status. */
 export function adoptSession({ session_id: sessionId = "", cwd }: { session_id?: string; cwd?: string }): SessionState | null {
   const agent = unmanagedAgent();
   if (!agent) return null;

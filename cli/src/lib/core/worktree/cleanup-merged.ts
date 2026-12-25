@@ -1,13 +1,6 @@
-/** `yaco worktree cleanup --merged` — decide delete or keep for each linked
- *  worktree, and delete the ones that hold nothing that the base does not have.
- *
- *  "Merged" = the tip of `task/<slug>` is an ancestor of the local branch
- *  `base`. "Contained in some other branch" is not enough: two branches at one
- *  commit would each permit the deletion of the other.
- *
- *  Each doubt is a reason to keep. Nothing here calls `rm`: git removes the
- *  worktree without `--force`, and deletes the branch only at the checked tip.
- */
+/** Merged: the tip of `task/<slug>` is an ancestor of the local branch `base`. Not "is in another
+ * branch": two branches at one commit would each permit the deletion of the other. Each doubt is
+ * a reason to keep, and nothing here calls `rm` or `--force`. */
 
 import { existsSync, realpathSync } from "node:fs";
 import { basename } from "node:path";
@@ -24,9 +17,7 @@ export interface MergedRow {
   path: string;
   action: "delete" | "keep";
   reason: string;
-  /** What was deleted. Present only on a run, for a row with action `delete`. */
   removed?: { worktree: boolean; branch: boolean };
-  /** Why the deletion did not complete. */
   error?: string;
 }
 
@@ -37,7 +28,6 @@ export interface CleanupMergedResult {
 
 export interface CleanupMergedOptions {
   base?: string;
-  /** Delete. Without it, the result is a preview. */
   run?: boolean;
   cwd?: string;
 }
@@ -46,13 +36,11 @@ interface Entry {
   path: string;
   branch: string | null;
   locked: boolean;
-  /** Another checkout is on the same branch. */
   shared: boolean;
 }
 
 interface Verdict {
   row: MergedRow;
-  /** The tip that was checked. Empty when the row is kept. */
   tip: string;
 }
 
@@ -78,7 +66,6 @@ export function cleanupMerged(opts: CleanupMergedOptions = {}): CleanupMergedRes
   return { base, worktrees };
 }
 
-/** Each worktree that git has registered, without the primary checkout. */
 function listLinkedWorktrees(repoRoot: string): Entry[] {
   const blocks = gitOut(["worktree", "list", "--porcelain"], repoRoot)
     .split("\n\n")

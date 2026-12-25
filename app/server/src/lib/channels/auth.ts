@@ -8,8 +8,6 @@ interface AuthFile {
   boundAt: string
 }
 
-/** Per-channel auth store: env whitelist OR TOFU first-contact bind, persisted
- *  to ${YACO_HOME}/channels/<scope>/auth.json. Atomic check-and-bind. */
 export function createAuthStore(scope: string, whitelistEnvKey: string) {
   const scopeDir = channelScopeDir(scope)
   const authFile = join(scopeDir, 'auth.json')
@@ -44,21 +42,17 @@ export function createAuthStore(scope: string, whitelistEnvKey: string) {
   }
 
   return {
-    /** Eager-load the persisted TOFU binding (for boot-time status display). */
     async ensureLoaded(): Promise<void> {
       await loadTofuOnce()
     },
 
-    /** 'allow' to proceed, 'deny' to silent-drop. In TOFU mode, atomically
-     *  binds the first conversationId seen. */
     async authorize(conversationId: string): Promise<'allow' | 'deny'> {
       if (whitelist.length > 0) {
         return whitelist.includes(conversationId) ? 'allow' : 'deny'
       }
       await loadTofuOnce()
       if (!tofuBound) {
-        // Synchronous assignment beats the await — concurrent first-message
-        // calls can't both pass the check.
+        // Before the await, so that two first messages cannot both pass.
         tofuBound = conversationId
         try {
           await persistTofu(conversationId)

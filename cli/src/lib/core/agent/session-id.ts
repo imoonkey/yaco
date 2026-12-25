@@ -8,12 +8,10 @@ interface ClaudeSessionFile {
   sessionId: string;
 }
 
-/** Scan ~/.claude/sessions/*.json for a file whose pid matches */
 function scanClaudeSessions(pid: number): string {
   const dir = join(homedir(), ".claude", "sessions");
   if (!existsSync(dir)) return "";
 
-  // The filename is <pid>.json — check directly first
   const directPath = join(dir, `${pid}.json`);
   if (existsSync(directPath)) {
     try {
@@ -24,8 +22,6 @@ function scanClaudeSessions(pid: number): string {
     }
   }
 
-  // Fallback: scan all files (PID might differ from filename in edge cases).
-  // Sorted, so which file wins when two claim the same pid is defined.
   try {
     for (const file of readdirSync(dir).sort()) {
       if (!file.endsWith(".json")) continue;
@@ -42,11 +38,8 @@ function scanClaudeSessions(pid: number): string {
   return "";
 }
 
-const MAX_THREAD_STARTUP_SEC = 60; // match MAX_ROLLOUT_DELAY_MS window
+const MAX_THREAD_STARTUP_SEC = 60; // As MAX_ROLLOUT_DELAY_MS.
 
-/** Query ~/.codex/state_5.sqlite 'threads' table for the latest thread matching a cwd.
- *  When sessionCreatedMs is provided, constrain to a [start-1s, start+60s] window
- *  so concurrent sessions in the same cwd don't steal each other's thread. */
 function queryCodexThreadId(cwd: string, sessionCreatedMs?: number): string {
   const dbPath = join(homedir(), ".codex", "state_5.sqlite");
   if (!existsSync(dbPath)) return "";
@@ -55,14 +48,11 @@ function queryCodexThreadId(cwd: string, sessionCreatedMs?: number): string {
     const db = new DatabaseSync(dbPath, { readOnly: true });
     try {
       if (sessionCreatedMs) {
-        // created_at is epoch seconds; convert sessionCreatedMs to seconds
         const lowerBound = Math.floor((sessionCreatedMs - 1000) / 1000);
         const upperBound = Math.ceil(sessionCreatedMs / 1000) + MAX_THREAD_STARTUP_SEC;
         const row = db
           .prepare(
-            // `id` breaks the created_at tie: the column is second-precision, so
-            // two threads started in the same second are routine and SQLite leaves
-            // the order of tied rows to the query plan.
+            // `id` too, because two threads often start in the same second.
             `SELECT id FROM threads
                WHERE cwd = ? AND created_at > ? AND created_at < ?
                ORDER BY created_at ASC, id ASC LIMIT 1`,
@@ -70,7 +60,6 @@ function queryCodexThreadId(cwd: string, sessionCreatedMs?: number): string {
           .get(cwd, lowerBound, upperBound) as { id: string } | undefined;
         return row?.id ?? "";
       }
-      // No time-bound — return latest thread for this cwd
       const row = db
         .prepare(
           `SELECT id FROM threads WHERE cwd = ?
@@ -95,7 +84,6 @@ export interface RolloutMatch {
   summary: string;
 }
 
-/** Extract first user message from a Codex rollout JSONL file (first 30 lines). */
 function readRolloutSummary(path: string): string {
   try {
     const content = readFileSync(path, "utf-8");
@@ -113,16 +101,8 @@ function readRolloutSummary(path: string): string {
   return "";
 }
 
-/** Scan ~/.codex/sessions/ rollout files to find a thread_id by file birthtime.
- *  Used when DB query fails (e.g., no matching thread in SQLite).
- *  Matches the first rollout created for this session after startup.
- *
- *  Selection is by (smallest delay, then smallest rollout path). Birthtimes
- *  collide in practice — two rollouts written in the same millisecond, or a
- *  filesystem with coarse timestamps — and without the path tie break the winner
- *  would be whichever the directory read happened to reach first, which is a
- *  different session id on a different runtime. The day-directory read is sorted
- *  for the same reason. */
+/** For a thread that the DB does not have. The path decides between two files of the same
+ * birthtime, so that the result does not depend on the order of the directory. */
 function scanCodexRollouts(sessionCreatedMs: number): RolloutMatch | null {
   const sessionsRoot = join(homedir(), ".codex", "sessions");
   if (!existsSync(sessionsRoot)) return null;
@@ -171,10 +151,6 @@ export interface SessionIdResult {
   summary?: string;
 }
 
-/**
- * Resolve agent session ID from local files.
- * Claude: PID-based scan. Codex: rollout scan (ms precision) → DB fallback.
- */
 export function resolveSessionId(pid: number, provider: string, sessionCreatedMs?: number, sessionPath?: string): SessionIdResult | null {
   if (provider === "claude") {
     if (pid <= 0) return null;
@@ -182,12 +158,12 @@ export function resolveSessionId(pid: number, provider: string, sessionCreatedMs
     return id ? { sessionId: id } : null;
   }
   if (provider === "codex") {
-    // Primary: rollout file birthtime (ms precision — safe under concurrency)
+    // The birthtime has milliseconds, so sessions that start together stay apart. The DB below has
+    // seconds.
     if (sessionCreatedMs) {
       const match = scanCodexRollouts(sessionCreatedMs);
       if (match) return { sessionId: match.threadId, summary: match.summary };
     }
-    // Fallback: DB query (second precision, wider window)
     if (sessionPath) {
       const id = queryCodexThreadId(sessionPath, sessionCreatedMs);
       if (id) return { sessionId: id };

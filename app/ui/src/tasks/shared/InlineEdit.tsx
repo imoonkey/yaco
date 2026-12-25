@@ -160,7 +160,7 @@ export function InlineEdit({
           <span style={{ color: options?.find(o => o.value === value)?.color ?? 'var(--sol-text)' }}>
             {options?.find(o => o.value === value)?.label ?? value}
           </span>
-          <ChevronDown size={10} style={{ color: 'var(--sol-blue)' }} />
+          <ChevronDown size={10} style={{ color: 'var(--sol-accent)' }} />
         </button>
         <DropdownPopover
           options={options ?? []}

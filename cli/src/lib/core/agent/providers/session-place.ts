@@ -1,14 +1,12 @@
-/** The folder where an agent works, and the git branch there. The branch comes from the
- *  files of git: it is read with each page of a chat, and must not start a process. */
+/** The branch comes from the files of git: it is read with each page of a chat, and must not
+ * start a process. */
 
 import { constants } from "node:fs";
 import { open, stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 
 export interface SessionPlace {
-  /** Absolute. */
   path: string;
-  /** A short commit when no branch is checked out, null outside of a repository. */
   branch: string | null;
 }
 
@@ -20,10 +18,8 @@ const orNull = (error: unknown): null => {
   throw error;
 };
 
-/** The files of git that are read here have one short line. */
 const MAX_BYTES = 4096;
 
-/** The text of a small file, or null when it is a larger one. */
 async function readSmall(path: string): Promise<string | null> {
   // Without a block: a pipe with no writer would hold the request.
   const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK).catch(orNull);
@@ -37,8 +33,6 @@ async function readSmall(path: string): Promise<string | null> {
   }
 }
 
-/** The git folder of the checkout that `path` is in. A linked worktree or a submodule has a
- *  file `.git` that names it. */
 async function gitDir(path: string): Promise<string | null> {
   const git = join(path, ".git");
   const stats = await stat(git).catch(orNull);
@@ -63,7 +57,6 @@ async function branchOf(path: string): Promise<string | null> {
   return /^[0-9a-f]{40,}$/m.exec(head)?.[0].slice(0, SHORT_COMMIT) ?? null;
 }
 
-/** A branch that cannot be read is not known: it must not hold back the page. */
 export async function readPlace(path: string): Promise<SessionPlace> {
   return { path, branch: await branchOf(path).catch(() => null) };
 }

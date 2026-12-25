@@ -44,7 +44,7 @@ export function ConfirmDialog({ title, description, confirmLabel, danger, onConf
         <button
           onClick={onClose}
           className="px-3.5 py-1.5 rounded-md text-ui-md cursor-pointer hover:opacity-85"
-          style={{ color: 'var(--sol-text)', backgroundColor: 'var(--sol-input-bg)', transition: 'all 120ms cubic-bezier(0.2, 0, 0, 1)' }}
+          style={{ color: 'var(--sol-text-dim)', backgroundColor: 'var(--sol-input-bg)', transition: 'all 120ms cubic-bezier(0.2, 0, 0, 1)' }}
         >
           Cancel
         </button>
@@ -54,7 +54,7 @@ export function ConfirmDialog({ title, description, confirmLabel, danger, onConf
           className="px-3.5 py-1.5 rounded-md text-ui-md font-medium cursor-pointer hover:opacity-85"
           style={{
             backgroundColor: danger ? 'var(--sol-red)' : 'var(--sol-accent)',
-            color: danger ? 'var(--sol-editor-bg)' : 'var(--sol-base3)',
+            color: 'var(--sol-base3)',
             transition: 'all 120ms cubic-bezier(0.2, 0, 0, 1)',
           }}
         >

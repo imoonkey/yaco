@@ -75,7 +75,6 @@ async function respond(
 
 const app = new Hono()
 
-/** `?provider=<id>&account=<name>`: one provider, optionally one saved account. */
 app.get('/', async (c) => {
   const provider = c.req.query('provider')
   const account = c.req.query('account')

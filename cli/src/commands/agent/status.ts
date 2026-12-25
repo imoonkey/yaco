@@ -3,11 +3,13 @@ import { isIdle, showsBusy } from "../../lib/core/agent/providers/idle.ts";
 import { inputBoxOpen } from "../../lib/core/agent/providers/input-box.ts";
 import { deleteOpenRecords, readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
 import type { OpenPrompts } from "../../lib/core/agent/prompts.ts";
+import { readPromptView, type PromptView } from "../../lib/core/agent/prompt-read.ts";
 import { blockedOnScreen } from "../../lib/core/agent/asking-screen.ts";
 import { asStartupBlock, isStartupBlock, startupScreen } from "../../lib/core/agent/startup-screen.ts";
 import { sleepSync } from "../../lib/core/sleep.ts";
-import { turnStateFromTranscript, type TranscriptTurnState } from "../../lib/core/agent/providers/output.ts";
+import { resolveClaudeLogPath, turnStateFromTranscript, type TranscriptTurnState } from "../../lib/core/agent/providers/output.ts";
 import { readContextLeft } from "../../lib/core/agent/providers/context-left.ts";
+import { claudeJobOf } from "../../lib/core/agent/claude-job.ts";
 import { getProvider, hasProvider, listProviders } from "../../lib/core/agent/providers/index.ts";
 import { recordOriginIfResolved } from "../../lib/core/agent/origin.ts";
 import { readState, updateState, isStale, deleteSession, hasEnded, cleanupOrphans, listStateHandles, listByPath, statePath } from "../../lib/core/agent/session-state.ts";
@@ -59,6 +61,12 @@ function backfillStateMetadata(state: SessionState, handle: string, probe: TmuxP
 
   if (agentPid && agentPid !== state.pid) {
     state.pid = agentPid;
+    changed = true;
+  }
+
+  const job = claudeJobOf(state);
+  if (job && job.sessionId !== state.sessionId && existsSync(resolveClaudeLogPath({ ...state, sessionId: job.sessionId })!)) {
+    state.sessionId = job.sessionId;
     changed = true;
   }
 
@@ -288,7 +296,7 @@ export async function reconcileSession(handle: string, probe: TmuxProbe = liveTm
       return persist;
     });
     if (!written) return answered ? readState(handle) : resolveSession(handle, probe);
-    if (!isResolvedSessionId(before?.sessionId) && isResolvedSessionId(persist.sessionId)) {
+    if (before?.sessionId !== persist.sessionId) {
       recordOriginIfResolved(persist);
     }
   }
@@ -301,6 +309,17 @@ type WithContext<T> = T & { contextLeft?: number };
 async function withContext<T extends object>(shown: T, session: RuntimeSessionState): Promise<WithContext<T>> {
   const contextLeft = await readContextLeft(session as SessionState);
   return { ...shown, ...(contextLeft !== undefined && { contextLeft }) };
+}
+
+/** What a blocked session asks, as Chat shows it. Undefined when it cannot be read: the
+ *  status is still right without it. */
+async function openPrompt(session: RuntimeSessionState): Promise<PromptView | undefined> {
+  if (session.status !== "blocked") return undefined;
+  try {
+    return await readPromptView(session, captureScreen(session.handle));
+  } catch {
+    return undefined;
+  }
 }
 
 const ASKS_MAX = 200;
@@ -337,13 +356,14 @@ export function renderStatus(resolved: WithContext<RuntimeSessionState>): string
 /** Inspect a single session by handle. Single source for `yaco agent status
  *  <name>`. The collection view lives in `list()`. PURE read by default —
  *  `--reconcile` opts into the mutating resolver (persist corrections + GC). */
-export async function status(name: string, { reconcile = false } = {}): Promise<WithContext<RuntimeSessionState>> {
+export async function status(name: string, { reconcile = false } = {}): Promise<WithContext<RuntimeSessionState & { prompt?: PromptView }>> {
   validateName(name);
   const resolved = reconcile ? await reconcileSession(name) : await resolveSession(name);
   if (!resolved) {
     throw new CliError(ErrCode.NOT_FOUND, `no live session: ${name}. \`yaco agent history\` lists those that have ended.`);
   }
-  return withContext(resolved, resolved);
+  const prompt = await openPrompt(resolved);
+  return withContext({ ...resolved, ...(prompt && { prompt }) }, resolved);
 }
 
 interface ListOptions {

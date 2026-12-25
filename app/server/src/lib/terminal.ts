@@ -2,10 +2,10 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSyn
 import { readFile } from 'fs/promises'
 import { homedir } from 'os'
 import { join } from 'path'
-import { AGENT_SESSIONS_DIR } from './constants'
+import { AGENT_SESSIONS_DIR, TMUX_NEW_SESSION_TIMEOUT_MS } from './constants'
 import { run, type RunResult } from './run'
 import { SESSION_NAME_RE, validateSessionName } from './session-names'
-import { agentTarget, readSessionState } from './session-state'
+import { agentTarget, readSessionState, renamedTo } from './session-state'
 import { buildChildProcessEnv } from './ssh-auth'
 import { discoverClipboardEnv } from './clipboard-env'
 import { assertCanSpawn } from './pty-capacity'
@@ -161,8 +161,8 @@ function writeShellState(state: ShellSession): void {
 /** Run tmux off the event loop. Every tmux call here sits on a request or
  *  WebSocket path, so a synchronous spawn would stall the whole server — including
  *  every other terminal's output — for the duration of the subprocess. */
-function tmux(args: string[], env?: NodeJS.ProcessEnv, input?: string): Promise<RunResult> {
-  return run('tmux', args, { env, input })
+function tmux(args: string[], env?: NodeJS.ProcessEnv, input?: string, timeoutMs?: number): Promise<RunResult> {
+  return run('tmux', args, { env, input, timeoutMs })
 }
 
 // Push the discovered Linux graphical-session env (DISPLAY, XAUTHORITY,
@@ -227,12 +227,12 @@ async function newTmuxSession(args: string[], env: NodeJS.ProcessEnv): Promise<v
   const sessions = await tmux(['list-sessions'], env)
   if (sessions.error) throw sessions.error
   if (sessions.status === 0 || !(await cgroupEscapeNeeded())) {
-    await runTmux(args, env)
+    await runTmux(args, env, undefined, TMUX_NEW_SESSION_TIMEOUT_MS)
     return
   }
 
   const [escapeCmd, ...escapeArgs] = cgroupEscapeArgv()
-  const result = await run(escapeCmd, [...escapeArgs, 'tmux', ...args], { env })
+  const result = await run(escapeCmd, [...escapeArgs, 'tmux', ...args], { env, timeoutMs: TMUX_NEW_SESSION_TIMEOUT_MS })
   if (result.error) throw result.error
   if (result.status !== 0) {
     throw new Error(`escaped tmux new-session failed: ${result.stderr.trim() || `exit ${result.status}`}`)
@@ -240,8 +240,8 @@ async function newTmuxSession(args: string[], env: NodeJS.ProcessEnv): Promise<v
 }
 
 /** The stdout of a tmux command that must succeed. */
-async function runTmux(args: string[], env?: NodeJS.ProcessEnv, input?: string): Promise<string> {
-  const result = await tmux(args, env, input)
+async function runTmux(args: string[], env?: NodeJS.ProcessEnv, input?: string, timeoutMs?: number): Promise<string> {
+  const result = await tmux(args, env, input, timeoutMs)
   if (result.error) throw result.error
   if (result.status !== 0) {
     throw new Error(`tmux ${args[0]} failed: ${result.stderr.trim() || `exit ${result.status}`}`)
@@ -427,6 +427,11 @@ export async function reconcileShellSessionExit(name: string): Promise<boolean> 
   removeShellState(name)
   onSessionChange?.()
   return true
+}
+
+/** The name to attach to: a page can still have the one from before a rename. */
+export async function currentSessionName(name: string): Promise<string> {
+  return await checkTmuxSession(name) === 'missing' ? await renamedTo(name) ?? name : name
 }
 
 /** Spawn a PTY attached to a tmux session. */

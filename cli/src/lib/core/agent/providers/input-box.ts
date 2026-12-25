@@ -1,16 +1,11 @@
-/** What the input box of an agent TUI holds, read from a pane capture with its
- *  escape sequences. Text that the user typed and text that the TUI shows in an
- *  empty box (a hint, a suggested reply) differ only in style. A dialog takes the place
- *  of the box, so an open box also says that no dialog has the keys.
- *
- *  Pure and exported: the app server reads one capture through it.
- *  -> See: `doc/main/cli/providers.md#input-box`. */
+/** The text of the user and that of an empty box (a hint, a suggested reply) differ only in
+ * style. A dialog takes the place of the box, so an open box also says that no dialog has the
+ * keys. -> See: `doc/main/cli/providers.md#input-box` */
 
 import { stripAnsi } from "../model.ts";
 
 export interface InputBox {
   text: string;
-  /** The TUI wrote the text, not the user: the box is empty. */
   placeholder: boolean;
 }
 
@@ -20,30 +15,32 @@ interface Style {
 }
 
 interface BoxRules {
-  /** Where the box is: the index of its first line and of the line after its text. */
   find(lines: string[], rawLines: string[]): { start: number; end: number } | null;
   isPlaceholder(style: Style): boolean;
-  /** Placeholders that suggest no reply. Null: the TUI suggests none at all. */
   fixedHints: RegExp | null;
-  /** The end of a text for which a popup opens, also after a paste, and takes the Enter. */
   popup: RegExp | null;
 }
 
 const isIndented = (line: string) => /^(\s|$)/.test(line);
 
-/** Claude draws a rule above and below its box, and a dialog takes the place of the
- *  box between them. The rows of a dialog are indented; the prompt is not. */
+/** Claude draws a rule above and below its box, also around a dialog. The rows of a dialog are
+ * indented; the prompt is not. */
 const CLAUDE_RULE = /^───.*─$/;
-/** `!` is the shell mode. */
 const CLAUDE_PROMPT = /^[❯!]/;
 /** A tall draft scrolls its prompt away, and the rule above says so. */
 const CLAUDE_SCROLLED = /^─── ↑ \d+ more ─/;
+
+/** The box of the agents view (Left at an empty prompt) starts a new agent. Its hint is
+ *  there while it is empty, and this footer while it holds text. */
+const CLAUDE_AGENTS_HINT = /^❯\s+describe a task for a new session/;
+const CLAUDE_AGENTS_FOOTER = /(^|· )enter to create( ·|$)/;
 
 function findClaudeBox(lines: string[]): { start: number; end: number } | null {
   const end = lines.findLastIndex((line) => CLAUDE_RULE.test(line));
   const top = lines.slice(0, Math.max(end, 0)).findLastIndex((line) => CLAUDE_RULE.test(line));
   if (top === -1 || !lines.slice(end + 1).every(isIndented)) return null;
   const start = top + 1;
+  if (CLAUDE_AGENTS_HINT.test(lines[start]!) || lines.slice(end + 1).some((line) => CLAUDE_AGENTS_FOOTER.test(line))) return null;
   return CLAUDE_PROMPT.test(lines[start]!) || CLAUDE_SCROLLED.test(lines[top]!) ? { start, end } : null;
 }
 
@@ -74,17 +71,14 @@ const BOX_RULES = new Map<string, BoxRules>([
   ["codex", { find: findCodexBox, isPlaceholder: (style) => style.dim, fixedHints: null, popup: /(^|\s)[@$]\S*$/ }],
 ]);
 
-/** The stars that Codex draws around and in the empty box of a new thread. */
 const ANIMATION = /[\u2800-\u28ff]/g;
 
 const SGR = /\x1b\[([\d;]*)m/g;
 
-/** Mid grays of the 256-colour table: the ramp and the cube's own. */
 function isGrayIndex(index: number): boolean {
   return (index >= 232 && index <= 255) || [8, 59, 102, 145, 188].includes(index);
 }
 
-/** The style in effect after the escape sequences of `raw`. */
 function styleAfter(raw: string): Style {
   const style: Style = { dim: false, gray: false };
   for (const [, params] of raw.matchAll(SGR)) {
@@ -107,8 +101,8 @@ function styleAfter(raw: string): Style {
   return style;
 }
 
-/** What comes before the text. Claude can draw its cursor itself, as a reversed first
- *  character of the text: then the style of the text starts after that one. */
+/** Claude can draw its cursor itself, as a reversed first character of the text: then the style
+ * of the text starts after that one. */
 const BEFORE_TEXT = /^(?:\x1b\[[\d;]*m|[\s❯›])*(?:(?<=\x1b\[(?:0;)?(?:[1-5];)*7m(?:\x1b\[[\d;]*m)*)[^\x1b](?:\x1b\[[\d;]*m)+)?/u;
 
 function findBox(rawScreen: string, providerId: string) {
@@ -119,8 +113,7 @@ function findBox(rawScreen: string, providerId: string) {
   return rules && box ? { rules, box, lines, rawLines } : null;
 }
 
-/** The open input box, or null: a dialog, a picker or another view has the keys. Give
- *  it the visible screen only: in the scrollback an old box can come last. */
+/** Give it the visible screen only: in the scrollback an old box can come last. */
 export function readInputBox(rawScreen: string, providerId: string): InputBox | null {
   const found = findBox(rawScreen, providerId);
   if (!found) return null;
@@ -132,34 +125,30 @@ export function readInputBox(rawScreen: string, providerId: string): InputBox | 
   return { text, placeholder: text !== "" && rules.isPlaceholder(styleAfter(beforeText)) };
 }
 
-/** True when keys go to the input box, whatever it holds. */
 export function inputBoxOpen(rawScreen: string, providerId: string): boolean {
   return readInputBox(rawScreen, providerId) !== null;
 }
 
-/** True when a box is visible and holds nothing that the user typed. */
 export function isInputEmpty(rawScreen: string, providerId: string): boolean {
   const box = readInputBox(rawScreen, providerId);
   return box !== null && (box.text === "" || box.placeholder);
 }
 
-/** True when a box is visible and holds text that a send would join. */
 export function hasTypedInput(rawScreen: string, providerId: string): boolean {
   const box = readInputBox(rawScreen, providerId);
   return box !== null && box.text !== "" && !box.placeholder;
 }
 
-/** The message as it must be typed: a space after the last word closes the popup for it. */
+/** A space after the last word closes the popup, which would take the Enter. */
 export function closePopup(message: string, providerId: string): string {
   return BOX_RULES.get(providerId)?.popup?.test(message) ? `${message} ` : message;
 }
 
-/** Counts what both TUIs put in the input for an image, when they have read its file. A
- *  user can also type such a mark. Without spaces, because a line can break inside one. */
+/** Both TUIs put this mark in the input when they have read the file. Without spaces, because a
+ * line can break inside one. */
 export const imageMarks = (text: string): number =>
   text.replace(/\s+/g, "").match(/\[Image#\d+\]/g)?.length ?? 0;
 
-/** The image marks in the open input box; 0 when no box is open. */
 export function inputImageMarks(rawScreen: string, providerId: string): number {
   const found = findBox(rawScreen, providerId);
   // To the end of the screen: a blank line in the text ends the box of Codex.
@@ -170,8 +159,7 @@ export function suggestsReplies(providerId: string): boolean {
   return Boolean(BOX_RULES.get(providerId)?.fixedHints);
 }
 
-/** The reply that the TUI suggests in its empty box, or null. A pane too narrow for
- *  it cuts it off with "…", and half a reply is none. */
+/** A narrow pane cuts it off with "…", and half a reply is none. */
 export function suggestedReply(rawScreen: string, providerId: string): string | null {
   const fixedHints = BOX_RULES.get(providerId)?.fixedHints;
   const box = readInputBox(rawScreen, providerId);

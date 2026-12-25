@@ -568,7 +568,7 @@ function DiffToolbar({
       {compareContext && (
         <>
           <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 'var(--text-ui-sm)', color: 'var(--sol-text-dim)', marginRight: 10 }}>
-            <GitBranch size={10} style={{ color: 'var(--sol-blue)' }} />
+            <GitBranch size={10} style={{ color: 'var(--sol-accent)' }} />
             <span className="font-semibold" style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-ui-xs)', color: 'var(--sol-text)' }}>{compareContext.base}</span>
             <span style={{ color: 'var(--sol-text-faint)', fontSize: 'var(--text-ui-xs)' }}>&rarr;</span>
             <span className="font-semibold" style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-ui-xs)', color: 'var(--sol-text)' }}>{compareContext.compare}</span>

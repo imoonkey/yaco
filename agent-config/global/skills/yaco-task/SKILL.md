@@ -112,6 +112,7 @@ Before writing any task, analyze and decide:
 yaco task list                                    # active workset (default)
 yaco task list --workset all                      # full task map: active + backlog + archive
 yaco task list --workset archive                  # archive only
+yaco task list --workset all --grep <text>        # with this text in the title or description
 yaco task get <id>                                # one task's full detail
 yaco task validate                      --json    # validate whole graph
 yaco task validate --id <id>            --json    # validate one task + parent chain

@@ -183,20 +183,19 @@ export function SessionItem({
 
   // Three visual tiers by background depth: closed (hover only) → open in a
   // terminal (faint blue wash) → focused (deeper wash + left accent bar). Open
-  // and focused share the dark text; the wash alpha and accent bar separate them.
+  // and focused share the blue text; the wash alpha and accent bar separate them.
   const rowTone = focused
-    ? 'bg-[var(--sol-blue)]/20 text-[var(--sol-text-dark)]'
+    ? 'bg-[var(--sol-blue)]/20 text-[var(--sol-blue)]'
     : isActive
-      ? 'bg-[var(--sol-blue)]/10 text-[var(--sol-text-dark)]'
+      ? 'bg-[var(--sol-blue)]/10 text-[var(--sol-blue)]'
       : 'hover:bg-sol-hover-bg'
 
-  const companionColor = isActive || focused ? 'var(--sol-text)' : 'var(--sol-text-faint)'
+  const companionColor = 'var(--sol-text-faint)'
 
   const waits = lead !== null || yourTurn || !!hiddenAsk
   // What the agent asks or said last, else what it was asked to do.
   const notice = (lead !== null || yourTurn) && !summaryMatch && !summarySnippet ? session.notice : undefined
   const since = waitSince ?? Date.parse(session.statusEnteredAt ?? '')
-  const reasonColor = (color: string) => focused ? 'var(--sol-text-dark)' : color
   const compact = lines === 1
   const worktreeIcon = !worktreeMatch && namesWorktree(session)
   const summaryNode = summaryText && (
@@ -204,8 +203,8 @@ export function SessionItem({
   )
   const says = (
     <>
-      {lead && <span className="font-semibold mr-1.5" style={{ color: reasonColor(session.status === 'crashed' ? 'var(--sol-red)' : 'var(--sol-orange)') }}>{lead}</span>}
-      {!lead && hiddenAsk && <span className="font-semibold mr-1.5" style={{ color: reasonColor('var(--sol-orange)') }}>{hiddenAsk}</span>}
+      {lead && <span className="font-semibold mr-1.5" style={{ color: session.status === 'crashed' ? 'var(--sol-red)' : 'var(--sol-orange)' }}>{lead}</span>}
+      {!lead && hiddenAsk && <span className="font-semibold mr-1.5" style={{ color: 'var(--sol-orange)' }}>{hiddenAsk}</span>}
       {session.worktree && !worktreeIcon && (
         <span className="mr-1.5 whitespace-nowrap">
           <FolderGit2 size={10} className="inline align-[-1px] mr-0.5" />
@@ -272,14 +271,14 @@ export function SessionItem({
               <span className="font-medium" style={{ color: companionColor }}>{displayName}</span>
             ) : (
               <span className={`truncate ${compact ? 'shrink-0 max-w-[75%]' : 'min-w-0'}`} title={session.name}>
-                <SearchHighlightedText text={session.name} positions={nameMatch?.positions} className={waits ? 'font-semibold text-[var(--sol-text-dark)]' : 'font-medium'} />
+                <SearchHighlightedText text={session.name} positions={nameMatch?.positions} className={waits ? 'font-semibold' : 'font-medium'} />
               </span>
             )}
             {shortcutIndex != null && (
               <span
                 className="shrink-0 text-ui-sm tabular-nums px-1 rounded"
                 style={{
-                  color: 'var(--sol-text)',
+                  color: 'var(--sol-text-faint)',
                   border: '1px solid var(--sol-border)',
                   background: 'var(--sol-subtle-bg)',
                 }}
@@ -291,7 +290,7 @@ export function SessionItem({
             {session.unmanaged && (
               <span
                 className="shrink-0 px-1 rounded text-ui-xs font-medium"
-                style={{ color: 'var(--sol-text)', backgroundColor: 'var(--sol-subtle-bg)' }}
+                style={{ color: 'var(--sol-text-faint)', backgroundColor: 'var(--sol-subtle-bg)' }}
                 title="A tmux session that yaco did not start"
               >
                 not managed

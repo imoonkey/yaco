@@ -120,6 +120,8 @@ export function useWorkspaceVoice(opts: UseWorkspaceVoiceOpts) {
 
   // Detect target loss while the tray is open: the bound instance stopped
   // presenting the target file editably / stopped being bound to the target session.
+  // A rename changes the name of the owner in an effect, before the render with the new binding.
+  const targetSession = voice.target?.owner?.name
   useEffect(() => {
     if (!voice.target || voice.target.surface === 'chat') return // A chat take has no pane to lose.
     if (voice.state === 'idle') return
@@ -128,10 +130,10 @@ export function useWorkspaceVoice(opts: UseWorkspaceVoiceOpts) {
     if (!id) { voice.markTargetLost(); return }
     if (t.surface === 'editor') {
       if (!editorTargetValid(tree, id, t.filePath, showingTasks)) voice.markTargetLost()
-    } else if (!t.owner || terminalBindings[id] !== t.owner.name) {
+    } else if (!targetSession || terminalBindings[id] !== targetSession) {
       voice.markTargetLost()
     }
-  }, [voice, tree, terminalBindings, showingTasks])
+  }, [voice, tree, terminalBindings, showingTasks, targetSession])
 
   return {
     editorVoiceEligible,

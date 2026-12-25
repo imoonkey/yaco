@@ -1,8 +1,7 @@
 import { realpathSync } from 'fs'
-import { execFile, type ExecFileException } from 'child_process'
+import type { ExecFileException } from 'child_process'
 import { worktreePath, worktreeBranch } from 'yaco-cli/core/worktree'
-import { GIT_COMMAND_TIMEOUT_MS } from './constants'
-import { gitReadOptions } from './gitReadOptions'
+import { readGit } from './read-git'
 import { shareRunning } from './share-running'
 
 export interface WorktreeStatus {
@@ -13,12 +12,11 @@ export interface WorktreeStatus {
   behind: number
 }
 
-/** One entry from `git worktree list --porcelain`, with display-ready identity. */
 export interface WorktreeEntry {
-  path: string       // absolute path git reports for the worktree (stable id)
+  path: string
   branch: string     // "task/foo" | "(detached)" | "(bare)"
-  head: string       // short sha ("" for a bare entry)
-  isPrimary: boolean // the main working tree (git always lists it first)
+  head: string       // "" for a bare entry
+  isPrimary: boolean // git always lists it first
 }
 
 export interface AheadBehind {
@@ -26,37 +24,28 @@ export interface AheadBehind {
   behind: number
 }
 
-// Each spawn blocks the event loop while the kernel copies this large process,
-// so a fan-out over many worktrees must not start every git call at once.
+// Each spawn blocks the event loop while the kernel copies this large process.
 const GIT_CONCURRENCY = 4
 let gitRunning = 0
-/** Waiting calls of each queue. The queues take turns, the first one is next. */
 const gitWaiting = new Map<string, Array<() => void>>()
 
-/** The queue of the calls that are made once for each request. */
 const ONCE = ''
 
-/** Run git in a slot. `queue` is the repo for a call that is made for each of its
- *  worktrees. `onRun` gets the run time of git, without the wait for the slot. */
 async function git(queue: string, cwd: string, args: string[], onRun?: (ms: number) => void): Promise<string> {
   if (gitRunning < GIT_CONCURRENCY) gitRunning++
   else {
-    await new Promise<void>(resolve => { // slot handed over by the finisher
+    await new Promise<void>(resolve => { // the call that ended hands its slot over
       const calls = gitWaiting.get(queue)
       if (calls) calls.push(resolve)
       else gitWaiting.set(queue, [resolve])
     })
   }
-  const start = Date.now()
   try {
-    return await new Promise((resolve, reject) => {
-      execFile('git', args, { ...gitReadOptions(cwd), timeout: GIT_COMMAND_TIMEOUT_MS }, (err, stdout) => {
-        if (err) return reject(err)
-        resolve(stdout)
-      })
-    })
+    const { stdout, error, ms } = await readGit(cwd, args)
+    onRun?.(ms)
+    if (error) throw error
+    return stdout
   } finally {
-    onRun?.(Date.now() - start)
     const [next] = gitWaiting
     if (next) {
       const [nextQueue, calls] = next
@@ -76,8 +65,6 @@ function parseAheadBehind(output: string): AheadBehind {
   }
 }
 
-/** Parse `git worktree list --porcelain` into structured entries. Each entry is
- *  blank-line separated; the main working tree is the first one git emits. */
 function parseWorktreeList(output: string): WorktreeEntry[] {
   const entries: WorktreeEntry[] = []
   let path: string | null = null
@@ -113,10 +100,8 @@ function parseWorktreeList(output: string): WorktreeEntry[] {
   return entries
 }
 
-/** Each request with `?worktree=` needs the list, so callers share a running read. */
 const runningLists = new Map<string, Promise<WorktreeEntry[]>>()
 
-/** The last list that git gave for each repo. */
 const lastLists = new Map<string, WorktreeEntry[]>()
 
 async function readWorktreeList(primaryRoot: string): Promise<WorktreeEntry[]> {
@@ -135,9 +120,6 @@ async function readWorktreeList(primaryRoot: string): Promise<WorktreeEntry[]> {
   }
 }
 
-/** List every worktree registered with the repo at `primaryRoot`, including the
- *  primary checkout. Returns [] if git fails (not a repo, etc.). When git does not
- *  answer in time: the last list, or an error. */
 export function listRegisteredWorktrees(primaryRoot: string): Promise<WorktreeEntry[]> {
   return shareRunning(runningLists, primaryRoot, () => readWorktreeList(primaryRoot))
 }
@@ -150,8 +132,6 @@ function isRegistered(dir: string, registered: Set<string>): boolean {
   }
 }
 
-/** Ahead/behind vs main of every local branch, from one git call. Empty when
- *  the repo has no `main`, or git does not answer in time. */
 async function branchAheadBehind(primaryRoot: string): Promise<Map<string, AheadBehind>> {
   const counts = new Map<string, AheadBehind>()
   try {
@@ -166,10 +146,8 @@ async function branchAheadBehind(primaryRoot: string): Promise<Map<string, Ahead
   return counts
 }
 
-/** The last counts that git gave for each worktree. */
 const lastCounts = new Map<string, AheadBehind>()
 
-/** Ahead/behind of one worktree. When git does not answer in time: the last counts, or 0. */
 async function readAheadBehind(repo: string, absPath: string): Promise<AheadBehind> {
   try {
     return parseAheadBehind(await git(repo, absPath, ['rev-list', '--count', '--left-right', 'main...HEAD']))
@@ -178,10 +156,8 @@ async function readAheadBehind(repo: string, absPath: string): Promise<AheadBehi
   }
 }
 
-/** The last flag that git gave for each worktree. */
 const lastDirty = new Map<string, boolean>()
 
-/** Whether a worktree has changes. When git fails: the last flag, or false. */
 async function readDirty(repo: string, absPath: string, onRun?: (ms: number) => void): Promise<boolean> {
   try {
     lastDirty.set(absPath, (await git(repo, absPath, ['status', '--porcelain'], onRun)).trim().length > 0)
@@ -191,20 +167,17 @@ async function readDirty(repo: string, absPath: string, onRun?: (ms: number) => 
 
 interface DirtyRead {
   dirty: Promise<boolean>
-  /** When the flag expires. Infinity while git still runs, so concurrent callers
-   *  share one read. */
+  /** Infinity while git still runs, so that callers share one read. */
   until: number
 }
 const dirtyReads = new Map<string, DirtyRead>()
-/** A flag is reused for this many times what git needed for its batch, so that
- *  the reads of one repo keep git busy for about a tenth of the time, or for more
- *  when a batch is so slow that the age limit comes first. */
+/** Times the run time of the batch, so that the reads of one repo keep git busy for about a tenth
+ * of the time, or more when DIRTY_MAX_AGE_MS comes first. */
 const DIRTY_REUSE_FACTOR = 9
-/** From the end of the batch. */
 const DIRTY_MAX_AGE_MS = 60_000
 
-/** Dirty flags of the worktrees `paths` of `repo`, in order. A failed read
- *  is reused like the others: many reads that time out must not start again each time. */
+/** A failed read is reused like the others: many reads that time out must not start again each
+ * time. */
 async function dirtyFlags(repo: string, paths: string[]): Promise<boolean[]> {
   const start = Date.now()
   for (const [path, read] of dirtyReads) if (read.until <= start) dirtyReads.delete(path)
@@ -226,8 +199,6 @@ async function dirtyFlags(repo: string, paths: string[]): Promise<boolean[]> {
   return Promise.all(reads)
 }
 
-/** Status of many live worktrees of one repo, in order. Ahead/behind is always
- *  current; `dirty` is reused, for longer when the repo has many worktrees. */
 export async function worktreeStatuses(
   primaryRoot: string,
   worktrees: Array<{ path: string; branch: string }>,
@@ -237,14 +208,12 @@ export async function worktreeStatuses(
     dirtyFlags(primaryRoot, worktrees.map(w => w.path)),
   ])
   return Promise.all(worktrees.map(async ({ path, branch }, i) => {
-    // A detached HEAD is no local branch: count from the worktree.
     const aheadBehind = branchCounts.get(branch) ?? await readAheadBehind(primaryRoot, path)
     lastCounts.set(path, aheadBehind)
     return { active: true, dirty: dirty[i], branch, ...aheadBehind }
   }))
 }
 
-/** Extract the first path segment below a project's resolved worktree container. */
 export function extractWorktreeSlug(sessionPath: string, worktreesPath: string): string | undefined {
   const session = sessionPath.replaceAll('\\', '/').replace(/\/+$/, '')
   const worktrees = worktreesPath.replaceAll('\\', '/').replace(/\/+$/, '')
@@ -252,9 +221,6 @@ export function extractWorktreeSlug(sessionPath: string, worktreesPath: string):
   return session.slice(worktrees.length + 1).split('/')[0] || undefined
 }
 
-/** Batch-resolve worktree statuses for all unique slugs found in tasks.
- *  Calls `git worktree list` once and shares the result across all slugs.
- *  Without a list there is no status. */
 export async function getWorktreeStatuses(
   projectPath: string,
   tasks: Record<string, { worktree?: string }>,

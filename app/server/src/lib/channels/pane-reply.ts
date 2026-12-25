@@ -1,6 +1,3 @@
-/** Extract the reply from tmux's rendered screen. tmux has already applied the
- * TUI's cursor movement and erase commands, so callers never need to interpret
- * the raw PTY repaint stream. */
 export function extractPaneReply(pane: string, prompt: string, provider: string): string {
   const rendered = pane.trim()
   if (provider !== 'codex') return rendered

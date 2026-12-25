@@ -393,7 +393,9 @@ It recognizes the box, never a dialog: a dialog that nobody recorded has no box 
 | Prompt | the first line starts with `❯`, or `!` in shell mode. A tall draft scrolls it away; then the upper rule says `↑ N more` | `›` or `!` with a style of its own. The selected row of a dialog, and an old message, share one style with their glyph |
 | Below it | indented lines only | indented lines, or a rule: Codex draws rules around the box when it does not know the background colour of the terminal, as in a new detached session |
 
-The words of the footer are not used: they change with the width, the settings and the
+The box of the agents view of Claude does not count: a text there starts a new agent. Its hint
+(`describe a task for a new session`) tells it while the box is empty, and `enter to create` in
+the footer while it holds text. No other word of the footer is used: they change with the width, the settings and the
 background work, and a tall draft hides them. The recorded screens are in
 `cli/test/fixtures/screens/{box,dialog}/`; add one there when a TUI update changes its look.
 
@@ -671,8 +673,8 @@ its own private rewrites:
 
 - **Claude:** `~/.claude/projects/<encoded-cwd>/` directory rename + per-file
   JSONL `cwd` rewrite. In a log that moves, the records from the moved folder and from
-  all folders below it change, in each mode. The rewrite preserves each file's mtime (the web app
-  sorts history by mtime), and handles encoded-name collisions by merging
+  all folders below it change, in each mode. The rewrite preserves each file's mtime (it
+  gives the order of the logs of one session, and the history uses it for a log without a time), and handles encoded-name collisions by merging
   file-by-file without clobbering.
 - **Codex:** `~/.codex/sessions/.../rollout-*.jsonl` `cwd`, `~/.codex/config.toml`
   `[projects."<path>"]` section rename, and `~/.codex/state_5.sqlite`
@@ -721,6 +723,7 @@ apply displays apply counts (matching the historical plan-vs-apply split).
 | C4 | 12 hook events (SessionStart/UserPromptSubmit/Stop/StopFailure/PreToolUse/PostToolUse/PostToolUseFailure/PermissionRequest/Notification/PreCompact/PostCompact/SessionEnd) | Claude docs (code.claude.com/docs/en/hooks) | `src/lib/core/agent/lifecycle.ts` (CLAUDE_HOOK_EVENTS) | hook-event.test.ts: applyHookEvent transitions; hooks-install.test.ts: install + idempotent overwrite | missing event → status stale until the 15 s check |
 | C5 | SessionStart delayed until first prompt | R1 tested | `src/commands/agent/start.ts` ready→idle compensation | status detection: no-prompt start asserts idle | if Claude fires at boot → no impact (idempotent) |
 | C6 | session file at `~/.claude/sessions/<pid>.json` | reverse engineering | `src/lib/core/agent/session-id.ts` | agent-lifecycle: sessionId not pending | sessionId fails, falls back to PENDING |
+| C6a | `parkedJobId` in the session file, `resumeSessionId` in `~/.claude/jobs/<id>/state.json`, and `claude stop <id>` | live QA 2.1.358, 2026-12-24 | `src/lib/core/agent/claude-job.ts` | claude-job.test.ts | a session that moved to the background keeps the id of its old log |
 | C7 | session file has `{pid, sessionId, name}` | reverse engineering | `src/lib/core/agent/session-id.ts` | agent-sync: rename verifies name field | name sync verification fails (multmux doesn't depend on this field) |
 | C8 | `--name` sets session name | Claude docs | `src/lib/core/agent/providers/claude.ts` | agent-lifecycle: session file name === handle | if Claude ignores --name → handle still correct |
 | C9 | `--resume <uuid>` restores session | Claude docs | `src/commands/agent/start.ts` | agent-sync: capture after resume contains token | resume fails |

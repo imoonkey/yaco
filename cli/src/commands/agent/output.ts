@@ -11,6 +11,7 @@
  *  polls internally — not one subprocess per poll. */
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
+import { claudeJobOf, isMovedConversation } from "../../lib/core/agent/claude-job.ts";
 import { getProvider, hasProvider } from "../../lib/core/agent/providers/index.ts";
 import { decodeCursorToken } from "../../lib/core/agent/providers/output.ts";
 import {
@@ -19,7 +20,7 @@ import {
   type FollowEndReason,
   type FollowFrame,
 } from "../../lib/core/agent/providers/follow.ts";
-import { wentOn } from "../../lib/core/agent/providers/last-turn.ts";
+import { hasPrompt, wentOn } from "../../lib/core/agent/providers/last-turn.ts";
 import type { AgentOutputEvent, OutputCursor, ProviderOutput } from "../../lib/core/agent/providers/types.ts";
 import { validateName, type SessionState } from "../../lib/core/agent/model.ts";
 import { assertStarted } from "../../lib/core/agent/startup-screen.ts";
@@ -207,11 +208,12 @@ export interface AgentCompletionResult {
   text: string;
 }
 
-/** Where the wait begins. `from-start` reads the provider log from byte 0;
- *  `cursor` resumes from a previously captured, session-bound cursor. */
+/** `cursor` begins at the offset in its log, `from-start` at byte 0. With `after` (ms), the time
+ *  before a send or a start of this process, older records are no answer, and the session can
+ *  have a new id since the cursor was taken. */
 export type WaitOrigin =
-  | { kind: "from-start" }
-  | { kind: "cursor"; token: string; offset: number };
+  | { kind: "from-start"; after?: number }
+  | { kind: "cursor"; token: string; offset: number; after?: number };
 
 export interface WaitOptions {
   /** Max lifetime before a TIMEOUT error (ms). */
@@ -237,24 +239,23 @@ const DRAIN_POLLS = 4;
 /** Pick the wait origin for `send --wait`, capturing the cursor BEFORE the send.
  *
  *  A resolved cursor means a prior provider log exists — wait from there so a
- *  fast reply cannot land between send and wait. A null cursor is only safe to
- *  treat as "wait from log start" when NO provider log FILE existed before the
- *  send (true first prompt / Codex `awaiting-first-prompt`). If a log file
- *  already exists but its cursor is momentarily unresolvable — e.g. a pending
- *  session whose id the hook has not backfilled yet — from-start would replay
- *  that log's OLD final after backfill, so we fail instead. The discriminator is
- *  the actual presence of a log file, never the session-id state. */
+ *  fast reply cannot land between send and wait. If a log file exists at the path
+ *  of the session but its cursor is momentarily unresolvable, fail. Else the log is
+ *  not known: a first prompt has none yet, but a Codex session that was resumed
+ *  without its id has an old one and names it only at its first prompt. So that
+ *  wait reads from the start and takes only an answer from now on. */
 export async function resolveSendWaitOrigin(handle: string): Promise<WaitOrigin> {
   const { state, output } = resolveOutput(handle);
+  const after = Date.now();
   const cursor = await output.resolveCursor(state);
-  if (cursor) return { kind: "cursor", token: cursor.token, offset: cursor.offset };
+  if (cursor) return { kind: "cursor", token: cursor.token, offset: cursor.offset, after };
   if (await output.logExists(state)) {
     throw new CliError(
       ErrCode.NOT_FOUND,
       `provider log exists but its cursor is unresolved for "${handle}"`,
     );
   }
-  return { kind: "from-start" };
+  return { kind: "from-start", after };
 }
 
 /** Resolve a resume session's provider-log cursor from its resume id, before a
@@ -321,25 +322,30 @@ export async function waitForAgentCompletion(
   // A cursor origin must carry a token WE minted for THIS session/provider. A
   // malformed or foreign token is INVALID — we never read its embedded path.
   let startOffset = 0;
+  let sourcePath: string | undefined;
+  let followedId = state.sessionId;
   if (origin.kind === "cursor") {
     const decoded = decodeCursorToken(origin.token);
-    if (!decoded || decoded.provider !== state.provider || decoded.sessionId !== state.sessionId) {
+    if (!decoded || decoded.provider !== state.provider || (origin.after === undefined && decoded.sessionId !== state.sessionId)) {
       throw new CliError(ErrCode.INVALID, `cursor token does not match session "${handle}"`);
     }
     startOffset = origin.offset;
+    followedId = decoded.sessionId;
+    if (decoded.sessionId !== state.sessionId) sourcePath = decoded.path;
   }
 
   // Resolve the read path from the session's own provider, waiting (bounded by
   // the lifetime cap) for a not-yet-written log to appear. Re-read state each
   // poll so a pending→resolved sessionId (Codex first prompt) is picked up.
-  let sourcePath: string | undefined;
   /** The size of the log when the wait began to read it. */
   let sizeAtStart = 0;
   while (!sourcePath) {
-    const cursor = await output.resolveCursor(current());
+    const session = current();
+    const cursor = await output.resolveCursor(session);
     sourcePath = cursor ? decodeCursorToken(cursor.token)?.path : undefined;
     if (sourcePath) {
       sizeAtStart = cursor!.offset;
+      followedId = session.sessionId;
       break;
     }
     if (now() - start >= maxLifetimeMs || isGone()) {
@@ -360,7 +366,8 @@ export async function waitForAgentCompletion(
   // "caught up, nothing new" point. A captured question ends the wait; a dead
   // session is granted a bounded re-read before we conclude no final arrived.
   const onCaughtUp = async (ms: number) => {
-    if (firstEvent) {
+    movedTo = await newLog();
+    if (firstEvent || movedTo) {
       signal.aborted = true;
       return;
     }
@@ -377,10 +384,41 @@ export async function waitForAgentCompletion(
     await sleep(ms);
   };
 
-  await followOutput({
-    sourcePath,
-    startOffset,
-    classify: (line) => output.classifyLine(line),
+  let path = sourcePath;
+  let isElsewhere = false;
+  /** Of two polls: Claude can write the files of a job during the first one. */
+  const assertSameConversation = async ({ sessionId }: SessionState) => {
+    const wasElsewhere = isElsewhere;
+    isElsewhere = origin.kind === "cursor" && path === sourcePath && sessionId !== followedId && !(await hasPrompt(state, path, origin.offset));
+    if (isElsewhere && wasElsewhere) {
+      throw new CliError(ErrCode.CONFLICT, `session "${handle}" went on with another conversation. For its last answer: yaco agent wait ${handle} --idle`);
+    }
+  };
+  /** Another conversation in the same session gives no answer to this wait. */
+  const newLog = async () => {
+    const session = current();
+    const job = claudeJobOf(session);
+    if (!job || !isMovedConversation(job) || job.movedFrom !== followedId) {
+      await assertSameConversation(session);
+      return undefined;
+    }
+    const cursor = await output.resolveCursor({ ...session, sessionId: job.sessionId });
+    const newPath = cursor && decodeCursorToken(cursor.token)?.path;
+    return newPath ? { path: newPath, ...job } : undefined;
+  };
+  let movedTo: Awaited<ReturnType<typeof newLog>>;
+  /** In ms. Raised at a move: the new log starts with a copy of older records. */
+  let skipUntil = origin.after ?? -Infinity;
+  const isOldRecord = (line: string) => Date.parse((JSON.parse(line) as { timestamp?: string }).timestamp ?? "") <= skipUntil;
+  const followStart = now();
+
+  const follow = (from: number) => followOutput({
+    sourcePath: path,
+    startOffset: from,
+    classify: (line) => {
+      const event = output.classifyLine(line);
+      return event && !isOldRecord(line) ? event : null;
+    },
     emit: (frame) => {
       if (frame.type === "event") {
         if ((frame.event.kind === "final" || frame.event.kind === "question") && !firstEvent) {
@@ -394,15 +432,25 @@ export async function waitForAgentCompletion(
     now,
     sleep: onCaughtUp,
     pollMs,
-    maxLifetimeMs,
+    maxLifetimeMs: maxLifetimeMs - (now() - followStart),
     signal,
     // A session can die after writing its final record but before the closing
     // newline; flush that trailing record on end so the drain still finds it.
     flushPendingOnEnd: true,
   });
 
+  await follow(startOffset);
+  while (movedTo && !firstEvent) {
+    ({ path, sessionId: followedId } = movedTo);
+    skipUntil = Math.max(skipUntil, movedTo.movedAt);
+    movedTo = undefined;
+    sizeAtStart = 0;
+    signal.aborted = false;
+    await follow(0);
+  }
+
   if (firstEvent) {
-    const isOld = async () => eventEnd <= sizeAtStart && (state.resumedFrom !== undefined || await wentOn(state, sourcePath, eventEnd, sizeAtStart));
+    const isOld = async () => eventEnd <= sizeAtStart && (state.resumedFrom !== undefined || await wentOn(state, path, eventEnd, sizeAtStart));
     if (options.refuseOld && await isOld()) {
       throw new CliError(
         ErrCode.CONFLICT,

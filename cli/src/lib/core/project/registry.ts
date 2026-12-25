@@ -1,10 +1,6 @@
-/** The writers of the project registry, ${YACO_HOME}/projects.json.
- *
- *  Each change reads the whole list and writes it again, so it holds a lock: of two
- *  changes at the same time, the later write would drop what the other one added. The
- *  lock waits with a blocking sleep, so the app server changes the list through the CLI.
- *
- *  -> See: `doc/main/cli/paths.md`. */
+/** Each change writes the whole list, so without the lock one of two changes at the same time is
+ * lost. The lock waits with a blocking sleep, so the app server changes the list through the
+ * CLI. -> See: `doc/main/cli/paths.md` */
 
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -20,8 +16,6 @@ import { withLockSync } from "../task/lock.ts";
 
 const LOCK_TIMEOUT_MS = 5000;
 
-/** The list to change. A file that cannot be read stops the change: a write would drop
- *  what is in it. */
 export function readProjectsToChange(): Project[] {
   try {
     return readProjects();
@@ -34,8 +28,6 @@ export function readProjectsToChange(): Project[] {
   }
 }
 
-/** Change the list under its lock. `change` returns the new list, or null to keep the old
- *  one; an error in it writes nothing. */
 export function updateProjects(change: (projects: Project[]) => Project[] | null): Project[] | null {
   const file = registryTarget();
   return withLockSync(file, () => {
@@ -57,18 +49,12 @@ function writeProjects(file: string, projects: Project[]): void {
   replaceFile(file, JSON.stringify(onDisk, null, 2));
 }
 
-/** URL-safe project name: letters, digits, dot, underscore, dash. The bare
- *  `.` and `..` segments are rejected — they are not safe path segments. */
 const PROJECT_NAME_RE = /^[A-Za-z0-9._-]+$/;
 
 function isUrlSafeName(name: string): boolean {
   return PROJECT_NAME_RE.test(name) && name !== "." && name !== "..";
 }
 
-/** Register a project. Validates a URL-safe name and an absolute existing
- *  directory other than $HOME, and rejects duplicate names or duplicate normalized paths
- *  (equivalent absolute paths compare equal). Throws CliError
- *  (INVALID/CONFLICT) on any failure. Returns the added project. */
 export function addProject(input: { name: string; path: string }): Project {
   const rawPath = typeof input.path === "string" ? input.path : "";
   if (!isAbsolute(rawPath)) {
@@ -79,13 +65,9 @@ export function addProject(input: { name: string; path: string }): Project {
     throw new CliError(ErrCode.INVALID, `path is not an existing directory: ${resolved}`);
   }
   const path = canonicalPath(rawPath);
-  // A project's `.yaco/` at $HOME would sit on top of the runtime home.
   if (path === canonicalPath(homedir())) {
     throw new CliError(ErrCode.INVALID, `path must not be the home directory: ${path}`);
   }
-  // Validate the original string (no trimming): the URL-safe charset already
-  // excludes whitespace, so a leading/trailing space must be rejected, not
-  // silently stripped into a different stored name.
   const name = typeof input.name === "string" ? input.name : "";
   if (!isUrlSafeName(name)) {
     throw new CliError(
@@ -107,8 +89,6 @@ export function addProject(input: { name: string; path: string }): Project {
   return project;
 }
 
-/** Remove a project by name. Throws CliError(NOT_FOUND) when no project
- *  with that name is registered. Returns the removed project. */
 export function removeProject(name: string): Project {
   let removed: Project | undefined;
   updateProjects((projects) => {
@@ -119,7 +99,6 @@ export function removeProject(name: string): Project {
   return removed!;
 }
 
-/** Put the projects in the order of `names`, which must name each one once. */
 export function reorderProjects(names: string[]): Project[] {
   return updateProjects((projects) => {
     const byName = new Map(projects.map((project) => [project.name, project]));

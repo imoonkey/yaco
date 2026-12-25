@@ -1,11 +1,4 @@
-/** `yaco worktree cleanup <slug>` — remove worktree dir + branch.
- *
- *  Conservative by default: refuses to delete an unmerged branch (`git
- *  branch -d` semantics), and a worktree with a yaco session, changes or local
- *  files (`keep-reasons.ts`). `--force` switches to `git worktree remove
- *  --force` and `git branch -D`. Tolerant of partially-cleaned state
- *  (missing dir, missing branch) — each step is independent.
- */
+/** -> See: `doc/main/cli/worktree.md` */
 
 import { existsSync, realpathSync } from "node:fs";
 
@@ -17,8 +10,6 @@ import { worktreeBranch, worktreePath } from "./convention.ts";
 
 export interface CleanupOptions {
   force?: boolean;
-  /** The local branch that must have all commits of the worktree's branch. Without it,
-   *  git compares with the upstream of the branch, or else with HEAD of the primary checkout. */
   base?: string;
   cwd?: string;
 }
@@ -67,7 +58,6 @@ export function cleanupWorktree(slug: string, opts: CleanupOptions = {}): Cleanu
     }
     result.removed.worktree = true;
   } else {
-    // Clean up stale entry if git still tracks it.
     runGit(["worktree", "prune"], repoRoot);
   }
 
@@ -104,7 +94,6 @@ function assertMergedInto(repoRoot: string, branch: string, base: string, prefix
   if (r.status !== 0) throw new CliError(ErrCode.CONFLICT, `${prefix}${branch} is not merged into ${base}`);
 }
 
-/** Names all the reasons, because `--force` goes past all of them. */
 function assertNothingToKeep(worktreeDir: string): void {
   const reasons = [sessionReason, changesReason, localFilesReason].flatMap((find) => {
     try {

@@ -1,14 +1,9 @@
-/** Shared hook-capability helpers. Hook config mutation is delegated to the
- *  existing lifecycle installers; this module exposes the config path, install
- *  and probe of each provider for the registry. */
-
 import { existsSync } from "fs";
 import { isAbsolute, join } from "path";
 import { ensureClaudeHooks, ensureCodexHooks, readHookConfig } from "../lifecycle.ts";
 import { userHome } from "./provider-home.ts";
 import type { HookState, ProviderHooks } from "./types.ts";
 
-/** A YACO-managed hook entry runs `<yaco> agent hook-event <Event>`. */
 function hookState(configPath: string): HookState {
   const config = readHookConfig(configPath);
   if (!config) return { kind: "broken", reason: `${configPath} is not a valid hook config — repair it, then run \`yaco install\`` };

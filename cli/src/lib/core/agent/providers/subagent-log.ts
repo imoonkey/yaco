@@ -1,7 +1,5 @@
-/** The log of a subagent: which file it is, and that it is of this session. The id comes
- *  from a page, so nothing is read that the provider does not name as a subagent of it.
- *
- *  -> See: `doc/main/cli/providers.md#subagents`. */
+/** The id comes from a page, so nothing is read that the provider does not name as a subagent of
+ * the session. -> See: `doc/main/cli/providers.md#subagents` */
 
 import { readdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
@@ -14,11 +12,10 @@ export interface SubagentLog {
   parseLine: LineParser;
   name: string;
   role?: string;
-  /** The call that started it: Claude only. */
   callId?: string;
 }
 
-/** A path has other characters. */
+/** Nothing that can leave the folder: the id is a part of a path. */
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 async function readMeta(path: string): Promise<Record<string, unknown> | null> {
@@ -29,8 +26,6 @@ async function readMeta(path: string): Promise<Record<string, unknown> | null> {
   }
 }
 
-/** Claude has a folder for each session, and in it a log and a small file about each
- *  subagent, also of one that a subagent started. */
 async function claudeSubagentLog(session: SessionState, id: string): Promise<SubagentLog | null> {
   const log = resolveClaudeLogPath(session);
   if (!log) return null;
@@ -51,7 +46,6 @@ async function claudeSubagentLog(session: SessionState, id: string): Promise<Sub
   return null;
 }
 
-/** Codex keeps it as it keeps the log of a session. The first record names the parent. */
 async function codexSubagentLog({ sessionId }: SessionState, id: string): Promise<SubagentLog | null> {
   const path = await resolveCodexLogPath({ sessionId: id });
   if (!path?.endsWith(`-${id}.jsonl`)) return null;
@@ -69,12 +63,9 @@ async function codexSubagentLog({ sessionId }: SessionState, id: string): Promis
 
 const RESOLVERS = new Map([["claude", claudeSubagentLog], ["codex", codexSubagentLog]]);
 
-/** What was found stays true, and a poll asks for it again and again. */
 const found = new Map<string, SubagentLog>();
 const MAX_FOUND = 500;
 
-/** Null when `id` names no subagent of the session, or it has no log yet. `id` is that of the
- *  subagent; for Claude also that of the call, because a call that runs tells no other. */
 export async function resolveSubagentLog(session: SessionState, id: string): Promise<SubagentLog | null> {
   if (!ID.test(id)) return null;
   const key = JSON.stringify([session.provider, session.sessionPath, session.sessionId, id]);

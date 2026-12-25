@@ -220,7 +220,7 @@ function RefSearchDropdownInner({ onSelect, onClose, projectName, worktree, posS
               onClick={() => { setActiveTab(tab.id); setFocusIdx(0) }}
               className={`px-1.5 py-0.5 rounded text-ui-xs cursor-pointer ${isActive ? 'font-semibold' : 'font-normal'}`}
               style={{
-                color: isActive ? 'var(--sol-blue)' : 'var(--sol-text)',
+                color: isActive ? 'var(--sol-accent)' : 'var(--sol-text)',
                 backgroundColor: isActive ? 'color-mix(in srgb, var(--sol-accent) 10%, transparent)' : 'transparent',
                 transition: 'all 100ms',
               }}
@@ -292,7 +292,7 @@ function CommitRow({ item }: { item: RefItem }) {
     <div className="flex items-center gap-1.5 w-full min-w-0">
       <span
         className="shrink-0 text-ui-sm font-semibold"
-        style={{ fontFamily: 'var(--font-mono)', color: 'var(--sol-blue)' }}
+        style={{ fontFamily: 'var(--font-mono)', color: 'var(--sol-accent)' }}
       >{item.hash}</span>
       <span className="truncate flex-1 min-w-0">{item.label.slice((item.hash?.length ?? 0) + 1)}</span>
       <span

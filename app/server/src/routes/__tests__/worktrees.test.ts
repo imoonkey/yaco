@@ -131,6 +131,19 @@ describe('GET /:project — worktrees', () => {
     expect(before.equals(await index())).toBe(true)
   })
 
+  it('answers many requests at once with at most two reads', async () => {
+    const trace = join(externalParent, 'trace')
+    vi.stubEnv('GIT_TRACE', trace)
+    try {
+      await Promise.all(Array.from({ length: 20 }, fetchWorktrees))
+    } finally {
+      vi.unstubAllEnvs()
+    }
+    const reads = (await readFile(trace, 'utf-8')).match(/built-in: git for-each-ref/g) ?? []
+    expect(reads.length).toBeGreaterThan(0)
+    expect(reads.length).toBeLessThanOrEqual(2)
+  })
+
   it('counts ahead/behind the same way for a branch worktree and a detached one', async () => {
     const branchPath = join(externalParent, 'on-branch')
     const detachedPath = join(externalParent, 'detached')

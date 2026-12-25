@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { handleTask } from "../../../../src/commands/task/index.ts";
 import { runList } from "../../../../src/commands/task/list.ts";
 import { isOk } from "../../../../src/lib/core/result.ts";
 
@@ -66,6 +67,30 @@ describe("yaco task list", () => {
       const v = r.value as { tasks: Record<string, unknown>; tasksPath: string };
       expect(Object.keys(v.tasks)).toEqual(["alpha"]);
       expect(v.tasksPath).toBe(resolve(repo, ".yaco", "plan", "tasks"));
+    }
+  });
+
+  it("--grep keeps the tasks with the text in the title or the description, in any case", async () => {
+    const task = { parent: null, depends: [], state: "ready" };
+    const repo = repoWith({
+      alpha: { ...task, title: "Retry the Export" },
+      beta: { ...task, title: "Second", description: "The export\n  retries twice" },
+      gamma: { ...task, title: "Third" },
+    });
+    const found = async (grep: string) => {
+      const r = await runList({ json: true, repo, grep });
+      return isOk(r) && Object.keys((r.value as { tasks: object }).tasks);
+    };
+    expect(await found("EXPORT")).toEqual(["alpha", "beta"]);
+    expect(await found("export retries")).toEqual(["beta"]);
+    expect(await found("a.*")).toEqual([]);
+    const none = await runList({ json: false, repo, grep: "nothing" });
+    expect(none).toMatchObject({ value: { text: expect.stringContaining('(no active tasks with "nothing" in ') } });
+  });
+
+  it("--grep needs a text", async () => {
+    for (const argv of [["list", "--grep"], ["list", "--grep="], ["list", "--grep", " "]]) {
+      await expect(handleTask(argv, { json: false })).rejects.toThrow("--grep requires a text");
     }
   });
 });

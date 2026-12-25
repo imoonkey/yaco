@@ -6,9 +6,7 @@ import {
   buildSpeakifyUserMessage,
 } from './voice-prompts'
 
-/** Quality first. The spoken paraphrase must preserve the original language
- *  (small/fast models translate 中文→English), so a capable instruction-follower
- *  leads and the fast model is only the last fallback. */
+/** Quality first: small models translate a Chinese notice into English. */
 const DEFAULT_MODELS = [
   'openai/gpt-oss-120b',
   'qwen/qwen3.6-27b',
@@ -17,10 +15,6 @@ const DEFAULT_MODELS = [
 
 const TIMEOUT_MS = 5000
 
-/** The spoken paraphrase preserves the message's information (not a summary), so it
- *  needs room — a faithful rendering of the full notice can be a short paragraph.
- *  Bounded by tokens (not truncated mid-thought) with the raw notice as the
- *  fallback when slow. */
 const MAX_TOKENS = 2048
 
 function stripOuterFence(text: string): string {
@@ -77,10 +71,6 @@ function cleanFormatterOutput(text: string): string {
   return stripSurroundingQuotes(withoutBoilerplate).trim()
 }
 
-/**
- * Parse formatter model list from env vars.
- * Priority: VOICE_FORMATTER_MODELS (comma-separated) > GROQ_FORMATTER_MODEL (single) > defaults.
- */
 export function resolveFormatterModels(): string[] {
   return (
     parseModelEnv(process.env.VOICE_FORMATTER_MODELS) ??
@@ -88,7 +78,6 @@ export function resolveFormatterModels(): string[] {
   )
 }
 
-/** Spoken-paraphrase model list. Priority: VOICE_SPEAK_MODELS > quality-first defaults. */
 export function resolveSpeakModels(): string[] {
   return parseModelEnv(process.env.VOICE_SPEAK_MODELS) ?? DEFAULT_MODELS
 }
@@ -100,27 +89,16 @@ export interface FormatResult {
   warning?: string
 }
 
-/** Concise reason for a failed formatter attempt, so the cause (rate limit vs
- *  timeout vs empty) is visible in the server log instead of silently swallowed.
- *  Duck-typed on the error shape (the OpenAI error classes aren't always present,
- *  e.g. under test mocks). */
 function describeFormatError(err: unknown): string {
   const status = (err as { status?: unknown })?.status
   if (typeof status === 'number') {
     const code = (err as { code?: unknown }).code
-    return `HTTP ${status}${typeof code === 'string' ? ` ${code}` : ''}` // e.g. "HTTP 429 rate_limit_exceeded"
+    return `HTTP ${status}${typeof code === 'string' ? ` ${code}` : ''}`
   }
-  if (err instanceof Error) return err.constructor?.name || err.name || 'Error' // e.g. APITimeoutError
+  if (err instanceof Error) return err.constructor?.name || err.name || 'Error'
   return String(err)
 }
 
-/**
- * Try each model in order until one returns complete, non-empty cleaned output. All share
- * the same API key + base URL. Returns `{ text, model }` on the first success, or
- * `null` when every model fails, returns empty or stops at the token limit — the caller owns the fallback
- * (the formatter falls back to the raw transcript, the rewrite to the raw notice),
- * so the raw value is never wrapped inside this loop.
- */
 async function completeWithFallback(
   models: string[],
   systemPrompt: string,
@@ -130,9 +108,7 @@ async function completeWithFallback(
   const client = new OpenAI({
     apiKey: process.env.GROQ_API_KEY,
     baseURL: process.env.VOICE_FORMATTER_BASE_URL || 'https://api.groq.com/openai/v1',
-    // No SDK-level retries: the sequential model fallback below IS our retry, and
-    // the default maxRetries (2) would multiply each model's timeout up to 3×,
-    // blowing past the caller's budget and forcing a raw fallback.
+    // The next model is the retry. Those of the SDK would multiply the timeout by 3.
     maxRetries: 0,
   })
 
@@ -172,10 +148,6 @@ async function completeWithFallback(
   return null
 }
 
-/**
- * STT formatter: clean a raw transcript into insertable text. Thin wrapper over
- * completeWithFallback that owns the raw-transcript fallback.
- */
 export async function formatWithFallback(
   models: string[],
   systemPrompt: string,
@@ -191,12 +163,6 @@ export async function formatWithFallback(
   }
 }
 
-/**
- * Paraphrase a written status notification into natural spoken text for TTS,
- * preserving the information (structure described, not summarized away). Returns
- * the raw notice unchanged on any failure/empty/timeout — the v1 string is already
- * speakable, just not pretty.
- */
 export async function rewriteForSpeech(text: string): Promise<string> {
   const result = await completeWithFallback(
     resolveSpeakModels(),

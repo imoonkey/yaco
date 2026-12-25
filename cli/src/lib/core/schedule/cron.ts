@@ -1,18 +1,13 @@
-/** Cron times with five fields: minute, hour, day of month, month, day of week.
- *  A field is `*`, a number, a range `a-b`, a step `/n` after `*` or a range, or a list of
- *  these. All times are in the time zone of this computer. */
-
 export interface Cron {
   minutes: Set<number>;
   hours: Set<number>;
   days: Set<number>;
   months: Set<number>;
   weekdays: Set<number>;
-  /** True when both day fields are set. As in cron, one that matches is then enough. */
   eitherDay: boolean;
-  /** True when the hour field names hours. Each time is then a local time that comes one time
-   *  in a day, also over a clock change. With `*`, it follows the
-   *  clock: a time that the change removes is lost, and one that it repeats comes again. */
+  /** The hour field names hours. Each time then comes one time in a day, also over a clock
+   * change. With `*` it follows the clock: a time that the change removes is lost, and one that
+   * it repeats comes again. */
   fixedHours: boolean;
 }
 
@@ -39,7 +34,6 @@ function parseField(text: string, min: number, max: number): Set<number> | null 
   return values;
 }
 
-/** The parsed times, or null when `text` is not a cron text. */
 export function parseCron(text: string): Cron | null {
   const fields = text.trim().split(/\s+/);
   if (fields.length !== FIELD_COUNT) return null;
@@ -67,7 +61,6 @@ function matchesDay(cron: Cron, date: Date): boolean {
   return cron.eitherDay ? day || weekday : day && weekday;
 }
 
-/** The minutes that the clock went forward in the 24 hours before `date`. */
 function skippedMinutes(date: Date): number {
   return Math.max(0, new Date(date.getTime() - DAY_MS).getTimezoneOffset() - date.getTimezoneOffset());
 }
@@ -83,8 +76,8 @@ export function matchesCron(cron: Cron, date: Date): boolean {
   return [now, now - skippedMinutes(date)].some((time) => matchesTime(time) && comesNow(time));
 }
 
-/** The first matching minute after `after`, or null when there is none. It goes through
- *  the real minutes of a day, so it agrees with `matchesCron` over a clock change. */
+/** Null when there is none. It goes through the real minutes of a day, so it agrees with
+ * `matchesCron` over a clock change. */
 export function nextCronTime(cron: Cron, after: Date): Date | null {
   const first = floorToMinute(after) + MINUTE_MS;
   for (let offset = 0; offset < SEARCH_DAYS; offset++) {

@@ -127,7 +127,7 @@ describe("tmux global handles", () => {
 
       // A shell has no input box; a plain send looks for none while the session asks.
       writeState({ ...makeState(handle, projectPath), status: "blocked", blockReason: "question" });
-      await sendExclusive(handle, "echo ping-test");
+      await sendExclusive(handle, "echo ping-test", { from: null });
 
       await waitFor(async () => {
         const output = await capture(handle, { lines: 20 });

@@ -66,6 +66,8 @@ step ends. The script must work with bash 3.2, the version of macOS.
 `scripts/verify.test.sh` is its hermetic test; pass the path of another bash to
 test with it.
 
+`node scripts/comment-share.mjs` gives the share of comment lines for each package (`--files`: for each file). `--proof <before> [<after>]` fails when two commits differ in more than comments; directives such as `eslint-disable` count as code. `scripts/comment-share.test.mjs` is its test.
+
 ## Worktrees: share the dependencies, never the workspace links
 
 A git worktree does not carry the gitignored `node_modules`, so

@@ -36,16 +36,16 @@ export const editorTheme = EditorView.theme({
   },
   '.cm-gutters': {
     backgroundColor: 'var(--sol-editor-bg)',
-    color: 'var(--sol-syntax-comment)',
+    color: 'var(--sol-base1)',
     borderRight: 'none',
   },
   '.cm-lineNumbers .cm-gutterElement': {
-    color: 'var(--sol-syntax-comment)',
+    color: 'var(--sol-base1)',
     padding: '0 8px 0 4px',
     minWidth: '3ch',
   },
   '.cm-foldGutter .cm-gutterElement': {
-    color: 'var(--sol-syntax-comment)',
+    color: 'var(--sol-base1)',
     padding: '0 2px',
   },
   '.cm-activeLineGutter': {
@@ -55,16 +55,16 @@ export const editorTheme = EditorView.theme({
   '.cm-foldPlaceholder': {
     backgroundColor: 'var(--sol-editor-widget-bg)',
     border: '1px solid var(--sol-border)',
-    color: 'var(--sol-text)',
+    color: 'var(--sol-base01)',
   },
   '.cm-tooltip': {
     backgroundColor: 'var(--sol-editor-widget-bg)',
     border: '1px solid var(--sol-border)',
-    color: 'var(--sol-text)',
+    color: 'var(--sol-base01)',
   },
   '.cm-panels': {
     backgroundColor: 'var(--sol-editor-widget-bg)',
-    color: 'var(--sol-text)',
+    color: 'var(--sol-base01)',
   },
   '.cm-searchMatch': {
     backgroundColor: 'var(--sol-search-match-bg)',
@@ -142,20 +142,20 @@ export const editorTheme = EditorView.theme({
     alignItems: 'center',
     padding: '4px 8px',
     borderBottom: '1px solid var(--sol-border)',
-    color: 'var(--sol-text-faint)',
+    color: 'var(--sol-base1)',
     fontSize: 'var(--text-ui-sm)',
   },
   '.cm-diff-popup-close': {
     background: 'none',
     border: 'none',
-    color: 'var(--sol-text-faint)',
+    color: 'var(--sol-base1)',
     cursor: 'pointer',
     fontSize: 'var(--text-ui-xl)',
     lineHeight: '1',
     padding: '0 2px',
   },
   '.cm-diff-popup-close:hover': {
-    color: 'var(--sol-text)',
+    color: 'var(--sol-base01)',
   },
   '.cm-diff-popup-body': {
     padding: '4px 0',
@@ -176,7 +176,7 @@ export const editorTheme = EditorView.theme({
     color: 'var(--sol-red)',
   },
   '.cm-diff-popup-normal': {
-    color: 'var(--sol-text)',
+    color: 'var(--sol-base00)',
   },
   '.cm-diff-popup-badge': {
     fontSize: 'var(--text-ui-sm)',
@@ -186,7 +186,7 @@ export const editorTheme = EditorView.theme({
     background: 'none',
     border: '1px solid var(--sol-border)',
     borderRadius: 'calc(3px * var(--round))',
-    color: 'var(--sol-text)',
+    color: 'var(--sol-base01)',
     cursor: 'pointer',
     fontSize: 'var(--text-ui-sm)',
     padding: '0 4px',
@@ -205,7 +205,7 @@ export const editorTheme = EditorView.theme({
     width: '28px',
     textAlign: 'right',
     paddingRight: '6px',
-    color: 'var(--sol-text-faint)',
+    color: 'var(--sol-base1)',
     userSelect: 'none',
   },
   '.cm-diff-popup-showmore': {
@@ -226,7 +226,8 @@ export const editorTheme = EditorView.theme({
  * HighlightStyle.define() generates CSS class rules (e.g. `.tok-keyword { color: ... }`),
  * so var() values cascade with data-theme — no compartment needed.
  *
- * Each color is a token with a value per theme.
+ * In Solarized the accent colors (green, cyan, blue, etc.) are identical across light/dark.
+ * Gray-scale colors (comments, modifiers) use semantic vars that flip per theme.
  */
 export const editorHighlight = HighlightStyle.define([
   { tag: tags.comment, color: 'var(--sol-syntax-comment)', fontStyle: 'italic' },

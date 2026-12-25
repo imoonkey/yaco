@@ -11,18 +11,10 @@ import { loadWweb, type WwebModule } from './load'
 import { channelScopeDir } from 'yaco-cli/core/paths'
 
 const SESSION_DIR = join(channelScopeDir('whatsapp'), 'session')
-// LocalAuth nests another "session" directory inside SESSION_DIR for the
-// browser profile (userDataDir).
 const PROFILE_DIR = join(SESSION_DIR, 'session')
 
-/** If a previous Puppeteer Chrome was orphaned (e.g. unclean exit), its
- *  SingletonLock symlink still references the dead/alive PID. Chrome refuses
- *  to start with a live foreign PID. This sweep:
- *    - parses the lock target `<hostname>-<pid>`
- *    - if the PID is alive AND its cmdline points at our profile dir, kills it
- *    - removes Singleton{Lock,Socket,Cookie} symlinks regardless (Chrome will
- *      recreate them, and stale symlinks confuse some versions)
- *  Runs synchronously at boot; the I/O is a few stat/unlink syscalls. */
+/** Chrome does not start while the lock of an orphan is there. Kill the orphan only when its
+ * command line names our profile. */
 function cleanupStaleChromeSingleton(): void {
   if (!existsSync(PROFILE_DIR)) return
   const lockPath = join(PROFILE_DIR, 'SingletonLock')
@@ -38,13 +30,10 @@ function cleanupStaleChromeSingleton(): void {
       if (cmdline.includes(PROFILE_DIR)) {
         try {
           process.kill(pid, 'SIGTERM')
-          // Give Chrome up to 1s to exit; busy-poll /proc since we're at boot
-          // and no event loop work is pending yet.
           const deadline = Date.now() + 1000
           while (Date.now() < deadline) {
             try { readFileSync(`/proc/${pid}/cmdline`) } catch { break }
           }
-          // If still alive, escalate.
           try { readFileSync(`/proc/${pid}/cmdline`); process.kill(pid, 'SIGKILL') } catch { /* gone */ }
           console.warn(`[whatsapp] killed orphan Chrome pid=${pid} holding SingletonLock`)
         } catch (e) {
@@ -69,38 +58,26 @@ export interface WhatsAppLoginState {
   startedAt?: string
   updatedAt?: string
   ready: boolean
-  /** The chat JID this bot is locked to, if WHATSAPP_CHAT_JID is set. */
   boundChat?: string
-  /** True when running in discovery mode (no env, bot is silent + logging chat JIDs). */
   discoveryMode: boolean
 }
 
 let client: Client | null = null
 let state: WhatsAppLoginState = { phase: 'idle', ready: false, discoveryMode: false }
 let initInflight: Promise<void> | null = null
-/** Bumped by every endSession(). `client` cannot be published until the optional
- *  module has loaded, so a stop landing in that window finds nothing to destroy
- *  and returns clean; a start must therefore be able to recognise that it has
- *  been superseded rather than go on to launch a browser nobody asked for. */
+/** `client` is not set while the module loads, so a stop finds nothing to destroy then. The start
+ * sees by this number that it must not go on. */
 let stopGeneration = 0
-/** Physical release of what a session held: the browser, its profile directory
- *  and the taps. Ownership flips synchronously in endSession() so a restart
- *  wins the race, but the resources are not actually free until this settles —
- *  and the next session reuses the very same profile directory. Every start
- *  therefore waits on it, and every teardown queues behind the last. */
+/** The next session uses the same profile directory, so each start waits until the browser gave
+ * it back. */
 let teardown: Promise<void> = Promise.resolve()
 let myJid: string | null = null
 const router = createRouter(whatsappStore)
 
 const BOUND_CHAT_JID = (process.env.WHATSAPP_CHAT_JID ?? '').trim() || null
 
-// Body-content dedup: mark a (chat, body) pair as "we just sent this"
-// BEFORE awaiting msg.reply(). When the matching message_create event
-// arrives (same chat + same body), it's our reply — skip it.
-//
-// Why not dedup by message id: msg.reply() returns the sent Message AFTER
-// the message_create event already fires, so id-based dedup is racy and
-// causes infinite reply loops.
+// Not by message id: `message_create` fires before msg.reply() returns the id, and the bot would
+// answer itself without end.
 interface SentMarker { chat: string; body: string; ts: number }
 const recentlySent: SentMarker[] = []
 const SENT_TTL_MS = 10_000
@@ -125,13 +102,9 @@ function consumeOurReply(chat: string, body: string): boolean {
   return true
 }
 
-/** whatsapp-web.js 1.34.7 spreads the prepared media model into the outgoing
- *  message, where the model's private `__x_id` shadows the message's own id and
- *  every media send throws "Data passed to getter must include an id property".
- *  Making the field non-enumerable keeps it out of that spread. Evaluated before
- *  each media send because the library re-injects `window.WWebJS` on navigation.
- *  Upstream fix: wwebjs/whatsapp-web.js#201923 — delete this once a release
- *  carries it. */
+/** whatsapp-web.js 1.34.7: `__x_id` of the media hides the id of the message, and each media send
+ * throws. Again before each send, because a navigation injects the library again. Delete it with
+ * the release of wwebjs/whatsapp-web.js#201923. */
 const HIDE_MEDIA_MODEL_ID = `(() => {
   const prepare = window.WWebJS.processMediaData
   if (prepare.hidesModelId) return
@@ -175,23 +148,19 @@ async function renderQrAscii(qrRaw: string): Promise<string> {
 }
 
 async function handleMessage(msg: Message): Promise<void> {
-  if (!msg.fromMe) return // only react to messages YOU send
+  if (!msg.fromMe) return
 
   const conversationId = msg.id.remote
 
-  // Skip group chats — bot is single-conversation by design.
+  // A group: the bot must not answer there.
   if (conversationId.endsWith('@g.us')) return
 
   const text = msg.body ?? ''
   if (!text.trim() && !msg.hasMedia) return
 
-  // Strict explicit override: if WHATSAPP_CHAT_JID is set, only that chat.
   if (BOUND_CHAT_JID && conversationId !== BOUND_CHAT_JID) return
 
-  // Otherwise: TOFU. authorize() atomically binds the first chat seen
-  // and persists to ${YACO_HOME}/channels/whatsapp/auth.json. Subsequent
-  // boots restore the binding. Other chats return 'deny' and are silently
-  // dropped — your normal contact conversations are protected.
+  // The first chat becomes the only one; the bot must not answer the contacts of the user.
   if (!BOUND_CHAT_JID) {
     const before = getAuthSnapshot().tofuBound
     const decision = await authorize(conversationId)
@@ -201,7 +170,6 @@ async function handleMessage(msg: Message): Promise<void> {
     }
   }
 
-  // Body-content dedup: skip our own bot replies that fired message_create.
   if (consumeOurReply(conversationId, text)) return
 
   if (msg.hasMedia) {
@@ -214,7 +182,7 @@ async function handleMessage(msg: Message): Promise<void> {
   const sendReply = async (reply: ChannelReply): Promise<void> => {
     if (reply.kind === 'text') {
       if (!reply.text) return
-      // Mark BEFORE awaiting reply — message_create can fire before reply resolves.
+      // Before the await: message_create can fire before reply resolves.
       markOurReply(conversationId, reply.text)
       try {
         await msg.reply(reply.text)
@@ -223,13 +191,12 @@ async function handleMessage(msg: Message): Promise<void> {
       }
       return
     }
-    // file attachment
     try {
       const { MessageMedia } = await loadWweb()
       const media = MessageMedia.fromFilePath(reply.path)
       media.filename = reply.filename
       await client?.pupPage?.evaluate(HIDE_MEDIA_MODEL_ID)
-      // Caption (if any) becomes a separate message.body — also dedup it.
+      // The caption becomes a message of its own.
       if (reply.caption) markOurReply(conversationId, reply.caption)
       await msg.reply(media, undefined, reply.caption ? { caption: reply.caption } : undefined)
     } catch (e) {
@@ -240,10 +207,6 @@ async function handleMessage(msg: Message): Promise<void> {
     }
   }
 
-  // Read-only commands (/help, /p, /s, /who, /last, /file) bypass the
-  // per-conversation queue so they respond instantly even if a passthrough
-  // is in flight. State-changing commands (/use, /new, /exit) and
-  // passthroughs stay queued to preserve ordering of binding mutations.
   const command = router.parseCommand(text)
   if (command && router.isReadOnlyCommand(command.name)) {
     const reply = await router.dispatch({ conversationId }, command)
@@ -256,8 +219,6 @@ async function handleMessage(msg: Message): Promise<void> {
 
 export function initWhatsApp(): Promise<void> {
   if (initInflight) return initInflight
-  // If a prior init failed or the client got disconnected, the `client` ref
-  // may still be set but is unusable. End that session and re-init from scratch.
   if (client && (state.phase === 'failed' || state.phase === 'disconnected')) {
     const stale = endSession()
     void releaseSession(async () => {
@@ -266,8 +227,6 @@ export function initWhatsApp(): Promise<void> {
   }
   if (client) return Promise.resolve()
 
-  // Published synchronously so a caller that returns getLoginState() right
-  // after firing this off already sees the transition.
   setState({
     phase: 'awaiting-qr',
     startedAt: new Date().toISOString(),
@@ -279,8 +238,7 @@ export function initWhatsApp(): Promise<void> {
     discoveryMode: false,
   })
 
-  // Only clear the slot if it is still ours: a stop plus a restart can install
-  // a newer start before this one unwinds.
+  // A stop and a restart can have put a newer start here.
   const started: Promise<void> = startClient()
     .finally(() => { if (initInflight === started) initInflight = null })
   initInflight = started
@@ -291,8 +249,7 @@ async function startClient(): Promise<void> {
   const generation = stopGeneration
   const superseded = (): boolean => generation !== stopGeneration
 
-  // First, before any side effect: whatsapp-web.js is optional, so its absence
-  // is a normal outcome that must surface as a legible phase, not a crash.
+  // First: the module is optional, and its absence is a normal phase.
   let wweb: WwebModule
   try {
     wweb = await loadWweb()
@@ -303,24 +260,17 @@ async function startClient(): Promise<void> {
     console.error(`[whatsapp] ${message}`)
     return
   }
-  // A previous session may still be handing back the browser profile this one
-  // is about to open, and logout's `rm -rf` of it runs in there too.
+  // The browser before this one can still have the profile, and a logout deletes it there.
   await teardown
   if (superseded()) return
 
-  // From here to `client = wa` there is no await, so a stop can no longer slip
-  // between the decision to start and the client becoming visible to it.
+  // No await from here to `client = wa`, or a stop could miss the client.
   const { Client, LocalAuth } = wweb
 
-  // Belt-and-suspenders: if any Chrome from a prior unclean exit still
-  // holds our profile's SingletonLock, kill it now so puppeteer can take
-  // the lock cleanly.
   cleanupStaleChromeSingleton()
 
   sweepStaleTaps()
 
-  // Eager-load any persisted TOFU binding so status reports it correctly
-  // before the first inbound message arrives.
   void ensureAuthLoaded().then(() => {
     setState({ boundChat: BOUND_CHAT_JID ?? getAuthSnapshot().tofuBound ?? undefined })
   })
@@ -345,9 +295,8 @@ async function startClient(): Promise<void> {
   })
   client = wa
 
-  // A superseded client is a ghost: a stop has already taken it out of service
-  // but destroy() is asynchronous, so it keeps emitting for a while. Its events
-  // must not touch state the stop (or a restart behind it) now owns.
+  // destroy() is asynchronous, so a stopped client still sends events. They must not change the
+  // state.
   wa.on('qr', (qrRaw: string) => {
     if (superseded()) return
     setState({ phase: 'awaiting-qr', qrRaw, ready: false })
@@ -393,16 +342,14 @@ async function startClient(): Promise<void> {
     await wa.initialize()
     if (!superseded()) return
   } catch (err) {
-    // A stop tears the client down mid-initialize; the resulting rejection is
-    // the stop working, not a failure to report over the state it left.
     if (!superseded()) {
       endSession()
       setState({ phase: 'failed', error: (err as Error).message, ready: false, qrAscii: undefined, qrRaw: undefined })
       console.error('[whatsapp] initialize failed:', err)
     }
   }
-  // The browser can be up although the page did not load, or although a stop
-  // destroyed the client: during the launch, the client does not have it yet.
+  // The browser can be up although the page did not load, or although a stop destroyed the client:
+  // during the launch, the client does not have it yet.
   await releaseSession(async () => {
     try { await wa.destroy() } catch (e) { console.warn('[whatsapp] destroy failed:', e) }
   })
@@ -420,33 +367,23 @@ export async function logoutWhatsApp(): Promise<void> {
         console.warn('[whatsapp] destroy failed:', e)
       }
     }
-    // Inside the release, so it lands after the browser lets the directory go
-    // and before any replacement session starts using it again.
+    // In the release: after the browser gave the directory back, and before the next session uses
+    // it.
     spawnSync('rm', ['-rf', SESSION_DIR], { stdio: 'ignore' })
   })
 }
 
-/** Takes the channel out of service and hands back the client to tear down.
- *
- *  Every shared-state mutation a stop performs happens here, synchronously,
- *  before the caller awaits any teardown I/O — so a restart racing that I/O
- *  starts cleanly and is not clobbered when the teardown finally unwinds.
- *  Supersedes any start (including one still loading, hence invisible as a
- *  `client`), and drops the inflight slot so the next initWhatsApp() begins a
- *  fresh start rather than handing back the one this call just cancelled. */
+/** All shared state changes here before the caller awaits, so that a restart during the teardown
+ * starts clean. */
 function endSession(): Client | null {
   stopGeneration += 1
   initInflight = null
-  // myJid doubles as the message listener's readiness token, and it belongs to
-  // the session being ended: left behind, it tells the *next* client's
-  // message_create that it is ready before that client has said so.
   myJid = null
   const stale = client
   client = null
   return stale
 }
 
-/** Queues one session's physical release onto the teardown chain. */
 function releaseSession(work: () => Promise<void>): Promise<void> {
   const done = teardown.then(work, work)
   teardown = done.catch(() => undefined)

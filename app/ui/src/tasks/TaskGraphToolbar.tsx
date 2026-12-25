@@ -179,7 +179,7 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
           }}
         />
         {searchQuery.trim() && (
-          <span className="text-ui-sm tabular-nums whitespace-nowrap" style={{ color: searchMatchCount > 0 ? 'var(--sol-blue)' : 'var(--sol-text-faint)' }}>
+          <span className="text-ui-sm tabular-nums whitespace-nowrap" style={{ color: searchMatchCount > 0 ? 'var(--sol-accent)' : 'var(--sol-text-faint)' }}>
             {searchMatchCount} match{searchMatchCount !== 1 ? 'es' : ''}
           </span>
         )}

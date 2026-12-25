@@ -1,10 +1,3 @@
-/** `yaco align` result-path verbs: init / status / handoff.
- *
- *  These return a `Result` through `dual` (the dispatcher renders text or the
- *  `{ok,data}` envelope). The blocking `wait` verb is process-owning and lives
- *  in `wait.ts`. Argument tokenizing is shared via {@link tokenize}.
- */
-
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { dual } from "../../lib/core/render.ts";
 import { type Result } from "../../lib/core/result.ts";
@@ -30,7 +23,6 @@ export interface AlignArgs {
   timeoutSec?: number;
 }
 
-/** Split argv into positionals + the flags every align verb may take. */
 export function tokenize(argv: string[]): AlignArgs {
   const out: AlignArgs = { positional: [], json: false, help: false };
   for (let i = 0; i < argv.length; i++) {
@@ -55,8 +47,6 @@ export function tokenize(argv: string[]): AlignArgs {
   return out;
 }
 
-/** Pull the ROLE out of positionals; the remaining (optional) positional is the
- *  bundle dir. Rejects extra/garbage positionals so a typo'd role surfaces. */
 export function roleAndDir(args: AlignArgs, verb: string): { role: Role; dir?: string } {
   const roles = args.positional.filter(isRole);
   const rest = args.positional.filter((p) => !isRole(p));

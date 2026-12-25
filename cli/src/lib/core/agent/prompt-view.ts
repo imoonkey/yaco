@@ -1,8 +1,4 @@
-/** Which recorded prompt is on the screen, and whether Chat can answer it. The state file
- *  does not know: with two agents that ask, it has the last hook, and the screen the first.
- *
- *  Pure. The app server shows with it what `yaco agent answer` accepts.
- *  -> See: `doc/main/cli/prompts.md#which-prompt`. */
+/** -> See: `doc/main/cli/prompts.md#which-prompt` */
 
 import type { OpenPrompt, OpenPrompts, PromptPermission, PromptQuestion, PromptRecord, PromptResult } from "./prompts.ts";
 import { questionsOf, QUESTION_TOOLS } from "./prompts.ts";
@@ -24,21 +20,15 @@ export interface PermissionMatch {
 
 export type PromptMatch = QuestionMatch | PermissionMatch;
 
-/** What Chat shows. */
 export interface PromptView {
-  /** The prompt; absent when it is not known which one the screen shows. */
   id?: string;
   questions?: PromptQuestion[];
   permission?: PromptPermission;
-  /** Where the command runs. */
   cwd?: string;
   agentType?: string;
-  /** The subagent that asks; absent when its id is not known. */
   agentId?: string;
   answerable: boolean;
-  /** Why Chat cannot answer. */
   reason?: string;
-  /** What the user must know before the answer. */
   note?: string;
 }
 
@@ -47,7 +37,6 @@ const MIN_SECONDS_LEFT = 3;
 
 const secondsLeft = (dialog: Dialog | PermissionDialog) => ("kind" in dialog && dialog.kind === "question" ? dialog.secondsLeft : null);
 
-/** Also when a narrow terminal cuts the time off. */
 function isExpiring(dialog: Dialog | PermissionDialog): boolean {
   const left = secondsLeft(dialog);
   return left !== null && !(left >= MIN_SECONDS_LEFT);
@@ -74,12 +63,9 @@ const recordQuestions = (record: PromptRecord): PromptQuestion[] | null =>
 const recordPermission = ({ tool, input }: PromptRecord): PromptPermission | null =>
   (QUESTION_TOOLS.has(tool) ? null : permissionOf(tool, input));
 
-/** The one open prompt that the screen shows, or why there is none. */
 export function matchPrompt({ open, complete }: OpenPrompts, rawScreen: string, providerId: string): PromptMatch | string {
   if (open.length === 0 && complete) return REASONS.notRecorded;
-  // Each other prompt could be the one on the screen.
   if (!complete || open.some((record) => record.terminalOnly)) return REASONS.uncertain;
-  // Its dialog can look like that of another record.
   const isUnknown = (record: PromptRecord) => !recordQuestions(record) && !recordPermission(record);
   if (open.length > 1 && open.some(isUnknown)) return REASONS.uncertain;
   const asked = readDialog(rawScreen, providerId);

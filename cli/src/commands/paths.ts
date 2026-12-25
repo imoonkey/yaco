@@ -1,13 +1,3 @@
-/** `yaco paths` — print canonical runtime and project paths.
- *
- *  Subcommands:
- *    runtime   ${YACO_HOME} and the helpers rooted there
- *    project   the fixed `.yaco/` layout and `docs/`, absolute
- *
- *  Both subcommands return a flat object keyed by the helper name, so a
- *  consumer can write `(yaco paths runtime --json).sessionsDir`.
- */
-
 import { join } from "node:path";
 
 import { parseArgs } from "../lib/core/args.ts";
@@ -108,7 +98,6 @@ export async function handlePaths(
   }
 }
 
-/** Render a flat path map as aligned `key: value` lines. */
 function renderPaths(paths: Record<string, string>): string {
   const keys = Object.keys(paths);
   const width = Math.max(...keys.map((k) => k.length));

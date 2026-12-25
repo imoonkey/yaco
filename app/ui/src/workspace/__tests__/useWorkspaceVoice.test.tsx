@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 //
 // Which draft a mic and the Insert of the tray write to, by the view of the pane.
+import { useEffect } from 'react'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { chatOwner, getChatSession, renameChatSessions, updateChatSession } from '../../chat/sessionStore'
@@ -12,15 +13,15 @@ const CHAT: VoiceTargetContext = { surface: 'chat', owner: chatOwner('a-1') }
 const voice = { record: vi.fn(), confirm: vi.fn(), markTargetLost: vi.fn(), state: 'idle', target: null as VoiceTargetContext | null }
 const setTerminalSend = vi.fn()
 
-function mount(chat: boolean, target: VoiceTargetContext | null = null, bound = 'a-1') {
-  return renderHook(() => useWorkspaceVoice({
+function mount(chat: boolean, target: VoiceTargetContext | null = null, bound = 'a-1', effect = () => {}) {
+  return renderHook(() => { useEffect(effect); return useWorkspaceVoice({
     voice: { ...voice, target, state: target ? 'composing' : 'idle' } as unknown as UseVoiceReturn,
     activeEditorId: 'editor', activeTerminalId: 'terminal', activeFilePath: 'a.ts', attachedSession: 'a-1',
     activeDiffTab: false, isPreviewable: false, activePreviewMode: 'edit', showingTasks: false,
     tree: { kind: 'group', id: 'g', tabs: [], activeInstanceId: null } as never,
     terminalBindings: { terminal: bound }, inChat: () => chat,
     setEditorInsert: vi.fn(), setTerminalSend, focusPane: vi.fn(),
-  })).result.current
+  }) }).result.current
 }
 
 beforeEach(() => { vi.clearAllMocks(); updateChatSession('a-1', () => ({ draft: '' })) })
@@ -54,6 +55,12 @@ describe('useWorkspaceVoice', () => {
     expect(voice.markTargetLost).not.toHaveBeenCalled()
     mount(false, TERMINAL, 'b-2')
     expect(voice.markTargetLost).toHaveBeenCalled()
+  })
+  it('a terminal take is not lost while the pane still has the old name', () => {
+    const target: VoiceTargetContext = { surface: 'terminal', owner: chatOwner('c-1'), instanceId: 'terminal' }
+    // The page renames in an effect: the new binding comes with the next render.
+    mount(false, target, 'c-1', () => renameChatSessions(new Map([['c-1', 'c-2']]), new Map()))
+    expect(voice.markTargetLost).not.toHaveBeenCalled()
   })
   it('a terminal take follows a rename of its session', () => {
     mount(false).recordTerminal()

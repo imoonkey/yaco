@@ -1,5 +1,3 @@
-/** The text output of `yaco schedule`. */
-
 import type { ScheduleList, ScheduleView } from "../../lib/core/schedule/view.ts";
 
 type ListContext = Omit<ScheduleList, "schedules"> & { isServerRunning: boolean };
@@ -29,7 +27,6 @@ function lastText(run: ScheduleView["lastRun"]): string {
   return `last ${time(at)} ${outcome}${skipped}`;
 }
 
-/** `Thu 2026-12-24 09:00`, in the time zone of this computer. */
 function time(iso: string): string {
   const date = new Date(iso);
   const two = (value: number) => String(value).padStart(2, "0");

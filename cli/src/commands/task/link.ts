@@ -1,11 +1,3 @@
-/** `yaco task attach|detach <id> <session-handle>` — link a YACO session
- *  handle to a task through the locked delta mutation.
- *
- *  Thin wrapper over `mutateTaskAgentLink`: it resolves the tasks path the
- *  same way every other `yaco task` subcommand does, then attaches or
- *  detaches one handle. Idempotent; the last detach drops the `agents` key.
- */
-
 import { type Result } from "../../lib/core/result.ts";
 import { dual } from "../../lib/core/render.ts";
 import {

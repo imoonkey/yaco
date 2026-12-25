@@ -20,12 +20,10 @@ export interface WhoamiProcessInfo {
 
 interface Pane {
   handle: string;
-  /** The first process in the pane. */
   pid: number;
 }
 
 interface ResolveWhoamiOptions {
-  /** The provider session id of a hook payload. */
   hookSessionId?: string;
   env?: Record<string, string | undefined>;
   currentPid?: number;
@@ -34,9 +32,6 @@ interface ResolveWhoamiOptions {
   readPane?: (pane: string) => Pane | null;
 }
 
-/** Session-id env vars carried inside a provider TUI, aggregated from every
- *  registered adapter so a new provider needs no edit here. In a Codex app-server
- *  only those of Codex: any other comes from the agent that started the server. */
 function sessionIdEnvKeys(inAppServer: boolean): readonly string[] {
   return listProviders()
     .filter(({ id }) => !inAppServer || id === "codex")
@@ -59,7 +54,7 @@ function readTmuxPane(pane: string): Pane | null {
 
 function readProcesses(): WhoamiProcessInfo[] {
   try {
-    // -ww: args must not be cut at $COLUMNS, or an app-server is not recognized.
+    // -ww: without it `ps` cuts the args at $COLUMNS, and an app-server is not recognized.
     const output = execFileSync("ps", ["-ww", "-eo", "pid=,ppid=,args="], {
       encoding: "utf-8",
       stdio: ["pipe", "pipe", "pipe"],
@@ -114,35 +109,28 @@ function ancestorDistances(
   return distances;
 }
 
-/** All ancestors are in the list: pid 1 is hidden from other users on some machines. */
+/** Pid 1 is hidden from other users on some machines. */
 function knowsAncestors(processes: readonly WhoamiProcessInfo[], distances: ReadonlyMap<number, number>): boolean {
   const listed = new Set(processes.map(({ pid }) => pid));
   return [...distances.keys()].every((pid) => pid === 1 || listed.has(pid));
 }
 
-/** A Codex app-server runs the threads of many TUIs in one process, so its
- *  environment and its ancestors name the session that started it, not the
- *  session that an event or a tool call belongs to. The subcommand comes before
- *  the first option; after it, the same words are a prompt. */
+/** A Codex app-server runs the threads of many TUIs, so its environment and ancestors name the
+ * session that started it. The subcommand comes before the first option; after it, the same
+ * words are a prompt. */
 const CODEX_APP_SERVER = /^(?:(?! -).)*\bcodex(?:\.js)?\s+app-server\b/;
 
-/** An agent that another agent runs (`codex exec`, `claude -p`): the ancestors have both.
- *  A launcher with the name of its agent has the same arguments, so it does not count. */
+/** The ancestors of an agent in an agent (`codex exec`, `claude -p`) have both. A launcher with
+ * the name of its agent has the same arguments, so it does not count. */
 function isNested(ancestors: readonly WhoamiProcessInfo[]): boolean {
   const agents = new Set<string>(listProviders().map(({ executable }) => executable));
   const runs = ancestors.map(({ args = "" }) => args.split(" ")).filter(([program]) => agents.has(basename(program!)));
   return new Set(runs.map(([program, ...args]) => [basename(program!), ...args].join(" "))).size > 1;
 }
 
-/** Resolve the calling process to its session.
- *
- *  A hook payload names its session, so an owner of that id wins; of two owners
- *  (a thread resumed while it is open) the one in the calling pane, else the
- *  newest. An id that no session holds is a new one in the same pane (`/clear`,
- *  `/new`), and then the ancestors decide: the pid of the state, or the process of the
- *  pane when that pid does not run. The id of a nested agent is not that of the session. Under a shared Codex
- *  app-server only the session id is evidence, and a hook whose ancestors cannot all
- *  be read counts as under one. */
+/** The owner of the session id wins; of two, the one in the calling pane, else the newest. An id
+ * with no owner is new in the same pane (`/clear`), so the ancestors decide. -> See:
+ * `doc/main/cli/state-contract.md` */
 export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMatch | null {
   const env = options.env ?? process.env;
   const states = options.states ?? readStates();
@@ -172,10 +160,9 @@ export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMa
     if (!ownProcess || isNested(ancestors)) return null;
   }
 
-  // A detached agent (`nohup codex exec &`) keeps the environment of the agent that began
-  // it, so for a new id only the ancestors are evidence.
+  // A detached agent (`nohup codex exec &`) keeps the environment of the agent that began it, so
+  // for a new id only the ancestors are evidence.
   const isHook = hookSessionId !== undefined;
-  // A session can have a second pane, with an agent of its own.
   const isOfOtherAgent = ({ pid }: SessionState): boolean => !distances.has(pid) && processes.some((process) => process.pid === pid);
   const pane = inAppServer ? null : ownPane();
   const inPane = pane ? byHandle.get(pane.handle) : undefined;
@@ -202,11 +189,8 @@ export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMa
   return null;
 }
 
-/** `codex exec` and its short name, also after options with or without a value. A prompt whose
- *  first words read the same counts too: such an agent is then only not managed. */
 const CODEX_EXEC = /^(?:(?! -).)*\bcodex(?:\.js)?(?:\s+-\S+(?:\s+[^-\s]\S*)?)*\s+(?:exec|e|review)(?:\s|$)/;
 
-/** An agent of the user, in a tmux session that yaco did not start. */
 export interface UnmanagedAgent {
   handle: string;
   pane: string;
@@ -214,8 +198,6 @@ export interface UnmanagedAgent {
   provider: string;
 }
 
-/** The agent that runs this hook, when it is one of the user: in a terminal UI, with its
- *  pane on the default tmux server, where yaco has its sessions, and no `@yaco off`. */
 export function unmanagedAgent(env: NodeJS.ProcessEnv = process.env): UnmanagedAgent | null {
   const pane = env["TMUX_PANE"];
   if (!pane || env["CLAUDE_CODE_ENTRYPOINT"]?.startsWith("sdk")) return null;
@@ -247,12 +229,10 @@ function askDefaultServer(pane: string): string {
   }
 }
 
-/** The session that runs a command, at one moment: another one can take its handle later. */
 export type CallingAgent = Pick<SessionState, "handle" | "createdAt"> | "unknown";
 
-/** The agent that runs this process, or null for a person. It is `unknown` when no session
- *  of yaco holds it, and when an ancestor cannot be read: then a pane or an id can be
- *  those of the agent that started a Codex app-server. */
+/** Null for a person. `unknown` when no session of yaco holds the agent, or an ancestor cannot be
+ * read: then a pane or an id can be those of the agent that started a Codex app-server. */
 export function callingAgent(options: Pick<ResolveWhoamiOptions, "env" | "currentPid" | "states" | "processes"> = {}): CallingAgent | null {
   const { env = process.env, currentPid = process.pid, processes = readProcesses(), states = readStates() } = options;
   const distances = ancestorDistances(processes, currentPid);

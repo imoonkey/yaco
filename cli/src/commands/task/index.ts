@@ -8,7 +8,7 @@
  *    archive <id> [--repo <p>] [--json]
  *    validate [--id <id>] [--repo <p>] [--json]
  *    get <id> [--repo <p>] [--json]
- *    list [--workset active|backlog|archive|all] [--state <s>] [--repo <p>] [--json]
+ *    list [--workset active|backlog|archive|all] [--state <s>] [--grep <text>] [--repo <p>] [--json]
  *
  *  Every subcommand resolves the tasks location through resolveTaskPaths
  *  (`<repo>/.yaco/plan/tasks`).
@@ -38,7 +38,7 @@ Usage:
   yaco task archive <id>               [--repo <p>] [--json]
   yaco task validate [--id <id>]       [--repo <p>] [--json]
   yaco task get <id>                   [--repo <p>] [--json]
-  yaco task list                       [--workset active|backlog|archive|all] [--state <s>] [--repo <p>] [--json]
+  yaco task list                       [--workset active|backlog|archive|all] [--state <s>] [--grep <text>] [--repo <p>] [--json]
 
 Flags:
   --data '<json>'   Inline JSON payload (mutually exclusive with --stdin/--file)
@@ -47,6 +47,7 @@ Flags:
   --id <id>         Narrow \`validate\` to one task + its parent chain
   --workset <w>     Filter \`list\` by workset: active, backlog, archive, or all
   --state <s>       Filter \`list\` by state: ${STATES.join(", ")}
+  --grep <text>     Filter \`list\` by a text in the title or the description, in any case
   --repo <path>     Override repo root (defaults to cwd)
   --json            Emit the {ok,data}/{ok,error} envelope
 `;
@@ -62,6 +63,7 @@ interface ParsedSub {
     id?: string;
     workset?: TaskWorksetFilter;
     state?: State;
+    grep?: string;
     help?: boolean;
   };
 }
@@ -153,6 +155,12 @@ function assignFlag(out: ParsedSub, key: string, val: string | boolean): void {
       }
       out.flags.state = val;
       return;
+    case "grep":
+      if (typeof val !== "string" || !val.trim()) {
+        throw new CliError(ErrCode.USAGE, "--grep requires a text");
+      }
+      out.flags.grep = val.trim();
+      return;
     default:
       throw new CliError(ErrCode.USAGE, `unknown flag: --${key}`);
   }
@@ -233,8 +241,8 @@ export async function handleTask(
       if (parsed.positional.length > 0) {
         throw new CliError(ErrCode.USAGE, "yaco task list takes no positional args");
       }
-      const { repo, workset, state } = parsed.flags;
-      return runList({ json, repo, workset, state });
+      const { repo, workset, state, grep } = parsed.flags;
+      return runList({ json, repo, workset, state, grep });
     }
     default:
       throw unknownSubcommand("task", sub, HELP);

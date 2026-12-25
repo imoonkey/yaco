@@ -1,6 +1,5 @@
-/** Web Push routes. A subscription receives session names and notices, so these
- *  refuse a foreign `Origin`: without that, any site open in a browser on this
- *  machine could subscribe a device of its own with a plain cross-site POST. */
+/** A subscription receives session names and notices. Without the check of the `Origin`, any site
+ * that is open on this machine could subscribe a device of its own by a plain POST. */
 
 import { Hono, type Context } from 'hono'
 import { pushQueue } from '../lib/attention-runtime'
@@ -19,7 +18,6 @@ async function readBody(c: Context): Promise<Record<string, unknown>> {
   return body && typeof body === 'object' ? body as Record<string, unknown> : {}
 }
 
-/** The public VAPID key that a browser subscribes with. */
 app.get('/key', async (c) => c.json({ publicKey: (await pushStore.vapidKeys()).publicKey }))
 
 app.post('/subscribe', async (c) => {
@@ -36,7 +34,6 @@ app.post('/unsubscribe', async (c) => {
   return c.body(null, 204)
 })
 
-/** A page on this device has shown these attention generations. */
 app.post('/shown', async (c) => {
   const { endpoint, generations } = await readBody(c)
   if (typeof endpoint !== 'string' || !Array.isArray(generations) || !generations.every((g) => typeof g === 'string')) {
