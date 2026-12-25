@@ -639,7 +639,7 @@ An experiment, off by default. A session that starts with `YACO_AGENT_INBOX=1` i
 other sessions (`inbox.ts`), and not into the input box: it meets no draft and no dialog.
 
 - "Sent" means that the log of the session has the whole text as `queue-operation` / `enqueue`. Not
-  there after 5 s: `CONFLICT`, and the text is not pasted, because that could make a duplicate.
+  there after 2 s: `CONFLICT`, and the text is not pasted, because that could make a duplicate.
 - The input box stays the way for a person, a slash command, images, the answer of a parent to a
   dialog, Codex, a conversation in the background, and a start with `--settings` of the user.
 - `touch ~/.yaco/inbox-off` sends all through the input box again, at once.

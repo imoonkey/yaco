@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { inboxArgs, sendToInbox } from "../../../src/lib/core/agent/inbox.ts";
+import { inboxArgs, openInbox } from "../../../src/lib/core/agent/inbox.ts";
 import type { SessionState } from "../../../src/lib/core/agent/model.ts";
 import { claudeLogLabel } from "../../../src/lib/core/agent/providers/log-label.ts";
 import { isTurnRecord } from "../../../src/lib/core/agent/providers/turn-end.ts";
@@ -51,10 +51,12 @@ afterEach(() => {
   rmSync(home, { recursive: true, force: true });
 });
 
-describe("sendToInbox", () => {
+const send = async (session = state) => (await openInbox(session))?.deliver(TEXT);
+
+describe("openInbox", () => {
   it("is sent when the log has the whole text", async () => {
     await listen(enqueue);
-    expect(await sendToInbox(state, TEXT)).toBe("sent");
+    expect(await send()).toBe(true);
   });
 
   it("the same text from before is no receipt, and neither is a part of it", async () => {
@@ -64,7 +66,7 @@ describe("sendToInbox", () => {
       enqueue(TEXT.split("\n")[0]!);
       vi.setSystemTime(Date.now() + 60_000);
     });
-    expect(await sendToInbox(state, TEXT)).toBe("unconfirmed");
+    expect(await send()).toBe(false);
   });
 
   it.each<[string, () => SessionState]>([
@@ -74,12 +76,12 @@ describe("sendToInbox", () => {
     ["the number is of another process", () => { record({ procStart: "1" }); return state; }],
   ])("writes nothing: %s", async (_name, prepare) => {
     await listen(enqueue);
-    expect(await sendToInbox(prepare(), TEXT)).toBe("unavailable");
+    expect(await send(prepare())).toBeUndefined();
     expect(received).toBe("");
   });
 
-  it("no listener: unavailable, so the caller can paste", async () => {
-    expect(await sendToInbox(state, TEXT)).toBe("unavailable");
+  it("no listener: no inbox, so the caller can paste", async () => {
+    expect(await send()).toBeUndefined();
   });
 });
 

@@ -12,7 +12,8 @@ import { claudeChatLog } from "./providers/claude-chat-log.ts";
 import { readLines } from "./providers/output.ts";
 import { userHome } from "./providers/provider-home.ts";
 
-const RECEIPT_WAIT_MS = 5000;
+/** Shorter than the wait of other senders for the send lock. */
+const RECEIPT_WAIT_MS = 2000;
 const RECEIPT_POLL_MS = 50;
 
 const SETTINGS = ["--settings", JSON.stringify({ crossSessionInbound: "accept" })];
@@ -24,13 +25,13 @@ export function inboxArgs(provider: string, args: readonly string[]): readonly s
   return isWanted && !args.some((arg) => arg === "--settings" || arg.startsWith("--settings=")) ? SETTINGS : null;
 }
 
-interface Inbox {
+interface Address {
   socket: string;
   sessionId: string;
 }
 
 /** Null for a session that did not start with it, one in the background, and one that ended. */
-function inboxOf({ inbox, pid }: SessionState): Inbox | null {
+function addressOf({ inbox, pid }: SessionState): Address | null {
   if (!inbox || pid <= 0 || existsSync(join(getYacoHome(), "inbox-off"))) return null;
   try {
     const record = JSON.parse(readFileSync(join(userHome(), ".claude", "sessions", `${pid}.json`), "utf-8"));
@@ -65,19 +66,32 @@ async function isQueued(path: string | null, from: number, text: string): Promis
   return false;
 }
 
-/** `unavailable`: nothing was written. `unconfirmed`: written, but the log of the session does not
- * have it, so a second try could make a duplicate. */
-export async function sendToInbox(state: SessionState, text: string): Promise<"sent" | "unavailable" | "unconfirmed"> {
-  const inbox = inboxOf(state);
-  const socket = inbox && await open(inbox.socket);
-  if (!inbox || !socket) return "unavailable";
+export interface Inbox {
+  /** False when the log of the session does not show the message: it was written, so a second try
+   * could make a duplicate. */
+  deliver(text: string): Promise<boolean>;
+}
+
+/** Null when the message must go another way. Nothing is written yet. */
+export async function openInbox(state: SessionState): Promise<Inbox | null> {
+  const address = addressOf(state);
+  const socket = address && await open(address.socket);
+  if (!address || !socket) return null;
   // The first message of a session makes its log.
-  const logPath = () => claudeChatLog({ ...state, sessionId: inbox.sessionId });
-  const from = sizeOf(logPath());
-  socket.end(`${JSON.stringify({ type: "user", message: { role: "user", content: text } })}\n`);
-  for (const end = Date.now() + RECEIPT_WAIT_MS; Date.now() < end;) {
-    if (await isQueued(logPath(), from, text)) return "sent";
-    await sleep(RECEIPT_POLL_MS);
-  }
-  return "unconfirmed";
+  const logPath = () => claudeChatLog({ ...state, sessionId: address.sessionId });
+  return {
+    async deliver(text) {
+      const from = sizeOf(logPath());
+      socket.end(`${JSON.stringify({ type: "user", message: { role: "user", content: text } })}\n`);
+      try {
+        for (const end = Date.now() + RECEIPT_WAIT_MS; Date.now() < end;) {
+          if (await isQueued(logPath(), from, text)) return true;
+          await sleep(RECEIPT_POLL_MS);
+        }
+        return false;
+      } finally {
+        socket.destroy(); // A Claude that hangs would keep this process alive.
+      }
+    },
+  };
 }

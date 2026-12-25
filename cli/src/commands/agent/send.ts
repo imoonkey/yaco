@@ -2,7 +2,7 @@ import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { isSlashCommand, markAgentMessage } from "../../lib/core/agent/agent-message.ts";
 import { assertInputOpen, assertSubmitted, inputTarget, takesText, withSendLock, type InputCheck, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
 import { hiddenDialog } from "../../lib/core/agent/providers/hidden-dialog.ts";
-import { sendToInbox } from "../../lib/core/agent/inbox.ts";
+import { openInbox } from "../../lib/core/agent/inbox.ts";
 import { closePopup, imageMarks } from "../../lib/core/agent/providers/input-box.ts";
 import { isParentOf } from "../../lib/core/agent/projection.ts";
 import { sendKeys, hasSession } from "../../lib/core/agent/tmux.ts";
@@ -55,12 +55,11 @@ async function sentToInbox(target: InputTarget, message: string, { from = null, 
   if (from === null || images.length > 0 || isSlashCommand(message) || state?.createdAt !== target.createdAt) return false;
   if (ifReady && !isReady(state)) return false;
   if (!takesText(state) && from !== "unknown" && isParentOf(from, state)) return false;
-  const text = markFrom(from, message);
+  const inbox = hasSession(target.handle) ? await openInbox(state) : null;
+  if (!inbox) return false;
   const hint = state.status === "idle" ? writeProcessingHint(state, false) : null;
-  const result = await sendToInbox(state, text);
-  if (result === "sent") return true;
+  if (await inbox.deliver(markFrom(from, message))) return true;
   if (hint) revertHint(state, hint);
-  if (result === "unavailable") return false;
   throw new CliError(ErrCode.CONFLICT, `the message went to the inbox of the session, but its log does not show it. Do not send it again before you look: yaco agent capture ${target.handle}`);
 }
 
@@ -153,7 +152,7 @@ function writeProcessingHint(before: SessionState, isCompact: boolean): SessionS
 function revertHint(before: SessionState, hint: SessionState): void {
   if (!hasSession(hint.handle)) return;
   const { status, statusEnteredAt, blockReason, idleReason, notice } = before;
-  updateState(hint, (current) => (current.statusEnteredAt === hint.statusEnteredAt
+  updateState(hint, (current) => (current.statusEnteredAt === hint.statusEnteredAt && current.turn?.id === hint.turn?.id
     ? { ...current, status, statusEnteredAt, blockReason, idleReason, notice, beforeCompact: undefined }
     : null));
 }
