@@ -94,7 +94,7 @@ export function matchPrompt({ open, complete }: OpenPrompts, rawScreen: string, 
   if (matches.length > 1) return REASONS.uncertain;
   const [match] = matches;
   if (!match) {
-    if (SCROLLED_UP.test(stripAnsi(rawScreen))) return REASONS.scrolledUp;
+    if (providerId === "claude" && SCROLLED_UP.test(stripAnsi(rawScreen))) return REASONS.scrolledUp;
     if (open.length > 1) return REASONS.uncertain;
     if (QUESTION_TOOLS.has(open[0]!.tool)) return REASONS.notShown;
     return recordPermission(open[0]!) ? REASONS.notComplete : REASONS.otherKind;

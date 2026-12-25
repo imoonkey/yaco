@@ -150,6 +150,7 @@ interface PlanLine {
 function planLines(plan: string, isNarrow: boolean): PlanLine[] {
   let code: string | null = null;
   let names: string[] | null = null;
+  let ruleAt = -1;
   const lines = plan.split("\n");
   return lines.flatMap((line, i): PlanLine[] => {
     const fence = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
@@ -160,12 +161,12 @@ function planLines(plan: string, isNarrow: boolean): PlanLine[] {
     if (code !== null) return [{ text: line, isNumbered: false }];
     const [rule = "", firstRow = ""] = lines.slice(i + 1, i + 3);
     if (names === null && TABLE_ROW.test(line) && TABLE_RULE.test(rule)) {
-      names = cellsOf(line);
+      [names, ruleAt] = [cellsOf(line), i + 1];
       if (!isNarrow) return [{ text: "", isNumbered: false, isTable: true }];
       return TABLE_ROW.test(firstRow) ? [] : [{ text: line, isNumbered: false }];
     }
     if (names !== null && TABLE_ROW.test(line)) {
-      if (!isNarrow || TABLE_RULE.test(line)) return [];
+      if (!isNarrow || i === ruleAt) return [];
       const cells = cellsOf(line);
       return Array.from({ length: Math.max(names.length, cells.length) }, (_, column) =>
         ({ text: textOf(`${names![column] ?? ""} ${cells[column] ?? ""}`), isNumbered: false }));
