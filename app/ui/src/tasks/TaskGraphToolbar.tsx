@@ -108,7 +108,7 @@ export function TaskGraphToolbar({ layout, stateCounts, stateFilters, worksets, 
 
   return (
     <div
-      className="shrink-0 flex items-center gap-2 px-2"
+      className="relative shrink-0 flex items-center gap-2 px-2"
       style={{ height: isMobile ? 40 : 36, backgroundColor: 'var(--sol-header-bg)', borderBottom: '1px solid var(--sol-border)' }}
     >
       <div className={`flex items-center gap-2 min-w-0 ${isMobile ? '' : 'py-1 overflow-x-auto [scrollbar-width:none]'}`}>
@@ -146,7 +146,7 @@ export function TaskGraphToolbar({ layout, stateCounts, stateFilters, worksets, 
         {showsDesktopFilters && <div className="shrink-0" style={{ width: 1, height: 16, backgroundColor: 'var(--sol-border)' }} />}
 
         {isNow ? null : isMobile ? (
-          <div ref={filtersRef} className="relative">
+          <div ref={filtersRef}>
             <button
               onClick={() => setFiltersOpen(!filtersOpen)}
               className="touch-reach px-2 py-1 rounded text-ui-sm cursor-pointer"
@@ -157,7 +157,7 @@ export function TaskGraphToolbar({ layout, stateCounts, stateFilters, worksets, 
             </button>
             {filtersOpen && (
               <div
-                className="absolute top-full left-0 mt-1 w-max max-w-[calc(100vw-16px)] p-2.5 rounded-md shadow-md z-10 flex flex-col gap-1.5"
+                className="absolute top-full left-2 mt-1 w-max max-w-[calc(100vw-16px)] p-2.5 rounded-md shadow-md z-10 flex flex-col gap-1.5"
                 style={{ backgroundColor: 'var(--sol-bg)', border: '1px solid var(--sol-border)' }}
               >
                 <span className="text-ui-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--sol-text)' }}>Workset</span>
