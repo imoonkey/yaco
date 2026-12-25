@@ -1,6 +1,6 @@
 # Worktree Subcommand
 
-> Last updated: 2026-12-24 (worktree-skill-slim)
+> Last updated: 2026-12-25 (qs110-finish-work)
 
 The `worktree` area provisions, merges, and cleans up git worktrees keyed
 by task slug.
@@ -20,6 +20,8 @@ strings, no command-injection surface**.
 | `git.ts` | `runGit`, `resolveRepoRoot`, `branchExists`, `isDirty`, `isWorktreeRegistered`, `ensureExcluded`, `GitResult` | Thin spawn wrapper. `runGit` answers with status 128 when `plantedRepositoryError` finds a fault, and sets `safe.bareRepository=explicit`. The repo root comes from `git rev-parse --git-common-dir`, made absolute in the code because git 2.30 and older have no `--path-format`, so linked worktrees still target the primary checkout. When a `.git` file names a folder beside it (`proj/.git` → `proj/.bare`), the root is `proj`. `ensureExcluded(repoRoot, entry)` appends a line to the host's shared `info/exclude` (resolved via `git rev-parse --git-path`); shared with `yaco plan init`. |
 | `planted-repository.ts` | `plantedRepositoryError(cwd)` | The error when git would take a folder that only has the layout of a git directory for the repository, else null. Holds with each version of git. Exported, and used by `app/server`. -> See: [security.md](../app/security.md#git-command-safety) |
 | `pr.ts` | `createPullRequest` | `gh pr create --fill` with captured stdio. URL extracted by regex from gh's stdout (or stderr fallback). |
+| `base.ts` | `rememberBase`, `rememberedBase` | The branch that a worktree began at, in the file `yaco-base` of its git folder, so that it goes with the worktree. |
+| `checkouts.ts` | `listCheckouts` | The checkouts of `git worktree list`, for `merge` and `cleanup`. |
 | `create.ts` | `createWorktree`, `CreateResult` | Idempotent create + reuse + branch reattach. Writes the `/.yaco/worktrees/` exclude, provisions the plan per its privacy state on create and reuse, then runs `<repoRoot>/scripts/worktree-provision.sh` (if present + executable) on first create, and on reuse until it succeeded one time. |
 | `merge.ts` | `mergeWorktree`, `MergeMode`, `MergeResult` | Two modes: `pr` (push + `gh pr create`) and `local` (rebase + ff-merge). |
 | `cleanup.ts` | `cleanupWorktree`, `CleanupResult` | All checks, then `git worktree remove` and `git branch -D`; `--force` skips the checks for work that would be lost. Tolerant of partially-cleaned state. |
@@ -166,28 +168,32 @@ root of that worktree, with its path as `$1`.
 
 ### `merge <slug> --mode {pr|local}`
 
+The base is `--base`, else the branch that the worktree began at, else `main` or `master`.
+
 Both modes refuse a dirty worktree, and one whose HEAD is not `task/<slug>`:
 detached, in a rebase, or on another branch (`CONFLICT` exit 1). `local`
-additionally refuses a dirty primary checkout, and a `--base` that is not a local
+additionally refuses a dirty checkout of the base, and a `--base` that is not a local
 branch (`NOT_FOUND` exit 1). It also refuses when the merge would write over an ignored file of
 one of the two checkouts, also with a commit in the middle of the branch (`CONFLICT` exit 1, with the names):
-git does that without a word. After such a refusal for a file of the primary checkout, the branch can be rebased already.
+git does that without a word. After such a refusal for a file of the checkout of the base, the branch can be rebased already.
 
 - **`pr`** (default): `git push -u origin task/<slug>` then `gh pr create
   --base <base> --head task/<slug> --fill`. gh's stdio is **captured**, not
   inherited — the PR URL is extracted from stdout (or stderr fallback) and
-  returned via envelope `data.url`. gh chatter never leaks into the
+  returned via envelope `data.url`. A pull request that is open already gets the
+  pushed commits, and its URL comes back with `existed: true`. gh chatter never leaks into the
   caller's stdout, which remains the envelope's exclusive channel.
 - **`local`**: rebase `task/<slug>` onto `<base>` inside the worktree (not when it has all of `<base>`:
   its merge commits then stay), then
-  `git checkout <base>` in the primary checkout and `git merge --ff-only
-  task/<slug>`. The rebase step lets divergent branches (where base
+  `git merge --ff-only task/<slug>` in the checkout that has `<base>`. When none has it, the
+  primary checkout switches to it first, and `switchedFrom` names the branch that it left. The rebase step lets divergent branches (where base
   advanced) still merge cleanly via fast-forward. Rebase conflicts abort
   the in-progress rebase (`git rebase --abort`) and surface `CONFLICT`
-  exit 1; the worktree is never left in a half-applied state.
+  exit 1 with the names of the files; the worktree is never left in a half-applied state.
 
-Result (pr): `{ mode: "pr", slug, branch, base, url }`.
-Result (local): `{ mode: "local", slug, branch, base, merged: true }`.
+Result (pr): `{ mode: "pr", slug, branch, base, url, existed }`.
+Result (local): `{ mode: "local", slug, branch, base, merged: true, commits, switchedFrom? }`. With `commits: 0` the base
+had all commits already.
 
 ### `cleanup <slug> [--base <branch> | --force]`
 
@@ -195,9 +201,9 @@ All checks come before the first deletion, so a refusal leaves the worktree and 
 Then `git worktree remove <dir>` and `git branch -D task/<slug>` run. `--force` goes past the
 checks for work that would be lost, and removes a dirty worktree.
 
-The branch must be merged into `--base`, which is `main` (else `master`) by default, as in
-`cleanup --merged`; if not, `CONFLICT`. For a leaf that is merged into a milestone, name the milestone:
-`--base task/<milestone>`. A branch that has another checkout is a `CONFLICT` too, also with
+The branch must be merged into `--base`; if not, `CONFLICT`. The default is the branch that the worktree
+began at, and `main` (else `master`) when that one is gone or not known. A squash or rebase merge also
+counts here: a merge of the branch would change nothing in the base (`git merge-tree`, git 2.38). A branch that has another checkout is a `CONFLICT` too, also with
 `--force`, because git does not delete it.
 
 Without `--force` it also keeps, with `CONFLICT`, a worktree that `cleanup --merged`
@@ -233,7 +239,7 @@ deletes nothing without `--yes`.
 `--base task/<milestone>`. The command does not accept "contained in some other
 branch", because two branches at one commit would each permit the deletion of the
 other. A squash merge or a rebase merge on GitHub is not an ancestor, so that
-worktree is kept; end its sessions, then remove it with `cleanup <slug> --force`.
+worktree is kept; end its sessions, then remove it with `cleanup <slug>`.
 
 A worktree is kept when one of these applies. The first one is the reason:
 
@@ -270,6 +276,7 @@ On a failure, the same value is in `error.details`.
 | Situation | Code | Exit |
 |-----------|------|------|
 | Invalid slug | `USAGE` | 2 |
+| The current directory was deleted | `ENV` | 3 |
 | Unknown flag for subcommand | `USAGE` | 2 |
 | `--mode` value not `pr` or `local` | `USAGE` | 2 |
 | Not in a git repository | `ENV` | 3 |
