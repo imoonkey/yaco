@@ -2,56 +2,16 @@
 // SHOTS_SKIN=<id> takes a theme of src/skins in place of Solarized.
 // It is no test: a step that fails is reported and the other pictures are still made.
 import { test, type Browser, type Page } from '@playwright/test'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { activityPanel, openFileViaSearch, waitForAppReady } from '../helpers/workspace'
+import { activityPanel, openFileViaSearch } from '../helpers/workspace'
+import { open, type Size, type Theme } from './page'
 import { buildWorld, type World } from './world'
 
 const OUT = process.env.SHOTS
-const SKIN = process.env.SHOTS_SKIN
-const SKIN_ENTRY = SKIN ? JSON.stringify({ id: SKIN, css: readFileSync(new URL(`../../../src/skins/${SKIN}/skin.css`, import.meta.url), 'utf8') }) : null
 const ONLY = process.env.SHOTS_ONLY?.split(',')
 test.skip(!OUT, 'makes pictures only when SHOTS names a folder')
 test.describe.configure({ retries: 0, timeout: 300_000 })
-
-const SIZES = {
-  desk: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 },
-  wide: { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 },
-  phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true },
-} as const
-type Size = keyof typeof SIZES
-type Theme = 'light' | 'dark'
-
-const reset = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString()
-const USAGE = [
-  { provider: 'claude', plan: 'max', checkedAt: new Date().toISOString(), windows: [
-    { window: 'session', percent: 34, resetsAt: reset(3.2) }, { window: 'weekly', percent: 78, resetsAt: reset(52) }, { window: 'weekly', scope: 'Fable', percent: 93, resetsAt: reset(52) }] },
-  { provider: 'codex', plan: 'pro', checkedAt: new Date().toISOString(), windows: [{ window: '7d', percent: 41, resetsAt: reset(90) }] },
-]
-const ACCOUNTS = [
-  { provider: 'claude', live: { email: 'one@example.com', profile: 'one@example.com' }, accounts: [{ name: 'one@example.com', active: true }, { name: 'two@example.com', active: false }] },
-  { provider: 'codex', live: { email: 'one@example.com', profile: 'one@example.com' }, accounts: [{ name: 'one@example.com', active: true }] },
-]
-const json = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
-
-async function open(browser: Browser, baseURL: string, size: Size, theme: Theme, view: 'chat' | 'terminal'): Promise<Page> {
-  const context = await browser.newContext({ ...SIZES[size], baseURL })
-  await context.addInitScript(([theme, view, skin]) => {
-    if (skin && !localStorage.getItem('yaco-skin')) localStorage.setItem('yaco-skin', skin)
-    if (!localStorage.getItem('yaco-theme')) localStorage.setItem('yaco-theme', theme)
-    if (!localStorage.getItem('yaco-agent-view')) localStorage.setItem('yaco-agent-view', view)
-    if (!localStorage.getItem('yaco-ui-state')) localStorage.setItem('yaco-ui-state', JSON.stringify({ project: 'lumen-web' }))
-  }, [theme, view, SKIN_ENTRY] as const)
-  await context.route(/\/api\/usage(\/refresh)?$/, route => route.fulfill(json(USAGE)))
-  await context.route(/\/api\/accounts$/, route => route.fulfill(json(ACCOUNTS)))
-  const page = await context.newPage()
-  page.setDefaultTimeout(7_000)
-  await page.goto('/')
-  await waitForAppReady(page)
-  await page.getByText('lead-checkout', { exact: true }).first().waitFor()
-  await page.waitForTimeout(700)
-  return page
-}
 
 let world: World
 test.beforeAll(async ({ request }) => {

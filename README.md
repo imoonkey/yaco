@@ -23,7 +23,7 @@ and a browser IDE to watch it all happen — from any device you own.**
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="doc/assets/hero-dark.png">
-    <img src="doc/assets/hero-light.png" alt="The YACO app: file tree and git on the left, the task graph beside a live Claude Code session in the middle, the agent session tree on the right" width="100%">
+    <img src="doc/assets/hero-light.png" alt="The YACO app: projects, files and git changes on the left, the task graph beside the chat of a live Claude Code session in the middle, the agent sessions on the right" width="100%">
   </picture>
 </p>
 
@@ -157,8 +157,8 @@ privileged internal API.
   <img src="doc/assets/agent-tree-light.png" alt="yaco agent list and yaco agent status in a terminal, beside the app's session tree showing an orchestrator and the worker it spawned in a worktree" width="100%">
 </picture>
 
-The same sessions, from the CLI and from the app — here an orchestrator and
-the worker it started in its own worktree.
+The same sessions, from the CLI and from the app — here a lead agent, and a
+worker in its own worktree that waits for a permission.
 
 ## Layer 2 — skills and the workflow
 
@@ -255,19 +255,19 @@ and diff views, terminals — plus the parts a traditional IDE doesn't have:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="doc/assets/walkthrough-dark.gif">
-  <img src="doc/assets/walkthrough-light.gif" alt="Opening the task graph, switching to the dependency view, splitting the working area, and attaching to an agent session" width="100%">
+  <img src="doc/assets/walkthrough-light.gif" alt="Opening the task graph, switching to the Gantt view, opening an agent beside it, and reading the permission request of another one" width="100%">
 </picture>
 
 <table>
 <tr>
-<td width="58%"><picture><source media="(prefers-color-scheme: dark)" srcset="doc/assets/notifications-dark.png"><img src="doc/assets/notifications-light.png" alt="The notification panel: finished tasks, and sessions waiting on a reply" width="100%"></picture></td>
-<td width="42%"><picture><source media="(prefers-color-scheme: dark)" srcset="doc/assets/mobile-dark.png"><img src="doc/assets/mobile-light.png" alt="The same agent session on a phone, with a terminal key bar" width="100%"></picture></td>
+<td width="58%"><picture><source media="(prefers-color-scheme: dark)" srcset="doc/assets/notifications-dark.png"><img src="doc/assets/notifications-light.png" alt="The notification panel: sessions that ask or crashed, and sessions that finished" width="100%"></picture></td>
+<td width="42%"><picture><source media="(prefers-color-scheme: dark)" srcset="doc/assets/mobile-dark.png"><img src="doc/assets/mobile-light.png" alt="The chat of an agent on a phone" width="100%"></picture></td>
 </tr>
 <tr>
-<td>The notification panel: finished tasks, and sessions waiting on a
-reply — each one routes to the session that needs you.</td>
-<td>The same agent session, phone-sized — terminal key bar and voice input
-included.</td>
+<td>The notification panel: who asks, who crashed, who is done — each row
+opens the session that needs you.</td>
+<td>An agent on the phone, as a chat with voice input. One tap shows its
+terminal, with a key bar.</td>
 </tr>
 </table>
 
