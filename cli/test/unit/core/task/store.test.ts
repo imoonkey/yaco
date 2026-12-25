@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 
 import { loadTaskStore, loadTasks, validateGraph } from "../../../../src/lib/core/task/index.ts";
 import { lastGoodPath } from "../../../../src/lib/core/paths/last-good.ts";
-import { saveTaskStore, saveTasks } from "../../../../src/lib/core/task/store.ts";
+import { saveTaskStore, saveTasks, sourceForNewTask } from "../../../../src/lib/core/task/store.ts";
 
 function tmp(): string {
   return mkdtempSync(join(tmpdir(), "task-store-"));
@@ -361,6 +361,19 @@ describe("saveTaskStore", () => {
     expect(sourceGraph.x.title).toBe("updated");
     expect(rootGraph.y.title).toBe("y");
   });
+});
+
+it("writes a new task to the file of its parent, or else to its own", async () => {
+  const root = tmp();
+  writeGraph(join(root, "cli", "tasks.json"), { x: task() });
+  const store = await loadTaskStore(root);
+  for (const [id, parent] of [["child", "x"], ["top", null]] as const) {
+    store.tasks[id] = { parent, depends: [], state: "ready" };
+    sourceForNewTask(store, id, parent);
+  }
+  saveTaskStore(store);
+  expect(Object.keys(await loadTasks(join(root, "cli", "tasks.json")))).toEqual(["x", "child"]);
+  expect(Object.keys(await loadTasks(join(root, "top", "tasks.json")))).toEqual(["top"]);
 });
 
 describe("loadTaskStore agents normalization", () => {

@@ -47,10 +47,7 @@ export {
 export {
   loadTasks,
   loadTaskStore,
-  sourceForTask,
   sourceForNewTask,
-  defaultTaskFileFor,
-  defaultTaskFileForId,
   resolveTasksPathForSessionPath,
   type TaskStore,
 } from "./store.ts";

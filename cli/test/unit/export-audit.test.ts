@@ -198,13 +198,10 @@ const EXPECTED: Record<string, ExpectedExport> = {
       ],
       "src/lib/core/task/store.ts": [
         "TaskStore",
-        "defaultTaskFileFor",
-        "defaultTaskFileForId",
         "loadTaskStore",
         "loadTasks",
         "resolveTasksPathForSessionPath",
         "sourceForNewTask",
-        "sourceForTask",
       ],
       "src/lib/core/task/validation.ts": [
         "isAcceptCriteriaBlank",

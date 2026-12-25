@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { readFile, readdir, stat } from "node:fs/promises";
 import type { Dirent, Stats } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 import { CliError, ErrCode } from "../errors.ts";
 import { keepLastGood } from "../last-good.ts";
@@ -92,18 +92,6 @@ export interface TaskStore {
   texts: Map<string, string>;
 }
 
-export function defaultTaskFileFor(tasksPath: string): string {
-  return basename(tasksPath).endsWith(".json")
-    ? tasksPath
-    : join(tasksPath, "tasks.json");
-}
-
-export function defaultTaskFileForId(tasksPath: string, id: string): string {
-  return basename(tasksPath).endsWith(".json")
-    ? tasksPath
-    : join(tasksPath, id, "tasks.json");
-}
-
 export function resolveTasksPathForSessionPath(sessionPath: string): string | null {
   let dir = resolve(sessionPath);
   const visited = new Set<string>();
@@ -126,7 +114,7 @@ const yieldToLoop = (): Promise<void> =>
   new Promise((resolve) => { setImmediate(resolve); });
 
 export async function loadTaskStore(tasksPath: string): Promise<TaskStore> {
-  const defaultFile = defaultTaskFileFor(tasksPath);
+  const defaultFile = join(tasksPath, "tasks.json");
   const files = await discoverTaskFiles(tasksPath);
   const texts = new Map<string, string>();
   const graphs = await mapChunked(files, async (file) => {
@@ -177,7 +165,7 @@ export async function loadTaskStore(tasksPath: string): Promise<TaskStore> {
 export function saveTaskStore(store: TaskStore): void {
   const files = new Set(store.files);
   for (const id of Object.keys(store.tasks)) {
-    if (!store.sources.has(id)) store.sources.set(id, defaultTaskFileForId(store.tasksPath, id));
+    if (!store.sources.has(id)) store.sources.set(id, join(store.tasksPath, id, "tasks.json"));
     files.add(store.sources.get(id)!);
   }
 
@@ -197,23 +185,10 @@ function bodyAtRead({ texts }: TaskStore, file: string): string | null {
   return bodyOf(Object.fromEntries(tasks));
 }
 
-export function sourceForTask(store: TaskStore, id: string): string {
-  const source = store.sources.get(id);
-  if (source) return source;
-  const fallback = defaultTaskFileForId(store.tasksPath, id);
-  store.sources.set(id, fallback);
-  return fallback;
-}
-
-export function sourceForNewTask(store: TaskStore, id: string, parent: string | null): string {
-  if (parent) {
-    const parentSource = store.sources.get(parent);
-    if (parentSource) {
-      store.sources.set(id, parentSource);
-      return parentSource;
-    }
-  }
-  return sourceForTask(store, id);
+/** A new task goes to the file of its parent. `saveTaskStore` gives any other one its own file. */
+export function sourceForNewTask(store: TaskStore, id: string, parent: string | null): void {
+  const source = parent && store.sources.get(parent);
+  if (source) store.sources.set(id, source);
 }
 
 /** Only a missing path means "no task graph". A permission or disk error must not look like an

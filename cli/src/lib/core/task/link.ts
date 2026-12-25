@@ -5,7 +5,7 @@
 import { CliError, ErrCode } from "../errors.ts";
 import { AGENT_HANDLE_RE, type Task } from "./model.ts";
 import { withLock } from "./lock.ts";
-import { loadTaskStore, loadTasks, saveTasks, sourceForTask } from "./store.ts";
+import { loadTaskStore, loadTasks, saveTasks } from "./store.ts";
 
 export type TaskAgentLinkOp = "attach" | "detach";
 
@@ -57,7 +57,7 @@ export async function mutateTaskAgentLink(
       }
       const next = applyAgentLink(task.agents, handle, m.op);
 
-      const file = sourceForTask(store, m.taskId);
+      const file = store.sources.get(m.taskId)!;
       const graph = await loadTasks(file);
       const raw = graph[m.taskId] as Task & { agent?: unknown };
       delete raw.agent; // upgrade the target task's own legacy field, if any.
@@ -92,7 +92,7 @@ export async function rewriteTaskAgentHandle(
 
       const byFile = new Map<string, { id: string; next: string[] }[]>();
       for (const a of affected) {
-        const file = sourceForTask(store, a.id);
+        const file = store.sources.get(a.id)!;
         (byFile.get(file) ?? byFile.set(file, []).get(file)!).push(a);
       }
       for (const [file, items] of byFile) {

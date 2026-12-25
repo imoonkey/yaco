@@ -11,7 +11,6 @@ import {
   loadTaskStore,
   deriveMilestoneStates,
   sourceForNewTask,
-  sourceForTask,
   validateRefs,
   validateState,
   validateTypes,
@@ -79,8 +78,8 @@ export async function runSet(id: string, opts: SetOpts): Promise<Result<unknown>
         );
       }
       const tasks = store.tasks;
-      const tasksFile = sourceForTask(store, id);
       saveTaskStore(store);
+      const tasksFile = store.sources.get(id)!;
 
       const wt = tasks[id]!.worktree;
       const warning = wt ? checkWorktreeScope(tasks, wt) : null;
