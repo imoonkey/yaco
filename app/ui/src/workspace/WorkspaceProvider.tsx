@@ -326,7 +326,8 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   }, [clickSession, openBeside])
   useEffect(() => {
     if (!heldRow) return
-    const release = () => setHeldRow(null)
+    // A second session key already holds its own row when this listener gets it.
+    const release = () => setHeldRow(now => (now === heldRow ? null : now))
     if (sessionsLoaded) {
       release()
       openRow(heldRow.row, heldRow.beside)

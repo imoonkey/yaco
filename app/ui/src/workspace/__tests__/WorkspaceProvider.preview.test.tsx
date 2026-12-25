@@ -128,6 +128,19 @@ describe('a click on a row of the last known list', () => {
     expect(shown()).toEqual([])
   })
 
+  it('of two session keys the second one counts', async () => {
+    const onKey = (e: KeyboardEvent) => commands.openRow(e.key === '1' ? at('a', '1') : at('b', '2'))
+    window.addEventListener('keydown', onKey, true) // As the workspace: before the listener of the held row.
+    try {
+      await openAgain('seven')
+      for (const key of ['1', '2']) act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key })) })
+      await answer([at('a', '1'), at('b', '2')])
+      expect(shown()).toEqual(['b'])
+    } finally {
+      window.removeEventListener('keydown', onKey, true)
+    }
+  })
+
   it('says it at once when the list cannot be read', async () => {
     const failed = vi.spyOn(toast, 'error').mockReturnValue('id')
     await openAgain('six')

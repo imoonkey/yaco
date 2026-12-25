@@ -21,6 +21,9 @@ const INPUT_HOLD_MS = 5_000
 /** The kill failed without a word, or the name is in use again: show the row. */
 const CLOSING_SESSION_TTL_MS = 10_000
 
+/** Before the hidden row of a kill shows again, so that no late kill goes out. */
+const LIST_LIMIT_MS = 8_000
+
 type PendingStart = { id: string; provider: SessionProvider; name: string | null; startedAt: number }
 
 // At most one terminal for each session: a second one would be a duplicate PTY.
@@ -159,7 +162,7 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
 
   // Rows whose kill is in flight (about 1.4 s). A row with another provider is another one: the
   // tmux session of the user, without its agent.
-  const [closingNames, setClosingNames] = useState<Map<string, { provider: string; at: number }>>(() => new Map())
+  const [closingNames, setClosingNames] = useState<Map<string, Pick<AgentSession, 'provider' | 'createdAt'> & { at: number }>>(() => new Map())
 
   useEffect(() => {
     // The timer is for a row that never goes.
@@ -241,7 +244,7 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
   }, [sessionWaits, projectName])
 
   const orderedSessions = useMemo(() => {
-    const all = [...projectSessions, ...pendingRows].filter(s => !closingNames.has(s.name))
+    const all = [...projectSessions, ...pendingRows].filter(s => { const closing = closingNames.get(s.name); return !closing || (closing.createdAt && closing.createdAt !== s.createdAt) })
     const byName = new Map(all.map(s => [s.name, s]))
     const pinned = pinnedSessions.map(n => byName.get(n)).filter((s): s is NonNullable<typeof s> => !!s)
     const unpinned = all.filter(s => !pinnedSet.has(s.name))
@@ -270,7 +273,7 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
   }, [])
 
   const currentList = useCallback(
-    async () => (current && sessions ? sessions : fetchSessions(projectName)),
+    async () => (current && sessions ? sessions : fetchSessions(projectName, AbortSignal.timeout(LIST_LIMIT_MS))),
     [current, sessions, projectName],
   )
   /** A row can be older than its session: the name can be that of another one now. */
@@ -313,7 +316,7 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
   const killSession = useCallback(async (row: AgentSession) => {
     const { name: sessionName, provider } = row
     if (!sessionName || sessionName.startsWith(STARTING_SESSION_PREFIX)) return
-    setClosingNames(prev => new Map(prev).set(sessionName, { provider, at: Date.now() }))
+    setClosingNames(prev => new Map(prev).set(sessionName, { provider, createdAt: row.createdAt, at: Date.now() }))
     try {
       await closeRemoteSession(await currentName(row), provider)
       void refreshSessions()
