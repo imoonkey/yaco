@@ -301,11 +301,9 @@ async function followRegistry(): Promise<void> {
 
 /** Without a watch on each folder a change can give no signal, so all pages of it read again. */
 function signalWithoutWatch(): void {
-  for (const [path, watcher] of projectWatchers) {
-    if (watcher.isComplete()) continue
-    void emitFrom(path, 'filetree')
-    void emitFrom(path, 'git')
-  }
+  const unwatched = [...projectWatchers].filter(([, watcher]) => !watcher.isComplete())
+  for (const [path] of unwatched) for (const channel of ['filetree', 'git', 'tasks']) void emitFrom(path, channel)
+  if (unwatched.length > 0) notifyAttentionTaskChange()
 }
 
 const watchedWorktrees: string[] = []

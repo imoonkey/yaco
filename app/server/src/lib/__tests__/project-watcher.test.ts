@@ -417,8 +417,10 @@ describe('ensureWorktreeWatched', () => {
       await sleep(20)
       expect(mock.signals.filter(s => s.scopes)).toEqual([])
       limit.reached = true
+      vi.mocked(notifyAttentionTaskChange).mockClear()
       vi.advanceTimersByTime(NO_WATCH_SIGNAL_MS)
-      await vi.waitFor(() => expect(mock.signals.filter(s => s.scopes)).toEqual([{ channel: 'filetree', scopes }, { channel: 'git', scopes }]))
+      await vi.waitFor(() => expect(mock.signals.filter(s => s.scopes)).toEqual(['filetree', 'git', 'tasks'].map(channel => ({ channel, scopes }))))
+      expect(notifyAttentionTaskChange).toHaveBeenCalledOnce()
     } finally {
       limit.reached = false
       vi.useRealTimers()
