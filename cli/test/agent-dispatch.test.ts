@@ -240,28 +240,6 @@ describe("yaco agent wait — origin contract", () => {
   });
 });
 
-describe("yaco agent capture — dual-mode envelope", () => {
-  // capture() requires a live tmux session; we can't drive that from a unit
-  // test. The contract we can verify here is the renderer's text-vs-JSON
-  // shape: a handler that returns { text: "..." } produces raw stdout in
-  // text mode and { ok:true, data:{text:"..."} } in --json mode.
-  //
-  // We exercise the renderer via the dispatcher with a stub area whose
-  // handler returns the same shape capture would return; if main.ts wires
-  // this correctly, real capture will follow the same path.
-  //
-  // Here we use the live agent path with a sentinel that fails fast: any
-  // unknown agent subcommand returns USAGE on stderr, so we instead drive
-  // the contract through main.ts's render() unit test below.
-  it("text key in result.value → raw text on stdout (no JSON wrap)", () => {
-    // Spawn yaco status (which returns a textual help payload when no live
-    // sessions) to confirm the renderer doesn't double-wrap text. We'd prefer
-    // a direct capture test but it requires tmux + a session, so we cover
-    // the contract via the shape unit test in test/unit/main.test.ts.
-    expect(true).toBe(true);
-  });
-});
-
 describe("yaco agent send --stdin", () => {
   // send() requires a live tmux session; the integration test exercises the
   // wire end-to-end. Here we verify the parse contract:

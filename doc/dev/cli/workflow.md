@@ -417,11 +417,6 @@ the read makes them statements about the reader. The mock applies to the whole
 file, which is deliberate: the rest of those files then also runs against the
 worst order.
 
-`test/unit/module-mock-scope.test.ts` fails the suite if any test file calls
-`mock.module(`. The registry it guarded is gone with the runner; the guard stays
-because the call is still writable, and it names the real problem where an
-unresolvable `bun:test` import would not.
-
 ### Verifying provider adapter changes
 
 Provider work lives in the typed registry under
