@@ -51,6 +51,19 @@ describe("runPlanInit", () => {
     expect(hostStatus(root)).toBe("");
   });
 
+  it("leaves no change in a new plan repo, and commits only its own file", () => {
+    const root = makeHostRepo();
+    rmSync(join(root, ".yaco", "plan", "tasks.json"));
+    const identity = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+    Object.assign(process.env, identity);
+    try {
+      runPlanInit({ cwd: root });
+    } finally {
+      for (const key of Object.keys(identity)) delete process.env[key];
+    }
+    expect(hostStatus(join(root, ".yaco", "plan"))).toBe("");
+  });
+
   it("is idempotent on a second run", () => {
     const root = makeHostRepo();
     runPlanInit({ cwd: root });

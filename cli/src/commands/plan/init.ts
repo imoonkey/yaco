@@ -74,6 +74,7 @@ export function runPlanInit(opts: PlanInitOptions = {}): PlanInitResult {
   const gitignoreCreated = !existsSync(planGitignore);
   if (gitignoreCreated) {
     writeFileSync(planGitignore, DEFAULT_PLAN_GITIGNORE.join("\n") + "\n");
+    if (initialized) commitGitignore(planDir);
   }
 
   const excludeUpdated = ensureExcluded(repoRoot, `/${plan}`);
@@ -97,6 +98,12 @@ export function runPlanInit(opts: PlanInitOptions = {}): PlanInitResult {
     ignoreUpdated,
     remote,
   };
+}
+
+/** Else the app shows a change that the user did not make. Without a git identity it stays one. */
+function commitGitignore(planDir: string): void {
+  if (runGit(["add", "--", ".gitignore"], planDir).status !== 0) return;
+  runGit(["-c", "commit.gpgsign=false", "commit", "--quiet", "--no-verify", "-m", "chore: start the plan repo", "--", ".gitignore"], planDir);
 }
 
 function rootGitignoreMatches(repoRoot: string, plan: string): boolean {
