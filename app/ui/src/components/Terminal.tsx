@@ -3,7 +3,6 @@ import { toast } from 'sonner'
 import { createPortal } from 'react-dom'
 import { isCloseShortcut, isCopyShortcut } from '../lib/shortcuts'
 import { Terminal as XTerm } from '@xterm/xterm'
-import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
 import { writeTextToClipboard } from '../lib/clipboard'
@@ -134,13 +133,9 @@ function fitTerminal(term: XTerm): void {
   const style = window.getComputedStyle(element)
   const paddingX = parsePx(style.paddingLeft) + parsePx(style.paddingRight)
   const paddingY = parsePx(style.paddingTop) + parsePx(style.paddingBottom)
-  const viewport = element.querySelector<HTMLElement>('.xterm-viewport')
-  const nativeScrollbarWidth = viewport ? Math.max(0, viewport.offsetWidth - viewport.clientWidth) : 0
-  const xtermScrollbar = element.querySelector<HTMLElement>('.xterm-scrollable-element > .scrollbar.vertical')
-  const scrollbarWidth = term.options.scrollback === 0 ? 0 : Math.max(nativeScrollbarWidth, xtermScrollbar?.offsetWidth ?? 0)
   const rightClipCushion = Math.ceil(cell.width * TERMINAL_RIGHT_CLIP_CUSHION_CELLS)
   element.style.setProperty('--yaco-terminal-right-clip-cushion', `${rightClipCushion}px`)
-  const availableWidth = parent.clientWidth - paddingX - scrollbarWidth - rightClipCushion
+  const availableWidth = parent.clientWidth - paddingX - rightClipCushion
   const cols = Math.max(2, Math.floor(availableWidth / cell.width))
   const rows = Math.max(1, Math.floor((parent.clientHeight - paddingY) / cell.height))
   if (term.cols === cols && term.rows === rows) return
@@ -427,8 +422,6 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     })
     termRef.current = term
 
-    const fitAddon = new FitAddon()
-    term.loadAddon(fitAddon)
     term.loadAddon(new WebLinksAddon(undefined, { urlRegex: TERMINAL_URL }))
     term.open(container)
     if (term.element) {
@@ -446,7 +439,6 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     const renderer = matchMedia('(pointer: coarse)').matches ? null : drawWithWebgl(term, () => fitTerminal(term))
     rendererRef.current = renderer
     renderer?.setShown(visibleRef.current)
-    fitAddon.fit()
     fitTerminal(term)
     if (visibleRef.current) takeOver(term)
 

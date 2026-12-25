@@ -116,10 +116,6 @@ vi.mock('@xterm/xterm', () => {
   return { Terminal: FakeXTerm }
 })
 
-vi.mock('@xterm/addon-fit', () => ({
-  FitAddon: class { fit() { /* no-op */ } },
-}))
-
 vi.mock('@xterm/addon-web-links', () => ({
   WebLinksAddon: class {},
 }))
