@@ -58,6 +58,14 @@ The commands for each: [Update from 0.1.0](doc/main/upgrade-0.2.md).
 - **Images.** A paste into a terminal that fails says why.
 - **macOS.** Terminals start after an install from npm, and closed ones leave nothing behind.
 
+### Security
+
+- Text of a file or an agent cannot run code in the page of the app.
+- A folder in a repository, or its name, cannot start a program.
+- Other websites cannot read from the app, write to it, or show it in a frame.
+- Codex hooks of somebody else always need your approval.
+- `~/.yaco`, with your session data, is private to your user.
+
 ### Good to know
 
 The app still has no login: each device that can reach its port can use it.
