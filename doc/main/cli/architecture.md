@@ -7,7 +7,7 @@
 The agent runtime orchestrates coding agents (Claude Code, Codex) via tmux,
 exposed through the `yaco agent ...` subcommand surface. Session metadata
 lives in `${YACO_HOME:-~/.yaco}/sessions/<handle>.json`, resolved via
-`src/lib/core/agent/session-state.ts#sessionsRoot()` (honors
+`src/lib/core/agent/session-state.ts#stateDir()` (honors
 `YACO_AGENT_SESSIONS_DIR` env override, otherwise falls back to
 `src/lib/core/paths/yaco-home.ts#sessionsDir()`). Status is tracked via
 provider hooks first, then stale-state and capture-pane fallbacks.

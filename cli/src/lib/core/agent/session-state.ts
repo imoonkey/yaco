@@ -13,7 +13,7 @@ import { promptsRoot } from "./prompts.ts";
 export type { SessionState, SessionStatus } from "./model.ts";
 
 // At each call, because a test changes the environment after the import.
-function sessionsRoot(): string {
+export function stateDir(): string {
   return process.env["YACO_AGENT_SESSIONS_DIR"] || sessionsDir();
 }
 
@@ -22,17 +22,12 @@ const PROCESSING_RECHECK_MS = 15 * 1000;
 const STATE_LOCK_TIMEOUT_MS = 2000;
 const STATE_LOCK_POLL_MS = 5;
 
-export function stateDir(): string {
-  return sessionsRoot();
-}
-
 export function statePath(handle: string): string {
-  return join(sessionsRoot(), `${handle}.json`);
+  return join(stateDir(), `${handle}.json`);
 }
 
 export function ensureStateDir(): void {
-  const dir = sessionsRoot();
-  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+  mkdirSync(stateDir(), { recursive: true });
 }
 
 /** Call it under the state lock. */
@@ -46,7 +41,7 @@ export function writeState(state: SessionState): void {
 
 /** Never wait in `fn`. A caller that also needs the send lock takes that one first. */
 export function withStateLock<T>(handle: string, fn: () => T): T {
-  return withLockSync(join(sessionsRoot(), `.state-${handle}`), fn, {
+  return withLockSync(join(stateDir(), `.state-${handle}`), fn, {
     timeoutMs: STATE_LOCK_TIMEOUT_MS, pollMs: STATE_LOCK_POLL_MS, command: "yaco agent state",
   });
 }
@@ -114,7 +109,7 @@ export function deleteSession(
 }
 
 export function exitReportPath(handle: string): string {
-  return join(sessionsRoot(), `.exit-${handle}`);
+  return join(stateDir(), `.exit-${handle}`);
 }
 
 export interface ExitReport {
@@ -138,7 +133,7 @@ export function readExitReport(handle: string, createdAt: string): ExitReport | 
 }
 
 function cleanupBreadcrumbs(handle: string): void {
-  const dir = sessionsRoot();
+  const dir = stateDir();
   try {
     unlinkSync(exitReportPath(handle));
   } catch { /* absent */ }
@@ -162,7 +157,7 @@ export function cleanupOrphans(): void {
       });
     }
   }
-  const dir = sessionsRoot();
+  const dir = stateDir();
   if (!existsSync(dir)) return;
   try {
     for (const f of readdirSync(dir)) {
@@ -179,7 +174,7 @@ export function cleanupOrphans(): void {
 
 function renamedTo(handle: string): string | null {
   try {
-    return readFileSync(join(sessionsRoot(), `.renamed-${handle}`), "utf-8").trim() || null;
+    return readFileSync(join(stateDir(), `.renamed-${handle}`), "utf-8").trim() || null;
   } catch {
     return null;
   }
@@ -226,8 +221,7 @@ export function renameState(
 
   // After A→B and now B→C, the breadcrumb of A must lead to C. Do this before the breadcrumbs of B
   // are deleted, or a child that knows only A loses its parent.
-  ensureStateDir();
-  const dir = sessionsRoot();
+  const dir = stateDir();
   try {
     for (const f of readdirSync(dir)) {
       if (!f.startsWith(".renamed-")) continue;
@@ -265,26 +259,18 @@ export function followParentSession(before: SessionState, { createdAt, sessionId
 }
 
 export function isStale(handle: string): boolean {
-  const path = statePath(handle);
-  if (!existsSync(path)) return false;
-  try {
-    const state = readState(handle);
-    if (!state) return false;
-    const threshold =
-      state.status === "starting" ? STALE_THRESHOLD_MS
-      : state.status === "processing" || state.status === "blocked" ? PROCESSING_RECHECK_MS
-      : null;
-    if (threshold === null) return false;
-    const mtime = statSync(path).mtimeMs;
-    return Date.now() - mtime > threshold;
-  } catch {
-    return false;
-  }
+  const status = readState(handle)?.status;
+  const threshold =
+    status === "starting" ? STALE_THRESHOLD_MS
+    : status === "processing" || status === "blocked" ? PROCESSING_RECHECK_MS
+    : null;
+  const mtimeMs = statSync(statePath(handle), { throwIfNoEntry: false })?.mtimeMs;
+  return threshold !== null && mtimeMs !== undefined && Date.now() - mtimeMs > threshold;
 }
 
 /** By code unit, not `localeCompare`: the order must not depend on the locale. */
 export function listStateHandles(): string[] {
-  const dir = sessionsRoot();
+  const dir = stateDir();
   if (!existsSync(dir)) return [];
   try {
     return readdirSync(dir)
@@ -314,14 +300,7 @@ export function sessionOwners(states: readonly SessionState[], sessionId: string
 
 /** /foo/bar must not match /foo/bar-old. */
 export function listByPath(path: string): SessionState[] {
-  const normalized = path.endsWith("/") ? path.slice(0, -1) : path;
-  const results: SessionState[] = [];
-  for (const handle of listStateHandles()) {
-    const state = readState(handle);
-    if (!state) continue;
-    if (state.sessionPath === normalized || state.sessionPath.startsWith(normalized + "/")) {
-      results.push(state);
-    }
-  }
-  return results;
+  const root = path.endsWith("/") ? path.slice(0, -1) : path;
+  return listStateHandles().flatMap((handle) => readState(handle) ?? [])
+    .filter(({ sessionPath }) => sessionPath === root || sessionPath.startsWith(`${root}/`));
 }

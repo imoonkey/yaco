@@ -10,7 +10,7 @@ The on-disk file is a crash-safe snapshot and filesystem-change signal.
 ${YACO_HOME:-~/.yaco}/sessions/<handle>.json
 ```
 
-> Path resolution: `src/lib/core/agent/session-state.ts#sessionsRoot()` → `YACO_AGENT_SESSIONS_DIR` env var if set, otherwise `src/lib/core/paths/yaco-home.ts#sessionsDir()` → `${YACO_HOME:-~/.yaco}/sessions/`. The override exists as an explicit test/escape hatch; downstream consumers (workflow server) track the default YACO root only.
+> Path resolution: `src/lib/core/agent/session-state.ts#stateDir()` → `YACO_AGENT_SESSIONS_DIR` env var if set, otherwise `src/lib/core/paths/yaco-home.ts#sessionsDir()` → `${YACO_HOME:-~/.yaco}/sessions/`. The override exists as an explicit test/escape hatch; downstream consumers (workflow server) track the default YACO root only.
 
 ### Schema
 
