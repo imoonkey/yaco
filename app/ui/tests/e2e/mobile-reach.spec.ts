@@ -66,6 +66,19 @@ test('back closes what is open, then goes the way that the user came', async ({ 
   expect(await layers(page)).toBe(0)
 })
 
+test('back keeps a form that the user fills in', async ({ page }) => {
+  await page.goto('/')
+  await waitForAppReady(page)
+  await page.getByRole('button', { name: 'Schedules', exact: true }).tap()
+  await page.getByRole('button', { name: 'New schedule' }).tap()
+  const name = page.getByPlaceholder('nightly-tests')
+  await name.fill('mine')
+  await expect.poll(() => layers(page)).toBe(1)
+  await back(page)
+  await expect.poll(() => layers(page)).toBe(1)
+  await expect(name).toHaveValue('mine')
+})
+
 test('back goes to Browse also after a reload in the chat', async ({ page }) => {
   await openChat(page, project, session, 'phone')
   await expect.poll(() => layers(page)).toBe(1)
@@ -78,7 +91,7 @@ test('back goes to Browse also after a reload in the chat', async ({ page }) => 
 
 test('after a sleep, a read on a dead connection is sent again', async ({ page }) => {
   let dead = false
-  await page.route('**/api/sessions/*/chat*', async route => { if (!dead) await route.continue() })
+  await page.route('**/api/**', async route => { if (!dead) await route.continue() })
   await page.goto('/')
   await waitForAppReady(page)
   await selectProject(page, project.name)
@@ -94,6 +107,7 @@ test('after a sleep, a read on a dead connection is sent again', async ({ page }
   const asked = page.waitForRequest('**/api/sessions/*/chat*')
   await show(false)
   await asked
+  await page.waitForTimeout(2500) // The first new try is lost too.
   dead = false
-  await expect(page.getByTestId('chat-scroller').getByText('Written during the sleep')).toBeVisible({ timeout: 6000 })
+  await expect(page.getByTestId('chat-scroller').getByText('Written during the sleep')).toBeVisible({ timeout: 8000 })
 })

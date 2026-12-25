@@ -74,14 +74,14 @@ Only the active pane is mounted. Each pane opens again where the user read it: t
 
 ### Back
 
-The back button and the back swipe go one step and do not leave the app: first they close what is open (dialog, sheet, menu, bell, task details, subagent), then they go to the pane that the user came from, and at last to Browse. In Browse with nothing open, back leaves the app. Each open layer has one entry in the history of the browser (`useBackLayer`); one that the user closes in the page takes its entry with it. Only with a touch screen.
+The back button and the back swipe go one step and do not leave the app: first they close what is open (dialog, sheet, menu, bell, task details, subagent), then they go to the pane that the user came from, and at last to Browse. In Browse with nothing open, back leaves the app. Each open layer has one entry in the history of the browser (`useBackLayer`); one that the user closes in the page takes its entry with it. A dialog that a tap beside it does not close (a form, the compose tray) stays open on back too. Only with `pointer: coarse`. Chrome on Android skips entries that a page adds before the first tap, so an app that starts in the chat can still end with the first back.
 
 -> See: `ui/src/hooks/useBackLayer.ts`
 
 ### Slow Network and Sleep
 
 - Until the script is there, `index.html` shows "Loading…" after 0.7 s.
-- After a sleep, the page connects its event socket again and reads all lists. A read can wait on a connection that died in the sleep. When the new socket is open and such a read has no answer 2 s later, it is sent again (`ui/src/lib/liveFetch.ts`).
+- After a sleep, the page connects its event socket again and reads all lists. A read can wait on a connection that died in the sleep. When the new socket is open and no read at all has an answer 2 s later, they are sent again, then after 4 s, 8 s and so on (`ui/src/lib/liveFetch.ts`). With HTTP/1.1 they get a new connection. With HTTP/2, as through `tailscale serve`, the browser can use the dead one again until it finds that it is dead.
 
 ## Touch Handling
 
