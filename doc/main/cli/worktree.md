@@ -281,7 +281,7 @@ On a failure, the same value is in `error.details`.
 | `--mode` value not `pr` or `local` | `USAGE` | 2 |
 | Not in a git repository | `ENV` | 3 |
 | Worktree dir absent on `merge` | `NOT_FOUND` | 1 |
-| Dirty worktree (or dirty primary on `local`) | `CONFLICT` | 1 |
+| Dirty worktree (or dirty checkout of the base on `local`) | `CONFLICT` | 1 |
 | `merge`: the worktree is not on `task/<slug>` | `CONFLICT` | 1 |
 | `merge --mode local` would write over an ignored file | `CONFLICT` | 1 |
 | Rebase conflict in `local` mode (rebase aborted) | `CONFLICT` | 1 |
