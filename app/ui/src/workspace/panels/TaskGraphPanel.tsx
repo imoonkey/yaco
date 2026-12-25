@@ -1,4 +1,5 @@
 import { Suspense, useCallback, useMemo } from 'react'
+import { toast } from 'sonner'
 import { TASKS_FILE_PATH } from '../../hooks/useTaskGraph'
 import { agentLook, type AgentLook, type AgentLooks } from '../../tasks/agentLook'
 import {
@@ -33,16 +34,19 @@ export function TaskGraphPanel() {
   const agentLooks = useMemo<AgentLooks>(() => looksText === null ? null : new Map(JSON.parse(looksText) as [string, AgentLook][]), [looksText])
   const openFile = commands.openFile
   const { setFocusTarget } = commands
-  const { updateLayout, setMobilePane } = commands.actions
+  const { setFilesMode, actions: { setMobilePane } } = commands
   const { worktrees, selectWorktree } = env
 
   const handleOpenWorktree = useCallback((slug: string) => {
-    const worktree = worktrees.find(({ id }) => id.endsWith(`/${slug}`))
-    if (!worktree) return
+    const worktree = worktrees.find(({ id }) => id.endsWith(`/.yaco/worktrees/${slug}`))
+    if (!worktree) {
+      toast.error(`The worktree "${slug}" is not in the list of this project`)
+      return
+    }
     selectWorktree(worktree.id)
-    updateLayout({ showSidebar: true, showExplorer: true })
+    setFilesMode('tree')
     setMobilePane('files')
-  }, [worktrees, selectWorktree, updateLayout, setMobilePane])
+  }, [worktrees, selectWorktree, setFilesMode, setMobilePane])
 
   const handleOpenTasksFile = useCallback(() => openFile(TASKS_FILE_PATH), [openFile])
   // Voice and Cmd+W go by the focused kind: an old 'editor' focus would send both to the wrong

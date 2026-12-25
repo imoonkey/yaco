@@ -201,6 +201,16 @@ describe('stacked layout — order and distance of the roots', () => {
   })
 })
 
+it('a group stays in its place when it opens', () => {
+  const { model } = buildTaskGraphModel({
+    g: entry({ title: 'G' }), g1: entry({ title: 'G1', parent: 'g' }),
+    h: entry({ title: 'H' }), h1: entry({ title: 'H1', parent: 'h' }),
+  })
+  const y = (collapsed: string[]) =>
+    computeDisplayLayout(model, { collapsedTaskIds: new Set(collapsed), filters: ALL_STATES }, 1200).nodes.get('h')!.y
+  expect(y(['g'])).toBe(y(['g', 'h']))
+})
+
 describe('edges — only real dependency relationships, never structural ones', () => {
   it('renders exactly one edge for a single depends, none for parent/sibling links', () => {
     const raw: RawTaskMap = {

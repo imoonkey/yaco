@@ -3,11 +3,12 @@ import type { AgentSession } from '../types'
 import { agentLook } from './agentLook'
 
 const session = (over: Partial<AgentSession>): AgentSession =>
-  ({ name: 'w', provider: 'claude', status: 'idle', project: 'p', summary: '', notice: 'text', ...over })
+  ({ name: 'w', provider: 'claude', status: 'idle', project: 'p', summary: '', notice: 'text', question: { text: 'which one?' }, ...over })
 
 it.each([
   [{ status: 'processing' }, undefined, { kind: 'works', label: 'Working' }],
-  [{ status: 'processing' }, 'needs-you', { kind: 'waits', label: 'Has a question', notice: 'text' }],
+  [{ status: 'processing' }, 'needs-you', { kind: 'waits', label: 'Has a question', notice: 'which one?' }],
+  [{ status: 'processing' }, 'ready', { kind: 'works', label: 'Replied', notice: 'text' }],
   [{ status: 'blocked', blockReason: 'permission' }, 'needs-you', { kind: 'waits', label: 'Needs approval', notice: 'text' }],
   [{ status: 'blocked', blockReason: 'permission' }, 'with-parent', { kind: 'works', label: 'Asked its parent' }],
   [{ idleReason: 'limit' }, undefined, { kind: 'stopped', label: 'Usage limit', notice: 'text' }],

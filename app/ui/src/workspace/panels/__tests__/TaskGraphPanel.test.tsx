@@ -39,6 +39,8 @@ type TaskScreenProps = {
 }
 let taskGraphPanelCapturedProps: TaskScreenProps | null = null
 
+const toastError = vi.hoisted(() => vi.fn())
+vi.mock('sonner', () => ({ toast: { error: toastError } }))
 vi.mock('../../../tasks/TaskScreen', () => ({
   TaskScreen: (props: TaskScreenProps) => {
     taskGraphPanelCapturedProps = props
@@ -54,6 +56,7 @@ const taskGraphPanelOpenFile = vi.fn<(path: string) => void>()
 const taskGraphPanelOpenTerminal = vi.fn<(handle: string) => void>()
 const taskGraphPanelSetFocusTarget = vi.fn<(target: string) => void>()
 const taskGraphPanelSelectWorktree = vi.fn<(id: string | null) => void>()
+const taskGraphPanelSetFilesMode = vi.fn<(mode: string) => void>()
 const taskGraphPanelSetMobilePane = vi.fn<(pane: string) => void>()
 
 const taskGraphPanelAttentionTaskIds = { blocked: new Set(['T2']), done: new Set(['T7']) }
@@ -61,7 +64,7 @@ const taskGraphPanelAttentionTaskIds = { blocked: new Set(['T2']), done: new Set
 const taskGraphPanelEnv = {
   project: { name: 'demo', path: '/demo', effectivePath: '/demo' },
   attentionTaskIds: taskGraphPanelAttentionTaskIds,
-  worktrees: [{ id: '/demo' }, { id: '/demo/.yaco/worktrees/my-fix' }, { id: '/demo/.yaco/worktrees/fix' }],
+  worktrees: [{ id: '/demo/fix' }, { id: '/demo/.yaco/worktrees/my-fix' }, { id: '/demo/.yaco/worktrees/fix' }],
   selectWorktree: taskGraphPanelSelectWorktree,
 } as unknown as WorkspaceEnv
 
@@ -81,7 +84,8 @@ const taskGraphPanelCommands = {
   openFile: taskGraphPanelOpenFile,
   clickSession: taskGraphPanelOpenTerminal,
   setFocusTarget: taskGraphPanelSetFocusTarget,
-  actions: { updateLayout: vi.fn(), setMobilePane: taskGraphPanelSetMobilePane },
+  setFilesMode: taskGraphPanelSetFilesMode,
+  actions: { setMobilePane: taskGraphPanelSetMobilePane },
 } as unknown as WorkspaceCommands
 
 const taskGraphPanelTree = (ui: ReactNode, data = taskGraphPanelData()) => (
@@ -154,13 +158,15 @@ describe('TaskGraphPanel — prop wiring into the lazy TaskScreen', () => {
     expect(taskGraphPanelCapturedProps?.agentLooks).toBeNull()
   })
 
-  it('opens the worktree of the slug, and does nothing for one that is gone', async () => {
+  it('opens the worktree of the slug, and says when it is gone', async () => {
     renderTaskGraphPanel(<TaskGraphPanel />)
     await screen.findByTestId('task-graph-panel-screen')
     taskGraphPanelCapturedProps?.onOpenWorktree?.('gone')
+    expect(toastError).toHaveBeenCalled()
     expect(taskGraphPanelSelectWorktree).not.toHaveBeenCalled()
     taskGraphPanelCapturedProps?.onOpenWorktree?.('fix')
     expect(taskGraphPanelSelectWorktree).toHaveBeenCalledWith('/demo/.yaco/worktrees/fix')
+    expect(taskGraphPanelSetFilesMode).toHaveBeenCalledWith('tree')
     expect(taskGraphPanelSetMobilePane).toHaveBeenCalledWith('files')
   })
 

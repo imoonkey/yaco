@@ -95,7 +95,7 @@ TaskScreen — workspace shell: loads task data, owns selectedTaskId/openTaskId
     ├── Agents section: every linked session handle with its state and what it asks or said
     │   last; one with a session has the Open/Show Terminal action (opens/reveals the
     │   existing terminal surface for that session), the attached one is badged; handles
-    │   without a session stay visible as "No session" and are never auto-removed
+    │   without a session stay visible as "No session here" and are never auto-removed
     ├── Worktree section: branch name, dirty/clean status, ahead/behind counts, and Show
     │   Files, which selects the worktree in the explorer
     ├── Children progress bar (for parent tasks)
@@ -170,7 +170,7 @@ The node metadata rail (`metadataRail.ts` `buildRail`, rendered by
 CSS breakpoints: badges are kept in the order `agents > priority > id` as the row narrows,
 so the rail collapses before overlapping the title or the right `depends`
 gutter. An open task shows the state of each agent (`agentLook.ts`) with the mark and
-the words of the Sessions list. Where the names have no room, one mark of the most
+the words of the Sessions list; a question beside the work has the mark of a wait. Where the names have no room, one mark of the most
 urgent agent stays, and the title gives way to it. While the sessions are not known,
 and for a `done` or `cancelled` task, there is no mark. A title that is wider than its row ends with an ellipsis (`fitTitle`). Workset is not rendered as a per-row badge because the row ordering and
 section dividers carry that grouping; full metadata still lives in the tooltip

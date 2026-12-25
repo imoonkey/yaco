@@ -10,17 +10,19 @@ export type AgentLooks = ReadonlyMap<string, AgentLook> | null
 
 const LABEL: Record<StateKind, string> = {
   waits: 'Needs you', crashed: 'Crashed', stopped: 'Usage limit', 'your-turn': 'Your turn',
-  works: 'Working', starting: 'Starting', quiet: 'Idle', gone: 'No session',
+  works: 'Working', starting: 'Starting', quiet: 'Idle', gone: 'No session here',
 }
 const GONE: AgentLook = { kind: 'gone', label: LABEL.gone }
 const MOST_URGENT_FIRST = Object.keys(LABEL) as StateKind[]
 
 export function agentLook(session: AgentSession, wait: SessionWait['kind'] | undefined): AgentLook {
   if (wait === 'with-parent') return { kind: 'works', label: 'Asked its parent' }
-  const asksBesideWork = wait === 'needs-you' && session.status === 'processing'
-  const kind = asksBesideWork ? 'waits' : stateKind(session, wait === 'ready')
+  const working = session.status === 'processing'
+  if (working && wait === 'needs-you') return { kind: 'waits', label: 'Has a question', notice: session.question?.text }
+  if (working && wait === 'ready') return { kind: 'works', label: 'Replied', notice: session.notice }
+  const kind = stateKind(session, wait === 'ready')
   const isWaiting = kind !== 'works' && kind !== 'starting' && kind !== 'quiet'
-  return { kind, label: asksBesideWork ? 'Has a question' : waitLabel(session) ?? LABEL[kind], ...(isWaiting && session.notice ? { notice: session.notice } : null) }
+  return { kind, label: waitLabel(session) ?? LABEL[kind], notice: isWaiting ? session.notice : undefined }
 }
 
 export const lookOf = (looks: NonNullable<AgentLooks>, agent: string): AgentLook => looks.get(agent) ?? GONE

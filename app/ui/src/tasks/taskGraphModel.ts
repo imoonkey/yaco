@@ -637,11 +637,12 @@ function layoutRows(
 
   let rootY = GRAPH_PADDING
   let previousRootWorkset: Workset | null = null
-  let previousRoot: MeasuredItem | null = null
+  let previousRootId: string | null = null
   for (const root of measuredRoots) {
     const rootWorkset = tasks.get(root.id)?.workset ?? 'active'
-    const areSingleRows = previousRootWorkset === rootWorkset && !previousRoot?.children.length && !root.children.length
-    if (previousRoot) rootY += areSingleRows ? NODE_GAP : ROOT_GAP
+    // Not by the shown children: a group keeps its place when it opens.
+    const areSingleTasks = previousRootWorkset === rootWorkset && ![previousRootId!, root.id].some(id => tasks.get(id)?.hasChildren)
+    if (previousRootId) rootY += areSingleTasks ? NODE_GAP : ROOT_GAP
     const label = WORKSET_SECTION_LABEL[rootWorkset]
     if (label && rootWorkset !== previousRootWorkset) {
       sections.push({
@@ -656,7 +657,7 @@ function layoutRows(
     }
     rootY = positionTree(root, GRAPH_PADDING, rootY, 0, rightEdge, tasks, leafProgressByTask, groups, nodes, visibleOrder, visibleChildrenByTask)
     previousRootWorkset = rootWorkset
-    previousRoot = root
+    previousRootId = root.id
   }
 
   let maxY = 0
