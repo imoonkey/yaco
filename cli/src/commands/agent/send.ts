@@ -1,9 +1,11 @@
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { isSlashCommand, markAgentMessage } from "../../lib/core/agent/agent-message.ts";
 import { assertInputOpen, assertSubmitted, inputTarget, takesText, withSendLock, type InputCheck, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
+import { hiddenDialog } from "../../lib/core/agent/providers/hidden-dialog.ts";
 import { closePopup, imageMarks } from "../../lib/core/agent/providers/input-box.ts";
 import { isParentOf } from "../../lib/core/agent/projection.ts";
 import { sendKeys, hasSession } from "../../lib/core/agent/tmux.ts";
+import { REASONS } from "../../lib/core/agent/prompt-view.ts";
 import { readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
 import { CODEX_PLAN } from "../../lib/core/agent/prompts.ts";
 import { readState, updateState } from "../../lib/core/agent/session-state.ts";
@@ -69,7 +71,11 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
   const hint = writeProcessingHint(before, /^\/compact(\s|$)/.test(message));
   try {
     sendKeys(name, text, (typed, attached, screen) => {
-      if (answers) return;
+      if (answers) {
+        const hidden = hiddenDialog(screen, target.provider);
+        if (hidden) throw new CliError(ErrCode.CONFLICT, `${REASONS[hidden]}${typed ? " A part of the text can be in the terminal" : " Nothing was sent"}`);
+        return;
+      }
       try {
         assertInputOpen(target, { accepts, typed, marks: attached > 0 ? marks - images.length + attached : 0, screen });
       } catch (error) {
