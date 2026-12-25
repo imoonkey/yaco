@@ -13,6 +13,10 @@ import { runCli } from "./helpers/cli-process.ts";
 
 
 describe("parseStartArgs — `--` passthrough contract", () => {
+  it("does not take `--` as the value of --timeout-ms", () => {
+    expect(() => parseStartArgs(["claude", "--timeout-ms", "--", "x"])).toThrow("<missing>");
+  });
+
   it("treats provider as argv[0] and yaco-side --json before --", () => {
     const r = parseStartArgs(["claude", "--json"]);
     expect(r.provider).toBe("claude");

@@ -244,7 +244,7 @@ async function runList({ json, all, path, reconcile }: ParsedSubArgs["options"],
   return dual(json || opts.json, rows, () => renderList(rows, all ? listUnmanaged(rows) : []));
 }
 
-/** Before `--` yaco takes only its own flags; all others also go to the provider. */
+/** All that is not a flag of yaco goes to the provider. After `--` only `--json` does too. */
 export function parseStartArgs(argv: string[]): {
   provider: string | undefined;
   passthrough: string[];
@@ -252,52 +252,27 @@ export function parseStartArgs(argv: string[]): {
   wait: boolean;
   timeoutMs?: number;
 } {
-  const provider = argv[0];
-  const rest = argv.slice(1);
+  const [provider, ...rest] = argv;
   const sepIdx = rest.indexOf("--");
-  const yacoSide = sepIdx >= 0 ? rest.slice(0, sepIdx) : rest;
-  const afterSep = sepIdx >= 0 ? rest.slice(sepIdx + 1) : [];
+  const end = sepIdx < 0 ? rest.length : sepIdx;
 
   let json = false;
   let wait = false;
   let timeoutMs: number | undefined;
-  const beforeSepPassthrough: string[] = [];
-  for (let i = 0; i < yacoSide.length; i++) {
-    const arg = yacoSide[i]!;
-    if (arg === "--json") {
-      json = true;
-    } else if (arg === "--wait") {
-      wait = true;
-    } else if (arg === "--timeout-ms") {
-      timeoutMs = parseTimeoutMs(yacoSide[++i]);
-    } else if (arg.startsWith("--timeout-ms=")) {
-      timeoutMs = parseTimeoutMs(arg.slice("--timeout-ms=".length));
-    } else {
-      beforeSepPassthrough.push(arg);
+  const passthrough: string[] = [];
+  const take = (args: string[], isYacoSide: boolean): void => {
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i]!;
+      if (arg === "--json" && isYacoSide) json = true;
+      else if (arg === "--wait") wait = true;
+      else if (arg === "--timeout-ms") timeoutMs = parseTimeoutMs(args[++i]);
+      else if (arg.startsWith("--timeout-ms=")) timeoutMs = parseTimeoutMs(arg.slice("--timeout-ms=".length));
+      else passthrough.push(arg);
     }
-  }
-
-  // Also after `--` these are flags of yaco and never go to the provider.
-  const afterSepPassthrough: string[] = [];
-  for (let i = 0; i < afterSep.length; i++) {
-    const arg = afterSep[i]!;
-    if (arg === "--wait") {
-      wait = true;
-    } else if (arg === "--timeout-ms") {
-      timeoutMs = parseTimeoutMs(afterSep[++i]);
-    } else if (arg.startsWith("--timeout-ms=")) {
-      timeoutMs = parseTimeoutMs(arg.slice("--timeout-ms=".length));
-    } else {
-      afterSepPassthrough.push(arg);
-    }
-  }
-  return {
-    provider,
-    passthrough: [...beforeSepPassthrough, ...afterSepPassthrough],
-    json,
-    wait,
-    timeoutMs,
   };
+  take(rest.slice(0, end), true);
+  take(rest.slice(end + 1), false);
+  return { provider, passthrough, json, wait, timeoutMs };
 }
 
 export async function runStart(
