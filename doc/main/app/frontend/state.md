@@ -51,6 +51,8 @@ Each hook has one request in flight: `coalesce` (`lib/refresh.ts`) lets all sign
 
 **Writes.** `lib/write.ts` sends the writes. One without an answer ends after 40 s; longer limits are for a message, an answer (also in the bell), Stop, Close and a rename of a session (70 s, and more with images), uploads, the quota refresh and a task that goes to `done`, because the server allows itself more there. The page then throws `NoAnswerError`, the same as for a lost connection: the write can still have been done. So it is never sent again by itself, the text of the user stays, and `toastFailure` says that it is not certain, in a toast that stays until it is closed. An empty 502, 503 or 504 of a proxy counts as no answer too. Only an answer of the server is told as "Failed". A pin or a read mark that is not stored says nothing. Schedules, voice and the WeChat and WhatsApp login do not use it.
 
+A browser sends a request again by itself when its connection dies, also a POST that arrived. So each write has an id (`X-Request-Id`), and the server does one id once. A message, an answer in Chat and Stop go through `sureWrite`: when the answer is lost, or does not come in 10 s, the page asks the server what became of that id, and waits for the network if there is none. The result is the lost answer, or "The connection was lost" when the request never arrived; the server then refuses it if it still comes. Only after a restart of the server in between does it end with `NoAnswerError`. -> See: [server.md](../backend/server.md#writes-that-lose-their-answer)
+
 ## Workspace Data Resources
 
 `ui/src/workspace/resources.ts` wraps the shared pollers behind explicit, context-facing interfaces consumed by the workspace Data Context:

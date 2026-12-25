@@ -1,3 +1,10 @@
+## 2026-12-25: Chat when the connection breaks
+
+- **Fix:** a message was typed two times when the connection died in the first 0.2 s after Send: the browser itself repeats the POST. Each write has an id now, and the server does it once.
+- **Fix:** a message that arrived came back into the draft as "Not confirmed" after a lost answer, for example when the phone was locked right after Send. The page now asks the server what became of a message, an answer or a Stop.
+- **Fix:** "Needs approval" with "Open Terminal" came back for some seconds after an answer.
+- -> See: [state.md](main/app/frontend/state.md), [server.md](main/app/backend/server.md#writes-that-lose-their-answer)
+
 ## 2026-12-25: Closer rows on a phone
 
 - On a phone each list has the row height of the session list, 26 px (`--touch-row`): projects, files, menus, commits, worktrees, search and the prompts of a chat. A red menu item keeps its height and its distance, because a wrong tap costs there.

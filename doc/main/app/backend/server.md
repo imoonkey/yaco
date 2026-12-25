@@ -31,7 +31,7 @@ Hono-based Node.js backend serving HTTP API, terminal and voice WebSockets, SSE 
 
 ## Initialization Sequence
 
-1. Create the Hono app with, in this order: page headers, `Host` check, CORS, and on `/api/*` the `Origin` check and `gzipJson`
+1. Create the Hono app with, in this order: page headers, `Host` check, CORS, and on `/api/*` the `Origin` check, `gzipJson` and [`once`](#writes-that-lose-their-answer)
 2. Register API route groups (`/api/projects`, `/api/files`, etc.)
 3. Register health check (`/api/health`) and UI catch-all (`GET *`)
 4. Before the bind: `ensureYacoHome()` (creates `${YACO_HOME:-~/.yaco}/`, private, 0700), set the executable bit of the `spawn-helper` of node-pty, and delete old live-text files. A failure ends the process
@@ -135,6 +135,12 @@ instantiates that AudioWorklet only when a caller supplies a PCM sink. It
 converts mono input into bounded PCM16 frames. The one-argument capture path
 fetches no worklet and creates no `AudioContext`; worklet failure therefore
 does not disable MediaRecorder capture.
+
+## Writes That Lose Their Answer
+
+`middleware/once.ts` does each write that has an `X-Request-Id` once, and gives its answer to each copy. The reason is the browser: when a connection dies, it sends the request again by itself, also a POST that already typed a message into the terminal. The answers are in memory for one hour, so that a phone can sleep in between.
+
+`DELETE /api/requests/:id` gives the answer to a page that lost it. An id that the server does not know is refused from then on: the network can still bring the request later, and the user has the text back already. `upMs` lets the page see if the server started after the write; only then nobody knows.
 
 ## Environment Variables
 
