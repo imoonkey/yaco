@@ -16,6 +16,7 @@ vi.mock('fs', () => ({
 
 import {
   extractWorktreeSlug,
+  forgetDirty,
   getWorktreeStatuses,
   listRegisteredWorktrees,
   worktreeStatuses,
@@ -379,7 +380,9 @@ describe('worktreeStatuses', () => {
     statusReads = []
     execFileMock.mockImplementation((_cmd: string, args: string[], opts: { cwd: string }, cb: Function) => {
       if (args[0] === 'status') statusReads.push(opts.cwd)
-      setTimeout(() => cb(null, args[0] === 'status' && dirty ? ' M f\n' : '', ''), SPAWN_MS)
+      const out = args[0] === 'for-each-ref' ? Array.from({ length: 400 }, (_, i) => `refs/heads/b${i} 0 0\n`).join('')
+        : args[0] === 'status' && dirty ? ' M f\n' : ''
+      setTimeout(() => cb(null, out, ''), SPAWN_MS)
     })
   })
   afterEach(() => { vi.useRealTimers() })
@@ -412,6 +415,7 @@ describe('worktreeStatuses', () => {
     expect(statusReads).toHaveLength(400)
 
     await vi.advanceTimersByTimeAsync(2_000)
+    await settle(worktreeStatuses('/slow', worktrees))
     const fresh = await settle(worktreeStatuses('/slow', worktrees))
     expect(statusReads).toHaveLength(800)
     expect(fresh.every(s => s.dirty)).toBe(true)
@@ -424,7 +428,7 @@ describe('worktreeStatuses', () => {
     ['a request at each limit, batch of 150 s', 400, 1_500, 30_000],
     ['a poll each 60 s, each git status times out', 40, 5_000, 60_000],
     ['a request at each limit, each git status times out', 40, 5_000, 30_000],
-  ])('answers a page that drops each request after 30 s from one batch: %s', async (name, count, spawnMs, everyMs) => {
+  ])('answers the first request, and the later ones from one batch: %s', async (name, count, spawnMs, everyMs) => {
     const root = `/${name}`
     const worktrees = many(root, count)
     execFileMock.mockImplementation((_cmd: string, args: string[], opts: { cwd: string }, cb: Function) => {
@@ -444,7 +448,9 @@ describe('worktreeStatuses', () => {
       await vi.advanceTimersByTimeAsync(everyMs)
     }
     expect(answeredInTime).toBe(count)
-    expect(requests).toBeGreaterThan(1)
+    expect(requests).toBe(1)
+    await vi.advanceTimersByTimeAsync(count * spawnMs / 4)
+    await vi.advanceTimersByTimeAsync(1_000)
     expect(statusReads).toHaveLength(count)
   })
 
@@ -501,6 +507,55 @@ describe('worktreeStatuses', () => {
       cb(null, args[0] === 'status' ? ' M f\n' : '', '')
     })
     expect((await worktreeStatuses('/once', worktrees))[0].dirty).toBe(true)
+  })
+
+  it('answers after 1 s with the last flags, and tells each call that gave others', async () => {
+    dirty = true
+    const worktrees = many('/late', 100) // 2.5 s
+    const late = vi.fn()
+    let answer: boolean[] | undefined
+    void worktreeStatuses('/late', worktrees, late).then(s => { answer = s.map(({ dirty }) => dirty) })
+    await vi.advanceTimersByTimeAsync(1_200)
+    expect(answer).toHaveLength(100)
+    expect(answer!.at(-1)).toBe(false)
+    const latePage2 = vi.fn()
+    void worktreeStatuses('/late', worktrees.slice(50), latePage2)
+    expect(late).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(late).toHaveBeenCalledTimes(1)
+    expect(latePage2).toHaveBeenCalledTimes(1)
+    expect((await settle(worktreeStatuses('/late', worktrees, late))).every(s => s.dirty)).toBe(true)
+    expect(statusReads).toHaveLength(100)
+
+    await vi.advanceTimersByTimeAsync(60_000)
+    await settle(worktreeStatuses('/late', worktrees, late)) // The same flags again.
+    expect(statusReads).toHaveLength(200)
+    expect(late).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads only the checkout that changed again while the flags of a quick batch are young', async () => {
+    const worktrees = many('/changed', 3)
+    const first = worktreeStatuses('/changed', worktrees)
+    await vi.advanceTimersByTimeAsync(1_000)
+    await first
+    dirty = true
+    forgetDirty('/changed/wt1')
+    const second = worktreeStatuses('/changed', worktrees)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect((await second).map(s => s.dirty)).toEqual([false, true, false])
+    expect(statusReads.slice(3)).toEqual(['/changed/wt1'])
+  })
+
+  it('a change during a read is in the next answer', async () => {
+    const worktrees = many('/during', 1)
+    const first = worktreeStatuses('/during', worktrees)
+    await vi.advanceTimersByTimeAsync(SPAWN_MS / 2)
+    forgetDirty('/during/wt0')
+    const second = worktreeStatuses('/during', worktrees)
+    await vi.advanceTimersByTimeAsync(1_000)
+    await Promise.all([first, second])
+    expect(statusReads).toHaveLength(2)
   })
 
   it('reads a worktree again soon when its batch was quick, and a new one at once', async () => {

@@ -32,6 +32,8 @@ vi.mock('../projects', () => ({
   loadProjects: vi.fn(async () => mock.projects),
 }))
 
+vi.mock('../worktree', () => ({ forgetDirty: vi.fn() }))
+
 vi.mock('../agent', () => ({
   isPathDescendantOrEqual: (candidatePath: string, rootPath: string) => {
     const candidate = candidatePath.replace(/[\\/]+$/, '')
@@ -49,6 +51,7 @@ vi.mock('../attention-runtime', () => ({
 }))
 
 import { notifyAttentionTaskChange } from '../attention-runtime'
+import { forgetDirty } from '../worktree'
 import { clearGitignoreCache } from '../gitignore'
 import {
   ensureWorktreeWatched,
@@ -352,6 +355,20 @@ describe('the scope of a signal', () => {
     await startProjectWatchers(mock.projects)
     expect(await scopesAfter('filetree', 'c/file')).toEqual([{ project: 'c' }])
     expect(await scopesAfter('git', 'a/.git/HEAD')).toEqual([{ project: 'a' }, { project: 'b' }])
+  })
+
+  it('comes after the dirty flag of the changed checkout is dropped, and of no other', async () => {
+    await startProjectWatchers(mock.projects)
+    vi.mocked(forgetDirty).mockClear()
+    await scopesAfter('filetree', 'c/file')
+    expect(new Set(vi.mocked(forgetDirty).mock.calls.flat())).toEqual(new Set([join(root, 'c')]))
+  })
+
+  it('of git data also drops the dirty flags of the checkouts that use it: a commit changes no file of theirs', async () => {
+    await startProjectWatchers(mock.projects)
+    vi.mocked(forgetDirty).mockClear()
+    await scopesAfter('git', 'a/.git/worktrees/b/index')
+    expect(new Set(vi.mocked(forgetDirty).mock.calls.flat())).toEqual(new Set([join(root, 'a'), join(root, 'b')]))
   })
 
   it('names the worktree as the page sent it, and the project of the same folder', async () => {

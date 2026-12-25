@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi, onTestFinished } from 'vitest'
 
 const execFileMock = vi.hoisted(() => vi.fn())
 vi.mock('child_process', async (orig) => ({ ...await orig<typeof import('child_process')>(), execFile: execFileMock }))
@@ -48,6 +48,8 @@ it('gives a git that cannot start as an error of the read', async () => {
 })
 
 it('a wait for a slot does not make a dirty flag last longer', async () => {
+  vi.useFakeTimers()
+  onTestFinished(() => { vi.useRealTimers() })
   let dirty = ''
   const slow: Done[] = []
   execFileMock.mockImplementation((_cmd: string, args: string[], { cwd }: { cwd: string }, done: Done) => {
@@ -57,10 +59,10 @@ it('a wait for a slot does not make a dirty flag last longer', async () => {
   const held = Array.from({ length: 12 }, (_, i) => readGit(`/slow${i}`, ['ls-files']))
   const read = () => worktreeStatuses('/p', [{ path: '/p', branch: 'main' }])
   const first = read()
-  await new Promise(resolve => setTimeout(resolve, 200))
+  await vi.advanceTimersByTimeAsync(20_000)
   slow.forEach(done => done(null, ''))
   await Promise.all([first, ...held])
   dirty = ' M a'
-  await new Promise(resolve => setTimeout(resolve, 100))
+  await vi.advanceTimersByTimeAsync(11_000)
   expect((await read())[0].dirty).toBe(true)
 })

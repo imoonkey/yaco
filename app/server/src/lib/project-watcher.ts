@@ -5,6 +5,7 @@ import { loadProjects, type Project } from './projects'
 import { emitRefresh, type RefreshScope } from './notify'
 import { getProjectGitignore, clearGitignoreCache, type PathIgnore } from './gitignore'
 import { watchTree, type TreeWatcher } from './tree-watcher'
+import { forgetDirty } from './worktree'
 import { AGENT_SESSIONS_DIR } from './constants'
 import { notifyAttentionSessionChange, notifyAttentionTaskChange } from './attention-runtime'
 import { ensureYacoHome, projectsFile as yacoProjectsFile, schedulesFile, TASKS_DIR, WORKTREES_DIR } from 'yaco-cli/core/paths'
@@ -90,6 +91,9 @@ async function scopesOf(root: string): Promise<RefreshScope[]> {
 }
 
 async function emitFrom(root: string, channel: string): Promise<void> {
+  forgetDirty(root)
+  // A commit in a linked worktree changes only the git data, which is in the primary.
+  if (channel === 'git') for (const [path, home] of gitHomes) if (home === root) forgetDirty(path)
   emitRefresh(channel, await scopesOf(root).catch(() => []))
 }
 

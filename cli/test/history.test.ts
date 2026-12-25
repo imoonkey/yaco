@@ -4,8 +4,8 @@
  *  Provider homes ($HOME/.claude, $HOME/.codex) and the YACO sessions dir are
  *  redirected to a sandbox so no test touches a real provider home. */
 
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "fs";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { appendFileSync, chmodSync, mkdtempSync, mkdirSync, utimesSync, writeFileSync, rmSync } from "fs";
 import { join } from "path";
 import { tmpdir } from "os";
 import { DatabaseSync } from "node:sqlite";
@@ -23,6 +23,11 @@ import { runHistory } from "../src/commands/agent/history.ts";
 import { writeState } from "../src/lib/core/agent/session-state.ts";
 import { recordOriginIfResolved } from "../src/lib/core/agent/origin.ts";
 import type { SessionState } from "../src/lib/core/agent/model.ts";
+
+const openMock = vi.hoisted(() => vi.fn<typeof import("node:fs/promises").open>());
+vi.mock("node:fs/promises", async (original) => ({ ...(await original<typeof import("node:fs/promises")>()), open: openMock }));
+const { open: realOpen } = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+openMock.mockImplementation(realOpen);
 
 const ORIGINAL_HOME = process.env["HOME"];
 const ORIGINAL_AGENT_DIR = process.env["YACO_AGENT_SESSIONS_DIR"];
@@ -110,6 +115,43 @@ describe("claude history list", () => {
     writeClaudeSession("long", [userLine(`a${"🙂".repeat(500_000)}`, "2026-06-04T10:00:00.000Z")]);
     const { summary } = (await readClaude())[0]!;
     expect([[...summary].length, summary.isWellFormed(), summary.startsWith("a🙂")]).toEqual([1001, true, true]);
+  });
+
+  describe("a log that did not change", () => {
+    const logOf = (id: string) => join(sandbox, ".claude", "projects", encodeClaudeCwd(PROJECT), `${id}.jsonl`);
+
+    it("is not read again", async () => {
+      writeClaudeSession("same", [userLine("First text", "2026-06-04T10:00:00.000Z")]);
+      utimesSync(logOf("same"), 1_780_000_000, 1_780_000_000);
+      const before = await readClaude();
+      writeClaudeSession("same", [userLine("Other text", "2026-06-04T11:00:00.000Z")]);
+      utimesSync(logOf("same"), 1_780_000_000, 1_780_000_000);
+      expect(await readClaude()).toEqual(before);
+    });
+
+    it("is read again after a new record", async () => {
+      writeClaudeSession("grows", [userLine("First text", "2026-06-04T10:00:00.000Z")]);
+      await readClaude();
+      appendFileSync(logOf("grows"), JSON.stringify({ type: "custom-title", customTitle: "Named" }) + "\n" + JSON.stringify(userLine("More", "2026-06-04T12:00:00.000Z")) + "\n");
+      expect((await readClaude())[0]).toMatchObject({ title: "Named", summary: "First text", updatedAt: "2026-06-04T12:00:00.000Z" });
+    });
+
+    it("is read again when only the read of its end failed", async () => {
+      writeClaudeSession("half", [userLine("First text", "2026-01-01T10:00:00.000Z"), userLine("x".repeat(80_000), "2026-06-01T10:00:00.000Z"), userLine("Last", "2026-12-01T10:00:00.000Z")]);
+      let opens = 0;
+      openMock.mockImplementation((...args) => (opens++ === 0 ? Promise.reject(new Error("EMFILE")) : realOpen(...args)));
+      await readClaude();
+      openMock.mockImplementation(realOpen);
+      expect((await readClaude())[0]!.updatedAt).toBe("2026-12-01T10:00:00.000Z");
+    });
+
+    it("shows after a read that failed", async () => {
+      writeClaudeSession("locked", [userLine("First text", "2026-06-04T10:00:00.000Z")]);
+      chmodSync(logOf("locked"), 0o000);
+      expect(await readClaude()).toEqual([]);
+      chmodSync(logOf("locked"), 0o600);
+      expect((await readClaude())[0]!.summary).toBe("First text");
+    });
   });
 
   it("finds the first prompt behind large records of the start", async () => {

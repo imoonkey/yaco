@@ -12,6 +12,8 @@ vi.mock('../../lib/projects', () => ({
 }))
 
 const { worktreeRoutes } = await import('../worktrees')
+const worktreeLib = await import('../../lib/worktree')
+const { addSSEClient, removeSSEClient } = await import('../../lib/notify')
 
 function git(args: string[], cwd: string): void {
   execFileSync('git', args, { cwd })
@@ -62,6 +64,22 @@ describe('GET /:project — worktrees', () => {
   afterEach(async () => {
     await rm(testProjectPath, { recursive: true, force: true })
     await rm(externalParent, { recursive: true, force: true })
+  })
+
+  it('signals the list and the tasks of the project when the flags come late', async () => {
+    const statuses = vi.spyOn(worktreeLib, 'worktreeStatuses')
+    const sent: string[] = []
+    const page = (event: string, data: string) => { sent.push(`${event} ${data}`) }
+    addSSEClient(page, true)
+    try {
+      await fetchWorktrees()
+      expect(sent).toEqual([])
+      statuses.mock.calls[0][2]!()
+      expect(sent).toEqual(['worktrees', 'tasks'].map(channel => `refresh:scoped ${JSON.stringify({ channel, scopes: [{ project: 'test-project' }] })}`))
+    } finally {
+      removeSSEClient(page)
+      statuses.mockRestore()
+    }
   })
 
   it('returns 404 for an unknown project', async () => {
