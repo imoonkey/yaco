@@ -288,7 +288,7 @@ async function claudeTail(
   };
 }
 
-async function claudeRow({ sessionId, path, log, entry, birthtime, updatedAt, title, tokens }: ClaudeTail): Promise<HistorySession> {
+async function claudeRow({ sessionId, path, log, entry, birthtime, updatedAt, title, tokens, cwd }: ClaudeTail): Promise<HistorySession> {
   const start = await claudeLogStart(path, log);
   return {
     sessionId,
@@ -299,6 +299,7 @@ async function claudeRow({ sessionId, path, log, entry, birthtime, updatedAt, ti
     updatedAt,
     tokens,
     gitBranch: entry?.gitBranch ?? null,
+    cwd,
   };
 }
 
@@ -407,6 +408,7 @@ async function codexList(projectPath: string, cap: number): Promise<HistorySessi
     updatedAt: epochToISO(row.updated_at),
     tokens: await codexRolloutTokens(row.rollout_path),
     gitBranch: row.git_branch ?? null,
+    cwd: row.cwd,
   }));
 }
 

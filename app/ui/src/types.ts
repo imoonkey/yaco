@@ -146,5 +146,7 @@ export interface HistorySession {
   modified: string
   tokens: number | null
   gitBranch: string | null
+  /** Where the last turn ran. That folder can be gone. */
+  cwd: string
   liveSessionName: string | null
 }

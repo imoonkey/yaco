@@ -704,7 +704,7 @@ const RULE_5_SQLITE: Record<string, SqliteAdmission> = {
       "the machine is doing, so the admission is read off the worst of them. " +
       "Reproduce with `node test/bench/history-stall.ts --sqlite-probe --home ~`.",
     prepares: [
-      "SELECT id, title, first_user_message, created_at, updated_at, git_branch, rollout_path " +
+      "SELECT id, title, first_user_message, created_at, updated_at, git_branch, rollout_path, cwd " +
       `FROM threads WHERE (cwd = ? OR substr(cwd, 1, length(?)) = ?) AND archived = 0 AND source NOT LIKE '{"subagent"%' ` +
       "ORDER BY updated_at DESC, id ASC LIMIT ?",
     ],

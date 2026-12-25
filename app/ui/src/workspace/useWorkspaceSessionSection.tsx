@@ -30,9 +30,9 @@ interface SessionsMgr {
   getSessionBadge: (name: string) => AttentionBadge | null
   getSessionWait: (name: string) => SessionWait | undefined
   killSession: (row: AgentSession) => Promise<void>
-  handleNewSession: (provider: string) => Promise<void>
+  handleNewSession: (provider: string) => Promise<unknown>
   followStart: (name: string) => Promise<boolean>
-  handleContinueSession: (row: AgentSession, provider: string) => Promise<void>
+  handleContinueSession: (row: AgentSession, provider: string) => Promise<unknown>
   handleRenameSession: (row: AgentSession, next: string) => Promise<void>
   togglePin: (name: string) => void
   handlePinnedReorder: (from: string, to: string) => void
@@ -46,7 +46,6 @@ interface UseWorkspaceSessionSectionOpts {
   isMobile: boolean
   isTouch: boolean
   history: { data: HistorySession[] | null; loading: boolean; refresh: () => Promise<void> }
-  projectPath: string
   projectName: string
   clickSession: (name: string) => void
   openRow: (row: AgentSession, beside?: boolean) => void
@@ -365,7 +364,6 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
         history={filteredHistory}
         loading={history.loading}
         resumingId={resumingId}
-        projectPath={opts.projectPath}
         setResumingId={setResumingId}
         searchMatches={historySearchMatches}
         emptyMessage={historyEmptyMessage}

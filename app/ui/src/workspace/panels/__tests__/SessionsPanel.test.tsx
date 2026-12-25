@@ -18,14 +18,12 @@ import {
   type WorkspacePanelResources,
 } from '../../context'
 import type { AgentSession, HistorySession } from '../../../types'
-import { startSession } from '../../../hooks/useApi'
+import { resumeSession } from '../../../hooks/useApi'
 
-// Resume cwd is the only thing this panel feeds to the API; mock just that call
-// and keep the rest of useApi real (useHistory etc.). Lets the resume test assert
-// the cwd arg without a server.
+// The rest of useApi stays real.
 vi.mock('../../../hooks/useApi', async (importActual) => {
   const actual = await importActual<typeof import('../../../hooks/useApi')>()
-  return { ...actual, startSession: vi.fn(async () => 'resumed-handle') }
+  return { ...actual, resumeSession: vi.fn(async () => ({ name: 'resumed-handle', folderGone: false })) }
 })
 
 function makeSession(name: string, status: AgentSession['status'], parentSession?: string): AgentSession {
@@ -48,8 +46,8 @@ function makeData(sessions: AgentSession[]): WorkspaceData {
     liveSessionHandles: new Set(sessions.map((s) => s.name)),
     getSessionBadge: () => null,
     getSessionWait: () => undefined,
-    startSession: vi.fn(async () => {}),
-    continueSession: vi.fn(async () => {}),
+    startSession: vi.fn(async () => null),
+    continueSession: vi.fn(async () => null),
     killSession: vi.fn(async () => {}),
     renameSession: vi.fn(async () => {}),
     togglePin: vi.fn(),
@@ -63,7 +61,7 @@ function makeData(sessions: AgentSession[]): WorkspaceData {
 // Only the slices SessionsPanel reads are populated; the rest is cast away so
 // the test documents the real contract instead of fabricating every field.
 // `path` is the base project root; `effectivePath` is the selected worktree's
-// path (= base when none selected) — the panel must resume sessions in `path`.
+// path (= base when none selected) — a resumed session uses neither.
 function makeEnv(isMobile = false, path = '/test', effectivePath = path): WorkspaceEnv {
   return {
     project: { name: 'test', path, worktree: effectivePath === path ? null : effectivePath, effectivePath },
@@ -295,11 +293,11 @@ describe('SessionsPanel', () => {
 
   // --- Worktree decouple (design §P3 sever-3) ------------------------------
 
-  it('resumes a history session in the BASE project root, not the selected worktree', async () => {
+  it('resumes a history session in its own folder, not the selected worktree', async () => {
     const entry: HistorySession = {
       id: 'hist-abc12345', provider: 'codex', title: 'Past work', summary: 'past summary',
       created: '2026-06-01T00:00:00.000Z', modified: '2026-06-01T00:00:00.000Z',
-      tokens: null, gitBranch: null, liveSessionName: null,
+      tokens: null, gitBranch: null, cwd: '/base/.yaco/worktrees/own', liveSessionName: null,
     }
     const resources = {
       fileTree: {
@@ -323,9 +321,7 @@ describe('SessionsPanel', () => {
     fireEvent.click(screen.getByTitle('Show history'))
     fireEvent.click(screen.getByText('Past work'))
 
-    await waitFor(() => expect(startSession).toHaveBeenCalled())
-    // Resume cwd is the BASE root, never the worktree path.
-    expect(startSession).toHaveBeenCalledWith('codex', '/base', 'hist-abc12345', expect.any(String))
+    await waitFor(() => expect(resumeSession).toHaveBeenCalledWith(entry, 'Past work'))
   })
 
   it('renders the same live session list whether a worktree is selected or not', () => {

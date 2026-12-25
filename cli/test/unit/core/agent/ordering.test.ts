@@ -120,7 +120,7 @@ describe("history window tie break", () => {
       created: "2026-06-01T09:00:00.000Z",
       updatedAt,
       tokens: null,
-      gitBranch: null,
+      gitBranch: null, cwd: '/p',
     };
   }
 

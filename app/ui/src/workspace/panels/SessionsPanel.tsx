@@ -35,8 +35,7 @@ export function SessionsPanel() {
   const selection = useWorkspaceSelection()
   const commands = useWorkspaceCommands()
 
-  // A resumed session starts at the project root, never in the selected worktree.
-  const { name: projectName, path: projectPath } = env.project
+  const projectName = env.project.name
   const { isMobile, isTouch } = env.viewport
 
   // The history of the provider survives a collapse and a hidden dock. The own hook is for tests
@@ -79,7 +78,6 @@ export function SessionsPanel() {
     isMobile,
     isTouch,
     history,
-    projectPath,
     projectName,
     clickSession: commands.clickSession,
     openRow: commands.openRow,

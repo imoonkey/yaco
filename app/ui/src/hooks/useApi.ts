@@ -476,14 +476,13 @@ export async function reorderProjects(order: string[]): Promise<Project[]> {
   return postJson<Project[]>('/projects/reorder', { order })
 }
 
-export async function startSession(provider: SessionProvider, projectPath: string, resumeId?: string, name?: string): Promise<string> {
-  const result = await postJson<{ name: string }>('/sessions/start', {
-    provider,
-    name,
-    cwd: projectPath,
-    ...(resumeId ? { resumeId } : {}),
-  })
-  return result.name
+export async function startSession(provider: SessionProvider, cwd: string, prompt?: string): Promise<string> {
+  return (await postJson<{ name: string }>('/sessions/start', { provider, cwd, prompt })).name
+}
+
+/** `folderGone`: it goes on in the main folder, because the folder of `entry` was deleted. */
+export function resumeSession(entry: Pick<HistorySession, 'provider' | 'id' | 'cwd'>, name: string): Promise<{ name: string; folderGone: boolean }> {
+  return postJson('/sessions/start', { provider: entry.provider, name, cwd: entry.cwd, resumeId: entry.id })
 }
 
 export async function continueSession(name: string, provider: SessionProvider): Promise<string> {
