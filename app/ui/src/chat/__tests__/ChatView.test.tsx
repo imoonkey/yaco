@@ -901,6 +901,23 @@ describe('a message that comes back', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
+  it.each([['the log has', true], ['the log does not show', false]])('a prompt that %s is in a bubble when nobody knows if the terminal gave it back', async (_what, isLogged) => {
+    api.interruptSession.mockResolvedValue({ inputHeld: true })
+    api.takeBack.mockRejectedValue(new TypeError('Failed to fetch'))
+    if (isLogged) log = { ...log, items: [user(10, 'write a poem')], end: 20 }
+    mount({ status: 'processing' })
+    await tick()
+    if (!isLogged) { type('write a poem'); enter(); await tick() }
+    if (!isLogged) log = { ...log, items: [user(10, 'write a poem')], end: 20 }
+    fireEvent.click(button('Stop'))
+    await tick(4000)
+    expect(screen.getByTestId('chat-sent').textContent).toBe('write a poemNot confirmed. Check Terminal. · Edit')
+    expect(screen.getByRole('alert').textContent).toMatch(/can still be in the input box/)
+    fireEvent.click(button('Edit'))
+    expect(input().value).toBe('write a poem')
+    expect(screen.queryByTestId('chat-sent')).toBeNull()
+  })
+
   it('a prompt with a picture stays in the terminal, which says so', async () => {
     api.interruptSession.mockResolvedValue({ inputHeld: true })
     log = { ...log, items: [item(10, { kind: 'user', text: 'look', images: 1 })], end: 20 }
@@ -928,7 +945,7 @@ describe('a message that comes back', () => {
 
   const editOne = async (own = '') => {
     log = { ...log, items: [user(0, 'go'), item(5, { kind: 'assistant', text: 'I work' })] }
-    mount({ status: 'processing' })
+    const { update } = mount({ status: 'processing' })
     await tick()
     type('one')
     enter()
@@ -937,7 +954,7 @@ describe('a message that comes back', () => {
     let settle = { resolve: () => {}, reject: (_: unknown) => {} }
     api.takeBack.mockReturnValue(new Promise<void>((resolve, reject) => { settle = { resolve, reject } }))
     fireEvent.click(button('Edit'))
-    return settle
+    return { ...settle, update }
   }
 
   it('stays as not confirmed when the answer is lost, and is not in the draft too', async () => {
@@ -951,6 +968,17 @@ describe('a message that comes back', () => {
     fireEvent.click(button('Edit'))
     expect(input().value).toBe('one')
     expect(api.takeBack).toHaveBeenCalledTimes(1)
+  })
+
+  it('a turn that ends meanwhile does not offer it a second time', async () => {
+    const { resolve, update } = await editOne()
+    update({ status: 'idle' })
+    await tick(16_000)
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+    resolve()
+    await tick()
+    expect(input().value).toBe('one')
+    expect(screen.queryByTestId('chat-sent')).toBeNull()
   })
 
   it('stays in its bubble until the draft has it', async () => {
