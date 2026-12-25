@@ -50,5 +50,9 @@
  "full-ruled": {
   "plan": "## Context\nA plan mode test that `somebody` asked for.\n\n## Plan\n1. Answer with the one word FIR. Use no tool and change no file.\n\n## Verification\nThe answer is the one word FIR, and no file changed.\n",
   "planFilePath": "/home/user/.claude/plans/answer-with-the-one-joyful-engelbart-of-2361c397-93be-4686-9b8d-698c4a209431.md"
+ },
+ "full-mix": {
+  "plan": "# Move the shop to Postgres\n\nThe shop keeps its orders in **JSON files** today, and with more than `10000` orders each page needs several seconds; this plan moves them to Postgres, step by step, with no time in which the shop is closed.\n\n1. Add the table `orders` with the columns id, customer, total and state, and a migration that can run twice without harm, because the deploy starts it on each machine.\n   - Write the old file and the new table at the same time for one week, and compare both each night with the script `scripts/compare-orders.ts`.\n   - Read from the table only after seven nights without a difference.\n2. Remove the old files.\n\n把商店的订单从文件迁移到数据库，每天晚上比较两边的数据，连续七天没有差别之后才从数据库读取，然后删除旧文件，最后更新文档和测试，确保没有遗漏任何步骤。\n\n- See [the guide](https://example.com/guide) and https://example.org/a/very/long/path/that/does/not/fit/in/a/narrow/pane/at/all/index.html for the details.\n",
+  "planFilePath": "/home/user/.claude/plans/read-mix-md-your-plan-misty-alpaca-of-d13f8ea8-35e1-4976-8186-7ccc0680f379.md"
  }
 }

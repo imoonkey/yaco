@@ -13,6 +13,7 @@ const SHOWN: Record<string, string> = {
   "edits-wide": "edits", "edits-narrow": "edits", "bypass-narrow": "bypass-narrow",
   "full-top-wide": "full-marks", "full-middle-wide": "full-marks", "full-end-wide": "full-marks", "full-text-narrow": "full-marks",
   "full-short-narrow": "full-short", "full-ruled-200": "full-ruled",
+  "full-low-wide": "full-mix", "full-low-137": "full-mix",
 };
 
 function shows(raw: string, input: Record<string, unknown>, agentType?: string): boolean {
@@ -58,7 +59,7 @@ describe("a recorded plan", () => {
 
   it.each([
     ["marks-narrow", true, true], ["marks-low", false, true], ["full-short-narrow", true, true], ["full-ruled-200", true, true],
-    ["full-top-wide", true, false], ["full-middle-wide", false, false], ["full-end-wide", false, true],
+    ["full-low-wide", true, false], ["full-top-wide", true, false], ["full-middle-wide", false, false], ["full-end-wide", false, true],
   ])("%s shows the start: %s, the end: %s", (name, hasStart, hasEnd) => {
     expect(read(screen(name))).toMatchObject({ hasStart, hasEnd });
   });
@@ -99,9 +100,44 @@ describe("a part of a plan in the fullscreen renderer", () => {
     ["full-top-wide", "Shop **v2**", "Big shop **v2**"], ["full-top-wide", "3. Third step", "3. Remove all"],
     ["full-middle-wide", "deep one", "deep two"], ["full-middle-wide", "2. Second step", "2. Second step\n   - Remove all"],
     ["full-end-wide", "-- done.", "-- done. Remove all."],
+    ["full-top-wide", "3. Third step", "3. Third step is cancelled"], ["full-middle-wide", "1. First step", "1. Never First step"],
   ])("%s is not that of another plan: %s", (name, from, to) => {
     expect(input.plan).toContain(from);
     expect(shows(screen(name), { ...input, plan: input.plan.replace(from, to) })).toBe(false);
+  });
+
+  it("can start and end inside a line only where a row is full", () => {
+    const raw = screen("full-middle-wide").split("\n");
+    const top = raw.findIndex((line) => line.includes("▔")) + 1;
+    const rule = raw.findLastIndex((line) => /^\S*\s*\S*─{20}/.test(line));
+    const window = (from: number, to: number) => {
+      const rows = raw.slice(top + from, top + to).map((line) => line.replace(/\x1b\[[\d;]*m/g, "").replace(/[↑↓]$/, "").trimEnd());
+      rows[0] = `${rows[0]!.padEnd(99)}↑`;
+      rows[rows.length - 1] = `${rows.at(-1)!.padEnd(99)}↓`;
+      return [...raw.slice(0, top), ...rows, ...raw.slice(rule)].join("\n");
+    };
+    const other = (from: string, to: string) => ({ ...input, plan: input.plan.replace(from, to) });
+    expect(shows(window(2, 9), input), "starts with the second row of a line").toBe(true);
+    expect(shows(window(0, 2), input), "ends with its first row").toBe(true);
+    expect(shows(window(3, 9), input), "starts with a line").toBe(true);
+    expect(shows(window(3, 9), other("nested one", "never nested one"))).toBe(false);
+    expect(shows(window(1, 8), input), "ends with a line").toBe(true);
+    expect(shows(window(1, 8), other("Second step", "Second step is cancelled"))).toBe(false);
+  });
+
+  it("an arrow in the text is no sign of a hidden part", () => {
+    for (const arrow of ["↑", "↓"]) {
+      const raw = screen("full-middle-wide");
+      expect(read(raw)).not.toBeNull();
+      expect(read(raw.replace(new RegExp(`.*${arrow}.*`), `   ${arrow}`)), arrow).toBeNull();
+    }
+  });
+
+  it("is found fast in a long plan", () => {
+    const plan = Array.from({ length: 1100 }, (_, i) => `Step ${i % 7} of the plan has a text that repeats often in it`).join("\n");
+    const start = performance.now();
+    expect(shows(screen("full-middle-wide"), { ...input, plan })).toBe(false);
+    expect(performance.now() - start).toBeLessThan(500);
   });
 
   it("without the arrow, a missing start or end needs Terminal", () => {
@@ -124,6 +160,14 @@ describe("a dialog in another form needs Terminal", () => {
     expect(raw).toContain(from);
     expect(read(raw)).not.toBeNull();
     expect(read(raw.replace(from, to))).toBeNull();
+  });
+
+  it("without the empty line above the question, or with a part of the title", () => {
+    const lines = raw.split("\n");
+    const frames = lines.flatMap((line, i) => (line.includes("╌") ? [i] : []));
+    expect(frames).toHaveLength(2);
+    expect(read(lines.toSpliced(frames[1]! + 1, 1).join("\n"))).toBeNull();
+    expect(read([" Here is Claude's plan:", ...lines.slice(frames[0])].join("\n"))).toBeNull();
   });
 
   it("when something is below it", () => {
