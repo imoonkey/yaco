@@ -33,7 +33,11 @@ describe("validateTypes", () => {
     expect(() => validateTypes({ parent: 1 as unknown })).toThrow(/'parent'/);
   });
 
-  it.each([{ title: null }, { description: null }, { title: 1 }, { scope: [1] }, { depends: [1] }])("rejects %j, which a later read cannot show", (data) => {
+  it("takes null to clear a description, as the app sends it", () => {
+    expect(() => validateTypes({ description: null })).not.toThrow();
+  });
+
+  it.each([{ title: null }, { description: 1 }, { title: 1 }, { scope: [1] }, { depends: [1] }])("rejects %j, which a later read cannot show", (data) => {
     expect(() => validateTypes(data)).toThrow(expect.objectContaining({ code: "INVALID" }));
   });
 

@@ -8,7 +8,7 @@
  *  frames (no wrapping envelope) for an actual follow. */
 
 import { describe, it, expect } from "vitest";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -960,6 +960,33 @@ describe("waitForAgentCompletion", () => {
     try {
       const error = await expectWaitError(handle, { kind: "from-start" }, { step: 500 });
       expect(error).toMatchObject({ code, message: expect.stringContaining("You've hit your weekly limit"), details: { reason: "TURN_FAILED" } });
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("does not give the error of the run before a resume", async () => {
+    const { handle, logPath, cleanup } = waitSandbox({ logLines: [apiError({ timestamp: "2025-01-01T00:00:00.000Z" })] });
+    const file = join(process.env["YACO_AGENT_SESSIONS_DIR"]!, `${handle}.json`);
+    const session = JSON.parse(readFileSync(file, "utf-8"));
+    writeFileSync(file, JSON.stringify({ ...session, resumedFrom: session.sessionId, createdAt: "2026-01-01T00:00:00.000Z" }));
+    let polls = 0;
+    const timer = fakeTimer(500, () => { if (++polls === 20) appendFileSync(logPath, `${userLine}\n${claudeLine("done", true)}\n`); });
+    try {
+      const wait = waitForAgentCompletion(handle, { kind: "from-start" }, { isAlive: () => true, timeoutMs: 100_000, pollMs: 1, ...timer });
+      expect((await wait).text).toBe("done");
+    } finally {
+      cleanup();
+    }
+  });
+
+  it.each([
+    ["a command of the TUI", { type: "user", message: { content: "<command-name>/usage</command-name>" } }],
+    ["a subagent", { type: "user", isSidechain: true, message: { content: "x" } }],
+  ])("still tells of the failed turn after a record of %s", async (_, record) => {
+    const { handle, cleanup } = waitSandbox({ logLines: [apiError(), JSON.stringify(record)] });
+    try {
+      expect(await expectWaitError(handle, { kind: "from-start" }, { step: 500 })).toMatchObject({ code: "RATE_LIMIT" });
     } finally {
       cleanup();
     }

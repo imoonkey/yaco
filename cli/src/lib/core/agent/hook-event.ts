@@ -330,13 +330,15 @@ function trackTools(state: SessionState, event: HookEvent, input: HookInput): vo
 async function idleFinalMessage(state: SessionState, input: HookInput, isFailure: boolean): Promise<string | null> {
   const { claudeOutput, codexOutput, lastFinalFromTranscript, resolveCodexLogPath } = await import("./providers/output.ts");
   if (state.provider === "claude" && input.transcript_path) {
-    const { turnErrorOf } = await import("./providers/turn-error.ts");
-    const { classifyLine } = claudeOutput();
-    // The last answer of the log is that of an older turn when this one failed.
-    return lastFinalFromTranscript(input.transcript_path, (line) => {
-      const error = turnErrorOf(line);
-      return error ? { kind: "final", text: error.text } : isFailure ? null : classifyLine(line);
+    if (!isFailure) return lastFinalFromTranscript(input.transcript_path, claudeOutput().classifyLine);
+    // An answer or an error before the last prompt is of an older turn.
+    const { isTurnRecord, turnErrorOf } = await import("./providers/turn-error.ts");
+    let failure: string | null = null;
+    await lastFinalFromTranscript(input.transcript_path, (line) => {
+      failure = turnErrorOf(line)?.text ?? (isTurnRecord(line) ? null : failure);
+      return null;
     });
+    return failure;
   }
   if (state.provider === "codex") {
     const path = await resolveCodexLogPath(state);

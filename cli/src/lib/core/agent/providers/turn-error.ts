@@ -1,3 +1,5 @@
+import { isLocalRecord } from "./output.ts";
+
 export interface TurnError {
   text: string;
   isRateLimit: boolean;
@@ -19,4 +21,15 @@ export function turnErrorOf(line: string): TurnError | null {
   const blocks = Array.isArray(message?.content) ? message.content as { text?: unknown }[] : [];
   const text = blocks.map((block) => block?.text).filter((part) => typeof part === "string").join("\n").trim();
   return { text: text || "API error", isRateLimit: error === "rate_limit" };
+}
+
+/** A record of the main conversation after the error: the session went on. */
+export function isTurnRecord(line: string): boolean {
+  if (!/"type":"(user|assistant)"/.test(line)) return false;
+  try {
+    const entry = JSON.parse(line);
+    return (entry.type === "user" || entry.type === "assistant") && entry.isSidechain !== true && !isLocalRecord(entry);
+  } catch {
+    return false;
+  }
 }

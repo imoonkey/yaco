@@ -938,6 +938,20 @@ describe("Provider idle notice — Stop final message tail", () => {
     expect([readState(handle)?.status, readState(handle)?.notice]).toEqual(["idle", expected]);
   });
 
+  it("StopFailure does not show the error of an older turn", async () => {
+    const handle = "failed-twice";
+    writeState(makeState({ handle, provider: "claude", status: "processing" }));
+    const transcript_path = join(dir, "twice.jsonl");
+    writeFileSync(transcript_path, [
+      { type: "assistant", isApiErrorMessage: true, message: { content: [{ type: "text", text: "OLD error" }] } },
+      { type: "user", message: { content: "again" } },
+    ].map((record) => JSON.stringify(record)).join("\n") + "\n");
+
+    await runHookEventForSession(readState(handle)!, "StopFailure", { hook_event_name: "StopFailure", transcript_path });
+
+    expect([readState(handle)?.status, readState(handle)?.notice]).toEqual(["idle", undefined]);
+  });
+
   it("a stale Stop that backs off in the debounce writes NO notice", async () => {
     const handle = "idle-stale";
     writeState(makeState({ handle, provider: "claude", status: "processing", sessionId: "turn-N" }));

@@ -17,9 +17,9 @@ function invalid(msg: string): never {
 }
 
 export function validateTypes(data: Record<string, unknown>): void {
-  for (const key of ["title", "description"]) {
-    if (key in data && typeof data[key] !== "string") invalid(`'${key}' must be str`);
-  }
+  if ("title" in data && typeof data["title"] !== "string") invalid("'title' must be str");
+  const description = data["description"] ?? "";
+  if (typeof description !== "string") invalid("'description' must be str or null");
   if ("parent" in data) {
     const v = data["parent"];
     if (!(typeof v === "string" || v === null)) invalid("'parent' must be str/NoneType");

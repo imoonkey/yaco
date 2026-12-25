@@ -179,7 +179,7 @@ export function createSession(handle: string, command: string, cwd?: string): vo
 }
 
 const SESSION_OPTIONS = [
-  ["status", "off"], ["focus-events", "on"], ["allow-passthrough", "on"], ["window-size", "latest"], ["mouse", "on"],
+  ["status", "off"], ["focus-events", "on"], ["window-size", "latest"], ["mouse", "on"], ["allow-passthrough", "on"],
 ] as const;
 
 function setSessionOptions(handle: string): void {
