@@ -150,7 +150,7 @@ include it gets a distinct solid-green linked ring (`computeLinkedTaskIds` →
 `TaskGraphNode`'s `isLinkedToActiveSession`), independent of selection/search/
 dependency highlight and adding **no** graph edge; a linked node stays full-opacity
 even when an unrelated selection dims the graph, and a dead handle never highlights
-(it can't be the active session). `TaskDetailPanel` offers Start for a `ready` leaf whose dependencies are done and that has no live agent: the agent starts in the worktree of the task when it exists, with the id of the task as its prompt, and is linked to it. Its Open/Show Terminal action
+(it can't be the active session). `TaskDetailPanel` offers Start for a `ready` leaf whose dependencies are done or cancelled and that has no live agent: the agent starts in the worktree of the task when it exists, with the id of the task as its prompt, and is linked to it. Its Open/Show Terminal action
 calls `onOpenTerminal(handle)`, which `TaskGraphPanel` binds to the `clickSession`
 command: focus the terminal tab of the session, or open one, and show the terminal
 surface. `TaskGraphPanel` also gives `TaskScreen` `activeSession` and

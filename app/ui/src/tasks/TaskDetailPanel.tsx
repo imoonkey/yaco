@@ -228,7 +228,7 @@ export function TaskDetailPanel({
   }))
 
   // Before the first list of sessions an agent can be at work that is not known yet.
-  const canStart = task.state === 'ready' && children.length === 0 && deps.every(dep => dep.state === 'done') && agentLooks !== null && !task.agents.some(agent => agentLooks.has(agent))
+  const canStart = task.state === 'ready' && children.length === 0 && deps.every(dep => dep.state === 'done' || dep.state === 'cancelled') && agentLooks !== null && !task.agents.some(agent => agentLooks.has(agent))
 
   const content = (
     <div className="flex flex-col gap-4 p-4 text-ui-md" style={{ color: 'var(--sol-text)' }}>

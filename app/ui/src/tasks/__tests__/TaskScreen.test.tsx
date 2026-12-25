@@ -463,8 +463,9 @@ describe('start an agent on a task', () => {
     ['one that is done', { state: 'done' }, new Map(), false],
     ['one before the sessions are known', {}, null, false],
     ['one that waits for another task', { depends: ['open'] }, new Map(), false],
+    ['one whose dependency was cancelled', { depends: ['cut'] }, new Map(), true],
   ])('%s', async (_what, over, agentLooks, offered) => {
-    tasks = { s: task(null, 'Solo', over), open: task(null, 'Open') }
+    tasks = { s: task(null, 'Solo', over), open: task(null, 'Open'), cut: task(null, 'Cut', { state: 'cancelled' }) }
     const onStartAgent = vi.fn(() => new Promise<void>(() => {}))
     await open(undefined, { agentLooks, onStartAgent })
     fireEvent.doubleClick(row('s')!)
