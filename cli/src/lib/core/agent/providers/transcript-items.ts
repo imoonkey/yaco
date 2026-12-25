@@ -62,8 +62,9 @@ interface SubagentStateContent {
 export type SubagentState = "running" | "done" | "failed" | "stopped";
 
 interface ResultFacts {
-  /** How many pictures of it `readChatImage` can give. */
+  /** How many pictures of it `readChatImage` can give, from the number `firstImage` of its record on. */
   images?: number;
+  firstImage?: number;
   diff?: Diff;
   exitCode?: number;
   durationMs?: number;
@@ -207,11 +208,10 @@ const claudePromptImages = (e: Json): string[] => claudePictures(e?.type === "at
 
 const claudeResults = (content: Json): Json[] => blocksOf(content).filter((block) => block?.type === "tool_result");
 
-/** Of the prompt, or else of the only result in the record. */
+/** Of the prompt, or else of all results in the record. */
 export function claudeImages(e: Json): string[] {
   const ofPrompt = claudePromptImages(e);
-  const results = claudeResults(e?.message?.content);
-  return ofPrompt.length > 0 || results.length !== 1 ? ofPrompt : claudePictures(results[0].content);
+  return ofPrompt.length > 0 ? ofPrompt : claudeResults(e?.message?.content).flatMap(({ content }) => claudePictures(content));
 }
 
 const DATA_URL = /^data:image\/[\w.+-]+;base64,/;
@@ -354,14 +354,14 @@ function truncatedRead(banner: string): ChatContent[] {
   return message("info", banner.replace(/^\[|\]$/g, "").split(/ \(\d|\. Call /)[0]!);
 }
 
-function claudeToolResult(block: Json, toolUseResult: Json, isOnly: boolean): ChatContent {
-  const images = isOnly ? claudePictures(block.content).length : 0;
+function claudeToolResult(block: Json, toolUseResult: Json, firstImage: number): ChatContent {
+  const images = claudePictures(block.content).length;
   const text = blockText(images > 0 ? block.content.filter((part: Json) => part?.type !== "image") : block.content);
   const isError = block.is_error === true;
   const exitCode = isError ? /^Exit code (\d+)(?:\n|$)/.exec(text)?.[1] : undefined;
   return toolResult(block.tool_use_id, text, isError, {
     ...claudeDiff(toolUseResult ?? {}),
-    ...(images > 0 && { images }),
+    ...(images > 0 && { images, ...(firstImage > 0 && { firstImage }) }),
     ...(exitCode && { exitCode: Number(exitCode) }),
   });
 }
@@ -436,7 +436,7 @@ function claudeContents(e: Json): ChatContent[] {
       const results = claudeResults(content);
       const typed = Array.isArray(content) ? content.filter((b) => b?.type !== "tool_result") : content;
       return [
-        ...results.flatMap((b) => [claudeToolResult(b, e.toolUseResult, results.length === 1), ...claudeAnswers(b, e.toolUseResult), ...claudeSubagentState(b.tool_use_id, e.toolUseResult)]),
+        ...results.flatMap((b, i) => [claudeToolResult(b, e.toolUseResult, claudeImages({ message: { content: results.slice(0, i) } }).length), ...claudeAnswers(b, e.toolUseResult), ...claudeSubagentState(b.tool_use_id, e.toolUseResult)]),
         ...withImages(claudeUserText(userText(typed)), claudePromptImages(e).length),
       ];
     }

@@ -26,7 +26,7 @@ export function useReadingPlace(handle: string, { epoch, items, start }: Transcr
   const [place] = useState(() => {
     const kept = getChatSession(handle).place
     if (!kept || kept.epoch !== epoch) return null
-    const span = spanAround(foldTurns(toBlocks(visibleItems(items, kept.frozen.end), items), new Set(), start > 0), kept.key)
+    const span = spanAround(foldTurns(toBlocks(visibleItems(items, kept.frozen.end), items), kept.frozen.working ?? new Set(), start > 0), kept.key)
     // Null when the page does not reach back to the place.
     return span && { ...kept, frozen: { ...kept.frozen, span, laidFrom: Number.parseInt(kept.key, 10) } }
   })

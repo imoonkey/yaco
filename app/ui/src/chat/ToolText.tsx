@@ -21,7 +21,7 @@ export function ToolText({ label, isError, text, ...source }: CutText & { label:
         {head || '(no output)'}{whole.load && <ShowAll {...whole} />}{tail}
       </pre>
       {text && (
-        <button type="button" className="chat-copy" aria-label={`Copy ${label.toLowerCase()}`} onClick={() => void (whole.load ? whole.load().then(copy, () => {}) : copy(whole.text))}>
+        <button type="button" className="chat-copy" aria-label={`Copy ${label.toLowerCase()}`} onClick={e => void (whole.load ? whole.load(e.currentTarget).then(copy, () => {}) : copy(whole.text))}>
           <Copy size={13} aria-hidden="true" />
         </button>
       )}

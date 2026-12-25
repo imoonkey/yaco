@@ -33,7 +33,15 @@ function mount(items: ChatItem[], props: Partial<MessageListProps> = {}) {
 const button = (name: string | RegExp) => screen.getByRole('button', { name: accessible => typeof name === 'string' ? accessible.startsWith(name) && accessible[name.length] !== ',' : name.test(accessible) })
 const click = (name: string | RegExp) => fireEvent.click(button(name))
 
-beforeEach(() => { for (const name of ['ResizeObserver', 'IntersectionObserver']) vi.stubGlobal(name, class { observe() {} disconnect() {} }); onOpenFile.mockReset(); clipboard.writeTextToClipboard.mockReset().mockResolvedValue(true) })
+class Observer {
+  tell: (entries: object[]) => void
+  constructor(tell: (entries: object[]) => void) { this.tell = tell }
+  /** As the browser does, but only for the code blocks. */
+  observe(target: Element) { if (target.tagName === 'PRE') this.tell([{ target }]) }
+  unobserve() {}
+  disconnect() {}
+}
+beforeEach(() => { for (const name of ['ResizeObserver', 'IntersectionObserver']) vi.stubGlobal(name, Observer); onOpenFile.mockReset(); clipboard.writeTextToClipboard.mockReset().mockResolvedValue(true) })
 afterEach(cleanup)
 
 it('a message that is not confirmed goes at a tap, also while the user reads further up', () => {
@@ -335,14 +343,46 @@ describe('the work of an older turn', () => {
     click('Worked for 2m 14s')
     expect(screen.queryByText('first')).toBeNull()
   })
-  it('opens for a prompt that was chosen in the list, but not on the way with the arrows', () => {
+  it('opens for a prompt that was chosen in the list, but not on the way with the arrows', async () => {
     mount(items)
-    click('Previous prompt')
-    click('Previous prompt')
+    Element.prototype.scrollIntoView = () => {}
+    const previous = button('Previous prompt')
+    await vi.waitFor(() => expect(previous).toHaveProperty('disabled', false))
+    fireEvent.click(previous)
+    await vi.waitFor(() => expect(button('Next prompt')).toHaveProperty('disabled', false))
     expect(screen.queryByText('first')).toBeNull()
     click(/^Your prompts/)
     click(/^go$/)
     expect(screen.getByText('first')).toBeTruthy()
+  })
+})
+
+describe('an agent of an older turn', () => {
+  const says = (offset: number, text: string) => item(offset, { kind: 'assistant', text })
+  const state = (offset: number, name: string) => item(offset, { kind: 'subagent_state', agentId: 'x', callId: 's', state: name })
+  const items = [item(1, { kind: 'user', text: 'go' }), says(2, 'first'), bash(3), result(4), item(5, { kind: 'subagent', callId: 's', name: 'Look' }), state(6, 'running'), bash(7, 'd'), result(8, {}, 'd'), says(9, 'middle'), bash(10, 'e'), says(11, 'done'), item(12, { kind: 'user', text: 'next' })]
+  const page = (all: ChatItem[]) => ({ epoch: 1, logId: 'l', start: 0, end: 999, items: all, context: {} })
+  const folds = () => screen.queryAllByTestId('chat-turn-fold')
+
+  it('stays in view while it runs, one tap opens all of the turn, and its end closes nothing', () => {
+    const { update } = mount(items)
+    expect(folds()).toHaveLength(2)
+    expect(screen.getByTestId('chat-subagents')).toBeTruthy()
+    fireEvent.click(within(folds()[0]!).getByRole('button'))
+    expect([screen.queryByText('first'), screen.queryByText('middle')]).not.toContain(null)
+    update({ page: page([...items, state(13, 'done')]) })
+    expect(folds()).toHaveLength(1)
+    expect([screen.queryByText('first'), screen.queryByText('middle')]).not.toContain(null)
+  })
+  it('does not fold what the user reads further up, when it ends or its process is another one', () => {
+    const { update } = mount(items)
+    const scroller = screen.getByTestId('chat-scroller')
+    Object.defineProperty(scroller, 'scrollTop', { value: -100, writable: true })
+    fireEvent.scroll(scroller)
+    update({ page: { ...page([...items, state(1000, 'done')]), end: 1001 } })
+    expect(folds()).toHaveLength(2)
+    update({ page: page(items), process: new Date(1e12).toISOString(), running: new Set() })
+    expect(folds()).toHaveLength(2)
   })
 })
 

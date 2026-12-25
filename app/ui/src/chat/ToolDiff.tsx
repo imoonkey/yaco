@@ -7,8 +7,9 @@ import { ShowAll } from './ShowAll'
 import { cutAtGap, useWholeText } from './wholeText'
 
 const NO_TOKENIZERS: ReadonlyMap<string, LineTokenizer> = new Map()
-/** Each line is parsed at each draw. */
-const MAX_COLOURED_LINES = 2000
+/** Each line is parsed at each draw, and each word of it can be an element. */
+const MAX_COLOURED = 50_000
+const MAX_LINES = 5000
 const GAP = /^… \[\d+ characters not shown\]$/
 
 /** The file of each line. A change of several files has a head for each, and below a gap nothing
@@ -20,8 +21,19 @@ function withPaths(lines: string[], only: string | undefined): { line: string; p
       path = GAP.test(line) ? undefined : line.slice(Math.max(line.indexOf(' ') + 1, line.lastIndexOf(' → ') + 3))
       return { line }
     }
-    return { line, path }
+    return GAP.test(line) ? { line } : { line, path }
   })
+}
+
+/** Neighbours of one kind as one element. */
+function joined(lines: { line: string }[]): { line: string; path?: string }[] {
+  const runs: { kind: string; lines: string[] }[] = []
+  for (const { line } of lines) {
+    const kind = diffLineKind(line)
+    if (runs.at(-1)?.kind === kind) runs.at(-1)!.lines.push(line)
+    else runs.push({ kind, lines: [line] })
+  }
+  return runs.map(run => ({ line: run.lines.join('\n') }))
 }
 
 function useTokenizers(paths: string): ReadonlyMap<string, LineTokenizer> {
@@ -39,9 +51,12 @@ function useTokenizers(paths: string): ReadonlyMap<string, LineTokenizer> {
 
 export function ToolDiff({ diff, path: only, log, itemKey }: { diff: Diff; path?: string } & Pick<CutText, 'log' | 'itemKey'>) {
   const whole = useWholeText({ text: diff.text, isCut: diff.isCut, log, itemKey }, 'diff')
-  const lines = useMemo(() => withPaths(whole.text.split('\n'), only), [whole.text, only])
+  const lines = useMemo(() => {
+    const all = withPaths(whole.text.split('\n'), only)
+    return all.length > MAX_LINES ? joined(all) : all
+  }, [whole.text, only])
   const gap = whole.load ? lines.findIndex(({ line }) => cutAtGap(line)[0].endsWith(' characters not shown]')) : -1
-  const paths = lines.length > MAX_COLOURED_LINES ? '' : [...new Set(lines.flatMap(({ path }) => path ?? []))].join('\n')
+  const paths = whole.text.length > MAX_COLOURED ? '' : [...new Set(lines.flatMap(({ path }) => path ?? []))].join('\n')
   const tokenizers = useTokenizers(paths)
   return (
     <pre className="chat-tool-text chat-diff" aria-label="Diff">

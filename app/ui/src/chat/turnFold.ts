@@ -5,6 +5,8 @@ import { asks, callsOf, isPrompt, isText, type ChatBlock } from './transcript'
 export interface TurnFold {
   kind: 'fold'
   key: string
+  /** The same for all folds of a turn: they open together. */
+  id: string
   blocks: ChatBlock[]
   steps: number
   messages: number
@@ -14,6 +16,7 @@ export type ChatRow = ChatBlock | TurnFold
 
 const messageOf = (block: ChatBlock) => (block.kind === 'message' ? block.item : undefined)
 const isTurnEnd = (block: ChatBlock) => messageOf(block)?.kind === 'turn_end'
+const isMessage = (block: ChatBlock) => block.kind === 'message' && !isTurnEnd(block)
 const isBoundary = (block: ChatBlock) => isPrompt(messageOf(block))
 
 /** They give a file or a picture to the user. */
@@ -37,36 +40,39 @@ function isKept(block: ChatBlock, next: ChatBlock | undefined, working: Readonly
   }
 }
 
-/** From where on a turn is its answer, with all that comes after its last text. */
-function answerFrom(turn: ChatBlock[]): number {
-  let from = turn.findLastIndex(isText)
-  if (from === -1) return 0
-  while (turn[from - 1]?.kind === 'message' && !isTurnEnd(turn[from - 1]!)) from--
-  return from
+/** Each answer with the messages directly before it, and all messages after the last one. A turn has
+ * several when the agent went on by itself, for example at the end of a background command. */
+function saidIn(turn: ChatBlock[]): ReadonlySet<ChatBlock> {
+  const last = turn.findLastIndex(isText)
+  const said = new Set(turn.slice(last + 1).filter(isMessage))
+  for (let i = last, isAnswer = false; i >= 0; i--) {
+    const block = turn[i]!
+    isAnswer = isMessage(block) && (isAnswer || i === last || (block.kind === 'message' && block.isAnswer === true))
+    if (isAnswer) said.add(block)
+  }
+  return said
 }
 
 /** One row stays as it is, but not at a cut: an older page can bring what belongs to it. */
-function foldOf(blocks: ChatBlock[], next: ChatBlock, isCut: boolean): ChatRow[] {
+function foldOf(blocks: ChatBlock[], next: ChatBlock, id: string, isCut: boolean): ChatRow[] {
   const hidden = blocks.filter(block => !isTurnEnd(block))
   if (hidden.length < (isCut ? 1 : 2)) return blocks
   const end = blocks.map(messageOf).findLast(item => item?.kind === 'turn_end')
   const steps = hidden.reduce((sum, block) => sum + (block.kind === 'tools' ? callsOf(block.steps).length : block.kind === 'subagents' ? block.items.length : 0), 0)
-  return [{ kind: 'fold', key: `${next.key} fold`, blocks, steps, messages: hidden.filter(isText).length, ...(end?.kind === 'turn_end' && { durationMs: end.durationMs }) }]
+  return [{ kind: 'fold', key: `${next.key} fold`, id, blocks, steps, messages: hidden.filter(isText).length, ...(end?.kind === 'turn_end' && { durationMs: end.durationMs }) }]
 }
 
 /** `next` is the row below the turn. */
 function foldTurn(turn: ChatBlock[], next: ChatBlock, working: ReadonlySet<string>, isCut: boolean): ChatRow[] {
   const rows: ChatRow[] = []
   let run: ChatBlock[] = []
-  const answer = answerFrom(turn)
+  const said = saidIn(turn)
   const close = (below: ChatBlock) => {
-    rows.push(...foldOf(run, below, isCut && rows.length === 0))
+    rows.push(...foldOf(run, below, `fold ${next.key}`, isCut && rows.length === 0))
     run = []
   }
   turn.forEach((block, i) => {
-    const isSaid = block.kind === 'message' && !isTurnEnd(block) && i >= answer
-    const kept = isSaid || isKept(block, turn[i + 1], working)
-    if (!kept) {
+    if (!said.has(block) && !isKept(block, turn[i + 1], working)) {
       run.push(block)
       return
     }
@@ -91,9 +97,9 @@ export function foldTurns(blocks: ChatBlock[], working: ReadonlySet<string>, isC
   return [...rows, ...blocks.slice(from)]
 }
 
-/** The folds between a prompt and the next one. */
-export function foldsAfter(rows: ChatRow[], prompt: string): string[] {
+/** Null when the turn of the prompt has no fold. */
+export function turnFoldId(rows: ChatRow[], prompt: string): string | null {
   const from = rows.findIndex(({ key }) => key === prompt) + 1
-  const length = rows.slice(from).findIndex(row => row.kind === 'message' && row.item.kind === 'user')
-  return rows.slice(from, length === -1 ? undefined : from + length).filter(({ kind }) => kind === 'fold').map(({ key }) => key)
+  const row = rows.slice(from).find(row => row.kind === 'fold' || isBoundary(row))
+  return row?.kind === 'fold' ? row.id : null
 }

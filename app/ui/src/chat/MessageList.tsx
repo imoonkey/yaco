@@ -22,7 +22,7 @@ import { SubagentView } from './SubagentView'
 import { ToolGroup, type Disclosures } from './ToolGroup'
 import { blocksIn, isCommand, lastFolder, liveItems, NEWEST, openQuestion, openTurnStart, SPAN_STEP, spanAround, textAboveChoices, toBlocks, visibleItems, visibleTail, withoutLastMarks, type ChatBlock, type FrozenTail, type MessageItem, type SentMessage, type Span, type Transcript } from './transcript'
 import { clockTime, fullTime, shortTime } from './time'
-import { foldsAfter, foldTurns, type ChatRow } from './turnFold'
+import { foldTurns, turnFoldId, type ChatRow } from './turnFold'
 import { TurnFoldRow } from './TurnFoldRow'
 import { copy, holdDisclosure, runTextControl } from './textControls'
 import { LIVE_ANSWER, usePromptNav } from './usePromptNav'
@@ -91,10 +91,8 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
 
   // From all that is loaded: a row changes also while the user reads above.
   const agents = useMemo(() => foldSubagents(page.items, { process, running, pendingFrom }), [page.items, process, running, pendingFrom])
-  // As far as the user reads, so that nothing above folds when one of them ends.
-  const working = useMemo(() => new Set(
-    [...foldSubagents(items, { process, running, pendingFrom }).values()].filter(({ state }) => state === 'running').map(({ callId }) => callId),
-  ), [items, process, running, pendingFrom])
+  const workingNow = useMemo(() => new Set([...agents.values()].filter(({ state }) => state === 'running').map(({ callId }) => callId)), [agents])
+  const working = frozen?.working ?? workingNow
   const rows = useMemo(() => foldTurns(toBlocks(items, page.items), working, hasOlder), [items, page.items, working, hasOlder])
   const drawn = useMemo(() => blocksIn(rows, span), [rows, span])
   const hasUndrawn = rows.length > span.from
@@ -116,14 +114,15 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
   const nav = usePromptNav({
     scrollerRef, prompts, drawn: tail, showsEnd, hasOlder, onWantAll,
     freezeAt: (key, opensTurn) => {
-      if (key === LIVE_ANSWER) return flushSync(() => setFrozen(held => held ?? { end: page.end, sent, preview }))
-      const all = foldTurns(toBlocks(visibleItems(page.items, page.end), page.items), working, hasOlder)
+      if (key === LIVE_ANSWER) return flushSync(() => setFrozen(held => held ?? { end: page.end, sent, preview, working }))
+      const all = foldTurns(toBlocks(visibleItems(page.items, page.end), page.items), workingNow, hasOlder)
+      const opened = opensTurn && turnFoldId(all, key)
       const around = spanAround(all, key)
       if (!around) return
       flushSync(() => {
-        if (opensTurn) setRows(foldsAfter(all, key), true)
+        if (opened) setRows([opened], true)
         setFrozen(held => (
-          { end: page.end, sent, preview, laidFrom: Math.min(Number.parseInt(key, 10), held?.laidFrom ?? Infinity), span: around }
+          { end: page.end, sent, preview, working: workingNow, laidFrom: Math.min(Number.parseInt(key, 10), held?.laidFrom ?? Infinity), span: around }
         ))
       })
     },
@@ -158,7 +157,7 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
       return
     }
     if (atBottom === !frozen) return
-    setFrozen(atBottom ? null : { end: page.end, sent, preview })
+    setFrozen(atBottom ? null : { end: page.end, sent, preview, working })
   }
 
   const jumpToEnd = () => {
@@ -311,7 +310,7 @@ const Blocks = memo(function Blocks({ handle, log, rows, laidFrom, asked, questi
   return rows.map(row => row.kind !== 'fold' ? drawBlock(row, false) : (
     <Fragment key={row.key}>
       <div className="chat-block" data-block={row.key} data-laid><TurnFoldRow fold={row} disclosures={disclosures} /></div>
-      {disclosures.open.has(row.key) && row.blocks.map(block => drawBlock(block, true))}
+      {disclosures.open.has(row.id) && row.blocks.map(block => drawBlock(block, true))}
     </Fragment>
   ))
 })

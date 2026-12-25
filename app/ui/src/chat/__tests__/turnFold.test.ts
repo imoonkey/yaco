@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mergeOlder, spanAround, toBlocks, type ChatItem, type Transcript } from '../transcript'
-import { foldsAfter, foldTurns, type ChatRow } from '../turnFold'
+import { foldTurns, turnFoldId, type ChatRow } from '../turnFold'
 
 const at = (offset: number, content: object) => ({ key: `${offset}:0`, ts: null, ...content }) as ChatItem
 const user = (offset: number) => at(offset, { kind: 'user', text: 'u' })
@@ -10,10 +10,10 @@ const tool = (offset: number, name = 'Bash') => at(offset, { kind: 'tool', callI
 const agent = (offset: number) => at(offset, { kind: 'subagent', callId: `s${offset}`, name: 'n' })
 const notice = (offset: number, more: object = {}) => at(offset, { kind: 'notice', text: 'n', ...more })
 const info = (offset: number, more: object = {}) => at(offset, { kind: 'info', text: 'i', ...more })
-const end = (offset: number) => at(offset, { kind: 'turn_end', durationMs: 60_000 })
+const end = (offset: number, durationMs = 60_000) => at(offset, { kind: 'turn_end', durationMs })
 
 const fold = (items: ChatItem[], working: string[] = [], isCut = false) => foldTurns(toBlocks(items), new Set(working), isCut)
-const show = (row: ChatRow) => (row.kind === 'fold' ? `${row.steps}+${row.messages}${row.durationMs ? ' 60s' : ''}` : row.kind === 'message' ? `${row.item.kind} ${Number.parseInt(row.key, 10)}` : row.kind)
+const show = (row: ChatRow) => (row.kind === 'fold' ? `${row.steps}+${row.messages}${row.durationMs ? ` ${row.durationMs / 1000}s` : ''}` : row.kind === 'message' ? `${row.item.kind} ${Number.parseInt(row.key, 10)}` : row.kind)
 const shown = (...args: Parameters<typeof fold>) => fold(...args).map(show)
 const turn = [user(1), says(2), tool(3), says(4), tool(5), tool(6), says(7), end(8)]
 
@@ -42,6 +42,10 @@ describe('the fold of a turn', () => {
   ])('%s', (_name, items, rows) => {
     expect(shown([user(1), ...items, user(90)])).toEqual(['user 1', ...rows, 'user 90'])
   })
+  it('the answer before each end of the work stays, when the agent woke up again, with the time of its own work', () => {
+    const items = [user(1), says(2), tool(3), says(4), end(5), notice(6), tool(7), says(8), end(9, 12_000), says(10), end(11, 2_000), user(12)]
+    expect(shown(items)).toEqual(['user 1', '1+1 60s', 'assistant 4', '1+0 12s', 'assistant 8', 'assistant 10', 'user 12'])
+  })
   it('an agent that still runs stays in view', () => {
     const items = [user(1), says(2), tool(3), agent(4), tool(5), says(6), tool(7), says(8), user(9)]
     expect(shown(items, ['s4'])).toEqual(['user 1', '1+1', 'subagents', '2+1', 'assistant 8', 'user 9'])
@@ -68,7 +72,10 @@ it('an older page changes no row below the first one, wherever it is cut', () =>
 it('a place inside a fold is found, and a prompt names the folds of its turn', () => {
   const rows = fold([...turn, user(9), tool(10), says(11), tool(12), says(13), user(14)])
   expect(spanAround(rows, '4:0')).toEqual(spanAround(rows, '7:0 fold'))
-  expect(foldsAfter(rows, '1:0')).toEqual(['7:0 fold'])
-  expect(foldsAfter(rows, '9:0')).toEqual(['13:0 fold'])
-  expect(foldsAfter(rows, '14:0')).toEqual([])
+  expect(spanAround(rows, 'gone')).toBeNull()
+  // The list was left while an agent parted the turn, so this line is not there now.
+  expect(spanAround(rows, '11:0 fold')).toEqual(spanAround(rows, '13:0 fold'))
+  expect(turnFoldId(rows, '1:0')).toBe('fold 9:0')
+  expect(turnFoldId(rows, '9:0')).toBe('fold 14:0')
+  expect(turnFoldId(rows, '14:0')).toBeNull()
 })

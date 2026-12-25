@@ -77,9 +77,9 @@ A cached page can be old: the log can be longer now, or another one. So Send, St
 
 **A call that runs** is "Running 1 command", or "Ran 2 commands, running 1". The log cannot tell this: the ids come from [what the agent does now](#what-the-agent-does-now).
 
-**Long outputs.** A page has 4000 characters of an input, an output or a diff, with a mark for what is missing. "Show all" at the mark reads the rest (`chat-texts` route) and the box keeps its height. Copy at an input and an output takes all of it. A picture that the agent read is small below its call.
+**Long outputs.** A page has 4000 characters of an input, an output or a diff, with a mark for what is missing. "Show all" at the mark reads the rest (`chat-texts` route), and the row keeps its top. Copy at an input and an output takes all of it. A picture that the agent read is small below its call.
 
-**Edits.** `ToolDiff` draws the diff of the result in place of the input, in the colors of the diff view and with the signs. The code has its own colors (`lib/diffHighlight.ts`), up to 2000 lines. The row has the file name, then the folder, then the counts, so that a narrow row cuts the folder. A path is relative to the folder of the session (`shownPath`). All lines of a new file are added ones. A group of one call has them in its own row. A failed edit shows its error too.
+**Edits.** `ToolDiff` draws the diff of the result in place of the input, in the colors of the diff view and with the signs. The code has its own colors (`lib/diffHighlight.ts`), up to 50,000 characters. The row has the file name, then the folder, then the counts, so that a narrow row cuts the folder. A path is relative to the folder of the session (`shownPath`). All lines of a new file are added ones. A group of one call has them in its own row. A failed edit shows its error too.
 
 **Events.** `info` (a line beside the conversation), `turn_end`, `branch`, `subagent_state` and `compact_sizes` are not events. `lastEvent` skips them, so that such a line does not hide an interrupt or a returned prompt and does not unlock Stop. They do not settle a slash command either. A failed turn of Codex has no hook, so an error with a `turn_end` after it ends "Working" before the status does (`hasFailed`).
 
@@ -87,11 +87,11 @@ A cached page can be old: the log can be longer now, or another one. So Send, St
 
 **An older turn is folded** (`foldTurns` in `turnFold.ts`). When the user sends the next prompt, the work of the turns before it becomes one line, "Worked for 4m 02s · 32 steps · 8 messages". A tap opens it in place, and it stays open. The newest turn never folds. A message of another agent has a turn of its own, but folds nothing. In view stay:
 
-- the last text of the turn, with all messages directly before it, and what comes after it. A prompt in the middle of the work ends a turn, so the text before it stays too;
+- the last text before each end of the work, with the messages directly before it, and what comes after the last one. An agent that goes on by itself, for example when a command in the background ends, has several answers to one prompt. A prompt in the middle of the work ends a turn too;
 - a question or a plan with the text before it, and its answer. The CLI marks them: `callId`, `asks` or `isPlan` of the text, `answers` of the reply;
 - an error of the provider, a stop, a recap, a subagent that still runs, and a file or picture that the agent gives to the user.
 
-Where one of these is in the middle of the work, there is a line above and below it. A single row does not fold. What a row does depends only on the rows below it, so an older page changes nothing that is drawn. The span counts a fold as one row, also an open one.
+Where one of these is in the middle of the work, there is a line above and below it, and a tap on one opens all of the turn. A single row does not fold. While the user reads further up, nothing folds: also not when a subagent there ends. What a row does depends only on the rows below it, so an older page changes nothing that is drawn. The span counts a fold as one row, also an open one.
 
 **Time.** An answer has its time beside the copy button: on hover, and on touch only at the last text before a prompt or at the end. On a prompt it is a tooltip, and on touch it is in the list of prompts.
 

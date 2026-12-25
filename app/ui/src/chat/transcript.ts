@@ -29,8 +29,8 @@ export type ChatItem = { key: string; ts: string | null; leaves?: number; folder
   /** `isPlain`: it has no line. */
   | { kind: 'turn_end'; durationMs: number; isPlain?: true }
   | { kind: 'tool'; callId: string; action: ToolAction; name: string; summary: string; isDescribed?: true; isBackground?: true; input: string; isCut?: true; path?: string }
-  /** `images`: how many pictures of it the server has. */
-  | { kind: 'tool_result'; callId: string; text: string; isCut?: true; images?: number; isError: boolean; diff?: Diff; exitCode?: number; durationMs?: number }
+  /** `images`: how many pictures of it the server has, from the number `firstImage` on. */
+  | { kind: 'tool_result'; callId: string; text: string; isCut?: true; images?: number; firstImage?: number; isError: boolean; diff?: Diff; exitCode?: number; durationMs?: number }
 )
 export interface AskedQuestion {
   title: string
@@ -195,7 +195,8 @@ export type ToolStep = ToolCall | { thought: ThoughtItem }
 export const callsOf = (steps: ToolStep[]): ToolCall[] => steps.filter(step => 'tool' in step)
 
 export type ChatBlock =
-  | { kind: 'message'; key: string; item: MessageItem; isOpenQuestion?: true }
+  /** `isAnswer`: the last text before an end of the work. */
+  | { kind: 'message'; key: string; item: MessageItem; isOpenQuestion?: true; isAnswer?: true }
   | { kind: 'tools'; key: string; steps: ToolStep[] }
   | { kind: 'subagents'; key: string; items: SubagentItem[] }
 
@@ -242,6 +243,8 @@ export function toBlocks(items: ChatItem[], logged: ChatItem[] = items): ChatBlo
     if (item.kind === 'compact_sizes') sizes = ` · ${formatTokens(item.before)} → ${formatTokens(item.after)} tokens`
     if (item.kind === 'tool_result' || isHidden(item)) continue
     if (item.kind === 'turn_end') {
+      const answer = blocks.findLastIndex((block, i) => i >= turnFrom && isText(block))
+      if (answer !== -1) blocks[answer] = { ...blocks[answer]!, isAnswer: true } as ChatBlock
       const at = item.isPlain || item.durationMs < TURN_END_MIN_MS ? null : answerStart(blocks, turnFrom)
       if (at !== null) blocks.splice(at, 0, { kind: 'message', key: item.key, item })
       turnFrom = blocks.length
@@ -447,6 +450,8 @@ export interface FrozenTail {
   /** From this offset on all rows have their real height: one that a jump passed would get it
    * later and move the text. */
   laidFrom?: number
+  /** The calls of the subagents that ran at that time. Their turns are not folded further. */
+  working?: ReadonlySet<string>
   /** Absent: `NEWEST`. */
   span?: Span
 }
@@ -462,9 +467,12 @@ export const NEWEST: Span = { from: SPAN_STEP, to: 0 }
 export const blocksIn = <Row>(blocks: Row[], { from, to }: Span): Row[] =>
   blocks.slice(Math.max(0, blocks.length - from), Math.max(0, blocks.length - to))
 
-/** Null when no block has the key, also not inside a fold. */
-export function spanAround(rows: { key: string; blocks?: ChatBlock[] }[], key: string): Span | null {
-  const at = rows.findIndex(row => row.key === key || row.blocks?.some(block => block.key === key))
+/** Null when no block has the key, also not inside a fold. A fold that is gone is where the row
+ * below it is. */
+export function spanAround(rows: { key: string; blocks?: ChatBlock[] }[], place: string): Span | null {
+  const find = (key: string) => rows.findIndex(row => row.key === key || row.blocks?.some(block => block.key === key))
+  const own = find(place)
+  const at = own === -1 ? find(place.replace(/ fold$/, '')) : own
   const below = rows.length - at
   return at === -1 ? null : { from: below + BLOCKS_ABOVE, to: Math.max(0, below - SPAN_STEP) }
 }

@@ -108,14 +108,23 @@ describe("a picture that the agent read", () => {
     expect([await image(shown!.offset, 0), await image(shown!.offset, 1), await image(shown!.offset, 2)]).toEqual(["red picture", "blue picture", null]);
   });
 
-  it("Codex: is in the output of the call, also when one call looked at several", async () => {
+  it("Claude: is that of its own result, when one record has several", async () => {
+    const part = (id: string, ...content: object[]) => ({ type: "tool_result", tool_use_id: id, content });
+    const { session, image } = setup("claude", lines(claude(part("a", block(RED)), part("b", { type: "text", text: "no picture" }), part("c", block(BLUE), block(RED)))));
+    const page = await readChatPage(session);
+    if (!page.ok) throw new Error(page.message);
+    expect(page.value.items.map((shown) => shown.kind === "tool_result" && [shown.images, shown.firstImage])).toEqual([[1, undefined], [undefined, undefined], [2, 1]]);
+    expect([await image(0, 0), await image(0, 1), await image(0, 2), await image(0, 3)]).toEqual(["red picture", "blue picture", "red picture", null]);
+  });
+
+  it("Codex: is in the output of the call. Of a call with several nobody knows which is which", async () => {
     const view = (id: string) => ({ type: "event_msg", payload: { type: "item_completed", item: { type: "ImageView", id, path: "/tmp/gone.png" } } });
     const output = (...images: Buffer[]) => ({ type: "response_item", payload: { type: "custom_tool_call_output", output: input(...images).payload.content } });
     const { session, image } = setup("codex", lines(view("a"), view("b"), output(RED, BLUE), view("c"), output(RED), view("d"), input(BLUE), item(1)));
     const shown = await results(session);
     expect(shown.map(({ images }) => images)).toEqual([1, 1, 1, 1]);
-    expect(await Promise.all(shown.map(({ offset }) => image(offset, 0)))).toEqual(["red picture", "blue picture", "red picture", null]);
-    expect(await image(shown[0]!.offset, 1)).toBeNull();
+    expect(await Promise.all(shown.map(({ offset }) => image(offset, 0)))).toEqual([null, null, "red picture", null]);
+    expect(await image(shown[2]!.offset, 1)).toBeNull();
   });
 });
 

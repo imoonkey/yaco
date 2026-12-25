@@ -24,3 +24,19 @@ it('takes the language of each file from its head, and none below a gap', async 
   expect(colours(lines()[5]!)).toEqual([])
   expect(colours(lines()[7]!)).toEqual([])
 })
+
+it('colours no gap, and no text that is so long that it would stop the page', async () => {
+  show('-const a = 1\n… [90 characters not shown]\n+const b = 2', 'a.ts')
+  await waitFor(() => expect(colours(lines()[0]!)).toContain('const'))
+  expect(colours(lines()[1]!)).toEqual([])
+  cleanup()
+  show(`+const a = 1\n+${'x '.repeat(60_000)}`, 'a.ts')
+  await new Promise(resolve => setTimeout(resolve, 50))
+  expect(colours(lines()[0]!)).toEqual([])
+})
+it('draws the lines of a very long diff in few elements', () => {
+  const text = `@@ -1 +1 @@\n${'+a\n'.repeat(6000)}-b`
+  show(text)
+  expect(lines()).toHaveLength(3)
+  expect(lines().map(line => line.textContent).join('\n')).toBe(text)
+})

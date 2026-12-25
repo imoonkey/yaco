@@ -472,8 +472,8 @@ Both logs have the marks in the text of the message.
 
 | Log | Picture of a prompt | Picture that the agent read |
 |---|---|---|
-| Claude | in the record of the prompt, or of the queued prompt, as base64. The TUI can have made it smaller | in the record of the result, when it has only one result |
-| Codex | in the message to the model (`input_image`), the record before the `UserMessage` item. That item has only the path of a temporary file, which is not read | in the output of the call, after the `ImageView` items of that call and in their order. An interrupted call has none |
+| Claude | in the record of the prompt, or of the queued prompt, as base64. The TUI can have made it smaller | in the record of the result. One record can have several results, so an item has the number of its first picture (`firstImage`) |
+| Codex | in the message to the model (`input_image`), the record before the `UserMessage` item. That item has only the path of a temporary file, which is not read | in the output of the call, after its `ImageView` item. Of a call that looked at several it gives none: Codex logs the items as the reads end, so nothing says which picture is whose |
 
 Each search for Codex reads 32 MB at most.
 

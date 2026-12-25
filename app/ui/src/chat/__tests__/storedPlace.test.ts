@@ -46,7 +46,7 @@ it('is the line of a folded turn, or a row of an open one', () => {
     return placeIn(page(0, { items: items as never }), storedPlace('a')!)
   }
   expect(found('40:0 fold', [])).toMatchObject({ key: '40:0 fold' })
-  expect(found('30:0', ['40:0 fold'])).toMatchObject({ key: '30:0' })
+  expect(found('30:0', ['fold 50:0'])).toMatchObject({ key: '30:0' })
 })
 it('follows a rename, also when two names change places', () => {
   storePlace('a', 'la', place)

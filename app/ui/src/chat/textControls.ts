@@ -35,3 +35,11 @@ export function holdDisclosure(e: MouseEvent, scroller: HTMLElement): void {
   // Draw the result of the click now, to measure it.
   if (row) holdTop(scroller, row, () => flushSync(() => {}))
 }
+
+/** For a change that comes later than the tap. A row that is above the view by then moves nothing. */
+export function holdRow(control: HTMLElement, change: () => void): void {
+  const scroller = control.closest<HTMLElement>('.chat-scroller')
+  const row = control.closest('.chat-block')
+  if (!scroller || !row || row.getBoundingClientRect().bottom < scroller.getBoundingClientRect().top) change()
+  else holdTop(scroller, row, change)
+}

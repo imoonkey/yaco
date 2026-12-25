@@ -53,7 +53,7 @@ export function placeIn(page: Transcript, { logId, end, key, top, openRows }: St
   if (page.start > at) return 'wait'
   const open = new Set(openRows)
   const rows = foldTurns(toBlocks(visibleItems(page.items, end), page.items), new Set(), page.start > 0)
-    .flatMap(row => (row.kind === 'fold' && open.has(row.key) ? [row, ...row.blocks] : [row]))
+    .flatMap(row => (row.kind === 'fold' && open.has(row.id) ? [row, ...row.blocks] : [row]))
   const row = rows.find(row => row.key === key) ?? rows.findLast(row => Number.parseInt(row.key, 10) <= at)
   return row ? { epoch: page.epoch, frozen: { end, sent: [], preview: null }, openRows: open, key: row.key, top } : null
 }
