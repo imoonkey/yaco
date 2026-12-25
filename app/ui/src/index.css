@@ -463,6 +463,8 @@
   color: var(--sol-text-faint);
   cursor: pointer;
 }
+/* In the same gap, so it takes no height either. */
+.chat-time { position: absolute; right: 34px; bottom: 0; color: var(--sol-text-faint); font-size: var(--text-ui-sm); line-height: 13px; }
 /* A larger place to tap, below the links and buttons of the text. */
 .chat-block > .chat-copy::before { content: ''; position: absolute; inset: -9px 0 0; }
 .chat-markdown :is(a, .chat-copy) { z-index: 1; }
@@ -471,8 +473,13 @@
 .chat-code { position: relative; }
 .chat-code .chat-copy { top: 5px; right: 5px; bottom: auto; width: 26px; height: 24px; border-radius: calc(5px * var(--round)); background: var(--sol-code-bg); }
 @media (hover: hover) {
-  .chat-copy { opacity: 0; transition: opacity var(--transition-fast); }
-  .chat-block:hover > .chat-copy, .chat-code:hover > .chat-copy, .chat-copy:focus-visible { opacity: 1; }
+  .chat-copy, .chat-time { opacity: 0; transition: opacity var(--transition-fast); }
+  .chat-block:hover > :is(.chat-copy, .chat-time), .chat-block:focus-within > .chat-time, .chat-code:hover > .chat-copy, .chat-copy:focus-visible { opacity: 1; }
+}
+/* A finger cannot hover: the time is at the end of each answer, and not at each step. */
+@media (hover: none) {
+  .chat-time { display: none; }
+  .chat-block:is(:has(+ [data-prompt]), :has(+ .chat-working:empty)) > .chat-time { display: block; }
 }
 .chat-fold {
   display: -webkit-box;

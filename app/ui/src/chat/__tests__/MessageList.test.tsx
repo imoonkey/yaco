@@ -267,6 +267,16 @@ describe('messages', () => {
     expect(screen.getByText('Worked for 2m 14s · 14:05')).toBeTruthy()
   })
 
+  it('has the time of an answer beside its copy button, and that of a prompt as a tooltip', () => {
+    const ts = new Date(2025, 11, 23, 14, 5).toISOString()
+    mount([{ ...item(1, { kind: 'user', text: 'Go.' }), ts }, { ...item(2, { kind: 'assistant', text: 'Done.' }), ts }])
+    const time = document.querySelector('time')!
+    expect(time.dateTime).toBe(ts)
+    expect(time.textContent).toMatch(/23/) // Of another day: the date.
+    expect(time.title).toMatch(/2025.*14:05/)
+    expect(document.querySelector<HTMLElement>('.chat-bubble')!.title).toBe(time.title)
+  })
+
   it('marks only the notice of an error', () => {
     mount([item(1, { kind: 'notice', text: 'Limit', isError: true }), item(2, { kind: 'notice', text: `${'x'.repeat(200)}`, isError: true }), item(3, { kind: 'notice', text: 'Done' })])
     expect([...document.querySelectorAll<HTMLElement>('.chat-notice')].map(row => row.dataset.error)).toEqual(['true', 'true', undefined])

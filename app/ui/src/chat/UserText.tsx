@@ -1,5 +1,6 @@
 import { memo } from 'react'
 import { Image } from 'lucide-react'
+import { fullTime } from './time'
 import { IMAGE_MARK } from './transcript'
 
 const FOLD_CHARS = 600
@@ -12,9 +13,10 @@ const withImageLabels = (text: string) => text.split(IMAGE_MARK).map((part, i) =
   ? part
   : <span key={i} className="chat-image-mark"><Image size={12} aria-hidden="true" />{part.slice(1, -1)}</span>))
 
-export const UserText = memo(function UserText({ id, text, open, onToggle, dimmed = false }: {
+export const UserText = memo(function UserText({ id, text, ts, open, onToggle, dimmed = false }: {
   id: string
   text: string
+  ts?: string | null
   open: boolean
   onToggle: (ids: string[], open: boolean) => void
   dimmed?: boolean
@@ -22,7 +24,7 @@ export const UserText = memo(function UserText({ id, text, open, onToggle, dimme
   const long = isLong(text)
   return (
     <div className="w-full flex flex-col items-end" data-disclosure>
-      <div className="chat-bubble" data-chat-kind={dimmed ? undefined : 'user'} style={dimmed ? { opacity: 0.6 } : undefined}>
+      <div className="chat-bubble" data-chat-kind={dimmed ? undefined : 'user'} title={ts ? fullTime(ts) : undefined} style={dimmed ? { opacity: 0.6 } : undefined}>
         <div className={long && !open ? 'chat-fold' : undefined}>{withImageLabels(text)}</div>
       </div>
       {long && (
