@@ -212,10 +212,9 @@ export function resolveOpenTarget(kind: 'editor' | 'terminal', state: InstanceSt
   const fk = activeTabKind(findGroup(tree, focused))
   if (fk === kind || fk === '') return { groupId: focused }
   const mru = kind === 'editor' ? state.editorMru : state.terminalMru
-  const shown = shownGroups(tree)
   for (const id of mru) {
-    const g = shown.find((group) => group.tabs.some((t) => t.instanceId === id))
-    if (g && g.id !== focused) return { groupId: g.id }
+    const g = groupOf(tree, id)
+    if (g && g !== focused) return { groupId: g }
   }
   // Fill an empty center group before a split: a terminal in the sidebar can have the focus.
   const centerFirstId = firstCenterGroupId(centerOf(tree))
