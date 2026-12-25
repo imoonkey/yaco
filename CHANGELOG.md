@@ -35,6 +35,7 @@ The commands for each: [Update from 0.1.0](doc/main/upgrade-0.2.md).
 - **Continue in the other agent.** Hand a Claude session to Codex, or the other way round.
 - **tmux sessions that you opened yourself** are in the session list. `tmux set -g @yaco off`
   turns this off.
+- **Phone.** The projects wrap to three rows, and the last pill opens the rest.
 - **Themes:** Control room, Blueprint and Mulberry, beside Solarized.
 - **Command line:** `agent history --grep`, `agent wait --idle`, `worktree cleanup --merged`,
   `yaco uninstall`, and the context that a session has left in `agent status`.
