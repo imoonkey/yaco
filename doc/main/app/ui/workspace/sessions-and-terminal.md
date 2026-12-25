@@ -18,7 +18,7 @@ Session list, terminal emulation, attach/detach, clipboard, and touch scrolling.
 
 ## Related Code
 
-`ui/src/workspace/WorkspaceProvider.tsx` (session commands + reconcile), `ui/src/workspace/panels/SessionsPanel.tsx`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/WorkspaceSessionList.tsx`, `ui/src/workspace/SessionSearchBox.tsx`, `ui/src/workspace/SearchHighlightedText.tsx`, `ui/src/workspace/useWorkspaceSessionSection.tsx`, `ui/src/workspace/useWorkspaceSessions.ts`, `ui/src/workspace/sessionLineage.ts`, `ui/src/workspace/sessionSearch.ts`, `ui/src/components/Terminal.tsx`, `ui/src/components/SessionIcons.tsx`
+`ui/src/workspace/WorkspaceProvider.tsx` (session commands + reconcile), `ui/src/workspace/panels/SessionsPanel.tsx`, `ui/src/workspace/panels/TerminalPanel.tsx`, `ui/src/workspace/WorkspaceSessionList.tsx`, `ui/src/workspace/PanelSearchBox.tsx`, `ui/src/workspace/SearchHighlightedText.tsx`, `ui/src/workspace/useWorkspaceSessionSection.tsx`, `ui/src/workspace/useWorkspaceSessions.ts`, `ui/src/workspace/sessionLineage.ts`, `ui/src/workspace/sessionSearch.ts`, `ui/src/components/Terminal.tsx`, `ui/src/components/SessionIcons.tsx`
 
 ## Terminal Tabs
 

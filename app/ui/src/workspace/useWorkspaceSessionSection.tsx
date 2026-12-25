@@ -8,7 +8,7 @@ import { getProviderUi, startableProviders } from '../lib/providerUi'
 import { waitLabel } from '../lib/sessionLook'
 import { SessionGroupLabel } from './SessionGroupLabel'
 import { SessionItem } from './WorkspaceSessionList'
-import { SessionSearchBox } from './SessionSearchBox'
+import { PanelSearchBox } from './PanelSearchBox'
 import { collectSubtree, filterCollapsedRows } from './sessionLineage'
 import { placeSessions, SESSION_GROUPS, type PlacedRow, type SessionWait } from './sessionGroups'
 import { useHeldRows } from './useHeldRows'
@@ -225,13 +225,15 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
   )
 
   const searchBox = (
-    <SessionSearchBox
+    <PanelSearchBox
       key="session-search"
       ref={sessionSearchRef}
       value={sessionSearchQuery}
       placeholder={sessionTab === 'live' ? 'Search live sessions...' : 'Search session history...'}
-      resultCount={sessionTab === 'live' ? filteredLiveSessions.length : filteredHistory?.length ?? 0}
-      totalCount={sessionTab === 'live' ? sessionsMgr.orderedSessions.length : history.data?.length ?? 0}
+      countLabel={sessionTab === 'live'
+        ? `${filteredLiveSessions.length}/${sessionsMgr.orderedSessions.length}`
+        : `${filteredHistory?.length ?? 0}/${history.data?.length ?? 0}`}
+      clearLabel="Clear session search"
       className="session-search-row shrink-0 px-1 pt-1.5 pb-1"
       onChange={setSessionSearchQuery}
       onClear={() => setSessionSearchQuery('')}
