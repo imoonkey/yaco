@@ -1,7 +1,8 @@
 // Each poller runs here exactly once.
-import { useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { toast } from 'sonner'
 import { useGitStatus, useSessions } from '../hooks/useApi'
-import { useWorkspaceSessions } from './useWorkspaceSessions'
+import { findSession, useWorkspaceSessions } from './useWorkspaceSessions'
 import type { AgentSession, GitChange, SessionProvider } from '../types'
 import type { SessionWait } from './sessionGroups'
 import type { AttentionBadge } from '../hooks/useAttention'
@@ -20,6 +21,7 @@ export interface WorkspaceSessionsResource {
   projectSessions: AgentSession[]
   /** The sessions that this page started and whose provider does not run yet. */
   launching: ReadonlySet<string>
+  whenCurrent: WhenCurrent
   followStart: (name: string) => Promise<boolean>
   orderedSessions: AgentSession[]
   pinnedSet: Set<string>
@@ -39,7 +41,7 @@ export interface WorkspaceSessionsResource {
 export interface WorkspaceData {
   git: WorkspaceGitResource
   sessions: WorkspaceSessionsResource
-  /** Else a poller without an answer looks like "no sessions" to an attach intent. */
+  /** Before the first answer the sessions are the last known ones, or none. */
   sessionsLoaded: boolean
 }
 
@@ -77,11 +79,55 @@ export function useWorkspaceGitResource(
   }), [data, loading, error, refresh])
 }
 
+type WhenCurrent = (name: string, act: (name: string) => void | Promise<void>) => void | Promise<void>
+
+/** How long a click on a kept row waits for the list of now. */
+const HOLD_MS = 10_000
+
+/** A kept row can be a session that ended, and its name can be that of another one now. So `act`
+ * waits for the first answer and gets the name that the session of the row has then. */
+function useWhenCurrent(sessions: AgentSession[] | null, current: boolean): WhenCurrent {
+  const latest = useRef({ sessions, current })
+  const held = useRef(new Map<ReturnType<typeof setTimeout>, { row: AgentSession; act: (name: string) => void }>())
+
+  useEffect(() => {
+    latest.current = { sessions, current }
+    if (!current || !sessions) return
+    const waiting = [...held.current]
+    held.current.clear()
+    for (const [timer, { row, act }] of waiting) {
+      clearTimeout(timer)
+      const session = findSession(row, sessions)
+      if (session) act(session.name)
+      else toast.info(`The session ${row.name} has ended`)
+    }
+  }, [sessions, current])
+
+  useEffect(() => {
+    const waiting = held.current
+    return () => {
+      for (const timer of waiting.keys()) clearTimeout(timer)
+      waiting.clear()
+    }
+  }, [])
+
+  return useCallback((name, act) => {
+    const { sessions, current } = latest.current
+    const row = current ? undefined : sessions?.find(s => s.name === name)
+    if (!row) return act(name)
+    const timer = setTimeout(() => {
+      held.current.delete(timer)
+      toast.error(`Cannot open or change ${name}: no answer from the server`)
+    }, HOLD_MS)
+    held.current.set(timer, { row, act: (now) => { void act(now) } })
+  }, [])
+}
+
 export function useWorkspaceSessionsResource(
   opts: WorkspaceSessionsResourceOptions,
 ): { sessions: WorkspaceSessionsResource; loaded: boolean } {
   const { projectName, onSessionsAnswer } = opts
-  const { data: rawSessions, refresh: refreshSessions } = useSessions(projectName, onSessionsAnswer)
+  const { data: rawSessions, current, refresh: refreshSessions } = useSessions(projectName, onSessionsAnswer)
   const {
     projectSessions, launching, followStart, orderedSessions, pinnedSet, getSessionBadge, getSessionWait,
     handleNewSession, handleContinueSession, killSession, handleRenameSession, togglePin,
@@ -99,6 +145,8 @@ export function useWorkspaceSessionsResource(
     ackSession: opts.ackSession,
   })
 
+  const whenCurrent = useWhenCurrent(rawSessions, current)
+
   const liveSessionHandles = useMemo(
     () => new Set((rawSessions ?? []).map(s => s.name)),
     [rawSessions],
@@ -107,6 +155,8 @@ export function useWorkspaceSessionsResource(
   const sessions = useMemo<WorkspaceSessionsResource>(() => ({
     projectSessions,
     launching,
+   
+    whenCurrent,
     followStart,
     orderedSessions,
     pinnedSet,
@@ -114,20 +164,20 @@ export function useWorkspaceSessionsResource(
     getSessionBadge,
     getSessionWait,
     startSession: handleNewSession,
-    continueSession: handleContinueSession,
-    killSession,
-    renameSession: handleRenameSession,
+    continueSession: async (name, provider) => whenCurrent(name, now => handleContinueSession(now, provider)),
+    killSession: async ({ name, provider }) => whenCurrent(name, now => killSession({ name: now, provider })),
+    renameSession: async (name, newName) => whenCurrent(name, now => handleRenameSession(now, newName)),
     togglePin,
     reorderPinned: handlePinnedReorder,
     markSubtreeRead,
     refresh,
   }), [
-    projectSessions, launching, followStart, orderedSessions, pinnedSet, liveSessionHandles,
+    projectSessions, launching, whenCurrent, followStart, orderedSessions, pinnedSet, liveSessionHandles,
     getSessionBadge, getSessionWait, handleNewSession, handleContinueSession, killSession, handleRenameSession,
     togglePin, handlePinnedReorder, markSubtreeRead, refresh,
   ])
 
-  return useMemo(() => ({ sessions, loaded: rawSessions != null }), [sessions, rawSessions])
+  return useMemo(() => ({ sessions, loaded: current }), [sessions, current])
 }
 
 export function useWorkspaceData(opts: WorkspaceDataOptions): WorkspaceData {

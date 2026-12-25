@@ -6,6 +6,7 @@
 // (no hook return type leaks into the public interfaces).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, cleanup, waitFor, act } from '@testing-library/react'
+import { toast } from 'sonner'
 import { useWorkspaceSessions } from '../useWorkspaceSessions'
 import { useWorkspaceData } from '../resources'
 import type { WorkspaceGitResource, WorkspaceSessionsResource } from '../resources'
@@ -18,7 +19,7 @@ import type { AttentionBadge } from '../../hooks/useAttention'
 // load, ordering, shape mapping all still run).
 vi.mock('../useWorkspaceSessions', async (importActual) => {
   const actual = await importActual<typeof import('../useWorkspaceSessions')>()
-  return { useWorkspaceSessions: vi.fn(actual.useWorkspaceSessions) }
+  return { ...actual, useWorkspaceSessions: vi.fn(actual.useWorkspaceSessions) }
 })
 const sessionsManagerSpy = vi.mocked(useWorkspaceSessions)
 
@@ -44,6 +45,7 @@ export type _GitResourceIsExplicit = Expect<Equal<WorkspaceGitResource, {
 export type _SessionsResourceIsExplicit = Expect<Equal<WorkspaceSessionsResource, {
   projectSessions: AgentSession[]
   launching: ReadonlySet<string>
+  whenCurrent: (name: string, act: (name: string) => void | Promise<void>) => void | Promise<void>
   followStart: (name: string) => Promise<boolean>
   orderedSessions: AgentSession[]
   pinnedSet: Set<string>
@@ -212,5 +214,65 @@ describe('useWorkspaceData — sessions decoupled from the worktree', () => {
     const starts = postBodies(SESSIONS_START_ROUTE)
     expect(starts).toHaveLength(1)
     expect(starts[0].cwd).toBe('/tmp/res-proj') // base root, never the worktree
+  })
+})
+
+describe('useWorkspaceData — a click on a kept row', () => {
+  const at = (name: string, createdAt: string) => ({ name, createdAt, provider: 'claude', status: 'idle', project: 'kept', summary: '' })
+  let answers: Array<(sessions: unknown[]) => void>
+
+  beforeEach(() => {
+    vi.stubGlobal('WebSocket', FakeWebSocket)
+    answers = []
+    vi.stubGlobal('fetch', vi.fn((url: string) => (SESSIONS_ROUTE.test(url)
+      ? new Promise(resolve => { answers.push(sessions => resolve({ ok: true, json: async () => sessions })) })
+      : Promise.resolve({ ok: true, json: async () => [] }))))
+  })
+  afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
+
+  /** The project was open, and it opens again: the rows of `before` are on screen. */
+  const openAgain = async (before: unknown[]) => {
+    const mount = () => renderHook(() => useWorkspaceData({ ...makeOpts(), projectName: 'kept' }))
+    const first = mount()
+    await act(async () => { answers.pop()!(before) })
+    first.unmount()
+    return mount()
+  }
+
+  it('waits for the list of now, and goes to the session of the row with its new name', async () => {
+    const { result } = await openAgain([at('a', '1'), at('b', '2')])
+    expect(result.current.sessions.projectSessions.map(s => s.name)).toEqual(['a', 'b'])
+    expect(result.current.sessionsLoaded).toBe(false)
+    const act1 = vi.fn()
+    void result.current.sessions.whenCurrent('a', act1)
+    expect(act1).not.toHaveBeenCalled()
+    await act(async () => { answers.pop()!([at('a-new', '1'), at('a', '3')]) })
+    expect(act1.mock.calls).toEqual([['a-new']])
+    void result.current.sessions.whenCurrent('a', act1)
+    expect(act1).toHaveBeenLastCalledWith('a')
+  })
+
+  it('does not open or kill a new session that has the name of an ended one', async () => {
+    const said = vi.spyOn(toast, 'info').mockReturnValue('id')
+    const { result } = await openAgain([at('a', '1')])
+    const open = vi.fn()
+    void result.current.sessions.whenCurrent('a', open)
+    await act(async () => { await result.current.sessions.killSession({ name: 'a', provider: 'claude' }) })
+    await act(async () => { answers.pop()!([at('a', '9')]) })
+    expect(open).not.toHaveBeenCalled()
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith('/close'))).toBe(false)
+    expect(said).toHaveBeenCalledWith('The session a has ended')
+  })
+
+  it('gives a click up when no answer comes', async () => {
+    const failed = vi.spyOn(toast, 'error').mockReturnValue('id')
+    const { result } = await openAgain([at('a', '1')])
+    vi.useFakeTimers()
+    const open = vi.fn()
+    void result.current.sessions.whenCurrent('a', open)
+    act(() => { vi.advanceTimersByTime(10_000) })
+    expect(failed).toHaveBeenCalledTimes(1)
+    await act(async () => { answers.pop()!([at('a', '1')]) })
+    expect(open).not.toHaveBeenCalled()
   })
 })

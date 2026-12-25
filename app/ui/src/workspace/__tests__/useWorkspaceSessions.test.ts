@@ -6,6 +6,7 @@ import {
   resolveSessionClick,
   resolveOpenBeside,
   findRenames,
+  findSession,
   loadSessionIds,
   saveSessionIds,
   STARTING_SESSION_PREFIX,
@@ -74,6 +75,22 @@ describe('resolveOpenBeside', () => {
 
   it('signals create for a not-yet-shown session', () => {
     expect(resolveOpenBeside('s9', { terminal: 's1' })).toEqual({ kind: 'create' })
+  })
+})
+
+describe('findSession', () => {
+  const at = (name: string, createdAt?: string, provider: AgentSession['provider'] = 'claude') => ({ ...makeSession(name), createdAt, provider })
+
+  it('finds the session of an old row: with its new name, and not another one with its name', () => {
+    expect(findSession(at('a', '1'), [at('b', '1'), at('a', '2')])?.name).toBe('b')
+    expect(findSession(at('a', '1'), [at('a', '2')])).toBeUndefined()
+    expect(findSession(at('a', '1'), [at('b', '1'), at('a', '1')])?.name).toBe('a')
+  })
+
+  it('knows a shell by its name and its provider', () => {
+    const shell = at('shell-1', undefined, 'shell')
+    expect(findSession(shell, [shell])).toBe(shell)
+    expect(findSession(shell, [at('shell-1', '3')])).toBeUndefined()
   })
 })
 

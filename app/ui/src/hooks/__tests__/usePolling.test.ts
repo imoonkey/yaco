@@ -51,6 +51,23 @@ describe('usePolling', () => {
     expect(result.current.loading).toBe(false)
   })
 
+  it('starts with the last answer for its key, and says when the answer of now is there', async () => {
+    let answer!: (names: string[]) => void
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(resolve => {
+      answer = names => resolve({ ok: true, json: async () => names.map(name => ({ name })) })
+    })))
+    const { result, rerender } = renderHook(({ project }) => useSessions(project), { initialProps: { project: 'kept-a' } })
+    await act(async () => { answer(['one']) })
+    rerender({ project: 'kept-b' })
+    expect(result.current).toMatchObject({ data: null, current: false })
+    await act(async () => { answer(['other']) })
+
+    rerender({ project: 'kept-a' })
+    expect(result.current).toMatchObject({ data: [{ name: 'one' }], current: false, loading: true })
+    await act(async () => { answer(['two']) })
+    expect(result.current).toMatchObject({ data: [{ name: 'two' }], current: true, loading: false })
+  })
+
   it('an answer with the same content keeps the data and does not render', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => [{ name: 'same' }] })))
     let renders = 0

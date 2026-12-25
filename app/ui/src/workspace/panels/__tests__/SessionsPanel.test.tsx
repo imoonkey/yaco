@@ -41,6 +41,7 @@ function makeData(sessions: AgentSession[]): WorkspaceData {
   const resource: WorkspaceSessionsResource = {
     projectSessions: sessions,
     launching: new Set(),
+    whenCurrent: (name, act) => act(name),
     followStart: vi.fn(async () => true),
     orderedSessions: sessions,
     pinnedSet: new Set<string>(),

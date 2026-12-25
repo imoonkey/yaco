@@ -1,9 +1,13 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { addSSEListener, useSSERefresh } from './useSSE'
 import { assertOk } from '../lib/apiError'
+import { keepEqual } from '../lib/refresh'
 import { write } from '../lib/write'
+import { lastAnswers } from '../lib/lastAnswers'
 
 const SAVE_DEBOUNCE_MS = 400
+const NONE: string[] = []
+const keptPins = lastAnswers<string[]>(40)
 
 async function fetchPinned(project: string, signal: AbortSignal): Promise<string[]> {
   const res = await fetch(`/api/ui-state/pinned-sessions?project=${encodeURIComponent(project)}`, { signal })
@@ -20,8 +24,8 @@ export function usePinnedSessions(project: string): {
   pinnedSessions: string[]
   setPinnedSessions: (next: string[] | ((prev: string[]) => string[])) => void
 } {
-  const [pinnedSessions, setLocal] = useState<string[]>([])
-  const stateRef = useRef<string[]>([])
+  const [pinnedSessions, setLocal] = useState<string[]>(() => keptPins.get(project) ?? NONE)
+  const stateRef = useRef(pinnedSessions)
   useEffect(() => { stateRef.current = pinnedSessions })
 
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -45,7 +49,8 @@ export function usePinnedSessions(project: string): {
         if (signal.aborted) return
         if (mutationVersion.current !== versionAtStart) return
         if (hasPendingWrite()) return
-        setLocal(list)
+        keptPins.set(project, list)
+        setLocal(prev => keepEqual(prev, list))
       })
       .catch(err => {
         if (signal.aborted) return
@@ -90,6 +95,7 @@ export function usePinnedSessions(project: string): {
     mutationVersion.current += 1
     setLocal(resolved)
     if (!project) return
+    keptPins.set(project, resolved)
     pendingSave.current = resolved
     clearTimeout(saveTimer.current)
     saveTimer.current = setTimeout(flushSave, SAVE_DEBOUNCE_MS)

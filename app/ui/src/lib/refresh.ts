@@ -40,5 +40,5 @@ export function coalesceEach(task: (key: string, signal: AbortSignal) => Promise
 
 /** With the same JSON `prev` stays, and React has nothing to render. */
 export function keepEqual<T>(prev: T, next: T): T {
-  return JSON.stringify(prev) === JSON.stringify(next) ? prev : next
+  return prev === next || JSON.stringify(prev) === JSON.stringify(next) ? prev : next
 }

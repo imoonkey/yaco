@@ -236,7 +236,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     onAttachSession,
     badgesBySession, sessionWaits, ackSession,
   })
-  const { liveSessionHandles } = data.sessions
+  const { liveSessionHandles, whenCurrent } = data.sessions
   const sessionsLoaded = data.sessionsLoaded
 
   const panelResources = useMemo<WorkspacePanelResources>(() => ({
@@ -284,7 +284,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   }, [setMobilePane, updateLayout])
 
   // A second click pins a preview. It never rebinds an existing terminal.
-  const clickSession = useCallback((name: string) => {
+  const showSession = useCallback((name: string) => {
     if (name.startsWith(STARTING_SESSION_PREFIX)) return
     const action = resolveSessionClick(name, latestRef.current.terminalBindings)
     if (action.kind === 'focus') {
@@ -296,8 +296,9 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     }
     revealTerminalColumn()
   }, [setActiveGroupTab, pinTab, groupForInstance, openBoundTerminalRouted, revealTerminalColumn])
+  const clickSession = useCallback((name: string) => { void whenCurrent(name, showSession) }, [whenCurrent, showSession])
 
-  const openBeside = useCallback((name: string) => {
+  const showBeside = useCallback((name: string) => {
     if (name.startsWith(STARTING_SESSION_PREFIX)) return
     const { terminalBindings: bindings } = latestRef.current
     const action = resolveOpenBeside(name, bindings)
@@ -309,6 +310,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     }
     revealTerminalColumn()
   }, [setActiveGroupTab, groupForInstance, splitGroup, openBoundTerminalTab, resolveTarget, revealTerminalColumn])
+  const openBeside = useCallback((name: string) => { void whenCurrent(name, showBeside) }, [whenCurrent, showBeside])
 
   const detachSession = useCallback((): boolean => {
     const { activeSession: s, activeTerminalId: tid } = latestRef.current
@@ -317,7 +319,8 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     return true
   }, [bindTerminal])
 
-  useEffect(() => { attachSessionRef.current = clickSession }, [clickSession])
+  // Not `clickSession`: a new session can have the name of a kept row.
+  useEffect(() => { attachSessionRef.current = showSession }, [showSession])
 
   // The flat flags lead, and the tree follows here before the paint, so no path that shows a
   // sidebar has to know the tree. 0 when unmounted: no scaling.

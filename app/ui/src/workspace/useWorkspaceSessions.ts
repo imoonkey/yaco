@@ -64,6 +64,12 @@ export function stepSessionMisses(
   return { next, dead }
 }
 
+/** The session of a kept row in the list of now, maybe with a new name. A shell has no start time. */
+export function findSession(row: AgentSession, sessions: readonly AgentSession[]): AgentSession | undefined {
+  const same = sessions.filter(s => (row.createdAt ? s.createdAt === row.createdAt : s.name === row.name && s.provider === row.provider))
+  return same.find(s => s.name === row.name) ?? same[0]
+}
+
 /** The start time tells the sessions apart. A rename shows both names for a moment: the new one
  * is left out while the one of `before` is there, so that `findRenames` sees it appear when the
  * old one goes. */

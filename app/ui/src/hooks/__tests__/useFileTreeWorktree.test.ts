@@ -130,7 +130,7 @@ describe('useFileTree worktree race guard', () => {
     // Switch to B: the previous tree must be dropped IMMEDIATELY — before B's root
     // resolves — so the explorer never renders primary's rows under worktree B (no
     // remount now reloads it). Without the sync clear, data would still be primary's.
-    rerender({ wt: '/wt/B' })
+    rerender({ wt: '/wt/first-time' })
     expect(result.current.data).toBeNull()
 
     // B's root resolves → B's tree shows.
@@ -181,5 +181,20 @@ describe('useFileTree worktree race guard', () => {
       dir('a', [dir('a/sub', [file('a/sub/deep.ts')]), file('a/two.ts')]),
       dir('b', [file('b/new.ts')]),
     ])
+  })
+
+  it('draws the last rows of a worktree at once, and a folder that opens in them stays open', async () => {
+    const { result, rerender } = renderHook(({ wt }: { wt: string }) => useFileTree('kept', wt), { initialProps: { wt: '/a' } })
+    await act(async () => { take(isRoot).resolve([dir('src'), file('old.ts')]) })
+    rerender({ wt: '/b' })
+    await act(async () => { take(isRoot).resolve([dir('b-only')]) })
+
+    rerender({ wt: '/a' })
+    expect(result.current.data).toEqual([dir('src'), file('old.ts')])
+    act(() => { void result.current.expandDir('src') })
+    await act(async () => { take(isChild).resolve([file('src/x.ts')]) })
+    await act(async () => { take(isRoot).resolve([dir('src'), file('new.ts')]) })
+    await act(async () => { take(isChild).resolve([file('src/x.ts')]) })
+    expect(result.current.data).toEqual([dir('src', [file('src/x.ts')]), file('new.ts')])
   })
 })
