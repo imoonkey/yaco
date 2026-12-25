@@ -3,7 +3,7 @@
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from "vitest";
 import { mkdtempSync, readFileSync, existsSync, rmSync, utimesSync, mkdirSync, writeFileSync } from "fs";
-import { join } from "path";
+import { dirname, join } from "path";
 import { tmpdir } from "os";
 import { stateDir } from "../src/lib/core/agent/session-state.ts";
 import { encodeClaudeCwd } from "../src/lib/core/project/encode.ts";
@@ -646,6 +646,48 @@ describe("codex start waits until its own /rename was taken", () => {
     start("codex", args.flatMap((arg) => (arg === "--name" ? [arg, handle] : [arg])));
     expect(typed - started).toBeGreaterThanOrEqual(min);
     expect(typed - started).toBeLessThan(max);
+  });
+
+  describe("with the line that Codex writes when it runs the /rename", () => {
+    let indexFile: string; // Not here: the HOME of the suite is set later.
+    const line = (name: string, at: number) => `${JSON.stringify({ id: "t", thread_name: name, updated_at: new Date(at).toISOString() })}\n`;
+    const waitAfterPaste = (handle: string, index: (now: number) => string): number => {
+      trackHandle(handle);
+      m.config.captureOutput = CODEX_BOX;
+      let typed = 0;
+      m.duringPaste = () => {
+        typed = Date.now();
+        writeFileSync(indexFile, index(typed));
+      };
+      expect(start("codex", ["--name", handle]).status).toBe("idle");
+      return Date.now() - typed;
+    };
+    beforeEach(() => {
+      indexFile = join(process.env.HOME!, ".codex", "session_index.jsonl");
+      mkdirSync(dirname(indexFile), { recursive: true });
+    });
+    afterEach(() => rmSync(indexFile, { force: true }));
+
+    it("returns at once", () => {
+      const handle = `${TEST_PREFIX}-codex-named`;
+      expect(waitAfterPaste(handle, (now) => line("other", now) + line(handle, now))).toBeLessThan(500);
+    });
+
+    it.each([
+      ["an earlier session with the name", (name: string, now: number) => line(name, now - 60_000)],
+      ["a longer name", (name: string, now: number) => line(`${name}-2`, now)],
+      ["half a line", (name: string, now: number) => line(name, now).slice(0, -5)],
+    ])("waits for a quiet screen with %s", (_, index) => {
+      const handle = `${TEST_PREFIX}-codex-unnamed`;
+      expect(waitAfterPaste(handle, (now) => index(handle, now))).toBeGreaterThanOrEqual(1000);
+    });
+
+    it("answers a hooks review first", () => {
+      m.config.screensAfterSend = [HOOK_REVIEW];
+      const handle = `${TEST_PREFIX}-codex-named-review`;
+      waitAfterPaste(handle, (now) => line(handle, now));
+      expect(m.rawKeyCaptures.map(({ key }) => key)).toEqual(["Down", "Enter"]);
+    });
   });
 
   it("answers a hooks review that keeps /rename queued", () => {
