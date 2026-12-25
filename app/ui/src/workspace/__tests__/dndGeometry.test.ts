@@ -117,14 +117,6 @@ describe('legalZones — the full payload × target matrix', () => {
     ['dock', 'right', 'sidebar', zones('sidebar')],
     ['tab', 'right', 'sidebar', zones('center')],
     ['group', 'right', 'sidebar', zones('center')],
-    // left edge — only a dock can reveal/extend it
-    ['dock', 'left', 'edge', zones('edge')],
-    ['tab', 'left', 'edge', zones()],
-    ['group', 'left', 'edge', zones()],
-    // right edge — dock extends, tab/group create the right sidebar + group
-    ['dock', 'right', 'edge', zones('edge')],
-    ['tab', 'right', 'edge', zones('edge')],
-    ['group', 'right', 'edge', zones('edge')],
   ]
   it.each(matrix)('%s on %s %s', (pk, region, kind, expected) => {
     expect(legalZones({ kind: pk }, target(region, kind))).toEqual(expected)

@@ -8,7 +8,7 @@ export type DropPayload = { kind: DragKind }
 
 export type Region = 'left' | 'center' | 'right'
 
-export type TargetKind = 'group' | 'body' | 'sidebar' | 'edge'
+export type TargetKind = 'group' | 'body' | 'sidebar'
 
 export type DropTarget = { region: Region; kind: TargetKind }
 
@@ -17,7 +17,6 @@ export type Zone =
   | 'center'
   | 'tab'
   | 'sidebar'
-  | 'edge'
 
 export type BodyZone = 'left' | 'right' | 'up' | 'down' | 'center'
 
@@ -71,8 +70,5 @@ export function legalZones(payload: DropPayload, target: DropTarget): Set<Zone> 
     case 'sidebar':
       if (pk === 'dock') return new Set(['sidebar'])
       return region === 'right' ? new Set(['center']) : new Set()
-    case 'edge':
-      if (pk === 'dock') return new Set(['edge'])
-      return region === 'right' ? new Set(['edge']) : new Set()
   }
 }
