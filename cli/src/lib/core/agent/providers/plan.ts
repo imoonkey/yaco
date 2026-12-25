@@ -126,23 +126,14 @@ export const isPlanUntouched = ({ text, cursor, textRow }: PlanDialog): boolean 
 
 const LIST_MARK = /^\s*(?:\d+|[a-z]+)[.)]\s/;
 const TABLE_ROW = /^\s*\|/;
+const TABLE_RULE = /^[\s|:-]*\|[\s|:-]*$/;
 const DRAWN = /[│┌├└]/;
+const FRAMED_ROW = /^\s*[│┌├└].*[│┐┤┘]$/;
 
 /** Letters and digits: all else can be a mark of Markdown or of the drawing. */
 const plain = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, "");
 
 const cellsOf = (line: string) => line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/);
-
-/** On a narrow pane Claude draws each cell of a table as a line, below the name of its column. */
-function listTables(lines: string[]): string[] {
-  let names: string[] | null = null;
-  return lines.flatMap((line) => {
-    const cells = TABLE_ROW.test(line) ? cellsOf(line) : null;
-    if (cells && names) return cells.map((cell, i) => `${names![i] ?? ""} ${cell}`);
-    names = cells;
-    return cells ? [] : [line];
-  });
-}
 
 const NUMBER = /^[\s>]*\d+[.)]\s/;
 const NUMBER_ROW = /^\s*(?:\d+|[a-z]|[ivx]+)[.)]\s/;
@@ -151,19 +142,43 @@ const HOME = /^\/(?:root|(?:home|Users)\/[^/]+)$/;
 interface PlanLine {
   text: string;
   isNumbered: boolean;
+  isTable?: true;
 }
 
-const planLines = (lines: string[]): PlanLine[] => lines
-  .filter((line) => !/^\s*(```|~~~)/.test(line))
-  .map((line) => ({ text: line.replace(NUMBER, "").replace(/\[([^\]]*)\]\([^)\s]*\)/g, "$1"), isNumbered: NUMBER.test(line) }));
+/** On a narrow pane Claude draws each cell of a table as a line, below the name of its column. On
+ * a wide one it draws a frame, and the table is one line here, without its text. */
+function planLines(plan: string, isNarrow: boolean): PlanLine[] {
+  let code: string | null = null;
+  let names: string[] | null = null;
+  const lines = plan.split("\n");
+  return lines.flatMap((line, i): PlanLine[] => {
+    const fence = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+    if (code === null ? fence : fence?.startsWith(code) && line.trim() === fence) {
+      code = code === null ? fence! : null;
+      return [];
+    }
+    if (code !== null) return [{ text: line, isNumbered: false }];
+    if (names === null && TABLE_ROW.test(line) && TABLE_RULE.test(lines[i + 1] ?? "")) {
+      names = cellsOf(line);
+      return isNarrow ? [] : [{ text: "", isNumbered: false, isTable: true }];
+    }
+    if (names !== null && TABLE_ROW.test(line)) {
+      if (!isNarrow || TABLE_RULE.test(line)) return [];
+      return cellsOf(line).map((cell, column) => ({ text: textOf(`${names![column] ?? ""} ${cell}`), isNumbered: false }));
+    }
+    names = null;
+    return [{ text: textOf(line), isNumbered: NUMBER.test(line) }];
+  });
+}
+
+const textOf = (line: string) => line.replace(NUMBER, "").replace(/\[([^\]]*)\]\([^)\s]*\)/g, "$1");
 
 /** The shown rows are the start or the end of this plan. The cells of a table with a frame wrap
  * side by side, so it is not compared. Claude counts a list again, with letters in a nested one. */
 export function showsPlan({ rows, hasStart, hasEnd, file, width }: PlanDialog, { plan, path }: PromptPermission & { kind: "plan" }): boolean {
   if (!path?.endsWith(file.end) || (file.start !== "" && !HOME.test(path.slice(0, path.indexOf(file.start))))) return false;
-  const lines = plan.split("\n").filter((line) => !/^[\s|:-]*\|[\s|:-]*$/.test(line));
-  const forms = [lines.filter((line) => !TABLE_ROW.test(line)), listTables(lines)].map(planLines);
-  return forms.some((form) => (hasEnd ? endsWithRows(form, rows, hasStart) : startsWithRows(form, rows, width)));
+  return [false, true].map((isNarrow) => planLines(plan, isNarrow))
+    .some((lines) => (hasEnd ? endsWithRows(lines, rows, hasStart) : startsWithRows(lines, rows, width)));
 }
 
 function endsWithRows(lines: PlanLine[], rows: string[], isWhole: boolean): boolean {
@@ -181,18 +196,23 @@ function endsWithRows(lines: PlanLine[], rows: string[], isWhole: boolean): bool
 
 /** Each line of the plan starts in a row of its own. */
 function startsWithRows(lines: PlanLine[], rows: string[], width: number): boolean {
-  const waiting = lines.filter(({ text }) => plain(text) !== "").toReversed();
+  const waiting = lines.filter(({ text, isTable }) => isTable || plain(text) !== "").toReversed();
   let line: string[] = [];
   let place = 0;
   let lastText = -1;
+  let isInTable = false;
   for (const [i, row] of rows.entries()) {
+    if (place === line.length && waiting.at(-1)?.isTable && FRAMED_ROW.test(row)) {
+      isInTable = true;
+      continue;
+    }
     if (plain(row) === "") continue;
     let shown = row;
     if (place === line.length) {
-      const next = waiting.at(-1);
-      if (DRAWN.test(row) && !DRAWN.test(next?.text ?? "")) continue;
+      if (isInTable) waiting.pop();
+      isInTable = false;
+      const next = waiting.pop();
       if (!next) return false;
-      waiting.pop();
       [line, place] = [Array.from(next.text.replace(/[^\p{L}\p{N}]+$/u, "")), 0];
       if (next.isNumbered) shown = row.replace(NUMBER_ROW, "");
     }

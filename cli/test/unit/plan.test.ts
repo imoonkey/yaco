@@ -101,7 +101,10 @@ describe("a part of a plan in the fullscreen renderer", () => {
     ["full-low-wide", "# Move", "# Never\nMove"], ["full-low-wide", "the old files.", "the old files on both."],
     ["full-low-wide", "the old files.", `the old files${"X".repeat(90)}.`], ["full-low-wide", "the old files.", `the old files ${"删除".repeat(40)}`],
     ["full-cut-wide", "the shop is closed", "the x is closed"], ["full-cut-wide", "the shop is closed", "the **x** is closed"],
-    ["full-low-wide", "2. Remove", "│ Never delete backups.\n2. Remove"],
+    ["full-low-wide", "2. Remove", "│ Never delete backups.\n2. Remove"], ["full-low-wide", "2. Remove", "| Never delete backups.\n2. Remove"],
+    ["full-low-wide", "2. Remove", "```text\n| Never delete backups.\n```\n2. Remove"], ["full-low-wide", "2. Remove the old files.", "```\n42. Remove the old files.\n```"],
+    ["full-low-wide", "2. Remove the old files.", "````\n```\n42. Remove the old files.\n````"],
+    ["full-low-wide", "2. Remove", "| A | B |\n|---|---|\n| 1 | 2 |\n\n2. Remove"],
     ["short-wide", "# Add hello.txt", "[99. Add hello.txt](https://example.org)"],
   ])("%s is not that of another plan: %s", (name, from, to) => {
     const input = PLANS[SHOWN[name]!]!;
@@ -125,6 +128,24 @@ describe("a part of a plan in the fullscreen renderer", () => {
     expect(shows(one(row), { plan, planFilePath })).toBe(false);
   });
 
+  it("a line of code keeps its number, and a longer fence holds a shorter one", () => {
+    const { plan, planFilePath } = PLANS["full-mix"]!;
+    const code = (text: string) => ({ plan: plan.replace("2. Remove the old files.", text), planFilePath });
+    expect(shows(screen("full-low-wide"), code("```\n2. Remove the old files.\n```"))).toBe(true);
+    expect(shows(screen("full-low-wide").replace("2. Remove", "```\n   2. Remove"), code("````\n```\n2. Remove the old files.\n````"))).toBe(true);
+  });
+
+  it("a row that is no table is not taken for the table that comes next", () => {
+    const raw = screen("full-top-wide").replace(/┌[─┬]+┐/, (frame) => "│ Never.".padEnd(frame.length));
+    expect(raw).toContain("│ Never.");
+    expect(shows(raw, PLANS["full-marks"]!)).toBe(false);
+  });
+
+  it("a full row before an empty one ends its line", () => {
+    const raw = screen("full-cut-wide");
+    expect(shows(raw.replace(/^(.*in which the.*?) *((?:\x1b\[[\d;]*m)*)↓(.*)$/m, `$1\n${" ".repeat(99)}$2↓$3`), PLANS["full-text"]!)).toBe(false);
+  });
+
   it("a drawing in the plan is compared", () => {
     const { plan, planFilePath } = PLANS["full-mix"]!;
     const lines = screen("full-low-wide").split("\n");
@@ -132,6 +153,7 @@ describe("a part of a plan in the fullscreen renderer", () => {
     const raw = [...lines.slice(0, at), "   ├── src/app.ts", ...lines.slice(at)].join("\n");
     expect(shows(raw, { plan: plan.replace("2. Remove", "├── src/app.ts\n2. Remove"), planFilePath })).toBe(true);
     expect(shows(raw, { plan: plan.replace("2. Remove", "├── src/other.ts\n2. Remove"), planFilePath })).toBe(false);
+    expect(shows(raw, { plan, planFilePath })).toBe(false);
   });
 
   it("the middle of a plan needs Terminal", () => {
