@@ -531,6 +531,9 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       const items = event.clipboardData?.items
       if (!items) return
       onInteractRef.current?.()
+      // Cells and rich text also bring a picture of themselves.
+      const hasText = (type: string) => [...items].some(item => item.kind === 'string' && item.type === type)
+      if (hasText('text/plain') && hasText('text/html')) return
       for (const item of items) {
         if (item.kind !== 'file' || !item.type.startsWith('image/')) continue
         const file = item.getAsFile()
