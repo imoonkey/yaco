@@ -104,6 +104,9 @@ describe("a part of a plan in the fullscreen renderer", () => {
     ["full-low-wide", "2. Remove", "│ Never delete backups.\n2. Remove"], ["full-low-wide", "2. Remove", "| Never delete backups.\n2. Remove"],
     ["full-low-wide", "2. Remove", "```text\n| Never delete backups.\n```\n2. Remove"], ["full-low-wide", "2. Remove the old files.", "```\n42. Remove the old files.\n```"],
     ["full-low-wide", "2. Remove the old files.", "````\n```\n42. Remove the old files.\n````"],
+    ...["|", "|---|---|", "|---|"].map((rule): [string, string, string] =>
+      ["full-low-wide", "The shop keeps", `| Keep the backups.\n${rule}\n\nThe shop keeps`]),
+    ["full-low-wide", "# Move the shop to Postgres", "| Move | Keep the backups. |\n|---|---|\n| the shop to Postgres |"],
     ["full-low-wide", "2. Remove", "| A | B |\n|---|---|\n| 1 | 2 |\n\n2. Remove"],
     ["short-wide", "# Add hello.txt", "[99. Add hello.txt](https://example.org)"],
   ])("%s is not that of another plan: %s", (name, from, to) => {

@@ -126,7 +126,7 @@ export const isPlanUntouched = ({ text, cursor, textRow }: PlanDialog): boolean 
 
 const LIST_MARK = /^\s*(?:\d+|[a-z]+)[.)]\s/;
 const TABLE_ROW = /^\s*\|/;
-const TABLE_RULE = /^[\s|:-]*\|[\s|:-]*$/;
+const TABLE_RULE = /^\s*\|\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
 const DRAWN = /[│┌├└]/;
 const FRAMED_ROW = /^\s*[│┌├└].*[│┐┤┘]$/;
 
@@ -158,13 +158,17 @@ function planLines(plan: string, isNarrow: boolean): PlanLine[] {
       return [];
     }
     if (code !== null) return [{ text: line, isNumbered: false }];
-    if (names === null && TABLE_ROW.test(line) && TABLE_RULE.test(lines[i + 1] ?? "")) {
+    const [rule = "", firstRow = ""] = lines.slice(i + 1, i + 3);
+    if (names === null && TABLE_ROW.test(line) && TABLE_RULE.test(rule)) {
       names = cellsOf(line);
-      return isNarrow ? [] : [{ text: "", isNumbered: false, isTable: true }];
+      if (!isNarrow) return [{ text: "", isNumbered: false, isTable: true }];
+      return TABLE_ROW.test(firstRow) ? [] : [{ text: line, isNumbered: false }];
     }
     if (names !== null && TABLE_ROW.test(line)) {
       if (!isNarrow || TABLE_RULE.test(line)) return [];
-      return cellsOf(line).map((cell, column) => ({ text: textOf(`${names![column] ?? ""} ${cell}`), isNumbered: false }));
+      const cells = cellsOf(line);
+      return Array.from({ length: Math.max(names.length, cells.length) }, (_, column) =>
+        ({ text: textOf(`${names![column] ?? ""} ${cells[column] ?? ""}`), isNumbered: false }));
     }
     names = null;
     return [{ text: textOf(line), isNumbered: NUMBER.test(line) }];
