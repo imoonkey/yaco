@@ -22,6 +22,22 @@ export function withoutMarkdown(text: string): string {
     .trim()
 }
 
+const URL_ADDRESS = /https?:\/\/([^\s/?#)]+)[^\s,;)，。；）]*/g
+const FILE_PATH = /(?<![\w./~@-])[\w.~@-]*\/(?:[\w.@-]+\/)*([\w.-]*\w\.\w+)/g
+
+/** A voice spells each slash: only the site of an address, and the name of a file. */
+export function shortNames(text: string): string {
+  return text.replace(URL_ADDRESS, '$1').replace(FILE_PATH, '$1')
+}
+
+/** For a voice: no code blocks, and the cells of a table with a pause. */
+export function speakable(text: string): string {
+  const prose = shortNames(text).replace(/```[^`]*(?:```|$)/g, ' ')
+  const rows = prose.replace(TABLE_RULE, '|')
+  const spoken = rows === prose ? prose : rows.replace(/\s*\|[\s|]*/g, ', ')
+  return withoutMarkdown(spoken)
+}
+
 /** By code points, so that no character is cut. */
 export function clampText(text: string, max: number): string {
   const chars = [...text]

@@ -1,5 +1,6 @@
 import OpenAI from 'openai'
 import { parseModelEnv, reasoningParams, stripThinking } from './groq-models'
+import { shortNames, speakable } from './plain-text'
 import {
   buildFormatterUserMessage,
   buildSpeakifyPrompt,
@@ -167,8 +168,8 @@ export async function rewriteForSpeech(text: string): Promise<string> {
   const result = await completeWithFallback(
     resolveSpeakModels(),
     buildSpeakifyPrompt(),
-    buildSpeakifyUserMessage(text),
+    buildSpeakifyUserMessage(shortNames(text)),
     'voice-speak',
   )
-  return result?.text ?? text
+  return result?.text ?? speakable(text)
 }

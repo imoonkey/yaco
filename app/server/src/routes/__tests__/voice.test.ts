@@ -766,6 +766,7 @@ describe('POST /speak', () => {
     mockSynthesizeSpeech.mockRejectedValue(new Error('edge down'))
     const res = await postSpeak({ text: 'Done.' })
     expect(res.status).toBe(502)
+    expect(await res.json()).toEqual({ error: 'Speech synthesis failed.', spoken: 'spoken' })
   })
 
   it('skips the rewrite and synthesizes raw text when GROQ_API_KEY is absent', async () => {
@@ -775,6 +776,13 @@ describe('POST /speak', () => {
     expect(res.status).toBe(200)
     expect(mockRewriteForSpeech).not.toHaveBeenCalled()
     expect(mockSynthesizeSpeech).toHaveBeenCalledWith('Crashed (exit 1)', expect.any(String))
+  })
+
+  it('does not read Markdown aloud without a rewrite', async () => {
+    delete process.env.GROQ_API_KEY
+    mockSynthesizeSpeech.mockResolvedValue(Buffer.from([9]))
+    await postSpeak({ text: 'Done. **Two** boats. ```sh paint --all ```' })
+    expect(mockSynthesizeSpeech).toHaveBeenCalledWith('Done. Two boats.', expect.any(String))
   })
 
   it('falls back to the raw text when the rewrite returns empty', async () => {

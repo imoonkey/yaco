@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clampText, withoutMarkdown } from '../plain-text'
+import { clampText, shortNames, speakable, withoutMarkdown } from '../plain-text'
 
 describe('withoutMarkdown', () => {
   // A notice is one line: the CLI joins the lines of the answer.
@@ -33,6 +33,31 @@ describe('withoutMarkdown', () => {
   it('is quick on a long answer with marks that do not end', () => {
     const start = performance.now()
     for (const mark of ['**a ', '`a ', '[a](', '| a ', '|--- ', '# ']) withoutMarkdown(mark.repeat(700))
+    expect(performance.now() - start).toBeLessThan(200)
+  })
+})
+
+describe('shortNames', () => {
+  it.each([
+    ['See https://example.com/boats/list?id=4, then go', 'See example.com, then go'],
+    ['详情：https://example.com/a/b。完成', '详情：example.com。完成'],
+    ['[the log](https://example.com/a) in src/lib/boat-list.ts:12', '[the log](example.com) in boat-list.ts:12'],
+    ['/tmp/a/b.png, ~/notes/c.md and ./d.ts', 'b.png, c.md and d.ts'],
+    ['read and/or write, 3/4 of src/lib, v1.2/v1', 'read and/or write, 3/4 of src/lib, v1.2/v1'],
+  ])('%s', (text, short) => expect(shortNames(text)).toBe(short))
+})
+
+describe('speakable', () => {
+  it.each([
+    ['Done. **Two** boats. ```sh paint --all ``` Good.', 'Done. Two boats. Good.'],
+    ['Boats: | Name | Color | |---|---| | Anna | blue |', 'Boats:, Name, Color, Anna, blue,'],
+    ['Crashed (exit 1)', 'Crashed (exit 1)'],
+    ['cat a | grep b', 'cat a | grep b'],
+  ])('%s', (text, spoken) => expect(speakable(text)).toBe(spoken))
+
+  it('is quick on a long text with marks that do not end', () => {
+    const start = performance.now()
+    for (const mark of ['```', '| ', ' ', 'a/', 'a.', 'https://', 'a-']) speakable(mark.repeat(1200))
     expect(performance.now() - start).toBeLessThan(200)
   })
 })

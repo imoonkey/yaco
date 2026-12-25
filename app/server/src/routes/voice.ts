@@ -12,6 +12,7 @@ import {
   VOICE_MAX_SPEAK_CHARS,
 } from '../lib/constants'
 import { promptFilePath } from '../lib/prompt-path'
+import { speakable } from '../lib/plain-text'
 import { fail } from '../lib/response'
 import { buildWhisperPrompt, buildFormatterPrompt } from '../lib/voice-prompts'
 import { resolveFormatterModels, formatWithFallback, rewriteForSpeech } from '../lib/voice-formatter'
@@ -271,7 +272,7 @@ app.post('/speak', async (c) => {
     return c.body(null, 204)
   }
 
-  const rewritten = process.env.GROQ_API_KEY ? await rewriteForSpeech(text) : text
+  const rewritten = process.env.GROQ_API_KEY ? await rewriteForSpeech(text) : speakable(text)
   const spoken = [...rewritten.trim()].slice(0, VOICE_MAX_SPEAK_CHARS).join('') || text
 
   let audio: Buffer<ArrayBuffer>
@@ -279,7 +280,7 @@ app.post('/speak', async (c) => {
     audio = await synthesizeSpeech(spoken, resolveTtsVoice())
   } catch (err) {
     console.warn(`[voice-speak] synthesis failed: ${err instanceof Error ? err.message : String(err)}`)
-    return fail(c, 502, 'Speech synthesis failed.')
+    return fail(c, 502, 'Speech synthesis failed.', { spoken })
   }
 
   return new Response(audio, {
