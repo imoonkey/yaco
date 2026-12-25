@@ -172,6 +172,31 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       await expect(chat(page)).toHaveCount(0, { timeout: 15_000 })
     })
 
+    if (device === 'phone') {
+      test('a tap on the name of the session opens the list of sessions over the chat', async ({ page }) => {
+        const other = new FakeSession(project, 'claude', 'other')
+        extra.push(other)
+        session.write('assistant', 'here')
+        other.write('assistant', 'there')
+        await openChat(page, project, session, device)
+        const name = (s: FakeSession) => page.getByRole('button', { name: s.name, exact: true })
+        const list = page.getByTestId('sessions-over-chat')
+        await name(session).click()
+        await expect(list).toBeVisible()
+        await page.goBack()
+        await expect(list).toHaveCount(0)
+        await expect(chat(page).getByText('here', { exact: true })).toBeVisible()
+        await name(session).click()
+        await list.getByText(session.name, { exact: true }).click()
+        await expect(list).toHaveCount(0)
+        await name(session).click()
+        await list.getByText(other.name, { exact: true }).click()
+        await expect(list).toHaveCount(0)
+        await expect(chat(page).getByText('there', { exact: true })).toBeVisible()
+        await expect(name(other)).toBeVisible()
+      })
+    }
+
     if (device === 'desktop') {
       test('what is typed after a click in the text goes to the message, from the first letter on', async ({ page, context }) => {
         await context.grantPermissions(['clipboard-read', 'clipboard-write'])

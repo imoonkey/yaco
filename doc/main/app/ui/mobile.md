@@ -61,6 +61,8 @@ Controlled by PaneSwitch component (`MobilePanelProjection` renders the active d
 
 The mobile Editor pane owns a single top row: editor tabs scroll horizontally on the left, while the mic and editor view actions stay fixed on the right. The editor body itself only renders breadcrumbs and content. The mobile Terminal pane still renders a single active terminal body, which for an agent session is the [chat view](chat-view.md) unless the user picks the terminal; terminal tabs can exist in the desktop tree, but the Sessions list highlights only the session bound to the currently visible mobile terminal.
 
+A tap on the name of the session in the Terminal pane opens the Sessions list as a sheet over it (`SessionsOverChat.tsx`). A choice, a tap beside it or the back gesture closes it.
+
 ### Auto-Switching
 
 - Selecting a file in `Files` pane → auto-switches to `Editor`
