@@ -233,14 +233,14 @@ export async function codexPlanOf(path: string, turnId: string): Promise<string 
 /** A turn that asks for much can log more than the 256 KB of the other reads. */
 const REVIEWER_TAIL_BYTES = 8 * 1024 * 1024;
 
-/** With this setting, the default of Codex, a second model decides the requests of the turn. Codex
- * runs the hook of the request before it, and opens no dialog. */
+/** With these settings a second model decides the requests of the turn. Codex runs the hook of the
+ * request before it, and opens no dialog. */
 export async function codexReviewsRequests(path: string, turnId: string): Promise<boolean> {
   for (const line of ((await tailLines(path, REVIEWER_TAIL_BYTES)) ?? []).reverse()) {
     if (!line.includes('"turn_context"')) continue;
     try {
       const { payload } = JSON.parse(line);
-      if (payload.turn_id === turnId) return payload.approvals_reviewer === "auto_review";
+      if (payload.turn_id === turnId) return payload.approvals_reviewer === "auto_review" && payload.approval_policy === "on-request";
     } catch { /* The last line is still being written. */ }
   }
   return false;

@@ -395,7 +395,8 @@ function trackTools(state: SessionState, event: HookEvent, input: HookInput): vo
   applyToolEvent(state.handle, event, turn, input);
 }
 
-async function isReviewedByCodex({ transcript_path: path, turn_id: turn }: HookInput): Promise<boolean> {
+async function isReviewedByCodex({ transcript_path: path, turn_id: turn, tool_name: tool }: HookInput): Promise<boolean> {
+  if (tool?.startsWith("mcp__")) return false; // Its server can have a reviewer of its own.
   return Boolean(path && turn) && (await import("./providers/output.ts")).codexReviewsRequests(path!, turn!);
 }
 
