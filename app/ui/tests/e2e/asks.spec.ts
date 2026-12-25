@@ -25,7 +25,7 @@ test.beforeEach(async ({ request }, { workerIndex }) => {
   files = []
   project = await createFixtureProject(request)
   handle = `shop-lead-${workerIndex}-${Date.now() % 100_000}`
-  seedSession({ handle, sessionPath: project.path, status: 'processing', statusEnteredAt: minutesAgo(200), spawnedBy: 'user:web' })
+  seedSession({ handle, sessionPath: project.path, status: 'processing', statusEnteredAt: minutesAgo(200), spawnedBy: 'user:web', pid: process.pid })
   file('merge-12', 'Merge pull request 12 (new cache)? It goes to the customers at once.', [{ label: 'Merge now' }, { label: 'Do not merge' }], 'it stays open', 120)
   file('images', 'Delete 60 old images (140 GB) on the build server? It has 27 GB free.', [{ label: 'List them first' }, { label: 'Delete them, final', final: true }, { label: 'Keep them' }], 'they stay', 40)
 })
