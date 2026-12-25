@@ -46,6 +46,9 @@ test('four agents side by side get equal widths, also after one of them closes',
   for (const agent of agents.slice(1)) await openBeside(page, agent)
   await expect(allGroups(page)).toHaveCount(4)
   await expect.poll(() => spread(page)).toBeLessThanOrEqual(3)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect.poll(async () => Math.max(...await widths(page))).toBeLessThan(300)
+  expect(await spread(page)).toBeLessThanOrEqual(3)
 
   await page.keyboard.press('Meta+w')
   await expect(allGroups(page)).toHaveCount(3)

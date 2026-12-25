@@ -442,6 +442,17 @@ function scaleFixedBases(node: LayoutNode, axis: SplitAxis, ratio: number): Layo
   }
 }
 
+/** A sidebar stops at its least width, so the center gets another ratio than the window. Its groups
+ * share that, or the one that grows pays alone. */
+function withCenterInProportion(before: LayoutNode, scaled: LayoutNode, fromW: number, toW: number): LayoutNode {
+  const center = centerOf(before)
+  if (!center || before === center || before.kind !== 'split' || scaled.kind !== 'split') return scaled
+  const from = actualChildSizes(before.children, 'row', fromW).get(center.id)
+  const to = actualChildSizes(scaled.children, 'row', toW).get(center.id)
+  if (from === undefined || to === undefined) return scaled
+  return replaceNodeById(scaled, center.id, () => scaleNodeAlongAxis(center, 'row', from, to))
+}
+
 /** The first call without `refSize` adopts `(w, h)` and scales nothing. */
 export function relayoutToViewport(layout: WorkspacePanelLayout, w: number, h: number): WorkspacePanelLayout {
   if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return layout
@@ -449,7 +460,7 @@ export function relayoutToViewport(layout: WorkspacePanelLayout, w: number, h: n
   if (!ref) return { ...layout, refSize: { w, h } }
   if (w === ref.w && h === ref.h) return layout
   let tree = layout.desktop
-  if (w !== ref.w) tree = scaleFixedBases(tree, 'row', w / ref.w)
+  if (w !== ref.w) tree = withCenterInProportion(layout.desktop, scaleFixedBases(tree, 'row', w / ref.w), ref.w, w)
   if (h !== ref.h) tree = scaleFixedBases(tree, 'col', h / ref.h)
   return { ...layout, desktop: tree, refSize: { w, h } }
 }

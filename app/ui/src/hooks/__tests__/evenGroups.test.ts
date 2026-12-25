@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildInstanceState, instanceReducer, type InstanceState } from '../useLayoutState'
-import { normalizeLayout, resizeSplitChild, SPLIT_HANDLE_PX } from '../../workspace/panelLayoutModel'
+import { normalizeLayout, relayoutToViewport, resizeSplitChild, SPLIT_HANDLE_PX } from '../../workspace/panelLayoutModel'
 import type { LayoutNode, PersistedState } from '../workspaceTypes'
 
 const [W, H] = [1704, 1000]
@@ -24,7 +24,7 @@ const split = (state: InstanceState, fromGroupId: string, newGroupId: string, si
   instanceReducer(state, { type: 'SPLIT_GROUP', fromGroupId, side, newGroupId, seed: false, basis: 111 })
 
 /** The width and height of each group, as the browser lays them out. */
-function sizes(state: InstanceState): Record<string, [number, number]> {
+function sizes(state: InstanceState, windowWidth = W): Record<string, [number, number]> {
   const out: Record<string, [number, number]> = {}
   const walk = (node: LayoutNode, w: number, h: number): void => {
     if (node.kind === 'tabs') out[node.id] = [Math.round(w), Math.round(h)]
@@ -37,7 +37,7 @@ function sizes(state: InstanceState): Record<string, [number, number]> {
       walk(c.node, node.axis === 'row' ? own : w, node.axis === 'row' ? h : own)
     }
   }
-  walk(state.panelLayout.desktop, W, H)
+  walk(state.panelLayout.desktop, windowWidth, H)
   return out
 }
 
@@ -55,6 +55,15 @@ describe('the sizes of the groups', () => {
     const four = split(split(split(start(), 'g1', 'g2'), 'g2', 'g3'), 'g3', 'g4')
     const { g1, g2, g3 } = sizes(instanceReducer(four, { type: 'CLOSE_GROUP', groupId: 'g4' }))
     expect([g1[0], g2[0], g3[0]]).toEqual([399, 399, 399])
+  })
+
+  it('they stay equal in a smaller window and back, also when a sidebar is at its least width', () => {
+    const wide = split(split(split(start(), 'g1', 'g2'), 'g2', 'g3'), 'g3', 'g4')
+    for (const w of [1440, 1280, W]) {
+      const state = { ...wide, panelLayout: relayoutToViewport(wide.panelLayout, w, H) }
+      const widths = Object.values(sizes(state, w)).map(([width]) => width)
+      expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1)
+    }
   })
 
   it('a column in the row counts as one, and its groups share its height', () => {
