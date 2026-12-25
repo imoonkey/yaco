@@ -10,6 +10,7 @@ import { writeTextToClipboard } from '../lib/clipboard'
 import { offerCopy } from '../lib/offerCopy'
 import { isTypingEarly, onTypingGiven, takeTyping } from '../lib/earlyTyping'
 import { takeRequest } from '../lib/takeRequest'
+import { drawWithWebgl, type TerminalRenderer } from '../lib/terminalWebgl'
 import { CJK_MARKS } from '../lib/cjk'
 import { isTyping } from '../lib/typing'
 import { getProviderUi } from '../lib/providerUi'
@@ -275,6 +276,7 @@ function buildWsUrl(sessionName: string, cols: number, rows: number, palette: Te
 export function Terminal({ sessionName, projectName, provider, visible = true, takesFocus = true, focused = false, startInput, onInteract, onFocus, onCloseRequest, onDisconnect, sendText, sendTextKey, onOpenCompose }: TerminalProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<XTerm | null>(null)
+  const rendererRef = useRef<TerminalRenderer | null>(null)
   const wsRef = useRef<WebSocket | null>(null)
   const onInteractRef = useRef(onInteract)
   const onFocusRef = useRef(onFocus)
@@ -450,6 +452,8 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     term.loadAddon(new WebLinksAddon(undefined, { urlRegex: TERMINAL_URL }))
     term.open(container)
     if (term.element) {
+      // WebGL leaves no text in the page: the e2e tests read the buffer.
+      Object.assign(term.element, { terminal: term })
       term.element.classList.add('yaco-terminal-xterm')
       term.element.style.setProperty('--yaco-terminal-right-clip-cushion', '0px')
       term.element.style.boxSizing = 'border-box'
@@ -458,6 +462,10 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       const viewport = term.element.querySelector<HTMLElement>('.xterm-viewport')
       if (viewport) viewport.style.backgroundColor = 'var(--sol-editor-bg)'
     }
+    // A phone keeps the DOM: it has less memory, and takes the contexts of a page that sleeps.
+    const renderer = matchMedia('(pointer: coarse)').matches ? null : drawWithWebgl(term, () => fitTerminal(term))
+    rendererRef.current = renderer
+    renderer?.setShown(visibleRef.current)
     fitAddon.fit()
     fitTerminal(term)
     if (visibleRef.current) takeOver(term)
@@ -659,6 +667,8 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       container.removeEventListener('input', handleUnprocessedInput, { capture: true })
       container.removeEventListener('paste', handlePaste, { capture: true })
       observer.disconnect()
+      renderer?.dispose()
+      rendererRef.current = null
       term.dispose()
       termRef.current = null
     }
@@ -880,6 +890,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   useLayoutEffect(() => {
     visibleRef.current = visible
     const term = termRef.current
+    rendererRef.current?.setShown(visible)
     if (!visible) {
       term?.blur()
       if (wsRef.current?.readyState === WebSocket.OPEN) wsRef.current.send(JSON.stringify({ type: 'hidden' }))

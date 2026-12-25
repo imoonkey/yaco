@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
 import { FakeSession, type Provider } from './helpers/chat'
-import { activityPanel, createFixtureProject, selectProject, waitForAppReady, type FixtureProject } from './helpers/workspace'
+import { activityPanel, createFixtureProject, selectProject, waitForAppReady, type FixtureProject, terminalText } from './helpers/workspace'
 
 // A switch between Chat and Terminal, from the second one on: nothing loads and
 // nothing attaches again on a desktop, and a phone in Chat holds no tmux client.
@@ -51,7 +51,7 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
         await waitForAppReady(page)
         await selectProject(page, project.name)
         await row(page, session.name, false).click()
-        await expect(xterm(page)).toContainText('FAKE AGENT READY')
+        await expect.poll(() => terminalText(xterm(page))).toContain('FAKE AGENT READY')
         const before = session.name
         session.rename(`${before}-new`)
         await expect(tabs).toHaveAttribute('title', `${before}-new`)
@@ -61,7 +61,7 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
         await expect(row(page, before, false)).toBeVisible()
         await expect(tabs).toHaveCount(1)
         await expect(tabs).toHaveAttribute('title', `${before}-new`)
-        await expect(xterm(page)).toContainText('FAKE AGENT READY')
+        await expect.poll(() => terminalText(xterm(page))).toContain('FAKE AGENT READY')
       })
 
       test('a session that is renamed elsewhere keeps its chat draft and its pin, also over a reload, and a new one with the old name gets none', async ({ page, request }) => {
@@ -106,7 +106,7 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
         await waitForAppReady(page)
         await selectProject(page, project.name)
         await row(page, session.name, false).click()
-        await expect(xterm(page)).toContainText('FAKE AGENT READY')
+        await expect.poll(() => terminalText(xterm(page))).toContain('FAKE AGENT READY')
         await toggle(page, 'chat').click()
         await expect(chat(page).getByText('Hello from the log')).toBeVisible()
         await expect(composer(page)).toBeFocused()
@@ -116,10 +116,10 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
           const go = (to: 'chat' | 'terminal') => (press === 'toggle' ? toggle(page, to).click() : page.keyboard.press('Meta+j'))
           await go('terminal')
           await expect(chat(page)).toHaveCount(0)
-          await expect(xterm(page)).toContainText('FAKE AGENT READY')
+          await expect.poll(() => terminalText(xterm(page))).toContain('FAKE AGENT READY')
           await expect(page.locator('.xterm-helper-textarea')).toBeFocused()
           await page.keyboard.type(`t${i}`)
-          await expect(xterm(page)).toContainText(`t${i}`)
+          await expect.poll(() => terminalText(xterm(page))).toContain(`t${i}`)
           await go('chat')
           await expect(chat(page).getByText('Hello from the log')).toBeVisible()
           await expect(composer(page)).toBeFocused()
@@ -131,8 +131,8 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
         expect(session.clients()).toBe(1)
         // What was typed in Chat did not reach the terminal behind it.
         await toggle(page, 'terminal').click()
-        await expect(xterm(page)).toContainText('t0t1t2')
-        await expect(xterm(page)).not.toContainText('c0')
+        await expect.poll(() => terminalText(xterm(page))).toContain('t0t1t2')
+        await expect.poll(() => terminalText(xterm(page))).not.toContain('c0')
       })
 
       test('a terminal behind the chat does not resize the tmux window', async ({ page }) => {
@@ -140,7 +140,7 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
         await waitForAppReady(page)
         await selectProject(page, project.name)
         await row(page, session.name, false).click()
-        await expect(xterm(page)).toContainText('FAKE AGENT READY')
+        await expect.poll(() => terminalText(xterm(page))).toContain('FAKE AGENT READY')
         const size = session.windowSize()
         await toggle(page, 'chat').click()
         await expect(chat(page)).toBeVisible()
@@ -198,7 +198,7 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
           await row(page, session.name, phone).click()
           await expect(chat(page).getByText('Hello from the log')).toBeVisible()
           await toggle(page, 'terminal').click()
-          await expect(xterm(page)).toContainText('FAKE AGENT READY')
+          await expect.poll(() => terminalText(xterm(page))).toContain('FAKE AGENT READY')
           await expect.poll(() => session.clients()).toBe(1)
           session.clear()
           session.write('assistant', 'A fresh start')

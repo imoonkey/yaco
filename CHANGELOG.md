@@ -49,6 +49,7 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Phone.** Back goes one step and stays in the app, small controls are easier to touch, and the lists
   show more rows on a screen. A notice of another agent is one line that covers no button, Send stays
   above the keyboard, and a half-made answer is there after a reload.
+- **Terminal.** Box lines have no gaps, and busy terminals need less of the processor (WebGL, not on a phone).
 - **Editor and explorer.** A tab keeps its undo history and its place, Tab uses the indentation of the
   file, and text does not move when an agent writes above it. The explorer works with the keyboard, and a
   file can be moved to the root of the project.

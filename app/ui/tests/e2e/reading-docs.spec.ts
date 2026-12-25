@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { test, expect, type Locator, type Page } from '@playwright/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
 import { DEVICES, FakeSession, openChat, type Device } from './helpers/chat'
-import { activityPanel, createFixtureProject, groupTab, openFileViaSearch, provisionWorkspace, selectProject, waitForAppReady, type FixtureProject } from './helpers/workspace'
+import { activityPanel, createFixtureProject, groupTab, openFileViaSearch, provisionWorkspace, selectProject, waitForAppReady, type FixtureProject, terminalText } from './helpers/workspace'
 
 // A document of an agent, from the chat to a comment under one of its paragraphs.
 
@@ -200,7 +200,7 @@ for (const { name, split, sessionFirst } of [
     await button(page, 'Show terminal').click()
     await expect(page.locator('.xterm-screen')).toBeVisible()
     await quote('In the terminal')
-    await expect(page.locator('.xterm-rows')).toContainText('In the terminal')
+    await expect.poll(() => terminalText(page.locator('.yaco-terminal-xterm'))).toContain('In the terminal')
     await button(page, 'Show chat').click()
     await expect(withSession(page).getByTestId('chat-scroller').getByText('See docs/plan.md')).toBeVisible()
     await expect(page.locator('.chat-bubble')).toHaveCount(0) // Nothing was sent.

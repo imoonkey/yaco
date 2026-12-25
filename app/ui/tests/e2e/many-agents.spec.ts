@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { DEVICES, FakeSession } from './helpers/chat'
-import { activityPanel, allGroups, createFixtureProject, groupBody, groupTab, selectProject, waitForAppReady, type FixtureProject } from './helpers/workspace'
+import { activityPanel, allGroups, createFixtureProject, groupBody, groupTab, selectProject, terminalText, waitForAppReady, type FixtureProject } from './helpers/workspace'
 
 // One user with several agents side by side.
 
@@ -58,7 +58,7 @@ test('four agents side by side get equal widths, also after one of them closes',
 test('a terminal that gets narrower shows nothing after its last column', async ({ page }) => {
   await open(page, 'terminal')
   execFileSync('tmux', ['respawn-pane', '-k', '-t', `=${agents[0].name}:`, `sh -c 'for i in 1 2 3 4 5; do printf "%0180d\\n" $i; done; exec cat'`])
-  const longest = () => page.locator('.xterm-rows').first().evaluate(rows => Math.max(...[...rows.children].map(row => row.textContent!.length)))
+  const longest = async () => Math.max(...(await terminalText(page.locator('.yaco-terminal-xterm').first())).split('\n').map(row => row.length))
   await expect.poll(longest).toBeGreaterThan(150)
   for (const agent of agents.slice(1)) await openBeside(page, agent)
   await expect.poll(() => agents[0].windowSize()).toMatch(/^[45]\dx/)
