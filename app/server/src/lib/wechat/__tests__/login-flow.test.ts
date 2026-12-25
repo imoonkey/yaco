@@ -33,6 +33,18 @@ describe('wechat login flow cancellation', () => {
     expect(getLoginState().phase).toBe('awaiting-qr')
   })
 
+  it('runs one login at a time, and a new one after a failure', async () => {
+    sdkLoginMock.mockImplementation(async () => { throw new Error('qr expired') })
+    const { startLogin, getLoginState } = await import('../login-flow')
+
+    startLogin()
+    startLogin()
+    expect(sdkLoginMock).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(getLoginState().phase).toBe('failed'))
+    startLogin()
+    expect(sdkLoginMock).toHaveBeenCalledTimes(2)
+  })
+
   it('resets to idle while a login is still unscanned', async () => {
     sdkLoginMock.mockImplementation(neverScanned)
     const { startLogin, resetLoginState, getLoginState } = await import('../login-flow')

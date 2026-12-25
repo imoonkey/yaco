@@ -1,11 +1,10 @@
 import { Hono } from 'hono'
 import { isLoggedIn, logout as sdkLogout } from 'weixin-agent-sdk'
 import { getAuthSnapshot } from '../lib/wechat/auth'
-import { isInitialized, shutdownWeChat } from '../lib/wechat'
+import { initWeChat, isInitialized, shutdownWeChat } from '../lib/wechat'
 import { getLoginState, startLogin, resetLoginState } from '../lib/wechat/login-flow'
 import { fail } from '../lib/response'
 import { isChannelEnabled, setChannelEnabled } from '../lib/channels/enabled'
-import { initWeChat } from '../lib/wechat'
 
 const app = new Hono()
 
@@ -46,7 +45,6 @@ app.post('/logout', (c) => {
   resetLoginState()
   shutdownWeChat()
   sdkLogout({ log: (msg) => console.log(`[wechat-logout] ${msg}`) })
-  resetLoginState()
   return c.json(getLoginState())
 })
 

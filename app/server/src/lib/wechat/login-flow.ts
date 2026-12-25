@@ -20,7 +20,7 @@ const QR_DIR = channelScopeDir('wechat')
 const QR_FILE = join(QR_DIR, 'qr.txt')
 
 let state: LoginState = { phase: 'idle' }
-let inflight: Promise<void> | null = null
+let isRunning = false
 /** Each start and each cancel raises it. The login of the SDK has no abort and waits until
  * someone scans, so a cancelled one goes on, but must not change the state or the channel. */
 let generation = 0
@@ -43,7 +43,7 @@ async function persistQrText(text: string): Promise<void> {
 }
 
 export function startLogin(): LoginState {
-  if (inflight) return getLoginState()
+  if (isRunning) return getLoginState()
 
   const gen = ++generation
   const isStale = (): boolean => gen !== generation
@@ -57,8 +57,7 @@ export function startLogin(): LoginState {
   })
 
   // Before the first await, so that two callers cannot both pass.
-  let resolve!: () => void
-  inflight = new Promise<void>((r) => { resolve = r })
+  isRunning = true
 
   void (async () => {
     // The SDK writes the QR with console.log(qr), not through our log callback.
@@ -108,9 +107,8 @@ export function startLogin(): LoginState {
       // A stale login would put back an old `console.log` over the one of a newer login.
       if (!isStale()) {
         console.log = origConsoleLog
-        inflight = null
+        isRunning = false
       }
-      resolve()
     }
   })()
 
@@ -119,6 +117,6 @@ export function startLogin(): LoginState {
 
 export function resetLoginState(): void {
   generation += 1
-  inflight = null
+  isRunning = false
   state = { phase: 'idle' }
 }
