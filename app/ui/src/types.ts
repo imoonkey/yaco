@@ -11,7 +11,7 @@ export interface Project {
   path: string
 }
 
-export type SpawnedBy = 'user:web' | 'user:terminal' | 'agent'
+export type SpawnedBy = 'user:web' | 'user:terminal' | 'agent' | 'schedule'
 
 export interface PromptQuestion {
   header: string

@@ -6,6 +6,7 @@ import type { PushItem } from './send'
 export const PUSH_DELAY_MS = 5_000
 
 interface Pending {
+  type: PushItem['type']
   shownOn: Set<string>
   timer: ReturnType<typeof setTimeout>
   sending: boolean
@@ -40,7 +41,7 @@ export class PushQueue {
     }
     for (const [generation, item] of actionable) {
       if (!item.interrupt || this.pending.has(generation)) continue
-      this.pending.set(generation, { shownOn: new Set(), timer: this.schedule(generation), sending: false })
+      this.pending.set(generation, { type: item.type, shownOn: new Set(), timer: this.schedule(generation), sending: false })
     }
   }
 
@@ -61,6 +62,14 @@ export class PushQueue {
 
   markShown(endpoint: string, generations: readonly string[]): void {
     for (const generation of generations) this.pending.get(generation)?.shownOn.add(endpoint)
+  }
+
+  /** A block stays: an agent waits for it, and to see it is not to answer it. */
+  markSeen(generations: readonly string[]): void {
+    for (const generation of generations) {
+      const entry = this.pending.get(generation)
+      if (entry?.type === 'session_idle' && !entry.sending) this.drop(generation, entry)
+    }
   }
 
   stop(): void {

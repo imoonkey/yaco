@@ -22,7 +22,11 @@ const toastCustom = vi.fn()
 vi.mock('sonner', () => ({ toast: { custom: (...a: unknown[]) => toastCustom(...a), dismiss: vi.fn() } }))
 
 const reportShown = vi.fn()
-vi.mock('../../lib/webPush', () => ({ reportShown: (generations: string[]) => reportShown(generations) }))
+const reportSeen = vi.fn()
+vi.mock('../../lib/webPush', () => ({
+  reportShown: (generations: string[]) => reportShown(generations),
+  reportSeen: (generations: string[]) => reportSeen(generations),
+}))
 
 const { useAttention } = await import('../useAttention')
 
@@ -389,6 +393,27 @@ describe('useAttention', () => {
     const other = idleReadyItem({ interrupt: true, generation: 'g2', subject: { kind: 'session', project: 'proj', sessionName: 'other' } })
     pushAttention(makeSnapshot({ ready: [front, other] }))
     expect(toastCustom).toHaveBeenCalledTimes(1)
+  })
+
+  it('an item that the page names is seen while the user is at the page', async () => {
+    const calls = installFetchStub()
+    renderHook(() => useAttention(null))
+    await settleInitialFeed(calls, makeSnapshot())
+    const answer = (generation: string) => idleReadyItem({ interrupt: true, generation })
+    const now = vi.spyOn(Date, 'now')
+    try {
+      const start = 2e12
+      now.mockReturnValue(start)
+      window.dispatchEvent(new Event('keydown'))
+      reportSeen.mockReset()
+      pushAttention(makeSnapshot({ ready: [answer('a1')] }))
+      pushAttention(makeSnapshot({ ready: ['b1', 'b2', 'b3', 'b4', 'b5'].map(answer) }))
+      expect(reportSeen.mock.calls).toEqual([[['a1']], [['b1', 'b2', 'b3', 'b4']]])
+
+      now.mockReturnValue(start + 61_000)
+      pushAttention(makeSnapshot({ ready: [answer('a2')] }))
+      expect(reportSeen).toHaveBeenCalledTimes(2)
+    } finally { now.mockRestore() }
   })
 
   it('does NOT suppress when window is blurred even if visible+attached (window focus, M10)', async () => {

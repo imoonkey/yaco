@@ -29,6 +29,10 @@ describe("deriveSessionLineage", () => {
     expect(deriveSessionLineage({})).toEqual({ spawnedBy: "user:terminal" });
   });
 
+  it("start of a schedule", () => {
+    expect(deriveSessionLineage({ YACO_AGENT_SPAWNED_BY: "schedule" })).toEqual({ spawnedBy: "schedule" });
+  });
+
   it("web start via YACO_AGENT_SPAWNED_BY", () => {
     expect(deriveSessionLineage({ YACO_AGENT_SPAWNED_BY: "user:web" })).toEqual({
       spawnedBy: "user:web",

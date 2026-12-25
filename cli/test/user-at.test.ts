@@ -43,6 +43,8 @@ it.each([
   ["text of the user in Chinese", "继续", true],
   ["text of the user that quotes a message of an agent", `${agent}\nwhat is this?`, true],
   ["a message of another agent", agent, false],
+  ["a message of another Claude session", 'Another Claude session sent a message:\n<cross-session-message from="uds:/s" from-name="w-1">\ndone\n</cross-session-message>', false],
+  ["one that comes during a turn", '<cross-session-message from="uds:/s" from-name="w-1">\ndone\n</cross-session-message>', false],
   ["the end of a background task", "<task-notification>\n<task-id>b1</task-id>\n</task-notification>", false],
 ])("%s", async (_, prompt, expected) => {
   await hook("UserPromptSubmit", { prompt });
@@ -63,6 +65,16 @@ it("a message of the user during the turn of a timer counts", async () => {
   await hook("UserPromptSubmit", { prompt: "check the run" });
   await hook("UserPromptSubmit", { prompt: "and tell me" });
   expect(isUser()).toBe(true);
+});
+
+it("the prompt of a schedule is not of the user, the next one is", async () => {
+  seed({ spawnedBy: "schedule", userAt: undefined });
+  await hook("UserPromptSubmit", { prompt: "check the run" });
+  expect(readState(H)).toMatchObject({ status: "processing" });
+  expect(readState(H)!.userAt).toBeUndefined();
+  await hook("Stop", {});
+  await hook("UserPromptSubmit", { prompt: "go on", prompt_id: "B" });
+  expect(readState(H)!.userAt).toBeDefined();
 });
 
 it("a prompt without a record is of the user", async () => {

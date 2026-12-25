@@ -8,7 +8,7 @@ import {
   openAndReviewGenerations,
   canDecide,
   idleNotifiable,
-  newsGenerations,
+  alertGenerations,
   newsToKeep,
   ownerClass,
   parentOf,
@@ -497,7 +497,7 @@ export class AttentionEngine {
       item.interrupt = this.liveEdgeGenerations.has(item.generation)
       surfaced.add(item.generation)
     }
-    const waiting = this.markNews(snapshot, projected.ready, newsGenerations(events))
+    const waiting = this.markNews(snapshot, projected.ready, alertGenerations(events))
     for (const [generation, type] of this.liveEdgeGenerations) {
       if (waiting.has(generation) || (!surfaced.has(generation) && ACT_TYPES.has(type))) continue
       this.liveEdgeGenerations.delete(generation)
@@ -507,10 +507,10 @@ export class AttentionEngine {
     this.deps.broadcast(projected)
   }
 
-  private markNews(snapshot: ProjectionInput, ready: AttentionItem[], news: Set<string>): Set<string> {
+  private markNews(snapshot: ProjectionInput, ready: AttentionItem[], alerts: Set<string>): Set<string> {
     const waiting = new Set<string>()
     for (const row of ready) {
-      row.interrupt = news.has(row.generation) && this.liveEdgeGenerations.has(row.generation)
+      row.interrupt = alerts.has(row.generation) && this.liveEdgeGenerations.has(row.generation)
     }
     const rows = new Map(ready.map((item) => [item.generation, item]))
     for (const s of snapshot.sessions) {
@@ -524,7 +524,7 @@ export class AttentionEngine {
       const id = sessionKeyOf(s)
       const holdMs = endedAt + FINISHED_HOLD_MS - snapshot.nowMs
       if (holdMs > 0) {
-        if (!isLive || news.has(generation) || this.finishedFor.get(id) === s.userAt) continue
+        if (!isLive || alerts.has(generation) || this.finishedFor.get(id) === s.userAt) continue
         waiting.add(generation)
         this.ensureWakeTimer(`finished:${id}`, holdMs)
         continue

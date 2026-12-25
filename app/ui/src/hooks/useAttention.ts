@@ -5,7 +5,8 @@ import { addSSEListener, readFailed, useSSERefresh } from './useSSE'
 import { assertOk } from '../lib/apiError'
 import { badgeColorVar, tierColor } from '../lib/attentionColors'
 import { alertParts, identityKey } from '../lib/attentionContent'
-import { reportShown } from '../lib/webPush'
+import { isUserActive } from '../lib/userActive'
+import { reportSeen, reportShown } from '../lib/webPush'
 import { write } from '../lib/write'
 
 // Mirrors `app/server/src/lib/attention-projection.ts`; the UI does not import the server.
@@ -102,6 +103,8 @@ async function post(path: 'ack' | 'clear' | 'dismiss', body: Record<string, stri
   await write('POST', `/api/attention/${path}`, body)
 }
 
+const BURST_MAX = 4
+
 /** The session comes first, because a phone cuts the end. */
 function osTitle(item: AttentionItem): string {
   return item.subject.kind === 'sessions' ? identityKey(item) : `${identityKey(item)} · ${item.subject.project}`
@@ -176,6 +179,11 @@ export function useAttention(
     if (visible) reportShown(fresh.map((item) => item.generation))
 
     const items = fresh.filter((item) => !isViewed(item, targetRef.current))
+    // The toast of a burst does not name each one. The server keeps the push of a block.
+    if (visible && isUserActive()) {
+      const unnamed = new Set(items.slice(BURST_MAX))
+      reportSeen(fresh.filter((item) => !unnamed.has(item)).map((item) => item.generation))
+    }
     if (items.length === 0) return
 
     if (items.length === 1) {
@@ -223,7 +231,7 @@ export function useAttention(
     }
 
     const title = `${items.length} agents need you`
-    const shown = items.slice(0, 4)
+    const shown = items.slice(0, BURST_MAX)
     if (visible) {
       toast.custom(() => createElement('div', { style: { padding: '11px 13px' } },
         createElement('div', { className: 'text-ui-md font-semibold', style: { color: 'var(--sol-text-dark)' } }, title),

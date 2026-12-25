@@ -226,7 +226,8 @@ function isFromUser(eventName: string, { agent_id, prompt, tool_name }: HookInpu
 
 function nextState(state: SessionState, eventName: string, input: HookInput, sessionAlive: boolean, refused: PromptRecord[]): SessionState | null {
   const accepted = processHookEvent(state, eventName, input, sessionAlive);
-  if (accepted && isFromUser(eventName, input)) accepted.userAt = new Date().toISOString();
+  const isScheduled = eventName === "UserPromptSubmit" && state.spawnedBy === "schedule" && !state.turn && !state.pastTurns;
+  if (accepted && !isScheduled && isFromUser(eventName, input)) accepted.userAt = new Date().toISOString();
   const [oldest] = readOpenPromptsSync(state.handle, state.createdAt).open;
   if (refused.length > 0) deleteOpenRecords(state.handle, refused);
   if (accepted) {

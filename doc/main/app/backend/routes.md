@@ -151,6 +151,7 @@ All routes refuse a disallowed `Origin` with 403. -> See: [Web Push](../ui/notif
 | POST | `/api/push/subscribe` | `{ endpoint, keys: { p256dh, auth } }` — add or refresh this device. 204; 400 when it is not a subscription of a known push service |
 | POST | `/api/push/unsubscribe` | `{ endpoint }`. 204 |
 | POST | `/api/push/shown` | `{ endpoint, generations }` — a page on this device has shown these items, so do not push them to it. 204 |
+| POST | `/api/push/seen` | `{ generations }` — the user is at a page that shows these items, so push the answers in it to no device; a block is still pushed. 204 |
 
 ### WebSocket
 

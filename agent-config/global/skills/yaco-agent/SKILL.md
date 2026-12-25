@@ -195,7 +195,7 @@ length of a snippet; `--ts` adds the times. `chars` is the budget signal: the le
 `list` and `status` return lineage as fields on each session — you read them,
 you never infer lineage yourself:
 
-- `spawnedBy: "user:web" | "user:terminal" | "agent"` — who started the session.
+- `spawnedBy: "user:web" | "user:terminal" | "agent" | "schedule"` — who started the session.
 - `parentSession` (optional) — the handle of the agent that spawned this one.
 
 A session's **children** are derived by scanning all sessions (`yaco agent list

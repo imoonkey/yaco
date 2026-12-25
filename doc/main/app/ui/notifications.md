@@ -27,12 +27,12 @@ tab still gets interrupted. There is no capped notification inbox.
 | Class | What | Ends |
 |---|---|---|
 | **Interrupt** and a row in "Needs you" | a question, a permission, a trust screen, a crash, a blocked task | when it is over, or the user dismisses it |
-| **Interrupt** and a row in "Your turn" | the **answer**: the first turn that ends after a message of the user. **Finished**: the first time after that message that the session is idle and no session below it works; when the last agent ends and does not wake the session, the row says "Agents finished". A **question in the text**: `?` or `？` in the last 200 characters of the closing message | read, a new message of the user, or 3 days |
+| **Interrupt** and a row in "Your turn" | the **answer**: the first turn that ends after a message of the user. **Finished**: the first time after that message that the session is idle and no session below it works; when the last agent ends and does not wake the session, the row says "Agents finished". A **question in the text**: `?` or `？` in the last 200 characters of the closing message, the first one after a message of the user | read, a new message of the user, or 3 days |
 | **Quiet row** in "Your turn" | another idle of the session, with no work below it | the same |
 | **History** in "Recent" | all other ends of turns, those of sessions that an agent started, and each `task_done` | `Clear` |
 
 - "Your turn" is for the sessions of the user (`OWNED`), with one row for each, as the group with this name in the session list. A finished task is not in it. While the session works on, an unread answer stays, with the title "Replied".
-- `userAt` of the session state tells when the user sent a message. -> See: [../../cli/state-contract.md](../../cli/state-contract.md#turns-turn--pastturns). Without it (a state file of an older version) only a question in the text interrupts. Another idle is a quiet row, or has no row while a session below it works.
+- `userAt` of the session state tells when the user sent a message. -> See: [../../cli/state-contract.md](../../cli/state-contract.md#turns-turn--pastturns). Without it (a state file of an older version, or the run of a schedule before the user writes to it) only a question in the text interrupts. Another idle is a quiet row, or has no row while a session below it works.
 - "Below" is the whole tree of `parentSession`, over all projects. Background shells and subagents of the provider are not in it.
 - "Finished" waits until the last session below was idle for `FINISHED_HOLD_MS` (15 s), because its report can still wake the parent.
 - Both live sections go by project, the oldest wait first: of the projects, and in each.
@@ -332,6 +332,9 @@ engine snapshot ──► PushQueue.onSnapshot ──► SSE `attention` ──�
   items when it loads the feed (the page was opened, came back, or lost the SSE
   stream for a time). A hidden page
   reports from the `show` event of its `Notification`.
+- A page that names an item of "Your turn" while the user is at it (it has the focus, and a key,
+  pointer or wheel event in the last 60 s) reports it to `POST /api/push/seen`: then no device
+  gets the push. An item of "Needs you" still goes to each other device.
 - A page that is closed or frozen cannot report, so its device gets the push. The
   server has no presence state that could be wrong.
 - At the end of the 5 s the queue projects the state again from the disk: an answer or a
