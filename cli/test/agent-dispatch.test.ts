@@ -1,9 +1,8 @@
 /** Dispatcher contract tests for `yaco agent`.
  *
  *  Covers the CLI contract surface that the area dispatcher owns: the `--`
- *  passthrough separator in `start`, `send --stdin`, and the dual-mode
- *  capture envelope. These do not touch tmux or any provider — they exercise
- *  argv parsing and the handler's return shape against the renderer.
+ *  passthrough separator in `start` and `send --stdin`. These do not touch
+ *  tmux or any provider.
  */
 import { describe, it, expect } from "vitest";
 import { mkdtempSync, rmSync } from "fs";

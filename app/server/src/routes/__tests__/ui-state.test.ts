@@ -20,7 +20,6 @@ const uiState = await import('../../lib/ui-state')
 describe('ui-state routes', () => {
   beforeEach(async () => {
     await rm(join(homeDir.value, '.yaco', 'ui-state', 'pinned-sessions.json'), { force: true })
-    await rm(join(homeDir.value, '.yaco', 'ui-state', 'unread-watermarks.json'), { force: true })
   })
   afterAll(async () => {
     await rm(homeDir.value, { recursive: true, force: true })

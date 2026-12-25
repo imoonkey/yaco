@@ -14,7 +14,6 @@ import { withKeyedLock } from '../lib/keyed-lock'
 import { fail } from '../lib/response'
 import { withProject, type ProjectEnv } from '../middleware/project'
 
-
 export interface FileNode {
   name: string
   path: string

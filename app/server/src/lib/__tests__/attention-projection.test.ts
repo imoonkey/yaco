@@ -51,7 +51,6 @@ function input(partial: Partial<ProjectionInput>): ProjectionInput {
   }
 }
 
-
 // ── Generation ids ─────────────────────────────────────────────────────────
 
 describe('generation ids', () => {
