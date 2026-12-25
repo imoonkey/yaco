@@ -9,6 +9,8 @@ export interface Binding {
   boundAt: string
   /** `createdAt` of the session: another one can get its name. */
   startedAt?: string
+  /** The conversation, which a resume starts again under the same name. */
+  sessionId?: string
 }
 
 export interface ConversationBindings {
@@ -75,12 +77,15 @@ export function createBindingStore(scope: string) {
       return true
     },
 
-    async renameSession(conversationId: string, from: string, to: string): Promise<void> {
+    /** `changes` can have another name for the session. */
+    async updateSession(conversationId: string, session: string, changes: Partial<Binding>): Promise<void> {
       const conv = (await load())[conversationId]
       if (!conv) return
-      const sessions = conv.sessions.filter(s => s.session !== to)
-      conv.sessions = sessions.map(s => s.session === from ? { ...s, session: to } : s)
-      if (conv.active === from) conv.active = to
+      const name = changes.session ?? session
+      conv.sessions = conv.sessions
+        .filter(s => s.session === session || s.session !== name)
+        .map(s => s.session === session ? { ...s, ...changes } : s)
+      if (conv.active === session) conv.active = name
       await persist()
     },
 

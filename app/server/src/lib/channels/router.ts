@@ -10,6 +10,7 @@ import {
   type AgentSession,
 } from '../agent'
 import { lastAssistantMessages } from './agent-messages'
+import { PENDING_SESSION_ID } from '../constants'
 import type { Binding, BindingStore } from './state'
 import { readSessionState } from '../session-state'
 import { acquireTap, releaseTap, recordOffset, sliceFromOffset, waitForQuiet, hasTap } from './pty-tap'
@@ -139,12 +140,18 @@ async function pickSessionByArg(project: Project, arg: string): Promise<AgentSes
 }
 
 /** A binding from before `startedAt` has only the name. */
-async function sessionOf({ project: name, session, startedAt }: Binding): Promise<AgentSession | undefined> {
+async function sessionOf({ project: name, session, startedAt, sessionId }: Binding): Promise<AgentSession | undefined> {
   const project = await projectByName(name)
   const sessions = project ? await listSessions(project) : []
-  const same = startedAt ? sessions.filter(s => s.createdAt === startedAt) : sessions.filter(s => s.name === session)
-  return same.find(s => s.name === session) ?? same[0]
+  const named = sessions.find(s => s.name === session)
+  if (named && (!startedAt || named.createdAt === startedAt)) return named
+  return sessions.find(s => startedAt && s.createdAt === startedAt)
+    ?? (sessionId && named?.sessionId === sessionId ? named : undefined)
 }
+
+const identityOf = ({ name, createdAt, sessionId }: AgentSession) => ({
+  session: name, startedAt: createdAt, sessionId: sessionId === PENDING_SESSION_ID ? undefined : sessionId || undefined,
+})
 
 const notRunning = (session: string): string =>
   `session '${session}' is no longer running — run /sessions to choose another`
@@ -176,14 +183,16 @@ export function createRouter(store: BindingStore) {
       .join('\n')
   }
 
-  /** The active binding, with the name that its session has now. */
+  /** The active binding, with what its session has now. */
   async function activeBinding(conversationId: string): Promise<Binding | undefined> {
     const active = await store.getActive(conversationId)
     const session = active && await sessionOf(active)
-    if (!session || session.name === active.session) return active
-    await releaseTap(active.session)
-    await store.renameSession(conversationId, active.session, session.name)
-    return { ...active, session: session.name }
+    if (!session) return active
+    const now = identityOf(session)
+    if (now.session === active.session && now.startedAt === active.startedAt && now.sessionId === active.sessionId) return active
+    if (now.session !== active.session) await releaseTap(active.session)
+    await store.updateSession(conversationId, active.session, now)
+    return { ...active, ...now }
   }
 
   async function handleUseSession(ctx: CommandContext, args: string[]): Promise<string> {
@@ -207,9 +216,8 @@ export function createRouter(store: BindingStore) {
 
     await store.addSession(ctx.conversationId, {
       project: project.name,
-      session: session.name,
       boundAt: new Date().toISOString(),
-      startedAt: session.createdAt,
+      ...identityOf(session),
     })
     return `subscribed + active: ${project.name}/${session.name} [${session.status}]`
   }
@@ -254,6 +262,7 @@ export function createRouter(store: BindingStore) {
   }
 
   async function handleExit(ctx: CommandContext, args: string[]): Promise<string> {
+    await activeBinding(ctx.conversationId)
     const subs = await store.listSessions(ctx.conversationId)
     if (subs.length === 0) return 'no sessions subscribed'
 
@@ -383,11 +392,8 @@ export function createRouter(store: BindingStore) {
     if (!project) return textReply('no current project — run /use <name> first or bind a session')
 
     let root = project.path
-    const active = await store.getActive(ctx.conversationId)
-    if (active) {
-      const session = (await listSessions(project)).find(s => s.name === active.session)
-      if (session) root = session.sessionPath
-    }
+    const active = await activeBinding(ctx.conversationId)
+    if (active?.project === project.name) root = (await sessionOf(active))?.sessionPath ?? root
 
     const rel = pathArgs.join(' ')
     const resolved = resolvePath(root, rel)
