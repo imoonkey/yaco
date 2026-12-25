@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ProjectList } from '../ProjectList'
 import type { AttentionBadge } from '../../hooks/useAttention'
 
@@ -60,5 +60,74 @@ describe('ProjectList — projects only (worktrees moved to the Files header, §
     fireEvent.click(screen.getByText('alpha'))
     // Old behavior reset the worktree on active-project click; now it just selects.
     expect(onSelect).toHaveBeenCalledWith('alpha')
+  })
+})
+
+describe('ProjectList on a phone', () => {
+  const names = Array.from({ length: 29 }, (_, i) => `p${i}`)
+  const onSelect = vi.fn()
+
+  // jsdom has no layout: the strip is 320 px wide, a pill 100 px.
+  beforeEach(() => {
+    onSelect.mockClear()
+    Element.prototype.scrollIntoView = vi.fn()
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return { width: this.hasAttribute('data-room') ? 320 : 100 } as DOMRect
+    })
+  })
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
+
+  function renderStrip(count: number, active = 'p0', badges: Record<string, AttentionBadge> = {}, counts: Record<string, { active: number; total: number }> | null = {}) {
+    return render(
+      <ProjectList projects={names.slice(0, count).map(name => ({ name, path: `/${name}` }))} activeProject={active} badgesByProject={badges}
+        projectSessionCounts={counts} onSelect={onSelect} onReorder={vi.fn()} onRemove={vi.fn()} onMarkAllRead={vi.fn()} isMobile />,
+    )
+  }
+  const visible = (container: HTMLElement) =>
+    [...container.querySelectorAll('[data-pill]:not([data-hidden])')].map(pill => pill.querySelector('.truncate')!.textContent)
+
+  it('has no control when all fit', () => {
+    const { container } = renderStrip(9)
+    expect(visible(container)).toHaveLength(9)
+    expect(container.querySelector('[aria-expanded]')).toBeNull()
+  })
+
+  it('opens and closes with the control', () => {
+    const { container } = renderStrip(29, 'p20')
+    expect(visible(container)).toEqual(['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p20'])
+    const more = screen.getByRole('button', { name: '+21 more projects' })
+    expect(more.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(more)
+    expect(visible(container)).toEqual(names)
+    const less = screen.getByRole('button', { name: 'Less' })
+    expect(less.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(less)
+    expect(visible(container)).toHaveLength(8)
+  })
+
+  it('closes when a project is selected, also the open one', () => {
+    const { container } = renderStrip(29)
+    fireEvent.click(screen.getByRole('button', { name: '+21 more projects' }))
+    fireEvent.click(screen.getByText('p0'))
+    expect(onSelect).toHaveBeenCalledWith('p0')
+    expect(visible(container)).toHaveLength(8)
+  })
+
+  it('the control has the sum of the hidden badges only, in the most urgent color', () => {
+    renderStrip(29, 'p20', {
+      p1: { count: 7, color: 'red' }, p20: { count: 9, color: 'red' },
+      p15: { count: 2, color: 'yellow' }, p28: { count: 3, color: 'orange' },
+    })
+    const badge = screen.getByRole('button', { name: '+21 more projects, 5 unread' }).querySelector('span')!
+    expect(badge.textContent).toBe('5')
+    expect(badge.style.backgroundColor).toContain('--sol-orange')
+  })
+
+  it('shows the pills when the counts are known', () => {
+    const { container } = renderStrip(4, 'p0', {}, null)
+    expect((container.firstChild as HTMLElement).style.visibility).toBe('hidden')
+    cleanup()
+    expect((renderStrip(4).container.firstChild as HTMLElement).style.visibility).toBe('')
   })
 })

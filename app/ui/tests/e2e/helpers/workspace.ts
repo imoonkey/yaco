@@ -368,6 +368,8 @@ function disposer(request: APIRequestContext, name: string, root: string): () =>
 
 /** Optional extra shape to seed into a fixture repo before its initial commit. */
 export interface FixtureOptions {
+  /** In place of the long default name; `runTag` keeps it unique. */
+  name?: string
   /** Extra files to write (repo-relative path → content). Parent dirs created. */
   files?: Record<string, string>
   /** Task graph written to .yaco/plan/tasks/tasks.json. */
@@ -381,7 +383,7 @@ export async function createFixtureProject(
   request: APIRequestContext,
   opts: FixtureOptions = {},
 ): Promise<FixtureProject> {
-  const name = `fixture-${runTag()}`
+  const name = opts.name ?? `fixture-${runTag()}`
   const root = initRepo('yaco-e2e-proj-')
   writeFileSync(join(root, 'README.md'), '# fixture\n')
   for (const [rel, content] of Object.entries(opts.files ?? {})) {

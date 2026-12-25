@@ -41,7 +41,7 @@ type WorkspaceProps = {
   badgesBySession: Record<string, AttentionBadge>
   sessionWaits: ReadonlyMap<string, SessionWait>
   attentionTaskIds: AttentionTaskIds
-  projectSessionCounts: Record<string, { active: number; total: number }>
+  projectSessionCounts: Record<string, { active: number; total: number }> | null
   onProjectSelect: (name: string) => void
   onProjectReorder: (fromName: string, toName: string) => void
   onProjectRemove: (project: Project) => void

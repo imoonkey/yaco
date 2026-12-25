@@ -47,7 +47,7 @@ export type WorkspaceEnv = {
   activeWorktree: string | null
   badgesByProject: Record<string, AttentionBadge>
   attentionTaskIds: AttentionTaskIds
-  projectSessionCounts: Record<string, { active: number; total: number }>
+  projectSessionCounts: Record<string, { active: number; total: number }> | null
   notificationBell?: ReactNode
   usageIndicator?: ReactNode
   selectProject: (name: string) => void
