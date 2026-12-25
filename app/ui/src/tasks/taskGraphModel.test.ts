@@ -21,7 +21,7 @@ import {
 } from './taskGraphModel'
 import { PX_PER_UNIT, MIN_BAR } from './taskGraphConstants'
 import { buildRail } from './metadataRail'
-import { computeLinkedTaskIds } from './taskGraphSelection'
+import { computeHighlight, computeLinkedTaskIds } from './taskGraphSelection'
 
 type Workset = 'active' | 'backlog' | 'archive'
 
@@ -586,5 +586,84 @@ describe('computeLinkedTaskIds', () => {
     expect(computeLinkedTaskIds(tasks, undefined).size).toBe(0)
     expect(computeLinkedTaskIds(tasks, '').size).toBe(0)
     expect(computeLinkedTaskIds(tasks, 'w-404').size).toBe(0)
+  })
+})
+
+describe('the rows and edges around a folded group', () => {
+  const raw: RawTaskMap = {
+    P: entry({ title: 'P' }),
+    P1: entry({ title: 'P1', parent: 'P', estimate: 's' }),
+    P2: entry({ title: 'P2', parent: 'P', estimate: 's', depends: ['P1'] }),
+    Q: entry({ title: 'Q', depends: ['P1', 'P2'], estimate: 'l' }),
+    R: entry({ title: 'R', depends: ['P2'] }),
+  }
+  const model = buildTaskGraphModel(raw).model
+  const folded = { collapsedTaskIds: new Set(['P']), filters: ALL_STATES }
+
+  it('one edge stands for all the dependencies between two rows, and none for those inside the group', () => {
+    const edges = computeDisplayLayout(model, folded).edges.map(({ id, count, originalEdgeIds }) => ({ id, count, originalEdgeIds }))
+    expect(edges).toEqual([
+      { id: 'P->Q', count: 2, originalEdgeIds: ['P1->Q', 'P2->Q'] },
+      { id: 'P->R', count: 1, originalEdgeIds: undefined },
+    ])
+  })
+
+  it('an edge is of a cycle when one of its dependencies is', () => {
+    const cyclic = buildTaskGraphModel({ ...raw, P1: { ...raw.P1, depends: ['Q'] }, P0: entry({ title: 'P0', parent: 'P' }), Q: { ...raw.Q, depends: ['P1', 'P0'] } }).model
+    expect(computeDisplayLayout(cyclic, folded).edges.find(e => e.id === 'P->Q')).toMatchObject({ count: 2, isCycle: true })
+  })
+
+  it('the guide of a group goes to the middle of its last child, and the rows keep their distance', () => {
+    const { nodes, groups } = computeDisplayLayout(model, { ...folded, collapsedTaskIds: new Set() })
+    const [p, p1, p2] = ['P', 'P1', 'P2'].map(id => nodes.get(id)!.y)
+    expect([p1 - p, p2 - p1]).toEqual([NODE_HEIGHT + NODE_GAP, NODE_HEIGHT + NODE_GAP])
+    expect(groups).toMatchObject([{ id: 'P', guideY1: p + NODE_HEIGHT, guideY2: p2 + NODE_HEIGHT / 2 }])
+  })
+
+  it('has no size when the filters hide all rows', () => {
+    const none = { ...folded, filters: new Set<TaskState>() }
+    expect(computeDisplayLayout(model, none, 900).bounds).toEqual({ width: 0, height: 0 })
+    expect(computeGanttLayout(model, none)).toMatchObject({ bounds: { width: 0, height: 0 }, timeWidth: 0, ruler: { ticks: [] } })
+  })
+
+  it.each([
+    ['P2', ['P1->T1', 'P1->T2']],
+    ['T1', ['P1->T2']],
+  ])('Gantt counts no dependency of %s in the edge of a group when the state filter hides it', (done, expected) => {
+    const hidden = Object.fromEntries(Object.entries({
+      P: entry({ title: 'P' }),
+      P1: entry({ title: 'P1', parent: 'P', estimate: 'xs' }),
+      P2: entry({ title: 'P2', parent: 'P', estimate: 'xs' }),
+      T: entry({ title: 'T', depends: [] }),
+      T1: entry({ title: 'T1', parent: 'T', depends: ['P1', 'P2'] }),
+      T2: entry({ title: 'T2', parent: 'T', depends: ['P1'] }),
+    }).map(([id, task]) => [id, { ...task, state: id === done ? 'done' : 'ready' }])) as RawTaskMap
+    const view = { collapsedTaskIds: new Set(['P', 'T']), filters: new Set<TaskState>(['ready']) }
+    expect(computeGanttLayout(buildTaskGraphModel(hidden).model, view).edges.map(e => e.originalEdgeIds)).toEqual([expected])
+  })
+})
+
+describe('computeHighlight', () => {
+  const { model } = buildTaskGraphModel({
+    a: entry({ title: 'A' }),
+    b: entry({ title: 'B', depends: ['a'] }),
+    G: entry({ title: 'G' }),
+    c: entry({ title: 'C', parent: 'G', depends: ['b'] }),
+    d: entry({ title: 'D', depends: ['c'] }),
+    x: entry({ title: 'X' }),
+    y: entry({ title: 'Y', depends: ['x'] }),
+  })
+
+  it('has all that a task needs or that needs it, and marks its own edges', () => {
+    const { upstreamTaskIds, downstreamTaskIds, activeEdgeIds, directEdgeIds } = computeHighlight('b', model)
+    expect([upstreamTaskIds, downstreamTaskIds]).toEqual([new Set(['a']), new Set(['c', 'd'])])
+    expect(activeEdgeIds).toEqual(new Set(['a->b', 'b->c', 'c->d']))
+    expect(directEdgeIds).toEqual(new Set(['a->b', 'b->c']))
+  })
+
+  it('of a group has the edges of what is in it', () => {
+    const { upstreamTaskIds, downstreamTaskIds, activeEdgeIds } = computeHighlight('G', model)
+    expect([upstreamTaskIds, downstreamTaskIds]).toEqual([new Set(['b']), new Set(['d'])])
+    expect(activeEdgeIds).toEqual(new Set(['b->c', 'c->d']))
   })
 })

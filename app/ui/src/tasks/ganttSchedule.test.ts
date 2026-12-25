@@ -359,3 +359,13 @@ describe('determinism — effective-cycle scheduling is stable and terminates', 
     expect(fingerprint(a)).toEqual(fingerprint(b))
   })
 })
+
+it('a task before a cycle keeps its place on the critical path', () => {
+  const s = schedule({
+    a: entry({ title: 'A', estimate: 'm' }),
+    b: entry({ title: 'B', estimate: 'm', depends: ['a', 'c'] }),
+    c: entry({ title: 'C', estimate: 'm', depends: ['b'] }),
+  })
+  expect(s.makespan).toBe(9)
+  expect(s.entries.get('a')).toMatchObject({ start: 0, finish: 3, slack: 0, critical: true })
+})
