@@ -228,7 +228,10 @@ function urlHost(address: string): string {
 }
 
 async function startRuntime(): Promise<void> {
-  const projects = await loadProjects()
+  const projects = await loadProjects().catch((err: unknown) => {
+    console.error('[startup] cannot read projects.json, repair the file:', err)
+    return []
+  })
   startSessionReconciler()
   await startProjectWatchers(projects)
   // After the watchers, so that their notify hooks reach a live engine.
