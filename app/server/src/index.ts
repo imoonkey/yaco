@@ -62,6 +62,7 @@ import {
   TerminalTextPasteError,
 } from './lib/terminal.js'
 import { writeImageToClipboard, ClipboardWriteError } from './lib/clipboard-write.js'
+import { outputWriter } from './lib/terminal-output.js'
 import { makeSpawnHelperExecutable } from './lib/spawn-helper.js'
 import { sweepUploads } from './lib/uploads.js'
 import { PtyCapacityError, sweep, PTY_SWEEP_INTERVAL_MS } from './lib/pty-capacity.js'
@@ -425,10 +426,11 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, requestedName:
     initialPalette,
   )
 
+  const write = outputWriter(proc, ws, () => connections.has(ws))
   const forward = (data: string) => {
     const result = oscResponder.handle(data)
     for (const response of result.responses) writePty(proc, response)
-    if (result.output && ws.readyState === WebSocket.OPEN) ws.send(result.output)
+    if (result.output) write(result.output)
   }
 
   // Nothing awaited before this: the first output is the repaint of tmux at the attach.
