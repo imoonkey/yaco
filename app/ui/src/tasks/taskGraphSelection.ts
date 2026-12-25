@@ -23,26 +23,14 @@ export const EMPTY_HIGHLIGHT: HighlightModel = {
   dimUnrelated: false,
 }
 
-export function getUpstream(taskId: string, deps: Map<string, string[]>): Set<string> {
+function reach(taskId: string, links: Map<string, string[]>): Set<string> {
   const visited = new Set<string>()
-  const stack = [...(deps.get(taskId) ?? [])]
+  const stack = [...(links.get(taskId) ?? [])]
   while (stack.length) {
     const id = stack.pop()!
     if (visited.has(id)) continue
     visited.add(id)
-    stack.push(...(deps.get(id) ?? []))
-  }
-  return visited
-}
-
-export function getDownstream(taskId: string, dependents: Map<string, string[]>): Set<string> {
-  const visited = new Set<string>()
-  const stack = [...(dependents.get(taskId) ?? [])]
-  while (stack.length) {
-    const id = stack.pop()!
-    if (visited.has(id)) continue
-    visited.add(id)
-    stack.push(...(dependents.get(id) ?? []))
+    stack.push(...(links.get(id) ?? []))
   }
   return visited
 }
@@ -67,17 +55,8 @@ export function computeHighlight(selection: Selection, model: TaskGraphModel): H
       }
     }
 
-    const activeEdgeIds = new Set<string>()
-    for (const edge of model.layout.edges) {
-      const srcInSubtree = subtreeIds.has(edge.sourceId)
-      const tgtInSubtree = subtreeIds.has(edge.targetId)
-      if (srcInSubtree || tgtInSubtree) {
-        activeEdgeIds.add(edge.id)
-        if (edge.originalEdgeIds) {
-          for (const eid of edge.originalEdgeIds) activeEdgeIds.add(eid)
-        }
-      }
-    }
+    const activeEdgeIds = new Set(model.layout.edges
+      .filter(edge => subtreeIds.has(edge.sourceId) || subtreeIds.has(edge.targetId)).map(edge => edge.id))
 
     return {
       activeTaskIds: subtreeIds,
@@ -90,8 +69,8 @@ export function computeHighlight(selection: Selection, model: TaskGraphModel): H
     }
   }
 
-  const upstream = getUpstream(selection, model.dependenciesByTask)
-  const downstream = getDownstream(selection, model.dependentsByTask)
+  const upstream = reach(selection, model.dependenciesByTask)
+  const downstream = reach(selection, model.dependentsByTask)
   const allRelevant = new Set([selection, ...upstream, ...downstream])
 
   const directTaskIds = new Set<string>([
@@ -99,30 +78,15 @@ export function computeHighlight(selection: Selection, model: TaskGraphModel): H
     ...(model.dependentsByTask.get(selection) ?? []),
   ])
 
-  const activeEdgeIds = new Set<string>()
-  const directEdgeIds = new Set<string>()
-  for (const edge of model.layout.edges) {
-    if (allRelevant.has(edge.sourceId) && allRelevant.has(edge.targetId)) {
-      activeEdgeIds.add(edge.id)
-      if (edge.originalEdgeIds) {
-        for (const eid of edge.originalEdgeIds) activeEdgeIds.add(eid)
-      }
-      if (edge.sourceId === selection || edge.targetId === selection) {
-        directEdgeIds.add(edge.id)
-        if (edge.originalEdgeIds) {
-          for (const eid of edge.originalEdgeIds) directEdgeIds.add(eid)
-        }
-      }
-    }
-  }
+  const activeEdges = model.layout.edges.filter(edge => allRelevant.has(edge.sourceId) && allRelevant.has(edge.targetId))
 
   return {
     activeTaskIds: new Set([selection]),
     upstreamTaskIds: upstream,
     downstreamTaskIds: downstream,
     directTaskIds,
-    activeEdgeIds,
-    directEdgeIds,
+    activeEdgeIds: new Set(activeEdges.map(edge => edge.id)),
+    directEdgeIds: new Set(activeEdges.filter(edge => edge.sourceId === selection || edge.targetId === selection).map(edge => edge.id)),
     dimUnrelated: true,
   }
 }
