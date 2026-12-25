@@ -77,16 +77,14 @@ function getNodeOpacity(node: LayoutNode, highlight: HighlightModel): number {
   return 0.22
 }
 
-function getNodeFill(node: LayoutNode, highlight: HighlightModel, worktree: string | null): string {
+function getNodeFill(node: LayoutNode, highlight: HighlightModel): string {
   if (highlight.upstreamTaskIds.has(node.id)) return 'var(--sol-orange)'
   if (highlight.downstreamTaskIds.has(node.id)) return 'var(--sol-cyan)'
-  if (worktree) return getWorktreeColor(worktree)
   return 'var(--sol-editor-bg)'
 }
 
-function getNodeFillOpacity(node: LayoutNode, highlight: HighlightModel, worktree: string | null): number {
+function getNodeFillOpacity(node: LayoutNode, highlight: HighlightModel): number {
   if (highlight.upstreamTaskIds.has(node.id) || highlight.downstreamTaskIds.has(node.id)) return 0.12
-  if (worktree) return 0.1
   return 1
 }
 
@@ -166,8 +164,8 @@ export const TaskGraphNode = memo(function TaskGraphNode({ node, task, group, hi
         width={node.width}
         height={NODE_HEIGHT}
         rx={6}
-        fill={getNodeFill(node, highlight, task.worktree)}
-        fillOpacity={getNodeFillOpacity(node, highlight, task.worktree)}
+        fill={getNodeFill(node, highlight)}
+        fillOpacity={getNodeFillOpacity(node, highlight)}
         stroke={strokeColor}
         strokeWidth={strokeW}
       />
