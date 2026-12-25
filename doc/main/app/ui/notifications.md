@@ -472,7 +472,7 @@ on no audio path at all:         toast still shows, silent        [silent]
 - **Dual gesture prime.** iOS gesture-locks each audio path separately. `prime()`
   unlocks **both** in one gesture — a silent-mp3 data URL on the *same reused*
   `<audio>` element + a `volume:0` utterance — from the toggle tap, or a one-shot
-  `pointerdown` after a reload-restored `enabled`. **Known gap** (web audio policy):
+  `click` after a reload-restored `enabled` (the `pointerdown` of a finger is no gesture for sound). **Known gap** (web audio policy):
   a notice arriving before the first tap shows its toast but isn't spoken.
 
 ## Surface Chips & Badges

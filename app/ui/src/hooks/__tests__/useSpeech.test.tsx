@@ -227,12 +227,14 @@ describe('useSpeech', () => {
     expect(speech.speak).not.toHaveBeenCalled()
   })
 
-  it('primes both paths on the first pointerdown when enabled was restored from storage', () => {
+  it('primes both paths on the first click, not on the touch before it, when enabled was restored from storage', () => {
     localStorage.setItem('yaco.voiceReadback', '1')
     const { result } = renderHook(() => useSpeech())
     expect(result.current.enabled).toBe(true)
-    // No gesture yet → not primed; the next pointerdown unlocks both paths.
+    // No gesture yet → not primed; the next click unlocks both paths.
     act(() => { window.dispatchEvent(new Event('pointerdown')) })
+    expect(speech.speak).not.toHaveBeenCalled()
+    act(() => { window.dispatchEvent(new Event('click')) })
     expect(audioEl.play).toHaveBeenCalled()
     expect(speech.speak).toHaveBeenCalled()
   })
