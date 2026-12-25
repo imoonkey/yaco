@@ -12,10 +12,10 @@ import {
   resolveProjectForPath,
   toSessionRow,
   type AgentSessionRow,
+  type ProjectRef,
 } from 'yaco-cli/core/agent'
 import { inputBoxOpen } from 'yaco-cli/core/agent/input-box'
 import { paneTarget } from 'yaco-cli/core/agent/tmux-escape'
-import type { Project } from './projects'
 import { validateSessionName } from './session-names'
 import { captureSessionScreen } from './terminal'
 import { readSessionState, renamedTo } from './session-state'
@@ -32,10 +32,6 @@ import {
   YACO_PATH,
 } from './constants'
 
-export { isPathDescendantOrEqual } from 'yaco-cli/core/agent'
-
-type ProjectRef = Pick<Project, 'name' | 'path'>
-
 export type AgentSession = Omit<AgentSessionRow, 'projectPath'> & Partial<Pick<AgentSessionRow, 'projectPath'>>
 
 export type AgentSessionState = Omit<AgentSessionRow, 'name' | 'project' | 'projectPath' | 'question'> & {
@@ -47,11 +43,6 @@ export type AgentSessionState = Omit<AgentSessionRow, 'name' | 'project' | 'proj
 }
 
 const VALID_STATUSES = new Set(['starting', 'idle', 'processing', 'blocked', 'crashed'])
-
-function getStateSessionPath(state: AgentSessionState): string | null {
-  if (typeof state.sessionPath !== 'string' || !state.sessionPath) return null
-  return normalizeProjectPath(state.sessionPath)
-}
 
 /** A rename writes the new file and then deletes the old one. So when a listed file is gone, the
  * list can be too old for the new one, and only a new list has it. */
@@ -86,27 +77,22 @@ export async function readStateFiles(looks = 3): Promise<AgentSessionState[]> {
   })
 }
 
-export async function readSessionsFromStateFiles(project: Pick<Project, 'name' | 'path'>): Promise<AgentSession[]> {
-  const sessions: AgentSession[] = []
+async function readPlacedStates(): Promise<{ state: AgentSessionState; path: string }[]> {
+  return (await readStateFiles()).flatMap((state) => {
+    const { sessionPath } = state
+    return typeof sessionPath === 'string' && sessionPath ? [{ state, path: normalizeProjectPath(sessionPath) }] : []
+  })
+}
 
-  for (const state of await readStateFiles()) {
-    const sessionPath = getStateSessionPath(state)
-    if (!sessionPath || !isPathDescendantOrEqual(sessionPath, project.path)) continue
-
-    const row = toSessionRow(state, project)
-    if (row) sessions.push(row)
-  }
-
-  return sessions
+export async function readSessionsFromStateFiles(project: ProjectRef): Promise<AgentSession[]> {
+  return (await readPlacedStates()).flatMap(({ state, path }) =>
+    (isPathDescendantOrEqual(path, project.path) && toSessionRow(state, project)) || [])
 }
 
 /** The sessions in the path of a project and all that descend from them. One that runs elsewhere
  * keeps its own project; a folder without a project gives its name. */
 export async function readSessionTree(project: ProjectRef, projects: ProjectRef[]): Promise<AgentSession[]> {
-  const states = (await readStateFiles()).flatMap((state) => {
-    const path = getStateSessionPath(state)
-    return path ? [{ state, path }] : []
-  })
+  const states = await readPlacedStates()
   const inProject = new Set(states.filter(({ path }) => isPathDescendantOrEqual(path, project.path)).map(({ state }) => state.handle))
   const shown = new Set(inProject)
   // The set grows while it is read, so this goes down the whole tree.
@@ -120,21 +106,11 @@ export async function readSessionTree(project: ProjectRef, projects: ProjectRef[
   })
 }
 
-export async function readAllSessionsFromStateFiles(projects: Pick<Project, 'name' | 'path'>[]): Promise<AgentSession[]> {
-  const all: AgentSession[] = []
-
-  for (const state of await readStateFiles()) {
-    const sessionPath = getStateSessionPath(state)
-    if (!sessionPath) continue
-
-    const project = resolveProjectForPath(sessionPath, projects)
-    if (!project) continue
-
-    const row = toSessionRow(state, project)
-    if (row) all.push(row)
-  }
-
-  return all
+export async function readAllSessionsFromStateFiles(projects: ProjectRef[]): Promise<AgentSession[]> {
+  return (await readPlacedStates()).flatMap(({ state, path }) => {
+    const project = resolveProjectForPath(path, projects)
+    return (project && toSessionRow(state, project)) || []
+  })
 }
 
 function isUsableRow(row: unknown): row is AgentSessionRow {
@@ -146,7 +122,7 @@ function isUsableRow(row: unknown): row is AgentSessionRow {
 /** The only read that also repairs and deletes state files: display reads must not use
  * `--reconcile`. */
 export async function fetchAllSessionsFromCli(
-  projects: Pick<Project, 'name' | 'path'>[],
+  projects: ProjectRef[],
 ): Promise<AgentSession[]> {
   const data = await runYacoJson(
     ['agent', 'list', '--reconcile', '--all', '--json'],

@@ -258,6 +258,13 @@ describe('readSessionsFromStateFiles', () => {
     expect(sessions[0]!.name).toBe('good')
   })
 
+  it.each(['', 5, undefined])('skips a state whose folder is %j', async (sessionPath) => {
+    writeStateFile(mockedSessionsDir, 'good', { status: 'idle', sessionPath: tmpDir })
+    writeStateFile(mockedSessionsDir, 'bad', { sessionPath } as Partial<AgentSessionState>)
+    expect((await readSessionsFromStateFiles(project())).map(s => s.name)).toEqual(['good'])
+    expect((await readAllSessionsFromStateFiles([project()])).map(s => s.name)).toEqual(['good'])
+  })
+
   it('skips non-json files', async () => {
     writeStateFile(mockedSessionsDir, 'real', { status: 'idle', sessionPath: tmpDir })
     writeFileSync(join(mockedSessionsDir, 'readme.txt'), 'not a state file')

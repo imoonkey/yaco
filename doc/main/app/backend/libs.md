@@ -110,7 +110,7 @@ The runtime-root helpers and the fixed project layout live in the workspace pack
 
 Reads yaco-agent session state from `${YACO_HOME:-~/.yaco}/sessions/<handle>.json` state files and wraps the `yaco agent` CLI surface for live session commands.
 
-**Exports**: `readSessionsFromStateFiles()`, `readAllSessionsFromStateFiles()`, `fetchAllSessionsFromCli()`, `inspectSessionMessages()`, `sendToSession()`, `interruptAgentSession()`, `answerAgentSession()`, `captureSession()`, `openAgentSession()`, `startAgentSession()`, `closeAgentSession()`, `renameAgentSession()`, `AgentSession`, `AgentSessionState`, `isPathDescendantOrEqual()`
+**Exports**: `readSessionsFromStateFiles()`, `readAllSessionsFromStateFiles()`, `fetchAllSessionsFromCli()`, `inspectSessionMessages()`, `sendToSession()`, `interruptAgentSession()`, `answerAgentSession()`, `captureSession()`, `openAgentSession()`, `startAgentSession()`, `closeAgentSession()`, `renameAgentSession()`, `AgentSession`, `AgentSessionState`
 
 **In-process reads are not in this contract**: the task graph, session-list labels, the provider catalog, channel `/last`, the project history, the chat page, the composer catalog, the open prompt, the running turn and schedules call `yaco-cli` exports in this process. Everything below spawns. -> See: [../../cli/read-path.md](../../cli/read-path.md)
 

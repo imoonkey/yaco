@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } 
 import { mkdtemp } from 'fs/promises'
 import { tmpdir } from 'os'
 import ignore from 'ignore'
-import { isAbsolute, join, relative, sep } from 'path'
+import { join } from 'path'
 import { setTimeout as sleep } from 'timers/promises'
 
 const mock = vi.hoisted(() => ({
@@ -40,15 +40,6 @@ vi.mock('../tree-watcher', async (importOriginal) => {
   return { watchTree: (...args: Parameters<typeof watchTree>) => ({ ...watchTree(...args), isComplete: () => !limit.reached }) }
 })
 vi.mock('../session-reconciler', () => ({ endReconcilerRest: vi.fn() }))
-
-vi.mock('../agent', () => ({
-  isPathDescendantOrEqual: (candidatePath: string, rootPath: string) => {
-    const candidate = candidatePath.replace(/[\\/]+$/, '')
-    const root = rootPath.replace(/[\\/]+$/, '')
-    const rel = relative(root, candidate)
-    return rel === '' || (!rel.startsWith(`..${sep}`) && rel !== '..' && !isAbsolute(rel))
-  },
-}))
 
 // The watcher notifies the attention engine on session/task changes; stub the
 // triggers so the watcher tests don't construct the real fs-backed engine.
