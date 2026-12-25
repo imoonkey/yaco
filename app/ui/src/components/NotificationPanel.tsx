@@ -27,7 +27,7 @@ const STATE_KIND: Record<AttentionType, StateKind> = {
 function PanelCloseButton() {
   const close = useDialogClose()
   return (
-    <button onClick={close ?? undefined} aria-label="Close" className="touch-reach cursor-pointer" style={{ color: 'var(--sol-text)' }}>
+    <button onClick={close ?? undefined} aria-label="Close" className="touch-reach pointer-coarse:after:-inset-3! cursor-pointer" style={{ color: 'var(--sol-text)' }}>
       <X size={14} />
     </button>
   )

@@ -395,6 +395,21 @@ describe('useAttention', () => {
     expect(toastCustom).toHaveBeenCalledTimes(1)
   })
 
+  it('a line takes the place of the toast, unless it cannot show the items', async () => {
+    const calls = installFetchStub()
+    const onNotice = vi.fn(() => true)
+    renderHook(() => useAttention(null, undefined, undefined, onNotice))
+    await settleInitialFeed(calls, makeSnapshot())
+    const one = idleReadyItem({ interrupt: true })
+    pushAttention(makeSnapshot({ ready: [one] }))
+    expect(onNotice).toHaveBeenCalledWith([one])
+    expect(toastCustom).not.toHaveBeenCalled()
+
+    onNotice.mockReturnValue(false)
+    pushAttention(makeSnapshot({ ready: [one, idleReadyItem({ interrupt: true, generation: 'g2' })] }))
+    expect(toastCustom).toHaveBeenCalledTimes(1)
+  })
+
   it('an item that the page names is seen while the user is at the page', async () => {
     const calls = installFetchStub()
     renderHook(() => useAttention(null))

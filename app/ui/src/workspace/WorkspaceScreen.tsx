@@ -54,6 +54,7 @@ type WorkspaceProps = {
   attachIntent?: AttachSessionIntent | null
   clearAttachIntent?: () => void
   notificationBell?: ReactNode
+  notice?: ReactNode
   usageIndicator?: ReactNode
   // App-owned: a chat take goes on while this workspace remounts for another project.
   voice: UseVoiceReturn

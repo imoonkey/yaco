@@ -32,10 +32,20 @@ export function useReadingPlace(handle: string, { epoch, items }: Transcript, sc
   useLayoutEffect(() => {
     const owner = chatOwner(handle)
     const scroller = scrollerRef.current!
-    const block = place && scroller.querySelector(`[data-block="${place.key}"]`)
-    if (block) scroller.scrollTop += block.getBoundingClientRect().top - scroller.getBoundingClientRect().top - place.top
+    const restore = () => {
+      const block = place && scroller.querySelector(`[data-block="${place.key}"]`)
+      if (block) scroller.scrollTop += block.getBoundingClientRect().top - scroller.getBoundingClientRect().top - place.top
+    }
+    restore()
+    let restored: number | null = scroller.scrollTop
     let height = scroller.getBoundingClientRect().height
-    const observer = new ResizeObserver(() => { height = scroller.getBoundingClientRect().height })
+    const observer = new ResizeObserver(() => {
+      // Again before the first paint: the composer fits its draft after this effect, and the list gets
+      // lower. That alone does not change `scrollTop`; a jump to the end does.
+      if (scroller.scrollTop === restored) restore()
+      restored = null
+      height = scroller.getBoundingClientRect().height
+    })
     observer.observe(scroller)
     return () => {
       observer.disconnect()

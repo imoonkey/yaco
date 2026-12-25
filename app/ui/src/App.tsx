@@ -9,6 +9,7 @@ import { ConfirmDialog } from './components/ConfirmDialog'
 import { UsageQuotaRail } from './components/UsageQuotaRail'
 import { MobileUsageIndicator } from './components/MobileUsageIndicator'
 import { NextUp } from './components/NextUp'
+import { MobileNotice } from './components/MobileNotice'
 import { NotificationBell } from './components/NotificationBell'
 import { ChannelsHeaderButton } from './components/WeChatLoginDialog'
 import { useAttention, type AttentionItem } from './hooks/useAttention'
@@ -20,6 +21,7 @@ import { useVersionNotice } from './hooks/useVersionNotice'
 import { useSpeech } from './hooks/useSpeech'
 import { speechTextFor } from './lib/attentionContent'
 import { useKeyboardViewport } from './hooks/useKeyboardViewport'
+import { useNotices } from './hooks/useNotices'
 import { useIsMobile } from './hooks/useIsMobile'
 import { store } from './lib/storage'
 import { SkinPicker } from './components/SkinPicker'
@@ -33,8 +35,9 @@ import type { SessionWait } from './workspace/sessionGroups'
 
 const STORAGE_KEY = 'yaco-ui-state'
 const NO_COUNTS: SessionCounts = {}
-// Below the tab bar and the pane header of a phone, so that both stay in reach.
-const MOBILE_TOAST_OFFSET = { top: 80 }
+// Below the bars of a pane, so that they stay in reach. Upright, a diff has the lowest one.
+const UPRIGHT_TOAST_OFFSET = { top: 120 }
+const LANDSCAPE_TOAST_OFFSET = { top: 80 }
 
 function loadProject(): string {
   try {
@@ -143,7 +146,8 @@ function App() {
     (items: AttentionItem[]) => speak(speechTextFor(items), items.map(item => item.generation).join()),
     [speak],
   )
-  const attention = useAttention(activeTarget, handleNotificationClick, speakItems)
+  const { notices, takeNotices, endNotices } = useNotices(isMobile && activeProject !== '')
+  const attention = useAttention(activeTarget, handleNotificationClick, speakItems, takeNotices)
   const { snapshot, ackSession, ackTask, clear, dismissNeedsYou, requestPermission } = attention
 
   const notificationBellProps = {
@@ -330,6 +334,7 @@ function App() {
             attachIntent={attachIntent}
             clearAttachIntent={() => setAttachIntent(null)}
             notificationBell={<NotificationBell {...notificationBellProps} size={14} />}
+            notice={notices.length > 0 && <MobileNotice items={notices} onOpen={handleNotificationClick} onOpenAll={() => setBellOpen(true)} onEnd={endNotices} />}
             usageIndicator={<MobileUsageIndicator state={usage} />}
             voice={voice}
             voiceSlot={voiceSlot}
@@ -394,8 +399,8 @@ function App() {
       <Toaster
         // The bottom of a phone has the chat composer and the newest messages, the top has the open bell.
         position={!isMobile ? 'bottom-right' : bellOpen ? 'bottom-left' : 'top-center'}
-        offset={isMobile ? MOBILE_TOAST_OFFSET : 4}
-        mobileOffset={MOBILE_TOAST_OFFSET}
+        offset={isMobile ? LANDSCAPE_TOAST_OFFSET : 4}
+        mobileOffset={UPRIGHT_TOAST_OFFSET}
         // As wide as the session list: on a desktop the composer and its Send button stay free.
         style={{ fontFamily: 'var(--font-ui)', ...(!isMobile && { '--width': '272px' }) } as React.CSSProperties}
         toastOptions={{

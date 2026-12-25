@@ -118,7 +118,7 @@ export function Composer({
         className="w-full resize-none bg-transparent px-3 pt-2.5 pb-1 text-ui-xl outline-none"
       />
       <TakeFailure voice={voice} handle={handle} />
-      <div ref={footRef} className="flex items-center gap-2 h-10 pl-3 pr-1.5">
+      <div ref={footRef} className="shrink-0 flex items-center gap-2 h-10 pl-3 pr-1.5">
         {voice.session !== null
           ? <TakeStatus voice={voice} handle={handle} />
           : <div role="status" className="flex-1 min-w-0 flex items-center gap-1.5 text-ui-md">{status}</div>}
