@@ -14,6 +14,14 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Start with less guessing.** `yaco project add` without arguments takes the current repository, a new
   session says how to open it, and `yaco-app` says what to do when it cannot start. `yaco worktree`
   works in a repository with the branch `master`. The README shows a second agent in a worktree, and the phone.
+- **What did this agent change?** One click on the folder below the chat, or "Show changes" in the menu of a session,
+  lists all that it changed in its worktree, committed or not. In a diff, ‹ and › go to the next file, a
+  click on a line number copies `file:line` for your next message, and Open file goes to the place in the file.
+  The commits of the branch are above the files, and a click on one shows only that commit.
+- **From an idea to an agent.** A field above the worktree list makes a worktree, and the bar of the selected
+  worktree starts Claude or Codex in it. A ready task has a Start button: the agent works in the worktree of
+  the task and is linked to it. You can type right after a click on New, and Chat takes your text while the
+  agent starts.
 
 ### Better
 
@@ -26,7 +34,8 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Editor and explorer.** A tab keeps its undo history and its place, Tab uses the indentation of the
   file, and text does not move when an agent writes above it. The explorer works with the keyboard, and a
   file can be moved to the root of the project.
-- **Faster:** the worktree list of a large repository, and the history after its first opening.
+- **Faster:** the worktree list of a large repository, also of one with the branch `master`, and the history after
+  its first opening. The server needs less of the processor while many agents work.
 - The app has the name YACO in the tab and on a phone.
 - **Tasks** show the state of their agent: works, waits for you, crashed, at its limit, or no session, also
   in Gantt and on the phone. The filter counts the tasks of each state, the search finds an agent, a
@@ -36,8 +45,20 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 
 ### Fixed
 
+- **Compare** listed what `main` got after the branch began as changes of the branch.
+- **Diffs.** A renamed file showed as new as a whole, an image had no picture, and an open diff could stay old while
+  the agent changed the same lines again. The files of a new folder are in Changes, each with its diff.
+- **Words after New.** What you typed while a session started was lost, and each space started one more session.
+- **History.** A session of a worktree went on in the main folder.
+- **Tasks** of a project that has `.yaco/` in its `.gitignore` update at once, not only once a minute.
+- `yaco worktree create` works in a clone that has `main` only at `origin`, and beside a tag named `main`.
 - A tick on one acceptance criterion no longer sets the whole task to done.
 - **Your unsaved text.** A save in one window no longer deletes the unsaved text of another window.
+- **Your files stay.** Two files with the same name that you move into one folder together stay two
+  files. `yaco worktree merge --mode local` does not write over files that git ignores, and a cleanup
+  refuses when commits of a deleted folder would be lost.
+- **Your hooks and links stay.** YACO deleted a hook of yours with the name `on-stop.sh` or `hook-v2.sh`,
+  links with the name `mt`, and skills links to a disk that is not mounted.
 - **Messages to agents.** A message from the app or from another agent arrives whole, or is refused with a
   reason, also when a phone makes the terminal small.
 - **After a crash of the machine.** A damaged file of tasks, projects or schedules is never written over, and
@@ -52,6 +73,10 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - Diagrams in a preview are readable in the dark themes.
 - **Safari** no longer says "The app stopped" after an update of the app, and the two sides of a split
   preview scroll to the same place.
+- **Chinese and Japanese text:** an address ends before a mark such as `，` or `。` (chat, preview and
+  terminal), bold text beside such a mark is bold in the preview too, an Enter that ends a composition
+  opens nothing in the searches, and `（` finds `(`. A folder with a Chinese name can be added as a project.
+  Chat and preview show a small gap between Chinese and English, which a copied text does not have.
 
 ### Changed
 

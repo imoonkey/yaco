@@ -112,3 +112,14 @@ it('a request without a line takes the focus only', () => {
   expect(view().hasFocus).toBe(true)
   expect(view().state.selection.main.head).toBe(0)
 })
+
+it('reports its scroll again after its file changed during a scroll sync', () => {
+  const onViewportLine = vi.fn()
+  let sync: ((line: number) => void) | null = null
+  const props = { content: '1\n2\n3', onViewportLine, onRegisterSync: (scrollTo: typeof sync) => { sync = scrollTo } }
+  const editor = render(<Editor {...props} filePath="a.ts" />)
+  sync!(3)
+  editor.rerender(<Editor {...props} filePath="b.ts" />)
+  view().scrollDOM.dispatchEvent(new Event('scroll'))
+  expect(onViewportLine).toHaveBeenCalled()
+})

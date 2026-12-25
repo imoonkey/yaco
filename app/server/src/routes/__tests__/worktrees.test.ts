@@ -4,11 +4,18 @@ import { realpathSync } from 'fs'
 import { execFileSync } from 'child_process'
 import { basename, join } from 'path'
 import { tmpdir } from 'os'
+import { fileURLToPath } from 'url'
 
 // Mock loadProjects to point a named project at our temp repo.
 let testProjectPath: string
 vi.mock('../../lib/projects', () => ({
   loadProjects: () => Promise.resolve([{ name: 'test-project', path: testProjectPath }]),
+}))
+
+// The CLI of this checkout, with the real git.
+vi.mock('../../lib/constants', async (orig) => ({
+  ...await orig<typeof import('../../lib/constants')>(),
+  YACO_PATH: fileURLToPath(new URL('../../../../../cli/bin/yaco.mjs', import.meta.url)),
 }))
 
 const { worktreeRoutes } = await import('../worktrees')
@@ -139,6 +146,28 @@ describe('GET /:project — worktrees', () => {
     expect(ext.behind).toBe(0)
   })
 
+  const create = (body: unknown) => worktreeRoutes.request('/test-project', { method: 'POST', body: JSON.stringify(body) })
+
+  it('makes a worktree that is in the list under the id of the answer, and says when it was there', async () => {
+    const res = await create({ name: 'feat-a' })
+    expect(res.status).toBe(200)
+    const { id, reused } = await res.json()
+    expect(reused).toBe(false)
+    expect((await fetchWorktrees()).find(w => w.id === id)?.branch).toBe('task/feat-a')
+    expect(await (await create({ name: 'feat-a' })).json()).toEqual({ id, reused: true })
+    git(['branch', 'task/old'], testProjectPath)
+    expect(await (await create({ name: 'old' })).json()).toMatchObject({ reused: true })
+  })
+
+  it('gives the reason when it makes no worktree', async () => {
+    for (const name of ['Bad/Name', '--base=x', 5, undefined]) {
+      const res = await create({ name })
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toMatch(/invalid/)
+    }
+    expect(await fetchWorktrees()).toHaveLength(1)
+  })
+
   it('leaves out a worktree whose folder is gone, also a locked one', async () => {
     for (const name of ['gone', 'locked']) git(['worktree', 'add', '-q', '-b', name, join(externalParent, name)], testProjectPath)
     git(['worktree', 'lock', join(externalParent, 'locked')], testProjectPath)
@@ -165,7 +194,7 @@ describe('GET /:project — worktrees', () => {
     } finally {
       vi.unstubAllEnvs()
     }
-    const reads = (await readFile(trace, 'utf-8')).match(/built-in: git for-each-ref/g) ?? []
+    const reads = (await readFile(trace, 'utf-8')).match(/built-in: git for-each-ref .*ahead-behind/g) ?? []
     expect(reads.length).toBeGreaterThan(0)
     expect(reads.length).toBeLessThanOrEqual(2)
   })

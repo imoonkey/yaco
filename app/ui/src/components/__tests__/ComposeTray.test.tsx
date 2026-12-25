@@ -133,3 +133,13 @@ it('an Escape for the candidates of an IME keeps the tray open', () => {
   press({})
   expect(props.onClose).toHaveBeenCalled()
 })
+
+it('a Cmd+Enter in a composition does not send', () => {
+  const { props } = renderTray()
+  const input = screen.getByRole('textbox', { name: 'Compose input' })
+  fireEvent.change(input, { target: { value: 'ni' } })
+  fireEvent.keyDown(input, { key: 'Enter', metaKey: true, isComposing: true })
+  expect(props.onConfirm).not.toHaveBeenCalled()
+  fireEvent.keyDown(input, { key: 'Enter', metaKey: true })
+  expect(props.onConfirm).toHaveBeenCalled()
+})

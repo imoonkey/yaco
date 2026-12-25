@@ -17,11 +17,11 @@ import { requireJson } from '../middleware/json'
 import { buildContinuePrompt, TranscriptChanged } from '../lib/session-continue'
 import { fail } from '../lib/response'
 import { shareNext, type Runs } from '../lib/share-running'
-import { extractWorktreeSlug } from '../lib/worktree'
+import { extractWorktreeSlug, listRegisteredWorktrees } from '../lib/worktree'
 import { emitRefresh } from '../lib/notify'
 import { watchChat } from '../lib/chat-watch'
 import { leaseLiveText, liveTextOf } from '../lib/live-text-lease'
-import { resolveProjectForPath } from 'yaco-cli/core/agent'
+import { isPathDescendantOrEqual, resolveProjectForPath } from 'yaco-cli/core/agent'
 import { readComposer } from 'yaco-cli/core/agent/composer'
 import { hasTypedInput, suggestedReply, suggestsReplies } from 'yaco-cli/core/agent/input-box'
 import type { LiveText } from 'yaco-cli/core/agent/live-text'
@@ -29,6 +29,7 @@ import { readLiveTurn, runningToolsDir, type LiveTurn } from 'yaco-cli/core/agen
 import { readPromptView } from 'yaco-cli/core/agent/prompts'
 import { readChatImage, readChatPage, readSubagentSteps, type ChatCursor } from 'yaco-cli/core/agent/transcript'
 import { WORKTREES_DIR } from 'yaco-cli/core/paths'
+import { existsSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -129,6 +130,14 @@ function hasEnded(pid: number): boolean {
   }
 }
 
+/** The checkout of `cwd`: a session of a worktree must not go on in the main folder. */
+async function resumeFolder(cwd: string, projectPath: string): Promise<string> {
+  const holding = (await listRegisteredWorktrees(projectPath))
+    .filter(({ path, isPrimary }) => !isPrimary && isPathDescendantOrEqual(cwd, path))
+    .sort((a, b) => b.path.length - a.path.length)
+  return holding[0]?.path ?? projectPath
+}
+
 app.post('/start', requireJson, async (c) => {
   const { provider, name, cwd, prompt, resumeId } = await c.req.json<{
     provider: string
@@ -142,7 +151,8 @@ app.post('/start', requireJson, async (c) => {
   }
   try {
     const projects = await loadProjects()
-    const project = resolveProjectForPath(cwd, projects)?.name ?? cwd.replace(/\/+$/, '').split('/').pop() ?? 'unknown'
+    const owner = resolveProjectForPath(cwd, projects)
+    const project = owner?.name ?? cwd.replace(/\/+$/, '').split('/').pop() ?? 'unknown'
 
     if (provider === 'shell') {
       const shellName = await startShellSession(cwd, project, name)
@@ -151,11 +161,13 @@ app.post('/start', requireJson, async (c) => {
     }
 
     if (!resumeId) return c.json({ name: await openSession(provider, name, cwd, prompt) })
+    const folder = owner ? await resumeFolder(cwd, owner.path) : cwd
     // Two sessions on one conversation would both write its log.
-    return c.json({ name: await withKeyedLock(`resume ${provider} ${resumeId}`, async () => {
+    return c.json(await withKeyedLock(`resume ${provider} ${resumeId}`, async () => {
       const running = (await readStateFiles()).find(s => s.provider === provider && s.sessionId === resumeId && s.status !== 'crashed' && !hasEnded(s.pid))
-      return running?.handle ?? openSession(provider, name, cwd, prompt, resumeId)
-    }) })
+      if (running) return { name: running.handle, folderGone: false }
+      return { name: await openSession(provider, name, folder, prompt, resumeId), folderGone: folder === owner?.path && !existsSync(cwd) }
+    }))
   } catch (e) {
     return c.json({ error: String(e) }, 500)
   }

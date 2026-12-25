@@ -446,10 +446,10 @@ async function sessionOf(eventName: string, input: HookInput, states: readonly S
   if (owners.length === 0) {
     const moved = states.find((state) => claudeJobOf(state)?.sessionId === sessionId);
     if (moved && input.source === "fork") return undefined;
+    if (moved) await (await import("./follow-asks.ts")).followAsks(moved);
     const written = moved && updateState(moved, (state) => ({ ...state, sessionId }));
     if (written) {
       followParentSession(moved, written);
-      await (await import("./follow-asks.ts")).followAsks(written);
       (await import("./origin.ts")).recordOriginIfResolved(written);
     }
     if (moved) return written ?? undefined;

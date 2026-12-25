@@ -23,6 +23,7 @@ const USAGE_LIMIT_MS = 150_000
 const SEND_IMAGE_LIMIT_MS = 21_000
 /** An image of 10 MB from a phone. */
 const UPLOAD_LIMIT_MS = 300_000
+const WORKTREE_LIMIT_MS = 300_000
 const ACCOUNTS_READ_LIMIT_MS = 30_000
 /** The next look of a chat waits for this one, and a dead connection gives no error. */
 const CHAT_READ_LIMIT_MS = 20_000
@@ -476,14 +477,23 @@ export async function reorderProjects(order: string[]): Promise<Project[]> {
   return postJson<Project[]>('/projects/reorder', { order })
 }
 
-export async function startSession(provider: SessionProvider, projectPath: string, resumeId?: string, name?: string): Promise<string> {
-  const result = await postJson<{ name: string }>('/sessions/start', {
-    provider,
-    name,
-    cwd: projectPath,
-    ...(resumeId ? { resumeId } : {}),
-  })
-  return result.name
+export async function startSession(provider: SessionProvider, cwd: string, prompt?: string): Promise<string> {
+  return (await postJson<{ name: string }>('/sessions/start', { provider, cwd, prompt })).name
+}
+
+/** The task shows the session from then on. */
+export async function attachToTask(project: string, task: string, session: string): Promise<void> {
+  await postJson(`/tasks/${encodeURIComponent(project)}/${encodeURIComponent(task)}/agents`, { session })
+}
+
+/** `reused`: the worktree or its branch was there before. */
+export function createWorktree(project: string, name: string): Promise<{ id: string; reused: boolean }> {
+  return postJson(`/worktrees/${encodeURIComponent(project)}`, { name }, WORKTREE_LIMIT_MS)
+}
+
+/** `folderGone`: it goes on in the main folder, because the folder of `entry` was deleted. */
+export function resumeSession(entry: Pick<HistorySession, 'provider' | 'id' | 'cwd'>, name: string): Promise<{ name: string; folderGone: boolean }> {
+  return postJson('/sessions/start', { provider: entry.provider, name, cwd: entry.cwd, resumeId: entry.id })
 }
 
 export async function continueSession(name: string, provider: SessionProvider): Promise<string> {
@@ -679,6 +689,10 @@ export async function fetchGitRefs(projectName: string, worktree?: string | null
   return fetchJson<GitRefsResult>(appendWorktree(`/git/${encodeURIComponent(projectName)}/refs`, worktree))
 }
 
-export async function fetchGitCompare(projectName: string, base: string, compare: string, worktree?: string | null): Promise<{ files: GitChange[]; stats: { added: number; deleted: number } }> {
-  return fetchJson(appendWorktree(`/git/${encodeURIComponent(projectName)}/compare?base=${encodeURIComponent(base)}&compare=${encodeURIComponent(compare)}`, worktree))
+export interface Commit { hash: string; subject: string }
+
+/** Without a base it is the default branch. */
+export async function fetchGitCompare(projectName: string, base: string | null, compare: string, worktree?: string | null): Promise<{ base: string; files: GitChange[]; stats: { added: number; deleted: number }; commits: Commit[] }> {
+  const refs = `compare=${encodeURIComponent(compare)}${base === null ? '' : `&base=${encodeURIComponent(base)}`}`
+  return fetchJson(appendWorktree(`/git/${encodeURIComponent(projectName)}/compare?${refs}`, worktree))
 }

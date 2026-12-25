@@ -1,3 +1,77 @@
+## 2026-12-25: One commit of the agent, in one click
+
+- A comparison lists its commits above the files, newest first (at most 100). A click shows only that commit, also in the diff and for ‹ ›; "Show all" goes back.
+- **Fix:** "Show changes" directly after a page load, or of a worktree that was just made, said that no checkout has the folder. It waits for the list now.
+- -> See: [explorer-and-changes.md](main/app/ui/workspace/explorer-and-changes.md#what-an-agent-changed)
+
+## 2026-12-25: From an idea to a working agent
+
+- New Claude and New Codex in the bar of the selected worktree start there. The page could not do it before.
+- Start Claude and Start Codex in a ready task: in the worktree of the task, with its id as the prompt, linked to the task. A task gets one agent.
+- A field above the worktree list makes a worktree (`POST /api/worktrees/:project`) and selects it.
+- **Fix:** what is typed right after a click on New reaches the new session. Before, the words were lost and each space started one more session. When the start fails, the page offers the words with Copy. An open composition of an input method goes on to its end first.
+- **Fix:** a session of a worktree that goes on from History went on in the main folder.
+- The input of Chat is open while the agent starts; Send waits for the agent.
+- -> See: [sessions-and-terminal.md](main/app/ui/workspace/sessions-and-terminal.md), [routes.md](main/app/backend/routes.md), [components.md](main/app/frontend/components.md)
+
+## 2026-12-25: Three late or wrong answers of the server
+
+- **Fix:** in a large repository steady writes of an agent held back the list of "Show changes" until they stopped.
+- **Fix:** in a project whose `.gitignore` has `.yaco/`, a change of a task gave no signal: the tasks view stayed old, and a blocked task could come to the bell 90 s late.
+- **Fix:** with a tag named `main`, "Show changes" compared with the tag.
+- **Fix:** `yaco worktree create` failed beside a tag named `main`, and in a clone that has `main` only at `origin`. The gate also takes the branch and not the tag.
+- An attention pass that fails runs again after 5 s, before up to 60 s.
+- -> See: [libs.md](main/app/backend/libs.md), [routes.md](main/app/backend/routes.md#git)
+
+## 2026-12-25: All changes since 0.2.1, read as one
+
+- **Fix:** `yaco install` failed for a skill link that it keeps, one to a disk that is not mounted.
+- **Fix:** the children of a session follow it also when only a reconcile sees its move to the background.
+- **Fix:** a comparison had two rows for a file that the branch deleted and that is written again, and its diff did not have the new text.
+- **Fix:** the notice "This file was deleted" stayed after the file was back, and a key hid it. The change marks in the editor stayed after a commit.
+- A refused `yaco worktree cleanup` and `yaco project add` say what to do. After a merged pull request, `git pull` comes before the cleanup.
+- -> See: [doctor.md](main/cli/doctor.md), [worktree.md](main/cli/worktree.md), [state-contract.md](main/cli/state-contract.md)
+
+## 2026-12-25: What an agent changed, in one click
+
+- "Show changes" (menu of a session, or the folder below the composer in Chat) selects the checkout of the session and lists `main` → `Working Tree`, with the commits and with what is not committed. Before: three to six clicks.
+- **Fix:** a comparison starts at the merge base. Before, what `main` got later was in the list, as if the branch had removed it.
+- **Fix:** a renamed file shows its old name and only its changed lines. New folders list their files, and the counts have the staged lines.
+- **Fix:** an open diff did not load again when the agent changed the same lines a second time.
+- A diff has ‹ and › also for the working tree and on a binary file, shows an image, copies `path:line` with a click on the number, and opens the file at the change. All of a row in Changes opens the diff; its path did something else before.
+- -> See: [explorer-and-changes.md](main/app/ui/workspace/explorer-and-changes.md#what-an-agent-changed), [editor-and-preview.md](main/app/ui/workspace/editor-and-preview.md#diff-tab), [routes.md](main/app/backend/routes.md#git)
+
+## 2026-12-25: The server and the build watcher need less
+
+Measured with the projects and events of a day with 60 sessions, on an isolated server.
+
+- At the write rate of 10 busy agents the server needs 8 % of a core, before 21 %. A session file that is written again without a change wakes nobody, an attention pass looks only at the events of live sessions, and the task files are read at most each 30 s without a signal.
+- The build watcher holds 0.8 GB, before 1.3 GB.
+- **Fix:** the worktree counts are against `main`, else `origin/main`, else `master`. In a repository without `main` they were all 0, and the list was slow.
+- `yaco install` deletes the compiled bundles of older builds.
+- -> See: [libs.md](main/app/backend/libs.md), [workflow.md](dev/app/workflow.md)
+
+## 2026-12-25: Nothing of the user goes away by surprise
+
+- **Fix:** two files with the same name that were moved into one folder together became one file in the file explorer. The second one stays where it is now, and the page says so. A new file at a dead link does not write to its target.
+- **Fix:** `yaco worktree cleanup <slug>` with a folder that is gone lost the commits of its detached HEAD. It refuses, and names the command that keeps them.
+- **Fix:** `yaco worktree merge --mode local` wrote over files that git ignores. It refuses, with the names.
+- **Fix:** each start of a Claude session deleted `~/.claude/hooks/on-stop.sh` and hook groups that call it, and hooks that call a `hook-v2.sh`. `yaco install` deleted the links `mt` and `multmux` in its bin folder and, in a clone, the projects with the names `workflow`, `multmux` and `agent-config`. These were repairs for versions before 0.1.0 and are gone.
+- **Fix:** the installer deleted each folder `.yaco-cli-*` in the `lib` folder of its prefix, now only those with the names that it makes.
+- `yaco install` keeps a skills link of the user to a disk that is not mounted, but not one with the path of a yaco install (`agent-config/global/skills`). `yaco init links` names the old target of a link that it replaces.
+- -> See: [worktree.md](main/cli/worktree.md), [install.md](main/cli/install.md)
+
+## 2026-12-25: Chinese, Japanese and full-width text
+
+- **Fix:** an address took the text after it: `https://a.com/b，然后` was one link. It ends before a CJK mark now, in the chat, the preview and the terminal. A Chinese letter in a path stays in the link.
+- **Fix:** the preview showed the stars of `**重要（注意）**后面`. Chat and preview share one rule (`app/ui/src/lib/cjk.ts`), which also takes code or ASCII quotes at the edge of bold text, and `~~`.
+- **Fix:** an Enter for the input method opened a file in quick open, started the text search and selected a ref. An Escape cleared the text search.
+- The searches of files, sessions and tasks find full-width and half-width signs with each other. The text search in files and `agent history --grep` stay exact.
+- A folder whose name cannot be the name of a project gets a Name field in Add Project.
+- The chat and the preview show a small gap between Chinese and Latin letters (`text-autospace`). It is not in the text, so a copy does not have it. Code, inputs, the editor, the terminal and the lists have none.
+- `agent messages --preview` and `agent history --grep` cut no emoji in half.
+- -> See: [editor-and-preview.md](main/app/ui/workspace/editor-and-preview.md), [design-system.md](main/app/ui/design-system.md)
+
 ## 2026-12-25: A crash or a bad bit does not cost data
 
 - An error for a damaged `tasks.json`, `projects.json` or `schedules.json` names a copy from before the last change (`~/.yaco/last-good`). An empty `tasks.json` is an error now: before, it was "no tasks", and the next change replaced it.
@@ -25,7 +99,7 @@ Found with real sessions of Codex 0.180.0 on the page and with the CLI.
 ## 2026-12-25: An agent asks in the bell and works on, and the tasks show their agents
 
 - `yaco agent ask` files a question with up to 3 options. It is a row with buttons in the bell, with no toast and no push, and the agent works on. Only a tap of the user answers it.
-- A question file that cannot be read hides no other question. When a question is filed, questions older than 30 days are deleted, but not those of a session that is there.
+- A question file that cannot be read hides no other question, and `--close` deletes it. When a question is filed, questions older than 30 days are deleted, but not those of a session that is there.
 - The tasks view shows the state of the agent of each task, also in Gantt and on a phone, and the number of tasks in each state. The search finds an agent, a worktree or a tag, and the details say why a task is blocked and open its worktree.
 - The tasks view has the layout Now: what needs the user, waits, works, is blocked or can start, in the rows of the Sessions list. It is the default on a phone. Desktop and phone keep their own choice.
 - On a phone, back from the files that a task opened (Show Files) goes to that task.

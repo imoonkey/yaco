@@ -83,3 +83,13 @@ describe('WorkspaceTextSearch', () => {
     expect(urls).toHaveLength(1)
   })
 })
+
+it('a key for an IME neither searches nor clears the text', () => {
+  const urls = stubSearch()
+  render(search(null))
+  const input = screen.getByPlaceholderText<HTMLInputElement>('Search in files...')
+  fireEvent.change(input, { target: { value: 'nihao' } })
+  for (const key of ['Enter', 'Escape']) fireEvent.keyDown(input, { key, isComposing: true })
+  expect(urls).toEqual([])
+  expect(input.value).toBe('nihao')
+})

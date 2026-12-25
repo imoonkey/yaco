@@ -15,6 +15,12 @@ vi.mock('../../hooks/useApi', () => ({
   fetchGitBaseline: (_project: string, path: string) => deferred(baselines, path),
 }))
 
+let signalGit = () => {}
+vi.mock('../../hooks/useSSE', async () => {
+  const { useState } = await import('react')
+  return { useSignalCount: () => { const [count, setCount] = useState(0); signalGit = () => setCount(n => n + 1); return count } }
+})
+
 const { useWorkspaceDiff } = await import('../useWorkspaceDiff')
 
 const RAW = (word: string) => `diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1 +1 @@\n-old\n+${word}\n`
@@ -50,6 +56,14 @@ describe('useWorkspaceDiff — the diff of the tab', () => {
     expect(result.current.activeDiff).toBe(shown)
     await settle(() => diffs[1].resolve(RAW('new')))
     expect(result.current.activeDiff).toBe(shown)
+  })
+
+  it('loads again at a git signal, also when the git status stays equal', async () => {
+    const { result } = mount({ diffPath: 'a.ts' })
+    await settle(() => diffs[0].resolve(RAW('new')))
+    await settle(() => signalGit())
+    await settle(() => diffs[1].resolve(RAW('newer')))
+    expect(result.current.activeDiff?.raw).toBe(RAW('newer'))
   })
 
   it('keeps the diff when a refresh fails', async () => {
@@ -106,5 +120,13 @@ describe('useWorkspaceDiff — the gutter of the editor', () => {
     expect(result.current.editorDiffHunks).toEqual([])
     await settle(() => baselines[2].resolve(baseline))
     expect(result.current.editorDiffHunks).toHaveLength(1)
+  })
+
+  it('reads HEAD again at a git signal: a commit can leave the status equal', async () => {
+    const { result } = mount({ filePath: 'a.ts', content: 'new\n' })
+    await settle(() => baselines[0].resolve(baseline))
+    await settle(() => signalGit())
+    await settle(() => baselines[1].resolve({ content: 'new\n', exists: true }))
+    expect(result.current.editorDiffHunks).toEqual([])
   })
 })

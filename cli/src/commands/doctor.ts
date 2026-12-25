@@ -3,12 +3,13 @@ import { spawnSync, type SpawnSyncOptionsWithStringEncoding } from "node:child_p
 import {
   existsSync,
   lstatSync,
+  readlinkSync,
   realpathSync,
   statSync,
 } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 
-import { listSkillNames, PACKAGE_ROOT, PACKAGED_SKILLS_DIR, packagedAssetPath, packageVersion } from "../package-root.ts";
+import { listSkillNames, PACKAGE_ROOT, PACKAGED_SKILLS_DIR, packagedAssetPath, packageVersion, SKILLS_DIR_SHAPE } from "../package-root.ts";
 import { isExecutable, which } from "../lib/core/which.ts";
 import { ok, type Result } from "../lib/core/result.ts";
 import { CliError, ErrCode } from "../lib/core/errors.ts";
@@ -152,7 +153,7 @@ function checkSkillsLink(): CheckResult {
   } catch (e) {
     return fail(name, `cannot read ${skillsDir}: ${(e as Error).message}`);
   }
-  const missing = skills.filter((s) => !existsSync(join(claudeSkills, s)));
+  const missing = skills.filter((s) => !existsSync(join(claudeSkills, s)) && !isKeptLink(join(claudeSkills, s)));
   if (missing.length > 0) {
     const shown = missing.slice(0, 3).join(", ");
     const more = missing.length > 3 ? `, +${missing.length - 3} more` : "";
@@ -161,6 +162,16 @@ function checkSkillsLink(): CheckResult {
   const overrides = skills.filter((s) => !resolvesInside(join(claudeSkills, s), join(skillsDir, s)));
   const note = overrides.length > 0 ? `; ${overrides.length} user override(s)` : "";
   return pass(name, `${claudeSkills} (${skills.length} skills from ${skillsDir}${note})`);
+}
+
+/** `yaco install` keeps a link that leads nowhere, for example to a disk that is not mounted, unless
+ * it led into the skills of a yaco. */
+function isKeptLink(entry: string): boolean {
+  try {
+    return !dirname(resolve(dirname(entry), readlinkSync(entry))).endsWith(sep + SKILLS_DIR_SHAPE);
+  } catch {
+    return false;
+  }
 }
 
 function resolvesInside(entry: string, target: string): boolean {

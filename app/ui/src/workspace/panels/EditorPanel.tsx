@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { isDiffTab, isFileTab, parseDiffTab } from '../../hooks/workspaceTypes'
+import { useCallback, useMemo, useState } from 'react'
+import { diffTabId, isDiffTab, isFileTab, parseDiffTab } from '../../hooks/workspaceTypes'
 import { editorTabByInstance } from '../../hooks/useLayoutState'
 import { editorTabView } from '../panelLayoutModel'
 import { fetchGitCompare } from '../../hooks/useApi'
+import { useSignalCount } from '../../hooks/useSSE'
+import { useSteadyLoad } from '../../hooks/useSteadyLoad'
 import type { GitChange } from '../../types'
-import type { CompareContext } from '../diff/DiffTab'
+import type { DiffFiles } from '../diff/DiffTab'
 import {
   useWorkspaceEnv, useWorkspaceDataContext, useWorkspaceSelection,
   useWorkspaceEditorBuffers, useWorkspaceEditorTabs,
@@ -50,43 +52,40 @@ export function EditorPanel() {
     compareBase: parsedDiff?.base, compareHead: parsedDiff?.compare,
   })
 
-  const isCompareDiff = !!(parsedDiff?.base && parsedDiff?.compare)
+  const diffPath = parsedDiff?.path
   const compareBase = parsedDiff?.base
   const compareHead = parsedDiff?.compare
+  const isCompareDiff = !!(compareBase && compareHead)
+  const { changes } = data.git
   const [compareList, setCompareList] = useState<{ key: string; files: GitChange[] } | null>(null)
 
-  useEffect(() => {
-    if (!isCompareDiff || !compareBase || !compareHead || !projectName) return
-    const key = `${compareBase}:${compareHead}`
-    const controller = new AbortController()
-    fetchGitCompare(projectName, compareBase, compareHead, worktree)
-      .then(result => { if (!controller.signal.aborted) setCompareList({ key, files: result.files }) })
-      .catch(() => { if (!controller.signal.aborted) setCompareList({ key, files: [] }) })
-    return () => controller.abort()
-  }, [isCompareDiff, compareBase, compareHead, projectName, worktree])
+  // A merge or a commit can change the list and leave the git status equal.
+  const signal = useSignalCount('git', { project: projectName, worktree: worktree ?? null })
+  useSteadyLoad(isCompareDiff && projectName ? `${projectName}:${worktree ?? ''}:${compareBase}:${compareHead}` : null, async isCurrent => {
+    const files = await fetchGitCompare(projectName, compareBase!, compareHead!, worktree).then(result => result.files, () => [])
+    if (isCurrent()) setCompareList({ key: `${compareBase}:${compareHead}`, files })
+  }, changes, signal)
 
-  const compareFiles = useMemo(() => {
-    if (!compareBase || !compareHead) return []
-    return compareList?.key === `${compareBase}:${compareHead}` ? compareList.files : []
-  }, [compareList, compareBase, compareHead])
-
-  const navigateCompareFile = useCallback((path: string) => {
-    if (!compareBase || !compareHead) return
-    const tabId = `diff:${path}?base=${encodeURIComponent(compareBase)}&compare=${encodeURIComponent(compareHead)}`
-    actions.openPreviewDiffTabByIdIn(instanceId, tabId)
+  const navigateDiffFile = useCallback((path: string) => {
+    actions.openPreviewDiffTabByIdIn(instanceId, diffTabId(path, compareBase, compareHead))
     commands.focusPane('editor', instanceId)
   }, [compareBase, compareHead, actions, commands, instanceId])
 
-  const compareContext = useMemo<CompareContext | undefined>(() => {
-    if (!isCompareDiff || !compareBase || !compareHead || !parsedDiff) return undefined
+  const diffFiles = useMemo<DiffFiles | undefined>(() => {
+    if (!diffPath) return undefined
+    const compared = compareList?.key === `${compareBase}:${compareHead}` ? compareList.files : []
     return {
-      base: compareBase,
-      compare: compareHead,
-      files: compareFiles,
-      currentPath: parsedDiff.path,
-      onNavigate: navigateCompareFile,
+      refs: isCompareDiff ? { base: compareBase, compare: compareHead } : undefined,
+      files: (isCompareDiff ? compared : changes).filter(({ path }) => !path.endsWith('/')),
+      currentPath: diffPath,
+      onNavigate: navigateDiffFile,
     }
-  }, [isCompareDiff, compareBase, compareHead, parsedDiff, compareFiles, navigateCompareFile])
+  }, [diffPath, isCompareDiff, compareBase, compareHead, compareList, changes, navigateDiffFile])
+
+  const handleOpenDiffFile = useCallback((path: string, line?: number) => {
+    if (line === undefined) commands.openFile(path)
+    else commands.openFileAtLine(path, line)
+  }, [commands])
 
   const handleFocusEditor = useCallback(() => commands.focusPane('editor', instanceId), [commands, instanceId])
   const handleCloseTab = useCallback(() => commands.closePane(instanceId), [commands, instanceId])
@@ -127,7 +126,8 @@ export function EditorPanel() {
       onFocusEditor={handleFocusEditor}
       onCloseTab={handleCloseTab}
       onFindFile={commands.showQuickOpen}
-      compareContext={compareContext}
+      onOpenDiffFile={handleOpenDiffFile}
+      diffFiles={diffFiles}
     />
   )
 }

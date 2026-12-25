@@ -13,6 +13,7 @@ export interface CodexThreadWindowRow {
   updated_at: number;
   git_branch: string | null;
   rollout_path: string | null;
+  cwd: string;
 }
 
 /** `substr` and not `LIKE`: `%` and `_` are legal in a path, and `LIKE` ignores case. The root
@@ -26,7 +27,7 @@ export function codexThreadWindow(cwd: string, limit: number): CodexThreadWindow
     try {
       return db
         .prepare(
-          `SELECT id, title, first_user_message, created_at, updated_at, git_branch, rollout_path
+          `SELECT id, title, first_user_message, created_at, updated_at, git_branch, rollout_path, cwd
            FROM threads WHERE (cwd = ? OR substr(cwd, 1, length(?)) = ?) AND archived = 0
              AND source NOT LIKE '{"subagent"%'
            ORDER BY updated_at DESC, id ASC LIMIT ?`,

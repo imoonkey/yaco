@@ -49,6 +49,17 @@ describe("yaco agent ask", () => {
     expect(await ask(["merge-12", "--close"], caller("lead"))).toEqual([]);
   });
 
+  it("closes a damaged question too, but not as the version of a tap", async () => {
+    await ask(MERGE, caller("lead"));
+    const file = askFile("id-lead", "merge-12");
+    writeFileSync(file, "{");
+    expect(await closeAsk("id-lead", "merge-12", AT)).toBe(false);
+    expect(existsSync(file)).toBe(true);
+    expect(await ask(["merge-12", "--close"], caller("lead"))).toEqual([]);
+    expect(existsSync(file)).toBe(false);
+    expect(await closeAsk("id-lead", "merge-12")).toBe(false);
+  });
+
   it("sends an agent of another agent to its parent", async () => {
     session("child", { spawnedBy: "agent", parentSession: "lead" });
     await expect(ask(MERGE, caller("child"))).rejects.toThrow("yaco agent send lead");

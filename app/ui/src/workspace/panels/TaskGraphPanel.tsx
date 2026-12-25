@@ -1,6 +1,9 @@
 import { Suspense, useCallback, useMemo } from 'react'
 import { toast } from 'sonner'
 import { TASKS_FILE_PATH } from '../../hooks/useTaskGraph'
+import { attachToTask } from '../../hooks/useApi'
+import { toastFailure } from '../../lib/write'
+import type { TaskV2 } from '../../tasks/model/taskModel'
 import { agentLook, type AgentLook, type AgentLooks } from '../../tasks/agentLook'
 import {
   useWorkspaceCommands,
@@ -48,6 +51,14 @@ export function TaskGraphPanel() {
     setMobilePane('files', 'tasks')
   }, [worktrees, selectWorktree, setFilesMode, setMobilePane])
 
+  const { startSession } = data.sessions
+  const projectPath = env.project.path
+  const handleStartAgent = useCallback((provider: string, task: TaskV2) => startSession(provider, {
+    cwd: task.worktreeStatus?.active ? `${projectPath}/.yaco/worktrees/${task.worktree}` : undefined,
+    prompt: `Do the task "${task.id}" of this project. Read it with: yaco task get ${task.id}`,
+    onNamed: name => { attachToTask(projectName, task.id, name).catch(e => toastFailure(`link ${name} to the task`, e)) },
+  }), [startSession, projectPath, projectName])
+
   const handleOpenTasksFile = useCallback(() => openFile(TASKS_FILE_PATH), [openFile])
   // Voice and Cmd+W go by the focused kind: an old 'editor' focus would send both to the wrong
   // place.
@@ -67,6 +78,7 @@ export function TaskGraphPanel() {
           activeSession={activeSession}
           agentLooks={agentLooks}
           onOpenTerminal={commands.clickSession}
+          onStartAgent={handleStartAgent}
           attentionTaskIds={env.attentionTaskIds}
         />
       </Suspense>

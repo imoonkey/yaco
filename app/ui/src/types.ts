@@ -135,6 +135,8 @@ export interface FileNode {
 export interface GitChange {
   path: string
   status: 'M' | 'A' | 'D' | 'U'
+  /** The old path of a renamed file. */
+  from?: string
 }
 
 export interface HistorySession {
@@ -146,5 +148,7 @@ export interface HistorySession {
   modified: string
   tokens: number | null
   gitBranch: string | null
+  /** Where the last turn ran. That folder can be gone. */
+  cwd: string
   liveSessionName: string | null
 }

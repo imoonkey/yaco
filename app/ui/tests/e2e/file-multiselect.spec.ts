@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/test'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   provisionWorkspace,
   createTestFile,
@@ -74,5 +76,29 @@ test.describe('File Explorer: multi-select', () => {
     await expect.poll(() => fileExistsOnServer(page, fixture.name, pathC), { timeout: 10_000 }).toBe(false)
     expect(await fileExistsOnServer(page, fixture.name, pathA)).toBe(true)
     expect(await fileExistsOnServer(page, fixture.name, pathB)).toBe(true)
+  })
+
+  test('two files with one name, dragged into one folder, stay two files', async ({ page }) => {
+    for (const dir of ['a', 'b', 'dest']) mkdirSync(join(fixture.path, dir))
+    writeFileSync(join(fixture.path, 'a/x.txt'), 'from a')
+    writeFileSync(join(fixture.path, 'b/x.txt'), 'from b')
+    const row = (name: string) => page.getByRole('treeitem').filter({ has: page.getByText(name, { exact: true }) })
+    await row('a').click()
+    await expect(row('x.txt')).toHaveCount(1)
+    await row('b').click()
+    await expect(row('x.txt')).toHaveCount(2)
+    await row('x.txt').first().click()
+    await row('x.txt').last().click({ modifiers: ['ControlOrMeta'] })
+
+    await row('x.txt').last().dragTo(row('dest'))
+
+    await expect(page.getByText(/^Failed to move 1 of 2 items: /)).toBeVisible()
+    const moved = readFileSync(join(fixture.path, 'dest/x.txt'), 'utf-8')
+    const [gone, kept] = moved === 'from a' ? ['a', 'b'] : ['b', 'a']
+    expect(existsSync(join(fixture.path, gone, 'x.txt'))).toBe(false)
+    expect(readFileSync(join(fixture.path, kept, 'x.txt'), 'utf-8')).toBe(`from ${kept}`)
+    // The tree shows the same: it opens the folder of the drop.
+    const names = page.getByRole('treeitem').getByText(/^(a|b|dest|x\.txt)$/)
+    await expect(names).toHaveText(gone === 'a' ? ['a', 'b', 'x.txt', 'dest', 'x.txt'] : ['a', 'x.txt', 'b', 'dest', 'x.txt'])
   })
 })

@@ -502,10 +502,27 @@ esac
     expect(git(other, "log", "-1", "--format=%s")).toBe("only-here.txt");
   });
 
+  it.each([false, true])("own folder gone, with a commit that only its detached HEAD has, --force: %s", (force) => {
+    const dir = mergedWorktree("leaf");
+    git(dir, "checkout", "-q", "--detach");
+    commit(dir, "only-here.txt");
+    const away = inRoot(join(root, "away"));
+    renameSync(dir, away);
+    const run = () => cleanupWorktree("leaf", { cwd: repo, base: "main", force });
+    if (force) {
+      expect(run().removed).toEqual({ worktree: false, branch: true });
+      return;
+    }
+    expect(run).toThrow(/has 1 commits that are on no branch/);
+    expect(hasBranch("task/leaf")).toBe(true);
+    renameSync(away, dir);
+    expect(git(dir, "log", "-1", "--format=%s")).toBe("only-here.txt");
+  });
+
   it("without --base, an unmerged branch keeps its worktree, as in --merged", () => {
     const dir = worktree("leaf");
     expect(row("leaf")).toMatchObject({ action: "keep", reason: expect.stringMatching(/not merged into main/) });
-    expect(() => clean("leaf")).toThrow(/not merged into main.*cleanup leaf --base <branch>/);
+    expect(() => clean("leaf")).toThrow(/not merged into main.*git pull.*--base <branch>/);
     expect(existsSync(dir)).toBe(true);
     expect(hasBranch("task/leaf")).toBe(true);
   });

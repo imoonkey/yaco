@@ -54,3 +54,5 @@ export function getProviderUi(provider?: string | null): ProviderUiConfig {
 export const startableProviders: ProviderId[] = (Object.keys(PROVIDER_UI) as ProviderId[]).filter(
   (id) => PROVIDER_UI[id].canStart,
 )
+
+export const agentProviders = startableProviders.filter(id => id !== 'shell')

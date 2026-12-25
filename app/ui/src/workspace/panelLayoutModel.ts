@@ -283,6 +283,7 @@ type NormCtx = {
 type ChildDraft = {
   node: LayoutNode
   basis: number | undefined
+  byHand: boolean
   grow: boolean
   hidden: boolean
 }
@@ -495,6 +496,7 @@ function normalizeGroup(raw: Record<string, unknown>, ctx: NormCtx): TabsNode {
 function toSplitChild(draft: ChildDraft): SplitChild {
   const child: SplitChild = { node: draft.node }
   if (draft.basis !== undefined) child.basis = draft.basis
+  if (draft.byHand) child.byHand = true
   if (draft.grow) child.grow = true
   if (draft.hidden) child.hidden = true
   return child
@@ -511,6 +513,7 @@ function normalizeSplit(raw: Record<string, unknown>, ctx: NormCtx): LayoutNode 
     drafts.push({
       node,
       basis: clampBasis(childRaw.basis, node, axis),
+      byHand: childRaw.byHand === true,
       grow: childRaw.grow === true,
       hidden: childRaw.hidden === true,
     })
@@ -602,6 +605,7 @@ function replaceGroupNode(node: LayoutNode, id: string, replacement: TabsNode): 
 function sidebarChild(node: LayoutNode, meta: SplitChild): SplitChild {
   const child: SplitChild = { node }
   if (meta.basis !== undefined) child.basis = meta.basis
+  if (meta.byHand) child.byHand = true
   if (meta.hidden) child.hidden = true
   return child
 }
@@ -789,7 +793,7 @@ export function resizeSplitChild(
     if (options.counter) updates.set(options.counter.childId, options.counter.basis)
     const resized = children.map((c) => {
       const next = updates.get(c.node.id)
-      return next === undefined ? c : { ...c, basis: Math.max(next, minForChild(c.node, axis)) }
+      return next === undefined ? c : { ...c, basis: Math.max(next, minForChild(c.node, axis)), byHand: true }
     })
     const containerBasis = options.containerBasis
     if (typeof containerBasis !== 'number' || !Number.isFinite(containerBasis) || containerBasis <= 0) {
@@ -806,6 +810,24 @@ export function resizeSplitChild(
     })
   })
   return withDesktop(layout, desktop)
+}
+
+/** Only for the render: about half of the column for Changes, unless the user gave it a size. */
+export function withRoomForChanges({ desktop, refSize }: WorkspacePanelLayout): LayoutNode {
+  const height = refSize?.h
+  if (!height) return desktop
+  const grow = (node: LayoutNode): LayoutNode => {
+    if (node.kind !== 'split') return node
+    const children = node.children.map(c => ({ ...c, node: grow(c.node) }))
+    const at = children.findIndex(({ node: child }) => child.kind === 'leaf' && child.panel === 'changes')
+    const changes = children[at]
+    if (node.axis !== 'col' || !changes || changes.byHand || changes.grow) return { ...node, children }
+    const others = visibleChildren(children).filter(c => c !== changes)
+      .reduce((sum, c) => sum + (c.grow ? minForChild(c.node, 'col') : c.basis ?? minForChild(c.node, 'col')) + SPLIT_HANDLE_PX, 0)
+    const basis = Math.max(changes.basis ?? 0, Math.min(height / 2, height - others))
+    return { ...node, children: children.map(c => (c === changes ? { ...c, basis } : c)) }
+  }
+  return grow(desktop)
 }
 
 function containsGroup(node: LayoutNode): boolean {

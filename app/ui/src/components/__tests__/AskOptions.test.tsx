@@ -100,9 +100,11 @@ describe('a question of an agent in the bell', () => {
   })
 
   it('stays when all is marked as read, and goes with its own X', () => {
-    render(bell([A]))
+    const blocked = { ...A, generation: 'b', ask: undefined, subject: { ...A.subject, sessionName: 'blocked' } } as AttentionItem
+    const view = render(bell([A, blocked]))
     tap('Mark all read')
-    expect(dismiss).not.toHaveBeenCalled()
+    expect(dismiss.mock.calls).toEqual([[blocked]])
+    view.rerender(bell([A]))
     tap('Dismiss')
     expect(dismiss).toHaveBeenCalledWith(A)
   })

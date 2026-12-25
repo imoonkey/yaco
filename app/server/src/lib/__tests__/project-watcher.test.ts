@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'fs'
 import { mkdtemp } from 'fs/promises'
 import { tmpdir } from 'os'
+import ignore from 'ignore'
 import { isAbsolute, join, relative, sep } from 'path'
 import { setTimeout as sleep } from 'timers/promises'
 
@@ -33,6 +34,7 @@ vi.mock('../projects', () => ({
 }))
 
 vi.mock('../worktree', () => ({ forgetDirty: vi.fn() }))
+vi.mock('../session-reconciler', () => ({ endReconcilerRest: vi.fn() }))
 
 vi.mock('../agent', () => ({
   isPathDescendantOrEqual: (candidatePath: string, rootPath: string) => {
@@ -50,9 +52,10 @@ vi.mock('../attention-runtime', () => ({
   notifyAttentionTaskChange: vi.fn(),
 }))
 
-import { notifyAttentionTaskChange } from '../attention-runtime'
+import { notifyAttentionSessionChange, notifyAttentionTaskChange } from '../attention-runtime'
 import { forgetDirty } from '../worktree'
-import { clearGitignoreCache } from '../gitignore'
+import { endReconcilerRest } from '../session-reconciler'
+import { clearGitignoreCache, getProjectGitignore } from '../gitignore'
 import {
   ensureWorktreeWatched,
   startProjectWatchers,
@@ -110,12 +113,54 @@ describe('project-watcher agent session refreshes', () => {
     }, { timeout: 2000 })
   })
 
+  it('signals a task change in a project that ignores .yaco/', async () => {
+    vi.mocked(getProjectGitignore).mockResolvedValueOnce(ignore().add('.yaco/'))
+    const tasksDir = join(projectDir, '.yaco/plan/tasks/inbox')
+    mkdirSync(tasksDir, { recursive: true })
+    mkdirSync(join(projectDir, '.yaco/cache'))
+    await startWatching(mock.projects)
+    vi.mocked(notifyAttentionTaskChange).mockClear()
+    mock.emitCalls = []
+    writeFileSync(join(projectDir, '.yaco/cache/a'), '')
+    await sleep(400)
+    expect(mock.emitCalls).not.toContain('filetree')
+    writeFileSync(join(tasksDir, 'tasks.json'), '{}')
+    await vi.waitFor(() => expect(mock.emitCalls).toContain('tasks'))
+    expect(notifyAttentionTaskChange).toHaveBeenCalled()
+  })
+
   it('emits sessions refresh for a session in no project', async () => {
     await startProjectWatchers([{ name: 'project', path: projectDir }])
     await vi.waitFor(() => expect(mock.emitCalls).toContain('sessions'))
     mock.emitCalls.length = 0
     writeSession('child-elsewhere', '/no/project')
     await vi.waitFor(() => expect(mock.emitCalls).toContain('sessions'))
+  })
+
+  it('gives no signal for a write of an equal state, and one for the next change', async () => {
+    const write = (status: string) => {
+      const file = join(mock.sessionsDir, 'busy.json')
+      writeFileSync(`${file}.tmp`, JSON.stringify({ handle: 'busy', status }))
+      renameSync(`${file}.tmp`, file)
+    }
+    await startWatching([])
+    write('processing')
+    await vi.waitFor(() => expect(notifyAttentionSessionChange).toHaveBeenCalled())
+    await sleep(400)
+    mock.emitCalls = []
+    vi.mocked(notifyAttentionSessionChange).mockClear()
+    vi.mocked(endReconcilerRest).mockClear()
+
+    write('processing')
+    await sleep(400)
+    expect(mock.emitCalls).not.toContain('sessions')
+    expect(notifyAttentionSessionChange).not.toHaveBeenCalled()
+    expect(endReconcilerRest).not.toHaveBeenCalled()
+
+    write('idle')
+    await vi.waitFor(() => expect(mock.emitCalls).toContain('sessions'))
+    expect(notifyAttentionSessionChange).toHaveBeenCalled()
+    expect(endReconcilerRest).toHaveBeenCalled()
   })
 
   it('emits sessions refresh when a primed agent session state file is deleted', async () => {
@@ -253,11 +298,18 @@ describe('hardVerdict (watch-prune rules)', () => {
     expect(hardVerdict('.yaco/worktrees/wt/logs/traffic/request.json')).toBe(true)
   })
 
+  it('keeps the tasks and the folders above them', () => {
+    for (const rel of ['.yaco', '.yaco/plan', '.yaco/plan/tasks', '.yaco/plan/tasks/x.json']) expect(hardVerdict(rel)).toBe(false)
+  })
+
+  it('leaves the lock of the tasks and a repository below the root to the gitignore check', () => {
+    for (const rel of ['.yaco/plan/tasks/.lock.d', '.yaco/plan/tasks/.lock.d/owner', '.yaco/plan/.git', '.yaco/plan/.git/HEAD']) expect(hardVerdict(rel)).toBeUndefined()
+  })
+
   it('defers everything else to the gitignore check', () => {
     expect(hardVerdict('src/index.ts')).toBeUndefined()
     expect(hardVerdict('dist')).toBeUndefined()
-    expect(hardVerdict('.yaco/plan/tasks/x.json')).toBeUndefined()
-    expect(hardVerdict('.yaco')).toBeUndefined()
+    expect(hardVerdict('.yaco/plan/notes.md')).toBeUndefined()
   })
 })
 

@@ -1,3 +1,4 @@
+import { foldWidth } from '../lib/cjk'
 import { sanitizeSummary } from './sanitizeSummary'
 import type { AgentSession, HistorySession } from '../types'
 
@@ -152,7 +153,7 @@ function wildcardToRegex(term: string): RegExp | null {
     } else if (char === '?') {
       pattern += '\\S'
     } else {
-      pattern += char.replace(/[\\^$+?.()|[\]{}]/g, '\\$&')
+      pattern += foldWidth(char).replace(/[\\^$*+?.()|[\]{}]/g, '\\$&')
     }
   }
   return compileSearchRegex(pattern)
@@ -211,7 +212,7 @@ function parseSearchQuery(query: string): ParsedSearchQuery {
     terms: queryTerms(trimmed).map(term => (
       hasWildcard(term)
         ? { kind: 'pattern', regex: wildcardToRegex(term) }
-        : { kind: 'literal', value: term }
+        : { kind: 'literal', value: foldWidth(term) }
     )),
   }
 }
@@ -258,9 +259,10 @@ function queryMatchPositions(text: string, query: ParsedSearchQuery): Set<number
   if (query.kind === 'empty') return new Set()
 
   const positions = new Set<number>()
+  const folded = foldWidth(text)
 
   for (const term of query.terms) {
-    const termMatch = termMatchPositions(text, term)
+    const termMatch = termMatchPositions(folded, term)
     if (!termMatch) return null
     for (const position of termMatch) positions.add(position)
   }

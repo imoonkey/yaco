@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { ProviderIcon } from '../components/SessionIcons'
 import { formatRelativeTime } from '../lib/formatTime'
-import { startSession } from '../hooks/useApi'
+import { toast } from 'sonner'
+import { resumeSession } from '../hooks/useApi'
 import { SearchHighlightedText } from './SearchHighlightedText'
 import { fieldMatch, type SearchMatch } from './sessionSearch'
 import type { HistorySession } from '../types'
@@ -92,7 +93,6 @@ export function WorkspaceHistoryList({
   history,
   loading,
   resumingId,
-  projectPath,
   setResumingId,
   onResumed,
   onGoLive,
@@ -102,7 +102,6 @@ export function WorkspaceHistoryList({
   history: HistorySession[] | null
   loading: boolean
   resumingId: string | null
-  projectPath: string
   setResumingId: (id: string | null) => void
   onResumed: (sessionName: string) => void
   onGoLive: (liveSessionName: string) => void
@@ -116,7 +115,8 @@ export function WorkspaceHistoryList({
     setResumingId(entry.id)
     try {
       const name = entry.title ?? `${entry.provider}-resume-${++resumeCounter}`
-      const handle = await startSession(entry.provider, projectPath, entry.id, name)
+      const { name: handle, folderGone } = await resumeSession(entry, name)
+      if (folderGone) toast.message(`The folder of ${handle} is gone: it goes on in the main folder`, { description: entry.cwd })
       onResumed(handle)
     } catch (e) {
       setResumingId(null)

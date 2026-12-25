@@ -12,6 +12,7 @@ export interface HistorySession {
   modified: string
   tokens: number | null
   gitBranch: string | null
+  cwd: string
   liveSessionName: string | null
 }
 
@@ -48,6 +49,7 @@ export async function getHistory(
     modified: row.updatedAt,
     tokens: row.tokens,
     gitBranch: row.gitBranch,
+    cwd: row.cwd,
     liveSessionName: liveMap.get(row.sessionId) ?? null,
   }))
 }

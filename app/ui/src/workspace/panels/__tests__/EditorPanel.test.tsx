@@ -12,6 +12,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { EditorPanel, editorPanelDef } from '../EditorPanel'
+import type { GitChange } from '../../../types'
 import { PanelInstanceProvider } from '../../panelInstance'
 import {
   DEFAULT_LAYOUT, type FileState, type WorkspaceLayout,
@@ -48,7 +49,7 @@ vi.mock('../../../hooks/useApi', async (importOriginal) => {
     ...actual,
     fetchGitBaseline: vi.fn().mockResolvedValue({ content: '', exists: false }),
     fetchGitDiff: vi.fn().mockResolvedValue(''),
-    fetchGitCompare: vi.fn().mockResolvedValue({ files: [], stats: { added: 0, deleted: 0 } }),
+    fetchGitCompare: vi.fn().mockResolvedValue({ base: 'main', files: [], stats: { added: 0, deleted: 0 }, commits: [] }),
   }
 })
 
@@ -74,7 +75,7 @@ afterEach(cleanup)
 beforeEach(() => {
   mockFetchGitBaseline.mockReset().mockResolvedValue({ content: '', exists: false })
   mockFetchGitDiff.mockReset().mockResolvedValue('')
-  mockFetchGitCompare.mockReset().mockResolvedValue({ files: [], stats: { added: 0, deleted: 0 } })
+  mockFetchGitCompare.mockReset().mockResolvedValue({ base: 'main', files: [], stats: { added: 0, deleted: 0 }, commits: [] })
 })
 
 // A minimal unified diff so the diff view renders its toolbar (and the compare ref
@@ -114,6 +115,7 @@ type EditorPanelHarnessInput = {
   // A queued voice insert ({ text, key, instanceId, filePath }) on the voice surface.
   editorInsert?: { text: string; key: number; instanceId?: string; filePath?: string }
   // A go-to-line request on the selection ({ key, path, line, instanceId? }).
+  changes?: GitChange[]
   jumpRequest?: { key: number; path: string; line: number; instanceId?: string }
   // When true, the screen voice surface marks the editor mic eligible.
   voiceEditorEligible?: boolean
@@ -143,7 +145,7 @@ function makeEditorPanelCommands() {
     closePane: vi.fn(), focusPane: vi.fn(), movePane: vi.fn(),
     clickSession: vi.fn(), openRow: vi.fn(),
     setSelectedFilePath: vi.fn(), setExplorerFocusedPath: vi.fn(), setFocusTarget: vi.fn(),
-    revealPathInFiles: vi.fn(), expandFolderInFiles: vi.fn(), setFilesMode: vi.fn(),
+    expandFolderInFiles: vi.fn(), setFilesMode: vi.fn(),
     showQuickOpen: vi.fn(), closeFocusedSurface: vi.fn(), toggleTasks: vi.fn(), showTasks: vi.fn(),
     collapsePanel: vi.fn(), resizeSplitChild: vi.fn(), toggleDock: vi.fn(), toggleActivity: vi.fn(),
     resetLayout: vi.fn(),
@@ -183,7 +185,7 @@ function buildContexts(input: EditorPanelHarnessInput) {
   } as unknown as WorkspaceEnv
 
   const data = {
-    git: { changes: [] },
+    git: { changes: input.changes ?? [] },
     sessions: { liveSessionHandles: new Set<string>() },
   } as unknown as WorkspaceData
 
@@ -442,8 +444,8 @@ describe('EditorPanel — compare diff tabs', () => {
   it('derives compare context from a self-describing diff tab id', async () => {
     mockFetchGitDiff.mockResolvedValue(FOO_DIFF)
     mockFetchGitCompare.mockResolvedValue({
-      files: [{ path: 'src/foo.ts', status: 'M' }, { path: 'src/bar.ts', status: 'M' }],
-      stats: { added: 1, deleted: 1 },
+      base: 'main', files: [{ path: 'src/foo.ts', status: 'M' }, { path: 'src/bar.ts', status: 'M' }],
+      stats: { added: 1, deleted: 1 }, commits: [],
     })
     renderEditorPanel({ instanceId: 'editor:2', tabId: 'diff:src/foo.ts?base=main&compare=HEAD' })
     await waitFor(() =>
@@ -458,8 +460,8 @@ describe('EditorPanel — compare diff tabs', () => {
   it('navigating compare files opens the sibling diff IN THIS instance and focuses it', async () => {
     mockFetchGitDiff.mockResolvedValue(FOO_DIFF)
     mockFetchGitCompare.mockResolvedValue({
-      files: [{ path: 'src/foo.ts', status: 'M' }, { path: 'src/bar.ts', status: 'M' }],
-      stats: { added: 1, deleted: 1 },
+      base: 'main', files: [{ path: 'src/foo.ts', status: 'M' }, { path: 'src/bar.ts', status: 'M' }],
+      stats: { added: 1, deleted: 1 }, commits: [],
     })
     const { actions, commands } = renderEditorPanel({
       instanceId: 'editor:2', tabId: 'diff:src/foo.ts?base=main&compare=HEAD',
@@ -469,6 +471,30 @@ describe('EditorPanel — compare diff tabs', () => {
     expect(actions.openPreviewDiffTabByIdIn).toHaveBeenCalledWith('editor:2', 'diff:src/bar.ts?base=main&compare=HEAD')
     expect(commands.openDiffTabId).not.toHaveBeenCalled()
     expect(commands.focusPane).toHaveBeenCalledWith('editor', 'editor:2')
+  })
+
+  it('steps through the changes of the working tree, also over a binary file', async () => {
+    mockFetchGitDiff.mockResolvedValue('diff --git a/b.bin b/b.bin\nBinary files a/b.bin and b/b.bin differ\n')
+    const changes = [{ path: 'a.ts', status: 'M' }, { path: 'b.bin', status: 'M' }, { path: 'dir/', status: 'U' }, { path: 'c.ts', status: 'M' }]
+    const { actions } = renderEditorPanel({ instanceId: 'editor:2', tabId: 'diff:b.bin', changes: changes as GitChange[] })
+    expect(await screen.findByText('Binary file changed')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^2\s*\/\s*3$/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Next file' }))
+    expect(actions.openPreviewDiffTabByIdIn).toHaveBeenCalledWith('editor:2', 'diff:c.ts')
+  })
+
+  it('copies the reference of a line, and of a range with Shift, and opens the file', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    mockFetchGitDiff.mockResolvedValue(FOO_DIFF)
+    const { commands, container } = renderEditorPanel({ instanceId: 'editor:2', tabId: 'diff:src/foo.ts' })
+    await screen.findByTestId('diff-scroller')
+    const line = (n: number) => container.querySelector(`[data-copy-line="${n}"]`)!
+    fireEvent.click(line(2))
+    fireEvent.click(line(1), { shiftKey: true })
+    expect(writeText.mock.calls).toEqual([['src/foo.ts:2'], ['src/foo.ts:1-2']])
+    fireEvent.click(screen.getByRole('button', { name: 'Open file' }))
+    expect(commands.openFileAtLine).toHaveBeenCalledWith('src/foo.ts', 2)
   })
 
   it('does not fetch a compare list for a plain (non-compare) diff tab', async () => {

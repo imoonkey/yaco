@@ -55,6 +55,7 @@ export function SessionItem({
   onRename,
   onOpenBeside,
   onContinue,
+  onShowChanges,
   onMarkSubtreeRead,
   onDragStart,
   onDragEnd,
@@ -94,6 +95,7 @@ export function SessionItem({
   onRename?: (newName: string) => void
   onOpenBeside?: () => void
   onContinue?: (provider: string) => void
+  onShowChanges?: () => void
   onMarkSubtreeRead?: () => void
   onDragStart?: (e: React.DragEvent) => void
   onDragEnd?: () => void
@@ -326,6 +328,7 @@ export function SessionItem({
           {onPin && <MenuItem label={pinned ? 'Unpin' : 'Pin to top'} onClick={() => { menu.close(); onPin() }} />}
           {onRename && <MenuItem label="Rename" onClick={startRename} />}
           {onOpenBeside && <MenuItem label="Open beside" onClick={() => { menu.close(); onOpenBeside() }} />}
+          {onShowChanges && <MenuItem label="Show changes" onClick={() => { menu.close(); onShowChanges() }} />}
           {onContinue && continueProviders.map(provider => (
             <MenuItem
               key={provider}

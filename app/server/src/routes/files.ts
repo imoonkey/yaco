@@ -94,6 +94,26 @@ function validateNewPath(projectPath: string, filePath: string): string | null {
 /** A read of a pipe or a device can wait forever, and it holds one of the few I/O threads. */
 const NOT_A_FILE = 'not a regular file'
 
+/** One at a time for all names of a project: two paths can lead to one entry, by a link or by the
+ * case. Not for all projects: a write on a network disk that is away never ends. */
+const takeName = <T>(project: string, fn: () => Promise<T>): Promise<T> => withKeyedLock(`file names of ${project}`, fn)
+
+/** The page moves all selected files at once, and a rename writes over a file without a word. False
+ * when the name is taken. */
+const renameToFree = (project: string, from: string, to: string): Promise<boolean> => takeName(project, async () => {
+  const [source, target] = await Promise.all([lstat(from), lstat(to).catch((err: NodeJS.ErrnoException) => {
+    if (err.code !== 'ENOENT') throw err
+    return null
+  })])
+  if (target) {
+    // The disk of a Mac finds `a` also as `A`: the folder then has no entry with the new name.
+    const isSource = target.ino === source.ino && target.dev === source.dev && differOnlyInForm(from, to)
+    if (!isSource || (await readdir(dirname(to))).includes(basename(to))) return false
+  }
+  await fsRename(from, to)
+  return true
+})
+
 const app = new Hono<ProjectEnv>()
 
 app.get('/:project', withProject, async (c) => {
@@ -229,7 +249,7 @@ app.put('/:project/content', withProject, async (c) => {
     if (!absPath || await lstat(absPath).catch(() => null)) return fail(c, 404, 'File not found')
     await mkdir(dirname(absPath), { recursive: true })
     try {
-      await writeFile(absPath, content, { encoding: 'utf-8', flag: 'wx' })
+      await takeName(proj.path, () => writeFile(absPath, content, { encoding: 'utf-8', flag: 'wx' }))
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
       return fail(c, 409, 'revision conflict')
@@ -237,8 +257,8 @@ app.put('/:project/content', withProject, async (c) => {
     return c.json({ revision: (await stat(absPath)).mtimeMs }, 201)
   }
 
-  // The check of the revision and the write are one step for each file.
-  return withKeyedLock(result.path, async () => {
+  // The check of the revision and the write are one step, and no move puts another file there between.
+  return takeName(proj.path, async () => {
     const info = await stat(result.path)
     if (!info.isFile()) return fail(c, 400, NOT_A_FILE)
     if (baseRevision != null && info.mtimeMs !== baseRevision) {
@@ -261,10 +281,14 @@ app.post('/:project/create-file', withProject, async (c) => {
 
   const absPath = validateNewPath(proj.path, filePath)
   if (!absPath) return c.json({ error: 'invalid path' }, 400)
-  if (existsSync(absPath)) return c.json({ error: 'already exists' }, 409)
 
   await mkdir(dirname(absPath), { recursive: true })
-  await writeFile(absPath, '', 'utf-8')
+  try {
+    await takeName(proj.path, () => writeFile(absPath, '', { flag: 'wx' }))
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
+    return c.json({ error: 'already exists' }, 409)
+  }
   return c.json({ path: filePath })
 })
 
@@ -277,7 +301,7 @@ app.post('/:project/create-dir', withProject, async (c) => {
   if (!absPath) return c.json({ error: 'invalid path' }, 400)
   if (existsSync(absPath)) return c.json({ error: 'already exists' }, 409)
 
-  await mkdir(absPath, { recursive: true })
+  await takeName(proj.path, () => mkdir(absPath, { recursive: true }))
   return c.json({ path: dirPath })
 })
 
@@ -291,14 +315,7 @@ app.post('/:project/rename', withProject, async (c) => {
 
   const absNew = validateNewPath(proj.path, newPath)
   if (!absNew) return c.json({ error: 'invalid new path' }, 400)
-  const [source, target] = await Promise.all([lstat(resolvedOld.path), lstat(absNew).catch(() => null)])
-  if (target) {
-    // The disk of a Mac finds `a` also as `A`: the folder then has no entry with the new name.
-    const isSource = target.ino === source.ino && target.dev === source.dev && differOnlyInForm(resolvedOld.path, absNew)
-    if (!isSource || (await readdir(dirname(absNew))).includes(basename(absNew))) return fail(c, 409, 'target already exists')
-  }
-
-  await fsRename(resolvedOld.path, absNew)
+  if (!await renameToFree(proj.path, resolvedOld.path, absNew)) return fail(c, 409, 'target already exists')
   return c.json({})
 })
 
@@ -313,9 +330,7 @@ app.post('/:project/move', withProject, async (c) => {
   const targetRel = join(destDir, basename(sourcePath))
   const absTarget = validateNewPath(proj.path, targetRel)
   if (!absTarget) return c.json({ error: 'invalid target path' }, 400)
-  if (await lstat(absTarget).catch(() => null)) return c.json({ error: 'target already exists' }, 409)
-
-  await fsRename(resolvedSource.path, absTarget)
+  if (!await renameToFree(proj.path, resolvedSource.path, absTarget)) return fail(c, 409, 'target already exists')
   return c.json({ newPath: targetRel })
 })
 

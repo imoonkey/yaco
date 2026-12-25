@@ -2,6 +2,8 @@ import { useState, useEffect, useMemo } from 'react'
 import { fetchGitBaseline, fetchGitDiff } from '../hooks/useApi'
 import { buildEditorBufferDiff } from '../lib/editorBufferDiff'
 import { parseDiff, type DiffHunk, type ParsedFileDiff } from '../lib/parseDiff'
+import { useSignalCount } from '../hooks/useSSE'
+import { useSteadyLoad } from '../hooks/useSteadyLoad'
 import { useThrottledValue } from '../hooks/useThrottledValue'
 
 // Or a large document is compared again at each keystroke.
@@ -30,6 +32,9 @@ export function useWorkspaceDiff(opts: UseWorkspaceDiffOpts) {
     projectName, worktree, gitData, compareBase, compareHead,
   } = opts
 
+  // A second edit of the same lines leaves the git status, and so `gitData`, as it was.
+  const signal = useSignalCount('git', { project: projectName, worktree: worktree ?? null })
+
   // One diff and one baseline, each with the key that it belongs to.
   const [diff, setDiff] = useState<(DiffState & { key: string }) | null>(null)
   const [baseline, setBaseline] = useState<{ key: string; content: string; exists: boolean } | null>(null)
@@ -52,37 +57,34 @@ export function useWorkspaceDiff(opts: UseWorkspaceDiffOpts) {
       return
     }
     const key = activeDiffCacheKey
-    const controller = new AbortController()
     setDiff(prev => prev?.key === key && (prev.parsed || prev.loading) ? prev : { key, raw: null, parsed: null, loading: true })
+  }, [activeDiffCacheKey, activeDiffPath, gitData, signal])
 
-    fetchGitDiff(projectName, activeDiffPath, compareBase ?? undefined, compareHead ?? undefined, worktree)
-      .then(raw => {
-        if (controller.signal.aborted) return
-        // An equal answer renders nothing.
-        setDiff(prev => prev?.raw === raw ? prev : { key, raw, parsed: parseDiff(raw, activeDiffPath), loading: false })
-      })
-      .catch(() => {
-        if (controller.signal.aborted) return
-        setDiff(prev => prev && { ...prev, loading: false })
-      })
-
-    return () => controller.abort()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeDiffCacheKey, projectName, worktree, gitData, compareBase, compareHead])
+  useSteadyLoad(activeDiffCacheKey && `${projectName}:${activeDiffCacheKey}`, async isCurrent => {
+    const key = activeDiffCacheKey!
+    try {
+      const raw = await fetchGitDiff(projectName, activeDiffPath!, compareBase ?? undefined, compareHead ?? undefined, worktree)
+      if (!isCurrent()) return
+      // An equal answer renders nothing.
+      setDiff(prev => prev?.raw === raw ? prev : { key, raw, parsed: parseDiff(raw, activeDiffPath!), loading: false })
+    } catch {
+      if (isCurrent()) setDiff(prev => prev && { ...prev, loading: false })
+    }
+  }, gitData, signal)
 
   // Against HEAD and from the buffer, so that saved and unsaved edits use the same lines.
   useEffect(() => {
     if (!activeFilePath || !editorBaselineKey || !activeFileContentReady) return
-    const controller = new AbortController()
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setBaseline(prev => prev?.key === editorBaselineKey ? prev : null)
-    fetchGitBaseline(projectName, activeFilePath, worktree)
-      .then(({ content, exists }) => {
-        if (!controller.signal.aborted) setBaseline({ key: editorBaselineKey, content, exists })
-      })
-      .catch(() => {}) // The last baseline stays until the next git signal.
-    return () => controller.abort()
-  }, [activeFilePath, activeFileContentReady, editorBaselineKey, projectName, worktree, gitData])
+  }, [activeFilePath, activeFileContentReady, editorBaselineKey])
+
+  useSteadyLoad(activeFileContentReady ? editorBaselineKey : null, async isCurrent => {
+    try {
+      const { content, exists } = await fetchGitBaseline(projectName, activeFilePath!, worktree)
+      if (isCurrent()) setBaseline({ key: editorBaselineKey!, content, exists })
+    } catch { /* The last baseline stays until the next git signal. */ }
+  }, gitData, signal)
 
   const activeDiff = diff?.key === activeDiffCacheKey ? diff : null
 

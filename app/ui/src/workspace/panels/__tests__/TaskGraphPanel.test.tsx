@@ -12,6 +12,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { TaskGraphPanel, taskGraphPanelDef } from '../TaskGraphPanel'
+import type { StartOptions } from '../../useWorkspaceSessions'
 import type { AgentLooks } from '../../../tasks/agentLook'
 import { TASKS_FILE_PATH } from '../../../hooks/useTaskGraph'
 import {
@@ -35,11 +36,14 @@ type TaskScreenProps = {
   agentLooks?: AgentLooks
   onOpenWorktree?: (slug: string) => void
   onOpenTerminal?: (handle: string) => void
+  onStartAgent?: (provider: string, task: object) => Promise<void>
   attentionTaskIds?: { blocked: Set<string>; done: Set<string> }
 }
 let taskGraphPanelCapturedProps: TaskScreenProps | null = null
 
 const toastError = vi.hoisted(() => vi.fn())
+const attachToTask = vi.hoisted(() => vi.fn(async () => {}))
+vi.mock('../../../hooks/useApi', async (original) => ({ ...await original<object>(), attachToTask }))
 vi.mock('sonner', () => ({ toast: { error: toastError } }))
 vi.mock('../../../tasks/TaskScreen', () => ({
   TaskScreen: (props: TaskScreenProps) => {
@@ -72,9 +76,11 @@ const taskGraphPanelSelection = {
   activeSession: 'sess-active',
 } as unknown as WorkspaceSelection
 
+const startSession = vi.fn(async (_provider: string, options: StartOptions) => options.onNamed?.('claude-new'))
 const taskGraphPanelData = (sessionsLoaded = true) => ({
   sessionsLoaded,
   sessions: {
+    startSession,
     projectSessions: [{ name: 'handle-live', status: 'processing' }, { name: 'handle-done', status: 'idle' }],
     getSessionWait: (name: string) => (name === 'handle-done' ? { kind: 'ready' } : undefined),
   },
@@ -168,6 +174,19 @@ describe('TaskGraphPanel — prop wiring into the lazy TaskScreen', () => {
     expect(taskGraphPanelSelectWorktree).toHaveBeenCalledWith('/demo/.yaco/worktrees/fix')
     expect(taskGraphPanelSetFilesMode).toHaveBeenCalledWith('tree')
     expect(taskGraphPanelSetMobilePane).toHaveBeenCalledWith('files', 'tasks')
+  })
+
+  it.each([
+    ['its worktree', { worktree: 'fix', worktreeStatus: { active: true } }, '/demo/.yaco/worktrees/fix'],
+    ['the main folder without one', { worktree: 'fix' }, undefined],
+  ])('starts an agent on a task in %s, and links it', async (_where, over, cwd) => {
+    renderTaskGraphPanel(<TaskGraphPanel />)
+    await screen.findByTestId('task-graph-panel-screen')
+    attachToTask.mockRejectedValueOnce(new Error('locked'))
+    await taskGraphPanelCapturedProps?.onStartAgent?.('claude', { id: 'T1', ...over })
+    expect(startSession).toHaveBeenLastCalledWith('claude', expect.objectContaining({ cwd, prompt: expect.stringContaining('yaco task get T1') }))
+    expect(attachToTask).toHaveBeenLastCalledWith('demo', 'T1', 'claude-new')
+    await vi.waitFor(() => expect(toastError).toHaveBeenLastCalledWith(expect.stringContaining('link claude-new to the task'), expect.anything()))
   })
 
   it('wires onOpenFile and onOpenTerminal straight to the commands surface', async () => {

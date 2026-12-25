@@ -36,6 +36,18 @@ describe("compile cache of the launcher", () => {
     },
   );
 
+  it("loses the entries of older builds at an install", () => {
+    const old = join(home, "cache", "compile", "v1", "old");
+    mkdirSync(old, { recursive: true });
+    const flags = ["--skip-hooks", "--skip-links", "--skip-doctor", "--no-registry", "--cli-only"];
+    expect(run(["install", ...flags, "--dry-run"]).status).toBe(0);
+    expect(existsSync(old)).toBe(true);
+    expect(run(["install", ...flags]).status).toBe(0);
+    expect(existsSync(old)).toBe(false);
+    expect(run(["--help"]).status).toBe(0);
+    expect(cached().length).toBeGreaterThan(0);
+  });
+
   it("does not create a YACO home", () => {
     expect(run(["--help"]).status).toBe(0);
     expect(existsSync(home)).toBe(false);

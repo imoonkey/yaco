@@ -20,6 +20,7 @@ import { CliError, ErrCode } from "../errors.ts";
 import { PLAN_DIR, WORKTREES_DIR } from "../paths/index.ts";
 import { isPidAlive } from "../task/lock.ts";
 import {
+  baseRef,
   branchExists,
   defaultBase,
   ensureExcluded,
@@ -41,6 +42,8 @@ export interface CreateResult {
   path: string;
   base: string;
   reused: boolean;
+  /** The branch was there before, with its commits. */
+  hadBranch: boolean;
 }
 
 export function createWorktree(slug: string, opts: CreateOptions = {}): CreateResult {
@@ -58,7 +61,7 @@ export function createWorktree(slug: string, opts: CreateOptions = {}): CreateRe
     if (isWorktreeRegistered(repoRoot, resolvedDir)) {
       if (provisionStopped(worktreeDir)) provision(repoRoot, worktreeDir);
       else provisionPlanStore(repoRoot, worktreeDir);
-      return { slug, branch, path: worktreeDir, base, reused: true };
+      return { slug, branch, path: worktreeDir, base, reused: true, hadBranch: true };
     }
     throw new CliError(
       ErrCode.CONFLICT,
@@ -66,8 +69,9 @@ export function createWorktree(slug: string, opts: CreateOptions = {}): CreateRe
     );
   }
 
-  const hasBranch = branchExists(repoRoot, branch);
-  if (!hasBranch && !branchExists(repoRoot, base)) {
+  const hadBranch = branchExists(repoRoot, branch);
+  const start = baseRef(repoRoot, base);
+  if (!hadBranch && !branchExists(repoRoot, start)) {
     throw new CliError(
       ErrCode.NOT_FOUND,
       `the base "${base}" has no commit in ${repoRoot} — make a first commit, or name another branch with --base`,
@@ -76,9 +80,11 @@ export function createWorktree(slug: string, opts: CreateOptions = {}): CreateRe
 
   mkdirSync(dirname(worktreeDir), { recursive: true });
 
-  const args = hasBranch
+  // From `origin/main` git would make that the upstream, and a push would go there.
+  const track = start.startsWith("refs/remotes/") ? ["--no-track"] : [];
+  const args = hadBranch
     ? ["worktree", "add", worktreeDir, branch]
-    : ["worktree", "add", worktreeDir, "-b", branch, base];
+    : ["worktree", "add", ...track, worktreeDir, "-b", branch, start];
   const r = runGit(args, repoRoot);
   if (r.status !== 0) {
     // A git hook can fail after git made the worktree. With a marker, the worktree
@@ -98,7 +104,7 @@ export function createWorktree(slug: string, opts: CreateOptions = {}): CreateRe
 
   provision(repoRoot, worktreeDir);
 
-  return { slug, branch, path: worktreeDir, base, reused: false };
+  return { slug, branch, path: worktreeDir, base, reused: false, hadBranch };
 }
 
 function provisionPlanStore(repoRoot: string, worktreeDir: string): void {

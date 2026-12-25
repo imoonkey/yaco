@@ -45,11 +45,9 @@ checkout** — everything it plants comes out of the installed package.
 2. **`yaco install`** (this command, `cli/src/commands/install.ts`) does the
    rest: writes `${YACO_HOME}/agent-wrapper.sh`, merges yaco-owned entries
    into `~/.claude/settings.json` + `~/.codex/hooks.json` (preserving
-   unrelated user entries, dropping legacy `bash ".../hook-v2.sh"` shell-hook
-   groups left by pre-yaco installs), plants per-skill symlinks into the real
+   unrelated user entries), plants per-skill symlinks into the real
    directory `~/.claude/skills` (and `~/.agents/skills` → `~/.claude/skills`),
-   removes legacy `$BIN_DIR/{mt, multmux}` symlinks, runs the workspace
-   `npm install`, upserts `{id:"yaco", path: repoRoot}` into
+   runs the workspace `npm install`, upserts `{id:"yaco", path: repoRoot}` into
    `${YACO_HOME}/projects.json`, then runs `yaco doctor`.
 
 Idempotent: re-running `yaco install` is a no-op (snapshot diff is empty).
@@ -145,12 +143,11 @@ and what that costs a skill author.
 
 Container migration and conflicts: a whole-dir symlink at `~/.claude/skills`
 pointing at **a** yaco skills directory (relative targets resolved against the
-link's directory, never cwd) is migrated in place without `--force`, as is a
-dangling one; a symlink into anything else is **refused** (`CONFLICT`) unless
+link's directory, never cwd) is migrated in place without `--force`; a symlink into anything else, also a dangling one, is **refused** (`CONFLICT`) unless
 `--force`; a regular file there is refused unconditionally (`IO`). Per-skill
 merge is additive: a same-name real file/dir is **kept** (never clobbered, even
-with `--force`, reported as `keep <name>`), a live foreign link is skipped
-without `--force`, a dangling link is replaced. Links already on target are
+with `--force`, reported as `keep <name>`), a foreign link is skipped
+without `--force`, also a dangling one. Links already on target are
 silent no-ops, which keeps re-runs idempotent. `--skip-links` leaves everything
 alone.
 
@@ -168,7 +165,8 @@ shape locates the candidate; identity decides. Taking the layout as proof was
 tried and is wrong for exactly the reason it is wrong for the registry: a
 dotfiles repo or a forked skill source can carry those three directories, and
 retargeting *those* links is the one thing an additive install promises never to
-do. A dangling target is repaired whoever made it — it serves nobody.
+do. Only for a target that is gone does the shape alone decide: a deleted clone has no
+manifest to read. Any other dangling link stays, because its disk can be not mounted.
 
 `yaco doctor`'s `skills-link` check mirrors the installer's tolerance: it
 requires every shipped skill name to resolve inside the real-directory
@@ -197,7 +195,8 @@ be on `$PATH` wherever a hook fires**. This is the ordinary npm global-bin
 contract.
 
 The launcher keeps the compiled bundles in `$YACO_HOME/cache/compile`, because hooks
-start `yaco` at each event. You can delete this folder. Without a YACO home there is
+start `yaco` at each event. `yaco install` deletes the folder, because Node keeps the
+entries of older builds; so can you. Without a YACO home there is
 no cache.
 
 ## Upgrade while sessions and the app run
@@ -252,7 +251,7 @@ yaco install [--cli-only] [--skip-hooks] [--no-registry] [--skip-links]
 | `--force` | Retarget existing skills links whose targets differ (container and per-skill; never a non-symlink) and rebind an existing `yaco` registry entry. Without it, a different `~/.claude/skills` or `~/.agents/skills` link and a different `yaco` registry entry are refused (`CONFLICT`); a single foreign skill link is skipped (see [Global links are additive](#global-links-are-additive) and [Registry safety](#registry-safety-high-5-from-review-pass-1)) |
 | `--dry-run` | Print planned actions to stderr (text mode); zero filesystem mutations |
 | `--repo <path>` | The yaco checkout (default: `$YACO_REPO_ROOT`). Only a checkout that is named here or there gets `npm install`, which runs its scripts, and the registry entry; the current folder can belong to anybody. Without one, the current folder is only what the trailing `yaco doctor` `task-graph` check reads. |
-| `--bin-dir <path>` | Override the bin dir for legacy symlink cleanup AND for resolving the canonical hook command (default: `$YACO_BIN_DIR`, fall back to `$HOME/.local/bin`) |
+| `--bin-dir <path>` | The bin dir for the canonical hook command (default: `$YACO_BIN_DIR`, fall back to `$HOME/.local/bin`) |
 | `--json` | The success envelope is on stdout, the failure envelope on stderr. In a checkout, `npm install` writes its own output to both streams; `--cli-only` leaves it out |
 
 ## Bootstrap dependencies
@@ -462,15 +461,8 @@ the path of the last good copy if there is one; the corrupt file is left byte-fo
 unchanged. Operator must repair or remove the file manually before re-running
 `yaco install`.
 
-On a valid registry, install drops legacy ids (`workflow`, `multmux`,
-`agent-config`) and upserts exactly one `{id:"yaco", path: repoRoot}` entry.
+On a valid registry, install keeps all other projects and upserts exactly one `{id:"yaco", path: repoRoot}` entry.
 Idempotent: same input → no write.
-
-## Legacy bin sweep
-
-`$BIN_DIR/mt` and `$BIN_DIR/multmux` symlinks (left over from the multmux
-package's prior install footprint) are removed. Regular files at those paths
-are untouched — only symlinks are removed.
 
 ## `--json` discipline (MEDIUM 6 from review pass 1)
 
@@ -503,7 +495,7 @@ known doctor-fail is being repaired in a follow-up step.
   isolated `$HOME` / `$YACO_HOME` / `$YACO_BIN_DIR` / `$YACO_REPO_ROOT`. Covers
   the 8 yc-install-doctor acceptance criteria plus the 5 HIGH + 1 MEDIUM bugs
   from review pass 1: idempotency, dry-run, hook merge semantics (subprocess
-  to bypass `mock.module`), legacy bin cleanup, canonical hook command
+  to bypass `mock.module`), canonical hook command
   (subprocess), registry safety, `--json` stderr discipline, `--repo`
   wire-through. The workspace-root install is asserted through an `npm` shim on
   `$PATH` that runs nothing and records the directory it was run in: the

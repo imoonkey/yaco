@@ -145,7 +145,7 @@ describe('attention runtime task loading', () => {
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(state.received).toEqual(['pages'])
   })
-  it('reads the tasks once for passes in a row, and again after a signal or 5 s', async () => {
+  it('reads the tasks once for passes in a row, and again after a signal or 30 s', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     try {
       const reads = async () => {
@@ -158,7 +158,7 @@ describe('attention runtime task loading', () => {
       expect(await reads()).toBe(0)
       notifyAttentionTaskChange()
       expect(await reads()).toBe(1)
-      vi.advanceTimersByTime(4_999)
+      vi.advanceTimersByTime(29_999)
       expect(await reads()).toBe(0)
       vi.advanceTimersByTime(1)
       expect(await reads()).toBe(1)

@@ -44,7 +44,8 @@ const SHARED_SECTION = 'flex-[1_0_160px] min-h-0 flex flex-col'
 const BROWSE_CHROME: Record<string, { expanded: string; body: string }> = {
   projects: { expanded: 'shrink-0 flex flex-col', body: 'shrink-0' },
   files: { expanded: SHARED_SECTION, body: 'flex-1 min-h-0 flex flex-col' },
-  changes: { expanded: SHARED_SECTION, body: 'flex-1 min-h-0 overflow-y-auto py-1' },
+  // A comparison is what the user came for, so it gets most of the screen.
+  changes: { expanded: `${SHARED_SECTION} has-[[data-compare]]:basis-[70dvh]`, body: 'flex-1 min-h-0 overflow-y-auto py-1' },
   sessions: { expanded: 'flex-[3_0_400px] min-h-0 flex flex-col', body: 'flex-1 min-h-0 overflow-hidden' },
 }
 

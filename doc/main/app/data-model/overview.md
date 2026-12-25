@@ -54,6 +54,6 @@ yaco agent state files / Workflow shell state files + tmux
 
 - **`yaco project` writes**: project registry; the server runs it
 - **Server writes**: attention events (`events.jsonl`, via the attention engine)
-- **Frontend writes**: localStorage workspace state, file content (via API), file operations (via API), task mutations (via Tasks API, which spawns `yaco task set|rm|archive --json` and unwraps the envelope)
+- **Frontend writes**: localStorage workspace state, file content (via API), file operations (via API), task mutations (via Tasks API, which spawns `yaco task set --json` and unwraps the envelope)
 - **Agent writes**: tasks (via the same `yaco task` CLI surface)
 - **Neither rewrites the other's owned state directly** — all cross-boundary mutations go through the API

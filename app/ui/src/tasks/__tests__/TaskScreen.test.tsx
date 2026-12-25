@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { ComponentProps } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 
@@ -58,8 +59,8 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); signals.clear() })
 
-async function open(name = `p${++project}`) {
-  const view = render(<><button>elsewhere</button><TaskScreen projectName={name} /></>)
+async function open(name = `p${++project}`, props: Partial<ComponentProps<typeof TaskScreen>> = {}) {
+  const view = render(<><button>elsewhere</button><TaskScreen projectName={name} {...props} /></>)
   await settle()
   return { ...view, name }
 }
@@ -450,5 +451,50 @@ describe('the text of an edit', () => {
     unmount()
     await settle()
     expect(patches).toEqual([])
+  })
+})
+
+describe('start an agent on a task', () => {
+  const look = { kind: 'works', label: 'Working', group: 'Working', since: 0 } as const
+  it.each([
+    ['a ready task', {}, new Map(), true],
+    ['a ready task whose agent has ended', { agents: ['gone'] }, new Map(), true],
+    ['one with an agent', { agents: ['w'] }, new Map([['w', look]]), false],
+    ['one that is done', { state: 'done' }, new Map(), false],
+    ['one before the sessions are known', {}, null, false],
+    ['one that waits for another task', { depends: ['open'] }, new Map(), false],
+    ['one whose dependency was cancelled', { depends: ['cut'] }, new Map(), true],
+  ])('%s', async (_what, over, agentLooks, offered) => {
+    tasks = { s: task(null, 'Solo', over), open: task(null, 'Open'), cut: task(null, 'Cut', { state: 'cancelled' }) }
+    const onStartAgent = vi.fn(() => new Promise<void>(() => {}))
+    await open(undefined, { agentLooks, onStartAgent })
+    fireEvent.doubleClick(row('s')!)
+    const button = inPanel().queryByRole('button', { name: 'Start Claude' })
+    expect(button !== null).toBe(offered)
+    if (!button) return
+    fireEvent.click(button)
+    fireEvent.click(button)
+    expect(onStartAgent).toHaveBeenCalledOnce()
+    expect(onStartAgent).toHaveBeenCalledWith('claude', expect.objectContaining({ id: 's' }))
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(panel()).toBeNull()
+    fireEvent.doubleClick(row('s')!)
+    expect(inPanel().getByRole<HTMLButtonElement>('button', { name: 'Start Claude' }).disabled).toBe(true)
+  })
+
+  it('locks Start for each task until its own start ends', async () => {
+    tasks = { a: task(null, 'A'), b: task(null, 'B') }
+    const ends: Record<string, () => void> = {}
+    const onStartAgent = vi.fn((_provider: string, { id }: { id: string }) => new Promise<void>((resolve) => { ends[id] = resolve }))
+    await open(undefined, { agentLooks: new Map(), onStartAgent })
+    const start = (id: string) => {
+      fireEvent.doubleClick(row(id)!)
+      return inPanel().getByRole<HTMLButtonElement>('button', { name: 'Start Claude' })
+    }
+    fireEvent.click(start('a'))
+    fireEvent.click(start('b'))
+    await act(async () => ends.b())
+    expect(start('b').disabled).toBe(false)
+    expect(start('a').disabled).toBe(true)
   })
 })

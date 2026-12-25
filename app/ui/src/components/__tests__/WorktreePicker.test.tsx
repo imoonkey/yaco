@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { WorktreeInfo } from '../../hooks/useProjectWorktrees'
 import type { AgentSession } from '../../types'
 import { WorktreePicker } from '../WorktreePicker'
+
+const { createWorktree, toast } = vi.hoisted(() => ({ createWorktree: vi.fn(), toast: Object.assign(vi.fn(), { error: vi.fn() }) }))
+vi.mock('sonner', () => ({ toast }))
+vi.mock('../../hooks/useApi', async (orig) => ({ ...await orig<object>(), createWorktree }))
 
 afterEach(cleanup)
 
@@ -16,9 +20,9 @@ const at = (name: string, sessionPath: string) => ({ name, sessionPath }) as Age
 /** The row of one worktree, in the open list. */
 function row(info: WorktreeInfo, sessions: AgentSession[] | null) {
   render(
-    <WorktreePicker
+    <WorktreePicker projectName="p"
       worktrees={[info]} activeWorktree={null} sessions={sessions}
-      onSelect={() => {}} open onOpenChange={() => {}}
+      onSelect={() => {}} open onOpenChange={() => {}} onStart={() => {}}
     />,
   )
   return within(screen.getByRole('option'))
@@ -52,5 +56,133 @@ describe('WorktreePicker — merged and sessions', () => {
 
   it('shows no count on the primary checkout, which contains all worktrees', () => {
     expect(row(wt({ id: '/r', isPrimary: true }), [at('w', '/r/x')]).queryByTitle(/Sessions/)).toBeNull()
+  })
+})
+
+it('starts an agent in the selected worktree', () => {
+  const onStart = vi.fn()
+  render(<WorktreePicker projectName="p" worktrees={[wt({})]} activeWorktree="/r/.yaco/worktrees/a" sessions={[]} onSelect={() => {}} open={false} onOpenChange={() => {}} onStart={onStart} />)
+  fireEvent.click(screen.getByRole('button', { name: 'New Codex in this worktree' }))
+  expect(onStart).toHaveBeenCalledWith('codex')
+})
+
+describe('New worktree', () => {
+  const primary = wt({ id: '/r', isPrimary: true, branch: 'main', behind: 0 })
+  const fresh = wt({ behind: 0 })
+  const other = wt({ id: '/b', branch: 'task/b' })
+  const answer = { id: fresh.id, reused: false }
+  let project = 0
+
+  function setup() {
+    vi.clearAllMocks()
+    const onSelect = vi.fn()
+    const name = `project-${++project}`
+    const picker = (worktrees: WorktreeInfo[], { open = true, active = null as string | null } = {}) => (
+      <WorktreePicker projectName={name} worktrees={worktrees} activeWorktree={active} sessions={[]} onSelect={onSelect} open={open} onOpenChange={() => {}} onStart={() => {}} />
+    )
+    const view = render(picker([primary, other]))
+    const field = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Name of the new worktree' })
+    return {
+      onSelect, field, unmount: view.unmount,
+      create: async (value: string) => {
+        fireEvent.change(field(), { target: { value } })
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Create' })) })
+      },
+      show: (...args: Parameters<typeof picker>) => view.rerender(picker(...args)),
+      mountAgain: (...args: Parameters<typeof picker>) => { render(picker(...args)) },
+    }
+  }
+  /** The server answers when the test says so. */
+  function hold() {
+    let settle = { resolve: (_: typeof answer) => {}, reject: (_: Error) => {} }
+    createWorktree.mockReturnValueOnce(new Promise((resolve, reject) => { settle = { resolve, reject } }))
+    return {
+      made: () => act(async () => settle.resolve(answer)),
+      failed: () => act(async () => settle.reject(new Error('no commit'))),
+    }
+  }
+
+  it('is selected when the list has it, and not before', async () => {
+    const { onSelect, field, create, show } = setup()
+    const server = hold()
+    await create(' Fix the_Login ')
+    fireEvent.submit(field().form!)
+    expect(createWorktree.mock.calls).toEqual([[expect.any(String), 'fix-the-login']])
+    await server.made()
+    expect(onSelect).not.toHaveBeenCalled()
+    show([primary, other, fresh])
+    expect(onSelect.mock.calls).toEqual([[fresh.id]])
+    expect(field().value).toBe('')
+    expect(toast).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['another selection', { active: '/b' }],
+    ['a close of the list', { open: false }],
+  ])('does not take the selection after %s, and says that it is ready', async (_what, now) => {
+    const { onSelect, create, show } = setup()
+    const server = hold()
+    await create('a')
+    show([primary, other], now)
+    await server.made()
+    show([primary, other, fresh], now)
+    expect(onSelect).not.toHaveBeenCalled()
+    expect(toast).toHaveBeenCalledExactlyOnceWith('task/a is ready')
+  })
+
+  it('says that it is an old one, and not when main moved or the provision script made a commit', async () => {
+    const { create, show } = setup()
+    createWorktree.mockResolvedValueOnce(answer)
+    await create('a')
+    show([primary, other, wt({ ahead: 1, behind: 3 })])
+    expect(toast).not.toHaveBeenCalled()
+    show([primary, other])
+    createWorktree.mockResolvedValueOnce({ ...answer, reused: true })
+    await create('a')
+    show([primary, other, fresh])
+    expect(toast).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('task/a was there already'))
+  })
+
+  it('keeps the name and the reason of a failure over an unmount, and can try again', async () => {
+    const { field, create, unmount, mountAgain } = setup()
+    const server = hold()
+    await create('Fix it')
+    await server.failed()
+    expect(toast.error).not.toHaveBeenCalled()
+    unmount()
+    mountAgain([primary])
+    expect(screen.getByRole('alert').textContent).toBe('no commit')
+    expect(field().value).toBe('Fix it')
+    expect(field().readOnly).toBe(false)
+    createWorktree.mockResolvedValueOnce(answer)
+    await act(async () => { fireEvent.submit(field().form!) })
+    expect(createWorktree).toHaveBeenCalledTimes(2)
+  })
+
+  it('goes on while the panel is away: no second create, and a failure comes as a toast', async () => {
+    const { field, create, unmount, mountAgain } = setup()
+    const server = hold()
+    await create('a')
+    unmount()
+    mountAgain([primary])
+    expect(field().readOnly).toBe(true)
+    fireEvent.submit(field().form!)
+    expect(createWorktree).toHaveBeenCalledOnce()
+    cleanup()
+    await server.failed()
+    expect(toast.error).toHaveBeenCalledOnce()
+  })
+
+  it('leaves the field of another project free', async () => {
+    const first = setup()
+    const server = hold()
+    await first.create('a')
+    first.unmount()
+    const second = setup()
+    expect(second.field().readOnly).toBe(false)
+    expect(second.field().value).toBe('')
+    await server.made()
+    second.show([primary, other, fresh])
+    expect(second.onSelect).not.toHaveBeenCalled()
   })
 })

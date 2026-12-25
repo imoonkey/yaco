@@ -1,5 +1,6 @@
 import { closeSync, openSync, readSync } from "node:fs";
 import { callingAgent } from "../../lib/core/agent/whoami.ts";
+import { wholeChars } from "../../lib/core/agent/model.ts";
 import { messagesForProvider } from "../../lib/core/agent/providers/message-read.ts";
 import { readLines } from "../../lib/core/agent/providers/output.ts";
 import { sessionLogs, type SessionLogs } from "../../lib/core/agent/providers/session-logs.ts";
@@ -84,7 +85,7 @@ async function grepMessages(provider: string, path: string, pattern: RegExp): Pr
 function around(text: string, hit: RegExpExecArray): string {
   const from = Math.max(0, hit.index - BEFORE);
   const to = hit.index + hit[0].length + AFTER;
-  return `${from > 0 ? "…" : ""}${text.slice(from, to).replace(/\s+/g, " ").trim()}${to < text.length ? "…" : ""}`;
+  return `${from > 0 ? "…" : ""}${wholeChars(text.slice(from, to)).replace(/\s+/g, " ").trim()}${to < text.length ? "…" : ""}`;
 }
 
 const CHUNK = 1 << 20;

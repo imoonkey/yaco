@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useCallback, lazy, Suspense, Component, ty
 import { Editor } from '../components/Editor'
 import type { DiffHunk } from '../lib/parseDiff'
 import type { ParsedFileDiff } from '../lib/parseDiff'
-import type { CompareContext } from './diff/DiffTab'
+import type { DiffFiles } from './diff/DiffTab'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { VResizeHandle, HResizeHandle } from './ResizeHandle'
 import { KEYS } from '../lib/keys'
@@ -91,7 +91,8 @@ export function WorkspaceEditorArea({
   autocompleteEnabled,
   isMobile,
   onFindFile,
-  compareContext,
+  onOpenDiffFile,
+  diffFiles,
   projectName,
   worktree,
 }: {
@@ -131,7 +132,8 @@ export function WorkspaceEditorArea({
   autocompleteEnabled?: boolean
   isMobile?: boolean
   onFindFile: () => void
-  compareContext?: CompareContext
+  onOpenDiffFile: (path: string, line?: number) => void
+  diffFiles?: DiffFiles
   projectName: string
   worktree?: string | null
 }) {
@@ -316,7 +318,7 @@ export function WorkspaceEditorArea({
       <div className="flex-1 min-h-0">
       {isDiffTab ? (
         !activeDiff || (activeDiff.loading && activeDiff.raw == null) ? Loading
-        : activeDiff?.parsed != null ? <Suspense fallback={Loading}><LazyDiffTab key={`${projectName}:${worktree ?? ''}:${activeTab}`} placeKey={`${projectName}:${worktree ?? ''}:${activeTab}`} raw={activeDiff.raw} parsed={activeDiff.parsed} isMobile={!!isMobile} compareContext={compareContext} /></Suspense>
+        : activeDiff?.parsed != null ? <Suspense fallback={Loading}><LazyDiffTab key={`${projectName}:${worktree ?? ''}:${activeTab}`} placeKey={`${projectName}:${worktree ?? ''}:${activeTab}`} raw={activeDiff.raw} parsed={activeDiff.parsed} isMobile={!!isMobile} diffFiles={diffFiles} imageUrl={isImageFile(activeDiff.parsed.path) ? rawFileUrl(projectName, activeDiff.parsed.path, worktree) : undefined} onOpenFile={onOpenDiffFile} /></Suspense>
         : <Notice>Unable to load diff</Notice>
       ) : activeTab ? (
         activeFilePath && isImageFile(activeFilePath) ? (

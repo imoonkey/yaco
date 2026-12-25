@@ -1,28 +1,13 @@
 // Agent text can quote web pages, so it is untrusted: the HTML tokenizers are off, and an image,
 // which would load a URL that the text chose, is drawn as a link.
-import { Marked, Renderer, type TokenizerAndRendererExtension, type Tokens } from 'marked'
+import { Marked, Renderer, type Tokens } from 'marked'
+import { cjkMarkdown } from '../lib/cjk'
 import { decodeHref, escapeHtml, renderCodeBlock } from '../workspace/markdown'
 import { fileRef, folderIn, type ChatPlace } from './filePaths'
 
 const ALLOWED_LINK = /^(https?:\/\/|mailto:)/i
 
 const COPY_ICON = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>'
-
-/** `**` does not end a bold text between punctuation and a letter, which CJK writes with no
- * space: `**重要（注意）**后面`. */
-const EDGE_STRONG = /^\*\*(?![\s*])((?:`[^`]*`|\\[\s\S]|\*(?!\*)|[^`*\\])+?)\*\*(?!\*)/
-const CJK_MARK = '[\\u2014\\u2018-\\u201d\\u2026\\u3001-\\u303f\\uff01-\\uff0f\\uff1a-\\uff20\\uff3b-\\uff40\\uff5b-\\uff65]'
-const CJK_EDGE = new RegExp(`^${CJK_MARK}|${CJK_MARK}$`)
-
-const cjkStrong: TokenizerAndRendererExtension = {
-  name: 'cjkStrong',
-  level: 'inline',
-  tokenizer(src) {
-    const match = EDGE_STRONG.exec(src)
-    if (!match || !CJK_EDGE.test(match[1]!)) return undefined
-    return { type: 'strong', raw: match[0], text: match[1]!, tokens: this.lexer.inlineTokens(match[1]!) }
-  },
-}
 
 export function chatMarkdown(place: ChatPlace | undefined, folder?: string | null): (text: string) => string {
   /** Inside the label of a link, where another control cannot be. */
@@ -43,9 +28,8 @@ export function chatMarkdown(place: ChatPlace | undefined, folder?: string | nul
     return fileControl(target, label) ?? (label === shown ? label : `${label} (${shown})`)
   }
 
-  const marked = new Marked({
+  const marked = new Marked(cjkMarkdown, {
     breaks: true,
-    extensions: [cjkStrong],
     tokenizer: {
       html: () => undefined,
       tag: () => undefined,

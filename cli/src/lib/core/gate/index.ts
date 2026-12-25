@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { CliError, ErrCode } from "../errors.ts";
-import { defaultBase, getMergeBase, isDirty, runGit } from "../worktree/git.ts";
+import { baseRef, defaultBase, getMergeBase, isDirty, runGit } from "../worktree/git.ts";
 
 export type GateStatus = "pass" | "fail" | "skip";
 
@@ -100,7 +100,7 @@ export function runGate(cwd: string, opts: RunGateOptions = {}): GateResult {
   if (sha === "") {
     throw new CliError(ErrCode.ENV, `no commit to gate yet in ${root} (HEAD is unborn)`);
   }
-  const base = opts.base ?? getMergeBase(root, "HEAD", defaultBase(root));
+  const base = opts.base ?? getMergeBase(root, "HEAD", baseRef(root, defaultBase(root)));
 
   // Never `pipe` stderr: the output of verify.sh is larger than maxBuffer, and spawnSync then kills
   // a valid run with ENOBUFS.

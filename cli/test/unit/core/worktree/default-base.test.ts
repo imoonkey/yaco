@@ -39,6 +39,42 @@ it("is main when only the remote has it: the clone is from before a rename of ma
   expect(cleanupMerged.bind(null, { cwd: repo })).toThrow(/not a local branch: main/);
 });
 
+it("starts a worktree at the branch, not at a tag with its name", () => {
+  git("init", "-q", "-b", "main");
+  commit();
+  git("tag", "main");
+  git("commit", "-q", "--allow-empty", "-m", "second");
+  const { path } = createWorktree("one", { cwd: repo });
+  expect(git("-C", path, "rev-parse", "HEAD")).toEqual(git("rev-parse", "refs/heads/main"));
+});
+
+it("starts a worktree at origin/main when only the remote has main, and does not push there", () => {
+  git("init", "-q", "-b", "master");
+  commit();
+  git("commit", "-q", "--allow-empty", "-m", "second");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  git("remote", "add", "origin", "/nowhere");
+  git("reset", "-q", "--hard", "HEAD~1");
+  const { path } = createWorktree("one", { cwd: repo });
+  expect(git("-C", path, "rev-parse", "HEAD")).toEqual(git("rev-parse", "origin/main"));
+  expect(String(git("for-each-ref", "--format=%(upstream)", "refs/heads/task/one")).trim()).toBe("");
+});
+
+it("says when the branch was there before", () => {
+  git("init", "-q", "-b", "main");
+  commit();
+  git("branch", "task/old");
+  expect(createWorktree("old", { cwd: repo })).toMatchObject({ reused: false, hadBranch: true });
+  expect(createWorktree("new", { cwd: repo })).toMatchObject({ reused: false, hadBranch: false });
+});
+
+it("that only the remote has needs no origin/", () => {
+  git("init", "-q", "-b", "main");
+  commit();
+  git("update-ref", "refs/remotes/origin/release", "HEAD");
+  expect(createWorktree("one", { cwd: repo, base: "release" })).toMatchObject({ base: "release", reused: false });
+});
+
 it("without a commit says what to do", () => {
   git("init", "-q", "-b", "main");
   expect(() => createWorktree("one", { cwd: repo })).toThrow(/"main" has no commit.*first commit.*--base/);

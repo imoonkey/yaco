@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { doubtConnection, resendUnanswered } from '../lib/liveFetch'
 
 type SSEListener = (event: MessageEvent) => void
@@ -171,4 +171,11 @@ export function useSSERefresh(channel: string, callback: () => void, scope?: Ref
     set.add(wrapper)
     return () => { set!.delete(wrapper) }
   }, [channel])
+}
+
+/** Changes at each signal of the channel, also when what it is about reads as before. */
+export function useSignalCount(channel: string, scope?: RefreshScope): number {
+  const [count, setCount] = useState(0)
+  useSSERefresh(channel, () => setCount(n => n + 1), scope)
+  return count
 }

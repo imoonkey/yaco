@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, cleanup, waitFor, act } from '@testing-library/react'
 import { useWorkspaceSessions } from '../useWorkspaceSessions'
 import { useWorkspaceData } from '../resources'
+import type { StartOptions } from '../useWorkspaceSessions'
 import type { WorkspaceGitResource, WorkspaceSessionsResource } from '../resources'
 import type { AgentSession, GitChange, SessionProvider } from '../../types'
 import type { SessionWait } from '../sessionGroups'
@@ -51,7 +52,7 @@ export type _SessionsResourceIsExplicit = Expect<Equal<WorkspaceSessionsResource
   liveSessionHandles: Set<string>
   getSessionBadge: (name: string) => AttentionBadge | null
   getSessionWait: (name: string) => SessionWait | undefined
-  startSession: (provider: SessionProvider) => Promise<void>
+  startSession: (provider: SessionProvider, options?: StartOptions) => Promise<void>
   continueSession: (row: AgentSession, provider: SessionProvider) => Promise<void>
   killSession: (row: AgentSession) => Promise<void>
   renameSession: (row: AgentSession, newName: string) => Promise<void>
@@ -203,6 +204,7 @@ describe('useWorkspaceData — sessions decoupled from the worktree', () => {
   })
 
   it('starts a new session in the BASE projectPath, not the selected worktree', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
     const { result } = renderHook(() =>
       useWorkspaceData({ ...makeOpts(), projectPath: '/tmp/res-proj', worktree: WT }),
     )

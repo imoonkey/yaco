@@ -1,3 +1,4 @@
+import { foldWidth } from '../lib/cjk'
 import type { TaskGraphModel, TaskGraphTask } from './taskGraphModel'
 
 export type Selection = string | null
@@ -140,10 +141,11 @@ export function computeLinkedTaskIds(
 
 export function searchTasks(query: string, model: TaskGraphModel): string[] {
   if (!query.trim()) return []
-  const lower = query.toLowerCase()
+  const fold = (text: string) => foldWidth(text).toLowerCase()
+  const wanted = fold(query)
   const results: string[] = []
   for (const [id, task] of model.tasks) {
-    if ([task.title, id, task.worktree ?? '', ...task.agents, ...task.tags].some(text => text.toLowerCase().includes(lower))) {
+    if ([task.title, id, task.worktree ?? '', ...task.agents, ...task.tags].some(text => fold(text).includes(wanted))) {
       results.push(id)
     }
   }

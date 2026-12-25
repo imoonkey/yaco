@@ -50,7 +50,7 @@ function tree(): LayoutNode {
 }
 
 function renderTree(focusedPane: FocusedPane = { kind: 'editor', instanceId: 'editor:1' }): void {
-  const env = { viewport: { isMobile: false, isLandscape: false, isTouch: false } } as unknown as WorkspaceEnv
+  const env = { project: { name: 'demo', path: '/demo', worktree: null, effectivePath: '/demo' }, viewport: { isMobile: false, isLandscape: false, isTouch: false } } as unknown as WorkspaceEnv
   const layoutValue = {
     layout: {},
     panelLayout: { version: 1, desktop: tree(), mobile: { activeDock: 'browse' }, panelState: {} },
@@ -160,7 +160,7 @@ function columnedTree(withTasks = false): LayoutNode {
 }
 
 function renderColumned(withTasks = false): void {
-  const env = { viewport: { isMobile: false, isLandscape: false, isTouch: false } } as unknown as WorkspaceEnv
+  const env = { project: { name: 'demo', path: '/demo', worktree: null, effectivePath: '/demo' }, viewport: { isMobile: false, isLandscape: false, isTouch: false } } as unknown as WorkspaceEnv
   const layoutValue = {
     layout: {},
     panelLayout: { version: 1, desktop: columnedTree(withTasks), mobile: { activeDock: 'browse' }, panelState: {} },
@@ -249,7 +249,7 @@ function PaneDragSource({ payload }: { payload: DragPayload }) {
 type Movers = Pick<WorkspaceCommands, 'movePane' | 'moveLeafToEdge' | 'moveTab' | 'moveGroup' | 'moveTabToSplit'>
 
 function mountSidebar(desktop: LayoutNode, source?: DragPayload): Movers {
-  const env = { viewport: { isMobile: false, isLandscape: false, isTouch: false } } as unknown as WorkspaceEnv
+  const env = { project: { name: 'demo', path: '/demo', worktree: null, effectivePath: '/demo' }, viewport: { isMobile: false, isLandscape: false, isTouch: false } } as unknown as WorkspaceEnv
   const layoutValue = {
     layout: {},
     panelLayout: { version: 1, desktop, mobile: { activeDock: 'browse' }, panelState: {} },

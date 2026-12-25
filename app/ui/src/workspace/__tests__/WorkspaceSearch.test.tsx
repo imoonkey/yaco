@@ -85,3 +85,11 @@ describe('FileSearch — selected row', () => {
     expect(onSelect).toHaveBeenCalledWith(FILE)
   })
 })
+
+it.each([{ isComposing: true }, { keyCode: 229 }])('an Enter or an arrow for an IME (%j) opens nothing and keeps the list', (ime) => {
+  const { onSelect, onClose, input } = renderSearch()
+  expect(fireEvent.keyDown(input, { key: 'ArrowDown', ...ime })).toBe(true)
+  fireEvent.keyDown(input, { key: 'Enter', ...ime })
+  expect(onSelect).not.toHaveBeenCalled()
+  expect(onClose).not.toHaveBeenCalled()
+})

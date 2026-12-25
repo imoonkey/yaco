@@ -23,6 +23,7 @@ export function CompareRefPicker({ base, compare, onChange, projectName, worktre
 
   return (
     <div
+      data-compare
       className="mx-1 mb-1 rounded-md"
       style={{
         borderTop: '2px solid var(--sol-accent)',

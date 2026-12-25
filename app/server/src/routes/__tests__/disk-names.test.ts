@@ -78,11 +78,11 @@ describe.skipIf(!ignoresCase)('names on a disk that ignores the case', () => {
     expect((await file('diff', nfd)).diff).toContain('-one\n+two')
   })
 
-  it('keeps the name of a deleted file, and the slash of a new folder', async () => {
+  it('keeps the name of a deleted file, and lists a file in a new folder', async () => {
     rmSync(join(project, 'a.txt'))
     mkdirSync(join(project, 'New'))
     writeFileSync(join(project, 'New', 'f'), '')
-    expect((await paths()).sort()).toEqual(['New/', 'a.txt'])
+    expect((await paths()).sort()).toEqual(['New/f', 'a.txt'])
   })
 
   it('cuts the folder of a project inside a repository, also in the other Unicode form', async () => {

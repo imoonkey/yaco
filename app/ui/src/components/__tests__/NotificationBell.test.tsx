@@ -273,6 +273,13 @@ describe('NotificationBell', () => {
     expect(screen.getByText('Mark all read')).toBeTruthy()
   })
 
+  it('Mark all read is absent when only questions of agents are there, which it leaves open', () => {
+    const question = { ...sessionItem({ project: 'p', sessionName: 'asks', title: 'Which one?' }), ask: { options: [{ label: 'A' }], otherwise: 'B' } }
+    render(<NotificationBell {...makeProps(makeSnapshot({ needsYou: [question], global: { count: 1, color: 'orange' } }))} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }))
+    expect(screen.queryByText('Mark all read')).toBeNull()
+  })
+
   it('Mark all read dismisses every Needs-you row by generation and acks each Ready row by subject', () => {
     const blockedSession = sessionItem({ project: 'p1', sessionName: 'blocky', title: 'needs approval' })
     const blockedTask = taskItem({ project: 'p2', taskId: 'T9', type: 'task_blocked', tier: 'action', group: 'needs-you', title: 'task blocked' })

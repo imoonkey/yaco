@@ -265,7 +265,7 @@ export function NotificationPanel({
               armed={armed}
               onClickItem={onClickItem}
               onDismissItem={onDismissNeedsYou}
-              action={needsYou.length > 0 ? markAllReadButton : undefined}
+              action={ready.length > 0 || needsYou.some(item => !item.ask) ? markAllReadButton : undefined}
             />
             <Section
               label="Your turn"

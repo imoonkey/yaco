@@ -1,5 +1,5 @@
 /** -> See: `doc/main/cli/lifecycle.md` */
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, chmodSync, unlinkSync, rmdirSync } from "fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, chmodSync, unlinkSync } from "fs";
 import { dirname, join } from "path";
 import { uniqueName } from "../unique-name.ts";
 import { parse as parseToml } from "smol-toml";
@@ -136,7 +136,7 @@ const CODEX_WARNING_SETTING = "suppress_unstable_features_warning = true\n";
 
 function isYacoHookCommand(command: unknown): boolean {
   if (typeof command !== "string") return false;
-  return isLiveTextCommand(command) || /\bagent\s+hook-event\b/.test(command);
+  return isLiveTextCommand(command) || /\sagent\s+hook-event\b/.test(command);
 }
 
 function isYacoOwnedGroup(group: any): boolean {
@@ -315,65 +315,6 @@ function writeProviderConfig(path: string, body: string): void {
   }
 }
 
-export function cleanupDeprecatedHooks(settings: Record<string, any>, claudeDir: string): boolean {
-  let changed = false;
-
-  if (settings.hooks && typeof settings.hooks === "object" && !Array.isArray(settings.hooks)) {
-    for (const event of Object.keys(settings.hooks)) {
-      const groups = settings.hooks[event];
-      if (!Array.isArray(groups)) continue;
-      const before = groups.length;
-      settings.hooks[event] = groups.filter((group: any) => {
-        if (group.matcher) return true;
-        return !group.hooks?.some((h: any) =>
-          typeof h.command === "string" && h.command.includes("on-stop.sh"),
-        );
-      });
-      if (settings.hooks[event].length !== before) changed = true;
-    }
-  }
-
-  const deprecatedHook = join(claudeDir, "hooks", "on-stop.sh");
-  if (existsSync(deprecatedHook)) {
-    try {
-      unlinkSync(deprecatedHook);
-      const hooksDir = join(claudeDir, "hooks");
-      if (existsSync(hooksDir) && readdirSync(hooksDir).length === 0) {
-        rmdirSync(hooksDir);
-      }
-    } catch { /* best effort */ }
-  }
-
-  return changed;
-}
-
-export function dropLegacyMultmuxHooks(hooks: Record<string, any>): boolean {
-  if (!hooks || typeof hooks !== "object" || Array.isArray(hooks)) return false;
-  let changed = false;
-  for (const event of Object.keys(hooks)) {
-    const groups = hooks[event];
-    if (!Array.isArray(groups)) continue;
-    const next: any[] = [];
-    for (const group of groups) {
-      if (!Array.isArray(group?.hooks)) {
-        next.push(group);
-        continue;
-      }
-      const kept = group.hooks.filter(
-        (h: any) => !(typeof h?.command === "string" && h.command.includes("hook-v2.sh")),
-      );
-      if (kept.length === group.hooks.length) {
-        next.push(group);
-        continue;
-      }
-      changed = true;
-      if (kept.length > 0) next.push({ ...group, hooks: kept });
-    }
-    hooks[event] = next;
-  }
-  return changed;
-}
-
 export function readHookConfig(path: string): Record<string, any> | null {
   if (!existsSync(path)) return {};
   let config: any;
@@ -400,16 +341,13 @@ export function ensureClaudeHooks(): boolean {
   if (!settings.hooks || typeof settings.hooks !== "object" || Array.isArray(settings.hooks)) {
     settings.hooks = {};
   }
-  let changed = mergeYacoGroups(settings.hooks, Object.fromEntries(CLAUDE_HOOK_EVENTS.map((event) => [
+  const changed = mergeYacoGroups(settings.hooks, Object.fromEntries(CLAUDE_HOOK_EVENTS.map((event) => [
     event,
     event === "SessionEnd" ? yacoSessionEndHookGroup(event)
       : event === "MessageDisplay" ? liveTextHookGroup()
       : TOOL_SCOPED_EVENTS.has(event) ? yacoToolHookGroup(event)
       : yacoHookGroup(event),
   ])));
-
-  if (cleanupDeprecatedHooks(settings, claudeDir)) changed = true;
-  if (dropLegacyMultmuxHooks(settings.hooks)) changed = true;
 
   if (changed) {
     writeProviderConfig(settingsPath, JSON.stringify(settings, null, 2) + "\n");
@@ -448,11 +386,10 @@ export function ensureCodexHooks(): boolean {
   if (!hooks.hooks || typeof hooks.hooks !== "object" || Array.isArray(hooks.hooks)) {
     hooks.hooks = {};
   }
-  let changed = mergeYacoGroups(hooks.hooks, Object.fromEntries(CODEX_HOOK_EVENTS.map((event) => [
+  const changed = mergeYacoGroups(hooks.hooks, Object.fromEntries(CODEX_HOOK_EVENTS.map((event) => [
     event,
     TOOL_SCOPED_EVENTS.has(event) ? yacoToolHookGroup(event, false) : yacoHookGroup(event, false),
   ])));
-  if (dropLegacyMultmuxHooks(hooks.hooks)) changed = true;
 
   if (changed) {
     if (!existsSync(hooksDir)) mkdirSync(hooksDir, { recursive: true });

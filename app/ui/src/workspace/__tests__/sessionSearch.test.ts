@@ -23,6 +23,7 @@ function historySession(overrides: Partial<HistorySession>): HistorySession {
     modified: '2026-06-08T09:30:00.000Z',
     tokens: 12,
     gitBranch: 'task/session-search',
+    cwd: '/base',
     liveSessionName: null,
     ...overrides,
   }
@@ -189,4 +190,18 @@ describe('matchHistorySessions', () => {
     expect(result?.match?.snippet?.label).toBe('branch')
     expect(result?.match?.snippet?.text).toBe('task/branch-polish')
   })
+})
+
+it('finds full-width and half-width signs with each other', () => {
+  const sessions = [liveSession({ name: 'a', summary: '修复（移动端）：ＡＰＩ' }), liveSession({ name: 'b', summary: '修复(桌面)' })]
+  const names = (query: string) => matchAgentSessions(sessions, query).map(r => r.item.name)
+  expect(names('(移动端):api')).toEqual(['a'])
+  expect(names('修复（桌面）')).toEqual(['b'])
+  expect(names('修复（*')).toEqual(['a', 'b'])
+  expect(names('re:修复（')).toEqual(['a'])
+})
+
+it('a full-width star is the sign itself, not a wildcard', () => {
+  const sessions = [liveSession({ name: 'a', summary: '桌面' }), liveSession({ name: 'b', summary: '修＊桌面' }), liveSession({ name: 'c', summary: '修x桌面' })]
+  expect(matchAgentSessions(sessions, '修＊桌?').map(r => r.item.name)).toEqual(['b'])
 })

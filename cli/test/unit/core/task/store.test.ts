@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { loadTaskStore, loadTasks, validateGraph } from "../../../../src/lib/core/task/index.ts";
+import { lastGoodPath } from "../../../../src/lib/core/paths/last-good.ts";
 import { saveTaskStore, saveTasks } from "../../../../src/lib/core/task/store.ts";
 
 function tmp(): string {
@@ -153,6 +154,14 @@ describe("loadTaskStore", () => {
         new RegExp(`${join(tasksRoot, "b", "tasks.json")} is not valid JSON`),
       );
     }
+  });
+
+  it.each(["{ not json", "[]", '{"a":null}', '{"a":{"depends":"b"}}'])("names the last good copy for %s", async (damaged) => {
+    const file = join(tmp(), "tasks.json");
+    saveTasks(file, {});
+    saveTasks(file, { a: { parent: null, depends: [], state: "ready" } });
+    writeFileSync(file, damaged);
+    await expect(loadTaskStore(file)).rejects.toThrow(lastGoodPath(file));
   });
 
   it("surfaces an unreadable directory as IO", async () => {

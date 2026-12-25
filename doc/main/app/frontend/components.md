@@ -150,7 +150,7 @@ include it gets a distinct solid-green linked ring (`computeLinkedTaskIds` →
 `TaskGraphNode`'s `isLinkedToActiveSession`), independent of selection/search/
 dependency highlight and adding **no** graph edge; a linked node stays full-opacity
 even when an unrelated selection dims the graph, and a dead handle never highlights
-(it can't be the active session). `TaskDetailPanel`'s Open/Show Terminal action
+(it can't be the active session). `TaskDetailPanel` offers Start for a `ready` leaf whose dependencies are done or cancelled and that has no live agent: the agent starts in the worktree of the task when it exists, with the id of the task as its prompt, and is linked to it. Its Open/Show Terminal action
 calls `onOpenTerminal(handle)`, which `TaskGraphPanel` binds to the `clickSession`
 command: focus the terminal tab of the session, or open one, and show the terminal
 surface. `TaskGraphPanel` also gives `TaskScreen` `activeSession` and
@@ -192,7 +192,7 @@ chips and `TaskDetailPanel`.
 - `hooks/useTaskData.ts` — fetch + the optimistic edit of one task (PATCH). `done` is not optimistic: the exit gate of the project runs first, and a toast says so
 
 **Supporting modules (non-component):**
-- `workspace/markdown.ts` — escapeHtml, renderMarkdown, resolveRelativePath, code highlighting, heading slugification, plus `loadMermaid()` lazy-loader (memoized dynamic import + first-use `initialize`)
+- `workspace/markdown.ts` — escapeHtml, renderMarkdown, resolveRelativePath, code highlighting, heading slugification, plus `loadMermaid()` lazy-loader (memoized dynamic import; `MarkdownPreview` calls `initialize` before each drawing)
 - `workspace/useResize.ts` — drag-to-resize hook of the detail pane, with a dynamic max
 - `hooks/useWorkspaceState.ts` — composition root wiring useLayoutState + useFileState + usePersistence
 - `hooks/fileStateMachine.ts` — explicit file state transitions (clean→dirty→saving→clean, clean→conflict) via `fileTransition(state, event)` pure function
@@ -226,7 +226,7 @@ Single-workspace shell. Manages project selection, the attention feed, and brows
 
 Multi-pane workspace with file explorer, code editor, terminal, and git integration. `Workspace` wires `WorkspaceProvider` around `WorkspaceScreen`. The provider owns the state (`useWorkspaceState`), the git and session pollers (`resources.ts`), and the command surface, and publishes them as contexts (`context.ts`). Each panel reads the contexts and renders itself through `PanelHost`.
 
-**Compare mode**: Toggle via `GitCompareArrows` icon in Changes section header. State: `{ mode, base, head, result }`, a module store in `ChangesPanel.tsx`. When active, the Changes section shows `CompareRefPicker` + file list from `/git/:project/compare`. Clicking a file opens a compare diff tab (`diff:path?base=X&compare=Y`) via `openDiffTabId`. Loading shows a skeleton, and a compare that git refuses shows the reason.
+**Compare mode**: Toggle via `GitCompareArrows` icon in Changes section header, or **Show changes** of a session. The default is `main` → `Working Tree`. State: `{ mode, base, head, result, commit, ofCommit }`, a module store in `compareState.ts`. When active, the Changes section shows `CompareRefPicker` + file list from `/git/:project/compare`. Clicking a file opens a compare diff tab (`diff:path?base=X&compare=Y`) via `openDiffTabId`. Loading shows a skeleton, and a compare that git refuses shows the reason.
 
 **Props**: `WorkspaceProps` in `WorkspaceScreen.tsx`. `worktree`, `activeWorktree` and `onWorktreeSelect` carry the worktree's **absolute path**, not a slug.
 
@@ -235,7 +235,7 @@ Multi-pane workspace with file explorer, code editor, terminal, and git integrat
 - Global keyboard shortcuts (`useWorkspaceKeyboard`)
 - The quick-open overlay and the shortcut sheet
 
-**Worktree scope**: file and git reads resolve against `activeWorktree ?? projectPath`. **Session cwd resolves against the base `projectPath`**: new sessions and history resume spawn at the project root regardless of the selected worktree (a worktree is a view, not a session dimension).
+**Worktree scope**: file and git reads resolve against `activeWorktree ?? projectPath`. **A selected worktree never changes where a session starts by itself**: the New buttons of Sessions start at the project root. Only a control that names the place starts elsewhere: the New buttons in the bar of the selected worktree, and Start in a task with a worktree. A session of History goes on in its own checkout.
 
 ### Layout renderers
 
@@ -273,9 +273,10 @@ Multi-pane workspace with file explorer, code editor, terminal, and git integrat
 | `useResize.ts` | Drag-to-resize hook |
 | `ResizeHandle.tsx` | VResizeHandle + HResizeHandle (the gap between two panes, or a line inside one) |
 | `WorkspaceSidebar.tsx` | GitChangeItem component — status pill badges, a `.list-row` |
+| `CommitList.tsx` | The commits of a comparison: a click shows one of them |
 | `CompareRefPicker.tsx` | Vertical two-row ref selector (base/compare) with swap animation, opens RefSearchDropdown |
 | `RefSearchDropdown.tsx` | Search-first ref picker dropdown — filter tabs (All/Branches/Tags/Commits), fuzzy search, grouped sections, keyboard nav, relative dates + author on commits |
-| `../components/WorktreePicker.tsx` | Files-panel worktree selector, mirroring the Changes "Compare ref" behavior (§P2…§P2e). The non-default state is APP state (`activeWorktree`), not a UI mode: **PRIMARY active + closed → nothing renders**; **a NON-PRIMARY worktree active + closed → a persistent indicator box** renders atop the Files body AT ALL TIMES (tree AND search mode — it scopes both) showing the branch + dirty/ahead-behind, with an `X` that REMOVES the worktree (`onSelect(null)` → primary, like Compare ref's exit-to-default). The picker renders **INLINE in the panel body** — an accent box (`borderTop: 2px var(--sol-accent)`, tinted bg, `mx-1 mt-1 rounded-md`) like `CompareRefPicker`, pushing the file tree down — NOT a floating overlay. **OPEN** (header `GitBranch` toggle on, any state): the box wraps a `role="listbox"` of git-sourced worktree rows (mono branch, `primary` chip, session count, `merged`, ahead/behind, dirty dot, `Check` on the canonical active row; no search input); selecting a row → `onSelect(id|null)` + close. For a non-primary worktree the indicator row stays ABOVE the list while open, so its region/chevron is always a non-select close path — the only one in search mode, where the header has no toggle. The header toggle (any state) or clicking the indicator (a real `<button>`) opens the list. Open/close state lives in a module store in `FilesPanel.tsx` (header/body are PanelFrame siblings), mirroring ChangesPanel's `compareSlot`. There is NO header X (the toggle closes; removal is the indicator's X). Inline rendering needs no `DialogShell` and no `position:fixed` — closing never restores focus to the header button, so a stray Enter cannot open it again. The session count is the sessions with a `sessionPath` in that worktree. `merged` (not for primary) means that `main` has all commits of the branch and more (`ahead` 0, `behind` > 0); it does not show while a session works there or before the sessions are known, so a new worktree does not look finished. It is a label: `yaco worktree cleanup --merged` has its own, stricter rules. |
+| `../components/WorktreePicker.tsx` | Files-panel worktree selector, mirroring the Changes "Compare ref" behavior (§P2…§P2e). The non-default state is APP state (`activeWorktree`), not a UI mode: **PRIMARY active + closed → nothing renders**; **a NON-PRIMARY worktree active + closed → a persistent indicator box** renders atop the Files body AT ALL TIMES (tree AND search mode — it scopes both) showing the branch + dirty/ahead-behind, a New button for each agent (`onStart`, starts in that worktree) and an `X` that REMOVES the worktree (`onSelect(null)` → primary, like Compare ref's exit-to-default). The picker renders **INLINE in the panel body** — an accent box (`borderTop: 2px var(--sol-accent)`, tinted bg, `mx-1 mt-1 rounded-md`) like `CompareRefPicker`, pushing the file tree down — NOT a floating overlay. **OPEN** (header `GitBranch` toggle on, any state): the box wraps a `role="listbox"` of git-sourced worktree rows (mono branch, `primary` chip, session count, `merged`, ahead/behind, dirty dot, `Check` on the canonical active row; no search input); selecting a row → `onSelect(id|null)` + close. For a non-primary worktree the indicator row stays ABOVE the list while open, so its region/chevron is always a non-select close path — the only one in search mode, where the header has no toggle. The header toggle (any state) or clicking the indicator (a real `<button>`) opens the list. Open/close state lives in a module store in `FilesPanel.tsx` (header/body are PanelFrame siblings), mirroring ChangesPanel's `compareSlot`. There is NO header X (the toggle closes; removal is the indicator's X). Inline rendering needs no `DialogShell` and no `position:fixed` — closing never restores focus to the header button, so a stray Enter cannot open it again. The session count is the sessions with a `sessionPath` in that worktree. `merged` (not for primary) means that the main branch (`main`, else `origin/main`, else `master`) has all commits of the branch and more (`ahead` 0, `behind` > 0); it does not show while a session works there or before the sessions are known, so a new worktree does not look finished. It is a label: `yaco worktree cleanup --merged` has its own, stricter rules. Above the list, a field makes a new worktree (`hooks/useNewWorktree.ts`; spaces, `_` and capitals become a slug). Its state is kept for each project in the module, because the panel unmounts at a change of the pane on a phone. The worktree is selected when the list has it (`useActiveWorktree` takes back a selection that is not in the list), and only if the list is open and the selection is still that of the click; else a toast says that it is ready. A toast also says when the worktree or its branch was there before. A failure keeps the name and shows the reason below the field, or in a toast when the list is not on the screen. |
 | `SectionHeader.tsx` | Shared collapsible section header (uppercase, ARIA expand) |
 
 ## FileExplorer
@@ -289,7 +290,7 @@ Virtualized file tree using react-arborist. Wrapped in `React.memo` to prevent r
 - Gitignored entries rendered dimmed (muted color + 50% icon opacity)
 - Drag-and-drop file/folder move
 - Context menu (right-click on desktop, long-press on mobile): New File, New Folder, Rename, Delete, Copy Relative Path, Copy Absolute Path, Reveal in Finder
-- Inline rename (F2) with stem-only selection (excludes file extension)
+- Inline rename (F2 or Enter) with stem-only selection (excludes file extension)
 - Optimistic mutations: tree is patched locally before server call completes, reverted on failure
 - Tab retargeting on rename/move: updates every editor tab's `tabId` (file + diff) across all groups, file state, selectedFilePath. An answer that comes after a worktree switch changes only the file state of its own worktree
 - Selection sync with active editor tab

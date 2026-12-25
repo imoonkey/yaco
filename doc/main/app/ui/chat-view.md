@@ -103,7 +103,7 @@ The checkout is lexical, as in the explorer: a link in it can lead to a folder o
 
 A file that is nowhere gives "File not found" with the name. An absolute path is only itself. A line number stays. When the folder of the agent is not known, the search begins at the folder of the session, and a message names the file that opens.
 
-**Markdown.** Agent text can quote fetched web pages, so it is untrusted. `chatMarkdown.ts` uses its own `Marked` instance with the HTML tokenizers off: a tag in the source is text. Links open in a new tab and only for `http`, `https` and `mailto`; one that cannot open shows its label and its target. The copy and path controls in the HTML have no handlers: `MessageList` reads their `data-copy` and `data-path`. Text that nests too deep to parse is shown as it is. An image is shown as a link, because its URL would otherwise load without a click. Standard markdown does not end a bold text between punctuation and a letter, which Chinese writes without a space (`**完成。**下一步`); an inline rule accepts it next to CJK punctuation.
+**Markdown.** Agent text can quote fetched web pages, so it is untrusted. `chatMarkdown.ts` uses its own `Marked` instance with the HTML tokenizers off: a tag in the source is text. Links open in a new tab and only for `http`, `https` and `mailto`; one that cannot open shows its label and its target. The copy and path controls in the HTML have no handlers: `MessageList` reads their `data-copy` and `data-path`. Text that nests too deep to parse is shown as it is. An image is shown as a link, because its URL would otherwise load without a click. Standard markdown does not end a bold text between punctuation and a letter, which Chinese writes without a space (`**完成。**下一步`); the rules of `lib/cjk.ts`, which the preview uses too, accept it. They also end an address before a CJK mark.
 
 ## Subagents
 
@@ -146,7 +146,7 @@ The CLI makes all values, from the log, the settings, the git files and the hook
 
 | Part | Color | Says |
 |---|---|---|
-| folder, branch | green, yellow | where the agent works now. The full path is the tooltip |
+| folder, branch | green, yellow | where the agent works now. The full path is the tooltip, and a click shows the changes there |
 | model, effort | cyan | |
 | context | magenta | the percent that the terminal shows as left, and the size of the window. From 20% down in the warning color, from 10% down in red. Without a known window `420k used`; after a compact of Claude nothing until the next answer |
 | mode | red, violet, orange, cyan | the permission mode. The default mode says nothing |
@@ -200,7 +200,7 @@ One line above the messages (`PromptBar`) has the prompt of the user that the vi
 | `processing` | the clock, the running command and Stop; nothing after a Stop until a message is sent | enabled, the agent queues the text |
 | `idle` | the suggested reply, or empty | enabled |
 | `blocked` | empty; a [card](#questions) above has the question or the [permission request](#permissions), or the reason and "Open Terminal" | takes text for later; Send is disabled |
-| `starting` | Starting… | disabled |
+| `starting` | Starting… | takes text and images; Send waits for the agent |
 | `crashed` | Crashed (exit code) | disabled |
 
 **Text goes out only while `idle` or `processing`, as a safety rule.** A send ends with Enter, and Enter accepts an open permission or startup dialog. The server refuses such a send too (409). The input stays open while `blocked`, so that a dialog does not stop the user in the middle of a word, but a pane that opens then does not focus it. The status can be wrong while two subagents ask, so the CLI also looks at the screen before each key. -> See: [state-contract.md](../../cli/state-contract.md#send-guard)

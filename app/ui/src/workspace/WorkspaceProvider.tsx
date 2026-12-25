@@ -23,12 +23,15 @@ import {
   relayoutToViewport as modelRelayoutToViewport,
 } from './panelLayoutModel'
 import { toast } from 'sonner'
+import { offerCopy } from '../lib/offerCopy'
 import { toastFailure } from '../lib/write'
 import { newRequestKey } from '../lib/takeRequest'
 import { isTyping } from '../lib/typing'
-import { renameChatSessions, showChatEnd } from '../chat/sessionStore'
+import { getChatSession, renameChatSessions, showChatEnd } from '../chat/sessionStore'
 import type { AgentSession, Project } from '../types'
 import type { SessionWait } from './sessionGroups'
+import { checkoutOf } from '../chat/filePaths'
+import { compareKey, setCompare, WORKING_TREE } from './compareState'
 import type { WorktreeInfo } from '../hooks/useProjectWorktrees'
 import type { WorkspaceVisibilityReport, AttachSessionIntent } from './visibility'
 import type { AttentionBadge, AttentionTaskIds } from '../hooks/useAttention'
@@ -40,7 +43,7 @@ import {
   type WorkspaceEnv, type WorkspaceSelection, type WorkspaceLayoutContextValue,
   type WorkspaceEditorBuffers, type WorkspaceEditorTabs,
   type WorkspaceCommands, type WorkspaceControllers, type WorkspaceRawActions,
-  type WorkspaceControllerRegistry, type FileRevealIntent, type WorkspacePanelResources,
+  type WorkspaceControllerRegistry, type FolderRevealIntent, type WorkspacePanelResources,
   type FocusTarget, type JumpRequest, type PanelId,
   type SplitSide,
 } from './context'
@@ -53,6 +56,7 @@ export type WorkspaceProviderProps = {
   worktrees: WorktreeInfo[]
   activeWorktree: string | null
   onWorktreeSelect: (id: string | null) => void
+  refreshWorktrees: () => Promise<void>
   projects: Project[]
   activeProject: string
   badgesByProject: Record<string, AttentionBadge>
@@ -95,7 +99,7 @@ function visibleTerminalIds(node: LayoutNode, out: string[] = []): string[] {
 
 export function WorkspaceProvider(props: WorkspaceProviderProps) {
   const {
-    projectName, projectPath, worktree, worktrees, activeWorktree, onWorktreeSelect,
+    projectName, projectPath, worktree, worktrees, activeWorktree, onWorktreeSelect, refreshWorktrees,
     projects, activeProject, badgesByProject, badgesBySession, sessionWaits,
     attentionTaskIds, projectSessionCounts,
     onProjectSelect, onProjectReorder, onProjectRemove, onAddProject, onOpenSchedules, onMarkAllRead,
@@ -144,7 +148,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   }
 
   const controllersRef = useRef<WorkspaceControllers>(NOOP_CONTROLLERS)
-  const revealBufferRef = useRef<FileRevealIntent | null>(null)
+  const revealBufferRef = useRef<FolderRevealIntent | null>(null)
   const revealKeyRef = useRef(0)
   const registry = useMemo<WorkspaceControllerRegistry>(
     () => ({ controllers: controllersRef, revealBuffer: revealBufferRef }), [],
@@ -231,7 +235,10 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     // The next poll can be 30 s away, and a Chat of an ended session is empty until then.
     if (next.size > 0) setTimeout(() => void refreshSessionsRef.current(), SECOND_LOOK_MS)
     for (const [id, session] of Object.entries(bindings)) {
-      if (dead.includes(session)) closeGroupTab(groupForInstance(id), id, true)
+      if (!dead.includes(session)) continue
+      closeGroupTab(groupForInstance(id), id, true)
+      const { draft } = getChatSession(session)
+      if (draft.trim()) offerCopy(`${session} has ended. Its draft was not sent`, draft, `draft:${session}`)
     }
   }, [projectName, closeGroupTab, groupForInstance, followRenames])
 
@@ -590,18 +597,51 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   }, [pinTab, groupForInstance])
 
   // Buffered: a Files panel that is not mounted yet drains it when it registers.
-  const recordReveal = useCallback((kind: 'file' | 'folder', path: string) => {
+  const expandFolderInFiles = useCallback((path: string) => {
     revealKeyRef.current += 1
-    revealBufferRef.current = { kind, path, key: revealKeyRef.current }
+    revealBufferRef.current = { path, key: revealKeyRef.current }
     if (latestRef.current.isMobile) setMobilePane('files')
     else updateLayout({ showSidebar: true, showExplorer: true })
     controllersRef.current.drainReveal()
   }, [setMobilePane, updateLayout])
-  const revealPathInFiles = useCallback((path: string) => {
-    setSelectedFilePath(path)
-    recordReveal('file', path)
-  }, [recordReveal])
-  const expandFolderInFiles = useCallback((path: string) => { recordReveal('folder', path) }, [recordReveal])
+
+  const listedCheckout = useCallback((folder: string): string | null => {
+    const checkout = checkoutOf(folder, [projectPath, ...worktrees.map(w => w.id)])
+    return checkout === projectPath && folder.startsWith(`${projectPath}/.yaco/worktrees/`) ? null : checkout
+  }, [projectPath, worktrees])
+  const openChanges = useCallback((checkout: string) => {
+    const target = checkout === projectPath ? null : checkout
+    setCompare(compareKey(projectName, target), { mode: target !== null, base: null, head: WORKING_TREE, commit: null, reveal: true, roomy: true })
+    onWorktreeSelect(target)
+    updateLayout({ showSidebar: true, showChanges: true })
+    const from = latestRef.current.mobilePane
+    setMobilePane('files', from === 'files' ? undefined : from)
+  }, [projectName, projectPath, onWorktreeSelect, updateLayout, setMobilePane])
+
+  // The list can come after the click, and it can lack a new worktree.
+  const wantedChangesRef = useRef<{ folder: string; selected: string | null } | null>(null)
+  const [answered, setAnswered] = useState<object | null>(null)
+  const showChangesOf = useCallback((folder: string) => {
+    const checkout = listedCheckout(folder)
+    if (checkout) {
+      wantedChangesRef.current = null
+      openChanges(checkout)
+      return
+    }
+    const wanted = { folder, selected: activeWorktree }
+    wantedChangesRef.current = wanted
+    void refreshWorktrees().then(() => setAnswered(wanted))
+  }, [listedCheckout, openChanges, activeWorktree, refreshWorktrees])
+  useEffect(() => {
+    const wanted = wantedChangesRef.current
+    if (!wanted) return
+    const checkout = listedCheckout(wanted.folder)
+    if (!checkout && answered !== wanted) return
+    wantedChangesRef.current = null
+    if (activeWorktree !== wanted.selected) return // A later selection stays.
+    if (checkout) openChanges(checkout)
+    else toast.error(`No checkout of this project has the folder ${wanted.folder}`)
+  }, [answered, listedCheckout, openChanges, activeWorktree])
 
   const setFilesMode = useCallback((mode: 'tree' | 'search') => {
     updateLayout({ showTextSearch: mode === 'search', showSidebar: true, showExplorer: true })
@@ -691,7 +731,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     moveTab, moveTabToSplit, moveGroup,
     clickSession, openRow,
     setSelectedFilePath, setExplorerFocusedPath, setFocusTarget,
-    revealPathInFiles, expandFolderInFiles, setFilesMode, showQuickOpen, closeFocusedSurface,
+    expandFolderInFiles, showChangesOf, setFilesMode, showQuickOpen, closeFocusedSurface,
     toggleTasks, showTasks,
     collapsePanel, resizeSplitChild, toggleDock, toggleActivity,
     resetLayout, setTabView, setAutocomplete, toggleSeparateKinds,
@@ -703,7 +743,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     splitGroup, closeGroup, setActiveGroup, pinFocusedTab,
     moveTab, moveTabToSplit, moveGroup,
     clickSession, openRow, setFocusTarget,
-    revealPathInFiles, expandFolderInFiles, setFilesMode, showQuickOpen, closeFocusedSurface,
+    expandFolderInFiles, showChangesOf, setFilesMode, showQuickOpen, closeFocusedSurface,
     toggleTasks, showTasks,
     collapsePanel, resizeSplitChild, toggleDock, toggleActivity,
     resetLayout, setTabView, setAutocomplete, toggleSeparateKinds, rawActions,

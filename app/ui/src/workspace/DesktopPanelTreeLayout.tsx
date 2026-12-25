@@ -3,6 +3,7 @@ import {
   type CSSProperties, type ReactNode, type RefObject,
 } from 'react'
 import { PanelHost } from './PanelHost'
+import { compareKey, useCompareState } from './compareState'
 import { PanelGroup } from './PanelGroup'
 import { PanelChromeContext, type PanelChromeSlot } from './panelChrome'
 import { usePanelResize, type BasisResolver } from './usePanelResize'
@@ -17,7 +18,7 @@ import {
 } from './desktopTreeSizing'
 import {
   editorInstancesInOrder, terminalInstancesInOrder, regionsOf, centerOf, firstCenterGroupId,
-  firstGroupId, tabsInGroup, sidebarVisibility, minForChild, SPLIT_HANDLE_PX,
+  firstGroupId, tabsInGroup, sidebarVisibility, minForChild, withRoomForChanges, SPLIT_HANDLE_PX,
 } from './panelLayoutModel'
 import { useDrag, isPaneDrag, type DragPayload } from './WorkspaceDragContext'
 import { legalZones, sidebarInsertIndex, EDGE_BAND_PX, type Region, type EdgeSide } from './dndGeometry'
@@ -72,14 +73,15 @@ export type DesktopPanelTreeLayoutProps = {
 const shieldPaneDrag = (e: React.DragEvent) => { if (isPaneDrag(e)) e.stopPropagation() }
 
 export function DesktopPanelTreeLayout({ rootRef, searchOverlay, onInteractionCapture }: DesktopPanelTreeLayoutProps) {
-  const { isTouch } = useWorkspaceEnv().viewport
+  const { viewport: { isTouch }, project } = useWorkspaceEnv()
   const { panelLayout } = useWorkspaceLayout()
   const { focusedPane, activeEditorId, activeTerminalId } = useWorkspaceSelection()
   const commands = useWorkspaceCommands()
   const collapsePanel = commands.collapsePanel
   const resizeSplitChild = commands.resizeSplitChild
 
-  const effectiveRoot = panelLayout.desktop
+  const { roomy } = useCompareState(compareKey(project.name, project.worktree))
+  const effectiveRoot = useMemo(() => (roomy ? withRoomForChanges(panelLayout) : panelLayout.desktop), [roomy, panelLayout])
 
   const regions = useMemo(() => regionsOf(effectiveRoot), [effectiveRoot])
   const visibleSidebars = useMemo(() => sidebarVisibility(effectiveRoot), [effectiveRoot])

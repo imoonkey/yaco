@@ -109,7 +109,7 @@ function App() {
     return orderedProjects[0]?.name ?? ''
   }, [projectName, orderedProjects])
 
-  const { worktrees, activeWorktree, setActiveWorktree } = useActiveWorktree(activeProject)
+  const { worktrees, activeWorktree, setActiveWorktree, refreshWorktrees } = useActiveWorktree(activeProject)
 
   const currentProjectPath = orderedProjects.find(p => p.name === activeProject)?.path ?? ''
 
@@ -311,6 +311,7 @@ function App() {
             worktrees={worktrees}
             activeWorktree={activeWorktree}
             onWorktreeSelect={setActiveWorktree}
+            refreshWorktrees={refreshWorktrees}
             projects={orderedProjects}
             activeProject={activeProject}
             badgesByProject={snapshot.badgesByProject}

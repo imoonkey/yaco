@@ -56,7 +56,7 @@ The page reads its key names from one list, `KEYS` in `lib/keys.ts`: the shortcu
 | Shortcut | Action |
 |----------|--------|
 | `j` / `k` | Next / previous change |
-| `[` / `]` | Previous / next file of a compare |
+| `[` / `]` | Previous / next file of a compare, or of the Changes list |
 
 ## Task Graph Shortcuts
 

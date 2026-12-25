@@ -1,0 +1,4 @@
+#!/bin/sh
+# The real git, but a comparison takes 2 s in a repository with the file `.git/e2e-slow`.
+if [ "$1 $3" = "diff --name-status" ] && [ -e .git/e2e-slow ]; then sleep 2; fi
+PATH=${PATH#*:} exec git "$@"
