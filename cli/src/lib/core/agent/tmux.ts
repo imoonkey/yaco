@@ -10,16 +10,13 @@ import { which } from "../which.ts";
 import { yacoExecutable } from "../../../package-root.ts";
 
 const EXEC_TIMEOUT_MS = 5000;
-/** A long scrollback with its escape sequences is some megabytes. */
 const CAPTURE_MAX_BYTES = 256 * 1024 * 1024;
 const RGB_TERMINAL_FEATURES = [
   "xterm-256color:RGB",
   "tmux-256color:RGB",
   "screen-256color:RGB",
 ] as const;
-// Provider executables YACO knows how to launch, sourced from the registry so a
-// new adapter needs no edit here. Resolved lazily to keep this low-level module
-// free of a load-time registry dependency.
+// Lazy: the provider registry imports this module too.
 let _knownAgentCommands: Set<string> | null = null;
 function knownAgentCommands(): Set<string> {
   return (_knownAgentCommands ??= new Set(listProviders().map((p) => p.executable)));
@@ -32,9 +29,7 @@ const LINUX_THEME_COMMANDS = [
   "kreadconfig5 --group General --key ColorScheme",
 ] as const;
 
-/** The exact pane of the agent. */
 const agentTarget = (handle: string) => paneTarget(handle, readState(handle)?.pane);
-/** The target of keys. Without its agent, the pane of an adopted session is a shell of the user. */
 function keyTarget(handle: string): string {
   const state = readState(handle);
   if (!state || hasEnded(state)) throw new CliError(ErrCode.NOT_FOUND, `the agent of "${handle}" ended`);
@@ -78,15 +73,11 @@ export function isTmuxAvailable(): boolean {
   return which("tmux") !== null;
 }
 
-/** True when a tmux server is already accepting commands on this socket.
- *  `list-sessions` exits 1 with "no server running on <socket>" when it isn't. */
 function isTmuxServerRunning(): boolean {
   return execOk("tmux list-sessions");
 }
 
 let _cgroupEscapeNeeded: boolean | undefined = undefined;
-/** Whether a child started here (the server of a `tmux new-session`, for example) is
- *  inside a restartable, oom-killable `.service` cgroup. */
 export function cgroupEscapeNeeded(): boolean {
   if (_cgroupEscapeNeeded !== undefined) return _cgroupEscapeNeeded;
   if (process.platform !== "linux" || which("systemd-run") === null) {
@@ -101,11 +92,8 @@ export function cgroupEscapeNeeded(): boolean {
   }
 }
 
-/** The escape belongs to the invocation that STARTS the tmux server. Every
- *  later session is forked by that server and lands in its cgroup whatever
- *  scope its own client was launched into, so wrapping those too buys nothing.
- *  Concurrent founders each get their own scope; tmux elects one server, and
- *  the losers' scopes empty out when their clients exit. */
+/** Only the client that starts the tmux server needs the escape: the server forks each later
+ * session into its own cgroup. */
 function serverEscapePrefix(): string {
   return cgroupEscapeNeeded() && !isTmuxServerRunning() ? cgroupEscapePrefix() : "";
 }
@@ -114,8 +102,7 @@ export function hasSession(handle: string): boolean {
   return execOk(`tmux has-session -t ${quotedTarget(handle)} 2>/dev/null`);
 }
 
-/** GC-safe liveness check: true = alive, false = confirmed dead, null = uncertain.
- *  GC should only delete on `false`, never on `null` (timeout, tmux error). */
+/** null = uncertain (a timeout, an error of tmux). Only `false` permits a delete. */
 export function checkSessionAlive(handle: string): boolean | null {
   try {
     execSync(`tmux has-session -t ${quotedTarget(handle)} 2>/dev/null`, {
@@ -124,22 +111,15 @@ export function checkSessionAlive(handle: string): boolean | null {
     });
     return true;
   } catch (e: unknown) {
-    // exit code 1 = tmux confirmed session doesn't exist
     if (typeof e === "object" && e !== null && "status" in e && (e as { status: number }).status === 1) {
       return false;
     }
-    // timeout, signal, tmux unavailable — can't confirm death
     return null;
   }
 }
 
-/** Socket-independent liveness: is the recorded agent process still running?
- *
- *  `tmux has-session` is scoped to ONE tmux socket (the caller's $TMUX), so a
- *  caller on the wrong socket sees every live session as "dead". The OS process
- *  table is global, so a live PID is authoritative regardless of socket. GC uses
- *  this to gate state-file deletion: a session whose process is alive is never
- *  deleted, even if tmux on the current socket can't see it. */
+/** `has-session` sees one tmux socket only, so a caller on another socket sees each live session
+ * as dead. The process table is global: a live PID forbids the delete of a state file. */
 export function isProcessAlive(pid: number | undefined | null): boolean {
   return Boolean(pid && pid > 0 && isPidAlive(pid));
 }
@@ -156,32 +136,20 @@ export function ensureTrueColorSupport(): void {
   }
 }
 
-/** The `tmux new-session` command line for a managed session, without the cgroup
- *  escape. Pure apart from the two env vars it forwards, so tests can pin it. */
 export function newSessionCommand(
   handle: string,
   command: string,
   projectPath: string,
 ): string {
-  // Always given: while tmux loads its configuration, a session without it gets the folder
-  // of the client that started the server.
+  // Always given: while tmux loads its configuration, a session without it gets the folder of the
+  // client that started the server.
   const cwdArg = `-c ${shellEscape(tmuxFolder(projectPath))}`;
-  // Propagate an explicit YACO_HOME into the session so the agent's hooks and
-  // wrapper write state to the same runtime root as the launching `yaco`
-  // process. tmux new-session against an already-running server does not copy
-  // arbitrary caller env vars, so without this an explicit YACO_HOME (tests,
-  // multi-root setups) is ignored and the session's state lands in ~/.yaco.
+  // A tmux server that runs already does not take the environment of the caller.
   const yacoHome = process.env["YACO_HOME"];
   const envArg = yacoHome && yacoHome.length > 0 ? `-e ${shellEscape(`YACO_HOME=${yacoHome}`)} ` : "";
-  // Propagate the absolute yaco invocation as YACO_BIN so the wrapper's EXIT-trap
-  // crash path can run `yaco agent mark-crashed` without depending on the dying
-  // shell's PATH. Delivered via tmux -e (not a command prefix): a leading
-  // `VAR=val` token would be exec'd by tmux as a program and the pane would die.
+  // With `-e`: tmux would run a leading `VAR=val` as the program, and the pane would die.
   const yacoBin = yacoExecutable();
   const yacoBinArg = yacoBin.length > 0 ? `-e ${shellEscape(`YACO_BIN=${yacoBin}`)} ` : "";
-  // -x/-y is the initial detached size; window-size=latest sizes the window
-  // to whatever client most recently became active — so the device you're
-  // currently using always sees content fit to its own screen.
   return `tmux new-session -d -s "${handle}" ${cwdArg} ${envArg}${yacoBinArg}-x 333 -y 100 ${command}`;
 }
 
@@ -195,7 +163,7 @@ export function createSession(handle: string, command: string, cwd?: string): vo
       timeout: EXEC_TIMEOUT_MS,
     });
   } catch (error) {
-    // Its own message has the whole command, and with it the prompt.
+    // Not error.message: it has the whole command, and with it the prompt.
     const { code, stderr } = error as { code?: string; stderr?: Buffer };
     const reason = String(stderr ?? "").trim() || code || "no reason given";
     if (!which("tmux")) throw new CliError(ErrCode.ENV, "tmux not found on $PATH — install tmux");
@@ -212,7 +180,6 @@ export function createSession(handle: string, command: string, cwd?: string): vo
   execSync(`tmux set -t ${quotedTarget(handle)} mouse on`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
 }
 
-/** Encode an OSC response as tmux send-keys hex bytes. */
 function oscHex(code: string, rgb: string): string {
   const payload = `${code};rgb:${rgb}`;
   const bytes: string[] = ["1b", "5d"];
@@ -249,7 +216,6 @@ function runThemeCommand(cmd: string): string | null {
   }
 }
 
-/** Detect light/dark appearance for OSC 10/11 replies. Falls back to light. */
 export function detectDarkMode(
   env: Record<string, string | undefined> = process.env,
   platform: string = process.platform,
@@ -286,9 +252,7 @@ function oscColorResponseHex(): string {
   return `${oscHex("10", fg)} ${oscHex("11", bg)}`;
 }
 
-/** Respond to Codex's startup OSC 10/11 color queries in detached tmux.
- *  tmux pipe-pane sees the real query bytes; replying only after a query avoids
- *  the visible `^[]10;rgb...` echo caused by blind timed input injection. */
+/** Codex asks for the colors at its start. A reply without a query shows as text in its input. */
 export function startOscColorQueryResponder(handle: string): void {
   const target = agentTarget(handle);
   const hex = oscColorResponseHex();
@@ -381,7 +345,6 @@ export function resolveAgentPidFromProcesses(
   return descendants[0]!.pid;
 }
 
-/** Get the actual agent CLI PID from the tmux pane process tree. */
 export function getAgentPid(handle: string, preferredCommand?: string): number | null {
   const panePid = getPanePid(handle);
   if (panePid === null) return null;
@@ -398,29 +361,21 @@ function agentPidUnderPane(
   return agentPid ?? (preferredCommand ? null : panePid);
 }
 
-/** The tmux and process facts that resolving a session needs. */
 export interface TmuxProbe {
-  /** true = alive, false = confirmed gone, null = uncertain (see checkSessionAlive). */
   alive(handle: string): boolean | null;
   agentPid(handle: string, preferredCommand?: string): number | null;
-  /** False when the agent surely works, so its screen needs no capture. */
   mayAsk(handle: string): boolean;
 }
 
 interface Pane {
   pid: number;
-  /** Unix time in seconds. */
   lastOutput: number;
   title: string;
 }
 
-/** Each pane of every session, or of one window, by its target, in one call. The target
- *  without a pane is the first one. An empty map means no server (exit 1, as has-session
- *  reports it); null means uncertain. */
 function readPanes(window?: string): Map<string, Pane> | null {
   try {
     const target = window === undefined ? ["-a"] : ["-t", window];
-    // A session name has no colon.
     const format = "#{session_name}:#{pane_id}:#{pane_pid}:#{window_activity}:#{pane_title}";
     const output = execFileSync("tmux", ["list-panes", ...target, "-F", format], {
       encoding: "utf-8",
@@ -442,7 +397,6 @@ function readPanes(window?: string): Map<string, Pane> | null {
   }
 }
 
-/** An agent that works draws its time each second. */
 const STILL_S = 5;
 /** Codex blinks its title while a dialog waits. */
 const ASKING_TITLE = /^\[ [.!] \] Action Required/;
@@ -450,13 +404,11 @@ const ASKING_TITLE = /^\[ [.!] \] Action Required/;
 const paneMayAsk = (pane: Pane | undefined): boolean =>
   pane !== undefined && (Date.now() / 1000 - pane.lastOutput >= STILL_S || ASKING_TITLE.test(pane.title));
 
-/** False when the agent surely works, so its screen needs no capture. */
 export function mayAsk(handle: string): boolean {
   const target = agentTarget(handle);
   return paneMayAsk(readPanes(target)?.get(target));
 }
 
-/** The sessions of the tmux server; none when it cannot tell. */
 export function listTmuxSessions(): TmuxSession[] {
   try {
     return parseSessions(execFileSync("tmux", LIST_SESSIONS, {
@@ -467,9 +419,6 @@ export function listTmuxSessions(): TmuxSession[] {
   }
 }
 
-/** Read tmux panes and the process table once, for a command that resolves
- *  many sessions. The cost is at most two spawns, whatever the session count;
- *  the process table is read only when a pane needs it. */
 export function snapshotTmuxProbe(): TmuxProbe {
   const panes = readPanes();
   let processes: ProcessInfo[] | undefined;
@@ -487,10 +436,8 @@ export function snapshotTmuxProbe(): TmuxProbe {
 
 const PASTE_CHUNK_CHARS = 500;
 
-/** Split text into pastes of at most one line and PASTE_CHUNK_CHARS characters.
- *  Claude Code folds one paste of ~800 characters or 4 lines into a
- *  `[Pasted text]` block, which the prompt receives wrapped in a tag: a slash
- *  command in it does not run. Small pastes stay inline text. */
+/** Claude folds one paste of ~800 characters or 4 lines into a `[Pasted text]` block, and a slash
+ * command in it does not run. */
 export function pasteChunks(text: string): string[] {
   return (text.match(/[^\n]*\n|[^\n]+/g) ?? []).flatMap((line) => {
     const chars = Array.from(line);
@@ -502,13 +449,10 @@ export function pasteChunks(text: string): string[] {
   });
 }
 
-/** Paste these chunks one after the other, with no Enter. `beforeKey` runs before each
- *  paste, with the number of those that are in the terminal, and can throw to stop there. */
 export function pasteText(handle: string, chunks: readonly string[], beforeKey: (pasted: number) => void): void {
   const bufferName = `multmux-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   try {
-    // Bracketed paste keeps Codex slash-command autocomplete from consuming
-    // partial input before the submit key arrives.
+    // Without bracketed paste (-p), the autocomplete of Codex takes part of a slash command.
     for (const [i, chunk] of chunks.entries()) {
       execTmux(["load-buffer", "-b", bufferName, "-"], chunk);
       beforeKey(i); // Last: the look must be fresh.
@@ -521,10 +465,8 @@ export function pasteText(handle: string, chunks: readonly string[], beforeKey: 
   }
 }
 
-/** Paste `text`, then each path of `images`, and press Enter. `beforeKey` runs before each
- *  paste and before the Enter, and can throw to stop there: a paste of many lines takes a
- *  while, and a dialog that opened would take the keys. `pasted` says that something is in
- *  the terminal, and `images` how many paths. */
+/** `beforeKey` runs before each paste and before the Enter, and can throw to stop there: a dialog
+ * that opened meanwhile would take the keys. */
 export function sendKeys(
   handle: string,
   text: string,
@@ -539,7 +481,6 @@ export function sendKeys(
 
 const VALID_RAW_KEYS = /^[a-zA-Z0-9_-]+$/;
 
-/** Send raw tmux key names (e.g. "Enter", "C-c") without text escaping */
 export function sendRawKeys(handle: string, keys: string): void {
   if (!VALID_RAW_KEYS.test(keys)) {
     throw new Error(`Invalid key name: "${keys}"`);
@@ -551,8 +492,6 @@ export function renameSession(oldHandle: string, newHandle: string): void {
   execSync(`tmux rename-session -t ${quotedTarget(oldHandle)} "${newHandle}"`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
 }
 
-/** End the session, or only `pane` of the agent in a session that yaco did not start. The
- *  state can be gone meanwhile, so the caller tells which one. */
 export function killSession(handle: string, pane?: string): void {
   execTmux([pane ? "kill-pane" : "kill-session", "-t", paneTarget(handle, pane)]);
 }
@@ -562,8 +501,7 @@ export function capturePane(
   lines?: number,
   includeEscapes = false,
 ): string {
-  // -S - captures full scrollback and -S -<n> only n lines of it, always with the whole
-  // screen, whose last rows can be blank. -p prints to stdout, -e keeps ANSI escapes.
+  // Always with the whole screen, whose last rows can be blank.
   const escapeFlag = includeEscapes ? " -e" : "";
   const raw = exec(`tmux capture-pane -t ${quotedTarget(handle)} -p${escapeFlag} -S -${lines ?? ""}`);
   if (lines === undefined) return raw;
@@ -571,7 +509,6 @@ export function capturePane(
   return allLines.slice(-lines).join("\n");
 }
 
-/** What the pane shows now, with its escape sequences and without the scrollback. */
 export function captureScreen(handle: string): string {
   return execFileSync("tmux", ["capture-pane", "-p", "-e", "-t", agentTarget(handle)], {
     encoding: "utf-8",

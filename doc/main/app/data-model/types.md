@@ -40,6 +40,7 @@ interface AgentSession {
   name: string           // e.g. "1-claude", "shell-1"
   provider: SessionProvider
   status: SessionStatus
+  createdAt?: string         // ISO time of the start; a rename keeps it, so it tells one session from another
   statusEnteredAt?: string   // ISO time the current status was entered (status-edge generation key)
   exitCode?: number          // agent process exit code; present only when status === 'crashed'
   blockReason?: BlockReason  // only when status === 'blocked'; absent there: an unknown startup screen

@@ -1,11 +1,3 @@
-/** Discriminated Result envelope.
- *
- *  Every subcommand layer produces a Result so the dispatcher can decide
- *  between human-formatted output and machine-readable JSON without
- *  guessing from thrown exceptions. Throw at the boundary; convert to
- *  Result before returning up the dispatcher.
- */
-
 export type Ok<T> = { ok: true; value: T };
 export type Err = {
   ok: false;

@@ -3,8 +3,6 @@ import { isErr } from 'yaco-cli/core/result'
 import type { AgentSession } from './agent'
 import { PENDING_SESSION_ID } from './constants'
 
-/** A History-tab row in the app/UI shape. The CLI surface uses `sessionId` and
- *  `updatedAt`; those map to `id` and `modified` here. */
 export interface HistorySession {
   id: string
   provider: string
@@ -17,9 +15,6 @@ export interface HistorySession {
   liveSessionName: string | null
 }
 
-/** The merged session history of a project, sorted and capped by the CLI's reader. The live
- *  sessions are an input: the reader does not look at session state.
- *  -> See: `doc/main/cli/read-path.md`. */
 export async function getHistory(
   projectPath: string,
   liveSessions: AgentSession[],

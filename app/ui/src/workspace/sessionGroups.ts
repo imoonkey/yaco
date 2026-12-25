@@ -1,5 +1,4 @@
 import { buildSessionLineage, type SessionLineageRow } from './sessionLineage'
-import { PENDING_SESSION_ID } from './sessionIds'
 import type { AgentSession } from '../types'
 
 /** What the attention feed says about a session: it is in "Needs you" or in "Your turn" of the bell. */
@@ -29,12 +28,13 @@ export const namesWorktree = ({ name, worktree }: AgentSession): boolean => !!wo
 /** A longer notice gets a second line. */
 const NOTICE_LINE_CHARS = 40
 
+/** Name and summary are on one line. Only what is for the user gets more: a question, a
+ *  permission, a crash, an unread answer. */
 function linesOf(session: AgentSession, wait: SessionWait | undefined): 1 | 2 | 3 {
   if (session.status === 'blocked' || session.status === 'crashed') {
     return (session.notice?.length ?? 0) > NOTICE_LINE_CHARS ? 3 : 2
   }
-  if (wait) return session.notice || session.summary ? 2 : 1
-  return session.status !== 'idle' && (session.summary || (session.worktree && !namesWorktree(session))) ? 2 : 1
+  return wait && session.notice ? 2 : 1
 }
 
 /**
@@ -77,7 +77,7 @@ export function placeSessions(
  */
 export function holdPlaces(held: PlacedRow[], fresh: PlacedRow[]): PlacedRow[] {
   const byName = new Map(fresh.map(row => [row.session.name, row]))
-  const idOf = ({ session: { sessionId } }: PlacedRow) => sessionId === PENDING_SESSION_ID ? undefined : sessionId
+  const idOf = ({ session }: PlacedRow) => session.createdAt
   const heldNames = new Set(held.map(row => row.session.name))
   const renamed = new Map(fresh.filter(row => idOf(row) && !heldNames.has(row.session.name)).map(row => [idOf(row), row]))
   const taken = new Set<string>()

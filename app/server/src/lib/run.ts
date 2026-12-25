@@ -2,7 +2,6 @@ import { spawn } from 'node:child_process'
 import { COMMAND_TIMEOUT_MS } from './constants'
 
 export interface RunResult {
-  /** Null when the command did not start or did not end in time. */
   status: number | null
   stdout: string
   stderr: string
@@ -12,8 +11,6 @@ export interface RunResult {
 
 interface RunOptions { env?: NodeJS.ProcessEnv; input?: string; timeoutMs?: number }
 
-/** Run a short command off the event loop. It never rejects. A command that does not end
- *  in time is killed, and has the result `timedOut`. */
 export function run(cmd: string, args: string[], { env = process.env, input = '', timeoutMs = COMMAND_TIMEOUT_MS }: RunOptions = {}): Promise<RunResult> {
   return new Promise((settle) => {
     const child = spawn(cmd, args, { env })
@@ -42,8 +39,8 @@ export function run(cmd: string, args: string[], { env = process.env, input = ''
   })
 }
 
-/** `lsof` of macOS is in `/usr/sbin`, which the PATH of a service does not always have.
- *  The options keep it from a wait for a dead network mount and for names of hosts and ports. */
+/** `lsof` of macOS is in `/usr/sbin`, which the PATH of a service does not always have. The
+ * options keep it from a wait for a dead network mount and for names of hosts and ports. */
 export function lsof(args: string[], timeoutMs?: number): Promise<RunResult> {
   return run('lsof', ['-b', '-w', '-n', '-P', ...args], { env: { ...process.env, PATH: `${process.env.PATH ?? ''}:/usr/sbin` }, timeoutMs })
 }

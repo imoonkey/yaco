@@ -30,8 +30,6 @@ app.put('/pinned-sessions', async (c) => {
   }
 
   await setPinnedSessions(project, sessions)
-  // A pin reclassifies a session's owner (delegated → owned), which changes its
-  // Ready handoff — recompute + push the attention snapshot (parallels F2).
   notifyAttentionPinChange()
   broadcastChange('ui-state:changed')
   return c.body(null, 204)
@@ -45,7 +43,7 @@ app.put('/unread-watermarks', async (c) => {
   const body = await readJsonObject(c)
   if (body instanceof Response) return body
   const isNumberMap = (v: unknown): v is Record<string, number> => {
-    if (v === undefined) return true // optional map
+    if (v === undefined) return true
     if (!v || typeof v !== 'object' || Array.isArray(v)) return false
     return Object.values(v as Record<string, unknown>).every((n) => typeof n === 'number' && Number.isFinite(n))
   }
@@ -55,8 +53,6 @@ app.put('/unread-watermarks', async (c) => {
     }
   }
 
-  // Monotonic-max merge: a client PUTting an older value must not lower the
-  // stored watermark (spec §5.3). Returns the persisted (merged) values.
   await mergeUnreadWatermarks(body as UnreadWatermarksPatch)
   notifyAttentionWatermarkChange()
   broadcastChange('ui-state:changed')

@@ -46,7 +46,7 @@ describe("the hook process", () => {
     expect(hook(event, CALL, ["--require", preload]).status).toBe(0);
     const loaded: string[] = JSON.parse(readFileSync(list, "utf-8"));
     expect(loaded).toContain("NativeModule fs");
-    expect(loaded.filter((name) => /^NativeModule (crypto|child_process|sqlite|stream)$/.test(name))).toEqual([]);
+    expect(loaded.filter((name) => /^NativeModule (crypto|child_process|sqlite|stream|fs\/promises)$/.test(name))).toEqual([]);
   });
 
   it("applies the events of a turn", () => {

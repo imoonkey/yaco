@@ -1,5 +1,3 @@
-/** `yaco agent account list|save|use` — saved provider logins and the switch. */
-
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { dual } from "../../lib/core/render.ts";
 import type { Result } from "../../lib/core/result.ts";

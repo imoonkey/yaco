@@ -3,7 +3,7 @@ import { holdPlaces, placeSessions, type PlacedRow, type SessionWait } from '../
 import type { AgentSession } from '../../types'
 
 const make = (name: string, over: Partial<AgentSession> = {}): AgentSession =>
-  ({ name, provider: 'claude', status: 'idle', project: 'p', summary: '', sessionId: `id-${name}`, ...over })
+  ({ name, provider: 'claude', status: 'idle', project: 'p', summary: '', createdAt: `at-${name}`, ...over })
 const place = (sessions: AgentSession[], waits: Record<string, SessionWait> = {}, pins: string[] = []) =>
   placeSessions(sessions, name => pins.includes(name), name => waits[name])
 const shape = (rows: PlacedRow[]) => rows.map(row => `${row.late ? 'late' : row.group}: ${row.session.name}${row.gone ? ' (gone)' : ''}`)
@@ -26,6 +26,19 @@ describe('placeSessions', () => {
       .toEqual(['Needs you: lead', 'Needs you: worker'])
     expect(shape(place([make('lead'), make('worker', { status: 'processing', parentSession: 'lead' })])))
       .toEqual(['Working: lead', 'Working: worker'])
+  })
+
+  it('gives a second line only to what is for the user', () => {
+    const lines = (over: Partial<AgentSession>, wait?: SessionWait['kind']) =>
+      place([make('s', { summary: 'Do the work', worktree: 'other', ...over })], wait ? { s: { kind: wait, since: 1 } } : {})[0].lines
+    expect(lines({})).toBe(1)
+    expect(lines({ status: 'processing' })).toBe(1)
+    expect(lines({ status: 'idle', notice: 'Seen before.' })).toBe(1)
+    expect(lines({ status: 'idle', notice: 'Done.' }, 'ready')).toBe(2)
+    expect(lines({ status: 'idle' }, 'ready')).toBe(1)
+    expect(lines({ status: 'blocked' }, 'needs-you')).toBe(2)
+    expect(lines({ status: 'crashed' })).toBe(2)
+    expect(lines({ status: 'blocked', notice: 'a long question '.repeat(5) }, 'needs-you')).toBe(3)
   })
 
   it('does not ask for the user when the bell does not: a dismissed or delegated question', () => {
@@ -52,14 +65,20 @@ describe('holdPlaces', () => {
   })
 
   it('keeps the place of a session with a new name', () => {
-    expect(shape(holdPlaces(before, place([make('a', { status: 'processing' }), make('b2', { sessionId: 'id-b' }), make('c')]))))
+    expect(shape(holdPlaces(before, place([make('a', { status: 'processing' }), make('b2', { createdAt: 'at-b' }), make('c')]))))
       .toEqual(['Working: a', 'Quiet: b2', 'Quiet: c'])
   })
 
   it('knows a rename that shows both names for a moment', () => {
-    const both = holdPlaces(before, place([make('a', { status: 'processing' }), make('a2', { sessionId: 'id-a' }), make('b'), make('c')]))
+    const both = holdPlaces(before, place([make('a', { status: 'processing' }), make('a2', { createdAt: 'at-a' }), make('b'), make('c')]))
     expect(shape(both)).toEqual(shape(before))
-    expect(shape(holdPlaces(both, place([make('a2', { sessionId: 'id-a' }), make('b'), make('c')])))).toEqual(['Working: a2', 'Quiet: b', 'Quiet: c'])
+    expect(shape(holdPlaces(both, place([make('a2', { createdAt: 'at-a' }), make('b'), make('c')])))).toEqual(['Working: a2', 'Quiet: b', 'Quiet: c'])
+  })
+
+  it('shows a second session with the same conversation as a new one', () => {
+    const [a, b, c] = ['a', 'b', 'c'].map(name => make(name, { sessionId: `id-${name}` }))
+    const again = make('n', { sessionId: 'id-a' })
+    expect(shape(holdPlaces(place([a, b, c]), place([a, b, c, again]))).at(-1)).toBe('late: n')
   })
 
   it('does not grow with sessions that come and go', () => {

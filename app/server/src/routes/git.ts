@@ -1,10 +1,8 @@
 import { Hono } from 'hono'
-import { execFile } from 'child_process'
 import { existsSync } from 'fs'
 import { realpath } from 'fs/promises'
 import { join, dirname, basename, sep } from 'path'
-import { GIT_COMMAND_TIMEOUT_MS } from '../lib/constants'
-import { gitReadOptions } from '../lib/gitReadOptions'
+import { readGit, type GitRead } from '../lib/read-git'
 import { fail } from '../lib/response'
 import { shareNext, type Runs } from '../lib/share-running'
 import { getColocatedRepos } from '../lib/colocatedRepos'
@@ -17,27 +15,15 @@ export interface GitChange {
 
 interface GitOutput { stdout: string; ok: boolean; code?: number | string; timedOut?: boolean }
 
-function git(cwd: string, args: string[]): Promise<GitOutput> {
-  let options: ReturnType<typeof gitReadOptions>
+async function git(cwd: string, args: string[]): Promise<GitOutput> {
+  let read: GitRead
   try {
-    options = gitReadOptions(cwd)
+    read = await readGit(cwd, args)
   } catch {
-    return Promise.resolve({ stdout: '', ok: false, code: 128 }) // The answer of git without a repository.
+    return { stdout: '', ok: false, code: 128 } // The answer of git without a repository.
   }
-  return new Promise((resolve) => {
-    execFile('git', args, {
-      ...options,
-      encoding: 'utf-8',
-      timeout: GIT_COMMAND_TIMEOUT_MS,
-      maxBuffer: 32 * 1024 * 1024,
-    }, (err, stdout) => {
-      // Always return whatever stdout was captured. Some commands (e.g.
-      // `git diff --no-index`) exit with code 1 to signal "differences
-      // found" — that is success, not failure, and stdout is the diff.
-      const code = err?.code ?? undefined
-      resolve({ stdout: (stdout as unknown as string) ?? '', ok: !err, code, timedOut: err?.killed })
-    })
-  })
+  const { stdout, error } = read
+  return { stdout, ok: !error, code: error?.code ?? undefined, timedOut: error?.killed }
 }
 
 function parseStatus(xy: string): GitChange['status'] {
@@ -51,24 +37,19 @@ function unsafeFilePath(filePath: string): boolean {
   return filePath.includes('..') || filePath.startsWith('/')
 }
 
-/** Git reads an argument with a leading dash as an option (`--output=<file>` writes a file).
- *  No ref name can start with one. */
+/** Git reads an argument with a leading dash as an option (`--output=<file>` writes a file). No
+ * ref name can start with one. */
 function unsafeRef(ref: string): boolean {
   return ref.startsWith('-')
 }
 
 interface FileRepo { cwd: string; relPath: string }
 
-/** The colocated repo that holds a logical path (plan/foo.md), or null. The match is on
- *  the path, so it also finds the repo of a deleted file.
- *  Path-boundary match: "plan2/x" does not match the "plan" repo. */
 async function colocatedFileRepo(projectPath: string, filePath: string): Promise<FileRepo | null> {
   const repo = (await getColocatedRepos(projectPath)).find((r) => filePath.startsWith(`${r}/`))
   return repo ? { cwd: join(projectPath, repo), relPath: filePath.slice(repo.length + 1) } : null
 }
 
-/** True iff absPath's realpath — or its nearest existing ancestor, for a file
- *  that does not exist on disk — lies outside the project tree. */
 async function escapesProjectTree(projectPath: string, absPath: string): Promise<boolean> {
   let base: string
   try {
@@ -87,11 +68,8 @@ async function escapesProjectTree(projectPath: string, absPath: string): Promise
   return real !== base && !real.startsWith(base + sep)
 }
 
-/** Resolve the git location of a file's HEAD baseline: its colocated repo, else the
- *  directory of its real file, else (a missing file) the host root.
- *  The /files content endpoint serves a symlink's real target, so the gutter must
- *  diff the buffer against that target's HEAD blob. `git show HEAD:<symlink>` returns
- *  only the link text, which paints the whole file blue. */
+/** The page shows the target of a symlink, but `git show HEAD:<symlink>` gives only the link
+ * text, so the diff must be against the real file. */
 async function resolveBaseline(projectPath: string, filePath: string): Promise<FileRepo> {
   const colocated = await colocatedFileRepo(projectPath, filePath)
   if (colocated) return colocated
@@ -101,19 +79,15 @@ async function resolveBaseline(projectPath: string, filePath: string): Promise<F
   return { cwd: dirname(real), relPath: basename(real) }
 }
 
-/** Parse `git diff --shortstat` output → { added, deleted } */
 function parseShortstat(output: string): { added: number; deleted: number } {
   const added = output.match(/(\d+) insertion/)
   const deleted = output.match(/(\d+) deletion/)
   return { added: added ? Number(added[1]) : 0, deleted: deleted ? Number(deleted[1]) : 0 }
 }
 
-/** Last-known-good git snapshots, keyed by `<effectivePath>\0<repoPrefix>` so a
- *  worktree never shares the primary's snapshot and each colocated repo is
- *  tracked independently. */
+/** The key has the checkout, so that a worktree never gets the snapshot of the primary. */
 const gitSnapshots = new Map<string, GitChange[]>()
 
-/** Cached refs per checkout (5s TTL): the recent commits are those of its HEAD. */
 const refsCache = new Map<string, { data: RefsResult; ts: number }>()
 const REFS_CACHE_TTL_MS = 5_000
 
@@ -123,13 +97,11 @@ interface RefsResult {
   recentCommits: { hash: string; subject: string; date: string; author: string }[]
 }
 
-/** /:project/status by effective project path. A change can be the reason of a request, so
- *  the answer comes from a run that started after it. */
+/** A change can be the reason of a request, so the answer comes from a run that started after it. */
 const statusRuns: Runs<Awaited<ReturnType<typeof resolveStatus>>> = new Map()
 
 const app = new Hono<ProjectEnv>()
 
-// GET /:project/refs — branches, tags, recent commits
 app.get('/:project/refs', withProject, async (c) => {
   const proj = c.var.project
   const cached = refsCache.get(proj.path)
@@ -170,9 +142,6 @@ interface RepoStatus {
   stats?: { added: number; deleted: number }
 }
 
-/** Status for one repo (host when prefix is "", else a "<repo>/" colocated repo).
- *  On transient git failure, returns that repo's last-known-good snapshot marked
- *  stale; on success, stores a fresh snapshot keyed by effective path + prefix. */
 async function resolveRepoStatus(projectPath: string, prefix: string): Promise<RepoStatus> {
   const cwd = prefix === '' ? projectPath : join(projectPath, prefix.slice(0, -1))
   const key = `${projectPath}\0${prefix}`
@@ -193,7 +162,6 @@ async function resolveRepoStatus(projectPath: string, prefix: string): Promise<R
     const xy = entry.substring(0, 2)
     const path = prefix + entry.substring(3)
     changes.push({ path, status: parseStatus(xy) })
-    // Renames/copies have an extra entry for the old path — skip it
     if (xy[0] === 'R' || xy[0] === 'C') i++
   }
 
@@ -208,12 +176,6 @@ function isInRepo(dir: string): boolean {
   return parent !== dir && isInRepo(parent)
 }
 
-/** Aggregate status across the host plus every colocated repo. Order is
- *  deterministic — host first, then colocated repos sorted by prefix
- *  (getColocatedRepos returns them sorted) — and a single seen-set prevents any
- *  path from being listed twice. If any repo is stale the response is stale and
- *  stats are suppressed; otherwise stats are summed across all repos. A host folder
- *  that is in no repo is left out; without a colocated repo the answer is then `noRepo`. */
 async function resolveStatus(projectPath: string) {
   const repos = await getColocatedRepos(projectPath)
   const prefixes = ['', ...repos.map((r) => `${r}/`)]
@@ -243,13 +205,11 @@ async function resolveStatus(projectPath: string) {
   return { changes, stale: false, stats }
 }
 
-// GET /:project/status — aggregated git status (host + colocated repos)
 app.get('/:project/status', withProject, async (c) => {
   const proj = c.var.project
   return c.json(await shareNext(statusRuns, proj.path, () => resolveStatus(proj.path)))
 })
 
-// GET /:project/baseline?path=... — file content from HEAD for editor-buffer diffing
 app.get('/:project/baseline', withProject, async (c) => {
   const proj = c.var.project
   const filePath = c.req.query('path')
@@ -266,7 +226,6 @@ app.get('/:project/baseline', withProject, async (c) => {
   return c.json({ content: result.stdout, exists: true })
 })
 
-// GET /:project/diff?path=...&base=REF&compare=REF — git diff for a specific file
 app.get('/:project/diff', withProject, async (c) => {
   const proj = c.var.project
 
@@ -278,34 +237,27 @@ app.get('/:project/diff', withProject, async (c) => {
   const base = c.req.query('base')
   const compare = c.req.query('compare')
 
-  // Both or neither — one without the other is invalid
   if ((base && !compare) || (!base && compare)) {
     return c.json({ error: 'both base and compare params are required' }, 400)
   }
 
   if (base && compare) {
     if (unsafeRef(base) || unsafeRef(compare)) return fail(c, 400, 'invalid ref')
-    // Diff between two refs
     const result = await git(proj.path, ['diff', base, compare, '--', filePath])
     return c.json({ diff: result.stdout })
   }
 
-  // No refs — diff working tree vs HEAD, then check staged, then untracked fallback.
-  // Resolve to the owning repo so a colocated file diffs against its own HEAD.
-  // Everything else stays host-rooted: git never runs in the target of a symlink.
+  // Only a colocated repo gets its own root: git never runs in the target of a symlink.
   const colocated = await colocatedFileRepo(proj.path, filePath)
   const { cwd, relPath } = colocated ?? { cwd: proj.path, relPath: filePath }
 
   let diff = (await git(cwd, ['diff', 'HEAD', '--', relPath])).stdout
 
-  // Working tree matches HEAD — check staged (index) changes
   if (!diff) {
     diff = (await git(cwd, ['diff', '--cached', 'HEAD', '--', relPath])).stdout
   }
 
-  // For untracked files, show full content as additions — but never for a path
-  // that resolves outside the project tree (an external symlink), so git does
-  // not expose content from outside the project.
+  // Not for a path outside the project (a symlink): git would show its content.
   if (!diff && (colocated || !await escapesProjectTree(proj.path, join(proj.path, filePath)))) {
     diff = (await git(cwd, ['diff', '--no-index', '--', '/dev/null', relPath])).stdout
   }
@@ -313,7 +265,6 @@ app.get('/:project/diff', withProject, async (c) => {
   return c.json({ diff })
 })
 
-// GET /:project/compare?base=REF&compare=REF — diff file list between two refs
 app.get('/:project/compare', withProject, async (c) => {
   const proj = c.var.project
   const base = c.req.query('base')

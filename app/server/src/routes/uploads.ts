@@ -7,8 +7,8 @@ import { findUpload, mimeOf, saveUpload } from '../lib/uploads'
 
 const app = new Hono()
 
-/** Store the image in the body. The header is no word on the type: a page of another
- *  origin cannot send this one without a preflight, which the server refuses. */
+/** The header is no word on the type: a page of another origin cannot send this one without a
+ * preflight, which the server refuses. */
 app.post('/', bodyLimit({
   maxSize: UPLOAD_MAX_BYTES,
   onError: c => fail(c, 413, `the image is larger than ${UPLOAD_MAX_BYTES / 1024 / 1024} MB`),

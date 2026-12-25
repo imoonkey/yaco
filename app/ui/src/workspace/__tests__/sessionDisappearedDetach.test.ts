@@ -63,10 +63,9 @@ describe('stepSessionMisses (2-poll miss count)', () => {
 })
 
 describe('findRenames', () => {
-  const PENDING = 'pending:awaiting-first-prompt'
   const ids = (sessions: Record<string, string>, before: ReadonlyMap<string, string> = new Map()) =>
-    sessionIdsByName(Object.entries(sessions).map(([name, sessionId]) => (
-      { name, sessionId, provider: 'codex', status: 'idle', project: 'p', summary: '' }
+    sessionIdsByName(Object.entries(sessions).map(([name, createdAt]) => (
+      { name, createdAt, provider: 'codex', status: 'idle', project: 'p', summary: '' }
     )), before)
   /** The renames that each answer after the first one shows. */
   const steps = (first: Record<string, string>, ...answers: Record<string, string>[]) => {
@@ -80,7 +79,7 @@ describe('findRenames', () => {
   }
   const renames = (before: Record<string, string>, now: Record<string, string>) => steps(before, now)[0]
 
-  it('finds the new name by the id', () => {
+  it('finds the new name by the start time', () => {
     expect(renames({ a: '1', c: '3' }, { b: '1', c: '3' })).toEqual({ a: 'b' })
   })
 
@@ -92,12 +91,10 @@ describe('findRenames', () => {
     expect(renames({ a: '1' }, { a: '2', b: '1' })).toEqual({ a: 'b' })
   })
 
-  it('a session that gets a new id keeps its terminal', () => {
-    expect(renames({ a: '1' }, { a: '2' })).toEqual({})
-  })
-
-  it('sessions that wait for their first prompt share an id, so nothing matches', () => {
-    expect(renames({ a: PENDING }, { b: PENDING })).toEqual({})
+  it('a new session that continues the old conversation of another one is no rename', () => {
+    const row = (name: string, sessionId: string, createdAt: string) => ({ name, sessionId, createdAt, provider: 'claude', status: 'idle' as const, project: 'p', summary: '' })
+    const before = sessionIdsByName([row('a', 'X', '1')], new Map())
+    expect(findRenames(before, sessionIdsByName([row('a', 'Y', '1'), row('n', 'X', '2')], before))).toEqual(new Map())
   })
 
   it('one session has one new name, also when another one had it', () => {

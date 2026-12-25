@@ -139,7 +139,7 @@ yaco task detach <id> <session-handle>  [--repo <p>] [--json]
 yaco task rm <id>                       [--repo <p>] [--json]
 yaco task archive <id>                  [--repo <p>] [--json]
 yaco task validate [--id <id>]          [--repo <p>] [--json]
-yaco task list  [--workset active|backlog|archive|all] [--state <s>] [--repo <p>] [--json]
+yaco task list  [--workset active|backlog|archive|all] [--state <s>] [--grep <text>] [--repo <p>] [--json]
 ```
 
 `list` of a project without `.yaco/plan` that has task files in `plan/tasks`, or a
@@ -304,6 +304,9 @@ derived in memory as they are for every other read, but nothing is written —
 filtering on `--state done` never marks a task done.
 `--json` returns the same `{ tasks, tasksPath, tasksFile }` shape over the
 filtered map.
+
+`--grep <text>` keeps the tasks with the text in the title or the description. Upper and lower
+case are the same, and so is each white space. It composes with both.
 
 ## Path resolution
 

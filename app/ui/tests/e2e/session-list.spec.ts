@@ -58,6 +58,18 @@ test('the groups say what waits, the oldest first, and agree with the badge of t
   await expect(row(page, 'asks-old')).toContainText('Bash: npm install')
 })
 
+test('only a row that is for the user has a second line', async ({ page }) => {
+  const lines = async (text: string) => new Set(await row(page, text).evaluateAll(all => all.map(el => el.getAttribute('data-lines'))))
+  expect(await lines('works-')).toEqual(new Set(['1']))
+  expect(await lines('quiet-')).toEqual(new Set(['1']))
+  for (const text of ['asks-new', 'asks-old', 'worker', 'ready']) expect(await lines(text)).toEqual(new Set(['2']))
+  // A folded parent says on its second line what its child asks.
+  await page.getByRole('button', { name: /^Collapse lead-/ }).click()
+  await page.mouse.move(600, 400)
+  await expect(row(page, 'lead')).toHaveAttribute('data-lines', '2')
+  await expect(row(page, 'lead')).toContainText('Needs approval')
+})
+
 test('no row moves while the pointer is on the list', async ({ page }) => {
   const last = names.at(-1)!
   const target = row(page, 'works-3')

@@ -1,18 +1,8 @@
-/** JSON output for the CLI.
- *
- *  emit() writes one newline-terminated JSON object — to stdout by default,
- *  to stderr when the caller is delivering a failure envelope. Line-delimited
- *  so consumers can stream.
- */
-
 export function emit(value: unknown, stream: "stdout" | "stderr" = "stdout"): void {
   const out = stream === "stderr" ? process.stderr : process.stdout;
   out.write(stringify(value) + "\n");
 }
 
-/** Compact stringify with deterministic key order (lexicographic). Arrays
- *  keep their order. Cycles surface as the standard TypeError from
- *  JSON.stringify — we do not paper over them. */
 export function stringify(value: unknown): string {
   return JSON.stringify(value, sortKeys);
 }

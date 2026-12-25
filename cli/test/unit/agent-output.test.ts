@@ -1214,6 +1214,28 @@ describe("wait --from-start on a session that went on", () => {
   });
 });
 
+describe("a wait from the start of the log with a time", () => {
+  const at = (line: string, timestamp: string) => JSON.stringify({ ...JSON.parse(line), timestamp });
+  const after = Date.parse("2026-01-02T00:00:00.000Z");
+
+  it.each([
+    ["codex", (text: string) => codexLine(text, "final_answer")],
+    ["claude", (text: string) => claudeLine(text, true)],
+  ] as const)("skips each answer from before it: %s", async (provider, line) => {
+    const { handle, logPath, cleanup } = waitSandbox({ provider, logLines: [at(line("OLD answer"), "2026-01-01T00:00:00.000Z")] });
+    try {
+      let polls = 0;
+      const result = await waitForAgentCompletion(handle, { kind: "from-start", after }, {
+        isAlive: () => true, timeoutMs: 1000,
+        ...fakeTimer(10, () => { if (++polls === 3) appendFileSync(logPath, `${at(line("new"), "2026-01-02T00:00:01.000Z")}\n`); }),
+      });
+      expect(result).toMatchObject({ outcome: "final", text: "new" });
+    } finally {
+      cleanup();
+    }
+  });
+});
+
 describe("resolveSendWaitOrigin", () => {
   it("returns a cursor origin when a prior provider log exists", async () => {
     const { handle, cleanup } = waitSandbox({ logLines: [claudeLine("old", true)] });
@@ -1225,10 +1247,13 @@ describe("resolveSendWaitOrigin", () => {
     }
   });
 
-  it("waits from log start for a Codex pending first send (no prior log)", async () => {
+  it("waits from log start for a Codex pending first send, which can be a resume, for an answer from now on", async () => {
     const { handle, cleanup } = waitSandbox({ provider: "codex", sessionId: PENDING_SESSION_ID });
     try {
-      expect(await resolveSendWaitOrigin(handle)).toEqual({ kind: "from-start" });
+      const before = Date.now();
+      const origin = await resolveSendWaitOrigin(handle);
+      expect(origin).toEqual({ kind: "from-start", after: expect.any(Number) });
+      expect((origin as { after: number }).after).toBeGreaterThanOrEqual(before);
     } finally {
       cleanup();
     }
@@ -1238,7 +1263,7 @@ describe("resolveSendWaitOrigin", () => {
     // No log on disk → nothing to replay → from-start is safe.
     const { handle, cleanup } = waitSandbox({ sessionId: "resolved-sess" }); // no log written
     try {
-      expect(await resolveSendWaitOrigin(handle)).toEqual({ kind: "from-start" });
+      expect(await resolveSendWaitOrigin(handle)).toMatchObject({ kind: "from-start" });
     } finally {
       cleanup();
     }

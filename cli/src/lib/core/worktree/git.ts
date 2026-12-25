@@ -1,12 +1,3 @@
-/** Thin spawn-based git wrapper for the worktree area.
- *
- *  All commands go through spawnSync with an explicit argv array — no shell
- *  interpolation, no command-string injection surface. Repo root is resolved
- *  from the `--git-common-dir` so callers inside a linked worktree still
- *  target the primary checkout. Each invocation must live in a single repo;
- *  cross-repo concerns are the caller's job.
- */
-
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { existsSync } from "node:fs";
 import { basename, dirname, join, resolve as resolvePath } from "node:path";
@@ -21,7 +12,6 @@ export interface GitResult {
   status: number;
 }
 
-/** `safe.bareRepository` is the check of git itself for what `plantedRepositoryError` finds. */
 function gitEnv(): NodeJS.ProcessEnv {
   const n = Number(process.env.GIT_CONFIG_COUNT ?? 0);
   return {
@@ -51,21 +41,15 @@ export function runGit(args: string[], cwd: string = process.cwd()): GitResult {
   };
 }
 
-/** The common git directory of the repository that git finds from `cwd`.
- *
- *  Note: deliberately does NOT pass `--path-format=absolute` (git ≥ 2.31).
- *  That flag is unsupported on git ≤ 2.30 (e.g. Apple's bundled git 2.25 on
- *  macOS), where it gets echoed verbatim into stdout — silently corrupting
- *  the resolved path. Instead, accept git's default (relative to cwd) and
- *  resolve to absolute ourselves. */
+/** Without `--path-format=absolute`: git before 2.31 prints that flag as a part of the output. */
 function commonDir(cwd: string): GitResult {
   const r = runGit(["rev-parse", "--git-common-dir"], cwd);
   return { ...r, stdout: resolvePath(cwd, r.stdout.trim()) };
 }
 
-/** Resolve the primary checkout root from any cwd (primary or linked worktree):
- *  the folder of the main `.git`. A `.git` file can also name a folder beside it
- *  (`proj/.git` → `proj/.bare`); the root is then the folder of that file. */
+/** The primary checkout, also from a linked worktree: the folder of the main `.git`. A `.git`
+ * file can also name a folder beside it (`proj/.git` → `proj/.bare`); the root is then the
+ * folder of that file. */
 export function resolveRepoRoot(cwd: string = process.cwd()): string {
   const r = commonDir(cwd);
   if (r.status !== 0) {
@@ -81,10 +65,6 @@ export function resolveRepoRoot(cwd: string = process.cwd()): string {
   return fromParent.status === 0 && fromParent.stdout === r.stdout ? parent : r.stdout;
 }
 
-/** Resolve the merge-base of two refs — `git merge-base <head> <base>`.
- *  Thin wrapper over runGit; throws IO when git can't compute one (e.g. an
- *  unknown ref, or two histories with no common ancestor). Returned sha is the
- *  diff baseline the gate computes its floor against (design.md §6.1). */
 export function getMergeBase(repoRoot: string, head: string, base: string): string {
   const r = runGit(["merge-base", head, base], repoRoot);
   if (r.status !== 0) {
@@ -112,8 +92,6 @@ export function isDirty(cwd: string): boolean {
   return r.stdout.trim().length > 0;
 }
 
-/** Is the directory `dir` registered as a worktree for the given repoRoot?
- *  Compares against the absolute paths emitted by `git worktree list --porcelain`. */
 export function isWorktreeRegistered(repoRoot: string, dir: string): boolean {
   const r = runGit(["worktree", "list", "--porcelain"], repoRoot);
   if (r.status !== 0) return false;
@@ -122,9 +100,8 @@ export function isWorktreeRegistered(repoRoot: string, dir: string): boolean {
     .some((line) => line === `worktree ${dir}`);
 }
 
-/** Ensure `entry` is a line in the host's shared `info/exclude`. Resolved via
- *  `git rev-parse --git-path` because a linked worktree redirects it to the
- *  common dir. Returns whether it appended (false ⇒ already present). */
+/** `--git-path`, because the file of a linked worktree is in the common folder. False when the
+ * line was there already. */
 export function ensureExcluded(repoRoot: string, entry: string): boolean {
   const r = runGit(["rev-parse", "--git-path", "info/exclude"], repoRoot);
   if (r.status !== 0) {

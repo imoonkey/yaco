@@ -1,8 +1,5 @@
-/** What a schedule did last and does next.
- *
- *  `${YACO_HOME}/schedule-runs/<id>/<epoch minute>.json` is the last run of a schedule. A
- *  reader takes no lock: each file appears in one step, and a new run is there before the
- *  old one goes. */
+/** A reader takes no lock: each run file appears in one step, and a new one is there before the
+ * old one goes. */
 
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
@@ -13,19 +10,14 @@ import { nextCronTime, parseCron } from "./cron.ts";
 import { readSchedules, type Schedule } from "./model.ts";
 
 const MINUTE_MS = 60_000;
-/** A run that has no result this long after its minute has lost the process that started it. */
 const START_LIMIT_MS = 2 * MINUTE_MS;
-/** The server touches the tick file each minute. */
 const TICK_LIMIT_MS = 2 * MINUTE_MS;
 
-/** What the claim file holds. It is empty until the start has a result. */
 export interface RunResult {
   project?: string;
   session?: string;
-  /** Identifies the session after a rename. */
   createdAt?: string;
   error?: string;
-  /** The last time that was skipped because this run was still at work. */
   skippedAt?: string;
 }
 
@@ -38,7 +30,6 @@ export interface ScheduleView extends Schedule {
   lastRun: {
     at: string;
     project?: string;
-    /** The present name of the session; absent when it is closed. */
     session?: string;
     error?: string;
     skippedAt?: string;
@@ -101,7 +92,6 @@ function viewOf(schedule: Schedule, last: Run | null, sessions: RunSession[], no
   };
 }
 
-/** One schedule, whatever state the runs of the others are in. */
 export async function readScheduleView(
   schedule: Schedule, now: Date, readSessions: () => RunSession[],
 ): Promise<ScheduleView> {
@@ -111,8 +101,7 @@ export async function readScheduleView(
 
 export const localTimeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-/** All schedules, for the dialog and for `yaco schedule list`. `readSessions` runs after the
- *  read of the runs, so the session of a run is in its answer. */
+/** `readSessions` runs after the read of the runs, so the session of a run is in its answer. */
 export async function readScheduleList(
   now: Date,
   readSessions: () => RunSession[] | Promise<RunSession[]>,
@@ -126,10 +115,8 @@ export async function readScheduleList(
   };
 }
 
-/** The timer of the server touches this file at each minute, and deletes it when it stops. */
 export const schedulerTickFile = (): string => join(scheduleRunsDir(), ".tick");
 
-/** True when a server starts the runs of this YACO_HOME. */
 export async function isSchedulerRunning(now: Date): Promise<boolean> {
   try {
     return now.getTime() - (await stat(schedulerTickFile())).mtimeMs < TICK_LIMIT_MS;

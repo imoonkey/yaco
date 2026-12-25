@@ -1,5 +1,3 @@
-/** How the last turn of a session ended, read from the end of its log. */
-
 import { basename } from "node:path";
 import { readBackground, type BackgroundCount } from "../background.ts";
 import type { SessionState } from "../model.ts";
@@ -9,11 +7,8 @@ import { isLocalRecord, readLines } from "./output.ts";
 import { COMPACTED, type ChatContent } from "./transcript-items.ts";
 
 export interface LastTurn {
-  /** Null when the turn has no final answer: no prompt yet, an interrupt, an error. */
   answer: string | null;
-  /** When the answer was logged, in ms. */
   answeredAt?: number;
-  /** What still runs in the background. Null when it is not known. */
   background: BackgroundCount | null;
 }
 
@@ -21,8 +16,6 @@ export interface LastTurn {
  *  most often starts no turn. */
 const STOPPED_TASK = /<task-notification>.*<status>(stopped|killed)<\/status>/;
 
-/** The record starts a turn, or says that one ended without an answer: a prompt, the end of
- *  a background task, an error. */
 function isTurnMark(line: string, contents: ChatContent[]): boolean {
   const isMark = contents.some((content) => content.kind === "user" || content.kind === "agent" || content.kind === "interrupted"
     || (content.kind === "notice" && content !== COMPACTED));
@@ -58,14 +51,17 @@ export async function readLastTurn(session: SessionState): Promise<LastTurn> {
   }
 }
 
-/** The agent went on in the bytes `[from, to)` of its log: a turn started, or the result of
- *  a call, which can be the answer to its question. */
-export async function wentOn(session: SessionState, path: string, from: number, to: number): Promise<boolean> {
+async function hasRecord(session: SessionState, path: string, from: number, to: number, is: (line: string, contents: ChatContent[]) => boolean): Promise<boolean> {
   const provider = CHAT_PROVIDERS.get(session.provider);
   if (!provider || from >= to) return false;
   for await (const line of readLines(path, from, to)) {
-    const { contents } = provider.parseLine(line);
-    if (isTurnMark(line, contents) || contents.some(({ kind }) => kind === "tool_result")) return true;
+    if (is(line, provider.parseLine(line).contents)) return true;
   }
   return false;
 }
+
+export const wentOn = (session: SessionState, path: string, from: number, to: number): Promise<boolean> =>
+  hasRecord(session, path, from, to, (line, contents) => isTurnMark(line, contents) || contents.some(({ kind }) => kind === "tool_result"));
+
+export const hasPrompt = (session: SessionState, path: string, from: number): Promise<boolean> =>
+  hasRecord(session, path, from, Infinity, (_line, contents) => contents.some(({ kind }) => kind === "user" || kind === "agent"));

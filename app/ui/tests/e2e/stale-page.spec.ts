@@ -32,6 +32,18 @@ test('the switch to Terminal gets the new build and keeps the draft', async ({ p
   await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue('my draft')
 })
 
+test('the switch to Terminal gets the new build also while another part loads ahead', async ({ page }) => {
+  await page.route('**/assets/MarkdownPreview-*.js', () => new Promise(() => {})) // Never answered.
+  const ahead = page.waitForRequest('**/assets/MarkdownPreview-*.js')
+  await openChat(page, project, session, 'phone')
+  await ahead
+  let missing = 0
+  await page.route('**/assets/Terminal-*.js', route => (missing++ === 0 ? route.fulfill({ status: 404, body: 'Not found' }) : route.continue()))
+  await page.getByRole('button', { name: 'Show terminal' }).tap()
+  await expect(page.locator('.xterm')).toBeVisible()
+  expect(missing).toBe(2)
+})
+
 test('a file that never loads gives a message and no blank page', async ({ page }) => {
   await openChat(page, project, session, 'phone')
   let missing = 0

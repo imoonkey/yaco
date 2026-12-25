@@ -1,74 +1,52 @@
-import { watch, existsSync, realpathSync, type FSWatcher, type Stats } from 'fs'
+import { watch, existsSync, realpathSync, type FSWatcher } from 'fs'
 import { readFile, readdir } from 'fs/promises'
 import { basename, dirname, join, relative, resolve, sep } from 'path'
-import chokidar from 'chokidar'
-import type { FSWatcher as ChokidarWatcher } from 'chokidar'
 import type { Ignore } from 'ignore'
 import { loadProjects, type Project } from './projects'
 import { emitRefresh, type RefreshScope } from './notify'
 import { getProjectGitignore, clearGitignoreCache } from './gitignore'
+import { watchTree, type TreeWatcher } from './tree-watcher'
 import { AGENT_SESSIONS_DIR } from './constants'
 import { isPathDescendantOrEqual } from './agent'
 import { notifyAttentionSessionChange, notifyAttentionTaskChange } from './attention-runtime'
 import { ensureYacoHome, projectsFile as yacoProjectsFile, schedulesFile, TASKS_DIR, WORKTREES_DIR } from 'yaco-cli/core/paths'
 
 const DEBOUNCE_MS = 200
-/** How often to retry arming the sessions-dir watcher when the dir is absent at
- *  startup (the agent runtime creates it on first session — without re-arming,
- *  the change-driven engine would have a cold-start blind spot, R3). */
+const MAX_DEBOUNCE_MS = 1_000
+const LATE_SIGNAL_GAP_MS = 5_000
 const SESSIONS_DIR_REARM_MS = 1_000
-/** Upper bound on waiting for a project's chokidar initial scan to complete, so
- *  a slow or pathological tree can never hang server startup. */
 const WATCHER_READY_TIMEOUT_MS = 10_000
 
-// Small, high-value global watchers (projects.json, agent sessions dir).
 const globalWatchers: FSWatcher[] = []
-/** Pending retry to arm the sessions-dir watcher when it was absent at startup. */
 let sessionsDirRearmTimer: ReturnType<typeof setTimeout> | null = null
-// Per-project recursive watchers, keyed by project path so a project can be
-// watched/unwatched incrementally as it is registered/removed at runtime.
-const projectWatchers = new Map<string, ChokidarWatcher>()
-// Generation per path whose watcher is mid-arming (gitignore load + initial scan
-// in flight). A monotonic token lets a stale in-flight watchProject detect that a
-// newer arm (or an unwatch) superseded it, so its `finally` never clears a newer
-// arm's flag and a quick unwatch/re-watch can't leave the project unwatched.
+const projectWatchers = new Map<string, TreeWatcher>()
 const armGeneration = new Map<string, number>()
 let armSeq = 0
-const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>()
+const debounceTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; since: number }>()
 const projectIgnores = new Map<string, Ignore | null>()
-/** The pages that show a worktree checkout: checkout path -> `?worktree=` as sent -> scope. */
 const worktreeScopes = new Map<string, Map<string, RefreshScope>>()
-/** Of a project that is a linked worktree or a submodule: the checkout with its git data. */
 const gitHomes = new Map<string, string>()
 const sessionPathCache = new Map<string, string>()
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const WT = escapeRe(WORKTREES_DIR)
-/** A worktree slug directory: `.yaco/worktrees/<slug>`. */
 const WORKTREE_SLUG_RE = new RegExp(`^${WT}/[^/]+$`)
-/** A task-graph file, in the primary or nested inside a worktree checkout. */
-const TASK_FILE_RE = new RegExp(`(^|/)${escapeRe(TASKS_DIR)}/.*\\.json$`)
+const TASK_PATH_RE = new RegExp(`(^|/)${escapeRe(TASKS_DIR)}/(?!.*\\.lock\\.d(/|$))`)
 
-/** Repo-relative POSIX path of `absPath` under `projectPath`, or null when
- *  `absPath` is the project root itself (chokidar tests the root too). */
+/** A folder that moves away is one change, with no change of its own for what is in it. */
+function holds(rel: string, dir: string): boolean {
+  return `${dir}/`.startsWith(`${rel}/`)
+}
+
 function toRel(projectPath: string, absPath: string): string | null {
   const rel = relative(projectPath, absPath)
   if (!rel || rel.startsWith('..')) return null
   return sep === '/' ? rel : rel.split(sep).join('/')
 }
 
-/** Stat-free prune verdict: `true` prune, `false` force-keep, `undefined` defer
- *  to the gitignore check. `node_modules` and git `objects/`/`logs/` are matched
- *  by path SEGMENT so nested copies (a worktree's own node_modules, a submodule's
- *  .git) are caught at any depth; high-volume runtime log subtrees
- *  (`logs/traffic`, `logs/usage`) are pruned because parent-project watchers cannot
- *  rely on a child repo's `.gitignore`. `.git` metadata (HEAD/index/refs) is kept for
- *  the `git` channel, except transient index locks that git may create while
- *  answering status. The worktree container and each slug directory are force-kept
- *  so the `worktrees` channel still sees a checkout appear or disappear, but
- *  everything BELOW a slug is pruned — worktree contents are watched on demand
- *  (see `ensureWorktreeWatched`), so only the checkouts actually open in the UI
- *  cost watches instead of all of them. */
+/** `undefined` leaves it to .gitignore. Each git command of an agent writes `index.lock`,
+ * so it gives no signal. A worktree directory is watched but not its contents:
+ * `ensureWorktreeWatched` does that for the open ones. */
 export function hardVerdict(rel: string): boolean | undefined {
   const segs = rel.split('/')
   if (segs.includes('node_modules')) return true
@@ -87,41 +65,27 @@ export function hardVerdict(rel: string): boolean | undefined {
   return undefined
 }
 
-/** chokidar `ignored` predicate: prunes a directory from the recursive walk so
- *  it never receives an inotify watch. This is the fix for inotify exhaustion —
- *  `node_modules`, git internals, and every gitignored tree (build output, logs,
- *  data dumps) are skipped at the OS level, not merely filtered out of events.
- *
- *  chokidar calls this with (path) then (path, stats). Gitignore semantics need
- *  directory-vs-file (a `dir/` pattern and a `!dir/` negation only resolve with
- *  a trailing slash), so the gitignore decision is deferred to the stats-bearing
- *  call rather than pruning a path that may be an explicitly unignored directory.
- *  The stat-free hard rules still prune the heavy trees immediately.
- */
-function makeIgnored(projectPath: string): (absPath: string, stats?: Stats) => boolean {
-  return (absPath: string, stats?: Stats): boolean => {
+/** A `dir/` pattern needs the type of the entry, so without it only the hard rules decide. */
+function makeIgnored(projectPath: string): (absPath: string, isDirectory?: boolean) => boolean {
+  return (absPath, isDirectory) => {
     const rel = toRel(projectPath, absPath)
-    if (rel === null) return false // the project root — always walk it
+    if (rel === null) return false
     const hard = hardVerdict(rel)
     if (hard !== undefined) return hard
-    if (!stats) return false // defer the gitignore decision to the stats call
+    if (isDirectory === undefined) return false
     const ig = projectIgnores.get(projectPath)
-    return !!ig && ig.ignores(stats.isDirectory() ? rel + '/' : rel)
+    return !!ig && ig.ignores(isDirectory ? rel + '/' : rel)
   }
 }
 
-/** Route a filename to a refresh channel */
 function routeChange(filename: string): string {
   if (WORKTREE_SLUG_RE.test(filename)) return 'worktrees'
   return filename.startsWith('.git/') ? 'git' : 'filetree'
 }
 
-/** What a change in the checkout at `root` is about. Empty when nothing claims it, and the
- *  signal is then for all. */
 async function scopesOf(root: string): Promise<RefreshScope[]> {
   const projects = (await loadProjects()).filter(({ path }) => {
     if (path === root || gitHomes.get(path) === root) return true
-    // `root` in a project that can ignore it, and then has no watch of its own there.
     const rel = toRel(path, root)
     return rel !== null && !rel.startsWith(`${WORKTREES_DIR}/`)
   })
@@ -132,19 +96,20 @@ async function emitFrom(root: string, channel: string): Promise<void> {
   emitRefresh(channel, await scopesOf(root).catch(() => []))
 }
 
-/** `root` is the watched checkout that changed; without it the signal is for all projects. */
 function debouncedEmit(channel: string, root?: string): void {
   const key = JSON.stringify([channel, root])
   const existing = debounceTimers.get(key)
-  if (existing) clearTimeout(existing)
-  debounceTimers.set(key, setTimeout(() => {
+  if (existing) clearTimeout(existing.timer)
+  const now = performance.now()
+  const since = existing?.since ?? now
+  const timer = setTimeout(() => {
     debounceTimers.delete(key)
     if (root === undefined) emitRefresh(channel)
     else void emitFrom(root, channel)
-  }, DEBOUNCE_MS))
+  }, Math.max(0, Math.min(DEBOUNCE_MS, since + MAX_DEBOUNCE_MS - now)))
+  debounceTimers.set(key, { timer, since })
 }
 
-/** The checkout that holds the git data of `path`, or null when that is `path` itself. */
 async function gitHomeOf(path: string): Promise<string | null> {
   const link = await readFile(join(path, '.git'), 'utf-8').catch(() => '') // a folder, or no repo
   const gitDir = /^gitdir: (.+)$/m.exec(link)?.[1]
@@ -201,15 +166,12 @@ async function handleGlobalSessionChange(filename: string): Promise<void> {
   const projects = await loadProjects()
   if (projects.some(project => isPathDescendantOrEqual(sessionPath, project.path))) {
     debouncedEmit('sessions')
-    // Change-driven attention: a session state-file write may be a status edge
-    // (idle/blocked/crashed). The engine debounces + projects + pushes.
     notifyAttentionSessionChange()
   }
 }
 
-/** Call `onChange` when a file of YACO_HOME changes, also through the CLI. Watch the
- *  directory, not the file: each change replaces the file by a rename, and a watcher of the
- *  file would stay on the old one. */
+/** Watch the directory, not the file: each change replaces the file by a rename, and a watcher of
+ * the file would stay on the old one. */
 function watchHomeFile(path: string, onChange: () => void): void {
   try {
     ensureYacoHome()
@@ -228,10 +190,6 @@ function watchHomeFile(path: string, onChange: () => void): void {
 
 async function watchAgentSessionsDir(): Promise<void> {
   if (!existsSync(AGENT_SESSIONS_DIR)) {
-    // The agent runtime creates the sessions dir on the first session. Without
-    // re-arming, a server started before any agent ran would never watch it and
-    // the change-driven engine would miss every first write (R3 blind spot).
-    // Poll until the dir appears, then arm the real watcher.
     sessionsDirRearmTimer = setTimeout(() => { void watchAgentSessionsDir() }, SESSIONS_DIR_REARM_MS)
     sessionsDirRearmTimer.unref?.()
     return
@@ -240,8 +198,8 @@ async function watchAgentSessionsDir(): Promise<void> {
   await primeSessionPathCache()
   try {
     const watcher = watch(AGENT_SESSIONS_DIR, (_event, filename) => {
+      // macOS can leave the name out on a delete.
       if (!filename) {
-        // macOS FSEvents may deliver null filename on deletion — emit blanket refresh
         debouncedEmit('sessions')
         notifyAttentionSessionChange()
         return
@@ -254,9 +212,6 @@ async function watchAgentSessionsDir(): Promise<void> {
       console.warn(`[project-watcher] sessions watcher error:`, err)
     })
     globalWatchers.push(watcher)
-    // A dir armed late (created after startup) may already hold sessions written
-    // before fs.watch attached — those writes won't fire an event. Kick a refresh
-    // + engine recompute so they aren't missed (the cold-start blind spot, R3).
     if (sessionPathCache.size > 0) {
       debouncedEmit('sessions')
       notifyAttentionSessionChange()
@@ -266,67 +221,38 @@ async function watchAgentSessionsDir(): Promise<void> {
   }
 }
 
-/** Resolve once chokidar finishes its initial scan, or after a bounded timeout
- *  so a slow tree never hangs startup. Until 'ready', chokidar reports nothing —
- *  so once watchProject resolves, subsequent writes are observed. */
-function awaitWatcherReady(watcher: ChokidarWatcher): Promise<void> {
-  return new Promise<void>((resolve) => {
-    const done = (): void => {
-      clearTimeout(timer)
-      watcher.removeListener('ready', done)
-      resolve()
-    }
-    const timer = setTimeout(done, WATCHER_READY_TIMEOUT_MS)
-    timer.unref()
-    watcher.once('ready', done)
-  })
+async function awaitWatcherReady(watcher: TreeWatcher): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const limit = new Promise<void>(resolve => { timer = setTimeout(resolve, WATCHER_READY_TIMEOUT_MS) })
+  await Promise.race([watcher.ready, limit])
+  clearTimeout(timer)
 }
 
-/** Start a pruned recursive watcher for a single project (idempotent per path).
- *  Lets a project registered at runtime get live file-tree/git SSE without a
- *  server restart. The project's gitignore is loaded BEFORE the watcher is
- *  created so chokidar's `ignored` predicate can prune gitignored + heavy dirs
- *  during the initial walk — they never consume an inotify watch. Resolves only
- *  after the initial scan completes, so callers can rely on later writes firing. */
+function isWatched(path: string): boolean {
+  return projectWatchers.get(path)?.isCurrent() ?? armGeneration.has(path)
+}
+
 export async function watchProject(project: Project): Promise<void> {
   const path = project.path
-  if (projectWatchers.has(path) || armGeneration.has(path) || !existsSync(path)) return
+  if (isWatched(path)) return
+  closeWatcher(path)
+  if (!existsSync(path)) return
   const gen = ++armSeq
   armGeneration.set(path, gen)
 
   try {
-    // Load the gitignore first so the `ignored` predicate prunes from the very
-    // first walk. A failed load → no gitignore filtering (heavy hard-coded dirs
-    // are still pruned), never a missed watch.
+    // Before the watcher: its first walk must skip the ignored folders, or each one costs a watch.
     const [ig, gitHome] = await Promise.all([getProjectGitignore(path).catch(() => null), gitHomeOf(path)])
-    // Superseded by a newer arm / unwatch while we awaited.
     if (armGeneration.get(path) !== gen) return
     projectIgnores.set(path, ig)
     if (gitHome) gitHomes.set(path, gitHome)
 
-    let watcher: ChokidarWatcher
-    try {
-      watcher = chokidar.watch(path, {
-        ignored: makeIgnored(path),
-        ignoreInitial: true,
-        persistent: true,
-        followSymlinks: false,
-        ignorePermissionErrors: true,
-      })
-    } catch (err) {
-      console.error(`[project-watcher] failed to watch ${path}:`, err)
-      projectIgnores.delete(path)
-      return
-    }
-
-    watcher.on('all', (_event, absPath) => {
-      const filename = toRel(path, String(absPath))
+    const onChange = (absPath: string): void => {
+      const filename = toRel(path, absPath)
       if (!filename) return
       const channel = routeChange(filename)
 
-      // Reload gitignore when .gitignore itself changes (affects future pruning
-      // decisions + the event filter below). Note: already-pruned dirs that a
-      // change unignores are not retroactively watched until the next restart.
+      // A folder that this change unignores gets no watch until the next restart.
       if (filename === '.gitignore') {
         clearGitignoreCache(path)
         void getProjectGitignore(path).then(newIg => {
@@ -334,26 +260,23 @@ export async function watchProject(project: Project): Promise<void> {
         }).catch(() => undefined)
       }
 
-      // Defense in depth: a gitignored file inside a watched dir still gets no SSE.
       const currentIg = projectIgnores.get(path)
       if (currentIg && channel === 'filetree' && currentIg.ignores(filename)) return
 
       debouncedEmit(channel, path)
       if (channel === 'filetree') debouncedEmit('git', path)
+      if (holds(filename, WORKTREES_DIR)) debouncedEmit('worktrees', path)
 
-      // Task-graph writes get a dedicated 'tasks' channel so the Task Graph view
-      // refreshes on task edits only — not on every unrelated file write, which
-      // would refetch the full task payload and rebuild the whole graph. It also
-      // wakes the change-driven attention engine (a write may be a task_done /
-      // task_blocked state edge). .yaco/plan/tasks/** is not gitignored, so both fire
-      // regardless of the ignore check above.
-      if (TASK_FILE_RE.test(filename)) {
+      if (TASK_PATH_RE.test(filename) || holds(filename, TASKS_DIR)) {
         debouncedEmit('tasks', path)
         notifyAttentionTaskChange()
       }
-    })
-    watcher.on('error', (err) => {
-      console.warn(`[project-watcher] watcher error for ${path}:`, err)
+    }
+
+    const watcher = watchTree(path, {
+      ignored: makeIgnored(path),
+      onChange,
+      onError: err => console.warn(`[project-watcher] watcher error for ${path}:`, err),
     })
     projectWatchers.set(path, watcher)
     await awaitWatcherReady(watcher)
@@ -362,19 +285,37 @@ export async function watchProject(project: Project): Promise<void> {
   }
 }
 
-/** Watch a checkout that a page can already show: a change from before the watch gave no
- *  signal, so the page reads once more. */
-async function watchLate(path: string): Promise<void> {
-  if (projectWatchers.has(path) || armGeneration.has(path)) return
-  await watchProject({ name: path, path })
-  if (!projectWatchers.has(path)) return
+const lateSignals = new Map<string, { timer: ReturnType<typeof setTimeout>; again: boolean }>()
+
+/** Pages with more worktrees than MAX_WATCHED_WORKTREES close the watches of each other, and each
+ * signal makes a page read and set its watch again. The gap bounds that. */
+async function signalLate(path: string): Promise<void> {
+  const last = lateSignals.get(path)
+  if (last) {
+    last.again = true
+    return
+  }
+  const timer = setTimeout(() => {
+    const again = lateSignals.get(path)?.again
+    lateSignals.delete(path)
+    if (again && isWatched(path)) void signalLate(path)
+  }, LATE_SIGNAL_GAP_MS)
+  timer.unref?.()
+  lateSignals.set(path, { timer, again: false })
   await emitFrom(path, 'filetree')
   await emitFrom(path, 'git')
 }
 
+/** A change from before the watch gave no signal. Not when the watch failed: the read of the page
+ * tries the watch again, and that would never end. */
+async function watchLate(path: string): Promise<void> {
+  if (isWatched(path)) return
+  await watchProject({ name: path, path })
+  if (isWatched(path)) await signalLate(path)
+}
+
 let registryRun = Promise.resolve()
 
-/** Watch exactly the projects in the registry, and the worktrees on screen. */
 async function followRegistry(): Promise<void> {
   const paths = new Set((await loadProjects()).map(p => p.path))
   for (const path of projectWatchers.keys()) {
@@ -383,18 +324,11 @@ async function followRegistry(): Promise<void> {
   for (const path of paths) await watchLate(path)
 }
 
-/** Worktree checkouts holding an on-demand watcher, least-recently-used first. */
 const watchedWorktrees: string[] = []
-/** How many worktree checkouts may hold a watcher at once. A checkout is a full
- *  copy of the repo, so this is the cap on what worktrees cost in inotify watches
- *  and chokidar bookkeeping regardless of how many exist on disk. */
+/** A checkout is a full copy of the repo, so each one costs many inotify watches. */
 const MAX_WATCHED_WORKTREES = 3
 
-/** Arm a watcher for a worktree checkout the UI is actually viewing, evicting the
- *  least-recently-used one past the cap. Parent project watchers prune
- *  `.yaco/worktrees/<slug>/**`, so this is what gives a worktree live filetree/git SSE.
- *  `scope` names the page: its signals carry the worktree exactly as the page sent it.
- *  Fire-and-forget: callers must not await the initial scan on a request path. */
+/** Do not await it on a request path: the first scan is slow. */
 export async function ensureWorktreeWatched(path: string, scope: Required<RefreshScope>): Promise<void> {
   const scopes = worktreeScopes.get(path) ?? new Map<string, RefreshScope>()
   worktreeScopes.set(path, scopes.set(JSON.stringify(scope), scope))
@@ -404,8 +338,6 @@ export async function ensureWorktreeWatched(path: string, scope: Required<Refres
 
   while (watchedWorktrees.length > MAX_WATCHED_WORKTREES) {
     const evicted = watchedWorktrees.shift()
-    // A registered project sharing this path owns its own watcher for the whole
-    // session — evicting it would silently kill that project's SSE.
     if (evicted && !(await loadProjects()).some(p => p.path === evicted)) {
       unwatchProject(evicted)
     }
@@ -418,24 +350,25 @@ export function __watchedWorktreesForTests(): string[] {
   return [...watchedWorktrees]
 }
 
-/** Stop watching a single project (e.g. when it is removed from the registry). */
-export function unwatchProject(path: string): void {
+function closeWatcher(path: string): void {
   armGeneration.delete(path) // abort an in-flight arm
   const watcher = projectWatchers.get(path)
   if (watcher) {
-    void watcher.close()
+    watcher.close()
     projectWatchers.delete(path)
   }
   projectIgnores.delete(path)
   gitHomes.delete(path)
+}
+
+export function unwatchProject(path: string): void {
+  closeWatcher(path)
   worktreeScopes.delete(path)
 }
 
-/** Start pruned recursive watchers for each project */
 export async function startProjectWatchers(projects: Project[]): Promise<void> {
   stopProjectWatchers()
 
-  // Register small, high-value global watchers before per-project watchers.
   watchHomeFile(yacoProjectsFile(), () => {
     debouncedEmit('projects')
     notifyAttentionTaskChange()
@@ -443,7 +376,6 @@ export async function startProjectWatchers(projects: Project[]): Promise<void> {
     registryRun = registryRun.then(followRegistry)
       .catch(err => { console.warn('[project-watcher] failed to follow projects.json:', err) })
   })
-  // The list of schedules refreshes with the sessions that they start.
   watchHomeFile(schedulesFile(), () => debouncedEmit('sessions'))
   await watchAgentSessionsDir()
 
@@ -458,10 +390,12 @@ export function stopProjectWatchers(): void {
   globalWatchers.length = 0
   armGeneration.clear()
   watchedWorktrees.length = 0
-  for (const w of projectWatchers.values()) void w.close()
+  for (const w of projectWatchers.values()) w.close()
   projectWatchers.clear()
-  for (const timer of debounceTimers.values()) clearTimeout(timer)
+  for (const { timer } of debounceTimers.values()) clearTimeout(timer)
   debounceTimers.clear()
+  for (const { timer } of lateSignals.values()) clearTimeout(timer)
+  lateSignals.clear()
   projectIgnores.clear()
   worktreeScopes.clear()
   gitHomes.clear()

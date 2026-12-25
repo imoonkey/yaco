@@ -17,7 +17,6 @@ async function versionIn(manifest: string, name: string): Promise<string | null>
   }
 }
 
-/** The version of the package that the command `path` belongs to: npm links it to `bin/yaco.mjs`. */
 async function yacoVersion(path: string): Promise<string | null> {
   const launcher = await realpath(path).catch(() => null)
   return launcher && versionIn(join(dirname(launcher), '..', 'package.json'), 'yaco-cli')
@@ -25,16 +24,13 @@ async function yacoVersion(path: string): Promise<string | null> {
 
 function isOlder(a: string, b: string): boolean {
   const [aBase, bBase] = [a, b].map((version) => version.split('-')[0])
-  // A prerelease is older than its release.
   if (aBase === bBase && a.includes('-') !== b.includes('-')) return a.includes('-')
   return a.localeCompare(b, 'en', { numeric: true }) < 0
 }
 
-/** What the user must do when the running app and the installed programs are not of one
- *  release, or null. `yaco-cli` and `yaco-app` always have the same version. */
 export async function versionNotice(yacoPath = YACO_PATH, running = RUNNING, manifest = MANIFEST): Promise<string | null> {
   const [installed, yaco] = await Promise.all([versionIn(manifest, 'yaco-app'), yacoVersion(yacoPath)])
-  if (!installed) return null // An install runs now.
+  if (!installed) return null
   if (installed !== running) return `The app still runs ${running}, and ${installed} is installed. Restart yaco-app.`
   if (!yaco || yaco === running) return null
   return isOlder(running, yaco)

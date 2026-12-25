@@ -53,3 +53,9 @@ it('no answer about the tmux server is not "there is no server"', async () => {
   await expect(startShellSession('/p', 'p', 'shell-9')).rejects.toThrow(/no answer/)
   expect(readFileSync(calls, 'utf-8')).not.toContain('new-session')
 })
+
+it('a tmux that is slow to make a session makes one shell of the app', async () => {
+  writeFileSync(join(dir, 'tmux'), `#!/bin/sh\ncase "$1" in new-session) sleep 2;; has-session) exit 1;; esac\nexit 0\n`)
+  await expect(startShellSession('/p', 'p', 'shell-9')).resolves.toBe('shell-9')
+  expect(existsSync(join(dir, 'shell-9.json'))).toBe(true)
+})

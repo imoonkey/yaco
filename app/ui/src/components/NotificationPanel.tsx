@@ -48,7 +48,7 @@ function Row({ item, muted, onClick, onDismiss }: {
         <div className="flex items-center gap-1.5 h-[18px]">
           <span
             className={`truncate ${muted ? 'font-medium' : 'font-semibold'}`}
-            style={{ color: muted ? 'var(--sol-text)' : 'var(--sol-text-dark)' }}
+            style={{ color: 'var(--sol-text)' }}
             title={identityKey(item)}
           >
             {identityKey(item)}

@@ -1,7 +1,3 @@
-/** `yaco uninstall` — remove what `yaco install` put into the homes of the providers.
- *
- *  It finds each thing by the tests that install uses for its own earlier output, so what
- *  the user wrote stays. Without `--yes` it only lists. The package itself belongs to npm. */
 import { existsSync, readdirSync, readlinkSync, rmdirSync, rmSync, unlinkSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 
@@ -38,23 +34,19 @@ export interface UninstallReport {
   kept: string[];
 }
 
-/** One thing to remove. `run` is called only with `--yes`. */
 interface Step {
   what: string;
   run: () => void;
 }
 
-/** Links of an npm install in any prefix, also when that package is gone. */
 const NPM_SKILLS_DIR = join(sep, "node_modules", CLI_PACKAGE_NAME, SKILLS_DIR_SHAPE);
 
 const isYacoDir = (dir: string): boolean => dir.endsWith(NPM_SKILLS_DIR) || isYacoSkillsDir(dir);
 
-/** The path that the link `path` names, or null when it is no link. */
 function linkTarget(path: string): string | null {
   return pathKind(path) === "symlink" ? resolveLinkTarget(path, readlinkSync(path)) : null;
 }
 
-/** Whether install made this link: it has the name of the skill of yaco that it points to. */
 function isYacoSkillLink(link: string): boolean {
   const target = linkTarget(link);
   return target !== null && basename(target) === basename(link) && isYacoDir(dirname(target));
@@ -88,7 +80,7 @@ function skillSteps(kept: string[]): Step[] {
     ? [unlink(agentsSkills)] : [];
 
   const skillsTarget = linkTarget(skills);
-  if (skillsTarget && isYacoDir(skillsTarget)) return [unlink(skills), ...agentsLink]; // An old install.
+  if (skillsTarget && isYacoDir(skillsTarget)) return [unlink(skills), ...agentsLink];
 
   const names = existsSync(skills) ? readdirSync(skills) : [];
   const [ours, others] = [true, false].map((mine) => names.filter((name) => isYacoSkillLink(join(skills, name)) === mine)) as [string[], string[]];
@@ -108,7 +100,8 @@ function skillSteps(kept: string[]): Step[] {
   return steps;
 }
 
-/** The state folder is deleted only at its default place, and the list names what is in it. `YACO_HOME` can name a folder that also has files of the user. */
+/** The state folder is deleted only at its default place, and the list names what is in it:
+ * `YACO_HOME` can name a folder that also has files of the user. */
 function stateSteps(wanted: boolean, kept: string[]): Step[] {
   const home = getYacoHome();
   if (pathKind(home) === "missing") return [];
@@ -119,7 +112,6 @@ function stateSteps(wanted: boolean, kept: string[]): Step[] {
   return [];
 }
 
-/** Do each step, also after one that fails: a second run can then do the rest. */
 function runSteps(steps: Step[]): { removed: string[]; failed: string[] } {
   const removed: string[] = [];
   const failed: string[] = [];

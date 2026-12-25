@@ -1,18 +1,5 @@
-/** Disk I/O for the tasks file.
- *
- *  Reading is asynchronous end to end — export eligibility rule 5, because
- *  `app/server` runs this loader inside its own event loop and the tree is
- *  input-sized. The walk and the file set are read through `fs/promises` in
- *  bounded chunks (see {@link mapChunked}); a synchronous recursive `readdir`
- *  here is what stalls every other queued request.
- *
- *  Writing stays synchronous: it is a bounded write on known paths, taken under
- *  the tasks-file lock, and it never leaves the CLI process. Each file is
- *  replaced in one step, because the readers take no lock.
- *
- *  The format is `JSON.stringify(tasks, null, 2)` + trailing "\n". The order of
- *  the keys stays, so round-tripping through this module keeps the file diff-clean.
- */
+/** Reads are asynchronous and in chunks, because the server runs them in its event loop. Each
+ * file is replaced in one step, because the readers take no lock. -> See: doc/main/cli/task.md */
 
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { readFile, readdir, stat } from "node:fs/promises";
@@ -25,24 +12,11 @@ import { replaceFile } from "../replace-file.ts";
 import { deriveMilestoneStates } from "./graph.ts";
 import { DEFAULT_WORKSET, type Task, type TaskGraph } from "./model.ts";
 
-/** Items read per await.
- *
- *  Swept over 2/4/8/16/32/64/128 against this repository's task tree and a
- *  ten-times copy of it, measuring the worst event-loop gap per call. Above 16
- *  starvation grows with width (3 ms at 8, 12 ms at 64 on the real tree);
- *  below 4 wall time grows without buying any. Wall time is flat within noise
- *  across 4-32, so anything in the 4-8 band is equivalent and 8 is one of them.
- */
+/** Measured: above 16 the event loop starves, below 4 the read gets slower. */
 const READ_CONCURRENCY = 8;
 
-/** Map `items` through `fn`, `READ_CONCURRENCY` at a time, yielding to the
- *  event loop between chunks.
- *
- *  `allSettled` rather than `all`: with two failures in flight `Promise.all`
- *  surfaces whichever rejected first *in time*, so which error a caller sees
- *  would depend on disk scheduling. Rethrowing in item order instead reproduces
- *  the sequential loop's answer exactly — the first failing item wins, and the
- *  remaining chunks are never started. */
+/** Not `Promise.all`: with two failures, the timing of the disk would then decide which error a
+ * caller sees. */
 async function mapChunked<T, R>(items: T[], fn: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = [];
   for (let i = 0; i < items.length; i += READ_CONCURRENCY) {
@@ -85,7 +59,6 @@ export async function loadTasks(path: string): Promise<TaskGraph> {
   return parsed as TaskGraph;
 }
 
-/** Write one task file. A file that already has this content is not touched. */
 export function saveTasks(path: string, tasks: TaskGraph): void {
   const body = JSON.stringify(tasks, null, 2) + "\n";
   if (existsSync(path) && readFileSync(path, "utf-8") === body) return;
@@ -113,12 +86,6 @@ export function defaultTaskFileForId(tasksPath: string, id: string): string {
     : join(tasksPath, id, "tasks.json");
 }
 
-/** Resolve the tasks path for a session whose `sessionPath` may be a worktree
- *  or a subdirectory rather than the project root.
- *
- *  Walks upward from `sessionPath` to the first ancestor that contains
- *  `.yaco/plan/tasks` and returns that tasks path. Returns null when there is
- *  none, so callers can skip best-effort task rewrites rather than throw. */
 export function resolveTasksPathForSessionPath(sessionPath: string): string | null {
   let dir = resolve(sessionPath);
   const visited = new Set<string>();
@@ -133,18 +100,10 @@ export function resolveTasksPathForSessionPath(sessionPath: string): string | nu
   return null;
 }
 
-/** Tasks normalized per merge turn.
- *
- *  Canonicalizing a record rebuilds its object, so a large graph is real CPU:
- *  ~6 microseconds each, which is 30 ms in one unbroken loop at ten times this
- *  repository's size — a stall of exactly the kind the chunked read exists to
- *  avoid, and one that a per-file split would not cover at all, since a task
- *  store is allowed to be a single `.json` file. Yielding every 500 keeps the
- *  turn near a millisecond while costing one macrotask per 500 tasks. */
+/** About 6 microseconds per task: without a yield, a large graph blocks the event loop for 30 ms. */
 const NORMALIZE_BATCH = 500;
 
-/** Hand the event loop a turn. A macrotask, not `Promise.resolve()`: a
- *  microtask would drain into the same turn and yield nothing. */
+/** A microtask, such as `Promise.resolve()`, would not yield. */
 const yieldToLoop = (): Promise<void> =>
   new Promise((resolve) => { setImmediate(resolve); });
 
@@ -156,10 +115,8 @@ export async function loadTaskStore(tasksPath: string): Promise<TaskStore> {
   const tasks: TaskGraph = Object.create(null);
   const sources = new Map<string, string>();
 
-  // Ordered, and in this order: a duplicate is reported before the record that
-  // collides with it is normalized. Normalizing ahead of the check would let a
-  // malformed record later in the graph raise first and change which failure a
-  // caller sees for the same tree.
+  // The check for a duplicate comes before the normalization, so that the same tree always gives
+  // the same error.
   let sinceYield = 0;
   for (const [index, graph] of graphs.entries()) {
     const file = files[index]!;
@@ -186,9 +143,6 @@ export async function loadTaskStore(tasksPath: string): Promise<TaskStore> {
     }
   }
 
-  // A milestone's state is derived, not stored: the recorded value is a
-  // projection of its children, and the whole graph has to be assembled before
-  // it can be rebuilt (a milestone's children may live in other bundle files).
   deriveMilestoneStates(tasks);
 
   return { tasksPath, defaultFile, files, tasks, sources };
@@ -229,12 +183,8 @@ export function sourceForNewTask(store: TaskStore, id: string, parent: string | 
   return sourceForTask(store, id);
 }
 
-/** The tasks path as one stat, or null when it is not there.
- *
- *  Absence is the only failure that means "no task graph yet"; a permission
- *  wall, a dead mount or a descriptor exhaustion is breakage, and reporting it
- *  as an empty graph would answer HTTP 200 with no tasks while the disk is on
- *  fire. */
+/** Only a missing path means "no task graph". A permission or disk error must not look like an
+ * empty one. */
 async function statTasksPath(path: string): Promise<Stats | null> {
   try {
     return await stat(path);
@@ -259,18 +209,6 @@ export async function discoverTaskFiles(tasksPath: string): Promise<string[]> {
   return found.sort();
 }
 
-/** Depth-first over each directory's name-sorted entries.
- *
- *  Depth-first is not aesthetic: it fixes *which* unreadable directory a broken
- *  tree reports. A breadth-first walk would reach a shallow sibling before a
- *  deep first child and name that one instead, so the same tree would produce a
- *  different CLI error and a different HTTP failure body than it did before.
- *  The order files come out in does not matter — `discoverTaskFiles` sorts —
- *  but the order failures come out in is part of the contract.
- *
- *  Each `readdir` is an await, so the loop yields per directory; the expensive
- *  half, reading the file set, keeps its bounded concurrency in
- *  {@link loadTaskStore}. */
 async function walkTaskDir(dir: string, found: string[]): Promise<void> {
   let entries: Dirent[];
   try {
@@ -288,11 +226,6 @@ async function walkTaskDir(dir: string, found: string[]): Promise<void> {
   }
 }
 
-/** Upgrade legacy `agent?: string` to canonical `agents?: string[]`.
- *  An explicit `agents` array always wins — even when empty, so an intentional
- *  clear is honored rather than resurrected from a stale `agent`. Handles are
- *  trimmed, empties dropped, and duplicates collapsed while preserving order.
- *  Returns undefined when the result is empty. */
 function normalizeTaskAgents(task: Record<string, unknown>): string[] | undefined {
   const legacy =
     typeof task.agent === "string" && task.agent.trim() ? [task.agent] : [];
@@ -301,9 +234,6 @@ function normalizeTaskAgents(task: Record<string, unknown>): string[] | undefine
   return agents.length > 0 ? agents : undefined;
 }
 
-/** Canonicalize a task read from disk: default the workset and the edges, and upgrade the
- *  legacy `agent` field to `agents` in place (so the field keeps its position
- *  and `agent` never reaches disk again). */
 function normalizeLoadedTask(task: Task): Task {
   const agents = normalizeTaskAgents(task as Record<string, unknown>);
   const out: Record<string, unknown> = {};

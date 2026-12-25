@@ -1,28 +1,17 @@
-/** Decides which attention items become a push, and for which devices.
- *
- *  It has no attention rules of its own: it takes the interrupts of the projected
- *  snapshots. An item waits for a short time before it is sent. In that time it is
- *  dropped when it is no longer actionable (answered, read, dismissed), and a
- *  device is skipped when one of its pages reports that it has shown the item. A
- *  page that is closed or frozen cannot report, and that device gets the push.
- *  While another block of the session hides the item, or its parent agent owns it, it
- *  waits again. */
+/** -> See: doc/main/app/ui/notifications.md */
 
 import type { AttentionItem, AttentionSnapshot } from '../attention-projection'
 import type { PushItem } from './send'
 
-/** Long enough for an open page to show the item and report it. */
 export const PUSH_DELAY_MS = 5_000
 
 interface Pending {
   shownOn: Set<string>
   timer: ReturnType<typeof setTimeout>
-  /** Its delivery runs: another name of the session makes no second push. */
   sending: boolean
 }
 
-/** Sends `item` to every device whose endpoint is not in `shownOn`. The set is live:
- *  it can still grow while `deliver` prepares. */
+/** The set is live: it can still grow while `deliver` prepares. */
 type Deliver = (item: PushItem, shownOn: ReadonlySet<string>) => Promise<void>
 
 function isPushItem(item: AttentionItem): item is PushItem {
@@ -63,7 +52,6 @@ export class PushQueue {
     return timer
   }
 
-  /** The session of an item has another name now. */
   rename(from: string, to: string): void {
     const entry = this.pending.get(from)
     if (!entry || entry.sending) return
@@ -71,7 +59,6 @@ export class PushQueue {
     this.pending.set(to, { ...entry, timer: this.schedule(to) })
   }
 
-  /** A page of the device with this endpoint has shown these generations. */
   markShown(endpoint: string, generations: readonly string[]): void {
     for (const generation of generations) this.pending.get(generation)?.shownOn.add(endpoint)
   }
@@ -83,8 +70,8 @@ export class PushQueue {
   private async fire(generation: string): Promise<void> {
     let hidden: Pending | undefined
     try {
-      // An answer or a read can be saved while the engine has not projected it yet.
-      // This read says nothing about other items: it can be older than their edge.
+      // An answer or a read can be saved while the engine has not projected it yet. This read says
+      // nothing about other items: it can be older than their edge.
       const snapshot = await this.readSnapshot()
       const item = pushItems(snapshot).find((i) => i.generation === generation)
       const entry = this.pending.get(generation)

@@ -40,7 +40,7 @@ vi.mock('../constants', () => ({
   YACO_PATH: 'yaco',
 }))
 
-import { sendToSession } from '../agent'
+import { answerAgentSession, sendToSession } from '../agent'
 
 describe('a failing `yaco … --json` spawn', () => {
   beforeEach(() => {
@@ -57,9 +57,13 @@ describe('a failing `yaco … --json` spawn', () => {
     )
   })
 
-  it('says that the user sends, not the agent that started the server', async () => {
+  it.each([
+    ['sends', () => sendToSession('h', 'hi')],
+    ['answers', () => answerAgentSession('h', { id: 'p', decision: 'allow' })],
+  ])('says that the user %s, not the agent that started the server', async (_what, call) => {
+    child.env = {}
     child.stderr = ''
-    await expect(sendToSession('h', 'hi')).rejects.toThrow()
+    await expect(call()).rejects.toThrow()
     expect(child.env.YACO_AGENT_SPAWNED_BY).toBe('user:web')
   })
 

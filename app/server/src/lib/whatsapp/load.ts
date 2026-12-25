@@ -1,10 +1,5 @@
-/** The whatsapp-web.js module, loaded on demand.
- *
- *  It is an optional dependency: it hard-depends on puppeteer, whose Chromium
- *  measures ~626 MB. Importing it at module scope would charge that graph to
- *  every boot, including the majority of boots that never switch the channel
- *  on. Nothing outside this file may import 'whatsapp-web.js' for its value —
- *  type-only imports are fine, they erase. */
+/** Optional: its puppeteer brings a Chromium of 626 MB. No other file may import
+ * 'whatsapp-web.js' for its value, or each start loads it; `import type` is safe. */
 
 export type WwebModule = typeof import('whatsapp-web.js')
 
@@ -15,16 +10,11 @@ export const WHATSAPP_MISSING_DEPENDENCY =
 
 let cached: WwebModule | null = null
 
-/** Resolves the same module object on every call, so callers may await it at
- *  any point rather than threading it down from init. */
 export async function loadWweb(): Promise<WwebModule> {
   if (cached) return cached
   try {
-    // The package is CommonJS with `export =`, so `module.exports` arrives on
-    // `default`. The named exports Node synthesises for it are incomplete —
-    // `Client` comes through but `LocalAuth` and `MessageMedia` do not — so
-    // `default` is the only complete handle. TypeScript models `export =` as
-    // the namespace itself and does not know about that wrapper: hence the cast.
+    // It is CommonJS with `export =`: the named exports that Node makes have no `LocalAuth` and no
+    // `MessageMedia`, so only `default` is complete. The types do not know that.
     const ns = await import('whatsapp-web.js') as unknown as { default: WwebModule }
     cached = ns.default
   } catch (err) {

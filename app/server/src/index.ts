@@ -53,6 +53,7 @@ import { initWhatsApp, shutdownWhatsApp } from './lib/whatsapp/index.js'
 import { readChannelEnabled } from './lib/channels/enabled.js'
 import {
   attachSession,
+  currentSessionName,
   pasteTextToSession,
   reconcileShellSessionExit,
   setShellSessionChangeCallback,
@@ -412,10 +413,11 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
   })
 })
 
-wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, sessionName: string, cols: number, rows: number, initialPalette: TerminalPalette) => {
+wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, requestedName: string, cols: number, rows: number, initialPalette: TerminalPalette) => {
   // The client can send from the moment the socket opens. Nothing is read until the
   // handlers below are there, else that input is lost.
   ws.pause()
+  const sessionName = await currentSessionName(requestedName)
   let proc: Pty
   try {
     proc = await attachSession(sessionName, cols, rows)

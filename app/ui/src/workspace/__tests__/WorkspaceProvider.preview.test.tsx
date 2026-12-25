@@ -52,7 +52,7 @@ it('moves a chat draft that another window wrote, also for a session that this o
   // The other window saw `a` and wrote its draft.
   localStorage.setItem('yaco-session-ids', JSON.stringify({ a: { project: 'p', id: '1' } }))
   localStorage.setItem('yaco-chat-draft:a', 'my text')
-  sessions = [{ name: 'b', sessionId: '1', provider: 'claude', status: 'idle', project: 'p', summary: '' }]
+  sessions = [{ name: 'b', createdAt: '1', provider: 'claude', status: 'idle', project: 'p', summary: '' }]
   await act(async () => { signals.get('sessions')!() })
   await vi.waitFor(() => expect(localStorage.getItem('yaco-session-ids')).toContain('"b"'))
   expect(localStorage.getItem('yaco-chat-draft:b')).toBe('my text')

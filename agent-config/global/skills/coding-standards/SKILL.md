@@ -15,6 +15,11 @@ description: Coding conventions and patterns. Auto-applied as reference during c
 | God class | Does everything | Single responsibility |
 | Magic numbers | Unexplained | Named constants |
 
+## Comments
+
+No comment by default. Write one only for a reason or a limit that the code cannot show, 3 lines at most; a longer reason goes into the docs.
+No history, no task names, no repeat of the code. When you change code, correct or delete its comment; before you delete a reason, make sure that a test or the docs have it.
+
 ## Stack-Specific Standards
 
 Detect the project stack from its marker file and read the matching reference for house-style idioms:

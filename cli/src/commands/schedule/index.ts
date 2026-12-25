@@ -1,6 +1,4 @@
-/** `yaco schedule list | add | set | rm | run` — agent sessions that start at set times.
- *
- *  -> See: `doc/main/cli/schedule.md`. */
+/** -> See: `doc/main/cli/schedule.md` */
 
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
@@ -56,7 +54,6 @@ const OPTIONS = {
   add: FIELDS,
   set: { ...FIELDS, name: TEXT, on: FLAG },
   rm: {},
-  /** For the timer of the server: start all schedules that are due at this time. */
   run: { due: TEXT },
 } as const;
 
@@ -68,7 +65,6 @@ interface Values {
   on?: boolean; off?: boolean; due?: string;
 }
 
-/** How late the timer of the server can be. */
 const DUE_LIMIT_MS = 2 * 60_000;
 
 const usage = (message: string): CliError =>
@@ -144,7 +140,6 @@ function projectOfCwd(): string {
   return project.name;
 }
 
-/** The fields that the flags set. */
 function changesOf(values: Values): Partial<ScheduleInput> {
   if (values.on && values.off) throw usage("--on and --off exclude each other");
   const changes = {
@@ -177,7 +172,6 @@ async function readList() {
   return { ...list, isServerRunning };
 }
 
-/** The answer to a change: the schedule as `list` has it, with its next time. */
 async function report(json: boolean, verb: string, changed: Schedule): Promise<Result<unknown>> {
   const now = new Date();
   const [schedule, isServerRunning] = await Promise.all([readScheduleView(changed, now, readStates), isSchedulerRunning(now)]);

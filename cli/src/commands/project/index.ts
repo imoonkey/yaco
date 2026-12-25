@@ -1,20 +1,3 @@
-/** `yaco project <subcommand>` — area dispatcher.
- *
- *  Subcommands:
- *    list
- *    current
- *    add    <name> <absolute-path>
- *    remove <name>
- *    reorder <name>...
- *    move   <old-path> <new-path> [--prefix] [--dry-run] [--force]
- *
- *  `list`/`add`/`remove`/`reorder` are the conventional registry surface over
- *  ${YACO_HOME}/projects.json. `move` rekeys cwd-indexed metadata in yaco
- *  sessions, the yaco project registry, `~/.claude/projects/`,
- *  `~/.codex/sessions/`, and `~/.codex/config.toml` after the operator has
- *  physically moved the project. It does NOT touch the project's files.
- */
-
 import { unknownSubcommand } from "../unknown-subcommand.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { ok, type Result } from "../../lib/core/result.ts";
@@ -81,8 +64,6 @@ function parseSub(argv: string[], sub: string): ParsedSub {
     if (arg === "--help" || arg === "-h") { out.flags.help = true; continue; }
     if (arg === "--json") { out.flags.json = true; continue; }
     if (arg === "--prefix" || arg === "--dry-run" || arg === "--force") {
-      // Move-only flags: reject them on every other subcommand rather than
-      // silently accepting (and ignoring) them.
       if (sub !== "move") {
         throw new CliError(ErrCode.USAGE, `unknown flag for 'project ${sub}': ${arg}`);
       }

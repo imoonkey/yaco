@@ -12,7 +12,6 @@ export interface TerminalPalette {
 const HEX_COLOR = /^#[0-9a-f]{6}$/i
 const OSC_ST = '\x1b\\'
 const OSC_BEL = '\x07'
-/** A terminal program (tmux 3.6 and later) asks to be told when the theme changes. */
 const THEME_REPORTS_ON = '\x1b[?2031h'
 const DARK_THEME_REPORT = '\x1b[?997;1n'
 const LIGHT_THEME_REPORT = '\x1b[?997;2n'
@@ -70,8 +69,6 @@ export class TerminalOscColorResponder {
     private palette: TerminalPalette,
   ) {}
 
-  /** Use `palette` from now on. Returns the input that makes the program ask for it, or
-   *  '' when the program did not ask for theme reports. */
   updatePalette(palette: TerminalPalette): string {
     this.palette = palette
     if (!this.reportsTheme) return ''
@@ -99,9 +96,8 @@ export class TerminalOscColorResponder {
       rest = rest.slice(match.index + match.query.length)
     }
 
-    // Hold any possible query prefix at the chunk boundary. A bare ESC is a
-    // valid prefix, so Codex chunks ending exactly on ESC are delivered after
-    // the next chunk confirms whether this is an OSC color query.
+    // A query can be cut at the end of a chunk. A single ESC at the end also waits for the next
+    // chunk.
     const pending = longestQueryPrefixSuffix(output)
     if (pending) {
       this.pending = pending

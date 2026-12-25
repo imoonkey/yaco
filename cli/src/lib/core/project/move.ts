@@ -1,31 +1,4 @@
-/** Project-move orchestrator.
- *
- *  When a project moves on disk from `<old>` to `<new>`, cwd-keyed metadata
- *  must be rekeyed so its history still resolves. This module owns only the
- *  YACO-owned stores:
- *
- *   1. `${YACO_HOME}/sessions/*.json` — `sessionPath` field
- *   2. `${YACO_HOME}/projects.json`   — `{id, path}` entries
- *
- *  Provider-native stores (Claude's encoded project dirs and JSONL, Codex's
- *  rollout files, config sections, and SQLite threads) are owned by each
- *  provider adapter's `projectMove` capability. The orchestrator iterates the
- *  provider registry, collects each provider's opaque `ProviderMovePlan`, and
- *  passes the payload back to the same adapter for apply/render — it never
- *  inspects a provider payload's shape.
- *
- *  The rekey is plan-then-apply: `planMove()` returns a serializable plan that
- *  lists every YACO file/registry-entry plus each provider's opaque plan.
- *  `applyPlan()` performs the mutations. Dry-run is "return the plan without
- *  applying".
- *
- *  Matching modes (see `./match.ts`):
- *   - exact (default): rewrite paths equal to `oldPath`.
- *   - prefix (`--prefix`): also rewrite paths under `oldPath + "/"`.
- *
- *  All operations are idempotent: re-running `planMove()` against a tree that
- *  has already been rekeyed returns an empty plan.
- */
+/** -> See: `doc/main/cli/providers.md#project-move` */
 
 import { readProjects, type Project } from "../paths/index.ts";
 import { normalizePath } from "../paths/project-registry.ts";
@@ -39,9 +12,7 @@ import type {
 import { translatePath, type MatchMode } from "./match.ts";
 
 interface SessionPlanItem {
-  /** Absolute path to the JSON state file. */
   file: string;
-  /** Handle (filename without `.json`). */
   handle: string;
   oldSessionPath: string;
   newSessionPath: string;
@@ -59,21 +30,15 @@ export interface MovePlan {
   mode: MatchMode;
   sessions: SessionPlanItem[];
   registry: RegistryPlanItem[];
-  /** Opaque per-provider plans, one bucket per provider that has a hit. */
   providers: ProviderMovePlan[];
 }
 
 interface MoveCounts {
   sessions: number;
   registry: number;
-  /** Flat provider rewrite counts (e.g. `claudeProjects`, `codexSessions`).
-   *  The key set is contributed by each provider's `projectMove.countRows`, so
-   *  the legacy flat JSON `rewrote` shape is preserved without the mover knowing
-   *  any provider's storage schema. */
   [providerCountKey: string]: number;
 }
 
-/** One row of the move command's count table. */
 interface MoveCountRow {
   label: string;
   count: number;
@@ -99,9 +64,6 @@ export function countsFor(plan: MovePlan): MoveCounts {
   return counts;
 }
 
-/** Ordered count-table rows for a move report: generic YACO rows followed by
- *  each provider's declared rows (zero when the provider had no hits). Labels
- *  and keys are provider-owned; the mover only iterates the registry. */
 export function moveCountRows(counts: MoveCounts): MoveCountRow[] {
   const rows: MoveCountRow[] = [
     { label: "yaco sessions", count: counts.sessions },
@@ -114,8 +76,6 @@ export function moveCountRows(counts: MoveCounts): MoveCountRow[] {
   }
   return rows;
 }
-
-// --- planners (pure: no fs writes) ---------------------------------------
 
 function planSessions(inputs: ProjectMoveInputs): SessionPlanItem[] {
   const items: SessionPlanItem[] = [];
@@ -139,8 +99,6 @@ function planRegistry(inputs: ProjectMoveInputs): RegistryPlanItem[] {
   try {
     projects = readProjects();
   } catch {
-    // Malformed registry — surface as zero rewrites; the caller is responsible
-    // for surfacing/repairing the corrupt file via `yaco install`'s ENV check.
     return [];
   }
   const items: RegistryPlanItem[] = [];
@@ -152,8 +110,6 @@ function planRegistry(inputs: ProjectMoveInputs): RegistryPlanItem[] {
   return items;
 }
 
-/** Collect each provider's opaque move plan. The orchestrator only iterates
- *  the registry; it does not know any provider's storage schema. */
 function planProviders(inputs: ProjectMoveInputs): ProviderMovePlan[] {
   const plans: ProviderMovePlan[] = [];
   for (const provider of listProviders()) {
@@ -162,8 +118,6 @@ function planProviders(inputs: ProjectMoveInputs): ProviderMovePlan[] {
   }
   return plans;
 }
-
-// --- planMove + applyPlan -----------------------------------------------
 
 export function planMove(inputs: ProjectMoveInputs): MovePlan {
   return {
@@ -206,9 +160,6 @@ export function applyPlan(plan: MovePlan): MoveCounts {
   return counts;
 }
 
-/** Render the provider-owned sections of a move report by delegating each
- *  provider plan back to its adapter. The orchestrator owns aggregation and
- *  iteration order; the text content is provider-owned. */
 export function renderProviderSections(plan: MovePlan): string[] {
   const lines: string[] = [];
   for (const providerPlan of plan.providers) {

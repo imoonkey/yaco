@@ -18,13 +18,21 @@ export interface SendOptions {
   from?: CallingAgent | null;
 }
 
-/** The app says that its user sends, because its server can run in the terminal of an agent. */
-const sender = (): CallingAgent | null =>
+/** The agent that calls, or null for a person. The app says that its user calls, because its
+ *  server can run in the terminal of an agent. */
+export const sender = (): CallingAgent | null =>
   process.env["YACO_AGENT_SPAWNED_BY"] === "user:web" ? null : callingAgent();
 
 /** The very session that started the child, not a later one of that name. */
 const isParent = (caller: CallingAgent, child: SessionState): boolean =>
   caller !== "unknown" && caller.handle === child.parentSession && caller.createdAt === child.parentCreatedAt;
+
+/** The dialog of another agent waits for its user, or for the agent that started it. */
+export function assertMayAnswer(from: CallingAgent | null, session: SessionState): void {
+  if (from !== null && !isParent(from, session)) {
+    throw new CliError(ErrCode.CONFLICT, "the session waits for an answer, and only its user or its parent can give one");
+  }
+}
 
 const isReady = ({ status }: SessionState) => status === "idle" || status === "processing";
 
@@ -47,10 +55,7 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
   const now = readState(name);
   const mustBeReady = ifReady || images.length > 0;
   const answers = !mustBeReady && now !== null && !takesText(now) && now.createdAt === target.createdAt;
-  // The dialog of another agent waits for its user, or for the agent that started it.
-  if (answers && from !== null && !isParent(from, now)) {
-    throw new CliError(ErrCode.CONFLICT, "the session waits for an answer, and only its user or its parent can give one");
-  }
+  if (answers) assertMayAnswer(from, now);
   const accepts = mustBeReady ? isReady : takesText;
   const before = answers ? now : assertInputOpen(target, { accepts, empty: true });
 

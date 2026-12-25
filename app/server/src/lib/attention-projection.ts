@@ -1,43 +1,26 @@
-/** Pure attention projector (Facet B authority — server-owned, spec §2.1, §4.1).
- *
- *  Takes the durable event log + the LIVE session/task snapshot + pins + ack
- *  watermarks and projects the actionable attention state: open ACT items,
- *  unacked REVIEW items, history rows, and the rollup badges. Every function
- *  here is pure — no fs, no clock, no SSE — so the engine drives it and the unit
- *  tests pin it against the spec §12 edge table.
- *
- *  HARD RULE (R4): never import from `app/ui/src`. The client consumes the
- *  `AttentionSnapshot` shape over SSE / `GET /attention/feed`; it does not share
- *  this code.
- */
+/** Pure: no files, no clock, no push. Never import from `app/ui/src`. -> See:
+ * doc/main/app/ui/notifications.md */
 
 import type { YacoEvent } from './eventsLog'
-
-// ── Taxonomy (spec §3, §5.1) ────────────────────────────────────────────────
 
 export type AttentionTier = 'critical' | 'action' | 'handoff' | 'fyi'
 
 export type AttentionType =
-  | 'session_crashed' // critical
-  | 'session_blocked' // action
-  | 'task_blocked' // action
-  | 'session_idle' // handoff (owned) OR fyi (delegated)
-  | 'task_done' // handoff
+  | 'session_crashed'
+  | 'session_blocked'
+  | 'task_blocked'
+  | 'session_idle'
+  | 'task_done'
 
 export type OwnerClass = 'OWNED' | 'DELEGATED'
 
-/** ACT (critical/action) is derived live; REVIEW (handoff) is derived from the
- *  durable event vs the ack watermark; FYI lives only in history. */
 export type AttentionGroup = 'needs-you' | 'ready' | 'recent'
 
 export type AttentionSubject =
   | { kind: 'session'; project: string; sessionName: string }
   | { kind: 'task'; project: string; taskId: string; sessionNames: string[] }
 
-/** One projected attention item. There is no stored open/resolved/read flag —
- *  open-ness (ACT) and unread-ness (REVIEW) are recomputed every projection. */
 export interface AttentionItem {
-  /** Stable status-edge generation id (spec §4): `<type>:<proj>::<key>:<enteredAt>`. */
   generation: string
   type: AttentionType
   tier: AttentionTier
@@ -45,20 +28,11 @@ export interface AttentionItem {
   subject: AttentionSubject
   title: string
   message: string
-  /** Numeric server time (ms) the generation was minted — ISO `ts` parsed once. */
   tsMs: number
-  /** Always `1`. The ACT dedup fold was removed (design §"No dedup fold"): every
-   *  condition is its own row, and multi-agent summarization is handled by the
-   *  badge rollup. Retained for the snapshot shape / REVIEW symmetry. */
   count: number
-  /** True when this projection newly surfaces the item as a runtime edge the
-   *  client should toast/OS-notify. Set by the ENGINE at projection time, not
-   *  here — the pure projector always emits `false` and the engine overrides for
-   *  genuinely-new live edges (boot-discovered/pre-acked stay false, spec §5.1). */
   interrupt: boolean
 }
 
-/** Highest-tier color for a badge over a scope (spec §9). `null` ⇒ no badge. */
 export type BadgeColor = 'red' | 'orange' | 'yellow' | null
 
 export interface AttentionBadge {
@@ -66,34 +40,19 @@ export interface AttentionBadge {
   color: BadgeColor
 }
 
-/** The full projected attention state pushed over SSE and served by the feed.
- *  Minimal + documented so `useAttention` (T7) and `GET /attention/feed` (T5)
- *  consume it directly. */
 export interface AttentionSnapshot {
-  /** Open `critical` + `action` items (red/orange) — bell "Needs you" section. */
   needsYou: AttentionItem[]
-  /** At most one unread row for each session of the user (amber) — bell "Your turn" section. */
   ready: AttentionItem[]
-  /** Read/resolved/FYI history rows, newest first — bell "Recent" section. */
   recent: AttentionItem[]
-  /** Per-project rollup badge = open ACT + unacked REVIEW in that project. */
   badgesByProject: Record<string, AttentionBadge>
-  /** Per-session rollup badge (subtree count + worst tier) for collapsed parents. */
   badgesBySession: Record<string, AttentionBadge>
-  /** Global bell badge = total actionable across all projects. */
   global: AttentionBadge
-  /** Open blocks that are not shown now and can come back: a question that another block of
-   *  its session hides, and a block that the parent agent owns. */
   hidden: string[]
 }
 
-// ── Pure inputs ─────────────────────────────────────────────────────────────
-
-/** Live session snapshot the projector reads (subset of `AgentSession`). */
 export interface LiveSession {
   project: string
   name: string
-  /** Stays when the session gets another name. */
   sessionId?: string
   status: 'starting' | 'idle' | 'processing' | 'blocked' | 'crashed'
   statusEnteredAt?: string
@@ -102,30 +61,21 @@ export interface LiveSession {
   idleReason?: 'interrupted'
   spawnedBy?: 'user:web' | 'user:terminal' | 'agent'
   parentSession?: string
-  /** ISO time of the last message of the user. Absent: none since the state file has it. */
   userAt?: string
-  /** Set when the session is `blocked` only for the user: it asked, and goes on with the
-   *  work that it began then. */
   workingSince?: string
-  /** When it asked the question that this block hides. */
   askedAt?: string
-  /** Transient line-2 content for the current attention state (CLI-captured). */
   notice?: string
 }
 
-/** Live task snapshot the projector reads. */
 export interface LiveTask {
   project: string
   id: string
   state: 'ready' | 'running' | 'done' | 'blocked' | 'cancelled'
   stateEnteredAt?: string
-  /** Normalized bound session handles (spec §8 — matching is over `agents`). */
   agents: string[]
-  /** Line-2 content for a task row (the task title, clamped). */
   notice?: string
 }
 
-/** Ack/clear watermarks: `key → server time (ms)`. */
 export interface Watermarks {
   projectReadAt: Record<string, number>
   sessionReadAt: Record<string, number>
@@ -136,26 +86,15 @@ export interface ProjectionInput {
   events: YacoEvent[]
   sessions: LiveSession[]
   tasks: LiveTask[]
-  /** project → set of pinned session names. */
   pins: Record<string, Set<string>>
   watermarks: Watermarks
-  /** Server time (ms): the projector reads no clock. */
   nowMs: number
-  /** Per-generation ACT dismiss tombstones (`<type>:<proj>::<key>:<enteredAt>`).
-   *  A dismissed generation is ACKED → muted in Recent, never in `needsYou`. A
-   *  re-entry mints a new generation id, so it always re-surfaces. */
   dismissedActGen?: Set<string>
 }
-
-// ── Generation ids (spec §4, §5.1) ──────────────────────────────────────────
 
 const SESSION_KINDS = new Set(['session_idle', 'session_blocked', 'session_crashed'])
 const TASK_KINDS = new Set(['task_done', 'task_blocked'])
 
-/** ACT (critical/action) types. Any ACT row that reaches Recent is — by
- *  construction (`liveOutOfRecent` holds out every live NEEDS_YOU/SUPPRESSED
- *  generation) — acked-while-live or resolved, so `buildHistory` mutes it to
- *  `fyi` + past tense rather than the open-question present tense. */
 export const ACT_TYPES: ReadonlySet<AttentionType> = new Set<AttentionType>(['session_crashed', 'session_blocked', 'task_blocked'])
 
 export function sessionGenerationId(
@@ -167,7 +106,6 @@ export function sessionGenerationId(
   return `${type}:${project}::${sessionName}:${statusEnteredAt}`
 }
 
-/** The open questions that another block hides, as the generations they had and will have. */
 export const hiddenQuestions = (sessions: LiveSession[]): string[] =>
   sessions.flatMap((s) => (s.askedAt ? [sessionGenerationId('session_blocked', s.project, s.name, s.askedAt)] : []))
 
@@ -184,14 +122,10 @@ const TIER_BY_TYPE: Record<AttentionType, AttentionTier> = {
   session_crashed: 'critical',
   session_blocked: 'action',
   task_blocked: 'action',
-  session_idle: 'handoff', // overridden to 'fyi' for delegated owners
+  session_idle: 'handoff',
   task_done: 'handoff',
 }
 
-// ── Owner class (spec §5.2, §5.6) ───────────────────────────────────────────
-
-/** Two owner classes from existing data — fail-safe to OWNED (notify) when the
- *  spawn origin is missing/unknown. */
 export function ownerClass(session: { spawnedBy?: string }, pinned: boolean): OwnerClass {
   if (session.spawnedBy?.startsWith('user:')) return 'OWNED'
   if (pinned) return 'OWNED'
@@ -212,8 +146,6 @@ function interruptedIdleGeneration(session: LiveSession): string | null {
   return sessionGenerationId('session_idle', session.project, session.name, session.statusEnteredAt)
 }
 
-// ── Helpers ─────────────────────────────────────────────────────────────────
-
 /** Each pass goes through all events, and the event log gives the same objects each time. */
 const tsMsByEvent = new WeakMap<YacoEvent, number>()
 
@@ -229,7 +161,7 @@ function tsMsOf(event: YacoEvent): number {
 function badgeColorForTier(tier: AttentionTier): Exclude<BadgeColor, null> {
   if (tier === 'critical') return 'red'
   if (tier === 'action') return 'orange'
-  return 'yellow' // handoff
+  return 'yellow'
 }
 
 const TIER_RANK: Record<Exclude<BadgeColor, null>, number> = { red: 3, orange: 2, yellow: 1 }
@@ -240,13 +172,8 @@ function worseColor(a: BadgeColor, b: BadgeColor): BadgeColor {
   return TIER_RANK[a] >= TIER_RANK[b] ? a : b
 }
 
-/** What an edge event keeps of its subject. `finished`: the session was idle before, and its
- *  last agent ended then. */
 export interface EdgeMeta { exitCode?: number; blockReason?: string; agents?: string[]; owner?: OwnerClass; notice?: string; userAt?: string; finished?: true }
 
-/** events.jsonl carries a single `id` per generation; `payload` may carry the
- *  fields we need for a history-only row. The engine writes a known payload
- *  shape (see attention-engine), but the projector tolerates missing fields. */
 interface EventMeta extends EdgeMeta { sessionName?: string; taskId?: string }
 
 function metaOf(event: YacoEvent): EventMeta {
@@ -264,16 +191,9 @@ function metaOf(event: YacoEvent): EventMeta {
   }
 }
 
-/** A row's content line: the captured `notice`, trimmed, or '' when absent. The
- *  web client renders identity + project on the scan line, so an empty notice
- *  needs no location filler — the row shows just its state label. The caller
- *  passes notice from the LIVE snapshot for ACT rows, from the event payload
- *  (`metaOf`) for REVIEW/history. */
 function noticeText(notice: string | undefined): string {
   return notice?.trim() ?? ''
 }
-
-// ── Copy (spec §9, §10) ─────────────────────────────────────────────────────
 
 function sessionTitle(type: AttentionType, exitCode?: number, blockReason?: string): string {
   if (type === 'session_crashed') return exitCode !== undefined ? `Crashed (exit ${exitCode})` : 'Crashed'
@@ -283,20 +203,13 @@ function sessionTitle(type: AttentionType, exitCode?: number, blockReason?: stri
     if (blockReason === 'trust') return 'Needs trust review'
     return 'Needs you'
   }
-  return 'Your turn' // session_idle (owned)
+  return 'Your turn'
 }
 
-/** Muted, PAST-TENSE copy for a session ACT row in Recent (design §"History
- *  tense"). Mirrors `sessionTitle`'s signature; a blocked/crashed row only ever
- *  reaches Recent once resolved or acked, so it reads as completed, never the
- *  open-question present tense. */
 function sessionPastTitle(type: AttentionType, exitCode?: number, blockReason?: string): string {
   if (type === 'session_crashed') return exitCode !== undefined ? `Crashed (exit ${exitCode})` : 'Crashed'
-  // session_blocked (the only other ACT session type that reaches Recent).
   return blockReason === 'question' ? 'Had a question' : 'Was blocked'
 }
-
-// ── Live-condition indices ──────────────────────────────────────────────────
 
 interface LiveIndex {
   sessionByKey: Map<string, LiveSession>
@@ -315,13 +228,8 @@ function buildLiveIndex(input: ProjectionInput): LiveIndex {
   return { sessionByKey, taskByKey }
 }
 
-// ── ACT projection (single disposition pass; design §"Single disposition pass") ─
-
-/** A live ACT condition is classified once into one of three dispositions, and
- *  everything downstream (needsYou, what stays out of Recent) derives from it. */
 type ActDisposition = 'NEEDS_YOU' | 'SUPPRESSED' | 'ACKED'
 
-/** Owner-routing verdict for a live ACT condition. */
 type OwnerVerdict = 'SURFACE' | 'SUPPRESS'
 
 interface ClassifiedAct {
@@ -329,21 +237,15 @@ interface ClassifiedAct {
   disposition: ActDisposition
 }
 
-/** A delegated block is the parent coordinator's job for this long; past it the
- *  question escalates to the human (the parent may be stale/ignoring). */
-const GRACE_MS = 10 * 60 * 1000 // 10 min
+const GRACE_MS = 10 * 60 * 1000
 
-/** Open ACT items derived purely from the live snapshot. Generation is derived
- *  from the live `statusEnteredAt`/`stateEnteredAt` so it matches the durable
- *  event. Auto-resolves the instant status/state leaves the condition. */
 function buildOpenAct(input: ProjectionInput): AttentionItem[] {
   const items: AttentionItem[] = []
 
-  // Session ACT: blocked → action, crashed → critical.
   for (const s of input.sessions) {
     if (s.status !== 'blocked' && s.status !== 'crashed') continue
     const enteredAt = s.statusEnteredAt
-    if (!enteredAt) continue // no durable generation key → can't be a stable ACT
+    if (!enteredAt) continue
     const type: AttentionType = s.status === 'crashed' ? 'session_crashed' : 'session_blocked'
     items.push({
       generation: sessionGenerationId(type, s.project, s.name, enteredAt),
@@ -352,8 +254,6 @@ function buildOpenAct(input: ProjectionInput): AttentionItem[] {
       group: 'needs-you',
       subject: { kind: 'session', project: s.project, sessionName: s.name },
       title: sessionTitle(type, s.exitCode, s.blockReason),
-      // Crashed ignores notice (the exit code is already in the title) → '';
-      // blocked shows the live question/permission content.
       message: type === 'session_crashed' ? '' : noticeText(s.notice),
       tsMs: Date.parse(enteredAt) || 0,
       count: 1,
@@ -361,7 +261,6 @@ function buildOpenAct(input: ProjectionInput): AttentionItem[] {
     })
   }
 
-  // Task ACT: state==='blocked' → action.
   for (const t of input.tasks) {
     if (t.state !== 'blocked') continue
     const enteredAt = t.stateEnteredAt
@@ -383,13 +282,8 @@ function buildOpenAct(input: ProjectionInput): AttentionItem[] {
   return items
 }
 
-/** Owner routing for a live ACT condition (design §"Owner routing"):
- *  - `session_crashed` ⇒ always SURFACE (page the human).
- *  - `task_blocked` ⇒ SURFACE (tasks carry no owner/parent — page unless ACKED).
- *  - `session_blocked` ⇒ pinned/owned SURFACE; a delegated block SUPPRESSES only
- *    while its immediate same-project parent is `processing` AND the block is
- *    fresh (`enteredMs <= nowMs && age < GRACE_MS`); otherwise it escalates
- *    (SURFACE). Missing/cross-project parent and future-dated blocks fail open. */
+/** Only a fresh delegated block stays hidden, while its parent works. Each doubt (no parent,
+ * another project, a bad time) goes to the user. */
 function ownerDisposition(
   item: AttentionItem,
   input: ProjectionInput,
@@ -397,33 +291,29 @@ function ownerDisposition(
 ): OwnerVerdict {
   if (item.type === 'session_crashed') return 'SURFACE'
   if (item.type === 'task_blocked') return 'SURFACE'
-  if (item.subject.kind !== 'session') return 'SURFACE' // session_blocked only below
+  if (item.subject.kind !== 'session') return 'SURFACE'
   const proj = item.subject.project
   const name = item.subject.sessionName
   const session = live.sessionByKey.get(liveKey(proj, name))
-  if (!session) return 'SURFACE' // item came from live; fail open if it vanished
+  if (!session) return 'SURFACE'
 
   const pinned = isPinned(input.pins, proj, name)
-  if (ownerClass(session, pinned) === 'OWNED') return 'SURFACE' // pin ⇒ treat as mine
+  if (ownerClass(session, pinned) === 'OWNED') return 'SURFACE'
 
-  // Delegated block: the immediate, same-project parent owns it while live + fresh.
   const parentName = session.parentSession
-  if (!parentName) return 'SURFACE' // no parent → fail open
+  if (!parentName) return 'SURFACE'
   const parent = live.sessionByKey.get(liveKey(proj, parentName))
-  if (!parent) return 'SURFACE' // missing / cross-project parent → fail open
+  if (!parent) return 'SURFACE'
 
-  // Parse from the live session, not item.tsMs (which collapses a parse failure
-  // to 0). An unparseable statusEnteredAt is NOT fresh → escalate (fail open).
+  // Not item.tsMs, which is 0 for a bad time.
   const enteredMs = Date.parse(session.statusEnteredAt ?? '')
   const fresh =
-    Number.isFinite(enteredMs) && enteredMs <= input.nowMs && input.nowMs - enteredMs < GRACE_MS // future-dated/unparseable ⇒ not fresh
+    Number.isFinite(enteredMs) && enteredMs <= input.nowMs && input.nowMs - enteredMs < GRACE_MS
   const works = parent.status === 'processing' || parent.workingSince !== undefined
   if (works && fresh) return 'SUPPRESS'
-  return 'SURFACE' // parent gone / idle / starting / grace-expired / future-dated / unparseable
+  return 'SURFACE'
 }
 
-/** Classify every live ACT condition once. `acked` is exact-generation membership
- *  in the dismiss tombstone set, so a re-entry (new generation id) re-surfaces. */
 function classifyAct(
   input: ProjectionInput,
   live: LiveIndex,
@@ -432,23 +322,18 @@ function classifyAct(
     const acked = input.dismissedActGen?.has(item.generation) ?? false
     const verdict = ownerDisposition(item, input, live)
     const disposition: ActDisposition = acked
-      ? 'ACKED' // user dismissed this exact generation → muted past-tense Recent row
+      ? 'ACKED'
       : verdict === 'SUPPRESS'
-        ? 'SUPPRESSED' // parent is on it → shown nowhere while live
-        : 'NEEDS_YOU' // owned / escalated / crashed → bell "Needs you"
+        ? 'SUPPRESSED'
+        : 'NEEDS_YOU'
     return { item, disposition }
   })
 }
 
-// ── REVIEW projection: one row for each session of the user ─────────────────
-
-/** An unread row goes to Recent after this time. */
 const READY_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000
 
-/** The end of the closing message holds a question. */
 const asks = (notice: string | undefined): boolean => /[?？]/.test(notice?.trimEnd().slice(-200) ?? '')
 
-/** The idle edges of each session, oldest first, by `liveKey`. */
 function idleEdges(events: readonly YacoEvent[]): Map<string, YacoEvent[]> {
   const byKey = new Map<string, YacoEvent[]>()
   for (const ev of events) {
@@ -464,8 +349,6 @@ function idleEdges(events: readonly YacoEvent[]): Map<string, YacoEvent[]> {
   return byKey
 }
 
-/** The edges that tell the user something: the first one after each message of the user, which
- *  is the answer, one that ends with a question, and the end of the last agent. */
 function newsOf(edges: YacoEvent[]): YacoEvent[] {
   const answered = new Set<string>()
   return edges.filter((ev) => {
@@ -479,14 +362,11 @@ function newsOf(edges: YacoEvent[]): YacoEvent[] {
 export const newsGenerations = (events: YacoEvent[]): Set<string> =>
   new Set([...idleEdges(events).values()].flatMap(newsOf).map((ev) => ev.id))
 
-/** What a session keeps under a new name: its first and its last news since `userAt`. */
 export function newsToKeep(events: readonly YacoEvent[], { project, name, userAt }: Pick<LiveSession, 'project' | 'name' | 'userAt'>): YacoEvent[] {
   const news = newsOf(idleEdges(events).get(liveKey(project, name)) ?? []).filter((ev) => userAt !== undefined && metaOf(ev).userAt === userAt)
   return news.filter((_, i) => i === 0 || i === news.length - 1)
 }
 
-/** When the last session below `name` ended its work: 0 when there is none, `null` while one
- *  works or waits for an answer. A handle is unique over all projects. */
 export function workBelowEndedAt(name: string, sessions: LiveSession[]): number | null {
   let endedAt = 0
   const below = new Set([name])
@@ -502,14 +382,12 @@ export function workBelowEndedAt(name: string, sessions: LiveSession[]): number 
   return endedAt
 }
 
-/** The unread row of each session of the user: its last text when the session is idle with no
- *  work below it, else the last news since the message of the user. */
 function buildReview(input: ProjectionInput): AttentionItem[] {
   const { projectReadAt, sessionReadAt } = input.watermarks
   const edgesByKey = idleEdges(input.events)
   const ready: AttentionItem[] = []
   for (const s of input.sessions) {
-    if (s.status === 'blocked' || s.status === 'crashed') continue // It has a row in "Needs you".
+    if (s.status === 'blocked' || s.status === 'crashed') continue
     if (ownerClass(s, isPinned(input.pins, s.project, s.name)) !== 'OWNED') continue
     const key = liveKey(s.project, s.name)
     const edges = edgesByKey.get(key) ?? []
@@ -540,7 +418,6 @@ function buildReview(input: ProjectionInput): AttentionItem[] {
   return ready
 }
 
-/** By project, the oldest wait first: of the projects, and in each. */
 function byWait(items: AttentionItem[]): AttentionItem[] {
   const oldest = new Map<string, number>()
   for (const { subject: { project }, tsMs } of items) oldest.set(project, Math.min(oldest.get(project) ?? Infinity, tsMs))
@@ -550,19 +427,6 @@ function byWait(items: AttentionItem[]): AttentionItem[] {
   })
 }
 
-// ── History (Recent) projection (spec §10.1, §5.3 clear) ────────────────────
-
-/** Every durable event becomes a history row (newest first). FYI (delegated
- *  idle) lives only here. Clear hides read/resolved/FYI rows with
- *  `tsMs ≤ recentClearedAt[proj]`. `liveOutOfRecent` holds out every ACT
- *  generation that is currently NEEDS_YOU or SUPPRESSED (shown live / nowhere);
- *  an ACKED-but-still-live condition is NOT in it, so it shows once in Recent.
- *
- *  Every ACT-typed row (`session_blocked`/`session_crashed`/`task_blocked`) that
- *  reaches Recent is — by construction — acked-while-live or resolved, so it
- *  renders `tier:'fyi'` + past tense unconditionally (no liveness check needed).
- *  `live` is threaded in for any session/task copy details the caller already
- *  has (design §"History tense"). */
 function buildHistory(
   input: ProjectionInput,
   live: LiveIndex,
@@ -577,7 +441,6 @@ function buildHistory(
     const m = metaOf(ev)
     const tsMs = tsMsOf(ev)
 
-    // Build the generation id matching ACT/REVIEW so we can skip live rows.
     const generation = ev.id
     let subject: AttentionSubject
     const type = ev.kind as AttentionType
@@ -593,17 +456,11 @@ function buildHistory(
       if (liveSession && interruptedIdleGeneration(liveSession) === generation) continue
     }
 
-    // Live NEEDS_YOU/SUPPRESSED ACT and unacked REVIEW are NOT history rows
-    // (shown live above / held out while live). ACKED-live falls through here.
     if (liveOutOfRecent.has(generation) || readyGenerations.has(generation)) continue
-    // A superseded older idle stays in history; the latest unacked idle is in `ready`.
 
-    // Clear: hide read/resolved/FYI history with tsMs ≤ recentClearedAt[proj].
     const cleared = recentClearedAt[ev.projectId]
     if (cleared !== undefined && tsMs <= cleared) continue
 
-    // ACT rows in Recent are muted past-tense (`fyi`) unconditionally; non-ACT
-    // rows keep their tier (delegated idle → fyi) and present-tense copy.
     const isAct = ACT_TYPES.has(type)
     const tier: AttentionTier = isAct
       ? 'fyi'
@@ -616,8 +473,8 @@ function buildHistory(
           ? sessionPastTitle(type, m.exitCode, m.blockReason)
           : sessionTitle(type, m.exitCode, m.blockReason)
         : isAct
-          ? `Was blocked: ${subject.taskId}` // task_blocked
-          : `Task done: ${subject.taskId}` // task_done
+          ? `Was blocked: ${subject.taskId}`
+          : `Task done: ${subject.taskId}`
     out.push({
       generation,
       type,
@@ -625,8 +482,6 @@ function buildHistory(
       group: 'recent',
       subject,
       title,
-      // Crashed has no content (the exit code is in the title) → ''; every other
-      // row shows the notice captured in the event payload, else ''.
       message: type === 'session_crashed' ? '' : noticeText(m.notice),
       tsMs,
       count: 1,
@@ -638,10 +493,6 @@ function buildHistory(
   return out
 }
 
-// ── Badges / rollup (spec §9, §5.6) ─────────────────────────────────────────
-
-/** project → (session name → parent session name), derived from the live
- *  snapshot. Used to roll a subtree's actionable items up to a collapsed parent. */
 function buildParentMap(sessions: LiveSession[]): Map<string, Map<string, string>> {
   const byProject = new Map<string, Map<string, string>>()
   for (const s of sessions) {
@@ -653,9 +504,6 @@ function buildParentMap(sessions: LiveSession[]): Map<string, Map<string, string
   return byProject
 }
 
-/** Subject session name(s) plus every ancestor up the parentSession chain,
- *  deduped, so an item rolls up to each collapsed parent without double-counting
- *  a shared ancestor (multi-agent task) or an ancestor that is itself a subject. */
 function sessionRollupNames(
   names: string[],
   parents: Map<string, string> | undefined,
@@ -690,10 +538,6 @@ function buildBadges(
     const proj = item.subject.project
     byProject.set(proj, add(byProject.get(proj) ?? { count: 0, color: null }, color))
 
-    // Session badge: increment the subject session(s) AND every ancestor up the
-    // parentSession chain so a collapsed parent shows its subtree's actionable
-    // count (spec §5.6). Keys are deduped per item (sessionRollupNames) so a
-    // multi-agent task does not double-count a shared ancestor.
     const names =
       item.subject.kind === 'session' ? [item.subject.sessionName] : item.subject.sessionNames
     for (const name of sessionRollupNames(names, parentByProject.get(proj))) {
@@ -710,17 +554,10 @@ function buildBadges(
   return { badgesByProject: Object.fromEntries(byProject), badgesBySession: Object.fromEntries(bySession), global }
 }
 
-// ── Top-level projection ─────────────────────────────────────────────────────
-
-/** Project the full attention snapshot. Pure: same input ⇒ same output. */
 export function projectAttention(input: ProjectionInput): AttentionSnapshot {
   const live = buildLiveIndex(input)
-  // Single disposition pass: one classifier per live ACT condition. No dedup fold
-  // — every condition is its own independently-dismissible row (design §"No dedup fold").
   const classified = classifyAct(input, live)
   const needsYou = byWait(classified.filter((c) => c.disposition === 'NEEDS_YOU').map((c) => c.item))
-  // Held out of Recent while live: NEEDS_YOU (shown above) ∪ SUPPRESSED (shown
-  // nowhere). ACKED is excluded → an acked-live condition shows once in Recent.
   const liveOutOfRecent = new Set(
     classified.filter((c) => c.disposition !== 'ACKED').map((c) => c.item.generation),
   )
@@ -737,9 +574,6 @@ export function projectAttention(input: ProjectionInput): AttentionSnapshot {
   return { needsYou, ready, recent, ...badges, hidden: [...hiddenQuestions(input.sessions), ...suppressed] }
 }
 
-/** Convenience for the engine's boot reconciliation: the set of currently-open
- *  ACT conditions + the current REVIEW conditions, as generation ids, that must
- *  have a durable event (spec §5.1). */
 export function openAndReviewGenerations(input: ProjectionInput): {
   type: AttentionType
   generation: string
@@ -753,8 +587,6 @@ export function openAndReviewGenerations(input: ProjectionInput): {
   for (const it of buildOpenAct(input)) {
     let meta: EdgeMeta
     if (it.subject.kind === 'session') {
-      // Key by project::name (not a name-only `find`), so two projects sharing a
-      // session name never cross-contaminate each other's edge meta.
       const s = live.sessionByKey.get(liveKey(it.subject.project, it.subject.sessionName))
       meta = { exitCode: s?.exitCode, blockReason: s?.blockReason, notice: s?.notice }
     } else {
@@ -764,9 +596,6 @@ export function openAndReviewGenerations(input: ProjectionInput): {
     out.push({ type: it.type, generation: it.generation, subject: it.subject, meta, tsMs: it.tsMs })
   }
 
-  // Current REVIEW conditions: owned-idle sessions + done tasks from the live
-  // snapshot (so a crash/idle present at boot ensures its event exists). An idle
-  // session with no notice has no finished turn: it was only started or restored.
   for (const s of input.sessions) {
     if (s.status !== 'idle' || !s.statusEnteredAt || !s.notice) continue
     if (!idleNotifiable(s)) continue

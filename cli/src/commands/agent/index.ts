@@ -29,7 +29,7 @@ import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { getProvider, hasProvider, listProviderIds } from "../../lib/core/agent/providers/index.ts";
 import { validateName } from "../../lib/core/agent/model.ts";
 import { waitForInputEmptyThenSend } from "../../lib/core/agent/guarded-input.ts";
-import { extractResume } from "../../lib/core/agent/providers/args.ts";
+import { extractResume, firstWordIndex } from "../../lib/core/agent/providers/args.ts";
 import { start, requireProviderExecutable } from "./start.ts";
 import { sendExclusive } from "./send.ts";
 import { answer, parseAnswerRequest } from "./answer.ts";
@@ -65,7 +65,8 @@ const USAGE = `  yaco agent start <provider> ["prompt"] [-n|--name <handle>] [--
                           [--if-ready]         (refuse unless idle or processing)
                           [--image <path>]     (attach an image file; can repeat)
   yaco agent answer <name> --stdin              (answer the question on its screen: {"id","answers":[{"options":[0],"text"}]},
-                                                 or the permission request: {"id","decision":"allow"|"deny"})
+                                                 or the permission request: {"id","decision":"allow"|"deny"};
+                                                 \`status --json\` has the id and the options in \`prompt\`)
   yaco agent interrupt <name>                   (stop the current turn; refuses while a dialog is open)
   yaco agent wait <name> (--idle | --from-start | --cursor <token> --offset <bytes>) [--timeout-ms <ms>] [--json]
                                                 (--idle: until it does not work any more; prints its last answer)
@@ -343,9 +344,18 @@ export async function runStart(
     // Pick the wait origin BEFORE launching. A resumed session must wait from a
     // cursor captured at the resume log's current EOF, or we risk replaying its
     // old final answer; if that cursor cannot be resolved, fail rather than
-    // return a stale answer. A fresh session waits from provider-log start.
+    // return a stale answer. Each other session waits from provider-log start for an
+    // answer from now on: `codex resume --last` names no id.
     let origin: WaitOrigin;
-    const resumeId = extractResume(passthrough);
+    const { valueFlags } = getProvider(provider).command;
+    // Codex can write the old answers again at a fork, with the time of now.
+    if (provider === "codex" && passthrough[firstWordIndex(passthrough, valueFlags)] === "fork") {
+      throw new CliError(
+        ErrCode.USAGE,
+        'start --wait cannot tell the answer of a fork from an old one. Start it without --wait and without a prompt, then: yaco agent send <name> "message" --wait',
+      );
+    }
+    const resumeId = extractResume(passthrough, valueFlags);
     if (resumeId) {
       const pre = await resolveResumeCursor(provider, resumeId, process.cwd());
       if (!pre) {
@@ -356,7 +366,7 @@ export async function runStart(
       }
       origin = { kind: "cursor", token: pre.token, offset: pre.offset };
     } else {
-      origin = { kind: "from-start" };
+      origin = { kind: "from-start", after: Date.now() };
     }
     const state = start(provider, passthrough);
     if (state.blockReason === "trust") {
@@ -454,10 +464,7 @@ export async function handleAgent(
       }
       if (parsed.options.wait) {
         // Pick the wait origin BEFORE sending so a fast reply cannot land
-        // between send and wait. resolveSendWaitOrigin waits from log start only
-        // when no provider log existed before the send (Codex pending first
-        // turn); it fails rather than risk replaying an old final answer when a
-        // resolved session's cursor is only momentarily unresolved.
+        // between send and wait.
         const origin = await resolveSendWaitOrigin(name);
         await sendExclusive(name, message, { ifReady, images });
         const result = await waitForAgentCompletion(name, origin, { timeoutMs: parsed.options.timeoutMs });

@@ -62,6 +62,10 @@ beforeAll(() => {
   site = join(home, "site");
   far = join(home, "far");
   for (const dir of [shop, site, join(home, ".yaco", "sessions")]) mkdirSync(dir, { recursive: true });
+  // No tmux session is there.
+  mkdirSync(join(home, "bin"));
+  writeFileSync(join(home, "bin", "tmux"), "#!/bin/sh\nexit 1\n");
+  chmodSync(join(home, "bin", "tmux"), 0o755);
   claude(shop, CHARGE, "2026-12-01", "ticket-4417", [
     ["user", "Read the ticket"],
     ["assistant", tool("cat ticket.md")],
@@ -85,7 +89,7 @@ beforeAll(() => {
 afterAll(() => rmSync(home, { recursive: true, force: true }));
 
 function run(...args: string[]) {
-  const env = { HOME: home, YACO_HOME: join(home, ".yaco"), PATH: "/usr/bin:/bin", TMUX_TMPDIR: home };
+  const env = { HOME: home, YACO_HOME: join(home, ".yaco"), PATH: `${join(home, "bin")}:/usr/bin:/bin` };
   const { status, stdout, stderr } = runCli(["agent", ...args], { cwd: shop, env, timeout: 5000 });
   return { status, stdout, stderr, lines: stdout.trimEnd().split("\n") };
 }

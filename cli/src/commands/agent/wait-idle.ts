@@ -1,6 +1,4 @@
-/** `yaco agent wait <handle> --idle` — block until the session does not work any more, and
- *  give the answer of its last turn. It follows the status, not the log.
- *  -> See: `doc/main/cli/state-contract.md#wait-for-an-idle-session`. */
+/** -> See: `doc/main/cli/state-contract.md#wait-for-an-idle-session` */
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import type { BackgroundCount } from "../../lib/core/agent/background.ts";
@@ -16,28 +14,23 @@ import { resolveOutput, type AgentCompletionResult } from "./output.ts";
 import { resolveSession } from "./status.ts";
 
 export interface IdleResult extends Omit<AgentCompletionResult, "outcome"> {
-  /** `none`: the last turn has no answer, and `text` is empty. */
   outcome: AgentCompletionResult["outcome"] | "none";
-  /** What the session still runs: its end can start a turn. */
   background?: BackgroundCount;
 }
 
 export interface IdleOptions {
   timeoutMs?: number;
-  /** Injectable for tests. */
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
   resolve?: (handle: string) => Promise<RuntimeSessionState | null>;
 }
 
-/** The read of one state file. */
 const POLL_MS = 500;
-/** A look at tmux and the processes. */
 const RESOLVE_POLL_MS = 1000;
 /** A message that waited starts its turn within this time after the end of the one before. */
 const SETTLE_MS = 2000;
-/** The same without an answer of this process: a session that starts, also with `--resume`,
- *  can be idle before its first prompt. */
+/** The same without an answer of this process: a session that starts, also with `--resume`, can
+ * be idle before its first prompt. */
 const START_SETTLE_MS = 10_000;
 
 export async function waitForIdle(handle: string, options: IdleOptions = {}): Promise<IdleResult> {
@@ -47,7 +40,6 @@ export async function waitForIdle(handle: string, options: IdleOptions = {}): Pr
   const resolve = options.resolve ?? resolveSession;
   const deadline = now() + (options.timeoutMs ?? DEFAULT_MAX_LIFETIME_MS);
 
-  /** The status that the session rests in, and since when. */
   let rest = null as { edge: string; since: number } | null;
   for (;;) {
     const held = followSession(state); // A rename can move it.
@@ -80,7 +72,6 @@ export async function waitForIdle(handle: string, options: IdleOptions = {}): Pr
 
 type Outcome = Pick<IdleResult, "outcome" | "text" | "background">;
 
-/** Null while it is not certain that the session is done. */
 async function idleResult(session: SessionState, restedMs: number): Promise<Outcome | null> {
   const { answer, answeredAt = Infinity, background } = await readLastTurn(session);
   if (background?.agent) return null; // Its end starts a turn.
@@ -92,7 +83,6 @@ async function idleResult(session: SessionState, restedMs: number): Promise<Outc
   };
 }
 
-/** The question, or an error for what only the user can answer. */
 function blockedResult(held: SessionState, { blockReason, notice = "" }: RuntimeSessionState): Outcome | null {
   if (blockReason === "question") return { outcome: "question", text: questionText(held) ?? notice };
   if (blockReason === undefined) {

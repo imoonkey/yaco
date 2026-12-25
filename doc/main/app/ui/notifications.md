@@ -32,7 +32,7 @@ tab still gets interrupted. There is no capped notification inbox.
 | **History** in "Recent" | all other ends of turns, those of sessions that an agent started, and each `task_done` | `Clear` |
 
 - "Your turn" is for the sessions of the user (`OWNED`), with one row for each, as the group with this name in the session list. A finished task is not in it. While the session works on, an unread answer stays, with the title "Replied".
-- `userAt` of the session state tells when the user sent a message. -> See: [../../cli/state-contract.md](../../cli/state-contract.md#turns-turn--pastturns). Without it (a state file of an older version) only a question in the text interrupts, and the other idles are quiet rows.
+- `userAt` of the session state tells when the user sent a message. -> See: [../../cli/state-contract.md](../../cli/state-contract.md#turns-turn--pastturns). Without it (a state file of an older version) only a question in the text interrupts. Another idle is a quiet row, or has no row while a session below it works.
 - "Below" is the whole tree of `parentSession`, over all projects. Background shells and subagents of the provider are not in it.
 - "Finished" waits until the last session below was idle for `FINISHED_HOLD_MS` (15 s), because its report can still wake the parent.
 - Both live sections go by project, the oldest wait first: of the projects, and in each.

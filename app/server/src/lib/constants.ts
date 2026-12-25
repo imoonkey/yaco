@@ -8,7 +8,6 @@ function userHome(): string {
   return process.env.HOME || homedir()
 }
 
-/** `path` with a leading `~` as the home directory. */
 export function expandHome(path: string): string {
   return path.replace(/^~(?=\/|$)/, () => homedir())
 }
@@ -22,10 +21,8 @@ function isExecutableFile(path: string): boolean {
   }
 }
 
-/** Resolved path to the yaco binary (startup-time resolution): the YACO_PATH env
- *  var, then the yaco that a shell runs, then the default directory of
- *  tools/install.sh, which the PATH of a service does not always have. npm puts the
- *  node_modules/.bin of each workspace on PATH; the yaco there is a checkout. */
+/** The PATH of a service does not always have the default directory of tools/install.sh. npm puts
+ * the node_modules/.bin of each workspace on PATH; the yaco there is a checkout. */
 export const YACO_PATH = (() => {
   if (process.env.YACO_PATH) return process.env.YACO_PATH
   const dirs = [
@@ -36,106 +33,69 @@ export const YACO_PATH = (() => {
   return dirs.filter(isAbsolute).map((dir) => join(dir, 'yaco')).find(isExecutableFile) ?? 'yaco'
 })()
 
-/** Global yaco agent session state directory.
- *  Resolves to `${YACO_HOME:-~/.yaco}/sessions` via the shared YACO resolver
- *  (see `yaco-cli/core/paths#sessionsDir`). The agent runtime owns writes;
- *  the YACO server reads + watches this directory. The agent CLI's
- *  YACO_AGENT_SESSIONS_DIR override is intentionally NOT honored here —
- *  YACO should observe the same root the agent is publishing to under
- *  default operation. */
 export const AGENT_SESSIONS_DIR = sessionsDir()
 
-/** Git max buffer for ls-files commands (50 MB) */
 export const GIT_MAX_BUFFER = 50 * 1024 * 1024
 
-/** Maximum file size for content endpoint (1 MB) */
 export const FILE_SIZE_LIMIT = 1_000_000
 
-/** Maximum file size for raw binary endpoint (20 MB) */
 export const RAW_FILE_SIZE_LIMIT = 20_000_000
 
-/** Timeout for `yaco agent kill/rename/capture/messages` commands (ms) */
 export const YACO_AGENT_COMMAND_TIMEOUT_MS = 5_000
 
-/** Timeout for `yaco agent account save|use` (ms): they wait up to 20 s for a quota
- *  read that has the profile. */
 export const YACO_ACCOUNT_CHANGE_TIMEOUT_MS = 30_000
 
-/** Timeout for `yaco agent send` (ms). It pastes line by line, with two tmux
- *  calls for each, and a kill in between leaves half a message in the input. */
+/** The CLI pastes line by line, and a kill in between leaves half a message in the input. */
 export const YACO_AGENT_SEND_TIMEOUT_MS = 30_000
 
-/** More for each image: the CLI waits up to 20 s for the agent to take one. */
+/** The CLI waits up to 20 s for the agent to take one image. */
 export const YACO_AGENT_SEND_IMAGE_TIMEOUT_MS = 21_000
 
-/** Images that a chat message attaches: the size of one, how many, and how long one is
- *  kept. */
 export const UPLOAD_MAX_BYTES = 10 * 1024 * 1024
 export const UPLOAD_MAX_PER_MESSAGE = 5
 export const UPLOAD_TTL_MS = 24 * 60 * 60_000
 export const UPLOAD_SWEEP_INTERVAL_MS = 60 * 60_000
 
-/** The longest read is that of a saved Claude account: 20 s for its lock, 90 s for the
- *  token refresh and 15 s for the quota. */
+/** A saved Claude account: 20 s for its lock, 90 s for the token refresh and 15 s for the quota. */
 export const YACO_AGENT_USAGE_TIMEOUT_MS = 135_000
 
-/** Timeout for `yaco agent status --json` backfill (ms) */
 export const YACO_AGENT_STATUS_TIMEOUT_MS = 10_000
 
-/** Timeout for `yaco task <subcommand>` commands (ms).
- *  Must strictly EXCEED the CLI's task-lock timeout so that, under
- *  contention, the CLI emits its structured LOCK envelope before this
- *  server-side timer kills the child — otherwise we'd swallow LOCK
- *  into a generic 500. +5_000ms headroom covers fork/parse overhead. */
+/** Longer than the lock timeout of the CLI, so that its LOCK error arrives before the kill. */
 export const YACO_TASK_COMMAND_TIMEOUT_MS = DEFAULT_TASK_LOCK_TIMEOUT_MS + 5_000
 
-/** Timeout for a `yaco task set` that asks for `done` (ms). It runs the exit gate of the
- *  project, which can take minutes. A browser gives a request up after 300 s. */
+/** It runs the exit gate of the project. A browser gives a request up after 300 s. */
 export const YACO_TASK_DONE_TIMEOUT_MS = 290_000
 
-/** Timeout for git status/diff commands (ms) */
 export const GIT_COMMAND_TIMEOUT_MS = 5_000
 
-/** Timeout for each `git ls-files` of a search index (ms). With the ignored files it can
- *  read a very large tree. */
 export const SEARCH_INDEX_GIT_TIMEOUT_MS = 60_000
 
-/** Timeout for a short command, such as one of tmux (ms) */
 export const COMMAND_TIMEOUT_MS = 5_000
 
-/** Options of a synchronous command: it stops the server until it ends. */
+/** A session that comes after it would have no shell state. */
+export const TMUX_NEW_SESSION_TIMEOUT_MS = 20_000
+
+/** A synchronous command stops the server until it ends. */
 export const SYNC_COMMAND_LIMIT = { timeout: 2_000, killSignal: 'SIGKILL' } as const
 
-/** SSE heartbeat interval (ms) */
 export const SSE_HEARTBEAT_MS = 30_000
 
-/** Sentinel value for sessions that haven't received a first prompt */
 export const PENDING_SESSION_ID = 'pending:awaiting-first-prompt'
 
-/** Voice upload size limit (20 MB) */
 export const VOICE_MAX_UPLOAD_BYTES = 20_000_000
 
-/** Max transcript length (chars) accepted by POST /api/voice/format.
- *  Caps formatter input before any model call; ~8k chars stays within the
- *  formatter's 2048-token output budget. */
 export const VOICE_MAX_TRANSCRIPT_CHARS = 8_000
 
-/** Max text (chars) accepted by POST /api/voice/speak, and the cap re-applied to
- *  the spoken paraphrase before synthesis. Must exceed the carried notice
- *  (NOTICE_MAX, ~2000) plus the state label, since the read-back now paraphrases
- *  the full final message rather than a 200-char teaser. */
+/** More than NOTICE_MAX (2000) and the state label. */
 export const VOICE_MAX_SPEAK_CHARS = 2400
 
-/** Max files for non-git search-index walk */
 export const SEARCH_INDEX_BUDGET = 100_000
 
-/** Default terminal dimensions */
 export const DEFAULT_TERMINAL_COLS = 80
 export const DEFAULT_TERMINAL_ROWS = 24
 
-/** Max terminal dimensions */
 export const MAX_TERMINAL_COLS = 500
 export const MAX_TERMINAL_ROWS = 200
 
-/** WebSocket ping interval for dead connection detection (ms) */
 export const WS_PING_INTERVAL_MS = 30_000

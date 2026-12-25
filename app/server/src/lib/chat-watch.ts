@@ -1,10 +1,4 @@
-/** Watches what a visible Chat reads now, the provider log, the folder of the running
- *  tools and the live text, and signals each change.
- *
- *  Each `/chat` read renews a lease on each. A chat that closed, or a
- *  tab that is gone, reads no more, so its leases run out and take the watches with them.
- *  Without a watch the chat polls, so a failure here only makes it slower.
- *  -> See: doc/main/app/ui/chat-view.md */
+/** -> See: doc/main/app/ui/chat-view.md */
 
 import { watch, type FSWatcher } from 'node:fs'
 import { stat } from 'node:fs/promises'
@@ -13,22 +7,21 @@ import { broadcastChat } from './notify'
 
 /** Longer than two polls of an idle Chat (4 s). */
 export const LEASE_MS = 10_000
-/** A record can arrive in several writes. The window does not start again with each of
- *  them, or an agent that writes all the time would never be signaled. */
+/** A record can arrive in several writes. The window does not start again with each of them, or
+ * an agent that writes all the time would never be signaled. */
 export const JOIN_MS = 50
 
 export type Watched = 'log' | 'tools' | 'text'
 
 interface Lease {
-  /** The device and inode: a new log has others, and so has a replaced log of the same
-   *  name. Null when it was moved or deleted, because the next file can get its number. */
+  /** The device and inode, because a new log can have the same name. Null when it was moved or
+   * deleted, because the next file can get its number. */
   file: string | null
   watcher: FSWatcher
   expiry: NodeJS.Timeout
   signal?: NodeJS.Timeout
 }
 
-/** By `<what> <handle>`. */
 const leases = new Map<string, Lease>()
 
 function release(key: string): void {
@@ -40,8 +33,6 @@ function release(key: string): void {
   clearTimeout(lease.signal)
 }
 
-/** Keep a watch on `path`, which `handle` has now, for `LEASE_MS`. A path that is another
- *  file than before, also under the same name, is watched in its place. */
 export async function watchChat(handle: string, what: Watched, path: string | null): Promise<void> {
   const key = `${what} ${handle}`
   const file = path && await stat(path).then(({ dev, ino }) => `${dev}:${ino}`, () => null)
@@ -51,7 +42,6 @@ export async function watchChat(handle: string, what: Watched, path: string | nu
     held.expiry.refresh()
     return
   }
-  // A second client still shows the log before this one.
   if (held) broadcastChat(handle)
   release(key)
   if (!path || !file) return
@@ -59,7 +49,6 @@ export async function watchChat(handle: string, what: Watched, path: string | nu
     const watcher = watch(path, { persistent: false }, (event, name) => {
       const lease = leases.get(key)
       if (lease?.watcher !== watcher) return
-      // A folder names each file that comes or goes; its own name means itself.
       if (event === 'rename' && (what !== 'tools' || name === basename(path))) lease.file = null
       lease.signal ??= setTimeout(() => {
         lease.signal = undefined

@@ -1,6 +1,3 @@
-/** The schedules of the user: `${YACO_HOME}/schedules.json`, one private file. A file with
- *  one row that is not valid is an error as a whole, and it stays as it is. */
-
 import { readFile } from "node:fs/promises";
 
 import { providerCatalog } from "../agent/provider-catalog.ts";
@@ -13,7 +10,6 @@ export interface ScheduleInput {
   project: string;
   provider: string;
   prompt: string;
-  /** Five cron fields, in the time zone of this computer. */
   cron: string;
   enabled: boolean;
 }
@@ -22,22 +18,17 @@ export interface Schedule extends ScheduleInput {
   id: string;
 }
 
-/** The start of the session name, so it has the characters that a handle permits. */
 const NAME = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,39}$/;
-/** As `randomUUID` writes it. */
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 export const isScheduleId = (text: string): boolean => UUID.test(text);
 /** The prompt is an argument of one tmux command, and tmux refuses one near 16 KB. */
 const PROMPT_MAX_QUOTED_BYTES = 8 * 1024;
-/** `'` becomes `'\''` in that command. */
 const EXTRA_BYTES_PER_QUOTE = 3;
 
 function quotedBytes(prompt: string): number {
   return Buffer.byteLength(prompt) + EXTRA_BYTES_PER_QUOTE * (prompt.split("'").length - 1);
 }
 
-/** The schedule in `value`, or the reason why it is not one. It does not look at the
- *  projects and the providers: these can go away after a schedule is saved. */
 function parseFields(value: unknown): ScheduleInput | string {
   const { name, project, provider, prompt, cron, enabled } = (value ?? {}) as Record<string, unknown>;
   if (typeof name !== "string" || !NAME.test(name)) {
@@ -58,13 +49,11 @@ function parseFields(value: unknown): ScheduleInput | string {
   return { name, project, provider, prompt, cron: (cron as string).trim(), enabled };
 }
 
-/** The schedule in `value`, which a caller sent. Throws INVALID with the reason. */
 export function checkScheduleInput(value: unknown): ScheduleInput {
   const input = parseFields(value);
   if (typeof input === "string") throw new CliError(ErrCode.INVALID, input);
   const { name, project, provider, enabled } = input;
   if (isScheduleId(name)) throw new CliError(ErrCode.INVALID, "the name must not look like an id");
-  // A schedule of a removed project can still be turned off.
   if (enabled && !readProjects().some((p) => p.name === project)) {
     throw new CliError(ErrCode.INVALID, `project "${project}" not found`);
   }
@@ -74,7 +63,6 @@ export function checkScheduleInput(value: unknown): ScheduleInput {
   return input;
 }
 
-/** The rows of the file. The ID is the name of a folder, so it must be a UUID. */
 function parseRows(rows: unknown): Schedule[] | string {
   if (!Array.isArray(rows)) return "it is not a list";
   const ids = new Set<string>();
@@ -110,7 +98,6 @@ export async function readSchedules(): Promise<Schedule[]> {
   return schedules;
 }
 
-/** True when the schedule is on and has the minute of `now` as a time. */
 export function isDue({ enabled, cron }: Schedule, now: Date): boolean {
   const parsed = parseCron(cron);
   return enabled && parsed !== null && matchesCron(parsed, now);
