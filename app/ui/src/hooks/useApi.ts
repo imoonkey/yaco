@@ -398,11 +398,9 @@ export function useFileTree(projectName: string | null, worktree?: string | null
   useEffect(() => {
     const onForeground = () => { if (!document.hidden) void refreshExpanded() }
     window.addEventListener('focus', onForeground)
-    document.addEventListener('visibilitychange', onForeground)
     const id = window.setInterval(() => { void refreshExpanded() }, FILE_TREE_FALLBACK_MS)
     return () => {
       window.removeEventListener('focus', onForeground)
-      document.removeEventListener('visibilitychange', onForeground)
       window.clearInterval(id)
     }
   }, [refreshExpanded])
