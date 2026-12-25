@@ -1,3 +1,13 @@
+## 2026-12-25: Moving in a chat
+
+- A round arrow leads back to the end as soon as the user reads further up; it has words only for news. The way up stops first at the start of the last answer, also while the agent writes it.
+- On a desktop, a letter or a paste after a click in the text goes to the composer. "Copy message" is no stop of the Tab key, and the messages have a name for a screen reader.
+- After a reload a chat is where the user read it: the block and the open rows, without text, are in `sessionStorage`.
+- The name on a message of another agent opens its session. A crash and a usage limit have Continue in the chat, with the actions of the session menu and of the bell.
+- "Loading chat…" comes after 250 ms, a session that ends keeps its last text with "Ended" until its pane closes, and the last words of an agent in the session list have no Markdown signs.
+
+Docs: [chat-view.md](main/app/ui/chat-view.md).
+
 ## 2026-12-25: Commands, menus and answers in Chat
 
 - A command such as `/usage` goes out as it is typed, and does not look like work. When it opens a menu in the terminal, Chat says so and can close it, but only a menu that says that Escape closes it, never a dialog that asks (`yaco agent close-menu`).

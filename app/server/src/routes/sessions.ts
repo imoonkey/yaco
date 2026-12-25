@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { UPLOAD_MAX_BYTES, UPLOAD_MAX_PER_MESSAGE } from '../lib/constants'
 import { getHistory } from '../lib/history'
+import { withoutMarkdown } from '../lib/plain-text'
 import { answerAgentSession, closeAgentSession, continueStoppedSessions, closeAgentMenu, interruptAgentSession, readSessionsFromStateFiles, readSessionTree, readAllSessionsFromStateFiles, readStateFiles, renameAgentSession, sendToSession, openAgentSession, takesInputNow, type AgentSessionState } from '../lib/agent'
 import { YacoCommandError, failFromCliError } from '../lib/yaco-cli'
 import { loadProjects } from '../lib/projects'
@@ -67,6 +68,7 @@ async function buildSessionsResponse(projectName: string | null): Promise<unknow
   ]))
   const enriched = agentSessions.map(s => ({
     ...s,
+    ...(s.status === 'idle' && s.notice && { notice: withoutMarkdown(s.notice) }),
     summary: summaries.get(s.name) ?? '',
     worktree: worktreesByProject.has(s.project)
       ? extractWorktreeSlug(s.sessionPath, worktreesByProject.get(s.project)!)

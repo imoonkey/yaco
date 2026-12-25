@@ -356,3 +356,55 @@ describe('a message of another agent', () => {
     expect(screen.getByText(/report\.md/)).toBeTruthy()
   })
 })
+
+describe('the name on a message of another agent', () => {
+  const open = vi.fn()
+  const agent = (text: string) => item(1, { kind: 'agent', from: 'w-login', text })
+  beforeEach(() => open.mockReset())
+  it.each(['Done.', 'Done.\nThe report is in report.md'])('opens its session when it lives: %j', (text) => {
+    mount([agent(text)], { peers: { opens: (name: string) => name === 'w-login', open } })
+    fireEvent.click(screen.getByRole('button', { name: 'Open session w-login' }))
+    expect(open).toHaveBeenCalledWith('w-login', null)
+    expect(screen.queryByText(/report\.md/)).toBeNull()
+  })
+  it('leaves the rest of the row for its text', () => {
+    mount([agent('Done.\nThe report is in report.md')], { peers: { opens: (name: string) => name === 'w-login', open } })
+    click(/w-login Done\./)
+    expect(screen.getByText(/report\.md/)).toBeTruthy()
+    expect(open).not.toHaveBeenCalled()
+  })
+  it('is text when the session has ended', () => {
+    mount([agent('Done.')], { peers: { opens: () => false, open } })
+    expect(screen.queryByRole('button', { name: /w-login/ })).toBeNull()
+  })
+})
+
+describe('the way back to the end', () => {
+  const scrollTo = (top: number) => {
+    const scroller = screen.getByTestId('chat-scroller')
+    Object.defineProperty(scroller, 'scrollTop', { value: top, writable: true, configurable: true })
+    fireEvent.scroll(scroller)
+  }
+  const pill = () => document.querySelector('.chat-pill')
+  const items = [item(1, { kind: 'assistant', text: 'a' })]
+  it('is an arrow as soon as the user reads further up, and has words only for news', () => {
+    const { update } = mount(items)
+    expect(pill()).toBeNull()
+    scrollTo(-100)
+    expect(screen.getByRole('button', { name: 'Newest messages' }).textContent).toBe('')
+    update({ page: { epoch: 1, logId: 'l', start: 0, end: 1999, items: [...items, item(1000, { kind: 'assistant', text: 'b' })], context: {} } })
+    expect(pill()!.textContent).toBe('New messages ')
+    fireEvent.click(pill()!)
+    expect(pill()).toBeNull()
+  })
+  it('does not take the focus from the message that the user writes', () => {
+    mount(items)
+    scrollTo(-100)
+    expect(fireEvent.mouseDown(pill()!)).toBe(false)
+  })
+})
+
+it('the messages have a name, and "Copy message" is no stop of the Tab key', () => {
+  mount([item(1, { kind: 'assistant', text: 'a' })])
+  expect(within(screen.getByRole('region', { name: 'Conversation' })).getByRole('button', { name: 'Copy message' }).tabIndex).toBe(-1)
+})

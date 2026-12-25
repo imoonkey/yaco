@@ -49,6 +49,8 @@ export function useReadingPlace(handle: string, { epoch, items }: Transcript, sc
     let restored: number | null = scroller.scrollTop
     let { width, height } = scroller.getBoundingClientRect()
     const save = () => {
+      // A pane that is not shown has no block at its top. The place of the last rest stays.
+      if (scroller.getBoundingClientRect().width === 0) return
       const { frozen, openRows } = shown.current
       const at = frozen && blockAtTop(scroller, height)
       reading.current = at
@@ -80,11 +82,16 @@ export function useReadingPlace(handle: string, { epoch, items }: Transcript, sc
     })
     observer.observe(scroller)
     scroller.addEventListener('scroll', onScroll, { passive: true })
+    // A page that the system ends runs no cleanup, and on a phone it can get no `pagehide`.
+    window.addEventListener('pagehide', save)
+    document.addEventListener('visibilitychange', save)
     return () => {
       observer.disconnect()
       cancelAnimationFrame(frame)
       clearTimeout(rest)
       scroller.removeEventListener('scroll', onScroll)
+      window.removeEventListener('pagehide', save)
+      document.removeEventListener('visibilitychange', save)
       save()
     }
   }, [handle, epoch, place, scrollerRef])

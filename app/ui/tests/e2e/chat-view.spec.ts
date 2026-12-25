@@ -165,7 +165,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         const above = await topOf(page, 'message 39')
 
         for (const row of [group, call]) {
-          await row.click()
+          await row.click({ position: { x: 20, y: 10 } }) // The arrow to the end can lie over the middle.
           await expect(row).toHaveAttribute('aria-expanded', 'true')
           await scrollEnd(page)
           expect(Math.abs((await group.boundingBox())!.y - groupTop)).toBeLessThanOrEqual(1)

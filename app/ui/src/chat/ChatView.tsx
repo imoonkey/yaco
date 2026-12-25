@@ -3,6 +3,8 @@ import { CornerDownLeft } from 'lucide-react'
 import { ApiError, errorText } from '../lib/apiError'
 import { interruptSession, sendToSession } from '../hooks/useApi'
 import type { AgentSession, SessionStatus } from '../types'
+import { ContinueButton } from '../components/ContinueButton'
+import { giveBack } from './addToDraft'
 import { Composer } from './Composer'
 import { StatusBar } from './StatusBar'
 import { isTypingEarly, onTypingGiven, takeTyping } from '../lib/earlyTyping'
@@ -13,17 +15,22 @@ import { MessageList, type MessageListHandle } from './MessageList'
 import { holdPage, trimClosedPages } from './pageCache'
 import { previewOf } from './preview'
 import { PromptCard, UnsureAnswer } from './PromptCard'
-import { chatOwner, getChatSession, joinDraft, updateChatSession, useChatSession, type ChatSession } from './sessionStore'
-import { hasFailed, isAnswered, isCommandText, isCovered, isPrompt, lastEvent, unsettled, type ChatItem, type Transcript } from './transcript'
+import { chatOwner, getChatSession, updateChatSession, useChatSession, type ChatSession } from './sessionStore'
+import { hasFailed, isAnswered, isCommandText, isCovered, isPrompt, lastEvent, openQuestion, unsettled, type ChatItem, type Transcript } from './transcript'
+import { placeIn, storedPlace, storePlace } from './storedPlace'
 import { TerminalNote } from './TerminalNote'
-import { useChatTranscript } from './useChatTranscript'
+import { useChatTranscript, useDocumentVisible } from './useChatTranscript'
 import { useMenu } from './useMenu'
 import { useSuggestion } from './useSuggestion'
+import { useTypingAnywhere } from './useTypingAnywhere'
 import type { ChatFiles } from './useChatFiles'
+import type { ChatPeers } from './useChatPeers'
 import type { ChatVoice } from './VoiceTake'
 
 const CONFIRM_MS = 15_000
 const STOP_LOCK_MS = 3000
+/** For the older pages that have the place where the user read before a reload. */
+const RETURN_MS = 2000
 const NO_ITEMS: ChatItem[] = []
 
 /** A `blocked` session must not get any text: a send ends with Enter, and in a permission dialog
@@ -40,17 +47,23 @@ export interface ChatViewProps {
   visible: boolean
   focused: boolean
   passive?: boolean
+  /** The list has it no more. Its text stays, and nothing is asked of the server. */
+  ended?: boolean
   voice: ChatVoice
   files: ChatFiles
+  peers?: ChatPeers
+  /** For a session that crashed or is at its usage limit. */
+  onContinue?: () => Promise<void>
 }
 
-export function ChatView({ session, isMobile, visible, focused, passive, voice, files }: ChatViewProps) {
-  const { name, status } = session
+export function ChatView({ session, isMobile, visible, focused, passive, ended = false, voice, files, peers, onContinue }: ChatViewProps) {
+  const { name } = session
+  const status = ended ? 'idle' : session.status
   const { draft, images, uploading, imageError, imagesUnsaved, sent, page: lastRead, stoppedAt, stopping, held, menu, unsureAnswer, endRequests } = useChatSession(name)
   const [error, setError] = useState<string | null>(null)
   /** What the terminal refused. It goes away with the menu that was the reason. */
   const [refusal, setRefusal] = useState<{ text: string; byMenu: boolean } | null>(null)
-  const lookForMenu = useMenu(name, menu, visible)
+  const lookForMenu = useMenu(name, menu, visible && !ended)
   const refuse = async (text: string, short: string) => {
     setRefusal({ text, byMenu: false })
     await lookForMenu()
@@ -60,23 +73,41 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
   const [nearStart, setNearStart] = useState(false)
   const [wantAll, setWantAll] = useState(false)
   const [opened, setOpened] = useState<{ epoch: number; id: string } | null>(null)
+  const [stored] = useState(() => (getChatSession(name).place ? null : storedPlace(name)))
+  const lost = useRef(stored)
+  const [returning, setReturning] = useState(stored !== null)
+  const readsBack = returning && lastRead !== null
+  const isSeen = useDocumentVisible() && visible
+  const stopReturning = useCallback(() => {
+    if (lost.current) storePlace(name, null, null)
+    lost.current = null
+    setReturning(false)
+  }, [name])
   const settle = useCallback((page: Transcript) => {
+    const found = lost.current && placeIn(page, lost.current)
+    if (found !== 'wait') stopReturning()
     updateChatSession(name, s => ({
+      ...(found !== null && found !== 'wait' && { place: found }),
       sent: unsettled(s.sent, page), page, held: s.held && isAnswered(page, s.held) ? null : s.held,
     }))
-  }, [name])
+  }, [name, stopReturning])
   useEffect(() => holdPage(name), [name])
   const { page, live, current, failed } = useChatTranscript(name, {
     cached: lastRead,
-    visible,
+    visible: visible && !ended,
     busy: status === 'processing' || sent.some(m => m.state !== 'unconfirmed'),
     // What settles a message or the note after a Stop can be logged while the page is
     // away, further back than the newest page.
-    wantOlder: nearStart || (lastRead !== null
+    wantOlder: nearStart || readsBack || (lastRead !== null
       && (sent.some(m => !isCovered(m, lastRead)) || (held !== null && lastRead.start > held.end))),
-    wantAll,
+    wantAll: wantAll || readsBack,
     onRead: settle,
   })
+  useEffect(() => {
+    if (!readsBack || !isSeen) return // Nothing is read then.
+    const timer = setTimeout(stopReturning, RETURN_MS)
+    return () => clearTimeout(timer)
+  }, [readsBack, isSeen, stopReturning])
 
   const epoch = page?.epoch ?? 0
   const openAgent = opened?.epoch === epoch ? opened.id : null
@@ -117,9 +148,10 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
   useEffect(() => {
     if (seenEndRequests.current === endRequests) return
     seenEndRequests.current = endRequests
+    stopReturning()
     // After the effect: the jump draws the list at once.
     queueMicrotask(() => listRef.current?.jumpToEnd())
-  }, [endRequests])
+  }, [endRequests, stopReturning])
   /** `first`: the message waits for it, as one that is on its way, and comes back when it fails. */
   const send = async (answer?: string, first?: () => Promise<boolean>) => {
     if (!page || sending || stopping) return
@@ -132,14 +164,17 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
     updateChatSession(name, s => ({
       held: null, unsureAnswer: null, ...(answer === undefined && { draft: '', images: [], imageError: null }), sent: [...s.sent, { id, text, images: files, state: 'sending', queued: working, ...(first && { waits: true as const }), logId: page.logId, after: page.end }],
     }))
-    if (answer === undefined) listRef.current?.jumpToEnd()
+    if (answer === undefined) {
+      stopReturning()
+      listRef.current?.jumpToEnd()
+    }
     const answered = (s: ChatSession) => {
       const open = s.sent.flatMap(m => (m.id !== id ? m : m.seen ? [] : { ...m, state: 'pending' as const }))
       return s.page ? unsettled(open, s.page) : open
     }
     try {
       if (first && !await first()) {
-        updateChatSession(owner.name, s => ({ held: heldBefore, sent: s.sent.filter(m => m.id !== id), draft: joinDraft(text, s.draft), images: [...files, ...s.images] }))
+        updateChatSession(owner.name, s => ({ held: heldBefore, sent: s.sent.filter(m => m.id !== id), draft: giveBack(text, s.draft), images: [...files, ...s.images] }))
         return
       }
       if (first) {
@@ -163,7 +198,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
       updateChatSession(owner.name, s => ({
         sent: open.flatMap(m => (m.id !== id ? m : unsure ? { ...m, state: 'unconfirmed' as const } : [])),
         ...(refused && { held: heldBefore }),
-        ...(!delivered && answer === undefined && { draft: joinDraft(text, s.draft), images: [...files, ...s.images] }),
+        ...(!delivered && answer === undefined && { draft: giveBack(text, s.draft), images: [...files, ...s.images] }),
       }))
       if (delivered || unsure) return
       const reason = `${refused ? 'Not sent' : 'Not confirmed'}: ${errorText(e)}`
@@ -209,27 +244,30 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
     }
   }
 
-  const suggested = useSuggestion(name, visible && status === 'idle' ? session.statusEnteredAt ?? '' : null)
+  const suggested = useSuggestion(name, visible && !ended && status === 'idle' && session.idleReason !== 'limit' ? session.statusEnteredAt ?? '' : null)
   const suggestion = draft === '' && images.length + uploading === 0 && sent.length === 0 && !failed && voice.session === null ? suggested : null
   const takeSuggestion = suggestion === null ? null : () => dictate(name, suggestion)
 
-  const disabled = !page || !ACCEPTS_TEXT.has(status)
+  const disabled = ended || !page || !ACCEPTS_TEXT.has(status)
   const drop = useImageDrop(name, !disabled && openAgent === null)
   const alert = error ?? imageError
+  const rootRef = useRef<HTMLDivElement>(null)
+  const hasQuestion = useMemo(() => page !== null && openQuestion(page.items) !== null, [page])
+  useTypingAnywhere(rootRef, name, visible && focused && !isMobile && !disabled && !hasQuestion && openAgent === null)
 
   return (
-    <div {...drop} data-terminal-surface data-testid="chat-view" className="chat-view h-full w-full flex flex-col" style={{ backgroundColor: 'var(--sol-editor-bg)' }}>
-      {page
+    <div ref={rootRef} {...drop} data-terminal-surface data-testid="chat-view" className="chat-view h-full w-full flex flex-col" style={{ backgroundColor: 'var(--sol-editor-bg)' }}>
+      {page && !returning
         ? (
           <MessageList
             ref={listRef} key={page.epoch} handle={name} page={page} sent={sent} preview={preview} busy={status === 'processing'} turnOpen={working || status === 'blocked'}
             work={working ? { turnStart: turn?.startedAt ?? null, statusStart: current ? session.statusEnteredAt : undefined, tools } : null}
-            running={running} process={page.context.process} visible={visible} openAgent={openAgent} onOpenAgent={setOpenAgent} place={files.place} onOpenFile={files.open} onNearStart={setNearStart} onWantAll={setWantAll} onDismiss={dismiss}
+            running={running} process={page.context.process} visible={visible} openAgent={openAgent} onOpenAgent={setOpenAgent} place={files.place} onOpenFile={files.open} peers={peers} onNearStart={setNearStart} onWantAll={setWantAll} onDismiss={dismiss}
             onAnswer={disabled || sending || failed || !current || stopping || sent.length > 0 ? null : answer}
           />
         )
         : (
-          <div className="flex-1 flex items-center justify-center text-ui-md" style={{ color: 'var(--sol-text)' }}>
+          <div className="chat-late flex-1 flex items-center justify-center text-ui-md" style={{ color: 'var(--sol-text)' }}>
             {failed ? 'Cannot load the chat. Trying again…' : 'Loading chat…'}
           </div>
         )}
@@ -246,7 +284,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
           </p>
         )}
         {/* While it is blocked, the card has the dialog, and only a refused message says something new. */}
-        {(refused !== null || (status !== 'blocked' && (menu !== null || held !== null))) && (
+        {!ended && (refused !== null || (status !== 'blocked' && (menu !== null || held !== null))) && (
           <TerminalNote
             handle={name} menu={status === 'blocked' ? null : menu} onLook={lookForMenu}
             text={refused ?? (held && 'Stopped. The input box in Terminal holds unsent text. Send or delete it there.')}
@@ -272,7 +310,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
           placeholder={status === 'blocked' ? 'Answer the agent first' : 'Message'}
           status={suggestion !== null && takeSuggestion
             ? <SuggestedReply text={suggestion} onTake={takeSuggestion} tabKey={!isMobile} />
-            : <StatusLine session={session} reconnecting={failed && page !== null} />}
+            : <StatusLine session={session} ended={ended} reconnecting={failed && page !== null} onContinue={onContinue} />}
           enterSends={!isMobile}
           focused={visible && focused && !isMobile && page !== null && openAgent === null} focusAgain={composed}
           passive={passive}
@@ -296,13 +334,27 @@ function ConfirmTimer({ handle, id }: { handle: string; id: number }) {
   return null
 }
 
-function StatusLine({ session, reconnecting }: { session: AgentSession; reconnecting: boolean }): ReactNode {
-  if (reconnecting) return <StatusText color="var(--sol-status-warning)" text="Reconnecting…" />
+function StatusLine({ session, ended, reconnecting, onContinue }: { session: AgentSession; ended: boolean; reconnecting: boolean } & Pick<ChatViewProps, 'onContinue'>): ReactNode {
+  if (ended) return <StatusText color="var(--sol-text-faint)" text="Ended" />
   if (session.status === 'starting') return <StatusText color="var(--sol-status-active)" text="Starting…" />
   if (session.status === 'crashed') {
     const code = session.exitCode === undefined ? '' : ` (exit ${session.exitCode})`
-    return <StatusText color="var(--sol-status-error)" text={`Crashed${code}`} />
+    return (
+      <>
+        <StatusText color="var(--sol-status-error)" text={`Crashed${code}`} />
+        {onContinue && <ContinueButton className="shrink-0" title="A new session goes on from here" onContinue={onContinue} />}
+      </>
+    )
   }
+  if (session.idleReason === 'limit') {
+    return (
+      <>
+        <StatusText color="var(--sol-status-warning)" text="Usage limit" />
+        {onContinue && <ContinueButton className="shrink-0" title="Go on when the limit is over" onContinue={onContinue} />}
+      </>
+    )
+  }
+  if (reconnecting) return <StatusText color="var(--sol-status-warning)" text="Reconnecting…" />
   return null
 }
 

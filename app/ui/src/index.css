@@ -443,6 +443,9 @@
   contain-intrinsic-size: auto 80px;
 }
 /* It takes the place of the space below the last message. */
+/* Most chats are there before: a text for a few frames is a flash. */
+.chat-late { animation: chat-late 0.01ms 250ms both; }
+@keyframes chat-late { from { visibility: hidden; } to { visibility: visible; } }
 .chat-working { height: 24px; margin-top: -6px; padding-bottom: 6px; }
 /* The copy button of a message is below its last line, in the gap to the next block, and so
    takes no height. The block reaches into the gap, because `content-visibility` clips it. */
@@ -578,6 +581,9 @@
   color: var(--sol-text-faint);
 }
 .chat-disclosure:hover { background: var(--sol-subtle-bg); }
+/* Above the button of its row, with room for a finger. */
+.chat-peer { position: relative; padding-block: 5px; margin-block: -5px; color: var(--sol-text); }
+.chat-peer:hover { color: var(--sol-blue); text-decoration: underline; }
 .chat-notice[data-error], .chat-notice[data-error] .chat-disclosure { color: var(--sol-status-error); }
 @media (pointer: coarse) {
   .chat-disclosure { min-height: 34px; }
@@ -667,11 +673,17 @@
   }
 }
 .chat-pill {
+  height: 32px;
+  min-width: 32px;
+  padding-inline: 12px;
   background: var(--sol-float-bg);
   color: var(--sol-text-dark);
   border: 1px solid color-mix(in srgb, var(--sol-text-dim) 30%, transparent);
   box-shadow: var(--elevation-2);
 }
+.chat-pill[aria-label] { padding-inline: 0; }
+.chat-pill:hover { border-color: var(--sol-text-dim); }
+@media (pointer: coarse) { .chat-pill::after { content: ''; position: absolute; inset: -6px; } }
 /* An open question gets lower, and never goes over the prompt bar. */
 .chat-foot { padding-bottom: 12px; max-height: calc(100cqh - 34px); }
 .chat-foot > :not(.chat-question) { flex-shrink: 0; }

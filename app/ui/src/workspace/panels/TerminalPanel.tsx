@@ -2,8 +2,10 @@ import { Suspense, useEffect, useState } from 'react'
 import { AgentViewToggle } from '../../chat/AgentViewToggle'
 import { hasChat, showsChat, useAgentView } from '../../chat/agentView'
 import { useChatFiles } from '../../chat/useChatFiles'
+import { useChatPeers } from '../../chat/useChatPeers'
 import { useReturnToChat } from '../../chat/useMenu'
 import { LazyChatView, LazyTerminal } from '../partsAhead'
+import { continueSessions } from '../../lib/continueSessions'
 import { VoiceControl } from '../../components/VoiceControl'
 import { ProviderIcon } from '../../components/SessionIcons'
 import {
@@ -44,7 +46,12 @@ export function TerminalPanel() {
   const parked = instance?.parked
   const bound = parked?.session ?? selection.terminalBindings[instanceId] ?? ''
   const sessionInfo = data.sessions.projectSessions.find(s => s.name === bound) ?? null
-  const chatFiles = useChatFiles(bound, sessionInfo?.sessionPath)
+  // A session that ends stays in its pane until a second look proves it.
+  const [lastSeen, setLastSeen] = useState(sessionInfo)
+  if (sessionInfo && lastSeen !== sessionInfo) setLastSeen(sessionInfo)
+  const chatSession = sessionInfo ?? (lastSeen?.name === bound ? lastSeen : null)
+  const chatFiles = useChatFiles(bound, chatSession?.sessionPath)
+  const chatPeers = useChatPeers()
 
   const send = voice.terminalSend as (InsertRequest & { instanceId?: string }) | null
   const mySend = !parked && send?.instanceId === instanceId ? send : null
@@ -136,17 +143,20 @@ export function TerminalPanel() {
             </Suspense>
           </div>
         )}
-        {showChat && (sessionInfo ? (
+        {showChat && (chatSession ? (
           <Suspense fallback={<Placeholder>Loading session…</Placeholder>}>
             <LazyChatView
               key={bound}
-              session={sessionInfo}
+              session={chatSession}
+              ended={!sessionInfo}
               isMobile={isMobile}
               visible={visible}
               focused={focused}
               passive={focusedPane.passive}
               voice={voice.chat}
               files={chatFiles}
+              peers={chatPeers}
+              onContinue={() => (chatSession.status === 'crashed' ? data.sessions.continueSession(chatSession, chatSession.provider) : continueSessions([bound]))}
             />
           </Suspense>
         ) : <Placeholder>Loading session…</Placeholder>)}

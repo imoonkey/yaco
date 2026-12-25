@@ -48,6 +48,9 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
   no "Your turn" after a `/compact` or after you refused a request.
 - **Long chats** are faster: your prompts, a jump to an old one and a message that you send. The search of the
   browser finds only the part of the chat that is on the page. After a long time away, a chat opens where you read.
+- **Moving in Chat.** An arrow leads back to the end, the way up stops at the start of a long answer, a reload keeps
+  your place, and what you type after a click in the text goes to the message. The name on a message of an agent
+  opens its session, and a chat that crashed or is at its usage limit has Continue.
 - **Chat** shows your answers to a question, the reason of a refusal, and the patch that Codex asks for.
 - **Several agents side by side** get panes of equal width; a divider that you drag stays. `⌘ ⌃ 0` opens the next
   session that needs you, and `⌘ K ⌘ ←/→` goes to the pane beside.
