@@ -234,10 +234,11 @@ describe("claude records", () => {
     }]);
   });
 
-  it("new file: no diff, because it has no hunks", () => {
-    const [result] = edited({ type: "create", filePath: "/r/n.md", content: "x", structuredPatch: [], originalFile: null });
-    expect(result).toEqual({ kind: "tool_result", callId: "toolu_1", text: "updated", isError: false });
-  });
+  it("new file: all its lines are added, and an empty one has no diff", () => {
+    const created = (content: string) => edited({ type: "create", filePath: "/r/n.md", content, structuredPatch: [], originalFile: null })[0];
+    expect(created("one\n- two\n")).toEqual({
+      kind: "tool_result", callId: "toolu_1", text: "updated", isError: false, diff: { text: "+one\n+- two", added: 2, removed: 0 },
+    });
     expect(created("")).not.toHaveProperty("diff");
   });
 
@@ -517,6 +518,10 @@ describe("codex records", () => {
       diff: {
         text: "update /r/a.ts\n@@ -1 +1 @@\n-a\n+b\nadd /r/new.ts\n+one\n+\n+- two\ndelete /r/old.ts\n-x\n-y\nadd /r/empty.ts",
         added: 4, removed: 3,
+        files: [
+          { path: "/r/a.ts", added: 1, removed: 1 }, { path: "/r/new.ts", added: 3, removed: 0 },
+          { path: "/r/old.ts", added: 0, removed: 2 }, { path: "/r/empty.ts", added: 0, removed: 0 },
+        ],
       },
     });
   });

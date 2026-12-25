@@ -84,10 +84,11 @@ const FILES_IN_ROW = 2
 function GroupFacts({ steps, place }: { steps: ToolStep[]; place?: ChatPlace }) {
   const calls = callsOf(steps)
   const files = new Map<string, { added: number; removed: number }>()
-  for (const { tool: { path }, result } of calls) {
-    if (!path || !result?.diff) continue
-    const { added, removed } = files.get(path) ?? { added: 0, removed: 0 }
-    files.set(path, { added: added + result.diff.added, removed: removed + result.diff.removed })
+  for (const { tool: { path: only }, result } of calls) {
+    for (const { path, added, removed } of result?.diff?.files ?? (only && result?.diff ? [{ path: only, ...result.diff }] : [])) {
+      const known = files.get(path) ?? { added: 0, removed: 0 }
+      files.set(path, { added: known.added + added, removed: known.removed + removed })
+    }
   }
   if (files.size === 0) {
     const last = calls.at(-1)

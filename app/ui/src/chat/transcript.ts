@@ -33,6 +33,8 @@ export interface Diff {
   text: string
   added: number
   removed: number
+  /** Only of a change of several files. */
+  files?: { path: string; added: number; removed: number }[]
 }
 type ItemOf<K extends ChatItem['kind']> = ChatItem & { kind: K }
 type ToolItem = ItemOf<'tool'>

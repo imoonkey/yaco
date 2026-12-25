@@ -171,6 +171,11 @@ describe('tool calls', () => {
     mount([bash(1), result(2), read, result(4, {}, 'd')])
     expect(screen.getByTestId('chat-tool-group').textContent).toBe('Ran 1 command, looked up 1 itema.md docs/')
   })
+  it('names each file of one call that edited several', () => {
+    const files = [{ path: '/r/a.ts', added: 2, removed: 1 }, { path: '/r/new.ts', added: 9, removed: 0 }]
+    mount([item(1, { kind: 'tool', callId: 'c', action: 'edit', name: 'Edit', summary: 'a.ts, new.ts', input: '' }), result(2, { diff: { text: '', added: 11, removed: 1, files } })])
+    expect(screen.getByTestId('chat-tool-group').textContent).toBe('Made 1 edita.ts+2 −1new.ts+9 −0')
+  })
   it('a call of a turn that was interrupted does not wait in the next one', () => {
     mount([bash(1), item(2, { kind: 'interrupted' }), item(3, { kind: 'user', text: 'again' })], { turnOpen: true })
     click('Requested 1 command')

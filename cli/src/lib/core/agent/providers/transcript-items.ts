@@ -4,7 +4,7 @@ import { inboxMessage, parseAgentMessages } from "../agent-message.ts";
 import { stripAnsi } from "../model.ts";
 import { formatQuestion, type ClaudeQuestion } from "./output.ts";
 import { claudeContext, codexContext, type SessionContext } from "./session-context.ts";
-import { diffOf, signedLines, toolText, type Diff } from "./transcript-diff.ts";
+import { diffOf, diffOfFiles, signedLines, toolText, type Diff } from "./transcript-diff.ts";
 
 export type { Diff } from "./transcript-diff.ts";
 
@@ -302,7 +302,8 @@ function claudeAnswers(block: Json, result: Json): ChatContent[] {
   return Object.entries(result.answers ?? {}).flatMap(([question, answer]) => message("info", `${question} → ${String(answer)}`));
 }
 
-function claudeDiff(patch: Json): ResultFacts {
+function claudeDiff({ type, content, structuredPatch: patch }: Json): ResultFacts {
+  if (type === "create" && typeof content === "string" && content) return { diff: diffOf(signedLines(content, "+")) };
   if (!Array.isArray(patch) || patch.length === 0) return {};
   return {
     diff: diffOf(patch.flatMap((h) => [`@@ -${h.oldStart},${h.oldLines} +${h.newStart},${h.newLines} @@`, ...h.lines])),
@@ -318,7 +319,7 @@ function claudeToolResult(block: Json, toolUseResult: Json): ChatContent {
   const isError = block.is_error === true;
   const exitCode = isError ? /^Exit code (\d+)(?:\n|$)/.exec(text)?.[1] : undefined;
   return toolResult(block.tool_use_id, text, isError, {
-    ...claudeDiff(toolUseResult?.structuredPatch),
+    ...claudeDiff(toolUseResult ?? {}),
     ...(exitCode && { exitCode: Number(exitCode) }),
   });
 }
@@ -426,18 +427,16 @@ function localPath(path: string): string {
 }
 
 function codexFileChange(item: Json): ChatContent[] {
-  const changes = Object.entries<Json>(item.changes ?? {}).map(([path, change]) => ({ ...change, path: localPath(path) }));
-  const names = changes.map(({ path }) => path.slice(path.lastIndexOf("/") + 1));
-  const lines = changes.flatMap(({ type, path, move_path: target, unified_diff: hunks, content }) => [
-    `${type} ${target ? `${path} → ${localPath(target)}` : path}`,
-    ...(typeof hunks === "string"
-      ? signedLines(hunks, "")
-      : signedLines(content ?? "", type === "delete" ? "-" : "+")),
-  ]);
-  const only = changes.length === 1 ? changes[0]! : null;
+  const files = Object.entries<Json>(item.changes ?? {}).map(([key, { type, move_path: target, unified_diff: hunks, content }]) => {
+    const from = localPath(key);
+    const path = target ? localPath(target) : from;
+    const lines = typeof hunks === "string" ? signedLines(hunks, "") : signedLines(content ?? "", type === "delete" ? "-" : "+");
+    return { path, heading: `${type} ${target ? `${from} → ${path}` : path}`, lines };
+  });
+  const names = files.map(({ path }) => path.slice(path.lastIndexOf("/") + 1));
   return [
-    toolCall(item.id, "edit", "Edit", names.join(", "), "", only && localPath(only.move_path ?? only.path)),
-    toolResult(item.id, [item.stdout, item.stderr].filter(Boolean).join("\n"), item.status !== "completed", { diff: diffOf(lines) }),
+    toolCall(item.id, "edit", "Edit", names.join(", "), "", files.length === 1 ? files[0]!.path : undefined),
+    toolResult(item.id, [item.stdout, item.stderr].filter(Boolean).join("\n"), item.status !== "completed", { diff: diffOfFiles(files) }),
   ];
 }
 
