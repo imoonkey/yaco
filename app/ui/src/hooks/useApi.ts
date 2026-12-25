@@ -108,7 +108,12 @@ export function usePolling<T>(
     setLoading(true)
   }
   const latestRef = useRef({ onAnswer, last })
-  useEffect(() => { latestRef.current = { onAnswer, last } })
+  // Layout effects: an answer can come between a commit and its other effects.
+  useLayoutEffect(() => { latestRef.current = { onAnswer, last } })
+  useLayoutEffect(() => {
+    activeRef.current = fetcher
+    return () => { activeRef.current = null }
+  }, [fetcher])
 
   // eslint-disable-next-line react-hooks/refs
   const refresh = useMemo(() => coalesce(async (signal) => {
@@ -140,11 +145,10 @@ export function usePolling<T>(
   useSSERefresh(sseChannel ?? '', () => { void refresh() }, scope)
 
   useEffect(() => {
-    activeRef.current = fetcher
     void refresh()
     const id = setInterval(refresh, intervalMs)
-    return () => { activeRef.current = null; clearInterval(id) }
-  }, [fetcher, refresh, intervalMs])
+    return () => clearInterval(id)
+  }, [refresh, intervalMs])
 
   return { data, error, loading, current, refresh }
 }
