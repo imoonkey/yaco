@@ -671,7 +671,10 @@
   border: 1px solid color-mix(in srgb, var(--sol-text-dim) 30%, transparent);
   box-shadow: var(--elevation-2);
 }
-.chat-foot { padding-bottom: 12px; }
+/* An open question gets lower, and never goes over the prompt bar. */
+.chat-foot { padding-bottom: 12px; max-height: calc(100cqh - 34px); }
+.chat-foot > :not(.chat-question) { flex-shrink: 0; }
+.chat-foot > .chat-question { min-height: 0; }
 /* The status bar of the terminal, in its colors. `statusBarFit.ts` makes the texts fit. The
    rows have a fixed height, also when they are empty: the composer must not move. */
 .chat-status-bar {
@@ -724,6 +727,15 @@
   }
 }
 @media (pointer: coarse) {
+  /* The keyboard is open in landscape: the draft and its images take what is left, and Send stays. */
+  @container (max-height: 240px) {
+    .chat-foot { max-height: 100cqh; }
+    .chat-foot > .chat-question { max-height: none; }
+    .chat-foot:has(> .chat-question) > :last-child:not(:focus-within) { display: none; }
+    .chat-composer { max-height: calc(100cqh - 32px); }
+    .chat-composer textarea { min-height: 34px; }
+    .chat-composer .chat-thumb { width: 64px; height: 32px; }
+  }
   .chat-foot { padding-bottom: calc(4px + var(--kb-safe-bottom, env(safe-area-inset-bottom)) / 2); }
 }
 .chat-composer {

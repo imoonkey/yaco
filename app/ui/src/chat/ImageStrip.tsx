@@ -40,7 +40,7 @@ export function ImageStrip({ urls, uploading = 0, onRemove }: {
 export function DraftImages({ handle, images, uploading }: { handle: string; images: string[]; uploading: number }) {
   if (images.length + uploading === 0) return null
   return (
-    <div className="px-3 pt-2.5">
+    <div className="shrink-0 px-3 pt-2.5">
       <ImageStrip urls={images.map(uploadUrl)} uploading={uploading} onRemove={i => removeImage(handle, images[i]!)} />
     </div>
   )
