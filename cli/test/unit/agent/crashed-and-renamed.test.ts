@@ -31,7 +31,9 @@ esac
   writeState(STATE);
 });
 afterEach(() => {
-  process.env = { ...ENV };
+  // In place: a child process does not get the variables of a new object in each version of Node.
+  for (const name of Object.keys(process.env)) if (!(name in ENV)) delete process.env[name];
+  Object.assign(process.env, ENV);
   rmSync(root, { recursive: true, force: true });
 });
 
