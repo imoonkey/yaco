@@ -880,6 +880,11 @@ button, input, textarea, select { text-rendering: inherit; }
   overflow-x: hidden;
 }
 
+/* A gap between CJK and Latin letters, which is not in the text. Mermaid measures its labels
+   outside of the preview, so there they would be too wide. */
+.chat-bubble, .markdown-preview { text-autospace: normal; }
+.markdown-preview :is(code, pre, .mermaid) { text-autospace: no-autospace; }
+
 /* A file can bring classes, and a diagram styles: neither draws outside the pane. */
 .markdown-preview:not(.chat-markdown) { contain: paint; }
 

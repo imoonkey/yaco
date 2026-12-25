@@ -201,6 +201,7 @@ Motion answers an action: `--transition-fast` for hover, menus and dividers, no 
 - Ordered/unordered list markers restored (global reset removes them)
 - Inline code: red foreground (`--sol-code-fg`, `#a31515` in light), light background, 0.93em in the preview and in the chat: the x-height of the text beside it
 - Code blocks: `#EEE8D5` background with border, horizontal-only overflow (`overflow-x: auto; overflow-y: hidden`) with `overscroll-behavior-x: contain` so vertical wheel events propagate to the parent
+- `text-autospace: normal`, also in the bubbles of the chat: a gap between Chinese and Latin letters or digits that a copy does not have. Not in code and diagrams. A browser without it shows no gap
 - Syntax tokens colored to match Solarized scheme
 - Tables wrapped in `.table-scroll` div (`overflow-x: auto`) for horizontal scrolling when content exceeds container width
 - Blockquotes, images styled for readability
