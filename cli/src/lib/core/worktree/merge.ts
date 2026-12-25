@@ -46,6 +46,13 @@ export function mergeWorktree(slug: string, opts: MergeOptions = {}): MergeResul
   if (!existsSync(worktreeDir)) {
     throw new CliError(ErrCode.NOT_FOUND, `worktree not found: ${worktreeDir}`);
   }
+  // During a rebase HEAD is on no branch either.
+  if (runGit(["symbolic-ref", "--quiet", "HEAD"], worktreeDir).stdout.trim() !== `refs/heads/${branch}`) {
+    throw new CliError(
+      ErrCode.CONFLICT,
+      `${worktreeDir} is not on ${branch}, so its last commits would not be merged — end a rebase there, or check out ${branch}`,
+    );
+  }
   if (isDirty(worktreeDir)) {
     throw new CliError(
       ErrCode.CONFLICT,
@@ -64,6 +71,10 @@ export function mergeWorktree(slug: string, opts: MergeOptions = {}): MergeResul
     return { mode: "pr", slug, branch, base, url: createPullRequest({ cwd: worktreeDir, base, branch }) };
   }
 
+  // An exact ref: `rev-parse` also takes a tag and `HEAD`.
+  if (runGit(["show-ref", "--verify", "--quiet", `refs/heads/${base}`], repoRoot).status !== 0) {
+    throw new CliError(ErrCode.NOT_FOUND, `--base ${base} is not a local branch`);
+  }
   if (isDirty(repoRoot)) {
     throw new CliError(
       ErrCode.CONFLICT,
