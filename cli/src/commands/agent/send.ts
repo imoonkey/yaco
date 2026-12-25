@@ -66,7 +66,10 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
   // A space keeps the first path from the last word, and closes a popup too.
   const text = images.length > 0 ? `${marked} ` : answers ? marked : closePopup(marked, target.provider);
   const marks = images.length > 0 ? imageMarks(message) + images.length : 0;
-  const hint = writeProcessingHint(before, /^\/compact(\s|$)/.test(message));
+  const isCompact = /^\/compact(\s|$)/.test(message);
+  // Most commands of Codex, as `/clear`, start no turn and run no hook that ends the hint.
+  const isQuiet = target.provider === "codex" && isSlashCommand(message) && !isCompact;
+  const hint = isQuiet ? null : writeProcessingHint(before, isCompact);
   try {
     sendKeys(name, text, (typed, attached, screen) => {
       if (answers) return;
