@@ -93,6 +93,10 @@ describe('PanelGroup — pathsOpenElsewhere (dirty-close loss-free)', () => {
     fireEvent.click(screen.getByLabelText('Close a.ts'))
     expect(screen.getByText('Discard unsaved changes?')).toBeTruthy()
     expect(commands.closePane).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close Without Saving' }))
+    expect(commands.acceptDisk).toHaveBeenCalledWith('src/a.ts')
+    expect(commands.closePane).toHaveBeenCalledWith('editor:1')
   })
 
   it('no-ops the confirm when the dirty path is also open in ANOTHER group', () => {
@@ -108,6 +112,17 @@ describe('PanelGroup — pathsOpenElsewhere (dirty-close loss-free)', () => {
     expect(screen.queryByText('Discard unsaved changes?')).toBeNull()
     expect(commands.closePane).toHaveBeenCalledWith('editor:1')
   })
+})
+
+it('the tab bar acts on its own group', () => {
+  const empty = groupNode('group:1', [])
+  const { commands } = renderGroup(empty, { tree: { kind: 'split', id: 'root', axis: 'row', children: [{ node: empty }, { node: groupNode('group:2', []) }] } })
+  fireEvent.click(screen.getByTestId('split-group-down'))
+  expect(commands.splitGroup).toHaveBeenCalledWith('group:1', 'below')
+  fireEvent.click(screen.getByTestId('group-empty-area'))
+  expect(commands.setActiveGroup).toHaveBeenCalledWith('group:1')
+  fireEvent.click(screen.getByTestId('close-group'))
+  expect(commands.closeGroup).toHaveBeenCalledWith('group:1')
 })
 
 describe('PanelGroup — keep-alive terminal bodies', () => {

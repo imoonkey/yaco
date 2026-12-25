@@ -5,7 +5,7 @@ import { DropOverlay } from './DropOverlay'
 import { EmptyGroup } from './EmptyGroup'
 import {
   useWorkspaceSelection, useWorkspaceCommands, useWorkspaceLayout,
-  type PanelId, type SplitSide,
+  type PanelId,
 } from './context'
 import type { PaneMarker } from './panelInstance'
 import { collectIds, editorInstancesInOrder, editorTabView, groupBodies, groupCount, regionsOf, tabIdToPath, type GroupBody } from './panelLayoutModel'
@@ -90,27 +90,6 @@ export function PanelGroup({ group, sizing, isMain, markerFor }: PanelGroupProps
     commands.selectTab(t && t.kind === 'editor' ? t.tabId : '', instanceId)
   }, [commands, group.tabs])
 
-  const onCloseTab = useCallback((instanceId: string) => {
-    commands.closePane(instanceId)
-  }, [commands])
-
-  const onSplit = useCallback((side: SplitSide) => {
-    commands.splitGroup(group.id, side)
-  }, [commands, group.id])
-
-  const onCloseGroup = useCallback(() => {
-    commands.closeGroup(group.id)
-  }, [commands, group.id])
-
-  const onActivateGroup = useCallback(() => {
-    commands.setActiveGroup(group.id)
-  }, [commands, group.id])
-
-  // Else the shared buffer brings the edit back.
-  const onDiscardDirty = useCallback((path: string) => {
-    commands.acceptDisk(path)
-  }, [commands])
-
   // Through the ref: this component must not render at each keystroke.
   const onSaveTab = useCallback((tabId: string) => {
     const path = tabIdToPath(tabId)
@@ -161,15 +140,16 @@ export function PanelGroup({ group, sizing, isMain, markerFor }: PanelGroupProps
         onSetView={(patch) => { if (activeEditorTab) commands.setTabView(activeEditorTab.instanceId, patch) }}
         onSetAutocomplete={commands.setAutocomplete}
         onSelectTab={onSelectTab}
-        onCloseTab={onCloseTab}
-        onSplit={onSplit}
+        onCloseTab={commands.closePane}
+        onSplit={(side) => commands.splitGroup(group.id, side)}
         onMoveTab={commands.moveTab}
         onPinTab={commands.pinTab}
         onMoveGroup={commands.moveGroup}
-        onCloseGroup={onCloseGroup}
+        onCloseGroup={() => commands.closeGroup(group.id)}
         canCloseGroup={canCloseGroup}
-        onActivateGroup={onActivateGroup}
-        onDiscardDirty={onDiscardDirty}
+        onActivateGroup={() => commands.setActiveGroup(group.id)}
+        // Else the shared buffer brings the edit back.
+        onDiscardDirty={commands.acceptDisk}
         onSaveTab={onSaveTab}
       />
       <DropOverlay
