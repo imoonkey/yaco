@@ -2,7 +2,7 @@ import {
   openCodexDictationSession,
   type CodexDictationSession,
 } from 'yaco-codex-transcribe'
-import { WebSocket, type RawData } from 'ws'
+import { WebSocket } from 'ws'
 
 export const CODEX_VOICE_MAX_PENDING_BYTES = 4 * 1024 * 1024
 
@@ -52,7 +52,8 @@ class VoiceConnection {
     private readonly ws: WebSocket,
     private readonly onTerminal: () => void,
   ) {
-    ws.on('message', (data, isBinary) => this.onMessage(data, isBinary))
+    // A Buffer while nobody sets `binaryType`.
+    ws.on('message', (data, isBinary) => this.onMessage(data as Buffer, isBinary))
     ws.once('close', () => this.cancel())
     ws.once('error', () => this.cancel())
     this.armIdleTimeout(START_IDLE_TIMEOUT_MS)
@@ -62,7 +63,7 @@ class VoiceConnection {
     this.cancel(true)
   }
 
-  private onMessage(data: RawData, isBinary: boolean): void {
+  private onMessage(data: Buffer, isBinary: boolean): void {
     if (this.terminal) return
     if (isBinary) {
       this.onAudio(data)
@@ -85,13 +86,13 @@ class VoiceConnection {
     this.fail(1002)
   }
 
-  private onAudio(data: RawData): void {
+  private onAudio(data: Buffer): void {
     if (!this.started || this.finishRequested) {
       this.fail(1002)
       return
     }
 
-    const byteLength = rawDataLength(data)
+    const { byteLength } = data
     if (
       byteLength === 0 ||
       byteLength % 2 !== 0 ||
@@ -104,7 +105,7 @@ class VoiceConnection {
       return
     }
 
-    const chunk = copyRawData(data)
+    const chunk = Uint8Array.from(data)
     this.armIdleTimeout(AUDIO_IDLE_TIMEOUT_MS)
     if (this.session === undefined) {
       this.pending.push(chunk)
@@ -233,9 +234,9 @@ type FinishMessage = {
   readonly type: 'finish'
 }
 
-function parseControl(data: RawData): unknown {
+function parseControl(data: Buffer): unknown {
   try {
-    return JSON.parse(rawDataBuffer(data).toString('utf8'))
+    return JSON.parse(data.toString('utf8'))
   } catch {
     return undefined
   }
@@ -255,20 +256,4 @@ function isFinish(value: unknown): value is FinishMessage {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
   const record = value as Record<string, unknown>
   return Object.keys(record).length === 1 && record.type === 'finish'
-}
-
-function rawDataLength(data: RawData): number {
-  return Array.isArray(data)
-    ? data.reduce((total, part) => total + part.byteLength, 0)
-    : data.byteLength
-}
-
-function rawDataBuffer(data: RawData): Buffer {
-  if (Array.isArray(data)) return Buffer.concat(data)
-  if (data instanceof ArrayBuffer) return Buffer.from(data)
-  return Buffer.from(data.buffer, data.byteOffset, data.byteLength)
-}
-
-function copyRawData(data: RawData): Uint8Array {
-  return Uint8Array.from(rawDataBuffer(data))
 }
