@@ -64,7 +64,7 @@ export function DialogShell({
     setExiting(true)
   }, [])
 
-  useBackLayer(!exiting, requestClose)
+  useBackLayer(!exiting, () => (dismissOnOverlayClick ? requestClose() : false))
 
   const handleAnimationEnd = useCallback(() => {
     if (exiting) onClose()

@@ -4,6 +4,7 @@ import type { TaskState } from './taskGraphModel'
 import type { TaskWorkspaceLayout, Workset } from './useTaskGraphInteraction'
 import { KEYS, withKeys } from '../lib/keys'
 import { useIsMobile, useIsWideViewport } from '../hooks/useIsMobile'
+import { useBackLayer } from '../hooks/useBackLayer'
 import { STATE_COLORS } from './taskGraphConstants'
 import { isTaskScreenKey } from './taskKeys'
 import { isImeKey } from '../lib/typing'
@@ -53,6 +54,7 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
   const [filtersOpen, setFiltersOpen] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
   const filtersRef = useRef<HTMLDivElement>(null)
+  useBackLayer(filtersOpen, () => setFiltersOpen(false))
 
   useEffect(() => {
     if (!filtersOpen) return
