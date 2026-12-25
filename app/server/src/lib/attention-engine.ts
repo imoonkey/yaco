@@ -8,6 +8,7 @@ import {
   openAndReviewGenerations,
   canDecide,
   idleNotifiable,
+  liveKey,
   alertGenerations,
   newsToKeep,
   ownerClass,
@@ -79,11 +80,7 @@ interface TaskCacheEntry {
   stateEnteredAt?: string
 }
 
-function sKey(project: string, name: string): string {
-  return `${project}::${name}`
-}
-
-const sessionKeyOf = (s: LiveSession): string => s.sessionId ?? sKey(s.project, s.name)
+const sessionKeyOf = (s: LiveSession): string => s.sessionId ?? liveKey(s.project, s.name)
 
 function isActive({ status, blockReason }: LiveSession): boolean {
   return status === 'processing' || (status === 'blocked' && blockReason !== undefined && blockReason !== 'trust')
@@ -154,10 +151,10 @@ export class AttentionEngine {
 
     // Else the first recompute sees each session as an edge.
     for (const s of snapshot.sessions) {
-      this.sessionCache.set(sKey(s.project, s.name), cacheEntry(undefined, s, snapshot.nowMs))
+      this.sessionCache.set(liveKey(s.project, s.name), cacheEntry(undefined, s, snapshot.nowMs))
     }
     for (const t of snapshot.tasks) {
-      this.taskCache.set(sKey(t.project, t.id), { state: t.state, stateEnteredAt: t.stateEnteredAt })
+      this.taskCache.set(liveKey(t.project, t.id), { state: t.state, stateEnteredAt: t.stateEnteredAt })
     }
 
     for (const cond of openAndReviewGenerations(snapshot)) {
@@ -299,7 +296,7 @@ export class AttentionEngine {
     const sessionReadAt = { ...snapshot.watermarks.sessionReadAt }
     const dismissedActGen = new Set(snapshot.dismissedActGen)
     for (const s of snapshot.sessions) {
-      const key = sKey(s.project, s.name)
+      const key = liveKey(s.project, s.name)
       if (this.sessionCache.has(key) || !s.sessionId || !s.statusEnteredAt) continue
       const old = [...this.sessionCache].find(([oldKey, entry]) => oldKey.startsWith(`${s.project}::`)
         && entry.sessionId === s.sessionId && entry.status === s.status && entry.statusEnteredAt === s.statusEnteredAt)
@@ -342,7 +339,7 @@ export class AttentionEngine {
     const liveSessionKeys = new Set<string>()
 
     for (const s of snapshot.sessions) {
-      const key = sKey(s.project, s.name)
+      const key = liveKey(s.project, s.name)
       liveSessionKeys.add(key)
       const prev = this.sessionCache.get(key)
 
@@ -377,7 +374,7 @@ export class AttentionEngine {
 
     const liveTaskKeys = new Set<string>()
     for (const t of snapshot.tasks) {
-      const key = sKey(t.project, t.id)
+      const key = liveKey(t.project, t.id)
       liveTaskKeys.add(key)
       const prev = this.taskCache.get(key)
       const changed = !prev || prev.state !== t.state || prev.stateEnteredAt !== t.stateEnteredAt

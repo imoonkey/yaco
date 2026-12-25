@@ -226,7 +226,7 @@ interface LiveIndex {
   taskByKey: Map<string, LiveTask>
 }
 
-function liveKey(project: string, name: string): string {
+export function liveKey(project: string, name: string): string {
   return `${project}::${name}`
 }
 
