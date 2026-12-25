@@ -1,5 +1,6 @@
 import { useState, useCallback, useMemo } from 'react'
 import { API, usePolling } from '../../hooks/useApi'
+import { offerCopy } from '../../lib/offerCopy'
 import { toastFailure, write } from '../../lib/write'
 import { fetchTasks } from '../fetchTasks'
 import { normalizeTask, normalizeTaskMap, type TaskV2, type RawTaskV2 } from '../model/taskModel'
@@ -65,6 +66,9 @@ export function useTaskData(projectName: string): { tasks: Map<string, TaskV2>; 
     } catch (e) {
       revert()
       toastFailure(`update ${title}`, e)
+      for (const text of [patch.title, patch.description, patch.note]) {
+        if (text) offerCopy(`Your text for ${title}`, text)
+      }
     } finally {
       endTurn()
       if (isDone) {
