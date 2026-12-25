@@ -379,7 +379,7 @@ describe("handleStartupInterstitial guard path", () => {
       handle,
       HOOK_REVIEW_SCREEN,
       getProvider("codex").command.startupInterstitials ?? [],
-      new Map<string, number>(),
+      new Map<StartupInterstitial, number>(),
       projectDir,
       [],
     );
@@ -397,7 +397,7 @@ describe("handleStartupInterstitial guard path", () => {
     const menu = HOOK_REVIEW_SCREEN.replace("› 1.", "  1.").replace("  2.", "› 2.");
     const interstitials = getProvider("codex").command.startupInterstitials ?? [];
 
-    expect(handleStartupInterstitial(handle, `Trust this folder?\n${menu}`, interstitials, new Map<string, number>(), projectDir, [])).toBe("blocked");
+    expect(handleStartupInterstitial(handle, `Trust this folder?\n${menu}`, interstitials, new Map<StartupInterstitial, number>(), projectDir, [])).toBe("blocked");
     expect(readState(handle)?.blockReason).toBe("trust");
   });
 
@@ -408,22 +408,33 @@ describe("handleStartupInterstitial guard path", () => {
     ["other output, and it quotes the dialog,", "", "› Explain Trust this folder? › 1. Trust and continue"],
   ])("a numbered draft below %s gets no keys", (_name, stale, draft = "› 1. list tasks") => {
     const interstitials = getProvider("codex").command.startupInterstitials ?? [];
-    expect(handleStartupInterstitial("tg-draft", `${stale}\n${draft}`, interstitials, new Map<string, number>(), projectDir, [])).toBe("none");
+    expect(handleStartupInterstitial("tg-draft", `${stale}\n${draft}`, interstitials, new Map<StartupInterstitial, number>(), projectDir, [])).toBe("none");
   });
 
   it("leaves the hooks menu alone when a human moved the cursor to its last row", () => {
     const menu = HOOK_REVIEW_SCREEN.replace("› 1.", "  1.").replace("  3.", "› 3.");
     const interstitials = getProvider("codex").command.startupInterstitials ?? [];
 
-    expect(handleStartupInterstitial("tg-last-row", menu, interstitials, new Map<string, number>(), projectDir, [])).toBe("none");
+    expect(handleStartupInterstitial("tg-last-row", menu, interstitials, new Map<StartupInterstitial, number>(), projectDir, [])).toBe("none");
     expect(isIdle(menu)).toBe(false);
+  });
+
+  it("asks a guard that failed again at the next poll", () => {
+    const handle = "tg-throws";
+    writeState(startingState(handle, projectDir));
+    const guard = (): boolean => { throw new Error("no answer from git"); };
+    const interstitials: StartupInterstitial[] = [{ pattern: /Hooks need review/, keys: [], guard }];
+    const handled = new Map<StartupInterstitial, number>();
+    for (let poll = 0; poll < 2; poll++) {
+      expect(() => handleStartupInterstitial(handle, HOOK_REVIEW_SCREEN, interstitials, handled, projectDir, [])).toThrow("no answer");
+    }
   });
 
   it("does not re-handle an already-blocked interstitial on the next poll", () => {
     writeHooksJson(home, { SessionStart: [commandGroup(FOREIGN)] });
     const handle = "tg-once";
     writeState(startingState(handle, projectDir));
-    const handled = new Map<string, number>();
+    const handled = new Map<StartupInterstitial, number>();
     const interstitials = getProvider("codex").command.startupInterstitials ?? [];
 
     expect(handleStartupInterstitial(handle, HOOK_REVIEW_SCREEN, interstitials, handled, projectDir, [])).toBe("blocked");
@@ -436,7 +447,7 @@ describe("handleStartupInterstitial guard path", () => {
     writeState(startingState(handle, projectDir));
     const interstitials = getProvider("codex").command.startupInterstitials ?? [];
     expect(codexHooksAllYacoOwned(projectDir)).toBe(true);
-    expect(handleStartupInterstitial(handle, HOOK_REVIEW_SCREEN, interstitials, new Map<string, number>(), projectDir, args)).toBe("blocked");
+    expect(handleStartupInterstitial(handle, HOOK_REVIEW_SCREEN, interstitials, new Map<StartupInterstitial, number>(), projectDir, args)).toBe("blocked");
   });
 
   it("a passing guard (all-YACO) reaches the send branch, not blocked", () => {
@@ -452,7 +463,7 @@ describe("handleStartupInterstitial guard path", () => {
       blockReason: "trust",
     };
 
-    const outcome = handleStartupInterstitial(handle, HOOK_REVIEW_SCREEN, [stub], new Map<string, number>(), projectDir, []);
+    const outcome = handleStartupInterstitial(handle, HOOK_REVIEW_SCREEN, [stub], new Map<StartupInterstitial, number>(), projectDir, []);
 
     expect(outcome).toBe("handled");
     expect(readState(handle)?.status).toBe("starting"); // not blocked

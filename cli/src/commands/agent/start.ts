@@ -57,10 +57,6 @@ const PROMPT_IDLE_MS = 10_000;
 const SID_POLL_TIMEOUT_MS = 3000;
 const SID_POLL_MS = 200;
 
-function interstitialKey(interstitial: StartupInterstitial, index: number): string {
-  return `${index}:${interstitial.pattern.source}:${interstitial.pattern.flags}`;
-}
-
 function sessionIdPriority(sessionId: string): number {
   if (!sessionId) return 0;
   if (sessionId === PENDING_SESSION_ID) return 1;
@@ -111,23 +107,22 @@ export function handleStartupInterstitial(
   handle: string,
   output: string,
   interstitials: readonly StartupInterstitial[],
-  handled: Map<string, number>,
+  handled: Map<StartupInterstitial, number>,
   sessionPath: string,
   args: readonly string[],
 ): InterstitialOutcome {
-  for (let i = 0; i < interstitials.length; i++) {
-    const interstitial = interstitials[i]!;
-    const key = interstitialKey(interstitial, i);
-    const answeredAt = handled.get(key);
+  for (const interstitial of interstitials) {
+    const answeredAt = handled.get(interstitial);
     if (answeredAt !== undefined && Date.now() - answeredAt < (interstitial.retryMs ?? Infinity)) continue;
     const match = interstitial.pattern.exec(output);
     if (!match) continue;
     const afterMatch = output.slice(match.index + match[0].length);
     if (interstitial.skipWhenPattern && interstitial.skipWhenPattern.test(afterMatch)) continue;
 
-    // Marked, so that the state is not written at each poll.
-    if (interstitial.guard && !interstitial.guard(sessionPath, args)) {
-      handled.set(key, Date.now());
+    const isRefused = interstitial.guard && !interstitial.guard(sessionPath, args);
+    // Also a refused one, so that the state is not written at each poll.
+    handled.set(interstitial, Date.now());
+    if (isRefused) {
       const state = readState(handle);
       if (state) {
         updateState(state, (current) => {
@@ -139,7 +134,6 @@ export function handleStartupInterstitial(
       return "blocked";
     }
 
-    handled.set(key, Date.now());
     interstitial.keys.forEach((key, i) => {
       if (i > 0 && interstitial.settleMs) sleepSync(interstitial.settleMs);
       sendRawKeys(handle, key);
@@ -156,7 +150,7 @@ interface StartupPane {
   args: readonly string[];
   createdAt: string;
   /** When each interstitial was last answered. */
-  handled: Map<string, number>;
+  handled: Map<StartupInterstitial, number>;
 }
 
 /** False when the session is gone, a dialog blocks it, or time runs out. */
