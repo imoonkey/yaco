@@ -100,17 +100,8 @@ async function projectByName(name: string): Promise<Project | undefined> {
   return (await loadProjects()).find(p => p.name === name)
 }
 
-async function pickProjectByArg(arg: string): Promise<Project | undefined> {
-  const projects = await loadProjects()
-  if (/^\d+$/.test(arg)) {
-    const idx = Number(arg) - 1
-    return projects[idx]
-  }
-  return projects.find(p => p.name === arg)
-}
-
-async function listSessions(project: Project): Promise<AgentSession[]> {
-  return readSessionsFromStateFiles(project)
+function pickByArg<T extends { name: string }>(items: T[], arg: string): T | undefined {
+  return /^\d+$/.test(arg) ? items[Number(arg) - 1] : items.find(({ name }) => name === arg)
 }
 
 interface SessionMarks {
@@ -128,16 +119,10 @@ function formatSessions(sessions: AgentSession[], marks: SessionMarks = { subscr
     .join('\n')
 }
 
-async function pickSessionByArg(project: Project, arg: string): Promise<AgentSession | undefined> {
-  const sessions = await listSessions(project)
-  if (/^\d+$/.test(arg)) return sessions[Number(arg) - 1]
-  return sessions.find(s => s.name === arg)
-}
-
 /** A binding from before `startedAt` has only the name. */
 async function sessionOf({ project: name, session, startedAt, sessionId }: Binding): Promise<AgentSession | undefined> {
   const project = await projectByName(name)
-  const sessions = project ? await listSessions(project) : []
+  const sessions = project ? await readSessionsFromStateFiles(project) : []
   const named = sessions.find(s => s.name === session)
   if (named && (!startedAt || named.createdAt === startedAt)) return named
   return sessions.find(s => startedAt && s.createdAt === startedAt)
@@ -195,7 +180,7 @@ export function createRouter(store: BindingStore) {
     const project = await resolveCurrentProject(ctx.conversationId)
     if (!project) return 'no current project — run /use <name> first'
 
-    const session = await pickSessionByArg(project, args[0])
+    const session = pickByArg(await readSessionsFromStateFiles(project), args[0])
     if (!session) return `session not found: ${args[0]}`
 
     const known = (await store.listSessions(ctx.conversationId)).find(b => b.session === session.name)
@@ -221,11 +206,11 @@ export function createRouter(store: BindingStore) {
     if (args.length === 0) return 'usage: /use <n|name> or /use s <n>'
     if (args[0] === 's' || args[0] === 'session') return handleUseSession(ctx, args.slice(1))
 
-    const project = await pickProjectByArg(args[0])
+    const project = pickByArg(await loadProjects(), args[0])
     if (!project) return `project not found: ${args[0]}`
     currentProjectByConversation.set(ctx.conversationId, project.name)
 
-    const sessions = await listSessions(project)
+    const sessions = await readSessionsFromStateFiles(project)
     const marks = await sessionMarks(ctx.conversationId, project.name)
     return [`current project: ${project.name}`, '', formatSessions(sessions, marks)].join('\n')
   }
@@ -233,7 +218,7 @@ export function createRouter(store: BindingStore) {
   async function handleSessions(ctx: CommandContext): Promise<string> {
     const project = await resolveCurrentProject(ctx.conversationId)
     if (!project) return 'no current project — run /projects then /use <n|name>'
-    const sessions = await listSessions(project)
+    const sessions = await readSessionsFromStateFiles(project)
     const marks = await sessionMarks(ctx.conversationId, project.name)
     return [`project: ${project.name}`, '', formatSessions(sessions, marks)].join('\n')
   }
