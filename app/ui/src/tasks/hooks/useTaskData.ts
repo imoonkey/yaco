@@ -1,7 +1,7 @@
 import { useState, useCallback, useMemo } from 'react'
 import { API, usePolling } from '../../hooks/useApi'
 import { toastFailure, write } from '../../lib/write'
-import { fetchTasks } from '../fetchTasks'
+import { fetchTasks, keptTasks } from '../fetchTasks'
 import { normalizeTask, normalizeTaskMap, type TaskV2, type RawTaskV2 } from '../model/taskModel'
 import { toast } from 'sonner'
 
@@ -20,7 +20,7 @@ export type UpdateTask = (id: string, patch: Partial<RawTaskV2>) => Promise<void
 
 export function useTaskData(projectName: string): { tasks: Map<string, TaskV2>; updateTask: UpdateTask } {
   const fetcher = useCallback((signal: AbortSignal) => fetchTasks(projectName, signal), [projectName])
-  const { data, refresh } = usePolling(fetcher, POLL_INTERVAL, 'tasks', { scope: { project: projectName } })
+  const { data, refresh } = usePolling(fetcher, POLL_INTERVAL, 'tasks', { scope: { project: projectName }, last: { answers: keptTasks, key: projectName } })
   const loaded = useMemo(() => (data ? normalizeTaskMap(data.tasks) : NO_TASKS), [data])
 
   // Optimistic edits: they show until an answer with other content comes, or an edit fails.
