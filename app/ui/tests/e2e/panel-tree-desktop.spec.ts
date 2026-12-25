@@ -31,8 +31,8 @@ import {
 //   - tasks-active keeps the activity column docked (migrated from the legacy
 //     close-surface case).
 
-const VHANDLE = 6 // The gap between two panes (index.css .resize-handle-v)
-const EDGE = 6 // The ground at each side of the panes (index.css .workspace-tree)
+const VHANDLE = 4 // The gap between two panes (index.css .resize-handle-v)
+const EDGE = 4 // The ground at each side of the panes (index.css .workspace-tree)
 const DOCK = 220 // default dock split basis
 const ACTIVITY = 280 // default activity split basis
 const PROJECTS = 120 // default projects leaf basis
@@ -166,7 +166,7 @@ test.describe('Desktop tree renderer — dock / activity toggles', () => {
     const w1 = await widthOf(g1)
     const w2 = await widthOf(g2)
 
-    // Hide the dock (Cmd+B): the center gains ≈ 226px (dock 220 + handle 6).
+    // Hide the dock (Cmd+B): the center gains ≈ 224px (dock 220 + handle 4).
     await page.keyboard.press('Meta+b')
     await expect(dock(page)).toHaveCount(0)
 

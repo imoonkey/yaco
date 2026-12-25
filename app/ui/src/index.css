@@ -1236,13 +1236,13 @@ button, input, textarea, select { text-rendering: inherit; }
 /* The working panes are sheets on the ground of the page. The gap between them is the handle. */
 .pane-sheet { overflow: hidden; border: 1px solid var(--sol-border); border-radius: calc(9px * var(--round)); background: var(--sol-editor-bg); }
 .pane-sheet[data-group-active] { box-shadow: var(--elevation-1); }
-.workspace-tree { width: calc(100% - 12px); height: calc(100% - 6px); margin: 0 6px 6px; }
+.workspace-tree { width: calc(100% - 8px); height: calc(100% - 4px); margin: 0 4px 4px; }
 .workspace-tree .section-header-bar { border-top-color: transparent; border-radius: calc(5px * var(--round)); }
 .workspace-tree .resize-handle:not(.pane-sheet *) { background: none; }
-.workspace-tree .resize-handle-v:not(.pane-sheet *) { width: 6px; }
-.workspace-tree .resize-handle-h:not(.pane-sheet *) { height: 6px; }
-.workspace-tree .resize-handle-v:not(.pane-sheet *)::after { inset: 0 2px; border-radius: 1px; }
-.workspace-tree .resize-handle-h:not(.pane-sheet *)::after { inset: 2px 0; border-radius: 1px; }
+.workspace-tree .resize-handle-v:not(.pane-sheet *) { width: 4px; }
+.workspace-tree .resize-handle-h:not(.pane-sheet *) { height: 4px; }
+.workspace-tree .resize-handle-v:not(.pane-sheet *)::after { inset: 0 1px; border-radius: 1px; }
+.workspace-tree .resize-handle-h:not(.pane-sheet *)::after { inset: 1px 0; border-radius: 1px; }
 /* In these themes a section header has the color of the ground. */
 :root[data-skin] .workspace-tree :is([role="navigation"], [role="complementary"]) .resize-handle-h { background: linear-gradient(var(--sol-border), var(--sol-border)) center / calc(100% - 16px) 1px no-repeat; }
 .pane-tab { height: 24px; margin-left: 4px; border-radius: calc(5px * var(--round)); transition: background-color var(--transition-fast), color var(--transition-fast); }
