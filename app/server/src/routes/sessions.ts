@@ -109,6 +109,17 @@ app.get('/', async (c) => {
   return c.json(await shareNext(sessionRuns, projectName ?? '', () => buildSessionsResponse(projectName)))
 })
 
+/** A killed agent leaves its state file until the next reconcile. PID 0 is a start. */
+function hasEnded(pid: number): boolean {
+  if (!pid) return false
+  try {
+    process.kill(pid, 0)
+    return false
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'ESRCH'
+  }
+}
+
 app.post('/start', requireJson, async (c) => {
   const { provider, name, cwd, prompt, resumeId } = await c.req.json<{
     provider: string
@@ -133,7 +144,7 @@ app.post('/start', requireJson, async (c) => {
     if (!resumeId) return c.json({ name: await openSession(provider, name, cwd, prompt) })
     // Two sessions on one conversation would both write its log.
     return c.json({ name: await withKeyedLock(`resume ${provider} ${resumeId}`, async () => {
-      const running = (await readStateFiles()).find(s => s.provider === provider && s.sessionId === resumeId && s.status !== 'crashed')
+      const running = (await readStateFiles()).find(s => s.provider === provider && s.sessionId === resumeId && s.status !== 'crashed' && !hasEnded(s.pid))
       return running?.handle ?? openSession(provider, name, cwd, prompt, resumeId)
     }) })
   } catch (e) {
