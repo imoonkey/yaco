@@ -71,7 +71,7 @@ async function askFor<T>(id: string, ageMs: () => number): Promise<T> {
       await sleep(ASK_PAUSE_MS)
       return null
     })
-    if (outcome === null && answerCount() !== answers) askedMs += performance.now() - startedAt
+    if (outcome === null && answerCount() !== answers) askedMs += Math.min(performance.now() - startedAt, ASK_LIMIT_MS + ASK_PAUSE_MS) // A page can sleep.
     if (askedMs >= ASK_TOTAL_MS) throw new NoAnswerError()
   }
   if ('answer' in outcome) {

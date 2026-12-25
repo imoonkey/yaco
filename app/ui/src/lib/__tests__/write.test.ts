@@ -98,6 +98,25 @@ describe.each([
     clearInterval(reads)
   })
 
+  it('is still asked for after the page was asleep during a question', async () => {
+    let isBack = false
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url === '/other') return Promise.resolve(Response.json({}))
+      if (init?.method === 'POST') return Promise.reject(new TypeError('Failed to fetch'))
+      return isBack ? Promise.resolve(Response.json({ answer: { status: 200, body: {} } })) : hang(url, init)
+    }))
+    const [end, fail] = [vi.fn(), vi.fn()]
+    void call().then(end, fail)
+    await vi.advanceTimersByTimeAsync(0)
+    await liveFetch('/other')
+    const now = performance.now.bind(performance)
+    vi.spyOn(performance, 'now').mockImplementation(() => now() + 300_000)
+    isBack = true
+    await vi.advanceTimersByTimeAsync(12_000)
+    expect(fail).not.toHaveBeenCalled()
+    expect(end).toHaveBeenCalled()
+  })
+
   it('is waited for as long as there is no network', async () => {
     serve(lost)
     const end = vi.fn()
