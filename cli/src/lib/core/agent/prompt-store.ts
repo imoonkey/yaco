@@ -105,7 +105,10 @@ export function nextRecord(current: PromptRecord | null, event: PromptEvent, ses
       if (current?.early) return afterOtherCall(current, event, session);
       return current?.toolUseId && current.toolUseId === event.toolUseId ? null : current;
     case "Stop":
-      if (event.tool === CODEX_PLAN) return newRecord(event, session, true);
+      if (event.tool === CODEX_PLAN) {
+        const isSame = current?.open && isCall(current.call, callText(event.tool, event.input));
+        return isSame ? current : newRecord(event, session, true);
+      }
       return event.agentId ? current : null;
     case "UserPromptSubmit":
     case "StopFailure":

@@ -96,10 +96,12 @@ The plan of Claude (`ExitPlanMode`) is a permission of the kind `plan`. `readPla
 
 Codex asks after the turn: "Implement this plan?" is a menu of its TUI, with no call and no hook of its own. So the `Stop` hook looks in the log for a `Plan` item of this turn, which Codex writes before it runs the hook. With one, the session becomes `blocked(permission)` in place of `idle`, with a record of the tool `Plan`: a permission of the kind `plan` with no `path`.
 
-- `planMenuOpen` (`plan-menu.ts`, recorded with 0.180.0) reads the whole menu: title, three rows with their descriptions or without (a narrow pane has none), footer as the last thing on the pane. The menu does not show the plan, so only the record says which one it is.
+- `planMenuOpen` (`plan-menu.ts`, recorded with 0.180.0) reads the whole menu: title, three rows with their descriptions or without (a narrow pane has none), and the footer as the last line of the pane. The menu does not show the plan, so only the record says which one it is.
 - **Allow** is the key `1`, "Yes, implement this plan". The proof is the next prompt, or the open input box. **Deny** is Escape: Codex stays in Plan mode, the session is `idle`, and the next message can change the plan. The menu takes no `text` and no `row`: "clear context and implement" is for Terminal.
-- The record ends with the next prompt or tool call. When somebody closes the menu in the terminal, or Codex opens none, reconcile sees the open input box after 15 s and the session is `idle`.
-- When the hook was lost, or ran before an update of yaco, the session is `idle` and Chat refuses a message, because the input box is not open.
+- The record ends with the next prompt or tool call. A second `Stop` of the same turn, which a hook of the user made go on, keeps it when the plan is the same, and else opens a new one.
+- When somebody closes the menu in the terminal, no hook tells it. A reconcile at least 15 s after the last write finds the open input box, and the session is `idle` with `idleReason: "interrupted"`. The same repairs the block when Codex opened no menu, because another dialog was open or a message waited in its queue. While another dialog hides the input box, the block stays.
+- A plain `yaco agent send` is refused, from anybody: the menu ignores the text, and the Enter would start the work.
+- The hook looks for the plan in the last 256 KB of the log. A turn that logs more than that after its plan is `idle`, as is one whose hook was lost. Then Chat refuses a message, because the input box is not open.
 
 ### A dialog without a hook
 
@@ -136,7 +138,7 @@ One answer for each question: option indexes, and up to 500 characters of text w
 4. The result `unknown` is written, then one more look, then the last key.
 5. The proof is the `PostToolUse` of the call. That hook compares the answers that the provider reports (`hasAnswers`) with the result, and makes it `confirmed` only when they are equal. It also removes the record and sets the status. The command waits 5 s for it. The screen is no proof: a cancel closes the dialog too.
 
-**The proof of a decision** is another one: the hook after Allow comes only when the command ends, and a denial has no hook. The dialog must be gone for 300 ms, with something that is known in its place: the open input box, or the dialog of another record. Then the command itself makes the result `confirmed`, removes the record and sets the status: `idle` after a denial without a text for the main agent, because that ends the turn, else `processing`. A `PostToolUse` that comes first confirms an Allow, but never a Deny.
+**The proof of a decision** is another one: the hook after Allow comes only when the command ends, and a denial has no hook. The dialog must be gone for 300 ms, with something that is known in its place: the open input box, or the dialog of another record. Then the command itself makes the result `confirmed`, removes the record and sets the status: `idle` after a denial without a text for the main agent, because that ends the turn, else `processing`. That idle has `idleReason: "interrupted"`: the user ended the turn, so there is no "Your turn". A `PostToolUse` that comes first confirms an Allow, but never a Deny.
 
 | Result | Exit |
 |---|---|

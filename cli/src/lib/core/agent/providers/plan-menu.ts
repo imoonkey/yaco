@@ -5,13 +5,17 @@
 const TITLE = "  Implement this plan?";
 const MENU = new RegExp("^" + [
   "(› )?1\\. Yes, implement this plan( Switch to Default and start coding)?",
-  "(› )?2\\. Yes, clear context and implement( Fresh thread with this plan| Start a fresh thread \\(current context: [^()]+\\))?",
+  "(› )?2\\. Yes, clear context and implement( Fresh thread with this plan| Start a fresh thread \\(current context: [\\d.]+[%KM]? used\\))?",
   "(› )?3\\. No, stay in Plan mode( Continue planning with the model)?",
-  "enter select · esc back",
 ].join(" ") + "$");
+const ROW = /^([› ]) \d\. /;
+const FOOTER = "  enter select · esc back";
 
 export function planMenuOpen(lines: string[]): boolean {
-  const rows = lines.slice(lines.lastIndexOf(TITLE) + 1);
-  const text = rows.join(" ").replace(/\s+/g, " ").trim();
-  return rows.length < lines.length && MENU.test(text) && text.split("› ").length === 2;
+  const title = lines.lastIndexOf(TITLE);
+  if (title === -1 || lines.at(-1) !== FOOTER) return false;
+  const rows = lines.slice(title + 1, -1);
+  const starts = rows.flatMap((line) => ROW.exec(line)?.[1] ?? []);
+  return starts.length === 3 && starts.filter((mark) => mark === "›").length === 1
+    && MENU.test(rows.join(" ").replace(/\s+/g, " ").trim());
 }

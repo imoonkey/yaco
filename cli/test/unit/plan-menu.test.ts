@@ -19,12 +19,18 @@ describe("a menu in another form needs Terminal", () => {
     ["another title", "Implement this plan?", "Use this plan?"],
     ["another first row", "Yes, implement this plan", "Yes, implement this plan (disabled)"],
     ["other words of the first row", "Switch to Default and start coding", "Switch to Full Access and start coding"],
+    ["another use of the context", "3% used", "erase all files"],
     ["another last row", "No, stay in Plan mode", "No, delete the plan"],
     ["another footer", "esc back", "esc implement"],
   ])("%s", (_, from, to) => {
     expect(raw).toContain(from);
     expect(isMenu(raw)).toBe(true);
     expect(isMenu(raw.replace(from, to))).toBe(false);
+  });
+
+  it("when its rows are not lines of their own", () => {
+    expect(isMenu(raw.replace(/\s+(?=[23]\. )/g, " "))).toBe(false);
+    expect(isMenu(raw.replace("  3. No", "› 3. No"))).toBe(false);
   });
 
   it("when something is below it", () => {

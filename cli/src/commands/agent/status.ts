@@ -2,7 +2,7 @@ import { capturePane, captureScreen, isTmuxAvailable, isProcessAlive, listTmuxSe
 import { isIdle, showsBusy } from "../../lib/core/agent/providers/idle.ts";
 import { inputBoxOpen } from "../../lib/core/agent/providers/input-box.ts";
 import { deleteOpenRecords, readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
-import type { OpenPrompts } from "../../lib/core/agent/prompts.ts";
+import { CODEX_PLAN, type OpenPrompts } from "../../lib/core/agent/prompts.ts";
 import { readPromptView, type PromptView } from "../../lib/core/agent/prompt-read.ts";
 import { blockedOnScreen } from "../../lib/core/agent/asking-screen.ts";
 import { asStartupBlock, isStartupBlock, startupScreen } from "../../lib/core/agent/startup-screen.ts";
@@ -173,6 +173,8 @@ async function resolveDetail(handle: string, probe: TmuxProbe): Promise<ResolveD
     const isChanged = !sameStamp(stamp, readStateStamp(handle)) || !sameOpen(before, readOpenPromptsSync(handle, state.createdAt));
     if (current && isChanged) return { dead: false, state: current, persist: null, stamp };
     const corrected = applyTurnState(state, ts ?? { status: isPaneBusy(handle) ? "processing" : "idle" });
+    // The plan was the news of this turn.
+    if (corrected.status === "idle" && before.open.some(({ tool }) => tool === CODEX_PLAN)) corrected.idleReason = "interrupted";
     return { dead: false, state: corrected, persist: corrected, stamp, answered: before };
   }
 

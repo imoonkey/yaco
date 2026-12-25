@@ -1,14 +1,16 @@
 /** The plan of Codex: the Stop hook opens its record, and `yaco agent answer` takes a row of the menu. */
 
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { answer } from "../../../src/commands/agent/answer.ts";
+import { sendExclusive } from "../../../src/commands/agent/send.ts";
+import { reconcileSession } from "../../../src/commands/agent/status.ts";
 import { runHookEventForSession, type HookInput } from "../../../src/lib/core/agent/hook-event.ts";
 import { readOpenPromptsSync, readResultsSync } from "../../../src/lib/core/agent/prompt-store.ts";
 import { viewPrompt } from "../../../src/lib/core/agent/prompt-view.ts";
-import { readState, writeState, type SessionState } from "../../../src/lib/core/agent/session-state.ts";
+import { readState, statePath, writeState, type SessionState } from "../../../src/lib/core/agent/session-state.ts";
 import { FakePlanMenu } from "../../helpers/fake-plan-menu.ts";
 
 const m = vi.hoisted(() => ({ slept: 0, screen: (): string => "", press: (_key: string): unknown => null }));
@@ -21,6 +23,7 @@ vi.mock("../../../src/lib/core/agent/tmux.ts", async (original) => ({
   ...(await original<typeof import("../../../src/lib/core/agent/tmux.ts")>()),
   hasSession: () => true,
   captureScreen: () => m.screen(),
+  capturePane: () => m.screen(),
   sendRawKeys: (_: string, key: string) => m.press(key),
 }));
 
@@ -32,7 +35,7 @@ const PLAN = "1. Create `hello.txt`.\n";
 const ENV = { ...process.env };
 let dir: string;
 let tui: FakePlanMenu;
-const planOfTurn = (turn: string) => JSON.stringify({ type: "event_msg", payload: { type: "item_completed", turn_id: turn, item: { type: "Plan", id: "i", text: PLAN } } });
+const planOfTurn = (turn: string, text = PLAN) => JSON.stringify({ type: "event_msg", payload: { type: "item_completed", turn_id: turn, item: { type: "Plan", id: "i", text } } });
 const fire = (event: string, extra: HookInput = {}) => runHookEventForSession(readState("worker")!, event, {
   session_id: "s", turn_id: "turn-1", transcript_path: join(dir, "rollout.jsonl"), cwd: "/tmp", ...extra,
 });
@@ -96,7 +99,7 @@ it("Stay in Plan mode is Escape, and the session is idle", async () => {
   await fire("Stop");
   await answer("worker", { id: id(), decision: "deny" });
   expect(tui).toMatchObject({ keys: ["Escape"], taken: "stay" });
-  expect(readState("worker")!.status).toBe("idle");
+  expect(readState("worker")).toMatchObject({ status: "idle", idleReason: "interrupted" });
 });
 
 it("a menu takes no text and no other row, and nothing is lost in silence", async () => {
@@ -115,6 +118,36 @@ it("a turn that goes on, or the next one, ends the request", async () => {
   await fire("UserPromptSubmit", { turn_id: "turn-2", prompt: "Change it" });
   expect(prompts().open).toEqual([]);
   expect(readState("worker")!.status).toBe("processing");
+});
+
+it("a second Stop of the turn, which a hook of the user made go on, brings the newer plan", async () => {
+  await fire("Stop");
+  const [old, before] = [id(), readState("worker")];
+  await fire("Stop");
+  expect([id(), readState("worker")]).toEqual([old, before]);
+  appendFileSync(join(dir, "rollout.jsonl"), `${planOfTurn("turn-1", "Another plan")}\n`);
+  await fire("Stop");
+  expect(id()).not.toBe(old);
+  expect(view()).toMatchObject({ permission: { plan: "Another plan" }, answerable: true });
+  expect(readState("worker")).toMatchObject({ status: "blocked", notice: "Plan: Another plan" });
+  await expect(answer("worker", { id: old, decision: "allow" })).rejects.toEqual(expect.objectContaining({ code: "CONFLICT" }));
+  expect(tui.keys).toEqual([]);
+});
+
+it("a plain message does not go to the menu: its Enter would start the work", async () => {
+  await fire("Stop");
+  await expect(sendExclusive("worker", "change the plan")).rejects.toThrow("implements its plan");
+  expect(tui.keys).toEqual([]);
+});
+
+it("a menu that somebody closed in the terminal ends without a second notification", async () => {
+  await fire("Stop");
+  tui.press("Escape");
+  const old = new Date(Date.now() - 60_000);
+  utimesSync(statePath("worker"), old, old);
+  await reconcileSession("worker", { alive: () => true, agentPid: () => 1, mayAsk: () => false });
+  expect(readState("worker")).toMatchObject({ status: "idle", idleReason: "interrupted" });
+  expect(prompts().open).toEqual([]);
 });
 
 it("no key when the terminal does not show the menu", async () => {

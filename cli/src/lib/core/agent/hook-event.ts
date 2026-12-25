@@ -236,9 +236,11 @@ function isFromUser(eventName: string, { agent_id, prompt, tool_name }: HookInpu
 }
 
 function nextState(state: SessionState, eventName: string, input: HookInput, sessionAlive: boolean, refused: PromptRecord[]): SessionState | null {
-  const accepted = processHookEvent(state, eventName, input, sessionAlive);
-  if (accepted && isFromUser(eventName, input)) accepted.userAt = new Date().toISOString();
   const [oldest] = readOpenPromptsSync(state.handle, state.createdAt).open;
+  // The plan of Codex waits after its turn, and a Stop hook of the user can make that turn go on.
+  const before = oldest?.tool === CODEX_PLAN ? { ...state, status: "idle" as const, blockReason: undefined } : state;
+  const accepted = processHookEvent(before, eventName, input, sessionAlive);
+  if (accepted && isFromUser(eventName, input)) accepted.userAt = new Date().toISOString();
   if (refused.length > 0) deleteOpenRecords(state.handle, refused);
   if (accepted) {
     applyPromptEvent(state.handle, state.createdAt, {
