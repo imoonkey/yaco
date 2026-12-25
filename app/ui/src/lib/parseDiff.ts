@@ -1,6 +1,6 @@
 import parseDiffLib from 'parse-diff'
 import { pairChanges } from './wordDiff'
-import type { DiffRow } from './wordDiff'
+import type { DiffRow, RawChange } from './wordDiff'
 
 export type { DiffRow, DiffSegment } from './wordDiff'
 
@@ -30,66 +30,24 @@ export type ParsedFileDiff = {
 }
 
 export function parseDiff(diffText: string, filePath = ''): ParsedFileDiff {
-  const files = parseDiffLib(diffText)
-
-  if (files.length === 0) {
-    return {
-      path: filePath,
-      status: 'modified',
-      mode: 'text',
-      stats: { added: 0, deleted: 0, hunks: 0 },
-      hunks: [],
-    }
-  }
-
-  const file = files[0]
-
-  const status: ChangeType = file.to === '/dev/null' ? 'deleted' : file.from === '/dev/null' ? 'added' : 'modified'
-  if (file.chunks.length === 0) {
-    return {
-      path: filePath,
-      status,
-      mode: /^Binary files /m.test(diffText) ? 'binary' : 'text',
-      stats: { added: 0, deleted: 0, hunks: 0 },
-      hunks: [],
-    }
-  }
+  const file = parseDiffLib(diffText)[0]
+  const chunks = file?.chunks ?? []
+  const status: ChangeType = file?.to === '/dev/null' ? 'deleted' : file?.from === '/dev/null' ? 'added' : 'modified'
 
   // The word diff is slow for a large change.
   const WORD_DIFF_LINE_THRESHOLD = 500
-  let changedLineCount = 0
-  for (const chunk of file.chunks) {
-    for (const change of chunk.changes) {
-      if (change.type !== 'normal' && !change.content.startsWith('\\')) changedLineCount++
-    }
-  }
+  const changedLineCount = chunks.flatMap(chunk => chunk.changes)
+    .filter(({ type, content }) => type !== 'normal' && !content.startsWith('\\')).length
   const skipWordDiff = changedLineCount > WORD_DIFF_LINE_THRESHOLD
 
   let totalAdded = 0
   let totalDeleted = 0
 
-  const hunks: DiffHunk[] = file.chunks.map(chunk => {
-    const rawChanges: Array<{
-      type: 'add' | 'del' | 'normal'
-      content: string
-      ln?: number
-      ln1?: number
-      ln2?: number
-    }> = []
-
-    for (const change of chunk.changes) {
-      if (change.content.startsWith('\\')) continue
-      const content = change.content.slice(1)
-      rawChanges.push({
-        type: change.type,
-        content,
-        ln: change.type === 'add' ? change.ln : undefined,
-        ln1: change.type === 'normal' ? change.ln1 : change.type === 'del' ? change.ln : undefined,
-        ln2: change.type === 'normal' ? change.ln2 : undefined,
-      })
-    }
-
-    const rows = pairChanges(rawChanges, skipWordDiff)
+  const hunks: DiffHunk[] = chunks.map(chunk => {
+    const changes = chunk.changes
+      .filter(({ content }) => !content.startsWith('\\'))
+      .map((change): RawChange => ({ ...change, content: change.content.slice(1), ...(change.type === 'del' && { ln1: change.ln }) }))
+    const rows = pairChanges(changes, skipWordDiff)
 
     const stats = { added: 0, deleted: 0, modified: 0 }
     for (const row of rows) {
@@ -108,30 +66,9 @@ export function parseDiff(diffText: string, filePath = ''): ParsedFileDiff {
     else if (hasDel) type = 'deleted'
     else type = 'added'
 
-    const markedLines: number[] = []
-    for (const row of rows) {
-      if (row.kind === 'added') markedLines.push(row.newLine)
-      else if (row.kind === 'modified') markedLines.push(row.newLine)
-    }
-
-    let anchorLine: number
-    if (markedLines.length > 0) {
-      anchorLine = markedLines[0]
-    } else {
-      let found = false
-      let seenDel = false
-      for (const row of rows) {
-        if (row.kind === 'deleted') { seenDel = true; continue }
-        if (seenDel && row.kind === 'context') {
-          anchorLine = row.newLine
-          found = true
-          break
-        }
-      }
-      if (!found) {
-        anchorLine = chunk.newStart + chunk.newLines
-      }
-    }
+    const markedLines = rows.flatMap(row => (row.kind === 'added' || row.kind === 'modified' ? [row.newLine] : []))
+    const afterDeletion = rows.find((row, i) => row.kind === 'context' && rows[i - 1]?.kind === 'deleted')
+    const anchorLine = markedLines[0] ?? afterDeletion?.newLine ?? chunk.newStart + chunk.newLines
 
     return {
       id: `${chunk.oldStart}:${chunk.oldLines}:${chunk.newStart}:${chunk.newLines}`,
@@ -141,7 +78,7 @@ export function parseDiff(diffText: string, filePath = ''): ParsedFileDiff {
       oldLines: chunk.oldLines,
       newStart: chunk.newStart,
       newLines: chunk.newLines,
-      anchorLine: anchorLine!,
+      anchorLine,
       markedLines,
       rows,
       stats,
@@ -151,7 +88,7 @@ export function parseDiff(diffText: string, filePath = ''): ParsedFileDiff {
   return {
     path: filePath,
     status,
-    mode: 'text',
+    mode: file && chunks.length === 0 && /^Binary files /m.test(diffText) ? 'binary' : 'text',
     stats: { added: totalAdded, deleted: totalDeleted, hunks: hunks.length },
     hunks,
   }

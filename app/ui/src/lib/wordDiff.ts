@@ -34,7 +34,7 @@ export function computeWordDiff(
   return { oldSegments, newSegments }
 }
 
-type RawChange = {
+export type RawChange = {
   type: 'add' | 'del' | 'normal'
   content: string
   ln?: number

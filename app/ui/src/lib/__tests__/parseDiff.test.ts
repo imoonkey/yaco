@@ -174,4 +174,29 @@ describe('parseDiff', () => {
     )
     expect(sentinelRows).toHaveLength(0)
   })
+
+  it('gives a deletion the line after it, and the old line numbers', () => {
+    const cut = (...lines: string[]) => parseDiff(`diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -4,${lines.length} +4,${lines.filter(line => line[0] !== '-').length} @@\n${lines.join('\n')}\n`).hunks[0]
+    expect(cut(' one', '-two', '-three', ' four', ' five').anchorLine).toBe(5)
+    expect(cut(' one', '-two').anchorLine).toBe(5)
+    expect(cut(' one', '-two').rows[1]).toMatchObject({ kind: 'deleted', oldLine: 5, text: 'two' })
+  })
+
+  it('does not take the note about the end of the file for a line', () => {
+    const [hunk] = parseDiff('diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-old\n\\ No newline at end of file\n+new\n\\ No newline at end of file\n').hunks
+    expect(hunk.rows.map(row => row.kind)).toEqual(['modified'])
+  })
+
+  it('compares the words of up to 500 changed lines, without the note', () => {
+    const parts = (n: number) => {
+      const lines = (sign: string, word: string) => Array.from({ length: n }, () => `${sign}same ${word}\n`).join('')
+      const row = parseDiff(`diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1,${n} +1,${n} @@\n${lines('-', 'x')}\\ No newline at end of file\n${lines('+', 'y')}\\ No newline at end of file\n`).hunks[0].rows[0]
+      return row.kind === 'modified' && row.oldSegments.length
+    }
+    expect([parts(250), parts(251)]).toEqual([2, 1])
+  })
+
+  it('is no binary file when git names no file', () => {
+    expect(parseDiff('Binary files a/x and b/x differ').mode).toBe('text')
+  })
 })
