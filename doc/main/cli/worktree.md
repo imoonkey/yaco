@@ -89,7 +89,7 @@ shared.
   (`reused: true`). Any existing path not registered by git is `CONFLICT`:
   create never assumes an arbitrary directory is disposable.
 - If only the branch already exists (partial cleanup left it behind), the
-  worktree attaches to it. Otherwise `git worktree add -b task/<slug> <base>` (the local branch `<base>`, else `origin/<base>` without an upstream, else what git finds for the name)
+  worktree attaches to it. Otherwise `git worktree add --no-track -b task/<slug> <base>` (the local branch `<base>`, else `origin/<base>`, else what git finds for the name)
   creates branch + worktree.
 - After successful `git worktree add`, runs
   `<repoRoot>/scripts/worktree-provision.sh` (if present and executable),

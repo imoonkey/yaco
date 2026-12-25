@@ -93,6 +93,7 @@ export function defaultBase(repoRoot: string): string {
 
 /** For a short name git takes a tag before the branch, and does not look at `origin`. */
 export function baseRef(repoRoot: string, base: string): string {
+  if (base === "HEAD") return base; // A clone has `origin/HEAD`, its default branch.
   return [`refs/heads/${base}`, `refs/remotes/origin/${base}`].find((ref) => hasRef(repoRoot, ref)) ?? base;
 }
 

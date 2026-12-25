@@ -61,6 +61,20 @@ it("starts a worktree at origin/main when only the remote has main, and does not
   expect(String(git("for-each-ref", "--format=%(upstream)", "refs/heads/task/one")).trim()).toBe("");
 });
 
+it("starts at the checkout for HEAD, also in a clone, and never has an upstream", () => {
+  git("init", "-q", "-b", "main");
+  commit();
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+  git("remote", "add", "origin", "/nowhere");
+  git("checkout", "-q", "-b", "dev");
+  git("commit", "-q", "--allow-empty", "-m", "second");
+  const { path } = createWorktree("one", { cwd: repo, base: "HEAD" });
+  expect(git("-C", path, "rev-parse", "HEAD")).toEqual(git("rev-parse", "dev"));
+  createWorktree("two", { cwd: repo, base: "origin/main" });
+  expect(String(git("for-each-ref", "--format=%(upstream)", "refs/heads/task")).trim()).toBe("");
+});
+
 it("says when the branch was there before", () => {
   git("init", "-q", "-b", "main");
   commit();

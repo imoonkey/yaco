@@ -83,11 +83,10 @@ export function createWorktree(slug: string, opts: CreateOptions = {}): CreateRe
 
   mkdirSync(dirname(worktreeDir), { recursive: true });
 
-  // From `origin/main` git would make that the upstream, and a push would go there.
-  const track = remoteBase ? ["--no-track"] : [];
+  // Else git makes a base at `origin` the upstream, and a push would go there.
   const args = hadBranch
     ? ["worktree", "add", worktreeDir, branch]
-    : ["worktree", "add", ...track, worktreeDir, "-b", branch, start];
+    : ["worktree", "add", "--no-track", worktreeDir, "-b", branch, start];
   const r = runGit(args, repoRoot);
   if (r.status !== 0) {
     // A git hook can fail after git made the worktree. With a marker, the worktree
