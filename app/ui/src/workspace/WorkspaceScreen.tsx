@@ -1,9 +1,11 @@
+import { dictate } from '../chat/dictation'
+import { newRequestKey } from '../lib/takeRequest'
 import { useState, useCallback, useEffect, useRef, useMemo, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { isDiffTab, isFileTab } from '../hooks/workspaceTypes'
 import type { UseVoiceReturn } from '../hooks/useVoice'
 import { isPreviewableFile } from '../lib/binaryFiles'
-import { showsChat, useAgentView } from '../chat/agentView'
+import { hasChat, showsChat, useAgentView } from '../chat/agentView'
 import { ComposeTray } from '../components/ComposeTray'
 import {
   GlobalVoiceControl, resolveVoiceTarget, instanceFromTarget, targetContextOf,
@@ -22,7 +24,8 @@ import { chatOwner } from '../chat/sessionStore'
 import { useWorkspaceVoice, type VoiceInsert } from './useWorkspaceVoice'
 import type { WorktreeInfo } from '../hooks/useProjectWorktrees'
 import { WorkspaceProvider } from './WorkspaceProvider'
-import { editorInstancesInOrder, terminalInstancesInOrder, editorTabView } from './panelLayoutModel'
+import { editorInstancesInOrder, shownGroups, terminalInstancesInOrder, editorTabView } from './panelLayoutModel'
+import type { Quote } from './context'
 import {
   useWorkspaceEnv, useWorkspaceSelection, useWorkspaceLayout, useWorkspaceCommands,
   useWorkspaceDataContext, WorkspaceVoiceContext, type WorkspaceVoiceSurface,
@@ -123,6 +126,26 @@ function WorkspaceScreen({ voice, voiceSlot }: Pick<WorkspaceProps, 'voice' | 'v
     showEditor,
   })
 
+  const quote = useMemo<Quote | null>(() => {
+    const tree = panelLayout.desktop
+    const isShown = (id: string) => !isMobile && shownGroups(tree).some(group => group.activeTab === id)
+    const sessionOf = (id: string) => selection.terminalBindings[id] ?? ''
+    // A shell can run each line of a paste.
+    const agents = terminalInstancesInOrder(tree).filter(id => hasChat(projectSessions.find(s => s.name === sessionOf(id))?.provider))
+    const last = agents.find(id => id === selection.activeTerminalId)
+    const id = last && isShown(last) ? last : agents.find(isShown) ?? last
+    if (!id) return null
+    const session = sessionOf(id)
+    return {
+      session,
+      send: (text) => {
+        if (inChat(session)) dictate(session, text)
+        else setTerminalSend({ text, key: newRequestKey(), instanceId: id })
+        commands.clickSession(session)
+      },
+    }
+  }, [panelLayout.desktop, isMobile, selection.activeTerminalId, selection.terminalBindings, projectSessions, inChat, commands])
+
   const [recentMultiKind, setRecentMultiKind] = useState<'editor' | 'terminal'>('editor')
   if ((focusedPane.kind === 'editor' || focusedPane.kind === 'terminal') && focusedPane.kind !== recentMultiKind) {
     setRecentMultiKind(focusedPane.kind)
@@ -182,7 +205,8 @@ function WorkspaceScreen({ voice, voiceSlot }: Pick<WorkspaceProps, 'voice' | 'v
     },
     editorInsert,
     terminalSend,
-  }), [voiceBridge, voice, chatTake, failedTake, editorInsert, terminalSend])
+    quote,
+  }), [voiceBridge, voice, chatTake, failedTake, editorInsert, terminalSend, quote])
 
   const handleToggleTextSearch = useCallback(() => {
     actions.updateLayout({ showTextSearch: !layout.showTextSearch, showSidebar: true, showExplorer: true })

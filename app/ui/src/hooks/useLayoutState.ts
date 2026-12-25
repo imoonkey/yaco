@@ -98,16 +98,15 @@ type Action =
   | { type: 'MOVE_PANE_TO_EDGE'; id: string; side: 'left' | 'right' }
   | { type: 'FOCUS_PANE'; kind: FocusTarget; instanceId: string }
 
-function openEditorTab(group: TabsNode, tabId: string, newId: string): TabsNode {
-  const existing = group.tabs.find((t) => t.kind === 'editor' && t.tabId === tabId)
+function openEditorTab(group: TabsNode, tab: Extract<GroupTab, { kind: 'editor' }>): TabsNode {
+  const existing = group.tabs.find((t) => t.kind === 'editor' && t.tabId === tab.tabId)
   if (existing) {
     const tabs = existing.kind === 'editor' && existing.preview
       ? group.tabs.map((t) => (t === existing ? pinned(t) : t))
       : group.tabs
     return { ...group, tabs, activeTab: existing.instanceId }
   }
-  const tab: GroupTab = { instanceId: newId, kind: 'editor', tabId }
-  return { ...group, tabs: [...group.tabs, tab], activeTab: newId }
+  return { ...group, tabs: [...group.tabs, tab], activeTab: tab.instanceId }
 }
 
 function previewEditorTab(
@@ -409,7 +408,7 @@ function reduceInstance(state: InstanceState, action: Action): InstanceState {
     case 'OPEN_TAB': {
       const { groupId, tab } = action
       if (tab.kind !== 'editor') return state
-      return showEditorTab(state, state.panelLayout, groupId, tab.tabId, tab.instanceId, openEditorTab)
+      return showEditorTab(state, state.panelLayout, groupId, tab.tabId, tab.instanceId, (g) => openEditorTab(g, tab))
     }
     case 'OPEN_TASKS_TAB': {
       if (groupOf(state.panelLayout.desktop, TASKS_INSTANCE_ID)) return state
@@ -435,7 +434,8 @@ function reduceInstance(state: InstanceState, action: Action): InstanceState {
     }
     case 'OPEN_ROUTED_TAB': {
       const { layout, groupId } = routeOpen(state, 'editor', action.newGroupBasis)
-      return showEditorTab(state, layout, groupId, action.tabId, newInstanceId(layout.desktop, 'editor'), openEditorTab)
+      return showEditorTab(state, layout, groupId, action.tabId, newInstanceId(layout.desktop, 'editor'),
+        (g, tabId, instanceId) => openEditorTab(g, { instanceId, kind: 'editor', tabId }))
     }
     case 'OPEN_ROUTED_BOUND_TERMINAL_TAB': {
       const { layout, groupId } = routeOpen(state, 'terminal', action.newGroupBasis)
@@ -687,11 +687,12 @@ export function useLayoutState(
     })
   }, [setPanelLayout])
 
-  const openTab = useCallback((groupId: string, tabId: string): string => {
+  /** `view` is for a new tab only: the user chose that of an open one. */
+  const openTab = useCallback((groupId: string, tabId: string, view?: Partial<EditorTabView>): string => {
     const newId = newEditorId()
     const existing = tabsInGroup(stateRef.current.panelLayout.desktop, groupId)
       .find((t) => t.kind === 'editor' && t.tabId === tabId)
-    dispatch({ type: 'OPEN_TAB', groupId, tab: { instanceId: newId, kind: 'editor', tabId } })
+    dispatch({ type: 'OPEN_TAB', groupId, tab: { instanceId: newId, kind: 'editor', tabId, ...view } })
     return existing?.instanceId ?? newId
   }, [])
 

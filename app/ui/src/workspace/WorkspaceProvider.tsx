@@ -28,6 +28,8 @@ import { useGoneDrafts } from './useGoneDrafts'
 import { toastFailure } from '../lib/write'
 import { newRequestKey } from '../lib/takeRequest'
 import { isTyping } from '../lib/typing'
+import type { FileLink } from './markdown'
+import { isMarkdownFile } from '../lib/binaryFiles'
 import { getChatSession, renameChatSessions, showChatEnd } from '../chat/sessionStore'
 import type { AgentSession, Project } from '../types'
 import type { SessionWait } from './sessionGroups'
@@ -493,8 +495,8 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
 
   // The file can load late or never: after the next act of the user it must not take the focus.
   useEffect(() => {
-    if (!jumpRequest || jumpRequest.line !== undefined) return
-    const cancel = () => setJumpRequest(now => (now === jumpRequest ? null : now))
+    if (!jumpRequest || jumpRequest.keepFocus) return
+    const cancel = () => setJumpRequest(now => (now !== jumpRequest ? now : now.instanceId ? { ...now, keepFocus: true } : null))
     window.addEventListener('pointerdown', cancel, true)
     window.addEventListener('keydown', cancel, true)
     return () => {
@@ -528,16 +530,16 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     if (instanceId) setJumpRequest({ key: newRequestKey(), path, line, instanceId })
   }, [openFileAtLineRouted, revealParents, setMobilePane])
 
-  const followLink = useCallback(({ path, line }: { path: string; line?: number }) => {
-    const instanceId = openLinkRouted(path)
+  const followLink = useCallback(({ path, line, anchor, keepFocus }: FileLink) => {
+    const instanceId = openLinkRouted(path, isMarkdownFile(path) ? { previewMode: 'preview' } : undefined)
     setSelectedFilePath(path)
     setMobilePane('editor')
-    if (line === undefined) {
-      if (!isTyping()) focusEditor(path)
+    if (line === undefined && anchor === undefined) {
+      if (!keepFocus && !isTyping()) focusEditor(path)
       return
     }
     void revealParents(path)
-    if (instanceId) setJumpRequest({ key: newRequestKey(), path, line, instanceId })
+    if (instanceId) setJumpRequest({ key: newRequestKey(), path, line, anchor, instanceId, keepFocus })
   }, [openLinkRouted, revealParents, setMobilePane, focusEditor])
 
   // Does not reveal the file in the Explorer.
