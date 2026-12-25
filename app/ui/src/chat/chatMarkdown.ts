@@ -10,10 +10,13 @@ const ALLOWED_LINK = /^(https?:\/\/|mailto:)/i
 
 const COPY_ICON = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>'
 
-const FILE_HEAD = /^(\+\+\+|---) /
-
-const diffBlock = (text: string): string =>
-  `<pre><code class="chat-diff">${text.split(/(?<=\n)/).map(line => `<span data-line="${FILE_HEAD.test(line) ? 'heading' : diffLineKind(line)}">${escapeHtml(line)}</span>`).join('')}</code></pre>`
+function diffBlock(text: string): string {
+  const lines = text.split(/(?<=\n)/)
+  // One of them alone is a line that was removed or added, for example a comment in SQL.
+  const isHead = (i: number) => !!lines[i]?.startsWith('--- ') && !!lines[i + 1]?.startsWith('+++ ')
+  const kindOf = (line: string, i: number) => (isHead(i) || isHead(i - 1) ? 'heading' : diffLineKind(line))
+  return `<pre><code class="chat-diff">${lines.map((line, i) => `<span data-line="${kindOf(line, i)}">${escapeHtml(line)}</span>`).join('')}</code></pre>`
+}
 
 export function chatMarkdown(place: ChatPlace | undefined, folder?: string | null): (text: string) => string {
   /** Inside the label of a link, where another control cannot be. */

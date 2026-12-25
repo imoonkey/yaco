@@ -168,3 +168,9 @@ it('colors the lines of a diff block, and its text stays the source', () => {
   expect([...code.children].map(line => line.getAttribute('data-line'))).toEqual(['heading', 'heading', 'hunk', 'context', 'removed', 'added', 'heading', 'added'])
   expect(code.textContent).toBe(text)
 })
+
+it('a removed line that starts with two hyphens is no head of a file', () => {
+  const kinds = (text: string) => [...render(`\`\`\`diff\n${text}\n\`\`\``).querySelectorAll('code > span')].map(line => line.getAttribute('data-line'))
+  expect(kinds('--- a comment\n+x')).toEqual(['removed', 'added'])
+  expect(kinds('@@ -1 +1 @@\n+++ y\n--- a/b\n+++ b/b')).toEqual(['hunk', 'added', 'heading', 'heading'])
+})
