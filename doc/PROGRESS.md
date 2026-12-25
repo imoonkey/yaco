@@ -2,12 +2,17 @@
 
 - **Fix:** the text in a Markdown preview moved when an agent wrote above it. Blocks that did not change stay the same elements, so the reading place, a selection and a drawn diagram stay.
 - **Fix:** a link in a document lost its line or heading, `[x](cart.ts:60)` did nothing or opened a file of that name, and a search hit in a preview did not scroll. Ids of headings are those of GitHub, each one time.
-- **Fix:** a file from a session covered that session while another group showed documents. It opens in that group now. A Markdown file from a chat or a document opens as a page in a new tab.
+- A Markdown file from a chat or a document opens as a page in a new tab.
 - **Fix:** in a narrow pane or on a phone, columns of a table were 54 px wide and a wide diagram 48 px high. Both keep a readable size and scroll.
 - **Fix:** on a phone a file could be saved only in the menu of a long press. An edited file has a Save button.
 - "Contents" beside the file name lists the headings.
 - Comment on a paragraph in the preview: a `>` quote under it, saved in the file, or the paragraph with the remark in the input of the open session.
 - -> See: [editor-and-preview.md](main/app/ui/workspace/editor-and-preview.md#reading-and-answering)
+
+## 2026-12-25: A file from a chat does not cover the chat
+
+- **Fix:** a file name in a chat opened over that chat, also when another group showed documents. It opens in that group now, the last used one if there are several. With one group it opens there, as before.
+- -> See: [state.md](main/app/frontend/state.md)
 
 ## 2026-12-25: A long chat draws only the part around the reader
 
