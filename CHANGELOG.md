@@ -61,6 +61,7 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 
 ### Fixed
 
+- **Schedules.** A click right after a save opened the form with the old text.
 - **Compare** listed what `main` got after the branch began as changes of the branch.
 - **Diffs.** A renamed file showed as new as a whole, an image had no picture, and an open diff could stay old while
   the agent changed the same lines again. The files of a new folder are in Changes, each with its diff.
