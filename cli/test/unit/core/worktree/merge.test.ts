@@ -1,7 +1,7 @@
 /** What `merge` refuses, on real git repositories. */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mergeWorktree } from "../../../../src/lib/core/worktree/merge.ts";
@@ -32,6 +32,12 @@ afterEach(() => { rmSync(root, { recursive: true, force: true }); });
 const merge = (base = "main") => mergeWorktree("one", { mode: "local", base, cwd: repo });
 
 describe("merge --mode local", () => {
+  it("merges into a base that has the name of a file", () => {
+    commit(repo, "main", "x");
+    git(worktree, "rebase", "-q", "refs/heads/main", "--");
+    expect(merge()).toMatchObject({ merged: true });
+  });
+
   it("merges the branch of the worktree", () => {
     expect(merge()).toMatchObject({ merged: true });
     expect(git(repo, "rev-parse", "main")).toBe(git(repo, "rev-parse", "task/one"));
@@ -57,6 +63,61 @@ describe("merge --mode local", () => {
     const resolved = git(worktree, "rev-parse", "HEAD");
     expect(() => merge()).toThrow(expect.objectContaining({ code: "CONFLICT" }));
     expect(git(worktree, "rev-parse", "HEAD")).toBe(resolved);
+  });
+
+  it("does not write over an ignored file of the primary checkout", () => {
+    writeFileSync(join(repo, ".git", "info", "exclude"), ".yaco/\nnotes\n");
+    writeFileSync(join(repo, "notes"), "mine");
+    writeFileSync(join(worktree, "notes"), "theirs");
+    git(worktree, "add", "-f", "notes");
+    git(worktree, "commit", "-qm", "notes");
+    expect(() => merge()).toThrow(expect.objectContaining({ code: "CONFLICT", message: expect.stringContaining("notes") }));
+    expect(readFileSync(join(repo, "notes"), "utf-8")).toBe("mine");
+  });
+
+  it("does not write over an ignored file when it switches the primary checkout to the base", () => {
+    git(repo, "checkout", "-q", "-b", "side");
+    writeFileSync(join(repo, ".git", "info", "exclude"), ".yaco/\nnotes\n");
+    writeFileSync(join(repo, "notes"), "theirs");
+    git(repo, "checkout", "-q", "main");
+    git(repo, "add", "-f", "notes");
+    git(repo, "commit", "-qm", "notes");
+    git(repo, "checkout", "-q", "side");
+    writeFileSync(join(repo, "notes"), "mine");
+    expect(() => merge()).toThrow(expect.objectContaining({ message: expect.stringContaining("notes") }));
+    expect(readFileSync(join(repo, "notes"), "utf-8")).toBe("mine");
+  });
+
+  it("does not write over an ignored file of the worktree in the rebase", () => {
+    writeFileSync(join(repo, ".git", "info", "exclude"), ".yaco/\nnotes\n");
+    writeFileSync(join(worktree, "notes"), "mine");
+    writeFileSync(join(repo, "notes"), "theirs");
+    git(repo, "add", "-f", "notes");
+    git(repo, "commit", "-qm", "notes");
+    expect(() => merge()).toThrow(expect.objectContaining({ message: expect.stringContaining("notes") }));
+    expect(readFileSync(join(worktree, "notes"), "utf-8")).toBe("mine");
+  });
+
+  it("merges a folder that becomes a file, and a file that becomes a folder", () => {
+    mkdirSync(join(worktree, "dir"));
+    commit(worktree, "dir/x", "x");
+    git(repo, "merge", "-q", "--ff-only", "task/one");
+    git(worktree, "rm", "-qr", "dir", "a");
+    mkdirSync(join(worktree, "a"));
+    commit(worktree, "a/x", "x");
+    commit(worktree, "dir", "file");
+    expect(merge()).toMatchObject({ merged: true });
+  });
+
+  it("does not delete an ignored file to make a folder", () => {
+    writeFileSync(join(repo, ".git", "info", "exclude"), ".yaco/\nnotes\n");
+    writeFileSync(join(repo, "notes"), "mine");
+    mkdirSync(join(worktree, "notes"));
+    writeFileSync(join(worktree, "notes", "x"), "theirs");
+    git(worktree, "add", "-f", "notes/x");
+    git(worktree, "commit", "-qm", "notes");
+    expect(() => merge()).toThrow(expect.objectContaining({ code: "CONFLICT" }));
+    expect(readFileSync(join(repo, "notes"), "utf-8")).toBe("mine");
   });
 
   it.each(["origin/main", "v1", "HEAD"])("refuses the base %s, which is no local branch", (base) => {

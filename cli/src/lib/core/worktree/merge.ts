@@ -1,6 +1,7 @@
 /** -> See: `doc/main/cli/worktree.md` */
 
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
+import { join } from "node:path";
 
 import { CliError, ErrCode } from "../errors.ts";
 import { defaultBase, isDirty, resolveRepoRoot, runGit } from "./git.ts";
@@ -81,6 +82,9 @@ export function mergeWorktree(slug: string, opts: MergeOptions = {}): MergeResul
       `primary checkout has uncommitted changes — commit or stash first`,
     );
   }
+  assertIgnoredFilesStay(worktreeDir, base);
+  assertIgnoredFilesStay(repoRoot, base);
+  assertIgnoredFilesStay(repoRoot, branch);
   const rebase = runGit(["rebase", base], worktreeDir);
   if (rebase.status !== 0) {
     runGit(["rebase", "--abort"], worktreeDir);
@@ -104,4 +108,36 @@ export function mergeWorktree(slug: string, opts: MergeOptions = {}): MergeResul
     );
   }
   return { mode: "local", slug, branch, base, merged: true };
+}
+
+/** Git writes over an ignored file without a word, and `rebase` has no option against it. */
+function assertIgnoredFilesStay(checkout: string, target: string): void {
+  const added = read(["diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", "HEAD", `refs/heads/${target}`, "--"], checkout);
+  const taken = added.flatMap((file) => blockerOf(checkout, file) ?? []);
+  if (taken.length === 0) return;
+  // Not the tracked ones: a folder that becomes a file, or `a` → `A` on a disk that ignores the case.
+  const lost = read(["ls-files", "--others", "-z", "--", ...new Set(taken.map((path) => `:(literal)${path}`))], checkout);
+  if (lost.length === 0) return;
+  throw new CliError(
+    ErrCode.CONFLICT,
+    `${target} has files that git ignores in ${checkout}, and the merge would write over them: ${lost.join(", ")} — move them first`,
+  );
+}
+
+function read(args: string[], cwd: string): string[] {
+  const r = runGit(args, cwd);
+  if (r.status !== 0) throw new CliError(ErrCode.IO, `git ${args[0]} failed in ${cwd}: ${r.stderr.trim()}`);
+  return r.stdout.split("\0").filter(Boolean);
+}
+
+/** What is at the path of `file`, or what is there in place of one of its folders. */
+function blockerOf(checkout: string, file: string): string | null {
+  const parts = file.split("/");
+  for (let depth = 1; depth <= parts.length; depth++) {
+    const path = parts.slice(0, depth).join("/");
+    const stats = lstatSync(join(checkout, path), { throwIfNoEntry: false });
+    if (!stats) return null;
+    if (depth === parts.length || !stats.isDirectory()) return path;
+  }
+  return null;
 }
