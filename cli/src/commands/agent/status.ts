@@ -173,8 +173,12 @@ async function resolveDetail(handle: string, probe: TmuxProbe): Promise<ResolveD
     const isChanged = !sameStamp(stamp, readStateStamp(handle)) || !sameOpen(before, readOpenPromptsSync(handle, state.createdAt));
     if (current && isChanged) return { dead: false, state: current, persist: null, stamp };
     const corrected = applyTurnState(state, ts ?? { status: isPaneBusy(handle) ? "processing" : "idle" });
-    // The plan was the news of this turn.
-    if (corrected.status === "idle" && before.open.some(({ tool }) => tool === CODEX_PLAN)) corrected.idleReason = "interrupted";
+    if (before.open.some(({ tool }) => tool === CODEX_PLAN)) {
+      // The same turn goes on, and only with this record its next Stop counts.
+      if (corrected.status === "processing") return asRecorded;
+      // The plan was the news of a turn that did not fail.
+      if (!corrected.idleReason && !corrected.notice) corrected.idleReason = "interrupted";
+    }
     return { dead: false, state: corrected, persist: corrected, stamp, answered: before };
   }
 

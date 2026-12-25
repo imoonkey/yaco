@@ -1,7 +1,7 @@
 /** The plan of Codex: the Stop hook opens its record, and `yaco agent answer` takes a row of the menu. */
 
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { appendFileSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { answer } from "../../../src/commands/agent/answer.ts";
@@ -140,12 +140,43 @@ it("a plain message does not go to the menu: its Enter would start the work", as
   expect(tui.keys).toEqual([]);
 });
 
-it("a menu that somebody closed in the terminal ends without a second notification", async () => {
-  await fire("Stop");
-  tui.press("Escape");
+const reconcileLater = async () => {
   const old = new Date(Date.now() - 60_000);
   utimesSync(statePath("worker"), old, old);
   await reconcileSession("worker", { alive: () => true, agentPid: () => 1, mayAsk: () => false });
+};
+const LIMIT = { type: "task_complete", error: { message: "Usage limit", codex_error_info: "usage_limit_exceeded" } };
+/** What reconcile reads: the log in the folder of Codex. */
+const logTurn = (...payloads: object[]) => {
+  const day = join(dir, ".codex", "sessions", "2026", "12", "25");
+  mkdirSync(day, { recursive: true });
+  writeFileSync(join(day, "rollout-2026-12-25T00-00-00-s.jsonl"), payloads.map((payload) => `${JSON.stringify({ type: "event_msg", payload })}\n`).join(""));
+};
+
+it("a turn that goes on keeps its plan until its next Stop, also when a reconcile comes between", async () => {
+  await fire("Stop");
+  const old = id();
+  tui.press("Escape");
+  logTurn({ type: "task_started", turn_id: "turn-1" });
+  await reconcileLater();
+  expect(id()).toBe(old);
+  appendFileSync(join(dir, "rollout.jsonl"), `${planOfTurn("turn-1", "Another plan")}\n`);
+  await fire("Stop");
+  expect(readState("worker")).toMatchObject({ status: "blocked", notice: "Plan: Another plan" });
+});
+
+it("a usage limit after the plan stays one", async () => {
+  await fire("Stop");
+  tui.press("Escape");
+  logTurn({ type: "task_started", turn_id: "turn-1" }, LIMIT);
+  await reconcileLater();
+  expect(readState("worker")).toMatchObject({ status: "idle", idleReason: "limit" });
+});
+
+it("a menu that somebody closed in the terminal ends without a second notification", async () => {
+  await fire("Stop");
+  tui.press("Escape");
+  await reconcileLater();
   expect(readState("worker")).toMatchObject({ status: "idle", idleReason: "interrupted" });
   expect(prompts().open).toEqual([]);
 });

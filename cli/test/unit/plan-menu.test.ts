@@ -20,6 +20,7 @@ describe("a menu in another form needs Terminal", () => {
     ["another first row", "Yes, implement this plan", "Yes, implement this plan (disabled)"],
     ["other words of the first row", "Switch to Default and start coding", "Switch to Full Access and start coding"],
     ["another use of the context", "3% used", "erase all files"],
+    ["a use that is no number", "3% used", "1.2.3K used"],
     ["another last row", "No, stay in Plan mode", "No, delete the plan"],
     ["another footer", "esc back", "esc implement"],
   ])("%s", (_, from, to) => {

@@ -5,7 +5,7 @@
 const TITLE = "  Implement this plan?";
 const MENU = new RegExp("^" + [
   "(› )?1\\. Yes, implement this plan( Switch to Default and start coding)?",
-  "(› )?2\\. Yes, clear context and implement( Fresh thread with this plan| Start a fresh thread \\(current context: [\\d.]+[%KM]? used\\))?",
+  "(› )?2\\. Yes, clear context and implement( Fresh thread with this plan| Start a fresh thread \\(current context: \\d+(\\.\\d+)?[%KM]? used\\))?",
   "(› )?3\\. No, stay in Plan mode( Continue planning with the model)?",
 ].join(" ") + "$");
 const ROW = /^([› ]) \d\. /;
