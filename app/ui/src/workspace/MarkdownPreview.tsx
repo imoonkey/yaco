@@ -1,8 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { rawFileUrl } from '../lib/binaryFiles'
 import { sanitizeHtml } from '../lib/sanitizeHtml'
-import { clampLine } from './clampLine'
-import { escapeHtml, renderMarkdown, resolveRelativePath, loadMermaid } from './markdown'
+import { escapeHtml, clampLine, renderMarkdown, resolveRelativePath, loadMermaid } from './markdown'
 
 type CachedAnchor = {
   lineStart: number

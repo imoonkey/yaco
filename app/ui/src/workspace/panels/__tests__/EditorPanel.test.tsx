@@ -9,10 +9,9 @@
 // elements. These describes assert the single-tab body + per-instance gating + the
 // shared per-path buffer.
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { EditorPanel, editorPanelDef } from '../EditorPanel'
-import { partsAhead } from '../../partsAhead'
 import { PanelInstanceProvider } from '../../panelInstance'
 import {
   DEFAULT_LAYOUT, type FileState, type WorkspaceLayout,
@@ -39,9 +38,6 @@ vi.mock('../../../components/Editor', () => ({
   Editor: ({ insertText, content, filePath, jumpToLine }: { insertText?: string | null; content?: string; filePath?: string; jumpToLine?: number | null }) =>
     <div data-testid="cm-editor" data-insert-text={insertText ?? ''} data-content={content ?? ''} data-file-path={filePath ?? ''} data-jump-line={jumpToLine ?? ''} />,
 }))
-
-const [loadEditor] = partsAhead
-beforeAll(async () => { await loadEditor() })
 
 // Stub the network reads the panel drives: editor baseline, diff content, and the
 // on-demand compare file list. Everything else (API base for useVoice) is kept real
