@@ -59,8 +59,8 @@ app.post('/:project', withProject, async (c) => {
   const { project } = c.var
   try {
     const made = await runYacoJson(['worktree', 'create', name, '--json'], YACO_WORKTREE_CREATE_TIMEOUT_MS, { cwd: project.path })
-    const { path, reused } = made as { path: string; reused: boolean }
-    return c.json({ id: await realpath(path), reused })
+    const { path, reused, hadBranch } = made as { path: string; reused: boolean; hadBranch: boolean }
+    return c.json({ id: await realpath(path), reused: reused || hadBranch })
   } catch (e) {
     return failFromCliError(c, e)
   } finally {

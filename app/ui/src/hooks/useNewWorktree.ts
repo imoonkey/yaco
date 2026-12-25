@@ -69,7 +69,7 @@ export function useNewWorktree({ project, worktrees, activeWorktree, open, onMad
     update(project, { made: null })
     const isSelected = open && activeWorktree === made.selectedBefore
     if (isSelected) onMade(made.id)
-    if (made.reused || listed.ahead > 0 || listed.behind > 0) toast(`${listed.branch} was there already`)
+    if (made.reused) toast(`${listed.branch} was there already`)
     else if (!isSelected) toast(`${listed.branch} is ready`)
   }, [project, made, listed, open, activeWorktree, onMade])
 

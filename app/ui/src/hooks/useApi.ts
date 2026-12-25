@@ -486,7 +486,7 @@ export async function attachToTask(project: string, task: string, session: strin
   await postJson(`/tasks/${encodeURIComponent(project)}/${encodeURIComponent(task)}/agents`, { session })
 }
 
-/** `reused`: the worktree was there before. */
+/** `reused`: the worktree or its branch was there before. */
 export function createWorktree(project: string, name: string): Promise<{ id: string; reused: boolean }> {
   return postJson(`/worktrees/${encodeURIComponent(project)}`, { name }, WORKTREE_LIMIT_MS)
 }

@@ -155,6 +155,8 @@ describe('GET /:project — worktrees', () => {
     expect(reused).toBe(false)
     expect((await fetchWorktrees()).find(w => w.id === id)?.branch).toBe('task/feat-a')
     expect(await (await create({ name: 'feat-a' })).json()).toEqual({ id, reused: true })
+    git(['branch', 'task/old'], testProjectPath)
+    expect(await (await create({ name: 'old' })).json()).toMatchObject({ reused: true })
   })
 
   it('gives the reason when it makes no worktree', async () => {

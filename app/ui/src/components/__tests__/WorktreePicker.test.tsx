@@ -130,14 +130,16 @@ describe('New worktree', () => {
     expect(toast).toHaveBeenCalledExactlyOnceWith('task/a is ready')
   })
 
-  it.each([
-    ['worktree', { ...answer, reused: true }, fresh],
-    ['branch', answer, wt({ behind: 3 })],
-  ])('says that the %s is an old one', async (_what, made, row) => {
+  it('says that it is an old one, and not when main moved or the provision script made a commit', async () => {
     const { create, show } = setup()
-    createWorktree.mockResolvedValueOnce(made)
+    createWorktree.mockResolvedValueOnce(answer)
     await create('a')
-    show([primary, other, row])
+    show([primary, other, wt({ ahead: 1, behind: 3 })])
+    expect(toast).not.toHaveBeenCalled()
+    show([primary, other])
+    createWorktree.mockResolvedValueOnce({ ...answer, reused: true })
+    await create('a')
+    show([primary, other, fresh])
     expect(toast).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('task/a was there already'))
   })
 
