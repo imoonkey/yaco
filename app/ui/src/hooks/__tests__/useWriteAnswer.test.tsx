@@ -6,7 +6,7 @@ const offerCopy = vi.hoisted(() => vi.fn())
 vi.mock('../../lib/offerCopy', () => ({ offerCopy }))
 import { setAgentView } from '../../chat/agentView'
 import { getChatSession, updateChatSession } from '../../chat/sessionStore'
-import { onTypingGiven, takeTyping } from '../../lib/earlyTyping'
+import { catchTyping, onTypingGiven, takeTyping } from '../../lib/earlyTyping'
 import { useWriteAnswer } from '../useWriteAnswer'
 import type { AttentionItem } from '../useAttention'
 
@@ -70,4 +70,25 @@ it('Terminal: asks the server, and leaves the composer', async () => {
   expect(focus).toHaveBeenCalledOnce()
   expect(openSession).toHaveBeenCalledTimes(2)
   expect(offerCopy).toHaveBeenCalledExactlyOnceWith('Your answer was not started: unsent text', REPLY, 'g')
+})
+
+it.each(['words of this answer', 'the field of another session'])('Terminal: a late refusal leaves the focus alone: %s', async (what) => {
+  setAgentView('terminal')
+  let refuse = (_: Response) => {}
+  vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => { refuse = resolve })))
+  const focus = vi.fn()
+  const end = onTypingGiven('lead', focus)
+  const { result } = renderHook(() => useWriteAnswer(false, openSession, closeBell))
+  let done: Promise<void>
+  act(() => { done = result.current(item) })
+  const field = document.activeElement as HTMLTextAreaElement
+  const other = what.startsWith('words') ? null : catchTyping()
+  if (!other) field.value = 'yes, mer'
+  const focused = document.activeElement
+  await act(async () => { refuse(new Response(JSON.stringify({ error: 'unsent text' }), { status: 409 })); await done })
+  end()
+  expect(focus).not.toHaveBeenCalled()
+  if (other) expect(document.activeElement).toBe(focused)
+  else expect(offerCopy).toHaveBeenCalledWith(expect.any(String), 'yes, mer')
+  other?.giveBack()
 })

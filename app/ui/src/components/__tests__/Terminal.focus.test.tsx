@@ -1201,10 +1201,10 @@ describe('Input while the socket is not open', () => {
       open()
       repaint()
       const typing = catchTyping()
-      ;(document.activeElement as HTMLTextAreaElement).value = 'yes\n'
+      ;(document.activeElement as HTMLTextAreaElement).value = 'yes \n'
       focusSpy.mockClear()
       act(() => typing.giveTo('session-a', { afterDraft: true }))
-      expect(sent()).toEqual(['text-paste:yes'])
+      expect(sent()).toEqual(['text-paste:yes '])
       expect(focusSpy).toHaveBeenCalled()
       expect(toastSpy).not.toHaveBeenCalled()
     })

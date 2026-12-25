@@ -16,7 +16,7 @@ function textOf(field: HTMLTextAreaElement): string {
 /** Takes the keys from the click that opens a session until its input is on the page. Without it
  * the button keeps the focus: the words are lost, and each space starts one more session.
  * `withKeyboard`: a phone opens its keyboard only in the tap itself, and keeps it for the next input. */
-export function catchTyping({ withKeyboard = false } = {}): { giveTo: (session: string, options?: { afterDraft?: boolean }) => void; giveBack: () => void } {
+export function catchTyping({ withKeyboard = false } = {}): { giveTo: (session: string, options?: { afterDraft?: boolean }) => void; giveBack: () => void; isWaiting: () => boolean } {
   const field = document.createElement('textarea')
   field.setAttribute('aria-label', 'First message')
   field.dataset.earlyTyping = ''
@@ -44,6 +44,8 @@ export function catchTyping({ withKeyboard = false } = {}): { giveTo: (session: 
   }
   return {
     giveBack,
+    /** It has the focus, and nothing is typed. */
+    isWaiting: () => document.activeElement === field && field.value === '' && !composing.has(field),
     // `afterDraft`: the input is open and has the start of a message, so no line end is an Enter.
     giveTo: (session, { afterDraft = false } = {}) => {
       if (afterDraft) field.dataset.afterDraft = ''

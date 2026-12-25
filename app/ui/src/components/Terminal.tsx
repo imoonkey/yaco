@@ -303,7 +303,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   const takeOver = useCallback((term: XTerm) => {
     const hadFocus = isTypingEarly()
     const typed = takeTyping(shownSessionRef.current, () => setComposed(n => n + 1))
-    if (typed?.afterDraft) earlyInputRef.current = { input: { type: 'text-paste', data: typed.text.trimEnd() }, afterDraft: true }
+    if (typed?.afterDraft) earlyInputRef.current = { input: { type: 'text-paste', data: typed.text.replace(/\n+$/, '') }, afterDraft: true }
     else if (typed) earlyInputRef.current = { input: typed.isPaste ? { type: 'text-paste', data: typed.text } : { type: 'input', data: typed.text.replaceAll('\n', '\r') } }
     claimFocus(term, hadFocus || takesFocusRef.current)
   }, [])
