@@ -105,7 +105,7 @@ Codex asks after the turn: "Implement this plan?" is a menu of its TUI, with no 
 
 ### Requests that Codex reviews itself
 
-With `approvals_reviewer: "auto_review"`, the default of 0.180.0, a second model decides the requests of Codex, and no dialog opens. Codex runs the `PermissionRequest` hook before that, too. So the hook looks for the `turn_context` of the turn in the last 8 MB of the log: with that reviewer the session stays `processing`, and there is no record and no notification. A turn that is not found there counts as one for the user. If a dialog opens in spite of the setting, it is one [without a hook](#a-dialog-without-a-hook).
+With `approvals_reviewer: "auto_review"` and the policy `on-request`, a second model decides the requests of Codex, and no dialog opens. Codex runs the `PermissionRequest` hook before that, too. So the hook looks for the `turn_context` of the turn in the last 8 MB of the log: with both the session stays `processing`, and there is no record and no notification. A turn that is not found there, and a tool of an MCP server, which can have a reviewer of its own, count as for the user. The setting is the default for `-a on-request -s workspace-write` with the login of OpenAI (0.180.0); with `--yolo` nothing asks. If a dialog opens in spite of it (the user changed `/permissions` during the turn, a rule), it is one [without a hook](#a-dialog-without-a-hook).
 
 ### A dialog without a hook
 
