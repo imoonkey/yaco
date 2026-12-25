@@ -78,9 +78,11 @@ test('a file that never loads gives a message and no blank page', async ({ page 
   await openChat(page, project, session, 'phone')
   let reloads = 0
   page.on('request', request => { if (request.isNavigationRequest()) reloads++ })
-  await page.route('**/assets/Terminal-*.js', answerMissing)
+  let missing = 0
+  await page.route('**/assets/Terminal-*.js', route => { missing++; return answerMissing(route) })
   await page.getByRole('button', { name: 'Show terminal' }).tap()
-  await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible()
+  await expect(page.getByRole('alert').getByRole('button', { name: 'Reload' })).toBeVisible()
+  expect(missing).toBe(2)
   await page.waitForTimeout(1500)
   expect(reloads).toBe(1) // And no loop.
 })

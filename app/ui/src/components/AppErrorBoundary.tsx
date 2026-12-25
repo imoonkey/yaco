@@ -1,5 +1,6 @@
 // Without it React removes the whole app after an error while drawing.
 import { Component, useEffect, useState, type ReactNode } from 'react'
+import { useFrozenHistory } from '../hooks/useBackLayer'
 import { isReloading } from '../lib/staleBuild'
 
 const SLOW_RELOAD_MS = 3000
@@ -10,6 +11,7 @@ const ReloadButton = () => (
 
 function Reloading() {
   const [isSlow, setSlow] = useState(false)
+  useFrozenHistory()
   useEffect(() => {
     const timer = setTimeout(() => setSlow(true), SLOW_RELOAD_MS)
     return () => clearTimeout(timer)

@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react'
-import { isReloading } from '../lib/staleBuild'
 
 /** What the back button or the back swipe of a phone closes, the newest last. Each has one entry in
  * the history of the browser. One that returns false stays open. */
@@ -8,6 +7,7 @@ let entries = (window.history.state?.layers as number | undefined) ?? 0
 let scheduled = false
 /** `history.go` tells only later, with a `popstate`, that it is done. */
 let going = false
+let frozen = false
 
 /** After all changes of a render, so that a menu that opens a dialog moves nothing. */
 function sync(): void {
@@ -15,7 +15,7 @@ function sync(): void {
   scheduled = true
   setTimeout(() => {
     scheduled = false
-    if (going || isReloading()) return // `history.go` cancels a reload that has no answer yet.
+    if (going || frozen) return
     while (entries < layers.length) window.history.pushState({ layers: ++entries }, '')
     if (entries > layers.length) {
       going = true
@@ -52,4 +52,15 @@ export function useBackLayer(open: boolean, close: () => void | false): void {
       sync()
     }
   }, [open])
+}
+
+/** For the view of a reload: `history.go` would cancel it while its document has not come. */
+export function useFrozenHistory(): void {
+  useEffect(() => {
+    frozen = true
+    return () => {
+      frozen = false
+      sync()
+    }
+  }, [])
 }
