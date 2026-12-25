@@ -71,3 +71,42 @@ describe('a file with CRLF', () => {
     expect(view().state.doc.toString()).toBe('a\nX\nc\n')
   })
 })
+
+describe('an editor that comes back to the screen', () => {
+  const type = (insert: string) => act(() => { view().dispatch({ changes: { from: 0, insert }, selection: { anchor: insert.length } }) })
+  const back = (content: string, filePath: string) => { cleanup(); render(<Editor content={content} filePath={filePath} />) }
+
+  it('keeps its undo history and its cursor', () => {
+    back('text', 'back.ts')
+    type('new ')
+    back('new text', 'back.ts')
+    expect(view().state.selection.main.head).toBe(4)
+    act(() => { undo(view()) })
+    expect(docText()).toBe('text')
+  })
+
+  it('shows the text that the file has now', () => {
+    const onChange = vi.fn()
+    back('text', 'changed.ts')
+    type('new ')
+    cleanup()
+    render(<Editor content="new text of an agent" filePath="changed.ts" onChange={onChange} />)
+    expect(docText()).toBe('new text of an agent')
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('does not jump again for the same request', () => {
+    const jump = () => render(<Editor content={'1\n2\n3'} filePath="jump.ts" jumpToLine={3} jumpRequestKey={900} />)
+    jump()
+    act(() => { view().dispatch({ selection: { anchor: 0 } }) })
+    cleanup()
+    jump()
+    expect(view().state.selection.main.head).toBe(0)
+  })
+})
+
+it('a request without a line takes the focus only', () => {
+  render(<Editor content={'1\n2'} filePath="focus.ts" jumpRequestKey={901} />)
+  expect(view().hasFocus).toBe(true)
+  expect(view().state.selection.main.head).toBe(0)
+})

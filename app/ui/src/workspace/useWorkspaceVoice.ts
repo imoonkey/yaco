@@ -3,7 +3,7 @@ import { dictate } from '../chat/dictation'
 import { chatOwner } from '../chat/sessionStore'
 import type { UseVoiceReturn, VoiceTargetContext } from '../hooks/useVoice'
 import type { LayoutNode, PreviewMode } from '../hooks/workspaceTypes'
-import { newInsertKey } from '../lib/takeInsert'
+import { newRequestKey } from '../lib/takeRequest'
 import type { InsertRequest } from './context'
 import { isEditorVoiceEligible, editorVoiceTab } from '../components/GlobalVoiceControl'
 
@@ -88,13 +88,13 @@ export function useWorkspaceVoice(opts: UseWorkspaceVoiceOpts) {
     if (!target || !id) return
     if (target.surface === 'editor') {
       if (!editorTargetValid(tree, id, target.filePath, showingTasks)) return
-      setEditorInsert({ text, key: newInsertKey(), instanceId: id, filePath: target.filePath })
+      setEditorInsert({ text, key: newRequestKey(), instanceId: id, filePath: target.filePath })
       showEditor(target.filePath!, id)
     } else {
       const session = target.owner?.name
       if (!session || terminalBindings[id] !== session) return
       if (inChat(session)) dictate(session, text)
-      else setTerminalSend({ text, key: newInsertKey(), instanceId: id })
+      else setTerminalSend({ text, key: newRequestKey(), instanceId: id })
       showTerminal(session)
     }
     voice.confirm(text)

@@ -198,7 +198,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
-  vi.resetModules() // `takeInsert` keeps the last key.
+  vi.resetModules() // `takeRequest` keeps the last key.
 })
 
 // Import Terminal AFTER mocks are set up (dynamic import inside test to
