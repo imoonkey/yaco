@@ -15,7 +15,7 @@
 // there is no shared section header. It renders as the body of a singleton tasks
 // group tab (Cmd+Shift+T opens/focuses it); an editor-bg flex column focused on
 // mouse-down (`setFocusTarget('tasks')`), holding the suspended task screen.
-import { lazy, Suspense, useCallback } from 'react'
+import { Suspense, useCallback } from 'react'
 import { TASKS_FILE_PATH } from '../../hooks/useTaskGraph'
 import {
   useWorkspaceCommands,
@@ -24,13 +24,8 @@ import {
   useWorkspaceSelection,
 } from '../context'
 import { PANEL_META } from '../panelMeta'
+import { LazyTaskScreen } from '../partsAhead'
 import type { PanelDefinition } from '../panelRegistry'
-
-// Own the lazy boundary so the panel is self-contained. The dynamic import path
-// matches the existing one, so the task-screen chunk is shared, not duplicated.
-const LazyTaskScreen = lazy(() =>
-  import('../../tasks/TaskScreen').then((m) => ({ default: m.TaskScreen })),
-)
 
 const TaskScreenFallback = (
   <div className="flex items-center justify-center h-full" style={{ color: 'var(--sol-text-faint)' }}>

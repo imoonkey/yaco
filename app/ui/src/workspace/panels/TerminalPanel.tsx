@@ -1,8 +1,8 @@
-import { lazy, Suspense, useState } from 'react'
+import { Suspense, useState } from 'react'
 import { AgentViewToggle } from '../../chat/AgentViewToggle'
 import { hasChat, showsChat, useAgentView } from '../../chat/agentView'
 import { useChatFiles } from '../../chat/useChatFiles'
-import { LazyChatView } from '../partsAhead'
+import { LazyChatView, LazyTerminal } from '../partsAhead'
 import { VoiceControl } from '../../components/VoiceControl'
 import { ProviderIcon } from '../../components/SessionIcons'
 import {
@@ -14,10 +14,6 @@ import { usePanelInstance } from '../panelInstance'
 import { groupOf, tabsInGroup } from '../panelLayoutModel'
 import { PANEL_META } from '../panelMeta'
 import type { PanelDefinition } from '../panelRegistry'
-
-const LazyTerminal = lazy(() =>
-  import('../../components/Terminal').then(m => ({ default: m.Terminal })),
-)
 
 function Placeholder({ children }: { children: string }) {
   return (
