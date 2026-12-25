@@ -129,7 +129,7 @@ Each answer is one line in `${YACO_HOME}/answers.jsonl` (0600): when, session, p
 
 ### The parent first
 
-`yaco agent ask-parent <child>` sends the open permission request to the session that started the child: the request as one JSON string, what the parent may decide, and the command to allow it. The parent answers with `yaco agent answer`, or does nothing, and then the user is asked. The app server runs the command and keeps the time. -> See: [notifications](../app/ui/notifications.md#a-permission-request-of-a-child)
+`yaco agent ask-parent <child>` sends the open permission request to the session that started the child, from `yaco-app`, a name that no session can have: the request as one JSON string, what the parent may decide, and the command to allow it. The parent answers with `yaco agent answer`, or does nothing, and then the user is asked. The app server runs the command and keeps the time. -> See: [notifications](../app/ui/notifications.md#a-permission-request-of-a-child)
 
 It refuses, with nothing sent, when the parent is gone or another session has its name, when the parent is blocked or has unsent text, and when the screen does not show exactly this request. The limits are words to an agent, not a sandbox: the rights to answer are those of `assertMayAnswer`. `yaco agent send` of an agent is refused while a permission waits, because its Enter would allow what the dialog shows. `by: "user"` in the log is not a proof: an agent can set the environment of the app for its command.
 

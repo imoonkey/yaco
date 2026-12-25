@@ -126,7 +126,12 @@ export function isValidSessionHandle(name: string): boolean {
   return VALID_NAME.test(name);
 }
 
+/** The sender of a message that yaco itself writes. No session can have it, so an agent cannot send
+ * one that looks the same. */
+export const APP_SENDER = "yaco-app";
+
 export function validateName(name: string): void {
+  if (name === APP_SENDER) throw new CliError(ErrCode.USAGE, `Invalid session name: "${name}" is the name of the app.`);
   if (!VALID_NAME.test(name)) {
     throw new CliError(
       ErrCode.USAGE,
