@@ -7,6 +7,7 @@ Tried with 61 made-up sessions, four panes, 1920 and 1440 px.
 - **Fix:** Cmd+Ctrl with an arrow pinned each session on the way, because a modifier key alone counted as input. It left one tab for each.
 - **Fix:** the active tab could be out of view in a narrow strip.
 - **Fix:** a chat that the user read above its end jumped to the end when a split built its pane again, and moved when its width changed.
+- **Fix:** a terminal that got narrower showed old cells after its last column.
 - `Cmd+Ctrl+0` opens the next session that needs the user. `Cmd+K Cmd+←/→` goes to the pane beside.
 - -> See: [sessions-and-terminal.md](main/app/ui/workspace/sessions-and-terminal.md#terminal-tabs), [keyboard.md](main/app/ui/keyboard.md)
 

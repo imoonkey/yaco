@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
 import { DEVICES, FakeSession } from './helpers/chat'
 import { activityPanel, allGroups, createFixtureProject, groupBody, groupTab, selectProject, waitForAppReady, type FixtureProject } from './helpers/workspace'
 
@@ -49,6 +50,17 @@ test('four agents side by side get equal widths, also after one of them closes',
   await page.keyboard.press('Meta+w')
   await expect(allGroups(page)).toHaveCount(3)
   await expect.poll(() => spread(page)).toBeLessThanOrEqual(3)
+})
+
+test('a terminal that gets narrower shows nothing after its last column', async ({ page }) => {
+  await open(page, 'terminal')
+  execFileSync('tmux', ['respawn-pane', '-k', '-t', `=${agents[0].name}:`, `sh -c 'for i in 1 2 3 4 5; do printf "%0180d\\n" $i; done; exec cat'`])
+  const longest = () => page.locator('.xterm-rows').first().evaluate(rows => Math.max(...[...rows.children].map(row => row.textContent!.length)))
+  await expect.poll(longest).toBeGreaterThan(150)
+  for (const agent of agents.slice(1)) await openBeside(page, agent)
+  await expect.poll(() => agents[0].windowSize()).toMatch(/^[45]\dx/)
+  await page.waitForTimeout(500)
+  expect(await longest()).toBeLessThanOrEqual(Number.parseInt(agents[0].windowSize(), 10))
 })
 
 test('the session keys go through the sessions in one tab, and typing keeps it', async ({ page }) => {
