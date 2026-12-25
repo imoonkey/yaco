@@ -166,8 +166,8 @@ export type WorkspaceCommands = {
 
   expandFolderInFiles: (path: string) => void
   /** What was done in the checkout of this folder: a worktree against its base, else the files that
-   * are not committed. */
-  showChangesOf: (folder: string) => void
+   * are not committed. `agent` is the session that comments on lines are for. */
+  showChangesOf: (folder: string, agent: string) => void
   setFilesMode: (mode: 'tree' | 'search') => void
   showQuickOpen: () => void
   closeFocusedSurface: () => boolean

@@ -1581,8 +1581,14 @@ button, input, textarea, select { text-rendering: inherit; }
   color: var(--sol-blue);
 }
 
-[data-copy-line] { cursor: pointer; }
-[data-copy-line]:hover { color: var(--sol-blue) !important; }
+[data-pick-line] { cursor: pointer; }
+[data-pick-line]:hover { color: var(--sol-blue) !important; }
+[data-pick-line][data-picked] { color: var(--sol-text-dark) !important; background: color-mix(in srgb, var(--sol-blue) 28%, transparent) !important; }
+.line-comment { display: flex; flex-direction: column; gap: 6px; padding: 6px 10px; flex-shrink: 0; border-top: 1px solid var(--sol-border); background: var(--sol-bg); color: var(--sol-text); }
+.line-comment-button { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 0 8px; border: 1px solid var(--sol-border); border-radius: calc(4px * var(--round)); background: transparent; white-space: nowrap; cursor: pointer; }
+.line-comment-button:disabled { opacity: 0.5; cursor: default; }
+.line-comment-button[data-variant="add"] { border-color: transparent; background: var(--sol-accent); color: var(--sol-base3); }
+@media (pointer: coarse) { .line-comment-button { min-height: 36px; padding: 0 12px; } }
 
 /* Toolbar visual separator */
 .toolbar-sep {
