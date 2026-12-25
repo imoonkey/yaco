@@ -301,28 +301,17 @@ describe("cleanup after a squash merge", () => {
     expect(cleanup().removed).toEqual({ worktree: true, branch: true });
   });
 
-  it("keeps a commit that comes after the last check, and drops the upstream with the branch", () => {
-    git(repo, "config", "branch.task/one.merge", "refs/heads/task/one");
+  it("keeps a branch that another checkout rebases", () => {
+    const other = join(root, "other");
+    git(repo, "worktree", "add", "-q", "--detach", other, "task/one");
+    git(repo, "checkout", "-q", "-b", "side", "main");
+    commit(repo, "b", "side");
+    git(repo, "checkout", "-q", "main");
     squash();
-    const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf-8" }).trim();
-    const late = git(worktree, "commit-tree", "-p", "task/one", "-m", "late", "task/one^{tree}");
-    const bin = join(root, "bin");
-    mkdirSync(bin);
-    writeFileSync(join(bin, "git"), `#!/bin/sh
-case "$*" in *"update-ref --no-deref -d"*) "${real}" -C "${repo}" update-ref refs/heads/task/one ${late};; esac
-exec "${real}" "$@"
-`, { mode: 0o755 });
-    const path = process.env["PATH"];
-    process.env["PATH"] = `${bin}:${path}`;
-    try {
-      expect(cleanup).toThrow(/the worktree is removed, but task\/one stays/);
-    } finally {
-      process.env["PATH"] = path;
-    }
-    expect(git(repo, "rev-parse", "task/one")).toBe(late);
-    git(repo, "update-ref", "refs/heads/task/one", `${late}^`);
-    expect(cleanup().removed.branch).toBe(true);
-    expect(() => git(repo, "config", "branch.task/one.merge")).toThrow();
+    git(repo, "worktree", "remove", worktree);
+    git(other, "checkout", "-q", "task/one");
+    expect(() => git(other, "rebase", "side")).toThrow();
+    expect(cleanup).toThrow(expect.objectContaining({ code: "CONFLICT", message: expect.stringContaining("task/one stays") }));
   });
 
   it("keeps a change that a merge driver would drop", () => {

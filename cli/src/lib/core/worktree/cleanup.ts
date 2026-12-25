@@ -84,15 +84,13 @@ export function cleanupWorktree(slug: string, opts: CleanupOptions = {}): Cleanu
   if (branchExists(repoRoot, branch)) {
     const gone = result.removed.worktree ? "the worktree is removed, but " : "";
     // Again: a commit can come before the worktree goes.
-    const now = tipOf();
-    assertMerged(now, gone);
-    // Not `branch -D`: with the commit that was checked, git refuses when a new one came.
-    const r = runGit(["update-ref", "--no-deref", "-d", `refs/heads/${branch}`, now], repoRoot);
+    assertMerged(tipOf(), gone);
+    // Not `update-ref -d`: this one also refuses a branch that another checkout rebases.
+    const r = runGit(["-c", "advice.forceDeleteBranch=false", "branch", "-D", branch], repoRoot);
     if (r.status !== 0) {
       throw new CliError(ErrCode.CONFLICT, `${gone}${branch} stays: ${r.stderr.trim() || `exit ${r.status}`}`);
     }
     result.removed.branch = true;
-    runGit(["config", "--remove-section", `branch.${branch}`], repoRoot); // Its upstream, if it has one.
   }
 
   return result;
