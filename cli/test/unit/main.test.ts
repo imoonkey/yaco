@@ -57,12 +57,23 @@ describe("dispatch", () => {
     // confirming the dispatcher hands `paths` to its live handler whose
     // --json output is the runtime path map. (Text mode now returns a
     // `{text}` envelope per the text-render convention, so we assert on JSON.)
-    const { result, area } = await dispatch(["paths", "runtime", "--json"]);
-    expect(area).toBe("paths");
+    const { result } = await dispatch(["paths", "runtime", "--json"]);
     expect(isOk(result)).toBe(true);
     if (isOk(result)) {
       const v = result.value as { yacoHome: string };
       expect(typeof v.yacoHome).toBe("string");
+    }
+  });
+
+  it("gives the provider of a shortcut to the start", async () => {
+    const path = process.env["PATH"];
+    process.env["PATH"] = "/nonexistent";
+    try {
+      const { result } = await dispatch(["claude", "hello", "--json"]);
+      expect(isErr(result) && result.message).toContain("claude");
+      expect(isErr(result) && result.code).toBe("ENV");
+    } finally {
+      process.env["PATH"] = path;
     }
   });
 
@@ -79,8 +90,7 @@ describe("dispatch", () => {
     // `install --help` lands at handleInstall(["--help"]) and returns the
     // install-specific help shape. The dispatcher's job is to peel the area
     // token; the help body is the handler's marker that it actually ran.
-    const { result, area } = await dispatch(["install", "--help"]);
-    expect(area).toBe("install");
+    const { result } = await dispatch(["install", "--help"]);
     expect(isOk(result)).toBe(true);
     if (isOk(result)) {
       const v = result.value as { help?: string };
@@ -90,8 +100,7 @@ describe("dispatch", () => {
   });
 
   it("task area is live: bare `yaco task` returns help, not a stub", async () => {
-    const { result, area } = await dispatch(["task"]);
-    expect(area).toBe("task");
+    const { result } = await dispatch(["task"]);
     expect(isOk(result)).toBe(true);
     if (isOk(result)) {
       const v = result.value as { help?: string };
@@ -101,8 +110,7 @@ describe("dispatch", () => {
   });
 
   it("worktree area is live: bare `yaco worktree` returns help, not a stub", async () => {
-    const { result, area } = await dispatch(["worktree"]);
-    expect(area).toBe("worktree");
+    const { result } = await dispatch(["worktree"]);
     expect(isOk(result)).toBe(true);
     if (isOk(result)) {
       const v = result.value as { help?: string; status?: string };
@@ -113,8 +121,7 @@ describe("dispatch", () => {
   });
 
   it("agent area is live: bare `yaco agent` returns help, not a stub", async () => {
-    const { result, area } = await dispatch(["agent"]);
-    expect(area).toBe("agent");
+    const { result } = await dispatch(["agent"]);
     expect(isOk(result)).toBe(true);
     if (isOk(result)) {
       const v = result.value as { help?: string };

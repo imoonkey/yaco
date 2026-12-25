@@ -21,24 +21,7 @@ import { handleProject } from "./commands/project/index.ts";
 import { handlePlan } from "./commands/plan/index.ts";
 import { hasProvider, listProviderIds } from "./lib/core/agent/providers/index.ts";
 
-const AREAS = [
-  "agent",
-  "task",
-  "worktree",
-  "schedule",
-  "align",
-  "init",
-  "install",
-  "uninstall",
-  "doctor",
-  "paths",
-  "project",
-  "plan",
-  "gate",
-] as const;
-type Area = (typeof AREAS)[number];
-
-const AREA_HELP: Record<Area, string> = {
+const AREA_HELP = {
   agent: "Start / send / capture / kill / status / rename tmux-backed agent sessions",
   task: "Read and mutate the project task graph",
   worktree: "Create, merge, and clean up git worktrees per task slug",
@@ -53,6 +36,8 @@ const AREA_HELP: Record<Area, string> = {
   plan: "Promote the plan directory into a private, colocated git repo",
   gate: "Run the repo's exit gate (verify/doc/review/qa floor) against the session's diff",
 };
+type Area = keyof typeof AREA_HELP;
+const AREAS = Object.keys(AREA_HELP) as Area[];
 
 function helpText(): string {
   const rows = AREAS.map((a) => `  ${a.padEnd(10)} ${AREA_HELP[a]}`).join("\n");
@@ -105,11 +90,7 @@ function isArea(value: string): value is Area {
   return (AREAS as readonly string[]).includes(value);
 }
 
-async function dispatch(argv: string[]): Promise<{
-  result: Result<unknown>;
-  area?: Area;
-  json: boolean;
-}> {
+async function dispatch(argv: string[]): Promise<{ result: Result<unknown>; json: boolean }> {
   const top = parseArgs(argv);
   const json = "json" in top.flags;
 
@@ -122,35 +103,14 @@ async function dispatch(argv: string[]): Promise<{
     return { result: ok({ help: helpText() }), json };
   }
 
-  if (hasProvider(area)) {
-    const idx = argv.indexOf(area);
-    const rest = idx >= 0 ? argv.slice(idx + 1) : [];
-    try {
-      const result = await runStart([area, ...rest], { json });
-      return { result, area: "agent", json };
-    } catch (e) {
-      return { result: toErr(e), area: "agent", json };
-    }
-  }
-
-  if (!isArea(area)) {
-    return {
-      result: new CliError(
-        ErrCode.USAGE,
-        `unknown area: ${area}. Run \`yaco --help\` for the list.`,
-      ).toResult(),
-      json,
-    };
-  }
-
-  const idx = argv.indexOf(area);
-  const sub = idx >= 0 ? argv.slice(idx + 1) : [];
-
+  const run: AreaHandler | undefined = hasProvider(area)
+    ? (rest, opts) => runStart([area, ...rest], opts)
+    : isArea(area) ? HANDLERS[area] : undefined;
   try {
-    const result = await HANDLERS[area](sub, { json });
-    return { result, area, json };
+    if (!run) throw new CliError(ErrCode.USAGE, `unknown area: ${area}. Run \`yaco --help\` for the list.`);
+    return { result: await run(argv.slice(argv.indexOf(area) + 1), { json }), json };
   } catch (e) {
-    return { result: toErr(e), area, json };
+    return { result: toErr(e), json };
   }
 }
 
