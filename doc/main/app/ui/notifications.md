@@ -27,7 +27,7 @@ tab still gets interrupted. There is no capped notification inbox.
 | Class | What | Ends |
 |---|---|---|
 | **Interrupt** and a row in "Needs you" | a question, a permission, a trust screen, a crash, a blocked task | when it is over, or the user dismisses it |
-| **Interrupt** and a row in "Your turn" | the **answer**: the first turn that ends after a message of the user. **Finished**: the first time after that message that the session is idle and no session below it works; when the last agent ends and does not wake the session, the row says "Agents finished". A **question in the text**: `?` or `？` in the last 200 characters of the closing message | read, a new message of the user, or 3 days |
+| **Interrupt** and a row in "Your turn" | the **answer**: the first turn that ends after a message of the user. **Finished**: the first time after that message that the session is idle and no session below it works; when the last agent ends and does not wake the session, the row says "Agents finished". A **question in the text**: `?` or `？` in the last 200 characters of the closing message, the first one after a message of the user | read, a new message of the user, or 3 days |
 | **Quiet row** in "Your turn" | another idle of the session, with no work below it | the same |
 | **History** in "Recent" | all other ends of turns, those of sessions that an agent started, and each `task_done` | `Clear` |
 

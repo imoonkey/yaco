@@ -889,6 +889,31 @@ describe('engine — which idles interrupt', () => {
     await turn('started', userAt, works())
     await turn('w1 完成。要继续吗？', userAt, works())
     expect(news).toEqual(['started', 'w1 完成。要继续吗？'])
+
+    await turn('Still open: go on?', userAt, works())
+    expect(news).toHaveLength(2)
+    expect(state.lastSnapshot!.ready).toMatchObject([{ message: 'Still open: go on?', interrupt: false }])
+    const next = ISO(state.nowMs)
+    await turn('ok', next, works())
+    await turn('And this?', next, works())
+    expect(news.slice(2)).toEqual(['ok', 'And this?'])
+    engine.stop()
+  })
+
+  it('the end of all work interrupts, also when it repeats a question', async () => {
+    const { engine, state, news, set, turn, works, rests } = await orchestrator()
+    await engine.start()
+    const first = ISO(state.nowMs)
+    await turn('started. Is A fine?', first, works())
+    await turn('all is done. Is A fine?', first, rests())
+    expect(news).toEqual(['started. Is A fine?', 'all is done. Is A fine?'])
+
+    const waits = await turn('I wait. Is B fine?', ISO(state.nowMs), works())
+    state.nowMs += MIN
+    const done = rests()
+    state.nowMs += FINISHED_HOLD_MS
+    await set(waits, done)
+    expect(news.slice(2)).toEqual(['I wait. Is B fine?', 'I wait. Is B fine?'])
     engine.stop()
   })
 

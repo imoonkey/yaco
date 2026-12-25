@@ -364,8 +364,20 @@ function newsOf(edges: YacoEvent[]): YacoEvent[] {
   })
 }
 
-export const newsGenerations = (events: YacoEvent[]): Set<string> =>
-  new Set([...idleEdges(events).values()].flatMap(newsOf).map((ev) => ev.id))
+/** The news that interrupt: only the first question in the text after a message of the user. */
+function alertsOf(edges: YacoEvent[]): YacoEvent[] {
+  const asked = new Set<string>()
+  return newsOf(edges).filter((ev) => {
+    const { userAt, notice, finished } = metaOf(ev)
+    if (userAt === undefined || !asks(notice)) return true
+    const isRepeat = asked.has(userAt)
+    asked.add(userAt)
+    return finished || !isRepeat
+  })
+}
+
+export const alertGenerations = (events: YacoEvent[]): Set<string> =>
+  new Set([...idleEdges(events).values()].flatMap(alertsOf).map((ev) => ev.id))
 
 export function newsToKeep(events: readonly YacoEvent[], { project, name, userAt }: Pick<LiveSession, 'project' | 'name' | 'userAt'>): YacoEvent[] {
   const news = newsOf(idleEdges(events).get(liveKey(project, name)) ?? []).filter((ev) => userAt !== undefined && metaOf(ev).userAt === userAt)
