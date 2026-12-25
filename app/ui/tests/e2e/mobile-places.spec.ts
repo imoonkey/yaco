@@ -75,7 +75,7 @@ test('the tap on a notification shows the end of a chat that was left further up
 
   await readAt(page, 20)
   await pane(page, 'Browse').click()
-  await page.getByRole('button', { name: other.name }).click()
+  await selectProject(page, other.name)
   await expect(page.getByText(session.name, { exact: true })).toHaveCount(0)
   await tap()
   await expect(answer(page, 39)).toBeInViewport()

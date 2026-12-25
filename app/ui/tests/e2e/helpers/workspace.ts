@@ -167,10 +167,14 @@ export async function openWorkspace(page: Page): Promise<ProjectInfo> {
   return project
 }
 
-/** Select a named project once its sidebar button is present. */
+/** Select a named project once its sidebar button is present. On a phone it can be behind `+N`. */
 export async function selectProject(page: Page, name: string): Promise<void> {
-  await expect(page.locator('button', { hasText: name }).first()).toBeVisible({ timeout: 10_000 })
-  await page.locator('button', { hasText: name }).first().click()
+  const project = page.locator('button', { hasText: name }).first()
+  const more = page.getByRole('button', { name: /^\+\d+ more projects/ })
+  await expect(async () => {
+    if (!await project.isVisible() && await more.isVisible()) await more.click({ timeout: 1000 })
+    await project.click({ timeout: 1000 })
+  }).toPass({ timeout: 10_000 })
 }
 
 /** Provision a fresh isolated project, load the app, and select it. The standard

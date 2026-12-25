@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { createFixtureProject, openFileViaSearch, type FixtureProject } from './helpers/workspace'
+import { createFixtureProject, openFileViaSearch, selectProject, type FixtureProject } from './helpers/workspace'
 
 // V1 task workspace: a single stacked graph workspace. No Board/List/Archive
 // panels, no milestone columns, no horizontal pan/zoom canvas — roots stack
@@ -836,7 +836,7 @@ test.describe('Task workspace (more rows than the view)', () => {
     const page = await context.newPage()
     try {
       await page.goto('/')
-      await page.locator('button', { hasText: fixture.name }).first().tap()
+      await selectProject(page, fixture.name)
       await page.keyboard.press('Meta+Shift+t')
       await page.getByRole('button', { name: 'Filter', exact: true }).tap()
       const chips = page.getByRole('group', { name: 'State filter' }).getByRole('button')
@@ -854,7 +854,7 @@ test.describe('Task workspace (more rows than the view)', () => {
     const page = await context.newPage()
     try {
       await page.goto('/')
-      await page.locator('button', { hasText: fixture.name }).first().tap()
+      await selectProject(page, fixture.name)
       await page.keyboard.press('Meta+Shift+t')
       await expect(taskNodes(page).first()).toBeVisible({ timeout: 15_000 })
       const cdp = await context.newCDPSession(page)
