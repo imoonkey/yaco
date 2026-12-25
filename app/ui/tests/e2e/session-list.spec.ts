@@ -85,14 +85,16 @@ test('no row moves while the pointer is on the list', async ({ page }) => {
   await expect.poll(async () => (await order(page)).indexOf(last)).toBeLessThan(5)
 })
 
-test('the Tab key reaches pin and kill, and the keyboard uses them', async ({ page }) => {
+test('the Tab key reaches pin and kill, and the keyboard uses them', async ({ page, browserName }) => {
+  // Safari on the Mac steps over buttons without Option.
+  const tab = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab'
   const actions = row(page, 'quiet-00').locator('.session-actions')
   await expect(actions).toHaveCSS('opacity', '0')
   await actions.getByRole('button', { name: /^Pin / }).focus()
-  await page.keyboard.press('Tab')
+  await page.keyboard.press(tab)
   await expect(actions.getByRole('button', { name: /^Kill session/ })).toBeFocused()
   await expect(actions).toHaveCSS('opacity', '1')
-  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press(`Shift+${tab}`)
   await page.keyboard.press('Enter')
   await expect(groups(page).first()).toContainText('Pinned')
   await expect(rows(page).first()).toContainText('quiet-00')

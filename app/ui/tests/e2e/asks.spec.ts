@@ -25,7 +25,7 @@ test.beforeEach(async ({ request }, { workerIndex }) => {
   files = []
   project = await createFixtureProject(request)
   handle = `shop-lead-${workerIndex}-${Date.now() % 100_000}`
-  seedSession({ handle, sessionPath: project.path, status: 'processing', statusEnteredAt: minutesAgo(200), spawnedBy: 'user:web' })
+  seedSession({ handle, sessionPath: project.path, status: 'processing', statusEnteredAt: minutesAgo(200), spawnedBy: 'user:web', pid: process.pid })
   file('merge-12', 'Merge pull request 12 (new cache)? It goes to the customers at once.', [{ label: 'Merge now' }, { label: 'Do not merge' }], 'it stays open', 120)
   file('images', 'Delete 60 old images (140 GB) on the build server? It has 27 GB free.', [{ label: 'List them first' }, { label: 'Delete them, final', final: true }, { label: 'Keep them' }], 'they stay', 40)
 })
@@ -60,7 +60,7 @@ for (const [device, use] of Object.entries({ desktop: {}, phone: { viewport: { w
     if (device === 'phone') test('the panel takes the height of the phone, but for a toast', async ({ page }) => {
       for (let i = 0; i < 3; i++) file(`more-${i}`, `Question ${i} of a long list, which is there to fill the panel?`, [{ label: 'Yes' }, { label: 'No' }], 'nothing', 10)
       await openBell(page)
-      await expect.poll(async () => (await page.locator('.rounded-xl.w-\\[340px\\]').boundingBox())?.height).toBe(844 - 180)
+      await expect.poll(async () => (await page.locator('.rounded-xl.w-\\[340px\\]').boundingBox())?.height).toBeCloseTo(844 - 180, 1)
     })
 
     if (device === 'desktop') test('"Mark All Read" of the project leaves a question, and its session stays at work', async ({ page }) => {

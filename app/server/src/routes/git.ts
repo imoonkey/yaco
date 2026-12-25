@@ -4,6 +4,7 @@ import { realpath } from 'fs/promises'
 import { join, dirname, basename, relative, sep } from 'path'
 import { readGit, type GitRead } from '../lib/read-git'
 import { editorText } from '../lib/line-ends'
+import { argumentName, diskNames, indexName } from '../lib/disk-names'
 import { fail } from '../lib/response'
 import { shareNext, type Runs } from '../lib/share-running'
 import { getColocatedRepos } from '../lib/colocatedRepos'
@@ -129,6 +130,14 @@ async function resolveBaseline(projectPath: string, filePath: string): Promise<F
   return { cwd: dirname(real), relPath: basename(real) }
 }
 
+/** For a file that git knows under another case than the disk has. */
+async function indexedFileRepo({ cwd, relPath }: FileRepo): Promise<FileRepo | null> {
+  const real = await realpath(cwd).catch(() => cwd)
+  const root = repoRoot(real)
+  const name = root && await indexName(root, join(relative(root, real), relPath))
+  return name ? { cwd: root, relPath: name } : null
+}
+
 function parseShortstat(output: string): { added: number; deleted: number } {
   const added = output.match(/(\d+) insertion/)
   const deleted = output.match(/(\d+) deletion/)
@@ -206,21 +215,26 @@ async function resolveRepoStatus(projectPath: string, prefix: string): Promise<R
     return { prefix, changes: gitSnapshots.get(key) ?? [], fresh: false }
   }
 
+  // By count and not by length: git can give the folder in another Unicode form than the disk.
+  const depth = folder.split('/').length - 1
+  const inFolder = (path: string) => path.split('/').slice(depth).join('/')
+  const isInFolder = (path: string) => path.normalize('NFC').startsWith(folder.normalize('NFC'))
   const all = result.stdout.split('\0').filter(Boolean)
   const newFiles = all.some(entry => entry.startsWith('?? ') && entry.endsWith('/')) ? await untrackedFiles(cwd) : null
   // A folder with only repositories in it, such as worktrees, stays one entry.
-  const isListed = (entry: string) => entry.startsWith('?? ') && !!newFiles?.some(file => file.startsWith(entry.substring(3 + folder.length)))
+  const isListed = (entry: string) => entry.startsWith('?? ') && !!newFiles?.some(file => file.startsWith(inFolder(entry.substring(3))))
   const entries = all.filter(entry => !isListed(entry))
-  const changes: GitChange[] = []
+  const found: GitChange[] = []
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i]
     const xy = entry.substring(0, 2)
-    const path = prefix + entry.substring(3 + folder.length)
     const old = /[RC]/.test(xy) ? entries[++i] : undefined
-    const from = xy.includes('R') && old?.startsWith(folder) ? prefix + old.substring(folder.length) : undefined
-    changes.push({ path, status: parseStatus(xy), ...(from && { from }) })
+    const from = xy.includes('R') && old !== undefined && isInFolder(old) ? prefix + inFolder(old) : undefined
+    found.push({ path: inFolder(entry.substring(3)), status: parseStatus(xy), ...(from && { from }) })
   }
-  for (const path of newFiles ?? []) changes.push({ path: prefix + path, status: 'U' })
+  for (const path of newFiles ?? []) found.push({ path, status: 'U' })
+  const names = await diskNames(cwd, found.map(({ path }) => path))
+  const changes = found.map((change, i): GitChange => ({ ...change, path: prefix + names[i] }))
 
   gitSnapshots.set(key, changes)
   const stats = statResult.ok ? parseShortstat(statResult.stdout) : { added: 0, deleted: 0 }
@@ -282,8 +296,13 @@ app.get('/:project/baseline', withProject, async (c) => {
     return c.json({ error: 'invalid path' }, 400)
   }
 
-  const { cwd, relPath } = await resolveBaseline(proj.path, filePath)
-  const result = await git(cwd, ['show', `HEAD:./${relPath}`])
+  const file = await resolveBaseline(proj.path, filePath)
+  const show = ({ cwd, relPath }: FileRepo) => git(cwd, ['show', `HEAD:./${relPath}`])
+  let result = await show(file)
+  if (result.code === 128) {
+    const indexed = await indexedFileRepo(file)
+    if (indexed) result = await show(indexed)
+  }
   if (!result.ok) {
     if (result.code === 128) return c.json({ content: '', exists: false })
     return fail(c, 500, 'git baseline failed')
@@ -297,7 +316,7 @@ async function withOldPath(cwd: string, range: string[], path: string, diff: str
   const renames = (await git(cwd, ['diff', '--relative', '--name-status', '-z', '--diff-filter=R', ...range, '--'])).stdout.split('\0')
   for (let i = 0; i + 2 < renames.length; i += 3) {
     // The filter: a file that became a folder of its name matches all files in it.
-    if (renames[i + 2] === path) return (await git(cwd, ['diff', '--diff-filter=R', ...range, '--', renames[i + 1], path])).stdout
+    if (renames[i + 2] === path || renames[i + 2] === argumentName(path)) return (await git(cwd, ['diff', '--diff-filter=R', ...range, '--', renames[i + 1], path])).stdout
   }
   return diff
 }
@@ -332,12 +351,17 @@ app.get('/:project/diff', withProject, async (c) => {
 
   // Only a colocated repo gets its own root: git never runs in the target of a symlink.
   const colocated = await colocatedFileRepo(proj.path, filePath)
-  const { cwd, relPath } = colocated ?? { cwd: proj.path, relPath: filePath }
+  const file = colocated ?? { cwd: proj.path, relPath: filePath }
+  const { cwd, relPath } = file
+  const diffHead = async (repo: FileRepo) =>
+    await withOldPath(repo.cwd, ['HEAD'], repo.relPath, (await git(repo.cwd, ['diff', 'HEAD', '--', repo.relPath])).stdout)
+    || (await git(repo.cwd, ['diff', '--cached', 'HEAD', '--', repo.relPath])).stdout
 
-  let diff = await withOldPath(cwd, ['HEAD'], relPath, (await git(cwd, ['diff', 'HEAD', '--', relPath])).stdout)
+  let diff = await diffHead(file)
 
   if (!diff) {
-    diff = (await git(cwd, ['diff', '--cached', 'HEAD', '--', relPath])).stdout
+    const indexed = await indexedFileRepo(file)
+    if (indexed) return c.json({ diff: await diffHead(indexed) })
   }
 
   // Not for a path outside the project (a symlink): git would show its content.

@@ -9,6 +9,7 @@ import { getProjectGitignore, type PathIgnore } from '../lib/gitignore'
 import { getColocatedRepos } from '../lib/colocatedRepos'
 import { FILE_SIZE_LIMIT, RAW_FILE_SIZE_LIMIT } from '../lib/constants'
 import { buildSearchIndex, shouldIgnoreEntry } from '../lib/search-index'
+import { differOnlyInForm } from '../lib/disk-names'
 import { editorText, isCrlf, withCrlf } from '../lib/line-ends'
 import { withKeyedLock } from '../lib/keyed-lock'
 import { fail } from '../lib/response'
@@ -100,13 +101,15 @@ const takeName = <T>(project: string, fn: () => Promise<T>): Promise<T> => withK
 /** The page moves all selected files at once, and a rename writes over a file without a word. False
  * when the name is taken. */
 const renameToFree = (project: string, from: string, to: string): Promise<boolean> => takeName(project, async () => {
-  // On a case-insensitive disk, `a` → `A` finds the source itself as the target.
-  const isCaseChange = from.toLowerCase() === to.toLowerCase()
   const [source, target] = await Promise.all([lstat(from), lstat(to).catch((err: NodeJS.ErrnoException) => {
     if (err.code !== 'ENOENT') throw err
     return null
   })])
-  if (target && !(isCaseChange && target.ino === source.ino && target.dev === source.dev)) return false
+  if (target) {
+    // The disk of a Mac finds `a` also as `A`: the folder then has no entry with the new name.
+    const isSource = target.ino === source.ino && target.dev === source.dev && differOnlyInForm(from, to)
+    if (!isSource || (await readdir(dirname(to))).includes(basename(to))) return false
+  }
   await fsRename(from, to)
   return true
 })

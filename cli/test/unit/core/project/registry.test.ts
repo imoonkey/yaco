@@ -198,3 +198,10 @@ describe("addProject and removeProject", () => {
     );
   });
 });
+
+it.skipIf(!existsSync(root.toUpperCase()))("knows a folder also in another case, on a disk that ignores it", () => {
+  const path = realDir("Folder");
+  addProject({ name: "one", path: join(root, "folder") });
+  expect(readProjects()).toEqual([{ name: "one", path }]);
+  expect(() => addProject({ name: "two", path: join(root, "FOLDER") })).toThrow("already registered");
+});

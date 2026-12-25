@@ -73,6 +73,13 @@ describe('rename onto an existing entry', () => {
 })
 
 describe('rename onto another name of the same file', () => {
+  it('answers 409 for a hard link that differs only in the Unicode form', async ({ skip }) => {
+    const [oldPath, newPath] = ['é.txt'.normalize('NFD'), 'é.txt'.normalize('NFC')]
+    await writeFile(join(project, oldPath), '')
+    await link(join(project, oldPath), join(project, newPath)).catch(() => skip('the disk has one name for both'))
+    expect((await post('rename', { oldPath, newPath })).status).toBe(409)
+  })
+
   it('answers 409 for a hard link', async () => {
     await writeFile(join(project, 'a.txt'), 'A')
     await link(join(project, 'a.txt'), join(project, 'b.txt'))
