@@ -1,4 +1,4 @@
-import { readdirSync, statSync } from 'node:fs'
+import { readdirSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, expect, type Page } from '@playwright/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
@@ -29,6 +29,7 @@ const chat = (page: Page) => page.getByTestId('chat-view')
 const composer = (page: Page) => chat(page).getByRole('textbox', { name: 'Message' })
 const thumbs = (page: Page) => chat(page).locator('.chat-composer').getByRole('img')
 const logged = (page: Page) => page.getByTestId('chat-scroller').locator('[data-chat-kind="user"]')
+const pictures = (page: Page) => page.getByTestId('chat-scroller').getByRole('img', { name: /^Image/ })
 const alert = (page: Page) => chat(page).getByRole('alert')
 
 async function openChat(page: Page, project: FixtureProject, session: string, device: Device): Promise<void> {
@@ -87,12 +88,31 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await page.reload()
         await expect(composer(page)).toHaveValue('What is in these?')
         await expect(thumbs(page)).toHaveCount(2)
+        const sent = await thumbs(page).evaluateAll(all => all.map(img => (img as HTMLImageElement).src.split('/').at(-1)!))
         await chat(page).getByRole('button', { name: 'Send' }).click()
         await expect(page.getByTestId('chat-sent').getByRole('img')).toHaveCount(2)
         await expect(thumbs(page)).toHaveCount(0)
 
-        await expect(logged(page)).toHaveText(/^What is in these\?\s*Image #1\s*Image #2\s*$/, { timeout: 15_000 })
+        await expect(logged(page)).toHaveText('What is in these?', { timeout: 15_000 })
         await expect(page.getByTestId('chat-sent')).toHaveCount(0)
+        // The pictures come from the log now, also when the server deleted what was attached.
+        const colors = () => pictures(page).evaluateAll(all => all.map((img) => {
+          const canvas = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d')!
+          canvas.drawImage(img as HTMLImageElement, 0, 0)
+          return [...canvas.getImageData(0, 0, 1, 1).data.slice(0, 3)].join()
+        }))
+        await expect.poll(colors).toEqual(['255,0,0', '0,0,255'])
+        for (const name of sent) rmSync(join(dir, name), { force: true })
+        await page.reload()
+        await expect.poll(colors).toEqual(['255,0,0', '0,0,255'])
+
+        await pictures(page).last().click()
+        const large = page.getByRole('dialog').getByRole('img')
+        await expect(large).toBeVisible()
+        expect((await large.boundingBox())!.width).toBe(200)
+        if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/images-large-${device}-${provider}.png` })
+        await page.keyboard.press('Escape')
+        await expect(page.getByRole('dialog')).toHaveCount(0)
         if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/images-sent-${device}-${provider}.png` })
       })
 
@@ -137,8 +157,10 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await give('drop')
         await expect(thumbs(page)).toHaveCount(2)
         await chat(page).getByRole('button', { name: 'Send' }).click()
-        await expect(logged(page)).toHaveText(/^\s*Image #1\s*Image #2\s*$/, { timeout: 15_000 })
-        await expect(page.getByTestId('chat-sent')).toHaveCount(0)
+        await expect(page.getByTestId('chat-sent')).toHaveCount(1)
+        await expect(page.getByTestId('chat-sent')).toHaveCount(0, { timeout: 15_000 })
+        await expect(pictures(page)).toHaveCount(2)
+        await expect(logged(page)).toHaveCount(0)
       })
     })
   }

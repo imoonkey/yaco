@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, use
 import { flushSync } from 'react-dom'
 import { ArrowDown, Copy, X } from 'lucide-react'
 import { toast } from 'sonner'
+import { chatImageUrl, uploadUrl } from '../hooks/useApi'
 import { writeTextToClipboard } from '../lib/clipboard'
 import { AgentText } from './AgentText'
 import { AsyncQuestion } from './AsyncQuestion'
@@ -20,7 +21,7 @@ import { SubagentGroup, type SubagentRows } from './SubagentGroup'
 import { foldSubagents } from './subagents'
 import { SubagentView } from './SubagentView'
 import { ToolGroup, type Disclosures } from './ToolGroup'
-import { isCommand, lastFolder, liveItems, openQuestion, openTurnStart, textAboveChoices, toBlocks, visibleItems, visibleTail, type ChatBlock, type FrozenTail, type MessageItem, type SentMessage, type Transcript } from './transcript'
+import { isCommand, lastFolder, liveItems, openQuestion, openTurnStart, textAboveChoices, toBlocks, visibleItems, visibleTail, withoutLastMarks, type ChatBlock, type FrozenTail, type MessageItem, type SentMessage, type Transcript } from './transcript'
 import { usePromptNav } from './usePromptNav'
 import { useReadingPlace } from './useReadingPlace'
 import { UserText } from './UserText'
@@ -168,7 +169,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
             </div>
           )}
           <Blocks
-            handle={handle} blocks={blocks} laidFrom={frozen?.laidFrom} asked={asked} questionId={`${page.logId} ${asked?.key}`} onAnswer={stillOpen ? onAnswer : null}
+            handle={handle} logId={page.logId} blocks={blocks} laidFrom={frozen?.laidFrom} asked={asked} questionId={`${page.logId} ${asked?.key}`} onAnswer={stillOpen ? onAnswer : null}
             disclosures={disclosures} running={running} pendingFrom={pendingFrom} place={place} renderIn={renderIn}
             subagents={subagents}
           />
@@ -215,6 +216,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
 }
 
 interface BlocksProps extends Pick<MessageListProps, 'handle' | 'running' | 'place' | 'onAnswer'> {
+  logId: string | null
   blocks: ChatBlock[]
   laidFrom: number | undefined
   asked: ReturnType<typeof openQuestion>
@@ -225,7 +227,7 @@ interface BlocksProps extends Pick<MessageListProps, 'handle' | 'running' | 'pla
   renderIn: (folder?: string | null) => (text: string) => string
 }
 
-const Blocks = memo(function Blocks({ handle, blocks, laidFrom, asked, questionId, onAnswer, disclosures, subagents, running, pendingFrom, place, renderIn }: BlocksProps) {
+const Blocks = memo(function Blocks({ handle, logId, blocks, laidFrom, asked, questionId, onAnswer, disclosures, subagents, running, pendingFrom, place, renderIn }: BlocksProps) {
   const askedItem = useMemo(() => asked && { ...asked, text: textAboveChoices(asked) }, [asked])
   return blocks.map(block => (
     <div
@@ -239,7 +241,7 @@ const Blocks = memo(function Blocks({ handle, blocks, laidFrom, asked, questionI
         : block.kind === 'subagents'
         ? <SubagentGroup items={block.items} rows={subagents} />
         : (asked?.key !== block.key || asked.questions.length === 1)
-          && <Message item={askedItem?.key === block.key ? askedItem : block.item} render={renderIn(block.item.folder)} open={disclosures.open.has(block.key)} onToggle={disclosures.set} />}
+          && <Message handle={handle} logId={logId} item={askedItem?.key === block.key ? askedItem : block.item} render={renderIn(block.item.folder)} open={disclosures.open.has(block.key)} onToggle={disclosures.set} />}
       {asked?.key === block.key && (
         <AsyncQuestion handle={handle} id={questionId} questions={asked.questions} onAnswer={onAnswer} />
       )}
@@ -283,7 +285,9 @@ function holdDisclosure(e: MouseEvent, scroller: HTMLElement): void {
   scroller.scrollTop += row.getBoundingClientRect().top - before
 }
 
-const Message = memo(function Message({ item, render, open, onToggle }: {
+const Message = memo(function Message({ handle, logId, item, render, open, onToggle }: {
+  handle: string
+  logId: string | null
   item: MessageItem
   render: (text: string) => string
   open: boolean
@@ -291,7 +295,7 @@ const Message = memo(function Message({ item, render, open, onToggle }: {
 }) {
   switch (item.kind) {
     case 'user':
-      return <UserText id={item.key} text={item.text} open={open} onToggle={onToggle} />
+      return <UserMessage handle={handle} logId={logId} item={item} open={open} onToggle={onToggle} />
     case 'agent':
       return <AgentText id={item.key} from={item.from} text={item.text} open={open} onToggle={onToggle} />
     case 'assistant':
@@ -307,6 +311,24 @@ const Message = memo(function Message({ item, render, open, onToggle }: {
       return <div className="chat-notice" data-chat-kind="interrupted">Interrupted</div>
   }
 })
+
+function UserMessage({ handle, logId, item: { key, text, images = 0 }, open, onToggle }: {
+  handle: string
+  logId: string | null
+  item: MessageItem & { kind: 'user' }
+  open: boolean
+  onToggle: (ids: string[], open: boolean) => void
+}) {
+  if (images === 0 || logId === null) return <UserText id={key} text={text} open={open} onToggle={onToggle} />
+  const words = withoutLastMarks(text)
+  // As `SentBubble`, so that the change to the record moves nothing.
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <ImageStrip urls={Array.from({ length: images }, (_, i) => chatImageUrl(handle, logId, key, i))} />
+      {words && <UserText id={key} text={words} open={open} onToggle={onToggle} />}
+    </div>
+  )
+}
 
 const clockTime = (ts: string): string => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
 
@@ -334,7 +356,7 @@ function SentBubble({ message, waits, onDismiss, open, onToggle }: {
   ].filter(Boolean).join(' · ')
   return (
     <div className="flex flex-col items-end gap-1" data-testid="chat-sent" data-state={message.state}>
-      <ImageStrip images={message.images ?? []} />
+      <ImageStrip urls={(message.images ?? []).map(uploadUrl)} />
       {message.text.trim() && <UserText id={sentRow(message)} text={message.text} open={open} onToggle={onToggle} dimmed />}
       {unconfirmed && (
         <div className="flex items-center gap-1 text-ui-sm" style={{ color: 'var(--sol-text)' }}>

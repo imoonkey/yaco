@@ -518,6 +518,10 @@ export async function uploadImage(image: Blob): Promise<string> {
 
 export const uploadUrl = (name: string): string => `${API}/uploads/${encodeURIComponent(name)}`
 
+/** `key` is that of the item in the transcript `logId`. */
+export const chatImageUrl = (name: string, logId: string, key: string, index: number): string =>
+  `${API}/sessions/${encodeURIComponent(name)}/chat-images/${encodeURIComponent(logId)}/${Number.parseInt(key, 10)}/${index}`
+
 const CONTINUE_LIMIT_MS = 5 * 60_000
 
 export const continueStopped = (sessions: string[]): Promise<void> =>

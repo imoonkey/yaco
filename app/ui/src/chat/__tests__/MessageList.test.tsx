@@ -232,6 +232,14 @@ describe('messages', () => {
     mount([item(1, { kind: 'user', text })])
     expect(within(screen.getByTestId('chat-scroller')).queryByRole('button')).toBeNull()
   })
+  it('draws the pictures of a prompt from its record, without the marks at the end, and a click shows one large', () => {
+    mount([item(5, { kind: 'user', text: 'is [Image #1] better? [Image #1] [Image #2]', images: 2 }), item(9, { kind: 'user', text: '[Image #1]', images: 1 })])
+    const pictures = screen.getAllByRole<HTMLImageElement>('img', { name: /^Image/ })
+    expect(pictures.map(img => new URL(img.src).pathname)).toEqual(['5/0', '5/1', '9/0'].map(end => `/api/sessions/a/chat-images/l/${end}`))
+    expect([...document.querySelectorAll('.chat-bubble')].map(node => node.textContent)).toEqual(['is Image #1 better?'])
+    fireEvent.click(pictures[1]!)
+    expect(within(screen.getByRole('dialog')).getByRole<HTMLImageElement>('img').src).toBe(pictures[1]!.src)
+  })
   it('folds a message that is on its way too', () => {
     const sent: SentMessage = { id: 1, text: LONG, state: 'pending', queued: false, logId: 'l', after: 0 }
     mount([], { sent: [sent] })

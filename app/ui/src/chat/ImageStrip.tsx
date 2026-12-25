@@ -1,21 +1,26 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { ImagePlus, Loader2, X } from 'lucide-react'
 import { uploadUrl } from '../hooks/useApi'
+import { ImageDialog } from './ImageDialog'
 import { attachImages, IMAGE_TYPES, removeImage } from './images'
 
-export function ImageStrip({ images, uploading = 0, onRemove }: {
-  images: string[]
+export function ImageStrip({ urls, uploading = 0, onRemove }: {
+  urls: string[]
   uploading?: number
-  onRemove?: (name: string) => void
+  onRemove?: (index: number) => void
 }) {
-  if (images.length + uploading === 0) return null
+  const [shown, setShown] = useState<number | null>(null)
+  if (urls.length + uploading === 0) return null
   return (
+    <>
     <ul aria-label="Images" className="flex flex-wrap gap-2">
-      {images.map((name, i) => (
-        <li key={name} className="chat-thumb relative">
-          <img src={uploadUrl(name)} alt={`Image ${i + 1}`} className="w-full h-full object-cover" />
+      {urls.map((url, i) => (
+        <li key={url} className="chat-thumb relative">
+          <button type="button" title={`Show image ${i + 1}`} onClick={() => setShown(i)} className="block w-full h-full cursor-pointer">
+            <img src={url} alt={`Image ${i + 1}`} loading="lazy" className="w-full h-full object-cover" />
+          </button>
           {onRemove && (
-            <button type="button" aria-label={`Remove image ${i + 1}`} onClick={() => onRemove(name)} className="chat-thumb-remove absolute top-0 right-0">
+            <button type="button" aria-label={`Remove image ${i + 1}`} onClick={() => onRemove(i)} className="chat-thumb-remove absolute top-0 right-0">
               <X size={12} aria-hidden="true" />
             </button>
           )}
@@ -27,6 +32,8 @@ export function ImageStrip({ images, uploading = 0, onRemove }: {
         </li>
       ))}
     </ul>
+    {shown !== null && urls[shown] !== undefined && <ImageDialog src={urls[shown]} name={`Image ${shown + 1}`} onClose={() => setShown(null)} />}
+    </>
   )
 }
 
@@ -34,7 +41,7 @@ export function DraftImages({ handle, images, uploading }: { handle: string; ima
   if (images.length + uploading === 0) return null
   return (
     <div className="px-3 pt-2.5">
-      <ImageStrip images={images} uploading={uploading} onRemove={name => removeImage(handle, name)} />
+      <ImageStrip urls={images.map(uploadUrl)} uploading={uploading} onRemove={i => removeImage(handle, images[i]!)} />
     </div>
   )
 }
