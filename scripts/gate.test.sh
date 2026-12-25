@@ -358,7 +358,7 @@ expect "reviewed_sha substring (unreviewed_sha) not parsed -> review fail" "$r" 
   '{"verify":"pass","doc":"pass","review":"fail","qa":"skip"}' 1
 
 # F0k. a package and a file with a name that git would quote are code too.
-for file in packages/demo/index.ts cli/größe.ts; do
+for file in packages/demo/index.ts cli/größe.ts 'cli/a"b.ts'; do
   r="$(mk 1)"; b="$(head_sha "$r")"
   commit_file "$r" "$file" "docs: hidden code"
   expect "$file -> verify + review" "$r" "$b" \

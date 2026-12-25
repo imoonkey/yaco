@@ -48,7 +48,8 @@ head_sha="$(git rev-parse --short=7 HEAD)"
 # --no-renames so a rename exposes BOTH paths: `git mv cli/x.ts .yaco/plan/x.md` must
 # not hide the code source (rename detection reports only the destination),
 # which would let relocated code skip the verify/review floor.
-diff_files="$(git -c core.quotePath=false diff "$base"..HEAD --name-only --no-renames)"
+# -z because git quotes a path with special characters, and `"cli/` is no root.
+diff_files="$(git diff -z "$base"..HEAD --name-only --no-renames | tr '\0' '\n')"
 
 # Code-touch predicates — ONE definition, reused by both the floor mapping below
 # and the review/qa freshness check (a review is fresh iff no code path changed
@@ -102,7 +103,7 @@ artifact_is_fresh() {
     [ -n "$sha" ] || continue
     git rev-parse --verify --quiet "$sha^{commit}" >/dev/null 2>&1 || continue
     git merge-base --is-ancestor "$sha" HEAD 2>/dev/null || continue
-    changed="$(git -c core.quotePath=false diff "$sha"..HEAD --name-only --no-renames)"
+    changed="$(git diff -z "$sha"..HEAD --name-only --no-renames | tr '\0' '\n')"
     grep -qE "$touch_re" <<<"$changed" && continue
     return 0
   done < <(find .yaco/plan/ -type f -iname "$glob" 2>/dev/null)

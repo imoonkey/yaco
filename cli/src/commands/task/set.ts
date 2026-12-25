@@ -21,6 +21,7 @@ import {
   type TaskStore,
 } from "../../lib/core/task/index.ts";
 import { canonicalPath } from "../../lib/core/project/match.ts";
+import { readRegistry } from "../../lib/core/project/registry.ts";
 import { runGit } from "../../lib/core/worktree/git.ts";
 import { withLock } from "../../lib/core/task/lock.ts";
 import { saveTaskStore } from "../../lib/core/task/store.ts";
@@ -110,6 +111,7 @@ function assertProjectRoot(root: string, tasksPath: string): void {
   const { status, stdout } = runGit(["rev-parse", "--show-toplevel"], root);
   const top = stdout.trim();
   if (status !== 0 || top === canonicalPath(root)) return;
+  if (readRegistry().some(({ path }) => canonicalPath(path) === canonicalPath(root))) return;
   throw new CliError(ErrCode.NOT_FOUND, `no tasks at ${tasksPath}, a subfolder of ${top}. Run it there, or give --repo ${top}`);
 }
 

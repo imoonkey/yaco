@@ -7,7 +7,7 @@
  *  `.yaco/plan/tasks` layout.
  */
 
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -66,6 +66,20 @@ describe("task set in a wrong folder", () => {
     await expect(set(sub, full)).rejects.toMatchObject({ code: ErrCode.NOT_FOUND, message: expect.stringContaining(`--repo ${realpathSync(repo)}`) });
     expect(existsSync(join(sub, ".yaco"))).toBe(false);
     await set(repo, { title: "new" });
+  });
+
+  it("makes the first task of a registered project in a subfolder", async () => {
+    const repo = mkdtempSync(join(tmpdir(), "yaco-task-get-"));
+    TMP_ROOTS.push(repo);
+    execFileSync("git", ["init", "-q", repo]);
+    mkdirSync(join(repo, "sub"));
+    writeFileSync(join(repo, "projects.json"), JSON.stringify([{ id: "sub", path: join(realpathSync(repo), "sub") }]));
+    vi.stubEnv("YACO_HOME", repo);
+    try {
+      expect(await set(join(repo, "sub"), full)).toMatchObject({ ok: true });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("makes the first task of a repository", async () => {

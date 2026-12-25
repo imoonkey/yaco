@@ -1,5 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 
+import { basename, dirname, join, resolve } from "node:path";
+
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { ok, type Result } from "../../lib/core/result.ts";
 import {
@@ -35,8 +37,10 @@ export function runMove(
   opts: MoveHandlerOpts,
 ): Result<unknown> {
   // The providers and the list of projects have the physical paths.
-  const oldPath = physicalPath(oldArg);
   const newPath = physicalPath(newArg);
+  const target = physicalPath(oldArg);
+  // A link that the user left at the old path, to the new one.
+  const oldPath = target === newPath ? join(physicalPath(dirname(resolve(oldArg))), basename(resolve(oldArg))) : target;
 
   if (oldPath === newPath) {
     throw new CliError(

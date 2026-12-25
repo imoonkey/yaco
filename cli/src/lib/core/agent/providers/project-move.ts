@@ -152,6 +152,9 @@ function* lineBlocks(file: string): Generator<string> {
   }
 }
 
+const stopped = (what: string, e: unknown) =>
+  new CliError(ErrCode.IO, `${what}: ${(e as Error).message}. Correct this and run the same command again: it goes on with the rest`);
+
 /** The agent can work in more than one folder, and history finds a log by the last one that it
  * names. The mtime stays, because it gives the order of the logs of one session; an older last
  * `timestamp` wins, because `cp` and `rsync` change the mtime. */
@@ -179,7 +182,7 @@ function rewriteCwdInJsonl(file: string, { oldPath, newPath }: MovedPath): void 
     }
     if (changed) renameSync(tmp, file);
   } catch (e) {
-    throw new CliError(ErrCode.IO, `cannot rewrite ${file}: ${(e as Error).message}. Correct this and run the same command again: it goes on with the rest`);
+    throw stopped(`cannot rewrite ${file}`, e);
   } finally {
     rmSync(tmp, { force: true });
   }
@@ -301,10 +304,16 @@ function moveClaudeProjectDir({ oldDir, newDir, files }: ClaudeProjectPlanItem, 
 
 /** Gives the files that stay, because the target has one with that name. */
 function moveEntries(from: string, to: string): string[] {
-  const kept = readdirSync(from).sort().flatMap((entry) => {
+  // The logs last: without one, a second run does not find the folder.
+  const isLog = (entry: string) => Number(entry.endsWith(".jsonl"));
+  const kept = readdirSync(from).sort((a, b) => isLog(a) - isLog(b) || (a < b ? -1 : 1)).flatMap((entry) => {
     const [src, dst] = [join(from, entry), join(to, entry)];
     if (!existsSync(dst)) {
-      renameSync(src, dst);
+      try {
+        renameSync(src, dst);
+      } catch (e) {
+        throw stopped(`cannot move ${src}`, e);
+      }
       return [];
     }
     return statSync(src).isDirectory() && statSync(dst).isDirectory() ? moveEntries(src, dst) : [src];
@@ -469,11 +478,15 @@ function hasColumn(db: DatabaseSync, table: string, column: string): boolean {
 }
 
 function withoutTable(lines: string[], header: string): string[] {
-  let isInside = false;
-  return lines.filter((line) => {
-    if (line.startsWith("[")) isInside = line.startsWith(header);
-    return !isInside;
-  });
+  const start = lines.findIndex((line) => line.startsWith(header));
+  if (start === -1) return lines;
+  const next = lines.findIndex((line, i) => i > start && /^\s*\[/.test(line));
+  const end = next === -1 ? lines.length : next;
+  const text = lines.slice(start + 1, end);
+  // A comment above the next table belongs to that one.
+  const note = text.slice(text.findLastIndex((line) => !/^\s*(#|$)/.test(line)) + 1);
+  const firstNote = note.findIndex((line) => line.trim() !== "");
+  return [...lines.slice(0, start), ...(firstNote === -1 ? [] : note.slice(firstNote)), ...lines.slice(end)];
 }
 
 function rewriteCodexConfig(file: string, items: CodexConfigPlanItem[]): void {

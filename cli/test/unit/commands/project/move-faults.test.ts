@@ -1,6 +1,6 @@
 /** `project move` when something is in its way: no log, trust or memory may get lost. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { handleProject } from "../../../../src/commands/project/index.ts";
@@ -65,6 +65,18 @@ describe("the logs of Claude", () => {
     expect(warning.mock.calls.flat().join()).toContain(at(`${claude(from)}/memory/MEMORY.md`));
   });
 
+  it("a second run finds a memory that could not move", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    put(`${claude(from)}/a.jsonl`, record(from));
+    put(`${claude(from)}/memory/fact.md`, "fact");
+    mkdirSync(at(`${claude(to)}/memory`), { recursive: true });
+    chmodSync(at(`${claude(to)}/memory`), 0o555);
+    await expect(move()).rejects.toMatchObject({ code: "IO", message: expect.stringContaining("again") });
+    chmodSync(at(`${claude(to)}/memory`), 0o755);
+    await move();
+    expect([read(`${claude(to)}/memory/fact.md`), read(`${claude(to)}/a.jsonl`)]).toEqual(["fact", record(to)]);
+  });
+
   it("a new name that Claude writes in the same way", async () => {
     const [snake, kebab] = [at("my_app"), at("my-app")];
     mkdirSync(kebab);
@@ -80,6 +92,13 @@ describe("Codex", () => {
     put(".codex/config.toml", `model = "x"\n\n[projects."${from}"]\ntrust_level = "untrusted"\n\n[projects."${to}"]\ntrust_level = "trusted"\n\n[tui]\nx = 1\n`);
     await move();
     expect(read(".codex/config.toml")).toBe(`model = "x"\n\n[projects."${to}"]\ntrust_level = "trusted"\n\n[tui]\nx = 1\n`);
+  });
+
+  it("keeps what follows the table that it removes", async () => {
+    const rest = `# note on tui\n  [tui]\nx = 1\n[projects."${to}"]\ntrust_level = "trusted"\n`;
+    put(".codex/config.toml", `[projects."${from}"]\ntrust_level = "untrusted"\n\n${rest}`);
+    await move();
+    expect(read(".codex/config.toml")).toBe(rest);
   });
 
   it("refuses while a live session writes to a log of the plan", async () => {
@@ -106,6 +125,14 @@ describe("the paths and the list of projects", () => {
     await move(at("link/src/alpha"), at("link/dst/beta"));
     expect(JSON.parse(read(".yaco/projects.json"))).toEqual([{ id: "alpha", path: to }]);
     expect(read(`${claude(to)}/a.jsonl`)).toBe(record(to));
+  });
+
+  it("--force takes an old path that is a link to the new one", async () => {
+    mkdirSync(dirname(from), { recursive: true });
+    symlinkSync(to, from);
+    put(`${claude(from)}/a.jsonl`, record(from));
+    await move(from, to, "--force");
+    expect(JSON.parse(read(".yaco/projects.json"))).toEqual([{ id: "alpha", path: to }]);
   });
 
   it("changes nothing when projects.json is damaged", async () => {

@@ -172,7 +172,7 @@ Positional JSON is not supported (USAGE exit 2). Payload must be a JSON
 object.
 
 - **New task**: the id has letters, digits, `.`, `_` and `-`, with a letter or digit first (`INVALID` for another one). It requires `title` and `description`. Seeded with `{parent: null, depends: [], state: "ready", workset: "active"}`, then merged with the payload, then `created` and `updated` set to `now`. A new child task is written to its parent's source file; a new top-level task is written to `.yaco/plan/tasks/<id>/tasks.json`.
-- **First task**: only at the top of a git repository, or outside of one. In a subfolder `set` is `NOT_FOUND` and names the top for `--repo`.
+- **First task**: at the top of a git repository, outside of one, or in a registered project. In another subfolder `set` is `NOT_FOUND` and names the top for `--repo`.
 - **Update**: incoming `created` is dropped; everything else is merged. `updated` always refreshed.
 - `title` must be text, `description` text or `null` (cleared), and the items of `depends` and `scope` text (`INVALID`).
 - `worktree: null` → field is deleted from the task. `blockReason: null` deletes the same way; an absent key still means "leave it alone".
