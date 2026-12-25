@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -9,6 +11,7 @@ import {
 } from "../src/lib/core/agent/session-state.ts";
 import { handleAgent } from "../src/commands/agent/index.ts";
 import { kill, killAll } from "../src/commands/agent/kill.ts";
+import { reclaimRequestedHandleIfDead } from "../src/commands/agent/start.ts";
 
 // ---------------------------------------------------------------------------
 // Mock state
@@ -55,6 +58,30 @@ describe("kill", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     rmSync(home, { recursive: true, force: true });
+  });
+
+  it("keeps an agent that runs where this tmux cannot see it, and so does a start with its name", async () => {
+    copyFileSync("/bin/sleep", join(home, "claude"));
+    chmodSync(join(home, "claude"), 0o755);
+    const agent = spawn(join(home, "claude"), ["30"], { stdio: "ignore" });
+    try {
+      await once(agent, "spawn");
+      const handle = `${testPrefix}-other-server`;
+      const state = makeState(handle, { pid: agent.pid! });
+      writeState(state);
+      tmux.aliveResult = () => false;
+
+      expect(() => kill(handle)).toThrow(expect.objectContaining({ code: "CONFLICT", message: expect.stringContaining(String(agent.pid)) }));
+      reclaimRequestedHandleIfDead(handle);
+      expect(readState(handle)).toEqual(state);
+
+      // The same pid can be another program after a restart of the computer.
+      writeState({ ...state, provider: "codex" });
+      kill(handle);
+      expect(readState(handle)).toBeNull();
+    } finally {
+      agent.kill("SIGKILL");
+    }
   });
 
   it("kills live tmux session and deletes state", () => {

@@ -5,6 +5,7 @@ import {
   createSession,
   getAgentPid,
   hasSession,
+  isAgentRunning,
   checkSessionAlive,
   sendRawKeys,
   startOscColorQueryResponder,
@@ -299,7 +300,7 @@ function submitPostStartInputs(pane: StartupPane, inputs: readonly string[]): bo
 export function reclaimRequestedHandleIfDead(requestedHandle: string): void {
   validateName(requestedHandle);
   const existingState = readState(requestedHandle);
-  if (existingState && existingState.status !== "crashed" && checkSessionAlive(requestedHandle) === false) {
+  if (existingState && existingState.status !== "crashed" && checkSessionAlive(requestedHandle) === false && !isAgentRunning(existingState)) {
     deleteSession(existingState);
   }
 }

@@ -2,6 +2,7 @@ import { execFileSync, execSync } from "child_process";
 import { readFileSync } from "fs";
 import { cgroupEscapePrefix, cgroupLeaf, LIST_SESSIONS, needsCgroupEscape, paneTarget, parseSessions, tmuxFolder, type TmuxSession } from "./tmux-escape.ts";
 import { hasEnded, readState } from "./session-state.ts";
+import type { SessionState } from "./model.ts";
 import { readProcesses, type ProcessInfo } from "./processes.ts";
 import { listProviders } from "./providers/index.ts";
 import { shellEscape } from "./providers/shell-escape.ts";
@@ -118,6 +119,13 @@ export function checkSessionAlive(handle: string): boolean | null {
  * as dead. The process table is global: a live PID forbids the delete of a state file. */
 export function isProcessAlive(pid: number | undefined | null): boolean {
   return Boolean(pid && pid > 0 && isPidAlive(pid));
+}
+
+/** As `isProcessAlive`, but a later program with the same PID does not count. */
+export function isAgentRunning({ pid, provider }: Pick<SessionState, "pid" | "provider">): boolean {
+  if (!isProcessAlive(pid)) return false;
+  const executable = listProviders().find(({ id }) => id === provider)?.executable;
+  return readProcesses().some((process) => process.pid === pid && process.command === executable);
 }
 
 export function ensureTrueColorSupport(): void {
