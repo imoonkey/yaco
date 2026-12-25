@@ -172,13 +172,22 @@ function asDrawn(items: ChatItem[]): ChatItem[] {
   })
 }
 
-/** Without what was taken back or rewound. For drawing only: a left record still proves that a
+/** Yaco types them too. The notice after one says what it did. */
+const OWN_COMMAND = /^\/(model|rename)(\s|$)/
+const NOTHING_CHANGED = /^Kept model as /
+
+/** Without what was taken back or rewound, and without the commands of the session itself. For drawing only: a left record still proves that a
  * sent message arrived. */
 export function liveItems(items: ChatItem[]): ChatItem[] {
   const live: ChatItem[] = []
   for (const item of items) {
     const { kind, leaves } = item
     if (leaves !== undefined) while (live.length > 0 && offsetOf(live.at(-1)!) >= leaves) live.pop()
+    const before = live.at(-1)
+    if (kind === 'notice' && before?.kind === 'user' && OWN_COMMAND.test(before.text)) {
+      live.pop()
+      if (NOTHING_CHANGED.test(item.text)) continue
+    }
     if (kind !== 'branch') live.push(item)
   }
   return live
