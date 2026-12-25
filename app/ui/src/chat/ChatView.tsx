@@ -204,7 +204,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
         )}
       {status === 'idle' && page && current && sent.every(m => isCovered(m, page)) && sent.map(m => m.state === 'pending' && <ConfirmTimer key={m.id} handle={name} id={m.id} />)}
       <div className="chat-column w-full shrink-0 flex flex-col gap-2 px-2 pt-1 chat-foot">
-        {status === 'blocked' && <PromptCard session={session} visible={visible} onOpenAgent={setOpenAgent} />}
+        {status === 'blocked' && <PromptCard session={session} visible={visible} focused={visible && focused} onOpenAgent={setOpenAgent} />}
         {unsureAnswer !== null && status !== 'blocked' && <UnsureAnswer />}
         {alert && (
           <p role="alert" className="px-1 text-ui-md" style={{ color: 'var(--sol-status-error)' }}>{alert}</p>

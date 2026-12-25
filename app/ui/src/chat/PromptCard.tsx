@@ -1,13 +1,12 @@
 import { useState, type ReactNode } from 'react'
-import type { AgentSession, BlockReason, PromptAnswer, PromptQuestion } from '../types'
+import type { AgentSession, BlockReason } from '../types'
 import { PermissionCard } from './PermissionCard'
 import { PlanCard } from './PlanCard'
-import { FromSubagent, OpenTerminal, Reason, ScrollDown, type OpenAgent } from './promptParts'
-import { QuestionFields } from './QuestionFields'
-import { isComplete, NO_CHOICE, updateChatSession, useChatSession, type PromptChoice } from './sessionStore'
+import { OpenTerminal, Reason, type OpenAgent } from './promptParts'
+import { QuestionCard } from './QuestionCard'
+import { useChatSession } from './sessionStore'
 import { usePrompt } from './usePrompt'
 import { showHidden } from './showHidden'
-import { useReply, type ReplyTarget } from './useReply'
 
 const BLOCK_TITLE: Record<BlockReason, string> = {
   permission: 'Needs approval',
@@ -24,7 +23,7 @@ export function UnsureAnswer() {
   )
 }
 
-export function PromptCard({ session, visible, onOpenAgent }: { session: AgentSession; visible: boolean; onOpenAgent: OpenAgent }) {
+export function PromptCard({ session, visible, focused, onOpenAgent }: { session: AgentSession; visible: boolean; focused: boolean; onOpenAgent: OpenAgent }) {
   const { prompt, reload } = usePrompt(session.name, visible)
   const [answeredId, setAnsweredId] = useState<string | null>(null)
   const { unsureAnswer } = useChatSession(session.name)
@@ -36,7 +35,7 @@ export function PromptCard({ session, visible, onOpenAgent }: { session: AgentSe
       {prompt?.id && prompt.questions
         ? (
           <QuestionCard
-            key={prompt.id} handle={session.name} id={prompt.id} questions={prompt.questions} prompt={prompt}
+            key={prompt.id} handle={session.name} id={prompt.id} questions={prompt.questions} prompt={prompt} focused={focused}
             onAnswered={setAnsweredId} reload={reload} onOpenAgent={onOpenAgent}
           />
         )
@@ -79,59 +78,6 @@ function BlockedCard({ title, children }: { title: string; children: ReactNode }
         {children}
       </div>
       <OpenTerminal primary />
-    </div>
-  )
-}
-
-const toAnswer = ({ options, other, text }: PromptChoice): PromptAnswer => (other ? { options, text: text.trim() } : { options })
-
-interface QuestionCardProps extends ReplyTarget {
-  questions: PromptQuestion[]
-  onOpenAgent: OpenAgent
-}
-
-function QuestionCard({ handle, id, questions, prompt, onAnswered, reload, onOpenAgent }: QuestionCardProps) {
-  const { choices } = useChatSession(handle)
-  const list = choices[id] ?? questions.map(() => NO_CHOICE)
-  const reply = useReply({ handle, id, prompt, onAnswered, reload })
-  const { answerable, armed, sending } = reply
-
-  const choose = (index: number, choice: PromptChoice) => {
-    reply.clearError()
-    updateChatSession(handle, s => ({ choices: { ...s.choices, [id]: list.map((held, i) => (i === index ? choice : held)) } }))
-  }
-
-  const { agentType, note } = prompt
-  return (
-    <div role="group" aria-label="Question of the agent" data-testid="chat-question" data-asking className="chat-blocked chat-question flex flex-col">
-      <div className="min-h-0 overflow-y-auto overscroll-contain px-3 pt-2.5 flex flex-col gap-3">
-        {agentType && <p className="text-ui-md" style={{ color: 'var(--sol-text)' }}><FromSubagent prompt={prompt} onOpen={onOpenAgent} /></p>}
-        {questions.map((question, i) => (
-          <QuestionFields key={i} question={question} withHeader={questions.length > 1} choice={list[i]!} disabled={!answerable || sending} onChoose={choice => choose(i, choice)} />
-        ))}
-      </div>
-      <div className="shrink-0 px-3 py-2 flex flex-wrap items-center justify-end gap-2">
-        <div role="status" className="flex-1 basis-40 min-w-0 empty:hidden">
-          {reply.problem ? <Reason text={reply.problem} /> : note && <Reason text={note} />}
-        </div>
-        {answerable && questions.length > 1 && (
-          <p className="grow text-ui-md whitespace-nowrap" style={{ color: 'var(--sol-text)' }}>
-            {list.filter(isComplete).length}/{questions.length} answered
-          </p>
-        )}
-        <OpenTerminal primary={!answerable && !prompt.isScrolledUp} />
-        {prompt.isScrolledUp && <ScrollDown handle={handle} id={id} reload={reload} />}
-        {answerable && (
-          <button
-            type="button"
-            onClick={() => void reply.send({ answers: list.map(toAnswer) })}
-            disabled={!armed || sending || !list.every(isComplete)}
-            className="chat-primary-button chat-question-button shrink-0 px-3 text-ui-md font-medium cursor-pointer"
-          >
-            {sending ? 'Sending…' : 'Send answer'}
-          </button>
-        )}
-      </div>
     </div>
   )
 }

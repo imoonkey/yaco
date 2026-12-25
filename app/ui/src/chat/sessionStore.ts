@@ -40,6 +40,13 @@ export interface PromptChoice {
 export const NO_CHOICE: PromptChoice = { options: [], other: false, text: '' }
 export const isComplete = ({ options, other, text }: PromptChoice) => (other ? text.trim() !== '' : options.length > 0)
 
+/** `choice` after a tap on an option. */
+export function withOption({ multiSelect }: { multiSelect: boolean }, choice: PromptChoice, index: number): PromptChoice {
+  if (!multiSelect) return { ...choice, options: [index], other: false }
+  const { options: held } = choice
+  return { ...choice, options: held.includes(index) ? held.filter(i => i !== index) : [...held, index] }
+}
+
 const EMPTY: ChatSession = { draft: '', images: [], uploading: 0, imageError: null, imagesUnsaved: false, sent: [], page: null, place: null, endRequests: 0, stoppedAt: null, stopping: false, held: null, choices: {}, unsureAnswer: null }
 const sessions = new Map<string, ChatSession>()
 const listeners = new Set<() => void>()

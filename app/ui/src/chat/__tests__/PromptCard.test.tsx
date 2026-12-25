@@ -2,8 +2,8 @@
 //
 // The card of a blocked session over a stubbed API: which answers it sends, and when it
 // sends none. The real keys are in the e2e spec.
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSession, ChatPrompt } from '../../types'
 import { ApiError } from '../../lib/apiError'
 import { PromptCard } from '../PromptCard'
@@ -22,6 +22,8 @@ const prompt = (extra: Partial<ChatPrompt> = {}): ChatPrompt => ({
 })
 const tick = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms))
 const send = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Send answer' })
+const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name })
+const own = () => screen.getByPlaceholderText('Something else')
 const choose = (name: string) => fireEvent.click(screen.getByRole(/^S|^L/.test(name) ? 'radio' : 'checkbox', { name: new RegExp(name) }))
 
 beforeEach(() => {
@@ -33,7 +35,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); localStorage.clear() })
 
 async function mount(visible = true) {
-  const utils = render(<PromptCard session={session} onOpenAgent={onOpenAgent} visible={visible} />)
+  const utils = render(<PromptCard session={session} onOpenAgent={onOpenAgent} focused visible={visible} />)
   await tick()
   return utils
 }
@@ -76,10 +78,11 @@ it('own words take the place of an option in a single select, and join them in a
   await mount()
   await tick(600)
   choose('Small')
-  const [first, second] = screen.getAllByPlaceholderText('Something else')
-  fireEvent.change(first!, { target: { value: ' tiny ' } })
+  fireEvent.change(own(), { target: { value: ' tiny ' } })
+  fireEvent.click(button('Next'))
+  await tick(400)
   choose('Bag')
-  fireEvent.change(second!, { target: { value: 'box' } })
+  fireEvent.change(own(), { target: { value: 'box' } })
   fireEvent.click(send())
   expect(api.answerPrompt).toHaveBeenCalledWith('a-1', 'p1', { answers: [{ options: [], text: 'tiny' }, { options: [0], text: 'box' }] })
 })
@@ -152,22 +155,93 @@ it('looks each 2 s, but not while the pane is hidden', async () => {
   const { rerender } = await mount()
   await tick(4000)
   expect(api.fetchPrompt).toHaveBeenCalledTimes(3)
-  rerender(<PromptCard session={session} onOpenAgent={onOpenAgent} visible={false} />)
+  rerender(<PromptCard session={session} onOpenAgent={onOpenAgent} focused visible={false} />)
   await tick(4000)
   expect(api.fetchPrompt).toHaveBeenCalledTimes(3)
 })
 
-it('with several questions it names each one and counts the answers', async () => {
+describe('several questions', () => {
   const same = { question: 'Which color?', options, multiSelect: false }
-  api.fetchPrompt.mockResolvedValue(prompt({ questions: [{ header: 'Front', ...same }, { header: 'Back', ...same }] }))
-  await mount()
-  expect(screen.getByText('0/2 answered')).toBeTruthy()
-  fireEvent.click(within(screen.getByRole('group', { name: /Back/ })).getByRole('radio', { name: /Large/ }))
-  expect(screen.getByText('1/2 answered')).toBeTruthy()
-  fireEvent.click(within(screen.getByRole('group', { name: /Front/ })).getByRole('radio', { name: /Small/ }))
-  await tick(600)
-  fireEvent.click(send())
-  expect(api.answerPrompt).toHaveBeenCalledWith('a-1', 'p1', { answers: [{ options: [0] }, { options: [1] }] })
+  const questions = ['Front', 'Side', 'Back'].map(header => ({ header, ...same }))
+  const shown = () => screen.getByRole('group', { name: /Which color/ }).textContent
+  const tap = (name: string) => fireEvent.click(screen.getByText(name), { detail: 1 })
+  const key = (name: string, fields: object = {}) => fireEvent.keyDown(document.activeElement!, { key: name, ...fields })
+  beforeEach(() => { api.fetchPrompt.mockResolvedValue(prompt({ questions })) })
+
+  it('come one at a time: a tap on an option goes on, but nothing sends by itself', async () => {
+    await mount()
+    await tick(600)
+    expect(shown()).toContain('Front')
+    expect(screen.getByText('1 of 3')).toBeTruthy()
+    tap('Small')
+    await tick(200)
+    expect(shown()).toContain('Side')
+    await tick(400)
+    tap('Large')
+    await tick(600)
+    tap('Small')
+    await tick(1000)
+    expect(shown()).toContain('Back')
+    expect(api.answerPrompt).not.toHaveBeenCalled()
+    fireEvent.click(send())
+    expect(api.answerPrompt).toHaveBeenCalledWith('a-1', 'p1', { answers: [{ options: [0] }, { options: [1] }, { options: [0] }] })
+  })
+
+  it('the second tap of a double tap answers no other question', async () => {
+    await mount()
+    await tick(600)
+    tap('Small')
+    await tick(250)
+    tap('Large')
+    await tick(1000)
+    expect(shown()).toContain('Side')
+    expect(screen.queryByRole('radio', { checked: true })).toBeNull()
+  })
+
+  it('Back shows the choice, and the arrows of the keyboard do not go on', async () => {
+    await mount()
+    choose('Large')
+    await tick(1000)
+    expect(shown()).toContain('Front')
+    fireEvent.click(button('Next'))
+    expect(button('Next').disabled).toBe(true)
+    fireEvent.click(button('Back'))
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: /Large/ }).checked).toBe(true)
+  })
+
+  it('opens again at the first one without an answer', async () => {
+    const { unmount } = await mount()
+    choose('Large')
+    unmount()
+    await mount()
+    expect(shown()).toContain('Side')
+  })
+
+  it('takes the digits of the terminal, and Cmd+Enter sends', async () => {
+    await mount()
+    await tick(600)
+    key('1')
+    key('2')
+    key('3')
+    expect(document.activeElement).toBe(own())
+    fireEvent.change(own(), { target: { value: '2 of each' } })
+    expect(key('2')).toBe(true)
+    expect(key('Enter')).toBe(true)
+    expect(api.answerPrompt).not.toHaveBeenCalled()
+    key('Enter', { metaKey: true })
+    expect(api.answerPrompt).toHaveBeenCalledWith('a-1', 'p1', { answers: [{ options: [0] }, { options: [1] }, { options: [], text: '2 of each' }] })
+  })
+
+  it('takes no key from another field, and none in a pane without the focus', async () => {
+    const field = document.body.appendChild(document.createElement('textarea'))
+    field.focus()
+    const { rerender } = await mount()
+    expect(key('1')).toBe(true)
+    field.remove()
+    rerender(<PromptCard session={session} onOpenAgent={onOpenAgent} visible focused={false} />)
+    expect(key('1')).toBe(true)
+    expect(shown()).toContain('Front')
+  })
 })
 
 it('writes the characters that do not show', async () => {
@@ -188,7 +262,7 @@ it('says so when an own answer is as long as it can be', async () => {
 
 it('does not repeat the plan, which the chat has', async () => {
   api.fetchPrompt.mockResolvedValue({ id: 'p1', answerable: false, reason: 'Chat cannot check this request. Answer it in Terminal.' })
-  render(<PromptCard session={{ ...session, blockReason: 'permission', notice: 'ExitPlanMode: # Plan' }} onOpenAgent={onOpenAgent} visible />)
+  render(<PromptCard session={{ ...session, blockReason: 'permission', notice: 'ExitPlanMode: # Plan' }} onOpenAgent={onOpenAgent} focused visible />)
   await tick()
   expect(screen.getByRole('alert').textContent).toBe('Approve the plan?Answer it in Terminal. Open Terminal')
 })
@@ -196,7 +270,7 @@ it('does not repeat the plan, which the chat has', async () => {
 it('shows the patch of Codex with its lines, in place of the notice', async () => {
   const patch = '*** Begin Patch\n*** Update File: a.md\n@@\n+hello\n*** End Patch'
   api.fetchPrompt.mockResolvedValue({ id: 'p1', answerable: false, reason: 'Answer it in Terminal.', patch })
-  render(<PromptCard session={{ ...session, blockReason: 'permission', notice: 'apply_patch: a.md' }} onOpenAgent={onOpenAgent} visible />)
+  render(<PromptCard session={{ ...session, blockReason: 'permission', notice: 'apply_patch: a.md' }} onOpenAgent={onOpenAgent} focused visible />)
   await tick()
   expect(screen.getByRole('alert').textContent).toBe(`Needs approval${patch}Answer it in Terminal. Open Terminal`)
 })

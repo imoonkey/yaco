@@ -55,20 +55,33 @@ for (const device of Object.keys(DEVICES) as Device[]) {
           question('Layout', false, ['Columns', 'One page']), question('Extras', multi, ['Lid', 'Bag', 'Box']), question('Size', false, ['Small', 'Large']),
         ])
         const field = (name: string) => card(page).getByRole('group', { name: `Which ${name} do you want?` })
+        const next = card(page).getByRole('button', { name: 'Next' })
+        await expect(card(page)).toContainText('1 of 3')
+        await expect(next).toBeDisabled()
         await field('layout').getByRole('textbox').fill('my own\nlayout')
         await expect(field('layout').getByRole('radio', { name: 'Something else' })).toBeChecked()
+        await next.click()
+        await page.waitForTimeout(450) // The second tap of a double tap does nothing.
         await field('extras').getByText('The lid one').click()
         if (multi) {
           await field('extras').getByText('The box one').click()
           await field('extras').getByRole('textbox').fill('kiwi')
+          await next.click()
         }
+        await expect(field('size')).toBeVisible()
         await expect(send(page)).toBeDisabled()
+        await page.waitForTimeout(450)
         await field('size').getByText('The small one').click()
+        await expect(send(page)).toBeEnabled()
 
         // The choices outlive a switch of view and a hidden pane.
         await card(page).getByRole('button', { name: 'Open Terminal' }).click()
         await page.getByRole('button', { name: 'Show chat', exact: true }).click()
         await expect(field('layout').getByRole('textbox')).toHaveValue('my own\nlayout')
+        for (let i = 0; i < 2; i++) {
+          await next.click()
+          await page.waitForTimeout(450)
+        }
 
         const box = (await card(page).boundingBox())!
         expect(box.height).toBeLessThanOrEqual(DEVICES[device].viewport.height * 0.6 + 1)

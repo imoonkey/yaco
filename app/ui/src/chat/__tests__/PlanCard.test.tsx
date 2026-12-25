@@ -32,7 +32,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); localStorage.clear() })
 
 async function mount() {
-  const view = render(<PromptCard session={session} onOpenAgent={vi.fn()} visible />)
+  const view = render(<PromptCard session={session} onOpenAgent={vi.fn()} focused visible />)
   await tick()
   return view
 }
