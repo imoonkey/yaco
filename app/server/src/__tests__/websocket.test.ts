@@ -381,6 +381,14 @@ describe('server origin guard', () => {
     expect(await (await fetch(url())).json()).toEqual([])
   })
 
+  it('refuses it also for a push subscription, which would send the notices to that page', async () => {
+    const subscribe = (origin: string) => fetch(`http://127.0.0.1:${port}/api/push/subscribe`, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain', Origin: origin }, body: '{}',
+    })
+    for (const origin of ['https://evil.example', 'null']) expect((await subscribe(origin)).status).toBe(403)
+    expect((await subscribe(ALLOWED_ORIGIN)).status).toBe(400) // No subscription.
+  })
+
   it('takes a write from an allowed origin and from a client that is no page', async () => {
     expect((await put(ALLOWED_ORIGIN)).status).toBe(204)
     expect((await put()).status).toBe(204)

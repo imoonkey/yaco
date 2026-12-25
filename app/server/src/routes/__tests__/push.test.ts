@@ -46,14 +46,6 @@ describe('push routes', () => {
     expect(await pushStore.subscriptions()).toEqual([])
   })
 
-  it('refuses a foreign origin, also with a body that needs no CORS preflight', async () => {
-    for (const origin of ['https://evil.example', 'null']) {
-      const res = await post('/subscribe', subscription, { origin, 'content-type': 'text/plain' })
-      expect(res.status).toBe(403)
-    }
-    expect(await pushStore.subscriptions()).toEqual([])
-  })
-
   it('passes a report to the queue', async () => {
     const spy = vi.spyOn(pushQueue, 'markShown')
     expect((await post('/shown', { endpoint: 'e', generations: ['g'] })).status).toBe(204)

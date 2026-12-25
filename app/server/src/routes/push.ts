@@ -1,17 +1,10 @@
-/** A subscription receives session names and notices. Without the check of the `Origin`, any site
- * that is open on this machine could subscribe a device of its own by a plain POST. */
-
 import { Hono, type Context } from 'hono'
 import { pushQueue } from '../lib/attention-runtime'
-import { createRequestGuard } from '../lib/origin'
 import { fail } from '../lib/response'
 import { pushStore } from '../lib/web-push'
 import { parseSubscription } from '../lib/web-push/subscription'
-import { requireAllowedOrigin } from '../middleware/origin'
 
 const app = new Hono()
-
-app.use('*', requireAllowedOrigin(createRequestGuard(process.env).isAllowedOrigin))
 
 async function readBody(c: Context): Promise<Record<string, unknown>> {
   const body: unknown = await c.req.json().catch(() => null)
