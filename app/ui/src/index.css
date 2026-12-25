@@ -1371,6 +1371,9 @@ button, input, textarea, select { text-rendering: inherit; }
 
 /* Projects on a phone: pills on some rows, and a control for the rest (projectStrip.ts). */
 .project-strip { position: relative; display: flex; flex-wrap: wrap; padding: 8px 10px; }
+/* The session counts give the pills their width: shown before them, the pills would jump. */
+.project-strip[data-waits] { visibility: hidden; animation: project-strip-show 0s 1s forwards; }
+@keyframes project-strip-show { to { visibility: visible; } }
 .project-strip-room { position: absolute; inset-inline: 10px; height: 0; }
 .project-strip > [data-pill] { flex-shrink: 0; width: max-content; max-width: 200px; }
 /* Out of the flow, but its width can still be measured. */

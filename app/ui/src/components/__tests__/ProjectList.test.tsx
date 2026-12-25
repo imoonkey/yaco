@@ -124,10 +124,10 @@ describe('ProjectList on a phone', () => {
     expect(badge.style.backgroundColor).toContain('--sol-orange')
   })
 
-  it('shows the pills when the counts are known', () => {
+  it('waits for the counts', () => {
     const { container } = renderStrip(4, 'p0', {}, null)
-    expect((container.firstChild as HTMLElement).style.visibility).toBe('hidden')
+    expect((container.firstChild as HTMLElement).dataset.waits).toBe('true')
     cleanup()
-    expect((renderStrip(4).container.firstChild as HTMLElement).style.visibility).toBe('')
+    expect((renderStrip(4).container.firstChild as HTMLElement).dataset.waits).toBeUndefined()
   })
 })

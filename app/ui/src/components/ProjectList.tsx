@@ -85,8 +85,8 @@ export function ProjectList({
     <div
       ref={stripRef}
       className={isMobile ? 'project-strip' : 'flex flex-col gap-0.5 px-1 py-1'}
-      // The counts give the pills their width: shown before them, the pills would jump.
-      style={isMobile ? { gap: STRIP_GAP, visibility: projectSessionCounts ? undefined : 'hidden' } : undefined}
+      data-waits={(isMobile && !projectSessionCounts) || undefined}
+      style={isMobile ? { gap: STRIP_GAP } : undefined}
     >
       {isMobile && <span data-room className="project-strip-room" />}
       {projects.map((project, idx) => {

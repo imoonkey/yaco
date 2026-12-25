@@ -1,6 +1,6 @@
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test'
 import { DEVICES } from './helpers/chat'
-import { createFixtureProject, waitForAppReady, type FixtureProject } from './helpers/workspace'
+import { createFixtureProject, seedSession, waitForAppReady, type FixtureProject } from './helpers/workspace'
 
 // The projects on a phone: three rows of pills, and a control that opens the rest.
 
@@ -14,10 +14,8 @@ test.afterEach(async () => {
   projects = []
 })
 
-type Badges = Record<number, { count: number; color: string }>
-
 /** Shows only the projects of this test: other specs add theirs at the same time. */
-async function openWith(page: Page, request: APIRequestContext, count: number, badges: Badges = {}, active = 0) {
+async function openWith(page: Page, request: APIRequestContext, count: number, active = 0) {
   const run = Math.random().toString(36).slice(2, 6)
   for (let i = 0; i < count; i++) projects.push(await createFixtureProject(request, { name: `${NAMES[i % NAMES.length]}-${i}-${run}` }))
   const names = projects.map(project => project.name)
@@ -26,17 +24,22 @@ async function openWith(page: Page, request: APIRequestContext, count: number, b
     const all = await response.json() as { name: string }[]
     await route.fulfill({ response, json: names.map(name => all.find(project => project.name === name)).filter(Boolean) })
   })
-  const feed = { badges }
-  await page.route('**/api/attention/feed?*', route => route.fulfill({
-    json: { badgesByProject: Object.fromEntries(Object.entries(feed.badges).map(([i, badge]) => [names[Number(i)], badge])) },
-  }))
   await page.addInitScript(project => {
     if (!localStorage.getItem('yaco-ui-state')) localStorage.setItem('yaco-ui-state', JSON.stringify({ project }))
   }, names[active]!)
   await page.goto('/')
   await waitForAppReady(page)
   await expect(pill(page, active)).toHaveAttribute('data-active', 'true')
-  return feed
+}
+
+/** Each crashed session is one unread item of its project. */
+function crash(i: number, sessions: number) {
+  for (let n = 0; n < sessions; n++) {
+    seedSession({
+      pid: process.pid, handle: `crash-${n}-${projects[i]!.name}`, sessionPath: projects[i]!.path,
+      status: 'crashed', exitCode: 2, statusEnteredAt: new Date().toISOString(), spawnedBy: 'user:web',
+    })
+  }
 }
 
 const strip = (page: Page) => page.locator('.project-strip')
@@ -77,7 +80,7 @@ test('twelve projects: three rows, also after a turn of the phone', async ({ pag
 for (const width of [360, 390, 430]) {
   test(`29 projects at ${width} px: the open one is there, and a tap on another closes the list`, async ({ page, request }) => {
     await page.setViewportSize({ width, height: 844 })
-    await openWith(page, request, 29, {}, 25)
+    await openWith(page, request, 29, 25)
     expect(await rows(page)).toBe(3)
     expect(await sideways(page)).toBe(0)
     await expect(pill(page, 25)).toBeInViewport({ ratio: 1 })
@@ -109,14 +112,16 @@ for (const width of [360, 390, 430]) {
 }
 
 test('the control has the unread sum of the hidden projects, and a badge moves no pill', async ({ page, request }) => {
-  const feed = await openWith(page, request, 29)
+  await page.route('**/api/sessions/counts', route => route.fulfill({ json: {} }))
+  await openWith(page, request, 29)
   const places = () => strip(page).locator('button:visible').evaluateAll(all => all.map((el) => {
     const { x, y, width } = el.getBoundingClientRect()
     return [x, y, width]
   }))
   const before = await places()
-  feed.badges = { 1: { count: 4, color: 'red' }, 26: { count: 2, color: 'yellow' }, 27: { count: 3, color: 'orange' } }
-  await page.reload()
+  crash(1, 4)
+  crash(26, 2)
+  crash(27, 3)
   await expect(control(page)).toHaveAccessibleName(/^\+\d+ more projects, 5 unread$/)
   await expect(pill(page, 1).getByText('4', { exact: true })).toBeVisible()
   expect(await places()).toEqual(before)
@@ -138,7 +143,7 @@ test('the pills are at their place from the first frame that shows them', async 
   })
   // The counts come long after the projects.
   await page.route('**/api/sessions/counts', async (route) => {
-    await new Promise(resolve => setTimeout(resolve, 700))
+    await new Promise(resolve => setTimeout(resolve, 400))
     await route.fulfill({ json: Object.fromEntries(projects.map(({ name }, i) => [name, { active: i % 3, total: i }])) })
   })
   await openWith(page, request, 29)
@@ -146,6 +151,13 @@ test('the pills are at their place from the first frame that shows them', async 
   const frames = await page.evaluate(() => (window as unknown as { frames_: string[] }).frames_)
   expect(frames.length).toBeGreaterThan(10)
   expect(new Set(frames).size).toBe(1)
+})
+
+test('the pills do not wait longer than a second for the counts', async ({ page, request }) => {
+  await page.route('**/api/sessions/counts', () => {})
+  await openWith(page, request, 4)
+  await expect(pills(page)).toHaveCount(4)
+  await expect(pill(page, 3)).toBeVisible()
 })
 
 test('a long press on a pill opens its menu and selects nothing', async ({ page, request }) => {
