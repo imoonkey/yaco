@@ -1,4 +1,4 @@
-import { Suspense, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { AgentViewToggle } from '../../chat/AgentViewToggle'
 import { hasChat, showsChat, useAgentView } from '../../chat/agentView'
 import { useChatFiles } from '../../chat/useChatFiles'
@@ -40,12 +40,13 @@ export function TerminalPanel() {
   // follow explicitly.
   const visible = instance?.visible ?? true
 
-  const bound = selection.terminalBindings[instanceId] ?? ''
+  const parked = instance?.parked
+  const bound = parked?.session ?? selection.terminalBindings[instanceId] ?? ''
   const sessionInfo = data.sessions.projectSessions.find(s => s.name === bound) ?? null
   const chatFiles = useChatFiles(bound, sessionInfo?.sessionPath)
 
   const send = voice.terminalSend as (InsertRequest & { instanceId?: string }) | null
-  const mySend = send?.instanceId === instanceId ? send : null
+  const mySend = !parked && send?.instanceId === instanceId ? send : null
 
   // Does not pin: a new preview terminal takes the focus by itself and must stay a preview.
   const focusTerminal = () => {
@@ -62,12 +63,20 @@ export function TerminalPanel() {
     : attached === bound && !(showChat && isMobile) ? attached : ''
   if (terminalOf !== attached) setAttached(terminalOf)
 
+  // Another session can take the name of a parked one, and a click on it would show this terminal.
+  const identity = sessionInfo && (sessionInfo.sessionId ?? '')
+  const [shownIdentity, setShownIdentity] = useState(identity)
+  if (!parked && shownIdentity !== identity) setShownIdentity(identity)
+  const [disconnected, setDisconnected] = useState(false)
+  const endsPark = parked && (showChat || disconnected || identity !== shownIdentity) ? parked.end : null
+  useEffect(() => endsPark?.(), [endsPark])
+
   if (!bound) return <Placeholder>Select a session to attach terminal</Placeholder>
 
   const { focusedPane, activeGroupId } = selection
   const emptyGroupActive = !isMobile && tabsInGroup(panelLayout.desktop, activeGroupId).length === 0
   const groupActive = isMobile || groupOf(panelLayout.desktop, instanceId) === activeGroupId
-  const focused = groupActive && focusedPane.kind === 'terminal' && focusedPane.instanceId === instanceId
+  const focused = !parked && groupActive && focusedPane.kind === 'terminal' && focusedPane.instanceId === instanceId
   const otherPaneFocused = !focused && (isMobile
     ? focusedPane.kind === 'terminal'
     : groupOf(panelLayout.desktop, focusedPane.instanceId) !== null)
@@ -113,7 +122,11 @@ export function TerminalPanel() {
                 onInteract={interactTerminal}
                 onFocus={focusTerminal}
                 onCloseRequest={() => commands.closePane(instanceId)}
-                onDisconnect={() => (showChat ? setAttached('') : commands.closePane(instanceId, true))}
+                onDisconnect={() => {
+                  if (showChat) return setAttached('')
+                  setDisconnected(true)
+                  if (!parked) commands.closePane(instanceId, true)
+                }}
                 sendText={mySend?.text}
                 sendTextKey={mySend?.key}
                 onOpenCompose={voice.terminal.onOpen}

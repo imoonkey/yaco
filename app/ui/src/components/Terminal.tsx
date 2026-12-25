@@ -346,21 +346,13 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     termRef.current?.focus()
   }, [sendText, sendTextKey, pasteText])
 
-  useEffect(() => {
+  // A layout effect, before the one that takes the focus: that calls `onFocus` of this render.
+  useLayoutEffect(() => {
     onInteractRef.current = onInteract
-  }, [onInteract])
-
-  useEffect(() => {
     onFocusRef.current = onFocus
-  }, [onFocus])
-
-  useEffect(() => {
     onCloseRequestRef.current = onCloseRequest
-  }, [onCloseRequest])
-
-  useEffect(() => {
     onDisconnectRef.current = onDisconnect
-  }, [onDisconnect])
+  }, [onInteract, onFocus, onCloseRequest, onDisconnect])
 
   // Wait for container to have real dimensions before initializing xterm.
   // On PWA cold start, flex layout may not have settled yet — opening

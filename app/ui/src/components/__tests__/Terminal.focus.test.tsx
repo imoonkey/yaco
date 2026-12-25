@@ -423,6 +423,19 @@ describe('Terminal visibility', () => {
     expect(focusSpy).toHaveBeenCalledTimes(1)
   })
 
+  it('reports the focus to the tab that shows it now', async () => {
+    const Terminal = await loadTerminal()
+    const heard: string[] = []
+    const view = (tab: string, visible: boolean) => <Terminal sessionName="session-a" visible={visible} onFocus={() => heard.push(tab)} />
+    const { rerender, container } = render(view('t1', true))
+    await waitFor(() => expect(wsUrls).toHaveLength(1))
+    rerender(view('t1', false))
+    heard.length = 0
+    focusSpy.mockImplementationOnce(() => { container.querySelector('.xterm-screen')!.dispatchEvent(new FocusEvent('focusin', { bubbles: true })) })
+    rerender(view('t3', true))
+    expect(new Set(heard)).toEqual(new Set(['t3']))
+  })
+
   it('gives up the focus when it is hidden', async () => {
     const Terminal = await loadTerminal()
     const { rerender } = render(<Terminal sessionName="session-a" visible />)
@@ -984,17 +997,6 @@ describe('Input while the socket is not open', () => {
     expect(sent()).toHaveLength(3)
   })
 
-  it('a paste for one session does not reach the next one', async () => {
-    const Terminal = await loadTerminal()
-    const { rerender } = render(<Terminal sessionName="session-a" />)
-    close()
-    rerender(<Terminal sessionName="session-a" sendText="dictated" sendTextKey={1} />)
-    rerender(<Terminal sessionName="session-b" sendText="dictated" sendTextKey={1} />)
-    open()
-    repaint()
-    expect(sent()).toEqual([])
-  })
-})
   it('xterm answers tmux during the start, and the mouse is not kept', async () => {
     const Terminal = await loadTerminal()
     const { rerender } = render(<Terminal sessionName="session-a" holdsInput />)
@@ -1007,3 +1009,14 @@ describe('Input while the socket is not open', () => {
     expect(sent().slice(replies.length)).toEqual(['input:\x1bP', 'input:a', 'input:\r'])
   })
 
+  it('a paste for one session does not reach the next one', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" />)
+    close()
+    rerender(<Terminal sessionName="session-a" sendText="dictated" sendTextKey={1} />)
+    rerender(<Terminal sessionName="session-b" sendText="dictated" sendTextKey={1} />)
+    open()
+    repaint()
+    expect(sent()).toEqual([])
+  })
+})

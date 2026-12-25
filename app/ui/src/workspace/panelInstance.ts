@@ -8,10 +8,13 @@ import type { PanelId, SplitSide } from './context'
 import type { FocusedPane } from '../hooks/workspaceTypes'
 
 /** `visible` is false for a body the renderer keeps MOUNTED but out of sight (a
- *  group's keep-alive terminal tabs — see `mountedTabs`). A panel that owns
+ *  group's keep-alive terminal tabs — see `groupBodies`). A panel that owns
  *  focus or a live connection reads it to know a switch happened; everything
  *  else can ignore it. */
-export type PanelInstance = { type: PanelId; instanceId: string; visible: boolean }
+export type PanelInstance = { type: PanelId; instanceId: string; visible: boolean; parked?: Parked }
+
+/** A terminal that stays attached for some time after its tab went. No binding has its session. */
+export type Parked = { session: string; end: () => void }
 
 const PanelInstanceContext = createContext<PanelInstance | null>(null)
 export const PanelInstanceProvider = PanelInstanceContext.Provider

@@ -230,26 +230,37 @@ export const editorTabsInGroup = (tree: LayoutNode, groupId: string): EditorGrou
 export const terminalTabsInGroup = (tree: LayoutNode, groupId: string): TerminalGroupTab[] =>
   tabsInGroup(tree, groupId).filter((t): t is TerminalGroupTab => t.kind === 'terminal')
 
-/** The tabs of a group whose bodies stay MOUNTED: the active tab, plus the most
- *  recently active terminal tabs, capped at `cap` bodies total. Returned in tab order.
- *
- *  A terminal body owns an xterm instance and a WebSocket attached to a tmux client;
- *  unmounting one on a tab switch means the switch back pays a fresh wss handshake plus
- *  a tmux attach — the whole ~1s of switching. Keeping it mounted (rendered hidden by
- *  `PanelGroup`) makes the switch a visibility flip. Editors mount only when active:
- *  their content lives in the shared per-path buffer, so a remount costs nothing.
- *
- *  `mru` is most-recent-first; ids no longer in the group (or not terminals) are ignored,
- *  so a closed or moved tab drops out on its own. */
-export function mountedTabs(tabs: GroupTab[], activeTab: string, mru: string[], cap: number): GroupTab[] {
-  const byId = new Map(tabs.map((t) => [t.instanceId, t]))
-  const keep = new Set<string>()
-  if (byId.has(activeTab)) keep.add(activeTab)
-  for (const id of mru) {
-    if (keep.size >= cap) break
-    if (byId.get(id)?.kind === 'terminal') keep.add(id)
+/** A body of a group: a new tab for its session takes over the `key`. `tab` is null for a parked
+ *  terminal, whose tab went and whose instance id another tab can have now. */
+export type GroupBody = { key: string; instanceId: string; kind: GroupTab['kind']; session: string; tab: GroupTab | null }
+
+/** The bodies that stay mounted, given those of the last render, the most recently active first:
+ *  the active tab, and the last terminals, because a new one needs a WebSocket and a tmux attach.
+ *  A terminal whose tab went stays too, unless its session has a tab again. */
+export function groupBodies(
+  tabs: GroupTab[], activeTab: string, bindings: Record<string, string>, last: GroupBody[], cap: number,
+): GroupBody[] {
+  const sessionOf = (tab: GroupTab) => (tab.kind === 'terminal' ? bindings[tab.instanceId] ?? '' : '')
+  const isBound = new Set(Object.values(bindings))
+  const kept = last.flatMap((body): GroupBody[] => {
+    const tab = body.tab && tabs.find((t) => t.instanceId === body.instanceId && t.kind === body.kind)
+    if (tab) return [{ ...body, tab, session: sessionOf(tab) }]
+    return body.session && !isBound.has(body.session) ? [{ ...body, tab: null }] : []
+  })
+  const show = (tab: GroupTab): GroupBody => {
+    const session = sessionOf(tab)
+    const own = kept.find((body) => body.tab === tab)
+    if (own) return own
+    const { instanceId, kind } = tab
+    const parked = session ? last.find((body) => body.session === session && !kept.some(({ key }) => key === body.key)) : undefined
+    let key = parked?.key ?? instanceId
+    while (!parked && last.some((body) => body.key === key)) key += '+'
+    return { key, instanceId, kind, session, tab }
   }
-  return tabs.filter((t) => keep.has(t.instanceId))
+  const activeTabNode = tabs.find((t) => t.instanceId === activeTab)
+  const active = activeTabNode && show(activeTabNode)
+  const others = kept.filter((body) => body.kind === 'terminal' && body.key !== active?.key)
+  return [...(active ? [active] : []), ...others].slice(0, cap)
 }
 
 /** The tab with `instanceId` anywhere in the tree, or null. */
