@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { CliError, ErrCode } from "../errors.ts";
-import { baseRef, defaultBase, getMergeBase, isDirty, runGit } from "../worktree/git.ts";
+import { baseRef, checkoutRoot, defaultBase, getMergeBase, isDirty, runGit } from "../worktree/git.ts";
 
 export type GateStatus = "pass" | "fail" | "skip";
 
@@ -29,18 +29,6 @@ export interface GateResult {
 export interface RunGateOptions {
   base?: string;
   stderr?: "inherit" | "ignore";
-}
-
-/** Not `resolveRepoRoot`, which gives the primary checkout: gate.sh compares the tree it lies in. */
-function worktreeRoot(cwd: string): string {
-  const r = runGit(["rev-parse", "--show-toplevel"], cwd);
-  if (r.status !== 0) {
-    throw new CliError(
-      ErrCode.ENV,
-      `not in a git repository (cwd=${cwd}): ${r.stderr.trim() || "git rev-parse failed"}`,
-    );
-  }
-  return r.stdout.trim();
 }
 
 /** Only a short part goes into the error: the output can hold private data. */
@@ -85,7 +73,7 @@ export function headSha(root: string): string {
 }
 
 export function runGate(cwd: string, opts: RunGateOptions = {}): GateResult {
-  const root = worktreeRoot(cwd);
+  const root = checkoutRoot(cwd);
   if (opts.base !== undefined && runGit(["rev-parse", "--verify", "--quiet", "--end-of-options", `${opts.base}^{commit}`], root).status !== 0) {
     throw new CliError(ErrCode.NOT_FOUND, `--base ${opts.base} is no commit of this repository`);
   }

@@ -112,3 +112,9 @@ it("without a commit says what to do", () => {
   git("init", "-q", "-b", "main");
   expect(() => createWorktree("one", { cwd: repo })).toThrow(/"main" has no commit.*first commit.*--base/);
 });
+
+it("needs a repository", () => {
+  expect(() => createWorktree("one", { cwd: repo })).toThrow(expect.objectContaining({
+    code: "ENV", message: expect.stringContaining(`not in a git repository (cwd=${repo}): fatal`),
+  }));
+});

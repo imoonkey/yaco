@@ -8,7 +8,7 @@ import { ensureLine } from "../../lib/core/ensure-line.ts";
 import { ok, type Result } from "../../lib/core/result.ts";
 import { dual } from "../../lib/core/render.ts";
 import { PLAN_DIR } from "../../lib/core/paths/index.ts";
-import { ensureExcluded, runGit } from "../../lib/core/worktree/git.ts";
+import { checkoutRoot, ensureExcluded, runGit } from "../../lib/core/worktree/git.ts";
 
 /** So that rg and fd search the plan: first the hidden parent, then the plan, which is excluded. */
 const IGNORE_WHITELIST = ["!.yaco/", `!${PLAN_DIR}/`];
@@ -35,16 +35,9 @@ export interface PlanInitResult {
 export function runPlanInit(opts: PlanInitOptions = {}): PlanInitResult {
   const cwd = resolve(opts.cwd ?? process.cwd());
 
-  const topLevel = runGit(["rev-parse", "--show-toplevel"], cwd);
-  if (topLevel.status !== 0) {
-    throw new CliError(
-      ErrCode.ENV,
-      `not in a git repository (cwd=${cwd}): ${topLevel.stderr.trim() || "git rev-parse failed"}`,
-    );
-  }
-  const repoRoot = resolve(cwd, topLevel.stdout.trim());
+  const repoRoot = checkoutRoot(cwd);
 
-  // In a plan repo, `--show-toplevel` gives that one and not the host.
+  // In a plan repo, this gives that one and not the host.
   if (repoRoot.endsWith(`/${PLAN_DIR}`)) {
     throw new CliError(
       ErrCode.USAGE,

@@ -47,17 +47,24 @@ function commonDir(cwd: string): GitResult {
   return { ...r, stdout: resolvePath(cwd, r.stdout.trim()) };
 }
 
+function assertInRepo(r: GitResult, cwd: string): void {
+  if (r.status === 0) return;
+  throw new CliError(ErrCode.ENV, `not in a git repository (cwd=${cwd}): ${r.stderr.trim() || "git rev-parse failed"}`);
+}
+
+/** The checkout that `cwd` is in, also a linked worktree. */
+export function checkoutRoot(cwd: string): string {
+  const r = runGit(["rev-parse", "--show-toplevel"], cwd);
+  assertInRepo(r, cwd);
+  return r.stdout.trim();
+}
+
 /** The primary checkout, also from a linked worktree: the folder of the main `.git`. A `.git`
  * file can also name a folder beside it (`proj/.git` → `proj/.bare`); the root is then the
  * folder of that file. */
 export function resolveRepoRoot(cwd: string = process.cwd()): string {
   const r = commonDir(cwd);
-  if (r.status !== 0) {
-    throw new CliError(
-      ErrCode.ENV,
-      `not in a git repository (cwd=${cwd}): ${r.stderr.trim() || "git rev-parse failed"}`,
-    );
-  }
+  assertInRepo(r, cwd);
   const parent = dirname(r.stdout);
   if (basename(r.stdout) === ".git") return parent;
   if (!existsSync(join(parent, ".git"))) return r.stdout;
