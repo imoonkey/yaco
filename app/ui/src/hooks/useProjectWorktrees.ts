@@ -18,7 +18,7 @@ const NONE: WorktreeInfo[] = []
 const keptWorktrees = lastAnswers<WorktreeInfo[]>(40)
 
 /** A list that is not `current` can lack a new worktree. */
-export function useProjectWorktrees(projectName: string | null): { worktrees: WorktreeInfo[]; current: boolean } {
+export function useProjectWorktrees(projectName: string | null): { worktrees: WorktreeInfo[]; current: boolean; refresh: () => Promise<void> } {
   const fetcher = useCallback(async (signal: AbortSignal) => (projectName
     ? (await fetchJson<{ worktrees?: WorktreeInfo[] }>(`/worktrees/${encodeURIComponent(projectName)}`, signal)).worktrees ?? NONE
     : NONE), [projectName])
@@ -26,5 +26,5 @@ export function useProjectWorktrees(projectName: string | null): { worktrees: Wo
   const { data, current, refresh } = usePolling(fetcher, 60_000, 'worktrees', { scope, last: { answers: keptWorktrees, key: projectName ?? '' } })
   useSSERefresh('filetree', () => { void refresh() }, scope)
 
-  return { worktrees: data ?? NONE, current }
+  return { worktrees: data ?? NONE, current, refresh }
 }

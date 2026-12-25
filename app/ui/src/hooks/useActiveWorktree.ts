@@ -17,8 +17,9 @@ export function useActiveWorktree(project: string): {
   worktrees: WorktreeInfo[]
   activeWorktree: string | null
   setActiveWorktree: (id: string | null) => void
+  refreshWorktrees: () => Promise<void>
 } {
-  const { worktrees, current } = useProjectWorktrees(project || null)
+  const { worktrees, current, refresh: refreshWorktrees } = useProjectWorktrees(project || null)
   const [activeWorktree, setActiveWorktree] = useState(() => loadWorktree(project))
 
   // During render: the workspace of a project must never mount with the worktree of another one.
@@ -36,5 +37,5 @@ export function useActiveWorktree(project: string): {
   }, [project, activeWorktree])
   // An old list without the active one would show the primary as the active one.
   const lacksActive = !current && activeWorktree && !worktrees.some(w => w.id === activeWorktree)
-  return { worktrees: lacksActive ? NO_WORKTREES : worktrees, activeWorktree, setActiveWorktree }
+  return { worktrees: lacksActive ? NO_WORKTREES : worktrees, activeWorktree, setActiveWorktree, refreshWorktrees }
 }

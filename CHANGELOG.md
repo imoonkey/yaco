@@ -17,6 +17,7 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **What did this agent change?** One click on the folder below the chat, or "Show changes" in the menu of a session,
   lists all that it changed in its worktree, committed or not. In a diff, ‹ and › go to the next file, a
   click on a line number copies `file:line` for your next message, and Open file goes to the place in the file.
+  The commits of the branch are above the files, and a click on one shows only that commit.
 - **From an idea to an agent.** A field above the worktree list makes a worktree, and the bar of the selected
   worktree starts Claude or Codex in it. A ready task has a Start button: the agent works in the worktree of
   the task and is linked to it. You can type right after a click on New, and Chat takes your text while the

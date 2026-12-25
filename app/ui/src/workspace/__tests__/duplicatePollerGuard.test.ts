@@ -103,7 +103,7 @@ function workspaceProps() {
     worktree: null,
     worktrees: [] as WorktreeInfo[],
     activeWorktree: null,
-    onWorktreeSelect: () => {},
+    onWorktreeSelect: () => {}, refreshWorktrees: async () => {},
     projects: [],
     activeProject: PROJECT,
     badgesByProject: {},

@@ -112,6 +112,21 @@ for (const device of ['desktop', 'phone'] as Device[]) {
       await expect(rows(page)).toHaveCount(8)
     })
 
+    test('a click before the list of worktrees is there opens the changes when it comes', async ({ page }) => {
+      let isHeld = true
+      await page.route('**/api/worktrees/*', async (route) => {
+        while (isHeld) await new Promise(resolve => setTimeout(resolve, 50))
+        await route.continue()
+      })
+      await openChat(page, project, session, device)
+      await page.getByRole('button', { name: 'Show changes in fix' }).click()
+      await page.waitForTimeout(500)
+      expect(await page.getByText(/^No checkout of this project/).count()).toBe(0)
+      isHeld = false
+      await expect.poll(() => changed(page)).toEqual(['app.txt', 'moved.txt', '图.png'])
+      await page.unrouteAll({ behavior: 'ignoreErrors' })
+    })
+
     if (device === 'desktop') {
       test('the click gives Changes half of the column, but keeps a size that the user set', async ({ page }) => {
         await openChat(page, project, session, device)

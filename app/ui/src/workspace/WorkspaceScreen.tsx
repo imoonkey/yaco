@@ -35,6 +35,7 @@ type WorkspaceProps = {
   worktrees: WorktreeInfo[]
   activeWorktree: string | null
   onWorktreeSelect: (slug: string | null) => void
+  refreshWorktrees: () => Promise<void>
   projects: Project[]
   activeProject: string
   badgesByProject: Record<string, AttentionBadge>

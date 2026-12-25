@@ -28,6 +28,43 @@ const props = {
   ackSession: () => {},
 } as unknown as WorkspaceProviderProps
 
+describe('Show changes of a folder that is not in the list of worktrees', () => {
+  const folder = '/p/.yaco/worktrees/a'
+  const toastError = vi.spyOn(toast, 'error')
+  const setup = () => {
+    toastError.mockClear()
+    let commands!: WorkspaceCommands
+    let answer = () => {}
+    const onWorktreeSelect = vi.fn()
+    const refreshWorktrees = () => new Promise<void>(resolve => { answer = resolve })
+    function Probe() { commands = useWorkspaceCommands(); return null }
+    const tree = (over: object) => <WorkspaceProvider {...props} onWorktreeSelect={onWorktreeSelect} refreshWorktrees={refreshWorktrees} {...over}><Probe /></WorkspaceProvider>
+    const { rerender } = render(tree({}))
+    act(() => commands.showChangesOf(folder))
+    expect(toastError).not.toHaveBeenCalled()
+    return { onWorktreeSelect, show: (over: object) => rerender(tree(over)), asked: () => act(async () => answer()) }
+  }
+  it('opens them when the list has it, one time', async () => {
+    const { onWorktreeSelect, show, asked } = setup()
+    show({ worktrees: [{ id: folder }] })
+    await asked()
+    expect(onWorktreeSelect.mock.calls).toEqual([[folder]])
+    expect(toastError).not.toHaveBeenCalled()
+  })
+  it('says so when a new list does not have it', async () => {
+    const { onWorktreeSelect, asked } = setup()
+    await asked()
+    expect(toastError).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(folder))
+    expect(onWorktreeSelect).not.toHaveBeenCalled()
+  })
+  it('leaves a worktree that the user selected after the click', async () => {
+    const { onWorktreeSelect, show, asked } = setup()
+    show({ worktrees: [{ id: folder }, { id: '/p/b' }], activeWorktree: '/p/b' })
+    await asked()
+    expect(onWorktreeSelect).not.toHaveBeenCalled()
+  })
+})
+
 it('opens a file before the explorer has loaded its folders', async () => {
   let commands!: WorkspaceCommands
   let active: string | null = null

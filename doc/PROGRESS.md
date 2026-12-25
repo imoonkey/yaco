@@ -1,3 +1,9 @@
+## 2026-12-25: One commit of the agent, in one click
+
+- A comparison lists its commits above the files, newest first (at most 100). A click shows only that commit, also in the diff and for ‹ ›; "Show all" goes back.
+- **Fix:** "Show changes" directly after a page load, or of a worktree that was just made, said that no checkout has the folder. It waits for the list now.
+- -> See: [explorer-and-changes.md](main/app/ui/workspace/explorer-and-changes.md#what-an-agent-changed)
+
 ## 2026-12-25: From an idea to a working agent
 
 - New Claude and New Codex in the bar of the selected worktree start there. The page could not do it before.

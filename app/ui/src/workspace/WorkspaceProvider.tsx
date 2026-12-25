@@ -56,6 +56,7 @@ export type WorkspaceProviderProps = {
   worktrees: WorktreeInfo[]
   activeWorktree: string | null
   onWorktreeSelect: (id: string | null) => void
+  refreshWorktrees: () => Promise<void>
   projects: Project[]
   activeProject: string
   badgesByProject: Record<string, AttentionBadge>
@@ -98,7 +99,7 @@ function visibleTerminalIds(node: LayoutNode, out: string[] = []): string[] {
 
 export function WorkspaceProvider(props: WorkspaceProviderProps) {
   const {
-    projectName, projectPath, worktree, worktrees, activeWorktree, onWorktreeSelect,
+    projectName, projectPath, worktree, worktrees, activeWorktree, onWorktreeSelect, refreshWorktrees,
     projects, activeProject, badgesByProject, badgesBySession, sessionWaits,
     attentionTaskIds, projectSessionCounts,
     onProjectSelect, onProjectReorder, onProjectRemove, onAddProject, onOpenSchedules, onMarkAllRead,
@@ -609,19 +610,43 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   }, [recordReveal])
   const expandFolderInFiles = useCallback((path: string) => { recordReveal('folder', path) }, [recordReveal])
 
-  const showChangesOf = useCallback((folder: string) => {
+  const listedCheckout = useCallback((folder: string): string | null => {
     const checkout = checkoutOf(folder, [projectPath, ...worktrees.map(w => w.id)])
-    if (checkout === null || (checkout === projectPath && folder.startsWith(`${projectPath}/.yaco/worktrees/`))) {
-      toast.error(`No checkout of this project has the folder ${folder}`)
-      return
-    }
+    return checkout === projectPath && folder.startsWith(`${projectPath}/.yaco/worktrees/`) ? null : checkout
+  }, [projectPath, worktrees])
+  const openChanges = useCallback((checkout: string) => {
     const target = checkout === projectPath ? null : checkout
     setCompare(compareKey(projectName, target), { mode: target !== null, base: null, head: WORKING_TREE, commit: null, reveal: true, roomy: true })
     onWorktreeSelect(target)
     updateLayout({ showSidebar: true, showChanges: true })
     const from = latestRef.current.mobilePane
     setMobilePane('files', from === 'files' ? undefined : from)
-  }, [projectName, projectPath, worktrees, onWorktreeSelect, updateLayout, setMobilePane])
+  }, [projectName, projectPath, onWorktreeSelect, updateLayout, setMobilePane])
+
+  // The list can come after the click, and it can lack a new worktree.
+  const wantedChangesRef = useRef<{ folder: string; selected: string | null } | null>(null)
+  const [answered, setAnswered] = useState<object | null>(null)
+  const showChangesOf = useCallback((folder: string) => {
+    const checkout = listedCheckout(folder)
+    if (checkout) {
+      wantedChangesRef.current = null
+      openChanges(checkout)
+      return
+    }
+    const wanted = { folder, selected: activeWorktree }
+    wantedChangesRef.current = wanted
+    void refreshWorktrees().then(() => setAnswered(wanted))
+  }, [listedCheckout, openChanges, activeWorktree, refreshWorktrees])
+  useEffect(() => {
+    const wanted = wantedChangesRef.current
+    if (!wanted) return
+    const checkout = listedCheckout(wanted.folder)
+    if (!checkout && answered !== wanted) return
+    wantedChangesRef.current = null
+    if (activeWorktree !== wanted.selected) return // A later selection stays.
+    if (checkout) openChanges(checkout)
+    else toast.error(`No checkout of this project has the folder ${wanted.folder}`)
+  }, [answered, listedCheckout, openChanges, activeWorktree])
 
   const setFilesMode = useCallback((mode: 'tree' | 'search') => {
     updateLayout({ showTextSearch: mode === 'search', showSidebar: true, showExplorer: true })
