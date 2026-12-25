@@ -61,31 +61,23 @@ export function isLikelySecretPath(filePath?: string): boolean {
   )
 }
 
+function fenceAfter(fence: string | null, line: string): string | null {
+  const mark = line.match(FENCE_RE)
+  if (!mark) return fence
+  if (fence === null) return mark[1]
+  const isEnd = mark[1][0] === fence[0] && mark[1].length >= fence.length && mark[2].trim() === ''
+  return isEnd ? null : fence
+}
+
 export function isInsideFence(prefix: string): boolean {
-  const lines = prefix.split('\n')
-  let fence: string | null = null
-  for (let i = 0; i < lines.length - 1; i++) {
-    const m = lines[i].match(FENCE_RE)
-    if (!m) continue
-    if (fence === null) {
-      fence = m[1]
-    } else if (m[1][0] === fence[0] && m[1].length >= fence.length && m[2].trim() === '') {
-      fence = null
-    }
-  }
-  return fence !== null
+  return prefix.split('\n').slice(0, -1).reduce<string | null>(fenceAfter, null) !== null
 }
 
 export function extractHeadingPath(prefix: string): string[] {
   const path: { level: number; text: string }[] = []
   let fence: string | null = null
   for (const line of prefix.split('\n')) {
-    const fm = line.match(FENCE_RE)
-    if (fm) {
-      if (fence === null) fence = fm[1]
-      else if (fm[1][0] === fence[0] && fm[1].length >= fence.length && fm[2].trim() === '') fence = null
-      continue
-    }
+    fence = fenceAfter(fence, line)
     if (fence) continue
     const hm = line.match(HEADING_RE)
     if (!hm) continue

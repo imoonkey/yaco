@@ -139,6 +139,14 @@ describe('isInsideFence', () => {
     expect(isInsideFence('text\n~~~\nfoo\nbar ')).toBe(true)
   })
 
+  it.each(['```\n~~~\nx', '````\n```\nx', '```\n```js\nx'])('is true after a line that does not close the fence: %j', (prefix) => {
+    expect(isInsideFence(prefix)).toBe(true)
+  })
+
+  it('is false on the line of the fence itself', () => {
+    expect(isInsideFence('text\n```')).toBe(false)
+  })
+
   it('is false when the fence is closed or absent', () => {
     expect(isInsideFence('```\ncode\n```\nprose ')).toBe(false)
     expect(isInsideFence('just prose here ')).toBe(false)
