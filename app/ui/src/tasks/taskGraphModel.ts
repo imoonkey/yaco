@@ -378,121 +378,6 @@ function findSCCCycleEdges(
   return cycleEdgeIds
 }
 
-interface MeasuredItem {
-  id: string
-  height: number
-  children: MeasuredItem[]
-}
-
-function measureTree(
-  id: string,
-  tasks: Map<string, TaskGraphTask>,
-  childIdsByTask: Map<string, string[]>,
-  subtreeIdsByTask: Map<string, string[]>,
-  aggregateStateByTask: Map<string, TaskState>,
-  collapsedTaskIds: Set<string>,
-  visibleFilter: Set<string>,
-): MeasuredItem | null {
-  if (!visibleFilter.has(id)) return null
-
-  const task = tasks.get(id)
-  if (!task) return null
-
-  const isCollapsed = collapsedTaskIds.has(id) && task.hasChildren
-  const rawChildren = childIdsByTask.get(id) ?? []
-
-  if (rawChildren.length === 0 || isCollapsed) {
-    return { id, height: NODE_HEIGHT, children: [] }
-  }
-
-  const visibleChildIds = orderSiblings(
-    rawChildren.filter(cid => visibleFilter.has(cid)),
-    tasks,
-    subtreeIdsByTask,
-    aggregateStateByTask,
-  )
-
-  const measuredChildren: MeasuredItem[] = []
-  for (const cid of visibleChildIds) {
-    const child = measureTree(cid, tasks, childIdsByTask, subtreeIdsByTask, aggregateStateByTask, collapsedTaskIds, visibleFilter)
-    if (child) measuredChildren.push(child)
-  }
-
-  if (measuredChildren.length === 0) {
-    return { id, height: NODE_HEIGHT, children: [] }
-  }
-
-  const childrenHeight = measuredChildren.reduce((sum, c) => sum + c.height, 0) +
-    (measuredChildren.length - 1) * NODE_GAP
-  const height = NODE_HEIGHT + NODE_GAP + childrenHeight
-
-  return { id, height, children: measuredChildren }
-}
-
-function positionTree(
-  item: MeasuredItem,
-  x: number,
-  y: number,
-  depth: number,
-  rightEdge: number,
-  tasks: Map<string, TaskGraphTask>,
-  leafProgressByTask: Map<string, { done: number; total: number }>,
-  outGroups: LayoutGroup[],
-  outNodes: Map<string, LayoutNode>,
-  outVisibleOrder: string[],
-  outVisibleChildren: Map<string, string[]>,
-): number {
-  const task = tasks.get(item.id)
-  if (!task) return y
-
-  outVisibleOrder.push(item.id)
-
-  outNodes.set(item.id, {
-    id: item.id,
-    x,
-    y,
-    width: Math.max(NODE_WIDTH, rightEdge - x),
-    height: NODE_HEIGHT,
-    depth,
-  })
-
-  if (item.children.length > 0) {
-    outVisibleChildren.set(item.id, item.children.map(c => c.id))
-
-    let childY = y + NODE_HEIGHT + NODE_GAP
-    let lastChildEndY = childY
-    for (const child of item.children) {
-      lastChildEndY = positionTree(child, x + INDENT, childY, depth + 1, rightEdge, tasks, leafProgressByTask, outGroups, outNodes, outVisibleOrder, outVisibleChildren)
-      childY = lastChildEndY + NODE_GAP
-    }
-
-    const lastChildNode = outNodes.get(item.children[item.children.length - 1].id)
-    outGroups.push({
-      id: item.id,
-      guideX: x + 8,
-      guideY1: y + NODE_HEIGHT,
-      guideY2: lastChildNode ? lastChildNode.y + NODE_HEIGHT / 2 : y + NODE_HEIGHT,
-      childIds: item.children.map(c => c.id),
-      progress: leafProgressByTask.get(item.id) ?? { done: 0, total: 0 },
-    })
-
-    return lastChildEndY
-  }
-
-  if (task.hasChildren) {
-    outGroups.push({
-      id: item.id,
-      guideX: x + 8,
-      guideY1: y + NODE_HEIGHT,
-      guideY2: y + NODE_HEIGHT,
-      childIds: [],
-      progress: leafProgressByTask.get(item.id) ?? { done: 0, total: 0 },
-    })
-  }
-
-  return y + NODE_HEIGHT
-}
-
 function computeVisibleSet(
   tasks: Map<string, TaskGraphTask>,
   childIdsByTask: Map<string, string[]>,
@@ -574,26 +459,40 @@ function layoutRows(
   const sections: LayoutSection[] = []
 
   const visibleSet = computeVisibleSet(tasks, childIdsByTask, rootIds, collapsedTaskIds, filters)
-  if (visibleSet.size === 0) {
-    return { sections, nodes, groups, visibleOrder, visibleChildrenByTask, totalHeight: 0, maxVisibleDepth: 0 }
-  }
+  const visibleSiblings = (ids: string[]) =>
+    orderSiblings(ids.filter(id => visibleSet.has(id)), tasks, subtreeIdsByTask, aggregateStateByTask)
 
-  const visibleRoots = rootIds.filter(id => visibleSet.has(id))
-  const orderedRoots = orderSiblings(visibleRoots, tasks, subtreeIdsByTask, aggregateStateByTask)
+  /** Returns the lower edge of the last row. */
+  function place(id: string, x: number, y: number, depth: number): number {
+    visibleOrder.push(id)
+    nodes.set(id, { id, x, y, width: Math.max(NODE_WIDTH, rightEdge - x), height: NODE_HEIGHT, depth })
 
-  const measuredRoots: MeasuredItem[] = []
-  for (const rootId of orderedRoots) {
-    const measured = measureTree(rootId, tasks, childIdsByTask, subtreeIdsByTask, aggregateStateByTask, collapsedTaskIds, visibleSet)
-    if (measured) measuredRoots.push(measured)
+    const childIds = visibleSiblings(childIdsByTask.get(id) ?? [])
+    if (childIds.length > 0) visibleChildrenByTask.set(id, childIds)
+    let bottom = y + NODE_HEIGHT
+    for (const childId of childIds) bottom = place(childId, x + INDENT, bottom + NODE_GAP, depth + 1)
+
+    if (tasks.get(id)!.hasChildren) {
+      const lastChild = nodes.get(childIds.at(-1) ?? '')
+      groups.push({
+        id,
+        guideX: x + 8,
+        guideY1: y + NODE_HEIGHT,
+        guideY2: lastChild ? lastChild.y + NODE_HEIGHT / 2 : y + NODE_HEIGHT,
+        childIds,
+        progress: leafProgressByTask.get(id)!,
+      })
+    }
+    return bottom
   }
 
   let rootY = GRAPH_PADDING
   let previousRootWorkset: Workset | null = null
   let previousRootId: string | null = null
-  for (const root of measuredRoots) {
-    const rootWorkset = tasks.get(root.id)?.workset ?? 'active'
+  for (const rootId of visibleSiblings(rootIds)) {
+    const rootWorkset = tasks.get(rootId)!.workset
     // Not by the shown children: a group keeps its place when it opens.
-    const areSingleTasks = previousRootWorkset === rootWorkset && ![previousRootId!, root.id].some(id => tasks.get(id)?.hasChildren)
+    const areSingleTasks = previousRootWorkset === rootWorkset && ![previousRootId!, rootId].some(id => tasks.get(id)?.hasChildren)
     if (previousRootId) rootY += areSingleTasks ? NODE_GAP : ROOT_GAP
     const label = WORKSET_SECTION_LABEL[rootWorkset]
     if (label && rootWorkset !== previousRootWorkset) {
@@ -607,17 +506,12 @@ function layoutRows(
       })
       rootY += WORKSET_SECTION_HEIGHT
     }
-    rootY = positionTree(root, GRAPH_PADDING, rootY, 0, rightEdge, tasks, leafProgressByTask, groups, nodes, visibleOrder, visibleChildrenByTask)
+    rootY = place(rootId, GRAPH_PADDING, rootY, 0)
     previousRootWorkset = rootWorkset
-    previousRootId = root.id
+    previousRootId = rootId
   }
 
-  let maxY = 0
-  let maxVisibleDepth = 0
-  for (const node of nodes.values()) {
-    maxY = Math.max(maxY, node.y + node.height)
-    maxVisibleDepth = Math.max(maxVisibleDepth, node.depth)
-  }
+  const maxVisibleDepth = Math.max(0, ...[...nodes.values()].map(node => node.depth))
 
   return {
     sections,
@@ -625,7 +519,7 @@ function layoutRows(
     groups,
     visibleOrder,
     visibleChildrenByTask,
-    totalHeight: maxY + GRAPH_PADDING,
+    totalHeight: rootY + GRAPH_PADDING,
     maxVisibleDepth,
   }
 }
