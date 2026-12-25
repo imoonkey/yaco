@@ -24,6 +24,12 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       session.write('user', 'Build the page')
       session.hook('UserPromptSubmit', 'A', { prompt: 'Build the page' })
       session.fileAsk(QUESTION, ['Merge now', 'Do not merge'])
+      // The rows of other specs would come and go above it, and each move locks its buttons again.
+      await page.route('**/api/attention/feed*', async (route) => {
+        const response = await route.fetch()
+        const feed = await response.json() as { needsYou: { subject: { sessionName?: string } }[] }
+        await route.fulfill({ response, json: { ...feed, needsYou: feed.needsYou.filter(({ subject }) => subject.sessionName === session.name) } })
+      })
       await openChat(page, project, session, device)
     })
     test.afterEach(async () => {
