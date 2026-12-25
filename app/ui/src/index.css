@@ -8,12 +8,15 @@
 /* Design system tokens */
 :root {
   /* Typography */
-  --font-ui: 'Instrument Sans', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  /* After the generic font: a CJK font also has wide symbols and Latin letters.
+     Without a name, Linux takes the Japanese glyphs and punctuation. */
+  --font-cjk: 'PingFang SC', 'Noto Sans CJK SC', 'Noto Sans SC', 'Microsoft YaHei';
+  --font-ui: 'Instrument Sans', -apple-system, BlinkMacSystemFont, system-ui, sans-serif, var(--font-cjk);
   /* Non-Mac default: self-hosted JetBrains Mono. On Apple platforms an early
      inline script (index.html) overrides this to `ui-monospace, 'SF Mono', …`
      so Mac keeps its native SF Mono (system-restricted: can't be self-hosted or
      matched by name on the web — only `ui-monospace` reaches it). */
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace, var(--font-cjk);
 
   /* Line-height rhythm — applied only to multi-line / wrapping text.
      Single-line fixed-height rows intentionally set no line-height. */

@@ -37,7 +37,7 @@
       // Apple platforms: prefer native SF Mono via ui-monospace (it can't be
       // self-hosted). Everywhere else keeps the CSS default (JetBrains Mono).
       if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '')) {
-        document.documentElement.style.setProperty('--font-mono', "ui-monospace, 'SF Mono', monospace");
+        document.documentElement.style.setProperty('--font-mono', "ui-monospace, 'SF Mono', monospace, var(--font-cjk)");
       }
     </script>
     <script type="module" src="/src/main.tsx"></script>

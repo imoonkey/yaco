@@ -95,6 +95,7 @@ Text uses **theme-split semantic tokens** (resolved per `[data-theme]`), not the
 
 - **UI font**: `Instrument Sans` (loaded via Google Fonts, without a block of the first paint: the system font shows until it is there), `--font-ui`.
 - **Mono font**: platform-split via `--font-mono`. **Apple platforms** keep native **SF Mono** (reached through `ui-monospace` — SF Mono is system-restricted and can't be self-hosted or name-matched on the web); an early inline script in `index.html` sets `--font-mono: ui-monospace, 'SF Mono', monospace` when `navigator.platform`/UA is Mac/iOS. **Everywhere else** the CSS default is self-hosted **JetBrains Mono** (`@fontsource/jetbrains-mono`, woff2 bundled, local-first/no CDN) — fixing the old bare-`monospace`/DejaVu fallback. xterm can't read CSS vars, so `Terminal.tsx` reads the *resolved* `--font-mono` at init to match.
+- **Chinese**: `--font-cjk`, at the end of each font list, after the generic font: PingFang SC on Apple platforms, Noto Sans CJK SC on Linux. The page is `lang="en"`, so a list without it shows Japanese glyphs and punctuation on Linux. A theme that sets `--font-ui` ends it with `var(--font-cjk)`.
 - **Body text**: `#586E75` (base01) — deliberately darker than raw Solarized `#93A1A1` for readability
 - **Editor**: CodeMirror 6 with Solarized Light syntax theme (its own line-height metrics — not the `--lh-*` tokens below)
 - **Terminal**: xterm.js with Solarized Light terminal colors, through `buildXtermTheme`; the grays and the bright ones are `--sol-ansi-*`
