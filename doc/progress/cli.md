@@ -1301,7 +1301,7 @@ header rewritten). `yaco --help` lists `project` as the ninth area.
 **Why:** Session cleanup should live behind the same project-scoped CLI as the rest of multmux, and the global skill install should be an explicit install artifact rather than a live symlink back into the repo.
 
 **Key files:** src/index.ts, src/commands/kill.ts, src/tmux.ts, test/index.test.ts, test/integration/tmux-path-scope.integration.ts, skill/SKILL.md, install.sh, doc/dev/workflow.md, doc/main/architecture.md
-**Verification:** `bun run test:unit`, `bun run test:integration`, `./install.sh "$(mktemp -d)"`, checked `/Users/moonkey/workspace/agent-config/global/skills/multmux/SKILL.md` is a regular file and byte-identical to `skill/SKILL.md`
+**Verification:** `bun run test:unit`, `bun run test:integration`, `./install.sh "$(mktemp -d)"`, checked `~/workspace/agent-config/global/skills/multmux/SKILL.md` is a regular file and byte-identical to `skill/SKILL.md`
 **Commit:** b545801
 **Next:** Consider whether `kill --all` should print the handles it removed for easier scripting/debugging
 **Blockers:** None
