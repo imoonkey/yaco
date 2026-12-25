@@ -1,6 +1,6 @@
 // The hook that tells the text does not name the log record, so the two are paired by time and
 // text. -> See: doc/main/app/ui/chat-view.md#live-text
-import type { LiveText, LiveTurn } from './live'
+import { reaches, type LiveText, type LiveTurn } from './live'
 import { liveItems, type ChatPage } from './transcript'
 
 /** The clock of the hook has seconds, and a record can have its time before the first line. */
@@ -14,9 +14,7 @@ export function previewOf(turn: LiveTurn | null, page: ChatPage | null): LiveTex
   const text = live.text.trim()
   if (!text) return null
   const begun = Date.parse(live.startedAt) - SLACK_MS
-  const oldest = page.items.find(item => item.ts !== null)?.ts
-  // Its record can be on an older page.
-  if (page.start > 0 && !(oldest && Date.parse(oldest) <= begun)) return null
+  if (!reaches(page, begun)) return null // Its record can be on an older page.
   // A turn that no prompt opened begins with its first tool, after its first text.
   const from = Math.min(begun, Date.parse(startedAt) - SLACK_MS)
   // What came of a prompt that was taken back is not on the screen.

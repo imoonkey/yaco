@@ -1,13 +1,7 @@
 import { Bot } from 'lucide-react'
-import { FoldedRow } from './NoticeText'
+import { FoldedRow, type RowProps } from './NoticeText'
 
-export function AgentText({ from, ...row }: {
-  id: string
-  from: string
-  text: string
-  open: boolean
-  onToggle: (ids: string[], open: boolean) => void
-}) {
+export function AgentText({ from, ...row }: { from: string } & Omit<RowProps, 'kind' | 'isError'>) {
   return (
     <FoldedRow
       {...row} kind="agent"

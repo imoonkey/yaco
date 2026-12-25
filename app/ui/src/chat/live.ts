@@ -32,21 +32,21 @@ export function openTurn(live: LiveTurn | null, page: ChatPage | null): LiveTurn
   return live && interrupt?.ts && Date.parse(interrupt.ts) >= Date.parse(live.startedAt) ? null : live
 }
 
-/** `page` reaches back to the start of the call, so it has the result if there is one. */
-const reaches = (page: ChatPage, tool: RunningTool): boolean => {
+/** `page` has all that was logged since `time`. */
+export const reaches = (page: ChatPage, time: number): boolean => {
   const oldest = page.items.find(item => item.ts !== null)?.ts
-  return page.start === 0 || (!!oldest && Date.parse(oldest) <= Date.parse(tool.startedAt))
+  return page.start === 0 || (!!oldest && Date.parse(oldest) <= time)
 }
 
 export const needsOlder = (live: LiveTurn | null, page: ChatPage): boolean =>
-  live !== null && live.tools.some(tool => !reaches(page, tool))
+  live !== null && live.tools.some(tool => !reaches(page, Date.parse(tool.startedAt)))
 
 /** A result in the log ends a call too: no hook follows one that was declined. A log with no
  * result says nothing, because some calls never get one. */
 export function runningTools(turn: LiveTurn | null, page: ChatPage | null): RunningTool[] {
   if (!turn || !page || turn.tools.length === 0) return NONE
   const ended = new Set(page.items.flatMap(item => (item.kind === 'tool_result' ? [item.callId] : [])))
-  const running = turn.tools.filter(tool => !ended.has(tool.id) && reaches(page, tool))
+  const running = turn.tools.filter(tool => !ended.has(tool.id) && reaches(page, Date.parse(tool.startedAt)))
   return running.length > 0 ? running : NONE
 }
 

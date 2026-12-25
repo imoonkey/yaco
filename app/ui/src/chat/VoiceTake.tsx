@@ -1,6 +1,7 @@
 import { Check, LoaderCircle, Mic, X } from 'lucide-react'
 import type { MouseEvent } from 'react'
 import type { InteractionState } from '../hooks/useVoice'
+import { formatClock } from './live'
 
 export interface ChatVoice {
   available: boolean
@@ -40,7 +41,6 @@ const TAKE_LABEL: Partial<Record<InteractionState, string>> = {
 }
 
 export function TakeStatus({ voice, handle }: { voice: ChatVoice; handle: string }) {
-  const seconds = Math.floor(voice.elapsedMs / 1000)
   const other = voice.session === handle ? '' : ` for ${voice.session}`
   return (
     <div className="flex-1 min-w-0 flex items-center gap-1.5 text-ui-md" style={{ color: 'var(--sol-text)' }}>
@@ -51,7 +51,7 @@ export function TakeStatus({ voice, handle }: { voice: ChatVoice; handle: string
         <>
           <span aria-hidden="true" className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: 'var(--sol-red)', animation: 'voice-pulse 1.2s ease-in-out infinite' }} />
           <span role="timer" className="tabular-nums shrink-0" style={{ color: 'var(--sol-red)' }}>
-            {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
+            {formatClock(voice.elapsedMs)}
           </span>
         </>
       )}

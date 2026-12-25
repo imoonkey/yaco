@@ -8,7 +8,7 @@ function outcomeOf(text: string): string {
   return outcome.length <= 40 && !outcome.includes('\n') ? outcome : ''
 }
 
-interface RowProps {
+export interface RowProps {
   id: string
   kind: string
   text: string
