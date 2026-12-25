@@ -1,15 +1,15 @@
-import { useState, useRef, useEffect, useCallback, lazy, Suspense, Component, type ReactNode } from 'react'
+import { useState, useRef, useEffect, useCallback, useMemo, lazy, Suspense, Component, type ReactNode } from 'react'
 import { Editor } from '../components/Editor'
 import type { DiffHunk } from '../lib/parseDiff'
 import type { DiffFiles } from './diff/DiffTab'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { VResizeHandle, HResizeHandle } from './ResizeHandle'
 import { KEYS } from '../lib/keys'
-import { newRequestKey } from '../lib/takeRequest'
+import { isTaken, newRequestKey } from '../lib/takeRequest'
 import { isDiffTab, isFileTab, type EditorTabView, type FileState, type PreviewMode, type SplitDirection } from '../hooks/workspaceTypes'
 import { isDelimitedFile, isHtmlFile, isImageFile, isMarkdownFile, isPdfFile, isVideoFile, rawFileUrl } from '../lib/binaryFiles'
-import type { JumpRequest } from './context'
-import { clampLine } from './markdown'
+import type { JumpRequest, Quote } from './context'
+import { clampLine, readMarkdown, withComment, type FileLink } from './markdown'
 import type { DiffState } from './useWorkspaceDiff'
 import { ImagePreview } from './ImagePreview'
 import { PdfPreview } from './PdfPreview'
@@ -69,6 +69,7 @@ export interface WorkspaceEditorAreaProps {
   editorInsert: { text: string; key: number } | null
   projectName: string
   worktree?: string | null
+  rootPath: string
   diffFiles?: DiffFiles
   instanceId: string
   onSetView: (patch: Partial<EditorTabView>) => void
@@ -78,7 +79,8 @@ export interface WorkspaceEditorAreaProps {
   onUpdateDraft: (path: string, content: string) => void
   onUpdateViewport: (path: string, line: number) => void
   onSetJumpRequest: (req: JumpRequest) => void
-  onNavigateToFile: (path: string) => void
+  onQuote: Quote | null
+  onNavigateToFile: (link: FileLink) => void
   onNavigateDir: (dir: string) => void
   onFocusEditor: () => void
   onCloseTab: () => void
@@ -91,10 +93,10 @@ export function WorkspaceEditorArea(props: WorkspaceEditorAreaProps) {
     activeTab, conflictTabs,
     files, layout, isMobile,
     activeDiff, editorDiffHunks, jumpRequest, editorInsert,
-    projectName, worktree, diffFiles,
+    projectName, worktree, rootPath, diffFiles,
     instanceId, onSetView,
     onSaveFile, onForceSave, onAcceptDisk, onUpdateDraft, onUpdateViewport,
-    onSetJumpRequest, onNavigateToFile, onNavigateDir, onFocusEditor, onCloseTab, onFindFile, onOpenDiffFile,
+    onSetJumpRequest, onQuote, onNavigateToFile, onNavigateDir, onFocusEditor, onCloseTab, onFindFile, onOpenDiffFile,
   } = props
 
   const { previewMode, splitDirection, splitSize, autocompleteEnabled } = layout
@@ -125,10 +127,26 @@ export function WorkspaceEditorArea(props: WorkspaceEditorAreaProps) {
     onFocusEditor()
   }, [activeFilePath, previewMode, instanceId, onSetJumpRequest, onSetView, onFocusEditor])
 
+  const jump = useMemo(() => {
+    if (!jumpRequest?.anchor || activeFileContent === null || isTaken(jumpRequest.key)) return jumpRequest
+    return { ...jumpRequest, line: readMarkdown(activeFileContent).headings.find(({ id }) => id === jumpRequest.anchor)?.line }
+  }, [jumpRequest, activeFileContent])
+
+  // Unsaved text of the user stays unsaved, with the comment in it.
+  const canComment = !!activeFilePath && !hasConflict && !readOnly && !isMissing
+  const addComment = (seen: string, line: number, comment: string): string | null => {
+    if (!activeFilePath || seen !== activeFileContent) return 'The file changed just now. Save the comment again.'
+    const content = withComment(seen, line, comment)
+    if (content === null) return 'This code has no end yet. Save the comment again when the agent is done.'
+    onUpdateDraft(activeFilePath, content)
+    if (activeFileState?.draft == null) void onSaveFile(activeFilePath, content)
+    return null
+  }
+
   const splitContainerRef = useRef<HTMLDivElement>(null)
   const [isDragging, setIsDragging] = useState(false)
 
-  const previewContent = useDebouncedValue(activeFileContent ?? '', PREVIEW_DEBOUNCE_MS, activeFilePath)
+  const previewContent = useDebouncedValue(activeFileContent ?? '', PREVIEW_DEBOUNCE_MS, activeFileContent === null ? null : activeFilePath)
 
   // Each side calls the scroll function of the other one directly, not through React.
   const syncRef = useRef<{
@@ -225,14 +243,18 @@ export function WorkspaceEditorArea(props: WorkspaceEditorAreaProps) {
     : isVideoFile(activeFilePath) ? <VideoPreview src={fileUrl} />
     : null
 
+  const previewJump = useMemo(() => (showPreviewOnly && jump?.path === activeTab && jump?.line !== undefined
+    ? { key: jump.key, line: jump.line } : null), [showPreviewOnly, jump, activeTab])
+
   const editorElement = (
     <Editor content={activeFileContent!} filePath={activeTab!}
       viewportLine={localViewportLine}
       onViewportLine={handleEditorViewportLine}
       onRegisterSync={registerEditorSync}
-      jumpToLine={jumpRequest?.path === activeTab ? jumpRequest.line : null}
-      jumpRequestKey={jumpRequest?.path === activeTab ? jumpRequest.key : undefined}
-      jumpScroll={jumpRequest?.path === activeTab ? jumpRequest.scroll : undefined}
+      jumpToLine={jump?.path === activeTab ? jump.line : null}
+      jumpRequestKey={jump?.path === activeTab ? jump.key : undefined}
+      jumpScroll={jump?.path === activeTab ? jump.scroll : undefined}
+      jumpKeepsFocus={jump?.keepFocus}
       onFocus={onFocusEditor}
       onCloseRequest={onCloseTab}
       onChange={(content) => activeFilePath && onUpdateDraft(activeFilePath, content)}
@@ -266,7 +288,12 @@ export function WorkspaceEditorArea(props: WorkspaceEditorAreaProps) {
         filePath={activeTab ?? undefined}
         projectName={projectName}
         worktree={worktree}
+        rootPath={rootPath}
         viewportLine={localViewportLine}
+        jump={previewJump}
+        onComment={canComment ? addComment : undefined}
+        onQuote={onQuote}
+        paneId={instanceId}
         onViewportLine={handlePreviewViewportLine}
         onActivateLine={handleActivateLine}
         onNavigateToFile={onNavigateToFile}

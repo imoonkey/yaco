@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
 import { groupTab, provisionWorkspace, type FixtureProject } from './helpers/workspace'
 
@@ -11,7 +11,21 @@ const SIZES = [
 ]
 
 let project: FixtureProject | undefined
-test.afterEach(async () => { await project?.dispose() })
+const listSchedules = async (request: APIRequestContext) =>
+  ((await (await request.get('/api/schedules')).json()) as { schedules: { id: string; project: string }[] }).schedules.filter((s) => s.project === project!.name)
+
+test.afterEach(async ({ request }) => {
+  if (!project) return
+  try {
+    for (const { id } of await listSchedules(request)) {
+      const res = await request.delete(`/api/schedules/${id}`, { headers: { 'Content-Type': 'application/json' } })
+      expect(res.ok(), await res.text()).toBe(true)
+    }
+  } finally {
+    await project.dispose()
+    project = undefined
+  }
+})
 
 const dialog = (page: Page) => page.getByRole('dialog')
 const openDialog = (page: Page) => page.getByRole('button', { name: 'Schedules', exact: true }).click()
@@ -32,7 +46,9 @@ for (const { title, use } of SIZES) {
       await page.getByRole('combobox', { name: 'Agent', exact: true }).selectOption('codex')
       await page.getByLabel('Prompt').fill("Look at the new issues.\nSay what's urgent.")
       await page.getByRole('combobox', { name: 'When', exact: true }).selectOption('hourly')
-      await expect(dialog(page).getByText('Each run leaves a session open')).toBeVisible()
+      await expect(dialog(page).getByText('The sessions of the last 3 runs stay open')).toBeVisible()
+      await page.getByRole('combobox', { name: 'Session', exact: true }).selectOption('same')
+      await expect(dialog(page).getByText('Its context grows with each run')).toBeVisible()
       await page.getByRole('combobox', { name: 'When', exact: true }).selectOption('weekly')
       await page.getByRole('combobox', { name: 'Day', exact: true }).selectOption('Thursday')
       await page.getByLabel('Time').fill('14:05')
@@ -41,6 +57,7 @@ for (const { title, use } of SIZES) {
       await expect(row).toContainText(project.name)
       await expect(row).toContainText(/Next Thu/)
       await expect(row).toContainText('Never ran')
+      await expect(row).toContainText('same session')
 
       const onOff = row.getByRole('switch')
       await onOff.click()
@@ -70,12 +87,13 @@ for (const { title, use } of SIZES) {
       await openDialog(page)
       await row.getByRole('button', { name }).first().click()
       await expect(page.getByRole('combobox', { name: 'When', exact: true })).toHaveValue('weekly')
+      await expect(page.getByRole('combobox', { name: 'Session', exact: true })).toHaveValue('same')
       await expect(page.getByRole('combobox', { name: 'Day', exact: true })).toHaveValue('4')
       await page.getByRole('combobox', { name: 'When', exact: true }).selectOption('custom')
       await expect(page.getByLabel('Cron')).toHaveValue('5 14 * * 4')
       // An agent turns it off while the form is open. A save keeps that.
-      const { schedules } = await (await request.get('/api/schedules')).json() as { schedules: { id: string }[] }
-      await request.patch(`/api/schedules/${schedules[0].id}`, { data: { enabled: false, cron: '05 14 * * 4' } })
+      const [{ id }] = await listSchedules(request)
+      await request.patch(`/api/schedules/${id}`, { data: { enabled: false, cron: '05 14 * * 4' } })
       await page.getByLabel('Prompt').fill('A new prompt')
       await page.getByRole('button', { name: 'Save' }).click()
       await expect(onOff).toHaveAttribute('aria-checked', 'false')

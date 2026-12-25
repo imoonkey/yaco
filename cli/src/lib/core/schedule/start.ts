@@ -11,9 +11,11 @@ import { hasSession } from "../agent/tmux.ts";
 
 const POLL_MS = 200;
 const TIMEOUT_MS = 10_000;
+/** The agent reads a long conversation first. */
+const RESUME_TIMEOUT_MS = 20_000;
 
 export async function startSession(
-  provider: string, name: string, cwd: string, prompt: string, timeoutMs = TIMEOUT_MS,
+  provider: string, name: string, cwd: string, prompt: string, resumeId?: string, timeoutMs = resumeId ? RESUME_TIMEOUT_MS : TIMEOUT_MS,
 ): Promise<SessionState> {
   const handles = listStateHandles();
   const handle = resolveName(name, (taken) => handles.includes(taken) || hasSession(taken));
@@ -24,7 +26,7 @@ export async function startSession(
   const errorFile = join(dir, "stderr");
   const stderr = openSync(errorFile, "w", 0o600);
   try {
-    const child = spawn(yacoExecutable(), ["agent", "start", provider, prompt, "-n", handle, "--json"], {
+    const child = spawn(yacoExecutable(), ["agent", "start", provider, ...(resumeId ? ["--resume", resumeId] : []), prompt, "-n", handle, "--json"], {
       cwd,
       detached: true,
       stdio: ["ignore", "ignore", stderr],
@@ -41,7 +43,8 @@ export async function startSession(
       const failed = child.exitCode || child.signalCode;
       if (failed) throw new Error(errorOf(readFileSync(errorFile, "utf-8")) || `yaco agent start ended with ${failed}`);
       state = state ? followSession(state) : readState(handle); // It can get a new name at once.
-      if (state && state.pid > 0) return state;
+      // An agent that cannot open the conversation has a process too, for a moment.
+      if (state && state.pid > 0 && !(resumeId && state.status === "starting")) return state;
       if (Date.now() >= deadline) break;
       await sleep(POLL_MS);
     }
@@ -56,7 +59,8 @@ export async function startSession(
   }
 }
 
-function errorOf(stderr: string): string {
+/** Of the envelope, or the text. */
+export function errorOf(stderr: string): string {
   const text = stderr.trim();
   try {
     return (JSON.parse(text.split("\n").at(-1) ?? "") as { error: { message: string } }).error.message;

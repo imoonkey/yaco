@@ -102,7 +102,7 @@ describe("yaco agent ask-parent", () => {
   });
 
   it("no session can have the name of the app, also not one that a person started", () => {
-    expect(() => validateName("yaco-app")).toThrow("name of the app");
+    expect(() => validateName("yaco-app")).toThrow("a name of yaco itself");
     expect(isValidSessionHandle("yaco-app")).toBe(false);
   });
 

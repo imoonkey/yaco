@@ -4,6 +4,9 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ask, parseAsk } from "../../../src/commands/agent/ask.ts";
 import { askFile, closeAsk, readAsks, type Ask } from "../../../src/lib/core/agent/asks.ts";
+import { markAgentMessage } from "../../../src/lib/core/agent/agent-message.ts";
+import { runHookEventForSession } from "../../../src/lib/core/agent/hook-event.ts";
+import { readState } from "../../../src/lib/core/agent/session-state.ts";
 import type { CallingAgent } from "../../../src/lib/core/agent/whoami.ts";
 
 let home: string;
@@ -147,5 +150,50 @@ describe("the files", () => {
     expect(await readAsks()).toEqual([held]);
     expect(() => askFile("../s", "a")).toThrow();
     expect(existsSync(join(home, "asks", "s1.a.json"))).toBe(true);
+  });
+});
+
+describe("a message of the user to the agent", () => {
+  const QUOTE = "> Merge pull request 12?";
+  const isOpenAfter = async (prompt: string, sessionId = "id-lead") => {
+    await ask(MERGE, caller("lead"));
+    await runHookEventForSession(readState("lead")!, "UserPromptSubmit", { session_id: sessionId, prompt });
+    return (await readAsks("id-lead")).length === 1;
+  };
+
+  it.each([
+    ["with the question and an answer", `${QUOTE}\nMy answer: yes, 但是明天`],
+    ["with text before it, and the answer on more lines", `One thing first.\r\n${QUOTE}\r\nMy answer:\r\nyes\r\n> not this`],
+    ["with an answer and no label", `${QUOTE}\nyes`],
+  ])("%s closes it", async (_, prompt) => expect(await isOpenAfter(prompt)).toBe(false));
+
+  it("closes only the answered one of two", async () => {
+    await ask(MERGE, caller("lead"));
+    await ask(["name", "Which name?", "--else", "none"], caller("lead"));
+    await runHookEventForSession(readState("lead")!, "UserPromptSubmit", { session_id: "id-lead", prompt: `${QUOTE}\nMy answer: \n> Which name?\nMy answer: Ada` });
+    expect((await readAsks("id-lead")).map(({ id }) => id)).toEqual(["merge-12"]);
+  });
+
+  it.each([
+    ["without the question", "My answer: yes"],
+    ["with no answer yet", `${QUOTE}\nMy answer: `],
+    ["with another question", "> Merge pull request 12? Or 13?\nMy answer: 13"],
+    ["of another agent", markAgentMessage({ from: "w-1", text: `${QUOTE}\nMy answer: yes` })],
+  ])("%s leaves it open", async (_, prompt) => expect(await isOpenAfter(prompt)).toBe(true));
+
+  it("leaves it open when a timer sent it: a session of a schedule with no message of the user can be closed", async () => {
+    const prompt = `${QUOTE}\nMy answer: yes`;
+    const log = join(home, "log.jsonl");
+    writeFileSync(log, `${JSON.stringify({ type: "user", promptId: "A", promptSource: "system", message: { content: prompt } })}\n`);
+    await ask(MERGE, caller("lead"));
+    await runHookEventForSession(readState("lead")!, "UserPromptSubmit", { session_id: "id-lead", prompt, prompt_id: "A", transcript_path: log });
+    expect(readState("lead")!.userAt).toBeUndefined();
+    expect(await readAsks("id-lead")).toHaveLength(1);
+  });
+
+  it("leaves it open when it is the prompt of a schedule", async () => {
+    session("lead", { spawnedBy: "schedule" });
+    expect(await isOpenAfter(`${QUOTE}\nMy answer: yes`)).toBe(true);
+    expect(readState("lead")!.userAt).toBeUndefined();
   });
 });

@@ -111,6 +111,12 @@ export function groupsOf(node: LayoutNode): TabsNode[] {
 
 const tabsOf = (tree: LayoutNode): GroupTab[] => groupsOf(tree).flatMap((g) => g.tabs)
 
+/** The groups on the desktop, without those of a hidden sidebar. */
+export function shownGroups(node: LayoutNode): TabsNode[] {
+  if (node.kind === 'tabs') return [node]
+  return node.kind === 'split' ? visibleChildren(node.children).flatMap((c) => shownGroups(c.node)) : []
+}
+
 export function collectIds(node: LayoutNode, out: Set<string> = new Set()): Set<string> {
   if (node.kind === 'leaf') out.add(node.id)
   else if (node.kind === 'tabs') {
@@ -315,6 +321,51 @@ function withChildrenScaled(
   })
 }
 
+/** Which groups stand beside or above which, without their sizes. */
+export function shapeOf(node: LayoutNode | null): string {
+  if (node?.kind !== 'split') return node?.id ?? ''
+  return `${node.axis}(${node.children.map((c) => shapeOf(c.node)).join()})`
+}
+
+const inRun = (node: LayoutNode, axis: SplitAxis): node is SplitNode => node.kind === 'split' && node.axis === axis
+
+const runLength = (node: LayoutNode, axis: SplitAxis): number =>
+  inRun(node, axis) ? node.children.reduce((n, c) => n + runLength(c.node, axis), 0) : 1
+
+const runHasDrag = (node: LayoutNode, axis: SplitAxis): boolean =>
+  inRun(node, axis) && node.children.some((c) => c.byHand === true || runHasDrag(c.node, axis))
+
+function evenNode(node: LayoutNode, w: number, h: number, runIsEven?: boolean): LayoutNode {
+  if (node.kind !== 'split') return node
+  const { axis } = node
+  const size = axis === 'row' ? w : h
+  const even = runIsEven ?? !runHasDrag(node, axis)
+  const share = (size + SPLIT_HANDLE_PX) / runLength(node, axis)
+  const children = !even ? node.children : node.children.map((c) => (
+    c.grow === true ? c : { ...c, basis: Math.max(share * runLength(c.node, axis) - SPLIT_HANDLE_PX, minForChild(c.node, axis)) }
+  ))
+  const sizes = actualChildSizes(children, axis, size)
+  return {
+    ...node,
+    children: children.map((c) => {
+      const own = sizes.get(c.node.id) ?? size
+      return { ...c, node: evenNode(c.node, axis === 'row' ? own : w, axis === 'row' ? h : own, inRun(c.node, axis) ? even : undefined) }
+    }),
+  }
+}
+
+/** The groups of the center in one row or column get equal sizes, unless the user dragged a divider
+ * there. The splits are nested, so halves would give the fourth group an eighth. */
+export function evenCenterGroups(layout: WorkspacePanelLayout): WorkspacePanelLayout {
+  const { desktop, refSize } = layout
+  const center = centerOf(desktop)
+  if (!refSize || center?.kind !== 'split') return layout
+  const w = desktop === center || desktop.kind !== 'split' ? refSize.w
+    : actualChildSizes(desktop.children, 'row', refSize.w).get(center.id)
+  if (w === undefined) return layout
+  return withDesktop(layout, replaceNodeById(desktop, center.id, (node) => evenNode(node, w, refSize.h)))
+}
+
 function scaleNodeAlongAxis(node: LayoutNode, axis: SplitAxis, fromBasis: number, toBasis: number): LayoutNode {
   if (
     node.kind !== 'split'
@@ -371,6 +422,17 @@ function scaleFixedBases(node: LayoutNode, axis: SplitAxis, ratio: number): Layo
   }
 }
 
+/** A sidebar stops at its least width, so the center gets another ratio than the window. Its groups
+ * share that, or the one that grows pays alone. */
+function withCenterInProportion(before: LayoutNode, scaled: LayoutNode, fromW: number, toW: number): LayoutNode {
+  const center = centerOf(before)
+  if (!center || before === center || before.kind !== 'split' || scaled.kind !== 'split') return scaled
+  const from = actualChildSizes(before.children, 'row', fromW).get(center.id)
+  const to = actualChildSizes(scaled.children, 'row', toW).get(center.id)
+  if (from === undefined || to === undefined) return scaled
+  return replaceNodeById(scaled, center.id, () => scaleNodeAlongAxis(center, 'row', from, to))
+}
+
 /** The first call without `refSize` adopts `(w, h)` and scales nothing. */
 export function relayoutToViewport(layout: WorkspacePanelLayout, w: number, h: number): WorkspacePanelLayout {
   if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return layout
@@ -378,7 +440,7 @@ export function relayoutToViewport(layout: WorkspacePanelLayout, w: number, h: n
   if (!ref) return { ...layout, refSize: { w, h } }
   if (w === ref.w && h === ref.h) return layout
   let tree = layout.desktop
-  if (w !== ref.w) tree = scaleFixedBases(tree, 'row', w / ref.w)
+  if (w !== ref.w) tree = withCenterInProportion(layout.desktop, scaleFixedBases(tree, 'row', w / ref.w), ref.w, w)
   if (h !== ref.h) tree = scaleFixedBases(tree, 'col', h / ref.h)
   return { ...layout, desktop: tree, refSize: { w, h } }
 }

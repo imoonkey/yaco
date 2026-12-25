@@ -5,6 +5,7 @@ import { agentProviders, getProviderUi } from '../lib/providerUi'
 
 import { Menu, MenuDivider, MenuItem } from '../components/Menu'
 import { useContextMenu } from '../components/useContextMenu'
+import { ShortcutNumber } from '../components/ShortcutNumber'
 import { BadgeCount } from '../components/BadgeCount'
 import { StateMark } from '../components/StateMark'
 import { sessionKeys } from '../lib/keys'
@@ -194,7 +195,9 @@ export function SessionItem({
           style={{ left: INDENT_BASE + level * INDENT_STEP + GUIDE_OFFSET, borderLeft: '1px dashed var(--sol-muted)', opacity: 0.6 }}
         />
       ))}
-      {hasChildren ? (
+      {shortcutIndex != null ? (
+        <span className="relative shrink-0 w-3.5 h-[18px]"><ShortcutNumber index={shortcutIndex} title={sessionKeys(shortcutIndex)} /></span>
+      ) : hasChildren ? (
         <button
           onClick={e => { e.stopPropagation(); onToggleCollapse?.() }}
           className="session-toggle shrink-0 w-3.5 h-[18px] flex items-center justify-center cursor-pointer rounded hover:bg-[var(--sol-subtle-bg-active)]"
@@ -230,19 +233,6 @@ export function SessionItem({
             ) : (
               <span className={`truncate ${compact && !showsWorktree && !otherProject ? 'min-w-0 max-w-[75%]' : 'min-w-0'}`} title={newName ?? session.name}>
                 <SearchHighlightedText text={newName ?? session.name} positions={newName ? undefined : nameMatch?.positions} className={waits ? 'font-semibold' : 'font-medium'} />
-              </span>
-            )}
-            {shortcutIndex != null && (
-              <span
-                className="shrink-0 text-ui-sm tabular-nums px-1 rounded"
-                style={{
-                  color: 'var(--sol-text-faint)',
-                  border: '1px solid var(--sol-border)',
-                  background: 'var(--sol-subtle-bg)',
-                }}
-                title={sessionKeys(shortcutIndex)}
-              >
-                {shortcutIndex}
               </span>
             )}
             {session.unmanaged && (

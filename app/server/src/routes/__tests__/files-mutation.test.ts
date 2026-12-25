@@ -5,6 +5,7 @@ import { join } from 'path'
 
 let project: string
 let outside: string
+let trash: string
 let otherDisk = { path: '', dev: 0 }
 vi.mock('../../lib/projects', () => ({
   loadProjects: () => Promise.resolve([{ name: 'p', path: project }, { name: 'other', path: outside }, { name: 'inner', path: join(project, 'inner') }]),
@@ -29,11 +30,17 @@ beforeEach(async () => {
   project = await mkdtemp(join(tmpdir(), 'files-mutation-'))
   outside = await mkdtemp(join(tmpdir(), 'files-mutation-outside-'))
   await writeFile(join(outside, 'keep.txt'), 'keep')
+  trash = await mkdtemp(join(tmpdir(), 'files-mutation-trash-'))
+  await mkdir(join(trash, '.Trash'))
+  vi.stubEnv('HOME', trash)
+  vi.stubEnv('XDG_DATA_HOME', trash)
   await symlink(outside, join(project, 'link'))
 })
 afterEach(async () => {
   await rm(project, { recursive: true, force: true })
   await rm(outside, { recursive: true, force: true })
+  await rm(trash, { recursive: true, force: true })
+  vi.unstubAllEnvs()
 })
 
 describe('delete, rename and move of a symlink', () => {

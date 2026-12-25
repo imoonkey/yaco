@@ -136,11 +136,11 @@ export async function fetchAllSessionsFromCli(
 
 /** Through stdin: as an argument, a text that starts with `-` parses as a flag. */
 export async function sendToSession(
-  handle: string, message: string, { ifReady = false, images = [], conversation }: { ifReady?: boolean; images?: string[]; conversation?: string } = {},
+  handle: string, message: string, { ifReady = false, draft = false, images = [], conversation }: { ifReady?: boolean; draft?: boolean; images?: string[]; conversation?: string } = {},
 ): Promise<void> {
   validateSessionName(handle)
   await runYacoJson(
-    ['agent', 'send', handle, '--stdin', ...(ifReady ? ['--if-ready'] : []), ...(conversation ? ['--conversation', conversation] : []), ...images.flatMap(path => ['--image', path]), '--json'],
+    ['agent', 'send', handle, '--stdin', ...(ifReady ? ['--if-ready'] : []), ...(draft ? ['--draft'] : []), ...(conversation ? ['--conversation', conversation] : []), ...images.flatMap(path => ['--image', path]), '--json'],
     YACO_AGENT_SEND_TIMEOUT_MS + images.length * YACO_AGENT_SEND_IMAGE_TIMEOUT_MS,
     { input: message },
   )
@@ -153,6 +153,11 @@ export async function interruptAgentSession(handle: string): Promise<boolean> {
     YACO_AGENT_SEND_TIMEOUT_MS, // It waits for a send of the same session.
   )
   return (data as { interrupted: boolean }).interrupted
+}
+
+export async function closeAgentMenu(handle: string): Promise<void> {
+  validateSessionName(handle)
+  await runYacoJson(['agent', 'close-menu', handle, '--json'], YACO_AGENT_SEND_TIMEOUT_MS)
 }
 
 export async function continueStoppedSessions(handles: string[]): Promise<void> {

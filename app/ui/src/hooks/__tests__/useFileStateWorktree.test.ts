@@ -184,9 +184,9 @@ describe('useFileState active-worktree projection', () => {
       ({ wt }: { wt: string | null }) => useFileState('proj', PROJECT_PATH, wt, NO_DRAFTS, openTabsRef),
       { initialProps: { wt: null as string | null } },
     )
-    act(() => { result.current.updateDraft('a.ts', 'primary'); result.current.updateDraft('c.ts', 'primary c') })
+    act(() => { result.current.updateDraft('a.ts', 'primary'); result.current.updateViewport('c.ts', 2) })
     rerender({ wt: '/wt/B' })
-    act(() => { result.current.updateDraft('a.ts', 'other'); result.current.updateDraft('c.ts', 'other c') })
+    act(() => { result.current.updateDraft('a.ts', 'other'); result.current.updateViewport('c.ts', 3) })
 
     act(() => { result.current.retargetFile('a.ts', 'b.ts', null); result.current.removeFilesUnder('c.ts', null) })
     expect(Object.keys(result.current.files).sort()).toEqual(['a.ts', 'c.ts'])
@@ -440,7 +440,7 @@ it.each([404, 500])('an edit after a cached accept stays as it is when the read 
 })
 
 describe('a change of many buffers', () => {
-  it('renames and deletes what is in the folder, and nothing beside it', () => {
+  it('renames what is in the folder, and nothing beside it', () => {
     const { result } = mount([])
     for (const path of ['dir', 'dir/a.ts', 'dir/sub/b.ts', 'dir2/c.ts', 'o.ts']) act(() => { result.current.updateDraft(path, `text of ${path}`) })
     const drafts = () => Object.fromEntries(Object.entries(result.current.files).map(([path, { draft }]) => [path, draft]))
@@ -448,8 +448,14 @@ describe('a change of many buffers', () => {
     expect(drafts()).toEqual({
       new: 'text of dir', 'new/a.ts': 'text of dir/a.ts', 'new/sub/b.ts': 'text of dir/sub/b.ts', 'dir2/c.ts': 'text of dir2/c.ts', 'o.ts': 'text of o.ts',
     })
-    act(() => { result.current.retargetFile('new', 'dir', null); result.current.removeFilesUnder('dir', null) })
-    expect(drafts()).toEqual({ 'dir2/c.ts': 'text of dir2/c.ts', 'o.ts': 'text of o.ts' })
+  })
+
+  it('deletes what is in the folder, but no unsaved text and nothing beside it', () => {
+    const { result } = mount([])
+    act(() => { for (const path of ['dir', 'dir/a.ts', 'dir/sub/b.ts', 'dir2/c.ts']) result.current.updateViewport(path, 2) })
+    act(() => { result.current.updateDraft('dir/mine.ts', 'typed') })
+    act(() => { result.current.removeFilesUnder('dir', null) })
+    expect(Object.keys(result.current.files).sort()).toEqual(['dir/mine.ts', 'dir2/c.ts'])
   })
 
   it('keeps each kind of unsaved work without a tab', async () => {

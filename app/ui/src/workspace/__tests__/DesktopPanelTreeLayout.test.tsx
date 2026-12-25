@@ -32,6 +32,10 @@ import {
 import { useDrag, type DragPayload } from '../WorkspaceDragContext'
 import type { LayoutNode, FocusedPane } from '../../hooks/workspaceTypes'
 
+// jsdom has neither.
+vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+Element.prototype.scrollIntoView = vi.fn()
+
 // The split-out editor tabs context (GroupTabBar subscribes to it directly) and the
 // live files ref the group's save handler reads — both empty for these structural tests.
 const EDITOR_TABS: WorkspaceEditorTabs = { dirtyTabs: new Set<string>(), conflictTabs: new Set<string>() }

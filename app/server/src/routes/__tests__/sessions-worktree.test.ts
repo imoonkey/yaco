@@ -71,6 +71,17 @@ it.each([
   expect(startShellSession).toHaveBeenCalledWith(cwd, project, undefined)
 })
 
+it('GET / gives the last words of an idle agent without Markdown, and a command as it is', async () => {
+  const row = { provider: 'claude', project: 'my-project', sessionPath: '/home/user/my-project' }
+  mockReadAll.mockReturnValue([
+    { ...row, name: 'a', status: 'idle', notice: '## Done **All** tests pass in `a.ts`' },
+    { ...row, name: 'b', status: 'blocked', notice: 'Bash: ls **/*.ts | wc' },
+    { ...row, name: 'c', status: 'idle' },
+  ])
+  const rows = await (await sessionRoutes.request('/')).json()
+  expect(rows.map((r: { notice?: string }) => r.notice)).toEqual(['Done All tests pass in a.ts', 'Bash: ls **/*.ts | wc', undefined])
+})
+
 describe('GET / — worktree extraction', () => {
   it('adds worktree field for sessions inside the resolved worktree container', async () => {
     mockReadAll.mockReturnValue([

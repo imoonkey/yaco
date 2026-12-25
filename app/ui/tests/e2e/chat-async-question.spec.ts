@@ -88,7 +88,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       await page.getByRole('button', { name: 'Notifications', exact: true }).first().click()
       await expect(page.locator('div.notif-row').filter({ hasText: session.name })).toContainText(`Has a question ${FRUIT.title}`)
       // Its chat is open and in front, so it gets no toast.
-      await expect(page.locator('[data-sonner-toast]').filter({ hasText: session.name })).toHaveCount(0)
+      await expect(page.locator('[data-sonner-toast], [data-testid="mobile-notice"]').filter({ hasText: session.name })).toHaveCount(0)
       session.hook('UserPromptSubmit', 'A')
       await expect.poll(waits).toEqual([])
     })

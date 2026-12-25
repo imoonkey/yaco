@@ -9,7 +9,7 @@ import { schedulesFile } from "../paths/index.ts";
 import { withLock } from "../task/lock.ts";
 import { uniqueName } from "../unique-name.ts";
 import { checkScheduleInput, readSchedules, type Schedule, type ScheduleInput } from "./model.ts";
-import { runsDir } from "./view.ts";
+import { runFile, runsDir, type Run } from "./view.ts";
 
 const LOCK_TIMEOUT_MS = 5000;
 
@@ -22,6 +22,8 @@ export async function writeScheduleJson(file: string, value: unknown): Promise<v
   await writeFile(tmp, JSON.stringify(value, null, 2), { mode: 0o600, flag: "wx", flush: true });
   await rename(tmp, file);
 }
+
+export const writeRun = (id: string, { minute, ...result }: Run): Promise<void> => writeScheduleJson(runFile(id, minute), result);
 
 /** Call it after a read of the file under the same lock. */
 async function writeSchedules(schedules: Schedule[]): Promise<void> {
@@ -54,7 +56,8 @@ export function changeSchedule(ref: string, changes: Partial<ScheduleInput>): Pr
   return exclusive(async () => {
     const schedules = await readSchedules();
     const old = findSchedule(schedules, ref);
-    const schedule = { id: old.id, ...checkScheduleInput({ ...old, ...changes }) };
+    const isNewTime = changes.cron !== undefined || changes.enabled !== undefined;
+    const schedule = { id: old.id, ...checkScheduleInput({ ...old, ...changes }, isNewTime) };
     await writeSchedules(schedules.map((s) => (s === old ? schedule : s)));
     return schedule;
   });

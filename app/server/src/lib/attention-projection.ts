@@ -2,7 +2,7 @@
  * doc/main/app/ui/notifications.md */
 
 import { clampText, withoutMarkdown } from './plain-text'
-import type { Ask, AskOption } from 'yaco-cli/core/agent'
+import { answerStart, type Ask, type AskOption } from 'yaco-cli/core/agent'
 import type { YacoEvent } from './eventsLog'
 
 export type AttentionTier = 'critical' | 'action' | 'handoff' | 'fyi'
@@ -39,7 +39,7 @@ export interface AttentionItem {
   tsMs: number
   count: number
   interrupt: boolean
-  ask?: { options: AskOption[]; otherwise: string }
+  ask?: { options: AskOption[]; otherwise: string; reply: string }
 }
 
 export type BadgeColor = 'red' | 'orange' | 'yellow' | null
@@ -322,7 +322,7 @@ const askItems = (sessions: LiveSession[]): AttentionItem[] =>
     tsMs: Date.parse(ask.at),
     count: 1,
     interrupt: false,
-    ask: { options: ask.options, otherwise: ask.otherwise },
+    ask: { options: ask.options, otherwise: ask.otherwise, reply: answerStart(ask) },
   })))
 
 const sinceMs = (s: LiveSession): number => Date.parse(s.statusEnteredAt ?? '') || 0

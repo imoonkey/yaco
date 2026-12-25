@@ -95,6 +95,7 @@ interface EditorProps {
   jumpToLine?: number | null
   jumpRequestKey?: number
   jumpScroll?: boolean
+  jumpKeepsFocus?: boolean
   onFocus?: () => void
   onCloseRequest?: () => void
   readOnly?: boolean
@@ -143,6 +144,7 @@ export function Editor({
   jumpToLine = null,
   jumpRequestKey,
   jumpScroll = true,
+  jumpKeepsFocus = false,
   onFocus,
   onCloseRequest,
   readOnly = false,
@@ -340,16 +342,16 @@ export function Editor({
   useEffect(() => {
     const view = viewRef.current
     if (!view || !takeRequest(jumpRequestKey)) return
-    if (jumpToLine == null) { view.focus(); return }
+    if (jumpToLine == null) { if (!jumpKeepsFocus) view.focus(); return }
     const lineNumber = Math.max(1, Math.min(jumpToLine, view.state.doc.lines))
     const line = view.state.doc.line(lineNumber)
     view.dispatch({
       selection: EditorSelection.cursor(line.from),
       ...(jumpScroll ? { effects: EditorView.scrollIntoView(line.from, { y: 'center' }) } : {}),
     })
-    view.focus()
+    if (!jumpKeepsFocus) view.focus()
     onViewportLineRef.current?.(readViewportLine(view))
-  }, [jumpRequestKey, jumpToLine, jumpScroll])
+  }, [jumpRequestKey, jumpToLine, jumpScroll, jumpKeepsFocus])
 
   useEffect(() => {
     const view = viewRef.current

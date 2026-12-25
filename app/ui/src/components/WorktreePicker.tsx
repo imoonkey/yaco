@@ -43,10 +43,17 @@ function sessionNamesIn(wt: WorktreeInfo, sessions: AgentSession[]): string[] {
     .map(s => s.name)
 }
 
-/** "merged" waits for the sessions: with an agent at work, a new worktree would look finished as
- * soon as main moves. */
+/** A rebase shows alone, so that a narrow sidebar has room for the name. "merged" waits for the
+ * sessions: with an agent at work, a new worktree would look finished as soon as main moves. */
 function WorktreeMeta({ wt, sessions }: { wt: WorktreeInfo; sessions: AgentSession[] | null }) {
   const names = sessionNamesIn(wt, sessions ?? [])
+  if (wt.rebasing) {
+    return (
+      <span className="text-ui-2xs shrink-0" style={{ color: 'var(--sol-status-error)' }} title="A rebase is not complete here: solve its conflicts and continue it, or abort it">
+        rebasing
+      </span>
+    )
+  }
   const merged = sessions !== null && names.length === 0 && !wt.isPrimary && wt.ahead === 0 && wt.behind > 0
   return (
     <>
@@ -153,7 +160,7 @@ export function WorktreePicker({ projectName, worktrees, activeWorktree, session
       )}
 
       {open && (
-        <form onSubmit={e => { e.preventDefault(); create() }} className="flex shrink-0 items-center gap-1.5 h-[24px] pointer-coarse:h-[36px] mx-1 mt-1 px-1.5 text-ui-md">
+        <form onSubmit={e => { e.preventDefault(); create() }} className="flex shrink-0 items-center gap-1.5 h-[24px] pointer-coarse:h-[var(--touch-row)] mx-1 mt-1 px-1.5 text-ui-md">
           <Plus size={11} className="shrink-0 opacity-60" />
           <input
             aria-label="Name of the new worktree"
@@ -172,7 +179,7 @@ export function WorktreePicker({ projectName, worktrees, activeWorktree, session
             <button
               type="submit"
               disabled={isCreating}
-              className="shrink-0 px-1.5 pointer-coarse:h-[28px] pointer-coarse:px-3 rounded-sm text-ui-sm cursor-pointer disabled:cursor-default disabled:opacity-60 hover:bg-sol-hover-bg"
+              className="shrink-0 px-1.5 pointer-coarse:h-full pointer-coarse:px-3 rounded-sm text-ui-sm cursor-pointer disabled:cursor-default disabled:opacity-60 hover:bg-sol-hover-bg"
               style={{ border: '1px solid var(--sol-border)', color: 'var(--sol-text)' }}
             >
               {isCreating ? 'Creating…' : 'Create'}

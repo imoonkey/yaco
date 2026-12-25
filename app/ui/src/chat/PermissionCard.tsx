@@ -1,8 +1,11 @@
 // No button takes the focus, and no key is bound to one. -> See:
 // doc/main/app/ui/chat-view.md#permissions
+import { diffArrays } from 'diff'
+import { useState } from 'react'
 import type { PromptPermission as AnyPermission } from '../types'
 import { ActionButton, FromSubagent, OpenTerminal, Reason, ScrollDown, type OpenAgent } from './promptParts'
 import { showHidden } from './showHidden'
+import { useChatSession } from './sessionStore'
 import { useReply, type ReplyTarget } from './useReply'
 
 type PromptPermission = Exclude<AnyPermission, { kind: 'plan' }>
@@ -13,15 +16,26 @@ const TITLE: Record<PromptPermission['kind'], string> = {
   edit: 'Edit this file?',
 }
 
+const SIGN: Record<string, string> = { added: '+', removed: '-', context: ' ' }
+
+/** Sends the draft when `first` gives true. Null while nothing can be sent. */
+export type SendAfter = ((first: () => Promise<boolean>) => void) | null
+
 interface PermissionCardProps extends ReplyTarget {
   permission: PromptPermission
   onOpenAgent: OpenAgent
+  onSendAfter: SendAfter
 }
 
-export function PermissionCard({ permission, onOpenAgent, ...target }: PermissionCardProps) {
+export function PermissionCard({ permission, onOpenAgent, onSendAfter, ...target }: PermissionCardProps) {
   const { answerable, armed, sending, problem, send } = useReply(target)
   const { agentType, cwd, note } = target.prompt
   const disabled = !armed || sending
+  const { draft, images, uploading } = useChatSession(target.handle)
+  // Another draft is for later, also when the user goes on with it here.
+  const [startsEmpty] = useState(draft.trim() === '' && images.length + uploading === 0)
+  const hasWords = startsEmpty && /^\s*[^\s/!]/.test(draft) && onSendAfter !== null
+  const deny = () => send({ decision: 'deny' })
   // The buttons come after the text, so a long command is passed before they are reached.
   return (
     <div role="group" aria-label="Permission request" data-testid="chat-permission" className="chat-blocked chat-question overflow-y-auto overscroll-contain px-3 py-2.5 flex flex-col gap-2">
@@ -45,7 +59,7 @@ export function PermissionCard({ permission, onOpenAgent, ...target }: Permissio
         {target.prompt.isScrolledUp && <ScrollDown {...target} />}
         {answerable && (
           <>
-            <ActionButton onClick={() => void send({ decision: 'deny' })} disabled={disabled}>Deny</ActionButton>
+            <ActionButton onClick={() => (hasWords ? onSendAfter(deny) : void deny())} disabled={disabled}>{hasWords ? 'Deny and send' : 'Deny'}</ActionButton>
             <ActionButton primary onClick={() => void send({ decision: 'allow' })} disabled={disabled}>{sending ? 'Sending…' : 'Allow once'}</ActionButton>
           </>
         )}
@@ -61,21 +75,29 @@ function Request({ permission }: { permission: PromptPermission }) {
       <p className="chat-question-text text-ui-md font-medium" style={{ color: 'var(--sol-text-dark)' }}>{permission.path}</p>
       {permission.kind === 'write'
         ? <FileText label="Text of the file" text={permission.content} />
-        : (
-          <>
-            <FileText label="Old text" text={permission.before} className="chat-permission-old" />
-            <FileText label="New text" text={permission.after} className="chat-permission-new" />
-          </>
-        )}
+        : <EditDiff before={permission.before} after={permission.after} />}
     </>
   )
 }
 
-function FileText({ label, text, className = '' }: { label: string; text: string; className?: string }) {
+const linesOf = (text: string) => (text === '' ? [] : text.split('\n'))
+
+/** All lines of both texts: what is not here, the user did not allow. */
+function EditDiff({ before, after }: { before: string; after: string }) {
+  const lines = diffArrays(linesOf(before), linesOf(after))
+    .flatMap(({ value, added, removed }) => value.map(line => ({ kind: added ? 'added' : removed ? 'removed' : 'context', line })))
+  return (
+    <pre className="chat-permission-text chat-diff" aria-label="Diff">
+      {lines.map(({ kind, line }, i) => <span key={i} data-line={kind}>{SIGN[kind]}{line}</span>)}
+    </pre>
+  )
+}
+
+function FileText({ label, text }: { label: string; text: string }) {
   return (
     <figure className="flex flex-col gap-1">
       <figcaption className="text-ui-md" style={{ color: 'var(--sol-text)' }}>{label}{text === '' && ': nothing'}</figcaption>
-      {text !== '' && <pre className={`chat-permission-text ${className}`}>{text}</pre>}
+      {text !== '' && <pre className="chat-permission-text">{text}</pre>}
     </figure>
   )
 }

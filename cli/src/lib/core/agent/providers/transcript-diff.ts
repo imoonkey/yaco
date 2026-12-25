@@ -1,9 +1,14 @@
 import { stripAnsi } from "../model.ts";
 
-export interface Diff {
-  text: string;
+interface Counts {
   added: number;
   removed: number;
+}
+
+export interface Diff extends Counts {
+  text: string;
+  /** Only of a change of several files. */
+  files?: ({ path: string } & Counts)[];
 }
 
 const HEAD_MAX = 2500;
@@ -49,9 +54,18 @@ function diffText(lines: string[]): string {
   return [...first.slice(0, head), `… [${missing} characters not shown]`, ...last.slice(last.length - tail)].join("\n");
 }
 
-export function diffOf(lines: string[]): Diff {
+function countsOf(lines: string[]): Counts {
   const count = (sign: string) => lines.filter((line) => line.startsWith(sign)).length;
-  return { text: diffText(lines.map(stripAnsi)), added: count("+"), removed: count("-") };
+  return { added: count("+"), removed: count("-") };
+}
+
+export const diffOf = (lines: string[]): Diff => ({ text: diffText(lines.map(stripAnsi)), ...countsOf(lines) });
+
+export function diffOfFiles(files: { path: string; heading: string; lines: string[] }[]): Diff {
+  return {
+    ...diffOf(files.flatMap(({ heading, lines }) => [heading, ...lines])),
+    ...(files.length > 1 && { files: files.map(({ path, lines }) => ({ path, ...countsOf(lines) })) }),
+  };
 }
 
 export function signedLines(content: string, sign: "+" | "-" | ""): string[] {

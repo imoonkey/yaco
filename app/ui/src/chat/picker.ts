@@ -1,4 +1,3 @@
-import { Fzf, byLengthAsc } from 'fzf'
 import { fuzzySearch, type SearchEntry } from '../lib/fuzzySearch'
 
 export interface NamedEntry {
@@ -11,6 +10,8 @@ export interface ComposerCatalog {
   filePrefix: '@' | ''
   commands: NamedEntry[]
   skills: NamedEntry[]
+  /** All commands of the provider, also those that are not offered. */
+  builtins: string[]
 }
 
 export interface Trigger {
@@ -53,6 +54,14 @@ export function findTrigger(text: string, caret: number, skillPrefix: ComposerCa
   return null
 }
 
+/** Lower is better, null is no match. */
+function matchRank(name: string, query: string): number | null {
+  const at = name.indexOf(query)
+  if (at === -1) return null
+  if (at === 0) return name.length === query.length ? 0 : 1
+  return ['-', ':', '_'].some(mark => name.includes(mark + query)) ? 2 : 3
+}
+
 export function toFileIndex(entries: SearchEntry[]): SearchEntry[] {
   const depth = (entry: SearchEntry) => entry.path.split('/').length
   return entries
@@ -81,8 +90,16 @@ export function pickerItems(trigger: Trigger, catalog: ComposerCatalog, files: S
     ...catalog.skills.map(toItem('skill', catalog.skillPrefix)),
   ]
   if (trigger.query === '') return items.slice(0, MAX_ITEMS)
-  return new Fzf(items, { selector: item => item.label, tiebreakers: [byLengthAsc], limit: MAX_ITEMS })
-    .find(trigger.query).map(result => result.item)
+  const query = trigger.query.toLowerCase()
+  const command = trigger.lists === 'commands and skills' && catalog.builtins.includes(query) ? `/${query}` : null
+  return items
+    .flatMap(item => {
+      const rank = matchRank(item.label.toLowerCase(), query)
+      return rank === null || (command !== null && item.token !== command) ? [] : { item, rank }
+    })
+    .sort((a, b) => a.rank - b.rank || a.item.label.length - b.item.label.length)
+    .slice(0, MAX_ITEMS)
+    .map(({ item }) => item)
 }
 
 /** The space tells the TUI that the word is complete. */

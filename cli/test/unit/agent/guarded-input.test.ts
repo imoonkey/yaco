@@ -7,6 +7,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleAgent } from "../../../src/commands/agent/index.ts";
+import { closeMenu } from "../../../src/commands/agent/close-menu.ts";
 import { interrupt } from "../../../src/commands/agent/interrupt.ts";
 import { rename } from "../../../src/commands/agent/rename.ts";
 import { sendExclusive } from "../../../src/commands/agent/send.ts";
@@ -37,7 +38,7 @@ const recorded = (name: string) => (existsSync(at(name)) ? readFileSync(at(name)
 const show = (text: string) => writeFileSync(at("screen"), text);
 /** The screen after the next `paste-buffer`, or after the n-th, or with `capture` after the
  *  next look. */
-const showAfter = (event: "paste" | `paste-${number}` | "capture", text: string) => writeFileSync(at(`screen-after-${event}`), text);
+const showAfter = (event: "paste" | "enter" | "clear" | "escape" | `paste-${number}` | "capture", text: string) => writeFileSync(at(`screen-after-${event}`), text);
 
 const STATE: SessionState = {
   handle: "worker", provider: "claude", sessionPath: "/tmp/guarded-input", pid: 0, sessionId: "s",
@@ -66,7 +67,7 @@ while [ $# -gt 0 ] && [ "$1" != ";" ]; do last=$1; shift; done
 case "$name" in
   capture-pane) look ;;
   paste-buffer) cat buffer >> pasted; echo >> pasted; echo paste >> keys; draft; next paste; next "paste-$(grep -c paste keys)" ;;
-  send-keys) echo "$last" >> keys; [ "$last" != Enter ] || enter ;;
+  send-keys) echo "$last" | sed 's/^C-u$/C-e C-u/' >> keys; [ "$last" != Enter ] || { enter; next enter; }; [ "$last" != C-u ] || { enter; next clear; }; [ "$last" != Escape ] || next escape ;;
   load-buffer) cat > buffer ;;
   rename-session) touch "live-$last" ;;
   has-session) [ "$last" = "=worker:" ] || { name=\${last#=}; [ -e "live-\${name%:}" ] || exit 1; } ;;
@@ -98,18 +99,85 @@ const queued = () => vi.waitFor(() => {
 
 const CONFLICT = expect.objectContaining({ code: "CONFLICT" });
 
-it.each([
-  ["codex", "/clear", "idle"],
-  ["codex", "/compact", "processing"],
-  ["codex", "/plan add it", "processing"],
-  ["codex", "/init", "processing"],
-  ["codex", "go on", "processing"],
-  ["claude", "/clear", "processing"],
-])("%s after a send of %s is %s, before any hook", async (provider, message, status) => {
-  writeState({ ...STATE, provider, status: "idle" });
-  show(PROVIDERS.find((p) => p.provider === provider)!.box);
+const SENT = [
+  ["codex", "/fast", "idle"], ["claude", "/usage", "idle"], ["claude", "!ls", "idle"],
+  ["codex", "/compact", "processing"], ["claude", "/compact", "processing"],
+  ["codex", "go on", "processing"], ["claude", "go on", "processing"],
+] as const;
+
+it.each(SENT)("%s that shows no work after a send of %s is %s, before any hook", async (provider, message, status) => {
+  writeState({ ...STATE, provider, status: "idle", statusEnteredAt: "2026-12-24T00:00:00.000Z" });
+  show(screen(`box/${provider}-empty-${provider === "claude" ? "wide" : "narrow"}`));
   await sendExclusive("worker", message);
   expect(readState("worker")!.status).toBe(status);
+});
+
+it("one frame that looks like work, before a menu, is no work", async () => {
+  writeState({ ...STATE, status: "idle" });
+  show(screen("box/claude-empty-wide"));
+  showAfter("enter", screen("box/claude-busy-wide"));
+  writeFileSync(at("menu"), screen("dialog/claude-menu-usage"));
+  writeFileSync(at("tmux"), readFileSync(at("tmux"), "utf-8").replace("next enter;", "next enter; cp menu screen-after-capture;"));
+  await sendExclusive("worker", "/usage");
+  expect(readState("worker")!.status).toBe("idle");
+});
+
+it.each(PROVIDERS)("$provider is processing when it goes on to show the work of a command", async ({ provider, box }) => {
+  writeState({ ...STATE, provider, status: "idle" });
+  show(box);
+  await sendExclusive("worker", "/implement it");
+  expect(readState("worker")!.status).toBe("processing");
+});
+
+it("a command that Codex does not know leaves the box empty, and says so", async () => {
+  writeState({ ...STATE, provider: "codex", status: "idle" });
+  show(screen("box/codex-empty-narrow"));
+  showAfter("enter", screen("box/codex-unknown-command"));
+  showAfter("clear", screen("box/codex-empty-narrow"));
+  await expect(sendExclusive("worker", "/nosuch")).rejects.toThrow("does not know the command /nosuch");
+  expect(recorded("keys")).toEqual(["paste", "Enter", "C-e C-u"]);
+  expect(readState("worker")!.status).toBe("idle");
+});
+
+it.each([["claude", "btw-wide"], ["claude", "btw-answer-narrow"], ["claude", "btw-answering-wide"], ["claude", "btw-answering-narrow"], ["codex", "side-wide"], ["codex", "agents-wide"], ["codex", "diff-wide"]])(
+  "%s: nothing is pasted while the side panel %s has the keys", async (provider, name) => {
+    writeState({ ...STATE, provider, status: "idle" });
+    show(screen(`dialog/${provider}-${name}`));
+    await expect(sendExclusive("worker", "say ok")).rejects.toEqual(CONFLICT);
+    expect(recorded("keys")).toEqual([]);
+    expect(readState("worker")!.status).toBe("idle");
+  });
+
+describe("close-menu", () => {
+  beforeEach(() => writeState({ ...STATE, status: "idle" }));
+
+  it("sends one Escape, and says if the box is back", async () => {
+    show(screen("dialog/claude-menu-usage"));
+    showAfter("escape", screen("box/claude-empty-wide"));
+    expect(await closeMenu("worker")).toBe(true);
+    expect(recorded("keys")).toEqual(["Escape"]);
+    show(screen("dialog/claude-menu-usage"));
+    expect(await closeMenu("worker")).toBe(false);
+  });
+
+  it("sends nothing when the box is open", async () => {
+    show(screen("box/claude-empty-wide"));
+    expect(await closeMenu("worker")).toBe(true);
+    expect(recorded("keys")).toEqual([]);
+  });
+
+  it.each(["claude-menu-login", "claude-perm-bash", "claude-btw-wide", "claude-menu-config"])("sends nothing to %s", async (name) => {
+    show(screen(`dialog/${name}`));
+    await expect(closeMenu("worker")).rejects.toEqual(CONFLICT);
+    expect(recorded("keys")).toEqual([]);
+  });
+
+  it("sends nothing to a session that waits for an answer", async () => {
+    writeState({ ...STATE, status: "blocked", blockReason: "permission" });
+    show(screen("dialog/claude-menu-usage"));
+    await expect(closeMenu("worker")).rejects.toEqual(CONFLICT);
+    expect(recorded("keys")).toEqual([]);
+  });
 });
 
 describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
@@ -461,6 +529,29 @@ describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
     expect(recorded("keys")).toEqual(["paste", "Enter"]);
   });
 
+  it("takes back what it pasted when it cannot send the rest", async () => {
+    show(box);
+    const shown = "one\n  tw";
+    showAfter("paste-1", provider === "claude" ? `────\n❯ ${shown}\n────\n` : `\x1b[1m›\x1b[0m ${shown}\n\n  footer\n`);
+    await expect(sendExclusive("worker", "one\ntwo\nthree")).rejects.toThrow(/whole text\. Not sent$/);
+    expect(recorded("keys")).toEqual(["paste", "C-e C-u"]);
+  });
+
+  it("presses no key when the hook of a dialog comes with the text", async () => {
+    show(box);
+    writeFileSync(at("blocked.json"), JSON.stringify({ ...state, status: "blocked", blockReason: "permission" }));
+    writeFileSync(at("tmux"), readFileSync(at("tmux"), "utf-8").replace("draft; next paste;", "draft; next paste; cp blocked.json worker.json;"));
+    await expect(sendExclusive("worker", "go on")).rejects.toThrow("the text can be in the terminal");
+    expect(recorded("keys")).toEqual(["paste"]);
+  });
+
+  it("deletes nothing when another text is in the box", async () => {
+    show(box);
+    showAfter("paste-1", provider === "claude" ? "────\n❯ mine\n────\n" : "\x1b[1m›\x1b[0m mine\n\n  footer\n");
+    await expect(sendExclusive("worker", "one")).rejects.toThrow("the text can be in the terminal");
+    expect(recorded("keys")).toEqual(["paste"]);
+  });
+
   it("waits for a box that a repaint hides", async () => {
     show("");
     showAfter("capture", box);
@@ -652,5 +743,34 @@ describe("a dialog that Claude hides", () => {
     show(HIDDEN[0][1]);
     await sendExclusive("worker", "hi");
     expect(recorded("keys")).toEqual(["paste", "Enter"]);
+  });
+});
+
+describe.each(PROVIDERS)("a draft for the user in $provider", ({ provider, box, dialog }) => {
+  const START = "> 合并 PR 12 \"now\"? It goes to all customers at once.\nMy answer: ";
+  const draft = (text = START) => sendExclusive("worker", text, { draft: true });
+  beforeEach(() => { writeState({ ...STATE, provider }); show(box); });
+
+  it("is pasted without an Enter, and the status stays", async () => {
+    await draft();
+    expect(recorded("keys")).toEqual(["paste"]);
+    expect(readFileSync(at("pasted"), "utf-8")).toBe(`${START}\n`);
+    expect(readState("worker")?.status).toBe("processing");
+  });
+
+  it("is not pasted a second time, also when the user has written after it", async () => {
+    await draft();
+    await draft();
+    show(readFileSync(at("screen"), "utf-8").replace("My answer:", "My answer: 好, but tomorrow"));
+    await draft();
+    expect(recorded("keys")).toEqual(["paste"]);
+  });
+
+  it("does not touch another text, or a dialog", async () => {
+    await draft("half a sentence");
+    await expect(draft()).rejects.toThrow("unsent text");
+    show(dialog);
+    await expect(draft()).rejects.toThrow("does not show its input box");
+    expect(recorded("keys")).toEqual(["paste"]);
   });
 });

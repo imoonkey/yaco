@@ -24,6 +24,10 @@ import {
 import type { PaneMarker } from '../panelInstance'
 import type { GroupTab, LayoutNode, TabsNode } from '../../hooks/workspaceTypes'
 
+// jsdom has neither.
+vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+Element.prototype.scrollIntoView = vi.fn()
+
 afterEach(cleanup)
 
 const EDITOR = (instanceId: string, tabId: string): GroupTab => ({ instanceId, kind: 'editor', tabId })

@@ -14,17 +14,19 @@ export function renderSchedule({ schedule, ...context }: ListContext & { schedul
 const warning = ({ isServerRunning }: ListContext): string[] =>
   isServerRunning ? [] : ["the YACO server does not run: no schedule starts until it does"];
 
-function row({ name, project, provider, cron, nextRun, lastRun }: ScheduleView): string {
-  const next = nextRun ? `next ${time(nextRun)}` : "off";
-  return `${name}  ${project}  ${provider}  "${cron}"  ${next}  ${lastText(lastRun)}`;
+function row({ name, project, provider, cron, session, enabled, nextRun, lastRun }: ScheduleView): string {
+  const next = nextRun ? `next ${time(nextRun)}` : enabled ? "its time is over" : "off";
+  return `${name}  ${project}  ${provider}  "${cron}"${session === "same" ? "  same session" : ""}  ${next}  ${lastText(lastRun)}`;
 }
 
 function lastText(run: ScheduleView["lastRun"]): string {
   if (!run) return "never ran";
-  const { at, project, session, error, skippedAt } = run;
+  const { at, project, session, error, newBecause, dueAt, skippedAt, skipReason = "the last run still worked" } = run;
   const outcome = error ? `error: ${error}` : session ?? (project ? "session closed" : "starting");
-  const skipped = skippedAt ? `; skipped ${time(skippedAt)}, the last run still worked` : "";
-  return `last ${time(at)} ${outcome}${skipped}`;
+  const fresh = newBecause ? ` (new session: ${newBecause})` : "";
+  const skipped = skippedAt ? `; skipped ${time(skippedAt)}, ${skipReason}` : "";
+  const late = dueAt ? ` (late, for ${time(dueAt)})` : "";
+  return `last ${time(at)}${late} ${outcome}${fresh}${skipped}`;
 }
 
 function time(iso: string): string {

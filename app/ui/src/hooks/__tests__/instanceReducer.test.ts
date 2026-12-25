@@ -343,7 +343,7 @@ describe('RETARGET_PATHS / CLOSE_TABS_UNDER fan out across all groups', () => {
 
   it('closes tabs under a deleted dir in every group', () => {
     let s = makeState({ layout: twoGroups([editor('editor', 'src/a.ts'), editor('e2', 'lib/x.ts')], [editor('editor:3', 'src/deep/y.ts')]) })
-    s = instanceReducer(s, { type: 'CLOSE_TABS_UNDER', path: 'src' })
+    s = instanceReducer(s, { type: 'CLOSE_TABS_UNDER', path: 'src', protectedPaths: new Set() })
     expect(editorTabPaths(s.panelLayout.desktop).sort()).toEqual(['lib/x.ts'])
   })
 
@@ -356,7 +356,7 @@ describe('RETARGET_PATHS / CLOSE_TABS_UNDER fan out across all groups', () => {
 
   it('closes a compare diff tab under a deleted dir (matches on the underlying path)', () => {
     let s = makeState({ layout: oneGroup([editor('e1', 'diff:src/a.ts?base=main&compare=HEAD'), editor('e2', 'lib/x.ts')]) })
-    s = instanceReducer(s, { type: 'CLOSE_TABS_UNDER', path: 'src' })
+    s = instanceReducer(s, { type: 'CLOSE_TABS_UNDER', path: 'src', protectedPaths: new Set() })
     expect(editorTabPaths(s.panelLayout.desktop)).toEqual(['lib/x.ts'])
   })
 })

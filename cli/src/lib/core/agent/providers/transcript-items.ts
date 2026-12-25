@@ -1,11 +1,11 @@
 /** -> See: `doc/main/cli/providers.md#chat-transcript` */
 
-import { parseAgentMessages } from "../agent-message.ts";
+import { inboxMessage, parseAgentMessages } from "../agent-message.ts";
 import { stripAnsi } from "../model.ts";
-import { formatQuestion, type ClaudeQuestion } from "./output.ts";
+import { questionTexts, type ClaudeQuestion } from "./output.ts";
 import { tagText } from "./prompt-label.ts";
 import { claudeContext, codexContext, type SessionContext } from "./session-context.ts";
-import { diffOf, signedLines, toolText, type Diff } from "./transcript-diff.ts";
+import { diffOf, diffOfFiles, signedLines, toolText, type Diff } from "./transcript-diff.ts";
 
 export type { Diff } from "./transcript-diff.ts";
 
@@ -22,14 +22,18 @@ export type ChatContent =
   | { kind: Exclude<TextKind, "user" | "assistant" | "info" | "notice">; text: string }
   /** `images`: how many pictures of it `readChatImage` can give. */
   | { kind: "user"; text: string; images?: number }
-  /** `isError`: the provider stopped the turn, for example at a usage limit. */
-  | { kind: "notice"; text: string; isError?: true }
-  | { kind: "assistant"; text: string; questions?: AsyncQuestion[]; callId?: string }
+  /** `isError`: the provider stopped the turn, for example at a usage limit. `finished`: the `callId`
+   * of the subagent of which the text says no more than that it is done. */
+  | { kind: "notice"; text: string; isError?: true; finished?: string }
+  /** `asks`: the call of a dialog with these questions. */
+  | { kind: "assistant"; text: string; questions?: AsyncQuestion[]; callId?: string; asks?: string; isPlan?: true }
   | { kind: "info"; text: string; answers?: string[] }
   | { kind: "agent"; from: string; text: string }
   | { kind: "subagent"; callId: string; name: string; role?: string; agentId?: string }
-  | { kind: "subagent_state"; agentId: string; callId?: string; state: SubagentState; durationMs?: number }
+  | SubagentStateContent
   | { kind: "interrupted" }
+  /** In tokens. The notice of the compaction comes after it, for a `/compact` in a later record. */
+  | { kind: "compact_sizes"; before: number; after: number }
   | { kind: "turn_end"; durationMs: number }
   | {
       kind: "tool";
@@ -37,10 +41,20 @@ export type ChatContent =
       action: ToolAction;
       name: string;
       summary: string;
+      /** The summary is the agent's own words for what the command does. */
+      isDescribed?: true;
       input: string;
       path?: string;
     }
   | ({ kind: "tool_result"; callId: string; text: string; isError: boolean } & ResultFacts);
+
+interface SubagentStateContent {
+  kind: "subagent_state";
+  agentId: string;
+  callId?: string;
+  state: SubagentState;
+  durationMs?: number;
+}
 
 export type SubagentState = "running" | "done" | "failed" | "stopped";
 
@@ -194,7 +208,7 @@ function fieldLines(fields: Json): string {
 }
 
 const SUMMARY_FIELDS = [
-  "command", "file_path", "notebook_path", "pattern", "query", "url", "description", "skill", "prompt",
+  "command", "pattern", "query", "url", "description", "skill", "prompt",
 ];
 
 function fieldSummary(fields: Json): string {
@@ -204,7 +218,6 @@ function fieldSummary(fields: Json): string {
 }
 
 const CLAUDE_ACTIONS = new Map<string, ToolAction>([
-  ["Bash", "run"],
   ["Edit", "edit"],
   ["MultiEdit", "edit"],
   ["Write", "edit"],
@@ -232,7 +245,10 @@ function claudeUserText(raw: string): ChatContent[] {
     return message("notice", stripAnsi([tagText(text, "bash-stdout"), tagText(text, "bash-stderr")].filter(Boolean).join("\n")));
   }
   if (text.startsWith("<task-notification>")) {
-    return [...message("notice", unescapeXml(tagText(text, "summary"))), ...claudeSubagentEnd(text)];
+    const end = claudeSubagentEnd(text);
+    const finished = end?.state === "done" ? end.callId : undefined;
+    const notice = message("notice", unescapeXml(tagText(text, "summary"))).map((item) => ({ ...item, ...(finished && { finished }) }) as ChatContent);
+    return end ? [...notice, end] : notice;
   }
   return inputText(
     text.replace(/<pasted_content id="([^"]*)">\n?([\s\S]*?)\n?<\/pasted_content id="\1">/g, "$2"),
@@ -243,18 +259,18 @@ const SUBAGENT_ENDS = new Map<string, SubagentState>([["completed", "done"], ["f
 
 /** Only the notification of a subagent has a summary that starts so. One that waits for its own
  * background work also has the status `completed`, and goes on later. */
-function claudeSubagentEnd(notification: string): ChatContent[] {
+function claudeSubagentEnd(notification: string): SubagentStateContent | null {
   const summary = tagText(notification, "summary");
   // The result is any text, also one with tags.
   const facts = notification.replace(/<result>[\s\S]*<\/result>/, "");
   const state = SUBAGENT_ENDS.get(tagText(facts, "status"));
-  if (!summary.startsWith('Agent "') || !state) return [];
+  if (!summary.startsWith('Agent "') || !state) return null;
   const isWaiting = summary.endsWith("is waiting on its own background work");
   const duration = tagText(facts, "duration_ms");
-  return [{
+  return {
     kind: "subagent_state", agentId: tagText(facts, "task-id"), callId: tagText(facts, "tool-use-id"),
     state: isWaiting ? "running" : state, ...(duration && !isWaiting && { durationMs: Number(duration) }),
-  }];
+  };
 }
 
 function claudeSubagentState(callId: Json, result: Json): ChatContent[] {
@@ -273,19 +289,23 @@ function subagent(callId: Json, name: Json, role: Json, agentId?: Json): ChatCon
   };
 }
 
+const dialogText = (text: string, facts: { asks: string } | { isPlan: true }): ChatContent[] =>
+  message("assistant", text).map((item) => ({ ...item, ...facts }) as ChatContent);
+
 function claudeToolUse(block: Json): ChatContent[] {
   const { id, name, input } = block;
   if ((name === "Agent" || name === "Task") && typeof input?.prompt === "string") return [subagent(id, input.description ?? input.prompt, input.subagent_type)];
-  if (name === "AskUserQuestion" && Array.isArray(input?.questions)) return message("assistant", formatQuestion(input.questions as ClaudeQuestion[]));
-  if (name === "ExitPlanMode" && typeof input?.plan === "string") return message("assistant", input.plan);
-  return [toolCall(
-    id,
-    CLAUDE_ACTIONS.get(name) ?? "other",
-    name,
-    fieldSummary(input),
-    name === "Bash" ? String(input?.command ?? "") : fieldLines(input),
-    input?.file_path ?? input?.notebook_path,
-  )];
+  if (name === "AskUserQuestion" && Array.isArray(input?.questions)) {
+    return dialogText(questionTexts(input.questions as ClaudeQuestion[]).join("\n\n"), { asks: required(id) });
+  }
+  if (name === "ExitPlanMode" && typeof input?.plan === "string") return dialogText(input.plan, { isPlan: true });
+  if (name === "Bash") {
+    const { command = "", description } = input ?? {};
+    const call = toolCall(id, "run", name, description || commandSummary(String(command)), String(command));
+    return [description ? { ...call, isDescribed: true } as ChatContent : call];
+  }
+  const { file_path: file, notebook_path: path = file, ...rest } = input ?? {};
+  return [toolCall(id, CLAUDE_ACTIONS.get(name) ?? "other", name, path ?? fieldSummary(input), fieldLines(rest), path)];
 }
 
 const REFUSAL = /^The user doesn't want to proceed[^\n]* the user said:\n([\s\S]*?)(?:\n\nNote: |$)/;
@@ -299,7 +319,8 @@ function claudeAnswers(block: Json, result: Json): ChatContent[] {
   return Object.entries(result.answers ?? {}).flatMap(([question, answer]) => message("info", `${question} → ${String(answer)}`));
 }
 
-function claudeDiff(patch: Json): ResultFacts {
+function claudeDiff({ type, content, structuredPatch: patch }: Json): ResultFacts {
+  if (type === "create" && typeof content === "string" && content) return { diff: diffOf(signedLines(content, "+")) };
   if (!Array.isArray(patch) || patch.length === 0) return {};
   return {
     diff: diffOf(patch.flatMap((h) => [`@@ -${h.oldStart},${h.oldLines} +${h.newStart},${h.newLines} @@`, ...h.lines])),
@@ -315,19 +336,21 @@ function claudeToolResult(block: Json, toolUseResult: Json): ChatContent {
   const isError = block.is_error === true;
   const exitCode = isError ? /^Exit code (\d+)(?:\n|$)/.exec(text)?.[1] : undefined;
   return toolResult(block.tool_use_id, text, isError, {
-    ...claudeDiff(toolUseResult?.structuredPatch),
+    ...claudeDiff(toolUseResult ?? {}),
     ...(exitCode && { exitCode: Number(exitCode) }),
   });
 }
 
-function claudePeerMessage(origin: Json): ChatContent[] | null {
-  return origin?.kind === "peer" ? [{ kind: "agent", from: required(origin.name), text: required(origin.body).trim() }] : null;
+function claudePeerMessage(origin: Json, prompt: Json): ChatContent[] | null {
+  if (origin?.kind !== "peer") return null;
+  const ours = parseAgentMessages(inboxMessage(userText(prompt)) ?? "");
+  return ours ? ours.map(({ from, text }) => ({ kind: "agent", from, text })) : [{ kind: "agent", from: required(origin.name), text: required(origin.body).trim() }];
 }
 
 function claudeAttachment(attachment: Json): ChatContent[] {
   switch (attachment?.type) {
     case "queued_command":
-      return claudePeerMessage(attachment.origin)
+      return claudePeerMessage(attachment.origin, attachment.prompt)
         ?? (attachment.isMeta ? [] : withImages(claudeUserText(userText(attachment.prompt)), claudeImages({ type: "attachment", attachment }).length));
     case "read_truncation_notice":
       return truncatedRead(required(attachment.banner));
@@ -369,12 +392,17 @@ function claudeLink(e: Json): LineLink {
   };
 }
 
+function claudeCompaction({ trigger, preTokens: before, postTokens: after }: Json = {}): ChatContent[] {
+  const sizes: ChatContent[] = Number.isSafeInteger(before) && Number.isSafeInteger(after) ? [{ kind: "compact_sizes", before, after }] : [];
+  return trigger === "manual" ? sizes : [...sizes, COMPACTED];
+}
+
 function claudeContents(e: Json): ChatContent[] {
   // Before the `isMeta` test: some of these records carry that flag.
-  if (e.type === "system" && e.subtype === "compact_boundary") return e.compactMetadata?.trigger === "manual" ? [] : [COMPACTED];
+  if (e.type === "system" && e.subtype === "compact_boundary") return claudeCompaction(e.compactMetadata);
   // The output of a `/compact`. Its boundary comes before the command.
   if (e.repeatsCompactSummary) return [COMPACTED];
-  const peer = e.type === "user" ? claudePeerMessage(e.origin) : null;
+  const peer = e.type === "user" ? claudePeerMessage(e.origin, e.message?.content) : null;
   if (peer) return peer;
   if (e.isMeta || e.isCompactSummary) return [];
   const content = e.message?.content;
@@ -405,6 +433,10 @@ function claudeContents(e: Json): ChatContent[] {
   }
 }
 
+const LEADING_CD = /^\s*cd\s+(?:"[^"\n]*"|'[^'\n]*'|[^\s;&|]+)[ \t]*(?:&&|;|\n)\s*(?=\S)/;
+
+const commandSummary = (command: string): string => command.replace(LEADING_CD, "");
+
 function codexCommand(command: Json): string {
   const argv = (command as Json[]).map(required);
   required(argv[0]);
@@ -417,18 +449,16 @@ function localPath(path: string): string {
 }
 
 function codexFileChange(item: Json): ChatContent[] {
-  const changes = Object.entries<Json>(item.changes ?? {}).map(([path, change]) => ({ ...change, path: localPath(path) }));
-  const names = changes.map(({ path }) => path.slice(path.lastIndexOf("/") + 1));
-  const lines = changes.flatMap(({ type, path, move_path: target, unified_diff: hunks, content }) => [
-    `${type} ${target ? `${path} → ${localPath(target)}` : path}`,
-    ...(typeof hunks === "string"
-      ? signedLines(hunks, "")
-      : signedLines(content ?? "", type === "delete" ? "-" : "+")),
-  ]);
-  const only = changes.length === 1 ? changes[0]! : null;
+  const files = Object.entries<Json>(item.changes ?? {}).map(([key, { type, move_path: target, unified_diff: hunks, content }]) => {
+    const from = localPath(key);
+    const path = target ? localPath(target) : from;
+    const lines = typeof hunks === "string" ? signedLines(hunks, "") : signedLines(content ?? "", type === "delete" ? "-" : "+");
+    return { path, heading: `${type} ${target ? `${from} → ${path}` : path}`, lines };
+  });
+  const names = files.map(({ path }) => path.slice(path.lastIndexOf("/") + 1));
   return [
-    toolCall(item.id, "edit", "Edit", names.join(", "), "", only && localPath(only.move_path ?? only.path)),
-    toolResult(item.id, [item.stdout, item.stderr].filter(Boolean).join("\n"), item.status !== "completed", { diff: diffOf(lines) }),
+    toolCall(item.id, "edit", "Edit", names.join(", "), "", files.length === 1 ? files[0]!.path : undefined),
+    toolResult(item.id, [item.stdout, item.stderr].filter(Boolean).join("\n"), item.status !== "completed", { diff: diffOfFiles(files) }),
   ];
 }
 
@@ -436,7 +466,7 @@ function codexCommandRun(item: Json): ChatContent[] {
   const command = codexCommand(item.command);
   const { exit_code: exitCode, duration } = item;
   return [
-    toolCall(item.id, "run", "Shell", command, command),
+    toolCall(item.id, "run", "Shell", commandSummary(command), command),
     toolResult(item.id, item.aggregated_output ?? item.status ?? "", exitCode !== 0, {
       ...(typeof exitCode === "number" && { exitCode }),
       ...(duration && { durationMs: Math.round(duration.secs * 1000 + duration.nanos / 1e6) }),
@@ -497,7 +527,7 @@ function codexMcpCall(item: Json): ChatContent[] {
 
 function codexExtension(item: Json): ChatContent[] {
   const { type: _type, id, kind, results, result: _result, ...input } = item;
-  const call = toolCall(id, "other", kind, fieldSummary({ ...input, query: input.query || undefined }), fieldLines(input));
+  const call = toolCall(id, "other", kind, kind === "clock.sleep" ? `${Number(input.durationMs) / 1000} s` : fieldSummary({ ...input, query: input.query || undefined }), fieldLines(input));
   const text = (Array.isArray(results) ? results : [])
     .map((r) => [r.title, r.url, r.snippet].filter(Boolean).join("\n")).join("\n\n");
   return [call, toolResult(id, text, input.status === "failed")];

@@ -96,6 +96,10 @@ export function hasSession(handle: string): boolean {
   return checkSessionAlive(handle) === true;
 }
 
+/** Somebody has it open in a terminal. */
+export const isAttached = (handle: string): boolean =>
+  execTmux(["display-message", "-p", "-t", agentTarget(handle), "#{session_attached}"]).trim() !== "0";
+
 /** tmux ran and found nothing. A timeout or a tmux that cannot start has another status. */
 const isRefusal = (e: unknown): boolean => (e as { status?: unknown }).status === 1;
 
@@ -463,11 +467,11 @@ export function sendKeys(
 
 const VALID_RAW_KEYS = /^[a-zA-Z0-9_-]+$/;
 
-export function sendRawKeys(handle: string, keys: string): void {
-  if (!VALID_RAW_KEYS.test(keys)) {
-    throw new Error(`Invalid key name: "${keys}"`);
+export function sendRawKeys(handle: string, ...keys: string[]): void {
+  if (!keys.every((key) => VALID_RAW_KEYS.test(key))) {
+    throw new Error(`Invalid key name: "${keys.join(" ")}"`);
   }
-  execTmux(["send-keys", "-t", keyTarget(handle), keys]);
+  execTmux(["send-keys", "-t", keyTarget(handle), ...keys]);
 }
 
 export function renameSession(oldHandle: string, newHandle: string): void {

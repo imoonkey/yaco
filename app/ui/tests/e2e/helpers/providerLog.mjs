@@ -27,6 +27,11 @@ export const RECORDS = {
       { type: 'text', text }, ...paths.map(path => ({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: base64(path) } })),
     ])],
     user: (n, text) => [claudeRecord(n, 'user', text)],
+    /** A message through the inbox: from `yaco agent send`. */
+    inbox: (n, text) => [{
+      ...claudeRecord(n, 'user', `Another Claude session sent a message:\n${text}\n\nThis came from another Claude session — not typed by your user.`),
+      isMeta: true, origin: { kind: 'peer', from: 'unknown' },
+    }],
     /** A message of the `SendMessage` tool of another session. */
     peer: (n, name, body) => [{
       ...claudeRecord(n, 'user', `Another Claude session sent a message:\n<cross-session-message from="uds:/s" from-name="${name}">\n${body}\n</cross-session-message>`),
@@ -34,11 +39,11 @@ export const RECORDS = {
     }],
     assistant: (n, text) => [claudeRecord(n, 'assistant', [{ type: 'text', text }])],
     run: (n, command, output, failed = false) => [
-      claudeRecord(n, 'assistant', [{ type: 'tool_use', id: `toolu_${n}`, name: 'Bash', input: { command, description: 'Run it' } }]),
+      claudeRecord(n, 'assistant', [{ type: 'tool_use', id: `toolu_${n}`, name: 'Bash', input: { command } }]),
       claudeRecord(n, 'user', [{ type: 'tool_result', tool_use_id: `toolu_${n}`, content: failed ? `Exit code 1\n${output}` : output, is_error: failed }]),
     ],
     /** What the log has of a command while it runs: Codex logs it only at its end. */
-    running: (n, command) => [claudeRecord(n, 'assistant', [{ type: 'tool_use', id: `toolu_${n}`, name: 'Bash', input: { command, description: 'Run it' } }])],
+    running: (n, command) => [claudeRecord(n, 'assistant', [{ type: 'tool_use', id: `toolu_${n}`, name: 'Bash', input: { command } }])],
     edit: (n, path, before, after) => [
       claudeRecord(n, 'assistant', [{ type: 'tool_use', id: `toolu_${n}`, name: 'Edit', input: { file_path: path, old_string: before, new_string: after } }]),
       {

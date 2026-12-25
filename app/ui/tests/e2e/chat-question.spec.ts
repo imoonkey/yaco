@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
 import { DEVICES, FakeSession, openChat, type Device, type Provider } from './helpers/chat'
-import { createFixtureProject, type FixtureProject } from './helpers/workspace'
+import { createFixtureProject, type FixtureProject, terminalText } from './helpers/workspace'
 
 // A question of an agent, answered in Chat: the real hook writes the record, the real
 // server compares it with the screen, and `yaco agent answer` presses the keys in a tmux
@@ -55,20 +55,33 @@ for (const device of Object.keys(DEVICES) as Device[]) {
           question('Layout', false, ['Columns', 'One page']), question('Extras', multi, ['Lid', 'Bag', 'Box']), question('Size', false, ['Small', 'Large']),
         ])
         const field = (name: string) => card(page).getByRole('group', { name: `Which ${name} do you want?` })
+        const next = card(page).getByRole('button', { name: 'Next' })
+        await expect(card(page)).toContainText('1 of 3')
+        await expect(next).toBeDisabled()
         await field('layout').getByRole('textbox').fill('my own\nlayout')
         await expect(field('layout').getByRole('radio', { name: 'Something else' })).toBeChecked()
+        await next.click()
+        await page.waitForTimeout(450) // The second tap of a double tap does nothing.
         await field('extras').getByText('The lid one').click()
         if (multi) {
           await field('extras').getByText('The box one').click()
           await field('extras').getByRole('textbox').fill('kiwi')
+          await next.click()
         }
+        await expect(field('size')).toBeVisible()
         await expect(send(page)).toBeDisabled()
+        await page.waitForTimeout(450)
         await field('size').getByText('The small one').click()
+        await expect(send(page)).toBeEnabled()
 
         // The choices outlive a switch of view and a hidden pane.
         await card(page).getByRole('button', { name: 'Open Terminal' }).click()
         await page.getByRole('button', { name: 'Show chat', exact: true }).click()
         await expect(field('layout').getByRole('textbox')).toHaveValue('my own\nlayout')
+        for (let i = 0; i < 2; i++) {
+          await next.click()
+          await page.waitForTimeout(450)
+        }
 
         const box = (await card(page).boundingBox())!
         expect(box.height).toBeLessThanOrEqual(DEVICES[device].viewport.height * 0.6 + 1)
@@ -90,13 +103,13 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       test('a question that somebody began in the terminal is finished there', async ({ page }) => {
         await openChat(page, project, session, device)
         session.ask([question('Size', false, ['Small', 'Large']), question('Extras', false, ['Lid', 'Bag'])])
-        await expect(send(page)).toBeVisible()
+        await expect(card(page).getByRole('button', { name: 'Next' })).toBeVisible()
         session.press('Enter')
         await expect(card(page)).toContainText('Finish it there')
         await expect(send(page)).toHaveCount(0)
         await expect(card(page).getByRole('radio', { name: 'Small' })).toBeDisabled()
         await card(page).getByRole('button', { name: 'Open Terminal' }).click()
-        await expect(page.locator('.yaco-terminal-xterm')).toContainText('Which extras do you want?')
+        await expect.poll(() => terminalText(page.locator('.yaco-terminal-xterm'))).toContain('Which extras do you want?')
       })
 
       test('a dialog that changed since the last look gets no key', async ({ page }) => {

@@ -29,4 +29,15 @@ describe('a rename or a delete that the server answers after a worktree switch',
     act(() => { expect(result.current.onDeletePath('b.ts', '/wt/b')).toBe(true) })
     expect(tabs()).toEqual([])
   })
+
+  it('keeps the tab and the text of a deleted file that is not saved', () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
+    const { result } = renderHook(() => useWorkspaceState('p', '/p', null))
+    act(() => { result.current.openFileRouted('dir/a.ts') })
+    act(() => { result.current.updateFileDraft('dir/a.ts', 'typed') })
+    act(() => { result.current.openFileRouted('dir/b.ts') })
+    act(() => { result.current.onDeletePath('dir', null) })
+    expect(editorTabPaths(result.current.panelLayout.desktop)).toEqual(['dir/a.ts'])
+    expect(result.current.files['dir/a.ts']?.draft).toBe('typed')
+  })
 })

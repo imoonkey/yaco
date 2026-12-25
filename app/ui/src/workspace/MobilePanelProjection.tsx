@@ -1,6 +1,6 @@
 import { nextTrail } from './paneTrail'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { Sun, Moon, X, AlertTriangle, FileDiff } from 'lucide-react'
+import { Sun, Moon, X, AlertTriangle, FileDiff, Save } from 'lucide-react'
 import { PaneSwitch } from '../components/PaneSwitch'
 import { LandscapeNav } from '../components/LandscapeNav'
 import { SkinPicker } from '../components/SkinPicker'
@@ -62,14 +62,21 @@ const LANDSCAPE_PAD = {
 const MARGIN_RIGHT = 'calc(max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px), 36px) - 34px)'
 const MARGIN_TOP = 'max(env(safe-area-inset-top, 0px), 24px)'
 
+// Over the title of the pane, left of its buttons. The editor and the tasks have no title, and their
+// bars are all buttons.
+const BESIDE_BUTTONS = 'top-px left-1 right-[80px] h-[26px]'
+const AT_END = 'bottom-2 inset-x-2 h-9'
+const NOTICE_PLACE: Record<MobileDock, string> = { browse: BESIDE_BUTTONS, terminal: BESIDE_BUTTONS, editor: AT_END, tasks: AT_END }
+
 export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCapture }: MobilePanelProjectionProps) {
-  const { viewport, notificationBell, usageIndicator } = useWorkspaceEnv()
+  const { viewport, notificationBell, notice, usageIndicator } = useWorkspaceEnv()
   const { isLandscape, isTouch } = viewport
   const { panelLayout, layout, mobileBack } = useWorkspaceLayout()
   const commands = useWorkspaceCommands()
   const voice = useWorkspaceVoiceSurface()
   const setMobilePane = commands.actions.setMobilePane
   const browseTopRef = useRef(0)
+  const [isBrowseScrolled, setBrowseScrolled] = useState(false)
   const collapsePanel = commands.collapsePanel
 
   const activeDock = panelLayout.mobile.activeDock
@@ -205,10 +212,12 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
               </button>
             </div>
           )}
-          <div className="flex-1 min-h-0 flex flex-col">
+          <div className="relative flex-1 min-h-0 flex flex-col">
+            {notice && <div className={`absolute z-30 ${isBrowseScrolled && activeDock === 'browse' ? AT_END : NOTICE_PLACE[activeDock]}`}>{notice}</div>}
             <ActiveDockPanes
               dock={activeDock}
               browseTopRef={browseTopRef}
+              onBrowseScrolled={setBrowseScrolled}
               onBrowseFocus={() => commands.setFocusTarget('explorer')}
               editorInstanceId={editorInstanceId}
               terminalInstanceId={terminalInstanceId}
@@ -226,8 +235,8 @@ function BackStep({ onBack }: { onBack: () => void }) {
   return null
 }
 
-function ActiveDockPanes({ dock, browseTopRef, onBrowseFocus, editorInstanceId, terminalInstanceId, editorTabStrip }: {
-  dock: MobileDock; browseTopRef: RefObject<number>; onBrowseFocus: () => void; editorInstanceId: string; terminalInstanceId: string | null
+function ActiveDockPanes({ dock, browseTopRef, onBrowseScrolled, onBrowseFocus, editorInstanceId, terminalInstanceId, editorTabStrip }: {
+  dock: MobileDock; browseTopRef: RefObject<number>; onBrowseScrolled: (scrolled: boolean) => void; onBrowseFocus: () => void; editorInstanceId: string; terminalInstanceId: string | null
   editorTabStrip: ReactNode
 }) {
   const instanceOf = (panel: string): string | undefined =>
@@ -236,7 +245,7 @@ function ActiveDockPanes({ dock, browseTopRef, onBrowseFocus, editorInstanceId, 
     <PanelHost key={panel} id={panel} instanceId={instanceOf(panel)} />
   ))
   if (dock === 'browse') {
-    return <BrowsePane topRef={browseTopRef} onFocus={onBrowseFocus}>{panels}</BrowsePane>
+    return <BrowsePane topRef={browseTopRef} onScrolled={onBrowseScrolled} onFocus={onBrowseFocus}>{panels}</BrowsePane>
   }
   if (dock === 'terminal') {
     return (
@@ -252,7 +261,7 @@ function ActiveDockPanes({ dock, browseTopRef, onBrowseFocus, editorInstanceId, 
 }
 
 /** `topRef` keeps its scroll position while another pane is shown. */
-function BrowsePane({ topRef, onFocus, children }: { topRef: RefObject<number>; onFocus: () => void; children: ReactNode }) {
+function BrowsePane({ topRef, onScrolled, onFocus, children }: { topRef: RefObject<number>; onScrolled: (scrolled: boolean) => void; onFocus: () => void; children: ReactNode }) {
   const paneRef = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => { paneRef.current!.scrollTop = topRef.current }, [topRef])
   return (
@@ -262,7 +271,11 @@ function BrowsePane({ topRef, onFocus, children }: { topRef: RefObject<number>; 
       className="h-full flex flex-col overflow-y-auto"
       style={{ backgroundColor: 'var(--sol-bg)' }}
       onMouseDown={onFocus}
-      onScroll={e => { if (e.target === e.currentTarget) topRef.current = e.currentTarget.scrollTop }}
+      onScroll={e => {
+        if (e.target !== e.currentTarget) return
+        topRef.current = e.currentTarget.scrollTop
+        onScrolled(e.currentTarget.scrollTop > 0)
+      }}
     >
       {children}
     </div>
@@ -289,6 +302,9 @@ function MobileEditorTabs({ tabs, activeInstanceId, onSelect, onClose, onSave, o
     menu.close()
   }, [menu, onClose])
   if (tabs.length === 0) return null
+  const activeTabId = tabs.find((t) => t.instanceId === activeInstanceId)?.tabId ?? ''
+  const activePath = tabIdToPath(activeTabId)
+  const canSave = isFileTab(activeTabId) && dirtyTabs.has(activePath) && !conflictTabs.has(activePath)
   return (
     <div
       className="flex items-center shrink-0 min-w-0"
@@ -342,12 +358,18 @@ function MobileEditorTabs({ tabs, activeInstanceId, onSelect, onClose, onSave, o
           )
         })}
       </div>
-      {actions && (
+      {(actions || canSave) && (
         <div
           data-testid="mobile-editor-actions"
           className="relative z-10 h-full flex items-center shrink-0 gap-1 px-1"
           style={{ borderLeft: '1px solid var(--sol-border)', backgroundColor: 'var(--sol-bg)' }}
         >
+          {canSave && (
+            <button type="button" aria-label="Save" title="Save" onClick={() => onSave(activeTabId)}
+              className="touch-reach flex items-center justify-center rounded cursor-pointer" style={{ width: 34, height: 28, color: 'var(--sol-blue)' }}>
+              <Save size={14} aria-hidden="true" />
+            </button>
+          )}
           {actions}
         </div>
       )}

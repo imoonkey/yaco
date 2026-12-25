@@ -5,8 +5,11 @@ import { editorTabView } from '../panelLayoutModel'
 import { fetchGitCompare } from '../../hooks/useApi'
 import { useSignalCount } from '../../hooks/useSSE'
 import { useSteadyLoad } from '../../hooks/useSteadyLoad'
+import { isMarkdownFile } from '../../lib/binaryFiles'
+import { newRequestKey } from '../../lib/takeRequest'
 import type { GitChange } from '../../types'
 import type { DiffFiles } from '../diff/DiffTab'
+import type { Heading } from '../markdown'
 import {
   useWorkspaceEnv, useWorkspaceDataContext, useWorkspaceSelection,
   useWorkspaceEditorBuffers, useWorkspaceEditorTabs,
@@ -14,6 +17,7 @@ import {
 } from '../context'
 import { usePanelInstance } from '../panelInstance'
 import { useWorkspaceDiff } from '../useWorkspaceDiff'
+import { ContentsMenu } from '../ContentsMenu'
 import { WorkspaceBreadcrumbs } from '../WorkspaceBreadcrumbs'
 import { WorkspaceEditorArea } from '../WorkspaceEditorArea'
 import { PANEL_META } from '../panelMeta'
@@ -43,6 +47,7 @@ export function EditorPanel() {
   const activeFilePath = isFileTab(activeTab) ? activeTab : null
   const activeFileState = activeFilePath ? files[activeFilePath] : null
   const activeFileContent = activeFileState?.draft ?? activeFileState?.serverContent ?? null
+  const isMd = !!activeFilePath && isMarkdownFile(activeFilePath)
   const activeDiffTab = isDiffTab(activeTab)
   const parsedDiff = activeDiffTab && activeTab ? parseDiffTab(activeTab) : null
   const diffPath = parsedDiff?.path ?? null
@@ -90,15 +95,20 @@ export function EditorPanel() {
   const handleFocusEditor = useCallback(() => commands.focusPane('editor', instanceId), [commands, instanceId])
   const handleCloseTab = useCallback(() => commands.closePane(instanceId), [commands, instanceId])
 
+  const goToHeading = ({ line }: Heading) => {
+    if (activeFilePath) actions.setJumpRequest({ key: newRequestKey(), path: activeFilePath, line, instanceId })
+  }
+
   // The same file can be open in two panes, and only the one that the request names may take it.
   const myJump = jumpRequest && jumpRequest.path === activeFilePath
-    && (jumpRequest.line === undefined ? selection.activeEditorId : jumpRequest.instanceId) === instanceId ? jumpRequest : null
+    && (jumpRequest.line === undefined && !jumpRequest.anchor ? selection.activeEditorId : jumpRequest.instanceId) === instanceId ? jumpRequest : null
   const insert = voice.editorInsert as TargetedInsert | null
   const myInsert = insert && insert.instanceId === instanceId && insert.filePath === activeTab ? insert : null
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden min-w-0" style={{ backgroundColor: 'var(--sol-editor-bg)' }} onMouseDown={handleFocusEditor}>
-      <WorkspaceBreadcrumbs activeTab={activeTab} rootPath={effectivePath} onNavigateDir={commands.expandFolderInFiles} />
+      <WorkspaceBreadcrumbs activeTab={activeTab} rootPath={effectivePath} onNavigateDir={commands.expandFolderInFiles}
+        contents={isMd && activeFileContent !== null ? <ContentsMenu content={activeFileContent} onSelect={goToHeading} /> : null} />
       <WorkspaceEditorArea
         activeTab={activeTab}
         conflictTabs={conflictTabs}
@@ -111,6 +121,7 @@ export function EditorPanel() {
         editorInsert={myInsert}
         projectName={projectName}
         worktree={worktree}
+        rootPath={effectivePath}
         instanceId={instanceId}
         onSetView={(patch) => commands.setTabView(instanceId, patch)}
         onSaveFile={commands.saveFile}
@@ -119,7 +130,8 @@ export function EditorPanel() {
         onUpdateDraft={commands.updateDraft}
         onUpdateViewport={commands.updateViewport}
         onSetJumpRequest={actions.setJumpRequest}
-        onNavigateToFile={commands.openFile}
+        onQuote={voice.quote}
+        onNavigateToFile={commands.followLink}
         onNavigateDir={commands.expandFolderInFiles}
         onFocusEditor={handleFocusEditor}
         onCloseTab={handleCloseTab}

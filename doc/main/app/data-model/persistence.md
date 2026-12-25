@@ -46,7 +46,7 @@ ${YACO_HOME:-~/.yaco}/
     dismissed-act-generations.json  # per-generation ACT dismiss tombstones (pruned to live)
   last-good/                 # projects, schedules and tasks files from before their last change
   schedules.json             # sessions to start at set times (mode 0600)
-  schedule-runs/<id>/        # the last run of a schedule, <epoch minute>.json, 0700; file 0600
+  schedule-runs/<id>/        # the last runs of a schedule, <epoch minute>.json, 0700; file 0600
   web-push.json              # VAPID key pair + push subscriptions (mode 0600)
   channels/                  # messaging channel scopes (WhatsApp, WeChat, …)
     enabled.json             # which channels are on
@@ -179,9 +179,9 @@ A JSON array of dismissed **ACT** generation ids (`string[]`). An ACT condition 
 
 ### `${YACO_HOME}/schedules.json` and `schedule-runs/`
 
-`schedules.json` is an array of `{id, name, project, provider, prompt, cron, enabled}`. The server and the CLI read it for each use. `yaco schedule` is the one writer: it holds the lock `schedules.json.lock.d` and replaces the file in one step. When the file cannot be read, or one row is not valid (the `id` must be a UUID), that is an error for the whole file, and nothing writes over it. The error names the [last good copy](#damaged-files).
+`schedules.json` is an array of `{id, name, project, provider, prompt, cron, session, enabled}`. A row without `session` has `new`. The server and the CLI read it for each use. `yaco schedule` is the one writer: it holds the lock `schedules.json.lock.d` and replaces the file in one step. When the file cannot be read, or one row is not valid (the `id` must be a UUID), that is an error for the whole file, and nothing writes over it. The error names the [last good copy](#damaged-files).
 
-`schedule-runs/<id>/<epoch minute>.json` is the last run. `yaco schedule run` creates the file, empty, before the start, with a flag that fails when the file exists: that is the claim of the minute. The result (`project`, `session`, `createdAt`, or `error`) then goes into it, and `skippedAt` later. The files of older runs are deleted at the claim. The server touches `schedule-runs/.tick` each minute while its timer runs. -> See: [../ui/schedules.md](../ui/schedules.md)
+`schedule-runs/<id>/<epoch minute>.json` is a run. A `cron` is a cron text or a date with a time. `yaco schedule run` creates the file, empty, before the start, with a flag that fails when the file exists: that is the claim of the minute. The result (`project`, `provider`, `session`, `createdAt`, `sessionId` when it is known, or `error`, and `dueAt` for a late one, `newBecause` when the conversation could not go on) then goes into it, and `skippedAt` with `skipReason` later. When the session of a `same` schedule takes no text, the file goes again. The newest 10 files stay. An older one stays while its session is open and a run can still close it, or when it is the last one that has a session. The server touches `schedule-runs/.tick` each minute while its timer runs. The time of `schedule-runs/.look` is that of its last look for due schedules that came to its end. -> See: [../ui/schedules.md](../ui/schedules.md)
 
 ## In-Browser State
 
@@ -230,6 +230,8 @@ Dirty file drafts persisted by `usePersistence`, snapshotted from `useFileState`
 ```
 
 The flush compares **every** live worktree bucket (not just the active one) with the last save of this window, and writes only the differences into the stored record. The text and the scroll position of a file count apart, so a scroll or a closed tab in one window does not write over the text of another. A save, a discard or a delete in one window takes the draft of the file out of the record; another window writes its own text back if the user typed it there, or if the disk has other text or no file. So a dirty draft in a background worktree is saved, and the drafts of another window on the same project stay. Only dirty drafts (or a non-default viewport) are persisted; empty buckets are pruned; when the storage is full, unsaved text stays before scroll positions, and the newest entries that fit stay. A toast names the files whose unsaved text did not fit.
+
+When a worktree is removed, the page offers each of its drafts with Copy (`useGoneDrafts.ts`). A draft stays in the record until the user copies it or closes the offer; after a reload it is offered again.
 
 **Migration on load** (`loadDraftsByWorktree`, runs once at mount before any save): legacy single-bucket blobs fold into the abspath-keyed record — the legacy primary `yaco-drafts:<project>` `{ files }` blob into the project-root bucket, and each legacy `yaco-drafts:<project>:wt:<suffix>` into its worktree's abspath bucket (a post-P1 abspath suffix verbatim, a pre-P1 slug resolved to `<projectPath>/.yaco/worktrees/<slug>`). A newer multi-bucket bucket wins over a stale legacy fold; duplicate legacy keys for one worktree merge newer-`updatedAt`-per-path. `commitDraftMigration` then retires the legacy `:wt:` keys (after persisting the merged record) so a cleared draft can't resurrect.
 

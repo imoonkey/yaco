@@ -1,4 +1,5 @@
-import { expect, type Page, type APIRequestContext } from '@playwright/test'
+import { expect, type Locator, type Page, type APIRequestContext } from '@playwright/test'
+import type { Terminal } from '@xterm/xterm'
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, mkdtempSync, mkdirSync, rmSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -220,17 +221,6 @@ export async function writeFileViaAPI(page: Page, project: string, path: string,
       body: JSON.stringify({ content, baseRevision: revision }),
     })
   }, { project, path, content, revision })
-}
-
-/** Delete a fixture file via the API. */
-export async function deleteTestFile(page: Page, project: string, path: string): Promise<void> {
-  await page.evaluate(async ({ project, path }) => {
-    await fetch(`/api/files/${encodeURIComponent(project)}/delete`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path }),
-    })
-  }, { project, path })
 }
 
 /** True when the server can serve the file's content (i.e. it exists). */
@@ -676,4 +666,15 @@ export function seedSessionIdleEvent(project: string, handle: string, statusEnte
   const file = join(requireEphemeralHome(), 'projects', project, 'events.jsonl')
   mkdirSync(dirname(file), { recursive: true })
   appendFileSync(file, JSON.stringify(event) + '\n')
+}
+
+// --- Terminal ---
+
+/** The rows of the terminals that match (`.yaco-terminal-xterm`), from the buffer: WebGL has no DOM rows. */
+export function terminalText(xterm: Locator): Promise<string> {
+  return xterm.evaluateAll(elements => elements.flatMap(element => {
+    const { terminal } = element as HTMLElement & { terminal: Terminal }
+    const { active } = terminal.buffer
+    return Array.from({ length: terminal.rows }, (_, row) => active.getLine(active.viewportY + row)?.translateToString(true) ?? '')
+  }).join('\n'))
 }

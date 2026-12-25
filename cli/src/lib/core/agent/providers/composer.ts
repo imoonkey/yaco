@@ -17,6 +17,8 @@ export interface Composer {
   filePrefix: "@" | "";
   commands: readonly ComposerEntry[];
   skills: readonly ComposerEntry[];
+  /** All commands of the TUI, so that a skill with a similar name does not take their place. */
+  builtins: readonly string[];
 }
 
 interface SkillRoot {
@@ -33,6 +35,8 @@ interface ComposerRules extends Omit<Composer, "skills"> {
 }
 
 type Json = any;
+
+const words = (text: string): string[] => text.trim().split(/\s+/);
 
 const DESCRIPTION_MAX = 200;
 const FRONT_MATTER_BYTES = 16 * 1024;
@@ -227,6 +231,16 @@ const COMPOSER_RULES = new Map<string, ComposerRules>([
       { name: "clear", description: "Start a new conversation with an empty context" },
       { name: "context", description: "Show what fills the context" },
     ],
+    builtins: words(`
+      access add-dir advisor agents artifacts autocompact background branch btw buddy bug cd changelog
+      chrome clear color compact config context copy cost diff doctor effort exit export fast feedback
+      focus fork goal help hooks ide import init insights install-github-app install-slack-app
+      keybindings list-agents login logout mcp memory mobile model notifications output-style passes
+      permissions plan plugin powerup privacy-settings rate-limit-options recap release-notes
+      reload-plugins reload-skills remote-control remote-env rename restart resume review rewind sandbox
+      scroll-speed skills snow status statusline stickers subtask tasks teleport terminal-setup theme
+      tui upgrade usage usage-credits voice web-setup workflows
+    `),
     nameOf: (front, place) => (front.get("user-invocable") === "false" ? null : place),
     roots: async (cwd) => [
       ...claudeRoots(join(userHome(), ".claude")),
@@ -246,6 +260,12 @@ const COMPOSER_RULES = new Map<string, ComposerRules>([
       { name: "compact", description: "Summarize the conversation to free context" },
       { name: "clear", description: "Start a new conversation with an empty context" },
     ],
+    builtins: words(`
+      agents approve archive cd clear compact config copy daemon daybreak delete diff exit experimental
+      export fast feedback fork goal hooks ide import init keymap logout mcp memories mention model new
+      permissions persistent pets plan plugins presets ps pwd raw rc recap rename resume review side
+      skills status statusline stop theme title tui usage vim voice warnings worktree
+    `),
     nameOf: (front, place) => (front.get("description") ? front.get("name") || place : null),
     roots: async (cwd) => {
       const home = userHome();
@@ -288,6 +308,7 @@ export async function readComposer(providerId: string, cwd: string): Promise<Com
     skillPrefix: rules.skillPrefix,
     filePrefix: rules.filePrefix,
     commands: rules.commands,
+    builtins: rules.builtins,
     skills: skills
       .map(({ name, description }) => ({ name, description }))
       .sort((a, b) => a.name.localeCompare(b.name, "en")),

@@ -404,8 +404,10 @@ describe('ensureWorktreeWatched', () => {
       await sleep(20)
       expect(mock.signals.filter(s => s.scopes)).toEqual([])
       limit.reached = true
+      vi.mocked(notifyAttentionTaskChange).mockClear()
       vi.advanceTimersByTime(NO_WATCH_SIGNAL_MS)
-      await vi.waitFor(() => expect(mock.signals.filter(s => s.scopes)).toEqual([{ channel: 'filetree', scopes }, { channel: 'git', scopes }]))
+      await vi.waitFor(() => expect(mock.signals.filter(s => s.scopes)).toEqual(['filetree', 'git', 'tasks'].map(channel => ({ channel, scopes }))))
+      expect(notifyAttentionTaskChange).toHaveBeenCalledOnce()
     } finally {
       limit.reached = false
       vi.useRealTimers()
@@ -474,6 +476,23 @@ describe('the scope of a signal', () => {
     vi.mocked(forgetDirty).mockClear()
     await scopesAfter('git', 'a/.git/worktrees/b/index')
     expect(new Set(vi.mocked(forgetDirty).mock.calls.flat())).toEqual(new Set([join(root, 'a'), join(root, 'b')]))
+  })
+
+  it('is also about the worktrees when a branch moves, also of a worktree that nobody watches', async () => {
+    mkdirSync(join(root, 'a/.git/worktrees/idle'))
+    mkdirSync(join(root, 'a/.git/refs/heads/task'), { recursive: true })
+    writeFileSync(join(root, 'a/.git/worktrees/idle/gitdir'), `${join(root, 'idle/.git')}\n`)
+    await startProjectWatchers([mock.projects[0]])
+    if (process.platform === 'darwin') await sleep(400)
+    mock.signals = []
+    vi.mocked(forgetDirty).mockClear()
+    await scopesAfter('git', 'a/.git/worktrees/idle/index')
+    await vi.waitFor(() => expect(vi.mocked(forgetDirty).mock.calls.flat()).toContain(join(root, 'idle')), { timeout: 2000 })
+    expect(mock.signals.map(s => s.channel)).not.toContain('worktrees')
+    for (const file of ['refs/heads/task/idle', 'worktrees/idle/HEAD']) {
+      expect(await scopesAfter('worktrees', `a/.git/${file}`)).toEqual([{ project: 'a' }])
+      await vi.waitFor(() => expect(mock.signals.map(s => s.channel)).toContain('tasks'), { timeout: 2000 })
+    }
   })
 
   it('names the worktree as the page sent it, and the project of the same folder', async () => {

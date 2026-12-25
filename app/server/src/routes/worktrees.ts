@@ -20,6 +20,7 @@ export interface WorktreeInfo {
   dirty: boolean
   ahead: number
   behind: number
+  rebasing?: true
 }
 
 function worktreeName(path: string, isPrimary: boolean): string {
@@ -43,6 +44,7 @@ async function readWorktrees({ name, path: primaryRoot }: Project): Promise<Work
     dirty: statuses[i].dirty,
     ahead: statuses[i].ahead,
     behind: statuses[i].behind,
+    rebasing: e.rebasing,
   }))
 }
 

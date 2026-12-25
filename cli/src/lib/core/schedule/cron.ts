@@ -5,6 +5,8 @@ export interface Cron {
   months: Set<number>;
   weekdays: Set<number>;
   eitherDay: boolean;
+  /** Only of a time with a date, which comes one time. */
+  year?: number;
   /** The hour field names hours. Each time then comes one time in a day, also over a clock
    * change. With `*` it follows the clock: a time that the change removes is lost, and one that
    * it repeats comes again. */
@@ -34,7 +36,18 @@ function parseField(text: string, min: number, max: number): Set<number> | null 
   return values;
 }
 
+const DATE = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)$/;
+
+export const isDate = (text: string): boolean => DATE.test(text.trim());
+
+/** A cron text, or a time with a date: `2026-12-26 09:00`. */
 export function parseCron(text: string): Cron | null {
+  const [, year, ...parts] = DATE.exec(text.trim()) ?? [];
+  if (year !== undefined) {
+    const [month, day, hour, minute] = parts;
+    const cron = parseCron(`${minute} ${hour} ${day} ${month} *`);
+    return cron && { ...cron, year: Number(year) };
+  }
   const fields = text.trim().split(/\s+/);
   if (fields.length !== FIELD_COUNT) return null;
   const [minute, hour, day, month, weekday] = fields as [string, string, string, string, string];
@@ -55,6 +68,7 @@ export function parseCron(text: string): Cron | null {
 const floorToMinute = (date: Date): number => Math.floor(date.getTime() / MINUTE_MS) * MINUTE_MS;
 
 function matchesDay(cron: Cron, date: Date): boolean {
+  if (cron.year !== undefined && cron.year !== date.getFullYear()) return false;
   if (!cron.months.has(date.getMonth() + 1)) return false;
   const day = cron.days.has(date.getDate());
   const weekday = cron.weekdays.has(date.getDay());
@@ -74,6 +88,15 @@ export function matchesCron(cron: Cron, date: Date): boolean {
   const comesNow = (time: number) =>
     new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, time).getTime() === floorToMinute(date);
   return [now, now - skippedMinutes(date)].some((time) => matchesTime(time) && comesNow(time));
+}
+
+/** The last one after `since`, until `now`. */
+export function lastCronTime(cron: Cron, since: Date, now: Date): Date | null {
+  for (let time = floorToMinute(now); time > since.getTime(); time -= MINUTE_MS) {
+    const date = new Date(time);
+    if (matchesCron(cron, date)) return date;
+  }
+  return null;
 }
 
 /** Null when there is none. It goes through the real minutes of a day, so it agrees with

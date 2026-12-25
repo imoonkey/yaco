@@ -1,13 +1,19 @@
 /** The disk of a Mac ignores the case and the Unicode form of a name. Git reports the name in its
  * index, and the file tree shows the name on the disk. */
 
-import { lstat, realpath } from 'fs/promises'
-import { join, relative } from 'path'
+import { lstat, realpath, stat } from 'fs/promises'
+import { dirname, join, relative } from 'path'
 import { readGit } from './read-git'
 
 const folded = (path: string): string => path.normalize('NFC').toLowerCase()
 
 export const differOnlyInForm = (a: string, b: string): boolean => folded(a) === folded(b)
+
+/** Of the nearest folder that is there. */
+export const diskOf = (folder: string): Promise<number> => stat(folder).then(({ dev }) => dev, (err: NodeJS.ErrnoException) => {
+  if (err.code !== 'ENOENT') throw err
+  return diskOf(dirname(folder))
+})
 
 /** A path can be a folder with a slash at the end. A link and a file that is gone keep their name. */
 export async function diskNames(cwd: string, paths: string[]): Promise<string[]> {

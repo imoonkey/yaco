@@ -32,6 +32,17 @@ describe('a renamed session', () => {
     expect(Object.keys(localStorage).sort()).toEqual([`yaco-chat-draft:${b}`, `yaco-chat-images:${b}`, `yaco-chat-sent:${b}`])
   })
 
+  it('takes its half-made answers, and the storage holds those of the newest five prompts', () => {
+    const [a, b] = names('a', 'b')
+    const choice = (text: string) => [{ options: [], other: true, text }]
+    for (const id of ['p1', 'p2', 'p3', 'p4', 'p5', 'p6']) updateChatSession(a, s => ({ choices: { ...s.choices, [id]: choice(id) } }))
+    const kept = JSON.parse(localStorage.getItem(`yaco-chat-choices:${a}`)!) as [string, unknown][]
+    expect(kept.map(([id]) => id)).toEqual(['p2', 'p3', 'p4', 'p5', 'p6'])
+    rename([[a, b]])
+    expect(getChatSession(b).choices.p6).toEqual(choice('p6'))
+    expect(localStorage.getItem(`yaco-chat-choices:${a}`)).toBeNull()
+  })
+
   it('takes a draft that this page did not load yet', () => {
     const [a, b] = names('a', 'b')
     localStorage.setItem(`yaco-chat-draft:${a}`, 'from before the reload')
@@ -129,4 +140,16 @@ describe('a renamed session', () => {
     expect(getChatSession(a)).toMatchObject({ images: [], uploading: 0 })
     expect([owner.name, chatOwner(a).name]).toEqual([b, a])
   })
+})
+
+it('the draft follows a rename also when the browser cannot move the reading place', () => {
+  updateChatSession('old', () => ({ draft: 'my words' }))
+  sessionStorage.setItem('yaco-chat-place:old', '{}')
+  const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full') })
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    renameChatSessions(new Map([['old', 'a-much-longer-name']]), new Map())
+    expect(getChatSession('a-much-longer-name').page).toBeNull()
+    expect(warn).toHaveBeenCalled()
+  } finally { full.mockRestore(); warn.mockRestore() }
 })

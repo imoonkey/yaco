@@ -25,11 +25,11 @@ export function ActionButton({ primary, ...button }: ButtonHTMLAttributes<HTMLBu
   return <button type="button" {...button} className={`${primary ? 'chat-primary-button' : 'chat-plain-button'} chat-question-button shrink-0 px-3 text-ui-md font-medium cursor-pointer`} />
 }
 
-export function OpenTerminal({ primary }: { primary: boolean }) {
+export function OpenTerminal({ primary, onOpen = () => setAgentView('terminal') }: { primary: boolean; onOpen?: () => void }) {
   return (
     <button
       type="button"
-      onClick={() => setAgentView('terminal')}
+      onClick={onOpen}
       className={`${primary ? 'chat-primary-button' : 'chat-plain-button'} chat-question-button shrink-0 inline-flex items-center gap-1.5 px-3 text-ui-md font-medium cursor-pointer`}
     >
       <SquareTerminal size={14} aria-hidden="true" /> Open Terminal

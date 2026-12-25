@@ -8,6 +8,7 @@ import type { VoiceReadback } from '../hooks/useSpeech'
 export function NotificationBell({
   snapshot,
   onItemClick,
+  onWriteAnswer,
   ackSession,
   ackTask,
   dismissNeedsYou,
@@ -20,6 +21,7 @@ export function NotificationBell({
 }: {
   snapshot: AttentionSnapshot
   onItemClick: (item: AttentionItem) => void
+  onWriteAnswer: (item: AttentionItem) => void
   ackSession: (project: string, sessionName: string) => void
   ackTask: (project: string, taskId: string) => void
   dismissNeedsYou: (item: AttentionItem) => void
@@ -92,6 +94,7 @@ export function NotificationBell({
             snapshot={snapshot}
             onClickItem={handleItemClick}
             onDismissNeedsYou={dismissNeedsYou}
+            onWriteAnswer={onWriteAnswer}
             onClear={clear}
             onMarkAllRead={handleMarkAllRead}
             onClose={() => onOpenChange(false)}

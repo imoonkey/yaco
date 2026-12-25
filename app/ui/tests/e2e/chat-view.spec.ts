@@ -3,6 +3,7 @@ import { ephemeralYacoHome } from './helpers/cleanup'
 import { FakeSession, type Provider } from './helpers/chat'
 import {
   activityPanel, createFixtureProject, groupTab, runTag, selectProject, sectionHeader, seedSession, waitForAppReady, type FixtureProject,
+  terminalText,
 } from './helpers/workspace'
 
 // The chat view of an agent session, end to end: the real server reads a provider
@@ -127,7 +128,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
 
         await expect(page.getByText('error TS2322 in parser.ts')).toHaveCount(0)
         await expect(page.getByText('npm run build')).toHaveCount(0)
-        const group = page.getByRole('button', { name: /Ran 2 commands, made 1 edit/ })
+        const group = page.getByRole('button', { name: /Made 1 edit, ran 2 commands/ })
         await expect(group).toContainText(/\w+\.ts\+\d+ −\d+/)
         await group.click()
         await page.getByRole('button', { name: /npm run build/ }).click()
@@ -157,14 +158,15 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         session.write('assistant', 'Done.')
         await openChat(page, project, session.name, device)
         const group = scroller(page).getByRole('button', { name: /Ran 2 commands/ })
-        const call = scroller(page).getByRole('button', { name: /npm run build/ })
+        // An open row hides its command, so the text finds it only while it is closed.
+        const call = page.getByTestId('chat-tool-call').first().getByRole('button')
         await expect(scroller(page).getByText('Done.')).toBeInViewport()
         await scrollEnd(page)
         const groupTop = (await group.boundingBox())!.y
         const above = await topOf(page, 'message 39')
 
         for (const row of [group, call]) {
-          await row.click()
+          await row.click({ position: { x: 20, y: 10 } }) // The arrow to the end can lie over the middle.
           await expect(row).toHaveAttribute('aria-expanded', 'true')
           await scrollEnd(page)
           expect(Math.abs((await group.boundingBox())!.y - groupTop)).toBeLessThanOrEqual(1)
@@ -252,21 +254,18 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await expect(composer(page)).toHaveValue('')
       })
 
-      test('a notification leaves the headers, the newest message and the composer free', async ({ page }) => {
+      test('a notice leaves the buttons of the header and all of the chat free', async ({ page }) => {
         test.skip(device !== 'phone', 'phone only')
         session.write('user', 'Fix the build.')
         session.write('assistant', 'Fixed.')
         await openChat(page, project, session.name, device)
         const crashed = `crash-${session.name}`
         seedSession({ handle: crashed, sessionPath: project.path, status: 'crashed', exitCode: 3, statusEnteredAt: new Date().toISOString(), spawnedBy: 'user:web' })
-        const toast = page.locator('[data-sonner-toast]', { hasText: 'Crashed (exit 3)' }).first()
-        await expect(toast).toBeVisible({ timeout: 15_000 })
-        await expect(async () => {
-          const box = (await toast.boundingBox())!
-          expect(box.y).toBeGreaterThanOrEqual((await chat(page).boundingBox())!.y)
-          expect(box.y + box.height).toBeLessThan(page.viewportSize()!.height / 2)
-        }).toPass({ timeout: 3000 })
-        if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/toast-${provider}.png` })
+        const notice = page.getByTestId('mobile-notice').filter({ hasText: 'Crashed (exit 3)' })
+        await expect(notice).toBeVisible({ timeout: 15_000 })
+        const box = (await notice.boundingBox())!
+        expect(box.y + box.height).toBeLessThanOrEqual((await chat(page).boundingBox())!.y)
+        expect(box.x + box.width).toBeLessThan((await page.getByRole('button', { name: 'Show terminal' }).boundingBox())!.x)
       })
 
       test('sits right above the keyboard when iOS also pans the page', async ({ page }) => {
@@ -362,11 +361,12 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await composer(page).fill('go on')
         await send(page).click()
         const alert = chat(page).getByRole('alert')
-        await expect(alert).toContainText('Not sent: the terminal does not show its input box')
+        await expect(alert).toContainText('Your message was not sent.')
+        await expect(chat(page).getByRole('button', { name: 'Close it' })).toHaveCount(0) // Escape would answer a dialog.
         await expect(composer(page)).toHaveValue('go on')
         await composer(page).fill('')
         await chat(page).getByRole('button', { name: 'Stop' }).click()
-        await expect(alert).toContainText('Could not stop: the terminal does not show its input box')
+        await expect(alert).toContainText('The agent was not stopped.')
         await expect(scroller(page).locator('[data-chat-kind="user"]')).toHaveText(['Ask twice'])
 
         session.press('Enter') // The user answers it in the terminal.
@@ -409,7 +409,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
 
         await chat(page).getByRole('button', { name: 'Open Terminal' }).click()
         await expect(xterm(page)).toBeVisible()
-        await expect(xterm(page)).toContainText('FAKE AGENT READY')
+        await expect.poll(() => terminalText(xterm(page))).toContain('FAKE AGENT READY')
         await expect(chat(page)).toHaveCount(0)
 
         session.setStatus('idle')

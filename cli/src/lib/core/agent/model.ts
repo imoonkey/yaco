@@ -32,11 +32,17 @@ export interface SessionState {
   parentCreatedAt?: string;
   parentSessionId?: string;
   resumedFrom?: string;
+  /** It started with an open inbox. -> See: `inbox.ts` */
+  inbox?: true;
   notice?: string;
   userAt?: string;
+  /** A slash command that a schedule sent: it has no mark, and its hook tells no sender. */
+  scheduledCommand?: string;
   turn?: SessionTurn;
   pastTurns?: string[];
   beforeCompact?: IdleEdge;
+  /** A compaction runs, by the hooks. */
+  compacting?: true;
   /** The tmux pane of the agent (`%12`), in a tmux session that yaco did not start. Such an agent
    * has no wrapper: its session ends with its process, and the pane stays. */
   pane?: string;
@@ -82,6 +88,7 @@ export function setStatus(state: SessionState, status: SessionStatus, reason?: B
     endTurn(state);
     if (status === "idle") Object.assign(state, state.beforeCompact);
     delete state.beforeCompact;
+    delete state.compacting;
   }
 }
 
@@ -133,13 +140,15 @@ const VALID_NAME = /^[a-zA-Z0-9_-]+$/;
 /** The sender of a message that yaco itself writes. No session can have it, so an agent cannot send
  * one that looks the same. */
 export const APP_SENDER = "yaco-app";
+export const SCHEDULE_SENDER = "yaco-schedule";
+const YACO_SENDERS: readonly string[] = [APP_SENDER, SCHEDULE_SENDER];
 
 export function isValidSessionHandle(name: string): boolean {
-  return VALID_NAME.test(name) && name !== APP_SENDER;
+  return VALID_NAME.test(name) && !YACO_SENDERS.includes(name);
 }
 
 export function validateName(name: string): void {
-  if (name === APP_SENDER) throw new CliError(ErrCode.USAGE, `Invalid session name: "${name}" is the name of the app.`);
+  if (YACO_SENDERS.includes(name)) throw new CliError(ErrCode.USAGE, `Invalid session name: "${name}" is a name of yaco itself.`);
   if (!VALID_NAME.test(name)) {
     throw new CliError(
       ErrCode.USAGE,

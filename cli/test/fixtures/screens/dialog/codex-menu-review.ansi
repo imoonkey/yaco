@@ -1,0 +1,44 @@
+
+  [38;2;28;100;200m>_ [1m[39mOpenAI Codex[0;2m (v0.180.0)[0m
+     [2m/var/tmp/b3/demo[0m
+[2m  permissions: [0;1m[38;5;5mYOLO mode[0m
+
+[38;2;93;113;121m[48;2;247;241;222m
+[1;2m› [0m[38;2;93;113;121m[48;2;247;241;222mReply with the word ready.
+
+[39m[49m
+[2m• [0mready
+
+[2m  Worked for 3s • 11:47
+[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[48;2;242;236;217m
+  [1mSelect a review preset[0m[48;2;242;236;217m
+
+
+[1m[38;2;0;0;46m[48;2;164;205;251m› 1. Review against a base branch  [0m[38;2;0;0;46m[48;2;164;205;251m(PR Style)[1m
+[0m[48;2;242;236;217m  2. Review uncommitted changes
+  3. Review a commit
+  4. Custom review instructions
+
+[49m  [1m[38;2;101;116;119menter[0;2m select · [0;1m[38;2;101;116;119mesc[0;2m back

@@ -49,6 +49,10 @@ const saveToast = (path: string) => `save:${path}`
 
 const UNDO_ACCEPT_MS = 8000
 
+/** A `draft` also covers a dirty file that was deleted on disk. */
+const isUnsaved = (state: FileState) =>
+  state.draft != null || state.status === 'dirty' || state.status === 'saving' || state.status === 'conflict'
+
 export function useFileState(
   projectName: string,
   projectPath: string,
@@ -185,8 +189,7 @@ export function useFileState(
     const dirty: string[] = []
     const conflict: string[] = []
     for (const [path, state] of Object.entries(files)) {
-      // A `draft` also covers a dirty file that was deleted on disk.
-      if (state.draft != null || state.status === 'dirty' || state.status === 'saving' || state.status === 'conflict') dirty.push(path)
+      if (isUnsaved(state)) dirty.push(path)
       if (state.status === 'conflict') conflict.push(path)
     }
     dirty.sort()
@@ -201,8 +204,7 @@ export function useFileState(
 
   /** A buffer with unsaved work stays, also when no tab shows it. */
   const gcBuffers = useCallback((keepPaths: ReadonlySet<string>) => {
-    setActiveFiles(prev => filterFiles(prev, (path, state) => keepPaths.has(path)
-      || state.draft != null || state.status === 'dirty' || state.status === 'saving' || state.status === 'conflict'))
+    setActiveFiles(prev => filterFiles(prev, (path, state) => keepPaths.has(path) || isUnsaved(state)))
   }, [setActiveFiles])
 
   /** The worktree of the rename can be in the background when the answer comes. */
@@ -221,9 +223,19 @@ export function useFileState(
     })
   }, [setFilesIn, projectPath])
 
+  /** An unsaved text stays: its tab then offers a save that creates the file again. */
   const removeFilesUnder = useCallback((path: string, wt: string | null) => {
-    setFilesIn(wt ?? projectPath, prev => filterFiles(prev, key => key !== path && !key.startsWith(path + '/')))
+    setFilesIn(wt ?? projectPath, prev => filterFiles(prev, (key, state) => (key !== path && !key.startsWith(path + '/')) || isUnsaved(state)))
   }, [setFilesIn, projectPath])
+
+  /** Not a later text of the same file. */
+  const dropDraft = useCallback((path: string, wt: string, draft: string) => {
+    setFilesIn(wt, prev => {
+      if (prev[path]?.draft !== draft) return prev
+      const { [path]: _, ...rest } = prev
+      return rest
+    })
+  }, [setFilesIn])
 
   const updateDraft = useCallback((path: string, draft: string) => {
     setActiveFiles(prev => {
@@ -388,6 +400,7 @@ export function useFileState(
     fetchForTab,
     retargetFile,
     removeFilesUnder,
+    dropDraft,
     updateDraft,
     updateViewport,
     save,

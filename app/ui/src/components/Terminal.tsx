@@ -8,8 +8,9 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
 import { writeTextToClipboard } from '../lib/clipboard'
 import { offerCopy } from '../lib/offerCopy'
-import { isTypingEarly, takeTyping } from '../lib/earlyTyping'
+import { isTypingEarly, onTypingGiven, takeTyping } from '../lib/earlyTyping'
 import { takeRequest } from '../lib/takeRequest'
+import { drawWithWebgl, type TerminalRenderer } from '../lib/terminalWebgl'
 import { CJK_MARKS } from '../lib/cjk'
 import { isTyping } from '../lib/typing'
 import { getProviderUi } from '../lib/providerUi'
@@ -118,6 +119,7 @@ const TERMINAL_RIGHT_CLIP_CUSHION_CELLS = 1
 
 type TerminalWithCore = XTerm & {
   _core?: {
+    _bufferService?: { buffer: { lines: { length: number; get: (y: number) => { resize: (cols: number) => void } | undefined } } }
     _renderService?: {
       clear?: () => void
       dimensions?: {
@@ -154,7 +156,11 @@ function fitTerminal(term: XTerm): void {
   if (term.cols === cols && term.rows === rows) return
 
   core?._renderService?.clear?.()
+  const isNarrower = cols < term.cols
   term.resize(cols, rows)
+  // In the alternate screen xterm keeps the cells after the last column, and the cushion shows them.
+  const lines = isNarrower ? core?._bufferService?.buffer.lines : undefined
+  for (let y = 0; lines && y < lines.length; y++) lines.get(y)?.resize(cols)
 }
 
 type TerminalInput =
@@ -270,6 +276,7 @@ function buildWsUrl(sessionName: string, cols: number, rows: number, palette: Te
 export function Terminal({ sessionName, projectName, provider, visible = true, takesFocus = true, focused = false, startInput, onInteract, onFocus, onCloseRequest, onDisconnect, sendText, sendTextKey, onOpenCompose }: TerminalProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<XTerm | null>(null)
+  const rendererRef = useRef<TerminalRenderer | null>(null)
   const wsRef = useRef<WebSocket | null>(null)
   const onInteractRef = useRef(onInteract)
   const onFocusRef = useRef(onFocus)
@@ -298,13 +305,16 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   // Input of a start has no age (`Infinity`): it is sent, or given back.
   const heldInputRef = useRef<{ input: TerminalInput; at: number }[]>([])
   const holdsInputRef = useRef(startInput === 'held')
-  const earlyInputRef = useRef<TerminalInput | null>(null)
+  const earlyInputRef = useRef<{ input: TerminalInput; afterDraft?: true } | null>(null)
   const [composed, setComposed] = useState(0)
   const takeOver = useCallback((term: XTerm) => {
+    const hadFocus = isTypingEarly()
     const typed = takeTyping(shownSessionRef.current, () => setComposed(n => n + 1))
-    if (typed) earlyInputRef.current = typed.isPaste ? { type: 'text-paste', data: typed.text } : { type: 'input', data: typed.text.replaceAll('\n', '\r') }
-    claimFocus(term, takesFocusRef.current)
+    if (typed?.afterDraft) earlyInputRef.current = { input: { type: 'text-paste', data: typed.text.replace(/\n+$/, '') }, afterDraft: true }
+    else if (typed) earlyInputRef.current = { input: typed.isPaste ? { type: 'text-paste', data: typed.text } : { type: 'input', data: typed.text.replaceAll('\n', '\r') } }
+    claimFocus(term, hadFocus || takesFocusRef.current)
   }, [])
+  useEffect(() => onTypingGiven(sessionName, () => setComposed(n => n + 1)), [sessionName])
   const typingRef = useRef<{ timer: ReturnType<typeof setTimeout>; until: number } | null>(null)
   // The server can still refuse an open socket, and until tmux draws, a key goes to the
   // attach itself. The first output proves the attach.
@@ -442,6 +452,8 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     term.loadAddon(new WebLinksAddon(undefined, { urlRegex: TERMINAL_URL }))
     term.open(container)
     if (term.element) {
+      // WebGL leaves no text in the page: the e2e tests read the buffer.
+      Object.assign(term.element, { terminal: term })
       term.element.classList.add('yaco-terminal-xterm')
       term.element.style.setProperty('--yaco-terminal-right-clip-cushion', '0px')
       term.element.style.boxSizing = 'border-box'
@@ -450,6 +462,10 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       const viewport = term.element.querySelector<HTMLElement>('.xterm-viewport')
       if (viewport) viewport.style.backgroundColor = 'var(--sol-editor-bg)'
     }
+    // A phone keeps the DOM: it has less memory, and takes the contexts of a page that sleeps.
+    const renderer = matchMedia('(pointer: coarse)').matches ? null : drawWithWebgl(term, () => fitTerminal(term))
+    rendererRef.current = renderer
+    renderer?.setShown(visibleRef.current)
     fitAddon.fit()
     fitTerminal(term)
     if (visibleRef.current) takeOver(term)
@@ -522,7 +538,8 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     )
 
     term.attachCustomKeyEventHandler((event) => {
-      if (event.type === 'keydown') {
+      // A modifier alone can be the start of a key of the page.
+      if (event.type === 'keydown' && !['Meta', 'Control', 'Alt', 'Shift'].includes(event.key)) {
         onInteractRef.current?.()
       }
 
@@ -650,6 +667,8 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       container.removeEventListener('input', handleUnprocessedInput, { capture: true })
       container.removeEventListener('paste', handlePaste, { capture: true })
       observer.disconnect()
+      renderer?.dispose()
+      rendererRef.current = null
       term.dispose()
       termRef.current = null
     }
@@ -856,9 +875,10 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
 
   // After the effects above: in a pane that is used again, they end the session before it.
   useEffect(() => {
-    const input = earlyInputRef.current
-    if (!input) return
+    if (!earlyInputRef.current) return
+    const { input, afterDraft } = earlyInputRef.current
     earlyInputRef.current = null
+    if (afterDraft) return transmit(input)
     // When the hold is over, a dialog can be open, and an Enter would answer it.
     if (holdsInputRef.current || providerRef.current === 'shell') heldInputRef.current.push({ input, at: Infinity })
     else returnInput([input])
@@ -870,6 +890,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   useLayoutEffect(() => {
     visibleRef.current = visible
     const term = termRef.current
+    rendererRef.current?.setShown(visible)
     if (!visible) {
       term?.blur()
       if (wsRef.current?.readyState === WebSocket.OPEN) wsRef.current.send(JSON.stringify({ type: 'hidden' }))

@@ -2,10 +2,11 @@
 //
 // The card of a permission request over a stubbed API. The real keys are in the e2e spec.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSession, ChatPrompt } from '../../types'
 import { ApiError } from '../../lib/apiError'
 import { PromptCard } from '../PromptCard'
+import { updateChatSession } from '../sessionStore'
 
 const api = vi.hoisted(() => ({ fetchPrompt: vi.fn(), answerPrompt: vi.fn() }))
 vi.mock('../../hooks/useApi', () => api)
@@ -14,6 +15,7 @@ const session: AgentSession = {
   name: 'a-1', provider: 'claude', status: 'blocked', blockReason: 'permission', notice: 'Bash: ls', statusEnteredAt: 't0', project: 'p', summary: '',
 }
 const onOpenAgent = vi.fn()
+const onSendAfter = vi.fn()
 const COMMAND = 'cat > a <<EOF\nrow\nEOF'
 const prompt = (extra: Partial<ChatPrompt> = {}): ChatPrompt => ({
   id: 'p1', permission: { kind: 'command', command: COMMAND, description: 'Write a' }, cwd: '/work', answerable: true, ...extra,
@@ -31,7 +33,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); localStorage.clear() })
 
 async function mount() {
-  render(<PromptCard session={session} onOpenAgent={onOpenAgent} visible />)
+  render(<PromptCard onSendAfter={onSendAfter} session={session} onOpenAgent={onOpenAgent} focused visible />)
   await tick()
 }
 
@@ -113,12 +115,63 @@ it('says that a command runs in the background, and its time limit', async () =>
   expect(card().textContent).toContain('Time limit: 600 s')
 })
 
-it('shows both sides of an edit, and that one is empty', async () => {
-  api.fetchPrompt.mockResolvedValue(prompt({ permission: { kind: 'edit', path: '/work/a.txt', before: 'one\ntwo', after: '' } }))
+it.each([
+  ['a line between others', 'one\ntwo', 'one\nnew\ntwo', [' one', '+new', ' two']],
+  ['all of it', 'one\ntwo', '', ['-one', '-two']],
+  ['a first text', '', 'one', ['+one']],
+  ['only the end of the last line', 'one', 'one\n', [' one', '+']],
+])('shows each line of an edit with its sign: %s', async (_name, before, after, lines) => {
+  api.fetchPrompt.mockResolvedValue(prompt({ permission: { kind: 'edit', path: '/work/a.txt', before, after } }))
   await mount()
   expect(card().textContent).toContain('/work/a.txt')
-  expect(card().textContent).toContain('Old textone\ntwo')
-  expect(card().textContent).toContain('New text: nothing')
+  expect([...card().querySelectorAll('[data-line]')].map(line => line.textContent)).toEqual(lines)
+})
+
+describe('words that are typed while the card is open', () => {
+  const type = (draft: string) => act(async () => updateChatSession('a-1', () => ({ draft })))
+  beforeEach(() => { updateChatSession('a-1', () => ({ draft: '', images: [] })); onSendAfter.mockReset() })
+
+  it('go out after the denial, and the button says so', async () => {
+    await mount()
+    await tick(600)
+    await type('use python')
+    expect(buttons()).toEqual(['Open Terminal', 'Deny and send', 'Allow once'])
+    fireEvent.click(button('Deny and send'))
+    expect(api.answerPrompt).not.toHaveBeenCalled()
+    const first = onSendAfter.mock.calls[0]![0] as () => Promise<boolean>
+    await act(async () => { expect(await first()).toBe(true) })
+    expect(api.answerPrompt.mock.calls).toEqual([['a-1', 'p1', { decision: 'deny' }]])
+  })
+
+  it('do not go out with a denial that failed, or with Allow', async () => {
+    api.answerPrompt.mockRejectedValueOnce(new ApiError(409, { error: 'busy' }))
+    await mount()
+    await tick(600)
+    await type('use python')
+    fireEvent.click(button('Deny and send'))
+    const first = onSendAfter.mock.calls[0]![0] as () => Promise<boolean>
+    await act(async () => { expect(await first()).toBe(false) })
+    fireEvent.click(button('Allow once'))
+    await tick()
+    expect(onSendAfter).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['/compact', '!ls'])('a command is not for the agent that asks: %s', async (command) => {
+    await mount()
+    await type(command)
+    expect(buttons()).toEqual(['Open Terminal', 'Deny', 'Allow once'])
+  })
+
+  it.each([{ draft: 'for later' }, { images: ['a.png'] }])('a draft from before the card stays, also when the user goes on with it: %j', async (before) => {
+    updateChatSession('a-1', () => before)
+    await mount()
+    await tick(600)
+    await type('for later, and more')
+    fireEvent.click(button('Deny'))
+    await tick()
+    expect(api.answerPrompt).toHaveBeenCalledTimes(1)
+    expect(onSendAfter).not.toHaveBeenCalled()
+  })
 })
 
 it('a decision that is not confirmed leaves only Open Terminal', async () => {

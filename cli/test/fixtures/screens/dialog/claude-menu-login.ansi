@@ -1,0 +1,44 @@
+
+ [38;5;224m▐[48;5;247m▛███▛█[39m[49m   [1m[38;5;247mClaude Code [0m[38;5;250mv2.1.358[39m
+[38;5;224m▝▜[48;5;247m█████[49m█▀  [38;5;250mHaiku 5.5 with medium effort · Claude Ultra[39m
+[38;5;250m [38;5;224m▝▝   ▝▝   [38;5;250m/var/tmp/b3/demo[39m
+
+
+[38;5;250m[48;5;255m❯ [38;5;247mReply with the word ready.
+
+[49m● ready[39m
+
+[38;5;250m✻ Cooked for 2s · done 11:47 AM[39m
+
+[38;5;250m[48;5;255m❯[38;5;247m /model [39m[49m
+  [38;5;250m⎿  [38;5;247mKept model as [38;5;111mHaiku 5.5[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mLogin[0m
+
+[1m  Claude Code can be used with your Claude subscription or billed based on API usage through your Console account.[0m
+
+[1m  [0mSelect login method:
+
+  [38;5;27m❯ [38;5;240m1. [38;5;27mClaude account with subscription · [38;5;240mIndividual, Team, or Enterprise[39m
+    [38;5;240m2. [39mAnthropic Console account · [38;5;240mAPI usage billing[39m
+[38;5;240m    3. [39m3rd-party platform · [38;5;240mBedrock, Microsoft Foundry, Google Vertex AI[39m
+
+  [38;5;240mesc to cancel[39m

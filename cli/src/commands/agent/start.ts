@@ -32,6 +32,7 @@ import { deletePrompts } from "../../lib/core/agent/prompt-store.ts";
 import { ensureHooks, buildWrappedCommand } from "../../lib/core/agent/lifecycle.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { which } from "../../lib/core/which.ts";
+import { inboxArgs } from "../../lib/core/agent/inbox.ts";
 import { recordOriginIfResolved } from "../../lib/core/agent/origin.ts";
 import {
   deleteSession,
@@ -372,6 +373,7 @@ function createReserved(handle: string, { prov, effectiveArgs, resumeId, cwd }: 
   if (hasSession(handle)) throw new Error(`tmux session "${handle}" already exists (not managed by multmux)`);
 
   const createdAt = startTime();
+  const inbox = inboxArgs(prov.id, effectiveArgs);
   const state: SessionState = {
     handle,
     provider: prov.id,
@@ -382,6 +384,7 @@ function createReserved(handle: string, { prov, effectiveArgs, resumeId, cwd }: 
     createdAt,
     statusEnteredAt: createdAt,
     ...(resumeId ? { resumedFrom: resumeId } : {}),
+    ...(inbox && { inbox: true as const }),
     ...deriveSessionLineage(),
   };
   withStateLock(handle, () => {
@@ -395,7 +398,7 @@ function createReserved(handle: string, { prov, effectiveArgs, resumeId, cwd }: 
   const postStartInputs = [...prov.command.postStartInputs({ ...startCtx, args: commandArgs })];
 
   try {
-    createSession(handle, buildWrappedCommand(handle, createdAt, prov.command.build(commandArgs)), cwd);
+    createSession(handle, buildWrappedCommand(handle, createdAt, prov.command.build([...inbox ?? [], ...commandArgs])), cwd);
   } catch (error) {
     deleteSession(state);
     throw error;
@@ -437,6 +440,8 @@ export function start(provider: string, args: string[]): SessionState {
   const pane: StartupPane = { handle: resolvedName, prov, sessionPath: cwd, args, createdAt, handled: new Map() };
   const typesOverPrompt = postStartInputs.length > 0 && hasPrompt(stripNameFlag(stripResume(args, prov.command.valueFlags)), prov.command.valueFlags ?? []);
   const ready = waitForReady(pane, typesOverPrompt ? PROMPT_IDLE_MS : STABLE_IDLE_MS) && submitPostStartInputs(pane, postStartInputs);
+  // On a busy machine the process came after the time above.
+  pid ??= getAgentPid((followSession(state) ?? state).handle, prov.executable);
 
   let sessionId = resumeId ?? "";
   if (!resumeId) {

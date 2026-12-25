@@ -5,6 +5,7 @@ import { open, readdir, stat } from "node:fs/promises";
 import { createReadStream, existsSync } from "node:fs";
 import { join } from "node:path";
 import { encodeClaudeCwd } from "../../project/encode.ts";
+import { isHiddenRecord } from "../agent-message.ts";
 import { isResolvedSessionId, isUsageLimit, type IdleReason, type SessionState } from "../model.ts";
 import { userHome } from "./provider-home.ts";
 import { turnEndOf } from "./turn-end.ts";
@@ -91,8 +92,9 @@ export interface ClaudeQuestion {
   options?: { label?: string; description?: string }[];
 }
 
-export function formatQuestion(questions: ClaudeQuestion[]): string {
-  const blocks = questions.map((q) => {
+/** Each question with its options. */
+export function questionTexts(questions: ClaudeQuestion[]): string[] {
+  return questions.map((q) => {
     const head = q.question?.trim() || q.header?.trim() || "(no question text)";
     const opts = (q.options ?? [])
       .map((o, i) => {
@@ -101,10 +103,12 @@ export function formatQuestion(questions: ClaudeQuestion[]): string {
         return desc ? `${i + 1}) ${label} — ${desc}` : `${i + 1}) ${label}`;
       })
       .join("\n");
-    return opts ? `🤔 Agent asks: ${head}\n\n${opts}` : `🤔 Agent asks: ${head}`;
+    return opts ? `${head}\n\n${opts}` : head;
   });
-  return blocks.join("\n\n");
 }
+
+export const formatQuestion = (questions: ClaudeQuestion[]): string =>
+  questionTexts(questions).map((text) => `🤔 Agent asks: ${text}`).join("\n\n");
 
 /** Null for half a line: the provider writes it now. */
 export function parseRecord(line: string): unknown {
@@ -260,10 +264,11 @@ function parseClaudeTurnLine(line: string): TranscriptTurnState | null {
     type?: unknown;
     isSidechain?: unknown;
     isMeta?: unknown;
+    origin?: { kind?: unknown } | null;
     isCompactSummary?: unknown;
     message?: { stop_reason?: unknown; content?: unknown };
   } | null;
-  if (!e || e.isSidechain === true || e.isMeta === true || e.isCompactSummary === true || isLocalRecord(e)) return null;
+  if (!e || e.isSidechain === true || isHiddenRecord(e) || e.isCompactSummary === true || isLocalRecord(e)) return null;
   if (e.type === "assistant") {
     if (e.message?.stop_reason === "end_turn") return { status: "idle" };
     if (e.message?.stop_reason === "tool_use") return { status: "processing" };

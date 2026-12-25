@@ -357,7 +357,9 @@ function draftChanges(
     const isTypedHere = now?.updatedAt !== loaded[key]?.[path]?.updatedAt
     const lost = draft !== null && (there?.draft ?? null) === null && (isTypedHere || !!now?.isOnlyHere)
     // A new revision of the file alone goes only to the same text.
-    const newText = lost || draft !== (old?.draft ?? null)
+    // What another window typed later stays when the text of this one is cleared.
+    const isTheirs = draft === null && (there?.draft ?? null) !== null && there?.draft !== old?.draft
+    const newText = lost || (draft !== (old?.draft ?? null) && !isTheirs)
       || (draft !== null && now?.baseRevision !== old?.baseRevision && there?.draft === draft)
     const newLine = (now?.viewportLine ?? 1) !== (old?.viewportLine ?? 1)
     if (!newText && !newLine) return []

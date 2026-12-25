@@ -15,6 +15,7 @@ import { answer, parseAnswerRequest } from "./answer.ts";
 import { ask, ASK_USAGE, renderAsks } from "./ask.ts";
 import { askParent } from "./ask-parent.ts";
 import { interrupt } from "./interrupt.ts";
+import { closeMenu } from "./close-menu.ts";
 import { continueStopped } from "./continue.ts";
 import { capture } from "./capture.ts";
 import { kill, killAll } from "./kill.ts";
@@ -47,7 +48,9 @@ const USAGE = `  yaco agent start <provider> ["prompt"] [-n|--name <handle>] [--
   yaco agent send <name> --stdin                (read message from stdin)
                           [--if-ready]         (refuse unless idle or processing)
                           [--conversation <id>] (refuse when the session has another one now)
+                          [--draft]            (leave the text in the empty input box; the user sends it)
                           [--image <path>]     (attach an image file; can repeat)
+                          [--scheduled]        (the prompt of a schedule: refuse unless it is idle; used by \`yaco schedule\`)
   yaco agent answer <name> --stdin              (answer the question on its screen: {"id","answers":[{"options":[0],"text"}]},
                                                  or the permission request: {"id","decision":"allow"|"deny"};
                                                  a refused plan can have a "text": what to change;
@@ -56,6 +59,7 @@ const USAGE = `  yaco agent start <provider> ["prompt"] [-n|--name <handle>] [--
   ${ASK_USAGE}
   yaco agent ask-parent <name>                  (the app: tell the parent of a session about its permission request)
   yaco agent interrupt <name>                   (stop the current turn; refuses while a dialog is open)
+  yaco agent close-menu <name>                  (one Escape to a menu that says that Escape closes it)
   yaco agent continue <name>... | --all         (go on after the usage limit: closes its menu, then sends one message;
                                                  --all: each session that stopped there, only for the user)
   yaco agent wait <name> [--idle | --from-start | --cursor <token> --offset <bytes>] [--timeout-ms <ms>] [--json]
@@ -75,7 +79,7 @@ const USAGE = `  yaco agent start <provider> ["prompt"] [-n|--name <handle>] [--
   yaco agent output-follow <name> [--cursor <token>] [--offset <bytes>] [--json]
   yaco agent messages <name|id> [--index <i>|--summary] [--role r] [--type t,t] [--range a..b] [--last <n>] [--full|--preview[=N]] [--ts] [--json]
                                                 (also of a session that has ended; --type text --last 20 --full: the conversation)
-  yaco agent kill <name> | --all                (--all: each session at or below the current folder)
+  yaco agent kill <name> [--if-unused] | --all  (--if-unused: only when it is idle, not open and has no message of the user; --all: each session at or below the current folder)
   yaco agent rename <old> <new>
   yaco agent mark-crashed <name> --exit <code> --created-at <ts>   (called by the wrapper EXIT trap)
   yaco agent hooks install
@@ -120,7 +124,7 @@ function helpOf(sub: string): string {
 
 /** Subcommands without a help text of their own, where `--help` is a flag at any place. */
 const HELP_ANYWHERE = new Set([
-  "answer", "ask", "ask-parent", "capture", "continue", "interrupt", "kill", "list", "mark-crashed", "rename", "status", "whoami",
+  "answer", "ask", "ask-parent", "capture", "close-menu", "continue", "interrupt", "kill", "list", "mark-crashed", "rename", "status", "whoami",
 ]);
 
 const OWN_HELP = new Map([
@@ -154,6 +158,9 @@ interface ParsedSubArgs {
     path?: string;
     stdin: boolean;
     ifReady: boolean;
+    ifUnused: boolean;
+    scheduled: boolean;
+    draft: boolean;
     conversation?: string;
     images: string[];
     reconcile: boolean;
@@ -168,6 +175,9 @@ function emptyOpts(): ParsedSubArgs["options"] {
     json: false,
     stdin: false,
     ifReady: false,
+    ifUnused: false,
+    scheduled: false,
+    draft: false,
     images: [],
     reconcile: false,
   };
@@ -194,13 +204,14 @@ function lineCount(arg: string | undefined): number {
 
 const SUB_FLAGS = {
   "_send-when-input-empty": ["--timeout-ms"],
-  send: ["--stdin", "--if-ready", "--conversation", "--image", "--wait", "--timeout-ms"],
+  send: ["--stdin", "--if-ready", "--scheduled", "--draft", "--conversation", "--image", "--wait", "--timeout-ms"],
   answer: ["--stdin"],
   "ask-parent": [],
   interrupt: [],
+  "close-menu": [],
   continue: ["--all"],
   capture: ["--lines", "--strip-ansi", "--wait"],
-  kill: ["--all"],
+  kill: ["--all", "--if-unused"],
   list: ["--all", "--path", "--reconcile"],
   status: ["--reconcile"],
   whoami: [],
@@ -235,9 +246,12 @@ function parseSubArgs(sub: keyof typeof SUB_FLAGS, argv: string[]): ParsedSubArg
     switch (flag) {
       case "--json": options.json = true; break;
       case "--all": options.all = true; break;
+      case "--if-unused": options.ifUnused = true; break;
       case "--wait": options.wait = true; break;
       case "--stdin": options.stdin = true; break;
       case "--if-ready": options.ifReady = true; break;
+      case "--scheduled": options.scheduled = true; break;
+      case "--draft": options.draft = true; break;
       case "--reconcile": options.reconcile = true; break;
       case "--timeout-ms": options.timeoutMs = parseTimeoutMs(value()); break;
       case "--conversation": options.conversation = value(); break;
@@ -427,22 +441,25 @@ export async function handleAgent(
       } else {
         message = parsed.positional.slice(1).join(" ");
       }
-      const { ifReady, images, conversation } = parsed.options;
+      const { ifReady, scheduled, images, conversation, draft } = parsed.options;
       if (!message.trim() && images.length === 0) {
         throw new CliError(ErrCode.USAGE, 'the message is empty: yaco agent send <name> "message" | --stdin');
+      }
+      if (draft && (parsed.options.wait || scheduled || images.length > 0)) {
+        throw new CliError(ErrCode.USAGE, "--draft sends nothing: use it without --wait, --scheduled and --image");
       }
       if (parsed.options.wait) {
         // BEFORE the send, because a fast reply can land between the send and the wait.
         const origin = await resolveSendWaitOrigin(name);
-        await sendExclusive(name, message, { ifReady, images, conversation });
+        await sendExclusive(name, message, { ifReady, scheduled, images, conversation });
         const result = await waitForAgentCompletion(name, origin, { timeoutMs: parsed.options.timeoutMs });
         return dual(parsed.options.json || opts.json, result, () => result.text);
       }
-      await sendExclusive(name, message, { ifReady, images, conversation });
+      await sendExclusive(name, message, { ifReady, scheduled, images, conversation, draft });
       return dual(
         parsed.options.json || opts.json,
-        { sent: { name, length: message.length } },
-        () => `sent to ${name} (${Buffer.byteLength(message)} bytes)\n`,
+        { [draft ? "draft" : "sent"]: { name, length: message.length } },
+        () => `${draft ? "left in the input box of" : "sent to"} ${name} (${Buffer.byteLength(message)} bytes)\n`,
       );
     }
 
@@ -488,6 +505,18 @@ export async function handleAgent(
       );
     }
 
+    case "close-menu": {
+      const parsed = parseSubArgs("close-menu", rest);
+      const name = parsed.positional[0];
+      if (!name || parsed.positional.length !== 1) throw new CliError(ErrCode.USAGE, "yaco agent close-menu <name>");
+      const closed = await closeMenu(name);
+      return dual(
+        parsed.options.json || opts.json,
+        { closed },
+        () => (closed ? `${name} shows its input box\n` : `${name} still shows a menu\n`),
+      );
+    }
+
     case "continue": {
       const { positional: names, options } = parseSubArgs("continue", rest);
       if (options.all === names.length > 0) throw new CliError(ErrCode.USAGE, "yaco agent continue <name>... | --all");
@@ -530,8 +559,8 @@ export async function handleAgent(
       const parsed = parseSubArgs("kill", rest);
       const json = parsed.options.json || opts.json;
       if (parsed.options.all) {
-        if (parsed.positional.length > 0) {
-          throw new CliError(ErrCode.USAGE, "yaco agent kill --all takes no positional");
+        if (parsed.positional.length > 0 || parsed.options.ifUnused) {
+          throw new CliError(ErrCode.USAGE, "yaco agent kill --all takes no name and no --if-unused");
         }
         const { killed, notKilled } = killAll();
         if (notKilled.length > 0) {
@@ -545,7 +574,7 @@ export async function handleAgent(
       if (!name || parsed.positional.length !== 1) {
         throw new CliError(ErrCode.USAGE, "yaco agent kill <name> | --all");
       }
-      kill(name);
+      kill(name, parsed.options.ifUnused);
       return dual(json, { killed: name }, () => `killed ${name}\n`);
     }
 

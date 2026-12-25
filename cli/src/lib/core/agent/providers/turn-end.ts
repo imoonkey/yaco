@@ -1,3 +1,4 @@
+import { isHiddenRecord } from "../agent-message.ts";
 import { claudeUserInterrupt, isLocalRecord, parseRecord } from "./output.ts";
 
 export type TurnEnd =
@@ -9,6 +10,7 @@ interface Entry {
   type?: unknown;
   isSidechain?: unknown;
   isMeta?: unknown;
+  origin?: { kind?: unknown } | null;
   isApiErrorMessage?: unknown;
   error?: unknown;
   message?: { content?: unknown };
@@ -47,5 +49,5 @@ export function isTurnRecord(line: string): boolean {
   const entry = parseRecord(line) as Entry | null;
   if (!entry) return false;
   if (entry.type === "event_msg") return entry.payload?.type === "task_started";
-  return (entry.type === "user" || entry.type === "assistant") && entry.isSidechain !== true && entry.isMeta !== true && !isLocalRecord(entry);
+  return (entry.type === "user" || entry.type === "assistant") && entry.isSidechain !== true && !isHiddenRecord(entry) && !isLocalRecord(entry);
 }

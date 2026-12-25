@@ -2,7 +2,6 @@ import { test, expect, type Page, type APIRequestContext } from '@playwright/tes
 import {
   provisionWorkspace,
   createTestFile,
-  deleteTestFile,
   openFileViaSearch,
   openPinnedFile,
   waitForSSERefresh,
@@ -84,8 +83,6 @@ test.describe('Multi-instance editors (split / shared buffer / reset)', () => {
     // The dirty dot is by path, so it shows on the file's tab in BOTH groups.
     await expect(tabInGroup(page, 'group:1', file).locator('.rounded-full')).toBeVisible()
     await expect(tabInGroup(page, 'group:2', file).locator('.rounded-full')).toBeVisible()
-
-    await deleteTestFile(page, project.name, file)
   })
 
   test('Reset layout collapses the extra group but the dirty buffer survives', async ({ page, request }) => {
@@ -115,7 +112,5 @@ test.describe('Multi-instance editors (split / shared buffer / reset)', () => {
     await openFileViaSearch(page, file)
     await expect(editorBody(page, 'group:1').locator('.cm-content')).toContainText('DIRTYRESET', { timeout: 10_000 })
     await expect(tabInGroup(page, 'group:1', file).locator('.rounded-full')).toBeVisible()
-
-    await deleteTestFile(page, project.name, file)
   })
 })

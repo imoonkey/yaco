@@ -38,6 +38,9 @@ vi.mock('@xterm/xterm', () => {
     _core = {
       _renderService: {
         clear: clearSpy,
+        _handleIntersectionChange: () => undefined,
+        handleBlur: () => undefined,
+        handleFocus: () => undefined,
         dimensions: {
           css: {
             cell: { width: 10, height: 20 },
@@ -104,6 +107,7 @@ vi.mock('@xterm/xterm', () => {
       return { dispose: () => undefined }
     }
     onSelectionChange() { return { dispose: () => undefined } }
+    onWriteParsed() { return { dispose: () => undefined } }
     onBell() { return { dispose: () => undefined } }
     hasSelection() { return false }
     getSelection() { return '' }
@@ -1192,6 +1196,21 @@ describe('Input while the socket is not open', () => {
       repaint()
       expect(sent()).toEqual([])
       expect(toastSpy).toHaveBeenCalledOnce()
+    })
+    it('after a draft go to an agent that runs, as a paste with no Enter, and the terminal takes the focus', async () => {
+      toastSpy.mockClear()
+      const Terminal = await loadTerminal()
+      const { catchTyping } = await import('../../lib/earlyTyping')
+      render(<Terminal sessionName="session-a" provider="claude" />)
+      open()
+      repaint()
+      const typing = catchTyping()
+      ;(document.activeElement as HTMLTextAreaElement).value = 'yes \n'
+      focusSpy.mockClear()
+      act(() => typing.giveTo('session-a', { afterDraft: true }))
+      expect(sent()).toEqual(['text-paste:yes '])
+      expect(focusSpy).toHaveBeenCalled()
+      expect(toastSpy).not.toHaveBeenCalled()
     })
     it('wait for the end of a composition, and the terminal then takes the focus', async () => {
       const Terminal = await loadTerminal()

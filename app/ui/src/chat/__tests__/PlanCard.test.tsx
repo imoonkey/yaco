@@ -19,8 +19,8 @@ const tick = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms))
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name })
 const buttons = () => screen.getAllByRole('button').map(b => b.textContent?.trim())
 
-const say = (text: string) => updateChatSession('plan-1', () => ({
-  page: { epoch: 1, logId: 'l', start: 0, end: 9, context: {}, items: [{ key: '1:0', ts: null, kind: 'assistant', text } as ChatItem, { key: '2:0', ts: null, kind: 'info', text: 'x' } as ChatItem] },
+const say = (text: string, isPlan?: true) => updateChatSession('plan-1', () => ({
+  page: { epoch: 1, logId: 'l', start: 0, end: 9, context: {}, items: [{ key: '1:0', ts: null, kind: 'assistant', text, isPlan } as ChatItem, { key: '2:0', ts: null, kind: 'info', text: 'x' } as ChatItem] },
 }))
 
 beforeEach(() => {
@@ -32,7 +32,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); localStorage.clear() })
 
 async function mount() {
-  const view = render(<PromptCard session={session} onOpenAgent={vi.fn()} visible />)
+  const view = render(<PromptCard onSendAfter={null} session={session} onOpenAgent={vi.fn()} focused visible />)
   await tick()
   return view
 }
@@ -73,9 +73,13 @@ it('the menu of Codex has no field for a text, and its own words', async () => {
 })
 
 it('shows the plan when the chat has another version of it', async () => {
-  say('# Old plan')
+  say('# Old plan', true)
   await mount()
   expect(screen.getByRole('heading').textContent).toBe('Plan')
+  expect(screen.getByText('The chat above does not have this version:')).toBeTruthy()
+  act(() => say('I write a plan.'))
+  expect(screen.getByRole('heading').textContent).toBe('Plan')
+  expect(screen.queryByText(/does not have this version/)).toBeNull()
   act(() => say('# Plan'))
   expect(screen.queryByRole('heading')).toBeNull()
 })

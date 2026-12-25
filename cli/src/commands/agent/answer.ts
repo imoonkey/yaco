@@ -14,7 +14,7 @@ import { nextKey, otherApprovalKey, permissionKey, refusePlanKey, type DialogSte
 import { showsBusy } from "../../lib/core/agent/providers/idle.ts";
 import { hiddenDialog } from "../../lib/core/agent/providers/hidden-dialog.ts";
 import { inputBoxOpen } from "../../lib/core/agent/providers/input-box.ts";
-import { readState, withStateLock, writeState } from "../../lib/core/agent/session-state.ts";
+import { readState, updateState, withStateLock, writeState } from "../../lib/core/agent/session-state.ts";
 import { captureScreen, pasteText, sendRawKeys } from "../../lib/core/agent/tmux.ts";
 import { assertMayAnswer, sender } from "./send.ts";
 import type { CallingAgent } from "../../lib/core/agent/whoami.ts";
@@ -120,6 +120,7 @@ export async function answer(name: string, request: AnswerRequest | ShowRequest)
     try {
       new Answering(target, request).run();
     } finally {
+      if (from === null) noteRefusal(target, request);
       logAnswer(target, request, from);
     }
     return true;
@@ -132,6 +133,12 @@ function showDialog({ handle, createdAt, provider }: InputTarget, id: string): t
   const isOnlyOne = complete && open.length === 1 && open[0]!.id === id;
   if (isOnlyOne && hiddenDialog(captureScreen(handle), provider) === "scrolledUp") sendRawKeys(handle, "C-End");
   return true;
+}
+
+/** No hook tells the words of a refusal. */
+function noteRefusal(target: InputTarget, request: AnswerRequest): void {
+  const isSent = readResultsSync(target.handle).some(({ id, state }) => id === request.id && state !== "partial");
+  if (isSent && "text" in request && request.text !== undefined) updateState(target, (state) => ({ ...state, userAt: new Date().toISOString() }));
 }
 
 /** An answer that reached the terminal must not fail because of its log. */

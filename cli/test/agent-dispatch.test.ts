@@ -10,6 +10,7 @@ import { tmpdir } from "os";
 import { resolve } from "path";
 import { parseStartArgs } from "../src/commands/agent/index.ts";
 import { runCli } from "./helpers/cli-process.ts";
+import { handleAgent } from "../src/commands/agent/index.ts";
 
 
 describe("parseStartArgs — `--` passthrough contract", () => {
@@ -260,6 +261,10 @@ describe("yaco agent send --stdin", () => {
   //   --stdin + inline message        → USAGE error
   //   --stdin reads stdin to message
   // Driven through a subprocess so we can pipe stdin properly.
+
+  it.each(["--scheduled", "--wait"])("rejects --draft with %s", async (flag) => {
+    await expect(handleAgent(["send", "w", "text", "--draft", flag], { json: true })).rejects.toMatchObject({ code: "USAGE", message: expect.stringContaining("--draft sends nothing") });
+  });
 
   it("rejects --stdin alongside an inline message with USAGE", () => {
     const r = runCli(["agent", "send", "noop", "extra", "--stdin", "--json"], {

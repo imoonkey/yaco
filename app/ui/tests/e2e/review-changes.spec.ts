@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEVICES, FakeSession, openChat, type Device } from './helpers/chat'
-import { activityPanel, createFixtureProject, provisionWorkspace, type FixtureProject } from './helpers/workspace'
+import { activityPanel, createFixtureProject, provisionWorkspace, selectProject, waitForAppReady, type FixtureProject } from './helpers/workspace'
 
 // From a session that worked in a worktree to what it changed there, and back.
 
@@ -56,7 +56,10 @@ for (const device of ['desktop', 'phone'] as Device[]) {
       writeFileSync(join(tree, 'app.txt'), lines(60).replace('line 40\n', 'line 4T\n'))
       await expect(diff(page)).toContainText('line 4T')
 
-      await diff(page).locator('[data-copy-line="40"]').last().click()
+      // The second tap on a number copies its reference.
+      await diff(page).locator('[data-pick-line="40"]').last().click()
+      await diff(page).locator('[data-pick-line="40"]').last().click()
+      await expect(page.getByTestId('line-comment')).toHaveCount(0)
       expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('app.txt:40')
 
       await page.getByRole('button', { name: 'Next file' }).click()
@@ -127,7 +130,88 @@ for (const device of ['desktop', 'phone'] as Device[]) {
       await page.unrouteAll({ behavior: 'ignoreErrors' })
     })
 
+    test('comments on lines go below the draft that is there, as one message', async ({ page }) => {
+      await openChat(page, project, session, device)
+      const message = page.getByRole('textbox', { name: 'Message' })
+      await message.fill('Two things first.')
+      await page.getByRole('button', { name: 'Show changes in fix' }).click()
+      const number = (line: number) => diff(page).locator(`[data-pick-line="${line}"]`).last()
+      const comment = page.getByRole('textbox', { name: 'Comment' })
+      const box = page.getByTestId('line-comment')
+      const shot = async (name: string) => {
+        if (!process.env.SHOTS) return
+        if (device === 'desktop') await page.setViewportSize({ width: 1440, height: 900 })
+        for (const theme of ['light', 'dark']) {
+          await page.evaluate(to => { document.documentElement.dataset.theme = to }, theme)
+          await page.waitForTimeout(500) // The colors change slowly.
+          await page.screenshot({ path: `${process.env.SHOTS}/${device}-${name}-${theme}.png` })
+        }
+      }
+
+      await rows(page).first().click()
+      await number(39).click()
+      await number(40).click()
+      await expect(box).toContainText('app.txt:39-40')
+      await comment.fill('Why forty?')
+      await shot('1-comment')
+      await box.getByRole('button', { name: 'Add' }).click()
+      await expect(box).toContainText('1 in the draft')
+
+      await page.getByRole('button', { name: 'Next file' }).click()
+      await number(9).click()
+      await comment.fill('Use a digit.')
+      if (device === 'desktop') await comment.press('Enter')
+      else await box.getByRole('button', { name: 'Add' }).click()
+      await expect(box).toContainText('2 in the draft')
+      await shot('2-added')
+
+      await box.getByRole('button', { name: 'Open chat' }).click()
+      await expect(message).toHaveValue('Two things first.\n\napp.txt:39-40\n> line 39\n> line forty\nWhy forty?\n\nmoved.txt:9\n> line nine\nUse a digit.')
+      if (device === 'desktop') await expect(message).toBeFocused()
+      await shot('3-draft')
+    })
+
     if (device === 'desktop') {
+      test('from the terminal the comments go into the input box of the agent, unless it has other text', async ({ page }) => {
+        await openChat(page, project, session, device)
+        await page.getByRole('button', { name: 'Show changes in fix' }).click()
+        await page.getByRole('button', { name: 'Show terminal' }).click()
+        await expect.poll(() => session.clients()).toBe(1)
+        await rows(page).first().click()
+        await diff(page).locator('[data-pick-line="40"]').last().click()
+        const box = page.getByTestId('line-comment')
+        await box.getByRole('textbox', { name: 'Comment' }).fill('Use a digit.')
+        await box.getByRole('button', { name: 'Add' }).click()
+        await box.getByRole('button', { name: 'Open terminal' }).click()
+        await expect.poll(() => session.screen()).toContain('Use a digit.')
+        expect(session.screen()).toContain('app.txt:40')
+        await expect(page.locator('.xterm-helper-textarea')).toBeFocused()
+
+        await rows(page).nth(1).click()
+        await diff(page).locator('[data-pick-line="9"]').last().click()
+        await box.getByRole('textbox', { name: 'Comment' }).fill('Here too.')
+        await box.getByRole('button', { name: 'Add' }).click()
+        await expect(box).toContainText('1 in the draft')
+        await box.getByRole('button', { name: 'Open terminal' }).click()
+        await expect(page.getByText(/^The comments stay in the draft in Chat/)).toBeVisible()
+        await page.getByRole('button', { name: 'Show chat', exact: true }).click()
+        await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue('moved.txt:9\n> line nine\nHere too.')
+      })
+
+      test('the comments for an agent that ends before the send can be copied', async ({ page }) => {
+        await page.goto('/')
+        await waitForAppReady(page)
+        await selectProject(page, project.name)
+        await activityPanel(page).getByText(session.name, { exact: true }).click({ button: 'right' })
+        await page.getByRole('menuitem', { name: 'Show changes' }).click()
+        await rows(page).first().click()
+        await diff(page).locator('[data-pick-line="40"]').last().click()
+        await page.getByRole('textbox', { name: 'Comment' }).fill('Use a digit.')
+        await page.getByTestId('line-comment').getByRole('button', { name: 'Add' }).click()
+        session.dispose()
+        await expect(page.getByText('Its draft was not sent')).toBeVisible({ timeout: 45_000 })
+      })
+
       test('the click gives Changes half of the column, but keeps a size that the user set', async ({ page }) => {
         await openChat(page, project, session, device)
         const panel = page.locator('[data-panel-leaf="changes"]')

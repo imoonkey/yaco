@@ -6,7 +6,6 @@ import {
   waitForAppReady,
   getWorkspaceState,
   createTestFile,
-  deleteTestFile,
   openFileViaSearch,
   waitForSSERefresh,
   uniqueFileName,
@@ -82,8 +81,6 @@ test.describe('Mobile panel projection (tree engine) — portrait', () => {
 
     // Browse Sessions section is gone (we left the browse pane).
     await expect(page.getByText('Sessions', { exact: true }).first()).not.toBeVisible()
-
-    await deleteTestFile(page, project.name, testFile)
   })
 
   test('browse pane projects Explorer, Changes, and Sessions sections', async ({ page, request }) => {

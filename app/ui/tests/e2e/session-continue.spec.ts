@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
 import { DEVICES, FakeSession, type Device } from './helpers/chat'
-import { activityPanel, createFixtureProject, selectProject, waitForAppReady, type FixtureProject } from './helpers/workspace'
+import { activityPanel, createFixtureProject, selectProject, terminalText, waitForAppReady, type FixtureProject } from './helpers/workspace'
 
 // The menu item of a session row that continues its work in a new session. The start
 // itself is not made: it would run a real provider. The route has a test in app/server.
@@ -56,10 +56,8 @@ for (const device of ['desktop', 'phone'] as Device[]) {
       await (device === 'phone' ? item.tap() : item.click())
 
       // A phone opens a session in Chat, a desktop in Terminal.
-      const [view, text] = device === 'phone'
-        ? [page.getByTestId('chat-view'), 'Continue the work'] as const
-        : [page.locator('.yaco-terminal-xterm').filter({ visible: true }), 'FAKE AGENT READY'] as const
-      await expect(view).toContainText(text)
+      if (device === 'phone') await expect(page.getByTestId('chat-view')).toContainText('Continue the work')
+      else await expect.poll(() => terminalText(page.locator('.yaco-terminal-xterm').filter({ visible: true }))).toContain('FAKE AGENT READY')
       expect(requests).toEqual([{ provider: 'codex' }])
       expect(old.clients()).toBe(0)
     })

@@ -2,6 +2,7 @@
  * `doc/main/cli/providers.md#session-summaries` */
 
 import { open } from "node:fs/promises";
+import { inboxMessage, isPeerRecord } from "../agent-message.ts";
 import { extractUserText, firstMeaningfulMessage } from "./prompt-label.ts";
 
 const NEWLINE = 0x0a;
@@ -21,8 +22,10 @@ type TextsOfLine = (line: string) => string[];
 function claudeTexts(line: string): string[] {
   try {
     const entry = JSON.parse(line);
-    if (entry.type !== "user" || entry.isMeta || entry.isCompactSummary || !entry.message?.content) return [];
-    return [extractUserText(entry.message.content)];
+    if (entry.type !== "user" || entry.isCompactSummary || !entry.message?.content) return [];
+    const text = extractUserText(entry.message.content);
+    if (isPeerRecord(entry)) return [inboxMessage(text) ?? ""];
+    return entry.isMeta ? [] : [text];
   } catch {
     return [];
   }

@@ -1,16 +1,15 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react'
 import { ChevronLeft, ChevronRight, ChevronsUpDown, FileText, GitBranch } from 'lucide-react'
-import { toast } from 'sonner'
 
 import type { ParsedFileDiff, DiffRow, DiffSegment } from '../../lib/parseDiff'
 import type { DiffHunk } from '../../lib/parseDiff'
 import type { GitChange } from '../../types'
 import { FileTypeIcon } from '../../components/fileExplorerIcons'
 import { GIT_COLORS } from '../../components/fileGitColors'
-import { writeTextToClipboard } from '../../lib/clipboard'
 import { ImagePreview } from '../ImagePreview'
 import { parentOf } from '../compareState'
 import { useBackLayer } from '../../hooks/useBackLayer'
+import { LineComment, type LinePicker } from './LineComment'
 import { loadDiffHighlighter, mergeSyntaxAndWord, type LineTokenizer } from '../../lib/diffHighlight'
 
 const VIEW_MODE_KEY = 'yaco-diff-viewmode'
@@ -110,12 +109,12 @@ function Segments({ segments, highlight, tokenize }: { segments: DiffSegment[]; 
   )
 }
 
-/** `isNew`: a number of the file as it is now. A click on it copies the reference of the line. */
+/** `isNew`: a number of the file as it is now. A click on it is for a comment on the line. */
 function LineNum({ num, isNew, style }: { num: number | null; isNew?: boolean; style?: React.CSSProperties }) {
   return (
     <span
-      data-copy-line={isNew && num !== null ? num : undefined}
-      title={isNew && num !== null ? 'Copy the reference of this line. Shift: a range' : undefined}
+      data-pick-line={isNew && num !== null ? num : undefined}
+      title={isNew && num !== null ? 'Comment on this line, or copy its reference' : undefined}
       style={{
         display: 'inline-block',
         width: 34,
@@ -398,6 +397,7 @@ function FileListDropdown({
     U: 'color-mix(in srgb, var(--sol-diff-add) 14%, transparent)',
     A: 'color-mix(in srgb, var(--sol-diff-add) 14%, transparent)',
     D: 'color-mix(in srgb, var(--sol-diff-del) 14%, transparent)',
+    C: 'color-mix(in srgb, var(--sol-status-error) 14%, transparent)',
   }
 
   return (
@@ -484,8 +484,11 @@ function DiffToolbar({
   onNextFile?: () => void
   onOpenFile?: () => void
 }) {
+  const navGap = isMobile ? 8 : 3
+  const navReach = isMobile ? 'touch-reach after:-inset-x-1!' : 'touch-reach'
   const navBtnStyle: React.CSSProperties = {
     padding: '0 5px',
+    minWidth: isMobile ? 28 : undefined,
     height: 20,
     fontSize: 'var(--text-ui-sm)',
     border: '1px solid var(--sol-border)',
@@ -549,7 +552,9 @@ function DiffToolbar({
         </>
       )}
 
-      <span className="font-semibold" style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '0 10px', fontSize: 'var(--text-ui-sm)' }}>
+      {/* Without room a count goes as a whole: a part of a number would be a wrong one. */}
+      <span className="font-semibold" style={{ display: 'flex', flexWrap: 'wrap', columnGap: 6, height: 20, lineHeight: '20px', margin: isMobile ? '0 4px 0 -2px' : '0 10px 0 4px', minWidth: 0, overflow: 'hidden', fontSize: 'var(--text-ui-sm)' }}>
+        <span style={{ height: 20 }} />{/* The first of a row never wraps. */}
         <span style={{ color: 'var(--sol-green)' }}>+{parsed.stats.added}</span>
         <span style={{ color: 'var(--sol-red)' }}>-{parsed.stats.deleted}</span>
       </span>
@@ -580,14 +585,14 @@ function DiffToolbar({
 
       {diffFiles && fileCount > 0 && (
         <>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 3, marginRight: 10 }}>
-            <button className="touch-reach" style={navBtnStyle} onClick={onPrevFile} disabled={currentIdx <= 0} aria-label="Previous file">
+          <span style={{ display: 'flex', alignItems: 'center', gap: navGap, marginRight: 10 }}>
+            <button className={navReach} style={navBtnStyle} onClick={onPrevFile} disabled={currentIdx <= 0} aria-label="Previous file">
               <ChevronLeft size={11} />
             </button>
             <button
               ref={fileCountRef}
               onClick={() => setShowFileDropdown(v => !v)}
-              className="font-semibold"
+              className={`${navReach} font-semibold`}
               style={{
                 fontSize: 'var(--text-ui-xs)',
                 color: 'var(--sol-text-dim)',
@@ -597,13 +602,14 @@ function DiffToolbar({
                 borderRadius: 'calc(3px * var(--round))',
                 padding: '1px 6px',
                 height: 20,
+                whiteSpace: 'nowrap',
                 letterSpacing: '0.02em',
                 transition: 'background-color 80ms',
               }}
             >
               {currentIdx + 1}<span className="font-normal" style={{ color: 'var(--sol-text-faint)' }}> / </span>{fileCount}
             </button>
-            <button className="touch-reach" style={navBtnStyle} onClick={onNextFile} disabled={currentIdx >= fileCount - 1} aria-label="Next file">
+            <button className={navReach} style={navBtnStyle} onClick={onNextFile} disabled={currentIdx >= fileCount - 1} aria-label="Next file">
               <ChevronRight size={11} />
             </button>
           </span>
@@ -611,16 +617,16 @@ function DiffToolbar({
         </>
       )}
 
-      <span style={{ display: 'flex', alignItems: 'center', gap: 3, marginLeft: 10 }}>
-        <button className="touch-reach" style={navBtnStyle} onClick={onPrev} disabled={hunkCount === 0} aria-label="Previous change">&#8593;</button>
-        <button className="touch-reach" style={navBtnStyle} onClick={onNext} disabled={hunkCount === 0} aria-label="Next change">&#8595;</button>
+      <span style={{ display: 'flex', alignItems: 'center', gap: navGap, marginLeft: 10 }}>
+        <button className={navReach} style={navBtnStyle} onClick={onPrev} disabled={hunkCount === 0} aria-label="Previous change">&#8593;</button>
+        <button className={navReach} style={navBtnStyle} onClick={onNext} disabled={hunkCount === 0} aria-label="Next change">&#8595;</button>
         {hunkCount > 0 && (
-          <span className="font-medium" style={{ fontSize: 'var(--text-ui-xs)', color: 'var(--sol-text-dim)', marginLeft: 4, whiteSpace: 'nowrap' }}>
+          <span className="font-medium" style={{ fontSize: 'var(--text-ui-xs)', color: 'var(--sol-text-dim)', marginLeft: isMobile ? 0 : 4, whiteSpace: 'nowrap' }}>
             {activeIndex + 1}<span className="font-normal" style={{ color: 'var(--sol-text-faint)' }}> / </span>{hunkCount}
           </span>
         )}
         {onOpenFile && (
-          <button className="touch-reach" style={{ ...navBtnStyle, marginLeft: 6 }} onClick={onOpenFile} title="Open the file here" aria-label="Open file">
+          <button className={navReach} style={{ ...navBtnStyle, marginLeft: isMobile ? 0 : 6 }} onClick={onOpenFile} title="Open the file here" aria-label="Open file">
             <FileText size={11} />
           </button>
         )}
@@ -766,7 +772,7 @@ export function DiffTab({
       const root = rootRef.current
       const target = e.target as HTMLElement
       if (!root || !(target === document.body || root.contains(target))) return
-      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return
+      if (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return
 
       if (e.key === 'j') {
         e.preventDefault()
@@ -794,18 +800,10 @@ export function DiffTab({
     })
   }, [])
 
-  const rangeStart = useRef<number | null>(null)
-  const copyLine = (e: React.MouseEvent) => {
-    const line = Number((e.target as HTMLElement).closest<HTMLElement>('[data-copy-line]')?.dataset.copyLine)
-    if (!line) return
-    const start = e.shiftKey ? rangeStart.current ?? line : line
-    rangeStart.current = start
-    const range = start === line ? line : `${Math.min(start, line)}-${Math.max(start, line)}`
-    const reference = `${parsed.path}:${range}`
-    void writeTextToClipboard(reference).then(copied => {
-      if (copied) toast(`Copied ${reference}`, { id: 'line-reference', duration: 2000, ...(isMobile && { position: 'bottom-center' }) })
-      else toast.error('The browser refused the copy')
-    })
+  const picker = useRef<LinePicker>(null)
+  const pickLine = (e: React.MouseEvent) => {
+    const line = Number((e.target as HTMLElement).closest<HTMLElement>('[data-pick-line]')?.dataset.pickLine)
+    if (line) picker.current?.(line, e.shiftKey)
   }
 
   return (
@@ -833,7 +831,7 @@ export function DiffTab({
       ) : <div
         ref={scrollRef}
         data-testid="diff-scroller"
-        onClick={copyLine}
+        onClick={pickLine}
         onScroll={keepPlace}
         style={{
           flex: 1,
@@ -891,6 +889,7 @@ export function DiffTab({
           )
         })}
       </div>}
+      <LineComment ref={picker} placeKey={placeKey} parsed={parsed} compare={diffFiles?.refs?.compare} scroller={scrollRef} isMobile={isMobile} />
     </div>
   )
 }

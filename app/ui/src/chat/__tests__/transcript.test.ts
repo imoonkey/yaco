@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { blocksIn, NEWEST, openQuestion, spanAround, textAboveChoices,
-  callsOf, isAnswered, lastEvent, liveItems, mergeNewer, openTurnStart, mergeOlder, toBlocks, toolGroupLabel, unsettled, visibleItems, visibleTail,
+  callsOf, isAnswered, lastEvent, liveItems, mergeNewer, openTurnStart, mergeOlder, toBlocks, toolGroupLabel, isCommandText, unsettled, visibleItems, visibleTail,
   type ChatItem, type ChatPage, type SentMessage, type Span, type ToolAction, type ToolCall, type Transcript,
 } from '../transcript'
 
@@ -110,6 +110,17 @@ describe('page merge', () => {
   it('puts an older page in front', () => {
     expect(mergeOlder(now, page(20, 100, [user(20)]))).toEqual(held(20, 200, [user(20), user(100)]))
   })
+  it('an older page changes no row below it: none comes in and none goes', () => {
+    const done: ChatItem = { key: '110:0', ts: null, kind: 'notice', text: 'Agent "Look" finished', finished: 's' }
+    const now = held(100, 200, [reply(100), done, user(120), reply(130), turnEnd(140), tool(150, 'b'), reply(160), turnEnd(170)])
+    const start: ChatItem = { key: '30:0', ts: null, kind: 'subagent', callId: 's', name: 'Look' }
+    const drawn = (items: ChatItem[]) => toBlocks(items).map(({ key }) => key)
+    const joined = mergeOlder(now, page(20, 100, [user(20), start, tool(40, 'a')]))!
+    expect(drawn(joined.items)).toEqual(['20:0', '30:0', '40:0', ...drawn(now.items)])
+    const again = mergeOlder(joined, page(0, 20, [tool(1, 'c')]))!
+    expect(again.items.slice(1)).toEqual(joined.items)
+    expect(again.items.slice(1).every((item, i) => item === joined.items[i])).toBe(true)
+  })
   it('refuses an older page that does not join', () => {
     expect(mergeOlder(now, page(20, 90, []))).toBeNull()
     expect(mergeOlder(now, page(20, 100, [], 'other'))).toBeNull()
@@ -134,7 +145,8 @@ describe('tool groups', () => {
       }))
     expect(toolGroupLabel(calls(['run', 'ls']), NONE)).toBe('Ran 1 command')
     expect(toolGroupLabel(calls(['edit', 'a.ts'], ['run', 'x'], ['edit', 'a.ts'], ['run', 'y']), NONE))
-      .toBe('Ran 2 commands, made 2 edits')
+      .toBe('Made 2 edits, ran 2 commands')
+    expect(toolGroupLabel(calls(['run', 'x'], ['run', 'y'], ['edit', 'a.ts']), NONE)).toBe('Ran 2 commands, made 1 edit')
     expect(toolGroupLabel(calls(['read', 'x'], ['other', 'y']), NONE)).toBe('Looked up 1 item, used 1 tool')
   })
 })
@@ -191,9 +203,43 @@ describe('thoughts', () => {
 })
 
 describe('the end of a turn', () => {
-  it('has a line from 10 s on', () => {
-    expect(toBlocks([user(1), turnEnd(2, 9_999)])).toHaveLength(1)
-    expect(toBlocks([user(1), turnEnd(2, 10_000)])).toHaveLength(2)
+  const kinds = (...items: ChatItem[]) => toBlocks(items).map(block => (block.kind === 'message' ? block.item.kind : block.kind))
+  const says = (offset: number): ChatItem => ({ key: `${offset}:0`, ts: null, kind: 'assistant', text: 't' })
+  const note = (offset: number): ChatItem => ({ key: `${offset}:0`, ts: null, kind: 'notice', text: 'Done' })
+
+  it('is a line above the answer, after the last work of the turn', () => {
+    expect(kinds(user(1), says(2), tool(3, 'a'), result(4, 'a'), note(5), says(6), says(7), turnEnd(8, 10_000)))
+      .toEqual(['user', 'assistant', 'tools', 'notice', 'turn_end', 'assistant', 'assistant'])
+  })
+  it('is the last line when the turn has no answer', () => {
+    expect(kinds(user(1), says(2), tool(3, 'a'), result(4, 'a'), turnEnd(5, 10_000))).toEqual(['user', 'assistant', 'tools', 'turn_end'])
+  })
+  it('has no line without tools, also after a turn that had some, and none below 10 s', () => {
+    expect(kinds(user(1), says(2), turnEnd(3, 10_000))).toEqual(['user', 'assistant'])
+    expect(kinds(tool(1, 'a'), interrupted(2), user(3), says(4), turnEnd(5, 10_000))).toEqual(['tools', 'interrupted', 'user', 'assistant'])
+    expect(kinds(user(1), tool(2, 'a'), says(3), turnEnd(4, 9_999))).toEqual(['user', 'tools', 'assistant'])
+  })
+})
+
+describe('the notice that a subagent finished', () => {
+  const start: ChatItem = { key: '1:0', ts: null, kind: 'subagent', callId: 's', name: 'Look' }
+  const done: ChatItem = { key: '5:0', ts: null, kind: 'notice', text: 'Agent "Look" finished', finished: 's' }
+  it('is not drawn below its row, but is when the row is not loaded', () => {
+    expect(toBlocks([start, done]).map(({ key }) => key)).toEqual(['1:0'])
+    expect(toBlocks([done]).map(({ key }) => key)).toEqual(['5:0'])
+  })
+})
+
+describe('the sizes of a compaction', () => {
+  const sizes: ChatItem = { key: '1:0', ts: null, kind: 'compact_sizes', before: 260_178, after: 18_958 }
+  const compacted = (offset: number): ChatItem => ({ key: `${offset}:0`, ts: null, kind: 'notice', text: 'Conversation compacted' })
+  const texts = (...items: ChatItem[]) => toBlocks(items).map(block => (block.kind === 'message' && 'text' in block.item ? block.item.text : ''))
+  it('are in its line, also below the command, and in no other line', () => {
+    expect(texts(sizes, user(2, '/compact'), compacted(3), compacted(4)))
+      .toEqual(['/compact', 'Conversation compacted · 260k → 19k tokens', 'Conversation compacted'])
+  })
+  it('are no event, and nothing new for a reader', () => {
+    expect(lastEvent(page(0, 9, [user(1), sizes]))?.kind).toBe('user')
   })
 })
 
@@ -211,6 +257,22 @@ describe('sent messages', () => {
 
   it('settles a message on a newer user item with the same text, whitespace aside', () => {
     expect(ids(unsettled([sent(1, ' run\n the  tests ')], page(0, 200, [user(100, 'run the tests')])))).toEqual([])
+  })
+  it('knows a command from a path', () => {
+    const texts = ['/usage', '/model opus', '/plugin:run now', '!ls', '/home/x is wrong', '/tmp/a.txt', '/ or', 'use /usage']
+    expect(texts.filter(isCommandText)).toEqual(['/usage', '/model opus', '/plugin:run now', '!ls'])
+  })
+  it('settles a shell command on its record, or on its call in Codex', () => {
+    const run = { key: '100:0', ts: null, kind: 'tool', callId: 'c', action: 'run', name: 'exec', summary: 'ls -la', input: 'ls -la' } as ChatItem
+    expect(unsettled([sent(1, '!ls -la')], page(0, 200, [user(100, '! ls -la')]))).toEqual([])
+    expect(unsettled([sent(1, '!ls -la')], page(0, 200, [run]))).toEqual([])
+    expect(ids(unsettled([sent(1, '!pwd'), sent(2, 'ls -la'), sent(3, '!ls')], page(0, 200, [run])))).toEqual([1, 2, 3])
+    expect(ids(unsettled([sent(1, '!ls -la'), sent(2, '!ls -la')], page(0, 200, [run])))).toEqual([2])
+  })
+  it('settles a command that Claude does not know on what it says', () => {
+    const info = { key: '100:0', ts: null, kind: 'info', text: 'Unknown command: /nosuch. Did you mean /side?' } as ChatItem
+    expect(unsettled([sent(1, '/nosuch now')], page(0, 200, [info]))).toEqual([])
+    expect(ids(unsettled([sent(1, '/other')], page(0, 200, [info])))).toEqual([1])
   })
   it('does not settle on an item that was there before the send, or on other text', () => {
     const waiting = [sent(1, 'go')]
@@ -320,6 +382,10 @@ describe('frozen tail', () => {
     expect(visibleTail(now, [], null, { end: 200, sent, preview: null })).toEqual({ sent, preview: null, hasNew: true })
     expect(visibleItems(now.items, 200)).toEqual([user(100)])
   })
+  it('has nothing new for a line that says no more than a row', () => {
+    const done: ChatItem = { key: '210:0', ts: null, kind: 'notice', text: 'Agent "Look" finished', finished: 's' }
+    expect(visibleTail(page(100, 300, [user(100), done, turnEnd(220)]), [], null, { end: 200, sent: [], preview: null }).hasNew).toBe(false)
+  })
   it('has nothing new while the log does not grow', () => {
     expect(visibleTail(now, [], null, { end: 300, sent, preview: null }).hasNew).toBe(false)
   })
@@ -396,5 +462,22 @@ describe('textAboveChoices', () => {
     ['another list', 'Which fruit?\n- Apple\n- Banana (cheap)', null],
   ])('%s', (_name, text, shown) => {
     expect(textAboveChoices({ text, questions })).toBe(shown ?? text)
+  })
+})
+
+describe('a question in a dialog', () => {
+  const asked: ChatItem = { key: '2:0', ts: null, kind: 'assistant', text: 'Which size?', asks: 'q' }
+  const answered = (text: string, isError: boolean): ChatItem => ({ key: '3:0', ts: null, kind: 'tool_result', callId: 'q', text, isError })
+  it('is open until its call has a result', () => {
+    expect(toBlocks([asked])).toMatchObject([{ kind: 'message', isOpenQuestion: true }])
+    expect(toBlocks([asked, answered('The user answered', false)])[0]).not.toHaveProperty('isOpenQuestion')
+    expect(toBlocks([asked, answered("The user doesn't want to proceed", true)])).toHaveLength(1)
+  })
+  it('a list that is held knows of a later result', () => {
+    expect(toBlocks([asked], [asked, answered('The user answered', false)])[0]).not.toHaveProperty('isOpenQuestion')
+    expect(toBlocks([asked], [asked, answered('<tool_use_error>no</tool_use_error>', true)])).toEqual([])
+  })
+  it('is not there when the agent could not ask it', () => {
+    expect(toBlocks([asked, answered('<tool_use_error>InputValidationError: no previews</tool_use_error>', true)])).toEqual([])
   })
 })
