@@ -32,14 +32,12 @@ export function PlanCard({ plan, isMenu, ...target }: ReplyTarget & { plan: stri
         </>
       )}
       {answerable && (
-        <>
-          <p className="text-ui-md" style={{ color: 'var(--sol-text)' }}>
-            {isAbove && 'The plan is the last text of the chat. '}
-            {isMenu
-              ? 'To change it, stay in Plan mode and write a message.'
-              : `After Approve, Claude asks before each edit. ${other ? '' : 'Terminal has the other choices. '}Refuse stops the turn.`}
-          </p>
-        </>
+        <p className="text-ui-md" style={{ color: 'var(--sol-text)' }}>
+          {isAbove && 'The plan is the last text of the chat. '}
+          {isMenu
+            ? 'To change it, stay in Plan mode and write a message.'
+            : `After Approve, Claude asks before each edit. ${other ? '' : 'Terminal has the other choices. '}Refuse stops the turn.`}
+        </p>
       )}
       {answerable && !isMenu && (
         <>
