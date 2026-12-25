@@ -122,6 +122,16 @@ const HELP_ANYWHERE = new Set([
   "answer", "ask", "ask-parent", "capture", "continue", "interrupt", "kill", "list", "mark-crashed", "rename", "status", "whoami",
 ]);
 
+const OWN_HELP = new Map([
+  ["wait", WAIT_USAGE],
+  ["summaries", "yaco agent summaries [--path <project-path>] [--json]\nThe first prompt of each live session."],
+  ["messages", MESSAGES_USAGE],
+  ["providers", "yaco agent providers [--json]"],
+  ["usage", USAGE_USAGE],
+  ["account", ACCOUNT_USAGE],
+  ["output-cursor", "yaco agent output-cursor <name> [--json]"],
+]);
+
 /** `send` passes text on: after its first argument, `--help` is a part of the message. `start`
  * looks for it itself. */
 function asksForHelp(sub: string, rest: string[]): boolean {
@@ -356,6 +366,8 @@ export async function handleAgent(
   const sub = argv[0] === "ls" ? "list" : argv[0]!;
   const rest = argv.slice(1);
   if (asksForHelp(sub, rest)) return ok({ help: helpOf(sub) });
+  const ownHelp = OWN_HELP.get(sub);
+  if (ownHelp !== undefined && rest.some(isHelp)) return ok({ help: `${ownHelp}\n` });
 
   if (hasProvider(sub)) {
     throw new CliError(
@@ -487,9 +499,6 @@ export async function handleAgent(
     }
 
     case "wait": {
-      if (rest.includes("--help") || rest.includes("-h")) {
-        return ok({ help: `${WAIT_USAGE}\n` });
-      }
       const { handle, origin, timeoutMs } = parseWaitArgs(rest);
       const result = origin.kind === "idle"
         ? await waitForIdle(handle, { timeoutMs })
@@ -606,18 +615,12 @@ export async function handleAgent(
     }
 
     case "summaries": {
-      if (rest.includes("--help") || rest.includes("-h")) {
-        return ok({ help: "yaco agent summaries [--path <project-path>] [--json]\nThe first prompt of each live session.\n" });
-      }
       const parsed = parseSubArgs("summaries", rest);
       const projectPath = parsed.options.path ?? process.cwd();
       return runSummaries(projectPath, parsed.options.json || opts.json);
     }
 
     case "messages": {
-      if (rest.some(isHelp)) {
-        return ok({ help: `${MESSAGES_USAGE}\n` });
-      }
       const parsed = parseMessagesArgs(rest);
       const json = rest.includes("--json") || opts.json;
       const result = await runMessages(parsed);
@@ -625,18 +628,12 @@ export async function handleAgent(
     }
 
     case "providers": {
-      if (rest.includes("--help") || rest.includes("-h")) {
-        return ok({ help: "yaco agent providers [--json]\n" });
-      }
       const { options } = parseSubArgs("providers", rest);
       const catalog = runProviders();
       return dual(options.json || opts.json, catalog, () => renderProviders(catalog));
     }
 
     case "usage": {
-      if (rest.includes("--help") || rest.includes("-h")) {
-        return ok({ help: `${USAGE_USAGE}\n` });
-      }
       const args = parseUsageArgs(rest);
       const json = args.json || opts.json;
       const entries = await runUsage(args);
@@ -644,16 +641,10 @@ export async function handleAgent(
     }
 
     case "account": {
-      if (rest.includes("--help") || rest.includes("-h")) {
-        return ok({ help: `${ACCOUNT_USAGE}\n` });
-      }
       return runAccount(rest, opts.json);
     }
 
     case "output-cursor": {
-      if (rest.includes("--help") || rest.includes("-h")) {
-        return ok({ help: "yaco agent output-cursor <name> [--json]\n" });
-      }
       const parsed = parseSubArgs("output-cursor", rest);
       const name = parsed.positional[0];
       if (!name) {

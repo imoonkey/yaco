@@ -180,6 +180,20 @@ describe("yaco agent <subcommand> --help", () => {
     expect(r.stdout).not.toContain("yaco agent start <provider>");
   });
 
+  it.each(["wait", "summaries", "messages", "providers", "usage", "account", "output-cursor"])("%s prints a help of its own, and only that", (sub) => {
+    for (const flag of ["--help", "-h"]) {
+      const { status, stdout } = run([sub, "x", flag]);
+      expect([status, stdout.startsWith(`yaco agent ${sub}`), stdout.endsWith("\n")]).toEqual([0, true, true]);
+    }
+  });
+
+  it.each(["wait", "summaries", "messages", "providers", "usage", "account", "output-cursor"])("%s prints a help of its own, and only that", (sub) => {
+    for (const flag of ["--help", "-h"]) {
+      const { status, stdout } = run([sub, "x", flag]);
+      expect([status, stdout.startsWith(`yaco agent ${sub}`), stdout.endsWith("\n")]).toEqual([0, true, true]);
+    }
+  });
+
   it("hooks install prints its help also after another flag, and installs nothing", () => {
     const r = run(["hooks", "install", "--json", "--help"]);
     expect(r.status).toBe(0);
