@@ -132,6 +132,10 @@ describe("a recorded screen", () => {
     expect(matches(patch(add!, "+a", update!, "*** Move to: src/m.ts", "@@", "+b"))).toBe(false);
     expect(matches(patch(add!, "+a", "+\u202e", update!))).toBe(false);
     expect(matches({ ...PATCH, input: { ...PATCH.input, more: 1 } })).toBe(false);
+    for (const subject of ["3 files", "an unrelated draft"]) {
+      const other = screen("codex-perm-patch-files-wide").replace("2 files", subject);
+      expect(shows(other, "codex", PATCH), subject).toBe(false);
+    }
     const noSummary = screen("codex-perm-patch-files-wide").replace("Edited", "Earlier");
     expect(noSummary).not.toBe(screen("codex-perm-patch-files-wide"));
     expect(readPermission(noSummary, "codex")).toBeNull();

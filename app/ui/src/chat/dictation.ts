@@ -10,7 +10,7 @@ interface Field {
   placeAt: number | null
   /** An IME composes. A new value would break its candidate, so text waits. */
   composing: boolean
-  waiting: string[]
+  waiting: ((handle: string) => void)[]
 }
 
 const fields = new WeakMap<ChatOwner, Field>()
@@ -34,7 +34,7 @@ function placeCaret(field: Field): void {
 export function dictate(handle: string, text: string): void {
   const field = fieldOf(chatOwner(handle))
   if (field.composing) {
-    field.waiting.push(text)
+    field.waiting.push(handle => dictate(handle, text))
     return
   }
   const before = getChatSession(handle).draft
@@ -46,7 +46,7 @@ export function dictate(handle: string, text: string): void {
 export function appendToDraft(handle: string, text: string): void {
   const field = fieldOf(chatOwner(handle))
   if (field.composing) {
-    field.waiting.push(text)
+    field.waiting.push(handle => appendToDraft(handle, text))
     return
   }
   const before = getChatSession(handle).draft
@@ -76,7 +76,7 @@ export function focusComposer(handle: string): void {
 function endComposition(owner: ChatOwner): void {
   const field = fieldOf(owner)
   field.composing = false
-  for (const text of field.waiting.splice(0)) dictate(owner.name, text)
+  for (const insert of field.waiting.splice(0)) insert(owner.name)
 }
 
 export function useDictationField(handle: string, inputRef: RefObject<HTMLTextAreaElement | null>, draft: string) {

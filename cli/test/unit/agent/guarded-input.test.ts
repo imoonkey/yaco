@@ -203,6 +203,13 @@ describe("take-back", () => {
     expect(recorded("keys")).toEqual(["C-e C-u"]);
   });
 
+  it("is not for Codex", async () => {
+    writeState({ ...STATE, provider: "codex" });
+    show("\x1b[1m›\x1b[0m one\n\n  mine\n\n  footer\n");
+    await expect(takeBack("worker", "one")).rejects.toEqual(CONFLICT);
+    expect(recorded("keys")).toEqual([]);
+  });
+
   it.each(["write apoem", "writea poem"])("each space counts: %j", async (text) => {
     cleared();
     await expect(takeBack("worker", text)).rejects.toEqual(CONFLICT);
@@ -237,7 +244,7 @@ describe("take-back", () => {
     });
 
     it("brings all that waits into the box and empties it, and the turn goes on", async () => {
-      log(enqueue("old"), { operation: "dequeue" }, enqueue("one"), enqueue("<task-notification>x</task-notification>"), enqueue("two"));
+      log(enqueue("old"), { operation: "dequeue" }, enqueue("one"), enqueue("<task-notification>\n<task-id>x</task-id>\n</task-notification>"), enqueue("two"));
       await takeBack("worker", "one\ntwo", { waiting: true });
       expect(recorded("keys")).toEqual(["Up", "C-e C-u"]);
       expect(readState("worker")?.status).toBe("processing");
@@ -247,6 +254,8 @@ describe("take-back", () => {
       ["another one waits too", [enqueue("one"), enqueue("two"), enqueue("three")]],
       ["one is gone", [enqueue("one"), enqueue("two"), { operation: "remove", content: "two" }]],
       ["a text with a tag waits too", [enqueue("one"), enqueue("two"), enqueue("<div>mine</div>")]],
+      ["a text that only starts as one of a machine waits too", [enqueue("one"), enqueue("two"), enqueue("<task-notification>what is this?")]],
+      ["one is indented", [enqueue("one"), enqueue("  two")]],
       ["the spaces are others", [enqueue("one"), enqueue("t wo")]],
       ["none waits", []],
       ["there is no log", null],

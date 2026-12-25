@@ -835,11 +835,15 @@ describe('a message that comes back', () => {
     type('one')
     enter()
     await tick()
+    let refuse = (_: unknown) => {}
+    api.takeBack.mockReturnValue(new Promise((_, reject) => { refuse = reject }))
     fireEvent.click(button('Edit'))
+    type(`${input().value}\nand more`)
+    refuse(new ApiError(409, { error: 'the agent has the message already' }))
     await tick()
     expect(screen.getByRole('alert').textContent).toBe('Cannot edit it: the agent has the message already')
     expect(screen.getAllByTestId('chat-sent')).toHaveLength(1)
-    expect(input().value).toBe('')
+    expect(input().value).toBe('and more')
   })
 })
 

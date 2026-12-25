@@ -31,6 +31,10 @@ const NO_ITEMS: ChatItem[] = []
  * Enter approves the request. */
 const ACCEPTS_TEXT = new Set<SessionStatus>(['starting', 'processing', 'idle'])
 
+/** The way back of `joinDraft(first, …)`, also when the user wrote more. */
+const withoutFirst = (draft: string, first: string): string =>
+  (draft === first ? '' : draft.startsWith(`${first.trimEnd()}\n`) ? draft.slice(first.trimEnd().length + 1) : draft)
+
 /** Unique over reloads too, because sent messages outlive them. */
 let nextId = Date.now()
 
@@ -215,7 +219,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
       updateChatSession(owner.name, s => ({ sent: s.sent.filter(m => !waitingTexts.some(({ id }) => id === m.id)) }))
     } catch (e) {
       const refused = e instanceof ApiError && e.status < 500
-      if (refused) updateChatSession(owner.name, s => ({ draft: s.draft === joinDraft(text, draft) ? draft : s.draft }))
+      if (refused) updateChatSession(owner.name, s => ({ draft: withoutFirst(s.draft, text) }))
       setError(`${refused ? 'Cannot edit it' : 'Not confirmed'}: ${errorText(e)}`)
     } finally {
       updateChatSession(owner.name, () => ({ stopping: false }))
@@ -236,7 +240,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
     })), STOP_LOCK_MS)
     try {
       const { inputHeld } = await interruptSession(name)
-      if (!inputHeld || await promptCameBack(owner)) return
+      if (!inputHeld || (session.provider === 'claude' && await promptCameBack(owner))) return
       // What waited can be in that box now. If not, the log settles it.
       const left = { status: session.statusEnteredAt ?? '', logId: page?.logId ?? null, end: page?.end ?? 0 }
       updateChatSession(owner.name, s => ({

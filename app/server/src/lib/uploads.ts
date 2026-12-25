@@ -60,7 +60,9 @@ function plainName(name: string): string {
 /** Any file: the agent gets its path, and reads it itself. `name` is input of a client. */
 export async function saveFile(name: string, bytes: Buffer): Promise<string> {
   const dir = join(uploadsDir(), FILES, randomUUID())
-  await mkdir(dir, { recursive: true, mode: 0o700 })
+  await mkdir(join(uploadsDir(), FILES), { recursive: true, mode: 0o700 })
+  if (!(await lstat(join(uploadsDir(), FILES))).isDirectory()) throw new Error('the folder of the uploads is a link')
+  await mkdir(dir, { mode: 0o700 })
   await chmod(uploadsDir(), 0o700)
   const path = join(dir, plainName(name))
   await writeFile(path, bytes, { mode: 0o600, flag: 'wx' })

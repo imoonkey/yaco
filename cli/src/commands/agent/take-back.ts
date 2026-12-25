@@ -11,7 +11,7 @@ import { captureScreen, sendRawKeys } from "../../lib/core/agent/tmux.ts";
 const RETURN_MS = 1500;
 
 const conflict = (reason: string) => new CliError(ErrCode.CONFLICT, reason);
-const withoutEnds = (text: string) => text.replace(/[ \t]+$/gm, "").trim();
+const withoutEnds = (text: string) => text.replace(/[ \t]+$/gm, "").trimEnd();
 
 /** Empty the input box of a text that the caller has. `waiting`: first bring the messages that wait
  * for the end of the turn into that box. The turn goes on. */
@@ -19,6 +19,8 @@ export async function takeBack(name: string, text: string, { waiting = false }: 
   validateName(name);
   if (!text.trim()) throw new CliError(ErrCode.USAGE, "the text on stdin is empty");
   const target = inputTarget(name);
+  // A blank line ends the box of Codex, so its text is never surely known.
+  if (target.provider !== "claude") throw conflict("only Claude has messages that can come back");
   await withSendLock(name, "yaco agent take-back", async () => {
     if (waiting) await pullWaiting(target, text);
     assertInputOpen(target, { accepts: takesText, typed: text, waitMs: RETURN_MS });
@@ -31,8 +33,8 @@ export async function takeBack(name: string, text: string, { waiting = false }: 
 /** The key takes all that waits, also what another device or an agent sent. */
 async function pullWaiting(target: InputTarget, text: string): Promise<void> {
   const state = assertInputOpen(target, { accepts: ({ status }) => status === "processing", typed: "", waitMs: 0 });
-  const log = target.provider === "claude" ? claudeChatLog(state) : null;
-  if (!log || !existsSync(log)) throw conflict("this agent has no messages that can come back");
+  const log = claudeChatLog(state);
+  if (!log || !existsSync(log)) throw conflict("the session has no log yet");
   const queue = (await claudeQueue(log)).filter(isEditable);
   if (queue.length === 0) throw conflict("the agent has the message already");
   if (withoutEnds(queue.map(withoutEnds).join("\n")) !== withoutEnds(text)) throw conflict("other messages wait too; edit them in the terminal");

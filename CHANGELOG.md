@@ -12,6 +12,9 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Answer faster in Chat.** Several questions come one at a time, with Back, and the digits choose as in the terminal.
   What you type under a permission request goes out with "Deny and send", and an edit shows its changed lines.
   Escape stops the agent, a long draft gets more room, and questions in plan mode can be answered too.
+- **Take a message back.** A prompt that you stop before Claude begins, and messages that wait ("Edit"), are in your draft
+  again. Quote puts a selection of the chat into it, and a file that you drop or paste is there as a path.
+  A patch of Codex can be allowed or denied in Chat.
 - **Pictures in Chat.** The pictures that you sent stay in the chat, also after a reload. A click shows
   one large.
 - **Start with less guessing.** `yaco project add` without arguments takes the current repository, a new

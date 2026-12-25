@@ -117,6 +117,18 @@ describe('POST /files', () => {
     expect((await uploadRoutes.request('/files?name=a', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: 'x' })).status).toBe(415)
   })
 
+  it('stores and deletes nothing through a link', async () => {
+    const elsewhere = mkdtempSync(join(tmpdir(), 'yaco-app-link-'))
+    try {
+      await upload(PNG)
+      symlinkSync(elsewhere, join(dir(), 'files'))
+      expect((await postFile('a.txt')).status).toBe(500)
+      expect(readdirSync(elsewhere)).toEqual([])
+    } finally {
+      rmSync(elsewhere, { recursive: true, force: true })
+    }
+  })
+
   it('is deleted after a week', async () => {
     const [old, fresh] = [await save('old.txt'), await save('fresh.txt')]
     const past = (Date.now() - FILE_TTL_MS - 60_000) / 1000

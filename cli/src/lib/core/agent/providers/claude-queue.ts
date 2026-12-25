@@ -15,7 +15,7 @@ export async function claudeQueue(logPath: string): Promise<string[]> {
 }
 
 /** The key does not take the end of a background task. Of any other tag that is not known. */
-export const isEditable = (content: string): boolean => !content.startsWith("<task-notification>");
+export const isEditable = (content: string): boolean => !/^<task-notification>\s*<task-id>[\s\S]*<\/task-notification>\s*$/.test(content);
 
 /** The last line can still be in the writing. */
 function parse(line: string): { type?: unknown; operation?: unknown; content?: unknown } {

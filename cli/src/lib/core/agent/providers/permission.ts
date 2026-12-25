@@ -19,7 +19,7 @@ type ShownCall =
   | { kind: "write"; path: string; content: string }
   | { kind: "edit"; path: string; before: string; after: string };
 
-type Shown = ShownCall | { kind: "patch"; files: Wrapped[]; counts: string } | ({ kind: "plan" } & PlanDialog) | { kind: "planMenu" };
+type Shown = ShownCall | { kind: "patch"; files: Wrapped[]; subject: string; counts: string } | ({ kind: "plan" } & PlanDialog) | { kind: "planMenu" };
 
 export interface PermissionDialog {
   shown: Shown;
@@ -308,7 +308,7 @@ const CODEX_PATCH_TITLE_START = "  Would you like to make the";
 const CODEX_PATCH_TEXT = "Description: Apply proposed file edits";
 const CODEX_PATCH_FILE = /^ {2}Destination:( |$)/;
 
-const CODEX_COUNTS = /^• (?:Edited|Added) .*\((\+\d+ -\d+)\)$/;
+const CODEX_SUMMARY = /^• (?:Edited|Added) (.+) \((\+\d+ -\d+)\)$/;
 
 /** It names the files, not their lines. The text above it says how many lines change. */
 function readCodexPatch(lines: string[], rawLines: string[]): PermissionDialog | null {
@@ -321,12 +321,13 @@ function readCodexPatch(lines: string[], rawLines: string[]): PermissionDialog |
   const files = firstFile === -1 ? null : items(body.slice(firstFile), CODEX_PATCH_FILE);
   if (joined(title!) !== CODEX_PATCH_TITLE || joined(body.slice(0, Math.max(firstFile, 0))) !== CODEX_PATCH_TEXT) return null;
   if (!files || others.length > 0 || end.footer !== CODEX_FOOTER || !body.every((line) => /^ {2}\S/.test(line))) return null;
-  const counts = CODEX_COUNTS.exec(lines.slice(0, start).findLast((line) => line.startsWith("• ")) ?? "")?.[1];
-  if (!counts) return null;
+  const summary = CODEX_SUMMARY.exec(lines.slice(0, start).findLast((line) => line.startsWith("• ")) ?? "");
+  if (!summary) return null;
+  const [, subject, counts] = summary as unknown as [string, string, string];
   const limit = Math.max(...rawLines.map((raw) => displayWidth(stripAnsi(raw)))) - 2 - WRAP_SLACK;
   return {
     compact: compact(block.join("\n")), asker: null, allowKey: "y",
-    shown: { kind: "patch", counts, files: files.map((rows) => ({ rows: rows.map((line) => line.slice(2)), limit })) },
+    shown: { kind: "patch", subject, counts, files: files.map((rows) => ({ rows: rows.map((line) => line.slice(2)), limit })) },
   };
 }
 
@@ -354,8 +355,10 @@ export function showsPermission(
   if (shown.kind === "planMenu") return permission.kind === "plan" && permission.path === undefined;
   if (shown.kind === "plan" || permission.kind === "plan") return shown.kind === "plan" && permission.kind === "plan" && showsPlan(shown, permission);
   if (shown.kind === "patch" || permission.kind === "patch") {
-    return shown.kind === "patch" && permission.kind === "patch" && shown.counts === countsOf(permission.patch)
-      && showsFiles(shown.files, permission.files.map((file) => resolve(cwd, file)));
+    if (shown.kind !== "patch" || permission.kind !== "patch") return false;
+    const files = permission.files.map((file) => resolve(cwd, file));
+    const isNamed = files.length === 1 ? resolve(cwd, shown.subject) === files[0] : shown.subject === `${files.length} files`;
+    return isNamed && shown.counts === countsOf(permission.patch) && showsFiles(shown.files, files);
   }
   if (shown.kind === "command" && permission.kind === "command") {
     const { command, description } = permission;
