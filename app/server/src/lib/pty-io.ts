@@ -64,6 +64,12 @@ export function resizePty(pty: Pty, cols: number, rows: number): void {
   if (!isClosed(pty)) (pty as PtyInternals).resize(cols, rows)
 }
 
+/** Take the tmux window back from another device. tmux gives it to the client that got this signal
+ * last, and the kernel sends none for the same size. */
+export function claimWindow(pty: Pty): void {
+  if (!isClosed(pty)) (pty as PtyInternals).kill('SIGWINCH')
+}
+
 export function releasePty(pty: Pty, deadline = performance.now() + RELEASE_WAIT_MS): void {
   if (isClosed(pty)) return
   const now = performance.now()

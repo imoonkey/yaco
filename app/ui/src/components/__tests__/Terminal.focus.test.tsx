@@ -645,7 +645,7 @@ describe('Terminal in a page that was in the background', () => {
     setHidden(true)
     wsSends.length = 0
     setHidden(false)
-    expect(wsSends.map(s => JSON.parse(s).type)).toEqual(['resize'])
+    expect(wsSends.map(s => JSON.parse(s))).toEqual([expect.objectContaining({ type: 'resize', claim: true })])
     expect(wsInstances).toHaveLength(1)
   })
 

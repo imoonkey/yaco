@@ -301,9 +301,9 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
 
   /** The `resize` messages of this socket that the server did not answer yet. */
   const unansweredRef = useRef(0)
-  const sendSize = useCallback((ws: WebSocket, { cols, rows }: XTerm) => {
+  const sendSize = useCallback((ws: WebSocket, { cols, rows }: XTerm, isShownAgain?: true) => {
     unansweredRef.current++
-    ws.send(JSON.stringify({ type: 'resize', cols, rows }))
+    ws.send(JSON.stringify({ type: 'resize', cols, rows, claim: isShownAgain }))
   }, [])
 
   const sendInput = useCallback((data: string) => {
@@ -796,7 +796,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     // for a sign of life, so that a paste is not lost.
     function probe(ws: WebSocket) {
       attachedRef.current = false
-      sendSize(ws, term!)
+      sendSize(ws, term!, true)
       awaitAnswer(ws)
     }
 
