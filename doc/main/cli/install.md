@@ -197,7 +197,8 @@ be on `$PATH` wherever a hook fires**. This is the ordinary npm global-bin
 contract.
 
 The launcher keeps the compiled bundles in `$YACO_HOME/cache/compile`, because hooks
-start `yaco` at each event. You can delete this folder. Without a YACO home there is
+start `yaco` at each event. `yaco install` deletes the folder, because Node keeps the
+entries of older builds; so can you. Without a YACO home there is
 no cache.
 
 ## Upgrade while sessions and the app run

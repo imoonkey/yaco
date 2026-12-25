@@ -7,6 +7,7 @@ import {
   readdirSync,
   readlinkSync,
   realpathSync,
+  rmSync,
   statSync,
   symlinkSync,
   unlinkSync,
@@ -485,6 +486,8 @@ export async function runInstall(opts: InstallOptions): Promise<InstallReport> {
   if (opts.binDir || process.env["YACO_BIN_DIR"]) process.env["YACO_BIN_DIR"] = binDir;
 
   installAgentWrapper(actions, opts.dryRun);
+  // Node never deletes the entries of the builds before.
+  if (!opts.dryRun) rmSync(join(yacoHome, "cache", "compile"), { recursive: true, force: true });
 
   if (!opts.skipHooks) {
     for (const provider of listProviders()) {
