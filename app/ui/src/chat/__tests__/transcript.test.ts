@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { blocksIn, NEWEST, openQuestion, spanAround, textAboveChoices,
-  callsOf, isAnswered, lastEvent, liveItems, mergeNewer, openTurnStart, mergeOlder, toBlocks, toolGroupLabel, unsettled, visibleItems, visibleTail,
+  callsOf, isAnswered, lastEvent, liveItems, mergeNewer, openTurnStart, mergeOlder, toBlocks, toolGroupLabel, isCommandText, unsettled, visibleItems, visibleTail,
   type ChatItem, type ChatPage, type SentMessage, type Span, type ToolAction, type ToolCall, type Transcript,
 } from '../transcript'
 
@@ -265,6 +265,22 @@ describe('sent messages', () => {
   it('settles a message on a newer user item with the same text, whitespace aside', () => {
     expect(ids(unsettled([sent(1, ' run\n the  tests ')], page(0, 200, [user(100, 'run the tests')])))).toEqual([])
   })
+  it('knows a command from a path', () => {
+    const texts = ['/usage', '/model opus', '/plugin:run now', '!ls', '/home/x is wrong', '/tmp/a.txt', '/ or', 'use /usage']
+    expect(texts.filter(isCommandText)).toEqual(['/usage', '/model opus', '/plugin:run now', '!ls'])
+  })
+  it('settles a shell command on its record, or on its call in Codex', () => {
+    const run = { key: '100:0', ts: null, kind: 'tool', callId: 'c', action: 'run', name: 'exec', summary: 'ls -la', input: 'ls -la' } as ChatItem
+    expect(unsettled([sent(1, '!ls -la')], page(0, 200, [user(100, '! ls -la')]))).toEqual([])
+    expect(unsettled([sent(1, '!ls -la')], page(0, 200, [run]))).toEqual([])
+    expect(ids(unsettled([sent(1, '!pwd'), sent(2, 'ls -la'), sent(3, '!ls')], page(0, 200, [run])))).toEqual([1, 2, 3])
+    expect(ids(unsettled([sent(1, '!ls -la'), sent(2, '!ls -la')], page(0, 200, [run])))).toEqual([2])
+  })
+  it('settles a command that Claude does not know on what it says', () => {
+    const info = { key: '100:0', ts: null, kind: 'info', text: 'Unknown command: /nosuch. Did you mean /side?' } as ChatItem
+    expect(unsettled([sent(1, '/nosuch now')], page(0, 200, [info]))).toEqual([])
+    expect(ids(unsettled([sent(1, '/other')], page(0, 200, [info])))).toEqual([1])
+  })
   it('does not settle on an item that was there before the send, or on other text', () => {
     const waiting = [sent(1, 'go')]
     expect(unsettled(waiting, page(0, 200, [user(50, 'go'), user(120, 'stop')]))).toBe(waiting)
@@ -453,5 +469,22 @@ describe('textAboveChoices', () => {
     ['another list', 'Which fruit?\n- Apple\n- Banana (cheap)', null],
   ])('%s', (_name, text, shown) => {
     expect(textAboveChoices({ text, questions })).toBe(shown ?? text)
+  })
+})
+
+describe('a question in a dialog', () => {
+  const asked: ChatItem = { key: '2:0', ts: null, kind: 'assistant', text: 'Which size?', asks: 'q' }
+  const answered = (text: string, isError: boolean): ChatItem => ({ key: '3:0', ts: null, kind: 'tool_result', callId: 'q', text, isError })
+  it('is open until its call has a result', () => {
+    expect(toBlocks([asked])).toMatchObject([{ kind: 'message', isOpenQuestion: true }])
+    expect(toBlocks([asked, answered('The user answered', false)])[0]).not.toHaveProperty('isOpenQuestion')
+    expect(toBlocks([asked, answered("The user doesn't want to proceed", true)])).toHaveLength(1)
+  })
+  it('a list that is held knows of a later result', () => {
+    expect(toBlocks([asked], [asked, answered('The user answered', false)])[0]).not.toHaveProperty('isOpenQuestion')
+    expect(toBlocks([asked], [asked, answered('<tool_use_error>no</tool_use_error>', true)])).toEqual([])
+  })
+  it('is not there when the agent could not ask it', () => {
+    expect(toBlocks([asked, answered('<tool_use_error>InputValidationError: no previews</tool_use_error>', true)])).toEqual([])
   })
 })

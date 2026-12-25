@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
 import { groupTab, provisionWorkspace, type FixtureProject } from './helpers/workspace'
 
@@ -11,7 +11,21 @@ const SIZES = [
 ]
 
 let project: FixtureProject | undefined
-test.afterEach(async () => { await project?.dispose() })
+const listSchedules = async (request: APIRequestContext) =>
+  ((await (await request.get('/api/schedules')).json()) as { schedules: { id: string; project: string }[] }).schedules.filter((s) => s.project === project!.name)
+
+test.afterEach(async ({ request }) => {
+  if (!project) return
+  try {
+    for (const { id } of await listSchedules(request)) {
+      const res = await request.delete(`/api/schedules/${id}`, { headers: { 'Content-Type': 'application/json' } })
+      expect(res.ok(), await res.text()).toBe(true)
+    }
+  } finally {
+    await project.dispose()
+    project = undefined
+  }
+})
 
 const dialog = (page: Page) => page.getByRole('dialog')
 const openDialog = (page: Page) => page.getByRole('button', { name: 'Schedules', exact: true }).click()
@@ -78,8 +92,8 @@ for (const { title, use } of SIZES) {
       await page.getByRole('combobox', { name: 'When', exact: true }).selectOption('custom')
       await expect(page.getByLabel('Cron')).toHaveValue('5 14 * * 4')
       // An agent turns it off while the form is open. A save keeps that.
-      const { schedules } = await (await request.get('/api/schedules')).json() as { schedules: { id: string }[] }
-      await request.patch(`/api/schedules/${schedules[0].id}`, { data: { enabled: false, cron: '05 14 * * 4' } })
+      const [{ id }] = await listSchedules(request)
+      await request.patch(`/api/schedules/${id}`, { data: { enabled: false, cron: '05 14 * * 4' } })
       await page.getByLabel('Prompt').fill('A new prompt')
       await page.getByRole('button', { name: 'Save' }).click()
       await expect(onOff).toHaveAttribute('aria-checked', 'false')

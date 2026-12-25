@@ -100,6 +100,7 @@
 
 /* Solarized Light palette */
 :root {
+  --touch-row: 26px; /* A row of one line in a list, on a phone. */
   --sol-base03:  #002b36;
   --sol-base02:  #073642;
   --sol-base01:  #586e75;
@@ -443,6 +444,9 @@
   contain-intrinsic-size: auto 80px;
 }
 /* It takes the place of the space below the last message. */
+/* Most chats are there before: a text for a few frames is a flash. */
+.chat-late { animation: chat-late 0.01ms 250ms both; }
+@keyframes chat-late { from { visibility: hidden; } to { visibility: visible; } }
 .chat-working { height: 24px; margin-top: -6px; padding-bottom: 6px; }
 /* The copy button of a message is below its last line, in the gap to the next block, and so
    takes no height. The block reaches into the gap, because `content-visibility` clips it. */
@@ -599,6 +603,9 @@
 /* An open row has it below, in full. */
 .chat-disclosure[aria-expanded='true'] .chat-closed-only { visibility: hidden; }
 .chat-disclosure:hover { background: var(--sol-subtle-bg); }
+/* Above the button of its row, with room for a finger. */
+.chat-peer { position: relative; padding-block: 5px; margin-block: -5px; color: var(--sol-text); }
+.chat-peer:hover { color: var(--sol-blue); text-decoration: underline; }
 .chat-notice[data-error], .chat-notice[data-error] .chat-disclosure { color: var(--sol-status-error); }
 @media (pointer: coarse) {
   .chat-disclosure { min-height: 34px; }
@@ -686,18 +693,24 @@
 @media (pointer: coarse) {
   .chat-prompt-bar { height: 34px; }
   .chat-prompt-step { width: 40px; }
-  .chat-prompt-row { min-height: 44px; }
+  .chat-prompt-row { min-height: var(--touch-row); }
   /* The keyboard of a phone is open, upright or in landscape: the room is for the messages. */
   @container ((max-width: 680px) and (max-height: 430px)) or (max-height: 240px) {
     .chat-prompt-bar { display: none; }
   }
 }
 .chat-pill {
+  height: 32px;
+  min-width: 32px;
+  padding-inline: 12px;
   background: var(--sol-float-bg);
   color: var(--sol-text-dark);
   border: 1px solid color-mix(in srgb, var(--sol-text-dim) 30%, transparent);
   box-shadow: var(--elevation-2);
 }
+.chat-pill[aria-label] { padding-inline: 0; }
+.chat-pill:hover { border-color: var(--sol-text-dim); }
+@media (pointer: coarse) { .chat-pill::after { content: ''; position: absolute; inset: -6px; } }
 /* An open question gets lower, and never goes over the prompt bar. */
 .chat-foot { padding-bottom: 12px; max-height: calc(100cqh - 34px); }
 .chat-foot > :not(.chat-question) { flex-shrink: 0; }
@@ -777,9 +790,10 @@
   border-color: color-mix(in srgb, var(--sol-blue) 58%, var(--sol-border));
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--sol-blue) 12%, transparent);
 }
-.chat-composer textarea { color: var(--sol-text-dark); line-height: var(--lh-normal); }
+.chat-composer textarea { max-height: 168px; color: var(--sol-text-dark); line-height: var(--lh-normal); }
 @media (pointer: fine) {
   .chat-composer textarea { min-height: 44px; }
+  .chat-foot:not(:has(> .chat-question)) .chat-composer textarea { max-height: max(168px, 40cqh); }
 }
 /* The box around it shows the focus. */
 .chat-composer textarea:focus-visible { outline: none; }
@@ -855,6 +869,8 @@
   line-height: var(--lh-normal);
   overflow-wrap: anywhere;
 }
+/* The card below has the same words. */
+.chat-view:has([data-asking]) [data-open-question] { display: none; }
 /* The buttons stay in view, and the questions scroll. */
 .chat-question { max-height: calc(var(--kb-viewport, 100dvh) * 0.6); }
 .chat-question-text { line-height: var(--lh-normal); overflow-wrap: anywhere; white-space: pre-wrap; padding-bottom: 2px; }
@@ -864,12 +880,11 @@
 .chat-question-input { field-sizing: content; max-height: 8lh; color: var(--sol-text-dark); border-bottom: 1px solid color-mix(in srgb, var(--sol-text-dim) 45%, transparent); }
 .chat-question-input:focus-visible { border-color: var(--sol-blue); box-shadow: none; outline: none; }
 .chat-question .chat-copy { display: none; }
+.chat-question:focus { outline: none; }
 .chat-permission-text {
   font-family: var(--font-mono); font-size: var(--text-ui-md); line-height: var(--lh-normal); color: var(--sol-text-dark);
   white-space: pre-wrap; overflow-wrap: anywhere; padding-left: 8px; border-left: 2px solid var(--sol-text-dim);
 }
-.chat-permission-old { border-color: var(--sol-red); }
-.chat-permission-new { border-color: var(--sol-diff-add); }
 .chat-question-button { height: 32px; }
 @media (pointer: coarse) { .chat-question-button { height: 44px; } }
 .chat-choice { min-height: 32px; padding-block: 5px; line-height: var(--lh-tight); overflow-wrap: anywhere; white-space: pre-wrap; background: var(--sol-editor-bg); }
@@ -1205,6 +1220,12 @@ button, input, textarea, select { text-rendering: inherit; }
   font-variant-numeric: tabular-nums;
 }
 
+/* In a narrow pane a column keeps a readable width, and the table scrolls. */
+@container preview (max-width: 640px) {
+  .markdown-preview .table-scroll table { width: max-content; min-width: 100%; }
+  .markdown-preview .table-scroll :is(th, td) { max-width: 180px; }
+}
+
 .markdown-preview th {
   text-align: left;
   background: var(--sol-code-bg);
@@ -1239,6 +1260,40 @@ button, input, textarea, select { text-rendering: inherit; }
   white-space: nowrap;
   color: var(--sol-preview-heading);
 }
+
+.markdown-preview [data-commented] {
+  background: color-mix(in srgb, var(--sol-yellow) 12%, transparent);
+  box-shadow: -6px 0 0 color-mix(in srgb, var(--sol-yellow) 12%, transparent), 6px 0 0 color-mix(in srgb, var(--sol-yellow) 12%, transparent);
+}
+
+.preview-pane { container: preview / inline-size; }
+
+.preview-comment-button {
+  position: absolute;
+  right: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: calc(4px * var(--round));
+  color: var(--sol-text-dim);
+  cursor: pointer;
+}
+.preview-comment-button:hover { background: var(--sol-hover-bg); color: var(--sol-text-dark); }
+/* `touch-reach` sets another position there. */
+@media (pointer: coarse) { .markdown-preview .preview-comment-button { position: absolute; } }
+.preview-comment-box {
+  width: 100%;
+  padding: 6px 10px;
+  resize: none;
+  border: 1px solid var(--sol-border);
+  border-radius: calc(8px * var(--round));
+  background: var(--sol-bg);
+  color: var(--sol-text-dark);
+  outline: none;
+}
+.preview-comment-box:focus { border-color: var(--sol-accent); }
 
 .markdown-preview img,
 .markdown-preview video {
@@ -1342,7 +1397,12 @@ button, input, textarea, select { text-rendering: inherit; }
 .menu-item[data-danger] { color: var(--sol-red); }
 .menu-item[data-danger]:is(:hover, :focus) { background: color-mix(in srgb, var(--sol-red) 10%, transparent); color: var(--sol-red); }
 .menu-divider { height: 1px; margin: 4px 8px; background: var(--sol-border); }
-@media (pointer: coarse) { .menu-item { min-height: 40px; } }
+@media (pointer: coarse) {
+  .menu-item { min-height: var(--touch-row); }
+  /* A wrong tap costs here. */
+  .menu-item[data-danger] { min-height: 40px; }
+  .menu-item + .menu-item[data-danger] { margin-top: 8px; }
+}
 
 /* Sidebar section-header bar — solid header surface with a faint NEUTRAL hover
    (a few % of black/white over the header tint), not the warm list-selection
@@ -1370,7 +1430,7 @@ button, input, textarea, select { text-rendering: inherit; }
   color: var(--sol-text-dim);
   transition: color 120ms cubic-bezier(0.2, 0, 0, 1), background-color 120ms;
 }
-@media (pointer: coarse) { .section-header-icon-btn { --section-icon-box: 28px; --section-icon-size: 15px; } }
+@media (pointer: coarse) { .section-header-icon-btn { --section-icon-box: 28px; --section-icon-size: 15px; height: 26px; } }
 .section-header-icon-btn :is(svg, img) {
   width: var(--section-icon-size);
   height: var(--section-icon-size);
@@ -1400,7 +1460,7 @@ button, input, textarea, select { text-rendering: inherit; }
   color: var(--sol-text-dim);
   transition: color 120ms cubic-bezier(0.2, 0, 0, 1), background-color 120ms;
 }
-@media (pointer: coarse) { .session-tab-seg { padding: 7px 6px; } }
+@media (pointer: coarse) { .session-tab-seg { padding: 5px 6px; } }
 .session-tab-seg:hover {
   color: var(--sol-text);
   background: var(--sol-subtle-bg);
@@ -1431,7 +1491,7 @@ button, input, textarea, select { text-rendering: inherit; }
 .kbd { flex-shrink: 0; display: inline-block; padding: 1px 5px; border: 1px solid var(--sol-border); border-radius: calc(4px * var(--round)); background: var(--sol-code-bg); color: var(--sol-text); font-family: var(--font-mono); font-size: var(--text-ui-xs); line-height: 16px; }
 
 /* Projects on a phone: pills on some rows, and a control for the rest (projectStrip.ts). */
-.project-strip { position: relative; display: flex; flex-wrap: wrap; padding: 8px 10px; }
+.project-strip { position: relative; display: flex; flex-wrap: wrap; row-gap: 4px; padding: 7px 10px 5px; }
 /* The session counts give the pills their width: shown before them, the pills would jump. */
 .project-strip[data-waits] { visibility: hidden; animation: project-strip-show 0s 1s forwards; }
 @keyframes project-strip-show { to { visibility: visible; } }
@@ -1441,9 +1501,9 @@ button, input, textarea, select { text-rendering: inherit; }
 .project-strip > [data-pill] { flex-shrink: 0; width: max-content; max-width: 200px; }
 /* Out of the flow, but its width can still be measured. */
 .project-strip > [data-hidden] { position: absolute; top: 0; left: 0; visibility: hidden; }
-.project-strip button { height: 34px; padding-inline: 11px !important; border: 1px solid var(--sol-border) !important; border-radius: calc(8px * var(--round)); gap: 7px; font-size: var(--text-ui-lg); }
+.project-strip button { height: var(--touch-row); padding-inline: 9px 11px !important; border: 1px solid var(--sol-border) !important; border-radius: calc(8px * var(--round)); gap: 7px; font-size: var(--text-ui-lg); }
 /* On the corner: a badge that comes or goes moves no pill. */
-.project-strip-badge { position: absolute; top: -6px; right: -5px; }
+.project-strip-badge { position: absolute; top: -7px; right: -6px; }
 .project-strip button[data-active] { border-color: var(--sol-accent) !important; }
 
 .panel-search-box {
@@ -1460,6 +1520,11 @@ button, input, textarea, select { text-rendering: inherit; }
 .panel-search-input:focus,
 .panel-search-input:focus-visible {
   outline: none;
+}
+@media (pointer: coarse) {
+  .quick-search-row { height: var(--touch-row); }
+  .quick-search-row > span { flex-shrink: 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .quick-search-row > span:last-child { flex-shrink: 1; }
 }
 .quick-search-header {
   padding: 8px 8px 6px;
@@ -1607,8 +1672,10 @@ button, input, textarea, select { text-rendering: inherit; }
   color: var(--sol-blue);
 }
 
-[data-copy-line] { cursor: pointer; }
-[data-copy-line]:hover { color: var(--sol-blue) !important; }
+[data-pick-line] { cursor: pointer; }
+[data-pick-line]:hover { color: var(--sol-blue) !important; }
+[data-pick-line][data-picked] { color: var(--sol-text-dark) !important; background: color-mix(in srgb, var(--sol-blue) 28%, transparent) !important; }
+.line-comment { display: flex; flex-direction: column; gap: 6px; padding: 6px 10px; flex-shrink: 0; border-top: 1px solid var(--sol-border); background: var(--sol-bg); color: var(--sol-text); }
 
 /* Toolbar visual separator */
 .toolbar-sep {
@@ -1644,7 +1711,7 @@ button, input, textarea, select { text-rendering: inherit; }
   :is(.touch-reach, .chat-round-button, .section-header-icon-btn) { position: relative; }
   :is(.touch-reach, .chat-round-button, .section-header-icon-btn)::after { content: ''; position: absolute; inset: -8px -2px; }
   .chat-round-button::after { inset: -7px -4px; }
-  .section-header-icon-btn::after { inset: -4px -1px; }
+  .section-header-icon-btn::after { inset: -1px; }
 }
 
 /* ═══ Reduced Motion ═══ */
@@ -1664,6 +1731,8 @@ button, input, textarea, select { text-rendering: inherit; }
 .list-row[data-selected] { background-color: color-mix(in srgb, var(--sol-blue) 15%, transparent); }
 .list-row[data-selected]::before { content: ''; position: absolute; left: 0; inset-block: 4px; width: 2px; border-radius: 1px; background: var(--sol-blue); }
 .project-strip .list-row::before { display: none; }
+.shortcut-number { position: absolute; left: -3px; top: 50%; translate: 0 -50%; width: 10px; height: 16px; display: flex; align-items: center; justify-content: center; border-radius: calc(4px * var(--round)); background: var(--sol-editor-bg); color: var(--sol-text); }
+.session-row .shortcut-number { left: 2px; }
 .list-row-icon { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 16px; }
 [role="treeitem"]:focus-visible { outline: none; }
 [role="treeitem"]:focus-visible .list-row { outline: 2px solid var(--sol-blue); outline-offset: -2px; }
@@ -1694,7 +1763,7 @@ button, input, textarea, select { text-rendering: inherit; }
 @media (hover: none) { .session-actions { pointer-events: none; } }
 @media (pointer: coarse) {
   .session-row { padding-block: 4px; overflow: hidden; }
-  .session-row[data-lines] { height: 26px; }
+  .session-row[data-lines] { height: var(--touch-row); }
   .session-row[data-lines="2"] { height: 40px; }
   .session-row[data-lines="3"] { height: 54px; }
   .session-toggle { position: relative; }

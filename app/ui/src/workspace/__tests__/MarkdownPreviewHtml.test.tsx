@@ -65,3 +65,10 @@ it('drops an event handler in the HTML of a chat message', () => {
   expect(container.querySelector('p')!.outerHTML).toBe('<p>hi</p>')
   expect(container.querySelector('a')!.target).toBe('_blank')
 })
+
+it('follows a link to a file and a line, also one that looks like a scheme', () => {
+  const onNavigateToFile = vi.fn()
+  const el = render(<MarkdownPreview content="[one](a.ts:60) [two](../b.md#x--y)" filePath="docs/a.md" projectName="p" viewportLine={1} onNavigateToFile={onNavigateToFile} />).container
+  for (const link of el.querySelectorAll('a')) fireEvent.click(link)
+  expect(onNavigateToFile.mock.calls).toEqual([[{ path: 'docs/a.ts', line: 60 }], [{ path: 'b.md', anchor: 'x--y' }]])
+})

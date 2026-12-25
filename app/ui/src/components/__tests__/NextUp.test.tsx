@@ -40,8 +40,41 @@ describe('NextUp', () => {
     rerender(strip([]))
     fireEvent.click(screen.getByRole('button'))
     expect(onOpen).toHaveBeenCalledWith(FIRST)
-    fireEvent.pointerLeave(screen.getByRole('button'))
     expect(container.textContent).toBe('')
+  })
+
+  it('goes on to the next session while the mouse rests on it', () => {
+    const [second, third] = [item('second', 1), item('third', 2)]
+    const onOpen = vi.fn()
+    const strip = (waiting: AttentionItem[], sessionName: string) => <NextUp waiting={waiting} viewed={{ project: 'shop', sessionName }} onOpen={onOpen} />
+    const { rerender } = render(strip([FIRST, second, third], 'none'))
+    const button = screen.getByRole('button')
+    fireEvent.pointerEnter(button)
+    fireEvent.click(button, { detail: 1 })
+    fireEvent.click(button, { detail: 2 })
+    fireEvent.pointerMove(button) // Before the page shows the session.
+    rerender(strip([FIRST, second, third], 'first'))
+    expect(screen.getByText('Question of second')).toBeTruthy()
+    rerender(strip([second, third], 'first'))
+    fireEvent.click(button, { detail: 1 })
+    rerender(strip([second, third], 'second'))
+    fireEvent.click(button, { detail: 1 })
+    expect(onOpen.mock.calls.map(([opened]) => opened)).toEqual([FIRST, second, third])
+  })
+
+  it('opens with its key the session that it names, but not from a dialog', () => {
+    const onOpen = vi.fn()
+    const strip = (waiting: AttentionItem[], asks = true) => <><NextUp waiting={waiting} viewed={null} onOpen={onOpen} />{asks && <div role="dialog" aria-modal="true" />}</>
+    const { rerender } = render(strip([FIRST]))
+    fireEvent.pointerEnter(screen.getByRole('button'))
+    rerender(strip([item('other', 3), FIRST]))
+    fireEvent.keyDown(window, { code: 'Digit0', metaKey: true })
+    fireEvent.keyDown(window, { code: 'Digit0', metaKey: true, ctrlKey: true })
+    expect(onOpen).not.toHaveBeenCalled()
+    rerender(strip([item('other', 3), FIRST], false))
+    fireEvent.keyDown(window, { code: 'Digit0', metaKey: true })
+    fireEvent.keyDown(window, { code: 'Digit0', metaKey: true, ctrlKey: true })
+    expect(onOpen.mock.calls).toEqual([[FIRST]])
   })
 
   it('leaves the focus where it is on a click', () => {

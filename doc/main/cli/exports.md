@@ -5,7 +5,7 @@
 Last updated: 2026-12-24 (`core/schedule`; prior: a chat page has the state of the session; prior: 2026-12-23 `core/agent/live-text`, the reply that is written now; prior: `core/agent/live`, what runs in a session; prior: `core/agent/prompts`, the open question of a session; prior: `core/agent/composer`, the skills and commands of a provider; prior: `core/agent/input-box`, the input box parser; prior: `core/agent/transcript`, the chat page read; prior: 2026-09-17 yaco-dir-layout: `core/paths` publishes the fixed-layout constants, `core/worktree`'s closure gains `paths/project.ts`; prior history-read-land) · Code: `cli/test/unit/export-audit.test.ts`, `cli/test/helpers/export-closure.ts`, `cli/test/bench/{history,summary}-stall.ts` · Parent: [README.md](README.md)
 
 `app/server` imports all exported subpaths in process today —
-`core/paths`, `core/task`, `core/agent`, `core/agent/composer`, `core/agent/input-box`, `core/agent/live`, `core/agent/live-text`, `core/agent/messages`,
+`core/paths`, `core/task`, `core/agent`, `core/agent/composer`, `core/agent/input-box`, `core/agent/menu`, `core/agent/live`, `core/agent/live-text`, `core/agent/messages`,
 `core/agent/prompts`, `core/agent/summaries`, `core/agent/transcript`, `core/agent/tmux-escape`,
 `core/schedule`, `core/worktree`, and the `core/result` / `core/errors`
 failure vocabulary that shared reads answer in. Each import is a piece of the
@@ -140,6 +140,8 @@ to work.
   11 to 53 ms for 41 Claude and 89 Codex skills.
   -> See: [providers.md](providers.md#composer)
 
+- **`core/agent/menu`** publishes `readMenu`, pure too: the caller gives the capture.
+  -> See: [providers.md](providers.md#menus)
 - **`core/agent/input-box`** publishes the input box parser. It is pure: the caller
   makes the pane capture, so a tmux process stays on the app's own async helper.
   -> See: [providers.md](providers.md#input-box)

@@ -58,7 +58,7 @@ One rule — **a step earns its cost** — and each consequence lives in exactly
 | checks follow the change: a leaf runs what its diff can break; everything runs at the key points (a milestone after its leaves merge, a leaf that goes to `main`, a deploy or push), with one push at the end, so CI does not run for each leaf (a PR keeps its own CI run) | `verify` defines both sizes; `implement` → Finish and `orchestrate` → Merge up say when |
 | one independent review of the complete change of a leaf; another round only while a critical or high finding is open, over the fixes alone | `implement` → `/code-review` |
 | evidence is filed only for a reader: reports and check output become files only for a gate or an orchestrator | `implement` → Evidence; `code-review` and `qa` only define the report |
-| context is kept lean: compact below ~60% left at a natural break, workers and self | `yaco-agent` → Context |
+| context is kept lean: compact above ~400K tokens at a natural break, workers and self | `yaco-agent` → Context |
 | agents report by one message and do not poll; the message is the event, the file is the state | `yaco-agent` → Talking between agents; `orchestrate` puts it in the worker prompt |
 
 A "too heavy / too slow" case is handled by restating one of these, not by adding a mode. Each skill carries one representation of its flow: a numbered list where the flow is linear (`implement`, `qa`), a diagram plus per-node sections where it branches (`orchestrate`).

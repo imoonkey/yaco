@@ -25,7 +25,7 @@ function ToggleChip({ on, label, dot, count, onClick, children }: {
   return (
     <button
       onClick={onClick}
-      className={`flex items-center gap-1 px-2 py-0.5 pointer-coarse:py-1.5 rounded text-ui-sm font-medium cursor-pointer transition-colors ${on ? '' : 'hover:bg-sol-hover-bg'}`}
+      className={`flex items-center gap-1 px-2 py-0.5 pointer-coarse:h-[var(--touch-row)] rounded text-ui-sm font-medium cursor-pointer transition-colors ${on ? '' : 'hover:bg-sol-hover-bg'}`}
       aria-label={label}
       aria-pressed={on}
       style={{ backgroundColor: on ? `color-mix(in srgb, ${dot ?? 'var(--sol-blue)'} 15%, transparent)` : undefined, color: on ? dot ?? 'var(--sol-blue)' : 'var(--sol-text)' }}
@@ -109,9 +109,9 @@ export function TaskGraphToolbar({ layout, stateCounts, stateFilters, worksets, 
   return (
     <div
       className="relative shrink-0 flex items-center gap-2 px-2"
-      style={{ height: isMobile ? 40 : 36, backgroundColor: 'var(--sol-header-bg)', borderBottom: '1px solid var(--sol-border)' }}
+      style={{ height: 36, backgroundColor: 'var(--sol-header-bg)', borderBottom: '1px solid var(--sol-border)' }}
     >
-      <div className={`flex items-center gap-2 min-w-0 ${isMobile ? '' : 'py-1 overflow-x-auto [scrollbar-width:none]'}`}>
+      <div className={`flex items-center gap-2 ${isMobile ? 'shrink-0' : 'min-w-0 py-1 overflow-x-auto [scrollbar-width:none]'}`}>
         {layoutControl}
 
         {showsDesktopFilters && <div className="shrink-0" style={{ width: 1, height: 16, backgroundColor: 'var(--sol-border)' }} />}
@@ -196,7 +196,7 @@ export function TaskGraphToolbar({ layout, stateCounts, stateFilters, worksets, 
           value={searchQuery}
           onChange={e => onSearchChange(e.target.value)}
           onKeyDown={e => { if (isImeKey(e.nativeEvent)) return; if (e.key === 'Enter') onSearchSubmit(); if (e.key === 'Escape') searchRef.current?.blur() }}
-          className="h-6 pointer-coarse:h-8 px-2 rounded text-ui-sm outline-none focus:border-[var(--sol-focus-border)]"
+          className="h-6 pointer-coarse:h-7 px-2 rounded text-ui-sm outline-none focus:border-[var(--sol-focus-border)]"
           style={{
             width: isMobile ? 100 : 120,
             backgroundColor: 'var(--sol-input-bg)',

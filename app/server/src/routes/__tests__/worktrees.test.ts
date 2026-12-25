@@ -45,6 +45,7 @@ interface WorktreeInfo {
   dirty: boolean
   ahead: number
   behind: number
+  rebasing?: true
 }
 
 async function fetchWorktrees(): Promise<WorktreeInfo[]> {
@@ -105,6 +106,23 @@ describe('GET /:project — worktrees', () => {
     expect(wts[0].branch).toBe('main')
     expect(wts[0].ahead).toBe(0)
     expect(wts[0].behind).toBe(0)
+  })
+
+  it('names the branch that a rebase works on, with its counts', async () => {
+    const path = join(testProjectPath, '.yaco', 'worktrees', 'feat')
+    git(['worktree', 'add', '-q', '-b', 'task/feat', path], testProjectPath)
+    for (const [dir, text] of [[path, 'mine'], [testProjectPath, 'theirs']]) {
+      await writeFile(join(dir, 'base.md'), text)
+      git(['commit', '-qam', text], dir)
+    }
+    expect(() => execFileSync('git', ['rebase', 'main'], { cwd: path, stdio: 'pipe' })).toThrow()
+    const rebasing = { branch: 'task/feat', rebasing: true, dirty: true, ahead: 1, behind: 1 }
+    expect(await fetchWorktrees()).toEqual([expect.not.objectContaining({ rebasing: true }), expect.objectContaining(rebasing)])
+
+    git(['rebase', '--abort'], path)
+    git(['checkout', '-q', '--detach'], path)
+    expect((await fetchWorktrees())[1]).toMatchObject({ branch: '(detached)' })
+    expect((await fetchWorktrees())[1]).not.toHaveProperty('rebasing')
   })
 
   it('lists primary + internal + external worktrees with status', async () => {

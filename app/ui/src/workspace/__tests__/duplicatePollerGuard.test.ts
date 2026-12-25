@@ -102,6 +102,7 @@ function workspaceProps() {
     projectPath: '/tmp/guard-proj',
     worktree: null,
     worktrees: [] as WorktreeInfo[],
+    isListCurrent: true,
     activeWorktree: null,
     onWorktreeSelect: () => {}, refreshWorktrees: async () => {},
     projects: [],

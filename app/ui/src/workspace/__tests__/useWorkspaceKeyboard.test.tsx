@@ -47,6 +47,8 @@ function makeCommands(): CommandMocks {
   return {
     splitGroup: vi.fn(),
     closeGroup: vi.fn(),
+    focusPane: vi.fn(),
+    setActiveGroup: vi.fn(),
     openRow: vi.fn(),
     openToSide: vi.fn(),
     closeFocusedSurface: vi.fn(() => true),
@@ -209,6 +211,34 @@ describe('useWorkspaceKeyboard — split chords (Cmd+\\ / Cmd+K Cmd+\\)', () => 
     cmd('k', 'KeyK')
     cmd('\\', 'Backslash')
     expect(commands.splitGroup).toHaveBeenCalledWith('group:1', 'right')
+  })
+
+  it('Cmd+K Cmd+Arrow goes to the next group and round, and to its active tab', () => {
+    const layout = normalizeLayout({
+      desktop: { kind: 'split', id: 'center', axis: 'col', children: [
+        { grow: true, node: { kind: 'tabs', id: 'group:1', tabs: [{ instanceId: 'terminal', kind: 'terminal' }], activeTab: 'terminal' } },
+        { node: { kind: 'tabs', id: 'group:2', tabs: [{ instanceId: 'editor', kind: 'editor', tabId: 'a.ts' }, { instanceId: 'terminal:2', kind: 'terminal' }], activeTab: 'terminal:2' } },
+        { node: { kind: 'tabs', id: 'group:3', tabs: [], activeTab: '' } },
+      ] },
+    })
+    const { commands } = renderKeyboard({ selection: { activeGroupId: 'group:1' }, panelLayout: layout })
+    cmd('k', 'KeyK')
+    cmd('ArrowRight', 'ArrowRight')
+    expect(commands.focusPane).toHaveBeenCalledWith('terminal', 'terminal:2')
+    const input = document.body.appendChild(document.createElement('textarea'))
+    input.focus()
+    cmd('k', 'KeyK')
+    cmd('ArrowLeft', 'ArrowLeft')
+    expect(commands.setActiveGroup).toHaveBeenCalledWith('group:3')
+    expect(document.activeElement).toBe(document.body)
+    input.remove()
+    const dialog = document.body.appendChild(document.createElement('div'))
+    dialog.setAttribute('role', 'dialog')
+    dialog.setAttribute('aria-modal', 'true')
+    cmd('k', 'KeyK')
+    cmd('ArrowRight', 'ArrowRight')
+    expect(commands.focusPane).toHaveBeenCalledTimes(1)
+    dialog.remove()
   })
 
   it('Cmd can go up and down again between Cmd+K and Cmd+\\', () => {

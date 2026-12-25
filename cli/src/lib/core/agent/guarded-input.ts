@@ -8,11 +8,11 @@ import { yacoExecutable } from "../../../package-root.ts";
 import { CliError, ErrCode } from "../errors.ts";
 import { sleepSync } from "../sleep.ts";
 import { withLock, withLockSync } from "../task/lock.ts";
-import type { SessionState } from "./model.ts";
-import { hasTypedInput, inputBoxOpen, inputImageMarks, showsDraft } from "./providers/input-box.ts";
+import { stripAnsi, type SessionState } from "./model.ts";
+import { hasTypedInput, inputBoxOpen, inputImageMarks, rowsOfOwnText, showsDraft } from "./providers/input-box.ts";
 import { readState, stateMissing, stateDir } from "./session-state.ts";
 import { isStartupBlock, screenText } from "./startup-screen.ts";
-import { captureScreen, hasSession, sendKeys } from "./tmux.ts";
+import { captureScreen, hasSession, sendKeys, sendRawKeys } from "./tmux.ts";
 
 /** A repaint can hide the box, and the TUI can still show the message before this one. */
 const INPUT_WAIT_MS = 1500;
@@ -110,6 +110,15 @@ export function assertInputOpen(target: InputTarget, {
   }
 }
 
+/** Codex says so and puts the text back into its box, where it would stop each later message. */
+export function assertKnown(target: InputTarget, text: string, screen: string): void {
+  const command = /^\/\S+/.exec(text)?.[0];
+  if (!command || !stripAnsi(screen).includes(`Unrecognized command '${command}'`)) return;
+  if (!rowsOfOwnText(screen, target.provider, text)) return;
+  const isGone = withdraw(target, text);
+  throw new CliError(ErrCode.CONFLICT, `the agent does not know the command ${command}${isGone ? "" : "; its text is still in the terminal"}`);
+}
+
 /** After the Enter. A box that is gone also took it: the text can be a command that opens a view. */
 export function assertSubmitted(target: InputTarget, text: string, marks = 0): void {
   const start = Date.now();
@@ -117,9 +126,29 @@ export function assertSubmitted(target: InputTarget, text: string, marks = 0): v
     const screen = captureScreen(target.handle);
     const held = marks > 0 ? inputImageMarks(screen, target.provider) >= marks : showsDraft(screen, target.provider, text);
     if (!held) return;
+    assertKnown(target, text, screen);
     if (Date.now() - start >= SUBMIT_WAIT_MS) throw new CliError(ErrCode.CONFLICT, "the agent did not take the Enter: the text is still in its input box");
     sleepSync(draftPoll(start));
   }
+}
+
+const WITHDRAW_MS = 5000;
+
+/** Take back a text that was pasted into an empty box and not sent. False when the box holds
+ * something else, a dialog comes, or it never showed the text: a busy TUI can still paint it. */
+export function withdraw(target: InputTarget, text: string): boolean {
+  const deadline = Date.now() + WITHDRAW_MS;
+  for (let seen = false; hasSession(target.handle) && Date.now() < deadline; seen = true) {
+    const rows = rowsOfOwnText(captureScreen(target.handle), target.provider, text, seen);
+    // After the screen: the hook of a dialog can come before its first paint.
+    const state = readState(target.handle);
+    if (rows === null || state?.createdAt !== target.createdAt || state.status === "blocked") return false;
+    if (rows === 0) return seen;
+    // Codex puts the cursor at the start of a text that it gives back.
+    sendRawKeys(target.handle, "C-e", "C-u");
+    sleepSync(DRAFT_POLL_MS * 2);
+  }
+  return false;
 }
 
 export type InputGatedSendResult = "sent" | "queued" | "timeout" | "missing";

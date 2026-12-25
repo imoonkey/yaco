@@ -31,7 +31,7 @@ export function runTextControl(e: MouseEvent, scroller: HTMLElement, onOpenFile:
 
 /** Call it after the click handler of the row has run. */
 export function holdDisclosure(e: MouseEvent, scroller: HTMLElement): void {
-  const row = (e.target as Element).closest('[data-disclosure] > [aria-expanded]')?.parentElement
+  const row = (e.target as Element).closest('[aria-expanded]')?.closest('[data-disclosure]')
   // Draw the result of the click now, to measure it.
   if (row) holdTop(scroller, row, () => flushSync(() => {}))
 }

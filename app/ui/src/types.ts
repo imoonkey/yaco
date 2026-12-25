@@ -134,7 +134,8 @@ export interface FileNode {
 
 export interface GitChange {
   path: string
-  status: 'M' | 'A' | 'D' | 'U'
+  /** U: git does not have it. C: a merge or a rebase stopped at it. */
+  status: 'M' | 'A' | 'D' | 'U' | 'C'
   /** The old path of a renamed file. */
   from?: string
 }
@@ -151,4 +152,9 @@ export interface HistorySession {
   /** Where the last turn ran. That folder can be gone. */
   cwd: string
   liveSessionName: string | null
+}
+
+/** A menu of the TUI that Chat does not show. `closes`: Escape closes it. */
+export interface OpenMenu {
+  closes: boolean
 }

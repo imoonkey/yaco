@@ -141,3 +141,15 @@ describe('a renamed session', () => {
     expect([owner.name, chatOwner(a).name]).toEqual([b, a])
   })
 })
+
+it('the draft follows a rename also when the browser cannot move the reading place', () => {
+  updateChatSession('old', () => ({ draft: 'my words' }))
+  sessionStorage.setItem('yaco-chat-place:old', '{}')
+  const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full') })
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    renameChatSessions(new Map([['old', 'a-much-longer-name']]), new Map())
+    expect(getChatSession('a-much-longer-name').page).toBeNull()
+    expect(warn).toHaveBeenCalled()
+  } finally { full.mockRestore(); warn.mockRestore() }
+})

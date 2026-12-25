@@ -19,7 +19,7 @@ const isBoundary = (block: ChatBlock) => isPrompt(messageOf(block))
 /** The agent waits for the user here. */
 const asks = (block: ChatBlock | undefined) => {
   const item = messageOf(block)
-  return item?.kind === 'assistant' && item.callId !== undefined
+  return item?.kind === 'assistant' && (item.callId ?? item.asks ?? item.isPlan) !== undefined
 }
 
 /** They give a file or a picture to the user. */

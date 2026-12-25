@@ -1,6 +1,8 @@
 // Outside the pane, so that a switch of view or tab keeps it. Draft, images, half-made answers and sent
 // messages are also in localStorage: a message that waits in the TUI may be in no log.
 import { useCallback, useSyncExternalStore } from 'react'
+import type { OpenMenu } from '../types'
+import { movePlaces, storePlace } from './storedPlace'
 import type { FrozenTail, HeldInput, SentMessage, Transcript } from './transcript'
 
 export interface ChatSession {
@@ -18,6 +20,8 @@ export interface ChatSession {
   stoppedAt: string | null
   stopping: boolean
   held: HeldInput | null
+  /** A menu of the TUI that has the keys, as far as somebody looked. */
+  menu: OpenMenu | null
   choices: Record<string, PromptChoice[]>
   /** The prompt whose answer possibly did not arrive. Its card can be gone before that is known. */
   unsureAnswer: string | null
@@ -40,7 +44,14 @@ export interface PromptChoice {
 export const NO_CHOICE: PromptChoice = { options: [], other: false, text: '' }
 export const isComplete = ({ options, other, text }: PromptChoice) => (other ? text.trim() !== '' : options.length > 0)
 
-const EMPTY: ChatSession = { draft: '', images: [], uploading: 0, imageError: null, imagesUnsaved: false, sent: [], page: null, place: null, endRequests: 0, stoppedAt: null, stopping: false, held: null, choices: {}, unsureAnswer: null }
+/** `choice` after a tap on an option. */
+export function withOption({ multiSelect }: { multiSelect: boolean }, choice: PromptChoice, index: number): PromptChoice {
+  if (!multiSelect) return { ...choice, options: [index], other: false }
+  const { options: held } = choice
+  return { ...choice, options: held.includes(index) ? held.filter(i => i !== index) : [...held, index] }
+}
+
+const EMPTY: ChatSession = { draft: '', images: [], uploading: 0, imageError: null, imagesUnsaved: false, sent: [], page: null, place: null, endRequests: 0, stoppedAt: null, stopping: false, held: null, menu: null, choices: {}, unsureAnswer: null }
 const sessions = new Map<string, ChatSession>()
 const listeners = new Set<() => void>()
 
@@ -65,9 +76,11 @@ function loadList<T>(key: string): T[] {
   }
 }
 
-/** The answer to a request that was out at the reload never comes: the log decides. */
+/** The answer to a request that was out at the reload never comes: the log decides. One that waited
+ * for a denial possibly never went out. */
 const loadSent = (handle: string): SentMessage[] =>
-  loadList<SentMessage>(sentKey(handle)).filter(m => !m.seen).map(m => (m.state === 'sending' ? { ...m, state: 'pending' } : m))
+  loadList<SentMessage>(sentKey(handle)).filter(m => !m.seen)
+    .map(({ waits, ...m }) => (m.state === 'sending' ? { ...m, state: waits ? 'unconfirmed' : 'pending' } : m))
 
 type Choices = ChatSession['choices']
 const loadChoices = (handle: string): Choices => Object.fromEntries(loadList<[string, PromptChoice[]]>(choicesKey(handle)))
@@ -123,6 +136,8 @@ export function updateChatSession(handle: string, change: (session: ChatSession)
   write(sentKey(handle), next.sent !== session.sent, toJson(next.sent))
   write(imagesKey(handle), next.images !== session.images, toJson(next.images))
   write(choicesKey(handle), next.choices !== session.choices, choicesJson(next.choices))
+  // Without a page the cache dropped it, and the place is still good for a new read.
+  if (next.place !== session.place && next.page) storePlace(handle, next.page.logId, next.place)
   next.imagesUnsaved = (next.images.length > 0 && unsaved.has(imagesKey(handle)))
     || (next.sent.some(m => m.images?.length) && unsaved.has(sentKey(handle)))
   sessions.set(handle, next)
@@ -184,6 +199,7 @@ function join(present: ChatSession, moved: ChatSession): ChatSession {
  * share that, and one moves it. A rename can be reported twice, so a name with nothing replaces
  * nothing. */
 export function renameChatSessions(renames: ReadonlyMap<string, string>, stored: ReadonlyMap<string, string>): void {
+  movePlaces(renames)
   // All are taken out first: a new name can be the old name of another one.
   const moves = [...renames].map(([from, to]) => ({ to, isStored: stored.get(from) === to, ...takeOut(from, stored.get(from) === to) }))
   for (const { to, isStored, session, owner } of moves) {
@@ -201,8 +217,10 @@ export function renameChatSessions(renames: ReadonlyMap<string, string>, stored:
   for (const listener of listeners) listener()
 }
 
-export const showChatEnd = (handle: string): void =>
+export function showChatEnd(handle: string): void {
+  storePlace(handle, null, null) // A chat that was not open since the reload has it only there.
   updateChatSession(handle, ({ endRequests }) => ({ place: null, endRequests: endRequests + 1 }))
+}
 
 export function useChatSession(handle: string): ChatSession {
   return useSyncExternalStore(subscribe, useCallback(() => getChatSession(handle), [handle]))

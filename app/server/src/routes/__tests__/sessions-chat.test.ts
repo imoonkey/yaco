@@ -274,6 +274,15 @@ describe('POST /:handle/send', () => {
     expect(recorded('yaco.stdin')).toBe(text)
   })
 
+  it('leaves a draft in the input box, but not in a dialog', async () => {
+    writeState('worker', 'idle')
+    expect((await post('/worker/send', { text: 'a.ts:3', draft: true })).status).toBe(200)
+    expect(recorded('yaco.argv')).toBe('agent\nsend\nworker\n--stdin\n--draft\n--json\n')
+    writeState('worker', 'blocked', { blockReason: 'permission' })
+    expect((await post('/worker/send', { text: 'a.ts:3', draft: true })).status).toBe(409)
+    expect((await post('/worker/send', { text: 'a.ts:3', draft: true, images: ['a.png'] })).status).toBe(400)
+  })
+
   it('sends while the agent is processing', async () => {
     writeState('worker', 'processing')
     expect((await post('/worker/send', { text: 'queue this' })).status).toBe(200)
@@ -399,6 +408,28 @@ describe('POST /continue-stopped', () => {
   it.each([[undefined], [[]], [['--all']], ['one']])('refuses %j', async (sessions) => {
     expect((await post('/continue-stopped', { sessions })).status).toBe(400)
     expect(recorded('yaco.argv')).toBeNull()
+  })
+})
+
+describe('GET /:handle/menu', () => {
+  const get = async () => (await sessionRoutes.request('/worker/menu')).json()
+  const MENU = '▔▔▔▔▔\n  Usage\n\n  ←/→ to switch · esc to close'
+
+  it('says that a menu is open, and if Escape closes it', async () => {
+    writeState('worker', 'idle')
+    writeFileSync(join(calls, 'screen'), MENU)
+    expect(await get()).toEqual({ menu: { closes: true } })
+    writeFileSync(join(calls, 'screen'), MENU.replace('close', 'go back'))
+    expect(await get()).toEqual({ menu: { closes: false } })
+    writeFileSync(join(calls, 'screen'), GHOST)
+    expect(await get()).toEqual({ menu: null })
+  })
+
+  it('leaves a session that waits for an answer to its card', async () => {
+    writeState('worker', 'blocked')
+    writeFileSync(join(calls, 'screen'), MENU)
+    expect(await get()).toEqual({ menu: null })
+    expect(recorded('tmux.argv')).toBeNull()
   })
 })
 

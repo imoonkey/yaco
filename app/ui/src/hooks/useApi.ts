@@ -1,5 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react'
-import type { Project, AgentSession, FileNode, GitChange, SessionProvider, HistorySession, ProviderUsage, ProviderAccounts, AccountUseResult, ChatPrompt, PromptReply } from '../types'
+import type { Project, AgentSession, FileNode, GitChange, SessionProvider, HistorySession, ProviderUsage, ProviderAccounts, AccountUseResult, ChatPrompt, OpenMenu, PromptReply } from '../types'
 import type { ComposerCatalog } from '../chat/picker'
 import type { LiveTurn } from '../chat/live'
 import type { ChatPage } from '../chat/transcript'
@@ -523,6 +523,10 @@ export async function sendToSession(name: string, text: string, images: string[]
   await postJson(`/sessions/${encodeURIComponent(name)}/send`, { text, images }, SESSION_LIMIT_MS + images.length * SEND_IMAGE_LIMIT_MS)
 }
 
+/** Into its empty input box, and not sent. */
+export const draftToTerminal = (name: string, text: string): Promise<void> =>
+  postJson(`/sessions/${encodeURIComponent(name)}/send`, { text, draft: true }, SESSION_LIMIT_MS)
+
 export async function uploadImage(image: Blob): Promise<string> {
   return (await write<{ name: string }>('POST', `${API}/uploads`, image, UPLOAD_LIMIT_MS)).data.name
 }
@@ -553,6 +557,14 @@ export const continueStopped = (sessions: string[]): Promise<void> =>
 /** `inputHeld`: the input box of the terminal holds text after the stop. */
 export function interruptSession(name: string): Promise<{ inputHeld: boolean }> {
   return postJson(`/sessions/${encodeURIComponent(name)}/interrupt`, undefined, SESSION_LIMIT_MS)
+}
+
+export async function fetchMenu(name: string): Promise<OpenMenu | null> {
+  return (await fetchChatJson<{ menu: OpenMenu | null }>(`/sessions/${encodeURIComponent(name)}/menu`, new AbortController().signal)).menu
+}
+
+export async function closeMenu(name: string): Promise<void> {
+  await postJson(`/sessions/${encodeURIComponent(name)}/close-menu`, undefined, SESSION_LIMIT_MS)
 }
 
 export function fetchComposerCatalog(name: string, signal: AbortSignal): Promise<ComposerCatalog> {

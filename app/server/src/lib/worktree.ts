@@ -1,4 +1,5 @@
-import { existsSync, realpathSync } from 'fs'
+import { existsSync, readFileSync, realpathSync } from 'fs'
+import { join, resolve } from 'path'
 import type { ExecFileException } from 'child_process'
 import { worktreePath, worktreeBranch } from 'yaco-cli/core/worktree'
 import { readGit } from './read-git'
@@ -17,6 +18,8 @@ export interface WorktreeEntry {
   branch: string     // "task/foo" | "(detached)" | "(bare)"
   head: string       // "" for a bare entry
   isPrimary: boolean // git always lists it first
+  /** HEAD is detached until the rebase of `branch` ends. */
+  rebasing?: true
 }
 
 export interface AheadBehind {
@@ -104,11 +107,27 @@ const runningLists = new Map<string, Promise<WorktreeEntry[]>>()
 
 const lastLists = new Map<string, WorktreeEntry[]>()
 
+function readText(path: string): string {
+  try {
+    return readFileSync(path, 'utf-8').trim()
+  } catch {
+    return ''
+  }
+}
+
+function withRebase(entry: WorktreeEntry): WorktreeEntry {
+  if (entry.branch !== '(detached)') return entry
+  const link = /^gitdir: (.+)$/m.exec(readText(join(entry.path, '.git')))?.[1]
+  const gitDir = resolve(entry.path, link ?? '.git')
+  const ref = readText(join(gitDir, 'rebase-merge/head-name')) || readText(join(gitDir, 'rebase-apply/head-name'))
+  return ref.startsWith('refs/heads/') ? { ...entry, branch: ref.slice('refs/heads/'.length), rebasing: true } : entry
+}
+
 /** Git also lists a worktree whose folder was deleted without `git worktree remove`. */
 async function readWorktreeList(primaryRoot: string): Promise<WorktreeEntry[]> {
   try {
     const listed = parseWorktreeList(await git(ONCE, primaryRoot, ['worktree', 'list', '--porcelain']))
-    const entries = listed.filter(({ path, isPrimary }) => isPrimary || existsSync(path))
+    const entries = listed.filter(({ path, isPrimary }) => isPrimary || existsSync(path)).map(withRebase)
     lastLists.set(primaryRoot, entries)
     return entries
   } catch (e) {

@@ -11,6 +11,7 @@ import { formatDuration } from './duration'
 import type { ChatPlace, FileRef } from './filePaths'
 import { ImageStrip } from './ImageStrip'
 import type { LiveText } from './live'
+import type { ChatPeers } from './useChatPeers'
 import { MarkdownText } from './MarkdownText'
 import { NoticeText } from './NoticeText'
 import { PromptBar } from './PromptBar'
@@ -24,7 +25,7 @@ import { clockTime, fullTime, shortTime } from './time'
 import { foldsAfter, foldTurns, type ChatRow } from './turnFold'
 import { TurnFoldRow } from './TurnFoldRow'
 import { copy, holdDisclosure, runTextControl } from './textControls'
-import { usePromptNav } from './usePromptNav'
+import { LIVE_ANSWER, usePromptNav } from './usePromptNav'
 import { useReadingPlace } from './useReadingPlace'
 import { UserText } from './UserText'
 import { WorkingLine, type Work } from './WorkingLine'
@@ -59,6 +60,8 @@ export interface MessageListProps {
   /** Absent when the files cannot open: a path is then text. Must be stable. */
   place?: ChatPlace
   onOpenFile: (file: FileRef) => void
+  /** Must be stable. */
+  peers?: ChatPeers
   onNearStart: (near: boolean) => void
   onWantAll: (want: boolean) => void
   onDismiss: (id: number) => void
@@ -66,7 +69,7 @@ export interface MessageListProps {
 }
 
 /** Key it by the epoch of the transcript: scroll, freeze and open rows are those of one content. */
-export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitle = 'Your prompts', page, sent, preview, busy, turnOpen, work, running, process, visible, openAgent, onOpenAgent, place, onOpenFile, onNearStart, onWantAll, onDismiss, onAnswer }: MessageListProps) {
+export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitle = 'Your prompts', page, sent, preview, busy, turnOpen, work, running, process, visible, openAgent, onOpenAgent, place, onOpenFile, peers, onNearStart, onWantAll, onDismiss, onAnswer }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const olderRef = useRef<HTMLDivElement>(null)
   const { place: kept, leaveAt } = useReadingPlace(placeKey, page, scrollerRef)
@@ -92,7 +95,7 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
   const working = useMemo(() => new Set(
     [...foldSubagents(items, { process, running, pendingFrom }).values()].filter(({ state }) => state === 'running').map(({ callId }) => callId),
   ), [items, process, running, pendingFrom])
-  const rows = useMemo(() => foldTurns(toBlocks(items), working, hasOlder), [items, working, hasOlder])
+  const rows = useMemo(() => foldTurns(toBlocks(items, page.items), working, hasOlder), [items, page.items, working, hasOlder])
   const drawn = useMemo(() => blocksIn(rows, span), [rows, span])
   const hasUndrawn = rows.length > span.from
   const subagents: SubagentRows = useMemo(
@@ -111,9 +114,10 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
 
   const prompts = useMemo(() => liveItems(page.items).filter(isUserPrompt), [page.items])
   const nav = usePromptNav({
-    scrollerRef, prompts, drawn: tail, hasOlder, onWantAll,
+    scrollerRef, prompts, drawn: tail, showsEnd, hasOlder, onWantAll,
     freezeAt: (key, opensTurn) => {
-      const all = foldTurns(toBlocks(visibleItems(page.items, page.end)), working, hasOlder)
+      if (key === LIVE_ANSWER) return flushSync(() => setFrozen(held => held ?? { end: page.end, sent, preview }))
+      const all = foldTurns(toBlocks(visibleItems(page.items, page.end), page.items), working, hasOlder)
       const around = spanAround(all, key)
       if (!around) return
       flushSync(() => {
@@ -137,7 +141,8 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
   const rest = useRef<ReturnType<typeof setTimeout>>(undefined)
   // The kept place can be at the end in a list that is higher now, and no scroll event says so.
   useLayoutEffect(() => {
-    if (kept?.frozen.span?.to === 0 && scrollerRef.current!.scrollTop > -BOTTOM_PX) setFrozen(null)
+    const { scrollTop, clientHeight } = scrollerRef.current!
+    if (kept?.frozen.span?.to === 0 && clientHeight > 0 && scrollTop > -BOTTOM_PX) setFrozen(null)
   }, [kept])
   useLayoutEffect(() => {
     if (kept?.frozen.span?.to) rest.current = setTimeout(drawLater, SCROLL_REST_MS)
@@ -203,6 +208,8 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
     <div className="relative flex-1 min-h-0">
       <div
         ref={scrollerRef}
+        role="region"
+        aria-label="Conversation"
         data-testid="chat-scroller"
         className="chat-scroller h-full flex flex-col-reverse overflow-y-auto overflow-x-hidden"
         onScroll={onScroll}
@@ -220,7 +227,7 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
           <Blocks
             handle={handle} log={log} rows={drawn} laidFrom={frozen?.laidFrom} asked={asked} questionId={`${page.logId} ${asked?.key}`} onAnswer={stillOpen ? onAnswer : null}
             disclosures={disclosures} running={running} pendingFrom={pendingFrom} place={place} renderIn={renderIn}
-            subagents={subagents}
+            subagents={subagents} peers={peers}
           />
           {/* As its record will be drawn, so that the change to it moves nothing. */}
           {showsEnd && tail.preview && (
@@ -243,13 +250,15 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
           </div>
         </div>
       </div>
-      {(tail.hasNew || !showsEnd) && (
+      {frozen && (
         <button
           type="button"
+          aria-label={tail.hasNew ? undefined : 'Newest messages'}
+          onMouseDown={e => e.preventDefault()}
           onClick={jumpToEnd}
-          className="chat-pill absolute left-1/2 -translate-x-1/2 bottom-3 inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-ui-md font-medium cursor-pointer"
+          className="chat-pill absolute left-1/2 -translate-x-1/2 bottom-3 inline-flex items-center justify-center gap-1 rounded-full text-ui-md font-medium cursor-pointer"
         >
-          {tail.hasNew ? 'New messages' : 'Newest messages'} <ArrowDown size={12} aria-hidden="true" />
+          {tail.hasNew && 'New messages '}<ArrowDown size={tail.hasNew ? 12 : 16} aria-hidden="true" />
         </button>
       )}
     </div>
@@ -264,7 +273,7 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
   )
 }
 
-interface BlocksProps extends Pick<MessageListProps, 'handle' | 'running' | 'place' | 'onAnswer'> {
+interface BlocksProps extends Pick<MessageListProps, 'handle' | 'running' | 'place' | 'peers' | 'onAnswer'> {
   log: ChatLogRef | null
   rows: ChatRow[]
   laidFrom: number | undefined
@@ -276,21 +285,23 @@ interface BlocksProps extends Pick<MessageListProps, 'handle' | 'running' | 'pla
   renderIn: (folder?: string | null) => (text: string) => string
 }
 
-const Blocks = memo(function Blocks({ handle, log, rows, laidFrom, asked, questionId, onAnswer, disclosures, subagents, running, pendingFrom, place, renderIn }: BlocksProps) {
+const Blocks = memo(function Blocks({ handle, log, rows, laidFrom, asked, questionId, onAnswer, disclosures, subagents, running, pendingFrom, place, peers, renderIn }: BlocksProps) {
   const askedItem = useMemo(() => asked && { ...asked, text: textAboveChoices(asked) }, [asked])
   const drawBlock = (block: ChatBlock, isLaid: boolean) => (
     <div
       key={block.key} className="chat-block" data-block={block.key}
       data-prompt={block.kind === 'message' && isUserPrompt(block.item) ? block.key : undefined}
       data-laid={isLaid || (laidFrom !== undefined && Number.parseInt(block.key, 10) >= laidFrom) || undefined}
-      data-copyable={(block.kind === 'message' && block.item.kind === 'assistant') || undefined}
+      data-copyable={(block.kind === 'message' && block.item.kind === 'assistant' && !block.isOpenQuestion) || undefined}
+      data-turn-end={(block.kind === 'message' && block.item.kind === 'turn_end') || undefined}
+      data-open-question={(block.kind === 'message' && block.isOpenQuestion) || undefined}
     >
       {block.kind === 'tools'
         ? <ToolGroup steps={block.steps} log={log} running={running} disclosures={disclosures} pendingFrom={pendingFrom} place={place} renderIn={renderIn} />
         : block.kind === 'subagents'
         ? <SubagentGroup items={block.items} rows={subagents} />
         : (asked?.key !== block.key || asked.questions.length === 1)
-          && <Message log={log} item={askedItem?.key === block.key ? askedItem : block.item} render={renderIn(block.item.folder)} open={disclosures.open.has(block.key)} onToggle={disclosures.set} />}
+          && <Message log={log} item={askedItem?.key === block.key ? askedItem : block.item} render={renderIn(block.item.folder)} peers={peers} open={disclosures.open.has(block.key)} onToggle={disclosures.set} />}
       {asked?.key === block.key && (
         <AsyncQuestion handle={handle} id={questionId} questions={asked.questions} onAnswer={onAnswer} />
       )}
@@ -315,10 +326,11 @@ function rendererByFolder(place: ChatPlace | undefined): (folder?: string | null
   }
 }
 
-const Message = memo(function Message({ log, item, render, open, onToggle }: {
+const Message = memo(function Message({ log, item, render, peers, open, onToggle }: {
   log: ChatLogRef | null
   item: MessageItem
   render: (text: string) => string
+  peers?: ChatPeers
   open: boolean
   onToggle: (ids: string[], open: boolean) => void
 }) {
@@ -326,7 +338,7 @@ const Message = memo(function Message({ log, item, render, open, onToggle }: {
     case 'user':
       return <UserMessage log={log} item={item} open={open} onToggle={onToggle} />
     case 'agent':
-      return <AgentText id={item.key} from={item.from} text={item.text} open={open} onToggle={onToggle} />
+      return <AgentText id={item.key} from={item.from} onOpenPeer={peers?.opens(item.from, item.ts) ? () => peers.open(item.from, item.ts) : undefined} text={item.text} open={open} onToggle={onToggle} />
     case 'assistant':
       return <AssistantText text={item.text} ts={item.ts} render={render} />
     case 'notice':
@@ -363,7 +375,7 @@ function AssistantText({ text, ts, render }: { text: string; ts?: string | null;
     <>
       <MarkdownText text={text} render={render} kind="assistant" />
       {ts && <time className="chat-time" dateTime={ts} title={fullTime(ts)}>{shortTime(ts)}</time>}
-      <button type="button" className="chat-copy" aria-label="Copy message" onClick={() => void copy(text)}>
+      <button type="button" tabIndex={-1} className="chat-copy" aria-label="Copy message" onClick={() => void copy(text)}>
         <Copy size={12} aria-hidden="true" />
       </button>
     </>
@@ -377,10 +389,7 @@ function SentBubble({ message, waits, onDismiss, open, onToggle }: {
   open: boolean; onToggle: (ids: string[], open: boolean) => void
 }) {
   const unconfirmed = message.state === 'unconfirmed'
-  const hint = [
-    message.state === 'pending' && waits && 'Queued',
-    !unconfirmed && isCommand(message) && 'Menus open in Terminal',
-  ].filter(Boolean).join(' · ')
+  const hint = message.state === 'pending' && waits && 'Queued'
   return (
     <div className="flex flex-col items-end gap-1" data-testid="chat-sent" data-state={message.state}>
       <ImageStrip urls={(message.images ?? []).map(uploadUrl)} />

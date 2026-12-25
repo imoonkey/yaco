@@ -154,7 +154,7 @@ export function ScheduleForm({ schedule, projects, defaultProject, timeZone, onD
             Delete
           </button>
         )}
-        <button type="button" onClick={onCancel} className="ml-auto px-3 h-8 rounded-md cursor-pointer text-[var(--sol-text)] hover:bg-[var(--sol-hover-bg)]">
+        <button type="button" disabled={busy} onClick={onCancel} className="ml-auto px-3 h-8 rounded-md cursor-pointer disabled:opacity-50 text-[var(--sol-text)] hover:bg-[var(--sol-hover-bg)]">
           Cancel
         </button>
         <button type="submit" disabled={busy} className="px-3 h-8 rounded-md cursor-pointer bg-[var(--sol-accent)] text-[var(--sol-base3)] disabled:opacity-50">

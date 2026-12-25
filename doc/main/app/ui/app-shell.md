@@ -34,7 +34,7 @@ Top bar (hidden on mobile via `useIsMobile()` conditional rendering, 40px height
 
 ### Next Session
 
-`NextUp` shows the first item of **Needs you** that has a session, in the order of the bell, but not the session on the screen: its name, what it asks, and how many more wait. A click opens it, as a click on its row in the bell does, and leaves the focus where it is. With nothing to show, the strip is not there and its place stays empty. While a pointer or the focus is on the strip, its session does not change.
+`NextUp` shows the first item of **Needs you** that has a session, in the order of the bell, but not the session on the screen: its name, what it asks, and how many more wait. A click or `Cmd+Ctrl+0` opens it, as a click on its row in the bell does; the click does not take the focus itself. With nothing to show, the strip is not there and its place stays empty. While a pointer or the focus is on the strip, its session does not change, until a click opens it: then the strip shows the next one, so clicks without a move of the mouse go through all that wait. The second click of a double click does nothing.
 
 The strip gets the width that the quota rail and the controls leave, 560 px at most. Below 200 px it is not shown. The parts beside it do not move when it comes or goes.
 
@@ -108,6 +108,6 @@ For installed/mobile use, `npm run start:app` builds the UI and has the Hono ser
 
 ## An old page, and an error while drawing
 
-- **A deploy removes the files of the old build.** A page from before it fails when it first needs a file that loads later, for example the terminal. `lib/staleBuild.ts` then loads the page again, one time in 10 s, and the page has the new build. The view and the drafts are in the storage of the browser, so they stay. The Chat and the Markdown preview load ahead (`lib/loadAhead.ts`), about 2 s after the load event when the page is idle, so a page has them before a deploy, and they draw at once at the first use (`lib/lazyAhead.ts`). A failure there loads nothing again. The 404 of a file has `Vary: *`, because Safari keeps that of a preloaded script also after a reload.
+- **A deploy removes the files of the old build.** A page from before it fails when it first needs a file that loads later, for example the terminal. `lib/staleBuild.ts` then loads the page again, one time in 10 s, and the page has the new build. While the page shows "Loading the new version…", `useFrozenHistory` leaves the history alone, because `history.go` cancels a reload whose document has not come yet. After 3 s that view has a Reload button. The view and the drafts are in the storage of the browser, so they stay. The Chat and the Markdown preview load ahead (`lib/loadAhead.ts`), about 2 s after the load event when the page is idle, so a page has them before a deploy, and they draw at once at the first use (`lib/lazyAhead.ts`). A failure there loads nothing again. The 404 of a file has `Vary: *`, because Safari keeps that of a preloaded script also after a reload.
 - **Any other error while drawing** shows a message and a Reload button (`AppErrorBoundary`). Without it React removes the whole app and the page is blank.
 - Tests: `ui/tests/e2e/stale-page.spec.ts`.

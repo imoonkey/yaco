@@ -49,7 +49,7 @@ interface UseWorkspaceSessionSectionOpts {
   projectName: string
   clickSession: (name: string) => void
   openRow: (row: AgentSession, beside?: boolean) => void
-  showChangesOf: (folder: string) => void
+  showChangesOf: (folder: string, agent: string) => void
   refreshSessions: () => Promise<void>
 }
 
@@ -302,7 +302,7 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
         onPin={() => { settle(); sessionsMgr.togglePin(s.name) }}
         onRename={s.provider !== 'shell' && !newName ? (newName) => { void sessionsMgr.handleRenameSession(s, newName) } : undefined}
         onContinue={s.provider !== 'shell' && s.project === opts.projectName ? (provider) => { void sessionsMgr.handleContinueSession(s, provider) } : undefined}
-        onShowChanges={s.sessionPath && s.project === opts.projectName ? () => opts.showChangesOf(s.sessionPath!) : undefined}
+        onShowChanges={s.sessionPath && s.project === opts.projectName ? () => opts.showChangesOf(s.sessionPath!, s.name) : undefined}
         onMarkSubtreeRead={hasChildren ? () => { void sessionsMgr.markSubtreeRead(s) } : undefined}
         {...(isPinned ? {
           onDragStart: (e: React.DragEvent) => { e.dataTransfer.setData('text/plain', s.name); e.dataTransfer.effectAllowed = 'move'; setDraggedSession(s.name) },

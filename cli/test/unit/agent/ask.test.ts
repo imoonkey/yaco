@@ -180,4 +180,20 @@ describe("a message of the user to the agent", () => {
     ["with another question", "> Merge pull request 12? Or 13?\nMy answer: 13"],
     ["of another agent", markAgentMessage({ from: "w-1", text: `${QUOTE}\nMy answer: yes` })],
   ])("%s leaves it open", async (_, prompt) => expect(await isOpenAfter(prompt)).toBe(true));
+
+  it("leaves it open when a timer sent it: a session of a schedule with no message of the user can be closed", async () => {
+    const prompt = `${QUOTE}\nMy answer: yes`;
+    const log = join(home, "log.jsonl");
+    writeFileSync(log, `${JSON.stringify({ type: "user", promptId: "A", promptSource: "system", message: { content: prompt } })}\n`);
+    await ask(MERGE, caller("lead"));
+    await runHookEventForSession(readState("lead")!, "UserPromptSubmit", { session_id: "id-lead", prompt, prompt_id: "A", transcript_path: log });
+    expect(readState("lead")!.userAt).toBeUndefined();
+    expect(await readAsks("id-lead")).toHaveLength(1);
+  });
+
+  it("leaves it open when it is the prompt of a schedule", async () => {
+    session("lead", { spawnedBy: "schedule" });
+    expect(await isOpenAfter(`${QUOTE}\nMy answer: yes`)).toBe(true);
+    expect(readState("lead")!.userAt).toBeUndefined();
+  });
 });

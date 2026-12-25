@@ -2,7 +2,7 @@
 
 import { inboxMessage, parseAgentMessages } from "../agent-message.ts";
 import { stripAnsi } from "../model.ts";
-import { formatQuestion, type ClaudeQuestion } from "./output.ts";
+import { questionTexts, type ClaudeQuestion } from "./output.ts";
 import { claudeContext, codexContext, type SessionContext } from "./session-context.ts";
 import { diffOf, diffOfFiles, signedLines, toolText, type Clipped, type Diff } from "./transcript-diff.ts";
 
@@ -24,8 +24,8 @@ export type ChatContent =
   /** `isError`: the provider stopped the turn, for example at a usage limit. `finished`: the `callId`
    * of the subagent of which the text says no more than that it is done. */
   | { kind: "notice"; text: string; isError?: true; finished?: string }
-  /** `callId`: it waits for an answer of the user. */
-  | { kind: "assistant"; text: string; questions?: AsyncQuestion[]; callId?: string }
+  /** `asks`: the call of a dialog with these questions. */
+  | { kind: "assistant"; text: string; questions?: AsyncQuestion[]; callId?: string; asks?: string; isPlan?: true }
   | { kind: "info"; text: string; answers?: string[] }
   | { kind: "agent"; from: string; text: string }
   | { kind: "subagent"; callId: string; name: string; role?: string; agentId?: string }
@@ -311,12 +311,16 @@ function subagent(callId: Json, name: Json, role: Json, agentId?: Json): ChatCon
   };
 }
 
+const dialogText = (text: string, facts: { asks: string } | { isPlan: true }): ChatContent[] =>
+  message("assistant", text).map((item) => ({ ...item, ...facts }) as ChatContent);
+
 function claudeToolUse(block: Json): ChatContent[] {
   const { id, name, input } = block;
   if ((name === "Agent" || name === "Task") && typeof input?.prompt === "string") return [subagent(id, input.description ?? input.prompt, input.subagent_type)];
-  const ask = (text: string) => message("assistant", text).map((item) => ({ ...item, callId: required(id) }) as ChatContent);
-  if (name === "AskUserQuestion" && Array.isArray(input?.questions)) return ask(formatQuestion(input.questions as ClaudeQuestion[]));
-  if (name === "ExitPlanMode" && typeof input?.plan === "string") return ask(input.plan);
+  if (name === "AskUserQuestion" && Array.isArray(input?.questions)) {
+    return dialogText(questionTexts(input.questions as ClaudeQuestion[]).join("\n\n"), { asks: required(id) });
+  }
+  if (name === "ExitPlanMode" && typeof input?.plan === "string") return dialogText(input.plan, { isPlan: true });
   if (name === "Bash") {
     const { command = "", description, run_in_background: isBackground } = input ?? {};
     const call = toolCall(id, "run", name, description || commandSummary(String(command)), String(command));

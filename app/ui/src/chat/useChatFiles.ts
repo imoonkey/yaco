@@ -21,7 +21,19 @@ export function useChatFiles(handle: string, sessionPath: string | undefined): C
   const now = useRef({ project, commands, place })
   useEffect(() => { now.current = { project, commands, place } })
 
+  const acts = useRef(0)
+  useEffect(() => {
+    const count = () => { acts.current++ }
+    window.addEventListener('pointerdown', count, true)
+    window.addEventListener('keydown', count, true)
+    return () => {
+      window.removeEventListener('pointerdown', count, true)
+      window.removeEventListener('keydown', count, true)
+    }
+  }, [])
+
   const open = useCallback((file: FileRef) => {
+    const actsBefore = acts.current
     const { project: { name: projectName, worktree }, place } = now.current
     if (!place) return
     const inRoot = (path: string) => path.slice(place.root.length + 1)
@@ -48,10 +60,9 @@ export function useChatFiles(handle: string, sessionPath: string | undefined): C
       if (now.current.place?.root !== place.root) return
       if (path === undefined) return void toast.error(`File not found: ${file.name}`)
       if (unsure) toast(`Opened ${inRoot(path)}. The agent can mean another ${file.name}.`)
-      if (file.line === undefined) now.current.commands.openFile(inRoot(path))
-      else now.current.commands.openFileAtLine(inRoot(path), file.line)
+      now.current.commands.followLink({ path: inRoot(path), line: file.line, keepFocus: acts.current !== actsBefore })
     }, (e: unknown) => { toast.error(`Cannot open ${file.name}: ${errorText(e)}`) })
   }, [handle])
 
-  return { place, open, showChanges: commands.showChangesOf }
+  return { place, open, showChanges: folder => commands.showChangesOf(folder, handle) }
 }

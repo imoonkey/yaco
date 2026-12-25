@@ -265,7 +265,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         write('todo.md', 'of the root')
         session.write('workIn', join(project.path, 'docs/review'), 'I wrote `todo.md:1`, not `none.md`.')
         session.write('workIn', project.path, 'Back in the root.')
-        const opened = (text: string) => expect(page.locator('.cm-content').getByText(text)).toBeVisible()
+        const opened = (text: string) => expect(page.locator('.markdown-preview:not(.chat-markdown)').getByText(text)).toBeVisible()
         await openChat(page, project, session, device)
         await button(page, 'none.md').click()
         await saysMissing(page, 'none.md')

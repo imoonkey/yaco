@@ -1,0 +1,44 @@
+
+  [38;5;250m⎿  [38;5;247mKept model as [38;5;111mHaiku 5.5[39m
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mSettings  [0mStatus  [1;7m Config [0m  Usage   Stats
+
+  [38;5;27m⌕ [38;5;240mSearch settings…[39m
+
+[38;5;240m  ❯ [39mAuto-compact                                              [38;5;240mon[39m
+[38;5;240m    [39mAuto-compact window                                       [38;5;240mauto (400k tokens) ›[39m
+[38;5;240m    [39mIdle compaction                                           [38;5;240mon[39m
+[38;5;240m    [39mVoice requests while locked                               [38;5;240moff[39m
+[38;5;240m    ⚠ When on, anyone nearby could use a voice call to control this computer, including its files, browser, and[39m
+[38;5;240m    credentials, even while it’s locked. Voice requests also need this where Claude Code can’t tell if it’s locked.[39m
+[38;5;240m    [39mContinue automatically at usage limit                     [38;5;240mon[39m
+[38;5;240m    [39mUnattended commands from cloud sessions on this computer  [38;5;240mNot allowed ›[39m
+[38;5;240m    [39mSwitch models when a message is flagged                   [38;5;240mNot asked yet ›[39m
+[38;5;240m    [39mShow tips                                                 [38;5;240mon[39m
+[38;5;240m    [39mReduce motion                                             [38;5;240moff[39m
+[38;5;240m    [39mShow Clawd carrying files                                 [38;5;240moff[39m
+[38;5;240m    Thinking mode[39m                                             [38;5;240mon[39m
+[38;5;240m    [39mPrompt suggestions                                        [38;5;240mon[39m
+[38;5;240m    [39mSession recap                                             [38;5;240mon[39m
+[38;5;240m    [39mRewind code (checkpoints)                                 [38;5;240mon[39m
+[38;5;240m    [39mDynamic workflows                                         [38;5;240mon[39m
+[38;5;240m    [39mUltracode keyword trigger                                 [38;5;240mon[39m
+[38;5;240m    [39mDynamic workflow size                                     [38;5;240mmedium (default)[39m
+[38;5;240m    [39mArtifacts                                                 [38;5;240mon[39m
+[38;5;240m    [39mVerbose output                                            [38;5;240moff[39m
+[38;5;240m    [39mTerminal progress bar                                     [38;5;240mon[39m
+[38;5;240m    [39mShow turn duration                                        [38;5;240mon[39m
+[38;5;240m    [39mPrecompute compaction                                     [38;5;240mon[39m
+[38;5;240m    [39mTime format                                               [38;5;240mauto ›[39m
+[38;5;240m    [39mDefault permission mode                                   [38;5;240mAuto[39m
+[38;5;240m    [39mWorktree base ref                                         [38;5;240mfresh[39m
+[38;5;240m    [39mUse auto mode during plan                                 [38;5;240mon[39m
+[38;5;240m    [39mRespect .gitignore in file picker                         [38;5;240mon[39m
+[38;5;240m    [39mSkip the /copy picker                                     [38;5;240moff[39m
+[38;5;240m    [39mCopy on select                                            [38;5;240mon[39m
+[38;5;240m    [39mAuto-scroll                                               [38;5;240mon[39m
+[38;5;240m    [39mOpen agents view by default                               [38;5;240moff[39m
+[38;5;240m    [39m← opens agents                                            [38;5;240mon[39m
+[38;5;240m    ↓ 20 more[39m
+
+[38;5;240m  ↓ to navigate · ↑ to switch tabs · esc to go back[39m

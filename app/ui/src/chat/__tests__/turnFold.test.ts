@@ -32,6 +32,8 @@ describe('the fold of a turn', () => {
     ['what a command says', [notice(2), info(3)], ['notice 2', 'info 3']],
     ['a question with the words before it, and its answer', [tool(2), says(3), tool(4), says(5), says(6, { callId: 'q' }), info(7, { answers: ['q'] }), says(8), tool(9), says(10)],
       ['2+1', 'assistant 5', 'assistant 6', 'info 7', '1+1', 'assistant 10']],
+    ['a dialog with questions, and a plan', [tool(2), says(3), says(4, { asks: 'q' }), info(5, { answers: ['q'] }), tool(6), says(7), says(8, { isPlan: true }), info(9, { answers: ['p'] }), tool(10), says(11)],
+      ['tools', 'assistant 3', 'assistant 4', 'info 5', 'tools', 'assistant 7', 'assistant 8', 'info 9', 'tools', 'assistant 11']],
     ['an error', [says(2), tool(3), notice(4, { isError: true })], ['assistant 2', 'tools', 'notice 4']],
     ['a stop', [says(2), tool(3), says(4), at(5, { kind: 'interrupted' })], ['1+1', 'assistant 4', 'interrupted 5']],
     ['a file for the user', [says(2), tool(3, 'SendUserFile'), says(4)], ['assistant 2', 'tools', 'assistant 4']],

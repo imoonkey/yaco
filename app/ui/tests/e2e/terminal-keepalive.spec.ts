@@ -7,6 +7,7 @@ import {
   groupTab,
   runTag,
   type FixtureProject,
+  terminalText,
 } from './helpers/workspace'
 
 // Terminal keep-alive across a tab switch (design: plan/all/terminal-switch-latency).
@@ -63,7 +64,7 @@ async function runMarker(page: Page, marker: string): Promise<void> {
     await page.keyboard.press('Enter')
     await page.keyboard.type(`echo ${marker}`)
     await page.keyboard.press('Enter')
-    await expect(activeXterm(page).locator('.xterm-rows')).toContainText(marker, { timeout: 4_000 })
+    await expect.poll(() => terminalText(activeXterm(page)), { timeout: 4_000 }).toContain(marker)
   }).toPass({ timeout: 30_000 })
 }
 
@@ -110,15 +111,15 @@ test.describe('Terminal keep-alive across a tab switch', () => {
     await expect(groupTab(page, s1)).toHaveAttribute('data-tab-active', 'true', { timeout: 10_000 })
 
     // The old output is there immediately — the pane was never torn down.
-    await expect(activeXterm(page).locator('.xterm-rows')).toContainText('KEEPALIVE1')
+    await expect.poll(() => terminalText(activeXterm(page))).toContain('KEEPALIVE1')
     // ...and no second socket was opened for either session.
     expect(socketsFor(s1), 'switching back must not re-attach s1').toHaveLength(1)
     expect(socketsFor(s2), 'switching away must not re-attach s2').toHaveLength(1)
 
     // Focus followed the switch: the next keystroke goes to s1's PTY, not s2's.
     await runMarker(page, 'KEEPALIVE3')
-    await expect(activeXterm(page).locator('.xterm-rows')).toContainText('KEEPALIVE1')
-    await expect(activeXterm(page).locator('.xterm-rows')).not.toContainText('KEEPALIVE2')
+    await expect.poll(() => terminalText(activeXterm(page))).toContain('KEEPALIVE1')
+    await expect.poll(() => terminalText(activeXterm(page))).not.toContain('KEEPALIVE2')
   })
 
   test('a click on a session that was just open shows its terminal with no new socket, also in place of a preview', async ({ page, request }) => {
@@ -138,7 +139,7 @@ test.describe('Terminal keep-alive across a tab switch', () => {
     await waitForAppReady(page)
     await selectProject(page, fixture.name)
     await sessionRow(page, s2).click()
-    await expect(activeXterm(page).locator('.xterm-rows')).toContainText(/\S/, { timeout: 15_000 })
+    await expect.poll(() => terminalText(activeXterm(page)), { timeout: 15_000 }).toMatch(/\S/)
     await sessionRow(page, s3).click()
     await expect(groupTab(page, s3)).toHaveCount(1)
     await expect(groupTab(page, s2), 'the preview tab is replaced').toHaveCount(0)
@@ -146,7 +147,7 @@ test.describe('Terminal keep-alive across a tab switch', () => {
 
     await sessionRow(page, s2).click()
     await expect(groupTab(page, s2)).toHaveAttribute('data-tab-active', 'true')
-    await expect(activeXterm(page).locator('.xterm-rows')).toContainText(/\S/)
+    await expect.poll(() => terminalText(activeXterm(page))).toMatch(/\S/)
     await runMarker(page, 'BACKAGAIN')
     expect(socketsFor(s2)).toHaveLength(1)
 
@@ -179,8 +180,7 @@ test.describe('Terminal keep-alive across a tab switch', () => {
     await expect(page.locator('[data-panel-leaf="terminal"]'), 'terminal is now the hidden pane')
       .toHaveCount(0, { timeout: 10_000 })
 
-    const hiddenRows = page.locator('.yaco-terminal-xterm .xterm-rows')
-    await expect(hiddenRows, 'the pane is still mounted').toContainText('BEFOREHIDE')
+    await expect.poll(() => terminalText(allXterms(page)), { message: 'the pane is still mounted' }).toContain('BEFOREHIDE')
 
     await page.keyboard.type('echo LEAKCHECK')
     await page.keyboard.press('Enter')
@@ -189,6 +189,6 @@ test.describe('Terminal keep-alive across a tab switch', () => {
     // xterm draws only on screen: a leaked key shows when the terminal is back.
     await groupTab(page, s1).click()
     await runMarker(page, 'AFTERHIDE')
-    await expect(activeXterm(page).locator('.xterm-rows'), 'keystrokes must not reach a hidden terminal').not.toContainText('LEAKCHECK')
+    await expect.poll(() => terminalText(activeXterm(page)), { message: 'keystrokes must not reach a hidden terminal' }).not.toContain('LEAKCHECK')
   })
 })

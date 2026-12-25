@@ -4,7 +4,8 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MessageList, type MessageListProps } from '../MessageList'
-import { updateChatSession } from '../sessionStore'
+import { getChatSession, updateChatSession } from '../sessionStore'
+import { placeIn } from '../storedPlace'
 import type { ChatItem, SentMessage } from '../transcript'
 
 const clipboard = vi.hoisted(() => ({ writeTextToClipboard: vi.fn() }))
@@ -45,6 +46,28 @@ it('a message that is not confirmed goes at a tap, also while the user reads fur
   click('Dismiss message')
   expect(onDismiss).toHaveBeenCalledWith(1)
   expect(screen.queryByTestId('chat-sent')).toBeNull()
+})
+
+it('the line of a turn, which has the last key of the turn, is no reading place', () => {
+  const items = [bash(1), result(2), item(3, { kind: 'assistant', text: 'the answer' }), item(4, { kind: 'turn_end', durationMs: 60_000 }), item(5, { kind: 'user', text: 'next' })]
+  const tops: Record<string, number> = { '1:0': -90, '4:0': -10, '3:0': 10, '5:0': 100 }
+  const rects = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const top = tops[(this as HTMLElement).dataset.block ?? '']
+    return (top === undefined ? { top: 0, bottom: 300, height: 300, width: 100 } : { top, bottom: top + 20, height: 20, width: 100 }) as DOMRect
+  })
+  mount(items)
+  expect([...document.querySelectorAll<HTMLElement>('[data-block]')].map(block => block.dataset.block)).toEqual(['1:0', '4:0', '3:0', '5:0'])
+  const scroller = screen.getByTestId('chat-scroller')
+  Object.defineProperty(scroller, 'scrollTop', { value: -200, writable: true })
+  fireEvent.scroll(scroller)
+  cleanup()
+  rects.mockRestore()
+  const { place } = getChatSession('a')
+  expect(place).toMatchObject({ key: '3:0', top: 10 })
+  // The page after a reload, without the work of the turn: it draws no line, and has the place.
+  const page = { epoch: 2, logId: 'l', start: 3, end: 999, items: items.slice(2), context: {} }
+  expect(placeIn(page, { logId: 'l', end: 999, key: place!.key, top: 10, openRows: [] })).toMatchObject({ key: '3:0' })
+  updateChatSession('a', () => ({ place: null }))
 })
 
 describe('the place where the user read, in a long list that opens again', () => {
@@ -466,4 +489,56 @@ describe('a message of another agent', () => {
     click(/w-login Done\./)
     expect(screen.getByText(/report\.md/)).toBeTruthy()
   })
+})
+
+describe('the name on a message of another agent', () => {
+  const open = vi.fn()
+  const agent = (text: string) => item(1, { kind: 'agent', from: 'w-login', text })
+  beforeEach(() => open.mockReset())
+  it.each(['Done.', 'Done.\nThe report is in report.md'])('opens its session when it lives: %j', (text) => {
+    mount([agent(text)], { peers: { opens: (name: string) => name === 'w-login', open } })
+    fireEvent.click(screen.getByRole('button', { name: 'Open session w-login' }))
+    expect(open).toHaveBeenCalledWith('w-login', null)
+    expect(screen.queryByText(/report\.md/)).toBeNull()
+  })
+  it('leaves the rest of the row for its text', () => {
+    mount([agent('Done.\nThe report is in report.md')], { peers: { opens: (name: string) => name === 'w-login', open } })
+    click(/w-login Done\./)
+    expect(screen.getByText(/report\.md/)).toBeTruthy()
+    expect(open).not.toHaveBeenCalled()
+  })
+  it('is text when the session has ended', () => {
+    mount([agent('Done.')], { peers: { opens: () => false, open } })
+    expect(screen.queryByRole('button', { name: /w-login/ })).toBeNull()
+  })
+})
+
+describe('the way back to the end', () => {
+  const scrollTo = (top: number) => {
+    const scroller = screen.getByTestId('chat-scroller')
+    Object.defineProperty(scroller, 'scrollTop', { value: top, writable: true, configurable: true })
+    fireEvent.scroll(scroller)
+  }
+  const pill = () => document.querySelector('.chat-pill')
+  const items = [item(1, { kind: 'assistant', text: 'a' })]
+  it('is an arrow as soon as the user reads further up, and has words only for news', () => {
+    const { update } = mount(items)
+    expect(pill()).toBeNull()
+    scrollTo(-100)
+    expect(screen.getByRole('button', { name: 'Newest messages' }).textContent).toBe('')
+    update({ page: { epoch: 1, logId: 'l', start: 0, end: 1999, items: [...items, item(1000, { kind: 'assistant', text: 'b' })], context: {} } })
+    expect(pill()!.textContent).toBe('New messages ')
+    fireEvent.click(pill()!)
+    expect(pill()).toBeNull()
+  })
+  it('does not take the focus from the message that the user writes', () => {
+    mount(items)
+    scrollTo(-100)
+    expect(fireEvent.mouseDown(pill()!)).toBe(false)
+  })
+})
+
+it('the messages have a name, and "Copy message" is no stop of the Tab key', () => {
+  mount([item(1, { kind: 'assistant', text: 'a' })])
+  expect(within(screen.getByRole('region', { name: 'Conversation' })).getByRole('button', { name: 'Copy message' }).tabIndex).toBe(-1)
 })

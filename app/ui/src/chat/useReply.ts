@@ -32,7 +32,8 @@ export function useReply({ handle, id, prompt, onAnswered, reload }: ReplyTarget
     }
   }, [answerable])
 
-  const send = async (reply: PromptReply) => {
+  /** True when the answer arrived. */
+  const send = async (reply: PromptReply): Promise<boolean> => {
     setError(null)
     setSending(true)
     const owner = chatOwner(handle)
@@ -41,6 +42,7 @@ export function useReply({ handle, id, prompt, onAnswered, reload }: ReplyTarget
       await answerPrompt(handle, id, reply)
       updateChatSession(owner.name, s => ({ choices: Object.fromEntries(Object.entries(s.choices).filter(([key]) => key !== id)) }))
       onAnswered(id)
+      return true
     } catch (e) {
       const isClosed = e instanceof ApiError && Boolean(e.body.partial || e.body.unknown)
       const refused = e instanceof ApiError && e.status < 500 && !isClosed
@@ -51,6 +53,7 @@ export function useReply({ handle, id, prompt, onAnswered, reload }: ReplyTarget
         setError(`${refused ? 'Not sent' : 'Not confirmed'}: ${errorText(e)}`)
         await reload()
       }
+      return false
     } finally {
       setSending(false)
     }

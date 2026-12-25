@@ -18,6 +18,10 @@ import {
 } from '../context'
 import type { GroupTab } from '../../hooks/workspaceTypes'
 
+// jsdom has neither.
+vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+Element.prototype.scrollIntoView = vi.fn()
+
 // The dragged-pane identity is a module singleton (WorkspaceDragContext) — clear
 // it between tests via the window-level dragend fallback so a stale payload never
 // leaks across cases.

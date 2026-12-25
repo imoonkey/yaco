@@ -44,6 +44,8 @@ The hidden terminal obeys the rules of a hidden tab: it takes no input and sends
 
 The focus follows the switch: to the composer in Chat, and to the terminal in Terminal. If more than one pane changes, the focus stays in the terminal pane that has it. It also stays in an editor or another input that has it.
 
+On a desktop, a letter or a paste after a click in the text goes to the composer (`useTypingAnywhere`): no input has the focus then. Space and the page keys scroll. While a question of the agent is open or text is selected, the keys stay where they are.
+
 A pane in Chat waits for the session list before it mounts a view: it does not know yet if the session is a shell, and a terminal would attach to tmux.
 
 ## Transcript
@@ -79,14 +81,14 @@ A cached page can be old: the log can be longer now, or another one. So Send, St
 
 **Edits.** `ToolDiff` draws the diff of the result in place of the input, in the colors of the diff view and with the signs. The code has its own colors (`lib/diffHighlight.ts`), up to 2000 lines. The row has the file name, then the folder, then the counts, so that a narrow row cuts the folder. A path is relative to the folder of the session (`shownPath`). All lines of a new file are added ones. A group of one call has them in its own row. A failed edit shows its error too.
 
-**Events.** `info` (a line beside the conversation), `turn_end`, `branch`, `subagent_state` and `compact_sizes` are not events. `lastEvent` skips them, so that such a line does not hide an interrupt or a returned prompt and does not unlock Stop. They do not settle a slash command either. A failed turn of Codex has no hook, so an error with a `turn_end` after it ends "Working" before the status does (`hasFailed`). 
+**Events.** `info` (a line beside the conversation), `turn_end`, `branch`, `subagent_state` and `compact_sizes` are not events. `lastEvent` skips them, so that such a line does not hide an interrupt or a returned prompt and does not unlock Stop. They do not settle a slash command either. A failed turn of Codex has no hook, so an error with a `turn_end` after it ends "Working" before the status does (`hasFailed`).
 
 **The end of a turn** is the thin line "Worked for 2m 14s · 14:05" from 10 s on. It stands above the answer: before the first text after the last work of the turn (`answerStart` in `transcript.ts`). A turn without tools has no line.
 
 **An older turn is folded** (`foldTurns` in `turnFold.ts`). When the user sends the next prompt, the work of the turns before it becomes one line, "Worked for 4m 02s · 32 steps · 8 messages". A tap opens it in place, and it stays open. The newest turn never folds. A message of another agent has a turn of its own, but folds nothing. In view stay:
 
 - the last text of the turn, with all messages directly before it, and what comes after it. A prompt in the middle of the work ends a turn, so the text before it stays too;
-- a question or a plan with the text before it, and its answer. The CLI marks them: `callId` of the text, `answers` of the reply;
+- a question or a plan with the text before it, and its answer. The CLI marks them: `callId`, `asks` or `isPlan` of the text, `answers` of the reply;
 - an error of the provider, a stop, a recap, a subagent that still runs, and a file or picture that the agent gives to the user.
 
 Where one of these is in the middle of the work, there is a line above and below it. A single row does not fold. What a row does depends only on the rows below it, so an older page changes nothing that is drawn. The span counts a fold as one row, also an open one.
@@ -97,7 +99,7 @@ Where one of these is in the middle of the work, there is a line above and below
 
 **Long prompts.** A user message above 600 characters or 8 lines is clipped to 8 drawn lines, with "Show all". When all of it fits in a wide chat, there is no button; that is measured before the first paint. A sent bubble has the same rule.
 
-**Messages of agents.** An `agent` item is one row with the name of the session that sent it and its first line (`AgentText`), and not a bubble. A long one opens in place, as a long notice does. It starts a turn, as a `user` item does (`isPrompt`), but it is no prompt of the user: the prompt history does not have it, and it settles no sent message, except one in which the user pasted the mark itself. -> See: [providers.md](../../cli/providers.md#messages-between-agents)
+**Messages of agents.** An `agent` item is one row with the name of the session that sent it and its first line (`AgentText`), and not a bubble. A long one opens in place, as a long notice does. The name opens that session (`useChatPeers`), as long as one of the project has it that is older than the message: a later one is another agent. It starts a turn, as a `user` item does (`isPrompt`), but it is no prompt of the user: the prompt history does not have it, and it settles no sent message, except one in which the user pasted the mark itself. -> See: [providers.md](../../cli/providers.md#messages-between-agents)
 
 **Unknown items.** An item of a kind that the page does not know draws nothing: the server can be newer than an open page.
 
@@ -193,8 +195,9 @@ A reply of Claude is on the screen while it is written. It is below the last ite
 The scroller is a reversed column (`flex-direction: column-reverse`) with one child that holds the items in normal order. The browser then holds the bottom, and an older page added at the top moves nothing.
 
 - **Only a part is drawn** (`Span` in `transcript.ts`): the newest 200 blocks, or those around the prompt of a [jump](#prompt-bar), 100 above it and 200 below. The part is counted from the end of the list, so an older page that comes in does not change it. 200 more are drawn when the reader comes near its start or to its end; those that are loaded come before a request. What comes in at the end would move the text, so `scrollTop` is corrected, 100 ms after the last scroll event: at the end of the list a touch scroll has no momentum left. The search of the browser finds only what is drawn.
-- **Frozen tail.** When the user scrolls away from the bottom, the end of the list freezes, sent bubbles included. New items show the pill "New messages". While the end of the list is not drawn, the pill is there too, as "Newest messages". A tap on it, a send from the composer, or a scroll to the bottom ends the freeze. An answer to a [question beside the work](#questions-beside-the-work) does not: it shows the pill.
-- **A chat that closes and opens again**, as each pane switch of a phone does, is where the user read it (`useReadingPlace`): the same frozen tail, the same open rows, and the block that was at the top at the same place. The rows around that block are drawn; when the list opens at the end of that part, it reads on by itself. A page that does not reach back to it, as that of a subagent can, opens at its end. What came in the meantime is behind the pill. A new log, a reload and a tap on a notification open the chat at its end; a chat that is open goes there (`showChatEnd`).
+- **Frozen tail.** When the user scrolls away from the bottom, the end of the list freezes, sent bubbles included. As long as it is frozen, a round arrow leads back to the end; when there is something new it is the pill "New messages". A tap on it, a send from the composer, or a scroll to the bottom ends the freeze. An answer to a [question beside the work](#questions-beside-the-work) does not: it shows the pill.
+- **A pane that gets another width** keeps the block at the top of the view where it is, for a reader who is not at the end.
+- **A chat that closes and opens again**, as each pane switch of a phone does, is where the user read it (`useReadingPlace`, which saves the place each time that the scroll rests, because a split builds the pane again): the same frozen tail, the same open rows, and the block that was at the top at the same place. The rows around that block are drawn; when the list opens at the end of that part, it reads on by itself. A page that does not reach back to it, as that of a subagent can, opens at its end. What came in the meantime is behind the pill. After a reload, the block, its place and the open rows come from `sessionStorage` (`storedPlace.ts`): older pages are read for at most 2 s until they have it. A new log and a tap on a notification open the chat at its end; a chat that is open goes there (`showChatEnd`).
 - **No code writes `scrollTop` in a scroll or touch handler.** Such a write ends the momentum of a touch scroll on iOS. Only what the user does on purpose writes it: the pill, a send, a [jump to a prompt](#prompt-bar), the opening of the chat, the rows that come in at the end of the drawn part, and a disclosure (a tool row, a folded prompt), whose top stays where it is while it opens downward, also when that is below the visible area.
 - **The foot row of the composer has a constant height.** It shows a problem of the session (`Starting…`, `Reconnecting…`, `Crashed`), a suggested reply or a take, Stop, the mic and Send. A row that comes and goes would move the text that the user reads.
 
@@ -205,10 +208,10 @@ One line above the messages (`PromptBar`) has the prompt of the user that the vi
 - **Only prompts of the user**, drawn or not: the items of kind `user` that are not of a left branch. The first prompt of an agent that another one started is of that kind too.
 - **The transcript of a subagent** has the title "Prompts", because they are not of the user.
 - **A prompt that is chosen in the list** opens the fold of its turn. The arrows do not.
-- **Previous** goes to the last prompt that starts above the visible text: in an answer, the prompt of that answer. **Next** goes to the next one, and after the newest to the end of the list. After a jump, both count from the prompt where it went (`around`), until the user scrolls or goes to the end: one on the last screen cannot reach the top.
+- **Previous** goes to the last prompt that starts above the visible text: in an answer, the prompt of that answer. In the last answer it goes first to the start of that answer (`stopAbove`), also while the agent writes it: a long one leaves the user at its end. That stop is left out when the prompt and the start of the answer are in one view. **Next** goes to the next one, and after the newest to the end of the list. After a jump, both count from the prompt where it went (`around`), until the user scrolls or goes to the end: one on the last screen cannot reach the top.
 - **The place.** The prompt is at the top. If it is so tall that its answer starts below the middle, that start is at the middle (`landingShift`).
 - **What is not loaded.** While the list is open, and after "previous" with no older prompt loaded, older pages are read with `large=1`: up to 1000 items or 64 MB each, until all is there, the list closes or the prompt is found. Between two of them the new items are read, so replies go on. A 461 MB log has 9 such pages. A bar with no prompt loaded says "Your prompts". A scroll drops a jump that waits.
-- **New output does not move the reader.** A jump freezes the tail, also at the bottom, where only the pill, "next" or a send ends that.
+- **New output does not move the reader.** A jump freezes the tail, also at the bottom, where only the arrow, "next" or a send ends that.
 - **Rows have their real height from the target of a jump to the end of the drawn part** (`laidFrom`), until the tail goes on. A row that was never drawn has a placeholder height. Without this a jump over many rows ends thousands of pixels away, and the text moves while the user reads on. Rows above the target grow upward and move nothing.
 - **One write of `scrollTop` for each tap**, at once or when its page is there.
 
@@ -219,17 +222,23 @@ One line above the messages (`PromptBar`) has the prompt of the user that the vi
 | `processing` | the clock, the running command and Stop; nothing after a Stop until a message is sent | enabled, the agent queues the text |
 | `idle` | the suggested reply, or empty | enabled |
 | `blocked` | empty; a [card](#questions) above has the question or the [permission request](#permissions), or the reason and "Open Terminal" | takes text for later; Send is disabled |
+| gone from the list, for the 3 s until a second look closes the pane | Ended | disabled; the last text stays |
 | `starting` | Starting… | takes text and images; Send waits for the agent |
-| `crashed` | Crashed (exit code) | disabled |
+| `crashed` | Crashed (exit code), and Continue: a new session goes on, as in the menu of the row | disabled |
+| `idle` at a usage limit | Usage limit, and Continue, as in the bell | open |
 
 **Text goes out only while `idle` or `processing`, as a safety rule.** A send ends with Enter, and Enter accepts an open permission or startup dialog. The server refuses such a send too (409). The input stays open while `blocked`, so that a dialog does not stop the user in the middle of a word, but a pane that opens then does not focus it. The status can be wrong while two subagents ask, so the CLI also looks at the screen before each key. -> See: [state-contract.md](../../cli/state-contract.md#send-guard)
 
-- Desktop: Enter sends, Shift+Enter is a new line. Mobile: Enter is a new line. Enter during IME composition never sends.
+- Desktop: Enter sends, Shift+Enter and Alt+Enter are a new line. Mobile: Enter is a new line. Enter during IME composition never sends.
 - The draft, the sent messages and the Stop lock are held in memory by session (`sessionStore.ts`), so a change of view or tab keeps them. The draft, the sent messages and the half-made answers of the newest five prompts are also in localStorage (`yaco-chat-draft:<handle>`, `yaco-chat-sent:<handle>`, `yaco-chat-choices:<handle>`), so a reload keeps them. All of it follows a rename of the session, and a send, a Stop, an upload or a dictation that still runs ends under the new name (`chatOwner`).
+- The input grows with its text: on the desktop to 40% of the height of the chat, on a phone and below an open card to 168 px.
+- Escape in the composer is Stop, with the same lock. An open list closes first, and during a voice take it does nothing.
 - Stop sends one Escape, but not while a dialog is open: then the reason is shown. It is then disabled until the status or the last item changes, or 3 s pass. A double Escape opens the rewind dialog of Claude.
 - The root carries `data-terminal-surface`, so that the keyboard shrinks the layout as it does for the terminal. -> See: [mobile.md](mobile.md#virtual-keyboard)
 
-**Sent messages.** One message at a time goes to the terminal: two sends would type into one input box. Send and Stop wait for each other too: an Escape must not fall between a paste and its Enter. A sent message is a dimmed bubble until a newer `user` item has the same text, whitespace aside. Each `user` item settles one message, but not before the answer to its request: another client can have sent the same text. If the server refuses the send (4xx), the text returns to the draft with the error. A send that fails in another way (a timeout, a lost connection) can still have arrived: its text returns too, unless the log shows it, and the line says "Not confirmed" in place of "Not sent". If the agent is idle for 15 s and does not log it, the bubble says "Not confirmed. Check Terminal." and can be dismissed; the 15 s start again when the chat is mounted again. A message that starts with `/` also says that menus open in Terminal, because a TUI menu gives no `blocked` status. Codex does not log slash commands: any later event settles one that did not wait behind a turn, and one without a record says "Sent. See Terminal for the result." in place of "Not confirmed".
+**Sent messages.** One message at a time goes to the terminal: two sends would type into one input box. Send and Stop wait for each other too: an Escape must not fall between a paste and its Enter. A sent message is a dimmed bubble until a newer `user` item has the same text, whitespace aside. Each `user` item settles one message, but not before the answer to its request: another client can have sent the same text. If the server refuses the send (4xx), the text returns to the draft with the error. A send that fails in another way (a timeout, a lost connection) can still have arrived: its text returns too, unless the log shows it, and the line says "Not confirmed" in place of "Not sent". If the agent is idle for 15 s and does not log it, the bubble says "Not confirmed. Check Terminal." and can be dismissed; the 15 s start again when the chat is mounted again. Codex does not log slash commands: any later event settles one that did not wait behind a turn, and one without a record says "Sent. See Terminal for the result." in place of "Not confirmed". A shell command (`!ls`) settles on its record or, in Codex, on its call, and a command that Claude does not know on the line that says so.
+
+**A menu in the terminal** gives no `blocked` status. The page looks for one (`useMenu`) after each command that the user sends and after a send or a Stop that the terminal refused, and then every 2 s while it is open and seen. `TerminalNote` says so above the composer, with the reason of the refusal, "Open Terminal" and, only when the menu says that Escape closes it, "Close it". After "Open Terminal" the pane is in Chat again as soon as the input box is back, unless the user changed the view by hand. The same note, without a menu, has "Open Terminal" for text that waits in the input box.
 
 **Messages that wait.** A message sent while the agent works says "Queued" until the log shows it. The log cannot give the waiting text after a reload: Codex does not log it, and Claude logs none during `/compact`. So the sent messages come from localStorage, and only the device that sent one shows it. When the newest page starts after the oldest waiting message, older pages are read until that offset is covered. Before that, no record settles a waiting message, and its 15 s do not start.
 
@@ -248,14 +257,16 @@ One line above the messages (`PromptBar`) has the prompt of the user that the vi
 
 `PromptCard` takes the place of the reason card while the session is `blocked`. `usePrompt` asks the server what is open: at once, then each 2 s, and only while the pane is visible, because each look is a tmux process.
 
-- **All questions are in one card**, with radio buttons or checkboxes, and "Something else" with a text field. In a single select, own words take the place of an option. "Send answer" is enabled when every question has an answer. With several questions, each has its header, and the card counts the answers ("1/3 answered"): the last ones can be below the fold.
+- **One question at a time**, with radio buttons or checkboxes, and "Something else" with a text field. In a single select, own words take the place of an option. With several questions the card says "2 of 3" and has Back and Next. A tap on the option of a single select goes on by itself, but nothing sends by itself: "Send answer" comes with the last question. For 400 ms after a tap went on, the next one does nothing, so that a double tap answers one question only.
+- **Keys**, while the card has the focus or nothing has it: a digit chooses that row, as in the terminal, and Cmd+Enter or Ctrl+Enter goes on or sends. In a field a digit is text.
+- **The question stands on the page once.** While the card is open, the transcript hides the same words (`isOpenQuestion`). A call that Claude itself refused (`<tool_use_error>`) is never shown.
 - Characters that do not show or that change the direction of text are written as `\u202e`.
 - **An answer is for one prompt id.** The choices are held by that id (`sessionStore.ts`), so they outlive a change of view. A new id starts empty, and its button does nothing for 600 ms: a double tap must not answer the next question.
 - **The CLI presses the keys** and checks the screen before each one. -> See: [prompts.md](../../cli/prompts.md#answer)
 - A refusal says "Not sent" with the reason, and the choices stay. A lost response says "Not confirmed"; to send again is safe. After `partial` or `unknown`, only "Open Terminal" is left. When its card is gone, a line above the input or above the next card says that the answer is not certain, until the next message or answer.
 - Without `answerable`, the questions are shown but disabled, with the reason: somebody began in the terminal, a subagent asks, or the screen does not match. When it is not known what the screen shows, the card has the notice of the session.
 - Codex goes on without an answer after 2 minutes. In the last one the card says how much time is left. When a narrow terminal cuts that time off, the question needs Terminal.
-- The card is at most 60% of the visible height and scrolls inside; its buttons stay in view. Rows are at least 44 px high. No key is bound to Send.
+- The card is at most 60% of the visible height and scrolls inside; its buttons stay in view. Rows are at least 44 px high.
 - Trust questions are answered in Terminal.
 - A patch of Codex is answered in Terminal, too. The card shows it, because no record of the log does before the approval.
 
@@ -276,6 +287,7 @@ Codex by default asks with a tool that does not stop it (`request_user_input_asy
 
 - **All of the text is there, and the buttons come after it** in the same scroll area, so a long command is passed before "Allow once". The card has at most 60% of the height.
 - The buttons are "Allow once" and "Deny", never "always". No button takes the focus and no key is bound. They do nothing for 600 ms after the request appears or becomes answerable.
+- **Words with a denial.** Text that the user types into the empty composer while the card is open changes "Deny" into "Deny and send": the text becomes a sent message at the tap, its request goes out when the denial has arrived, and it returns to the draft when one of them fails. After a reload in between it is "Not confirmed". A command (`/`, `!`) stays in the draft. A draft or an image from before the card stays, also when the user goes on with it.
 - "Deny stops the current turn" is not there for a subagent: only its one call is denied.
 - Without `answerable` the card has the text, the reason and "Open Terminal": for example, a small terminal hides a part of the command. A kind that Chat does not know has the notice of the session and the reason; all file edits of Codex are of that kind.
 - Sending, refusals and doubts are as for a question (`useReply.ts`). -> See: [prompts.md](../../cli/prompts.md#permissions)
@@ -299,9 +311,11 @@ Codex by default asks with a tool that does not stop it (`request_user_input_asy
 | `/` at the start of a later word | skills. A second `/` makes it a path, and the list closes |
 | `$` at the start of a word, only if skills of the provider start with `$` | skills. `$HOME`, `$5`, `$(pwd)` and `$?` are shell and open nothing |
 
+A command or skill matches when its name holds the typed text as one piece; the start of the name or of a word in it comes first. The exact name of a built-in command lists no other entry. Enter on a complete word, or on a text with no match, sends.
+
 A choice puts the token of the provider and one space in the place of what was typed. All text behind the caret stays: Chinese has no space that ends a word there. It never sends. Thus `/rev` and the skill `code-review` give `/code-review` in Claude and `$code-review` in Codex. A file is `@path` in Claude and `path` in Codex, in quotes if it has a space. The tokens, skills and commands come from `GET /api/sessions/:handle/composer`; the UI has no rule for a provider.
 
-- **Keys.** Up and Down move, Enter and Tab choose, Escape closes the list for that word. With an open list, Enter never sends, also not with Ctrl, Cmd or Alt, and Tab does not take the suggested reply. A key that an IME uses does nothing in the list. A tap chooses also during a composition, because a phone keyboard composes each word.
+- **Keys.** Up and Down move, Enter and Tab choose, Escape closes the list for that word. With an open list, Enter sends only a complete word, also not with Ctrl, Cmd or Alt, and Tab does not take the suggested reply. A key that an IME uses does nothing in the list. A tap chooses also during a composition, because a phone keyboard composes each word.
 - **When it opens.** Only for text that the user types. A draft that comes back, a recalled prompt or dictated text opens nothing. It closes when the caret leaves the word, or stands right behind its sign, or the input loses the focus. Without a match there is no list, and Enter sends.
 - **Phone.** A tap on a row does not take the focus, so the keyboard stays open. The list covers the transcript above the composer and does not move it. Its height is at most 45% of the chat, which follows the keyboard.
 - **Data.** `usePicker` reads the catalog each time that the input takes the focus, and the files each time that a file list opens. The last answer is shown until then.
