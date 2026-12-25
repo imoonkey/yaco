@@ -25,5 +25,5 @@ export function isIdle(output: string): boolean {
   // Only the last ~12 lines: "(0s · esc to interrupt)" from the start of the MCP servers scrolls up
   // and stays in the 40 lines for some seconds.
   if (showsBusy(output)) return false;
-  return listProviders().some((p) => p.detection.idlePatterns.some((pat) => pat.test(lastLines)));
+  return listProviders().some((p) => p.idlePatterns.some((pat) => pat.test(lastLines)));
 }

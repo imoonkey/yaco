@@ -425,7 +425,7 @@ export function start(provider: string, args: string[]): SessionState {
   const { state, postStartInputs } = reserveSession({ prov, args, effectiveArgs, requestedHandle, resumeId, cwd });
   const { handle: resolvedName, createdAt } = state;
 
-  if (prov.terminal?.respondToColorQuery) {
+  if (prov.asksForColors) {
     startOscColorQueryResponder(resolvedName);
   }
 

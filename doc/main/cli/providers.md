@@ -46,13 +46,13 @@ Adapter responsibilities, by capability:
 
 | Capability | Required? | Owns |
 |---|---|---|
-| `command` | yes | launch command (`build`), resume canonicalization (`normalizeResumeArgs`), name-flag policy (`normalizeStartArgs`/`postStartInputs`), live rename (`renameInputs`), trust/review prompts (`startupInterstitials` — each may carry a fail-closed `guard`+`blockReason`; see [lifecycle.md](lifecycle.md#startup-trust-gating-codex-hooks-review)) |
-| `detection` | yes | `idlePatterns` for the screen-scrape status fallback. The input box has its own rules: [Input Box](#input-box) |
+| `command` | yes | launch command (`build`), resume canonicalization (`normalizeResumeArgs`), name-flag policy (`normalizeStartArgs`/`postStartInputs`), trust/review prompts (`startupInterstitials` — each may carry a fail-closed `guard`+`blockReason`; see [lifecycle.md](lifecycle.md#startup-trust-gating-codex-hooks-review)) |
+| `idlePatterns` | yes | the screen-scrape status fallback. The input box has its own rules: [Input Box](#input-box) |
 | `sessionId` | yes | session-id env keys, start-resolution strategy, `resolve` from provider storage |
-| `hooks` | optional | install/merge, config path, install probe (drives `install` + `doctor`) |
-| `terminal` | optional | provider-runtime / headless-PTY terminal compatibility (see below) |
-| `output` | optional | output cursor + line classification for reply streaming; absent ⇒ callers fall back to `capture` |
-| `projectMove` | optional | provider-native cwd-keyed rewrites (see [Project Move](#project-move)) |
+| `hooks` | yes | install/merge, config path, install probe (drives `install` + `doctor`) |
+| `asksForColors` | optional | provider-runtime / headless-PTY terminal compatibility (see below) |
+| `output` | yes | output cursor + line classification for reply streaming |
+| `projectMove` | yes | provider-native cwd-keyed rewrites (see [Project Move](#project-move)) |
 
 Registered in the read modules rather than on the adapter, for the reason above:
 
@@ -71,12 +71,9 @@ state is never canonical — it is only an adapter-owned source for derived data
 
 ### Terminal Runtime Compatibility
 
-`TuiProvider.terminal` is **CLI provider-runtime / headless-PTY** compatibility:
-behavior that must work with **no browser attached**.
-
-| Field | Purpose | Example |
-|---|---|---|
-| `respondToColorQuery` | reply to detached-tmux OSC 10/11 color queries at startup | Codex `true` |
+`TuiProvider.asksForColors` is **CLI provider-runtime / headless-PTY** compatibility:
+behavior that must work with **no browser attached**. With it, `start` replies to
+detached-tmux OSC 10/11 color queries at startup. Codex sets it.
 
 This is **distinct from** the browser presentation policy in app/ui
 (`ProviderUiConfig.terminal`: xterm contrast floor + OSC report suppression).
@@ -122,9 +119,7 @@ Codex's missing `SessionEnd` is compensated by the exit-trap wrapper (`${YACO_HO
 
 1. Add its `{id, label, executable}` to `src/lib/core/agent/provider-catalog.ts`.
 2. Add a `TuiProvider` adapter at `src/lib/core/agent/providers/<id>.ts`.
-   `command` + `detection` + `sessionId` are required; `hooks`, `terminal`,
-   `output`, and `projectMove` are optional (a provider can start as
-   a usable tmux-backed TUI and gain richer reconstruction later).
+   All capabilities but `asksForColors` are required.
 3. Register it in `src/lib/core/agent/providers/index.ts`, and in the registries of
    `history.ts`, `message-read.ts`, `summary-read.ts`, `transcript.ts`, `composer.ts` and
    `input-box.ts` beside it.
@@ -169,7 +164,7 @@ Codex sessions explicitly export `COLORTERM=truecolor` before launch so the prov
 
 ## Provider Output & Reply Streaming
 
-A provider may declare an optional `output` capability (`ProviderOutput` in
+A provider declares an `output` capability (`ProviderOutput` in
 `src/lib/core/agent/providers/types.ts`) so YACO can reconstruct turn-scoped
 reply events from the provider's persisted JSONL log. Claude and Codex both
 declare it (`src/lib/core/agent/providers/output.ts`). A provider without
@@ -683,7 +678,7 @@ YACO-owned state — session-state `sessionPath` and the `projects.json` registr
 and aggregates **opaque** per-provider plans by iterating the registry. It never
 inspects a provider's storage schema or payload shape.
 
-A provider may declare an optional `projectMove` capability
+A provider declares a `projectMove` capability
 (`ProviderProjectMove` in `src/lib/core/agent/providers/types.ts`,
 implemented in `src/lib/core/agent/providers/project-move.ts`). Each adapter owns
 its own private rewrites:
@@ -769,7 +764,7 @@ apply displays apply counts (matching the historical plan-vs-apply split).
 | X10 | session data in `~/.codex/state_5.sqlite` | reverse engineering | `src/lib/core/agent/session-id.ts` | agent-sync: sessionId recovered after repair | SQLite fails, rollout scan already succeeded or stays PENDING |
 | X11 | SQLite `threads` table has `id`, `cwd`, `created_at` (no PID column); rollout scan is primary, DB is fallback | reverse engineering DB (2026-04-11: `logs` table dropped in migration #23; priority reversed to rollout-first for ms-precision concurrency safety) | `src/lib/core/agent/session-id.ts` | session-id.test.ts: SQL validation | query empty, sessionId stays PENDING |
 | X12 | rollout files at `~/.codex/sessions/YYYY/MM/DD/`; a final answer is `phase="final_answer"` under **either** `event_msg.payload.type="agent_message"` (flat, `message` string) or `event_msg.payload.type="item_completed"` with `item.type="AgentMessage"` (text in `content[]` blocks discriminated by `type="Text"`) — every local rollout from 2026-08-07 uses the second | reverse engineering | `src/lib/core/agent/session-id.ts`, `src/lib/core/agent/providers/output.ts#resolveCodexLogPath` | agent-output.test.ts: Codex final parser; hook-event.test.ts: Codex idle notice | sessionId stays PENDING, output streaming fails, or idle notice is empty |
-| X13 | detached Codex OSC 10/11 synthetic replies are gated by the provider adapter's `terminal.respondToColorQuery`; `start.ts` launches the responder right after `tmux new-session` when the adapter declares it (Codex does), with no fixed launch delay | provider-registry slice 2026-06-05 | gating in `src/commands/agent/start.ts`, responder in `src/lib/core/agent/tmux.ts#startOscColorQueryResponder`, flag in `src/lib/core/agent/providers/codex.ts` | lifecycle-guards test asserts Codex start launches the responder before publishing pid | input box may lose background tint if the responder attaches after Codex's first query |
+| X13 | detached Codex OSC 10/11 synthetic replies are gated by the provider adapter's `asksForColors`; `start.ts` launches the responder right after `tmux new-session` when the adapter declares it (Codex does), with no fixed launch delay | provider-registry slice 2026-06-05 | gating in `src/commands/agent/start.ts`, responder in `src/lib/core/agent/tmux.ts#startOscColorQueryResponder`, flag in `src/lib/core/agent/providers/codex.ts` | lifecycle-guards test asserts Codex start launches the responder before publishing pid | input box may lose background tint if the responder attaches after Codex's first query |
 | X14 | `codex resume <uuid>` restores session | Codex docs | `src/commands/agent/start.ts` | agent-sync: resume contains token | resume fails |
 | X15 | Codex tool subprocesses expose `CODEX_THREAD_ID`, matching YACO state `sessionId` | live QA 2026-06-05 (`qa-codex-whoami`) | `src/lib/core/agent/whoami.ts` | whoami.test.ts: session-id fallback; live QA: `env -u TMUX_PANE yaco agent whoami --json` | `whoami` still resolves via `TMUX_PANE`; session-id fallback fails outside tmux pane env |
 | X16 | `--no-daemon` (0.180.0) gives a session its own process; without it, the TUI's threads and hooks run in one shared `codex app-server`, with the environment of the session that started it | live QA 2026-12-23 | `src/lib/core/agent/providers/codex.ts`, `src/lib/core/agent/whoami.ts` (`CODEX_APP_SERVER`) | providers.test.ts: `--no-daemon`; whoami.test.ts: app-server ancestry | older Codex rejects the flag at start; a renamed server process puts daemon events on the starter's session again |

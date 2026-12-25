@@ -1,7 +1,7 @@
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { inputTarget, sendKeysWhenInputEmpty, withSendLock, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
 import { checkSessionAlive, hasSession, renameSession } from "../../lib/core/agent/tmux.ts";
-import { getProvider, hasProvider } from "../../lib/core/agent/providers/index.ts";
+import { hasProvider } from "../../lib/core/agent/providers/index.ts";
 import {
   readState,
   renameState,
@@ -67,9 +67,7 @@ export async function rename(oldName: string, newName: string): Promise<RenameOu
     withSendLock(second, "yaco agent rename", () => renameSessionAndState(target, newName)));
 
   if (hasSession(newName) && hasProvider(state.provider)) {
-    for (const input of getProvider(state.provider).command.renameInputs(newName)) {
-      sendKeysWhenInputEmpty(state, input);
-    }
+    sendKeysWhenInputEmpty(state, `/rename ${newName}`);
   }
 
   const warnings: string[] = [];

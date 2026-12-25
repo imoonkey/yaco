@@ -24,10 +24,10 @@ function isTurnMark(line: string, contents: ChatContent[]): boolean {
 
 export async function readLastTurn(session: SessionState): Promise<LastTurn> {
   const provider = CHAT_PROVIDERS.get(session.provider);
-  const output = getProvider(session.provider).output;
+  const { output } = getProvider(session.provider);
   const path = await provider?.resolveLogPath(session) ?? null;
   const file = await openLog(path);
-  if (!provider || !output || !path || !file) return { answer: null, background: null };
+  if (!provider || !path || !file) return { answer: null, background: null };
   try {
     const { size } = await file.stat();
     let answer: string | null = null;

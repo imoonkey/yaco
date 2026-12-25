@@ -29,15 +29,10 @@ export interface ProviderCommand {
   normalizeResumeArgs(args: string[]): string[];
   normalizeStartArgs(ctx: StartContext): string[];
   postStartInputs(ctx: StartContext): readonly string[];
-  renameInputs(newHandle: string): readonly string[];
   /** Proof that the provider ran its post-start inputs, and so ended its own startup. Without
    * proof, only a quiet screen tells. */
   ranPostStartInputs?(session: Pick<SessionState, "handle" | "createdAt">): boolean;
   startupInterstitials?: readonly StartupInterstitial[];
-}
-
-export interface ProviderDetection {
-  idlePatterns: readonly RegExp[];
 }
 
 export type HookState =
@@ -49,10 +44,6 @@ export interface ProviderHooks {
   install(): boolean;
   configPath(): string;
   state(): HookState;
-}
-
-export interface ProviderTerminal {
-  respondToColorQuery?: boolean;
 }
 
 export type StartResolution = "poll-provider-storage" | "state-file-only";
@@ -169,7 +160,6 @@ export interface ProjectMoveInputs {
 
 export interface ProviderMovePlan {
   provider: string;
-  label: string;
   counts: Record<string, number>;
   payload: unknown;
 }
@@ -195,10 +185,10 @@ export interface TuiProvider {
   label: string;
   executable: string;
   command: ProviderCommand;
-  detection: ProviderDetection;
+  idlePatterns: readonly RegExp[];
   sessionId: ProviderSessionId;
-  hooks?: ProviderHooks;
-  terminal?: ProviderTerminal;
-  output?: ProviderOutput;
-  projectMove?: ProviderProjectMove;
+  hooks: ProviderHooks;
+  asksForColors?: true;
+  output: ProviderOutput;
+  projectMove: ProviderProjectMove;
 }

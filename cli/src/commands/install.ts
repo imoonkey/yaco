@@ -462,8 +462,7 @@ export async function runInstall(opts: InstallOptions): Promise<InstallReport> {
 
   if (!opts.skipHooks) {
     for (const provider of listProviders()) {
-      const hooks = provider.hooks;
-      if (!hooks) continue;
+      const { hooks } = provider;
       const configPath = hooks.configPath();
       if (opts.dryRun) {
         actions.push(`merge ${configPath} hooks`);

@@ -331,7 +331,6 @@ export function claudeProjectMove(): ProviderProjectMove {
       if (items.length === 0) return null;
       return {
         provider: "claude",
-        label: "Claude",
         counts: { claudeProjects: items.length },
         payload: { ...movedPath(inputs), items } satisfies ClaudeMovePayload,
       };
@@ -544,7 +543,6 @@ export function codexProjectMove(): ProviderProjectMove {
       }
       return {
         provider: "codex",
-        label: "Codex",
         counts: {
           codexSessions: sessions.length,
           codexConfig: config.length,

@@ -187,7 +187,6 @@ function checkAgentHookConfig(): CheckResult {
   const missing: string[] = [];
   const broken: string[] = [];
   for (const provider of listProviders()) {
-    if (!provider.hooks) continue;
     const state = provider.hooks.state();
     if (state.kind === "installed") installed.push(provider.id);
     else if (state.kind === "missing") missing.push(provider.id);

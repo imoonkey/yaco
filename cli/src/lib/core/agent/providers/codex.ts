@@ -76,10 +76,6 @@ export const codexProvider: TuiProvider = {
       return [`/rename ${ctx.handle}`];
     },
 
-    renameInputs(newHandle: string): readonly string[] {
-      return [`/rename ${newHandle}`];
-    },
-
     ranPostStartInputs: ({ handle, createdAt }) => hasCodexName(handle, createdAt),
 
     startupInterstitials: [
@@ -92,13 +88,9 @@ export const codexProvider: TuiProvider = {
     ],
   },
 
-  detection: {
-    idlePatterns: [IDLE_PROMPT_PATTERN],
-  },
+  idlePatterns: [IDLE_PROMPT_PATTERN],
 
-  terminal: {
-    respondToColorQuery: true,
-  },
+  asksForColors: true,
 
   sessionId: {
     envKeys: ["CODEX_THREAD_ID"],

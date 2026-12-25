@@ -332,7 +332,7 @@ export function ensureCodexHooks(): boolean {
 export function ensureHooks(provider: string): boolean {
   ensureAgentWrapperScript();
   const hooks = getProvider(provider).hooks;
-  if (!hooks || hooks.install()) return true;
+  if (hooks.install()) return true;
   console.error(`Warning: ${hooks.configPath()} is not a valid hook config — yaco hooks not installed`);
   return false;
 }

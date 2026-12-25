@@ -46,7 +46,7 @@ interface MoveCountRow {
 function emptyCounts(): MoveCounts {
   const counts: MoveCounts = { sessions: 0, registry: 0 };
   for (const provider of listProviders()) {
-    for (const row of provider.projectMove?.countRows ?? []) {
+    for (const row of provider.projectMove.countRows) {
       counts[row.key] = 0;
     }
   }
@@ -69,7 +69,7 @@ export function moveCountRows(counts: MoveCounts): MoveCountRow[] {
     { label: "yaco registry", count: counts.registry },
   ];
   for (const provider of listProviders()) {
-    for (const row of provider.projectMove?.countRows ?? []) {
+    for (const row of provider.projectMove.countRows) {
       rows.push({ label: row.label, count: counts[row.key] ?? 0 });
     }
   }
@@ -110,7 +110,7 @@ export function planMove(inputs: ProjectMoveInputs): MovePlan {
     mode: inputs.mode,
     sessions: planSessions(inputs),
     registry: planRegistry(inputs),
-    providers: listProviders().flatMap((provider) => provider.projectMove?.plan(inputs) ?? []),
+    providers: listProviders().flatMap((provider) => provider.projectMove.plan(inputs) ?? []),
   };
 }
 
@@ -136,16 +136,14 @@ export function applyPlan(plan: MovePlan): MoveCounts {
     });
   }
   for (const providerPlan of plan.providers) {
-    const provider = getProvider(providerPlan.provider);
-    if (!provider.projectMove) continue;
-    const applied = provider.projectMove.apply(providerPlan);
+    const applied = getProvider(providerPlan.provider).projectMove.apply(providerPlan);
     for (const [key, n] of Object.entries(applied)) counts[key] = n;
   }
   return counts;
 }
 
 export const liveWriters = (plan: MovePlan): string[] =>
-  plan.providers.flatMap((item) => getProvider(item.provider).projectMove?.liveWriters?.(item) ?? []);
+  plan.providers.flatMap((item) => getProvider(item.provider).projectMove.liveWriters?.(item) ?? []);
 
 export const renderProviderSections = (plan: MovePlan): string[] =>
-  plan.providers.flatMap((item) => getProvider(item.provider).projectMove?.renderText(item) ?? []);
+  plan.providers.flatMap((item) => getProvider(item.provider).projectMove.renderText(item));

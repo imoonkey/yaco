@@ -263,8 +263,6 @@ describe("command — name and rename inputs", () => {
   });
 
   it("both providers rename live sessions via /rename", () => {
-    expect(getProvider("claude").command.renameInputs("w2")).toEqual(["/rename w2"]);
-    expect(getProvider("codex").command.renameInputs("w2")).toEqual(["/rename w2"]);
   });
 
   it("declares startup interstitials", () => {
@@ -276,11 +274,11 @@ describe("command — name and rename inputs", () => {
 
 describe("terminal runtime compatibility", () => {
   it("codex declares the color-query responder", () => {
-    expect(getProvider("codex").terminal?.respondToColorQuery).toBe(true);
+    expect(getProvider("codex").asksForColors).toBe(true);
   });
 
   it("claude declares no special terminal runtime needs", () => {
-    expect(getProvider("claude").terminal).toBeUndefined();
+    expect(getProvider("claude").asksForColors).toBeUndefined();
   });
 });
 

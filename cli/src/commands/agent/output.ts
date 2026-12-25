@@ -26,11 +26,7 @@ export function resolveOutput(handle: string): { state: SessionState; output: Pr
   if (!hasProvider(state.provider)) {
     throw new CliError(ErrCode.INVALID, `provider "${state.provider}" has no registered adapter`);
   }
-  const output = getProvider(state.provider).output;
-  if (!output) {
-    throw new CliError(ErrCode.INVALID, `provider "${state.provider}" does not support output streaming`);
-  }
-  return { state, output };
+  return { state, output: getProvider(state.provider).output };
 }
 
 export async function runOutputCursor(handle: string): Promise<OutputCursor> {
@@ -202,10 +198,7 @@ export async function resolveResumeCursor(
   provider: string,
   sessionId: string,
   sessionPath: string,
-): Promise<{ token: string; offset: number } | null> {
-  if (!hasProvider(provider)) return null;
-  const output = getProvider(provider).output;
-  if (!output) return null;
+): Promise<OutputCursor | null> {
   const synthetic: SessionState = {
     handle: "",
     provider,
@@ -215,8 +208,7 @@ export async function resolveResumeCursor(
     status: "idle",
     createdAt: "",
   };
-  const cursor = await output.resolveCursor(synthetic);
-  return cursor ? { token: cursor.token, offset: cursor.offset } : null;
+  return getProvider(provider).output.resolveCursor(synthetic);
 }
 
 export const waitsForUser = (handle: string, what: string, notice?: string): CliError =>

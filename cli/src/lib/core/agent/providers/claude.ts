@@ -49,10 +49,6 @@ export const claudeProvider: TuiProvider = {
       return [];
     },
 
-    renameInputs(newHandle: string): readonly string[] {
-      return [`/rename ${newHandle}`];
-    },
-
     startupInterstitials: [
       // An Enter on "No, exit" ends the provider, so it needs a look at the selected row. Claude
       // draws the dialog a second time about 0.15 s after the first, with "No, exit" selected
@@ -62,11 +58,7 @@ export const claudeProvider: TuiProvider = {
     ],
   },
 
-  detection: {
-    idlePatterns: [
-      /^❯\s/m, // \s, because a no-break space follows ❯
-    ],
-  },
+  idlePatterns: [/^❯\s/m], // \s, because a no-break space follows ❯
 
   sessionId: {
     envKeys: ["CLAUDE_CODE_SESSION_ID"],
