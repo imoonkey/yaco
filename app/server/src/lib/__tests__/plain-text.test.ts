@@ -83,5 +83,5 @@ describe('clampText', () => {
 
 it('drops the marks of emphasis, and keeps globs, products and names', () => {
   expect(withoutMarkdown('The *first* run, *all of it*.')).toBe('The first run, all of it.')
-  for (const text of ['ls *.ts *.js', 'src/*/a and b/*/c', '2 * 3 * 4', 'a*b*c', '__init__ and snake_case_name']) expect(withoutMarkdown(text)).toBe(text)
+  for (const text of ['Checked *test*.ts files', 'ls *.ts *.js', 'src/*/a and b/*/c', '2 * 3 * 4', 'a*b*c', '__init__ and snake_case_name']) expect(withoutMarkdown(text)).toBe(text)
 })

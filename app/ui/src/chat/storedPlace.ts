@@ -35,9 +35,13 @@ export function storedPlace(handle: string): StoredPlace | null {
 
 /** Each window moves its own. All are read first: a new name can be the old name of another one. */
 export function movePlaces(renames: ReadonlyMap<string, string>): void {
-  const moved = [...renames].map(([from, to]) => ({ from, to, value: sessionStorage.getItem(storageKey(from)) }))
-  for (const { from } of moved) sessionStorage.removeItem(storageKey(from))
-  for (const { to, value } of moved) if (value !== null) sessionStorage.setItem(storageKey(to), value)
+  try {
+    const moved = [...renames].map(([from, to]) => ({ from, to, value: sessionStorage.getItem(storageKey(from)) }))
+    for (const { from } of moved) sessionStorage.removeItem(storageKey(from))
+    for (const { to, value } of moved) if (value !== null) sessionStorage.setItem(storageKey(to), value)
+  } catch (e) {
+    console.warn('[chat] cannot move the reading place:', e) // The draft must follow the rename all the same.
+  }
 }
 
 /** `wait`: an older page has it. Null: another log, or nothing is left there. With more of the log

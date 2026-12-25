@@ -4,7 +4,7 @@ const LINK = /!?\[([^[\]]*)\]\(\s*(?:[^()\s]|\([^()\s]*\))+(?:\s+"[^"]*")?\s*\)/
 /** Not `x**2 + y**2` or a glob: there both sides touch a letter or a slash. */
 const BOLD = /(?<![\w/])\*\*(?=\S)([^*]*[^*\s])\*\*|\*\*(?=\S)([^*]*[^*\s])\*\*(?![\w/])/g
 /** Not a glob or a product: words are inside, and nothing of a path or a name touches the stars. */
-const EMPHASIS = /(?<![\w/*.])\*(?=\p{L})([^*]*[^*\s])\*(?![\w/*])/gu
+const EMPHASIS = /(?<![\w/*.])\*(?=\p{L})([^*]*[^*\s])\*(?![\w/*]|\.\w)/gu
 const HEADING = /(^|\s)#{1,6}\s+/g
 
 /** The words of an answer in one line, for a place that shows Markdown raw. Code stays as it is. */
