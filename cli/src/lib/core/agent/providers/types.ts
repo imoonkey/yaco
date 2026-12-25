@@ -155,7 +155,7 @@ export interface MessagesSummary {
  * index. The registry is in `message-read.ts` and not in `TuiProvider`: `app/server` calls it in
  * process, and may not reach the TUI adapters. */
 export interface ProviderMessages {
-  resolveLogPath(session: Pick<SessionState, "sessionId" | "sessionPath">): Promise<string | null>;
+  resolveLogPath(session: Pick<SessionState, "provider" | "pid" | "sessionId" | "sessionPath">): Promise<string | null>;
   parseLine(line: string): ParsedMessage | null;
 }
 

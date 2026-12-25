@@ -123,10 +123,9 @@ export class AttentionEngine {
   }
 
   async start(): Promise<void> {
-    await this.boot()
     this.safetyTimer = setInterval(() => void this.recompute(), SAFETY_TICK_MS)
     this.safetyTimer.unref?.()
-    if (this.recomputeQueued) void this.recompute()
+    await this.recompute()
   }
 
   stop(): void {
@@ -155,16 +154,14 @@ export class AttentionEngine {
   }
 
   async recompute(): Promise<void> {
-    if (!this.booted || this.recomputeInFlight) { this.recomputeQueued = true; return }
+    if (!this.safetyTimer || this.recomputeInFlight) { this.recomputeQueued = true; return }
     this.recomputeInFlight = true
     try {
       do {
         this.recomputeQueued = false
         try {
-          const snapshot = await this.readSnapshot()
-          await this.detectEdges(snapshot)
-          await this.detectFinished(snapshot)
-          await this.project(snapshot)
+          if (this.booted) await this.pass()
+          else await this.boot()
         } catch (err) {
           if (!this.recomputeQueued) throw err
           console.error('[attention] pass failed, the queued one runs:', err)
@@ -173,6 +170,13 @@ export class AttentionEngine {
     } finally {
       this.recomputeInFlight = false
     }
+  }
+
+  private async pass(): Promise<void> {
+    const snapshot = await this.readSnapshot()
+    await this.detectEdges(snapshot)
+    await this.detectFinished(snapshot)
+    await this.project(snapshot)
   }
 
   private async readSnapshot(): Promise<ProjectionInput> {

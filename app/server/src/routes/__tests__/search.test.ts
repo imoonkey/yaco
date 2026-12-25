@@ -1,6 +1,6 @@
 import { execFileSync } from 'child_process'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { mkdtemp, rm, writeFile } from 'fs/promises'
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
@@ -35,6 +35,7 @@ describe.skipIf(!hasRg)('GET /:project/text', () => {
     await writeFile(join(project, 'short.txt'), 'before target after\n')
     await writeFile(join(project, 'long.txt'), `${'汉字'.repeat(5_000)}${'marker;'.repeat(300)}${'x'.repeat(100_000)}\n`)
     await writeFile(join(project, 'word.txt'), `${'汉widget;'.repeat(300)} get ${'y'.repeat(300)}\n`)
+    await writeFile(join(project, 'one-line.json'), '{"id":1},'.repeat(100_000))
     await writeFile(join(project, 'many.txt'), `needle ${'汉'.repeat(100)}\n`.repeat(4_000))
   })
   afterAll(() => rm(project, { recursive: true, force: true }))
@@ -88,6 +89,25 @@ describe.skipIf(!hasRg)('GET /:project/text', () => {
     const { body, matches } = await search('marker.*', '&regex=true')
     expect(matches[0].text).toContain(matches[0].matchedText)
     expect(body.length).toBeLessThan(2_000)
+  })
+
+  it('stops at the limit also inside one line', async () => {
+    const { matches, body } = await search('"id"')
+    expect(matches).toHaveLength(5_000)
+    expect(JSON.parse(body.trim().split('\n').at(-1)!)).toMatchObject({ type: 'done', matchCount: 5_000, capped: true })
+  })
+
+  it('ends well with a folder that it cannot read, and tells why when there is no match', async () => {
+    const closed = join(project, 'closed')
+    await mkdir(closed)
+    await chmod(closed, 0)
+    const types = async (q: string) => (await search(q)).body.trim().split('\n').map(line => (JSON.parse(line) as Match).type)
+    try {
+      expect(await types('before target')).toEqual(['match', 'done'])
+      expect(await types('not in any file')).toEqual(['error'])
+    } finally {
+      await rm(closed, { recursive: true })
+    }
   })
 
   it('keeps a character that lies across two chunks of the output', async () => {

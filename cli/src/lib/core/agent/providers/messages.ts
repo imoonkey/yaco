@@ -1,7 +1,8 @@
 /** The index of a message must never change. So the coarse type decides which lines count, and an
  * unknown kind gives a `[<type>]` row and is not skipped. -> See: doc/main/cli/providers.md */
 
-import { resolveClaudeLogPath, resolveCodexLogPath } from "./output.ts";
+import { claudeChatLog } from "./claude-chat-log.ts";
+import { resolveCodexLogPath } from "./output.ts";
 import type { MessageRole, ParsedMessage, ProviderMessages } from "./types.ts";
 
 function safeStringify(v: unknown): string {
@@ -91,7 +92,7 @@ function parseClaudeLine(line: string): ParsedMessage | null {
 
 export function claudeMessages(): ProviderMessages {
   return {
-    resolveLogPath: async (session) => resolveClaudeLogPath(session),
+    resolveLogPath: async (session) => claudeChatLog(session),
     parseLine: parseClaudeLine,
   };
 }

@@ -34,7 +34,7 @@ export async function getHistory(
 
   const liveMap = new Map<string, string>()
   for (const s of liveSessions) {
-    if (s.sessionId && s.sessionId !== PENDING_SESSION_ID) {
+    if (s.sessionId && s.sessionId !== PENDING_SESSION_ID && s.status !== 'crashed') {
       liveMap.set(s.sessionId, s.name)
     }
   }

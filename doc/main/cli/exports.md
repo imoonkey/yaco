@@ -117,7 +117,8 @@ to work.
   subject and is now deleted — it was a shadow of this registry, and a provider
   that simply omitted the flag slipped past.) `validateName` rides along because
   an in-process caller resolves the handle itself and must reject exactly what
-  `agent messages` rejects.
+  `agent messages` rejects. Its closure has `providers/claude-chat-log.ts` and `claude-job.ts`, for the log
+  of a conversation that Claude moved to its daemon.
   -> See: [providers.md](providers.md#message-inventory)
 
 `followOutput` polls, so it is in `providers/follow.ts`, which no export reaches.
@@ -125,7 +126,8 @@ to work.
 - **`core/agent/summaries`** publishes `readSessionSummaries` and the
   `summarizerForProvider` registry, on the same terms and for the same reason.
   Its closure is the shared provider-log path resolver, `providers/claude-chat-log.ts` for the log of a
-  conversation that Claude moved to its daemon, the label-collapsing
+  conversation that Claude moved to its daemon, the scan of a log for its label
+  (`providers/log-label.ts`, shared with the history list), the label-collapsing
   rules (`providers/prompt-label.ts`, extracted so the history list and the
   summary read cannot drift, with `agent-message.ts` for the mark of a sender), and `providers/provider-home.ts` — one definition
   of `$HOME`-at-call-time, which retired three copies. It reaches neither

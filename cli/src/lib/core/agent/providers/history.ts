@@ -11,15 +11,16 @@ import { isPathDescendantOrEqual, normalizeProjectPath } from "../projection.ts"
 import { readOrigins } from "../origin-read.ts";
 import { isResolvedSessionId, type SpawnedBy } from "../model.ts";
 import { codexThreadWindow } from "./codex-thread-window.ts";
-import { extractUserText, firstMeaningfulMessage } from "./prompt-label.ts";
+import { claudeLogLabel } from "./log-label.ts";
+import { firstMeaningfulMessage } from "./prompt-label.ts";
 import { userHome } from "./provider-home.ts";
 import type { HistorySession, HistoryWindow } from "./types.ts";
 
 export const DEFAULT_HISTORY_LIMIT = 200;
 const HEAD_BYTES = 16384;
-/** Attachments and hooks of the start can come before the first prompt. */
-const DEEP_HEAD_BYTES = 256 * 1024;
 const TAIL_BYTES = 65536;
+/** A first prompt with a picture has up to about 1 MB. */
+const LABEL_BYTES = 2 * 1024 * 1024;
 const READ_CONCURRENCY = 8;
 const INDEX_LINES_PER_CHUNK = 500;
 
@@ -109,19 +110,6 @@ function parseLastTimestamp(text: string): string | null {
   for (const line of linesFromEnd(text)) {
     const ts = parseEntryTimestamp(line);
     if (ts) return ts;
-  }
-  return null;
-}
-
-function parseFirstUserMessage(head: string): string | null {
-  for (const line of head.split("\n")) {
-    if (!line) continue;
-    try {
-      const entry = JSON.parse(line);
-      if (entry.type !== "user" || !entry.message?.content) continue;
-      const label = firstMeaningfulMessage([extractUserText(entry.message.content)]);
-      if (label) return label;
-    } catch { continue; }
   }
   return null;
 }
@@ -277,15 +265,11 @@ async function claudeTail(
 
 async function claudeRow(tail: ClaudeTail): Promise<HistorySession> {
   const head = await readSlice(tail.path, 0, Math.min(HEAD_BYTES, tail.size));
-  let summary = tail.entry?.summary || parseFirstUserMessage(head);
-  if (!summary && tail.size > HEAD_BYTES) {
-    summary = parseFirstUserMessage(await readSlice(tail.path, 0, Math.min(DEEP_HEAD_BYTES, tail.size)));
-  }
   return {
     sessionId: tail.sessionId,
     provider: "claude",
     title: tail.title ?? parseLastTitle(head),
-    summary: summary || "(no prompt)",
+    summary: tail.entry?.summary || await claudeLogLabel(tail.path, undefined, LABEL_BYTES) || "(no prompt)",
     created: tail.entry?.created || parseFirstTimestamp(head) || tail.birthtime,
     updatedAt: tail.updatedAt,
     tokens: tail.tokens,

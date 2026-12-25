@@ -1,8 +1,8 @@
 import { Hono, type Context } from 'hono'
 import { createMiddleware } from 'hono/factory'
-import { PENDING_SESSION_ID, UPLOAD_MAX_PER_MESSAGE } from '../lib/constants'
+import { UPLOAD_MAX_PER_MESSAGE } from '../lib/constants'
 import { getHistory } from '../lib/history'
-import { answerAgentSession, closeAgentSession, interruptAgentSession, queryAgentStatus, readSessionsFromStateFiles, readAllSessionsFromStateFiles, renameAgentSession, sendToSession, openAgentSession, type AgentSessionState } from '../lib/agent'
+import { answerAgentSession, closeAgentSession, interruptAgentSession, readSessionsFromStateFiles, readAllSessionsFromStateFiles, readStateFiles, renameAgentSession, sendToSession, openAgentSession, type AgentSessionState } from '../lib/agent'
 import { YacoCommandError } from '../lib/yaco-cli'
 import { loadProjects } from '../lib/projects'
 import { computeProjectSessionCounts } from '../lib/session-counts'
@@ -12,6 +12,7 @@ import { findUpload } from '../lib/uploads'
 import { buildSearchIndex } from '../lib/search-index'
 import { SESSION_NAME_RE } from '../lib/session-names'
 import { readSessionState } from '../lib/session-state'
+import { withKeyedLock } from '../lib/keyed-lock'
 import { requireJson } from '../middleware/json'
 import { buildContinuePrompt, TranscriptChanged } from '../lib/session-continue'
 import { fail } from '../lib/response'
@@ -108,6 +109,17 @@ app.get('/', async (c) => {
   return c.json(await shareNext(sessionRuns, projectName ?? '', () => buildSessionsResponse(projectName)))
 })
 
+/** A killed agent leaves its state file until the next reconcile. PID 0 is a start. */
+function hasEnded(pid: number): boolean {
+  if (!pid) return false
+  try {
+    process.kill(pid, 0)
+    return false
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'ESRCH'
+  }
+}
+
 app.post('/start', requireJson, async (c) => {
   const { provider, name, cwd, prompt, resumeId } = await c.req.json<{
     provider: string
@@ -129,15 +141,12 @@ app.post('/start', requireJson, async (c) => {
       return c.json({ name: shellName })
     }
 
-    if (resumeId) {
-      const liveSessions = await queryAgentStatus(cwd)
-      const existing = liveSessions.find(
-        s => s.provider === provider && s.sessionId === resumeId && s.sessionId !== PENDING_SESSION_ID
-      )
-      if (existing) return c.json({ name: existing.name })
-    }
-
-    return c.json({ name: await openSession(provider, name, cwd, prompt, resumeId) })
+    if (!resumeId) return c.json({ name: await openSession(provider, name, cwd, prompt) })
+    // Two sessions on one conversation would both write its log.
+    return c.json({ name: await withKeyedLock(`resume ${provider} ${resumeId}`, async () => {
+      const running = (await readStateFiles()).find(s => s.provider === provider && s.sessionId === resumeId && s.status !== 'crashed' && !hasEnded(s.pid))
+      return running?.handle ?? openSession(provider, name, cwd, prompt, resumeId)
+    }) })
   } catch (e) {
     return c.json({ error: String(e) }, 500)
   }

@@ -8,6 +8,7 @@ import { resolveSendWaitOrigin, waitForAgentCompletion, type WaitOrigin } from "
 import { reconcileSession, resolveSession } from "../../../src/commands/agent/status.ts";
 import { runHookEvent } from "../../../src/lib/core/agent/hook-event.ts";
 import { encodeCursorToken } from "../../../src/lib/core/agent/providers/output.ts";
+import { readMessageRows } from "../../../src/lib/core/agent/providers/message-read.ts";
 import { readSessionSummaries } from "../../../src/lib/core/agent/providers/summary-read.ts";
 import { readChatPage } from "../../../src/lib/core/agent/providers/transcript.ts";
 import { readState, writeState, type SessionState } from "../../../src/lib/core/agent/session-state.ts";
@@ -143,6 +144,17 @@ describe("the chat", () => {
     writeState({ ...STATE, sessionId: CLEARED });
     expect(await texts()).toEqual([]);
   });
+});
+
+it("the messages come from the old log until the new one is there", async () => {
+  const texts = async () => {
+    const rows = await readMessageRows({ ...STATE, sessionId: JOB });
+    return rows.ok ? rows.value.map(({ text }) => text) : rows.message;
+  };
+  park(JOB);
+  expect(await texts()).toEqual(["old"]);
+  writeLog(JOB, answer("new", "2026-12-24T03:00:00.000Z"));
+  expect(await texts()).toEqual(["new"]);
 });
 
 describe("the summary", () => {
