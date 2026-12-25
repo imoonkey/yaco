@@ -3,7 +3,7 @@ import { isDiffTab, isFileTab, type FileState, type PreviewMode, type SplitDirec
 import { WorkspaceBreadcrumbs } from './WorkspaceBreadcrumbs'
 import { ContentsMenu } from './ContentsMenu'
 import { WorkspaceEditorArea } from './WorkspaceEditorArea'
-import { clampLine, readMarkdown, type FileLink, type Heading } from './markdown'
+import { clampLine, readMarkdown, withComment, type FileLink, type Heading } from './markdown'
 import { isDelimitedFile, isHtmlFile, isMarkdownFile } from '../lib/binaryFiles'
 import type { DiffState } from './useWorkspaceDiff'
 import type { DiffHunk } from '../lib/parseDiff'
@@ -34,6 +34,7 @@ export interface WorkspaceEditorColumnProps {
   onUpdateDraft: (path: string, content: string) => void
   onUpdateViewport: (path: string, line: number) => void
   onSetJumpRequest: (req: JumpRequest) => void
+  onQuote: ((text: string) => void) | null
   onNavigateToFile: (link: FileLink) => void
   onNavigateDir: (dir: string) => Promise<void>
   onFocusEditor: () => void
@@ -50,7 +51,7 @@ export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
     projectName, worktree, rootPath, diffFiles,
     instanceId, onSetView,
     onSaveFile, onForceSave, onAcceptDisk, onUpdateDraft, onUpdateViewport,
-    onSetJumpRequest, onNavigateToFile, onNavigateDir, onFocusEditor, onCloseTab, onFindFile, onOpenDiffFile,
+    onSetJumpRequest, onQuote, onNavigateToFile, onNavigateDir, onFocusEditor, onCloseTab, onFindFile, onOpenDiffFile,
   } = props
 
   const { previewMode, splitDirection, splitSize, autocompleteEnabled } = layout
@@ -89,6 +90,16 @@ export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
     if (activeFilePath) onSetJumpRequest({ key: newRequestKey(), path: activeFilePath, line, instanceId })
   }
 
+  // Unsaved text of the user stays unsaved, with the comment in it.
+  const canComment = !!activeFilePath && !hasConflict && !activeFileState?.readOnly && activeFileState?.status !== 'missing'
+  const addComment = (seen: string, line: number, comment: string): boolean => {
+    if (!activeFilePath || seen !== activeFileContent) return false
+    const content = withComment(seen, line, comment)
+    onUpdateDraft(activeFilePath, content)
+    if (activeFileState?.draft == null) void onSaveFile(activeFilePath, content)
+    return true
+  }
+
   return (
     <div className="flex-1 flex flex-col overflow-hidden min-w-0" style={{ backgroundColor: 'var(--sol-editor-bg)' }} onMouseDown={onFocusEditor}>
       <WorkspaceBreadcrumbs activeTab={activeTab} rootPath={rootPath} onNavigateDir={onNavigateDir}
@@ -115,6 +126,8 @@ export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
         isMissing={activeFileState?.status === 'missing'}
         readOnly={activeFileState?.readOnly}
         jumpRequest={jump}
+        onComment={canComment ? addComment : undefined}
+        onQuote={onQuote}
         rootPath={rootPath}
         onAcceptDisk={() => activeFilePath && onAcceptDisk(activeFilePath)}
         onForceSave={() => activeFilePath && void onForceSave(activeFilePath, activeFileContent ?? '')}

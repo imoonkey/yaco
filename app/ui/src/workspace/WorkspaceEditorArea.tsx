@@ -80,6 +80,8 @@ export function WorkspaceEditorArea({
   onForceSave,
   onViewportLine,
   onActivateLine,
+  onComment,
+  onQuote,
   onNavigateToFile,
   onNavigateDir,
   onFocus,
@@ -122,6 +124,8 @@ export function WorkspaceEditorArea({
   onForceSave: () => void
   onViewportLine: (line: number) => void
   onActivateLine: (line: number) => void
+  onComment?: (content: string, line: number, comment: string) => boolean
+  onQuote?: ((text: string) => void) | null
   onNavigateToFile?: (link: FileLink) => void
   onNavigateDir?: (path: string) => void
   onFocus: () => void
@@ -283,6 +287,8 @@ export function WorkspaceEditorArea({
         rootPath={rootPath}
         viewportLine={localViewportLine}
         jump={previewJump}
+        onComment={onComment}
+        onQuote={onQuote}
         onViewportLine={handlePreviewViewportLine}
         onActivateLine={onActivateLine}
         onNavigateToFile={onNavigateToFile}

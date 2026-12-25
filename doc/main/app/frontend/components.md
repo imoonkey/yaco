@@ -261,6 +261,7 @@ Multi-pane workspace with file explorer, code editor, terminal, and git integrat
 | `EmptyGroup.tsx` | A group without a tab: the first steps, each with its key |
 | `MarkdownPreview.tsx` | The Markdown preview: sanitized HTML, diagrams, links, scroll sync. Loads with the first preview |
 | `previewBlocks.ts` | Changes the page block by block, and keeps the reading place |
+| `PreviewComment.tsx` | A comment on one block: into the file or to the session |
 | `ContentsMenu.tsx` | The headings of a document |
 | `markdown.ts` | Markdown rendering, headings, links to files, syntax highlighting, lazy mermaid loader |
 | `GroupTabBar.tsx` | mixed tab strip with editor/terminal tabs, tab context menus, direct split icons, Split menu, drag-reorder |

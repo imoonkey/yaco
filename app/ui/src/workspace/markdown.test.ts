@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { extractFrontmatter, renderMarkdown, resolveRelativePath, fileLink, readMarkdown } from './markdown'
+import { extractFrontmatter, renderMarkdown, resolveRelativePath, fileLink, readMarkdown, withComment } from './markdown'
 
 describe('extractFrontmatter', () => {
   it('matches a leading --- fence and reports its line span', () => {
@@ -169,5 +169,14 @@ describe('fileLink', () => {
   })
   it('keeps a file with a line through the sanitizer', () => {
     expect(renderMarkdown('[x](a.ts:60)')).toContain('href="./a.ts:60"')
+  })
+})
+
+describe('withComment', () => {
+  it('puts a quote in a paragraph of its own', () => {
+    expect(withComment('a\nb\n\nc\n', 2, ' why?\n\nmore \n')).toBe('a\nb\n\n> why?\n>\n> more\n\nc\n')
+    expect(withComment('# a\ntext\n', 1, 'x')).toBe('# a\n\n> x\n\ntext\n')
+    expect(withComment('a', 1, 'x')).toBe('a\n\n> x')
+    expect(withComment('a\r\n\r\nb\r\n', 1, 'x\ny')).toBe('a\r\n\r\n> x\r\n> y\r\n\r\nb\r\n')
   })
 })

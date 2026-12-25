@@ -7,7 +7,7 @@ import { LanguageDescription } from '@codemirror/language'
 import { classHighlighter, highlightCode } from '@lezer/highlight'
 import { Marked, Renderer, type Tokens } from 'marked'
 import { cjkMarkdown } from '../lib/cjk'
-import { toLf } from '../lib/lineEnds'
+import { lineEndOf, toLf } from '../lib/lineEnds'
 
 // Mermaid is about 500 KB, so not in the main bundle. A failed import (a redeploy under an open
 // tab) is not kept, so that the next call tries again.
@@ -309,6 +309,16 @@ export function fileLink(currentFile: string, href: string, root: string): FileL
     path: resolveRelativePath(currentFile, target!.startsWith(`${root}/`) ? target!.slice(root.length) : target!),
     ...(line !== undefined ? { line: Number(line) } : hash && { anchor: decodeHref(hash) }),
   }
+}
+
+/** With the comment as a quote below line `line`, in a paragraph of its own. */
+export function withComment(content: string, line: number, comment: string): string {
+  const eol = lineEndOf(content)
+  const lines = toLf(content).split('\n')
+  const quote = toLf(comment).trim().split('\n').map(text => `> ${text}`.trimEnd())
+  const rest = lines.slice(line)
+  const isApart = rest.length === 0 || rest[0]!.trim() === ''
+  return [...lines.slice(0, line), '', ...quote, ...(isApart ? [] : ['']), ...rest].join(eol)
 }
 
 export const renderMarkdown = (source: string): string => readMarkdown(source).html

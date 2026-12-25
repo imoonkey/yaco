@@ -1,3 +1,5 @@
+import { dictate } from '../chat/dictation'
+import { newRequestKey } from '../lib/takeRequest'
 import { useState, useCallback, useEffect, useRef, useMemo, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { isDiffTab, isFileTab } from '../hooks/workspaceTypes'
@@ -121,6 +123,13 @@ function WorkspaceScreen({ voice, voiceSlot }: Pick<WorkspaceProps, 'voice' | 'v
     showEditor,
   })
 
+  const { activeTerminalId } = selection
+  const quote = useMemo(() => (activeSession && activeTerminalId ? (text: string) => {
+    if (inChat(activeSession)) dictate(activeSession, text)
+    else setTerminalSend({ text, key: newRequestKey(), instanceId: activeTerminalId })
+    commands.clickSession(activeSession)
+  } : null), [activeSession, activeTerminalId, inChat, commands])
+
   const [recentMultiKind, setRecentMultiKind] = useState<'editor' | 'terminal'>('editor')
   if ((focusedPane.kind === 'editor' || focusedPane.kind === 'terminal') && focusedPane.kind !== recentMultiKind) {
     setRecentMultiKind(focusedPane.kind)
@@ -180,7 +189,8 @@ function WorkspaceScreen({ voice, voiceSlot }: Pick<WorkspaceProps, 'voice' | 'v
     },
     editorInsert,
     terminalSend,
-  }), [voiceBridge, voice, chatTake, failedTake, editorInsert, terminalSend])
+    quote,
+  }), [voiceBridge, voice, chatTake, failedTake, editorInsert, terminalSend, quote])
 
   const handleToggleTextSearch = useCallback(() => {
     actions.updateLayout({ showTextSearch: !layout.showTextSearch, showSidebar: true, showExplorer: true })

@@ -6,6 +6,7 @@
 - **Fix:** in a narrow pane or on a phone, columns of a table were 54 px wide and a wide diagram 48 px high. Both keep a readable size and scroll.
 - **Fix:** on a phone a file could be saved only in the menu of a long press. An edited file has a Save button.
 - "Contents" beside the file name lists the headings.
+- Comment on a paragraph in the preview: a `>` quote under it, saved in the file, or the paragraph with the remark in the input of the open session.
 - -> See: [editor-and-preview.md](main/app/ui/workspace/editor-and-preview.md#reading-and-answering)
 
 ## 2026-12-25: A long chat draws only the part around the reader

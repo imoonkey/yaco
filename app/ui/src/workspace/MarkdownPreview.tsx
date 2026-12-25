@@ -6,6 +6,8 @@ import { takeRequest } from '../lib/takeRequest'
 import { escapeHtml, clampLine, decodeHref, fileLink, renderMarkdown, resolveRelativePath, loadMermaid, type FileLink } from './markdown'
 import { mermaidConfig, useThemeKey } from './mermaidTheme'
 import { keepingPlace, showBlocks, type Block } from './previewBlocks'
+import { PreviewComment } from './PreviewComment'
+import { MessageSquarePlus } from 'lucide-react'
 
 type CachedAnchor = {
   lineStart: number
@@ -60,6 +62,17 @@ function keepReadable(svg: SVGSVGElement | null): void {
   if (svg && width > 0) svg.style.minWidth = `${Math.round(width * 0.65)}px`
 }
 
+function selectionIn(block: HTMLElement): string {
+  const selection = getSelection()
+  return selection && block.contains(selection.anchorNode) && block.contains(selection.focusNode) ? selection.toString().trim() : ''
+}
+
+function blockAt(body: HTMLElement | null, target: EventTarget): HTMLElement | null {
+  let el = target as HTMLElement | null
+  while (el && el.parentElement !== body) el = el.parentElement
+  return el?.dataset.sourceLineStart ? el : null
+}
+
 export function MarkdownPreview({
   content,
   filePath,
@@ -70,6 +83,8 @@ export function MarkdownPreview({
   jump,
   onViewportLine,
   onActivateLine,
+  onComment,
+  onQuote,
   onNavigateToFile,
   onNavigateDir,
   onRegisterSync,
@@ -83,6 +98,9 @@ export function MarkdownPreview({
   jump?: { key: number; line: number } | null
   onViewportLine?: (line: number) => void
   onActivateLine?: (line: number) => void
+  /** Puts a comment under line `line` of `content`. False: the file has another text by now. */
+  onComment?: (content: string, line: number, comment: string) => boolean
+  onQuote?: ((text: string) => void) | null
   onNavigateToFile?: (link: FileLink) => void
   onNavigateDir?: (path: string) => void
   onRegisterSync?: (scrollTo: ((line: number) => void) | null) => void
@@ -108,6 +126,9 @@ export function MarkdownPreview({
   const rawHtml = useMemo(() => sanitizeHtml(renderMarkdown(content)), [content])
   const [html, setHtml] = useState(rawHtml)
   const themeKey = useThemeKey()
+  // The block under the pointer, or the one of the last tap.
+  const [pointed, setPointed] = useState<{ el: HTMLElement; top: number } | null>(null)
+  const [commented, setCommented] = useState<{ block: HTMLElement; picked: string } | null>(null)
 
   // Do not set the raw HTML when there is mermaid: its source text would flash.
   useEffect(() => {
@@ -186,6 +207,7 @@ export function MarkdownPreview({
     keepingPlace(el, blocksRef.current, () => {
       blocksRef.current = showBlocks(body, blocksRef.current, html, loadImages)
     })
+    setPointed(null)
     anchorsRef.current = buildAnchorCache(el)
   }, [html, filePath, projectName, worktree])
 
@@ -291,12 +313,22 @@ export function MarkdownPreview({
     }
   }, [])
 
+  // After a tap a browser also sends mouse events, some at an old place.
+  const canHover = matchMedia('(hover: hover)').matches
+  const pointAt = (target: EventTarget) => {
+    const el = blockAt(bodyRef.current, target)
+    if (el && el !== pointed?.el) setPointed({ el, top: el.offsetTop })
+  }
+
   return (
     <div className="preview-pane h-full flex flex-col">
     <div
       ref={containerRef}
       className="markdown-preview flex-1 min-h-0"
+      onMouseOver={onComment && canHover ? event => pointAt(event.target) : undefined}
+      onMouseLeave={canHover ? () => setPointed(null) : undefined}
       onClick={(event) => {
+        if (onComment) pointAt(event.target)
         const anchor = (event.target as HTMLElement).closest('a, math[href], math [href]')
         if (!anchor) return
         event.preventDefault()
@@ -329,7 +361,7 @@ export function MarkdownPreview({
         else onNavigateToFile?.(link)
       }}
       onDoubleClick={(event) => {
-        if ((event.target as HTMLElement).closest('a')) return
+        if ((event.target as HTMLElement).closest('a, button')) return
         if (!onActivateLine) return
         const element = containerRef.current
         if (!element) return
@@ -355,7 +387,23 @@ export function MarkdownPreview({
       }}
     >
       <div ref={bodyRef} />
+      {pointed && onComment && (
+        <button
+          type="button"
+          aria-label="Comment"
+          title="Comment"
+          className="touch-reach preview-comment-button"
+          style={{ top: pointed.top }}
+          onClick={(event) => { event.stopPropagation(); setCommented({ block: pointed.el, picked: selectionIn(pointed.el) }) }}
+          onMouseDown={event => event.preventDefault() /* The selection stays. */}
+        >
+          <MessageSquarePlus size={14} aria-hidden="true" />
+        </button>
+      )}
     </div>
+    {commented && onComment && filePath && (
+      <PreviewComment keepKey={`${projectName}:${worktree ?? ''}:${filePath}`} block={commented.block} picked={commented.picked} html={html} content={content} filePath={filePath} onComment={onComment} onQuote={onQuote} onClose={() => setCommented(null)} />
+    )}
     </div>
   )
 }

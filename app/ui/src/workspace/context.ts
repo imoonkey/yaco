@@ -207,6 +207,8 @@ export type WorkspaceVoiceSurface = {
   chat: ChatVoice
   editorInsert: InsertRequest | null
   terminalSend: InsertRequest | null
+  /** Puts a text into the input of the session that is open, and shows that. Null: none is. */
+  quote: ((text: string) => void) | null
 }
 
 const INERT_VOICE_CONTROL: VoiceControlState = {
@@ -227,6 +229,7 @@ export const DEFAULT_WORKSPACE_VOICE: WorkspaceVoiceSurface = {
   },
   editorInsert: null,
   terminalSend: null,
+  quote: null,
 }
 
 /** Owned by the provider, so it survives a collapsed section or a hidden dock. */

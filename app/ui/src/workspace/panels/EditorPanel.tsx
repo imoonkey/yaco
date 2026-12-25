@@ -121,6 +121,7 @@ export function EditorPanel() {
       onUpdateDraft={commands.updateDraft}
       onUpdateViewport={commands.updateViewport}
       onSetJumpRequest={actions.setJumpRequest}
+      onQuote={voice.quote}
       onNavigateToFile={commands.followLink}
       onNavigateDir={handleNavigateDir}
       onFocusEditor={handleFocusEditor}
