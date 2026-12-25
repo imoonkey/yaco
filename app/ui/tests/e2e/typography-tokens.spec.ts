@@ -1,6 +1,7 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { test, expect, type Page } from '@playwright/test'
-import { SKINS } from '../../src/skins'
+
+const SKINS = readdirSync('src/skins', { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name)
 
 // Token → expected px (must match @theme static block in src/index.css).
 const EXPECTED: Record<string, number> = {
@@ -76,7 +77,7 @@ for (const [platform, rendering] of [['MacIntel', 'auto'], ['iPhone', 'auto'], [
   test(`text on ${platform} is drawn with ${rendering}, in each theme`, async ({ page }) => {
     await page.addInitScript((value) => Object.defineProperty(navigator, 'platform', { get: () => value }), platform)
     await page.goto('/')
-    for (const skin of [null, ...SKINS.map(({ id }) => ({ id, css: readFileSync(`src/skins/${id}/skin.css`, 'utf8') }))]) {
+    for (const skin of [null, ...SKINS.map(id => ({ id, css: readFileSync(`src/skins/${id}/skin.css`, 'utf8') }))]) {
       await page.evaluate(value => value ? localStorage.setItem('yaco-skin', JSON.stringify(value)) : localStorage.removeItem('yaco-skin'), skin)
       await page.reload()
       expect(await page.evaluate(() => document.documentElement.dataset.skin ?? null)).toBe(skin?.id ?? null)
