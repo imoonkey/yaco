@@ -45,8 +45,9 @@ export class FakeSession {
     this.path = project.path
     this.sessionId = provider === 'claude' ? randomUUID() : `seed-${this.name}`
     this.log = this.newLog()
-    this.setStatus('idle')
+    // Before the state: a reconcile deletes the state of a session that is not in tmux.
     execFileSync('tmux', ['new-session', '-d', '-s', this.name, '-x', '100', '-y', '30', process.execPath, FAKE_AGENT, provider, this.log])
+    this.setStatus('idle')
   }
 
   private newLog(): string {
