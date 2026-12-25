@@ -1,4 +1,4 @@
-import { watch, existsSync, mkdirSync, realpathSync, type FSWatcher } from 'fs'
+import { watch, existsSync, mkdirSync, readFileSync, realpathSync, type FSWatcher } from 'fs'
 import { readFile } from 'fs/promises'
 import { basename, dirname, join, relative, resolve, sep } from 'path'
 import { loadProjects, type Project } from './projects'
@@ -118,6 +118,23 @@ async function gitHomeOf(path: string): Promise<string | null> {
   return gitDir ? /^(.+?)\/\.git\//.exec(resolve(path, gitDir))?.[1] ?? null : null
 }
 
+const sessionTexts = new Map<string, string>()
+
+/** An agent writes an equal state at each tool call, as a sign of life. Synchronous, so that the
+ * reads of two changes cannot end in the wrong order. */
+function isEqualState(file: string): boolean {
+  let text: string
+  try {
+    text = readFileSync(join(AGENT_SESSIONS_DIR, file), 'utf-8')
+  } catch {
+    sessionTexts.delete(file)
+    return false
+  }
+  if (sessionTexts.get(file) === text) return true
+  sessionTexts.set(file, text)
+  return false
+}
+
 /** Of any folder: a session can be in the list of a project because of its parent. */
 function signalAgentSessions(): void {
   debouncedEmit('sessions')
@@ -162,7 +179,8 @@ async function watchAgentSessionsDir(): Promise<void> {
   try {
     const watcher = watch(AGENT_SESSIONS_DIR, (_event, filename) => {
       // macOS can leave the name out on a delete.
-      if (!filename || String(filename).endsWith('.json')) signalAgentSessions()
+      const file = filename && String(filename)
+      if (!file || (file.endsWith('.json') && !isEqualState(file))) signalAgentSessions()
     })
     watcher.on('error', (err) => {
       console.warn(`[project-watcher] sessions watcher error:`, err)
@@ -343,6 +361,7 @@ export function stopProjectWatchers(): void {
   if (sessionsDirRearmTimer) { clearTimeout(sessionsDirRearmTimer); sessionsDirRearmTimer = null }
   for (const w of globalWatchers) w.close()
   globalWatchers.length = 0
+  sessionTexts.clear()
   armGeneration.clear()
   watchedWorktrees.length = 0
   for (const w of projectWatchers.values()) w.close()

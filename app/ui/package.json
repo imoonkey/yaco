@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "build:watch": "vite build --watch",
+    "build:watch": "RAYON_NUM_THREADS=2 MIMALLOC_PURGE_DELAY=0 vite build --watch",
     "lint": "eslint .",
     "test": "vitest run src/",
     "preview": "vite preview"

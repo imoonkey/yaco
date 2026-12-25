@@ -26,7 +26,8 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Editor and explorer.** A tab keeps its undo history and its place, Tab uses the indentation of the
   file, and text does not move when an agent writes above it. The explorer works with the keyboard, and a
   file can be moved to the root of the project.
-- **Faster:** the worktree list of a large repository, and the history after its first opening.
+- **Faster:** the worktree list of a large repository, also of one with the branch `master`, and the history after
+  its first opening. The server needs less of the processor while many agents work.
 - The app has the name YACO in the tab and on a phone.
 - **Tasks** show the state of their agent: works, waits for you, crashed, at its limit, or no session, also
   in Gantt and on the phone. The filter counts the tasks of each state, the search finds an agent, a

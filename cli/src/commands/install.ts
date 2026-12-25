@@ -7,6 +7,7 @@ import {
   readdirSync,
   readlinkSync,
   realpathSync,
+  rmSync,
   statSync,
   symlinkSync,
   unlinkSync,
@@ -188,6 +189,16 @@ function upsertSymlink(
   mkdirSync(dirname(linkPath), { recursive: true });
   symlinkSync(target, linkPath);
   actions.push(`symlink ${linkPath} -> ${target}`);
+}
+
+/** Node never deletes the entries of older builds. A hook can write one at the same time, and
+ * then the folder is not empty: that must not stop the install. */
+function deleteCompileCache(yacoHome: string, actions: string[]): void {
+  try {
+    rmSync(join(yacoHome, "cache", "compile"), { recursive: true, force: true });
+  } catch (error) {
+    actions.push(`kept a part of the compile cache: ${(error as Error).message}`);
+  }
 }
 
 function installAgentWrapper(actions: string[], dryRun: boolean): void {
@@ -470,6 +481,7 @@ export async function runInstall(opts: InstallOptions): Promise<InstallReport> {
   if (opts.binDir || process.env["YACO_BIN_DIR"]) process.env["YACO_BIN_DIR"] = binDir;
 
   installAgentWrapper(actions, opts.dryRun);
+  if (!opts.dryRun) deleteCompileCache(yacoHome, actions);
 
   if (!opts.skipHooks) {
     for (const provider of listProviders()) {

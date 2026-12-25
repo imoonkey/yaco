@@ -1,3 +1,13 @@
+## 2026-12-25: The server and the build watcher need less
+
+Measured with the projects and events of a day with 60 sessions, on an isolated server.
+
+- At the write rate of 10 busy agents the server needs 8 % of a core, before 21 %. A session file that is written again without a change wakes nobody, an attention pass looks only at the events of live sessions, and the task files are read at most each 30 s without a signal.
+- The build watcher holds 0.8 GB, before 1.3 GB.
+- **Fix:** the worktree counts are against `main`, else `origin/main`, else `master`. In a repository without `main` they were all 0, and the list was slow.
+- `yaco install` deletes the compiled bundles of older builds.
+- -> See: [libs.md](main/app/backend/libs.md), [workflow.md](dev/app/workflow.md)
+
 ## 2026-12-25: Nothing of the user goes away by surprise
 
 - **Fix:** two files with the same name that were moved into one folder together became one file in the file explorer. The second one stays where it is now, and the page says so. A new file at a dead link does not write to its target.

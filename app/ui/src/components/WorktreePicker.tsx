@@ -57,7 +57,7 @@ function WorktreeMeta({ wt, sessions }: { wt: WorktreeInfo; sessions: AgentSessi
         <span
           className="text-ui-2xs shrink-0"
           style={{ color: 'var(--sol-text-faint)' }}
-          title="main has all commits of this branch"
+          title="The main branch has all commits of this branch"
         >
           merged
         </span>

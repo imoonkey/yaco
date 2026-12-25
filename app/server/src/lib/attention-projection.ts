@@ -435,16 +435,13 @@ const READY_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000
 
 const asks = (notice: string | undefined): boolean => /[?？]/.test(notice?.trimEnd().slice(-200) ?? '')
 
-function idleEdges(events: readonly YacoEvent[]): Map<string, YacoEvent[]> {
-  const byKey = new Map<string, YacoEvent[]>()
+/** Only of these sessions: the log holds thousands of edges of sessions that are gone. */
+function idleEdges(events: readonly YacoEvent[], sessions: readonly Pick<LiveSession, 'project' | 'name'>[]): Map<string, YacoEvent[]> {
+  const byKey = new Map<string, YacoEvent[]>(sessions.map((s) => [liveKey(s.project, s.name), []]))
   for (const ev of events) {
     if (ev.kind !== 'session_idle') continue
     const { sessionName } = metaOf(ev)
-    if (!sessionName) continue
-    const key = liveKey(ev.projectId, sessionName)
-    const edges = byKey.get(key)
-    if (edges) edges.push(ev)
-    else byKey.set(key, [ev])
+    if (sessionName) byKey.get(liveKey(ev.projectId, sessionName))?.push(ev)
   }
   for (const edges of byKey.values()) edges.sort((a, b) => tsMsOf(a) - tsMsOf(b))
   return byKey
@@ -472,11 +469,11 @@ function alertsOf(edges: YacoEvent[]): YacoEvent[] {
   })
 }
 
-export const alertGenerations = (events: YacoEvent[]): Set<string> =>
-  new Set([...idleEdges(events).values()].flatMap(alertsOf).map((ev) => ev.id))
+export const alertGenerations = ({ events, sessions }: Pick<ProjectionInput, 'events' | 'sessions'>): Set<string> =>
+  new Set([...idleEdges(events, sessions).values()].flatMap(alertsOf).map((ev) => ev.id))
 
 export function newsToKeep(events: readonly YacoEvent[], { project, name, userAt }: Pick<LiveSession, 'project' | 'name' | 'userAt'>): YacoEvent[] {
-  const news = newsOf(idleEdges(events).get(liveKey(project, name)) ?? []).filter((ev) => userAt !== undefined && metaOf(ev).userAt === userAt)
+  const news = newsOf(idleEdges(events, [{ project, name }]).get(liveKey(project, name))!).filter((ev) => userAt !== undefined && metaOf(ev).userAt === userAt)
   return news.filter((_, i) => i === 0 || i === news.length - 1)
 }
 
@@ -498,7 +495,7 @@ export function workBelowEndedAt(name: string, sessions: LiveSession[], stoppedW
 
 function buildReview(input: ProjectionInput): AttentionItem[] {
   const { projectReadAt, sessionReadAt } = input.watermarks
-  const edgesByKey = idleEdges(input.events)
+  const edgesByKey = idleEdges(input.events, input.sessions)
   const ready: AttentionItem[] = []
   for (const s of input.sessions) {
     if (s.status === 'blocked' || s.status === 'crashed') continue
@@ -553,9 +550,11 @@ function buildHistory(
 
   for (const ev of input.events) {
     if (!SESSION_KINDS.has(ev.kind) && !TASK_KINDS.has(ev.kind)) continue
-    const m = metaOf(ev)
     const tsMs = tsMsOf(ev)
+    const cleared = recentClearedAt[ev.projectId]
+    if (cleared !== undefined && tsMs <= cleared) continue
 
+    const m = metaOf(ev)
     const generation = ev.id
     let subject: AttentionSubject
     const type = ev.kind as AttentionType
@@ -572,9 +571,6 @@ function buildHistory(
     }
 
     if (liveOutOfRecent.has(generation) || readyGenerations.has(generation)) continue
-
-    const cleared = recentClearedAt[ev.projectId]
-    if (cleared !== undefined && tsMs <= cleared) continue
 
     const isAct = ACT_TYPES.has(type)
     const tier: AttentionTier = isAct

@@ -50,7 +50,7 @@ vi.mock('../attention-runtime', () => ({
   notifyAttentionTaskChange: vi.fn(),
 }))
 
-import { notifyAttentionTaskChange } from '../attention-runtime'
+import { notifyAttentionSessionChange, notifyAttentionTaskChange } from '../attention-runtime'
 import { forgetDirty } from '../worktree'
 import { clearGitignoreCache } from '../gitignore'
 import {
@@ -116,6 +116,29 @@ describe('project-watcher agent session refreshes', () => {
     mock.emitCalls.length = 0
     writeSession('child-elsewhere', '/no/project')
     await vi.waitFor(() => expect(mock.emitCalls).toContain('sessions'))
+  })
+
+  it('gives no signal for a write of an equal state, and one for the next change', async () => {
+    const write = (status: string) => {
+      const file = join(mock.sessionsDir, 'busy.json')
+      writeFileSync(`${file}.tmp`, JSON.stringify({ handle: 'busy', status }))
+      renameSync(`${file}.tmp`, file)
+    }
+    await startWatching([])
+    write('processing')
+    await vi.waitFor(() => expect(notifyAttentionSessionChange).toHaveBeenCalled())
+    await sleep(400)
+    mock.emitCalls = []
+    vi.mocked(notifyAttentionSessionChange).mockClear()
+
+    write('processing')
+    await sleep(400)
+    expect(mock.emitCalls).not.toContain('sessions')
+    expect(notifyAttentionSessionChange).not.toHaveBeenCalled()
+
+    write('idle')
+    await vi.waitFor(() => expect(mock.emitCalls).toContain('sessions'))
+    expect(notifyAttentionSessionChange).toHaveBeenCalled()
   })
 
   it('emits sessions refresh when a primed agent session state file is deleted', async () => {

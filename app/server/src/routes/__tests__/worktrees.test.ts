@@ -165,7 +165,7 @@ describe('GET /:project — worktrees', () => {
     } finally {
       vi.unstubAllEnvs()
     }
-    const reads = (await readFile(trace, 'utf-8')).match(/built-in: git for-each-ref/g) ?? []
+    const reads = (await readFile(trace, 'utf-8')).match(/built-in: git for-each-ref .*ahead-behind/g) ?? []
     expect(reads.length).toBeGreaterThan(0)
     expect(reads.length).toBeLessThanOrEqual(2)
   })
