@@ -301,6 +301,14 @@ describe("runAllChecks — a command that is present but cannot execute", () => 
     expect(t?.detail).toBe("tmux not on $PATH — agent sessions will not start");
   });
 
+  it("says so when git prints no version", async () => {
+    await installPrereqs();
+    const git = join(shimPath(), "git");
+    writeFileSync(git, "#!/bin/sh\nexit 0\n");
+    const g = (await runAllChecks()).checks.find((c) => c.name === "git");
+    expect(g).toMatchObject({ status: "pass", detail: `${git} (no version output)` });
+  });
+
   it("fails git and names the exit status and what it printed", async () => {
     await installPrereqs();
     const bin = shimPath();

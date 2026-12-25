@@ -87,7 +87,6 @@ function checkBinary(): CheckResult {
     const dir = basename(self) === "yaco" ? dirname(self) : "the bin directory of its npm prefix";
     return fail("binary", `\`yaco\` not on $PATH — add ${dir} to it`);
   }
-  if (!isExecutable(path)) return fail("binary", `${path} is not executable`);
   const note = resolvesInside(path, packagedAssetPath("bin", "yaco.mjs")) ? "" : ` (another yaco than this one, ${PACKAGE_ROOT})`;
   return pass("binary", `${path}${note}`);
 }
@@ -255,11 +254,7 @@ function probeExecutable(path: string, flag: string): Probe {
     const said = firstLine(r.stderr) || firstLine(r.stdout);
     return { kind: "broken", reason: said.length > 0 ? `${how}: ${said}` : how };
   }
-  return { kind: "ok", version: firstLine(r.stdout) || firstLine(r.stderr) };
-}
-
-function versionOrSilence(version: string): string {
-  return version.length > 0 ? version : "no version output";
+  return { kind: "ok", version: firstLine(r.stdout) || firstLine(r.stderr) || "no version output" };
 }
 
 function checkCommand(name: string, flag: string, hint: string): CheckResult {
@@ -272,15 +267,7 @@ function checkCommand(name: string, flag: string, hint: string): CheckResult {
   if (probe.kind === "broken") {
     return fail(name, `${path}: cannot execute — ${probe.reason}`);
   }
-  return pass(name, `${path} (${versionOrSilence(probe.version)})`);
-}
-
-function checkTmux(): CheckResult {
-  return checkCommand("tmux", TMUX_VERSION_FLAG, "tmux not on $PATH — agent sessions will not start");
-}
-
-function checkGit(): CheckResult {
-  return checkCommand("git", VERSION_FLAG, "git not on $PATH");
+  return pass(name, `${path} (${probe.version})`);
 }
 
 /** Never a failure, because `yaco install` stops at each one, and it cannot install a provider.
@@ -297,7 +284,7 @@ function checkProviders(): CheckResult {
     const probe = probeExecutable(path, VERSION_FLAG);
     if (probe.kind === "ok") {
       usable.push(provider.id);
-      phrases.push(`${provider.id}=${path} (${versionOrSilence(probe.version)})`);
+      phrases.push(`${provider.id}=${path} (${probe.version})`);
     } else if (probe.kind === "timeout") {
       phrases.push(
         `${provider.id}=${path} installed but did not answer \`${VERSION_FLAG}\` within ${PROBE_TIMEOUT_MS}ms`,
@@ -366,15 +353,7 @@ async function checkTaskGraph(repoRoot: string): Promise<CheckResult> {
   }
 }
 
-export function resolveDoctorRepo(repoFlag?: string): string {
-  if (repoFlag && repoFlag.length > 0) return repoFlag;
-  const env = process.env["YACO_REPO_ROOT"];
-  if (env && env.length > 0) return env;
-  return process.cwd();
-}
-
 export async function runAllChecks(repoRoot?: string): Promise<DoctorReport> {
-  const resolvedRepo = resolveDoctorRepo(repoRoot);
   const checks: CheckResult[] = [
     checkBinary(),
     checkVersion(),
@@ -383,10 +362,10 @@ export async function runAllChecks(repoRoot?: string): Promise<DoctorReport> {
     checkSkillsLink(),
     checkAgentHookConfig(),
     checkAgentWrapper(),
-    checkTmux(),
-    checkGit(),
+    checkCommand("tmux", TMUX_VERSION_FLAG, "tmux not on $PATH — agent sessions will not start"),
+    checkCommand("git", VERSION_FLAG, "git not on $PATH"),
     checkProviders(),
-    await checkTaskGraph(resolvedRepo),
+    await checkTaskGraph(repoRoot || process.env["YACO_REPO_ROOT"] || process.cwd()),
   ];
   const summary = { pass: 0, fail: 0 };
   for (const c of checks) {
@@ -425,10 +404,7 @@ export async function handleDoctor(
     throw new CliError(ErrCode.USAGE, `unknown doctor flag: ${a}`);
   }
   const report = await runAllChecks(repoFlag);
-  if (json) {
-    emit({ ok: true, data: report });
-    process.exit(report.summary.fail > 0 ? 1 : 0);
-  }
-  process.stdout.write(renderText(report));
+  if (json) emit({ ok: true, data: report });
+  else process.stdout.write(renderText(report));
   process.exit(report.summary.fail > 0 ? 1 : 0);
 }

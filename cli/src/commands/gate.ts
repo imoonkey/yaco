@@ -58,12 +58,9 @@ export async function handleGate(
     throw new CliError(ErrCode.USAGE, `unknown gate flag: ${a}`);
   }
 
-  const result = runGate(process.cwd(), base !== undefined ? { base } : {});
+  const result = runGate(process.cwd(), { base });
 
-  if (json) {
-    emit({ ok: result.ok, data: result.data });
-    process.exit(result.ok ? 0 : 1);
-  }
-  process.stdout.write(renderText(result));
+  if (json) emit({ ok: result.ok, data: result.data });
+  else process.stdout.write(renderText(result));
   process.exit(result.ok ? 0 : 1);
 }
