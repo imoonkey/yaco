@@ -23,7 +23,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
         flags[body.slice(0, eq)] = body.slice(eq + 1);
       } else {
         const next = argv[i + 1];
-        if (next === undefined || next.startsWith("-")) {
+        if (body === "json" || next === undefined || next.startsWith("-")) {
           flags[body] = true;
         } else {
           flags[body] = next;

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest'
-import { mkdtemp, readFile, rm, mkdir } from 'fs/promises'
+import { chmod, mkdtemp, readFile, rm, mkdir } from 'fs/promises'
 import { join } from 'path'
 import { tmpdir } from 'os'
 
@@ -285,4 +285,13 @@ describe('ui-state: a read during a write', () => {
     await write
     expect([...sizes]).toEqual([5_000])
   })
+})
+
+it('a file that cannot be read now is not replaced', async () => {
+  const file = join(uiStateDir, 'pinned-sessions.json')
+  await setPinnedSessions('one', ['a', 'b'])
+  await chmod(file, 0o200)
+  await expect(setPinnedSessions('two', ['c'])).rejects.toThrow('EACCES')
+  await chmod(file, 0o600)
+  expect(await getPinnedSessions('one')).toEqual(['a', 'b'])
 })

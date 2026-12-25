@@ -38,8 +38,10 @@ beforeEach(() => {
   mkdirSync(join(project.path, 'sub'), { recursive: true })
   tmux('-f', '/dev/null', 'new-session', '-d', '-s', 'keep', '-c', '/', 'sleep 600')
 })
-afterEach(() => {
+afterEach(async () => {
+  const server = Number(tmux('display-message', '-p', '#{pid}'))
   spawnSync('tmux', ['-L', 'default', 'kill-server'])
+  await vi.waitFor(() => expect(() => process.kill(server, 0)).toThrow()) // The next test must not reach it.
   rmSync(join(root, 'yaco'), { recursive: true, force: true })
 })
 afterAll(() => rmSync(root, { recursive: true, force: true }))

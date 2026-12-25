@@ -191,9 +191,9 @@ function spawnCodexAppServer(home: string = liveHome("codex"), live = true): Cod
 
 export const _spawnCodexAppServerForTests = spawnCodexAppServer;
 
-async function terminate(proc: CodexProc): Promise<void> {
+async function terminate(proc: CodexProc, graceMs = TERMINATE_GRACE_MS): Promise<void> {
   proc.child.kill();
-  const escalate = setTimeout(() => proc.child.kill("SIGKILL"), TERMINATE_GRACE_MS);
+  const escalate = setTimeout(() => proc.child.kill("SIGKILL"), graceMs);
   try {
     await proc.exited;
   } finally {
@@ -307,11 +307,14 @@ function endCodexAfterSignal(proc: CodexProc, home: string): () => void {
 
 async function probeCodex(home: string, live: boolean): Promise<Quota> {
   const timeoutMs = live ? CODEX_PROBE_TIMEOUT_MS : REFRESH_TIMEOUT_MS;
+  // Codex ends at once, or when its refresh of the login is stored. The longer timeout of a saved
+  // account has that time already.
+  const end = () => terminate(proc, live ? CODEX_STOP_TIMEOUT_MS : undefined);
   const proc = spawnCodexAppServer(home, live);
   const stderr = drainStderr(proc.child.stderr);
   const watchDone = live ? undefined : endCodexAfterSignal(proc, home);
   const diagnosis = async (): Promise<string> => {
-    await terminate(proc);
+    await end();
     await stderr.settle();
     return stderr.text();
   };
@@ -361,7 +364,7 @@ async function probeCodex(home: string, live: boolean): Promise<Quota> {
     return normalizeCodexQuota((outcome.message["result"] ?? {}) as CodexRateLimits);
   } finally {
     watchDone?.();
-    await terminate(proc);
+    await end();
     stderr.cancel();
   }
 }

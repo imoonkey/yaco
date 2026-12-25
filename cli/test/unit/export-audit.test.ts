@@ -228,6 +228,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/agent/provider-catalog.ts",
       "src/lib/core/agent/providers/codex-thread-window.ts",
       "src/lib/core/agent/providers/history.ts",
+      "src/lib/core/agent/providers/log-label.ts",
       "src/lib/core/agent/providers/prompt-label.ts",
       "src/lib/core/agent/providers/provider-home.ts",
       "src/lib/core/agent/words.ts",
@@ -289,7 +290,9 @@ const EXPECTED: Record<string, ExpectedExport> = {
   // exported reaches.
   "./core/agent/messages": {
     files: [
+      "src/lib/core/agent/claude-job.ts",
       "src/lib/core/agent/model.ts",
+      "src/lib/core/agent/providers/claude-chat-log.ts",
       "src/lib/core/agent/providers/message-read.ts",
       "src/lib/core/agent/providers/messages.ts",
       "src/lib/core/agent/providers/output.ts",
@@ -354,6 +357,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/agent/model.ts",
       "src/lib/core/agent/providers/claude-chat-log.ts",
       "src/lib/core/agent/providers/codex-thread.ts",
+      "src/lib/core/agent/providers/log-label.ts",
       "src/lib/core/agent/providers/output.ts",
       "src/lib/core/agent/providers/prompt-label.ts",
       "src/lib/core/agent/providers/provider-home.ts",

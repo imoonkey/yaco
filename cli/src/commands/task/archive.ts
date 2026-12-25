@@ -5,7 +5,7 @@ import { archiveTask } from "../../lib/core/task/archive.ts";
 import { withLock } from "../../lib/core/task/lock.ts";
 import { saveTaskStore } from "../../lib/core/task/store.ts";
 import { taskLockTimeoutMs } from "./lock-timeout.ts";
-import { resolveTaskPaths } from "./paths.ts";
+import { existingTasksPath } from "./paths.ts";
 
 interface ArchiveOpts {
   json: boolean;
@@ -16,13 +16,13 @@ export async function runArchive(
   id: string,
   opts: ArchiveOpts,
 ): Promise<Result<unknown>> {
-  const paths = resolveTaskPaths(opts.repo);
+  const tasksPath = existingTasksPath(opts.repo);
   let archivedCount = 0;
 
   await withLock(
-    paths.tasksPath,
+    tasksPath,
     async () => {
-      const store = await loadTaskStore(paths.tasksPath);
+      const store = await loadTaskStore(tasksPath);
       const outcome = archiveTask(store.tasks, id);
       archivedCount = outcome.archivedIds.length;
       saveTaskStore(store);

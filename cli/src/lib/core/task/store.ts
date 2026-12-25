@@ -29,17 +29,21 @@ async function mapChunked<T, R>(items: T[], fn: (item: T) => Promise<R>): Promis
   return out;
 }
 
-export async function loadTasks(path: string): Promise<TaskGraph> {
-  let raw: string;
+export const loadTasks = async (path: string): Promise<TaskGraph> => parseTasks(path, await readTasksFile(path));
+
+async function readTasksFile(path: string): Promise<string> {
   try {
-    raw = await readFile(path, "utf-8");
+    return await readFile(path, "utf-8");
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return {};
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return "";
     throw new CliError(
       ErrCode.IO,
       `failed to read tasks file ${path}: ${(err as Error).message}`,
     );
   }
+}
+
+function parseTasks(path: string, raw: string): TaskGraph {
   if (raw.trim() === "") return {};
   let parsed: unknown;
   try {
@@ -59,8 +63,10 @@ export async function loadTasks(path: string): Promise<TaskGraph> {
   return parsed as TaskGraph;
 }
 
+const bodyOf = (tasks: TaskGraph): string => JSON.stringify(tasks, null, 2) + "\n";
+
 export function saveTasks(path: string, tasks: TaskGraph): void {
-  const body = JSON.stringify(tasks, null, 2) + "\n";
+  const body = bodyOf(tasks);
   if (existsSync(path) && readFileSync(path, "utf-8") === body) return;
   mkdirSync(dirname(path), { recursive: true });
   replaceFile(path, body);
@@ -72,6 +78,8 @@ export interface TaskStore {
   files: string[];
   tasks: TaskGraph;
   sources: Map<string, string>;
+  /** Each file as it was read. */
+  texts: Map<string, string>;
 }
 
 export function defaultTaskFileFor(tasksPath: string): string {
@@ -110,7 +118,12 @@ const yieldToLoop = (): Promise<void> =>
 export async function loadTaskStore(tasksPath: string): Promise<TaskStore> {
   const defaultFile = defaultTaskFileFor(tasksPath);
   const files = await discoverTaskFiles(tasksPath);
-  const graphs = await mapChunked(files, loadTasks);
+  const texts = new Map<string, string>();
+  const graphs = await mapChunked(files, async (file) => {
+    const text = await readTasksFile(file);
+    texts.set(file, text);
+    return parseTasks(file, text);
+  });
   // No prototype: `constructor` is an id like any other.
   const tasks: TaskGraph = Object.create(null);
   const sources = new Map<string, string>();
@@ -145,9 +158,11 @@ export async function loadTaskStore(tasksPath: string): Promise<TaskStore> {
 
   deriveMilestoneStates(tasks);
 
-  return { tasksPath, defaultFile, files, tasks, sources };
+  return { tasksPath, defaultFile, files, tasks, sources, texts };
 }
 
+/** Only the files that the caller changed: git or an editor can have written another one since
+ * the read. */
 export function saveTaskStore(store: TaskStore): void {
   const files = new Set(store.files);
   for (const id of Object.keys(store.tasks)) {
@@ -160,8 +175,15 @@ export function saveTaskStore(store: TaskStore): void {
     for (const [id, task] of Object.entries(store.tasks)) {
       if (store.sources.get(id) === file) graph[id] = task;
     }
-    saveTasks(file, graph);
+    if (bodyOf(graph) !== bodyAtRead(store, file)) saveTasks(file, graph);
   }
+}
+
+function bodyAtRead({ texts }: TaskStore, file: string): string | null {
+  const text = texts.get(file);
+  if (text === undefined) return null;
+  const tasks = Object.entries(parseTasks(file, text)).map(([id, task]) => [id, normalizeLoadedTask(task)]);
+  return bodyOf(Object.fromEntries(tasks));
 }
 
 export function sourceForTask(store: TaskStore, id: string): string {

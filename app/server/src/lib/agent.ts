@@ -227,6 +227,7 @@ export async function openAgentSession(
   resumeId?: string,
 ): Promise<OpenedSession> {
   assertKnownAgentProvider(provider)
+  if (!existsSync(cwd)) throw new Error(`the folder does not exist: ${cwd}`)
   const requested = name || buildDefaultSessionName(provider)
   validateSessionName(requested)
   const handle = await reserveHandle(requested)
@@ -268,6 +269,7 @@ async function openWithHandle(
   let exitCode: number | null = null
   let stderr = ''
   proc.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString() })
+  proc.on('error', (err) => { stderr += err.message })
   proc.on('close', (code) => { exitCode = code ?? 1 })
 
   const poll = async <T>(look: (state: AgentSessionState) => T | null | Promise<T | null>, limitMs: number): Promise<T> => {
@@ -289,18 +291,6 @@ async function openWithHandle(
   // The CLI also ends well when it found no PID behind a slow login shell.
   const started = poll(state => (state.pid > 0 || exitCode === 0 ? { handle, sessionId: state.sessionId ?? '' } : null), START_TIMEOUT_MS)
   return { handle, started }
-}
-
-export async function queryAgentStatus(cwd: string): Promise<AgentSession[]> {
-  try {
-    const data = await runYacoJson(
-      ['agent', 'list', '--path', cwd, '--json'],
-      YACO_AGENT_STATUS_TIMEOUT_MS,
-    )
-    return Array.isArray(data) ? (data as unknown[]).filter(isUsableRow) : []
-  } catch {
-    return []
-  }
 }
 
 export async function closeAgentSession(handle: string): Promise<void> {

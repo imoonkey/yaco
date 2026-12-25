@@ -5,7 +5,7 @@ import { deriveMilestoneStates, loadTaskStore } from "../../lib/core/task/index.
 import { withLock } from "../../lib/core/task/lock.ts";
 import { saveTaskStore } from "../../lib/core/task/store.ts";
 import { taskLockTimeoutMs } from "./lock-timeout.ts";
-import { resolveTaskPaths } from "./paths.ts";
+import { existingTasksPath } from "./paths.ts";
 
 interface RmOpts {
   json: boolean;
@@ -13,12 +13,12 @@ interface RmOpts {
 }
 
 export async function runRm(id: string, opts: RmOpts): Promise<Result<unknown>> {
-  const paths = resolveTaskPaths(opts.repo);
+  const tasksPath = existingTasksPath(opts.repo);
 
   await withLock(
-    paths.tasksPath,
+    tasksPath,
     async () => {
-      const store = await loadTaskStore(paths.tasksPath);
+      const store = await loadTaskStore(tasksPath);
       const tasks = store.tasks;
       const t = tasks[id];
       if (!t) throw new CliError(ErrCode.NOT_FOUND, `task '${id}' not found`);
@@ -41,5 +41,5 @@ export async function runRm(id: string, opts: RmOpts): Promise<Result<unknown>> 
     { command: `yaco task rm ${id}`, timeoutMs: taskLockTimeoutMs() },
   );
 
-  return dual(opts.json, { id, removed: true, tasksPath: paths.tasksPath }, () => `removed task '${id}'\n`);
+  return dual(opts.json, { id, removed: true, tasksPath }, () => `removed task '${id}'\n`);
 }

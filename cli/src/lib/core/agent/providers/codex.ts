@@ -1,5 +1,5 @@
 import { resolveSessionId } from "../session-id.ts";
-import { shellEscape } from "./shell-escape.ts";
+import { tmuxArg } from "./shell-escape.ts";
 import { hasPermissionFlag, stripNameFlag, extractResume, stripResume } from "./args.ts";
 import { codexHooks } from "./hooks.ts";
 import { hasCodexName } from "./codex-names.ts";
@@ -57,7 +57,7 @@ export const codexProvider: TuiProvider = {
       if (!hasPermissionFlag(args, PERMISSION_FLAGS)) {
         parts.push("--yolo");
       }
-      for (const arg of args) parts.push(shellEscape(arg));
+      for (const arg of args) parts.push(tmuxArg(arg));
       return parts.join(" ");
     },
 

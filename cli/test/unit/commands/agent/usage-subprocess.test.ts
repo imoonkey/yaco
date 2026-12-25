@@ -16,7 +16,7 @@
  */
 import { describe, it, expect, afterAll } from "vitest";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -100,6 +100,17 @@ describe("codex app-server failures", () => {
     expect(status).not.toBe(0);
     expect(stderr).toContain("codex rejected the quota request");
     expect(stderr).toContain("account authentication required");
+  });
+
+  it("lets the child store a new login before it ends", () => {
+    const { env } = fakeCodex(
+      "#!/bin/bash\n" +
+        'trap \'sleep 3; echo new > "$HOME/stored"; exit 0\' TERM\n' +
+        'echo \'{"id":2,"result":{}}\'\n' +
+        "while :; do sleep 0.1; done\n",
+    );
+    runUsage(env);
+    expect(existsSync(join(env["HOME"]!, "stored"))).toBe(true);
   });
 
   it("reports a missing codex binary as an environment failure", () => {

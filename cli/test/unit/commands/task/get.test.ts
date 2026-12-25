@@ -8,7 +8,7 @@
  */
 
 import { afterAll, describe, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -33,7 +33,24 @@ function repoWith(tasks: Record<string, unknown>): string {
   return root;
 }
 
+describe("a task store that is not there", () => {
+  it.each([["rm", "t1"], ["attach", "t1", "w-1"], ["detach", "t1", "w-1"], ["archive", "t1"]])("%s makes no plan folder and names --repo", async (...args) => {
+    const repo = mkdtempSync(join(tmpdir(), "yaco-task-get-"));
+    TMP_ROOTS.push(repo);
+    await expect(handleTask([...args, "--repo", repo], { json: true })).rejects.toMatchObject({
+      code: ErrCode.NOT_FOUND, message: expect.stringContaining("--repo"),
+    });
+    expect(existsSync(join(repo, ".yaco"))).toBe(false);
+  });
+});
+
 describe("yaco task get", () => {
+  it("shows a record with null in its texts", async () => {
+    const repo = repoWith({ alpha: { parent: null, depends: [], state: "ready", title: "First", description: null, acceptCriteria: null } });
+    expect(await runGet("alpha", { json: false, repo })).toMatchObject({ ok: true });
+    expect(await runList({ json: false, repo, grep: "first" })).toMatchObject({ ok: true });
+  });
+
   it("JSON mode returns {id, task, tasksPath, tasksFile} with id included", async () => {
     const repo = repoWith({
       alpha: { parent: null, depends: ["beta"], state: "ready", title: "First" },

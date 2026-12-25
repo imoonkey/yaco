@@ -119,6 +119,16 @@ describe("claude summarize", () => {
       .toBe("clone the skills repo and review it");
   });
 
+  it("skips the summary of a compaction and the text of a skill", async () => {
+    const user = (content: string) => ({ type: "user", message: { content } });
+    writeClaudeSession("compacted", [
+      { ...user("This session is being continued"), isCompactSummary: true },
+      { ...user("Base directory for this skill"), isMeta: true },
+      user("go on"),
+    ]);
+    expect(await labelOf(session({ sessionId: "compacted" }))).toBe("go on");
+  });
+
   it("restores a leading slash command to its original /name args input", async () => {
     const content =
       "<command-message>frontend-design</command-message>\n" +

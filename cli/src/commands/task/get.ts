@@ -39,7 +39,7 @@ function renderTask(id: string, task: Task): string {
     ["accept", multiline(task.acceptCriteria)],
     ["description", task.description],
   ];
-  const present = rows.filter(([, value]) => value !== undefined && value !== "");
+  const present = rows.filter(([, value]) => value != null && value !== "");
   const width = Math.max(...present.map(([label]) => label.length));
   return present.map(([label, value]) => row(label, value!, width)).join("\n");
 }
@@ -56,7 +56,7 @@ function joinList(items: string[] | undefined): string | undefined {
 }
 
 function multiline(value: string | string[] | undefined): string | undefined {
-  if (value === undefined) return undefined;
+  if (value == null) return undefined;
   const text = Array.isArray(value) ? value.join("\n") : value;
   return text.length > 0 ? text : undefined;
 }

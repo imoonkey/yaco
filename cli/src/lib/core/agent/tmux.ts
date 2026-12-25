@@ -167,12 +167,24 @@ export function createSession(handle: string, command: string, cwd?: string): vo
     }
     throw new CliError(ErrCode.INVALID, "tmux takes a command of at most 16 KB: write the prompt to a file, and tell the agent to read it");
   }
-  ensureTrueColorSupport();
-  execSync(`tmux set-option -t ${quotedTarget(handle)} status off`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
-  execSync(`tmux set-option -t ${quotedTarget(handle)} focus-events on`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
-  execSync(`tmux set-option -t ${quotedTarget(handle)} allow-passthrough on`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
-  execSync(`tmux set-option -t ${quotedTarget(handle)} window-size latest`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
-  execSync(`tmux set -t ${quotedTarget(handle)} mouse on`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
+  try {
+    ensureTrueColorSupport();
+    setSessionOptions(handle);
+  } catch (error) {
+    // A provider that ends at once takes the session with it, and `start` then tells why.
+    if (checkSessionAlive(handle) !== false) {
+      console.error(`Warning: tmux did not take the options of session "${handle}": ${(error as Error).message}`);
+    }
+  }
+}
+
+const SESSION_OPTIONS = [
+  ["status", "off"], ["focus-events", "on"], ["window-size", "latest"], ["mouse", "on"], ["allow-passthrough", "on"],
+] as const;
+
+function setSessionOptions(handle: string): void {
+  const target = agentTarget(handle);
+  execTmux(SESSION_OPTIONS.flatMap(([name, value]) => ["set-option", "-t", target, name, value, ";"]).slice(0, -1));
 }
 
 function oscHex(code: string, rgb: string): string {

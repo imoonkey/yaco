@@ -132,6 +132,7 @@ export function initBundle(dir: string, first: Role): Status {
   }
   mkdirSync(discussionDir(dir), { recursive: true });
   mkdirSync(finalDir(dir), { recursive: true });
+  rmSync(turnPath(dir), { force: true });
   const status: Status = { seq: 0, next: first, codex: "PENDING", claude: "PENDING" };
   writeStatus(dir, status);
   return status;
@@ -194,10 +195,6 @@ export function readOpenTurn(bundle: string): OpenTurn | null {
     // fall through — a corrupt snapshot is treated as no open turn
   }
   return null;
-}
-
-export function clearOpenTurn(bundle: string): void {
-  rmSync(turnPath(bundle), { force: true });
 }
 
 export async function waitForTurn(opts: WaitOptions): Promise<WaitOutcome> {

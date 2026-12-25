@@ -38,7 +38,7 @@ export async function runList(opts: ListOpts): Promise<Result<unknown>> {
 }
 
 /** Upper and lower case are the same, and so is each white space. */
-const plain = (text = ""): string => text.replace(/\s+/g, " ").toLowerCase();
+const plain = (text?: string | null): string => (text ?? "").replace(/\s+/g, " ").toLowerCase();
 
 const withText = (tasks: TaskGraph, text: string): TaskGraph =>
   Object.fromEntries(Object.entries(tasks).filter(([, { title, description }]) =>

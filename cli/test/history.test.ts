@@ -106,6 +106,29 @@ afterEach(() => {
 });
 
 describe("claude history list", () => {
+  it("finds the first prompt behind large records of the start", async () => {
+    writeClaudeSession("deep", [
+      { type: "attachment", cwd: PROJECT, content: "x".repeat(40_000), timestamp: "2026-06-04T10:00:00.000Z" },
+      userLine("Fix the login page", "2026-06-04T10:00:01.000Z"),
+    ]);
+    expect((await readClaude())[0]!.summary).toBe("Fix the login page");
+  });
+
+  it("names a session by its first prompt, also after a picture, a compaction or a skill", async () => {
+    const at = "2026-06-04T10:00:00.000Z";
+    const image = { type: "image", source: { type: "base64", data: "A".repeat(300_000) } };
+    writeClaudeSession("picture", [
+      { type: "user", cwd: PROJECT, timestamp: at, message: { content: [image, { type: "text", text: "look at this" }] } },
+    ]);
+    writeClaudeSession("compacted", [
+      { ...userLine("This session is being continued", at), isCompactSummary: true },
+      { ...userLine("Base directory for this skill", at), isMeta: true },
+      userLine("go on", at),
+    ]);
+    const rows = await readClaude(PROJECT);
+    expect(Object.fromEntries(rows.map(r => [r.sessionId, r.summary]))).toEqual({ picture: "look at this", compacted: "go on" });
+  });
+
   it("parses summary, title, and timestamps from a project JSONL", async () => {
     writeClaudeSession("claude-1", [
       userLine("Fix the failing auth test", "2026-06-04T10:00:00.000Z"),

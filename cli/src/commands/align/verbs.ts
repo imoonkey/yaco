@@ -3,7 +3,6 @@ import { dual } from "../../lib/core/render.ts";
 import { type Result } from "../../lib/core/result.ts";
 import { isRole, transition, type Role } from "./protocol.ts";
 import {
-  clearOpenTurn,
   hashFinal,
   initBundle,
   initTarget,
@@ -114,7 +113,6 @@ export function runHandoff(args: AlignArgs): Result<unknown> {
   const vote = changedFinal ? "CHANGES" : "APPROVE";
   const nextStatus = transition(status, role, vote);
   writeStatus(bundle, nextStatus);
-  clearOpenTurn(bundle);
 
   const done = nextStatus.next === "DONE";
   return dual(

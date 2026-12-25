@@ -42,7 +42,7 @@ function resolveRange(range: MessagesRange, n: number): { from: number; to: numb
 }
 
 export async function readMessageRows(
-  session: Pick<SessionState, "handle" | "provider" | "sessionId" | "sessionPath">,
+  session: Pick<SessionState, "handle" | "provider" | "pid" | "sessionId" | "sessionPath">,
   filter: MessageFilter = {},
 ): Promise<Result<MessageFull[]>> {
   try {

@@ -373,9 +373,32 @@ describe("loadTaskStore agents normalization", () => {
 
   it("omits agent and writes only agents back to disk", async () => {
     const { store, file } = await storeWith({ agent: "claude" });
+    store.tasks["t"]!.title = "changed";
     saveTaskStore(store);
     const body = readFileSync(file, "utf-8");
     expect(body).toContain('"agents"');
     expect(body).not.toContain('"agent"');
+  });
+});
+
+describe("saveTaskStore and a file that something else writes", () => {
+  it.each([
+    ["was blank during the read", ""],
+    ["had older tasks during the read", JSON.stringify({ m1: task({ title: "older" }) })],
+  ])("leaves a file without a change of its own that %s", async (_, atRead) => {
+    const dir = tmp();
+    const [one, other] = [join(dir, "o", "tasks.json"), join(dir, "m1", "tasks.json")];
+    writeGraph(one, { o: task() });
+    writeGraph(other, {});
+    writeFileSync(other, atRead);
+    const store = await loadTaskStore(dir);
+    const restored = JSON.stringify({ m1: task({ title: "of git" }) });
+    writeFileSync(other, restored);
+
+    store.tasks["o"]!.depends.push("m1");
+    saveTaskStore(store);
+
+    expect(readFileSync(other, "utf-8")).toBe(restored);
+    expect(JSON.parse(readFileSync(one, "utf-8")).o.depends).toEqual(["m1"]);
   });
 });

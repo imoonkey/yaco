@@ -5,6 +5,7 @@ import { closePopup, imageMarks } from "../../lib/core/agent/providers/input-box
 import { sendKeys, hasSession } from "../../lib/core/agent/tmux.ts";
 import { readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
 import { readState, updateState } from "../../lib/core/agent/session-state.ts";
+import { noSession } from "./no-session.ts";
 import { validateName, setStatus, type SessionState } from "../../lib/core/agent/model.ts";
 import { callingAgent, type CallingAgent } from "../../lib/core/agent/whoami.ts";
 
@@ -79,7 +80,7 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
 }
 
 function assertSession(name: string): void {
-  if (!hasSession(name)) throw new CliError(ErrCode.NOT_FOUND, `Session "${name}" not found`);
+  if (!hasSession(name)) throw noSession(name);
 }
 
 function firstLook(target: InputTarget, accepts: InputCheck["accepts"]): SessionState {

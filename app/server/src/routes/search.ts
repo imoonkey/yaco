@@ -8,6 +8,8 @@ const MATCH_CAP = 5000
 const LINE_CAP = 500
 const CHARS_BEFORE_MATCH = 100
 
+const STDERR_CAP = 2_000
+
 const HARD_IGNORE = ['.git', 'node_modules', 'dist', 'build']
 
 function isRgAvailable(): boolean {
@@ -99,6 +101,7 @@ app.get('/:project/text', withProject, async (c) => {
   rg.stdout.on('data', (chunk: string) => {
     if (killed) return
     remainder += chunk
+    if (!chunk.includes('\n')) return // A split for each part of a long line costs too much.
     const lines = remainder.split('\n')
     remainder = lines.pop()!
 
@@ -117,7 +120,7 @@ app.get('/:project/text', withProject, async (c) => {
           const lineBytes = lineText.length > LINE_CAP ? Buffer.from(lineText) : null
           let at = 0
           let atByte = 0
-          for (const sub of submatches) {
+          for (const sub of submatches.slice(0, MATCH_CAP - matchCount)) {
             matchCount++
             matchedFiles.add(filePath)
             const fullMatch: string = sub.match?.text ?? ''
@@ -155,16 +158,14 @@ app.get('/:project/text', withProject, async (c) => {
     }
   })
 
-  rg.stderr.on('data', (chunk: Buffer) => {
-    const text = chunk.toString().trim()
-    if (text) {
-      stderrText += text + '\n'
-      writeLine({ type: 'error', message: text })
-    }
+  rg.stderr.setEncoding('utf8')
+  rg.stderr.on('data', (chunk: string) => {
+    stderrText = (stderrText + chunk).slice(0, STDERR_CAP)
   })
 
   rg.on('close', (code) => {
-    if (code && code !== 0 && !killed && stderrText) {
+    // One folder that it cannot read also gives a code.
+    if (code && !killed && stderrText && matchCount === 0) {
       writeLast({ type: 'error', message: stderrText.trim() })
     } else {
       writeLast({

@@ -8,6 +8,8 @@ const state = vi.hoisted(() => ({
   pinReads: 0,
   projects: [{ name: 'yaco', path: '/repo/yaco' }],
   registryFails: false,
+  storeFails: false,
+  dismissed: new Set<string>(),
   eventReads: [] as Promise<void>[],
   tasks: {
     'active-done': {
@@ -38,6 +40,7 @@ vi.mock('yaco-cli/core/paths', () => ({
 vi.mock('yaco-cli/core/task', () => ({
   loadTaskStore: async () => {
     state.taskReads++
+    if (state.storeFails) throw new Error('conflict marker')
     return { tasks: state.tasks }
   },
 }))
@@ -64,9 +67,9 @@ vi.mock('../ui-state', () => ({
     return new Map([['yaco', ['w']], ['b', ['x']]])
   },
   getUnreadWatermarks: async () => ({ projectReadAt: {}, sessionReadAt: {} }),
-  getDismissedActGenerations: async () => new Set<string>(),
+  getDismissedActGenerations: async () => new Set(state.dismissed),
   addDismissedActGeneration: vi.fn(),
-  removeDismissedActGenerations: async () => {},
+  removeDismissedActGenerations: async (dead: Set<string>) => { for (const id of dead) state.dismissed.delete(id) },
 }))
 vi.mock('../eventsLog', () => ({
   readEvents: async () => {
@@ -188,6 +191,45 @@ describe('attention runtime task loading', () => {
       await vi.advanceTimersByTimeAsync(0)
       expect(state.appendedTaskIds).toEqual(['active-done'])
     } finally { vi.useRealTimers() }
+  })
+  it('keeps the tasks of a store that it cannot read for a time, and what the user dismissed', async () => {
+    const task = state.tasks['active-done']
+    task.state = 'blocked'
+    const generation = `task_blocked:yaco::active-done:${task.stateEnteredAt}`
+    state.dismissed.add(generation)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      await startAttentionEngine()
+      state.storeFails = true
+      notifyAttentionTaskChange()
+      await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(expect.stringContaining('yaco'), expect.any(Error)))
+      await currentAttentionSnapshot()
+      await new Promise(resolve => setTimeout(resolve, 150)) // The second read of a signal.
+      expect(state.dismissed).toEqual(new Set([generation]))
+      expect(warn).toHaveBeenCalledTimes(1)
+    } finally {
+      task.state = 'done'
+      state.storeFails = false
+      state.dismissed.clear()
+      warn.mockRestore()
+      stopAttentionEngine()
+    }
+  })
+  it('keeps what the user dismissed when the store cannot be read at the start', async () => {
+    state.storeFails = true
+    const generations = ['task_blocked:yaco::t:x', 'task_blocked:gone::t:x', 'session_blocked:yaco::t:x']
+    for (const generation of generations) state.dismissed.add(generation)
+    notifyAttentionTaskChange()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      await startAttentionEngine()
+      expect([...state.dismissed]).toEqual([generations[0]])
+    } finally {
+      state.storeFails = false
+      state.dismissed.clear()
+      warn.mockRestore()
+      stopAttentionEngine()
+    }
   })
   it('reads again at once after a read that failed', async () => {
     notifyAttentionTaskChange()

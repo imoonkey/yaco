@@ -52,6 +52,8 @@ case "$1" in
   paste-buffer) cat buffer >> pasted; echo >> pasted; echo paste >> keys; next paste; next "paste-$(grep -c paste keys)" ;;
   send-keys) for key in "$@"; do last=$key; done; echo "$last" >> keys ;;
   load-buffer) cat > buffer; [ "$5" = ";" ] && look ;;
+  rename-session) touch "live-$4" ;;
+  has-session) [ "$3" = "=worker:" ] || { name=\${3#=}; [ -e "live-\${name%:}" ] || exit 1; } ;;
 esac
 exit 0
 `);

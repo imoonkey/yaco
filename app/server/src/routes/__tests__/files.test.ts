@@ -216,6 +216,26 @@ describe('GET /:project/search-index — symlinked directories', () => {
     }
   })
 
+  it('lists a file with a conflict once, and an untracked repository only as a folder', async () => {
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: testProjectPath, stdio: 'pipe' })
+    const commit = async (text: string) => {
+      await writeFile(join(testProjectPath, 'both.txt'), text)
+      git('add', '.')
+      git('commit', '-q', '-m', text)
+    }
+    await commit('base')
+    git('checkout', '-q', '-b', 'side')
+    await commit('side')
+    git('checkout', '-q', '-')
+    await commit('main')
+    expect(() => git('merge', 'side')).toThrow()
+    await mkdir(join(testProjectPath, 'n/inner'), { recursive: true })
+    execFileSync('git', ['init', '-q', join(testProjectPath, 'n/inner')])
+    git('-C', 'n/inner', '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'x')
+
+    expect((await fetchIndex()).map(e => `${e.type} ${e.path}`).sort()).toEqual(['dir n', 'dir n/inner', 'file both.txt'])
+  })
+
   it('terminates on a self-referential symlink (loop -> .)', async () => {
     await symlink('.', join(testProjectPath, 'loop'))
     const entries = await Promise.race([
@@ -499,6 +519,24 @@ describe('entries and bytes that are no text file', () => {
     expect((await fileRoutes.request(`/test-project/raw?path=${path}`)).status).toBe(400)
     expect((await fileRoutes.request(`/test-project/content?path=${path}`)).status).toBe(400)
     expect((await save(path, 'x')).status).toBe(400)
+  })
+
+  it('gives the text of a CRLF file with plain line ends, and keeps CRLF at a save', async () => {
+    const path = join(testProjectPath, 'dos.txt')
+    const read = async () => (await (await fileRoutes.request('/test-project/content?path=dos.txt')).json()).content
+    await writeFile(path, 'a\r\nb\r\n')
+    expect(await read()).toBe('a\nb\n')
+    await save('dos.txt', 'a\nB\nc\r\n')
+    expect(await readFile(path, 'utf-8')).toBe('a\r\nB\r\nc\r\n')
+    await writeFile(path, 'a\r\nb\n')
+    expect(await read()).toBe('a\r\nb\n')
+    await save('dos.txt', 'a\nb\n')
+    expect(await readFile(path, 'utf-8')).toBe('a\nb\n')
+  })
+
+  it('takes a name with two dots in it', async () => {
+    const res = await fileRoutes.request('/test-project/create-file', { method: 'POST', body: JSON.stringify({ path: 'app/[...slug]/page.tsx' }) })
+    expect(res.status).toBe(200)
   })
 
   it('keeps the bytes of a file that is not UTF-8', async () => {

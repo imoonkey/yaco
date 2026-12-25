@@ -176,6 +176,15 @@ describe('getHistory', () => {
     expect(rows.find(r => r.id === 'claude-0002')?.liveSessionName).toBeNull()
   })
 
+  it('does not send the user to a crashed session', async () => {
+    const running = liveSession({ name: 'running' })
+    const crashed = liveSession({ name: 'dead', status: 'crashed' })
+    const nameFor = async (sessions: LiveSession[]) =>
+      (await getHistory(PROJECT_A, sessions)).find(r => r.id === 'claude-0001')?.liveSessionName
+    expect(await nameFor([crashed])).toBeNull()
+    expect(await nameFor([running, crashed])).toBe('running')
+  })
+
   it('does not tag sessions whose live session is still PENDING_SESSION_ID', async () => {
     const rows = await getHistory(PROJECT_A, [
       liveSession({ sessionId: 'pending:awaiting-first-prompt', name: 'pending-session' }),

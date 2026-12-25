@@ -100,7 +100,7 @@ export async function buildSearchIndex(root: string, includeIgnored: boolean): P
   const lsFiles = async (cwd: string, args: string[]) => {
     const { stdout, error } = await readGit(cwd, ['ls-files', '-z', ...args], { timeout: SEARCH_INDEX_GIT_TIMEOUT_MS })
     if (error) throw error
-    return stdout.split('\0').filter(Boolean)
+    return [...new Set(stdout.split('\0').filter(Boolean))] // One entry for each side of a conflict.
   }
 
   try {
@@ -140,7 +140,7 @@ export async function buildSearchIndex(root: string, includeIgnored: boolean): P
     await collectSymlinkedFiles(root, seen, files, new Set(repos))
 
     addDirs(files)
-    return files
+    return files.filter(f => !f.path.endsWith('/')) // An untracked repository: only its folder.
   } catch (e) {
     if (timedOut(e)) throw e
     const ig = includeIgnored ? null : await getProjectGitignore(root)

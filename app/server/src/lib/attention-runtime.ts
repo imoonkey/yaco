@@ -2,7 +2,7 @@ import { join } from 'path'
 import { TASKS_DIR } from 'yaco-cli/core/paths'
 import { loadTaskStore } from 'yaco-cli/core/task'
 import { clampNotice } from 'yaco-cli/core/agent'
-import { loadProjects } from './projects'
+import { loadProjects, type Project } from './projects'
 import { readAllSessionsFromStateFiles } from './agent'
 import { getAllPinnedSessions, renamePinnedSessions, getUnreadWatermarks, mergeUnreadWatermarks, addDismissedActGeneration, getDismissedActGenerations, removeDismissedActGenerations } from './ui-state'
 import { broadcastAttention, broadcastChange } from './notify'
@@ -20,32 +20,35 @@ function normalizeAgents(raw: unknown): string[] {
 
 const listProjects = async (): Promise<string[]> => (await loadProjects()).map((p) => p.name)
 
-async function loadLiveTasks(): Promise<LiveTask[]> {
-  const projects = await loadProjects()
-  const out: LiveTask[] = []
-  for (const project of projects) {
-    const tasksPath = join(project.path, TASKS_DIR)
-    let store: Awaited<ReturnType<typeof loadTaskStore>>
-    try {
-      store = await loadTaskStore(tasksPath)
-    } catch {
-      continue
-    }
-    for (const [id, task] of Object.entries(store.tasks)) {
-      if (task.workset === 'archive') continue
+async function loadProjectTasks({ name, path }: Project): Promise<LiveTask[]> {
+  const store = await loadTaskStore(join(path, TASKS_DIR))
+  return Object.entries(store.tasks).filter(([, task]) => task.workset !== 'archive').map(([id, task]) => ({
+    project: name,
+    id,
+    state: task.state,
+    stateEnteredAt: typeof task.stateEnteredAt === 'string' ? task.stateEnteredAt : undefined,
+    agents: normalizeAgents(task.agents ?? (task as { agent?: unknown }).agent),
+    notice: (typeof task.title === 'string' ? clampNotice(task.title) : '') || clampNotice(id),
+  }))
+}
 
-      const titleNotice = typeof task.title === 'string' ? clampNotice(task.title) : ''
-      out.push({
-        project: project.name,
-        id,
-        state: task.state,
-        stateEnteredAt: typeof task.stateEnteredAt === 'string' ? task.stateEnteredAt : undefined,
-        agents: normalizeAgents(task.agents ?? (task as { agent?: unknown }).agent),
-        notice: titleNotice || clampNotice(id),
-      })
+interface KnownTasks { tasks: LiveTask[]; failed: boolean }
+let knownTasks = new Map<string, KnownTasks>()
+
+/** A store that cannot be read, as in a merge with conflicts, keeps its last tasks. */
+async function loadLiveTasks(): Promise<LiveTask[]> {
+  const read = new Map<string, KnownTasks>()
+  for (const project of await loadProjects()) {
+    try {
+      read.set(project.name, { tasks: await loadProjectTasks(project), failed: false })
+    } catch (err) {
+      const last = knownTasks.get(project.name)
+      if (!last?.failed) console.warn(`[attention] cannot read the tasks of ${project.name}:`, err)
+      read.set(project.name, { tasks: last?.tasks ?? [], failed: true })
     }
   }
-  return out
+  knownTasks = read
+  return [...read.values()].flatMap(({ tasks }) => tasks)
 }
 
 /** A signal of the watcher ends it at once. A change without a signal, as behind a link, shows at
@@ -109,6 +112,12 @@ export async function currentAttentionSnapshot(): Promise<AttentionSnapshot> {
   return projectAttention({ events, sessions, tasks, pins, watermarks, nowMs: Date.now(), dismissedActGen })
 }
 
+/** A task of a store that cannot be read is not gone. */
+function removeDismissed(dead: Set<string>): Promise<void> {
+  const unread = [...knownTasks].filter(([, { failed }]) => failed).map(([project]) => `task_blocked:${project}::`)
+  return removeDismissedActGenerations([...dead].filter((generation) => !unread.some((prefix) => generation.startsWith(prefix))))
+}
+
 let engine: AttentionEngine | null = null
 
 export const pushQueue = new PushQueue(currentAttentionSnapshot, deliverPush)
@@ -135,9 +144,9 @@ export async function startAttentionEngine(): Promise<void> {
     onRenamed: (from, to) => pushQueue.rename(from, to),
     readDismissedActGen: getDismissedActGenerations,
     dismissActGen: addDismissedActGeneration,
-    removeDismissedActGen: removeDismissedActGenerations,
+    removeDismissedActGen: removeDismissed,
   })
-  await engine.start()
+  await engine.start().catch((err: unknown) => console.error('[attention] the first pass failed, the next one tries again:', err))
 }
 
 export function stopAttentionEngine(): void {
