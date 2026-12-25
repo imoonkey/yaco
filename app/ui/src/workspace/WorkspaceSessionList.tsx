@@ -67,7 +67,7 @@ export function SessionItem({
   hasChildren,
   collapsed,
   rollupBadge,
-  hiddenAsk,
+  ask,
   yourTurn = false,
   waitSince,
   lines = 2,
@@ -99,8 +99,9 @@ export function SessionItem({
   // Subtree rollup badge (count + worst-tier color), shown only on a collapsed
   // parent. Never recolors the self-only status dot.
   rollupBadge?: AttentionBadge | null
-  /** The most urgent child that a collapsed parent hides, and what it asks. */
-  hiddenAsk?: string | null
+  /** What the row asks besides its own state: a question beside the work, or that of a child
+   *  that a collapsed parent hides. */
+  ask?: string | null
   /** The session has an unread result in the bell. */
   yourTurn?: boolean
   /** When the wait in the bell began (epoch ms); it orders the list. */
@@ -192,7 +193,7 @@ export function SessionItem({
 
   const companionColor = 'var(--sol-text-faint)'
 
-  const waits = lead !== null || yourTurn || !!hiddenAsk
+  const waits = lead !== null || yourTurn || !!ask
   // What the agent asks or said last, else what it was asked to do.
   const notice = (lead !== null || yourTurn) && !summaryMatch && !summarySnippet ? session.notice : undefined
   const since = waitSince ?? Date.parse(session.statusEnteredAt ?? '')
@@ -204,7 +205,7 @@ export function SessionItem({
   const says = (
     <>
       {lead && <span className="font-semibold mr-1.5" style={{ color: session.status === 'crashed' ? 'var(--sol-red)' : 'var(--sol-orange)' }}>{lead}</span>}
-      {!lead && hiddenAsk && <span className="font-semibold mr-1.5" style={{ color: 'var(--sol-orange)' }}>{hiddenAsk}</span>}
+      {!lead && ask && <span className="font-semibold mr-1.5" style={{ color: 'var(--sol-orange)' }}>{ask}</span>}
       {session.worktree && !worktreeIcon && (
         <span className="mr-1.5 whitespace-nowrap">
           <FolderGit2 size={10} className="inline align-[-1px] mr-0.5" />
@@ -296,7 +297,7 @@ export function SessionItem({
                 not managed
               </span>
             )}
-            {compact && <span className="min-w-0 truncate text-ui-sm" style={{ color: companionColor }} title={notice ?? lead ?? hiddenAsk ?? undefined}>{says}</span>}
+            {compact && <span className="min-w-0 truncate text-ui-sm" style={{ color: companionColor }} title={notice ?? lead ?? ask ?? undefined}>{says}</span>}
             <span className="ml-auto shrink-0 flex items-center gap-1">
               {rollupBadge && <BadgeCount count={rollupBadge.count} color={rollupBadge.color} />}
               {!isPlaceholder && (
@@ -304,7 +305,7 @@ export function SessionItem({
                   <span className="session-meta flex items-center gap-1 text-ui-xs tabular-nums" style={{ color: companionColor }}>
                     {pinned && <Pin size={10} aria-label="Pinned" style={PIN_ICON_STYLE} />}
                     {worktreeIcon && <FolderGit2 size={11} aria-label={`worktree ${session.worktree}`} />}
-                    <span className="grayscale opacity-75"><ProviderIcon provider={session.provider} className="w-3 h-3" /></span>
+                    <span style={{ color: isActive || focused ? 'var(--sol-blue)' : 'var(--sol-text)' }}><ProviderIcon provider={session.provider} className="w-3 h-3" /></span>
                     <span className="min-w-[20px] text-right" title={since ? `Since ${new Date(since).toLocaleString()}` : undefined}>{shortAge(since)}</span>
                   </span>
                   <span className="session-actions">
@@ -321,7 +322,7 @@ export function SessionItem({
                     )}
                     <button
                       onClick={e => { e.stopPropagation(); onKill() }}
-                      className="session-action hover:text-[var(--sol-red)] focus-visible:text-[var(--sol-red)] hover:bg-[var(--sol-red)]/10"
+                      className="session-action text-[var(--sol-text-faint)] hover:text-[var(--sol-red)] focus-visible:text-[var(--sol-red)] hover:bg-[var(--sol-red)]/10"
                       title={`Kill ${displayName}`}
                       aria-label={`Kill session ${displayName}`}
                     >
@@ -333,7 +334,7 @@ export function SessionItem({
             </span>
           </div>
           {!compact && (
-            <div className={`text-ui-sm ${lines === 3 ? 'line-clamp-2' : 'truncate'}`} title={notice ?? lead ?? hiddenAsk ?? undefined}
+            <div className={`text-ui-sm ${lines === 3 ? 'line-clamp-2' : 'truncate'}`} title={notice ?? lead ?? ask ?? undefined}
               style={{ color: waits ? 'var(--sol-text)' : companionColor, lineHeight: 'var(--lh-tight)' }}>
               {says}
             </div>
