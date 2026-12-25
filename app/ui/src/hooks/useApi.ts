@@ -9,7 +9,7 @@ import { assertOk, errorText } from '../lib/apiError'
 import { lastAnswers, type LastAnswers } from '../lib/lastAnswers'
 import { coalesce, keepEqual } from '../lib/refresh'
 import { liveFetch } from '../lib/liveFetch'
-import { SESSION_LIMIT_MS, write } from '../lib/write'
+import { SESSION_LIMIT_MS, sureWrite, write } from '../lib/write'
 
 declare global {
   /** Requests that index.html sent, by path. */
@@ -520,7 +520,7 @@ export function fetchSubagentSteps(name: string, agents: string[], signal: Abort
 }
 
 export async function sendToSession(name: string, text: string, images: string[]): Promise<void> {
-  await postJson(`/sessions/${encodeURIComponent(name)}/send`, { text, images }, SESSION_LIMIT_MS + images.length * SEND_IMAGE_LIMIT_MS)
+  await sureWrite(`${API}/sessions/${encodeURIComponent(name)}/send`, { text, images }, SESSION_LIMIT_MS + images.length * SEND_IMAGE_LIMIT_MS)
 }
 
 /** Into its empty input box, and not sent. */
@@ -544,7 +544,7 @@ export const continueStopped = (sessions: string[]): Promise<void> =>
 
 /** `inputHeld`: the input box of the terminal holds text after the stop. */
 export function interruptSession(name: string): Promise<{ inputHeld: boolean }> {
-  return postJson(`/sessions/${encodeURIComponent(name)}/interrupt`, undefined, SESSION_LIMIT_MS)
+  return sureWrite(`${API}/sessions/${encodeURIComponent(name)}/interrupt`, undefined, SESSION_LIMIT_MS)
 }
 
 export async function fetchMenu(name: string): Promise<OpenMenu | null> {
@@ -573,7 +573,7 @@ export async function fetchPrompt(name: string, signal: AbortSignal): Promise<Ch
 
 /** To send the same answer again is safe: it goes out once. */
 export async function answerPrompt(name: string, id: string, reply: PromptReply | { show: true }): Promise<void> {
-  await postJson(`/sessions/${encodeURIComponent(name)}/answer`, { id, ...reply }, SESSION_LIMIT_MS)
+  await sureWrite(`${API}/sessions/${encodeURIComponent(name)}/answer`, { id, ...reply }, SESSION_LIMIT_MS)
 }
 
 /** `provider` is that of the row: a shell is closed complete, and of an agent only the agent. */

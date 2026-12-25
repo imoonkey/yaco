@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { answerPrompt, closeSession, interruptSession, renameSession, sendToSession } from '../../hooks/useApi'
 import { ApiError } from '../apiError'
@@ -25,9 +25,6 @@ it('gives up a write that gets no answer, and sends it once', async () => {
 })
 
 it.each([
-  ['send', () => sendToSession('a', 'hello', [])],
-  ['answer', () => answerPrompt('a', 'id', { decision: 'allow' })],
-  ['Stop', () => interruptSession('a')],
   ['Close', () => closeSession('a', 'claude')],
   ['rename', () => renameSession('a', 'b')],
 ])('a %s waits for the 60 s of the server', async (_what, call) => {
@@ -38,6 +35,63 @@ it.each([
   expect(end).not.toHaveBeenCalled()
   await vi.advanceTimersByTimeAsync(10_000)
   expect(end.mock.calls[0]![0]).toBeInstanceOf(NoAnswerError)
+})
+
+describe.each([
+  ['send', () => sendToSession('a', 'hello', [])],
+  ['answer', () => answerPrompt('a', 'id', { decision: 'allow' })],
+  ['Stop', () => interruptSession('a')],
+])('the lost answer of a %s', (_what, call) => {
+  const lost = () => Promise.reject(new TypeError('Failed to fetch'))
+  const gives = (body: object) => () => Promise.resolve(Response.json(body))
+  /** One reaction for each request; the last one stays. */
+  function serve(...reactions: ((url: string, init?: RequestInit) => Promise<Response>)[]) {
+    const fetch = vi.fn((url: string, init?: RequestInit) => (reactions.length > 1 ? reactions.shift()! : reactions[0]!)(url, init))
+    vi.stubGlobal('fetch', fetch)
+    return fetch
+  }
+  const idOf = (request: unknown[]) => new Headers((request[1] as RequestInit).headers).get('X-Request-Id')
+
+  it('comes from the server when the network is back, and nothing goes out twice', async () => {
+    const fetch = serve(lost, lost, lost, gives({ answer: { status: 200, body: { inputHeld: false } } }))
+    const end = vi.fn()
+    void call().then(end)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(end).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(end).toHaveBeenCalled()
+    const [sent, ...asked] = fetch.mock.calls
+    expect(asked).toHaveLength(3)
+    for (const [url, init] of asked) expect([url, init?.method]).toEqual([`/api/requests/${idOf(sent!)}`, 'DELETE'])
+  })
+
+  it('can be a refusal', async () => {
+    serve(lost, gives({ answer: { status: 409, body: { error: 'busy' } } }))
+    await expect(call()).rejects.toEqual(new ApiError(409, { error: 'busy' }))
+  })
+
+  it('is a refusal when it never arrived', async () => {
+    serve(lost, gives({ upMs: 60_000 }))
+    await expect(call()).rejects.toEqual(new ApiError(408, { error: 'The connection was lost.' }))
+  })
+
+  it('is not known after a restart of the server', async () => {
+    serve(() => new Promise((_, reject) => { setTimeout(() => reject(new TypeError('Failed to fetch')), 5000) }), gives({ upMs: 3000 }))
+    const end = vi.fn()
+    void call().catch(end)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(end.mock.calls[0]![0]).toBeInstanceOf(NoAnswerError)
+  })
+
+  it('is asked for after 10 s on a connection that is dead without an error', async () => {
+    const fetch = serve(hang, gives({ answer: { status: 200, body: {} } }))
+    const end = vi.fn()
+    void call().then(end)
+    await vi.advanceTimersByTimeAsync(9999)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(end).toHaveBeenCalled()
+  })
 })
 
 it('has the same error for a connection that is lost', async () => {

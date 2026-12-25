@@ -1,5 +1,6 @@
 // A write that gets no answer can still have been done: it is never sent again, and what the user
-// reads says neither "done" nor "failed".
+// reads says neither "done" nor "failed". The browser can send it again by itself: the server does
+// one id once.
 import { toast } from 'sonner'
 import { assertOk, ApiError, errorText } from './apiError'
 
@@ -17,11 +18,20 @@ export class NoAnswerError extends Error {
   }
 }
 
+/** Then the page asks the server, because a dead connection gives no error. */
+const ASK_AFTER_MS = 10_000
+const ASK_LIMIT_MS = 5000
+const ASK_PAUSE_MS = 2000
+
+const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
+/** `crypto.randomUUID` needs HTTPS. */
+const newId = () => [...crypto.getRandomValues(new Uint32Array(4))].map(n => n.toString(36)).join('-')
+
 /** A proxy in front of the server lost it. An error of the server itself has a reason. */
 const isFromProxy = ({ status, body }: ApiError) => status >= 502 && status <= 504 && typeof body.error !== 'string'
 
 export async function write<T>(
-  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, body?: unknown, limitMs = WRITE_LIMIT_MS,
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, body?: unknown, limitMs = WRITE_LIMIT_MS, id = newId(),
 ): Promise<{ status: number; data: T }> {
   const isBlob = body instanceof Blob
   const controller = new AbortController()
@@ -29,7 +39,7 @@ export async function write<T>(
   try {
     const res = await fetch(url, {
       method,
-      headers: { 'Content-Type': isBlob ? 'application/octet-stream' : 'application/json' },
+      headers: { 'Content-Type': isBlob ? 'application/octet-stream' : 'application/json', 'X-Request-Id': id },
       body: isBlob ? body : body === undefined ? undefined : JSON.stringify(body),
       signal: controller.signal,
     })
@@ -42,6 +52,37 @@ export async function write<T>(
   } finally {
     clearTimeout(timer)
   }
+}
+
+type Outcome = { answer: { status: number; body: unknown } } | { upMs: number }
+
+/** What became of a write whose answer is lost. Without a network it waits for one. */
+async function askFor<T>(id: string, sentAt: number): Promise<T> {
+  const ask = () => write<Outcome>('DELETE', `/api/requests/${id}`, undefined, ASK_LIMIT_MS).then(({ data }) => data, (e: unknown) => {
+    if (e instanceof NoAnswerError) return null
+    throw e
+  })
+  let outcome = await ask()
+  while (outcome === null) {
+    await sleep(ASK_PAUSE_MS)
+    outcome = await ask()
+  }
+  if ('answer' in outcome) {
+    const { status, body } = outcome.answer
+    if (status >= 400) throw new ApiError(status, body as Record<string, unknown> ?? {})
+    return body as T
+  }
+  const wasUp = Date.now() - sentAt < outcome.upMs
+  throw wasUp ? new ApiError(408, { error: 'The connection was lost.' }) : new NoAnswerError()
+}
+
+/** A POST that the user must not do twice by mistake: it ends when it is known what became of it. */
+export async function sureWrite<T>(url: string, body: unknown, limitMs: number): Promise<T> {
+  const id = newId()
+  const sentAt = Date.now()
+  const sent = write<T>('POST', url, body, limitMs, id)
+  const hasAnswer = await Promise.race([sent.then(() => true, e => !(e instanceof NoAnswerError)), sleep(ASK_AFTER_MS)])
+  return hasAnswer ? (await sent).data : askFor(id, sentAt)
 }
 
 /** The user can be busy with something else when the limit ends, so that toast stays until it is
