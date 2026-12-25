@@ -4,6 +4,8 @@ import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from '
 import { chatOwner, getChatSession, updateChatSession, type ReadingPlace } from './sessionStore'
 import { spanAround, toBlocks, visibleItems, type FrozenTail, type Transcript } from './transcript'
 
+const SCROLL_REST_MS = 100
+
 /** `height` is that of the list on the screen: when the chat goes, its header can go first,
  *  and the list then grows at its top. */
 function blockAtTop(scroller: HTMLElement, height: number): Pick<ReadingPlace, 'key' | 'top'> | null {
@@ -32,16 +34,47 @@ export function useReadingPlace(handle: string, { epoch, items }: Transcript, sc
   useLayoutEffect(() => {
     const owner = chatOwner(handle)
     const scroller = scrollerRef.current!
-    const block = place && scroller.querySelector(`[data-block="${place.key}"]`)
-    if (block) scroller.scrollTop += block.getBoundingClientRect().top - scroller.getBoundingClientRect().top - place.top
-    let height = scroller.getBoundingClientRect().height
-    const observer = new ResizeObserver(() => { height = scroller.getBoundingClientRect().height })
-    observer.observe(scroller)
-    return () => {
-      observer.disconnect()
+    let reading: Pick<ReadingPlace, 'key' | 'top'> | null = place
+    const goBack = () => {
+      const block = reading && scroller.querySelector(`[data-block="${reading.key}"]`)
+      if (block) scroller.scrollTop += block.getBoundingClientRect().top - scroller.getBoundingClientRect().top - reading!.top
+    }
+    goBack()
+    let { width, height } = scroller.getBoundingClientRect()
+    const save = () => {
       const { frozen, openRows } = shown.current
       const at = frozen && blockAtTop(scroller, height)
+      reading = at
       updateChatSession(owner.name, () => ({ place: at && { epoch, frozen, openRows, ...at } }))
+    }
+    // Not only at the end: a split builds the pane again, and the new list reads the place before
+    // this one goes.
+    let rest: ReturnType<typeof setTimeout> | undefined
+    const onScroll = () => {
+      clearTimeout(rest)
+      rest = setTimeout(save, SCROLL_REST_MS)
+    }
+    let frame = 0
+    const observer = new ResizeObserver(() => {
+      const box = scroller.getBoundingClientRect()
+      if (box.width === 0) return
+      const isOtherWidth = box.width !== width
+      ;({ width, height } = box)
+      if (!isOtherWidth) return
+      // The rows below have other heights, and the scroller holds the bottom. Again in the next
+      // frame: a row that comes into view gets its real height only then.
+      goBack()
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(goBack)
+    })
+    observer.observe(scroller)
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      observer.disconnect()
+      cancelAnimationFrame(frame)
+      clearTimeout(rest)
+      scroller.removeEventListener('scroll', onScroll)
+      save()
     }
   }, [handle, epoch, place, scrollerRef])
 
