@@ -56,6 +56,9 @@ export function TaskGraphToolbar({ layout, stateCounts, stateFilters, worksets, 
 }) {
   const isMobile = useIsMobile()
   const ganttCapable = useIsWideViewport()
+  const isNow = layout === 'now'
+  // Now has its own groups, so the filters and the folds say nothing there.
+  const showsDesktopFilters = !isMobile && !isNow
   const [filtersOpen, setFiltersOpen] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
   const filtersRef = useRef<HTMLDivElement>(null)
@@ -81,8 +84,9 @@ export function TaskGraphToolbar({ layout, stateCounts, stateFilters, worksets, 
 
   const layoutControl = (
     <div className="shrink-0 flex items-center gap-0.5" role="group" aria-label="Layout mode">
-      <ToggleChip on={layout === 'stacked'} onClick={() => onSetLayout('stacked')}>Stacked</ToggleChip>
-      <ToggleChip on={layout === 'gantt'} onClick={() => onSetLayout('gantt')}>Gantt</ToggleChip>
+      <ToggleChip on={isNow} onClick={() => onSetLayout('now')}>Now</ToggleChip>
+      <ToggleChip on={layout === 'stacked' || (layout === 'gantt' && !ganttCapable)} onClick={() => onSetLayout('stacked')}>Stacked</ToggleChip>
+      {ganttCapable && <ToggleChip on={layout === 'gantt'} onClick={() => onSetLayout('gantt')}>Gantt</ToggleChip>}
     </div>
   )
 
@@ -104,15 +108,15 @@ export function TaskGraphToolbar({ layout, stateCounts, stateFilters, worksets, 
 
   return (
     <div
-      className="shrink-0 flex items-center gap-2 px-2"
+      className="relative shrink-0 flex items-center gap-2 px-2"
       style={{ height: isMobile ? 40 : 36, backgroundColor: 'var(--sol-header-bg)', borderBottom: '1px solid var(--sol-border)' }}
     >
       <div className={`flex items-center gap-2 min-w-0 ${isMobile ? '' : 'py-1 overflow-x-auto [scrollbar-width:none]'}`}>
-        {ganttCapable && layoutControl}
+        {layoutControl}
 
-        {!isMobile && <div className="shrink-0" style={{ width: 1, height: 16, backgroundColor: 'var(--sol-border)' }} />}
+        {showsDesktopFilters && <div className="shrink-0" style={{ width: 1, height: 16, backgroundColor: 'var(--sol-border)' }} />}
 
-        {!isMobile && (
+        {showsDesktopFilters && (
           <div className="shrink-0 flex items-center gap-0.5">
             {!allCollapsed && (
               <button
@@ -139,10 +143,10 @@ export function TaskGraphToolbar({ layout, stateCounts, stateFilters, worksets, 
           </div>
         )}
 
-        {!isMobile && <div className="shrink-0" style={{ width: 1, height: 16, backgroundColor: 'var(--sol-border)' }} />}
+        {showsDesktopFilters && <div className="shrink-0" style={{ width: 1, height: 16, backgroundColor: 'var(--sol-border)' }} />}
 
-        {isMobile ? (
-          <div ref={filtersRef} className="relative">
+        {isNow ? null : isMobile ? (
+          <div ref={filtersRef}>
             <button
               onClick={() => setFiltersOpen(!filtersOpen)}
               className="touch-reach px-2 py-1 rounded text-ui-sm cursor-pointer"
@@ -153,7 +157,7 @@ export function TaskGraphToolbar({ layout, stateCounts, stateFilters, worksets, 
             </button>
             {filtersOpen && (
               <div
-                className="absolute top-full left-0 mt-1 w-max max-w-[calc(100vw-16px)] p-2.5 rounded-md shadow-md z-10 flex flex-col gap-1.5"
+                className="absolute top-full left-2 mt-1 w-max max-w-[calc(100vw-16px)] p-2.5 rounded-md shadow-md z-10 flex flex-col gap-1.5"
                 style={{ backgroundColor: 'var(--sol-bg)', border: '1px solid var(--sol-border)' }}
               >
                 <span className="text-ui-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--sol-text)' }}>Workset</span>
@@ -174,7 +178,7 @@ export function TaskGraphToolbar({ layout, stateCounts, stateFilters, worksets, 
 
       </div>
 
-      {isMobile && (
+      {isMobile && !isNow && (
         <div className="min-w-0 flex gap-2 overflow-hidden whitespace-nowrap text-ui-sm tabular-nums">
           {PHONE_COUNTS.map(state => stateCounts[state] > 0 && (
             <span key={state} className="flex items-center gap-1" style={{ color: 'var(--sol-text)' }}><StateDot state={state} />{stateCounts[state]} {state}</span>
@@ -194,7 +198,7 @@ export function TaskGraphToolbar({ layout, stateCounts, stateFilters, worksets, 
           onKeyDown={e => { if (isImeKey(e.nativeEvent)) return; if (e.key === 'Enter') onSearchSubmit(); if (e.key === 'Escape') searchRef.current?.blur() }}
           className="h-6 pointer-coarse:h-8 px-2 rounded text-ui-sm outline-none focus:border-[var(--sol-focus-border)]"
           style={{
-            width: isMobile ? 100 : 160,
+            width: isMobile ? 100 : 120,
             backgroundColor: 'var(--sol-input-bg)',
             color: 'var(--sol-input-fg)',
             border: '1px solid var(--sol-border)',

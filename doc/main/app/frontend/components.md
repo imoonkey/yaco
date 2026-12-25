@@ -60,7 +60,7 @@ TaskScreen — workspace shell: loads task data, owns selectedTaskId/openTaskId
 │            of the tab (`taskPlaces.ts`), renders the one graph workspace + overlay detail panel. No view
 │            switching.
 ├── TaskGraphScreen — the single workspace (SVG dependency graph, vertical scroll)
-│   ├── TaskGraphToolbar — the one toolbar: layout switch (Stacked / Gantt;
+│   ├── TaskGraphToolbar — the one toolbar: layout switch (Now / Stacked / Gantt;
 │   │     Gantt shows only when the viewport is wide enough — landscape phone
 │   │     qualifies, portrait does not), workset filter (active/backlog/archive),
 │   │     state filter with the number of tasks (of the shown worksets, without
@@ -70,6 +70,12 @@ TaskScreen — workspace shell: loads task data, owns selectedTaskId/openTaskId
 │   │     between) and hides the collapse controls. A switch that is on has a
 │   │     neutral surface; the color of a state is only in its dot.
 │   │     (There is no zoom — Stacked fits the width and Gantt scrolls.)
+│   ├── (Now) TaskNowList — what happens now, in the rows, marks and words of the
+│   │     Sessions list (`nowRows.ts`): Needs you, Your turn, Working, Nobody works on
+│   │     it, Blocked, Can start now. A task has a row for each agent that works or
+│   │     waits, and a group only such rows. A click opens the details, the search keeps the rows that match, and
+│   │     the filters are not in the toolbar. The default on a phone; the desktop starts
+│   │     with Stacked, and each keeps its own choice
 │   ├── (Stacked) TaskGraphCanvas → TaskGraphRows (shared row renderer: section
 │   │     dividers + indent guides + TaskGraphNode[] 36px width-driven cards) +
 │   │     TaskGraphEdges painted between guides and cards. The SVG is sized to the

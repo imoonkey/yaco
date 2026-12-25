@@ -307,7 +307,7 @@ describe('metadata rail — width-driven collapse (buildRail)', () => {
 
   it('shows the state of each agent, and one mark of the most urgent where the names have no room', () => {
     const two = makeTask({ title: 'X', state: 'running', agents: ['w-a', 'w-b', 'w-c'] }, 'id')
-    const looks = new Map([['w-a', { kind: 'works', label: 'Working' }], ['w-b', { kind: 'waits', label: 'Needs approval' }]] as const)
+    const looks = new Map([['w-a', { kind: 'works', label: 'Working', group: 'Working', since: 0 }], ['w-b', { kind: 'waits', label: 'Needs approval', group: 'Needs you', since: 0 }]] as const)
     const marks = (right: number, task = two) => buildRail(task, 0, right, looks).map(i => i.mark)
     expect(marks(1000)).toEqual([undefined, 'works', 'waits', 'gone'])
     expect(buildRail(two, 0, 20, looks)).toMatchObject([{ text: '', mark: 'waits' }])

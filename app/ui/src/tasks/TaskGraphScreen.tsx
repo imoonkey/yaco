@@ -7,6 +7,8 @@ import { computeDisplayLayout, computeGanttLayout, countStates, type GanttLayout
 import { TaskGraphTooltip } from './TaskGraphTooltip'
 import { TaskGraphCanvas } from './TaskGraphCanvas'
 import { TaskGanttCanvas } from './TaskGanttCanvas'
+import { TaskNowList } from './TaskNowList'
+import { nowRows } from './nowRows'
 import { TaskGraphToolbar } from './TaskGraphToolbar'
 import { TaskGraphStatusPane } from './TaskGraphStatusPane'
 import { useTaskGraphInteraction } from './useTaskGraphInteraction'
@@ -70,6 +72,7 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
   const { handleNavigate, handleSelectTask: selectGraphTask } = ix
   useImperativeHandle(ref, () => ({ navigate: handleNavigate }), [handleNavigate])
 
+  const isNow = ix.layout === 'now'
   const isGantt = ix.layout === 'gantt' && ganttCapable
   const displayLayout = useMemo(() => {
     if (!graph) return null
@@ -84,6 +87,14 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
   }, [graph, ix.collapsedTaskIds, ix.filters, isGantt, containerWidth, ix.ganttLeftWidth])
 
   const stateCounts = useMemo(() => countStates(graph?.tasks ?? new Map(), ix.filters.worksets), [graph, ix.filters.worksets])
+
+  const nowGroups = useMemo(() => {
+    if (!isNow || !graph) return null
+    const groups = nowRows(graph, agentLooks)
+    if (!ix.searchQuery.trim()) return groups
+    return new Map([...groups].map(([group, rows]) => [group, rows.filter(({ task }) => ix.searchMatchIds.has(task.id))]))
+  }, [isNow, graph, agentLooks, ix.searchQuery, ix.searchMatchIds])
+  const nowTaskIds = nowGroups && [...nowGroups.values()].flat().map(({ task }) => task.id)
 
   const graphHeight = displayLayout?.bounds.height ?? 0
   const rows = useMemo(() => rowWindow(step, containerHeight, graphHeight), [step, containerHeight, graphHeight])
@@ -113,9 +124,10 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
   // an agent moved out of the filter.
   const { filters, collapsedTaskIds } = ix
   useEffect(() => {
+    if (isNow) return
     const { layout } = shownRef.current
     if (selection && layout && !layout.nodes.has(selection)) onSelectTask(null)
-  }, [filters, collapsedTaskIds, selection, onSelectTask])
+  }, [isNow, filters, collapsedTaskIds, selection, onSelectTask])
   const isSelectionLost = !!selection && !!graph && !!displayLayout
     && !(openTaskId ? graph.tasks : displayLayout.nodes).has(selection)
   useEffect(() => { if (isSelectionLost) onSelectTask(null) }, [isSelectionLost, onSelectTask])
@@ -144,7 +156,7 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
     if (wasSelected) onOpenTask?.(id)
   }, [selection, selectGraphTask, openTaskId, onCloseTask, onOpenTask])
 
-  useTaskGraphKeyboard(graph, displayLayout, selection, ix.collapsedTaskIds, ix, handleTaskClick)
+  useTaskGraphKeyboard(graph, isNow ? null : displayLayout, selection, ix.collapsedTaskIds, ix, handleTaskClick)
 
   const handleTaskDoubleClick = useCallback((id: string) => {
     selectGraphTask(id)
@@ -213,14 +225,21 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
         stateFilters={ix.filters.states}
         worksets={ix.filters.worksets}
         searchQuery={ix.searchQuery}
-        searchMatchCount={ix.searchMatchIds.size}
+        searchMatchCount={nowTaskIds ? new Set(nowTaskIds).size : ix.searchMatchIds.size}
         allCollapsed={ix.allCollapsed}
         allExpanded={ix.allExpanded}
-        onSetLayout={ix.setLayout}
+        onSetLayout={(next) => {
+          ix.setLayout(next)
+          // The folds and the filters of the graph can hide a task that Now shows.
+          if (isNow && next !== 'now' && openTaskId) handleNavigate(openTaskId)
+        }}
         onToggleState={ix.handleToggleFilter}
         onToggleWorkset={ix.handleToggleWorkset}
         onSearchChange={ix.setSearchQuery}
-        onSearchSubmit={() => ix.handleSearchSubmit(displayLayout.visibleOrder)}
+        onSearchSubmit={() => {
+          if (!nowTaskIds) ix.handleSearchSubmit(displayLayout.visibleOrder)
+          else if (nowTaskIds[0]) handleTaskDoubleClick(nowTaskIds[0])
+        }}
         onCollapseAll={ix.handleCollapseAll}
         onExpandAll={ix.handleExpandAll}
       />
@@ -239,6 +258,11 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
       )}
 
       <div className="flex flex-1 overflow-hidden">
+        {nowGroups ? (
+          <div className="flex-1 min-w-0">
+            <TaskNowList projectName={projectName} graph={graph} groups={nowGroups} isSearching={!!ix.searchQuery.trim()} openTaskId={openTaskId} onOpen={handleTaskDoubleClick} />
+          </div>
+        ) : (
         <div ref={containerRef} className="relative flex-1 overflow-hidden">
           <div
             ref={attachScrollRef}
@@ -309,6 +333,7 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
             />
           )}
         </div>
+        )}
       </div>
     </div>
   )

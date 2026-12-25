@@ -22,6 +22,8 @@ export function useTaskGraphKeyboard(
         return
       }
 
+      if (!displayLayout) return
+
       if (e.key === 'c' && !e.shiftKey && selection && graph?.tasks.get(selection)?.hasChildren) {
         interaction.handleToggleCollapse(selection)
         return
@@ -34,8 +36,6 @@ export function useTaskGraphKeyboard(
         interaction.handleExpandAll()
         return
       }
-
-      if (!displayLayout) return
 
       if ((e.key === 'Enter' || e.key === ' ') && isGraphKey(e)) {
         const id = selection ?? (e.target as Element).getAttribute('data-task-id')

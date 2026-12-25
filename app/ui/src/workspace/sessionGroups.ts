@@ -36,6 +36,13 @@ function linesOf(session: AgentSession, wait: SessionWait | undefined): 1 | 2 | 
   return wait && session.notice ? 2 : 1
 }
 
+/** The group of sessions that stand together: the most urgent one decides. */
+export function groupOf(waits: SessionWait['kind'][], statuses: AgentSession['status'][]): Exclude<SessionGroup, 'Pinned'> {
+  if (waits.includes('needs-you')) return 'Needs you'
+  if (waits.includes('ready')) return 'Your turn'
+  return statuses.some(status => status !== 'idle' && status !== 'crashed') ? 'Working' : 'Quiet'
+}
+
 /** Each subtree is in the group of its most urgent member; a pinned root wins. The groups follow
  * the attention feed, so the list and the bell say the same. Those that wait are oldest first,
  * as in the bell. */
@@ -54,10 +61,7 @@ export function placeSessions(
     const waits = rows.flatMap(row => waitOf(row.session.name) ?? []).filter(wait => wait.kind !== 'with-parent')
     const urgent = waits.filter(wait => wait.kind === 'needs-you')
     const group: SessionGroup = isPinned(rows[0].session.name) ? 'Pinned'
-      : urgent.length > 0 ? 'Needs you'
-        : waits.length > 0 ? 'Your turn'
-          : rows.some(({ session }) => session.status !== 'idle' && session.status !== 'crashed') ? 'Working'
-            : 'Quiet'
+      : groupOf(waits.map(wait => wait.kind), rows.map(({ session }) => session.status))
     const since = group === 'Needs you' || group === 'Your turn'
       ? Math.min(...(urgent.length > 0 ? urgent : waits).map(wait => wait.since))
       : 0

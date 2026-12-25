@@ -4,10 +4,10 @@ import type { TaskState, TaskGraphModel } from './taskGraphModel'
 import { type Selection, computeHighlight, searchTasks, EMPTY_HIGHLIGHT } from './taskGraphSelection'
 import type { TooltipTarget } from './TaskGraphTooltip'
 
-export type TaskWorkspaceLayout = 'stacked' | 'gantt'
+export type TaskWorkspaceLayout = 'now' | 'stacked' | 'gantt'
 export type Workset = 'active' | 'backlog' | 'archive'
 
-const ALL_LAYOUTS: TaskWorkspaceLayout[] = ['stacked', 'gantt']
+const ALL_LAYOUTS: TaskWorkspaceLayout[] = ['now', 'stacked', 'gantt']
 
 export type TaskGraphFilters = {
   states: Set<TaskState>
@@ -22,6 +22,7 @@ export type TaskGraphInteraction = ReturnType<typeof useTaskGraphInteraction>
 
 type LoadedWorkspace = {
   layout: TaskWorkspaceLayout
+  phoneLayout: TaskWorkspaceLayout
   worksets: Set<Workset>
   states: Set<TaskState>
   collapsed: Set<string>
@@ -31,6 +32,7 @@ type LoadedWorkspace = {
 function loadWorkspace(project: string): LoadedWorkspace {
   const base: LoadedWorkspace = {
     layout: 'stacked',
+    phoneLayout: 'now',
     worksets: new Set(DEFAULT_WORKSETS),
     states: new Set(ALL_STATES),
     collapsed: new Set(),
@@ -43,7 +45,8 @@ function loadWorkspace(project: string): LoadedWorkspace {
     const worksets = Array.isArray(p.worksets) ? p.worksets.filter((w: unknown): w is Workset => ALL_WORKSETS.includes(w as Workset)) : []
     const states = Array.isArray(p.states) ? p.states.filter((s: unknown): s is TaskState => ALL_STATES.includes(s as TaskState)) : []
     return {
-      layout: ALL_LAYOUTS.includes(p.layout) ? p.layout : 'stacked',
+      layout: ALL_LAYOUTS.includes(p.layout) ? p.layout : base.layout,
+      phoneLayout: ALL_LAYOUTS.includes(p.phoneLayout) ? p.phoneLayout : base.phoneLayout,
       worksets: worksets.length ? new Set(worksets) : new Set(DEFAULT_WORKSETS),
       states: states.length ? new Set(states) : new Set(ALL_STATES),
       collapsed: Array.isArray(p.collapsedTaskIds) ? new Set(p.collapsedTaskIds) : new Set(),
@@ -66,7 +69,9 @@ export function useTaskGraphInteraction(
   setSelection: (id: Selection) => void,
 ) {
   const [initial] = useState(() => loadWorkspace(projectName))
-  const [layout, setLayout] = useState<TaskWorkspaceLayout>(initial.layout)
+  const [layouts, setLayouts] = useState({ layout: initial.layout, phoneLayout: initial.phoneLayout })
+  const layoutKey = isMobile ? 'phoneLayout' : 'layout'
+  const setLayout = useCallback((next: TaskWorkspaceLayout) => setLayouts(prev => ({ ...prev, [layoutKey]: next })), [layoutKey])
   const [stateFilters, setStateFilters] = useState<Set<TaskState>>(initial.states)
   const [worksets, setWorksets] = useState<Set<Workset>>(initial.worksets)
   const [searchQuery, setSearchQuery] = useState('')
@@ -80,13 +85,13 @@ export function useTaskGraphInteraction(
 
   useEffect(() => {
     store(`yaco-task-workspace:${projectName}`, JSON.stringify({
-      layout,
+      ...layouts,
       worksets: [...worksets],
       states: [...stateFilters],
       collapsedTaskIds: [...collapsedTaskIds],
       ganttLeftWidth,
     }))
-  }, [projectName, layout, worksets, stateFilters, collapsedTaskIds, ganttLeftWidth])
+  }, [projectName, layouts, worksets, stateFilters, collapsedTaskIds, ganttLeftWidth])
 
   const [tooltipTarget, setTooltipTarget] = useState<TooltipTarget | null>(null)
   const tooltipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -226,7 +231,7 @@ export function useTaskGraphInteraction(
 
   return {
     setSelection,
-    layout,
+    layout: layouts[layoutKey],
     setLayout,
     ganttLeftWidth,
     setGanttLeftWidth,

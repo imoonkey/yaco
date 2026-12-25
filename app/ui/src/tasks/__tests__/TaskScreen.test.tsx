@@ -158,6 +158,57 @@ describe('keys', () => {
   })
 })
 
+describe('the layout Now', () => {
+  const now = () => screen.getByTestId('tasks-now')
+
+  it('opens the details with one click, searches in its rows, and is kept', async () => {
+    tasks['a-2']!.state = 'running'
+    await open('kept')
+    fireEvent.click(screen.getByRole('button', { name: 'Now' }))
+    expect(within(now()).getByRole('region', { name: 'Working' }).textContent).toContain('Alpha two')
+    expect(now().textContent).not.toContain('Alpha one')
+    fireEvent.click(within(now()).getByText('Alpha two'))
+    expect(inPanel().getByText('a-2')).toBeTruthy()
+
+    fireEvent.change(screen.getByPlaceholderText('Search tasks...'), { target: { value: 'solo' } })
+    expect(now().textContent).not.toContain('Alpha two')
+    fireEvent.keyDown(screen.getByPlaceholderText('Search tasks...'), { key: 'Enter' })
+    expect(inPanel().getByText('s')).toBeTruthy()
+
+    cleanup()
+    await open('kept')
+    expect(now()).toBeTruthy()
+  })
+})
+
+describe('Now and the graph', () => {
+  const layout = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+
+  it('the keys of the graph do nothing in Now, and the open task stays open in Stacked', async () => {
+    await open()
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse all groups' }))
+    layout('Now')
+    fireEvent.click(within(screen.getByTestId('tasks-now')).getByText('Beta one'))
+    press('C', { shiftKey: true })
+    expect(inPanel().getByText('b-1')).toBeTruthy()
+    layout('Stacked')
+    expect(inPanel().getByText('b-1')).toBeTruthy()
+    expect(selected()).toBe('b-1')
+  })
+
+  it('Now keeps its scroll place, and says when the search has no match', async () => {
+    await open()
+    layout('Now')
+    const list = () => screen.getByTestId('tasks-now')
+    fireEvent.scroll(list(), { target: { scrollTop: 70 } })
+    layout('Stacked')
+    layout('Now')
+    expect(list().scrollTop).toBe(70)
+    fireEvent.change(screen.getByPlaceholderText('Search tasks...'), { target: { value: 'qqqq' } })
+    expect(screen.getByText('No task matches the search')).toBeTruthy()
+  })
+})
+
 describe('links to a task that the graph hides', () => {
   const collapse = (id: string) => fireEvent.click(row(id)!.querySelector('rect[fill="transparent"]')!)
   const search = (text: string) => {

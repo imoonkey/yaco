@@ -1,3 +1,4 @@
+import { nextTrail } from './paneTrail'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Sun, Moon, X, AlertTriangle, FileDiff } from 'lucide-react'
 import { PaneSwitch } from '../components/PaneSwitch'
@@ -63,7 +64,7 @@ const MARGIN_TOP = 'max(env(safe-area-inset-top, 0px), 24px)'
 export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCapture }: MobilePanelProjectionProps) {
   const { viewport, notificationBell, usageIndicator } = useWorkspaceEnv()
   const { isLandscape, isTouch } = viewport
-  const { panelLayout, layout } = useWorkspaceLayout()
+  const { panelLayout, layout, mobileBack } = useWorkspaceLayout()
   const commands = useWorkspaceCommands()
   const voice = useWorkspaceVoiceSurface()
   const setMobilePane = commands.actions.setMobilePane
@@ -72,12 +73,9 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
 
   const activeDock = panelLayout.mobile.activeDock
   const activePane = mobileDockToPane(activeDock)
-  // How the user came here: back goes the same way, and each pane is there once.
   const [trail, setTrail] = useState<MobilePane[]>(['files'])
-  if (trail.at(-1) !== activePane) {
-    const at = trail.indexOf(activePane)
-    setTrail(at === -1 ? [...trail, activePane] : trail.slice(0, at + 1))
-  }
+  const nowTrail = nextTrail(trail, activePane, mobileBack)
+  if (nowTrail !== trail) setTrail(nowTrail)
   // From the whole desktop tree: the active instance can be in a group of a sidebar.
   const { activeEditorId, activeTerminalId } = useWorkspaceSelection()
   const tree = panelLayout.desktop
@@ -163,7 +161,7 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
         onTouchStartCapture={onInteractionCapture}
         onKeyDownCapture={onInteractionCapture}
       >
-        {trail.slice(1).map((pane, i) => <BackStep key={pane} onBack={() => setMobilePane(trail[i]!)} />)}
+        {trail.slice(1).map((pane, i) => <BackStep key={`${i}:${pane}`} onBack={() => setMobilePane(trail[i]!)} />)}
         {searchOverlay}
         <div
           className="flex-1 min-w-0 flex flex-col relative"
@@ -171,7 +169,7 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
         >
           {isLandscape ? (
             <>
-              <LandscapeNav activePane={activePane} onPaneChange={setMobilePane} />
+              <LandscapeNav activePane={activePane} onPaneChange={(pane) => setMobilePane(pane)} />
               <div className="absolute z-50 flex flex-col items-center gap-1.5" style={{ top: MARGIN_TOP, right: MARGIN_RIGHT, width: 32 }}>
                 {notificationBell}
                 {usageIndicator}

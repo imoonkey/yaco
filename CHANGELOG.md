@@ -31,6 +31,8 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Tasks** show the state of their agent: works, waits for you, crashed, at its limit, or no session, also
   in Gantt and on the phone. The filter counts the tasks of each state, the search finds an agent, a
   worktree or a tag, and the details open the worktree. Running tasks come before ready ones.
+- **Tasks, Now:** a new layout beside Stacked and Gantt, and the first one on a phone: which tasks need you,
+  which ones an agent works on, which ones nobody works on, and which ones can start.
 
 ### Fixed
 

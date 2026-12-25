@@ -15,7 +15,7 @@ function node(): LayoutNode {
 function task(over: Partial<TaskGraphTask> = {}): TaskGraphTask {
   return {
     id: 'T1', title: 'Build it', description: null, parent: null, depends: [],
-    state: 'ready', hasChildren: false, worktree: null, estimate: null, workset: 'active',
+    state: 'ready', hasChildren: false, worktree: null, blockReason: null, estimate: null, workset: 'active',
     priority: 'normal', agents: [], tags: [],
     ...over,
   }
@@ -92,7 +92,7 @@ describe('TaskGraphNode — title', () => {
 
 describe('TaskGraphNode — agents', () => {
   const long = { state: 'running', title: 'End to end tests of the complete checkout', agents: ['w-tests'] } as const
-  const looks: AgentLooks = new Map([['w-tests', { kind: 'waits', label: 'Needs approval' }]])
+  const looks: AgentLooks = new Map([['w-tests', { kind: 'waits', label: 'Needs approval', group: 'Needs you', since: 0 }]])
 
   it('shows the state of the agent beside a title that is too long', () => {
     const { container } = renderNode({ taskOver: { ...long, agents: [...long.agents] }, agentLooks: looks })

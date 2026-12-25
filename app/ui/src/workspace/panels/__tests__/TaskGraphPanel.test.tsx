@@ -167,7 +167,7 @@ describe('TaskGraphPanel — prop wiring into the lazy TaskScreen', () => {
     taskGraphPanelCapturedProps?.onOpenWorktree?.('fix')
     expect(taskGraphPanelSelectWorktree).toHaveBeenCalledWith('/demo/.yaco/worktrees/fix')
     expect(taskGraphPanelSetFilesMode).toHaveBeenCalledWith('tree')
-    expect(taskGraphPanelSetMobilePane).toHaveBeenCalledWith('files')
+    expect(taskGraphPanelSetMobilePane).toHaveBeenCalledWith('files', 'tasks')
   })
 
   it('wires onOpenFile and onOpenTerminal straight to the commands surface', async () => {

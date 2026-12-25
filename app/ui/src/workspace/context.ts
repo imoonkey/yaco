@@ -92,6 +92,8 @@ export type WorkspaceSelection = {
 export type WorkspaceLayoutContextValue = {
   layout: WorkspaceLayout
   mobilePane: MobilePane
+  /** Where the back button goes from a pane that a link of another pane opened. */
+  mobileBack: MobilePane | null
   // The flat `layout` and `mobilePane` lead for the visibility; the provider mirrors them onto the
   // tree.
   panelLayout: WorkspacePanelLayout
@@ -105,7 +107,7 @@ export type SplitSide = 'left' | 'right' | 'above' | 'below'
 
 export type WorkspaceRawActions = {
   setActiveTab: (tab: string) => void
-  setMobilePane: (pane: MobilePane) => void
+  setMobilePane: (pane: MobilePane, back?: MobilePane) => void
   updateLayout: (patch: Partial<WorkspaceLayout>) => void
   openPreviewTab: (path: string) => void
   // Opens in the group of a SPECIFIC editor instance, not of the active one.

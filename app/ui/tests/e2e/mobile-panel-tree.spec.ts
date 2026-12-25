@@ -150,10 +150,7 @@ test.describe('Mobile panel projection (tree engine) — landscape', () => {
     await paneButton(page, 'Tasks').click()
     await expect(paneNav(page)).toHaveCount(0)
 
-    await expect(page.locator('[data-layer="nodes"]')).toBeVisible({ timeout: 15_000 })
-    await expect(
-      page.locator('[data-layer="nodes"] g[role="button"][aria-label^="Task:"]').first(),
-    ).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByTestId('tasks-now').locator('[data-task-id]').first()).toBeVisible({ timeout: 15_000 })
 
     await openNav(page)
     await expect(paneButton(page, 'Tasks')).toHaveAttribute('aria-current', 'page')

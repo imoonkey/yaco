@@ -29,7 +29,7 @@ export function TaskGraphPanel() {
   const { projectSessions, getSessionWait } = data.sessions
   // By its text: the sessions change often, and the rows render again only for a new look.
   const looksText = data.sessionsLoaded
-    ? JSON.stringify(projectSessions.map(session => [session.name, agentLook(session, getSessionWait(session.name)?.kind)]))
+    ? JSON.stringify(projectSessions.map(session => [session.name, agentLook(session, getSessionWait(session.name))]))
     : null
   const agentLooks = useMemo<AgentLooks>(() => looksText === null ? null : new Map(JSON.parse(looksText) as [string, AgentLook][]), [looksText])
   const openFile = commands.openFile
@@ -45,7 +45,7 @@ export function TaskGraphPanel() {
     }
     selectWorktree(worktree.id)
     setFilesMode('tree')
-    setMobilePane('files')
+    setMobilePane('files', 'tasks')
   }, [worktrees, selectWorktree, setFilesMode, setMobilePane])
 
   const handleOpenTasksFile = useCallback(() => openFile(TASKS_FILE_PATH), [openFile])
