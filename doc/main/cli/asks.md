@@ -13,13 +13,13 @@ yaco agent ask                       # what is open
 - **Who asks:** the session that runs the command. One that an agent started is told to ask that agent.
 - **A question:** one line of at most 200 characters, up to 3 options of 40, and `--else`: what happens with no answer. The same id replaces it. At most 5 are open for each session. No hidden characters: what the user sees is what the agent gets.
 - **`--final-option`** adds ", final" to the label. The app highlights the first option as the advice, but never a final one.
-- **Stored** in `${YACO_HOME}/asks/<sessionId>.<id>.json`. The key is the conversation, so a restore brings the question back, and `/clear` ends it. When Claude moves the conversation to the [background](state-contract.md#a-conversation-in-the-background), the question goes along under the new id. The row is there while a session of that conversation runs. When a question is filed, each file older than 30 days goes, but not those of a conversation that a session still has. A file that cannot be read is skipped, with one line in the log of the app.
+- **Stored** in `${YACO_HOME}/asks/<sessionId>.<id>.json`. The key is the conversation, so a restore brings the question back, and `/clear` ends it. When Claude moves the conversation to the [background](state-contract.md#a-conversation-in-the-background), the question goes along under the new id. The row is there while a session of that conversation runs. When a question is filed, each question older than 30 days goes, but not those of a conversation that a session still has. So a restore after that does not bring it back. Nothing goes when the state of a session cannot be read. A file that cannot be read is skipped, with one line in the log of the app.
 
 ## In the app
 
 - Rows of type `session_ask`, below permissions, crashes and blocked tasks. They count in the badges. Their session stays "working" in the list, and the header does not name them. They make no event, no toast, no push and no history, because they are not in `buildOpenAct`.
 - ✕ deletes the question: the user gives no answer. "Mark all read" of the bell or of a project leaves it.
-- The row goes when the agent has the text. A refusal (a draft in the input box, an open dialog) leaves it and gives the reason; an outcome that is not known says so.
+- The row goes when the agent has the text, also when that text is the first prompt after a move to the background. A refusal (a draft in the input box, an open dialog) leaves it and gives the reason; an outcome that is not known says so.
 - `POST /api/attention/answer` with `{generation, option}` is the only way to answer, and no CLI command does it. The generation has the time of the question, so a tap cannot answer a newer one. The app has no login, so an agent that calls this route itself can answer, as it can answer a permission.
 - The agent gets a message of the user: `> <question>`, then `Tapped in the bell: <label>`. So the log shows that it was a tap, and the exact words of both.
 - The buttons do nothing for 0.6 s after each change of the list.

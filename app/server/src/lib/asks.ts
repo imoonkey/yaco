@@ -18,7 +18,10 @@ export async function sendAnswer(ask: Ask, option: number, send: (text: string) 
     sending.delete(key)
   }
   sending.add(key) // Until its file is gone: a failed delete must not bring a second answer.
-  await closeAsk(ask.sessionId, ask.id, ask.at)
+  // By the version: the answer can be the first prompt after Claude moved the conversation to another id.
+  for (const { sessionId, id, at } of await readAsks()) {
+    if (id === ask.id && at === ask.at) await closeAsk(sessionId, id, at)
+  }
   sending.delete(key)
   return true
 }

@@ -123,6 +123,17 @@ describe('sendAnswer', () => {
     expect(send).toHaveBeenCalledTimes(1)
   })
 
+  it('closes the question also when the answer itself moves the conversation to another id', async () => {
+    const send = vi.fn(async () => {
+      writeFileSync(join(home, 'asks', 's2.merge-12.json'), JSON.stringify({ ...ask, sessionId: 's2' }))
+      writeFileSync(join(home, 'asks', 's3.merge-12.json'), JSON.stringify({ ...ask, sessionId: 's3', at: '2026-12-25T11:00:00.000Z' }))
+      rmSync(join(home, 'asks', 's1.merge-12.json'))
+    })
+    expect(await sendAnswer(ask, 0, send)).toBe(true)
+    expect((await readAsks()).map(({ sessionId }) => sessionId)).toEqual(['s3'])
+    rmSync(join(home, 'asks', 's3.merge-12.json'))
+  })
+
   it('keeps the question when the send is refused', async () => {
     await expect(sendAnswer(ask, 0, async () => { throw new Error('unsent text') })).rejects.toThrow('unsent text')
     expect(await closeAsk('s1', 'merge-12', AT)).toBe(true)

@@ -108,6 +108,19 @@ describe("the files", () => {
     expect(readdirSync(join(home, "asks")).sort()).toEqual(["ended.a.json", "id-lead.b.json", "id-other.a.json"]);
   });
 
+  it("deletes nothing when it cannot read each session, and never a file that is no question", async () => {
+    const then = new Date(Date.now() - 31 * 86_400_000);
+    saveAsk({ ...held, sessionId: "ended" });
+    writeFileSync(join(home, "asks", "README.md"), "x");
+    for (const file of readdirSync(join(home, "asks"))) utimesSync(join(home, "asks", file), then, then);
+    writeFileSync(join(home, "sessions", "damaged.json"), "{");
+    await ask(["b", "Which?", "--else", "none"], caller("lead"));
+    expect(existsSync(askFile("ended", "a"))).toBe(true);
+    rmSync(join(home, "sessions", "damaged.json"));
+    await ask(["b", "Which?", "--else", "none"], caller("lead"));
+    expect(readdirSync(join(home, "asks")).sort()).toEqual(["README.md", "id-lead.b.json"]);
+  });
+
   it("skips what it cannot read, names it, and shows the others", async () => {
     const skipped: string[] = [];
     saveAsk(held);

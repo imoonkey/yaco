@@ -7,7 +7,7 @@ import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { ASK_ID, askFile, closeAsk, readAsks, type Ask, type AskOption } from "../../lib/core/agent/asks.ts";
 import { PENDING_SESSION_ID } from "../../lib/core/agent/model.ts";
 import { writePrivateJson } from "../../lib/core/replace-file.ts";
-import { readState, readStates } from "../../lib/core/agent/session-state.ts";
+import { listStateHandles, readState, resolveRenamedHandle } from "../../lib/core/agent/session-state.ts";
 import { callingAgent, type CallingAgent } from "../../lib/core/agent/whoami.ts";
 
 export const ASK_USAGE = `yaco agent ask <id> "<question>" --option "<your advice>" --option "<other>" --else "<what you do with no answer>"
@@ -74,14 +74,20 @@ function ownConversation(from: CallingAgent | null): string {
 }
 
 const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
+const ASK_FILE = /^([A-Za-z0-9-]+)\.[a-z0-9-]+\.json(\.\d+\.tmp)?$/;
 
-/** By the age of the file, so that a damaged one goes too. A conversation that runs keeps its own. */
+/** By the age of the file, so that a damaged one goes too. A conversation that a session has keeps its
+ * own, so nothing goes when a session cannot be read. */
 async function deleteOld(): Promise<void> {
-  const running = new Set(readStates().map(({ sessionId }) => sessionId));
+  const states = listStateHandles().map((handle) => readState(handle) ?? readState(resolveRenamedHandle(handle)));
+  if (states.length === 0 || states.includes(null)) return;
+  const held = new Set(states.map((state) => state!.sessionId));
   for (const file of await readdir(asksDir())) {
+    const sessionId = ASK_FILE.exec(file)?.[1];
+    if (!sessionId || held.has(sessionId)) continue;
     const path = join(asksDir(), file);
     try {
-      if (running.has(file.split(".")[0]!) || Date.now() - (await stat(path)).mtimeMs < KEPT_MS) continue;
+      if (Date.now() - (await stat(path)).mtimeMs < KEPT_MS) continue;
       await rm(path, { force: true });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.warn(`[asks] cannot delete ${path}:`, error);
