@@ -180,12 +180,15 @@ test.describe('Terminal keep-alive across a tab switch', () => {
       .toHaveCount(0, { timeout: 10_000 })
 
     const hiddenRows = page.locator('.yaco-terminal-xterm .xterm-rows')
-    await expect(hiddenRows, 'the pane is still mounted with its scrollback').toContainText('BEFOREHIDE')
+    await expect(hiddenRows, 'the pane is still mounted').toContainText('BEFOREHIDE')
 
     await page.keyboard.type('echo LEAKCHECK')
     await page.keyboard.press('Enter')
     // Give a leaked keystroke time to round-trip through the PTY before asserting.
     await page.waitForTimeout(2_000)
-    await expect(hiddenRows, 'keystrokes must not reach a hidden terminal').not.toContainText('LEAKCHECK')
+    // xterm draws only on screen: a leaked key shows when the terminal is back.
+    await groupTab(page, s1).click()
+    await runMarker(page, 'AFTERHIDE')
+    await expect(activeXterm(page).locator('.xterm-rows'), 'keystrokes must not reach a hidden terminal').not.toContainText('LEAKCHECK')
   })
 })

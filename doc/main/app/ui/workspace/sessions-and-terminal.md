@@ -161,6 +161,7 @@ A group does **not** unmount a terminal when you switch tabs. `PanelGroup` keeps
 recently visited terminal tabs mounted (MRU, capped at 6 bodies per group) and renders the
 inactive ones `invisible` + `inert`; only the active one carries `data-instance-id` /
 `data-panel-leaf` / the focus markers, so exactly one leaf per group stays resolvable.
+A hidden one is moved out of the viewport: xterm still parses its output, but draws nothing.
 Editors still mount only when active — their content lives in the shared per-path buffer,
 so remounting one is free, while remounting a terminal means a fresh wss handshake plus a
 tmux attach (~1s on a remote browser). Desktop only by construction: mobile renders through

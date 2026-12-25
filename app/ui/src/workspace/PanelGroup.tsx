@@ -23,7 +23,8 @@ export type PanelGroupProps = {
 const MAX_MOUNTED_BODIES = 6
 const PARK_MS = 5 * 60_000
 
-/** One mounted body. `visibility` and not `display`, so that xterm keeps its cell size. `inert`,
+/** One mounted body. `visibility` and not `display`, so that xterm keeps its cell size, and out of
+ *  the viewport, where xterm draws nothing. `inert`,
  *  because Chromium still sends keys to a focused element that is only invisible. A hidden one has no
  *  pane markers: exactly one leaf per group may have them. */
 function MountedBody({ body: { key, instanceId, kind, session, tab }, isActive, marker, onParkEnd }: {
@@ -48,7 +49,7 @@ function MountedBody({ body: { key, instanceId, kind, session, tab }, isActive, 
       inert={!isActive}
       className={isActive
         ? 'flex flex-col flex-1 min-w-0 min-h-0'
-        : 'absolute inset-0 flex flex-col invisible'}
+        : 'absolute inset-0 flex flex-col invisible -translate-x-[100vw]'}
     >
       <PanelHost id={kind} instanceId={instanceId} visible={isActive} parked={isParked ? { session, end } : undefined} />
     </div>
