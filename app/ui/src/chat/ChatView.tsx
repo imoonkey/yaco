@@ -4,6 +4,7 @@ import { ApiError, errorText } from '../lib/apiError'
 import { interruptSession, sendToSession } from '../hooks/useApi'
 import type { AgentSession, SessionStatus } from '../types'
 import { ContinueButton } from '../components/ContinueButton'
+import { giveBack } from './addToDraft'
 import { Composer } from './Composer'
 import { StatusBar } from './StatusBar'
 import { isTypingEarly, onTypingGiven, takeTyping } from '../lib/earlyTyping'
@@ -14,7 +15,7 @@ import { MessageList, type MessageListHandle } from './MessageList'
 import { holdPage, trimClosedPages } from './pageCache'
 import { previewOf } from './preview'
 import { PromptCard, UnsureAnswer } from './PromptCard'
-import { chatOwner, getChatSession, joinDraft, updateChatSession, useChatSession, type ChatSession } from './sessionStore'
+import { chatOwner, getChatSession, updateChatSession, useChatSession, type ChatSession } from './sessionStore'
 import { hasFailed, isAnswered, isCommandText, isCovered, isPrompt, lastEvent, openQuestion, unsettled, type ChatItem, type Transcript } from './transcript'
 import { placeIn, storedPlace, storePlace } from './storedPlace'
 import { TerminalNote } from './TerminalNote'
@@ -72,7 +73,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
   const [nearStart, setNearStart] = useState(false)
   const [wantAll, setWantAll] = useState(false)
   const [opened, setOpened] = useState<{ epoch: number; id: string } | null>(null)
-  const [stored] = useState(() => (lastRead === null ? storedPlace(name) : null))
+  const [stored] = useState(() => (getChatSession(name).place ? null : storedPlace(name)))
   const lost = useRef(stored)
   const [returning, setReturning] = useState(stored !== null)
   const readsBack = returning && lastRead !== null
@@ -186,7 +187,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
       updateChatSession(owner.name, s => ({
         sent: open.flatMap(m => (m.id !== id ? m : unsure ? { ...m, state: 'unconfirmed' as const } : [])),
         ...(refused && { held: heldBefore }),
-        ...(!delivered && answer === undefined && { draft: joinDraft(text, s.draft), images: [...files, ...s.images] }),
+        ...(!delivered && answer === undefined && { draft: giveBack(text, s.draft), images: [...files, ...s.images] }),
       }))
       if (delivered || unsure) return
       const reason = `${refused ? 'Not sent' : 'Not confirmed'}: ${errorText(e)}`

@@ -49,9 +49,9 @@ export function useReadingPlace(handle: string, { epoch, items }: Transcript, sc
     let restored: number | null = scroller.scrollTop
     let { width, height } = scroller.getBoundingClientRect()
     const save = () => {
-      const { frozen, openRows } = shown.current
       // A pane that is not shown has no block at its top. The place of the last rest stays.
-      if (frozen && scroller.getBoundingClientRect().width === 0) return
+      if (scroller.getBoundingClientRect().width === 0) return
+      const { frozen, openRows } = shown.current
       const at = frozen && blockAtTop(scroller, height)
       reading.current = at
       updateChatSession(owner.name, () => ({ place: at && { epoch, frozen, openRows, ...at } }))

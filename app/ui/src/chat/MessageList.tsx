@@ -127,7 +127,8 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
   const rest = useRef<ReturnType<typeof setTimeout>>(undefined)
   // The kept place can be at the end in a list that is higher now, and no scroll event says so.
   useLayoutEffect(() => {
-    if (kept?.frozen.span?.to === 0 && scrollerRef.current!.scrollTop > -BOTTOM_PX) setFrozen(null)
+    const { scrollTop, clientHeight } = scrollerRef.current!
+    if (kept?.frozen.span?.to === 0 && clientHeight > 0 && scrollTop > -BOTTOM_PX) setFrozen(null)
   }, [kept])
   useLayoutEffect(() => {
     if (kept?.frozen.span?.to) rest.current = setTimeout(drawLater, SCROLL_REST_MS)

@@ -9,6 +9,7 @@ import { ApiError } from '../../lib/apiError'
 import { ChatView, type ChatViewProps } from '../ChatView'
 import { DEFAULT_WORKSPACE_VOICE } from '../../workspace/context'
 import { dictate } from '../dictation'
+import { addToDraft } from '../addToDraft'
 import { getChatSession, renameChatSessions, showChatEnd, updateChatSession } from '../sessionStore'
 import type { LiveTurn } from '../live'
 import { storedPlace, storePlace } from '../storedPlace'
@@ -128,15 +129,17 @@ it('typed text and a reply that is written now do not draw the log again', async
 })
 
 it('a kept place that is at the end now follows what is new', async () => {
+  const layout = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600)
   const { unmount } = mount()
   await tick()
   unmount()
   const { epoch, end } = getChatSession('a-1').page!
   updateChatSession('a-1', () => ({ place: { epoch, frozen: { end, sent: [], preview: null }, openRows: new Set(), key: '0:0', top: 0 } }))
   log = { ...log, items: [...log.items, user(10, 'later')], end: 20 }
-  mount() // Without a layout the list is at its end.
+  mount() // `scrollTop` is always 0 here.
   await tick()
   expect(messages().getByText('later')).toBeTruthy()
+  layout.mockRestore()
 })
 
 it('a request for the end reaches an open chat', async () => {
@@ -487,6 +490,18 @@ describe('sending', () => {
     expect(input().value).toBe('first\nsecond')
     expect(screen.getByRole('alert').textContent).toBe('Not sent: waits for an answer')
     expect(screen.queryByTestId('chat-sent')).toBeNull()
+  })
+  it('a comment that comes while an answer without words is refused is not that answer', async () => {
+    let fail = (_: Error) => {}
+    api.sendToSession.mockReturnValue(new Promise((_, reject) => { fail = reject }))
+    mount()
+    await tick()
+    type('> Merge PR 12?\nMy answer: ')
+    enter()
+    act(() => addToDraft('a-1', 'a.ts:3\nWhy?'))
+    fail(new ApiError(409, { error: 'waits for an answer' }))
+    await tick()
+    expect(input().value).toBe('a.ts:3\nWhy?\n\n> Merge PR 12?\nMy answer: ')
   })
   it.each([
     ['run the tests', 'Queued', 'Not confirmed. Check Terminal.'],
@@ -1698,6 +1713,28 @@ describe('the reading place after a reload', () => {
   beforeEach(() => { vi.spyOn(Element.prototype, 'scrollTop', 'get').mockReturnValue(-500) }) // There is no layout here.
   afterEach(() => { sessionStorage.clear(); vi.restoreAllMocks() })
 
+  it('goes on with the way back when the pane is built again meanwhile', async () => {
+    storePlace('a-1', 'log', place)
+    api.fetchChatPage.mockImplementation(async (name: string, cursor: Cursor) => (cursor && 'before' in cursor ? new Promise(() => {}) : servePage(name, cursor)))
+    mount()
+    await tick(200)
+    expect(getChatSession('a-1').page).not.toBeNull()
+    cleanup()
+    api.fetchChatPage.mockImplementation(servePage)
+    mount()
+    await tick(200)
+    expect(texts().at(-1)).toBe('t24')
+    expect(button('New messages')).toBeTruthy()
+  })
+  it('keeps it when the list is built in a pane that has no size', async () => {
+    log = { ...log, start: 0 }
+    storePlace('a-1', 'log', place)
+    vi.spyOn(Element.prototype, 'scrollTop', 'get').mockReturnValue(0)
+    mount()
+    await tick(200)
+    cleanup()
+    expect(storedPlace('a-1')).toMatchObject({ key: '50:0', top: 0 })
+  })
   it('keeps it while the pane is not shown and has no size', async () => {
     storePlace('a-1', 'log', place)
     mount()
