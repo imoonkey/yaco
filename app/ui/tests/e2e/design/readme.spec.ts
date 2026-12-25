@@ -131,6 +131,7 @@ function pictures(theme: Theme, browser: Browser, baseURL: string): Record<strin
       await page.waitForTimeout(500)
       await panel.screenshot({ path: file('notifications', theme) })
       await page.keyboard.press('Escape')
+      await panel.waitFor({ state: 'hidden' }) // Its end gives the focus back to the bell.
 
       await openFileViaSearch(page, 'checkout-design.md')
       await page.getByRole('button', { name: 'Split preview right', exact: true }).click()
