@@ -53,7 +53,9 @@ const FIRST_LOOK = 8;
 const ONE_PAGE: ScanLimits = { items: 60, bytes: SCAN_BYTES };
 /** Bounded too: what is done with a page in one go holds the event loop of the caller. */
 const LARGE_PAGE: ScanLimits = { items: 1000, bytes: 64 * 1024 * 1024 };
-const FORWARD_MAX_BYTES = 4 * 1024 * 1024;
+/** More than nearly each session writes in an hour. */
+const FORWARD_MAX_BYTES = 32 * 1024 * 1024;
+const FORWARD_CHUNK_BYTES = 1024 * 1024;
 
 type RecordParser = (record: Buffer, offset: number) => LogRecord[];
 
@@ -106,25 +108,30 @@ async function readBackward(file: FileHandle, limit: number, parse: RecordParser
 
 async function readForward(file: FileHandle, after: number, size: number, parse: RecordParser, createdAt: number, wasOld: () => Promise<boolean>): Promise<RecordRange | null> {
   if (after > size || size - after > FORWARD_MAX_BYTES) return null;
-  const from = Math.max(0, after - 1);
-  const bytes = await readBytes(file, from, size);
-  if (after > 0 && bytes[0] !== NEWLINE) return null;
+  if (after > 0 && (await readBytes(file, after - 1, after))[0] !== NEWLINE) return null;
 
   const records: LogRecord[] = [];
   let context: SessionContext = {};
   let isOld: boolean | undefined;
-  let start = after - from;
-  for (let nl = bytes.indexOf(NEWLINE, start); nl !== -1; nl = bytes.indexOf(NEWLINE, start)) {
-    for (const record of parse(bytes.subarray(start, nl), from + start)) {
-      records.push(record);
-      if (record.ts !== null) isOld = Date.parse(record.ts) < createdAt;
-      const { mode, ...rest } = record.context;
-      context = { ...context, ...rest };
-      if (mode !== undefined) context.mode = (isOld ??= await wasOld()) ? null : mode;
+  let end = after;
+  let rest: Buffer = Buffer.alloc(0);
+  for (let lo = after; lo < size; lo += FORWARD_CHUNK_BYTES) {
+    const bytes = Buffer.concat([rest, await readBytes(file, lo, Math.min(lo + FORWARD_CHUNK_BYTES, size))]);
+    let start = 0;
+    for (let nl = bytes.indexOf(NEWLINE, rest.length); nl !== -1; nl = bytes.indexOf(NEWLINE, start)) {
+      for (const record of parse(bytes.subarray(start, nl), end)) {
+        records.push(record);
+        if (record.ts !== null) isOld = Date.parse(record.ts) < createdAt;
+        const { mode, ...named } = record.context;
+        context = { ...context, ...named };
+        if (mode !== undefined) context.mode = (isOld ??= await wasOld()) ? null : mode;
+      }
+      end += nl + 1 - start;
+      start = nl + 1;
     }
-    start = nl + 1;
+    rest = bytes.subarray(start);
   }
-  return { records: records.reverse(), start: after, end: from + start, context };
+  return { records: records.reverse(), start: after, end, context };
 }
 
 function olderReader(file: FileHandle, { older, start: pageStart }: RecordRange, parse: RecordParser): ReadOlder {

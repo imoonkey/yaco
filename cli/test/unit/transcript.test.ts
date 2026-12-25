@@ -201,10 +201,22 @@ describe("after", () => {
     expect(await read({ after: 5 })).toEqual(await read());
   });
 
-  it("falls back to the newest page when more than 4 MB were appended", async () => {
+  it("gives all of an hour of work, with records on and over the edges of a read", async () => {
     writeFileSync(log, user("a"));
     const { end } = await read();
-    appendFileSync(log, Array.from({ length: 90 }, (_, i) => user(`${i}`) + noise(50_000)).join(""));
+    const sizes = [MB, 10, 2.5 * MB, 100_000, 6 * MB, 1];
+    appendFileSync(log, sizes.map((size, i) => user(`${i} 漢`) + noise(size)).join("") + user("last") + '{"type":"user"');
+    const page = await read({ after: end });
+    expect(page.start).toBe(end);
+    expect(texts(page.items)).toEqual([...sizes.map((_, i) => `${i} 漢`), "last"]);
+    expect((await read({ before: page.end })).items.at(-1)).toEqual(page.items.at(-1));
+    expect(await read({ after: page.end })).toMatchObject({ items: [], start: page.end, end: page.end });
+  });
+
+  it("falls back to the newest page when more than 32 MB were appended", async () => {
+    writeFileSync(log, user("a"));
+    const { end } = await read();
+    appendFileSync(log, Array.from({ length: 90 }, (_, i) => user(`${i}`) + noise(400_000)).join(""));
     const page = await read({ after: end });
     expect(page).toEqual(await read());
     expect(page.start).toBeGreaterThan(end);
@@ -215,11 +227,11 @@ describe("a fallback page that covers the whole gap", () => {
   it("starts at `after`, so the caller may append it", async () => {
     writeFileSync(log, user("a"));
     const { end } = await read();
-    appendFileSync(log, noise(5 * MB));
+    appendFileSync(log, noise(33 * MB));
     expect(await read({ after: end })).toMatchObject({ start: 0 });
-    writeFileSync(log, user("a") + user("x".repeat(5 * MB)));
+    writeFileSync(log, user("a") + user("x".repeat(33 * MB)));
     expect(await read({ after: end })).toMatchObject({ start: end, items: [{ kind: "user" }] });
-    writeFileSync(log, user("x".repeat(5 * MB)));
+    writeFileSync(log, user("x".repeat(33 * MB)));
     expect(await read({ after: 0 })).toMatchObject({ start: 0, items: [{ kind: "user" }] });
   });
 });

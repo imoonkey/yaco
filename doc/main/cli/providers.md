@@ -486,7 +486,7 @@ An item's `key` is `<record offset>:<n>`, the same in every read.
 |---|---|
 | no cursor, `before` | backward in 256 KB chunks until 60 items, 4 M characters of items as JSON, byte 0, or 8 MB. A page has at least one record, so a record of any size is passed. `start === 0`: nothing older |
 | `before` with `large` | the same until 1000 items, 4 M characters of items as JSON, byte 0, or 64 MB, for a caller that wants much of the log. It is bounded because one record, and what is done with a page in one go, hold the event loop. Longest stall over a whole log, on a busy desktop: 15 to 22 ms (Claude, 461 MB), 30 to 38 ms (Codex, 340 MB, records of 2.9 MB with an image) |
-| `after` | everything appended since. Past the end, more than 4 MB behind, or not a line boundary → the newest page. The caller appends when `logId` is unchanged and `start === after`, and replaces all it has otherwise |
+| `after` | everything appended since. It is read in parts of 1 MB (longest stall 11 to 23 ms). Past the end, more than 32 MB behind, or not a line boundary → the newest page. The caller appends when `logId` is unchanged and `start === after`, and replaces all it has otherwise |
 
 `onLog` gets the resolved path (or null) and is awaited before the read, so that a
 watch set there misses nothing after the page. The app uses it for its log watch.
