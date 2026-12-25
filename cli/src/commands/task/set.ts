@@ -248,7 +248,10 @@ function needsGate(tasks: TaskGraph, id: string, oldState: State | undefined): b
  * parses all of stderr as one envelope. */
 function assertGateGreen(id: string, json: boolean): string | null {
   const cwd = process.cwd();
-  if (!findGateScript(cwd)) return null;
+  if (!findGateScript(cwd)) {
+    if (!findGateScript(resolveRepoRoot(undefined))) return null;
+    throw new CliError(ErrCode.INVALID, `the plan folder has no code to gate: set '${id}' done in the worktree that has its code`);
+  }
 
   const { data } = runGate(cwd, { stderr: json ? "ignore" : "inherit" });
   const failed = (Object.keys(data.checks) as (keyof typeof data.checks)[]).filter(

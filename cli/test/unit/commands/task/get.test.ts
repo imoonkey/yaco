@@ -9,7 +9,7 @@
 
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -50,6 +50,39 @@ describe("in a folder of the plan", () => {
     } finally {
       cwd.mockRestore();
     }
+  });
+});
+
+describe("a change from a folder of the plan", () => {
+  const leaf = { title: "One", description: "d", acceptCriteria: ["c"], state: "running", workset: "active" };
+  const stateIn = (repo: string) => JSON.parse(readFileSync(join(repo, ".yaco/plan/tasks/tasks.json"), "utf-8")).t1.state;
+  const setIn = async (cwd: string, state: string) => {
+    const spy = vi.spyOn(process, "cwd").mockReturnValue(cwd);
+    try {
+      return await handleTask(["set", "t1", "--data", JSON.stringify({ state })], { json: true });
+    } finally {
+      spy.mockRestore();
+    }
+  };
+
+  it.each(["", "src", ".yaco/plan/bundle"])("a project inside the plan keeps its own tasks, from its folder '%s'", async (below) => {
+    const outer = realpathSync(repoWith({ t1: leaf }));
+    const inner = join(outer, ".yaco/plan/inner");
+    mkdirSync(join(inner, ".yaco/plan/tasks"), { recursive: true });
+    mkdirSync(join(inner, ".yaco/plan/bundle"));
+    writeFileSync(join(inner, ".yaco/plan/tasks/tasks.json"), JSON.stringify({ t1: leaf }));
+    await setIn(join(inner, below), "blocked");
+    expect([stateIn(outer), stateIn(inner)]).toEqual(["running", "blocked"]);
+  });
+
+  it("a leaf does not get done in a plan repo when its project has a gate", async () => {
+    const repo = realpathSync(repoWith({ t1: leaf }));
+    const plan = join(repo, ".yaco/plan");
+    for (const dir of [repo, plan]) execFileSync("git", ["init", "-q", dir]);
+    mkdirSync(join(repo, "scripts"));
+    writeFileSync(join(repo, "scripts/gate.sh"), "exit 1\n");
+    await expect(setIn(plan, "done")).rejects.toMatchObject({ code: ErrCode.INVALID, message: expect.stringContaining("worktree") });
+    expect(stateIn(repo)).toBe("running");
   });
 });
 

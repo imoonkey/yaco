@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { PLAN_DIR, TASKS_DIR } from "../../lib/core/paths/index.ts";
@@ -16,9 +16,18 @@ export function existingTasksPath(repoFlag: string | boolean | undefined): strin
 }
 
 export function resolveRepoRoot(value: string | boolean | undefined): string {
-  if (value === undefined) return resolve(`${process.cwd()}/`.split(`/${PLAN_DIR}/`)[0]!);
+  if (value === undefined) return projectRootFrom(process.cwd());
   if (typeof value !== "string" || value.length === 0) {
     throw new CliError(ErrCode.USAGE, `--repo requires a value`);
   }
   return resolve(value);
+}
+
+/** A folder in a plan belongs to the nearest project around it that has tasks. */
+function projectRootFrom(folder: string): string {
+  if (!`${folder}/`.includes(`/${PLAN_DIR}/`)) return folder;
+  for (let dir = folder; dir !== dirname(dir); dir = dirname(dir)) {
+    if (existsSync(join(dir, TASKS_DIR))) return dir;
+  }
+  return folder;
 }
