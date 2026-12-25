@@ -35,6 +35,7 @@ test.beforeEach(async ({ page, request }) => {
   await waitForAppReady(page)
   await selectProject(page, project.name)
   await expect(rows(page)).toHaveCount(25, { timeout: 15_000 })
+  await expect(row(page, ready)).toHaveAttribute('data-lines', '2') // The feed is there too: it places the rows.
 })
 
 test.afterEach(async () => { await project.dispose() })
