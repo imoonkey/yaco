@@ -712,6 +712,9 @@
   border: 1px solid color-mix(in srgb, var(--sol-text-dim) 30%, transparent);
   box-shadow: var(--elevation-2);
 }
+/* Below the end of the selection: above it a phone has its own menu. */
+.chat-quote { position: absolute; z-index: 5; height: 28px; padding: 0 10px; margin-top: 6px; transform: translateX(-100%); min-width: max-content; }
+@media (pointer: coarse) { .chat-quote { height: 40px; padding: 0 16px; margin-top: 28px; left: 50% !important; transform: translateX(-50%); } }
 .chat-pill[aria-label] { padding-inline: 0; }
 .chat-pill:hover { border-color: var(--sol-text-dim); }
 @media (pointer: coarse) { .chat-pill::after { content: ''; position: absolute; inset: -6px; } }
@@ -891,6 +894,8 @@
 }
 .chat-question-button { height: 32px; }
 @media (pointer: coarse) { .chat-question-button { height: 44px; } }
+.chat-edit-waiting:hover { text-decoration: underline; }
+@media (pointer: coarse) { .chat-edit-waiting { position: relative; } .chat-edit-waiting::after { content: ''; position: absolute; inset: -14px -12px; } }
 .chat-choice { min-height: 32px; padding-block: 5px; line-height: var(--lh-tight); overflow-wrap: anywhere; white-space: pre-wrap; background: var(--sol-editor-bg); }
 .chat-choice:disabled { opacity: 0.5; cursor: default; }
 @media (pointer: coarse) { .chat-choice { min-height: 44px; } }

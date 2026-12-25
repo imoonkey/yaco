@@ -342,6 +342,11 @@ the time of now. Start it without a prompt, then `send --wait`.
 
 One that fails does not stop the others: `CONFLICT` with `{continued, failed: [{handle, error}]}`. A session that was restored from its log has no reason any more, so `--all` leaves it out. Too early is harmless: the session stops again with the same reason. When the reset is near, Claude shows no menu and goes on by itself at that time.
 
+### `yaco agent take-back`
+
+- `yaco agent take-back <name> --stdin` (Claude only: a blank line ends the box of Codex, so its text is never surely known) empties the input box when it holds exactly the text on stdin, each space of it too, line by line with Ctrl+U, and never presses Enter. The prompt of a turn that was stopped before its first output is there again, and no hook tells that this turn is over: so the session is idle after it, with `idleReason: interrupted`. Any other text, or a dialog, gets no key and a CONFLICT.
+- `--waiting` first presses Up, which brings all messages that wait into the box. It does so only when the queue in the log (`queue-operation`) is exactly that text, and the box is empty and offers it. The turn goes on.
+
 ### `yaco agent interrupt`
 
 - `yaco agent interrupt <name> [--json]` presses one Escape to stop the current turn → `{interrupted: true}`. An Escape in a dialog denies it, so it passes the [send guard](#send-guard). A session that is not `processing` gets no key: `{interrupted: false}`, exit 0. No hook follows an Escape; reconcile corrects the status.

@@ -531,6 +531,11 @@ export async function uploadImage(image: Blob): Promise<string> {
   return (await write<{ name: string }>('POST', `${API}/uploads`, image, UPLOAD_LIMIT_MS)).data.name
 }
 
+/** The path on the computer of the agent. */
+export async function uploadFile(file: File): Promise<string> {
+  return (await write<{ path: string }>('POST', `${API}/uploads/files?name=${encodeURIComponent(file.name)}`, file, UPLOAD_LIMIT_MS)).data.path
+}
+
 export const uploadUrl = (name: string): string => `${API}/uploads/${encodeURIComponent(name)}`
 
 /** `agent` is the subagent whose log it is. */
@@ -561,6 +566,11 @@ export function interruptSession(name: string): Promise<{ inputHeld: boolean }> 
 
 export async function fetchMenu(name: string): Promise<OpenMenu | null> {
   return (await fetchChatJson<{ menu: OpenMenu | null }>(`/sessions/${encodeURIComponent(name)}/menu`, new AbortController().signal)).menu
+}
+
+/** Deletes `text` from the input box of the terminal. `waiting`: all messages that wait, joined. */
+export async function takeBack(name: string, text: string, waiting: boolean): Promise<void> {
+  await postJson(`/sessions/${encodeURIComponent(name)}/take-back`, { text, waiting }, SESSION_LIMIT_MS)
 }
 
 export async function closeMenu(name: string): Promise<void> {

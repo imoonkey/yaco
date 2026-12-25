@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { chmod, lstat, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, extname, join } from 'node:path'
 import { uploadsDir } from 'yaco-cli/core/paths'
-import { UPLOAD_TTL_MS } from './constants'
+import { FILE_TTL_MS, UPLOAD_TTL_MS } from './constants'
 
 const TYPES = {
   png: { mime: 'image/png', test: (b: Buffer) => b.subarray(0, 8).equals(Buffer.from('\x89PNG\r\n\x1a\n', 'latin1')) },
@@ -13,6 +13,8 @@ const TYPES = {
 type Extension = keyof typeof TYPES
 const EXTENSIONS = Object.keys(TYPES) as Extension[]
 
+const FILES = 'files'
+const FOLDER_RE = /^[0-9a-f-]{36}$/
 const NAME_RE = /^[0-9a-f-]{36}\.(png|jpg|gif|webp)$/
 
 export const mimeOf = (name: string): string => TYPES[name.slice(name.lastIndexOf('.') + 1) as Extension].mime
@@ -36,6 +38,37 @@ export async function saveUpload(bytes: Buffer): Promise<string | null> {
   return name
 }
 
+const MAX_NAME_BYTES = 200
+
+function firstBytes(text: string, max: number): string {
+  let cut = ''
+  for (const char of text) {
+    if (Buffer.byteLength(cut + char) > max) break
+    cut += char
+  }
+  return cut
+}
+
+/** Only what needs no quotes in a message or a shell. */
+function plainName(name: string): string {
+  const plain = basename(name).replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^[.-]+/, '')
+  const extension = extname(plain)
+  const end = firstBytes(extension, 20)
+  return `${firstBytes(plain.slice(0, plain.length - extension.length), MAX_NAME_BYTES - Buffer.byteLength(end))}${end}` || 'file'
+}
+
+/** Any file: the agent gets its path, and reads it itself. `name` is input of a client. */
+export async function saveFile(name: string, bytes: Buffer): Promise<string> {
+  const dir = join(uploadsDir(), FILES, randomUUID())
+  await mkdir(join(uploadsDir(), FILES), { recursive: true, mode: 0o700 })
+  if (!(await lstat(join(uploadsDir(), FILES))).isDirectory()) throw new Error('the folder of the uploads is a link')
+  await mkdir(dir, { mode: 0o700 })
+  await chmod(uploadsDir(), 0o700)
+  const path = join(dir, plainName(name))
+  await writeFile(path, bytes, { mode: 0o600, flag: 'wx' })
+  return path
+}
+
 /** `name` is input of a client. */
 export async function findUpload(name: unknown): Promise<string | null> {
   if (typeof name !== 'string' || !NAME_RE.test(name)) return null
@@ -44,13 +77,19 @@ export async function findUpload(name: unknown): Promise<string | null> {
 }
 
 export async function sweepUploads(now = Date.now()): Promise<void> {
-  const dir = uploadsDir()
-  const names = await readdir(dir).catch((e: NodeJS.ErrnoException) => {
-    if (e.code === 'ENOENT') return [] // Nothing was attached yet.
+  await sweep(uploadsDir(), NAME_RE, now - UPLOAD_TTL_MS)
+  await sweep(join(uploadsDir(), FILES), FOLDER_RE, now - FILE_TTL_MS)
+}
+
+async function sweep(dir: string, made: RegExp, before: number): Promise<void> {
+  const info = await lstat(dir).catch((e: NodeJS.ErrnoException) => {
+    if (e.code === 'ENOENT') return null // Nothing was attached yet.
     throw e
   })
-  for (const name of names.filter(name => NAME_RE.test(name))) {
+  if (!info?.isDirectory()) return // Not through a link of the user.
+  const names = await readdir(dir)
+  for (const name of names.filter(name => made.test(name))) {
     const { mtimeMs } = await lstat(join(dir, name))
-    if (now - mtimeMs > UPLOAD_TTL_MS) await rm(join(dir, name), { force: true })
+    if (mtimeMs < before) await rm(join(dir, name), { recursive: true, force: true })
   }
 }

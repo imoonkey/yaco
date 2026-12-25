@@ -65,11 +65,13 @@ export interface MessageListProps {
   onNearStart: (near: boolean) => void
   onWantAll: (want: boolean) => void
   onDismiss: (id: number) => void
+  /** All messages that wait come back into the draft. */
+  onEditWaiting: (() => void) | null
   onAnswer: ((text: string) => void) | null
 }
 
 /** Key it by the epoch of the transcript: scroll, freeze and open rows are those of one content. */
-export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitle = 'Your prompts', page, sent, preview, busy, turnOpen, work, running, process, visible, openAgent, onOpenAgent, place, onOpenFile, peers, onNearStart, onWantAll, onDismiss, onAnswer }: MessageListProps) {
+export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitle = 'Your prompts', page, sent, preview, busy, turnOpen, work, running, process, visible, openAgent, onOpenAgent, place, onOpenFile, peers, onNearStart, onWantAll, onDismiss, onEditWaiting, onAnswer }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const olderRef = useRef<HTMLDivElement>(null)
   const { place: kept, leaveAt } = useReadingPlace(placeKey, page, scrollerRef)
@@ -236,9 +238,9 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
               <AssistantText text={tail.preview.text} render={renderIn(lastFolder(items))} />
             </div>
           )}
-          {showsEnd && tail.sent.map(message => !message.seen && (
+          {showsEnd && tail.sent.map((message, i) => !message.seen && (
             <SentBubble
-              key={message.id} message={message} waits={busy && message.queued} onDismiss={dismiss}
+              key={message.id} message={message} waits={busy && message.queued} onDismiss={dismiss} onEdit={i === tail.sent.length - 1 ? onEditWaiting : null}
               open={openRows.has(sentRow(message))} onToggle={setRows}
             />
           ))}
@@ -385,8 +387,8 @@ function AssistantText({ text, ts, render }: { text: string; ts?: string | null;
 
 const sentRow = (message: SentMessage): string => `sent ${message.id}`
 
-function SentBubble({ message, waits, onDismiss, open, onToggle }: {
-  message: SentMessage; waits: boolean; onDismiss: (id: number) => void
+function SentBubble({ message, waits, onDismiss, onEdit, open, onToggle }: {
+  message: SentMessage; waits: boolean; onDismiss: (id: number) => void; onEdit: (() => void) | null
   open: boolean; onToggle: (ids: string[], open: boolean) => void
 }) {
   const unconfirmed = message.state === 'unconfirmed'
@@ -403,7 +405,12 @@ function SentBubble({ message, waits, onDismiss, open, onToggle }: {
           </button>
         </div>
       )}
-      {hint && <div className="text-ui-sm" style={{ color: 'var(--sol-text)' }}>{hint}</div>}
+      {hint && (
+        <div className="text-ui-sm" style={{ color: 'var(--sol-text)' }}>
+          <span>{hint}</span>
+          {onEdit && <> · <button type="button" title="Back into the draft, with all that waits" className="chat-edit-waiting cursor-pointer" onClick={onEdit}>Edit</button></>}
+        </div>
+      )}
     </div>
   )
 }

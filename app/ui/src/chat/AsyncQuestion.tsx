@@ -1,14 +1,10 @@
 // The composer stays open below: any message is an answer. -> See:
 // doc/main/app/ui/chat-view.md#questions-beside-the-work
+import { withPrefix } from './quoteText'
 import { QuestionFields } from './QuestionFields'
 import { showHidden } from './showHidden'
 import { isComplete, NO_CHOICE, updateChatSession, useChatSession, type PromptChoice } from './sessionStore'
 import type { AskedQuestion } from './transcript'
-
-/** The terminal takes a paste that is the path of an image as the image, and gets a paste for
- *  each line and for each 500 characters. So each of these starts with the prefix. */
-const withPrefix = (prefix: string, text: string) =>
-  (text.match(/.{1,400}/gu) ?? []).map(part => prefix + part).join('\n')
 
 const inQuote = (title: string, answer: string) => `${withPrefix('> ', showHidden(title))}\n${withPrefix('Answer: ', answer)}`
 

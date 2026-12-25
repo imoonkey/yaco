@@ -179,6 +179,11 @@ export async function interruptAgentSession(handle: string): Promise<boolean> {
   return (data as { interrupted: boolean }).interrupted
 }
 
+export async function takeBackInput(handle: string, text: string, waiting: boolean): Promise<void> {
+  validateSessionName(handle)
+  await runYacoJson(['agent', 'take-back', handle, '--stdin', ...(waiting ? ['--waiting'] : []), '--json'], YACO_AGENT_SEND_TIMEOUT_MS, { input: text })
+}
+
 export async function closeAgentMenu(handle: string): Promise<void> {
   validateSessionName(handle)
   await runYacoJson(['agent', 'close-menu', handle, '--json'], YACO_AGENT_SEND_TIMEOUT_MS)

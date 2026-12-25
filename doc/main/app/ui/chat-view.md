@@ -238,7 +238,7 @@ One line above the messages (`PromptBar`) has the prompt of the user that the vi
 
 **Sent messages.** One message at a time goes to the terminal: two sends would type into one input box. Send and Stop wait for each other too: an Escape must not fall between a paste and its Enter. A sent message is a dimmed bubble until a newer `user` item has the same text, whitespace aside. Each `user` item settles one message, but not before the answer to its request: another client can have sent the same text. If the server refuses the send (4xx), the text returns to the draft with the error. A send that fails in another way (a timeout, a lost connection) can still have arrived: its text returns too, unless the log shows it, and the line says "Not confirmed" in place of "Not sent". If the agent is idle for 15 s and does not log it, the bubble says "Not confirmed. Check Terminal." and can be dismissed; the 15 s start again when the chat is mounted again. Codex does not log slash commands: any later event settles one that did not wait behind a turn, and one without a record says "Sent. See Terminal for the result." in place of "Not confirmed". A shell command (`!ls`) settles on its record or, in Codex, on its call, and a command that Claude does not know on the line that says so.
 
-**A menu in the terminal** gives no `blocked` status. The page looks for one (`useMenu`) after each command that the user sends and after a send or a Stop that the terminal refused, and then every 2 s while it is open and seen. `TerminalNote` says so above the composer, with the reason of the refusal, "Open Terminal" and, only when the menu says that Escape closes it, "Close it". After "Open Terminal" the pane is in Chat again as soon as the input box is back, unless the user changed the view by hand. The same note, without a menu, has "Open Terminal" for text that waits in the input box.
+**A menu in the terminal** gives no `blocked` status. The page looks for one (`useMenu`) after each command that the user sends and after a send or a Stop that the terminal refused, 1 and 5 s after a session without messages is shown, and then every 2 s while it is open and seen. `TerminalNote` says so above the composer, with the reason of the refusal, "Open Terminal" and, only when the menu says that Escape closes it, "Close it". After "Open Terminal" the pane is in Chat again as soon as the input box is back, unless the user changed the view by hand. The same note, without a menu, has "Open Terminal" for text that waits in the input box.
 
 **Messages that wait.** A message sent while the agent works says "Queued" until the log shows it. The log cannot give the waiting text after a reload: Codex does not log it, and Claude logs none during `/compact`. So the sent messages come from localStorage, and only the device that sent one shows it. When the newest page starts after the oldest waiting message, older pages are read until that offset is covered. Before that, no record settles a waiting message, and its 15 s do not start.
 
@@ -249,7 +249,11 @@ One line above the messages (`PromptBar`) has the prompt of the user that the vi
 | Stop while messages wait | they are sent at once, each on its own | during a turn: they are in the log, with no reply. During `/compact`: all go into the TUI input box as one text |
 | Stop before the first output | the prompt can go back into the TUI input box | the prompt stays in the log |
 
-**Text in the input box of the terminal.** A send would join it. `yaco agent send` refuses instead (409), and the text returns to the draft with the reason. After a Stop, the server looks at the box once. If it holds text, Chat says so until the agent answers again or a message is sent, and all messages that waited say "Not confirmed. Check Terminal.": they can be in that box. The user sends or deletes the text in Terminal.
+**Edit a message that waits** (Claude). The last bubble that says "Queued" has "Edit": all messages that wait come back into the draft, because the terminal has one key for all of them. `yaco agent take-back --waiting` presses it only when the log says that exactly these messages wait: another device or an agent can have sent one too. Until the answer comes the text stays in its bubble (`returns`), and the draft is free. When no answer comes, or after a reload, the bubble says "Not confirmed" until the user dismisses it. The turn goes on. A picture or a command that waits has no Edit. When somebody takes them back in the terminal, the log says so (`taken_back`) and the bubbles go away.
+
+**Quote.** A selection in the transcript shows "Quote" below its end, on a phone in the middle below it. It puts the text as a Markdown quote below the draft, and the user writes under it.
+
+**Text in the input box of the terminal.** A send would join it. `yaco agent send` refuses instead (409), and the text returns to the draft with the reason. After a Stop, the server looks at the box once. If it holds the prompt of that turn (Claude), the prompt goes back into the draft and the box is emptied (`yaco agent take-back`). If it holds other text, or a picture, Chat says so until the agent answers again or a message is sent, and all messages that waited say "Not confirmed. Check Terminal.": they can be in that box. The user sends or deletes the text in Terminal.
 
 **Suggested reply.** Claude Code can show a next prompt as dim text in its empty input box. It is only on the screen. `useSuggestion` asks for it 1, 3 and 8 s after the session became idle, for a visible chat only, and three times at most for each idle period: each look is a tmux process. The foot row shows it while the draft is empty. A tap, or Tab in the input, puts it in the draft; it is never sent by itself. During a voice take the row shows the take, and Tab takes nothing. A pane that is too narrow cuts it off, and then there is none. Codex has no such feature.
 
@@ -268,7 +272,6 @@ One line above the messages (`PromptBar`) has the prompt of the user that the vi
 - Codex goes on without an answer after 2 minutes. In the last one the card says how much time is left. When a narrow terminal cuts that time off, the question needs Terminal.
 - The card is at most 60% of the visible height and scrolls inside; its buttons stay in view. Rows are at least 44 px high.
 - Trust questions are answered in Terminal.
-- A patch of Codex is answered in Terminal, too. The card shows it, because no record of the log does before the approval.
 
 ## Questions beside the work
 
@@ -283,13 +286,13 @@ Codex by default asks with a tool that does not stop it (`request_user_input_asy
 
 ## Permissions
 
-`PermissionCard` shows a command, a new file or an edit (the last two only for Claude) that waits for approval, with the folder, the description, the kind of the subagent, and the warning of the TUI.
+`PermissionCard` shows a command, a new file or an edit of Claude, or a patch of Codex that waits for approval, with the folder, the description, the kind of the subagent, and the warning of the TUI.
 
 - **All of the text is there, and the buttons come after it** in the same scroll area, so a long command is passed before "Allow once". The card has at most 60% of the height.
 - The buttons are "Allow once" and "Deny", never "always". No button takes the focus and no key is bound. They do nothing for 600 ms after the request appears or becomes answerable.
 - **Words with a denial.** Text that the user types into the empty composer while the card is open changes "Deny" into "Deny and send": the text becomes a sent message at the tap, its request goes out when the denial has arrived, and it returns to the draft when one of them fails. After a reload in between it is "Not confirmed". A command (`/`, `!`) stays in the draft. A draft or an image from before the card stays, also when the user goes on with it.
 - "Deny stops the current turn" is not there for a subagent: only its one call is denied.
-- Without `answerable` the card has the text, the reason and "Open Terminal": for example, a small terminal hides a part of the command. A kind that Chat does not know has the notice of the session and the reason; all file edits of Codex are of that kind.
+- Without `answerable` the card has the text, the reason and "Open Terminal": for example, a small terminal hides a part of the command. A kind that Chat does not know has the notice of the session and the reason.
 - Sending, refusals and doubts are as for a question (`useReply.ts`). -> See: [prompts.md](../../cli/prompts.md#permissions)
 
 ### Plans
@@ -333,6 +336,7 @@ Paste, drop or choose an image. On a phone the button offers the photo library a
 - **Send.** Send waits for the uploads. If a send fails, text and images return to the draft. If the agent did not take an image in 20 s, the message can also be in the input box of the terminal; the next send says so.
 - **In the transcript.** The log has the pictures of a prompt, and a mark such as `[Image #3]` in the text for each. The transcript shows them as thumbnails above the text (`images` of the item, `chatImageUrl`), so the change from the sent bubble to its record moves nothing. The marks at the end of the text are left out, the others are labels. A picture that the server refuses shows its name. A sent message settles on a record with the same words and as many marks. One that starts with `/` and has an image is not a command. The prompt history recalls a prompt without the marks.
 - **Large.** A click on a thumbnail opens `ImageDialog`, fitted to the window. A click there shows the real size, and the dialog scrolls.
+- **Any other file**, by paste or drop: it goes to the server (`POST /api/uploads/files`) below its own name, without spaces and other characters that need quotes, and the draft gets its path. The agent reads it itself. It has the limits of an image, and the server deletes it after 7 days. The button takes images only: its list of types makes an iPhone convert HEIC. A dropped folder is refused.
 - **Paste of a table cell or rich text** often has a picture too. Chat takes the text.
 - **Drop.** The whole chat is the target. While Send is disabled for the status, a drop does nothing.
 

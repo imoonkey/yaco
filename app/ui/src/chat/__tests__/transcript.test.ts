@@ -494,3 +494,11 @@ describe('a question in a dialog', () => {
     expect(toBlocks([asked, answered('<tool_use_error>InputValidationError: no previews</tool_use_error>', true)])).toEqual([])
   })
 })
+
+it('a waiting message that went back into the terminal is no message any more', () => {
+  const sent = { id: 1, text: 'one', state: 'pending', queued: true, logId: 'log', after: 5 } as SentMessage
+  const back = (offset: number, text: string) => ({ key: `${offset}:0`, ts: null, kind: 'taken_back', text }) as ChatItem
+  expect(unsettled([sent], page(0, 20, [back(10, 'one')]))).toEqual([])
+  expect(unsettled([sent], page(0, 20, [back(2, 'one'), back(10, 'two')]))).toEqual([sent])
+  expect(toBlocks([back(1, 'one')])).toEqual([])
+})

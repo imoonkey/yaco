@@ -25,9 +25,11 @@ export function patchOf(toolInput: unknown): string | undefined {
   return typeof command === "string" && command.startsWith("*** Begin Patch") ? command : undefined;
 }
 
+export const patchFiles = (patch: string): string[] => [...patch.matchAll(PATCH_FILE)].map(([, file]) => file!);
+
 export function toolSubject(toolInput: unknown): string {
   const input = (toolInput ?? {}) as Record<string, unknown>;
   const subject = SUBJECT_FIELDS.map((field) => argString(input[field])).find((arg) => arg !== undefined) ?? "";
   if (!subject.startsWith("*** Begin Patch")) return subject;
-  return [...subject.matchAll(PATCH_FILE)].map(([, file]) => file).join(", ");
+  return patchFiles(subject).join(", ");
 }

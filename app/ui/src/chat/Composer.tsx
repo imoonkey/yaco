@@ -5,7 +5,7 @@ import { isImeKey, isTyping } from '../lib/typing'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowUp, Square } from 'lucide-react'
 import { setDraftAt, useDictationField } from './dictation'
-import { pasteImages } from './images'
+import { pasteFiles } from './images'
 import { AttachButton, DraftImages } from './ImageStrip'
 import { PickerList } from './PickerList'
 import type { ChatItem } from './transcript'
@@ -117,7 +117,7 @@ export function Composer({
         onFocus={pickerInput.onFocus}
         onBlur={pickerInput.onBlur}
         onKeyDown={onKeyDown}
-        onPaste={e => { if (!disabled) pasteImages(handle, e) }}
+        onPaste={e => { if (!disabled) pasteFiles(handle, e) }}
         disabled={disabled && !typeAhead}
         placeholder={placeholder}
         aria-label="Message"
