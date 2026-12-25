@@ -50,6 +50,7 @@ test.describe('Attention surfaces', () => {
     const project = await fixture(request)
     const handle = `crashy-${Date.now()}`
     seedSession({
+      pid: process.pid,
       handle,
       sessionPath: project.path,
       status: 'crashed',
@@ -74,6 +75,7 @@ test.describe('Attention surfaces', () => {
     // A crashed session → critical ACT → "Needs you".
     const crashed = `bell-crash-${Date.now()}`
     seedSession({
+      pid: process.pid,
       handle: crashed,
       sessionPath: project.path,
       status: 'crashed',
@@ -87,6 +89,7 @@ test.describe('Attention surfaces', () => {
     // it so the projector emits the Ready item from the cold feed.
     const idle = `bell-idle-${Date.now()}`
     seedSession({
+      pid: process.pid,
       handle: idle,
       sessionPath: project.path,
       status: 'idle',
@@ -148,6 +151,7 @@ test.describe('Attention surfaces', () => {
     const handle = `asker-${Date.now()}`
     const question = 'Ship v1 or wait for review?'
     seedSession({
+      pid: process.pid,
       handle,
       sessionPath: project.path,
       status: 'blocked',
@@ -209,6 +213,7 @@ test.describe('Attention surfaces', () => {
     const run = Date.now()
     const at = (minutesAgo: number) => new Date(run - minutesAgo * 60_000).toISOString()
     const seed = (handle: string, status: 'idle' | 'processing', enteredAt: string, parentSession?: string) => seedSession({
+      pid: process.pid,
       handle, sessionPath: project.path, status, statusEnteredAt: enteredAt, userAt: at(9),
       ...(parentSession ? { spawnedBy: 'agent' as const, parentSession } : { spawnedBy: 'user:web' as const }),
     })
@@ -239,6 +244,7 @@ test.describe('Attention surfaces', () => {
     // OWNED idle (user:web-spawned) + its session_idle event → Ready → mark.
     const owned = `owned-${Date.now()}`
     seedSession({
+      pid: process.pid,
       handle: owned,
       sessionPath: project.path,
       status: 'idle',
@@ -251,6 +257,7 @@ test.describe('Attention surfaces', () => {
     // projector classifies it DELEGATED and keeps it OUT of Ready), so NO mark.
     const delegated = `delegated-${Date.now()}`
     seedSession({
+      pid: process.pid,
       handle: delegated,
       sessionPath: project.path,
       status: 'idle',
