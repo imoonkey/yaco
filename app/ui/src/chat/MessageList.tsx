@@ -189,6 +189,8 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
     <div className="relative flex-1 min-h-0">
       <div
         ref={scrollerRef}
+        role="region"
+        aria-label="Conversation"
         data-testid="chat-scroller"
         className="chat-scroller h-full flex flex-col-reverse overflow-y-auto overflow-x-hidden"
         onScroll={onScroll}
@@ -373,7 +375,7 @@ function AssistantText({ text, render }: { text: string; render: (text: string) 
   return (
     <>
       <MarkdownText text={text} render={render} kind="assistant" />
-      <button type="button" className="chat-copy" aria-label="Copy message" onClick={() => void copy(text)}>
+      <button type="button" tabIndex={-1} className="chat-copy" aria-label="Copy message" onClick={() => void copy(text)}>
         <Copy size={12} aria-hidden="true" />
       </button>
     </>

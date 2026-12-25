@@ -381,3 +381,8 @@ describe('the way back to the end', () => {
     expect(fireEvent.mouseDown(pill()!)).toBe(false)
   })
 })
+
+it('the messages have a name, and "Copy message" is no stop of the Tab key', () => {
+  mount([item(1, { kind: 'assistant', text: 'a' })])
+  expect(within(screen.getByRole('region', { name: 'Conversation' })).getByRole('button', { name: 'Copy message' }).tabIndex).toBe(-1)
+})
