@@ -66,7 +66,7 @@ while [ $# -gt 0 ] && [ "$1" != ";" ]; do last=$1; shift; done
 case "$name" in
   capture-pane) look ;;
   paste-buffer) cat buffer >> pasted; echo >> pasted; echo paste >> keys; draft; next paste; next "paste-$(grep -c paste keys)" ;;
-  send-keys) echo "$last" >> keys; [ "$last" != Enter ] || enter ;;
+  send-keys) echo "$last" >> keys; [ "$last" != Enter ] || enter; [ "$last" != C-u ] || enter ;;
   load-buffer) cat > buffer ;;
   rename-session) touch "live-$last" ;;
   has-session) [ "$last" = "=worker:" ] || { name=\${last#=}; [ -e "live-\${name%:}" ] || exit 1; } ;;
@@ -111,6 +111,15 @@ it.each([
   await sendExclusive("worker", message);
   expect(readState("worker")!.status).toBe(status);
 });
+
+it.each([["claude", "btw-wide"], ["claude", "btw-answer-narrow"], ["codex", "side-wide"], ["codex", "agents-wide"], ["codex", "diff-wide"]])(
+  "%s: nothing is pasted while the side panel %s has the keys", async (provider, name) => {
+    writeState({ ...STATE, provider, status: "idle" });
+    show(screen(`dialog/${provider}-${name}`));
+    await expect(sendExclusive("worker", "say ok")).rejects.toEqual(CONFLICT);
+    expect(recorded("keys")).toEqual([]);
+    expect(readState("worker")!.status).toBe("idle");
+  });
 
 describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
   const state = { ...STATE, provider };
@@ -459,6 +468,21 @@ describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
     writeFileSync(at("keep-draft"), "");
     await expect(sendExclusive("worker", "one")).rejects.toThrow("did not take the Enter");
     expect(recorded("keys")).toEqual(["paste", "Enter"]);
+  });
+
+  it("takes back what it pasted when it cannot send the rest", async () => {
+    show(box);
+    const shown = "one\n  tw";
+    showAfter("paste-1", provider === "claude" ? `────\n❯ ${shown}\n────\n` : `\x1b[1m›\x1b[0m ${shown}\n\n  footer\n`);
+    await expect(sendExclusive("worker", "one\ntwo\nthree")).rejects.toThrow(/whole text\. Not sent$/);
+    expect(recorded("keys")).toEqual(["paste", "C-e", "C-u", "C-e", "C-u"]);
+  });
+
+  it("deletes nothing when another text is in the box", async () => {
+    show(box);
+    showAfter("paste-1", provider === "claude" ? "────\n❯ mine\n────\n" : "\x1b[1m›\x1b[0m mine\n\n  footer\n");
+    await expect(sendExclusive("worker", "one")).rejects.toThrow("the text can be in the terminal");
+    expect(recorded("keys")).toEqual(["paste"]);
   });
 
   it("waits for a box that a repaint hides", async () => {

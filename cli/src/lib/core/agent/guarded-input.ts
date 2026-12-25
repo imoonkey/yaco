@@ -9,10 +9,10 @@ import { CliError, ErrCode } from "../errors.ts";
 import { sleepSync } from "../sleep.ts";
 import { withLock, withLockSync } from "../task/lock.ts";
 import type { SessionState } from "./model.ts";
-import { hasTypedInput, inputBoxOpen, inputImageMarks, showsDraft } from "./providers/input-box.ts";
+import { hasTypedInput, inputBoxOpen, inputImageMarks, rowsOfOwnText, showsDraft } from "./providers/input-box.ts";
 import { readState, stateMissing, stateDir } from "./session-state.ts";
 import { isStartupBlock, screenText } from "./startup-screen.ts";
-import { captureScreen, hasSession, sendKeys } from "./tmux.ts";
+import { captureScreen, hasSession, sendKeys, sendRawKeys } from "./tmux.ts";
 
 /** A repaint can hide the box, and the TUI can still show the message before this one. */
 const INPUT_WAIT_MS = 1500;
@@ -120,6 +120,27 @@ export function assertSubmitted(target: InputTarget, text: string, marks = 0): v
     if (Date.now() - start >= SUBMIT_WAIT_MS) throw new CliError(ErrCode.CONFLICT, "the agent did not take the Enter: the text is still in its input box");
     sleepSync(draftPoll(start));
   }
+}
+
+const WITHDRAW_MS = 5000;
+
+/** Take back a text that was pasted into an empty box and not sent. False when the box holds
+ * something else, or never showed the text: a busy TUI can still paint it. */
+export function withdraw(target: InputTarget, text: string): boolean {
+  const deadline = Date.now() + WITHDRAW_MS;
+  for (let seen = false; hasSession(target.handle) && Date.now() < deadline; seen = true) {
+    const screen = captureScreen(target.handle);
+    const rows = rowsOfOwnText(screen, target.provider, text);
+    if (rows === null) return false;
+    if (rows === 0) return seen;
+    for (let i = 0; i < rows; i++) {
+      // Codex puts the cursor at the start of a text that it gives back.
+      sendRawKeys(target.handle, "C-e");
+      sendRawKeys(target.handle, "C-u");
+    }
+    sleepSync(DRAFT_POLL_MS * 4);
+  }
+  return false;
 }
 
 export type InputGatedSendResult = "sent" | "queued" | "timeout" | "missing";
