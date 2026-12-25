@@ -199,7 +199,7 @@ export class AttentionEngine {
             this.ensureWakeTimer('retry', RETRY_MS)
             throw err
           }
-          console.error('[attention] pass failed, the queued one runs:', err)
+          this.logNew(err)
         }
       } while (this.recomputeQueued)
     } finally {
@@ -257,7 +257,7 @@ export class AttentionEngine {
         this.clearWakeTimer(`asked:${generation}`)
         return this.recompute()
       })
-      .catch((err) => console.error('[attention] pass failed:', err))
+      .catch((err) => this.logNew(err))
   }
 
   /** Remove only the dead ones: a `/dismiss` can add a live one at the same time. */
@@ -427,9 +427,13 @@ export class AttentionEngine {
     try {
       await this.recompute()
     } catch (err) {
-      if (String(err) !== this.lastFailure) console.error('[attention] pass failed, tried again soon:', err)
-      this.lastFailure = String(err)
+      this.logNew(err)
     }
+  }
+
+  private logNew(err: unknown): void {
+    if (String(err) !== this.lastFailure) console.error('[attention] pass failed, tried again soon:', err)
+    this.lastFailure = String(err)
   }
 
   private ensureWakeTimer(key: string, ms: number): void {

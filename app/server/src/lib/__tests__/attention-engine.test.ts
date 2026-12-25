@@ -247,6 +247,7 @@ it('an error that stays gives one line in the log', async () => {
   for (let i = 0; i < 4; i++) {
     await engine.wake()
     await vi.advanceTimersByTimeAsync(RETRY_MS)
+    await Promise.all([engine.wake(), engine.wake()])
   }
   expect(log).toHaveBeenCalledOnce()
   log.mockRestore()
