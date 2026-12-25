@@ -143,15 +143,8 @@ const TIER_BY_TYPE: Record<AttentionType, AttentionTier> = {
   task_done: 'handoff',
 }
 
-export function ownerClass(session: { spawnedBy?: string }, pinned: boolean): OwnerClass {
-  if (session.spawnedBy?.startsWith('user:')) return 'OWNED'
-  if (pinned) return 'OWNED'
-  if (session.spawnedBy === 'agent') return 'DELEGATED'
-  return 'OWNED'
-}
-
-function isPinned(pins: Record<string, Set<string>>, project: string, name: string): boolean {
-  return pins[project]?.has(name) ?? false
+export function ownerClass({ project, name, spawnedBy }: Pick<LiveSession, 'project' | 'name' | 'spawnedBy'>, pins: ProjectionInput['pins'] = {}): OwnerClass {
+  return spawnedBy === 'agent' && !pins[project]?.has(name) ? 'DELEGATED' : 'OWNED'
 }
 
 export function idleNotifiable(session: { idleReason?: string } | null | undefined): boolean {
@@ -381,8 +374,7 @@ function isLeftToParent(item: AttentionItem, input: ProjectionInput, live: LiveI
   if (item.type === 'session_crashed' || item.subject.kind !== 'session') return false
   const { project, sessionName } = item.subject
   const session = live.sessionByKey.get(liveKey(project, sessionName))
-  if (!session) return false
-  if (ownerClass(session, isPinned(input.pins, project, sessionName)) === 'OWNED') return false
+  if (!session || ownerClass(session, input.pins) === 'OWNED') return false
 
   if (session.blockReason === 'permission') {
     return !!input.askedParent?.has(item.generation) && canDecide(parentOf(session, input.sessions))
@@ -472,7 +464,7 @@ function buildReview(input: ProjectionInput): AttentionItem[] {
   const ready: AttentionItem[] = []
   for (const s of input.sessions) {
     if (s.status === 'blocked' || s.status === 'crashed') continue
-    if (ownerClass(s, isPinned(input.pins, s.project, s.name)) !== 'OWNED') continue
+    if (ownerClass(s, input.pins) !== 'OWNED') continue
     const key = liveKey(s.project, s.name)
     const edges = edgesByKey.get(key) ?? []
     const current = s.status === 'idle' && idleNotifiable(s) && s.statusEnteredAt
@@ -684,8 +676,7 @@ export function openAndReviewGenerations(input: ProjectionInput): {
   for (const s of input.sessions) {
     if (s.status !== 'idle' || !s.statusEnteredAt || !s.notice) continue
     if (!idleNotifiable(s)) continue
-    const pinned = isPinned(input.pins, s.project, s.name)
-    const owner = ownerClass(s, pinned)
+    const owner = ownerClass(s, input.pins)
     const type: AttentionType = 'session_idle'
     out.push({
       type,

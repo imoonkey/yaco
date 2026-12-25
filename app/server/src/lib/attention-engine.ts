@@ -180,7 +180,7 @@ export class AttentionEngine {
    * one alert too many is better than none. */
   private wasWithParent(s: LiveSession, { pins, nowMs }: ProjectionInput): boolean {
     return s.status === 'blocked' && s.blockReason === 'permission' && s.statusEnteredAt !== undefined
-      && ownerClass(s, pins[s.project]?.has(s.name) ?? false) === 'DELEGATED'
+      && ownerClass(s, pins) === 'DELEGATED'
       && nowMs - Date.parse(s.statusEnteredAt) < REFUSED_AFTER_MS
   }
 
@@ -236,7 +236,7 @@ export class AttentionEngine {
 
   /** From the first look, so that the bell does not show it before the parent is asked. */
   private holdForParent(s: LiveSession, generation: string, snapshot: ProjectionInput, now: number): void {
-    const isOwned = ownerClass(s, snapshot.pins[s.project]?.has(s.name) ?? false) === 'OWNED'
+    const isOwned = ownerClass(s, snapshot.pins) === 'OWNED'
     if (this.askedUntil.has(generation) || s.blockReason !== 'permission' || isOwned || !canDecide(parentOf(s, snapshot.sessions))) return
     this.hold(generation, now + ASK_PARENT_MS, now)
   }
@@ -456,7 +456,7 @@ export class AttentionEngine {
     finished?: true,
   ): Promise<void> {
     const generation = sessionGenerationId(type, s.project, s.name, s.statusEnteredAt!)
-    const owner = ownerClass(s, false)
+    const owner = ownerClass(s)
     const tsMs = Date.parse(s.statusEnteredAt!) || nowMs
     await this.appendEdge(
       s.project,
@@ -539,7 +539,7 @@ export class AttentionEngine {
     const rows = new Map(ready.map((item) => [item.generation, item]))
     for (const s of snapshot.sessions) {
       if (s.status !== 'idle' || !s.statusEnteredAt || !s.userAt) continue
-      if (ownerClass(s, snapshot.pins[s.project]?.has(s.name) ?? false) !== 'OWNED') continue
+      if (ownerClass(s, snapshot.pins) !== 'OWNED') continue
       const generation = sessionGenerationId('session_idle', s.project, s.name, s.statusEnteredAt)
       const isLive = this.liveEdgeGenerations.has(generation)
       if (!isLive && this.booted) continue
@@ -565,7 +565,7 @@ export class AttentionEngine {
       if (s.status !== 'idle' || !idleNotifiable(s) || !s.statusEnteredAt || !s.userAt) continue
       const id = sessionKeyOf(s)
       if (this.finishedFor.get(id) === s.userAt) continue
-      if (ownerClass(s, snapshot.pins[s.project]?.has(s.name) ?? false) !== 'OWNED') continue
+      if (ownerClass(s, snapshot.pins) !== 'OWNED') continue
       const endedAt = workBelowEndedAt(s.name, snapshot.sessions, true)
       if (endedAt === null || endedAt <= Date.parse(s.statusEnteredAt)) continue
       const age = snapshot.nowMs - endedAt

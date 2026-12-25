@@ -65,18 +65,21 @@ describe('generation ids', () => {
 // ── ownerClass fail-safe (spec §5.2) ─────────────────────────────────────────
 
 describe('ownerClass', () => {
+  const row = { project: 'p', name: 's' }
+
   it('user:* → OWNED', () => {
-    expect(ownerClass({ spawnedBy: 'user:web' }, false)).toBe('OWNED')
-    expect(ownerClass({ spawnedBy: 'user:terminal' }, false)).toBe('OWNED')
+    expect(ownerClass({ ...row, spawnedBy: 'user:web' })).toBe('OWNED')
+    expect(ownerClass({ ...row, spawnedBy: 'user:terminal' })).toBe('OWNED')
   })
   it('agent → DELEGATED', () => {
-    expect(ownerClass({ spawnedBy: 'agent' }, false)).toBe('DELEGATED')
+    expect(ownerClass({ ...row, spawnedBy: 'agent' })).toBe('DELEGATED')
+    expect(ownerClass({ ...row, spawnedBy: 'agent' }, { p: new Set(['t']), q: new Set(['s']) })).toBe('DELEGATED')
   })
   it('pinned agent → OWNED (pin promotion)', () => {
-    expect(ownerClass({ spawnedBy: 'agent' }, true)).toBe('OWNED')
+    expect(ownerClass({ ...row, spawnedBy: 'agent' }, { p: new Set(['s']) })).toBe('OWNED')
   })
   it('missing spawnedBy → OWNED (fail-safe: notify, do not hide)', () => {
-    expect(ownerClass({}, false)).toBe('OWNED')
+    expect(ownerClass(row)).toBe('OWNED')
   })
 })
 
