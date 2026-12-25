@@ -142,7 +142,7 @@ describe("resolveWhoamiMatch", () => {
       const call = (env: Record<string, string>, processes: ProcessArgs[]) => callingAgent({ env, processes, currentPid: 300, states: [other] });
       expect(call({}, daemonOf(100, DAEMON))).toBe("unknown");
       expect(call({ CODEX_THREAD_ID: "x" }, shell)).toBe("unknown");
-      expect(call({ CODEX_THREAD_ID: "other-id" }, shell)).toEqual({ handle: "other", createdAt: other.createdAt });
+      expect(call({ CODEX_THREAD_ID: "other-id" }, shell)).toEqual({ handle: "other", createdAt: other.createdAt, sessionId: "other-id" });
       expect(call({}, shell)).toBeNull();
       // The processes could not be read, so the id can be that of who started a daemon.
       const partial = [{ pid: 300, ppid: 200, args: "node /opt/yaco agent send" }];
