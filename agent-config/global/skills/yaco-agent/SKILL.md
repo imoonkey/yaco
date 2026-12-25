@@ -62,6 +62,9 @@ yaco agent continue <handle>... --json
 # Wait until a session does not work any more (prints its last answer)
 yaco agent wait <handle>
 
+# Ask the user and work on (a session that an agent started asks that agent)
+yaco agent ask <id> "question" --option "your advice" --option "other" --else "what you do with no answer"
+
 # Rename a session handle
 yaco agent rename <old-handle> <new-handle> --json
 
@@ -139,7 +142,7 @@ yaco agent capture <handle> --lines 50         # last N lines; fullscreen Claude
 yaco agent capture <handle> --strip-ansi false # keep ANSI codes
 ```
 
-`capture` is a diagnostic snapshot of the tmux pane — never use it to detect completion or to
+Never use `capture` to detect completion or to
 read a turn's result (`--wait` / `messages` do that).
 
 ## Context
@@ -192,8 +195,7 @@ length of a snippet; `--ts` adds the times. `chars` is the budget signal: the le
 
 ## Session lineage
 
-`list` and `status` return lineage as fields on each session — you read them,
-you never infer lineage yourself:
+`list` and `status` return lineage as fields on each session; never infer it:
 
 - `spawnedBy: "user:web" | "user:terminal" | "agent" | "schedule"` — who started the session.
 - `parentSession` (optional) — the handle of the agent that spawned this one.
@@ -203,8 +205,7 @@ A session's **children** are derived by scanning all sessions (`yaco agent list
 
 ## Linking sessions to tasks
 
-A session is linked to a task through the task CLI, which is the only writer of
-a task's `agents` list. Do not edit `tasks.json`.
+Only the task CLI writes the `agents` list of a task. Do not edit `tasks.json`.
 
 ```bash
 yaco task attach <task-id> <session-handle> --json
@@ -220,6 +221,4 @@ project's sessions, so skills kill one handle at a time.
 
 ## Notes
 
-- Provider shortcuts (the one-word `yaco <provider> ...` form) are for
-  interactive human typing only and MUST NOT appear in skill automation. Skills
-  always use the canonical `yaco agent start <provider> ...` form.
+- The short form `yaco <provider> ...` is for people only. Skills use `yaco agent start <provider> ...`.
