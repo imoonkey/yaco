@@ -151,7 +151,8 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     // After the effect: the jump draws the list at once.
     queueMicrotask(() => listRef.current?.jumpToEnd())
   }, [endRequests, stopReturning])
-  const send = async (answer?: string) => {
+  /** `first`: the message waits for it, as one that is on its way, and comes back when it fails. */
+  const send = async (answer?: string, first?: () => Promise<boolean>) => {
     if (!page || sending || stopping) return
     const [text, files] = answer === undefined ? [draft, images] : [answer, []]
     const id = nextId++
@@ -160,7 +161,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     setRefusal(null)
     const heldBefore = getChatSession(name).held
     updateChatSession(name, s => ({
-      held: null, unsureAnswer: null, ...(answer === undefined && { draft: '', images: [], imageError: null }), sent: [...s.sent, { id, text, images: files, state: 'sending', queued: working, logId: page.logId, after: page.end }],
+      held: null, unsureAnswer: null, ...(answer === undefined && { draft: '', images: [], imageError: null }), sent: [...s.sent, { id, text, images: files, state: 'sending', queued: working, ...(first && { waits: true as const }), logId: page.logId, after: page.end }],
     }))
     if (answer === undefined) {
       stopReturning()
@@ -171,7 +172,16 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
       return s.page ? unsettled(open, s.page) : open
     }
     try {
-      await sendToSession(name, text, files)
+      if (first && !await first()) {
+        updateChatSession(owner.name, s => ({ held: heldBefore, sent: s.sent.filter(m => m.id !== id), draft: giveBack(text, s.draft), images: [...files, ...s.images] }))
+        return
+      }
+      if (first) {
+        updateChatSession(owner.name, s => ({
+          sent: s.sent.map(({ waits: _, ...m }) => (m.id === id && s.page ? { ...m, logId: s.page.logId, after: s.page.end } : m)),
+        }))
+      }
+      await sendToSession(owner.name, text, files)
       updateChatSession(owner.name, s => ({ sent: answered(s) }))
       if (isCommandText(text) && files.length === 0) await lookForMenu()
     } catch (e) {
@@ -262,7 +272,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
         )}
       {status === 'idle' && page && current && sent.every(m => isCovered(m, page)) && sent.map(m => m.state === 'pending' && <ConfirmTimer key={m.id} handle={name} id={m.id} />)}
       <div className="chat-column w-full shrink-0 flex flex-col gap-2 px-2 pt-1 chat-foot">
-        {status === 'blocked' && <PromptCard session={session} visible={visible} onOpenAgent={setOpenAgent} />}
+        {status === 'blocked' && <PromptCard session={session} visible={visible} focused={visible && focused} onOpenAgent={setOpenAgent} onSendAfter={page && !sending && !stopping ? first => void send(undefined, first) : null} />}
         {unsureAnswer !== null && status !== 'blocked' && <UnsureAnswer />}
         {alert && (
           <p role="alert" className="px-1 text-ui-md" style={{ color: 'var(--sol-status-error)' }}>{alert}</p>
@@ -272,9 +282,10 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
             The storage of the browser is full: a reload loses the images.
           </p>
         )}
-        {!ended && status !== 'blocked' && (menu !== null || refused !== null || held !== null) && (
+        {/* While it is blocked, the card has the dialog, and only a refused message says something new. */}
+        {!ended && (refused !== null || (status !== 'blocked' && (menu !== null || held !== null))) && (
           <TerminalNote
-            handle={name} menu={menu} onLook={lookForMenu}
+            handle={name} menu={status === 'blocked' ? null : menu} onLook={lookForMenu}
             text={refused ?? (held && 'Stopped. The input box in Terminal holds unsent text. Send or delete it there.')}
           />
         )}

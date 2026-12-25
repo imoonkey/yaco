@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import type { PromptQuestion } from '../types'
 import { showHidden } from './showHidden'
-import type { PromptChoice } from './sessionStore'
+import { withOption, type PromptChoice } from './sessionStore'
 
 /** The limit of `yaco agent answer`. */
 export const MAX_ANSWER = 500
@@ -12,16 +12,14 @@ interface QuestionFieldsProps {
   choice: PromptChoice
   disabled: boolean
   onChoose(choice: PromptChoice): void
+  /** A tap on an option. The arrows of the keyboard only walk over them. */
+  onPick?(): void
 }
 
-export function QuestionFields({ question: { header, question, options, multiSelect }, withHeader, choice, disabled, onChoose }: QuestionFieldsProps) {
+export function QuestionFields({ question: asked, withHeader, choice, disabled, onChoose, onPick }: QuestionFieldsProps) {
+  const { header, question, options, multiSelect } = asked
   const name = useId()
   const type = multiSelect ? 'checkbox' : 'radio'
-  const toggle = (index: number) => {
-    if (!multiSelect) return onChoose({ ...choice, options: [index], other: false })
-    const { options: held } = choice
-    onChoose({ ...choice, options: held.includes(index) ? held.filter(i => i !== index) : [...held, index] })
-  }
   const setOther = (other: boolean, text = choice.text) =>
     onChoose({ options: multiSelect || !other ? choice.options : [], other, text })
   return (
@@ -31,8 +29,8 @@ export function QuestionFields({ question: { header, question, options, multiSel
         {showHidden(question)}
       </legend>
       {options.map(({ label, description }, i) => (
-        <label key={i} className="chat-question-row flex items-start gap-2.5">
-          <input type={type} name={name} checked={choice.options.includes(i)} onChange={() => toggle(i)} />
+        <label key={i} onClick={e => { if (e.detail > 0 && !disabled) onPick?.() }} className="chat-question-row flex items-start gap-2.5">
+          <input type={type} name={name} checked={choice.options.includes(i)} onChange={() => onChoose(withOption(asked, choice, i))} />
           <span className="min-w-0">
             <span className="chat-question-text block text-ui-lg" style={{ color: 'var(--sol-text-dark)' }}>{showHidden(label)}</span>
             {description && <span className="chat-question-text block text-ui-md" style={{ color: 'var(--sol-text)' }}>{showHidden(description)}</span>}

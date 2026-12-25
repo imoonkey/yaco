@@ -50,7 +50,7 @@ export function placeIn(page: Transcript, { logId, end, key, top, openRows }: St
   if (page.logId !== logId) return null
   const at = Number.parseInt(key, 10)
   if (page.start > at) return 'wait'
-  const blocks = toBlocks(visibleItems(page.items, end))
+  const blocks = toBlocks(visibleItems(page.items, end), page.items)
   const block = blocks.find(block => block.key === key) ?? blocks.findLast(block => Number.parseInt(block.key, 10) <= at)
   return block ? { epoch: page.epoch, frozen: { end, sent: [], preview: null }, openRows: new Set(openRows), key: block.key, top } : null
 }

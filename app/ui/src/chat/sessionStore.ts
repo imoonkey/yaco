@@ -44,6 +44,13 @@ export interface PromptChoice {
 export const NO_CHOICE: PromptChoice = { options: [], other: false, text: '' }
 export const isComplete = ({ options, other, text }: PromptChoice) => (other ? text.trim() !== '' : options.length > 0)
 
+/** `choice` after a tap on an option. */
+export function withOption({ multiSelect }: { multiSelect: boolean }, choice: PromptChoice, index: number): PromptChoice {
+  if (!multiSelect) return { ...choice, options: [index], other: false }
+  const { options: held } = choice
+  return { ...choice, options: held.includes(index) ? held.filter(i => i !== index) : [...held, index] }
+}
+
 const EMPTY: ChatSession = { draft: '', images: [], uploading: 0, imageError: null, imagesUnsaved: false, sent: [], page: null, place: null, endRequests: 0, stoppedAt: null, stopping: false, held: null, menu: null, choices: {}, unsureAnswer: null }
 const sessions = new Map<string, ChatSession>()
 const listeners = new Set<() => void>()
@@ -69,9 +76,11 @@ function loadList<T>(key: string): T[] {
   }
 }
 
-/** The answer to a request that was out at the reload never comes: the log decides. */
+/** The answer to a request that was out at the reload never comes: the log decides. One that waited
+ * for a denial possibly never went out. */
 const loadSent = (handle: string): SentMessage[] =>
-  loadList<SentMessage>(sentKey(handle)).filter(m => !m.seen).map(m => (m.state === 'sending' ? { ...m, state: 'pending' } : m))
+  loadList<SentMessage>(sentKey(handle)).filter(m => !m.seen)
+    .map(({ waits, ...m }) => (m.state === 'sending' ? { ...m, state: waits ? 'unconfirmed' : 'pending' } : m))
 
 type Choices = ChatSession['choices']
 const loadChoices = (handle: string): Choices => Object.fromEntries(loadList<[string, PromptChoice[]]>(choicesKey(handle)))

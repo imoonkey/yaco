@@ -92,8 +92,9 @@ export interface ClaudeQuestion {
   options?: { label?: string; description?: string }[];
 }
 
-export function formatQuestion(questions: ClaudeQuestion[]): string {
-  const blocks = questions.map((q) => {
+/** Each question with its options. */
+export function questionTexts(questions: ClaudeQuestion[]): string[] {
+  return questions.map((q) => {
     const head = q.question?.trim() || q.header?.trim() || "(no question text)";
     const opts = (q.options ?? [])
       .map((o, i) => {
@@ -102,10 +103,12 @@ export function formatQuestion(questions: ClaudeQuestion[]): string {
         return desc ? `${i + 1}) ${label} — ${desc}` : `${i + 1}) ${label}`;
       })
       .join("\n");
-    return opts ? `🤔 Agent asks: ${head}\n\n${opts}` : `🤔 Agent asks: ${head}`;
+    return opts ? `${head}\n\n${opts}` : head;
   });
-  return blocks.join("\n\n");
 }
+
+export const formatQuestion = (questions: ClaudeQuestion[]): string =>
+  questionTexts(questions).map((text) => `🤔 Agent asks: ${text}`).join("\n\n");
 
 function classifyClaude(line: string): AgentOutputEvent | null {
   let entry: unknown;

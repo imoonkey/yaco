@@ -211,8 +211,10 @@ One line above the messages (`PromptBar`) has the prompt of the user that the vi
 
 **Text goes out only while `idle` or `processing`, as a safety rule.** A send ends with Enter, and Enter accepts an open permission or startup dialog. The server refuses such a send too (409). The input stays open while `blocked`, so that a dialog does not stop the user in the middle of a word, but a pane that opens then does not focus it. The status can be wrong while two subagents ask, so the CLI also looks at the screen before each key. -> See: [state-contract.md](../../cli/state-contract.md#send-guard)
 
-- Desktop: Enter sends, Shift+Enter is a new line. Mobile: Enter is a new line. Enter during IME composition never sends.
+- Desktop: Enter sends, Shift+Enter and Alt+Enter are a new line. Mobile: Enter is a new line. Enter during IME composition never sends.
 - The draft, the sent messages and the Stop lock are held in memory by session (`sessionStore.ts`), so a change of view or tab keeps them. The draft, the sent messages and the half-made answers of the newest five prompts are also in localStorage (`yaco-chat-draft:<handle>`, `yaco-chat-sent:<handle>`, `yaco-chat-choices:<handle>`), so a reload keeps them. All of it follows a rename of the session, and a send, a Stop, an upload or a dictation that still runs ends under the new name (`chatOwner`).
+- The input grows with its text: on the desktop to 40% of the height of the chat, on a phone and below an open card to 168 px.
+- Escape in the composer is Stop, with the same lock. An open list closes first, and during a voice take it does nothing.
 - Stop sends one Escape, but not while a dialog is open: then the reason is shown. It is then disabled until the status or the last item changes, or 3 s pass. A double Escape opens the rewind dialog of Claude.
 - The root carries `data-terminal-surface`, so that the keyboard shrinks the layout as it does for the terminal. -> See: [mobile.md](mobile.md#virtual-keyboard)
 
@@ -237,14 +239,16 @@ One line above the messages (`PromptBar`) has the prompt of the user that the vi
 
 `PromptCard` takes the place of the reason card while the session is `blocked`. `usePrompt` asks the server what is open: at once, then each 2 s, and only while the pane is visible, because each look is a tmux process.
 
-- **All questions are in one card**, with radio buttons or checkboxes, and "Something else" with a text field. In a single select, own words take the place of an option. "Send answer" is enabled when every question has an answer. With several questions, each has its header, and the card counts the answers ("1/3 answered"): the last ones can be below the fold.
+- **One question at a time**, with radio buttons or checkboxes, and "Something else" with a text field. In a single select, own words take the place of an option. With several questions the card says "2 of 3" and has Back and Next. A tap on the option of a single select goes on by itself, but nothing sends by itself: "Send answer" comes with the last question. For 400 ms after a tap went on, the next one does nothing, so that a double tap answers one question only.
+- **Keys**, while the card has the focus or nothing has it: a digit chooses that row, as in the terminal, and Cmd+Enter or Ctrl+Enter goes on or sends. In a field a digit is text.
+- **The question stands on the page once.** While the card is open, the transcript hides the same words (`isOpenQuestion`). A call that Claude itself refused (`<tool_use_error>`) is never shown.
 - Characters that do not show or that change the direction of text are written as `\u202e`.
 - **An answer is for one prompt id.** The choices are held by that id (`sessionStore.ts`), so they outlive a change of view. A new id starts empty, and its button does nothing for 600 ms: a double tap must not answer the next question.
 - **The CLI presses the keys** and checks the screen before each one. -> See: [prompts.md](../../cli/prompts.md#answer)
 - A refusal says "Not sent" with the reason, and the choices stay. A lost response says "Not confirmed"; to send again is safe. After `partial` or `unknown`, only "Open Terminal" is left. When its card is gone, a line above the input or above the next card says that the answer is not certain, until the next message or answer.
 - Without `answerable`, the questions are shown but disabled, with the reason: somebody began in the terminal, a subagent asks, or the screen does not match. When it is not known what the screen shows, the card has the notice of the session.
 - Codex goes on without an answer after 2 minutes. In the last one the card says how much time is left. When a narrow terminal cuts that time off, the question needs Terminal.
-- The card is at most 60% of the visible height and scrolls inside; its buttons stay in view. Rows are at least 44 px high. No key is bound to Send.
+- The card is at most 60% of the visible height and scrolls inside; its buttons stay in view. Rows are at least 44 px high.
 - Trust questions are answered in Terminal.
 - A patch of Codex is answered in Terminal, too. The card shows it, because no record of the log does before the approval.
 
@@ -265,6 +269,7 @@ Codex by default asks with a tool that does not stop it (`request_user_input_asy
 
 - **All of the text is there, and the buttons come after it** in the same scroll area, so a long command is passed before "Allow once". The card has at most 60% of the height.
 - The buttons are "Allow once" and "Deny", never "always". No button takes the focus and no key is bound. They do nothing for 600 ms after the request appears or becomes answerable.
+- **Words with a denial.** Text that the user types into the empty composer while the card is open changes "Deny" into "Deny and send": the text becomes a sent message at the tap, its request goes out when the denial has arrived, and it returns to the draft when one of them fails. After a reload in between it is "Not confirmed". A command (`/`, `!`) stays in the draft. A draft or an image from before the card stays, also when the user goes on with it.
 - "Deny stops the current turn" is not there for a subagent: only its one call is denied.
 - Without `answerable` the card has the text, the reason and "Open Terminal": for example, a small terminal hides a part of the command. A kind that Chat does not know has the notice of the session and the reason; all file edits of Codex are of that kind.
 - Sending, refusals and doubts are as for a question (`useReply.ts`). -> See: [prompts.md](../../cli/prompts.md#permissions)

@@ -763,9 +763,10 @@
   border-color: color-mix(in srgb, var(--sol-blue) 58%, var(--sol-border));
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--sol-blue) 12%, transparent);
 }
-.chat-composer textarea { color: var(--sol-text-dark); line-height: var(--lh-normal); }
+.chat-composer textarea { max-height: 168px; color: var(--sol-text-dark); line-height: var(--lh-normal); }
 @media (pointer: fine) {
   .chat-composer textarea { min-height: 44px; }
+  .chat-foot:not(:has(> .chat-question)) .chat-composer textarea { max-height: max(168px, 40cqh); }
 }
 /* The box around it shows the focus. */
 .chat-composer textarea:focus-visible { outline: none; }
@@ -841,6 +842,8 @@
   line-height: var(--lh-normal);
   overflow-wrap: anywhere;
 }
+/* The card below has the same words. */
+.chat-view:has([data-asking]) [data-open-question] { display: none; }
 /* The buttons stay in view, and the questions scroll. */
 .chat-question { max-height: calc(var(--kb-viewport, 100dvh) * 0.6); }
 .chat-question-text { line-height: var(--lh-normal); overflow-wrap: anywhere; white-space: pre-wrap; padding-bottom: 2px; }
@@ -850,12 +853,11 @@
 .chat-question-input { field-sizing: content; max-height: 8lh; color: var(--sol-text-dark); border-bottom: 1px solid color-mix(in srgb, var(--sol-text-dim) 45%, transparent); }
 .chat-question-input:focus-visible { border-color: var(--sol-blue); box-shadow: none; outline: none; }
 .chat-question .chat-copy { display: none; }
+.chat-question:focus { outline: none; }
 .chat-permission-text {
   font-family: var(--font-mono); font-size: var(--text-ui-md); line-height: var(--lh-normal); color: var(--sol-text-dark);
   white-space: pre-wrap; overflow-wrap: anywhere; padding-left: 8px; border-left: 2px solid var(--sol-text-dim);
 }
-.chat-permission-old { border-color: var(--sol-red); }
-.chat-permission-new { border-color: var(--sol-diff-add); }
 .chat-question-button { height: 32px; }
 @media (pointer: coarse) { .chat-question-button { height: 44px; } }
 .chat-choice { min-height: 32px; padding-block: 5px; line-height: var(--lh-tight); overflow-wrap: anywhere; white-space: pre-wrap; background: var(--sol-editor-bg); }

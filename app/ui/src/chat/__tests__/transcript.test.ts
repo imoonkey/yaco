@@ -414,3 +414,20 @@ describe('textAboveChoices', () => {
     expect(textAboveChoices({ text, questions })).toBe(shown ?? text)
   })
 })
+
+describe('a question in a dialog', () => {
+  const asked: ChatItem = { key: '2:0', ts: null, kind: 'assistant', text: 'Which size?', asks: 'q' }
+  const answered = (text: string, isError: boolean): ChatItem => ({ key: '3:0', ts: null, kind: 'tool_result', callId: 'q', text, isError })
+  it('is open until its call has a result', () => {
+    expect(toBlocks([asked])).toMatchObject([{ kind: 'message', isOpenQuestion: true }])
+    expect(toBlocks([asked, answered('The user answered', false)])[0]).not.toHaveProperty('isOpenQuestion')
+    expect(toBlocks([asked, answered("The user doesn't want to proceed", true)])).toHaveLength(1)
+  })
+  it('a list that is held knows of a later result', () => {
+    expect(toBlocks([asked], [asked, answered('The user answered', false)])[0]).not.toHaveProperty('isOpenQuestion')
+    expect(toBlocks([asked], [asked, answered('<tool_use_error>no</tool_use_error>', true)])).toEqual([])
+  })
+  it('is not there when the agent could not ask it', () => {
+    expect(toBlocks([asked, answered('<tool_use_error>InputValidationError: no previews</tool_use_error>', true)])).toEqual([])
+  })
+})

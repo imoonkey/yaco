@@ -210,7 +210,7 @@ describe('session status', () => {
     update({ status: 'blocked', blockReason: 'question' })
     await tick()
     expect(warning()).toBeNull()
-    api.fetchPrompt.mockResolvedValue({ id: 'p2', answerable: true, questions: [] })
+    api.fetchPrompt.mockResolvedValue({ id: 'p2', answerable: true, questions: [{ header: 'Color', question: 'Which color?', options: [], multiSelect: false }] })
     await tick(2000)
     expect(warning()).toBeTruthy()
     update({ status: 'processing' })
@@ -219,6 +219,113 @@ describe('session status', () => {
     await tick()
     expect(screen.queryByRole('alert')).toBeNull()
   })
+  describe('words with a denial', () => {
+    const PERMISSION = { id: 'p1', answerable: true, cwd: '/w', permission: { kind: 'command', command: 'ls' } }
+    const HELD = { status: 's', logId: null, end: 0 }
+    const deny = async (before = () => {}) => {
+      let finish = () => {}
+      let fail = (_: unknown) => {}
+      api.answerPrompt.mockReset().mockReturnValue(new Promise<void>((resolve, reject) => { finish = resolve; fail = reject }))
+      api.fetchPrompt.mockResolvedValue(PERMISSION)
+      const view = mount({ status: 'blocked', blockReason: 'permission' })
+      await tick(700)
+      type('use python')
+      act(before)
+      fireEvent.click(button('Deny and send'))
+      return { ...view, finish: async () => { finish(); await tick() }, fail: async () => { fail(new ApiError(409, { error: 'busy' })); await tick() } }
+    }
+
+    it('leave the draft at the tap, and go out one time', async () => {
+      const { finish, update } = await deny()
+      expect(input().value).toBe('')
+      expect(screen.getByTestId('chat-sent').textContent).toContain('use python')
+      type('user notes')
+      update({ status: 'idle' }) // The state can come before the answer to the denial.
+      enter()
+      await tick()
+      expect(api.sendToSession).not.toHaveBeenCalled()
+      await finish()
+      expect(api.sendToSession.mock.calls).toEqual([['a-1', 'use python', []]])
+      expect(input().value).toBe('user notes')
+    })
+
+    it('are a message in doubt after a reload in between, which locks nothing', async () => {
+      await deny()
+      type('and more')
+      vi.resetModules()
+      const { getChatSession: afterReload } = await import('../sessionStore')
+      expect(afterReload('a-1')).toMatchObject({ sent: [{ text: 'use python', state: 'unconfirmed' }], draft: 'and more' })
+      expect(afterReload('a-1').sent[0]).not.toHaveProperty('waits')
+    })
+
+    it('are not taken for sent when the log has the same text before their request', async () => {
+      const { finish } = await deny()
+      log = { ...log, items: [...log.items, user(10, 'use python')], end: 20 }
+      signal('a-1')
+      await tick(50)
+      api.sendToSession.mockRejectedValue(new TypeError('Failed to fetch'))
+      await finish()
+      expect(input().value).toBe('use python')
+      expect(screen.getByText('Not confirmed: Failed to fetch')).toBeTruthy()
+    })
+
+    it('go out one time also when the view was left and opened again', async () => {
+      const { finish, unmount } = await deny()
+      unmount()
+      mount({ status: 'idle' })
+      await tick()
+      type('another')
+      enter()
+      await finish()
+      expect(api.sendToSession.mock.calls).toEqual([['a-1', 'use python', []]])
+    })
+
+    it('come back into the draft when the denial fails', async () => {
+      const { fail } = await deny()
+      type('and more')
+      await fail()
+      expect(api.sendToSession).not.toHaveBeenCalled()
+      expect(screen.queryByTestId('chat-sent')).toBeNull()
+      expect(input().value).toBe('use python\nand more')
+    })
+
+    it('come back with an image and the note of a stop when the denial fails', async () => {
+      const image = 'a'.repeat(32) + '.png'
+      const { fail } = await deny(() => updateChatSession('a-1', () => ({ images: [image], held: HELD })))
+      expect(getChatSession('a-1')).toMatchObject({ images: [], held: null })
+      await fail()
+      expect(getChatSession('a-1')).toMatchObject({ draft: 'use python', images: [image], held: HELD })
+    })
+
+    it('come back with the note of the menu when a menu refuses them after the denial', async () => {
+      const { finish, update } = await deny()
+      api.sendToSession.mockRejectedValue(new ApiError(409, { error: 'the terminal does not show its input box' }))
+      api.fetchMenu.mockResolvedValue({ closes: false })
+      update({ status: 'processing' })
+      await finish()
+      expect(input().value).toBe('use python')
+      expect(screen.queryByRole('button', { name: 'Close it' })).toBeNull()
+      expect(screen.getByRole('alert').textContent).toBe('A menu or panel is open in TerminalYour message was not sent.')
+    })
+
+    it('come back into the draft when the terminal refuses them', async () => {
+      const { finish } = await deny()
+      api.sendToSession.mockRejectedValue(new ApiError(409, { error: 'busy' }))
+      await finish()
+      expect(input().value).toBe('use python')
+      expect(screen.getByText('Not sent: busy')).toBeTruthy()
+    })
+
+    it('go to the session under its new name', async () => {
+      const { finish, unmount } = await deny()
+      const renames = new Map([['a-1', 'b-1']])
+      renameChatSessions(renames, renames)
+      unmount()
+      await finish()
+      expect(api.sendToSession.mock.calls).toEqual([['b-1', 'use python', []]])
+    })
+  })
+
   it('a crashed session takes no text', async () => {
     mount({ status: 'crashed', exitCode: 3 })
     await tick()
