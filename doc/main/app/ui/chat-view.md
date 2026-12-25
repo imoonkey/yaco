@@ -263,7 +263,7 @@ Codex by default asks with a tool that does not stop it (`request_user_input_asy
 
 ### Plans
 
-`PlanCard` is the card of a plan of Claude. The chat above has the plan as text, so the card does not repeat it.
+`PlanCard` is the card of a plan of Claude. It does not repeat the plan when the last text of the chat above is the same. Else it shows the plan of the request: when Claude changes the plan file and asks in one step, its log has the plan from before the change (2.1.358), and the chat then keeps that one.
 
 - **Approve**: Claude then asks before each edit. The rows of the terminal that let the edits run are for Terminal.
 - **Refuse** stops the turn. With a text in the field, "Ask for changes" is the only answer: it refuses the plan and gives Claude the text, at most 500 characters. The text is kept as the choices of a question are.

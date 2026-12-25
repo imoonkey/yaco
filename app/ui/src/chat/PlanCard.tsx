@@ -1,13 +1,20 @@
-// The chat above has the plan. -> See: doc/main/app/ui/chat-view.md#plans
+// The chat above normally has the plan. -> See: doc/main/app/ui/chat-view.md#plans
+import { chatMarkdown } from './chatMarkdown'
+import { MarkdownText } from './MarkdownText'
 import { OpenTerminal, Reason } from './promptParts'
 import { MAX_ANSWER } from './QuestionFields'
 import { NO_CHOICE, updateChatSession, useChatSession } from './sessionStore'
 import { useReply, type ReplyTarget } from './useReply'
 
-export function PlanCard(target: ReplyTarget) {
+const render = chatMarkdown(undefined)
+
+export function PlanCard({ plan, ...target }: ReplyTarget & { plan: string }) {
   const { handle, id } = target
   const { answerable, armed, sending, problem, send, clearError } = useReply(target)
-  const { text } = useChatSession(handle).choices[id]?.[0] ?? NO_CHOICE
+  const { choices, page } = useChatSession(handle)
+  const { text } = choices[id]?.[0] ?? NO_CHOICE
+  // Claude can log the plan from before its last change: only the request surely has the right one.
+  const isAbove = page?.items.findLast(item => item.kind === 'assistant')?.text === plan.trim()
   const disabled = !armed || sending
   const write = (next: string) => {
     clearError()
@@ -16,6 +23,12 @@ export function PlanCard(target: ReplyTarget) {
   return (
     <div role="group" aria-label="Plan" data-testid="chat-plan" className="chat-blocked chat-question overflow-y-auto overscroll-contain px-3 py-2.5 flex flex-col gap-2">
       <p className="text-ui-lg font-semibold" style={{ color: 'var(--sol-text-dark)' }}>Approve the plan?</p>
+      {!isAbove && (
+        <>
+          <p className="text-ui-md" style={{ color: 'var(--sol-text)' }}>The chat above does not have this version:</p>
+          <MarkdownText text={plan} render={render} />
+        </>
+      )}
       {answerable && (
         <>
           <p className="text-ui-md" style={{ color: 'var(--sol-text)' }}>After Approve, Claude asks before each edit. Terminal has the other choices. Refuse stops the turn.</p>

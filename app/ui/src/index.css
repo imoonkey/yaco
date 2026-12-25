@@ -826,6 +826,7 @@
   font-family: var(--font-mono); font-size: var(--text-ui-md); line-height: var(--lh-normal); color: var(--sol-text-dark);
   white-space: pre-wrap; overflow-wrap: anywhere; padding-left: 8px; border-left: 2px solid var(--sol-text-dim);
 }
+.chat-question .chat-copy { display: none; }
 .chat-permission-old { border-color: var(--sol-red); }
 .chat-permission-new { border-color: var(--sol-diff-add); }
 .chat-question-button { height: 32px; }

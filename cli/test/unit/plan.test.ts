@@ -9,7 +9,7 @@ const screen = (name: string) => fixture(`screens/dialog/claude-plan-${name}.ans
 const PLANS = JSON.parse(fixture("prompt-hooks/claude-plans.json")) as Record<string, { plan: string; planFilePath: string }>;
 const SHOWN: Record<string, string> = {
   "short-wide": "short", "bypass-wide": "bypass", "long-narrow": "long", "row-narrow": "long", "text-narrow": "long",
-  "marks-wide": "marks-wide", "marks-narrow": "marks-narrow", "marks-low": "marks-low", "lines-low": "marks-low",
+  "named-full": "named", "marks-wide": "marks-wide", "marks-narrow": "marks-narrow", "marks-low": "marks-low", "lines-low": "marks-low",
 };
 
 function shows(raw: string, input: Record<string, unknown>, agentType?: string): boolean {

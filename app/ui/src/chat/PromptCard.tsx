@@ -43,7 +43,7 @@ export function PromptCard({ session, visible, onOpenAgent }: { session: AgentSe
         : !prompt?.id || !permission
         ? <ReasonCard session={session} reason={prompt?.reason} patch={prompt?.patch} />
         : permission.kind === 'plan'
-        ? <PlanCard key={prompt.id} handle={session.name} id={prompt.id} prompt={prompt} onAnswered={setAnsweredId} reload={reload} />
+        ? <PlanCard key={prompt.id} plan={permission.plan} handle={session.name} id={prompt.id} prompt={prompt} onAnswered={setAnsweredId} reload={reload} />
         : (
           <PermissionCard
             key={prompt.id} handle={session.name} id={prompt.id} permission={permission} prompt={prompt}

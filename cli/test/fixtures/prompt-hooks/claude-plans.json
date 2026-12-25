@@ -26,5 +26,9 @@
  "marks-low": {
   "plan": "# Shop **v2** — plan 🛒\n\n## Context & goal\n\nThe shop has `3` pages; it needs *five*. See [the guide](https://example.com/a/b?c=1) and <https://example.org/x>, or https://example.net/y.\nA second line of the same paragraph with a_snake_name, 2 * 3 = 6, `code with | pipe` and ~~old words~~.\n\n---\n\n1. First step, with a long text that has to wrap on each narrow pane because it goes on and on, etc. and then ends\n   1. nested one\n   2. nested two\n      1. deep one\n      2. deep two\n2. Second step\n   - bullet in a number\n     - [ ] open task\n     - [x] done task\n3. Third step\n\n| File | Change | Why |\n|---|---|---|\n| `src/app.ts` | Add the route for the cart and the checkout page | The user asked for it, and the old one does not work |\n| `src/db.ts` | Use Postgres | Files are slow |\n\n> A quote with **bold** text\n> on two lines\n\n```bash\nnpm run build && npm test   # 12 tests\n1. not a list\n```\n\n### 下一步：验证\n\n运行 `npm test`，然后打开页面。**完成。**下一步是部署。\n\n* star bullet\n+ plus bullet\n\nPort 8080 stays & A &amp; B, x < y, \\*escaped\\*, \"quotes\" -- done.\n",
   "planFilePath": "/home/user/.claude/plans/read-draft-md-write-exactly-foamy-papert-of-f95c552e-4303-416e-95cf-5f0fbe31b053.md"
+ },
+ "named": {
+  "plan": "# Plan: add `hello.txt`\n\n**Context:** You want a new file `hello.txt` that contains the text `hi`.\n\n1. Create `hello.txt` in `/tmp/demo`.\n2. Write the single line `hi`, with a final newline.\n3. Leave `README.md` and `draft.md` unchanged.\n\n**Verification**\n\n4. Run `cat hello.txt` and expect `hi`.\n5. Run `git status --short` and expect a new line `?? hello.txt`.\n",
+  "planFilePath": "/home/user/.claude/plans/say-in-5-words-rippling-taco-of-bbccb914-e14c-4e31-b01b-8f428d53027f.md"
  }
 }

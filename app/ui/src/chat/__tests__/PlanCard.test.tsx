@@ -3,6 +3,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentSession, ChatPrompt } from '../../types'
 import { PromptCard } from '../PromptCard'
+import { updateChatSession } from '../sessionStore'
+import type { ChatItem } from '../transcript'
 
 const api = vi.hoisted(() => ({ fetchPrompt: vi.fn(), answerPrompt: vi.fn() }))
 vi.mock('../../hooks/useApi', () => api)
@@ -17,7 +19,12 @@ const tick = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms))
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name })
 const buttons = () => screen.getAllByRole('button').map(b => b.textContent?.trim())
 
+const say = (text: string) => updateChatSession('plan-1', () => ({
+  page: { epoch: 1, logId: 'l', start: 0, end: 9, context: {}, items: [{ key: '1:0', ts: null, kind: 'assistant', text } as ChatItem, { key: '2:0', ts: null, kind: 'info', text: 'x' } as ChatItem] },
+}))
+
 beforeEach(() => {
+  say('# Plan')
   vi.useFakeTimers()
   api.fetchPrompt.mockReset().mockResolvedValue(prompt())
   api.answerPrompt.mockReset().mockResolvedValue(undefined)
@@ -39,6 +46,14 @@ it.each([['Approve', 'allow'], ['Refuse', 'deny']])('%s sends the decision, 600 
   await tick()
   expect(api.answerPrompt.mock.calls).toEqual([['plan-1', 'p1', { decision }]])
   expect(screen.queryByTestId('chat-plan')).toBeNull()
+})
+
+it('shows the plan when the chat has another version of it', async () => {
+  say('# Old plan')
+  await mount()
+  expect(screen.getByRole('heading').textContent).toBe('Plan')
+  act(() => say('# Plan'))
+  expect(screen.queryByRole('heading')).toBeNull()
 })
 
 it('with a text there is only the refusal that has it, and the text outlives a change of view', async () => {

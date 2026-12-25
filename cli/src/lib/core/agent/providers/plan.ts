@@ -21,7 +21,7 @@ export const PLAN_TEXT_ROW = "Tell Claude what to change";
 const APPROVE_ROW = "Yes, manually approve edits";
 const TEXT_ROW_HINT = "shift+tab to approve with this feedback";
 const TITLE = "Ready to code? Here is Claude's plan:";
-const FOOTER = /^ctrl\+g to edit in [^·]+ · …?(\S+\.md) · esc to cancel$/;
+const FOOTER = /^ctrl\+g to edit in [^·]+ · […~]?(\S+\.md) · esc to cancel$/;
 
 const joined = (lines: string[]) => lines.map((line) => line.trim()).filter(Boolean).join(" ");
 
