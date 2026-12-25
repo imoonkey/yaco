@@ -12,6 +12,21 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <link rel="preload" as="font" type="font/woff2" crossorigin href="/src/fonts/instrument-sans-latin.woff2">
+    <script>
+      // The first fetch() of each URL takes the answer, which does not wait for the script of the page then.
+      (function () {
+        var urls = ['/api/projects'];
+        try {
+          var project = JSON.parse(localStorage.getItem('yaco-ui-state')).project;
+          if (project) urls.push('/api/sessions?project=' + encodeURIComponent(project));
+        } catch (e) { /* no project yet */ }
+        urls.forEach(function (url) {
+          var link = document.createElement('link');
+          link.rel = 'preload'; link.as = 'fetch'; link.crossOrigin = 'anonymous'; link.href = url;
+          document.head.append(link);
+        });
+      })();
+    </script>
     <title>Workflow</title>
   </head>
   <body>
