@@ -8,7 +8,6 @@ import {
   activeEditorTabId,
   openPinnedFile,
   createTestFile,
-  deleteTestFile,
   openFileViaSearch,
   waitForSSERefresh,
   uniqueFileName,
@@ -221,9 +220,6 @@ test.describe('Layout persistence characterization', () => {
     // Active tab is our file (the active group's active editor tab id).
     const state = await getWorkspaceState(page, project.name)
     expect(activeEditorTabId(state)).toBe(testFile)
-
-    // Cleanup
-    await deleteTestFile(page, project.name, testFile)
   })
 
   test('pinned session order persists across reload (server-side ui-state)', async ({ page, request }) => {
@@ -394,9 +390,6 @@ test.describe('Keyboard shortcut characterization', () => {
 
     // Tab should be gone
     await expect(tab).not.toBeVisible()
-
-    // Cleanup
-    await deleteTestFile(page, project.name, testFile)
   })
 
   test('Cmd+Shift+V cycles markdown preview mode for .md files', async ({ page, request }) => {
@@ -426,9 +419,6 @@ test.describe('Keyboard shortcut characterization', () => {
     await expect.poll(async () => editorTabPreviewMode(await getWorkspaceState(page, project.name), mdFile), { timeout: 5_000 }).toBe('preview')
     await page.keyboard.press('Meta+Shift+v')
     await expect.poll(async () => editorTabPreviewMode(await getWorkspaceState(page, project.name), mdFile), { timeout: 5_000 }).toBe('edit')
-
-    // Cleanup
-    await deleteTestFile(page, project.name, mdFile)
   })
 })
 
@@ -463,9 +453,6 @@ test.describe('Mobile pane flow characterization', () => {
 
     // Sessions section should NOT be visible (we're in editor pane)
     await expect(page.getByText('Sessions', { exact: true }).first()).not.toBeVisible()
-
-    // Cleanup
-    await deleteTestFile(page, project.name, testFile)
   })
 
   test('mobile files pane shows Explorer, Changes, and Sessions sections', async ({ page, request }) => {

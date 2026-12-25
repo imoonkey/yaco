@@ -222,17 +222,6 @@ export async function writeFileViaAPI(page: Page, project: string, path: string,
   }, { project, path, content, revision })
 }
 
-/** Delete a fixture file via the API. */
-export async function deleteTestFile(page: Page, project: string, path: string): Promise<void> {
-  await page.evaluate(async ({ project, path }) => {
-    await fetch(`/api/files/${encodeURIComponent(project)}/delete`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path }),
-    })
-  }, { project, path })
-}
-
 /** True when the server can serve the file's content (i.e. it exists). */
 export function fileExistsOnServer(page: Page, project: string, path: string): Promise<boolean> {
   return page.evaluate(async ({ project, path }) => {

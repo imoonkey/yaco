@@ -1,3 +1,10 @@
+## 2026-12-25: A delete in the explorer goes to the trash
+
+- One rename to the trash of the system on the same disk: `~/.local/share/Trash` or `.Trash-<uid>` at the top of another disk (freedesktop rules), `~/.Trash` or `.Trashes/<uid>` on a Mac. A toast offers Undo for 8 s. There is no question any more, except where a rename is not possible.
+- A tab with unsaved text stays open after a delete. Before, the text went with the file.
+- Checked on macOS 14.5: a launchd service can move a file in and out of `~/.Trash`, but cannot list it.
+- -> See: [explorer-and-changes.md](main/app/ui/workspace/explorer-and-changes.md#delete), [libs.md](main/app/backend/libs.md#trash)
+
 ## 2026-12-25: On a phone a notice covers nothing
 
 - A notice of another session is one line in the free place of the pane, for 5 s; a tap opens the session. Before, a toast lay over the buttons, for example over "Next file" of a diff. While a dialog is open it is a toast above it.

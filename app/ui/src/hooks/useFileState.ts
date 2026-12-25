@@ -42,6 +42,10 @@ const saveToast = (path: string) => `save:${path}`
 
 const UNDO_ACCEPT_MS = 8000
 
+/** A `draft` also covers a dirty file that was deleted on disk. */
+const isUnsaved = (state: FileState) =>
+  state.draft != null || state.status === 'dirty' || state.status === 'saving' || state.status === 'conflict'
+
 export function useFileState(
   projectName: string,
   projectPath: string,
@@ -182,8 +186,7 @@ export function useFileState(
     const dirty: string[] = []
     const conflict: string[] = []
     for (const [path, state] of Object.entries(files)) {
-      // A `draft` also covers a dirty file that was deleted on disk.
-      if (state.draft != null || state.status === 'dirty' || state.status === 'saving' || state.status === 'conflict') dirty.push(path)
+      if (isUnsaved(state)) dirty.push(path)
       if (state.status === 'conflict') conflict.push(path)
     }
     dirty.sort()
@@ -202,8 +205,7 @@ export function useFileState(
       let changed = false
       const next: Files = {}
       for (const [path, state] of Object.entries(prev)) {
-        const unsaved = state.draft != null || state.status === 'dirty' || state.status === 'saving' || state.status === 'conflict'
-        if (keepPaths.has(path) || unsaved) next[path] = state
+        if (keepPaths.has(path) || isUnsaved(state)) next[path] = state
         else changed = true
       }
       return changed ? next : prev
@@ -231,12 +233,13 @@ export function useFileState(
     })
   }, [setFilesIn, projectPath])
 
+  /** An unsaved text stays: its tab then offers a save that creates the file again. */
   const removeFilesUnder = useCallback((path: string, wt: string | null) => {
     setFilesIn(wt ?? projectPath, prev => {
       const next = { ...prev }
       let changed = false
       for (const key of Object.keys(prev)) {
-        if (key === path || key.startsWith(path + '/')) {
+        if ((key === path || key.startsWith(path + '/')) && !isUnsaved(prev[key])) {
           delete next[key]
           changed = true
         }

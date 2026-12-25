@@ -89,7 +89,7 @@ type Action =
   | { type: 'MOVE_TAB'; fromGroupId: string; instanceId: string; toGroupId: string; toIndex: number; protectedPaths: ReadonlySet<string> }
   | { type: 'MOVE_GROUP'; groupId: string; placement: GroupPlacement }
   | { type: 'RETARGET_PATHS'; oldPath: string; newPath: string }
-  | { type: 'CLOSE_TABS_UNDER'; path: string }
+  | { type: 'CLOSE_TABS_UNDER'; path: string; protectedPaths: ReadonlySet<string> }
   | { type: 'BIND_TERMINAL'; id: string; session: string }
   | { type: 'MOVE_PANE'; id: string; placement: LeafPlacement }
   | { type: 'MOVE_PANE_TO_EDGE'; id: string; side: 'left' | 'right' }
@@ -160,8 +160,8 @@ function retargetGroup(group: TabsNode, oldPath: string, newPath: string): TabsN
   return changed ? { ...group, tabs } : group
 }
 
-function closeTabsUnderGroup(group: TabsNode, path: string): TabsNode {
-  const tabs = group.tabs.filter((t) => !(t.kind === 'editor' && tabMatchesPath(t.tabId, path)))
+function closeTabsUnderGroup(group: TabsNode, path: string, protectedPaths: ReadonlySet<string>): TabsNode {
+  const tabs = group.tabs.filter((t) => t.kind !== 'editor' || protectedPaths.has(t.tabId) || !tabMatchesPath(t.tabId, path))
   if (tabs.length === group.tabs.length) return group
   const activeTab = tabs.some((t) => t.instanceId === group.activeTab)
     ? group.activeTab
@@ -547,7 +547,7 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
       return gcMaps({ ...state, panelLayout })
     }
     case 'CLOSE_TABS_UNDER': {
-      const panelLayout = mapEveryGroup(state.panelLayout, (g) => closeTabsUnderGroup(g, action.path))
+      const panelLayout = mapEveryGroup(state.panelLayout, (g) => closeTabsUnderGroup(g, action.path, action.protectedPaths))
       return gcMaps({ ...state, panelLayout })
     }
     case 'BIND_TERMINAL': {
@@ -746,8 +746,8 @@ export function useLayoutState(
   }, [])
 
   const closeTabsUnder = useCallback((path: string) => {
-    dispatch({ type: 'CLOSE_TABS_UNDER', path })
-  }, [])
+    dispatch({ type: 'CLOSE_TABS_UNDER', path, protectedPaths: dirtyPathsRef.current })
+  }, [dirtyPathsRef])
 
   const focusPane = useCallback((kind: FocusTarget, instanceId: string) => {
     dispatch({ type: 'FOCUS_PANE', kind, instanceId })

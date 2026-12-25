@@ -15,6 +15,11 @@ import { draftsKey } from '../workspaceTypes'
 import { editorTabPaths } from '../../workspace/panelLayoutModel'
 
 const openWindow = () => renderHook(() => useWorkspaceState('p', '/p', null))
+/** Accept Disk of a file with the text `disk`. */
+const discard = async (w: ReturnType<typeof openWindow>) => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ content: 'disk', revision: 1 }))))
+  await act(async () => { w.result.current.acceptDisk('a.ts') })
+}
 const savedDrafts = () => loadDraftsByWorktree('p', '/p')['/p'] ?? {}
 const savedTabs = () => editorTabPaths(loadPersistedState('p').panelLayout.desktop)
 
@@ -40,13 +45,13 @@ describe('two windows on one project', () => {
     expect(savedDrafts()['a.ts']?.draft).toBe('typed')
   })
 
-  it('a window that closes does not bring back a draft that the other one discarded', () => {
+  it('a window that closes does not bring back a draft that the other one discarded', async () => {
     const first = openWindow()
     act(() => { first.result.current.updateFileDraft('a.ts', 'typed') })
     first.unmount()
     const idle = openWindow()
     const busy = openWindow()
-    act(() => { busy.result.current.onDeletePath('a.ts', null) })
+    await discard(busy)
     busy.unmount()
     idle.unmount()
     expect(savedDrafts()).toEqual({})
@@ -122,12 +127,12 @@ describe('two windows on one project', () => {
     expect(savedDrafts()['a.ts']?.draft).toBe('my text')
   })
 
-  it('a discard in the other window keeps the unsaved text that was typed in this one', () => {
+  it('a discard in the other window keeps the unsaved text that was typed in this one', async () => {
     const mine = openWindow()
     type(mine, 'my text')
     save()
     const other = openWindow()
-    act(() => { other.result.current.onDeletePath('a.ts', null) })
+    await discard(other)
     other.unmount()
     expect(savedDrafts()).toEqual({})
     mine.unmount()

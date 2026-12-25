@@ -56,6 +56,7 @@ if (yacoHome) {
   apiServerEnv.YACO_HOME = yacoHome
   apiServerEnv.YACO_LISTEN_ADDRESS = '127.0.0.1'
   apiServerEnv.HOME = `${yacoHome}/home`
+  apiServerEnv.XDG_DATA_HOME = '' // The trash is then below HOME.
   apiServerEnv.YACO_UI_DIST = E2E_UI_DIST
   apiServerEnv.YACO_PATH = CLI_LAUNCHER
   apiServerEnv.CLAUDE_CONFIG_DIR = `${yacoHome}/providers/claude`

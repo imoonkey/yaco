@@ -1,16 +1,17 @@
 import { useRef, useEffect, useLayoutEffect, useState, useCallback, useMemo, forwardRef, useImperativeHandle, memo } from 'react'
 import { Tree } from 'react-arborist'
 import { toast } from 'sonner'
-import { moveFile, renameFile, deleteFile, createFile, createDir, revealInFinder } from '../hooks/useApi'
+import { moveFile, renameFile, deleteFile, restoreFile, createFile, createDir, revealInFinder } from '../hooks/useApi'
 import { writeTextToClipboard } from '../lib/clipboard'
 import { ConfirmDialog } from './ConfirmDialog'
 import { Menu, MenuItem, MenuDivider } from './Menu'
 import { useContextMenu } from './useContextMenu'
-import { useIsTouch } from '../hooks/useIsMobile'
+import { useIsMobile, useIsTouch } from '../hooks/useIsMobile'
 import type { FileNode } from '../types'
 import { FileNodeRenderer } from './fileExplorerNode'
 import { ExplorerContext } from './explorerContext'
 import { NoAnswerError, toastFailure } from '../lib/write'
+import { ApiError } from '../lib/apiError'
 
 /** In the order of the server. */
 function insertNode(nodes: FileNode[], node: FileNode): FileNode[] {
@@ -31,6 +32,13 @@ const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/
 
 /** How many files the question before a delete names. */
 const NAMED = 5
+
+const UNDO_DELETE_MS = 8000
+
+/** What cannot go to the trash. `entry` is for `deleteFile`. */
+interface Refused { path: string; folder: boolean; entry: string }
+
+const nameOf = (path: string) => path.split('/').pop()
 
 /** What is in a selected folder goes with that folder. */
 const topLevel = (paths: string[]) => paths.filter(path => !paths.some(other => path.startsWith(`${other}/`)))
@@ -108,7 +116,6 @@ interface FileExplorerProps {
   tree: FileNode[] | null
   gitMap: Map<string, string>
   gitFolders: Set<string>
-  dirtyPaths?: ReadonlySet<string>
   selectedFile: string | null
   onSelectFile: (path: string) => void
   onPreviewFile?: (path: string) => void
@@ -124,7 +131,7 @@ interface FileExplorerProps {
 }
 
 const FileExplorerInner = forwardRef<FileExplorerHandle, FileExplorerProps>(
-function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFolders, dirtyPaths, selectedFile, onSelectFile, onPreviewFile, onExpandDir, onFocusExplorer, onContextFolder, onNodeFocused, onFileRenamed, onFileDeleted, patchTree, refreshTree }, ref) {
+function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFolders, selectedFile, onSelectFile, onPreviewFile, onExpandDir, onFocusExplorer, onContextFolder, onNodeFocused, onFileRenamed, onFileDeleted, patchTree, refreshTree }, ref) {
   const containerRef = useRef<HTMLDivElement>(null)
   const resizeObserverRef = useRef<ResizeObserver | null>(null)
   const rafIdRef = useRef<number | null>(null)
@@ -132,10 +139,11 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
   const treeRef = useRef<any>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const isTouch = useIsTouch()
+  const isMobile = useIsMobile()
   const menu = useContextMenu()
   const [menuTarget, setMenuTarget] = useState<{ path: string; type: 'file' | 'dir' } | null>(null)
   const [pendingCreate, setPendingCreate] = useState<{ path: string; type: 'file' | 'dir' } | null>(null)
-  const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState<Refused[] | null>(null)
   const pendingRef = useRef(pendingCreate)
   pendingRef.current = pendingCreate
 
@@ -224,41 +232,63 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
   /** Only of rows on screen: the tree also keeps the selection in a closed folder. */
   const selectedPaths = (): string[] => (treeRef.current?.selectedNodes ?? []).map((node: { id: string }) => node.id)
 
-  const handleDelete = useCallback((path: string) => {
-    menu.close()
-    const selected = selectedPaths()
-    setConfirmDelete(topLevel(selected.includes(path) ? selected : [path]))
-  }, [menu])
+  const undoDelete = useCallback(async (trashed: { path: string; id: string }[]) => {
+    const failures: { path: string; err: unknown }[] = []
+    await Promise.all(trashed.map(async ({ path, id }) => {
+      try {
+        await restoreFile(projectName, id, worktree)
+      } catch (err) {
+        failures.push({ path, err })
+      }
+    }))
+    if (failures.length) {
+      toastFailure(failures.length === 1 ? `undo the delete of ${failures[0]!.path}` : `undo ${failures.length} of ${trashed.length} deletes`, worst(failures.map(({ err }) => err)))
+    }
+    void refreshTree?.()
+  }, [projectName, worktree, refreshTree])
 
-  const doDelete = useCallback(async () => {
-    const paths = confirmDelete
-    if (!paths || paths.length === 0) return
+  const deleteItems = useCallback(async (items: { path: string; entry?: string }[]) => {
+    const paths = items.map(({ path }) => path)
     const isGone = (id: string) => paths.some(path => id === path || id.startsWith(`${path}/`))
     const visible: { id: string }[] = treeRef.current?.visibleNodes ?? []
     const last = visible.findLastIndex(({ id }) => isGone(id))
     const next = visible.slice(last + 1)[0] ?? visible.findLast(({ id }) => !isGone(id))
-    // After the dialog, which gives the focus back to the row that is gone.
+    // After the menu or the dialog, which gives the focus back to the row that is gone.
     if (next) setTimeout(() => treeRef.current?.focus(next.id))
-    patchTree?.(prev => {
-      if (!prev) return prev
-      let next = prev
-      for (const p of paths) next = removeNodeFromTree(next, p)
-      return next
-    })
+    patchTree?.(prev => prev && paths.reduce(removeNodeFromTree, prev))
+    const trashed: { path: string; id: string }[] = []
+    const refused: Refused[] = []
     const failures: unknown[] = []
-    await Promise.all(paths.map(async (path) => {
+    await Promise.all(items.map(async ({ path, entry }) => {
       try {
-        await deleteFile(projectName, path, worktree)
+        const { undo } = await deleteFile(projectName, path, worktree, entry)
         onFileDeleted?.(path, worktree ?? null)
+        if (undo) trashed.push({ path, id: undo })
       } catch (err) {
-        failures.push(err)
+        if (err instanceof ApiError && err.body.noTrash) refused.push({ path, folder: err.body.folder === true, entry: String(err.body.entry) })
+        else failures.push(err)
       }
     }))
-    if (failures.length) {
-      toastFailure(paths.length === 1 ? `delete ${paths[0]}` : `delete ${failures.length} of ${paths.length} items`, worst(failures))
-      void refreshTree?.()
+    // The question would be about the files of another worktree.
+    if (refused.length && worktreeRef.current !== worktree) failures.push(...refused.splice(0).map(() => new Error('it cannot go to the trash')))
+    if (trashed.length) {
+      toast.message(trashed.length === 1 ? `Moved “${nameOf(trashed[0]!.path)}” to the trash` : `Moved ${trashed.length} items to the trash`, {
+        duration: UNDO_DELETE_MS,
+        // The place of the other notices has the buttons of the session list in this pane.
+        ...(isMobile && { position: 'bottom-center' }),
+        action: { label: 'Undo', onClick: () => void undoDelete(trashed) },
+      })
     }
-  }, [confirmDelete, projectName, worktree, patchTree, refreshTree, onFileDeleted])
+    if (failures.length) toastFailure(paths.length === 1 ? `delete ${paths[0]}` : `delete ${failures.length} of ${paths.length} items`, worst(failures))
+    if (refused.length) setConfirmDelete(refused)
+    if (failures.length || refused.length) void refreshTree?.()
+  }, [projectName, worktree, patchTree, refreshTree, onFileDeleted, undoDelete, isMobile])
+
+  const handleDelete = useCallback((path: string) => {
+    menu.close()
+    const selected = selectedPaths()
+    void deleteItems(topLevel(selected.includes(path) ? selected : [path]).map(path => ({ path })))
+  }, [menu, deleteItems])
 
   const handleCopyRelativePath = useCallback((path: string) => {
     menu.close()
@@ -409,8 +439,6 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
     e.stopPropagation()
   }
 
-  const unsaved = [...dirtyPaths ?? []].filter(path => confirmDelete?.some(target => path === target || path.startsWith(`${target}/`)))
-
   const ctxParent = menuTarget
     ? (menuTarget.type === 'dir' ? menuTarget.path : parentOf(menuTarget.path))
     : ''
@@ -469,16 +497,15 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
 
       {confirmDelete && (
         <ConfirmDialog
-          title={confirmDelete.length === 1
-            ? `Delete "${confirmDelete[0].split('/').pop()}"?`
-            : `Delete ${confirmDelete.length} items?`}
-          description={[
-            confirmDelete.length > 1 && `${confirmDelete.slice(0, NAMED).join(', ')}${confirmDelete.length > NAMED ? ` and ${confirmDelete.length - NAMED} more` : ''}.`,
-            unsaved.length > 0 && `Your unsaved changes of ${unsaved.join(', ')} go too.`,
-          ].filter(Boolean).join(' ')}
+          title={confirmDelete.length > 1
+            ? `Delete ${confirmDelete.length} items?`
+            : `Delete ${confirmDelete[0]!.folder ? 'the folder ' : ''}“${nameOf(confirmDelete[0]!.path)}”${confirmDelete[0]!.folder ? ' with all in it' : ''}?`}
+          description={confirmDelete.length > 1
+            ? `${confirmDelete.slice(0, NAMED).map(({ path }) => path).join(', ')}${confirmDelete.length > NAMED ? ` and ${confirmDelete.length - NAMED} more` : ''}.${confirmDelete.some(({ folder }) => folder) ? ' A folder goes with all in it.' : ''} They cannot go to the trash, so this cannot be undone.`
+            : 'It cannot go to the trash, so this cannot be undone.'}
           confirmLabel="Delete"
           danger
-          onConfirm={doDelete}
+          onConfirm={() => void deleteItems(confirmDelete)}
           onClose={() => setConfirmDelete(null)}
         />
       )}
