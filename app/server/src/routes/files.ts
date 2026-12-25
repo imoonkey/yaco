@@ -11,6 +11,7 @@ import { getProjectGitignore } from '../lib/gitignore'
 import { getColocatedRepos } from '../lib/colocatedRepos'
 import { FILE_SIZE_LIMIT, RAW_FILE_SIZE_LIMIT } from '../lib/constants'
 import { buildSearchIndex, shouldIgnoreEntry } from '../lib/search-index'
+import { editorText, isCrlf, withCrlf } from '../lib/line-ends'
 import { withKeyedLock } from '../lib/keyed-lock'
 import { fail } from '../lib/response'
 import { withProject, type ProjectEnv } from '../middleware/project'
@@ -141,7 +142,7 @@ app.get('/:project/content', withProject, async (c) => {
 
   const bytes = await readFile(result.path)
   // `readOnly`: a save would lose the bytes that are not UTF-8, so the PUT refuses it.
-  return c.json({ content: bytes.toString('utf-8'), path: filePath, revision: info.mtimeMs, ...(!isUtf8(bytes) && { readOnly: true }) })
+  return c.json({ content: editorText(bytes.toString('utf-8')), path: filePath, revision: info.mtimeMs, ...(!isUtf8(bytes) && { readOnly: true }) })
 })
 
 const RAW_MIME: Record<string, string> = {
@@ -247,9 +248,10 @@ app.put('/:project/content', withProject, async (c) => {
       return c.json({ error: 'revision conflict', currentRevision: info.mtimeMs }, 409)
     }
 
-    if (!isUtf8(await readFile(result.path))) return fail(c, 415, 'the file is not UTF-8 text')
+    const old = await readFile(result.path)
+    if (!isUtf8(old)) return fail(c, 415, 'the file is not UTF-8 text')
 
-    await writeFile(result.path, content, 'utf-8')
+    await writeFile(result.path, isCrlf(old.toString('utf-8')) ? withCrlf(content) : content, 'utf-8')
     const updated = await stat(result.path)
     return c.json({ revision: updated.mtimeMs })
   })

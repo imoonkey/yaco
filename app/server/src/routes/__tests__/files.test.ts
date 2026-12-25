@@ -501,6 +501,19 @@ describe('entries and bytes that are no text file', () => {
     expect((await save(path, 'x')).status).toBe(400)
   })
 
+  it('gives the text of a CRLF file with plain line ends, and keeps CRLF at a save', async () => {
+    const path = join(testProjectPath, 'dos.txt')
+    const read = async () => (await (await fileRoutes.request('/test-project/content?path=dos.txt')).json()).content
+    await writeFile(path, 'a\r\nb\r\n')
+    expect(await read()).toBe('a\nb\n')
+    await save('dos.txt', 'a\nB\nc\r\n')
+    expect(await readFile(path, 'utf-8')).toBe('a\r\nB\r\nc\r\n')
+    await writeFile(path, 'a\r\nb\n')
+    expect(await read()).toBe('a\r\nb\n')
+    await save('dos.txt', 'a\nb\n')
+    expect(await readFile(path, 'utf-8')).toBe('a\nb\n')
+  })
+
   it('takes a name with two dots in it', async () => {
     const res = await fileRoutes.request('/test-project/create-file', { method: 'POST', body: JSON.stringify({ path: 'app/[...slug]/page.tsx' }) })
     expect(res.status).toBe(200)

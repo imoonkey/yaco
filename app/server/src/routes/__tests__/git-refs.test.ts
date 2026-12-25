@@ -74,7 +74,7 @@ describe('names that git writes in a special way', () => {
     writeFileSync(join(repo, '[...slug]', 'page.tsx'), 'two\r\n')
     const path = encodeURIComponent('[...slug]/page.tsx')
     expect((await answer(`diff?path=${path}`)).diff).toContain('+two')
-    expect(await answer(`baseline?path=${path}`)).toEqual({ content: 'one\r\n', exists: true })
+    expect(await answer(`baseline?path=${path}`)).toEqual({ content: 'one\n', exists: true })
     git(repo, 'checkout', '.')
   })
 

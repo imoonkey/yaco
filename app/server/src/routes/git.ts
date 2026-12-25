@@ -3,6 +3,7 @@ import { existsSync } from 'fs'
 import { realpath } from 'fs/promises'
 import { join, dirname, basename, sep } from 'path'
 import { readGit, type GitRead } from '../lib/read-git'
+import { editorText } from '../lib/line-ends'
 import { fail } from '../lib/response'
 import { shareNext, type Runs } from '../lib/share-running'
 import { getColocatedRepos } from '../lib/colocatedRepos'
@@ -223,7 +224,7 @@ app.get('/:project/baseline', withProject, async (c) => {
     if (result.code === 128) return c.json({ content: '', exists: false })
     return fail(c, 500, 'git baseline failed')
   }
-  return c.json({ content: result.stdout, exists: true })
+  return c.json({ content: editorText(result.stdout), exists: true })
 })
 
 app.get('/:project/diff', withProject, async (c) => {
