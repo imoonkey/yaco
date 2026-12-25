@@ -24,7 +24,7 @@ import { chatOwner } from '../chat/sessionStore'
 import { useWorkspaceVoice, type VoiceInsert } from './useWorkspaceVoice'
 import type { WorktreeInfo } from '../hooks/useProjectWorktrees'
 import { WorkspaceProvider } from './WorkspaceProvider'
-import { editorInstancesInOrder, findGroup, groupOf, terminalInstancesInOrder, editorTabView } from './panelLayoutModel'
+import { editorInstancesInOrder, shownGroups, terminalInstancesInOrder, editorTabView } from './panelLayoutModel'
 import type { Quote } from './context'
 import {
   useWorkspaceEnv, useWorkspaceSelection, useWorkspaceLayout, useWorkspaceCommands,
@@ -126,7 +126,7 @@ function WorkspaceScreen({ voice, voiceSlot }: Pick<WorkspaceProps, 'voice' | 'v
 
   const quote = useMemo<Quote | null>(() => {
     const tree = panelLayout.desktop
-    const isShown = (id: string) => !isMobile && findGroup(tree, groupOf(tree, id) ?? '')?.activeTab === id
+    const isShown = (id: string) => !isMobile && shownGroups(tree).some(group => group.activeTab === id)
     const sessionOf = (id: string) => selection.terminalBindings[id] ?? ''
     // A shell can run each line of a paste.
     const agents = terminalInstancesInOrder(tree).filter(id => hasChat(projectSessions.find(s => s.name === sessionOf(id))?.provider))
