@@ -104,8 +104,9 @@ export function findRenames(before: ReadonlyMap<string, string>, now: ReadonlyMa
   return renames
 }
 
-const SESSION_IDS_KEY = 'yaco-session-ids'
-type StoredIds = Record<string, { project: string; id: string }>
+const SESSION_IDS_KEY = 'yaco-session-ids-by-project'
+/** The ids by name, of each project. A session can be in the lists of two projects. */
+type StoredIds = Record<string, Record<string, string>>
 
 function readStoredIds(): StoredIds {
   try {
@@ -116,16 +117,18 @@ function readStoredIds(): StoredIds {
   }
 }
 
-/** The ids of the last answer that any window of this browser got. A name is that of one session,
- * so a session of another project with the same name takes its place. */
+/** The ids of the last answer that any window of this browser got. */
 export function loadSessionIds(project: string): Map<string, string> {
-  return new Map(Object.entries(readStoredIds()).flatMap(([name, stored]) => (stored.project === project ? [[name, stored.id] as const] : [])))
+  return new Map(Object.entries(readStoredIds()[project] ?? {}))
 }
 
+/** A name is that of one session, so a new session with it ends the entry of the old one in each
+ * project. */
 export function saveSessionIds(project: string, ids: ReadonlyMap<string, string>): void {
   const stored = readStoredIds()
-  const others = Object.entries(stored).filter(([, session]) => session.project !== project)
-  const text = JSON.stringify(Object.fromEntries([...others, ...[...ids].map(([name, id]) => [name, { project, id }] as const)]))
+  const current = Object.entries(stored).map(([other, names]) =>
+    [other, Object.fromEntries(Object.entries(names).filter(([name, id]) => (ids.get(name) ?? id) === id))])
+  const text = JSON.stringify({ ...Object.fromEntries(current), [project]: Object.fromEntries(ids) })
   if (text !== JSON.stringify(stored)) store(SESSION_IDS_KEY, text)
 }
 
@@ -260,13 +263,17 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
     [pendingStarts, projectSessions, projectName],
   )
 
+  /** The bell knows a session by its own project, which is another one for a child elsewhere. */
+  const attentionKey = useCallback((name: string) =>
+    `${projectSessions.find(s => s.name === name)?.project ?? projectName}::${name}`, [projectSessions, projectName])
+
   const getSessionBadge = useCallback((sessionName: string): AttentionBadge | null => {
-    return badgesBySession?.[`${projectName}::${sessionName}`] ?? null
-  }, [badgesBySession, projectName])
+    return badgesBySession?.[attentionKey(sessionName)] ?? null
+  }, [badgesBySession, attentionKey])
 
   const getSessionWait = useCallback((sessionName: string): SessionWait | undefined => {
-    return sessionWaits?.get(`${projectName}::${sessionName}`)
-  }, [sessionWaits, projectName])
+    return sessionWaits?.get(attentionKey(sessionName))
+  }, [sessionWaits, attentionKey])
 
   const orderedSessions = useMemo(() => {
     const all = [...projectSessions, ...pendingRows].filter(s => { const closing = closingNames.get(s.name); return !closing || (closing.createdAt && closing.createdAt !== s.createdAt) })
@@ -412,11 +419,12 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
       const list = await currentList()
       const parent = nameNow(row, list)
       if (parent === undefined) return
-      for (const name of collectSubtree(list, parent)) ackSession(projectName, name)
+      const subtree = new Set(collectSubtree(list, parent))
+      for (const { name, project } of list) if (subtree.has(name)) ackSession(project, name)
     } catch (err) {
       toastFailure('mark as read', err)
     }
-  }, [currentList, ackSession, projectName])
+  }, [currentList, ackSession])
 
   return {
     projectSessions,

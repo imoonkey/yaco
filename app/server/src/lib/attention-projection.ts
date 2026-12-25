@@ -11,6 +11,7 @@ export type AttentionType =
   | 'session_blocked'
   | 'task_blocked'
   | 'session_idle'
+  | 'session_limit'
   | 'task_done'
 
 export type OwnerClass = 'OWNED' | 'DELEGATED'
@@ -20,6 +21,8 @@ export type AttentionGroup = 'needs-you' | 'ready' | 'recent'
 export type AttentionSubject =
   | { kind: 'session'; project: string; sessionName: string }
   | { kind: 'task'; project: string; taskId: string; sessionNames: string[] }
+  /** All that one usage limit stopped, in any project. `project` is that of the first one. */
+  | { kind: 'sessions'; project: string; sessions: { project: string; name: string }[] }
 
 export interface AttentionItem {
   generation: string
@@ -51,6 +54,8 @@ export interface AttentionSnapshot {
   badgesBySession: Record<string, AttentionBadge>
   global: AttentionBadge
   hidden: string[]
+  /** `project::name` of the sessions whose permission request their parent has now. */
+  withParent: string[]
 }
 
 export interface LiveSession {
@@ -62,7 +67,7 @@ export interface LiveSession {
   statusEnteredAt?: string
   exitCode?: number
   blockReason?: string
-  idleReason?: 'interrupted'
+  idleReason?: 'interrupted' | 'limit'
   spawnedBy?: 'user:web' | 'user:terminal' | 'agent'
   parentSession?: string
   userAt?: string
@@ -94,12 +99,14 @@ export interface ProjectionInput {
   watermarks: Watermarks
   nowMs: number
   dismissedActGen?: Set<string>
+  /** The permission requests that a parent has now. */
+  askedParent?: ReadonlySet<string>
 }
 
 const SESSION_KINDS = new Set(['session_idle', 'session_blocked', 'session_crashed'])
 const TASK_KINDS = new Set(['task_done', 'task_blocked'])
 
-export const ACT_TYPES: ReadonlySet<AttentionType> = new Set<AttentionType>(['session_crashed', 'session_blocked', 'task_blocked'])
+export const ACT_TYPES: ReadonlySet<AttentionType> = new Set<AttentionType>(['session_crashed', 'session_blocked', 'session_limit', 'task_blocked'])
 
 export function sessionGenerationId(
   type: 'session_idle' | 'session_blocked' | 'session_crashed',
@@ -125,6 +132,7 @@ export function taskGenerationId(
 const TIER_BY_TYPE: Record<AttentionType, AttentionTier> = {
   session_crashed: 'critical',
   session_blocked: 'action',
+  session_limit: 'action',
   task_blocked: 'action',
   session_idle: 'handoff',
   task_done: 'handoff',
@@ -142,11 +150,11 @@ function isPinned(pins: Record<string, Set<string>>, project: string, name: stri
 }
 
 export function idleNotifiable(session: { idleReason?: string } | null | undefined): boolean {
-  return session?.idleReason !== 'interrupted'
+  return session?.idleReason === undefined
 }
 
-function interruptedIdleGeneration(session: LiveSession): string | null {
-  if (session.status !== 'idle' || session.idleReason !== 'interrupted' || !session.statusEnteredAt) return null
+function silentIdleGeneration(session: LiveSession): string | null {
+  if (session.status !== 'idle' || idleNotifiable(session) || !session.statusEnteredAt) return null
   return sessionGenerationId('session_idle', session.project, session.name, session.statusEnteredAt)
 }
 
@@ -241,6 +249,13 @@ interface ClassifiedAct {
   disposition: ActDisposition
 }
 
+/** In any project: a session name is unique on the machine. */
+export const parentOf = (s: LiveSession, sessions: readonly LiveSession[]): LiveSession | undefined =>
+  s.parentSession === undefined ? undefined : sessions.find(({ name }) => name === s.parentSession)
+
+export const canDecide = (parent: LiveSession | undefined): boolean =>
+  parent?.status === 'processing' || (parent?.status === 'idle' && parent.idleReason !== 'limit')
+
 const GRACE_MS = 10 * 60 * 1000
 const ANSWER_MAX_CHARS = 200
 
@@ -284,10 +299,54 @@ function buildOpenAct(input: ProjectionInput): AttentionItem[] {
     })
   }
 
-  return items
+  return [...items, ...limitItems(input.sessions)]
 }
 
-/** Only a fresh delegated block stays hidden, while its parent works. Each doubt (no parent,
+const sinceMs = (s: LiveSession): number => Date.parse(s.statusEnteredAt ?? '') || 0
+
+const HAS_DATE = /[A-Z][a-z]{2} \d/
+const CLOCK = /\b(\d{1,2})(?::(\d\d))?(am|pm)\b/
+
+/** The day of the reset, the same for all that one limit stops: "resets 6pm" is the next 6 pm. */
+function resetDay(text: string, stoppedMs: number): string {
+  const day = new Date(stoppedMs)
+  const [, hour, minute, half] = CLOCK.exec(text) ?? []
+  if (hour) {
+    day.setHours((Number(hour) % 12) + (half === 'pm' ? 12 : 0), Number(minute ?? 0), 0, 0)
+    if (day.getTime() <= stoppedMs) day.setDate(day.getDate() + 1)
+  }
+  return day.toDateString()
+}
+
+function limitGeneration(s: LiveSession): string {
+  const text = noticeText(s.notice)
+  return ['session_limit', ...(HAS_DATE.test(text) ? [] : [resetDay(text, sinceMs(s))]), text].join(':')
+}
+
+/** One item for each limit: its text names the limit and the reset. */
+function limitItems(sessions: LiveSession[]): AttentionItem[] {
+  const stopped = sessions.filter((s) => s.status === 'idle' && s.idleReason === 'limit').sort((a, b) => sinceMs(a) - sinceMs(b))
+  const byLimit = new Map<string, LiveSession[]>()
+  for (const s of stopped) {
+    const generation = limitGeneration(s)
+    byLimit.set(generation, [...(byLimit.get(generation) ?? []), s])
+  }
+  return [...byLimit].map(([generation, group]) => ({
+    generation,
+    type: 'session_limit',
+    tier: TIER_BY_TYPE.session_limit,
+    group: 'needs-you',
+    subject: { kind: 'sessions', project: group[0]!.project, sessions: group.map(({ project, name }) => ({ project, name })) },
+    title: 'Usage limit',
+    message: noticeText(group[0]!.notice),
+    tsMs: sinceMs(group[0]!),
+    count: 1,
+    interrupt: false,
+  }))
+}
+
+/** A permission request stays hidden while its parent has it, and another fresh delegated block
+ * while its parent works. Each doubt (no parent,
  * another project, a bad time) goes to the user. */
 function ownerDisposition(
   item: AttentionItem,
@@ -304,6 +363,11 @@ function ownerDisposition(
 
   const pinned = isPinned(input.pins, proj, name)
   if (ownerClass(session, pinned) === 'OWNED') return 'SURFACE'
+
+  if (session.blockReason === 'permission') {
+    const isAsked = input.askedParent?.has(item.generation) && canDecide(parentOf(session, input.sessions))
+    return isAsked ? 'SUPPRESS' : 'SURFACE'
+  }
 
   const parentName = session.parentSession
   if (!parentName) return 'SURFACE'
@@ -372,14 +436,15 @@ export function newsToKeep(events: readonly YacoEvent[], { project, name, userAt
   return news.filter((_, i) => i === 0 || i === news.length - 1)
 }
 
-export function workBelowEndedAt(name: string, sessions: LiveSession[]): number | null {
+/** `stoppedWorks`: one that the usage limit stopped goes on later, so the work is not finished. */
+export function workBelowEndedAt(name: string, sessions: LiveSession[], stoppedWorks = false): number | null {
   let endedAt = 0
   const below = new Set([name])
   // The set grows while it is read, so this goes down the whole tree.
   for (const parent of below) {
     for (const s of sessions) {
       if (s.parentSession !== parent || below.has(s.name)) continue
-      if (s.status !== 'idle' && s.status !== 'crashed') return null
+      if ((s.status !== 'idle' && s.status !== 'crashed') || (stoppedWorks && s.idleReason === 'limit')) return null
       below.add(s.name)
       endedAt = Math.max(endedAt, Date.parse(s.statusEnteredAt ?? '') || 0)
     }
@@ -402,7 +467,7 @@ function buildReview(input: ProjectionInput): AttentionItem[] {
     const isOver = current !== undefined && workBelowEndedAt(s.name, input.sessions) !== null
     const finished = current && edges.findLast((edge) => metaOf(edge).finished && tsMsOf(edge) > tsMsOf(current))
     const ev = isOver ? finished ?? current : newsOf(edges).findLast((news) =>
-      news === current || (s.userAt !== undefined && news.ts >= s.userAt && news.id !== interruptedIdleGeneration(s)))
+      news === current || (s.userAt !== undefined && news.ts >= s.userAt && news.id !== silentIdleGeneration(s)))
     if (!ev) continue
     const tsMs = tsMsOf(ev)
     if (tsMs <= Math.max(projectReadAt[s.project] ?? 0, sessionReadAt[key] ?? 0)) continue
@@ -459,7 +524,7 @@ function buildHistory(
     }
     if (type === 'session_idle' && subject.kind === 'session') {
       const liveSession = live.sessionByKey.get(liveKey(ev.projectId, subject.sessionName))
-      if (liveSession && interruptedIdleGeneration(liveSession) === generation) continue
+      if (liveSession && silentIdleGeneration(liveSession) === generation) continue
     }
 
     if (liveOutOfRecent.has(generation) || readyGenerations.has(generation)) continue
@@ -499,27 +564,22 @@ function buildHistory(
   return out
 }
 
-function buildParentMap(sessions: LiveSession[]): Map<string, Map<string, string>> {
-  const byProject = new Map<string, Map<string, string>>()
-  for (const s of sessions) {
-    if (!s.parentSession) continue
-    const m = byProject.get(s.project) ?? new Map<string, string>()
-    m.set(s.name, s.parentSession)
-    byProject.set(s.project, m)
-  }
-  return byProject
+/** The key of each session to that of its parent, which can be in another project. */
+function buildParentMap(sessions: LiveSession[]): Map<string, string> {
+  const keyByName = new Map(sessions.map((s) => [s.name, liveKey(s.project, s.name)]))
+  return new Map(sessions.flatMap((s) => {
+    const parent = s.parentSession && keyByName.get(s.parentSession)
+    return parent ? [[liveKey(s.project, s.name), parent] as const] : []
+  }))
 }
 
-function sessionRollupNames(
-  names: string[],
-  parents: Map<string, string> | undefined,
-): Set<string> {
+function sessionRollupKeys(sessionKeys: string[], parents: Map<string, string>): Set<string> {
   const keys = new Set<string>()
-  for (const name of names) {
-    let cur: string | undefined = name
+  for (const key of sessionKeys) {
+    let cur: string | undefined = key
     while (cur && !keys.has(cur)) {
       keys.add(cur)
-      cur = parents?.get(cur)
+      cur = parents.get(cur)
     }
   }
   return keys
@@ -528,7 +588,7 @@ function sessionRollupNames(
 function buildBadges(
   needsYou: AttentionItem[],
   ready: AttentionItem[],
-  parentByProject: Map<string, Map<string, string>>,
+  parents: Map<string, string>,
 ): Pick<AttentionSnapshot, 'badgesByProject' | 'badgesBySession' | 'global'> {
   const byProject = new Map<string, AttentionBadge>()
   const bySession = new Map<string, AttentionBadge>()
@@ -541,17 +601,16 @@ function buildBadges(
 
   const account = (item: AttentionItem) => {
     const color = badgeColorForTier(item.tier)
+    add(global, color)
+    if (item.subject.kind === 'sessions') return
     const proj = item.subject.project
     byProject.set(proj, add(byProject.get(proj) ?? { count: 0, color: null }, color))
 
     const names =
       item.subject.kind === 'session' ? [item.subject.sessionName] : item.subject.sessionNames
-    for (const name of sessionRollupNames(names, parentByProject.get(proj))) {
-      const key = liveKey(proj, name)
+    for (const key of sessionRollupKeys(names.map((name) => liveKey(proj, name)), parents)) {
       bySession.set(key, add(bySession.get(key) ?? { count: 0, color: null }, color))
     }
-
-    add(global, color)
   }
 
   for (const it of needsYou) account(it)
@@ -563,7 +622,9 @@ function buildBadges(
 export function projectAttention(input: ProjectionInput): AttentionSnapshot {
   const live = buildLiveIndex(input)
   const classified = classifyAct(input, live)
-  const needsYou = byWait(classified.filter((c) => c.disposition === 'NEEDS_YOU').map((c) => c.item))
+  const open = classified.filter((c) => c.disposition === 'NEEDS_YOU').map((c) => c.item)
+  // A limit can stay for days: a question comes first.
+  const needsYou = [...byWait(open.filter((item) => item.type !== 'session_limit')), ...open.filter((item) => item.type === 'session_limit')]
   const liveOutOfRecent = new Set(
     classified.filter((c) => c.disposition !== 'ACKED').map((c) => c.item.generation),
   )
@@ -574,10 +635,13 @@ export function projectAttention(input: ProjectionInput): AttentionSnapshot {
   const recent = buildHistory(input, live, liveOutOfRecent, readyGenerations)
 
   const suppressed = classified.filter((c) => c.disposition === 'SUPPRESSED').map((c) => c.item.generation)
+  const withParent = input.sessions.filter((s) => s.blockReason === 'permission' && s.statusEnteredAt !== undefined
+    && suppressed.includes(sessionGenerationId('session_blocked', s.project, s.name, s.statusEnteredAt)))
+    .map((s) => liveKey(s.project, s.name))
 
   const badges = buildBadges(needsYou, ready, buildParentMap(input.sessions))
 
-  return { needsYou, ready, recent, ...badges, hidden: [...hiddenQuestions(input.sessions), ...suppressed] }
+  return { needsYou, ready, recent, ...badges, hidden: [...hiddenQuestions(input.sessions), ...suppressed], withParent }
 }
 
 export function openAndReviewGenerations(input: ProjectionInput): {
@@ -595,6 +659,8 @@ export function openAndReviewGenerations(input: ProjectionInput): {
     if (it.subject.kind === 'session') {
       const s = live.sessionByKey.get(liveKey(it.subject.project, it.subject.sessionName))
       meta = { exitCode: s?.exitCode, blockReason: s?.blockReason, notice: s?.notice }
+    } else if (it.subject.kind === 'sessions') {
+      meta = { notice: it.message }
     } else {
       const t = live.taskByKey.get(liveKey(it.subject.project, it.subject.taskId))
       meta = { agents: it.subject.sessionNames, notice: t?.notice }

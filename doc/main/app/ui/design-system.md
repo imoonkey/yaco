@@ -187,7 +187,7 @@ Each px radius is `calc(Npx * var(--round))`, and the `rounded-*` classes follow
 
 - Panel padding: `8px`
 - Section gap: `4px`
-- Resize handle: inside a pane a `1px` line, `9px` to grab. Between two panes the `4px` gap, `12px` to grab
+- Resize handle: inside a pane a `1px` line, `9px` to grab. Between two panes the `2px` gap, `12px` to grab
 - Terminal pane padding: `3px` symmetric (no extra right-side gutter)
 
 ## Motion

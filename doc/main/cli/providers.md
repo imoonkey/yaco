@@ -95,7 +95,7 @@ Hook is the **primary** status signal; screen scraping is fallback only (trust d
 | SessionStart | Yes | Yes | → idle |
 | UserPromptSubmit | Yes | Yes | → processing |
 | Stop | Yes | Yes | → idle |
-| StopFailure | Yes | No | → idle |
+| StopFailure | Yes | No | → idle, with `idleReason: "limit"` for `error: "rate_limit"`, but not when the text says that it is not the usage limit; one of a subagent (`agent_id`) changes nothing |
 | PreToolUse | Yes | Yes | → blocked(question) for a question tool, else → processing |
 | PostToolUse | Yes | Yes (Bash only) | → processing (error correction + mtime refresh) |
 | PostToolUseFailure | Yes | No | → processing |
@@ -610,7 +610,7 @@ Done. Report: /repo/report-login.md
 The reader gives `{kind: "agent", from, text}` for it, and for the native Claude form.
 Only a record that is marks from start to end counts, and each mark is one item: Codex
 joins the messages that waited during a compaction. With text of the user before, between
-or after them, all of the record is a `user` item. An end tag in the text of a message is
+or after them, all of the record is a `user` item. A start or end tag in the text of a message is
 sent with a backslash, `<\/yaco-message>`, and the reader takes it away. An agent that no session holds is `unknown-agent`. A mark that is quoted in other text
 stays text of the user. A forged one changes only how the row looks; it gives no rights.
 

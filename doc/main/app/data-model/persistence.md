@@ -32,6 +32,7 @@ ${YACO_HOME:-~/.yaco}/
   sessions/                  # yaco agent session state: <handle>.json
   running/<handle>/          # the tool calls that run now, one file each, and background.json (mode 0600)
   live-text/                 # the replies that Claude writes now, <sessionId>.jsonl, 0700; files 0600, only while a Chat reads
+  answers.jsonl              # who answered which prompt, 0600; no command and no text
   prompts/                   # the open question or permission request of each agent
   agent/origins/             # who started each provider session
   accounts/<provider>/       # saved logins
@@ -232,7 +233,7 @@ State is split between server files (shared across devices via REST + SSE) and `
 - Workspace group tree (editor-tab payload) + per-instance terminal bindings / MRU + active group (`yaco-workspace:<project>`)
 - Editor drafts, keyed by path (`yaco-drafts:<project>`)
 - `mobilePane` selection
-- Provider id and project of each session by its name, of the last poll of any window (`yaco-session-ids`), so that a rename from before a reload is found, and one window moves the stored chat draft
+- Start time of each session by its name, for each project, of the last poll of any window (`yaco-session-ids-by-project`), so that a rename from before a reload is found, and one window moves the stored chat draft
 - Theme
 
 ### REST endpoints

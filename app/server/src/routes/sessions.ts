@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { UPLOAD_MAX_PER_MESSAGE } from '../lib/constants'
 import { getHistory } from '../lib/history'
-import { answerAgentSession, closeAgentSession, interruptAgentSession, readSessionsFromStateFiles, readAllSessionsFromStateFiles, readStateFiles, renameAgentSession, sendToSession, openAgentSession, takesInputNow, type AgentSessionState } from '../lib/agent'
+import { answerAgentSession, closeAgentSession, continueStoppedSessions, interruptAgentSession, readSessionsFromStateFiles, readSessionTree, readAllSessionsFromStateFiles, readStateFiles, renameAgentSession, sendToSession, openAgentSession, takesInputNow, type AgentSessionState } from '../lib/agent'
 import { YacoCommandError, failFromCliError } from '../lib/yaco-cli'
 import { loadProjects } from '../lib/projects'
 import { computeProjectSessionCounts } from '../lib/session-counts'
@@ -53,7 +53,7 @@ async function buildSessionsResponse(projectName: string | null): Promise<unknow
   let agentSessions
   if (projectName) {
     const project = projects.find(item => item.name === projectName)
-    agentSessions = project ? await readSessionsFromStateFiles(project) : []
+    agentSessions = project ? await readSessionTree(project, projects) : []
   } else {
     agentSessions = await readAllSessionsFromStateFiles(projects)
   }
@@ -167,6 +167,20 @@ app.get('/:handle/started', async (c) => {
   if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
   const result = await starts.get(handle) ?? { takesInput: await takesInputNow(handle) }
   return 'error' in result ? fail(c, 500, result.error) : c.json(result)
+})
+
+app.post('/continue-stopped', requireJson, async (c) => {
+  const body = await c.req.json<{ sessions?: unknown } | null>().catch(() => null)
+  const names = body?.sessions
+  if (!Array.isArray(names) || names.length === 0 || !names.every((name) => typeof name === 'string' && SESSION_NAME_RE.test(name))) {
+    return fail(c, 400, 'sessions must be a list of session names')
+  }
+  try {
+    await continueStoppedSessions(names)
+    return c.json({})
+  } catch (e) {
+    return failKeys(c, e)
+  }
 })
 
 app.post('/:handle/continue', requireJson, async (c) => {

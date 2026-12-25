@@ -104,6 +104,13 @@ describe('the stored session ids', () => {
     expect(loadSessionIds('p')).toEqual(new Map([['z', '3']]))
     expect(findRenames(loadSessionIds('p'), new Map([['y', '1'], ['z', '3']]))).toEqual(new Map())
   })
+
+  it('each of two projects with the same session finds its rename', () => {
+    saveSessionIds('home', new Map([['child', '1']]))
+    saveSessionIds('parent', new Map([['lead', '2'], ['child', '1']]))
+    saveSessionIds('parent', new Map([['lead', '2'], ['renamed', '1']]))
+    expect(findRenames(loadSessionIds('home'), new Map([['renamed', '1']]))).toEqual(new Map([['child', 'renamed']]))
+  })
 })
 
 // --- rename (rebinds bound terminals via the provider callback) -------------
@@ -163,6 +170,28 @@ describe('useWorkspaceSessions orderedSessions', () => {
     const names = result.current.orderedSessions.map((s) => s.name)
     expect(names).toContain('boom') // regression: crashed must not be dropped from the list
     expect(names.indexOf('boom')).toBeLessThan(names.indexOf('calm')) // crashed leads idle
+  })
+})
+
+describe('useWorkspaceSessions with a child of another project', () => {
+  afterEach(() => { cleanup(); vi.clearAllMocks() })
+
+  it('finds its badge and its wait, and marks it as read, in its own project', async () => {
+    const wait = { kind: 'ready', since: 1 } as const
+    const badge = { count: 1, color: 'yellow' } as const
+    const child = { ...makeSession('child', 'idle', 'lead'), project: 'other' }
+    const ackSession = vi.fn<(project: string, sessionName: string) => void>()
+    const opts = makeOpts({
+      ackSession,
+      sessions: [makeSession('lead'), child],
+      badgesBySession: { 'other::child': badge },
+      sessionWaits: new Map([['other::child', wait]]),
+    })
+    const { result } = renderHook(() => useWorkspaceSessions(opts))
+    expect(result.current.getSessionBadge('child')).toEqual(badge)
+    expect(result.current.getSessionWait('child')).toEqual(wait)
+    await act(() => result.current.markSubtreeRead(makeSession('lead')))
+    expect(ackSession.mock.calls).toEqual([['test', 'lead'], ['other', 'child']])
   })
 })
 

@@ -1,6 +1,6 @@
 import { closeSync, existsSync, openSync, readSync } from "node:fs";
 import { isUserPrompt } from "./agent-message.ts";
-import { applyPromptEvent, readMainRecordId, readOpenPromptsSync } from "./prompt-store.ts";
+import { applyPromptEvent, deleteOpenRecords, readMainRecordId, readOpenPromptsSync } from "./prompt-store.ts";
 import { ASYNC_QUESTION_TOOL, QUESTION_TOOLS, type PromptRecord } from "./prompts.ts";
 import { deleteSession, followSession, hasEnded, readStates, sessionOwners, updateState } from "./session-state.ts";
 import { applyBackgroundEvent, backgroundMoment, type BackgroundEvent, type BackgroundMoment } from "./background-store.ts";
@@ -8,7 +8,7 @@ import { claudeJobOf } from "./claude-job.ts";
 import { applyToolEvent } from "./live-store.ts";
 import { keyArgument, toolSubject } from "./tool-input.ts";
 import { sleepSync } from "../sleep.ts";
-import { clampClosing, clampNotice, endTurn, isResolvedSessionId, openTurn, setStatus, type HookEvent, type SessionState } from "./model.ts";
+import { clampClosing, clampNotice, endTurn, isResolvedSessionId, isUsageLimit, openTurn, setStatus, type HookEvent, type SessionState } from "./model.ts";
 
 /** The Stop of a turn can come together with the prompt of the next one. Wait, read the state
  * again, and give up when it changed. Short, because Codex waits for its hooks. */
@@ -21,6 +21,9 @@ export interface HookInput extends BackgroundEvent {
   /** Of a compaction: "manual" or "auto". */
   trigger?: string;
   reason?: string;
+  /** Of `StopFailure`. */
+  error?: string;
+  last_assistant_message?: string;
   tool_name?: string;
   tool_input?: unknown;
   tool_response?: unknown;
@@ -129,6 +132,10 @@ export function applyHookEvent(
         return next;
       }
       setStatus(next, "idle");
+      if (sessionId && sessionId !== next.sessionId && next.idleReason === "limit") {
+        next.idleReason = "interrupted"; // The user left the stopped thread.
+        delete next.notice;
+      }
       if (sessionId) next.sessionId = sessionId;
       return next;
     case "UserPromptSubmit":
@@ -139,6 +146,8 @@ export function applyHookEvent(
       return next;
     case "Stop":
     case "StopFailure":
+      // The end of a turn that had no event before it.
+      if (next.idleReason === "limit") setStatus(next, "processing");
       setStatus(next, "idle");
       if (turn) endTurn(next, turn);
       return next;
@@ -226,10 +235,11 @@ function isFromUser(eventName: string, { agent_id, prompt, tool_name }: HookInpu
   return eventName === "PostToolUse" && tool_name !== undefined && QUESTION_TOOLS.has(tool_name);
 }
 
-function nextState(state: SessionState, eventName: string, input: HookInput, sessionAlive: boolean): SessionState | null {
+function nextState(state: SessionState, eventName: string, input: HookInput, sessionAlive: boolean, refused: PromptRecord[]): SessionState | null {
   const accepted = processHookEvent(state, eventName, input, sessionAlive);
   if (accepted && isFromUser(eventName, input)) accepted.userAt = new Date().toISOString();
   const [oldest] = readOpenPromptsSync(state.handle, state.createdAt).open;
+  if (refused.length > 0) deleteOpenRecords(state.handle, refused);
   if (accepted) {
     applyPromptEvent(state.handle, state.createdAt, {
       event: eventName as HookEvent, tool: input.tool_name, input: input.tool_input, response: input.tool_response,
@@ -249,6 +259,27 @@ function nextState(state: SessionState, eventName: string, input: HookInput, ses
   return next === state || isRepeat ? null : next;
 }
 
+/** Older than any hook or paint that is late. */
+const REFUSED_MIN_AGE_MS = 15_000;
+/** A repaint can show the box for a moment before the next dialog. */
+const SECOND_LOOK_MS = 300;
+
+/** Claude refuses some requests itself after 2 minutes, and no hook tells it. Then the next call
+ * comes while the input box is open again. */
+async function refusedRequests({ handle, createdAt, provider }: SessionState): Promise<PromptRecord[]> {
+  const { open } = readOpenPromptsSync(handle, createdAt);
+  const isOld = ({ tool, at }: PromptRecord) => !QUESTION_TOOLS.has(tool) && Date.now() - Date.parse(at) >= REFUSED_MIN_AGE_MS;
+  if (open.length === 0 || !open.every(isOld)) return [];
+  const [{ captureScreen }, { inputBoxOpen }] = await Promise.all([import("./tmux.ts"), import("./providers/input-box.ts")]);
+  try {
+    if (!inputBoxOpen(captureScreen(handle), provider)) return [];
+    sleepSync(SECOND_LOOK_MS);
+    return inputBoxOpen(captureScreen(handle), provider) ? open : [];
+  } catch {
+    return []; // Not seen is not gone.
+  }
+}
+
 /** What takes time (the pause, the log of the provider, tmux) comes before the state lock. */
 export async function runHookEventForSession(
   session: SessionState,
@@ -259,10 +290,13 @@ export async function runHookEventForSession(
   if (!before) return;
 
   const isStop = eventName === "Stop" || eventName === "StopFailure";
+  // Claude names the session of the parent when a subagent fails.
+  if (isStop && input.agent_id) return;
   let moment: BackgroundMoment | null = null;
   trackLive(before, "background work", () => {
     if (before.provider === "claude" && input.transcript_path) moment = backgroundMoment(before, input.transcript_path);
   });
+  const refused = eventName === "PreToolUse" ? await refusedRequests(before) : [];
   const lastCall = readMainRecordId(before.handle, before.createdAt);
   if (isStop) sleepSync(STOP_DEBOUNCE_MS);
   const closing = isStop ? await idleFinalMessage(before, input, eventName === "StopFailure") : null;
@@ -279,13 +313,14 @@ export async function runHookEventForSession(
     // The prompt of a subagent keeps the state the same, so a new call counts too.
     const call = readMainRecordId(state.handle, state.createdAt);
     if (isStop && call !== null && call !== lastCall) return null;
-    const next = nextState(state, eventName, input, sessionAlive);
+    const next = nextState(state, eventName, input, sessionAlive, refused);
     trackLive(state, "running tools", () => trackTools(state, eventName as HookEvent, input));
     // An old Stop does not tell what runs now, and the Stop of a turn has told what began in it.
     if (moment && !isLate(state, eventName as HookEvent, turnOf(input))) {
       const at = moment;
       trackLive(state, "background work", () => applyBackgroundEvent(state, eventName as HookEvent, input, at));
     }
+    if (next?.status === "idle" && input.error === "rate_limit" && isUsageLimit(closing ?? "")) next.idleReason = "limit";
     if (next?.status === "idle" && closing) fillNotice(next, clampClosing(closing));
     return next;
   };
@@ -342,6 +377,7 @@ async function idleFinalMessage(state: SessionState, input: HookInput, isFailure
   const { claudeOutput, codexOutput, lastFinalFromTranscript, resolveCodexLogPath } = await import("./providers/output.ts");
   if (state.provider === "claude" && input.transcript_path) {
     if (!isFailure) return lastFinalFromTranscript(input.transcript_path, claudeOutput().classifyLine);
+    if (input.last_assistant_message) return input.last_assistant_message;
     // An answer or an error before the last prompt is of an older turn.
     const { isTurnRecord, turnEndOf } = await import("./providers/turn-end.ts");
     let failure: string | null = null;

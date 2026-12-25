@@ -2,6 +2,54 @@
 
 What a user of YACO notices. All changes, with links to the docs, are in [doc/PROGRESS.md](doc/PROGRESS.md).
 
+## 0.2.1 (2026-12-25)
+
+**Please update: 0.2.1 has security fixes** for work with repositories of somebody else.
+
+```bash
+npm install -g yaco-cli@0.2.1 yaco-app@0.2.1    # npm 12 on Linux: add --allow-scripts=node-pty
+yaco install
+```
+
+Then restart `yaco-app` and reload its open pages. Agent sessions stay open. From 0.1.0, first read
+[Update from 0.1.0](doc/main/upgrade-0.2.md).
+
+### Security
+
+- **Settings are in `~/.yaco/.env`** (from a clone also in `app/server/.env`). A `.env` in the folder
+  where you start `yaco-app` is not read any more. If it has settings of the app, the start stops and
+  says what to move (for the keys of voice and suggestions it only warns). No other file of that
+  folder is used either.
+- `yaco install` installs the packages of a yaco checkout only when you name it with `--repo`
+  (`tools/install.sh` does), and no longer because you are in its folder.
+- A repository can no longer stop the app with its `.gitignore`, and the file search ends also in a
+  very large linked folder.
+- A messaging channel whose owner file is damaged accepts no message until you repair or delete the file.
+
+### New
+
+- **An agent answers for its agents.** When an agent that another agent started needs a permission,
+  that agent is asked first, with limits on what it may allow. You are asked when it does not answer in
+  one minute, or cannot.
+- **Usage limit.** Sessions that stop at the limit of your subscription say so, with the time of the
+  reset. The bell has one row for all of them, with **Continue all**. In a terminal:
+  `yaco agent continue --all`.
+- **Agents in other projects.** An agent that works in another project is also in the list below the
+  session that started it, with the name of its project.
+
+### Fixed
+
+- A long summary or worktree name no longer cuts the name of a session.
+- A session no longer stays "processing" after a failed turn, and an agent that still works no longer
+  shows as idle when one of its subagents fails.
+- `yaco agent wait --idle` ends with an error when the session stopped at the usage limit.
+
+### Changed
+
+- `yaco-app` can no longer be the name of a session. Rename such a session before the update.
+- The skills write the documents of a project to `.yaco/plan/<project>/`, without `all/` and the folders
+  `active`, `backlog` and `archive`. Documents that you have stay where they are.
+
 ## 0.2.0 (2026-12-24)
 
 **Please update: 0.2.0 has security fixes.** In 0.1.0, a website or a repository of somebody else can

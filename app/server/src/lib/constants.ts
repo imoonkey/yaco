@@ -51,6 +51,9 @@ export const YACO_AGENT_SEND_TIMEOUT_MS = 30_000
 /** The CLI waits up to 20 s for the agent to take one image. */
 export const YACO_AGENT_SEND_IMAGE_TIMEOUT_MS = 21_000
 
+/** For each session a look, an Escape and a message. */
+export const YACO_AGENT_CONTINUE_TIMEOUT_MS = 4 * 60_000
+
 export const UPLOAD_MAX_BYTES = 10 * 1024 * 1024
 export const UPLOAD_MAX_PER_MESSAGE = 5
 export const UPLOAD_TTL_MS = 24 * 60 * 60_000

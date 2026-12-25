@@ -1,6 +1,6 @@
 {
   "name": "yaco-app",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "description": "YACO web app — the Hono server for agent sessions, terminals and task graphs, and the built React UI it serves.",
   "keywords": [
@@ -50,7 +50,7 @@
   },
   "dependencies": {
     "@hono/node-server": "^1.14.0",
-    "yaco-cli": "^0.2.0",
+    "yaco-cli": "^0.2.1",
     "chokidar": "^3.6.0",
     "dotenv": "^17.3.1",
     "groq-sdk": "^1.1.1",

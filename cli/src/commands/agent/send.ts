@@ -28,10 +28,8 @@ const isParent = (caller: CallingAgent, child: SessionState): boolean =>
   caller !== "unknown" && caller.handle === child.parentSession && caller.createdAt === child.parentCreatedAt;
 
 /** The dialog of another agent waits for its user, or for the agent that started it. */
-export function assertMayAnswer(from: CallingAgent | null, session: SessionState): void {
-  if (from !== null && !isParent(from, session)) {
-    throw new CliError(ErrCode.CONFLICT, "the session waits for an answer, and only its user or its parent can give one");
-  }
+export function assertMayAnswer(from: CallingAgent | null, session: SessionState, refusal = "the session waits for an answer, and only its user or its parent can give one"): void {
+  if (from !== null && !isParent(from, session)) throw new CliError(ErrCode.CONFLICT, refusal);
 }
 
 const isReady = ({ status }: SessionState) => status === "idle" || status === "processing";
@@ -54,6 +52,10 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
   if (answers) {
     assertSession(name);
     assertMayAnswer(from, now);
+    // The Enter after the text would allow what the dialog shows now.
+    if (from !== null && now.blockReason === "permission") {
+      throw new CliError(ErrCode.CONFLICT, "the session waits for a permission: answer it with `yaco agent answer`");
+    }
   }
   const accepts = mustBeReady ? isReady : takesText;
   const before = answers ? now : firstLook(target, accepts);

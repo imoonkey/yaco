@@ -11,8 +11,7 @@ Two agents independently design, cross-review, then align via multi-round
 discussion. The invoking agent does all the orchestration, with `yaco agent` workers.
 
 Resolve `<plan>` once with `yaco paths project --json` and substitute the value
-into the worker prompts below (see `/yaco-paths` for the layout and the
-`<active>` symlink view).
+into the worker prompts below (see `/yaco-paths` for the layout).
 
 ## Usage
 
@@ -21,7 +20,7 @@ into the worker prompts below (see `/yaco-paths` for the layout and the
 ## Doc Structure
 
 ```
-<plan>/all/<project>/
+<plan>/<project>/
   initial/
     design_claude.md          # Step 1: independent designs (can be multiple docs for large design rather than one only)
     design_codex.md
@@ -48,8 +47,8 @@ stand for the handles that `start` returns: a name in use gets a suffix.
 Start both agents in parallel. Each runs `/design` independently — no reading the other's output.
 
 ```bash
-yaco agent start claude "Run /design for: <goal>. Write your design to <plan>/all/<project>/initial/design_claude.md. Do NOT read any other design files in that folder." --name claude-design --json
-yaco agent start codex  "Run /design for: <goal>. Write your design to <plan>/all/<project>/initial/design_codex.md. Do NOT read any other design files in that folder." --name codex-design --json
+yaco agent start claude "Run /design for: <goal>. Write your design to <plan>/<project>/initial/design_claude.md. Do NOT read any other design files in that folder." --name claude-design --json
+yaco agent start codex  "Run /design for: <goal>. Write your design to <plan>/<project>/initial/design_codex.md. Do NOT read any other design files in that folder." --name codex-design --json
 ```
 
 Wait for both in parallel, as one background command; when both outcomes are `final`, read the designs:
@@ -64,8 +63,8 @@ wait
 Send each agent the other's design for review, both in parallel, again as one background command (`send --wait` takes its log cursor before it sends, so no reply is missed):
 
 ```bash
-yaco agent send claude-design "Now read <plan>/all/<project>/initial/design_codex.md and write your review to <plan>/all/<project>/initial/design_review_claude.md. Focus on correctness, gaps, and design trade-offs. End the review by stating which design is the better base for the first aligned draft: CLAUDE or CODEX." --wait --json &
-yaco agent send codex-design  "Now read <plan>/all/<project>/initial/design_claude.md and write your review to <plan>/all/<project>/initial/design_review_codex.md. Focus on correctness, gaps, and design trade-offs. End the review by stating which design is the better base for the first aligned draft: CLAUDE or CODEX." --wait --json &
+yaco agent send claude-design "Now read <plan>/<project>/initial/design_codex.md and write your review to <plan>/<project>/initial/design_review_claude.md. Focus on correctness, gaps, and design trade-offs. End the review by stating which design is the better base for the first aligned draft: CLAUDE or CODEX." --wait --json &
+yaco agent send codex-design  "Now read <plan>/<project>/initial/design_claude.md and write your review to <plan>/<project>/initial/design_review_codex.md. Focus on correctness, gaps, and design trade-offs. End the review by stating which design is the better base for the first aligned draft: CLAUDE or CODEX." --wait --json &
 wait
 ```
 
@@ -78,14 +77,14 @@ The first draft must be conservative — capture consensus, not the first mover'
 The example assumes the cross-reviews selected Claude; if they pick Codex, swap the role assignment in both prompts.
 
 ```bash
-yaco agent send claude-design "Run /align. Read all files in <plan>/all/<project>/initial/. You are CLAUDE. Alignment folder: <plan>/all/<project>/. Claude is the explicit first mover. If it is your turn, initialize alignment artifacts and write the first draft. That first draft must be conservative: capture consensus, avoid opinionated picks on unresolved questions, record every unresolved issue as a structured Open Question packet per /align Open Questions, and keep final/ to the /align Final Doc Quality Bar. Whenever an open question is resolved later, fold it into the design and delete the packet. If it is not your turn, wait." --json
-yaco agent send codex-design  "Run /align. Read all files in <plan>/all/<project>/initial/. You are CODEX. Alignment folder: <plan>/all/<project>/. Claude is the explicit first mover. Do not start drafting unless 'yaco align wait' says it is your turn. Review the first draft for missing open questions, premature opinionated decisions, and places where the final design should better reflect actual consensus. Hold final/ to the /align Final Doc Quality Bar and Open Questions to the /align packet schema. Whenever an open question gets resolved later, fold it into the design and delete the packet." --json
+yaco agent send claude-design "Run /align. Read all files in <plan>/<project>/initial/. You are CLAUDE. Alignment folder: <plan>/<project>/. Claude is the explicit first mover. If it is your turn, initialize alignment artifacts and write the first draft. That first draft must be conservative: capture consensus, avoid opinionated picks on unresolved questions, record every unresolved issue as a structured Open Question packet per /align Open Questions, and keep final/ to the /align Final Doc Quality Bar. Whenever an open question is resolved later, fold it into the design and delete the packet. If it is not your turn, wait." --json
+yaco agent send codex-design  "Run /align. Read all files in <plan>/<project>/initial/. You are CODEX. Alignment folder: <plan>/<project>/. Claude is the explicit first mover. Do not start drafting unless 'yaco align wait' says it is your turn. Review the first draft for missing open questions, premature opinionated decisions, and places where the final design should better reflect actual consensus. Hold final/ to the /align Final Doc Quality Bar and Open Questions to the /align packet schema. Whenever an open question gets resolved later, fold it into the design and delete the packet." --json
 ```
 
 **Do NOT block-wait on alignment turns (`send --wait` or `agent wait`)** — it can deadlock: steps 1 and 2 are bounded tasks that finish, but step 3 is a turn loop that can stall mid-flight. Agents self-poll via `yaco align wait` inside `/align`, but a session may go idle prematurely (stop polling) or its `wait` may return without resuming work. So monitor, and nudge the side whose turn it is:
 
 ```bash
-yaco align status <plan>/all/<project>/ --json
+yaco align status <plan>/<project>/ --json
 yaco agent status claude-design --json
 yaco agent status codex-design  --json
 ```
@@ -100,5 +99,5 @@ Repeat until `yaco align status` reports `done=true` (`next=DONE`).
 
 ## Output
 
-Final aligned design lands in `<plan>/all/<project>/final/*.md`.
+Final aligned design lands in `<plan>/<project>/final/*.md`.
 Hand off to `/implement` when ready.

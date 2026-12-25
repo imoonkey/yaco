@@ -60,6 +60,9 @@ if (yacoHome) {
   apiServerEnv.YACO_PATH = CLI_LAUNCHER
   apiServerEnv.CLAUDE_CONFIG_DIR = `${yacoHome}/providers/claude`
   apiServerEnv.CODEX_HOME = `${yacoHome}/providers/codex`
+  // The server also reads `app/server/.env` of the checkout, and a set name wins over it.
+  apiServerEnv.GROQ_API_KEY = ''
+  apiServerEnv.YACO_ALLOWED_HOSTNAMES = ''
   apiServerEnv.PATH = `${PROVIDER_BIN}:${process.env.PATH ?? ''}`
 }
 

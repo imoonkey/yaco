@@ -293,6 +293,15 @@ function matchByFields<T extends object>(
   return results
 }
 
+const HIT_LEAD_CHARS = 2
+
+/** For a place that shows only the first characters of a text: these then have the hit. */
+export function startAtHit(text: string, positions?: Set<number> | null): { text: string; positions?: Set<number> | null } {
+  const start = positions?.size ? Math.min(...positions) - HIT_LEAD_CHARS : 0
+  if (start <= 1) return { text, positions }
+  return { text: `…${text.slice(start)}`, positions: new Set([...positions!].map(at => at - start + 1)) }
+}
+
 export function fieldMatch(
   match: SearchMatch | null | undefined,
   key: SearchFieldKey,

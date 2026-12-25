@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 
+/** The session is empty for a notification about several. */
 type OpenSession = (project: string, session: string) => void
 
 // The service worker can send a tap before the app is mounted.
@@ -19,7 +20,7 @@ function takeUrlTarget(): Parameters<OpenSession> | null {
   const url = new URL(window.location.href)
   const project = url.searchParams.get('project')
   const session = url.searchParams.get('session')
-  if (!project || !session) return null
+  if (!project || session === null) return null
   url.searchParams.delete('project')
   url.searchParams.delete('session')
   window.history.replaceState(window.history.state, '', url)

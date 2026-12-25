@@ -52,7 +52,7 @@ vi.mock('../projects', () => ({
   },
 }))
 
-vi.mock('../agent', () => ({ readAllSessionsFromStateFiles: async () => state.sessions }))
+vi.mock('../agent', () => ({ askParentSession: async () => false, readAllSessionsFromStateFiles: async () => state.sessions }))
 vi.mock('../notify', () => ({ broadcastAttention: () => state.received.push('pages') }))
 vi.mock('../web-push', () => ({ deliverPush: vi.fn() }))
 vi.mock('../web-push/queue', () => ({

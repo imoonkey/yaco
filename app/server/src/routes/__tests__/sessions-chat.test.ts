@@ -381,6 +381,19 @@ describe('POST /:handle/interrupt', () => {
   })
 })
 
+describe('POST /continue-stopped', () => {
+  it('gives the names to the CLI in one call', async () => {
+    const res = await post('/continue-stopped', { sessions: ['one', 'two'] })
+    expect(res.status).toBe(200)
+    expect(recorded('yaco.argv')).toBe('agent\ncontinue\none\ntwo\n--json\n')
+  })
+
+  it.each([[undefined], [[]], [['--all']], ['one']])('refuses %j', async (sessions) => {
+    expect((await post('/continue-stopped', { sessions })).status).toBe(400)
+    expect(recorded('yaco.argv')).toBeNull()
+  })
+})
+
 describe('GET /:handle/suggestion', () => {
   const get = async (handle: string) => {
     const res = await sessionRoutes.request(`/${handle}/suggestion`)

@@ -33,7 +33,7 @@ vi.mock('../constants', () => ({
   YACO_PATH: 'yaco',
 }))
 
-import { readAllSessionsFromStateFiles, readSessionsFromStateFiles, type AgentSessionState } from '../agent'
+import { readAllSessionsFromStateFiles, readSessionsFromStateFiles, readSessionTree, type AgentSessionState } from '../agent'
 import { NOTICE_MAX } from 'yaco-cli/core/agent'
 
 function writeStateFile(dir: string, handle: string, overrides: Partial<AgentSessionState> = {}) {
@@ -157,6 +157,40 @@ describe('readSessionsFromStateFiles', () => {
     const all = await readAllSessionsFromStateFiles([project()])
     expect(Object.fromEntries(all.map(({ name, parentSession }) => [name, parentSession]))).toEqual({
       main: undefined, old: undefined, new: 'main', unknown: 'main', orphan: 'gone',
+    })
+  })
+
+  describe('readSessionTree', () => {
+    const projects = [{ name: 'a', path: '/work/a' }, { name: 'b', path: '/work/b' }]
+    const tree = async (index: number) =>
+      Object.fromEntries((await readSessionTree(projects[index]!, projects)).map(({ name, project }) => [name, project]))
+    const write = (handle: string, sessionPath: string, parentSession?: string, over: Partial<AgentSessionState> = {}) =>
+      writeStateFile(mockedSessionsDir, handle, { sessionPath, parentSession, ...over })
+
+    it('has the descendants of its sessions that run elsewhere, with their own project', async () => {
+      write('lead', '/work/a')
+      write('child', '/work/b', 'lead')
+      write('grandchild', '/other/place', 'child')
+      write('back', '/work/a/sub', 'grandchild')
+      write('stranger', '/work/b')
+      expect(await tree(0)).toEqual({ lead: 'a', child: 'b', grandchild: 'place', back: 'a' })
+      expect(await tree(1)).toEqual({ child: 'b', grandchild: 'place', back: 'a', stranger: 'b' })
+      const all = await readAllSessionsFromStateFiles(projects)
+      expect(all.map(({ name, project }) => `${name} ${project}`).sort()).toEqual(['back a', 'child b', 'lead a', 'stranger b'])
+    })
+
+    it('leaves a child at home only when its parent has ended or is another session now', async () => {
+      write('orphan', '/work/b', 'gone')
+      write('lead', '/work/a', undefined, { createdAt: '2026-12-02T00:00:00.000Z' })
+      write('old', '/work/b', 'lead', { parentCreatedAt: '2026-12-01T00:00:00.000Z' })
+      expect(await tree(0)).toEqual({ lead: 'a' })
+      expect(await tree(1)).toEqual({ orphan: 'b', old: 'b' })
+    })
+
+    it('ends in a cycle', async () => {
+      write('x', '/work/a', 'y')
+      write('y', '/work/b', 'x')
+      expect(await tree(0)).toEqual({ x: 'a', y: 'b' })
     })
   })
 

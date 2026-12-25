@@ -1,9 +1,10 @@
 import { buildSessionLineage, type SessionLineageRow } from './sessionLineage'
 import type { AgentSession } from '../types'
 
-/** What the attention feed says about a session: it is in "Needs you" or in "Your turn" of the bell. */
+/** What the attention feed says about a session: it is in "Needs you" or in "Your turn" of the bell,
+ * or its parent has its permission request now, which is not in the bell. */
 export interface SessionWait {
-  kind: 'needs-you' | 'ready'
+  kind: 'needs-you' | 'ready' | 'with-parent'
   since: number
 }
 
@@ -50,7 +51,7 @@ export function placeSessions(
   }
 
   const placed = subtrees.map((rows) => {
-    const waits = rows.flatMap(row => waitOf(row.session.name) ?? [])
+    const waits = rows.flatMap(row => waitOf(row.session.name) ?? []).filter(wait => wait.kind !== 'with-parent')
     const urgent = waits.filter(wait => wait.kind === 'needs-you')
     const group: SessionGroup = isPinned(rows[0].session.name) ? 'Pinned'
       : urgent.length > 0 ? 'Needs you'

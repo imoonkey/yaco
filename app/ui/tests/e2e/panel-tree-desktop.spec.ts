@@ -31,7 +31,7 @@ import {
 //   - tasks-active keeps the activity column docked (migrated from the legacy
 //     close-surface case).
 
-const VHANDLE = 4 // The gap between two panes (index.css .resize-handle-v)
+const VHANDLE = 2 // The gap between two panes (index.css .resize-handle-v)
 const EDGE = 4 // The ground at each side of the panes (index.css .workspace-tree)
 const DOCK = 220 // default dock split basis
 const ACTIVITY = 280 // default activity split basis
@@ -300,6 +300,33 @@ test.describe('Desktop tree renderer — resize persistence', () => {
     await waitForAppReady(page)
     await page.waitForTimeout(1500)
     expectApproxSize(await heightOf(projectsLeaf(page)), startH + dy, 18)
+  })
+
+  test('the gap between two panes is 2 px, and a pointer beside it takes it', async ({ page, request }) => {
+    await treeWorkspace(page, request)
+    await openFileViaSearch(page, 'README')
+    await mainNode(page).locator('.cm-content').first().click()
+    await page.keyboard.press('Meta+\\')
+    await expect(group(page, 'group:2')).toBeVisible()
+    await group(page, 'group:2').getByTestId('split-group-down').click()
+    await expect(group(page, 'group:3')).toBeVisible()
+    const box = async (id: string) => (await group(page, id).boundingBox())!
+    const [one, two, three] = [await box('group:1'), await box('group:2'), await box('group:3')]
+    expect(two.x - (one.x + one.width)).toBeCloseTo(2, 1)
+    expect(three.y - (two.y + two.height)).toBeCloseTo(2, 1)
+
+    const drag = async (x: number, y: number, dx: number, dy: number) => {
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x + dx, y + dy, { steps: 8 })
+      await expect(page.locator('.resize-handle[data-dragging]')).toHaveCount(1)
+      await page.mouse.up()
+    }
+    await drag(two.x + 4, two.y + two.height * 0.25, -60, 0)
+    await expect.poll(async () => (await box('group:1')).width).toBeLessThan(one.width - 46)
+    const x = (await box('group:3')).x + 60
+    await drag(x, three.y + 4, 0, -60)
+    await expect.poll(async () => (await box('group:2')).height).toBeLessThan(two.height - 46)
   })
 
   test('dragging the divider between files and changes, and those of split editors, persists', async ({ page, request }) => {

@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { Pin, FolderGit2, ChevronRight, CircleX } from 'lucide-react'
+import { Pin, Folder, FolderGit2, ChevronRight, CircleX } from 'lucide-react'
 import { ProviderIcon } from '../components/SessionIcons'
 import { getProviderUi, startableProviders } from '../lib/providerUi'
 
@@ -12,9 +12,9 @@ import { shortAge } from '../lib/shortAge'
 import { sanitizeSummary } from './sanitizeSummary'
 import { STARTING_SESSION_PREFIX } from './useWorkspaceSessions'
 import { SearchHighlightedText } from './SearchHighlightedText'
-import { fieldMatch, type SearchMatch } from './sessionSearch'
+import { fieldMatch, startAtHit, type SearchMatch } from './sessionSearch'
 import { namesWorktree } from './sessionGroups'
-import type { AgentSession, BlockReason, SessionStatus } from '../types'
+import type { AgentSession, BlockReason } from '../types'
 import type { AttentionBadge } from '../hooks/useAttention'
 import { isImeKey } from '../lib/typing'
 
@@ -28,7 +28,8 @@ const PIN_ICON_STYLE: React.CSSProperties = { transform: 'rotate(45deg)', transf
 
 const continueProviders = startableProviders.filter(provider => provider !== 'shell')
 
-function stateKind(status: SessionStatus, yourTurn: boolean): StateKind {
+function stateKind({ status, idleReason }: AgentSession, yourTurn: boolean): StateKind {
+  if (idleReason === 'limit') return 'stopped'
   if (status === 'blocked') return 'waits'
   if (status === 'crashed' || status === 'starting') return status
   if (status === 'processing') return 'works'
@@ -44,11 +45,13 @@ const BLOCK_REASON_LABEL: Record<BlockReason, string> = {
 // eslint-disable-next-line react-refresh/only-export-components
 export function waitLabel(session: AgentSession): string | null {
   if (session.status === 'blocked') return session.blockReason ? BLOCK_REASON_LABEL[session.blockReason] : 'Needs you'
+  if (session.idleReason === 'limit') return 'Usage limit'
   return session.status === 'crashed' ? `Crashed (exit ${session.exitCode ?? '?'})` : null
 }
 
 export function SessionItem({
   session,
+  otherProject,
   newName,
   isActive,
   focused,
@@ -60,6 +63,7 @@ export function SessionItem({
   rollupBadge,
   ask,
   yourTurn = false,
+  withParent = false,
   waitSince,
   lines = 2,
   shortcutIndex,
@@ -78,6 +82,8 @@ export function SessionItem({
   onDrop,
 }: {
   session: AgentSession
+  /** Its project, when that is not the project of the list. */
+  otherProject?: string
   /** The server still renames it. */
   newName?: string
   isActive: boolean
@@ -93,6 +99,8 @@ export function SessionItem({
   ask?: string | null
   /** The session has an unread result in the bell. */
   yourTurn?: boolean
+  /** Its parent has its permission request now, so nothing is for the user yet. */
+  withParent?: boolean
   /** When the wait in the bell began (epoch ms); it orders the list. */
   waitSince?: number
   /** Height of the row. The list decides it, so that a new state does not move the rows below. */
@@ -149,7 +157,8 @@ export function SessionItem({
   const isPlaceholder = session.name.startsWith(STARTING_SESSION_PREFIX)
   const displayName = isPlaceholder ? 'Starting…' : session.name
   const summary = sanitizeSummary(session.summary, session.name)
-  const lead = waitLabel(session)
+  const lead = withParent ? 'Asked its parent' : waitLabel(session)
+  const leadColor = withParent ? 'var(--sol-text-faint)' : session.status === 'crashed' ? 'var(--sol-red)' : 'var(--sol-orange)'
   const nameMatch = fieldMatch(searchMatch, 'name')
   const summaryMatch = fieldMatch(searchMatch, 'summary')
   const worktreeMatch = fieldMatch(searchMatch, 'worktree')
@@ -159,29 +168,24 @@ export function SessionItem({
   const extraSnippet = snippet && !summarySnippet && !worktreeSnippet ? snippet : null
   const summaryText = summarySnippet?.text ?? summary
   const summaryPositions = summarySnippet?.positions ?? summaryMatch?.positions
-  const worktreeText = worktreeSnippet?.text ?? session.worktree ?? ''
 
   const companionColor = 'var(--sol-text-faint)'
 
-  const waits = lead !== null || yourTurn || !!ask
+  const waits = (lead !== null && !withParent) || yourTurn || !!ask
   // What the agent asks or said last, else what it was asked to do.
-  const notice = (lead !== null || yourTurn) && !summaryMatch && !summarySnippet ? session.notice : undefined
+  const said = session.idleReason === 'limit' ? session.notice?.replace(/^You've hit your [^·]*· /, '') : session.notice
+  const notice = (lead !== null || yourTurn) && !summaryMatch && !summarySnippet ? said : undefined
   const since = waitSince ?? Date.parse(session.statusEnteredAt ?? '')
   const compact = lines === 1
-  const worktreeIcon = !worktreeMatch && namesWorktree(session)
+  const worktreeName = startAtHit(worktreeSnippet?.text ?? session.worktree ?? '', (worktreeSnippet ?? worktreeMatch)?.positions)
+  const showsWorktree = !!session.worktree && !namesWorktree(session) && (!otherProject || !!worktreeMatch)
   const summaryNode = summaryText && (
     <SearchHighlightedText text={summaryText} positions={summaryPositions} />
   )
   const says = (
     <>
-      {lead && <span className="font-semibold mr-1.5" style={{ color: session.status === 'crashed' ? 'var(--sol-red)' : 'var(--sol-orange)' }}>{lead}</span>}
+      {lead && <span className="font-semibold mr-1.5" style={{ color: leadColor }}>{lead}</span>}
       {!lead && ask && <span className="font-semibold mr-1.5" style={{ color: 'var(--sol-orange)' }}>{ask}</span>}
-      {session.worktree && !worktreeIcon && (
-        <span className="mr-1.5 whitespace-nowrap">
-          <FolderGit2 size={10} className="inline align-[-1px] mr-0.5" />
-          <SearchHighlightedText text={worktreeText} positions={worktreeSnippet?.positions ?? worktreeMatch?.positions} />
-        </span>
-      )}
       {notice ?? summaryNode}
     </>
   )
@@ -222,7 +226,7 @@ export function SessionItem({
           <ChevronRight size={12} aria-hidden="true" style={{ transform: collapsed ? undefined : 'rotate(90deg)' }} />
         </button>
       ) : <span className="shrink-0 w-3.5" />}
-      <StateMark kind={stateKind(session.status, yourTurn)} label={lead ? (session.status === 'blocked' ? `blocked: ${lead}` : lead) : yourTurn ? (session.status === 'idle' ? 'Your turn' : 'Replied') : session.status} />
+      <StateMark kind={withParent ? 'works' : stateKind(session, yourTurn)} label={lead ? (session.status === 'blocked' ? `blocked: ${lead}` : lead) : yourTurn ? (session.status === 'idle' ? 'Your turn' : 'Replied') : session.status} />
       {renaming ? (
         <input
           ref={inputRef}
@@ -244,7 +248,7 @@ export function SessionItem({
             {isPlaceholder ? (
               <span className="font-medium" style={{ color: companionColor }}>{displayName}</span>
             ) : (
-              <span className={`truncate ${compact ? 'shrink-0 max-w-[75%]' : 'min-w-0'}`} title={newName ?? session.name}>
+              <span className={`truncate ${compact && !showsWorktree && !otherProject ? 'min-w-0 max-w-[75%]' : 'min-w-0'}`} title={newName ?? session.name}>
                 <SearchHighlightedText text={newName ?? session.name} positions={newName ? undefined : nameMatch?.positions} className={waits ? 'font-semibold' : 'font-medium'} />
               </span>
             )}
@@ -270,15 +274,32 @@ export function SessionItem({
                 not managed
               </span>
             )}
-            {compact && <span className="min-w-0 truncate text-ui-sm" style={{ color: companionColor }} title={notice ?? lead ?? ask ?? undefined}>{says}</span>}
-            <span className="ml-auto shrink-0 flex items-center gap-1">
+            {compact && <span className="min-w-0 flex-1 truncate text-ui-sm" style={{ color: companionColor }} title={notice ?? lead ?? ask ?? undefined}>{says}</span>}
+            <span className="session-line-end ml-auto flex items-center gap-1">
               {rollupBadge && <BadgeCount count={rollupBadge.count} color={rollupBadge.color} />}
               {!isPlaceholder && (
                 <span className="session-end">
                   <span className="session-meta flex items-center gap-1 text-ui-xs tabular-nums" style={{ color: companionColor }}>
                     {pinned && <Pin size={10} aria-label="Pinned" style={PIN_ICON_STYLE} />}
-                    {worktreeIcon && <FolderGit2 size={11} aria-label={`worktree ${session.worktree}`} />}
-                    <span style={{ color: isActive || focused ? 'var(--sol-blue)' : 'var(--sol-text)' }}><ProviderIcon provider={session.provider} className="w-3 h-3" /></span>
+                    {otherProject && (
+                      <span className="session-place items-center gap-1" title={otherProject}>
+                        <span aria-hidden="true" className="truncate max-w-[14ch]">
+                          <SearchHighlightedText text={otherProject} positions={fieldMatch(searchMatch, 'project')?.positions} />
+                        </span>
+                        <Folder size={11} className="shrink-0" aria-label={`project ${otherProject}`} />
+                      </span>
+                    )}
+                    {session.worktree && (
+                      <span className={`items-center gap-1 ${showsWorktree ? 'session-place' : 'flex'}`} title={session.worktree}>
+                        {showsWorktree && (
+                          <span aria-hidden="true" className="truncate max-w-[14ch]">
+                            <SearchHighlightedText {...worktreeName} />
+                          </span>
+                        )}
+                        <FolderGit2 size={11} className="shrink-0" aria-label={`worktree ${session.worktree}`} />
+                      </span>
+                    )}
+                    <span className="w-3" style={{ color: isActive || focused ? 'var(--sol-blue)' : 'var(--sol-text)' }}><ProviderIcon provider={session.provider} className="w-3 h-3" /></span>
                     <span className="min-w-[20px] text-right" title={since ? `Since ${new Date(since).toLocaleString()}` : undefined}>{shortAge(since)}</span>
                   </span>
                   <span className="session-actions">

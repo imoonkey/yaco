@@ -162,6 +162,15 @@ describe("the workspace-root install links packages/*", () => {
     expect(JSON.parse(r.stdout).data.actions).toContain(`npm install in ${repoRoot}`);
   }, 120_000);
 
+  it("runs nothing in a checkout that is only the current folder", () => {
+    const env: NodeJS.ProcessEnv = { ...process.env };
+    delete env["YACO_REPO_ROOT"];
+    const r = runCli(["install", "--skip-hooks", "--skip-links", "--skip-doctor", "--json"], { cwd: repoRoot, env });
+    expect(JSON.parse(r.stdout).data.actions).toContainEqual(expect.stringContaining("skipped npm install and registry"));
+    expect(sidecarLink(repoRoot)).toBeUndefined();
+    expect(existsSync(join(sandbox, "yaco", "projects.json"))).toBe(false);
+  }, 120_000);
+
   it("installing in the app member alone does NOT link it — the regression this replaced", async () => {
     // The control. `npm install` inside `app/server` is what the step used to
     // do, and it is why a clean clone could not resolve `yaco-codex-transcribe`.

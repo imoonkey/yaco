@@ -462,7 +462,7 @@ test.describe('Mobile pane flow characterization', () => {
     await expect(page.locator('.cm-content')).toContainText('mobile test content')
 
     // Sessions section should NOT be visible (we're in editor pane)
-    await expect(page.locator('text=Sessions').first()).not.toBeVisible()
+    await expect(page.getByText('Sessions', { exact: true }).first()).not.toBeVisible()
 
     // Cleanup
     await deleteTestFile(page, project.name, testFile)
