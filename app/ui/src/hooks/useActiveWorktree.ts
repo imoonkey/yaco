@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { store } from '../lib/storage'
 import { useProjectWorktrees, type WorktreeInfo } from './useProjectWorktrees'
 
+const NO_WORKTREES: WorktreeInfo[] = []
+
 const storageKey = (project: string) => `yaco-worktree:${project}`
 
 const loadWorktree = (project: string) => project ? localStorage.getItem(storageKey(project)) : null
@@ -16,7 +18,7 @@ export function useActiveWorktree(project: string): {
   activeWorktree: string | null
   setActiveWorktree: (id: string | null) => void
 } {
-  const worktrees = useProjectWorktrees(project || null)
+  const { worktrees, current } = useProjectWorktrees(project || null)
   const [activeWorktree, setActiveWorktree] = useState(() => loadWorktree(project))
 
   // During render: the workspace of a project must never mount with the worktree of another one.
@@ -24,8 +26,7 @@ export function useActiveWorktree(project: string): {
   if (project !== prevProject) {
     setPrevProject(project)
     setActiveWorktree(loadWorktree(project))
-  } else if (activeWorktree && worktrees.length > 0 && !worktrees.some(w => w.id === activeWorktree)) {
-    // The list always has the primary once loaded, so an empty one is "not loaded yet".
+  } else if (activeWorktree && current && worktrees.length > 0 && !worktrees.some(w => w.id === activeWorktree)) {
     setActiveWorktree(null)
   }
 
@@ -33,5 +34,7 @@ export function useActiveWorktree(project: string): {
     if (!project) return
     saveWorktree(project, activeWorktree)
   }, [project, activeWorktree])
-  return { worktrees, activeWorktree, setActiveWorktree }
+  // An old list without the active one would show the primary as the active one.
+  const lacksActive = !current && activeWorktree && !worktrees.some(w => w.id === activeWorktree)
+  return { worktrees: lacksActive ? NO_WORKTREES : worktrees, activeWorktree, setActiveWorktree }
 }

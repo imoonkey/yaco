@@ -104,7 +104,7 @@ type GroupTab =
 
 ## useApi.ts
 
-Generic data fetching layer. All hooks follow the same pattern: immediate fetch, SSE-triggered refresh, fallback polling interval. Exports `appendWorktree(url, worktree?)` helper that appends `?worktree=<abspath>` (url-encoded) to any API URL when a worktree is selected — the value is the worktree's absolute path, validated server-side against `git worktree list`. Used by all file/git hooks. `usePolling` catch block sets `loading=false` on error (retains previous `data`) — prevents stuck loading state after transient network failures (e.g., sleep/wake). When its fetcher changes (another worktree), `data` is null and `loading` true until the new answer.
+Generic data fetching layer. All hooks follow the same pattern: immediate fetch, SSE-triggered refresh, fallback polling interval. Exports `appendWorktree(url, worktree?)` helper that appends `?worktree=<abspath>` (url-encoded) to any API URL when a worktree is selected — the value is the worktree's absolute path, validated server-side against `git worktree list`. Used by all file/git hooks. `usePolling` catch block sets `loading=false` on error (retains previous `data`) — prevents stuck loading state after transient network failures (e.g., sleep/wake). When its fetcher changes (another worktree), `data` is the last known answer for its `last.key` or null, `current` is false and `loading` true until the new answer. -> See: [Last known lists](state.md#last-known-lists)
 
 ### Data Hooks
 
@@ -147,13 +147,13 @@ Behavior:
 
 `useFileTree` uses lazy loading (VS Code pattern):
 - Returns `{ data, error, refresh, expandDir, patchTree }`
-- Initial load fetches only root-level entries (dirs have `children: []`)
+- Initial load fetches only root-level entries (dirs have `children: []`); the last known root shows until they are there
 - `expandDir(path)` fetches one directory's children on demand via `/api/files/:project/children?dir=path`
 - `patchTree(fn)` exposes the tree setter for optimistic mutations from FileExplorer
 - Tracks loaded directories in a `Set`; skips re-fetch for already-loaded dirs
 - SSE `filetree` refresh re-fetches root + all expanded dirs in batches of 6, one cycle at a time (`coalesce`). A cycle that started before a `patchTree` changes nothing, and a folder that was opened during a cycle keeps its rows
-- **Worktree race guard (design §P3)**: root load (`loadRoot`), child loads (`expandDir`), and the SSE refresh all capture their `worktree` and drop a result whose captured worktree ≠ current — on both the success and the failure path (a stale failure never `setError`s on the new worktree nor deletes its `loadedDirs`). The current-worktree ref is updated in a `useLayoutEffect`, so it is current before any fetch callback runs; a per-worktree-epoch AbortController cancels the previous worktree's in-flight loads. With no remount, the load effect also **clears `data` + `loadedDirs` pre-paint (`useLayoutEffect`)** on a worktree switch, so the explorer never renders the old worktree's rows (which a destructive op — delete/move/rename — would otherwise execute against the newly selected worktree).
-- Focus/visibility-triggered refresh
+- **Worktree race guard (design §P3)**: root load (`loadRoot`), child loads (`expandDir`), and the SSE refresh all capture their `worktree` and drop a result whose captured worktree ≠ current — on both the success and the failure path (a stale failure never `setError`s on the new worktree nor deletes its `loadedDirs`). The current-worktree ref is updated in a `useLayoutEffect`, so it is current before any fetch callback runs; a per-worktree-epoch AbortController cancels the previous worktree's in-flight loads. With no remount, the load effect also **replaces `data` with the last known root of the new worktree, or null, and clears `loadedDirs` pre-paint (`useLayoutEffect`)** on a worktree switch, so the explorer never renders the old worktree's rows (which a destructive op — delete/move/rename — would otherwise execute against the newly selected worktree).
+- A focus of the window refreshes too; a wake does it through `useSSERefresh`
 
 ### Mutation Functions
 

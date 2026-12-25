@@ -46,6 +46,30 @@ describe('WorkspaceTextSearch', () => {
     await screen.findByText('ripgrep (rg) is not installed')
   })
 
+  it('searches 150 ms after the last key, and a new key stops the older search', async () => {
+    vi.useFakeTimers()
+    try {
+      const signals: AbortSignal[] = []
+      vi.stubGlobal('fetch', vi.fn((_url: string, { signal }: RequestInit) => { signals.push(signal!); return new Promise(() => {}) }))
+      render(search(null))
+      const input = screen.getByPlaceholderText('Search in files...')
+      fireEvent.change(input, { target: { value: 'need' } })
+      vi.advanceTimersByTime(149)
+      expect(signals).toHaveLength(0)
+      vi.advanceTimersByTime(1)
+      expect(signals).toHaveLength(1)
+      fireEvent.change(input, { target: { value: 'needl' } })
+      expect(signals[0].aborted).toBe(true)
+      expect(screen.getByText('Searching...')).toBeTruthy()
+      fireEvent.change(input, { target: { value: 'ne' } })
+      expect(screen.queryByText('Searching...')).toBeNull()
+      vi.advanceTimersByTime(1000)
+      expect(signals).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('clears the results when the query is deleted', async () => {
     const urls = stubSearch()
     render(search(null))

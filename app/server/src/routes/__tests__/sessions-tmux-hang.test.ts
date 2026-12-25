@@ -33,7 +33,7 @@ it('GET / answers when tmux does not, and keeps the shell session but no tmux pr
   const list = async () => (await sessionRoutes.request('/')).json()
   const start = Date.now()
   for (const sessions of await Promise.all([list(), list()])) {
-    expect(sessions).toEqual([{ name: 'shell-1', provider: 'shell', status: 'idle', project: 'p', summary: '' }])
+    expect(sessions).toEqual([{ name: 'shell-1', provider: 'shell', status: 'idle', project: 'p', createdAt: expect.any(String), summary: '' }])
   }
   expect(Date.now() - start).toBeLessThan(3_000)
   expect(existsSync(join(dir, 'shell-1.json'))).toBe(true)

@@ -6,6 +6,7 @@ import type { ChatPage } from '../chat/transcript'
 import type { SearchEntry } from '../lib/fuzzySearch'
 import { useSSERefresh, type RefreshScope } from './useSSE'
 import { assertOk, errorText } from '../lib/apiError'
+import { lastAnswers, type LastAnswers } from '../lib/lastAnswers'
 import { coalesce, keepEqual } from '../lib/refresh'
 import { write, WRITE_LIMIT_MS } from '../lib/write'
 
@@ -44,12 +45,26 @@ async function batchMap<T, R>(items: T[], fn: (item: T) => Promise<R>, limit = 6
 
 export type AsyncData<T> = { data: T | null; error: Error | null; loading: boolean }
 
+/** Enough for the projects and worktrees that a user goes between. */
+const KEPT_LISTS = 40
+
 /** No request in a hidden document: the stream opens again when it is shown and refreshes all. */
 export function usePolling<T>(
   fetcher: (signal: AbortSignal) => Promise<T>, intervalMs: number, sseChannel?: string,
-  { scope, onAnswer }: { scope?: RefreshScope; onAnswer?: (answer: T) => void } = {},
-): AsyncData<T> & { refresh: () => Promise<void> } {
-  const [data, setData] = useState<T | null>(null)
+  { scope, onAnswer, last }: {
+    scope?: RefreshScope
+    onAnswer?: (answer: T) => void
+    /** `data` starts with the last answer for this key. */
+    last?: { answers: LastAnswers<T>; key: string }
+  } = {},
+): AsyncData<T> & {
+  /** `data` is an answer to this fetcher and not a kept one. */
+  current: boolean
+  refresh: () => Promise<void>
+} {
+  const kept = () => (last ? last.answers.get(last.key) : null)
+  const [data, setData] = useState<T | null>(kept)
+  const [current, setCurrent] = useState(false)
   const [error, setError] = useState<Error | null>(null)
   const [loading, setLoading] = useState(true)
   const activeRef = useRef<typeof fetcher | null>(null)
@@ -57,12 +72,13 @@ export function usePolling<T>(
   const [source, setSource] = useState(() => fetcher)
   if (source !== fetcher) {
     setSource(() => fetcher)
-    setData(null)
+    setData(kept())
+    setCurrent(false)
     setError(null)
     setLoading(true)
   }
-  const onAnswerRef = useRef(onAnswer)
-  useEffect(() => { onAnswerRef.current = onAnswer })
+  const latestRef = useRef({ onAnswer, last })
+  useEffect(() => { latestRef.current = { onAnswer, last } })
 
   // eslint-disable-next-line react-hooks/refs
   const refresh = useMemo(() => coalesce(async (signal) => {
@@ -76,9 +92,14 @@ export function usePolling<T>(
     try {
       const answer = await fetcher(signal)
       if (outdated()) return
-      setData(prev => keepEqual(prev, answer))
+      const { onAnswer, last } = latestRef.current
+      const lastAnswer = last?.answers.get(last.key)
+      const next = lastAnswer ? keepEqual<T>(lastAnswer, answer) : answer
+      last?.answers.set(last.key, next)
+      setData(prev => keepEqual(prev, next))
+      setCurrent(true)
       setError(null)
-      onAnswerRef.current?.(answer)
+      onAnswer?.(answer)
     } catch (e) {
       if (outdated()) return
       setError(e instanceof Error ? e : new Error(String(e)))
@@ -95,7 +116,7 @@ export function usePolling<T>(
     return () => { activeRef.current = null; clearInterval(id) }
   }, [fetcher, refresh, intervalMs])
 
-  return { data, error, loading, refresh }
+  return { data, error, loading, current, refresh }
 }
 
 export function useProjects() {
@@ -250,16 +271,25 @@ export function useSessionCounts() {
   return usePolling(fetcher, 30_000, 'sessions')
 }
 
-export function useSessions(projectName?: string | null, onAnswer?: (sessions: AgentSession[]) => void) {
-  const fetcher = useCallback(
-    (signal: AbortSignal) => fetchJson<AgentSession[]>(projectName ? `/sessions?project=${encodeURIComponent(projectName)}` : '/sessions', signal),
-    [projectName]
-  )
-  return usePolling(fetcher, 30_000, 'sessions', { onAnswer })
+export function fetchSessions(projectName?: string | null, signal?: AbortSignal): Promise<AgentSession[]> {
+  return fetchJson(projectName ? `/sessions?project=${encodeURIComponent(projectName)}` : '/sessions', signal)
 }
 
+const keptSessions = lastAnswers<AgentSession[]>(KEPT_LISTS)
+
+export function useSessions(projectName?: string | null, onAnswer?: (sessions: AgentSession[]) => void) {
+  const fetcher = useCallback((signal: AbortSignal) => fetchSessions(projectName, signal), [projectName])
+  return usePolling(fetcher, 30_000, 'sessions', { onAnswer, last: { answers: keptSessions, key: projectName ?? '' } })
+}
+
+const placeKey = (projectName: string | null, worktree?: string | null) => `${projectName}:${worktree ?? ''}`
+
+/** Without the rows of open folders: a tree that opens again has all folders closed. */
+const keptRoots = lastAnswers<FileNode[]>(KEPT_LISTS)
+
 export function useFileTree(projectName: string | null, worktree?: string | null) {
-  const [data, setData] = useState<FileNode[] | null>(null)
+  const key = placeKey(projectName, worktree)
+  const [data, setData] = useState<FileNode[] | null>(() => keptRoots.get(key))
   const [error, setError] = useState<Error | null>(null)
   const loadedDirsRef = useRef(new Set<string>())
   /** Each optimistic change of the tree. A refresh that started before one is outdated. */
@@ -273,6 +303,7 @@ export function useFileTree(projectName: string | null, worktree?: string | null
       const root = await fetchJson<FileNode[]>(appendWorktree(`/files/${encodeURIComponent(projectName)}`, worktree), signal)
       // A switch can come after the answer, and an abort does not stop this then.
       if (signal.aborted) return
+      keptRoots.set(key, root)
       setData(root)
       setError(null)
       loadedDirsRef.current.clear()
@@ -280,22 +311,7 @@ export function useFileTree(projectName: string | null, worktree?: string | null
       if (signal.aborted) return
       setError(e instanceof Error ? e : new Error(String(e)))
     }
-  }, [projectName, worktree])
-
-  // Clear before the paint: a delete or a rename on a row of the old worktree would act on the new
-  // one.
-  useLayoutEffect(() => {
-    const ac = new AbortController()
-    wtAbortRef.current = ac
-    activeRootRef.current = loadRoot
-    /* eslint-disable react-hooks/set-state-in-effect */
-    setData(null)
-    setError(null)
-    /* eslint-enable react-hooks/set-state-in-effect */
-    loadedDirsRef.current.clear()
-    void loadRoot(ac.signal)
-    return () => { ac.abort(); activeRootRef.current = null }
-  }, [loadRoot])
+  }, [projectName, worktree, key])
 
   const mergeChildren = useCallback((dirPath: string, children: FileNode[]) => {
     setData(prev => {
@@ -344,6 +360,7 @@ export function useFileTree(projectName: string | null, worktree?: string | null
         }
       })
       if (outdated()) return
+      keptRoots.set(key, root)
       let tree = root
       for (const r of results) {
         if (r) tree = updateNodeChildren(tree, r.dirPath, r.children)
@@ -356,20 +373,35 @@ export function useFileTree(projectName: string | null, worktree?: string | null
     } catch (e) {
       if (!outdated()) setError(e instanceof Error ? e : new Error(String(e)))
     }
-  }, [projectName, worktree, loadRoot])
+  }, [projectName, worktree, key, loadRoot])
   // eslint-disable-next-line react-hooks/refs
   const refreshExpanded = useMemo(() => coalesce(reload), [reload])
+
+  // Replace the rows before the paint: a delete or a rename on a row of the old worktree would act
+  // on the new one.
+  useLayoutEffect(() => {
+    const ac = new AbortController()
+    wtAbortRef.current = ac
+    activeRootRef.current = loadRoot
+    const root = keptRoots.get(key)
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setData(root)
+    setError(null)
+    /* eslint-enable react-hooks/set-state-in-effect */
+    loadedDirsRef.current.clear()
+    // A folder that opens in the kept rows keeps its rows only over a refresh.
+    void (root ? refreshExpanded() : loadRoot(ac.signal))
+    return () => { ac.abort(); activeRootRef.current = null }
+  }, [key, loadRoot, refreshExpanded])
 
   useSSERefresh('filetree', refreshExpanded, { project: projectName, worktree: worktree ?? null })
 
   useEffect(() => {
     const onForeground = () => { if (!document.hidden) void refreshExpanded() }
     window.addEventListener('focus', onForeground)
-    document.addEventListener('visibilitychange', onForeground)
     const id = window.setInterval(() => { void refreshExpanded() }, FILE_TREE_FALLBACK_MS)
     return () => {
       window.removeEventListener('focus', onForeground)
-      document.removeEventListener('visibilitychange', onForeground)
       window.clearInterval(id)
     }
   }, [refreshExpanded])
@@ -378,8 +410,10 @@ export function useFileTree(projectName: string | null, worktree?: string | null
 
   const patchTree: typeof setData = useCallback((change) => {
     patchesRef.current++
+    const root = typeof change === 'function' ? change(keptRoots.get(key)) : change
+    if (root) keptRoots.set(key, root)
     setData(change)
-  }, [])
+  }, [key])
 
   return { data, error, refresh: refreshExpanded, expandDir, patchTree, clearLoadedDirs }
 }
@@ -550,12 +584,17 @@ export interface GitStatusResponse {
   stats?: { added: number; deleted: number }
 }
 
+const keptGitStatus = lastAnswers<GitStatusResponse>(KEPT_LISTS)
+
 export function useGitStatus(projectName: string | null, worktree?: string | null) {
   const fetcher = useCallback(
     (signal: AbortSignal) => projectName ? fetchJson<GitStatusResponse>(appendWorktree(`/git/${encodeURIComponent(projectName)}/status`, worktree), signal) : Promise.resolve({ changes: [], stale: false }),
     [projectName, worktree]
   )
-  return usePolling(fetcher, 30_000, 'git', { scope: { project: projectName, worktree: worktree ?? null } })
+  return usePolling(fetcher, 30_000, 'git', {
+    scope: { project: projectName, worktree: worktree ?? null },
+    last: { answers: keptGitStatus, key: placeKey(projectName, worktree) },
+  })
 }
 
 export function useHistory(projectName: string | null): AsyncData<HistorySession[]> & { refresh: () => Promise<void> } {

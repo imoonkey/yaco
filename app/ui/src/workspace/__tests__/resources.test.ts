@@ -44,6 +44,7 @@ export type _GitResourceIsExplicit = Expect<Equal<WorkspaceGitResource, {
 export type _SessionsResourceIsExplicit = Expect<Equal<WorkspaceSessionsResource, {
   projectSessions: AgentSession[]
   launching: ReadonlySet<string>
+  renaming: ReadonlyMap<string, string>
   followStart: (name: string) => Promise<boolean>
   orderedSessions: AgentSession[]
   pinnedSet: Set<string>
@@ -51,12 +52,12 @@ export type _SessionsResourceIsExplicit = Expect<Equal<WorkspaceSessionsResource
   getSessionBadge: (name: string) => AttentionBadge | null
   getSessionWait: (name: string) => SessionWait | undefined
   startSession: (provider: SessionProvider) => Promise<void>
-  continueSession: (name: string, provider: SessionProvider) => Promise<void>
-  killSession: (session: Pick<AgentSession, 'name' | 'provider'>) => Promise<void>
-  renameSession: (oldName: string, newName: string) => Promise<void>
+  continueSession: (row: AgentSession, provider: SessionProvider) => Promise<void>
+  killSession: (row: AgentSession) => Promise<void>
+  renameSession: (row: AgentSession, newName: string) => Promise<void>
   togglePin: (name: string) => void
   reorderPinned: (fromName: string, toName: string) => void
-  markSubtreeRead: (parentName: string) => void
+  markSubtreeRead: (row: AgentSession) => Promise<void>
   refresh: () => Promise<void>
 }>>
 

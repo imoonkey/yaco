@@ -1,7 +1,11 @@
 import { fetchJson } from '../hooks/useApi'
+import { lastAnswers } from '../lib/lastAnswers'
 import type { RawTaskV2 } from './model/taskModel'
 
 type TaskList = { tasks: Record<string, RawTaskV2>; hint?: string }
+
+/** A list can be some MB. */
+export const keptTasks = lastAnswers<TaskList>(4)
 
 const started = new Map<string, Promise<TaskList>>()
 

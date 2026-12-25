@@ -135,7 +135,7 @@ function panel(opts: MockOpts) {
       group('group:other', [{ kind: 'editor', instanceId: 'editor', tabId: 'a.ts' }, { kind: 'terminal', instanceId: 'terminal' }]),
     ] } },
   } as unknown as WorkspaceLayoutContextValue
-  const data = { sessions: { projectSessions: sessions, launching: new Set(launching) } } as unknown as WorkspaceData
+  const data = { sessions: { projectSessions: sessions, launching: new Set(launching), renaming: new Map() } } as unknown as WorkspaceData
   const commands = { closePane, focusPane, pinTab } as unknown as WorkspaceCommands
   const voice: WorkspaceVoiceSurface = { ...DEFAULT_WORKSPACE_VOICE, terminalSend, chat: chatVoice }
 

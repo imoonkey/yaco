@@ -59,4 +59,17 @@ describe('useActiveWorktree', () => {
     act(() => result.current.setActiveWorktree('/a/wt'))
     expect(localStorage.getItem('yaco-worktree:a')).toBe('/a/wt')
   })
+
+  it('keeps a new worktree that the last known list does not have yet', async () => {
+    const { result, rerender } = mount('a')
+    await waitFor(() => expect(result.current.worktrees).toHaveLength(2))
+    rerender({ project: 'b' })
+    localStorage.setItem('yaco-worktree:a', '/a/new')
+    LISTS.a = ['/a', '/a/new']
+    rerender({ project: 'a' })
+    expect(result.current.worktrees).toEqual([]) // Else the picker shows the primary as the active one.
+    expect(result.current.activeWorktree).toBe('/a/new')
+    await waitFor(() => expect(result.current.worktrees.map(w => w.id)).toEqual(LISTS.a))
+    expect(result.current.activeWorktree).toBe('/a/new')
+  })
 })

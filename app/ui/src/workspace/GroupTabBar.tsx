@@ -81,7 +81,8 @@ export function GroupTabBar(props: GroupTabBarProps) {
   const canSplit = region === 'center'
   const showMenu = canSplit || tabs.length === 0
   // Optional: the strip also renders in tests without the providers.
-  const sessions = useContext(WorkspaceDataContext)?.sessions.projectSessions ?? []
+  const resource = useContext(WorkspaceDataContext)?.sessions
+  const sessions = resource?.projectSessions ?? []
   const isTouch = useContext(WorkspaceEnvContext)?.viewport.isTouch ?? false
   const separateKinds = useContext(WorkspaceLayoutContext)?.panelLayout?.panelState?.separateKinds ?? false
   const toggleSeparateKinds = useContext(WorkspaceCommandsContext)?.toggleSeparateKinds
@@ -198,7 +199,7 @@ export function GroupTabBar(props: GroupTabBarProps) {
           const suffix = isEditor ? disambig.get(tab.tabId) : undefined
           const session = tab.kind === 'terminal' ? terminalBindings[tab.instanceId] : undefined
           const provider = session ? sessions.find((s) => s.name === session)?.provider : undefined
-          const label = isEditor ? tabName(tab.tabId) : isTasks ? 'Tasks' : (session || 'Terminal')
+          const label = isEditor ? tabName(tab.tabId) : isTasks ? 'Tasks' : (session && resource?.renaming.get(session) || session || 'Terminal')
           const closeLabel = isEditor ? tabCloseLabel(tab.tabId) : isTasks ? 'Close tasks' : 'Close terminal'
           const labelColor = isActiveGroup
             ? (isActive ? 'var(--sol-text-dark)' : 'var(--sol-text)')
