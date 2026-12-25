@@ -42,6 +42,8 @@ export type ChatContent =
       summary: string;
       /** The summary is the agent's own words for what the command does. */
       isDescribed?: true;
+      /** It goes on after its result. */
+      isBackground?: true;
       input: string;
       path?: string;
     }
@@ -299,9 +301,9 @@ function claudeToolUse(block: Json): ChatContent[] {
   if (name === "AskUserQuestion" && Array.isArray(input?.questions)) return ask(formatQuestion(input.questions as ClaudeQuestion[]));
   if (name === "ExitPlanMode" && typeof input?.plan === "string") return ask(input.plan);
   if (name === "Bash") {
-    const { command = "", description } = input ?? {};
+    const { command = "", description, run_in_background: isBackground } = input ?? {};
     const call = toolCall(id, "run", name, description || commandSummary(String(command)), String(command));
-    return [description ? { ...call, isDescribed: true } as ChatContent : call];
+    return [{ ...call, ...(description && { isDescribed: true }), ...(isBackground === true && { isBackground }) } as ChatContent];
   }
   const { file_path: file, notebook_path: path = file, ...rest } = input ?? {};
   return [toolCall(id, CLAUDE_ACTIONS.get(name) ?? "other", name, path ?? fieldSummary(input), fieldLines(rest), path)];

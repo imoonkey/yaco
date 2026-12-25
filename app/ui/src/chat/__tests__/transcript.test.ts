@@ -138,6 +138,13 @@ describe('tool groups', () => {
     expect(toBlocks([result(1, 'gone')])).toEqual([])
     expect(toBlocks([tool(1, 'a'), result(2, 'gone'), tool(3, 'b')])).toHaveLength(1)
   })
+  it('says that a command in the background started, and not that it ran', () => {
+    const started = (offset: number, more = {}) => ({ ...tool(offset, `s${offset}`), isBackground: true, ...more }) as ChatItem
+    const label = (...items: ChatItem[]) => { const [block] = toBlocks(items); return block?.kind === 'tools' && toolGroupLabel(block.steps, NONE) }
+    expect(label(started(1), result(2, 's1'))).toBe('Started 1 command')
+    expect(label(started(1, { isDescribed: true }), result(2, 's1'))).toBe('Started')
+    expect(label(tool(1, 'a'), result(2, 'a'), tool(3, 'b'), result(4, 'b'), started(5), result(6, 's5'))).toBe('Ran 2 commands, started 1 command')
+  })
   it('labels a group by what its calls did', () => {
     const calls = (...tools: [ToolAction, string][]): ToolCall[] =>
       tools.map(([action, summary], i) => ({

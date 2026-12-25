@@ -292,6 +292,7 @@ describe("claude records", () => {
     expect(use("Bash", { command: "make\nmake test", description: "Build" })).toEqual([{
       kind: "tool", callId: "toolu_1", action: "run", name: "Bash", summary: "Build", isDescribed: true, input: "make\nmake test",
     }]);
+    expect(use("Bash", { command: "make", run_in_background: true })).toMatchObject([{ action: "run", isBackground: true }]);
     expect(use("Bash", { command: "make\nmake test" })).toEqual([{
       kind: "tool", callId: "toolu_1", action: "run", name: "Bash", summary: "make make test", input: "make\nmake test",
     }]);

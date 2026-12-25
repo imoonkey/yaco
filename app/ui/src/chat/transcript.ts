@@ -28,7 +28,7 @@ export type ChatItem = { key: string; ts: string | null; leaves?: number; folder
   | { kind: 'subagent_state'; agentId: string; callId?: string; state: 'running' | 'done' | 'failed' | 'stopped'; durationMs?: number }
   /** `isPlain`: it has no line. */
   | { kind: 'turn_end'; durationMs: number; isPlain?: true }
-  | { kind: 'tool'; callId: string; action: ToolAction; name: string; summary: string; isDescribed?: true; input: string; path?: string }
+  | { kind: 'tool'; callId: string; action: ToolAction; name: string; summary: string; isDescribed?: true; isBackground?: true; input: string; path?: string }
   | { kind: 'tool_result'; callId: string; text: string; isError: boolean; diff?: Diff; exitCode?: number; durationMs?: number }
 )
 export interface AskedQuestion {
@@ -259,8 +259,13 @@ export function toBlocks(items: ChatItem[]): ChatBlock[] {
   return blocks
 }
 
-const ACTION_TEXT: Record<ToolAction, { done: string; running: string; noun: string }> = {
+type Doing = ToolAction | 'start'
+
+const doingOf = ({ tool }: ToolCall): Doing => (tool.isBackground ? 'start' : tool.action)
+
+const ACTION_TEXT: Record<Doing, { done: string; running: string; noun: string }> = {
   run: { done: 'ran', running: 'running', noun: 'command' },
+  start: { done: 'started', running: 'starting', noun: 'command' },
   edit: { done: 'made', running: 'making', noun: 'edit' },
   read: { done: 'looked up', running: 'looking up', noun: 'item' },
   other: { done: 'used', running: 'using', noun: 'tool' },
@@ -279,10 +284,11 @@ function stateOf(call: ToolCall, running: ReadonlySet<string>): 'done' | 'runnin
 /** Empty when the description says it all. */
 function callLabel(call: ToolCall, running: ReadonlySet<string>): string {
   const { action, isDescribed, name } = call.tool
+  const doing = doingOf(call)
   const state = stateOf(call, running)
   if (!isDescribed && action !== 'other') return countLabel([call], running)
-  const verb = state === 'requested' ? state : ACTION_TEXT[action][state]
-  if (isDescribed) return state === 'done' ? '' : verb
+  const verb = state === 'requested' ? state : ACTION_TEXT[doing][state]
+  if (isDescribed) return state === 'done' && doing === 'run' ? '' : verb
   return `${verb} ${name}`
 }
 
@@ -295,9 +301,9 @@ export function toolGroupLabel(steps: ToolStep[], running: ReadonlySet<string>):
 
 function countLabel(calls: ToolCall[], running: ReadonlySet<string>): string {
   // The row ends with what the last call did, so its count comes last.
-  const actions = [...new Set(calls.toReversed().map(({ tool }) => tool.action))].toReversed()
+  const actions = [...new Set(calls.toReversed().map(doingOf))].toReversed()
   const parts = (['done', 'running', 'requested'] as const).flatMap(state => actions.flatMap((action) => {
-    const n = calls.filter(call => call.tool.action === action && stateOf(call, running) === state).length
+    const n = calls.filter(call => doingOf(call) === action && stateOf(call, running) === state).length
     return n > 0 ? [{ state, action, n }] : []
   })).map(({ state, action, n }, i, all) => {
     const { noun, ...verbs } = ACTION_TEXT[action]
