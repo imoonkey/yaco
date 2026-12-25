@@ -58,6 +58,8 @@ export const YACO_AGENT_CONTINUE_TIMEOUT_MS = 4 * 60_000
 export const UPLOAD_MAX_BYTES = 10 * 1024 * 1024
 export const UPLOAD_MAX_PER_MESSAGE = 5
 export const UPLOAD_TTL_MS = 24 * 60 * 60_000
+/** The agent reads a file when it needs it, a picture at once. */
+export const FILE_TTL_MS = 7 * UPLOAD_TTL_MS
 export const UPLOAD_SWEEP_INTERVAL_MS = 60 * 60_000
 
 /** A saved Claude account: 20 s for its lock, 90 s for the token refresh and 15 s for the quota. */

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { chatOwner, getChatSession, renameChatSessions, updateChatSession } from '../sessionStore'
-import { attachImages } from '../images'
+import { attachFiles } from '../images'
 
 const uploadImage = vi.hoisted(() => vi.fn())
 vi.mock('../../hooks/useApi', () => ({ uploadImage }))
@@ -131,7 +131,7 @@ describe('a renamed session', () => {
     const [a, b] = names('a', 'b')
     let uploaded = (_: string) => {}
     uploadImage.mockReturnValue(new Promise<string>((resolve) => { uploaded = resolve }))
-    const attached = attachImages(a, [new File(['x'], 'x.png')])
+    const attached = attachFiles(a, [new File(['x'], 'x.png')])
     const owner = chatOwner(a)
     rename([[a, b]])
     uploaded('x.png')

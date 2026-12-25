@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { UPLOAD_MAX_BYTES, UPLOAD_TTL_MS } from '../../lib/constants'
+import { FILE_TTL_MS, UPLOAD_MAX_BYTES, UPLOAD_TTL_MS } from '../../lib/constants'
 import { sweepUploads } from '../../lib/uploads'
 import { uploadRoutes } from '../uploads'
 
@@ -87,4 +87,41 @@ it('deletes images after a day, and no other file', async () => {
   await sweepUploads()
   expect(readdirSync(dir()).filter(name => !name.startsWith('11111111')).sort()).toEqual([fresh, 'notes.txt'].sort())
   expect(readFileSync(join(dir(), fresh)).equals(JPEG)).toBe(true)
+})
+
+describe('POST /files', () => {
+  const postFile = (name: string, body: Buffer | string = 'a,b') =>
+    uploadRoutes.request(`/files?name=${encodeURIComponent(name)}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: body as BodyInit })
+  const save = async (name: string) => (await (await postFile(name)).json() as { path: string }).path
+
+  it('stores any file below its own name, for the owner only, and gives the path', async () => {
+    const path = await save('报告 v2.csv')
+    expect(path.startsWith(join(dir(), 'files/'))).toBe(true)
+    expect(path.endsWith('/报告-v2.csv')).toBe(true)
+    expect(readFileSync(path, 'utf-8')).toBe('a,b')
+    expect(statSync(path).mode & 0o777).toBe(0o600)
+    expect(await save('报告 v2.csv')).not.toBe(path)
+  })
+
+  it.each([
+    ['../../etc/passwd', 'passwd'], ['a\\b.txt', 'a-b.txt'], ['.env', 'env'], ['..', 'file'], ['', 'file'], ['a"$(x)`\n.md', 'a-x-.md'], [`${'x'.repeat(300)}.pdf`, `${'x'.repeat(96)}.pdf`],
+  ])('makes a plain name of %j', async (name, plain) => {
+    const path = await save(name)
+    expect(path.split('/').at(-1)).toBe(plain)
+    expect(path.startsWith(join(dir(), 'files/'))).toBe(true)
+  })
+
+  it('refuses a large file, an empty one, and a type without a preflight', async () => {
+    expect((await postFile('a', Buffer.alloc(UPLOAD_MAX_BYTES + 1))).status).toBe(413)
+    expect((await postFile('a', '')).status).toBe(400)
+    expect((await uploadRoutes.request('/files?name=a', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: 'x' })).status).toBe(415)
+  })
+
+  it('is deleted after a week', async () => {
+    const [old, fresh] = [await save('old.txt'), await save('fresh.txt')]
+    const past = (Date.now() - FILE_TTL_MS - 60_000) / 1000
+    utimesSync(join(old, '..'), past, past)
+    await sweepUploads()
+    expect([existsSync(old), existsSync(fresh)]).toEqual([false, true])
+  })
 })

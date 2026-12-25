@@ -13,7 +13,7 @@ import { getChatSession, renameChatSessions, showChatEnd, updateChatSession } fr
 import type { LiveTurn } from '../live'
 import type { ChatItem, ChatPage } from '../transcript'
 
-const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn(), fetchSuggestion: vi.fn(), fetchPrompt: vi.fn(), answerPrompt: vi.fn(), takeBack: vi.fn(), fetchMenu: vi.fn(), closeMenu: vi.fn(), fetchComposerCatalog: vi.fn(), fetchSessionFiles: vi.fn(), uploadImage: vi.fn(), uploadUrl: (name: string) => `/u/${name}`, chatImageUrl: () => '/i' }))
+const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn(), fetchSuggestion: vi.fn(), fetchPrompt: vi.fn(), answerPrompt: vi.fn(), takeBack: vi.fn(), fetchMenu: vi.fn(), closeMenu: vi.fn(), fetchComposerCatalog: vi.fn(), fetchSessionFiles: vi.fn(), uploadImage: vi.fn(), uploadFile: vi.fn(async (file: File) => `/up/${file.name}`), uploadUrl: (name: string) => `/u/${name}`, chatImageUrl: () => '/i' }))
 vi.mock('../../hooks/useApi', () => api)
 
 const signals = vi.hoisted(() => new Set<(event: { data: string }) => void>())
@@ -1645,6 +1645,25 @@ describe('images', () => {
     fireEvent.drop(screen.getByTestId('chat-view'), { dataTransfer })
     await tick()
     expect(thumbs()).toEqual(['/u/srv-a', '/u/srv-b'])
+  })
+  it('puts the path of any other file into the draft', async () => {
+    mount()
+    await tick()
+    type('read')
+    paste([file('a.pdf', 4, 'application/pdf'), file('b'), file('photo.heic', 4, 'image/heic')], ['Files'])
+    expect(button('Send').disabled).toBe(true)
+    await tick()
+    expect(thumbs()).toEqual(['/u/srv-b'])
+    expect(input().value).toBe('read /up/a.pdf /up/photo.heic ')
+    expect(button('Send').disabled).toBe(false)
+  })
+  it('a dropped folder says so', async () => {
+    mount()
+    await tick()
+    const items = [{ webkitGetAsEntry: () => ({ isDirectory: true }) }]
+    fireEvent.drop(screen.getByTestId('chat-view'), { dataTransfer: { files: [file('src', 4, '')], items, types: ['Files'], dropEffect: '' } })
+    await tick()
+    expect(screen.getByRole('alert').textContent).toBe('Not attached: a folder. Write its path.')
   })
   it('a blocked session takes no image, and a drop does not leave the app', async () => {
     mount({ status: 'blocked' })

@@ -527,6 +527,11 @@ export async function uploadImage(image: Blob): Promise<string> {
   return (await write<{ name: string }>('POST', `${API}/uploads`, image, UPLOAD_LIMIT_MS)).data.name
 }
 
+/** The path on the computer of the agent. */
+export async function uploadFile(file: File): Promise<string> {
+  return (await write<{ path: string }>('POST', `${API}/uploads/files?name=${encodeURIComponent(file.name)}`, file, UPLOAD_LIMIT_MS)).data.path
+}
+
 export const uploadUrl = (name: string): string => `${API}/uploads/${encodeURIComponent(name)}`
 
 /** `key` is that of the item in the transcript `logId`. */

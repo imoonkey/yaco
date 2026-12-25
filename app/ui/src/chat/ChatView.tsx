@@ -7,7 +7,7 @@ import { Composer } from './Composer'
 import { StatusBar } from './StatusBar'
 import { isTypingEarly, onTypingGiven, takeTyping } from '../lib/earlyTyping'
 import { dictate, focusComposer } from './dictation'
-import { useImageDrop } from './images'
+import { useFileDrop } from './images'
 import { openTurn, runningTools } from './live'
 import { MessageList, type MessageListHandle } from './MessageList'
 import { holdPage, trimClosedPages } from './pageCache'
@@ -250,7 +250,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
   const takeSuggestion = suggestion === null ? null : () => dictate(name, suggestion)
 
   const disabled = !page || !ACCEPTS_TEXT.has(status)
-  const drop = useImageDrop(name, !disabled && openAgent === null)
+  const drop = useFileDrop(name, !disabled && openAgent === null)
   const alert = error ?? imageError
 
   return (
