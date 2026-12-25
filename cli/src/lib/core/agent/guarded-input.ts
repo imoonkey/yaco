@@ -8,7 +8,7 @@ import { yacoExecutable } from "../../../package-root.ts";
 import { CliError, ErrCode } from "../errors.ts";
 import { sleepSync } from "../sleep.ts";
 import { withLock, withLockSync } from "../task/lock.ts";
-import type { SessionState } from "./model.ts";
+import { stripAnsi, type SessionState } from "./model.ts";
 import { hasTypedInput, inputBoxOpen, inputImageMarks, rowsOfOwnText, showsDraft } from "./providers/input-box.ts";
 import { readState, stateMissing, stateDir } from "./session-state.ts";
 import { isStartupBlock, screenText } from "./startup-screen.ts";
@@ -110,6 +110,15 @@ export function assertInputOpen(target: InputTarget, {
   }
 }
 
+/** Codex says so and puts the text back into its box, where it would stop each later message. */
+export function assertKnown(target: InputTarget, text: string, screen: string): void {
+  const command = /^\/\S+/.exec(text)?.[0];
+  if (!command || !stripAnsi(screen).includes(`Unrecognized command '${command}'`)) return;
+  if (!rowsOfOwnText(screen, target.provider, text)) return;
+  const isGone = withdraw(target, text);
+  throw new CliError(ErrCode.CONFLICT, `the agent does not know the command ${command}${isGone ? "" : "; its text is still in the terminal"}`);
+}
+
 /** After the Enter. A box that is gone also took it: the text can be a command that opens a view. */
 export function assertSubmitted(target: InputTarget, text: string, marks = 0): void {
   const start = Date.now();
@@ -117,6 +126,7 @@ export function assertSubmitted(target: InputTarget, text: string, marks = 0): v
     const screen = captureScreen(target.handle);
     const held = marks > 0 ? inputImageMarks(screen, target.provider) >= marks : showsDraft(screen, target.provider, text);
     if (!held) return;
+    assertKnown(target, text, screen);
     if (Date.now() - start >= SUBMIT_WAIT_MS) throw new CliError(ErrCode.CONFLICT, "the agent did not take the Enter: the text is still in its input box");
     sleepSync(draftPoll(start));
   }

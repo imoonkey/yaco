@@ -37,7 +37,7 @@ const recorded = (name: string) => (existsSync(at(name)) ? readFileSync(at(name)
 const show = (text: string) => writeFileSync(at("screen"), text);
 /** The screen after the next `paste-buffer`, or after the n-th, or with `capture` after the
  *  next look. */
-const showAfter = (event: "paste" | `paste-${number}` | "capture", text: string) => writeFileSync(at(`screen-after-${event}`), text);
+const showAfter = (event: "paste" | "enter" | "clear" | `paste-${number}` | "capture", text: string) => writeFileSync(at(`screen-after-${event}`), text);
 
 const STATE: SessionState = {
   handle: "worker", provider: "claude", sessionPath: "/tmp/guarded-input", pid: 0, sessionId: "s",
@@ -66,7 +66,7 @@ while [ $# -gt 0 ] && [ "$1" != ";" ]; do last=$1; shift; done
 case "$name" in
   capture-pane) look ;;
   paste-buffer) cat buffer >> pasted; echo >> pasted; echo paste >> keys; draft; next paste; next "paste-$(grep -c paste keys)" ;;
-  send-keys) echo "$last" >> keys; [ "$last" != Enter ] || enter; [ "$last" != C-u ] || enter ;;
+  send-keys) echo "$last" >> keys; [ "$last" != Enter ] || { enter; next enter; }; [ "$last" != C-u ] || { enter; next clear; } ;;
   load-buffer) cat > buffer ;;
   rename-session) touch "live-$last" ;;
   has-session) [ "$last" = "=worker:" ] || { name=\${last#=}; [ -e "live-\${name%:}" ] || exit 1; } ;;
@@ -98,18 +98,34 @@ const queued = () => vi.waitFor(() => {
 
 const CONFLICT = expect.objectContaining({ code: "CONFLICT" });
 
-it.each([
-  ["codex", "/clear", "idle"],
-  ["codex", "/compact", "processing"],
-  ["codex", "/plan add it", "processing"],
-  ["codex", "/init", "processing"],
-  ["codex", "go on", "processing"],
-  ["claude", "/clear", "processing"],
-])("%s after a send of %s is %s, before any hook", async (provider, message, status) => {
-  writeState({ ...STATE, provider, status: "idle" });
-  show(PROVIDERS.find((p) => p.provider === provider)!.box);
+const SENT = [
+  ["codex", "/fast", "idle"], ["claude", "/usage", "idle"], ["claude", "!ls", "idle"],
+  ["codex", "/compact", "processing"], ["claude", "/compact", "processing"],
+  ["codex", "go on", "processing"], ["claude", "go on", "processing"],
+] as const;
+
+it.each(SENT)("%s that shows no work after a send of %s is %s, before any hook", async (provider, message, status) => {
+  writeState({ ...STATE, provider, status: "idle", statusEnteredAt: "2026-12-24T00:00:00.000Z" });
+  show(screen(`box/${provider}-empty-${provider === "claude" ? "wide" : "narrow"}`));
   await sendExclusive("worker", message);
   expect(readState("worker")!.status).toBe(status);
+});
+
+it.each(PROVIDERS)("$provider is processing as soon as it shows the work of a command", async ({ provider, box }) => {
+  writeState({ ...STATE, provider, status: "idle" });
+  show(box);
+  await sendExclusive("worker", "/implement it");
+  expect(readState("worker")!.status).toBe("processing");
+});
+
+it("a command that Codex does not know leaves the box empty, and says so", async () => {
+  writeState({ ...STATE, provider: "codex", status: "idle" });
+  show(screen("box/codex-empty-narrow"));
+  showAfter("enter", screen("box/codex-unknown-command"));
+  showAfter("clear", screen("box/codex-empty-narrow"));
+  await expect(sendExclusive("worker", "/nosuch")).rejects.toThrow("does not know the command /nosuch");
+  expect(recorded("keys")).toEqual(["paste", "Enter", "C-e", "C-u"]);
+  expect(readState("worker")!.status).toBe("idle");
 });
 
 it.each([["claude", "btw-wide"], ["claude", "btw-answer-narrow"], ["codex", "side-wide"], ["codex", "agents-wide"], ["codex", "diff-wide"]])(

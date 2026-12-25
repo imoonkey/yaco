@@ -1,6 +1,6 @@
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { isSlashCommand, markAgentMessage } from "../../lib/core/agent/agent-message.ts";
-import { assertInputOpen, assertSubmitted, inputTarget, takesText, withdraw, withSendLock, type InputCheck, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
+import { assertInputOpen, assertKnown, assertSubmitted, inputTarget, takesText, withdraw, withSendLock, type InputCheck, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
 import { hiddenDialog } from "../../lib/core/agent/providers/hidden-dialog.ts";
 import { openInbox } from "../../lib/core/agent/inbox.ts";
 import { closePopup, imageMarks, startsWithDraft } from "../../lib/core/agent/providers/input-box.ts";
@@ -10,8 +10,10 @@ import { REASONS } from "../../lib/core/agent/prompt-view.ts";
 import { readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
 import { CODEX_PLAN } from "../../lib/core/agent/prompts.ts";
 import { readState, updateState } from "../../lib/core/agent/session-state.ts";
+import { showsBusy } from "../../lib/core/agent/providers/idle.ts";
+import { sleepSync } from "../../lib/core/sleep.ts";
 import { noSession } from "./no-session.ts";
-import { SCHEDULE_SENDER, validateName, setStatus, startCompact, type SessionState } from "../../lib/core/agent/model.ts";
+import { SCHEDULE_SENDER, stripAnsi, validateName, setStatus, startCompact, type SessionState } from "../../lib/core/agent/model.ts";
 import { callingAgent, type CallingAgent } from "../../lib/core/agent/whoami.ts";
 
 export interface SendOptions {
@@ -96,9 +98,23 @@ function pasteDraft(target: InputTarget, text: string, { conversation }: SendOpt
   check(text);
 }
 
-/** They start no turn, and no hook would end the hint. Others, as `/plan <text>`, need it: a wait
- * for the answer must not take the one before. */
-const CODEX_QUIET_COMMAND = /^\/(clear|new|rename|model|status|permissions)(\s|$)/;
+/** Many commands of a TUI start no turn, and then no hook would end the hint. */
+const isCommand = (message: string): boolean => /^[/!]/.test(message);
+const COMMAND_SETTLE_MS = 1500;
+const COMMAND_POLL_MS = 150;
+
+/** After its Enter: the hook of a prompt, or the screen, tells if the command works. */
+function settleCommand(target: InputTarget, text: string, before: SessionState): void {
+  for (const start = Date.now(); Date.now() - start < COMMAND_SETTLE_MS && hasSession(target.handle); sleepSync(COMMAND_POLL_MS)) {
+    const screen = captureScreen(target.handle);
+    assertKnown(target, text, screen);
+    if (readState(target.handle)?.statusEnteredAt !== before.statusEnteredAt) return;
+    if (before.status === "idle" && showsBusy(stripAnsi(screen))) {
+      writeProcessingHint(before, false);
+      return;
+    }
+  }
+}
 
 /** The caller holds the send lock. */
 export function send(target: InputTarget, message: string, { ifReady = false, images = [], from = null, scheduled = false, conversation }: SendOptions = {}): void {
@@ -129,8 +145,8 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
   const text = images.length > 0 ? `${marked} ` : answers ? marked : closePopup(marked, target.provider);
   const marks = images.length > 0 ? imageMarks(message) + images.length : 0;
   const isCompact = /^\/compact(\s|$)/.test(message);
-  const isQuiet = target.provider === "codex" && CODEX_QUIET_COMMAND.test(message);
-  const hint = isQuiet ? null : writeProcessingHint(before, isCompact, scheduled && isSlashCommand(message) ? message.trim() : undefined);
+  const settles = !answers && !isCompact && !scheduled && images.length === 0 && isCommand(message);
+  const hint = settles ? null : writeProcessingHint(before, isCompact, scheduled && isSlashCommand(message) ? message.trim() : undefined);
   try {
     sendKeys(name, text, (typed, attached, screen) => {
       if (answers) {
@@ -147,6 +163,7 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
       }
     }, images);
     if (!answers) assertSubmitted(target, text, marks);
+    if (settles) settleCommand(target, text, before);
   } catch (error) {
     if (hint) revertHint(before, hint);
     throw error;
