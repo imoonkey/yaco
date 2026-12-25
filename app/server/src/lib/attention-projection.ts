@@ -293,8 +293,10 @@ function buildOpenAct(input: ProjectionInput): AttentionItem[] {
 
 const sinceMs = (s: LiveSession): number => Date.parse(s.statusEnteredAt ?? '') || 0
 
-/** One item for each limit: its text names the limit and the reset, and the day tells it from the
- * same text of another day. */
+const HAS_DATE = /[A-Z][a-z]{2} \d/
+
+/** One item for each limit: its text names the limit and the reset. Without a date in it, the day
+ * tells it from the same text of another day. */
 function limitItems(sessions: LiveSession[]): AttentionItem[] {
   const stopped = sessions.filter((s) => s.status === 'idle' && s.idleReason === 'limit').sort((a, b) => sinceMs(a) - sinceMs(b))
   const byText = new Map<string, LiveSession[]>()
@@ -305,7 +307,7 @@ function limitItems(sessions: LiveSession[]): AttentionItem[] {
   return [...byText].map(([message, group]) => {
     const tsMs = sinceMs(group[0]!)
     return {
-      generation: `session_limit:${new Date(tsMs).toISOString().slice(0, 10)}:${message}`,
+      generation: ['session_limit', ...(HAS_DATE.test(message) ? [] : [new Date(tsMs).toISOString().slice(0, 10)]), message].join(':'),
       type: 'session_limit',
       tier: TIER_BY_TYPE.session_limit,
       group: 'needs-you',
@@ -404,14 +406,15 @@ export function newsToKeep(events: readonly YacoEvent[], { project, name, userAt
   return news.filter((_, i) => i === 0 || i === news.length - 1)
 }
 
-export function workBelowEndedAt(name: string, sessions: LiveSession[]): number | null {
+/** `stoppedWorks`: one that the usage limit stopped goes on later, so the work is not finished. */
+export function workBelowEndedAt(name: string, sessions: LiveSession[], stoppedWorks = false): number | null {
   let endedAt = 0
   const below = new Set([name])
   // The set grows while it is read, so this goes down the whole tree.
   for (const parent of below) {
     for (const s of sessions) {
       if (s.parentSession !== parent || below.has(s.name)) continue
-      if ((s.status !== 'idle' && s.status !== 'crashed') || s.idleReason === 'limit') return null
+      if ((s.status !== 'idle' && s.status !== 'crashed') || (stoppedWorks && s.idleReason === 'limit')) return null
       below.add(s.name)
       endedAt = Math.max(endedAt, Date.parse(s.statusEnteredAt ?? '') || 0)
     }
@@ -595,7 +598,9 @@ function buildBadges(
 export function projectAttention(input: ProjectionInput): AttentionSnapshot {
   const live = buildLiveIndex(input)
   const classified = classifyAct(input, live)
-  const needsYou = byWait(classified.filter((c) => c.disposition === 'NEEDS_YOU').map((c) => c.item))
+  const open = classified.filter((c) => c.disposition === 'NEEDS_YOU').map((c) => c.item)
+  // A limit can stay for days: a question comes first.
+  const needsYou = [...byWait(open.filter((item) => item.type !== 'session_limit')), ...open.filter((item) => item.type === 'session_limit')]
   const liveOutOfRecent = new Set(
     classified.filter((c) => c.disposition !== 'ACKED').map((c) => c.item.generation),
   )

@@ -125,7 +125,10 @@ function App() {
     if (s.kind === 'sessions') return setBellOpen(true)
     openSession(s.project, s.kind === 'session' ? s.sessionName : s.sessionNames[0])
   }, [openSession])
-  usePushNavigation(openSession)
+  usePushNavigation(useCallback((project: string, session: string) => {
+    if (session) openSession(project, session)
+    else setBellOpen(true)
+  }, [openSession]))
   useEffect(() => { void syncPush() }, [])
 
   const activeTarget = useMemo(

@@ -92,7 +92,7 @@ Recompute triggers: session fs-watch, task fs-watch, pin change
 |---|---|---|---|---|
 | `session_crashed` | →crashed | `session_crashed:<proj>::<s>:<statusEnteredAt>` | critical | immediate |
 | `session_blocked` | →blocked | `session_blocked:…:<statusEnteredAt>` | action | debounced session edge (`EDGE_DEBOUNCE_MS` = 1.5s held since `statusEnteredAt`) |
-| `session_limit` | the first session that a usage limit stops | `session_limit:<day>:<text of the provider>` | action | immediate |
+| `session_limit` | the first session that a usage limit stops | `session_limit:<text of the provider>`, with the day before the text when it has no date | action | immediate |
 | `task_blocked` | task→blocked | `task_blocked:<proj>::<id>:<stateEnteredAt>` | action | immediate |
 | `session_idle` | active→idle | `session_idle:…:<statusEnteredAt>` | handoff(owned)/fyi(deleg); payload has `userAt` | debounced session edge (`EDGE_DEBOUNCE_MS` = 1.5s) + fixed ≥`MIN_PROCESSING_MS` (1.5s) work span (`idleAt − activeSince`) |
 | `task_done` | task→done | `task_done:…:<stateEnteredAt>` | handoff | immediate |
@@ -107,7 +107,8 @@ hides only the current interrupted idle generation. Older normal idle history fo
 same text make one `needsYou` item (`limitItems`, subject `sessions`), which interrupts once: one toast and one push for the limit, no
 speech. More sessions that stop, or one that stops again after a continue too early, change only the number. The row has
 **Continue all** (`POST /api/sessions/continue-stopped`). It counts in the global badge only, and goes when no session is
-stopped. A stopped agent still counts as work of its parent, so the parent is not "Agents finished".
+stopped. It comes after the questions. A stopped agent makes no "Agents finished" for its parent; the last turn
+of the parent itself still shows. A tap on the push opens the bell.
 
 **Boot reconciliation.** An empty cache cannot mean "no edges happened" — a
 crash/block while the server was down must surface. On startup the engine treats

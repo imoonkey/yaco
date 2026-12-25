@@ -610,8 +610,22 @@ describe('REVIEW — session_idle owner routing', () => {
     expect(snap.badgesByProject).toEqual({})
   })
 
-  it('a parent whose agent stopped at the limit is not finished', () => {
-    expect(workBelowEndedAt('p', [stopped('child', '2026-06-10T00:00:05.000Z', { parentSession: 'p' })])).toBeNull()
+  it.each([
+    ['resets Dec 26, 4pm', 'session_limit:resets Dec 26, 4pm'],
+    ['resets 4pm', 'session_limit:2026-06-11:resets 4pm'],
+  ])('the row of a limit stays the same one when the first session goes on: %s', (notice, generation) => {
+    const late = stopped('late', '2026-06-11T00:20:00.000Z', { notice })
+    const ids = (sessions: LiveSession[]) => projectAttention(input({ sessions })).needsYou.map((item) => item.generation)
+    expect(ids([late])).toEqual([generation])
+    if (notice.includes('Dec')) expect(ids([stopped('early', '2026-06-10T23:50:00.000Z', { notice }), late])).toEqual([generation])
+  })
+
+  it('a parent whose agent stopped at the limit is not finished, but its own last turn shows', () => {
+    const at = '2026-06-10T00:00:05.000Z'
+    const child = stopped('child', at, { parentSession: 's', spawnedBy: 'agent' })
+    expect(workBelowEndedAt('s', [child], true)).toBeNull()
+    const snap = projectAttention(input({ events: [idleEvent(at, at)], sessions: [sess({ name: 's', status: 'idle', statusEnteredAt: at, spawnedBy: 'user:web' }), child] }))
+    expect(snap.ready.map(({ title }) => title)).toEqual(['Your turn'])
   })
 
   it('delegated idle (agent-spawned, unpinned) → FYI: never Ready, only history', () => {

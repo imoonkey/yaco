@@ -8,6 +8,9 @@ export type BlockReason = "permission" | "question" | "trust";
 /** `limit`: the usage limit of the provider ended the turn. */
 export type IdleReason = "interrupted" | "limit";
 
+/** Claude reports a short overload with the same error, and says so in the text. */
+export const isUsageLimit = (text: string): boolean => !text.includes("not your usage limit");
+
 export type SpawnedBy = "user:web" | "user:terminal" | "agent";
 
 export interface SessionState {

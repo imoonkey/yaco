@@ -326,13 +326,13 @@ the time of now. Start it without a prompt, then `send --wait`.
 
 ### `yaco agent continue`
 
-`yaco agent continue <name>... | --all [--json]` goes on with sessions that stopped at the usage limit (`idleReason: "limit"`) → `{continued: [handle]}`. Any other session is a `CONFLICT`. `--all` takes each stopped session of the machine, and only the user can do that; an agent can name its own children (the rule of `answer`).
+`yaco agent continue <name>... | --all [--json]` goes on with sessions that stopped at the usage limit (`idleReason: "limit"`) → `{continued: [handle]}`. A name that is gone or not stopped goes to `failed`. `--all` takes each stopped session of the machine, and only the user can do that; an agent can name its own children (the rule of `answer`).
 
 1. Claude shows a menu at the limit (`/rate-limit-options`), and one of its rows switches to paid credits. When the screen is exactly this menu (`providers/limit-menu.ts`), one Escape closes it. No other key goes to it, and no key goes to any other dialog.
 2. After 2 s, a session that works again gets nothing: Claude starts by itself when results of its background work wait.
 3. Each other one gets one message through the [send guard](#send-guard), marked as from `yaco`, or from the agent that calls. It is no message of the user, so `userAt` stays.
 
-One that fails does not stop the others: `CONFLICT` with `{continued, failed: [{handle, error}]}`. Too early is harmless: the session stops again with the same reason. When the reset is near, Claude shows no menu and goes on by itself at that time.
+One that fails does not stop the others: `CONFLICT` with `{continued, failed: [{handle, error}]}`. A session that was restored from its log has no reason any more, so `--all` leaves it out. Too early is harmless: the session stops again with the same reason. When the reset is near, Claude shows no menu and goes on by itself at that time.
 
 ### `yaco agent interrupt`
 

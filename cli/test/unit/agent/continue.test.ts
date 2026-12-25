@@ -82,9 +82,19 @@ it("presses no key in another dialog, and goes on with the next session", async 
   expect(m.sent.filter((line) => line.startsWith("asks"))).toEqual([]);
 });
 
-it("refuses a session that did not stop at the limit", async () => {
+it("a name that is not stopped or is gone does not hold back the others", async () => {
   session("done", BOX, { idleReason: "interrupted" });
-  await expect(continueStopped(["done"])).rejects.toEqual(CONFLICT);
+  session("menu", MENU);
+  const { continued, failed } = await continueStopped(["gone", "done", "menu"]);
+  expect([continued, failed.map(({ handle }) => handle)]).toEqual([["menu"], ["gone", "done"]]);
+  expect(m.sent).toEqual(["menu Escape", `menu: ${MESSAGE}`]);
+});
+
+it("a session that ends after its menu was closed did not continue", async () => {
+  session("menu", MENU);
+  m.onEscape = () => session("menu", BOX, { createdAt: "2026-12-24T01:00:00.000Z" });
+  expect((await continueStopped(["menu"])).failed).toHaveLength(1);
+  expect(m.sent).toEqual(["menu Escape"]);
 });
 
 it("an agent continues only its own children, by name", async () => {

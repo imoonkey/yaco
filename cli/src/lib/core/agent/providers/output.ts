@@ -5,7 +5,7 @@ import { open, readdir, stat } from "node:fs/promises";
 import { createReadStream, existsSync } from "node:fs";
 import { join } from "node:path";
 import { encodeClaudeCwd } from "../../project/encode.ts";
-import { isResolvedSessionId, type IdleReason, type SessionState } from "../model.ts";
+import { isResolvedSessionId, isUsageLimit, type IdleReason, type SessionState } from "../model.ts";
 import { userHome } from "./provider-home.ts";
 import { turnEndOf } from "./turn-end.ts";
 import type { AgentOutputEvent, OutputCursor, ProviderOutput } from "./types.ts";
@@ -241,7 +241,7 @@ export function isLocalRecord(entry: { type?: unknown; content?: unknown; messag
 function failedTurn(line: string): TranscriptTurnState | null {
   const end = turnEndOf(line);
   if (end?.kind !== "failed") return null;
-  return { status: "idle", notice: end.text, ...(end.isRateLimit && { idleReason: "limit" }) };
+  return { status: "idle", notice: end.text, ...(end.isRateLimit && isUsageLimit(end.text) && { idleReason: "limit" }) };
 }
 
 function parseClaudeTurnLine(line: string): TranscriptTurnState | null {

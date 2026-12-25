@@ -458,7 +458,7 @@ export class AttentionEngine {
       const generation = sessionGenerationId('session_idle', s.project, s.name, s.statusEnteredAt)
       const isLive = this.liveEdgeGenerations.has(generation)
       if (!isLive && this.booted) continue
-      const endedAt = workBelowEndedAt(s.name, snapshot.sessions)
+      const endedAt = workBelowEndedAt(s.name, snapshot.sessions, true)
       if (endedAt === null) continue
       const id = sessionKeyOf(s)
       const holdMs = endedAt + FINISHED_HOLD_MS - snapshot.nowMs
@@ -481,7 +481,7 @@ export class AttentionEngine {
       const id = sessionKeyOf(s)
       if (this.finishedFor.get(id) === s.userAt) continue
       if (ownerClass(s, snapshot.pins[s.project]?.has(s.name) ?? false) !== 'OWNED') continue
-      const endedAt = workBelowEndedAt(s.name, snapshot.sessions)
+      const endedAt = workBelowEndedAt(s.name, snapshot.sessions, true)
       if (endedAt === null || endedAt <= Date.parse(s.statusEnteredAt)) continue
       const age = snapshot.nowMs - endedAt
       if (age < FINISHED_HOLD_MS) {

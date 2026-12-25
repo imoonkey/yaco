@@ -8,7 +8,7 @@ import { claudeJobOf } from "./claude-job.ts";
 import { applyToolEvent } from "./live-store.ts";
 import { keyArgument } from "./tool-input.ts";
 import { sleepSync } from "../sleep.ts";
-import { clampClosing, clampNotice, endTurn, isResolvedSessionId, openTurn, setStatus, type HookEvent, type SessionState } from "./model.ts";
+import { clampClosing, clampNotice, endTurn, isResolvedSessionId, isUsageLimit, openTurn, setStatus, type HookEvent, type SessionState } from "./model.ts";
 
 /** The Stop of a turn can come together with the prompt of the next one. Wait, read the state
  * again, and give up when it changed. Short, because Codex waits for its hooks. */
@@ -129,6 +129,10 @@ export function applyHookEvent(
         return next;
       }
       setStatus(next, "idle");
+      if (sessionId && sessionId !== next.sessionId && next.idleReason === "limit") {
+        next.idleReason = "interrupted"; // The user left the stopped thread.
+        delete next.notice;
+      }
       if (sessionId) next.sessionId = sessionId;
       return next;
     case "UserPromptSubmit":
@@ -139,6 +143,8 @@ export function applyHookEvent(
       return next;
     case "Stop":
     case "StopFailure":
+      // The end of a turn that had no event before it.
+      if (next.idleReason === "limit") setStatus(next, "processing");
       setStatus(next, "idle");
       if (turn) endTurn(next, turn);
       return next;
@@ -280,7 +286,7 @@ export async function runHookEventForSession(
       const at = moment;
       trackLive(state, "background work", () => applyBackgroundEvent(state, eventName as HookEvent, input, at));
     }
-    if (next?.status === "idle" && input.error === "rate_limit") next.idleReason = "limit";
+    if (next?.status === "idle" && input.error === "rate_limit" && isUsageLimit(closing ?? "")) next.idleReason = "limit";
     if (next?.status === "idle" && closing) fillNotice(next, clampClosing(closing));
     return next;
   };

@@ -1,7 +1,7 @@
 /** -> See: `doc/main/cli/state-contract.md#yaco-agent-continue` */
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
-import { inputTarget, withSendLock } from "../../lib/core/agent/guarded-input.ts";
+import { withSendLock } from "../../lib/core/agent/guarded-input.ts";
 import { validateName, type SessionState } from "../../lib/core/agent/model.ts";
 import { limitMenuOpen } from "../../lib/core/agent/providers/limit-menu.ts";
 import { readState, readStates } from "../../lib/core/agent/session-state.ts";
@@ -23,29 +23,25 @@ export interface ContinueResult {
   failed: { handle: string; error: string }[];
 }
 
+function readSame(state: SessionState): SessionState {
+  const now = readState(state.handle);
+  if (now?.createdAt !== state.createdAt) throw new CliError(ErrCode.CONFLICT, "the session ended or was replaced");
+  return now;
+}
+
 function closeMenu(state: SessionState): Promise<void> {
   return withSendLock(state.handle, "yaco agent continue", () => {
-    const now = readState(state.handle);
-    if (now?.createdAt !== state.createdAt) throw new CliError(ErrCode.CONFLICT, "the session ended or was replaced");
-    if (isStopped(now) && limitMenuOpen(captureScreen(state.handle))) sendRawKeys(state.handle, "Escape");
+    if (!isStopped(readSame(state))) throw new CliError(ErrCode.CONFLICT, "it is not stopped at its usage limit");
+    if ( limitMenuOpen(captureScreen(state.handle))) sendRawKeys(state.handle, "Escape");
   });
 }
 
 function sendContinue(state: SessionState, from: CallingAgent): Promise<void> {
   const target = { handle: state.handle, provider: state.provider, createdAt: state.createdAt };
   return withSendLock(state.handle, "yaco agent continue", () => {
-    if (!isStopped(readState(state.handle))) return; // It went on by itself.
+    if (!isStopped(readSame(state))) return; // It went on by itself.
     send(target, MESSAGE, { ifReady: true, from });
   });
-}
-
-function stoppedSession(name: string, from: CallingAgent | null): SessionState {
-  validateName(name);
-  inputTarget(name);
-  const state = readState(name);
-  if (!isStopped(state)) throw new CliError(ErrCode.CONFLICT, `"${name}" did not stop at its usage limit`);
-  assertMayAnswer(from, state);
-  return state;
 }
 
 /** Without names: each stopped session of the machine, which only the user may do. */
@@ -54,9 +50,13 @@ export async function continueStopped(names: readonly string[]): Promise<Continu
   if (names.length === 0 && from !== null) {
     throw new CliError(ErrCode.CONFLICT, "only the user can continue all sessions; an agent names its own children");
   }
-  const states = names.length === 0 ? readStates().filter(isStopped) : [...new Set(names)].map((name) => stoppedSession(name, from));
+  names.forEach(validateName);
+  const all = readStates();
+  const states = names.length === 0 ? all.filter(isStopped) : all.filter(({ handle }) => names.includes(handle));
+  for (const state of states) assertMayAnswer(from, state, `"${state.handle}" is not your child: only its user or its parent can continue it`);
 
-  const failed: ContinueResult["failed"] = [];
+  const failed: ContinueResult["failed"] = names.filter((name) => !states.some(({ handle }) => handle === name))
+    .map((handle) => ({ handle, error: "no such session" }));
   const each = async (step: (state: SessionState) => Promise<void>): Promise<void> => {
     for (const state of states) {
       if (failed.some(({ handle }) => handle === state.handle)) continue;
