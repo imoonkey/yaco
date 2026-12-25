@@ -123,6 +123,8 @@ test('the worktree marks stand in one column in front of the provider, and a lon
   await expect(row(page, 'works-2').getByTitle('works-2', { exact: true })).toHaveText('')
   const name = row(page, 'works-1').getByTitle(long)
   expect((await name.boundingBox())!.width).toBeLessThan(130)
+  // Nothing cuts the session name while there is room for it.
+  expect(await row(page, 'works-0').locator('.truncate').first().evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
   const title = (await row(page, 'works-1').locator('.truncate').first().boundingBox())!
   expect(title.width).toBeGreaterThan(80)
   expect(title.x + title.width).toBeLessThanOrEqual((await name.boundingBox())!.x)

@@ -264,7 +264,7 @@ export function SessionItem({
                 not managed
               </span>
             )}
-            {compact && <span className="min-w-0 shrink-[999] truncate text-ui-sm" style={{ color: companionColor }} title={notice ?? lead ?? ask ?? undefined}>{says}</span>}
+            {compact && <span className="min-w-0 flex-1 truncate text-ui-sm" style={{ color: companionColor }} title={notice ?? lead ?? ask ?? undefined}>{says}</span>}
             <span className="ml-auto shrink-0 flex items-center gap-1">
               {rollupBadge && <BadgeCount count={rollupBadge.count} color={rollupBadge.color} />}
               {!isPlaceholder && (
