@@ -18,6 +18,7 @@ import { inlineAutocomplete, autocompleteCompartment } from '../lib/editor/inlin
 import type { CompletionProvider } from '../lib/editor/inlineAutocomplete.js'
 import { recordSuggestionEvent, type SuggestionEvent } from '../lib/editor/suggestionMetrics'
 import { isMarkdownFile } from '../lib/binaryFiles'
+import { easeScroll } from '../lib/easeScroll'
 import { offerCopy } from '../lib/offerCopy'
 import { lineEndOf, toLf } from '../lib/lineEnds'
 import { takeRequest } from '../lib/takeRequest'
@@ -289,14 +290,11 @@ export function Editor({
     view.lineBlockAtHeight(0)
     applyViewportLine(view, viewportLine)
 
-    const EASE = 0.2
     let syncTarget = 0
     let syncRaf = 0
 
     const lerpSync = () => {
-      const delta = syncTarget - view.scrollDOM.scrollTop
-      if (Math.abs(delta) < 0.5) { syncRaf = 0; syncActiveRef.current = false; return }
-      view.scrollDOM.scrollTop += delta * EASE
+      if (easeScroll(view.scrollDOM, syncTarget)) { syncRaf = 0; syncActiveRef.current = false; return }
       syncRaf = requestAnimationFrame(lerpSync)
     }
     const cancelLerp = () => {
