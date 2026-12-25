@@ -155,7 +155,7 @@
   --sol-text-brown: #adbbba;
   --sol-muted: #586e75;
   --sol-accent: #1f74b5;
-  --sol-hover-bg: #ffffff0d;
+  --sol-hover-bg: #ffffff0f;
   --sol-editor-fg: #a9b7b5;
   --sol-input-fg: #d5d6ca;
   --sol-editor-cursor: #d30102;
@@ -1516,8 +1516,8 @@ button, input, textarea, select { text-rendering: inherit; }
 /* One row of a list: projects, files, changes, sessions. */
 .list-row { position: relative; border-radius: calc(5px * var(--round, 1)); cursor: pointer; transition: background-color var(--transition-fast), color var(--transition-fast); }
 .list-row:hover { background-color: var(--sol-hover-bg); }
-.list-row[data-open] { background-color: color-mix(in srgb, var(--sol-blue) 5%, transparent); }
-.list-row[data-selected] { background-color: color-mix(in srgb, var(--sol-blue) 10%, transparent); }
+.list-row[data-open] { background-color: color-mix(in srgb, var(--sol-blue) 9%, transparent); }
+.list-row[data-selected] { background-color: color-mix(in srgb, var(--sol-blue) 17%, transparent); }
 .list-row[data-selected]::before { content: ''; position: absolute; left: 0; inset-block: 4px; width: 2px; border-radius: 1px; background: var(--sol-blue); }
 .project-strip .list-row::before { display: none; }
 .list-row-icon { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 16px; }
