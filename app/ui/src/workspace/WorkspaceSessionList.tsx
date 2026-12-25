@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { Pin, FolderGit2, ChevronRight, CircleX } from 'lucide-react'
+import { Pin, Folder, FolderGit2, ChevronRight, CircleX } from 'lucide-react'
 import { ProviderIcon } from '../components/SessionIcons'
 import { getProviderUi, startableProviders } from '../lib/providerUi'
 
@@ -49,6 +49,7 @@ export function waitLabel(session: AgentSession): string | null {
 
 export function SessionItem({
   session,
+  otherProject,
   newName,
   isActive,
   focused,
@@ -78,6 +79,8 @@ export function SessionItem({
   onDrop,
 }: {
   session: AgentSession
+  /** Its project, when that is not the project of the list. */
+  otherProject?: string
   /** The server still renames it. */
   newName?: string
   isActive: boolean
@@ -168,7 +171,7 @@ export function SessionItem({
   const since = waitSince ?? Date.parse(session.statusEnteredAt ?? '')
   const compact = lines === 1
   const worktreeName = startAtHit(worktreeSnippet?.text ?? session.worktree ?? '', (worktreeSnippet ?? worktreeMatch)?.positions)
-  const showsWorktree = !!session.worktree && !namesWorktree(session)
+  const showsWorktree = !!session.worktree && !namesWorktree(session) && (!otherProject || !!worktreeMatch)
   const summaryNode = summaryText && (
     <SearchHighlightedText text={summaryText} positions={summaryPositions} />
   )
@@ -238,7 +241,7 @@ export function SessionItem({
             {isPlaceholder ? (
               <span className="font-medium" style={{ color: companionColor }}>{displayName}</span>
             ) : (
-              <span className={`truncate ${compact && !showsWorktree ? 'min-w-0 max-w-[75%]' : 'min-w-0'}`} title={newName ?? session.name}>
+              <span className={`truncate ${compact && !showsWorktree && !otherProject ? 'min-w-0 max-w-[75%]' : 'min-w-0'}`} title={newName ?? session.name}>
                 <SearchHighlightedText text={newName ?? session.name} positions={newName ? undefined : nameMatch?.positions} className={waits ? 'font-semibold' : 'font-medium'} />
               </span>
             )}
@@ -271,8 +274,16 @@ export function SessionItem({
                 <span className="session-end">
                   <span className="session-meta flex items-center gap-1 text-ui-xs tabular-nums" style={{ color: companionColor }}>
                     {pinned && <Pin size={10} aria-label="Pinned" style={PIN_ICON_STYLE} />}
+                    {otherProject && (
+                      <span className="session-place items-center gap-1" title={otherProject}>
+                        <span aria-hidden="true" className="truncate max-w-[14ch]">
+                          <SearchHighlightedText text={otherProject} positions={fieldMatch(searchMatch, 'project')?.positions} />
+                        </span>
+                        <Folder size={11} className="shrink-0" aria-label={`project ${otherProject}`} />
+                      </span>
+                    )}
                     {session.worktree && (
-                      <span className={`items-center gap-1 ${showsWorktree ? 'session-worktree' : 'flex'}`} title={session.worktree}>
+                      <span className={`items-center gap-1 ${showsWorktree ? 'session-place' : 'flex'}`} title={session.worktree}>
                         {showsWorktree && (
                           <span aria-hidden="true" className="truncate max-w-[14ch]">
                             <SearchHighlightedText {...worktreeName} />

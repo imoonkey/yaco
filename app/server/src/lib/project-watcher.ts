@@ -1,12 +1,11 @@
 import { watch, existsSync, realpathSync, type FSWatcher } from 'fs'
-import { readFile, readdir } from 'fs/promises'
+import { readFile } from 'fs/promises'
 import { basename, dirname, join, relative, resolve, sep } from 'path'
 import { loadProjects, type Project } from './projects'
 import { emitRefresh, type RefreshScope } from './notify'
 import { getProjectGitignore, clearGitignoreCache, type PathIgnore } from './gitignore'
 import { watchTree, type TreeWatcher } from './tree-watcher'
 import { AGENT_SESSIONS_DIR } from './constants'
-import { isPathDescendantOrEqual } from './agent'
 import { notifyAttentionSessionChange, notifyAttentionTaskChange } from './attention-runtime'
 import { ensureYacoHome, projectsFile as yacoProjectsFile, schedulesFile, TASKS_DIR, WORKTREES_DIR } from 'yaco-cli/core/paths'
 
@@ -25,7 +24,6 @@ const debounceTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; s
 const projectIgnores = new Map<string, PathIgnore | null>()
 const worktreeScopes = new Map<string, Map<string, RefreshScope>>()
 const gitHomes = new Map<string, string>()
-const sessionPathCache = new Map<string, string>()
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const WT = escapeRe(WORKTREES_DIR)
@@ -115,58 +113,10 @@ async function gitHomeOf(path: string): Promise<string | null> {
   return gitDir ? /^(.+?)\/\.git\//.exec(resolve(path, gitDir))?.[1] ?? null : null
 }
 
-async function readSessionPath(stateFile: string): Promise<string | null> {
-  try {
-    const raw = await readFile(stateFile, 'utf-8')
-    const state = JSON.parse(raw) as { sessionPath?: unknown }
-    return typeof state.sessionPath === 'string' && state.sessionPath
-      ? state.sessionPath
-      : null
-  } catch {
-    return null
-  }
-}
-
-async function primeSessionPathCache(): Promise<void> {
-  sessionPathCache.clear()
-
-  let files: string[]
-  try {
-    files = (await readdir(AGENT_SESSIONS_DIR)).filter(name => name.endsWith('.json'))
-  } catch (e: unknown) {
-    if ((e as NodeJS.ErrnoException)?.code !== 'ENOENT') {
-      console.warn('[project-watcher] failed to prime agent session cache:', e)
-    }
-    return
-  }
-
-  await Promise.all(files.map(async (file) => {
-    const sessionPath = await readSessionPath(join(AGENT_SESSIONS_DIR, file))
-    if (sessionPath) sessionPathCache.set(file, sessionPath)
-  }))
-}
-
-async function handleGlobalSessionChange(filename: string): Promise<void> {
-  if (!filename.endsWith('.json')) return
-
-  const stateFile = join(AGENT_SESSIONS_DIR, filename)
-  const currentSessionPath = await readSessionPath(stateFile)
-  const previousSessionPath = sessionPathCache.get(filename) ?? null
-
-  if (currentSessionPath) {
-    sessionPathCache.set(filename, currentSessionPath)
-  } else {
-    sessionPathCache.delete(filename)
-  }
-
-  const sessionPath = currentSessionPath ?? previousSessionPath
-  if (!sessionPath) return
-
-  const projects = await loadProjects()
-  if (projects.some(project => isPathDescendantOrEqual(sessionPath, project.path))) {
-    debouncedEmit('sessions')
-    notifyAttentionSessionChange()
-  }
+/** Of any folder: a session can be in the list of a project because of its parent. */
+function signalAgentSessions(): void {
+  debouncedEmit('sessions')
+  notifyAttentionSessionChange()
 }
 
 /** Watch the directory, not the file: each change replaces the file by a rename, and a watcher of
@@ -194,27 +144,16 @@ async function watchAgentSessionsDir(): Promise<void> {
     return
   }
 
-  await primeSessionPathCache()
   try {
     const watcher = watch(AGENT_SESSIONS_DIR, (_event, filename) => {
       // macOS can leave the name out on a delete.
-      if (!filename) {
-        debouncedEmit('sessions')
-        notifyAttentionSessionChange()
-        return
-      }
-      void handleGlobalSessionChange(String(filename)).catch(err => {
-        console.warn(`[project-watcher] failed to handle agent session change ${String(filename)}:`, err)
-      })
+      if (!filename || String(filename).endsWith('.json')) signalAgentSessions()
     })
     watcher.on('error', (err) => {
       console.warn(`[project-watcher] sessions watcher error:`, err)
     })
     globalWatchers.push(watcher)
-    if (sessionPathCache.size > 0) {
-      debouncedEmit('sessions')
-      notifyAttentionSessionChange()
-    }
+    signalAgentSessions()
   } catch (e) {
     console.warn(`[project-watcher] failed to watch ${AGENT_SESSIONS_DIR}:`, e)
   }
@@ -399,5 +338,4 @@ export function stopProjectWatchers(): void {
   projectIgnores.clear()
   worktreeScopes.clear()
   gitHomes.clear()
-  sessionPathCache.clear()
 }

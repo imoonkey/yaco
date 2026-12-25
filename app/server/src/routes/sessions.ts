@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { UPLOAD_MAX_PER_MESSAGE } from '../lib/constants'
 import { getHistory } from '../lib/history'
-import { answerAgentSession, closeAgentSession, interruptAgentSession, readSessionsFromStateFiles, readAllSessionsFromStateFiles, readStateFiles, renameAgentSession, sendToSession, openAgentSession, takesInputNow, type AgentSessionState } from '../lib/agent'
+import { answerAgentSession, closeAgentSession, interruptAgentSession, readSessionsFromStateFiles, readSessionTree, readAllSessionsFromStateFiles, readStateFiles, renameAgentSession, sendToSession, openAgentSession, takesInputNow, type AgentSessionState } from '../lib/agent'
 import { YacoCommandError, failFromCliError } from '../lib/yaco-cli'
 import { loadProjects } from '../lib/projects'
 import { computeProjectSessionCounts } from '../lib/session-counts'
@@ -53,7 +53,7 @@ async function buildSessionsResponse(projectName: string | null): Promise<unknow
   let agentSessions
   if (projectName) {
     const project = projects.find(item => item.name === projectName)
-    agentSessions = project ? await readSessionsFromStateFiles(project) : []
+    agentSessions = project ? await readSessionTree(project, projects) : []
   } else {
     agentSessions = await readAllSessionsFromStateFiles(projects)
   }

@@ -107,6 +107,14 @@ describe('project-watcher agent session refreshes', () => {
     }, { timeout: 2000 })
   })
 
+  it('emits sessions refresh for a session in no project', async () => {
+    await startProjectWatchers([{ name: 'project', path: projectDir }])
+    await vi.waitFor(() => expect(mock.emitCalls).toContain('sessions'))
+    mock.emitCalls.length = 0
+    writeSession('child-elsewhere', '/no/project')
+    await vi.waitFor(() => expect(mock.emitCalls).toContain('sessions'))
+  })
+
   it('emits sessions refresh when a primed agent session state file is deleted', async () => {
     writeSession('deleted-session', projectDir)
     await startWatching(mock.projects)

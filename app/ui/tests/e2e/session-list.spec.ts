@@ -124,7 +124,7 @@ test('the worktree marks stand in one column in front of the provider, and a lon
   await expect(row(page, 'works-0').getByTitle('agent-flow')).toHaveText('agent-flow')
   await expect(row(page, 'works-2').getByTitle('works-2', { exact: true })).toHaveText('')
   const cut = (text: string, part: string) => row(page, text).locator(part).first().evaluate(el => el.scrollWidth - el.clientWidth)
-  const [sessionName, worktreeName] = ['.truncate', '.session-worktree .truncate']
+  const [sessionName, worktreeName] = ['.truncate', '.session-place .truncate']
   // The worktree gives way to the session, and the summary to both.
   for (const text of ['works-0', 'works-1', 'works-3']) expect(await cut(text, sessionName)).toBe(0)
   expect(await cut('works-1', worktreeName)).toBeGreaterThan(0)
