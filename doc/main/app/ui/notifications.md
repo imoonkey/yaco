@@ -27,11 +27,11 @@ tab still gets interrupted. There is no capped notification inbox.
 | Class | What | Ends |
 |---|---|---|
 | **Interrupt** and a row in "Needs you" | a question, a permission, a trust screen, a crash, a blocked task | when it is over, or the user dismisses it |
-| **Interrupt** and a row in "Ready" | the **answer**: the first turn that ends after a message of the user. **Finished**: the first time after that message that the session is idle and no session below it works; when the last agent ends and does not wake the session, the row says "Agents finished". A **question in the text**: `?` or `？` in the last 200 characters of the closing message | read, a new message of the user, or 3 days |
-| **Quiet row** in "Ready" | another idle of the session, with no work below it | the same |
+| **Interrupt** and a row in "Your turn" | the **answer**: the first turn that ends after a message of the user. **Finished**: the first time after that message that the session is idle and no session below it works; when the last agent ends and does not wake the session, the row says "Agents finished". A **question in the text**: `?` or `？` in the last 200 characters of the closing message | read, a new message of the user, or 3 days |
+| **Quiet row** in "Your turn" | another idle of the session, with no work below it | the same |
 | **History** in "Recent" | all other ends of turns, those of sessions that an agent started, and each `task_done` | `Clear` |
 
-- "Ready" is for the sessions of the user (`OWNED`), with one row for each. While the session works on, an unread answer stays, with the title "Replied".
+- "Your turn" is for the sessions of the user (`OWNED`), with one row for each, as the group with this name in the session list. A finished task is not in it. While the session works on, an unread answer stays, with the title "Replied".
 - `userAt` of the session state tells when the user sent a message. -> See: [../../cli/state-contract.md](../../cli/state-contract.md#turns-turn--pastturns). Without it (a state file of an older version) only a question in the text interrupts. Another idle is a quiet row, or has no row while a session below it works.
 - "Below" is the whole tree of `parentSession`, over all projects. Background shells and subagents of the provider are not in it.
 - "Finished" waits until the last session below was idle for `FINISHED_HOLD_MS` (15 s), because its report can still wake the parent.
@@ -120,7 +120,7 @@ dismissal, and a push that waits goes on under the new name. A push whose delive
 edge. "Finished" can come later, while the session stays in that idle (`markNews`). If the last
 agent ends after the session went idle, that is a `session_idle` edge of its own, with the
 time of that end and `finished: true` (`detectFinished`): the user can have read the text
-before it. The engine keeps in memory for which message of the user it told that. A later pin shows an old idle in Ready with no toast and no push. An ACT that its
+before it. The engine keeps in memory for which message of the user it told that. A later pin shows an old idle in "Your turn" with no toast and no push. An ACT that its
 parent agent owns can still interrupt later, when it escalates. A task or a crash that
 the engine sees for the first time (a project is added, a task leaves the archive)
 does not interrupt when its edge is older than `OLD_EDGE_MS` (10 min).
@@ -265,7 +265,7 @@ Exports:
   reply aloud, audio engine permitting). -> See: Voice read-back below.
 - **Active-viewing guard** → the session that is attached and shown, in a page that is
   visible and has the focus, gets no toast. Its interrupt is still read aloud and reported
-  as shown, and its Ready row is acked at once, so no other device gets a push for it. An ACT
+  as shown, and its "Your turn" row is acked at once, so no other device gets a push for it. An ACT
   is never acked by a view: it needs an explicit ✕, and a device on which it is not in front
   still gets its push. Live dot unaffected.
 - **OS permission** is requested **only on a user gesture** (the first bell
@@ -360,7 +360,7 @@ signature is a fixed neutral address, not the user.
 ## Notification Bell & Panel
 
 `NotificationBell` (`ui/src/components/NotificationBell.tsx`) — self-contained
-bell + badge + panel; manages its own open/close.
+bell + badge + panel; `App` has the open state, because it places the toasts.
 
 - Used in desktop header (App.tsx) and mobile header (`notificationBell` slot).
 - Badge = `snapshot.global` (count + tier color) via `BadgeCount`.
@@ -369,17 +369,17 @@ bell + badge + panel; manages its own open/close.
   shows in both the desktop top-bar and the mobile chrome and its on/off state is
   glanceable. Hidden when `voiceReadback.supported` is false. -> See: Voice read-back.
 - The first bell open is the user gesture that may request OS permission.
-- Opening/clicking a **Ready** (handoff) item acks it (a REVIEW the user has now
+- Opening/clicking a **Your turn** (handoff) item acks it (a REVIEW the user has now
   seen). A **Needs-you** (ACT) row carries a ✕ that dismisses that generation
   (`dismissNeedsYou`, `stopPropagation` so the row body still routes); clicking
   the row body only navigates — it does not ack/dismiss. **Mark all read**
-  dismisses every surfaced Needs-you row by its generation and acks each Ready row
+  dismisses every surfaced Needs-you row by its generation and acks each "Your turn" row
   by subject — never an ack of the project or `recentClearedAt`, so it can't pre-suppress a
   later-escalating delegated block; drives the badge to zero and shows even in a
   Needs-you-only snapshot.
 
 `NotificationPanel` (`ui/src/components/NotificationPanel.tsx`) — dropdown with
-three sections: **Needs you** (`needsYou`), **Ready** (`ready`), **Recent**. The first two
+three sections: **Needs you** (`needsYou`), **Your turn** (`ready`), **Recent**. The first two
 show their number of rows.
 It reads Recent (`fetchRecent`, the first page) when it opens and again after each new
 snapshot while it is open; after a failed read it says so and tries again each 5 s. Each Needs-you (ACT) row carries a ✕ (generation dismiss). "Clear"

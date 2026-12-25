@@ -50,6 +50,7 @@ test.describe('Attention surfaces', () => {
     const project = await fixture(request)
     const handle = `crashy-${Date.now()}`
     seedSession({
+      pid: process.pid,
       handle,
       sessionPath: project.path,
       status: 'crashed',
@@ -67,13 +68,14 @@ test.describe('Attention surfaces', () => {
     await expect(page.getByText('Crashed (exit 2)').first()).toBeVisible()
   })
 
-  test('the notification bell shows Needs-you (crashed) and Ready (your turn) sections', async ({ page, request }) => {
+  test('the notification bell shows the sections "Needs you" (crashed) and "Your turn"', async ({ page, request }) => {
     const project = await fixture(request)
     const enteredAt = new Date().toISOString()
 
     // A crashed session → critical ACT → "Needs you".
     const crashed = `bell-crash-${Date.now()}`
     seedSession({
+      pid: process.pid,
       handle: crashed,
       sessionPath: project.path,
       status: 'crashed',
@@ -87,6 +89,7 @@ test.describe('Attention surfaces', () => {
     // it so the projector emits the Ready item from the cold feed.
     const idle = `bell-idle-${Date.now()}`
     seedSession({
+      pid: process.pid,
       handle: idle,
       sessionPath: project.path,
       status: 'idle',
@@ -109,12 +112,12 @@ test.describe('Attention surfaces', () => {
     // project-scoped), so parallel specs may seed their own items — assert on
     // THIS run's unique `project / handle` location rows, not on global counts.
     await expect(page.getByText('Needs you', { exact: true })).toBeVisible({ timeout: 10_000 })
-    await expect(page.getByText('Ready', { exact: true })).toBeVisible()
 
     // Scope to the panel (the bell dropdown is the only 340px-wide rounded card)
     // so we don't match the sidebar chips with the same text.
     const panel = page.locator('.rounded-xl.w-\\[340px\\]')
     await expect(panel).toBeVisible()
+    await expect(panel.locator('div.sticky').filter({ hasText: 'Your turn' })).toBeVisible()
 
     // Match the LEAF row container (NotificationPanel `Row`: `cursor-pointer`),
     // never a bare `div`. The feed is GLOBAL, so a sibling
@@ -148,6 +151,7 @@ test.describe('Attention surfaces', () => {
     const handle = `asker-${Date.now()}`
     const question = 'Ship v1 or wait for review?'
     seedSession({
+      pid: process.pid,
       handle,
       sessionPath: project.path,
       status: 'blocked',
@@ -204,11 +208,45 @@ test.describe('Attention surfaces', () => {
     }
   })
 
+  for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) test(`on a phone of ${viewport.width} px a toast does not cover the open bell`, async ({ browser, baseURL, request }) => {
+    const project = await fixture(request)
+    const handle = `toast-${Date.now()}`
+    const context = await browser.newContext({ baseURL, viewport, hasTouch: true, isMobile: true })
+    try {
+      // In its own project: another test that removes the open project would close the bell.
+      await context.addInitScript((name) => localStorage.setItem('yaco-ui-state', JSON.stringify({ project: name })), project.name)
+      const page = await context.newPage()
+      await page.goto('/')
+      await waitForAppReady(page)
+      const toast = page.locator('[data-sonner-toast]').filter({ hasText: handle })
+      const seed = () => seedSession({
+        handle, sessionPath: project.path, status: 'blocked', blockReason: 'question',
+        statusEnteredAt: new Date().toISOString(), spawnedBy: 'user:web', notice: 'Now?', pid: process.pid,
+      })
+      const bell = page.getByRole('button', { name: 'Notifications', exact: true }).first()
+      const panel = page.locator('.rounded-xl.w-\\[340px\\]')
+      seed()
+      await expect(toast).toBeVisible({ timeout: 15_000 })
+      // The toast that is there already moves away too.
+      await bell.tap()
+      await expect(panel).toBeVisible()
+      await expect.poll(async () => {
+        const [p, t] = [await panel.boundingBox(), await toast.boundingBox()]
+        if (!p || !t) return false
+        const apart = t.y >= p.y + p.height || t.x + t.width <= p.x || t.x >= p.x + p.width
+        return apart && t.x >= 0 && t.y + t.height <= viewport.height
+      }, { timeout: 3_000 }).toBe(true)
+    } finally {
+      await context.close()
+    }
+  })
+
   test('an unread answer stays while the session works, and the text of an idle session waits for its agents', async ({ page, request }) => {
     const project = await fixture(request)
     const run = Date.now()
     const at = (minutesAgo: number) => new Date(run - minutesAgo * 60_000).toISOString()
     const seed = (handle: string, status: 'idle' | 'processing', enteredAt: string, parentSession?: string) => seedSession({
+      pid: process.pid,
       handle, sessionPath: project.path, status, statusEnteredAt: enteredAt, userAt: at(9),
       ...(parentSession ? { spawnedBy: 'agent' as const, parentSession } : { spawnedBy: 'user:web' as const }),
     })
@@ -239,6 +277,7 @@ test.describe('Attention surfaces', () => {
     // OWNED idle (user:web-spawned) + its session_idle event → Ready → mark.
     const owned = `owned-${Date.now()}`
     seedSession({
+      pid: process.pid,
       handle: owned,
       sessionPath: project.path,
       status: 'idle',
@@ -251,6 +290,7 @@ test.describe('Attention surfaces', () => {
     // projector classifies it DELEGATED and keeps it OUT of Ready), so NO mark.
     const delegated = `delegated-${Date.now()}`
     seedSession({
+      pid: process.pid,
       handle: delegated,
       sessionPath: project.path,
       status: 'idle',

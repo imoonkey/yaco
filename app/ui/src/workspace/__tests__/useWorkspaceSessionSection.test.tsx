@@ -240,6 +240,13 @@ describe('useWorkspaceSessionSection', () => {
     expect([lines('asks'), lines('works')]).toEqual(['2', '1'])
   })
 
+  it('names a hidden child that asks beside its work', () => {
+    render(<Harness sessions={[makeSession('lead', 'processing'), makeSession('kid', 'processing', 'lead')]} waits={{ kid: { kind: 'needs-you', since: 1 } }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse lead' }))
+    expect(screen.getByText('kid: Has a question')).toBeTruthy()
+    expect(screen.getByTitle('lead').closest('.session-row')!.getAttribute('data-lines')).toBe('2')
+  })
+
   it('keeps the place of a new session that took the place of another new one', () => {
     const names = () => screen.getAllByTitle(/^(a|w\d)$/).map(row => row.textContent)
     const a = makeSession('a', 'idle')
