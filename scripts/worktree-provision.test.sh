@@ -5,7 +5,7 @@
 # provisioning script, and asks the real Node resolver where each import lands.
 #
 # The property under test is which PHYSICAL file a worktree's import resolves to:
-# its own checkout for workspace packages, the main checkout for third-party.
+# always one in its own checkout. And that nothing npm does there reaches main.
 #
 # Run: bash scripts/worktree-provision.test.sh
 set -uo pipefail
@@ -212,7 +212,7 @@ assert_contains() { # <label> <needle> <haystack>
 
 # --------------------------------------------------------------------------
 # 1. A freshly provisioned worktree resolves workspace packages inside itself
-#    and third-party packages in the main checkout.
+#    and third-party packages too.
 # --------------------------------------------------------------------------
 repo="$(mk_repo)"
 wt="$(mk_wt "$repo")"
@@ -237,39 +237,51 @@ assert_eq "an entry-pointless workspace resolves to the worktree's own copy" \
   "$wt/app/server/package.json" "$(resolve_from "$wt/cli" fx-app/package.json)"
 assert_eq "a workspace with an unbuilt main resolves to the worktree's own copy" \
   "$wt/packages/tr/package.json" "$(resolve_from "$wt/app/server" fx-tr/package.json)"
-assert_eq "third-party stays shared with the main checkout" \
-  "$repo/node_modules/leftpad/index.js" "$(resolve_from "$wt/app/server" leftpad)"
+assert_eq "third-party resolves inside the worktree" \
+  "$wt/node_modules/leftpad/index.js" "$(resolve_from "$wt/app/server" leftpad)"
 
 # --------------------------------------------------------------------------
 # 2. .bin coherence — a workspace-owned shim points into the worktree, a
-#    third-party shim points at the main checkout, both via the same verbatim
-#    relative target npm wrote.
+#    third-party shim too, both via the same verbatim relative target npm wrote.
 # --------------------------------------------------------------------------
 assert_eq "node_modules is a real directory, not a link" "" "$(readlink "$wt/node_modules")"
 assert_eq ".bin/fx (workspace-owned) runs the worktree's cli" \
   "$wt/cli/bin/fx.mjs" "$(realpath "$wt/node_modules/.bin/fx")"
-assert_eq ".bin/leftpad (third-party) runs the main checkout's copy" \
-  "$repo/node_modules/leftpad/cli.js" "$(realpath "$wt/node_modules/.bin/leftpad")"
+assert_eq ".bin/leftpad (third-party) runs the worktree's copy" \
+  "$wt/node_modules/leftpad/cli.js" "$(realpath "$wt/node_modules/.bin/leftpad")"
 
 # --------------------------------------------------------------------------
-# 3. Hidden lockfile and shared caches stay coherent: mirrored as links to the
-#    main tree they describe, byte-identical, never copied or rewritten.
+# 3. No folder is a link into main. What tools write in place is not shared: the
+#    record of npm is a copy, a cache is not there.
 # --------------------------------------------------------------------------
-assert_eq "hidden lockfile links to main's" \
-  "$repo/node_modules/.package-lock.json" "$(realpath "$wt/node_modules/.package-lock.json")"
 assert_eq "hidden lockfile reads identically" \
   "$(cat "$repo/node_modules/.package-lock.json")" "$(cat "$wt/node_modules/.package-lock.json")"
-assert_eq "a scope is shared whole" \
-  "$repo/node_modules/@types" "$(realpath "$wt/node_modules/@types")"
-assert_eq "a workspace's own nested tree is mirrored too" \
-  "$repo/cli/node_modules/@types" "$(realpath "$wt/cli/node_modules/@types")"
+assert_eq "a cache is not shared" no "$([ -e "$wt/node_modules/.vite" ] && echo yes || echo no)"
+assert_eq "a package in a scope is in the worktree" \
+  "$wt/node_modules/@types/node" "$(realpath "$wt/node_modules/@types/node")"
+assert_eq "a workspace's own nested tree is there too" \
+  "$wt/cli/node_modules/@types/deep" "$(realpath "$wt/cli/node_modules/@types/deep")"
 
 # --------------------------------------------------------------------------
-# 4. The main checkout's tree is not modified. The script unlinks symlinks in a
-#    directory whose every entry points into a real 600 MB install.
+# 4. The main checkout's tree is not modified: not by the script, and not by what
+#    npm does in the worktree, which is to rename, delete, and write its record.
 # --------------------------------------------------------------------------
 fp after "$repo/node_modules"
-assert_eq "main's node_modules is byte-for-byte unchanged" "$before" "$after"
+assert_eq "main's node_modules has the same shape" "$before" "$after"
+
+record="$(cat "$repo/node_modules/.package-lock.json")"
+in_root "$wt"
+mv "$wt/node_modules/@types/node" "$wt/node_modules/@types/.node-retired"
+rm -rf "$wt/node_modules/@types/.node-retired" "$wt/node_modules/leftpad/"* "$wt/cli/node_modules/@types/"*
+echo changed >"$wt/node_modules/.package-lock.json"
+fp after "$repo/node_modules"
+assert_eq "an install in the worktree leaves main's packages alone" "$before" "$after"
+assert_eq "and main's nested ones" yes \
+  "$([ -e "$repo/cli/node_modules/@types/deep/package.json" ] && echo yes || echo no)"
+assert_eq "and main's record" "$record" "$(cat "$repo/node_modules/.package-lock.json")"
+provision "$wt" >/dev/null
+assert_eq "the script repairs the worktree" "$wt/node_modules/leftpad/index.js" \
+  "$(resolve_from "$wt/app/server" leftpad)"
 
 # --------------------------------------------------------------------------
 # 5. Idempotent: re-running changes nothing and still passes.
@@ -279,10 +291,10 @@ out="$(provision "$wt")"
 rc=$?
 assert_eq "second run exits 0" 0 "$rc"
 fp snapshot2 "$wt/node_modules"
-assert_eq "second run leaves the mirror unchanged" "$snapshot" "$snapshot2"
+assert_eq "second run gives the same tree" "$snapshot" "$snapshot2"
 
 # --------------------------------------------------------------------------
-# 6. Self-heals a worktree provisioned by the old whole-tree symlink.
+# 6. Repairs the old layouts, which had links into main, and main stays whole.
 # --------------------------------------------------------------------------
 repo="$(mk_repo)"
 wt="$(mk_wt "$repo")"
@@ -295,6 +307,15 @@ rc=$?
 assert_eq "re-provisioning an old-layout worktree exits 0" 0 "$rc"
 assert_prefix "old layout is repaired in place" \
   "$wt/" "$(resolve_from "$wt/app/server" fx-cli/core)"
+fp before "$repo/node_modules"
+in_root "$wt"
+rm -rf "$wt/node_modules/@types" "$wt/node_modules/leftpad"
+ln -s "$repo/node_modules/@types" "$repo/node_modules/leftpad" "$wt/node_modules/"
+provision "$wt" >/dev/null
+assert_eq "a link to a scope of main is replaced" \
+  "$wt/node_modules/@types" "$(realpath "$wt/node_modules/@types")"
+fp after "$repo/node_modules"
+assert_eq "and main is unchanged" "$before" "$after"
 
 # --------------------------------------------------------------------------
 # 7. --check fails loudly, naming the package and where it wrongly resolved.
@@ -368,13 +389,13 @@ mv "$repo/cli/node_modules" "$repo/cli-nested-removed"
 out="$(provision "$wt")"
 rc=$?
 assert_eq "refresh after a dependency was removed exits 0" 0 "$rc"
-assert_eq "the removed dependency is gone from the worktree" "" \
-  "$(readlink "$wt/node_modules/leftpad" || true)"
+assert_eq "the removed dependency is gone from the worktree" no \
+  "$([ -e "$wt/node_modules/leftpad" ] && echo yes || echo no)"
 assert_eq "its .bin shim is gone too" "" "$(readlink "$wt/node_modules/.bin/leftpad" || true)"
-assert_eq "a dependency main still has is untouched" \
-  "$repo/node_modules/@types" "$(realpath "$wt/node_modules/@types")"
-assert_eq "a workspace's emptied nested tree keeps no stale links" "" \
-  "$(readlink "$wt/cli/node_modules/@types" || true)"
+assert_eq "a dependency main still has is there" yes \
+  "$([ -e "$wt/node_modules/@types/node" ] && echo yes || echo no)"
+assert_eq "a nested tree that main dropped is gone" no \
+  "$([ -e "$wt/cli/node_modules" ] && echo yes || echo no)"
 
 # --------------------------------------------------------------------------
 # 12. A workspace directory containing a space is one workspace, not two.
@@ -404,9 +425,10 @@ rc=$?
 assert_eq "a package only on the branch provisions cleanly" 0 "$rc"
 assert_eq "and resolves to the worktree" "$wt/packages/new/package.json" \
   "$(resolve_from "$wt/app/server" fx-new/package.json)"
+
 # --------------------------------------------------------------------------
-# 14. A scoped name is refused before a link is written through the shared scope
-#     directory into main's install.
+# 14. A scoped name on the branch: its link goes into the worktree's own scope
+#     directory, not into main's.
 # --------------------------------------------------------------------------
 repo="$(mk_repo)"
 wt="$(mk_wt "$repo")"
@@ -414,10 +436,11 @@ write "$wt/packages/scoped/package.json" '{"name":"@types/scoped","version":"1.0
 fp before "$repo/node_modules"
 out="$(provision "$wt")"
 rc=$?
-assert_eq "a scoped workspace name is refused" 1 "$rc"
-assert_contains "and says why" "scoped name" "$out"
+assert_eq "a scoped workspace name provisions cleanly" 0 "$rc"
+assert_eq "and resolves to the worktree" "$wt/packages/scoped" \
+  "$(realpath "$wt/node_modules/@types/scoped")"
 fp after "$repo/node_modules"
-assert_eq "main's tree is untouched by the attempt" "$before" "$after"
+assert_eq "main's tree is untouched" "$before" "$after"
 
 echo
 echo "passed=$pass failed=$fail"

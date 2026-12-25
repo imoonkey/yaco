@@ -104,7 +104,7 @@ rather than done silently:
 | Condition | Why |
 |---|---|
 | `isYacoCheckout(repoRoot)` is false | `npm install` in whatever directory a package user happened to be standing in is not a step, it is an accident. Repository identity, the same question the registry step asks — not the presence of an `app/` directory |
-| `repoRoot` does not **own its `node_modules`** | a linked worktree's is not its own. `scripts/worktree-provision.sh` builds it as a *mirror*: every third-party package, and `.package-lock.json` itself, is a symlink into the main checkout's tree, so `npm install` there is a reconciler pointed at somebody else's data — it would write through those symlinks and rewrite the main checkout's `node_modules` from the worktree's branch. The action names `scripts/worktree-provision.sh` instead |
+| `repoRoot` does not **own its `node_modules`** | a linked worktree gets its packages from the main checkout, through `scripts/worktree-provision.sh`. One that an older version of that script made has links into the main tree, and `npm install` would write through them. The action names `scripts/worktree-provision.sh` instead |
 
 `nodeModulesOwner()` answers the second, and **`unknown` is one of its three
 answers** — only a confirmed `self` proceeds. Two steps, because git can answer

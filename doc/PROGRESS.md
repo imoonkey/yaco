@@ -1,3 +1,10 @@
+## 2026-12-25: An npm install in a worktree does not reach the main tree
+
+- `scripts/worktree-provision.sh` makes real folders with hard links to the files (macOS: clones), not links to the folders of the main checkout. npm deleted packages of the main checkout through those links.
+- An install in the main checkout no longer changes a worktree that is in use.
+- A worktree that exists keeps its old links until the script runs there again.
+- -> See: [dev/README.md](dev/README.md#worktrees-share-the-dependencies-never-the-workspace-links)
+
 ## 2026-12-25: Quieter notices, a truer chat, and the phone
 
 - Only the first open question after a message of the user interrupts. The run of a schedule is a quiet row (`spawnedBy: "schedule"`), but its question, permission request or crash still interrupts. An answer that the user sees on a page is pushed to no device.

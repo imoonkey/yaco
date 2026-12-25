@@ -141,8 +141,9 @@ its peers.
   (`ln -s <main>/node_modules`). **Not in an npm, pnpm or yarn workspaces
   monorepo**: the tree holds relative links to the workspace packages, so one link
   to the whole tree resolves each workspace import to the main checkout, on another
-  branch, and the tests stay green. Share the third-party tree, but give the
-  worktree its own copy of the workspace links.
+  branch, and the tests stay green. An install in the worktree also goes through a
+  link to a folder and changes the main tree. Use real folders with hard links to the
+  files (`cp -al`, macOS `cp -Rpc`), and copy what a tool writes in place.
 - **`.venv`**: a link shares one venv, and a `pip install` leaks to all worktrees. A
   venv is not relocatable, so never copy it. Isolate a dependency change with
   `resources`, not with a copy.

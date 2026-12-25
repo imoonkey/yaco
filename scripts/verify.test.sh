@@ -128,8 +128,6 @@ run
 check "skip: another commit with the same tree" skipped
 g worktree add "$root/bin/wt"
 cp -RP "$root/node_modules" "$root/bin/wt/"
-rm -r "$root"/bin/wt/node_modules/{dep,@scope}
-ln -s "$root"/node_modules/{dep,@scope} "$root/bin/wt/node_modules/"
 "$shell" "$root/bin/wt/scripts/verify.sh" >"$root/out" 2>&1; rc=$?
 check "skip: another worktree" skipped
 rm "$root/bin/wt/node_modules/yaco-cli"
