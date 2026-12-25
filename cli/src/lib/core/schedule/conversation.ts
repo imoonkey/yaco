@@ -48,7 +48,9 @@ export async function goOn(schedule: Schedule, project: Project): Promise<GoneOn
     const refusal = await sendScheduled(session, schedule.prompt);
     if (refusal === null) return { session };
     const present = followSession(session);
-    if (present && present.status !== "crashed" && checkSessionAlive(present.handle) !== false) return { refusal };
+    if (present && present.status !== "crashed" && checkSessionAlive(present.handle) !== false) {
+      return { refusal: session.idleReason === "limit" ? `the usage limit stopped the last run: ${refusal}` : refusal };
+    }
   }
   if (!sessionId) return { newBecause: "the conversation of the last run is not known" };
   const target = { handle, provider: schedule.provider, sessionPath: cwd, sessionId, pid: 0, status: "idle", createdAt: "" } as const;

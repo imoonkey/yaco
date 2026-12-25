@@ -18,7 +18,10 @@ vi.mock("../../../src/lib/core/agent/tmux.ts", async (original) => ({
   ...(await original<object>()),
   captureScreen: () => m.screen,
   hasSession: () => true,
-  sendKeys: (_name: string, text: string) => { m.sent.push(text); },
+  sendKeys: (_name: string, text: string, look: (typed: string, images: number, screen: string) => void) => {
+    look("", 0, m.screen);
+    m.sent.push(text);
+  },
 }));
 
 const STATE: SessionState = {
@@ -67,6 +70,8 @@ describe("yaco agent send --scheduled", () => {
   it("refuses an input box with a draft, and a dialog", async () => {
     m.screen = box("my words");
     await expect(send("look")).rejects.toThrow("holds unsent text");
+    m.screen = readFileSync(new URL("../../fixtures/screens/dialog/claude-limit-wide.ansi", import.meta.url), "utf-8");
+    await expect(send("look")).rejects.toThrow("a dialog can be open");
     m.screen = "Do you want to proceed?\n ❯ 1. Yes\n   2. No";
     await expect(send("look")).rejects.toThrow("a dialog can be open");
     expect(m.sent).toEqual([]);

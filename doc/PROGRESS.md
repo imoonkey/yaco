@@ -1,3 +1,9 @@
+## 2026-12-25: A schedule can go on in one session
+
+- A schedule has the setting "Session": a new one for each run (as before), or the same one for all runs (`yaco schedule add|set --session same`). Then the prompt is a message of the schedule in the session of the last run. A closed session is opened again; when that is not possible, a new one starts and the run says why.
+- The list keeps the last 10 runs of a schedule, each with its session.
+- -> See: [schedules.md](main/app/ui/schedules.md), [schedule.md](main/cli/schedule.md)
+
 ## 2026-12-25: A long chat draws only the part around the reader
 
 Measured with a generated log of 157 MB, about twice the items of the largest real one; the phone has a processor 4 times slower.

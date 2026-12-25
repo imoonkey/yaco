@@ -73,8 +73,8 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
       throw new CliError(ErrCode.CONFLICT, "the session waits for a permission: answer it with `yaco agent answer`");
     }
   }
-  const accepts = scheduled ? isIdle : mustBeReady ? isReady : takesText;
-  const before = answers ? now : firstLook(target, accepts);
+  const accepts = mustBeReady ? isReady : takesText;
+  const before = answers ? now : firstLook(target, scheduled ? isIdle : accepts); // The hint then says `processing`.
 
   const marked = from === null || answers || isSlashCommand(message) ? message : markAgentMessage({ from: from === "unknown" ? "unknown-agent" : from.handle, text: message });
   // A space keeps the first path from the last word, and closes a popup too.
