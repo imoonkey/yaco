@@ -4,7 +4,7 @@ import { isTypingEarly } from '../lib/earlyTyping'
 import { isImeKey, isTyping } from '../lib/typing'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowUp, Square } from 'lucide-react'
-import { useDictationField } from './dictation'
+import { setDraftAt, useDictationField } from './dictation'
 import { pasteImages } from './images'
 import { AttachButton, DraftImages } from './ImageStrip'
 import { PickerList } from './PickerList'
@@ -87,6 +87,17 @@ export function Composer({
     if (e.key === 'Tab' && !e.shiftKey && !composing && onTab) {
       e.preventDefault()
       onTab()
+      return
+    }
+    if (e.key === 'Escape' && !composing && !e.repeat && onStop && !stopDisabled && voice.session === null) {
+      e.preventDefault()
+      onStop()
+      return
+    }
+    if (e.key === 'Enter' && e.altKey && !composing) {
+      e.preventDefault()
+      const { selectionStart, selectionEnd } = e.currentTarget
+      setDraftAt(handle, `${draft.slice(0, selectionStart)}\n${draft.slice(selectionEnd)}`, selectionStart + 1)
       return
     }
     if (e.key !== 'Enter' || e.shiftKey || composing || !enterSends) return

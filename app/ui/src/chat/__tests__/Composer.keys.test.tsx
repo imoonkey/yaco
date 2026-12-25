@@ -14,16 +14,17 @@ vi.mock('../../hooks/useApi', () => api)
 const prompt = (offset: number, text: string, kind = 'user') => ({ key: `${offset}:0`, ts: null, kind, text }) as ChatItem
 const onSend = vi.fn()
 const onTab = vi.fn()
+const onStop = vi.fn()
 let handle = ''
 let n = 0
 
-function Harness({ items = [], disabled = false }: { items?: ChatItem[]; disabled?: boolean }) {
+function Harness({ items = [], disabled = false, works = false, stopDisabled = false }: { items?: ChatItem[]; disabled?: boolean; works?: boolean; stopDisabled?: boolean }) {
   const { draft, images, uploading } = useChatSession(handle)
   return (
     <Composer
       handle={handle} voice={DEFAULT_WORKSPACE_VOICE.chat} draft={draft} images={images} uploading={uploading} items={items}
       onDraftChange={text => updateChatSession(handle, () => ({ draft: text }))}
-      onSend={onSend} onTab={onTab} onStop={null} stopDisabled={false} disabled={disabled} sending={false}
+      onSend={onSend} onTab={onTab} onStop={works ? onStop : null} stopDisabled={stopDisabled} disabled={disabled} sending={false}
       placeholder="" status="" enterSends focused
     />
   )
@@ -54,6 +55,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = () => {}
   onSend.mockReset()
   onTab.mockReset()
+  onStop.mockReset()
   api.fetchComposerCatalog.mockReset().mockResolvedValue({
     skillPrefix: '$', filePrefix: '',
     commands: [{ name: 'compact', description: 'Summarize' }],
@@ -246,4 +248,45 @@ describe('prompt history', () => {
     expect(key('ArrowUp')).toBe(true)
     expect(input().value).toBe('two\nlines')
   })
+})
+
+describe('Escape', () => {
+  it('stops the agent, and the draft stays', async () => {
+    await mount({ works: true })
+    await type('later')
+    expect(key('Escape')).toBe(false)
+    expect(onStop).toHaveBeenCalledTimes(1)
+    expect(input().value).toBe('later')
+  })
+
+  it('closes an open list first', async () => {
+    await mount({ works: true })
+    await type('/c')
+    key('Escape')
+    expect(onStop).not.toHaveBeenCalled()
+    key('Escape')
+    expect(onStop).toHaveBeenCalledTimes(1)
+  })
+
+  it('does nothing while Stop is locked, held down, in an IME, or with no work', async () => {
+    const { update } = await mount({ works: true, stopDisabled: true })
+    key('Escape')
+    update({ works: true })
+    key('Escape', { repeat: true })
+    key('Escape', { isComposing: true })
+    update({})
+    key('Escape')
+    expect(onStop).not.toHaveBeenCalled()
+  })
+})
+
+it('Alt+Enter is a new line at the caret', async () => {
+  await mount()
+  await type('ab')
+  input().setSelectionRange(1, 1)
+  fireEvent.select(input())
+  expect(key('Enter', { altKey: true })).toBe(false)
+  expect(onSend).not.toHaveBeenCalled()
+  expect(input().value).toBe('a\nb')
+  expect(input().selectionStart).toBe(2)
 })
