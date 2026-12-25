@@ -1,16 +1,20 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Pencil } from 'lucide-react'
+import { useArmed } from './useArmed'
 import { showHidden } from '../chat/showHidden'
 import { SESSION_LIMIT_MS, toastFailure, write } from '../lib/write'
 import type { AttentionItem } from '../hooks/useAttention'
 
-export function AskOptions({ item, ask, armed, onWrite }: {
+export function AskOptions({ item, ask, rows, onWrite }: {
   item: AttentionItem
   ask: NonNullable<AttentionItem['ask']>
-  armed: boolean
+  /** Changes with each change of the list. */
+  rows: string
   onWrite: (item: AttentionItem) => void
 }) {
   const { generation, message } = item
+  const top = useRef<HTMLDivElement>(null)
+  const armed = useArmed(top, rows)
   const [sending, setSending] = useState(false)
   const answer = async (option: number) => {
     setSending(true)
@@ -23,7 +27,7 @@ export function AskOptions({ item, ask, armed, onWrite }: {
   }
   return (
     <>
-      <div className="text-ui-sm" style={{ color: 'var(--sol-text-faint)' }}>No answer: {showHidden(ask.otherwise)}</div>
+      <div ref={top} className="text-ui-sm" style={{ color: 'var(--sol-text-faint)' }}>No answer: {showHidden(ask.otherwise)}</div>
       {ask.options.length > 0 && (
         <div role="group" aria-label={`Answers: ${message}`} className="flex flex-wrap gap-2 pt-1.5 pb-0.5" onClick={(e) => e.stopPropagation()}>
           {ask.options.map(({ label, final }, i) => (

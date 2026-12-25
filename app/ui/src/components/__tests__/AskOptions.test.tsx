@@ -32,11 +32,15 @@ const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
 beforeEach(() => {
   vi.useFakeTimers()
   answerStatus = 204
+  // jsdom has no layout: each row is 100 px high.
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    return { top: [...document.querySelectorAll('.notif-row')].indexOf(this.closest('.notif-row')!) * 100 } as DOMRect
+  })
   vi.stubGlobal('fetch', vi.fn(async (url: string) => (url === '/api/attention/answer'
     ? new Response(answerStatus === 204 ? null : JSON.stringify({ error: 'the input box has unsent text' }), { status: answerStatus })
     : Response.json({ recent: [] }))))
 })
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); vi.clearAllMocks() })
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); vi.clearAllMocks(); vi.restoreAllMocks() })
 
 describe('a question of an agent in the bell', () => {
   it('sends the tapped option once, and does not open the session', async () => {
@@ -73,6 +77,17 @@ describe('a question of an agent in the bell', () => {
     await wait(600)
     tap('Keep')
     expect(answers()).toEqual([{ generation: 'b', option: 1 }])
+  })
+
+  it('stays open to a tap while the list changes and its row does not move', async () => {
+    const blocked = (generation: string) => ({ ...A, generation, ask: undefined }) as AttentionItem
+    const { rerender } = render(bell([blocked('old-0'), A]))
+    for (let i = 1; i <= 4; i++) {
+      await wait(300)
+      rerender(bell([blocked(`old-${i}`), A, ...(i % 2 ? [B] : [])]))
+    }
+    tap('Merge now')
+    expect(answers()).toEqual([{ generation: 'a', option: 0 }])
   })
 
   it('starts the time again when a list goes and comes back', async () => {
