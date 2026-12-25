@@ -40,7 +40,7 @@ The rest of this document is about the dialogs. A question of the last kind has 
 | `UserPromptSubmit`, `Stop`, `StopFailure` of the main agent | its record is removed; a `Stop` that waited while a new call came does nothing |
 | `SessionStart` that the session accepts | all are removed |
 
-An open record keeps the session `blocked`, with the reason and notice of the oldest one, whatever the other agents do. A denial in the terminal sends no hook. Its record goes at the end of the turn, or when reconcile sees an open input box in two looks (a `blocked` state older than 15 s).
+An open record keeps the session `blocked`, with the reason and notice of the oldest one, whatever the other agents do. A denial in the terminal sends no hook, nor does the refusal by Claude itself: with permissions bypassed it still asks about an `rm` that it cannot check, and refuses it after 2 minutes. When the next `PreToolUse` finds an open input box in two looks and only requests older than 15 s, they are over (`refusedRequests`). Else its record goes at the end of the turn, or when reconcile sees an open input box in two looks (a `blocked` state older than 15 s).
 
 Records and state change together under the [state lock](state-contract.md#state-lock). `kill`, a crash and `start` delete the folder, a rename moves it, and `list --reconcile` removes the folder of a session that is gone.
 
@@ -124,6 +124,14 @@ One answer for each question: option indexes, and up to 500 characters of text w
 | the last key failed, or nothing proved the answer | `INTERNAL` with `details.unknown` |
 
 A prompt with a `partial` or `unknown` result never gets a key again. A session that ended or crashed gets no result. Results stay after their record (the last 20): a retry can come after the hook deleted it, and a late hook can still confirm it.
+
+Each answer is one line in `${YACO_HOME}/answers.jsonl` (0600): when, session, prompt id, `by` (`user` or the handle of the parent), decision and result. It has no command and no text, because they can hold a secret.
+
+### The parent first
+
+`yaco agent ask-parent <child>` sends the open permission request to the session that started the child, from `yaco-app`, a name that no session can have: the request as one JSON string, what the parent may decide, and the command to allow it. The parent answers with `yaco agent answer`, or does nothing, and then the user is asked. The app server runs the command and keeps the time. -> See: [notifications](../app/ui/notifications.md#a-permission-request-of-a-child)
+
+It refuses, with nothing sent, when the parent is gone or another session has its name, when the parent is blocked or has unsent text, and when the screen does not show exactly this request. The limits are words to an agent, not a sandbox: the rights to answer are those of `assertMayAnswer`. `yaco agent send` of an agent is refused while a permission waits, because its Enter would allow what the dialog shows. `by: "user"` in the log is not a proof: an agent can set the environment of the app for its command.
 
 ### Keys
 

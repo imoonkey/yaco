@@ -6,12 +6,15 @@ import { unknownSubcommand } from "../unknown-subcommand.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { getProvider, hasProvider, listProviderIds } from "../../lib/core/agent/providers/index.ts";
 import { validateName } from "../../lib/core/agent/model.ts";
+import { isSlashCommand } from "../../lib/core/agent/agent-message.ts";
 import { waitForInputEmptyThenSend } from "../../lib/core/agent/guarded-input.ts";
 import { extractResume, firstWordIndex } from "../../lib/core/agent/providers/args.ts";
 import { start, requireProviderExecutable } from "./start.ts";
 import { sendExclusive } from "./send.ts";
 import { answer, parseAnswerRequest } from "./answer.ts";
+import { askParent } from "./ask-parent.ts";
 import { interrupt } from "./interrupt.ts";
+import { continueStopped } from "./continue.ts";
 import { capture } from "./capture.ts";
 import { kill, killAll } from "./kill.ts";
 import { markCrashed } from "./mark-crashed.ts";
@@ -45,7 +48,10 @@ const USAGE = `  yaco agent start <provider> ["prompt"] [-n|--name <handle>] [--
   yaco agent answer <name> --stdin              (answer the question on its screen: {"id","answers":[{"options":[0],"text"}]},
                                                  or the permission request: {"id","decision":"allow"|"deny"};
                                                  \`status --json\` has the id and the options in \`prompt\`)
+  yaco agent ask-parent <name>                  (the app: tell the parent of a session about its permission request)
   yaco agent interrupt <name>                   (stop the current turn; refuses while a dialog is open)
+  yaco agent continue <name>... | --all         (go on after the usage limit: closes its menu, then sends one message;
+                                                 --all: each session that stopped there, only for the user)
   yaco agent wait <name> (--idle | --from-start | --cursor <token> --offset <bytes>) [--timeout-ms <ms>] [--json]
                                                 (--idle: until it does not work any more; prints its last answer)
   yaco agent capture <name> [--lines <n>] [--strip-ansi true|false]
@@ -108,7 +114,7 @@ function helpOf(sub: string): string {
 
 /** Subcommands without a help text of their own, where `--help` is a flag at any place. */
 const HELP_ANYWHERE = new Set([
-  "answer", "capture", "interrupt", "kill", "list", "mark-crashed", "rename", "status", "whoami",
+  "answer", "ask-parent", "capture", "continue", "interrupt", "kill", "list", "mark-crashed", "rename", "status", "whoami",
 ]);
 
 /** `send` passes text on: after its first argument, `--help` is a part of the message. `start`
@@ -173,7 +179,9 @@ const SUB_FLAGS = {
   "_send-when-input-empty": ["--timeout-ms"],
   send: ["--stdin", "--if-ready", "--image", "--wait", "--timeout-ms"],
   answer: ["--stdin"],
+  "ask-parent": [],
   interrupt: [],
+  continue: ["--all"],
   capture: ["--lines", "--strip-ansi", "--wait"],
   kill: ["--all"],
   list: ["--all", "--path", "--reconcile"],
@@ -381,6 +389,9 @@ export async function handleAgent(
       if (!hasProvider(provider)) {
         throw new CliError(ErrCode.USAGE, `unknown provider: ${provider}`);
       }
+      if (!isSlashCommand(input)) {
+        throw new CliError(ErrCode.USAGE, "yaco agent _send-when-input-empty: only a slash command");
+      }
       const result = waitForInputEmptyThenSend({ handle: name, provider, createdAt }, input, parsed.options.timeoutMs);
       return dual(
         parsed.options.json || opts.json,
@@ -443,6 +454,14 @@ export async function handleAgent(
       );
     }
 
+    case "ask-parent": {
+      const parsed = parseSubArgs("ask-parent", rest);
+      const name = parsed.positional[0];
+      if (!name || parsed.positional.length !== 1) throw new CliError(ErrCode.USAGE, "yaco agent ask-parent <name>");
+      const parent = await askParent(name);
+      return dual(parsed.options.json || opts.json, { parent }, () => `asked ${parent}\n`);
+    }
+
     case "interrupt": {
       const parsed = parseSubArgs("interrupt", rest);
       const name = parsed.positional[0];
@@ -455,6 +474,17 @@ export async function handleAgent(
         { interrupted },
         () => (interrupted ? `interrupted ${name}\n` : `${name} is not processing; nothing to interrupt\n`),
       );
+    }
+
+    case "continue": {
+      const { positional: names, options } = parseSubArgs("continue", rest);
+      if (options.all === names.length > 0) throw new CliError(ErrCode.USAGE, "yaco agent continue <name>... | --all");
+      const { continued, failed } = await continueStopped(names);
+      if (failed.length > 0) {
+        const rows = failed.map(({ handle, error }) => `  ${handle}: ${error}`).join("\n");
+        return err(ErrCode.CONFLICT, `${failed.length} not continued (${continued.length} continued)\n${rows}`, { continued, failed });
+      }
+      return dual(options.json || opts.json, { continued }, () => `continued ${continued.length ? continued.join(", ") : "none: no session stopped at its usage limit"}\n`);
     }
 
     case "wait": {

@@ -2,10 +2,11 @@
  *  in the dialog that the user saw. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { answer, parseAnswerRequest } from "../../../src/commands/agent/answer.ts";
+import { sendExclusive } from "../../../src/commands/agent/send.ts";
 import { interrupt } from "../../../src/commands/agent/interrupt.ts";
 import { markCrashed } from "../../../src/commands/agent/mark-crashed.ts";
 import { runHookEventForSession } from "../../../src/lib/core/agent/hook-event.ts";
@@ -25,6 +26,7 @@ vi.mock("../../../src/lib/core/sleep.ts", () => {
 });
 vi.mock("../../../src/lib/core/agent/tmux.ts", async (original) => ({
   ...(await original<typeof import("../../../src/lib/core/agent/tmux.ts")>()),
+  hasSession: () => true,
   captureScreen: () => m.screen(),
   sendRawKeys: (_: string, key: string) => m.press(key),
 }));
@@ -46,6 +48,8 @@ const ask = async (dialog: FakePermission, id = "call-1") => {
   await fire("PreToolUse", dialog, id);
   await fire("PermissionRequest", dialog, id);
 };
+const log = () => (existsSync(join(dir, "answers.jsonl"))
+  ? readFileSync(join(dir, "answers.jsonl"), "utf-8").trim().split("\n").map((line) => JSON.parse(line)) : []);
 const open = () => readOpenPromptsSync("worker", STATE.createdAt).open;
 const decide = (decision: "allow" | "deny", id = open()[0]!.id) => answer("worker", { id, decision });
 const view = () => viewPrompt(readOpenPromptsSync("worker", STATE.createdAt), readResultsSync("worker"), m.screen(), readState("worker")!.provider);
@@ -66,6 +70,7 @@ beforeEach(() => {
   delete process.env["YACO_AGENT_SESSIONS_DIR"];
   process.env["YACO_HOME"] = dir;
   m.onSleep = () => {};
+  m.slept = 0;
   // The tests can run in the terminal of an agent.
   for (const key of ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"]) delete process.env[key];
 });
@@ -383,11 +388,13 @@ describe("who may answer", () => {
   const childOf = (parentSession: string) => writeState({ ...readState("worker")!, parentSession, parentCreatedAt: PARENT_CREATED });
   beforeEach(() => start("claude"));
 
-  it("its parent", async () => {
+  it.each([["allow", "1"], ["deny", "Escape"]] as const)("its parent (%s), and the log says who it was", async (decision, key) => {
     childOf("w-1");
     callFrom();
-    await decide("allow");
-    expect(tui.keys).toEqual(["1"]);
+    const { id } = open()[0]!;
+    await decide(decision);
+    expect(tui.keys).toEqual([key]);
+    expect(log()).toEqual([{ at: expect.any(String), session: "worker", createdAt: STATE.createdAt, id, by: "w-1", decision, state: "confirmed" }]);
   });
 
   it.each([
@@ -404,10 +411,18 @@ describe("who may answer", () => {
     expect(open()).toHaveLength(1);
   });
 
+  it("its parent only by the id of the prompt: a message would press Enter", async () => {
+    childOf("w-1");
+    callFrom();
+    await expect(sendExclusive("worker", "use another way")).rejects.toThrow("yaco agent answer");
+    expect(tui.keys).toEqual([]);
+  });
+
   it("the user in a terminal, also a child of an agent", async () => {
     childOf("w-1");
     await decide("allow");
     expect(tui.keys).toEqual(["1"]);
+    expect(log()).toMatchObject([{ by: "user", decision: "allow" }]);
   });
 
   it("the user in the app, also when an agent started the server", async () => {
@@ -415,5 +430,56 @@ describe("who may answer", () => {
     Object.assign(process.env, { YACO_AGENT_SPAWNED_BY: "user:web", YACO_AGENT_HANDLE: "w-1", CLAUDE_CODE_SESSION_ID: "w-1" });
     await decide("allow");
     expect(tui.keys).toEqual(["1"]);
+  });
+});
+
+/** A refusal by Claude itself, after 2 minutes, sends no hook. */
+describe("the next call after a request that Claude refused itself", () => {
+  const next = new FakePermission("claude", command("echo next"));
+
+  it.each([undefined, "general-purpose"])("ends the block (subagent: %s)", async (agentType) => {
+    await start("claude", command("echo one"), agentType);
+    m.slept += 120_000;
+    tui.press("Escape");
+    await runHookEventForSession(readState("worker")!, "PreToolUse", {
+      tool_name: "Bash", tool_input: next.call.input, tool_use_id: "call-2", ...(agentType ? { agent_id: "sub-call-1", agent_type: agentType } : {}),
+    });
+    expect(readState("worker")!.status).toBe("processing");
+    expect(open()).toEqual([]);
+  });
+
+  it("but not when the box shows only between two dialogs", async () => {
+    await start("claude");
+    const dialog = m.screen;
+    const box = new FakePermission("claude", tui.permission);
+    box.press("Escape");
+    m.slept += 120_000;
+    let looks = 0;
+    m.screen = () => (looks++ === 0 ? box.screen() : dialog());
+    await fire("PreToolUse", next, "call-2");
+    expect(readState("worker")!.status).toBe("blocked");
+  });
+
+  it("but not when the call is old and its request is new", async () => {
+    writeState({ ...STATE, provider: "claude" });
+    show(new FakePermission("claude", command("echo one")));
+    await fire("PreToolUse", tui, "call-1");
+    const path = join(dir, "prompts", "worker", "_main.json");
+    writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf-8")), at: "2026-12-23T00:00:00.000Z" }));
+    await fire("PermissionRequest", tui, "call-1");
+    tui.press("Escape");
+    await fire("PreToolUse", next, "call-2");
+    expect(readState("worker")!.status).toBe("blocked");
+  });
+
+  it.each([
+    ["its dialog is still there", 120_000],
+    ["its dialog can be not painted yet", 0],
+  ])("but not while %s", async (_why, age) => {
+    await start("claude");
+    if (age === 0) tui.press("Escape"); // Only the empty input box shows.
+    m.slept += age;
+    await fire("PreToolUse", next, "call-2");
+    expect(readState("worker")!.status).toBe("blocked");
   });
 });

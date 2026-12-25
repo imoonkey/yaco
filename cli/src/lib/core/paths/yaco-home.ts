@@ -27,6 +27,11 @@ export function promptsDir(): string {
   return join(getYacoHome(), "prompts");
 }
 
+/** Who answered which prompt. No command and no answer text: they can hold a secret. */
+export function answersLog(): string {
+  return join(getYacoHome(), "answers.jsonl");
+}
+
 export function originsDir(): string {
   return join(getYacoHome(), "agent", "origins");
 }

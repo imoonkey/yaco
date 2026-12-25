@@ -273,7 +273,7 @@ is rejected until you name it. Both processes read `YACO_ALLOWED_HOSTNAMES` with
 syntax, but each has its own source for it:
 
 - **API server** (`yaco-server`) — add `YACO_ALLOWED_HOSTNAMES=desktop,.example.ts.net`
-  to `app/server/.env` (loaded by `dotenv/config`, the same file as `GROQ_API_KEY`).
+  to `app/server/.env` (loaded by `src/lib/env.ts`, the same file as `GROQ_API_KEY`).
   This is the backend's only source; nothing puts it in the service environment, where
   it would outrank `.env` permanently (`dotenv` leaves a key alone once it is present).
   Without it each request gets 403 with a text that names the variable.

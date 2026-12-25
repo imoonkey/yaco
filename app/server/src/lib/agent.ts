@@ -20,10 +20,11 @@ import { captureSessionScreen } from './terminal'
 import { readSessionState, renamedTo } from './session-state'
 import { buildChildProcessEnv } from './ssh-auth'
 import { cancelAgentOutput } from './channels/agent-output'
-import { parseFailure, runYacoJson, spawnOutput } from './yaco-cli'
+import { parseFailure, runYacoJson, spawnOutput, YacoCommandError } from './yaco-cli'
 import {
   YACO_AGENT_COMMAND_TIMEOUT_MS,
   YACO_AGENT_SEND_IMAGE_TIMEOUT_MS,
+  YACO_AGENT_CONTINUE_TIMEOUT_MS,
   YACO_AGENT_SEND_TIMEOUT_MS,
   YACO_AGENT_STATUS_TIMEOUT_MS,
   AGENT_SESSIONS_DIR,
@@ -177,6 +178,11 @@ export async function interruptAgentSession(handle: string): Promise<boolean> {
   return (data as { interrupted: boolean }).interrupted
 }
 
+export async function continueStoppedSessions(handles: string[]): Promise<void> {
+  handles.forEach(validateSessionName)
+  await runYacoJson(['agent', 'continue', ...handles, '--json'], YACO_AGENT_CONTINUE_TIMEOUT_MS)
+}
+
 export async function answerAgentSession(handle: string, request: { id: unknown; answers?: unknown; decision?: unknown }): Promise<boolean> {
   validateSessionName(handle)
   const data = await runYacoJson(
@@ -185,6 +191,18 @@ export async function answerAgentSession(handle: string, request: { id: unknown;
     { input: JSON.stringify(request) },
   )
   return (data as { already?: boolean }).already === true
+}
+
+/** False: yaco refused, for example because the parent is gone or has unsent text. */
+export async function askParentSession(handle: string): Promise<boolean> {
+  validateSessionName(handle)
+  try {
+    await runYacoJson(['agent', 'ask-parent', handle, '--json'], YACO_AGENT_SEND_TIMEOUT_MS)
+    return true
+  } catch (error) {
+    if (error instanceof YacoCommandError) return false
+    throw error
+  }
 }
 
 export async function captureSession(handle: string, lines: number): Promise<string> {

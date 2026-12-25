@@ -20,11 +20,11 @@ The layout is fixed — every YACO artifact lives under one hidden directory, an
 
 ```
 <repo>/.yaco/
-  plan/          plan        tasks/ all/ active/ backlog/ archive/
+  plan/          plan        tasks/ and one folder for each bundle
   worktrees/     worktrees   <slug>/   (branch task/<slug>)
 ```
 
-`tasks` is `<plan>/tasks`. The views `active`, `backlog`, `archive` and the bundle home `all` are always `<plan>/<name>`.
+`tasks` is `<plan>/tasks`. Whether work is active, backlog or archive is the `workset` of its task, not a folder.
 
 `docs` is the project's docs folder: `docs/` if it exists; else `doc/` if that exists; else `docs/` (create it when you first write into it). How the folder is organized is the project's choice — follow what is there.
 
@@ -47,13 +47,10 @@ In a private plan, commit plan artifacts inside the plan repo (`git -C <plan>`),
 Write the project's docs into the bundle home — one per stage, plus the implementation summary — not scattered:
 
 ```
-<plan>/all/<project>/            # bundle home — holds the project's per-stage docs
+<plan>/<project>/                # bundle home — holds the project's per-stage docs
   <stage>.md                     # scope-review, ux-design, design, eng-plan-review, code-review, notes, …
   initial/ discussion/ final/    # /double-design: initial/design[_review]_{claude,codex}.md → /align turns → final/
   implementation-summary.md      # written by /impl-summary: what was implemented, key decisions, current state
-<plan>/active/<project>       -> ../all/<project>   # symlink view while active
-<plan>/backlog/<project>      -> ../all/<project>   # symlink view while queued
-<plan>/archive/YYYYMMDD_<project> -> ../all/<project>   # symlink view once archived
 <tasks>                          # task store: <tasks>/tasks.json, split **/tasks.json layouts included
 ```
 
@@ -61,11 +58,6 @@ Write the project's docs into the bundle home — one per stage, plus the implem
 
 - A design doc's **Tasks** section is consumed by `/yaco-task`, which writes the task store at `<tasks>`.
 - `/orchestrate` executes it with `yaco agent` workers (session state under `yaco paths runtime` → `sessionsDir`).
-
-## Archive procedure
-
-- If the task store has the matching terminal project task, archive it and its subtree: `yaco task archive <id> --json` (`/yaco-task`).
-- Move the project symlink view from `<plan>/active/<project>` or `<plan>/backlog/<project>` to `<plan>/archive/YYYYMMDD_<project>`, using the archive date.
 
 ## Project detection
 

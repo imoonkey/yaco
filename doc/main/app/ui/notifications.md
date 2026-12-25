@@ -92,6 +92,7 @@ Recompute triggers: session fs-watch, task fs-watch, pin change
 |---|---|---|---|---|
 | `session_crashed` | →crashed | `session_crashed:<proj>::<s>:<statusEnteredAt>` | critical | immediate |
 | `session_blocked` | →blocked | `session_blocked:…:<statusEnteredAt>` | action | debounced session edge (`EDGE_DEBOUNCE_MS` = 1.5s held since `statusEnteredAt`) |
+| `session_limit` | the first session that a usage limit stops | `session_limit:<text of the provider>`, with the day of the reset before a text that has only the hour | action | immediate |
 | `task_blocked` | task→blocked | `task_blocked:<proj>::<id>:<stateEnteredAt>` | action | immediate |
 | `session_idle` | active→idle | `session_idle:…:<statusEnteredAt>` | handoff(owned)/fyi(deleg); payload has `userAt` | debounced session edge (`EDGE_DEBOUNCE_MS` = 1.5s) + fixed ≥`MIN_PROCESSING_MS` (1.5s) work span (`idleAt − activeSince`) |
 | `task_done` | task→done | `task_done:…:<stateEnteredAt>` | handoff | immediate |
@@ -101,6 +102,13 @@ only interrupt-derived `idle` corrections with `idleReason:'interrupted'`; the
 engine skips live `session_idle` edge creation for that generation, boot
 reconciliation does not create a missing idle event for it, and the projector
 hides only the current interrupted idle generation. Older normal idle history for the same session remains visible.
+
+**Usage limit.** An idle with `idleReason:'limit'` is silent in the same way. All sessions that stopped with the
+same text make one `needsYou` item (`limitItems`, subject `sessions`), which interrupts once: one toast and one push for the limit, no
+speech. More sessions that stop, or one that stops again after a continue too early, change only the number. The row has
+**Continue all** (`POST /api/sessions/continue-stopped`). It counts in the global badge only, and goes when no session is
+stopped. It comes after the questions. A stopped agent makes no "Agents finished" for its parent; the last turn
+of the parent itself still shows. A tap on the push opens the bell.
 
 **Boot reconciliation.** An empty cache cannot mean "no edges happened" — a
 crash/block while the server was down must surface. On startup the engine treats
@@ -162,10 +170,26 @@ mirrors the JSON shape). Builds `AttentionSnapshot`:
   `spawnedBy='agent'` → DELEGATED; unknown → OWNED (fail-safe: notify). Computed
   at projection time, so a later pin reclassifies. For **ACT** this drives
   `SUPPRESS`: a `session_crashed` and a `task_blocked` always page; a delegated
-  `session_blocked` is suppressed only while its immediate same-project parent is
+  `session_blocked` other than a permission is suppressed only while its immediate same-project parent is
   live + `processing` + the block's age `< GRACE_MS` (10 min) + not future-dated —
   otherwise it fails open and pages (pinned ⇒ OWNED ⇒ pages). `nowMs` is injected
   by the engine/cold-feed so the projector stays pure.
+
+## A permission request of a child
+
+A session that an agent started asks that agent first (`ASK_PARENT_MS`, 60 s; Claude refuses some
+requests itself after 2 minutes, so the user needs the rest). The engine holds the request from its
+first look, and after the debounce runs `yaco agent ask-parent`. -> See: [prompts](../../cli/prompts.md#the-parent-first)
+
+| Then | The user |
+|---|---|
+| the parent answers in time | sees only "Asked its parent" in the row of the session (`withParent` of the snapshot) |
+| the time is over | gets the row in the bell, the toast and the push |
+| the parent is gone, blocked, crashed or at its usage limit, or the command failed | gets them at once |
+| the session is pinned | gets them at once |
+| the server started again meanwhile | gets them at once, perhaps a second time (only a request younger than 2 minutes) |
+
+The time is only in memory, so each doubt goes to the user. When two subagents of a child ask at once, the parent hears only of the one on the screen; the other goes to the user when the time is over. The parent can be in another project.
 
 ## Row anatomy & the `notice` field
 
@@ -192,6 +216,7 @@ and flowed through the existing session-state read — no app-side `~/.claude` /
 | `Has a question` | hook `tool_input.questions[0].question` — Claude `AskUserQuestion` + Codex `request_user_input`, identical shape |
 | `Needs approval` | `${tool_name}: ${arg}` from the gating hook `tool_input` (`command` / `file_path` / `cmd`); bare tool name only when no arg |
 | `Your turn` (idle), `Replied` (works on) | the agent's final-message opening on `Stop` / `StopFailure`: Claude reads the hook-provided transcript tail; Codex resolves the rollout log from `sessionId` and reads the last `final_answer` |
+| `Usage limit` | the text of the provider, with the reset time |
 | `Done` / `Blocked` (task) | the task title (`Task.title \|\| id`), set in `readTasks` |
 | `Crashed (exit N)` | — `notice` ignored; the exit code is already in the label |
 

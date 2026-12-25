@@ -259,6 +259,10 @@ describe.skipIf(!TMUX)("a tmux session that yaco did not start", () => {
     expect(tmux("display-message", "-p", "-t", pane, "#{session_name}")).toBe("better");
     expect(stateOf("better")).toMatchObject({ handle: "better", pane });
     expect(yaco("agent", "capture", "better").stdout).toContain("did SessionStart");
+    // The helper that types /rename later still writes into the folder of the test.
+    const { createdAt } = stateOf("better")!;
+    tmux("kill-session", "-t", "=better");
+    await until("the helper ended", () => spawnSync("pgrep", ["-f", `_send-when-input-empty better claude ${createdAt}`]).status === 1);
   });
 
   it("is the parent of a session that its agent starts", async () => {

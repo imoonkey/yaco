@@ -4,7 +4,7 @@ Cross-cutting security controls for the workflow system.
 
 ## Owns
 
-- Listen address
+- Settings files and listen address
 - Input validation rules for session names and file paths
 - Origin and host validation for HTTP and WebSocket requests
 - Sanitizing of HTML in the page
@@ -68,11 +68,23 @@ A schedule starts an agent with the rights of the user, so its routes have the o
 
 **Code path**: `cli/src/lib/core/schedule/model.ts`, `server/src/routes/schedules.ts`
 
+## Settings Files
+
+The server reads `${YACO_HOME}/.env`, and in a clone `app/server/.env` before it; the environment wins over both. It never reads the `.env` of the folder in which it starts: that folder can be a repository of somebody else, and a setting such as `YACO_PATH` names a program. When that file has a `YACO_`, `WORKFLOW_`, `WECHAT_` or `WHATSAPP_` name that is not set, the start ends with an error; for a `GROQ_`, `VOICE_` or `AUTOCOMPLETE_` name it logs a warning. Then the server changes to the folder `/`, because packages and programs that it starts also look for a configuration in the current folder.
+
+**Code path**: `server/src/lib/env.ts`
+
+## Files of a Repository
+
+The rules of a `.gitignore` run in the event loop. So it counts only as a regular file of at most 32 KB, and a rule with more than 1,000 characters, four runs of `*`, three outside of `**` folders, or two in one name, is left out. A path is tested to a depth of 64 folders. When the tests need more than 0.5 s and 1 ms each, or a rule fails, the file is not used any more, with a line in the log. git itself still obeys all rules. The file index takes at most 100,000 files from linked folders.
+
+**Code path**: `server/src/lib/gitignore.ts`, `server/src/lib/search-index.ts`
+
 ## Listen Address
 
 There is no login: whoever reaches the port has a shell with the rights of the user. The server listens on all interfaces by default. `YACO_LISTEN_ADDRESS` limits it to one IP address.
 
-The recommended setup behind a proxy on the same computer (`tailscale serve`, nginx, Caddy) is `YACO_LISTEN_ADDRESS=127.0.0.1` in the environment of the server or in the `.env` of the folder in which it starts (`app/server/.env` for a clone), and the name of the proxy in `YACO_ALLOWED_HOSTNAMES`. Then other computers reach the app only through the proxy. Other users of this computer still reach the port.
+The recommended setup behind a proxy on the same computer (`tailscale serve`, nginx, Caddy) is `YACO_LISTEN_ADDRESS=127.0.0.1` in the environment of the server or in a [settings file](#settings-files), and the name of the proxy in `YACO_ALLOWED_HOSTNAMES`. Then other computers reach the app only through the proxy. Other users of this computer still reach the port.
 
 - `127.0.0.1` is always there. The address of a VPN is not there before the VPN runs, and a server that starts first ends with an error.
 - The first line of the log says `(all interfaces)` when the variable is not set.

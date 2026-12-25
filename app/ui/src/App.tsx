@@ -119,11 +119,16 @@ function App() {
       setAttachIntent({ token: Date.now(), projectName: project, sessionName })
     }
   }, [])
+  const [bellOpen, setBellOpen] = useState(false)
   const handleNotificationClick = useCallback((item: AttentionItem) => {
     const s = item.subject
+    if (s.kind === 'sessions') return setBellOpen(true)
     openSession(s.project, s.kind === 'session' ? s.sessionName : s.sessionNames[0])
   }, [openSession])
-  usePushNavigation(openSession)
+  usePushNavigation(useCallback((project: string, session: string) => {
+    if (session) openSession(project, session)
+    else setBellOpen(true)
+  }, [openSession]))
   useEffect(() => { void syncPush() }, [])
 
   const activeTarget = useMemo(
@@ -141,7 +146,6 @@ function App() {
   const attention = useAttention(activeTarget, handleNotificationClick, speakItems)
   const { snapshot, ackSession, ackTask, clear, dismissNeedsYou, requestPermission } = attention
 
-  const [bellOpen, setBellOpen] = useState(false)
   const notificationBellProps = {
     snapshot,
     onItemClick: handleNotificationClick,
@@ -158,13 +162,13 @@ function App() {
   // Row by row, not an ack of the project: that would also suppress a block that escalates later.
   const handleProjectMarkAllRead = useCallback((project: string) => {
     for (const item of snapshot.needsYou) {
-      if (item.subject.project === project) dismissNeedsYou(item)
+      if (item.subject.kind !== 'sessions' && item.subject.project === project) dismissNeedsYou(item)
     }
     for (const item of snapshot.ready) {
       const s = item.subject
       if (s.project !== project) continue
       if (s.kind === 'session') ackSession(s.project, s.sessionName)
-      else ackTask(s.project, s.taskId)
+      else if (s.kind === 'task') ackTask(s.project, s.taskId)
     }
   }, [snapshot.needsYou, snapshot.ready, dismissNeedsYou, ackSession, ackTask])
 
@@ -175,8 +179,9 @@ function App() {
     }
     add(snapshot.ready, 'ready')
     add(snapshot.needsYou, 'needs-you')
+    for (const key of snapshot.withParent) waits.set(key, { kind: 'with-parent', since: 0 })
     return waits
-  }, [snapshot.ready, snapshot.needsYou])
+  }, [snapshot.ready, snapshot.needsYou, snapshot.withParent])
 
   // Only a live row counts for "blocked": a dismissed or resolved one is in `recent`.
   const attentionTaskIds = useMemo(() => {

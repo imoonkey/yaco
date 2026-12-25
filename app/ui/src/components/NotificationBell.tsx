@@ -38,11 +38,12 @@ export function NotificationBell({
     if (item.group !== 'ready') return
     const s = item.subject
     if (s.kind === 'session') ackSession(s.project, s.sessionName)
-    else ackTask(s.project, s.taskId)
+    else if (s.kind === 'task') ackTask(s.project, s.taskId)
   }, [ackSession, ackTask])
 
   const handleItemClick = useCallback((item: AttentionItem) => {
     ackReady(item)
+    if (item.subject.kind === 'sessions') return
     onItemClick(item)
     onOpenChange(false)
   }, [ackReady, onItemClick, onOpenChange])
@@ -53,7 +54,7 @@ export function NotificationBell({
     for (const item of snapshot.ready) {
       const s = item.subject
       if (s.kind === 'session') ackSession(s.project, s.sessionName)
-      else ackTask(s.project, s.taskId)
+      else if (s.kind === 'task') ackTask(s.project, s.taskId)
     }
   }, [snapshot.needsYou, snapshot.ready, dismissNeedsYou, ackSession, ackTask])
 

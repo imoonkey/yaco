@@ -6,7 +6,12 @@ import { wechatRouter } from './router'
 async function handle(request: ChatRequest): Promise<ChatResponse> {
   const { conversationId, text, media } = request
 
-  if (await authorize(conversationId) === 'deny') return {}
+  // The SDK would send the text of an error to the sender, who can be a stranger.
+  const access = await authorize(conversationId).catch((e: Error) => {
+    console.error(`[wechat] ${e.message}`)
+    return 'deny'
+  })
+  if (access === 'deny') return {}
 
   if (media) return { text: 'media messages not supported' }
 

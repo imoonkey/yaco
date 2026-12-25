@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { handleAgent } from "../../../src/commands/agent/index.ts";
 import { interrupt } from "../../../src/commands/agent/interrupt.ts";
 import { rename } from "../../../src/commands/agent/rename.ts";
 import { sendExclusive } from "../../../src/commands/agent/send.ts";
@@ -117,6 +118,22 @@ describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
       await rename("worker", "other");
       expect(readState("other")?.status).toBe("processing");
       expect(await queued()).toContain("/rename other");
+      expect(recorded("keys")).toEqual([]);
+    });
+  });
+
+  describe("the helper", () => {
+    beforeEach(() => show(box));
+    const helper = (text: string) =>
+      handleAgent(["_send-when-input-empty", "worker", provider, state.createdAt, text, "--timeout-ms", "1000"], { json: true });
+
+    it("sends a slash command", async () => {
+      await helper("/rename worker");
+      expect(recorded("pasted")).toEqual(["/rename worker"]);
+    });
+
+    it.each(["hello", '<yaco-message from="yaco-app">\nhello\n</yaco-message>', '/x <yaco-message from="yaco-app">'])("refuses any other text: %s", async (text) => {
+      await expect(helper(text)).rejects.toThrow("only a slash command");
       expect(recorded("keys")).toEqual([]);
     });
   });

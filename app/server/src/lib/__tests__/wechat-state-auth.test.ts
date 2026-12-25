@@ -168,6 +168,31 @@ describe('wechat auth', () => {
     expect(JSON.parse(await readFile(authFile, 'utf-8')).boundConversationId).toBe('wxid_owner')
   })
 
+  it.each(['not json', '{}', 'null'])('binds nobody while its file is damaged (%s)', async (content) => {
+    const authFile = join(homeDir.value, '.yaco', 'channels', 'wechat', 'auth.json')
+    await writeFile(authFile, content)
+    const { authorize, getAuthSnapshot } = await import('../wechat/auth')
+    await expect(authorize('wxid_stranger')).rejects.toThrow('repair or delete it')
+    expect(getAuthSnapshot().tofuBound).toBeNull()
+    expect(await readFile(authFile, 'utf-8')).toBe(content)
+  })
+
+  it('sends no text of an error to a stranger', async () => {
+    await writeFile(join(homeDir.value, '.yaco', 'channels', 'wechat', 'auth.json'), 'not json')
+    const { wechatAgent } = await import('../wechat/agent')
+    expect(await wechatAgent.chat({ conversationId: 'wxid_stranger', text: '/projects' })).toEqual({})
+  })
+
+  it('keeps no half file of a write that failed', async () => {
+    const dir = join(homeDir.value, '.yaco', 'channels', 'wechat')
+    const { authorize } = await import('../wechat/auth')
+    await mkdir(join(dir, 'auth.json.tmp'))
+    await expect(authorize('wxid_owner')).rejects.toThrow('EISDIR')
+    expect(existsSync(join(dir, 'auth.json'))).toBe(false)
+    await rm(join(dir, 'auth.json.tmp'), { recursive: true })
+    expect(await authorize('wxid_owner')).toBe('allow')
+  })
+
   it('whitelist mode allows listed and denies unlisted, ignores TOFU', async () => {
     process.env.WECHAT_CONVERSATION_WHITELIST = 'wxid_a,wxid_b'
     vi.resetModules()

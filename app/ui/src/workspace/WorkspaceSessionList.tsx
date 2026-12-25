@@ -14,7 +14,7 @@ import { STARTING_SESSION_PREFIX } from './useWorkspaceSessions'
 import { SearchHighlightedText } from './SearchHighlightedText'
 import { fieldMatch, startAtHit, type SearchMatch } from './sessionSearch'
 import { namesWorktree } from './sessionGroups'
-import type { AgentSession, BlockReason, SessionStatus } from '../types'
+import type { AgentSession, BlockReason } from '../types'
 import type { AttentionBadge } from '../hooks/useAttention'
 import { isImeKey } from '../lib/typing'
 
@@ -28,7 +28,8 @@ const PIN_ICON_STYLE: React.CSSProperties = { transform: 'rotate(45deg)', transf
 
 const continueProviders = startableProviders.filter(provider => provider !== 'shell')
 
-function stateKind(status: SessionStatus, yourTurn: boolean): StateKind {
+function stateKind({ status, idleReason }: AgentSession, yourTurn: boolean): StateKind {
+  if (idleReason === 'limit') return 'stopped'
   if (status === 'blocked') return 'waits'
   if (status === 'crashed' || status === 'starting') return status
   if (status === 'processing') return 'works'
@@ -44,6 +45,7 @@ const BLOCK_REASON_LABEL: Record<BlockReason, string> = {
 // eslint-disable-next-line react-refresh/only-export-components
 export function waitLabel(session: AgentSession): string | null {
   if (session.status === 'blocked') return session.blockReason ? BLOCK_REASON_LABEL[session.blockReason] : 'Needs you'
+  if (session.idleReason === 'limit') return 'Usage limit'
   return session.status === 'crashed' ? `Crashed (exit ${session.exitCode ?? '?'})` : null
 }
 
@@ -61,6 +63,7 @@ export function SessionItem({
   rollupBadge,
   ask,
   yourTurn = false,
+  withParent = false,
   waitSince,
   lines = 2,
   shortcutIndex,
@@ -96,6 +99,8 @@ export function SessionItem({
   ask?: string | null
   /** The session has an unread result in the bell. */
   yourTurn?: boolean
+  /** Its parent has its permission request now, so nothing is for the user yet. */
+  withParent?: boolean
   /** When the wait in the bell began (epoch ms); it orders the list. */
   waitSince?: number
   /** Height of the row. The list decides it, so that a new state does not move the rows below. */
@@ -152,7 +157,8 @@ export function SessionItem({
   const isPlaceholder = session.name.startsWith(STARTING_SESSION_PREFIX)
   const displayName = isPlaceholder ? 'Starting…' : session.name
   const summary = sanitizeSummary(session.summary, session.name)
-  const lead = waitLabel(session)
+  const lead = withParent ? 'Asked its parent' : waitLabel(session)
+  const leadColor = withParent ? 'var(--sol-text-faint)' : session.status === 'crashed' ? 'var(--sol-red)' : 'var(--sol-orange)'
   const nameMatch = fieldMatch(searchMatch, 'name')
   const summaryMatch = fieldMatch(searchMatch, 'summary')
   const worktreeMatch = fieldMatch(searchMatch, 'worktree')
@@ -165,9 +171,10 @@ export function SessionItem({
 
   const companionColor = 'var(--sol-text-faint)'
 
-  const waits = lead !== null || yourTurn || !!ask
+  const waits = (lead !== null && !withParent) || yourTurn || !!ask
   // What the agent asks or said last, else what it was asked to do.
-  const notice = (lead !== null || yourTurn) && !summaryMatch && !summarySnippet ? session.notice : undefined
+  const said = session.idleReason === 'limit' ? session.notice?.replace(/^You've hit your [^·]*· /, '') : session.notice
+  const notice = (lead !== null || yourTurn) && !summaryMatch && !summarySnippet ? said : undefined
   const since = waitSince ?? Date.parse(session.statusEnteredAt ?? '')
   const compact = lines === 1
   const worktreeName = startAtHit(worktreeSnippet?.text ?? session.worktree ?? '', (worktreeSnippet ?? worktreeMatch)?.positions)
@@ -177,7 +184,7 @@ export function SessionItem({
   )
   const says = (
     <>
-      {lead && <span className="font-semibold mr-1.5" style={{ color: session.status === 'crashed' ? 'var(--sol-red)' : 'var(--sol-orange)' }}>{lead}</span>}
+      {lead && <span className="font-semibold mr-1.5" style={{ color: leadColor }}>{lead}</span>}
       {!lead && ask && <span className="font-semibold mr-1.5" style={{ color: 'var(--sol-orange)' }}>{ask}</span>}
       {notice ?? summaryNode}
     </>
@@ -219,7 +226,7 @@ export function SessionItem({
           <ChevronRight size={12} aria-hidden="true" style={{ transform: collapsed ? undefined : 'rotate(90deg)' }} />
         </button>
       ) : <span className="shrink-0 w-3.5" />}
-      <StateMark kind={stateKind(session.status, yourTurn)} label={lead ? (session.status === 'blocked' ? `blocked: ${lead}` : lead) : yourTurn ? (session.status === 'idle' ? 'Your turn' : 'Replied') : session.status} />
+      <StateMark kind={withParent ? 'works' : stateKind(session, yourTurn)} label={lead ? (session.status === 'blocked' ? `blocked: ${lead}` : lead) : yourTurn ? (session.status === 'idle' ? 'Your turn' : 'Replied') : session.status} />
       {renaming ? (
         <input
           ref={inputRef}

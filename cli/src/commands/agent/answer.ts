@@ -1,6 +1,7 @@
 /** An answer is for one prompt, by its id. Each key needs a fresh screen that shows this prompt,
  * and the result is written before the last key. -> See: `doc/main/cli/prompts.md#answer` */
 
+import { appendFileSync } from "node:fs";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { inputTarget, withSendLock, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
 import { setStatus, stripAnsi, validateName } from "../../lib/core/agent/model.ts";
@@ -15,6 +16,8 @@ import { inputBoxOpen } from "../../lib/core/agent/providers/input-box.ts";
 import { readState, withStateLock, writeState } from "../../lib/core/agent/session-state.ts";
 import { captureScreen, pasteText, sendRawKeys } from "../../lib/core/agent/tmux.ts";
 import { assertMayAnswer, sender } from "./send.ts";
+import type { CallingAgent } from "../../lib/core/agent/whoami.ts";
+import { answersLog } from "../../lib/core/paths/yaco-home.ts";
 import { sleepSync } from "../../lib/core/sleep.ts";
 
 export type AnswerRequest = PromptReply & { id: string };
@@ -96,9 +99,27 @@ export async function answer(name: string, request: AnswerRequest): Promise<bool
     if (now?.createdAt === target.createdAt) assertMayAnswer(from, now);
     const held = readResultsSync(name).find((result) => result.id === request.id);
     if (held) return repeat(held, request);
-    new Answering(target, request).run();
+    try {
+      new Answering(target, request).run();
+    } finally {
+      logAnswer(target, request, from);
+    }
     return true;
   });
+}
+
+/** An answer that reached the terminal must not fail because of its log. */
+function logAnswer({ handle, createdAt }: InputTarget, request: AnswerRequest, from: CallingAgent | null): void {
+  const result = readResultsSync(handle).find(({ id }) => id === request.id);
+  if (!result) return;
+  const by = from === null ? "user" : from === "unknown" ? from : from.handle;
+  const decision = "decision" in request ? request.decision : "answers";
+  const line = { at: new Date().toISOString(), session: handle, createdAt, id: request.id, by, decision, state: result.state };
+  try {
+    appendFileSync(answersLog(), `${JSON.stringify(line)}\n`, { mode: 0o600 });
+  } catch (error) {
+    console.error(`yaco: cannot log the answer: ${(error as Error).message}`);
+  }
 }
 
 const ended = () => new CliError(ErrCode.CONFLICT, "the session ended or was replaced");

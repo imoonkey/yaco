@@ -9,12 +9,14 @@ export interface AgentMessage {
 
 const MARKED = /<yaco-message from="([\w-]+)">\n([\s\S]*?)\n<\/yaco-message>((?:\s*\[Image #\d+\])*)\s*/y;
 
-/** An end tag in the text gets a backslash, so the first one is always the end. One that has
- * backslashes gets one more, so that the reader knows what to take away. */
+/** A tag in the text gets a backslash, so the first end tag is always the end, and no part of a text
+ * looks like a message of its own. One that has backslashes gets one more, so that the reader knows
+ * what to take away. */
 export const markAgentMessage = ({ from, text }: AgentMessage): string =>
-  `<yaco-message from="${from}">\n${text.replace(/<(\\*)\/yaco-message>/g, "<\\$1/yaco-message>")}\n</yaco-message>`;
+  `<yaco-message from="${from}">\n${text.replace(/<(\\*\/?yaco-message\b)/g, "<\\$1")}\n</yaco-message>`;
 
-export const isSlashCommand = (text: string): boolean => /^\/[\w:.-]+(\s|$)/.test(text);
+/** One with a tag in it is marked, as any text. */
+export const isSlashCommand = (text: string): boolean => /^\/[\w:.-]+(\s|$)/.test(text) && !text.includes("<yaco-message");
 
 /** Codex submits those that waited during a compaction as one. Null when the record holds
  * anything else, such as text of the user before, between or after. */
@@ -25,7 +27,7 @@ export function parseAgentMessages(record: string): AgentMessage[] | null {
     MARKED.lastIndex = at;
     const [, from, text, images] = MARKED.exec(marks) ?? [];
     if (from === undefined) return null;
-    messages.push({ from, text: `${text!.replace(/<\\(\\*)\/yaco-message>/g, "<$1/yaco-message>")}${images}`.trim() });
+    messages.push({ from, text: `${text!.replace(/<\\(\\*\/?yaco-message\b)/g, "<$1")}${images}`.trim() });
   }
   return messages.length > 0 ? messages : null;
 }

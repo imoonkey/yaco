@@ -952,6 +952,48 @@ describe("Provider idle notice — Stop final message tail", () => {
     expect([readState(handle)?.status, readState(handle)?.notice]).toEqual(["idle", undefined]);
   });
 
+  it.each([
+    ["rate_limit", "You've hit your weekly limit", "limit"],
+    ["rate_limit", "API Error: Server is temporarily limiting requests (not your usage limit)", undefined],
+    ["server_error", "API Error: 500", undefined],
+  ])("StopFailure keeps the reason of the provider: %s, %s", async (error, text, idleReason) => {
+    const handle = "stopped";
+    writeState(makeState({ handle, provider: "claude", status: "processing" }));
+
+    await runHookEventForSession(readState(handle)!, "StopFailure", {
+      hook_event_name: "StopFailure", error, last_assistant_message: text, transcript_path: join(dir, "not-written-yet.jsonl"),
+    });
+
+    expect(readState(handle)).toMatchObject({ status: "idle", notice: text });
+    expect(readState(handle)?.idleReason).toBe(idleReason);
+    await runHookEventForSession(readState(handle)!, "UserPromptSubmit", { hook_event_name: "UserPromptSubmit" });
+    expect(readState(handle)?.idleReason).toBeUndefined();
+  });
+
+  const LIMITED = { status: "idle", idleReason: "limit", notice: "resets 4pm", statusEnteredAt: "2026-01-01T00:00:00.000Z" } as const;
+
+  it("a turn that ends well after a limit is a new end, also without an event at its start", () => {
+    const next = applyHookEvent(makeState(LIMITED), "Stop", "", true)!;
+    expect([next.status, next.idleReason, next.notice]).toEqual(["idle", undefined, undefined]);
+    expect(next.statusEnteredAt).not.toBe(LIMITED.statusEnteredAt);
+  });
+
+  it("another thread does not keep the limit of the one before, and makes no news", () => {
+    const next = applyHookEvent(makeState(LIMITED), "SessionStart", "another-thread", true)!;
+    expect([next.idleReason, next.notice]).toEqual(["interrupted", undefined]);
+  });
+
+  it("StopFailure of a subagent keeps its parent at work", async () => {
+    const handle = "parent-works";
+    writeState(makeState({ handle, provider: "claude", status: "processing" }));
+
+    await runHookEventForSession(readState(handle)!, "StopFailure", {
+      hook_event_name: "StopFailure", agent_id: "a30acc265bd1e1f0b", agent_type: "general-purpose", transcript_path: writeTranscript("OLD"),
+    });
+
+    expect(readState(handle)?.status).toBe("processing");
+  });
+
   it("a stale Stop that backs off in the debounce writes NO notice", async () => {
     const handle = "idle-stale";
     writeState(makeState({ handle, provider: "claude", status: "processing", sessionId: "turn-N" }));

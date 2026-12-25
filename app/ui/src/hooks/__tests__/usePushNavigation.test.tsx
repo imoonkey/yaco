@@ -28,6 +28,14 @@ describe('usePushNavigation', () => {
     expect(window.location.search).toBe('?panelTree=1')
   })
 
+  it('an empty session is that of a notification about several', () => {
+    window.history.replaceState(null, '', '/?project=p&session=')
+    const open = vi.fn()
+    renderHook(() => usePushNavigation(open))
+    expect(open.mock.calls).toEqual([['p', '']])
+    expect(window.location.search).toBe('')
+  })
+
   it('opens the session that the service worker names, and ignores other messages', () => {
     const open = vi.fn()
     renderHook(() => usePushNavigation(open))

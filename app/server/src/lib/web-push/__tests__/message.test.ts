@@ -15,6 +15,13 @@ describe('messageFor', () => {
     expect(messageFor(item({ subject: long }))).toMatchObject({ title: `${'s'.repeat(80)} · ${'p'.repeat(80)}`, project: long.project, session: long.sessionName })
   })
 
+  it('a usage limit names how many sessions stopped, and opens none of them', () => {
+    const sessions = [{ project: 'proj', name: 'a' }, { project: 'other', name: 'b' }]
+    expect(messageFor(item({
+      type: 'session_limit', subject: { kind: 'sessions', project: 'proj', sessions }, title: 'Usage limit', message: 'resets 4pm', answer: undefined,
+    }))).toMatchObject({ title: '2 sessions stopped', body: 'Usage limit: resets 4pm', project: 'proj', session: '' })
+  })
+
   it.each(['Your turn', 'Replied'])('"%s" shows only the answer', (title) => {
     expect(messageFor(item({ title })).body).toBe('Result All green')
   })

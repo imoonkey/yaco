@@ -1,3 +1,37 @@
+## 2026-12-24: An agent asks its parent before the user
+
+- A session that an agent started sends its permission request to that agent, with the limits of what it may decide. The user is asked when the parent does not answer in 60 s, or cannot.
+- The row says "Asked its parent" meanwhile, with no bell and no push. `~/.yaco/answers.jsonl` has who answered what.
+- **Fix:** a request that Claude refused itself no longer makes the next command look like a new request.
+- -> See: [prompts.md](main/cli/prompts.md#the-parent-first), [notifications.md](main/app/ui/notifications.md#a-permission-request-of-a-child)
+
+## 2026-12-24: Sessions that stop at the usage limit
+
+- The session list says "Usage limit", with the reset time. In place of a "Your turn" for each session, the bell has one row for all, with one toast and one push for each limit.
+- **Continue all** in that row, or `yaco agent continue --all`, closes the menu of Claude with Escape and sends one message. It never chooses the paid credits. An agent can continue its own children.
+- `yaco agent wait --idle` ends with `RATE_LIMIT` for such a session. Before, it returned as if the session was done, with no answer.
+- **Fix:** a subagent that failed, for example at the limit, made its parent idle while the parent worked.
+- **Fix:** a session could stay "processing" after a failed turn.
+- -> See: [state-contract.md](main/cli/state-contract.md#yaco-agent-continue), [notifications.md](main/app/ui/notifications.md)
+
+## 2026-12-24: Settings do not come from the start folder
+
+- The server reads `${YACO_HOME}/.env` and, in a clone, `app/server/.env`. A `.env` of the start folder with a setting of the server ends the start with an error. After the start it works in `/`.
+- `yaco install` runs `npm install` only in a checkout that `--repo` or `YACO_REPO_ROOT` names, and `yaco agent usage` starts the provider CLIs in the home folder.
+- Limits for the `.gitignore` of a project and for the index of a linked folder. A damaged owner file of a messaging channel binds nobody.
+- -> See: [security.md](main/app/security.md#settings-files)
+
+## 2026-12-24: Plan bundles are directly in the plan folder
+
+- The skills write a bundle to `.yaco/plan/<project>/`. The folder `all/` and the views `active`, `backlog` and `archive` are gone; the `workset` of the task says it.
+- -> See: [paths.md](main/cli/paths.md)
+
+## 2026-12-24: Child sessions of other projects
+
+- A session that runs in another project is in the list below its parent and in its own project. Counts, bell, channels and History stay with its own project.
+- The worktree of a session is always at the right of its row. In a narrow line the summary gives way first, then the name of the project or worktree, and the name of the session last.
+- -> See: [sessions-and-terminal.md](main/app/ui/workspace/sessions-and-terminal.md)
+
 ## 2026-12-24: Last fixes for 0.2.0
 
 - What is typed while a new agent starts waits for its input box. If it cannot be sent, the page offers it for copying.
