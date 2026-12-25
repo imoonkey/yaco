@@ -7,7 +7,7 @@ import { readGit } from './read-git'
 
 const folded = (path: string): string => path.normalize('NFC').toLowerCase()
 
-const differOnlyInForm = (a: string, b: string): boolean => folded(a) === folded(b)
+export const differOnlyInForm = (a: string, b: string): boolean => folded(a) === folded(b)
 
 /** A path can be a folder with a slash at the end. A link and a file that is gone keep their name. */
 export async function diskNames(cwd: string, paths: string[]): Promise<string[]> {

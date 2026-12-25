@@ -9,6 +9,7 @@ import { getProjectGitignore, type PathIgnore } from '../lib/gitignore'
 import { getColocatedRepos } from '../lib/colocatedRepos'
 import { FILE_SIZE_LIMIT, RAW_FILE_SIZE_LIMIT } from '../lib/constants'
 import { buildSearchIndex, shouldIgnoreEntry } from '../lib/search-index'
+import { differOnlyInForm } from '../lib/disk-names'
 import { editorText, isCrlf, withCrlf } from '../lib/line-ends'
 import { withKeyedLock } from '../lib/keyed-lock'
 import { fail } from '../lib/response'
@@ -293,7 +294,7 @@ app.post('/:project/rename', withProject, async (c) => {
   const [source, target] = await Promise.all([lstat(resolvedOld.path), lstat(absNew).catch(() => null)])
   if (target) {
     // The disk of a Mac finds `a` also as `A`: the folder then has no entry with the new name.
-    const isSource = target.ino === source.ino && target.dev === source.dev
+    const isSource = target.ino === source.ino && target.dev === source.dev && differOnlyInForm(resolvedOld.path, absNew)
     if (!isSource || (await readdir(dirname(absNew))).includes(basename(absNew))) return fail(c, 409, 'target already exists')
   }
 

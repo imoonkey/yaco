@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { execFileSync } from 'child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'fs'
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { basename, join } from 'path'
 
@@ -95,6 +95,12 @@ describe.skipIf(!ignoresCase)('names on a disk that ignores the case', () => {
     writeFileSync(join(project, 'f.txt'), 'two\n')
     expect(await paths()).toEqual(['f.txt'])
     project = join(project, '..')
+  })
+
+  it('refuses the name of another hard link in another case', async () => {
+    linkSync(join(project, 'a.txt'), join(project, 'b.txt'))
+    const res = await fileRoutes.request('/p/rename', { method: 'POST', body: JSON.stringify({ oldPath: 'a.txt', newPath: 'B.txt' }) })
+    expect(res.status).toBe(409)
   })
 
   it('renames a file to the same name in another case and Unicode form', async () => {
