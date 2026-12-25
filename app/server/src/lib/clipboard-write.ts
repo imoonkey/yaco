@@ -12,6 +12,8 @@ const MAX_CLIPBOARD_IMAGE_BYTES = 10 * 1024 * 1024
 const VERIFY_ATTEMPTS = 12
 const VERIFY_INTERVAL_MS = 60
 const READ_TIMEOUT_MS = 800
+/** The keys of the session wait behind the paste. */
+const WRITE_TIMEOUT_MS = 5_000
 
 export type ClipboardWriteErrorCode =
   | 'unsupported-mime'
@@ -84,16 +86,23 @@ export function writeImageToClipboard(mime: string, bytes: Buffer): Promise<void
     })
     let stderr = ''
     proc.stderr?.on('data', chunk => { stderr += chunk.toString() })
+    const timer = setTimeout(() => {
+      proc.kill('SIGKILL')
+      reject(new ClipboardWriteError('tool-failed', `xclip: no answer in ${WRITE_TIMEOUT_MS} ms`))
+    }, WRITE_TIMEOUT_MS)
     proc.on('error', err => {
+      clearTimeout(timer)
       reject(new ClipboardWriteError('tool-failed', `xclip spawn failed: ${err.message}`))
     })
     proc.on('exit', code => {
+      clearTimeout(timer)
       if (code !== 0) {
         reject(new ClipboardWriteError('tool-failed', `xclip exited ${code}: ${stderr.trim() || '(no stderr)'}`))
         return
       }
       verifyClipboardImage(mime, bytes.length, env).then(resolve, reject)
     })
+    proc.stdin?.on('error', () => { /* `exit` tells why */ })
     proc.stdin?.end(bytes)
   })
 }
