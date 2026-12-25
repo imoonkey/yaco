@@ -94,12 +94,14 @@ export function writeImageToClipboard(mime: string, bytes: Buffer): Promise<void
       clearTimeout(timer)
       reject(new ClipboardWriteError('tool-failed', `xclip spawn failed: ${err.message}`))
     })
-    proc.on('exit', code => {
+    // `close` has all of stderr, but it does not come while the daemon of a good xclip runs.
+    proc.on('close', code => {
       clearTimeout(timer)
-      if (code !== 0) {
-        reject(new ClipboardWriteError('tool-failed', `xclip exited ${code}: ${stderr.trim() || '(no stderr)'}`))
-        return
-      }
+      if (code !== 0) reject(new ClipboardWriteError('tool-failed', `xclip exited ${code}: ${stderr.trim() || '(no stderr)'}`))
+    })
+    proc.on('exit', code => {
+      if (code !== 0) return
+      clearTimeout(timer)
       verifyClipboardImage(mime, bytes.length, env).then(resolve, reject)
     })
     proc.stdin?.on('error', () => { /* `exit` tells why */ })
