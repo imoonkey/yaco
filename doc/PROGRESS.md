@@ -1,3 +1,13 @@
+## 2026-12-25: Moving in a chat
+
+- A round arrow leads back to the end as soon as the user reads further up; it has words only for news. The way up stops first at the start of the last answer, also while the agent writes it.
+- On a desktop, a letter or a paste after a click in the text goes to the composer. "Copy message" is no stop of the Tab key, and the messages have a name for a screen reader.
+- After a reload a chat is where the user read it: the block and the open rows, without text, are in `sessionStorage`.
+- The name on a message of another agent opens its session. A crash and a usage limit have Continue in the chat, with the actions of the session menu and of the bell.
+- "Loading chat…" comes after 250 ms, a session that ends keeps its last text with "Ended" until its pane closes, and the last words of an agent in the session list have no Markdown signs.
+
+Docs: [chat-view.md](main/app/ui/chat-view.md).
+
 ## 2026-12-25: An answer of one's own in the bell
 
 - A tapped option arrives as `My answer: <label>` under the quote of the question.
