@@ -330,7 +330,7 @@ export function Editor({
 
     return () => {
       onRegisterSyncRef.current?.(null)
-      cancelAnimationFrame(syncRaf)
+      cancelLerp()
       view.scrollDOM.removeEventListener('wheel', cancelLerp)
       view.scrollDOM.removeEventListener('touchstart', cancelLerp)
       view.scrollDOM.removeEventListener('scroll', handleScroll)
