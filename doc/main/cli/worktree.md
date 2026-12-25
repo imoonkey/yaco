@@ -176,7 +176,8 @@ git does that without a word. After such a refusal for a file of the primary che
   inherited — the PR URL is extracted from stdout (or stderr fallback) and
   returned via envelope `data.url`. gh chatter never leaks into the
   caller's stdout, which remains the envelope's exclusive channel.
-- **`local`**: rebase `task/<slug>` onto `<base>` inside the worktree, then
+- **`local`**: rebase `task/<slug>` onto `<base>` inside the worktree (not when it has all of `<base>`:
+  its merge commits then stay), then
   `git checkout <base>` in the primary checkout and `git merge --ff-only
   task/<slug>`. The rebase step lets divergent branches (where base
   advanced) still merge cleanly via fast-forward. Rebase conflicts abort

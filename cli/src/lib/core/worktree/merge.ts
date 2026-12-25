@@ -86,19 +86,7 @@ export function mergeWorktree(slug: string, opts: MergeOptions = {}): MergeResul
   const [baseRef, branchRef] = [`refs/heads/${base}`, `refs/heads/${branch}`];
   assertIgnoredFilesStay(repoRoot, addedFiles(repoRoot, baseRef));
   if (runGit(["merge-base", "--is-ancestor", baseRef, "HEAD"], worktreeDir).status !== 0) {
-    // The rebase writes each commit, so also a file that a later one deletes.
-    assertIgnoredFilesStay(worktreeDir, [
-      ...addedFiles(worktreeDir, baseRef),
-      ...read(["log", "--format=", "--name-only", "--no-renames", "-z", `${baseRef}..HEAD`, "--"], worktreeDir),
-    ]);
-  }
-  const rebase = runGit(["rebase", baseRef], worktreeDir);
-  if (rebase.status !== 0) {
-    runGit(["rebase", "--abort"], worktreeDir);
-    throw new CliError(
-      ErrCode.CONFLICT,
-      `rebase of ${branch} onto ${base} failed (conflicts? aborted): ${rebase.stderr.trim() || rebase.stdout.trim() || `exit ${rebase.status}`}`,
-    );
+    rebaseOnto(worktreeDir, branch, base, baseRef);
   }
   assertIgnoredFilesStay(repoRoot, addedFiles(repoRoot, branchRef));
   const co = runGit(["checkout", base], repoRoot);
@@ -116,6 +104,21 @@ export function mergeWorktree(slug: string, opts: MergeOptions = {}): MergeResul
     );
   }
   return { mode: "local", slug, branch, base, merged: true };
+}
+
+function rebaseOnto(worktreeDir: string, branch: string, base: string, baseRef: string): void {
+  // The rebase writes each commit, so also a file that a later one deletes.
+  assertIgnoredFilesStay(worktreeDir, [
+    ...addedFiles(worktreeDir, baseRef),
+    ...read(["log", "--format=", "--name-only", "--no-renames", "--diff-filter=d", "-z", `${baseRef}..HEAD`, "--"], worktreeDir),
+  ]);
+  const rebase = runGit(["rebase", baseRef], worktreeDir);
+  if (rebase.status === 0) return;
+  runGit(["rebase", "--abort"], worktreeDir);
+  throw new CliError(
+    ErrCode.CONFLICT,
+    `rebase of ${branch} onto ${base} failed (conflicts? aborted): ${rebase.stderr.trim() || rebase.stdout.trim() || `exit ${rebase.status}`}`,
+  );
 }
 
 /** Git writes over an ignored file without a word, and `rebase` has no option against it. */
