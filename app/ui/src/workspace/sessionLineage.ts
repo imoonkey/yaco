@@ -6,19 +6,23 @@ export interface SessionLineageRow {
   hasChildren: boolean
 }
 
-/** Depth first, in the order of the input. A session whose parent is not in the list is a root. */
-export function buildSessionLineage(sessions: AgentSession[]): SessionLineageRow[] {
-  const present = new Set(sessions.map(s => s.name))
+function childrenByParentOf(sessions: AgentSession[]): Map<string, AgentSession[]> {
   const childrenByParent = new Map<string, AgentSession[]>()
   for (const s of sessions) {
     const parent = s.parentSession
-    if (parent && parent !== s.name && present.has(parent)) {
+    if (parent && parent !== s.name) {
       const siblings = childrenByParent.get(parent) ?? []
       siblings.push(s)
       childrenByParent.set(parent, siblings)
     }
   }
+  return childrenByParent
+}
 
+/** Depth first, in the order of the input. A session whose parent is not in the list is a root. */
+export function buildSessionLineage(sessions: AgentSession[]): SessionLineageRow[] {
+  const present = new Set(sessions.map(s => s.name))
+  const childrenByParent = childrenByParentOf(sessions)
   const rows: SessionLineageRow[] = []
   const visited = new Set<string>()
 
@@ -49,18 +53,9 @@ export function buildSessionLineage(sessions: AgentSession[]): SessionLineageRow
 
 /** With a visited set: a wrong parent link can make a cycle. */
 export function collectSubtree(sessions: AgentSession[], rootName: string): string[] {
-  const childrenByParent = new Map<string, AgentSession[]>()
-  for (const s of sessions) {
-    const parent = s.parentSession
-    if (parent && parent !== s.name) {
-      const siblings = childrenByParent.get(parent) ?? []
-      siblings.push(s)
-      childrenByParent.set(parent, siblings)
-    }
-  }
-
   if (!sessions.some(s => s.name === rootName)) return []
 
+  const childrenByParent = childrenByParentOf(sessions)
   const collected: string[] = []
   const visited = new Set<string>()
   const walk = (name: string): void => {
