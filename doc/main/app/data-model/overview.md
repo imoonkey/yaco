@@ -23,7 +23,7 @@ Source-of-truth boundaries for the workflow system's data.
 |------|-------|---------|-----------|
 | Project list | Server | `${YACO_HOME:-~/.yaco}/projects.json` | Frontend (via API) |
 | Task graph | Source artifact | `.yaco/plan/tasks/**/tasks.json` | Tasks API → Frontend |
-| Task artifact bundles | Source artifact | `.yaco/plan/all/**` with `.yaco/plan/{active,backlog,archive}` symlink views | Editor, design skills (opaque doc folders — not parsed by the server) |
+| Task artifact bundles | Source artifact | `.yaco/plan/<bundle>/**` | Editor, design skills (opaque doc folders — not parsed by the server) |
 | Attention feed | Server projection | `events.jsonl` + ack/clear watermarks + live snapshot | Attention engine → `attention` SSE / `GET /attention/feed` → Frontend |
 | Session list | Server | State files, read for each request | Frontend (via API) |
 | Session status | yaco agent / Workflow shell state + tmux | State files + live tmux checks (incl. `crashed`) | Server poller → Frontend |
