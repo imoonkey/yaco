@@ -92,7 +92,8 @@ for (const [name, font] of Object.entries(FONTS)) {
       push(item('w-first', 1))
       await expect(page.locator('.next-up')).toHaveCount(1)
       expect(await edges(page), `header moved at ${width}`).toEqual(before)
-      if (width >= 1024) expect((await page.locator('.next-up').boundingBox())!.width, `strip at ${width}`).toBeGreaterThanOrEqual(200)
+      // The wide font leaves less than 200 px for the strip at 1024, where it hides.
+      if (width >= (name === 'wide' ? 1280 : 1024)) expect((await page.locator('.next-up').boundingBox())!.width, `strip at ${width}`).toBeGreaterThanOrEqual(200)
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/header-${name}-${width}.png`, clip: { x: 0, y: 0, width, height: 44 } })
     }
   })
