@@ -30,6 +30,16 @@ it('a mode that the log brings later is newer than the look', async () => {
   expect(result.current).toEqual(AUTO)
 })
 
+it('a look after the log brought a mode is newer again', async () => {
+  const { result, rerender } = mount({ logged: AUTO, status: '1', visible: true })
+  await settle()
+  rerender({ logged: PLAN, status: '1', visible: true })
+  api.fetchMode.mockResolvedValue(AUTO)
+  fireEvent.focus(window)
+  await settle()
+  expect(result.current).toEqual(AUTO)
+})
+
 it('the default mode is known too, and an unknown one leaves the log', async () => {
   api.fetchMode.mockResolvedValue(null)
   const { result, rerender } = mount({ logged: AUTO, status: '1', visible: true })

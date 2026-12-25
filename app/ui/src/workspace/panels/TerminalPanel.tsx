@@ -147,9 +147,10 @@ export function TerminalPanel() {
               passive={focusedPane.passive}
               voice={voice.chat}
               files={chatFiles}
-              onCommand={(command) => {
-                if (command.kind === 'history') commands.showHistory()
-                else void data.sessions.renameSession(sessionInfo, command.name)
+              onCommand={async (command) => {
+                if (command.kind === 'rename') return data.sessions.renameSession(sessionInfo, command.name)
+                commands.showHistory()
+                return true
               }}
             />
           </Suspense>

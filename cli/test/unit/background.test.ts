@@ -76,7 +76,7 @@ describe("background work", () => {
     hook("PreToolUse", { tool_name: "Bash", agent_id: "a1" });
     expect(await work()).toEqual([{ kind: "monitor", ...poll }, { kind: "agent", description: "Look at the docs" }]);
     hook("Stop", { background_tasks: [{ id: "m1", type: "monitor", status: "running", ...poll }, { id: "b1", type: "shell", description: " ", command: "x".repeat(400) }] });
-    expect(await work()).toEqual([{ kind: "monitor", ...poll }, { kind: "shell", command: "x".repeat(300) }]);
+    expect(await work()).toEqual([{ kind: "monitor", ...poll }, { kind: "shell", command: `${"x".repeat(299)}…` }]);
   });
 
   it("other tools, and a command that ran in the foreground, start nothing", async () => {

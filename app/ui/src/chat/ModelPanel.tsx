@@ -24,9 +24,13 @@ export function ModelPanel({ handle, model, effort, isIdle, onDone, onRefused }:
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
     const request = new AbortController()
-    fetchModelChoices(handle, request.signal).then(setChoices, e => { if (!request.signal.aborted) setError(errorText(e)) })
+    fetchModelChoices(handle, request.signal).then(setChoices, e => {
+      if (request.signal.aborted) return
+      setError(errorText(e))
+      onRefused()
+    })
     return () => request.abort()
-  }, [handle])
+  }, [handle, onRefused])
 
   const now = { model: choices?.models.find(({ name }) => plain(name) === plain(model ?? ''))?.name, effort: choices?.efforts.find(id => id === effort) }
   const next = { ...now, ...picked }

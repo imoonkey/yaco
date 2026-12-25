@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { handleAgent } from "../../../src/commands/agent/index.ts";
 import { closeMenu } from "../../../src/commands/agent/close-menu.ts";
 import { interrupt } from "../../../src/commands/agent/interrupt.ts";
+import { setModel } from "../../../src/commands/agent/model.ts";
 import { rename } from "../../../src/commands/agent/rename.ts";
 import { sendExclusive } from "../../../src/commands/agent/send.ts";
 import { applyHookEvent } from "../../../src/lib/core/agent/hook-event.ts";
@@ -177,6 +178,36 @@ describe("close-menu", () => {
     show(screen("dialog/claude-menu-usage"));
     await expect(closeMenu("worker")).rejects.toEqual(CONFLICT);
     expect(recorded("keys")).toEqual([]);
+  });
+});
+
+describe("model", () => {
+  const idle = { ...STATE, status: "idle" as const, statusEnteredAt: "2026-12-24T00:00:00.000Z" };
+  const box = screen("box/claude-empty-wide");
+  /** The hook of a dialog comes with a key, before its first paint. */
+  const blockWith = (event: string) => {
+    writeState({ ...idle, status: "blocked", blockReason: "permission" });
+    writeFileSync(at("blocked.json"), readFileSync(at("worker.json")));
+    writeState(idle);
+    writeFileSync(at("tmux"), readFileSync(at("tmux"), "utf-8").replace(event, `cp blocked.json worker.json; ${event}`));
+  };
+  beforeEach(() => { writeState(idle); show(box); });
+
+  it("no key follows when the session asks for a permission", async () => {
+    showAfter("enter", screen("dialog/claude-model-wide"));
+    blockWith("next enter;");
+    await expect(setModel("worker", "Haiku 5.5", "low")).rejects.toEqual(CONFLICT);
+    expect(recorded("keys")).toEqual(["paste", "Enter"]);
+  });
+
+  it("a refusal before the Enter leaves nothing in the box", async () => {
+    showAfter("clear", box);
+    writeState({ ...idle, status: "processing" });
+    writeFileSync(at("busy.json"), readFileSync(at("worker.json")));
+    writeState(idle);
+    writeFileSync(at("tmux"), readFileSync(at("tmux"), "utf-8").replace("echo paste >> keys;", "echo paste >> keys; cp busy.json worker.json;"));
+    await expect(setModel("worker", "Haiku 5.5", "low")).rejects.toThrow("Not sent");
+    expect(recorded("keys")).toEqual(["paste", "C-e C-u"]);
   });
 });
 

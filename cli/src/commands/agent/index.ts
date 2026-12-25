@@ -543,8 +543,8 @@ export async function handleAgent(
         throw new CliError(ErrCode.USAGE, "yaco agent model <name> [--set <model> --effort <effort>]");
       }
       if (model !== undefined) {
-        await setModel(name, model, effort!);
-        return dual(json || opts.json, { model, effort }, () => `${name} has ${model} ${effort}, for this session only\n`);
+        const chosen = await setModel(name, model, effort!);
+        return dual(json || opts.json, { model, effort: chosen }, () => `${name} has ${model}${chosen ? ` ${chosen}` : ""}, for this session only\n`);
       }
       const choices = await modelChoices(name);
       return dual(json || opts.json, choices, () =>

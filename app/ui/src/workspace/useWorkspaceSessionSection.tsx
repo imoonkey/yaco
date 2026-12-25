@@ -34,7 +34,7 @@ interface SessionsMgr {
   handleNewSession: (provider: string) => Promise<void>
   followStart: (name: string) => Promise<boolean>
   handleContinueSession: (row: AgentSession, provider: string) => Promise<void>
-  handleRenameSession: (row: AgentSession, next: string) => Promise<void>
+  handleRenameSession: (row: AgentSession, next: string) => Promise<boolean>
   togglePin: (name: string) => void
   handlePinnedReorder: (from: string, to: string) => void
   markSubtreeRead: (row: AgentSession) => Promise<void>

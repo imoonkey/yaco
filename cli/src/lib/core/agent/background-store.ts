@@ -49,9 +49,11 @@ const isId = (id: unknown): id is string => typeof id === "string" && id !== "";
 
 const MAX_TEXT = 300;
 
+const shorten = (text: string) => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT - 1)}…` : text);
+
 function textOf(from: unknown): BackgroundText {
   const { description, command } = (from ?? {}) as Record<string, unknown>;
-  const cut = (text: unknown) => (typeof text === "string" && text.trim() ? text.trim().slice(0, MAX_TEXT) : undefined);
+  const cut = (text: unknown) => (typeof text === "string" && text.trim() ? shorten(text.trim()) : undefined);
   const [what, how] = [cut(description), cut(command)];
   return { ...(what && { description: what }), ...(how && { command: how }) };
 }

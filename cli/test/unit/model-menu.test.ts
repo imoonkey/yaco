@@ -52,7 +52,7 @@ describe("the reader", () => {
 });
 
 /** A TUI that works as the recorded ones: a digit or an Enter saves the default of all sessions. */
-function fakeTui(provider: "claude" | "codex", { asks = null as string | null, breaksAt = -1, current = "" } = {}) {
+function fakeTui(provider: "claude" | "codex", { asks = null as string | null, breaksAt = -1, current = "", top = 4, single = false, efforts: shownEfforts = "" } = {}) {
   const models = provider === "claude" ? ["Default (recommended)", "Opus 5.6", "Sonnet 5.6", "Haiku 5.5"] : Array.from({ length: 10 }, (_, i) => `GPT-${i + 1} Luna`);
   const efforts = provider === "claude" ? ["Low", "Medium", "High", "xHigh", "Max"] : ["Low", "Medium", "High", "Extra high", "More reasoning…"];
   const tui = { view: "box", row: 2, effort: 1, keys: [] as string[], set: null as string | null, saved: false };
@@ -65,12 +65,13 @@ function fakeTui(provider: "claude" | "codex", { asks = null as string | null, b
     models: () => provider === "claude"
       ? ["▔▔▔▔▔▔", "  Select model", "  Your pick is the default for new sessions. For other models, use --model.", "", ...rows(models, tui.row, "  ❯"), "    ▸   More models", "", `  ● ${efforts[tui.effort]} effort ←/→ to adjust`, "", ...(tui.effort === 4 ? ["  May use excessive tokens resulting in long response times or", "  overthinking. Use sparingly for the hardest tasks."] : []), "  ↑/↓ to navigate · s to use this session only · enter to save · esc to cancel"].join("\n")
       : ["  Select Model and Effort", "", ...(tui.row >= SIZE ? ["↑"] : []), ...rows(models, tui.row, "›", Math.max(tui.row - SIZE + 1, 0)), ...(tui.row < models.length - 1 && models.length > SIZE ? ["↓"] : []), "", "  enter select · esc back"].join("\n"),
-    efforts: () => [`  Select Reasoning Level for ${models[tui.row]}`, "", ...rows(efforts, tui.effort, "›"), "", current === efforts[tui.effort] ? "  enter session · esc back" : "  enter default · s session · esc back"].join("\n"),
+    efforts: () => [`  Select Reasoning Level for ${shownEfforts || models[tui.row]}`, "", ...rows(efforts, tui.effort, "›"), "", current === efforts[tui.effort] ? "  enter session · esc back" : "  enter default · s session · esc back"].join("\n"),
     switch: () => ["▔▔▔▔▔▔", "  Switch model?", "  Your next response will be slower and use more tokens", "", `  This conversation is cached for the current model. Switching to ${asks} means the full history gets re-read.`, "", `  ❯ 1. Yes, switch to ${asks}`, "    2. No, go back", "", "  enter to confirm · esc to cancel"].join("\n"),
   };
   const done = () => { tui.view = "box"; tui.set = `${models[tui.row]} ${efforts[tui.effort]}`; };
   const terminal: MenuTerminal = {
     provider,
+    opensEfforts: () => !single,
     look: () => views[tui.view]!(),
     open() { tui.view = "models"; },
     press(key) {
@@ -83,7 +84,7 @@ function fakeTui(provider: "claude" | "codex", { asks = null as string | null, b
         else tui.view = "models";
       } else if (step) tui[field] = (tui[field] + step + names.length) % names.length;
       else if (key === "Left") tui.effort = Math.max(tui.effort - 1, 0);
-      else if (key === "Right") tui.effort = Math.min(tui.effort + 1, efforts.length - 1);
+      else if (key === "Right") tui.effort = Math.min(tui.effort + 1, top);
       else if (key === "Escape") tui.view = tui.view === "efforts" ? "models" : "box";
       else if (key === "s" && (tui.view === "efforts" || provider === "claude")) { if (asks) tui.view = "switch"; else done(); }
       else if (key === "Enter" && tui.view === "models" && provider === "codex") tui.view = "efforts";
@@ -125,6 +126,24 @@ describe.each(["claude", "codex"] as const)("%s", (provider) => {
     expect(() => chooseModel(terminal, models[0]!, "ultra")).toThrow(expect.objectContaining({ code: ErrCode.USAGE }));
     expect(tui.view).toBe("box");
   });
+});
+
+it("an effort above the top of the model closes the menu, and says it", () => {
+  const { tui, terminal } = fakeTui("claude", { top: 2 });
+  expect(() => chooseModel(terminal, "Sonnet 5.6", "max")).toThrow("the menu does not go to the effort max");
+  expect(tui).toMatchObject({ view: "box", set: null, saved: false });
+});
+
+it("a model of Codex with one effort gets no Enter: that would save it for all sessions", () => {
+  const { tui, terminal } = fakeTui("codex", { single: true });
+  expect(() => chooseModel(terminal, "GPT-3 Luna", "high")).toThrow("could save it for all new sessions");
+  expect(tui).toMatchObject({ view: "box", set: null, saved: false, keys: ["Escape"] });
+});
+
+it("the efforts of another model get no choice", () => {
+  const { tui, terminal } = fakeTui("codex", { efforts: "GPT-9 Other" });
+  expect(() => chooseModel(terminal, "GPT-3 Luna", "high")).toThrow("the menu shows the efforts of GPT-9 Other");
+  expect(tui).toMatchObject({ view: "box", set: null, saved: false });
 });
 
 it("Codex has no `s` for what the session has: the menu closes", () => {

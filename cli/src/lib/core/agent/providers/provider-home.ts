@@ -7,6 +7,10 @@ export function userHome(): string {
   return env && env.length > 0 ? env : homedir();
 }
 
+export function codexModelsPath(): string {
+  return join(userHome(), ".codex", "models_cache.json");
+}
+
 export function codexDbPath(): string {
   return join(userHome(), ".codex", "state_5.sqlite");
 }

@@ -151,6 +151,12 @@ export function withdraw(target: InputTarget, text: string): boolean {
   return false;
 }
 
+/** The error of a text that was pasted and not sent. `canGo`: the box holds nothing but this text. */
+export function unsent(target: InputTarget, text: string, error: CliError, canGo = true): CliError {
+  const isGone = canGo && withdraw(target, text);
+  return new CliError(error.code, `${error.message}. ${isGone ? "Not sent" : "Not sent: the text can be in the terminal"}`);
+}
+
 export type InputGatedSendResult = "sent" | "queued" | "timeout" | "missing";
 
 const isRefusal = (error: unknown) =>

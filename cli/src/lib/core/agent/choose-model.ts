@@ -12,6 +12,8 @@ export interface MenuTerminal {
   look(): string;
   /** Types `/model` into the empty input box. */
   open(): void;
+  /** False when Enter on a model would save it at once, as Codex does with one that has a single effort. */
+  opensEfforts(model: string): boolean;
   press(key: "Up" | "Down" | "Left" | "Right" | "s" | "Enter" | "Escape"): void;
 }
 
@@ -23,25 +25,30 @@ const POLL_MS = 60;
 const MOST_KEYS = 60;
 
 const conflict = (text: string) => new CliError(ErrCode.CONFLICT, text);
+const unknown = () => conflict("the terminal does not show the known model menu; look there");
 
-/** A repaint can show a half menu, so only a time without a known and new one is an end. */
-function nextMenu(terminal: MenuTerminal, before: ModelMenu): ModelMenu {
+/** A repaint can show a half menu, so only a time without a known and new one is an end. Null: the
+ * menu before is still there. */
+function nextMenu(terminal: MenuTerminal, before: ModelMenu): ModelMenu | null {
   const old = JSON.stringify(before);
+  let isSame = false;
   for (const start = Date.now(); Date.now() - start < MENU_MS; sleepSync(POLL_MS)) {
     const menu = readModelMenu(terminal.look(), terminal.provider);
-    if (menu && JSON.stringify(menu) !== old) return menu;
+    isSame = JSON.stringify(menu) === old;
+    if (menu && !isSame) return menu;
   }
-  throw conflict("the terminal does not show the known model menu; look there");
+  if (isSame && before.kind !== "box") return null;
+  throw unknown();
 }
 
-function press(terminal: MenuTerminal, menu: ModelMenu, key: Key): ModelMenu {
+function press(terminal: MenuTerminal, menu: ModelMenu, key: Key, wanted: string): ModelMenu {
   terminal.press(key);
-  return nextMenu(terminal, menu);
+  return nextMenu(terminal, menu) ?? refuse(terminal, menu, `the menu does not go to ${wanted}`);
 }
 
 function openMenu(terminal: MenuTerminal): ModelMenu {
   terminal.open();
-  return nextMenu(terminal, { kind: "box" });
+  return nextMenu(terminal, { kind: "box" })!;
 }
 
 function assertKind<K extends ModelMenu["kind"]>(menu: ModelMenu, kind: K): asserts menu is Extract<ModelMenu, { kind: K }> {
@@ -49,7 +56,11 @@ function assertKind<K extends ModelMenu["kind"]>(menu: ModelMenu, kind: K): asse
 }
 
 function close(terminal: MenuTerminal, from: ModelMenu): void {
-  for (let menu = from; menu.kind !== "box";) menu = press(terminal, menu, "Escape");
+  for (let menu: ModelMenu | null = from; menu?.kind !== "box";) {
+    if (menu === null) throw unknown();
+    terminal.press("Escape");
+    menu = nextMenu(terminal, menu);
+  }
 }
 
 function refuse(terminal: MenuTerminal, menu: ModelMenu, text: string): never {
@@ -65,7 +76,7 @@ function walkTo<M extends ListMenu>(terminal: MenuTerminal, from: M, wanted: (ro
     if (row === menu.at) return menu;
     const isAll = menu.rows[0]!.number === 1 && !menu.more;
     if (row === -1 && (isAll || (keys > 0 && menu.rows[menu.at]!.number === from.rows[from.at]!.number))) break;
-    const next = press(terminal, menu, row !== -1 && row < menu.at ? "Up" : "Down");
+    const next = press(terminal, menu, row !== -1 && row < menu.at ? "Up" : "Down", name);
     assertKind(next, from.kind);
     menu = next as M;
   }
@@ -78,7 +89,7 @@ function adjustEffort(terminal: MenuTerminal, from: Extract<ModelMenu, { kind: "
   for (let keys = 0; menu.effort !== effort; keys++) {
     const at = order.indexOf(menu.effort ?? "");
     if (at === -1 || keys >= order.length) return refuse(terminal, menu, `the menu does not offer the effort ${effort}`);
-    const next = press(terminal, menu, order.indexOf(effort) > at ? "Right" : "Left");
+    const next = press(terminal, menu, order.indexOf(effort) > at ? "Right" : "Left", `the effort ${effort}`);
     assertKind(next, "models");
     menu = next;
   }
@@ -94,26 +105,33 @@ export function listModels(terminal: MenuTerminal): ModelChoice[] {
     if (!menu.more) last = menu.rows.at(-1)!.number;
     if (last > 0 && rows.size >= last) break;
     if (keys >= MOST_KEYS) refuse(terminal, menu, "the model menu has no end");
-    menu = press(terminal, menu, "Down");
+    menu = press(terminal, menu, "Down", "its next row");
   }
   close(terminal, menu);
   return [...rows].sort(([a], [b]) => a - b).map(([, row]) => row);
 }
 
-export function chooseModel(terminal: MenuTerminal, model: string, effort: string): void {
+/** The effort that the menu showed for the choice: null when the model has none. */
+export function chooseModel(terminal: MenuTerminal, model: string, effort: string): string | null {
   if (!effortsOf(terminal.provider).includes(effort)) throw new CliError(ErrCode.USAGE, `the effort is one of ${effortsOf(terminal.provider).join(", ")}`);
-  let menu = openMenu(terminal);
-  assertKind(menu, "models");
-  menu = walkTo(terminal, menu, ({ name }) => name === model, model);
-  if (menu.effort !== null) menu = adjustEffort(terminal, menu, effort);
+  const opened = openMenu(terminal);
+  assertKind(opened, "models");
+  const row = walkTo(terminal, opened, ({ name }) => name === model, model);
+  const chosen = row.effort === null && terminal.provider !== "codex" ? null : effort;
+  let menu: ModelMenu = row.effort === null ? row : adjustEffort(terminal, row, effort);
   if (terminal.provider === "codex") {
-    menu = press(terminal, menu, "Enter"); // It opens the efforts.
+    if (!terminal.opensEfforts(model)) refuse(terminal, menu, `an Enter on ${model} could save it for all new sessions; choose it in the terminal`);
+    menu = press(terminal, menu, "Enter", "the efforts");
     assertKind(menu, "efforts");
     if (menu.model !== model) refuse(terminal, menu, `the menu shows the efforts of ${menu.model}`);
     menu = walkTo(terminal, menu, ({ name }) => effortId(name) === effort, `the effort ${effort}`);
-    if (menu.isCurrent) return close(terminal, menu);
+    if (menu.isCurrent) {
+      close(terminal, menu);
+      return chosen;
+    }
   }
-  menu = press(terminal, menu, "s");
-  if (menu.kind === "switch" && menu.model === model) menu = press(terminal, menu, "Enter");
+  menu = press(terminal, menu, "s", "the choice");
+  if (menu.kind === "switch" && menu.model === model) menu = press(terminal, menu, "Enter", "the choice");
   assertKind(menu, "box");
+  return chosen;
 }

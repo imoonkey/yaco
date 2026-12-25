@@ -50,7 +50,7 @@ function makeData(sessions: AgentSession[]): WorkspaceData {
     startSession: vi.fn(async () => {}),
     continueSession: vi.fn(async () => {}),
     killSession: vi.fn(async () => {}),
-    renameSession: vi.fn(async () => {}),
+    renameSession: vi.fn(async () => true),
     togglePin: vi.fn(),
     reorderPinned: vi.fn(),
     markSubtreeRead: vi.fn(async () => {}),

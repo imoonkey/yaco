@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { chooseModel, listModels, type MenuTerminal } from "../../lib/core/agent/choose-model.ts";
-import { assertInputOpen, inputTarget, withSendLock, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
+import { assertInputOpen, inputTarget, unsent, withSendLock, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
 import { validateName } from "../../lib/core/agent/model.ts";
 import { closePopup } from "../../lib/core/agent/providers/input-box.ts";
 import { effortsOf, type ModelChoice } from "../../lib/core/agent/providers/model-menu.ts";
+import { codexModelsPath } from "../../lib/core/agent/providers/provider-home.ts";
 import { readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
 import { readState } from "../../lib/core/agent/session-state.ts";
 import { captureScreen, sendKeys, sendRawKeys } from "../../lib/core/agent/tmux.ts";
@@ -37,12 +38,31 @@ function menuTerminal(target: InputTarget): MenuTerminal {
       return screen;
     },
     open() {
-      const check = (typed: string, screen?: string) => { assertInputOpen(target, { accepts: ({ status }) => status === "idle", typed, screen }); };
+      const text = closePopup("/model", provider);
+      const check = (typed: string, screen?: string) => {
+        try {
+          assertInputOpen(target, { accepts: ({ status }) => status === "idle", typed, screen });
+        } catch (error) {
+          throw typed && error instanceof CliError ? unsent(target, text, error) : error;
+        }
+      };
       check("");
-      sendKeys(handle, closePopup("/model", provider), (typed, _images, screen) => check(typed, screen));
+      sendKeys(handle, text, (typed, _images, screen) => check(typed, screen));
     },
+    opensEfforts: (model) => (codexEfforts(model) ?? 0) > 1,
     press: (key) => sendRawKeys(handle, key),
   };
+}
+
+/** How many efforts Codex has for a model of its menu. Its menu says nothing of that. */
+function codexEfforts(model: string): number | undefined {
+  const plain = (name: string) => name.toLowerCase().replaceAll(" ", "-");
+  try {
+    const { models } = JSON.parse(readFileSync(codexModelsPath(), "utf-8")) as { models: { display_name: string; supported_reasoning_levels: unknown[] }[] };
+    return models.find(({ display_name: name }) => plain(name) === plain(model))?.supported_reasoning_levels.length;
+  } catch {
+    return undefined; // Not known, so the choice is refused.
+  }
 }
 
 function readCache(provider: string): ModelChoice[] | null {
@@ -69,9 +89,9 @@ export async function modelChoices(name: string): Promise<ModelChoices> {
   return { models: readCache(provider) ?? await withSendLock(name, "yaco agent model", () => readCache(provider) ?? read()), efforts };
 }
 
-/** For this session only: the default of new ones stays. */
-export async function setModel(name: string, model: string, effort: string): Promise<void> {
+/** For this session only: the default of new ones stays. Gives the effort, null when the model has none. */
+export async function setModel(name: string, model: string, effort: string): Promise<string | null> {
   validateName(name);
   const target = inputTarget(name);
-  await withSendLock(name, "yaco agent model", () => chooseModel(menuTerminal(target), model, effort));
+  return withSendLock(name, "yaco agent model", () => chooseModel(menuTerminal(target), model, effort));
 }

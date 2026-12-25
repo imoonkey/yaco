@@ -1,6 +1,6 @@
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { isSlashCommand, markAgentMessage } from "../../lib/core/agent/agent-message.ts";
-import { assertInputOpen, assertKnown, assertSubmitted, inputTarget, takesText, withdraw, withSendLock, type InputCheck, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
+import { assertInputOpen, assertKnown, assertSubmitted, inputTarget, takesText, unsent, withSendLock, type InputCheck, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
 import { hiddenDialog } from "../../lib/core/agent/providers/hidden-dialog.ts";
 import { openInbox } from "../../lib/core/agent/inbox.ts";
 import { closePopup, imageMarks, inputBoxOpen, startsWithDraft } from "../../lib/core/agent/providers/input-box.ts";
@@ -158,8 +158,7 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
         assertInputOpen(target, { accepts, typed, marks: attached > 0 ? marks - images.length + attached : 0, screen });
       } catch (error) {
         if (!typed || !(error instanceof CliError)) throw error;
-        const isGone = attached === 0 && withdraw(target, text);
-        throw new CliError(error.code, `${error.message}. ${isGone ? "Not sent" : "Not sent: the text can be in the terminal"}`);
+        throw unsent(target, text, error, attached === 0);
       }
     }, images);
     if (!answers) assertSubmitted(target, text, marks);

@@ -13,7 +13,7 @@ import { getChatSession, renameChatSessions, showChatEnd, updateChatSession } fr
 import type { LiveTurn } from '../live'
 import type { ChatItem, ChatPage } from '../transcript'
 
-const onCommand = vi.fn()
+const onCommand = vi.fn(async () => true)
 const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn(), fetchSuggestion: vi.fn(), fetchPrompt: vi.fn(), answerPrompt: vi.fn(), fetchMenu: vi.fn(), fetchMode: vi.fn(async () => undefined), closeMenu: vi.fn(), fetchComposerCatalog: vi.fn(), fetchSessionFiles: vi.fn(), uploadImage: vi.fn(), uploadUrl: (name: string) => `/u/${name}` }))
 vi.mock('../../hooks/useApi', () => api)
 
@@ -117,6 +117,11 @@ it('`/resume` and `/rename x` are work of yaco: they do not go to the agent', as
   }
   expect(onCommand.mock.calls).toEqual([[{ kind: 'history' }], [{ kind: 'rename', name: 'fix-login' }]])
   expect(api.sendToSession).not.toHaveBeenCalled()
+  onCommand.mockResolvedValueOnce(false)
+  type('/rename taken')
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await tick()
+  expect(input().value).toBe('/rename taken')
 })
 
 it('a send shows its message also when the user has scrolled up', async () => {

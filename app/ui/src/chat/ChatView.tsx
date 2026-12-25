@@ -44,7 +44,8 @@ export interface ChatViewProps {
   passive?: boolean
   voice: ChatVoice
   files: ChatFiles
-  onCommand: (command: OwnCommand) => void
+  /** False when it failed: the text comes back. */
+  onCommand: (command: OwnCommand) => Promise<boolean>
 }
 
 export function ChatView({ session, isMobile, visible, focused, passive, voice, files, onCommand }: ChatViewProps) {
@@ -166,11 +167,11 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
       trimClosedPages()
     }
   }
-  const submit = () => {
+  const submit = async () => {
     const own = images.length + uploading === 0 ? ownCommand(draft) : null
-    if (own === null) return void send()
+    if (own === null) return send()
     updateChatSession(name, () => ({ draft: '' }))
-    onCommand(own)
+    if (!await onCommand(own)) updateChatSession(name, s => ({ draft: joinDraft(draft, s.draft) }))
   }
   const latestSend = useRef(send)
   useEffect(() => { latestSend.current = send })
@@ -261,7 +262,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
           images={images}
           uploading={uploading}
           items={page?.items ?? NO_ITEMS}
-          onSend={submit}
+          onSend={() => void submit()}
           onStop={working ? () => void stop() : null}
           onTab={takeSuggestion}
           stopDisabled={!current || sending || stopping || stoppedAt === stateKey}
@@ -276,7 +277,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
           focused={visible && focused && !isMobile && page !== null && openAgent === null} focusAgain={composed}
           passive={passive}
         />
-        <StatusBar key={name} handle={name} context={page ? { ...page.context, mode } : undefined} isIdle={status === 'idle'} onShowChanges={files.showChanges} onRefused={() => void lookForMenu()} />
+        <StatusBar key={name} handle={name} context={page ? { ...page.context, mode } : undefined} isIdle={status === 'idle'} onShowChanges={files.showChanges} onRefused={lookForMenu} />
         </div>
       </div>
     </div>

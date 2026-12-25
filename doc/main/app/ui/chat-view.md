@@ -147,7 +147,7 @@ The CLI makes all values, from the log, the settings, the git files and the hook
 | Part | Color | Says |
 |---|---|---|
 | folder, branch | green, yellow | where the agent works now. The full path is the tooltip, and a click shows the changes there |
-| model, effort | cyan | what the next turn uses, also after a change by hand. A click opens a panel to choose another one for this session (`ModelPanel`); it waits while the agent works. -> See: [providers.md](../../cli/providers.md#model-and-effort) |
+| model, effort | cyan | what the next turn uses, also after a change by hand. A click opens a panel to choose another one for this session (`ModelPanel`); it waits while the agent works. It is not there before the first answer of the agent. -> See: [providers.md](../../cli/providers.md#model-and-effort) |
 | context | magenta | the percent that the terminal shows as left, and the size of the window. From 20% down in the warning color, from 10% down in red. Without a known window `420k used`; after a compact of Claude nothing until the next answer |
 | mode | red, violet, orange, cyan | the permission mode. The default mode says nothing |
 | background work | blue | the shells, monitors and subagents of a Claude session that run. A click lists them with description and command (`BackgroundList`) |
