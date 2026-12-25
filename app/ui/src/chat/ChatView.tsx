@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CornerDownLeft } from 'lucide-react'
 import { ApiError, errorText } from '../lib/apiError'
-import { interruptSession, sendToSession } from '../hooks/useApi'
+import { interruptSession, sendToSession, takeBack } from '../hooks/useApi'
 import type { AgentSession, SessionStatus } from '../types'
 import { Composer } from './Composer'
 import { StatusBar } from './StatusBar'
@@ -13,8 +13,8 @@ import { MessageList, type MessageListHandle } from './MessageList'
 import { holdPage, trimClosedPages } from './pageCache'
 import { previewOf } from './preview'
 import { PromptCard, UnsureAnswer } from './PromptCard'
-import { chatOwner, getChatSession, joinDraft, updateChatSession, useChatSession, type ChatSession } from './sessionStore'
-import { hasFailed, isAnswered, isCommandText, isCovered, isPrompt, lastEvent, unsettled, type ChatItem, type Transcript } from './transcript'
+import { chatOwner, getChatSession, joinDraft, updateChatSession, useChatSession, type ChatOwner, type ChatSession } from './sessionStore'
+import { hasFailed, isAnswered, isCommand, isCommandText, isCovered, isPrompt, lastEvent, unsettled, type ChatItem, type Transcript } from './transcript'
 import { TerminalNote } from './TerminalNote'
 import { useChatTranscript } from './useChatTranscript'
 import { useMenu } from './useMenu'
@@ -180,6 +180,42 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
     updateChatSession(name, s => ({ sent: s.sent.filter(m => m.id !== id) }))
   }, [name])
 
+  /** The prompt of a turn that was stopped before its first output is a draft again. False when the
+   * box holds something else, or a picture, which only the terminal has. */
+  const promptCameBack = async (owner: ChatOwner): Promise<boolean> => {
+    const { sent, page } = getChatSession(owner.name)
+    const own = sent.filter(m => m.state === 'pending')
+    const last = page ? lastEvent(page) : undefined
+    const prompt = own.length > 0 ? own[0]! : last?.kind === 'user' ? last : undefined
+    if (own.length > 1 || !prompt || (Array.isArray(prompt.images) ? prompt.images.length > 0 : prompt.images)) return false
+    try {
+      await takeBack(owner.name, prompt.text, false)
+    } catch (e) {
+      console.warn('[chat] cannot take the prompt back:', e)
+      return false
+    }
+    updateChatSession(owner.name, s => ({ sent: s.sent.filter(m => m !== prompt), held: null, draft: joinDraft(prompt.text, s.draft) }))
+    return true
+  }
+
+  const waitingTexts = session.provider === 'claude' && working ? sent.filter(m => m.state === 'pending' && m.queued) : []
+  /** All at once: the terminal has one key for all that waits. */
+  const editWaiting = async () => {
+    setError(null)
+    const owner = chatOwner(name)
+    const text = waitingTexts.map(m => m.text).join('\n')
+    updateChatSession(name, () => ({ stopping: true }))
+    try {
+      await takeBack(name, text, true)
+      updateChatSession(owner.name, s => ({ sent: s.sent.filter(m => !waitingTexts.some(({ id }) => id === m.id)), draft: joinDraft(text, s.draft) }))
+    } catch (e) {
+      setError(`Cannot edit it: ${errorText(e)}`)
+    } finally {
+      updateChatSession(owner.name, () => ({ stopping: false }))
+    }
+  }
+  const canEditWaiting = waitingTexts.length > 0 && !stopping && !sending && waitingTexts.every(m => !m.images?.length && !isCommand(m))
+
   // One Escape for each state of the session: a second one opens the rewind dialog
   // of Claude.
   const stateKey = `${session.statusEnteredAt} ${lastItem?.key}`
@@ -193,7 +229,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
     })), STOP_LOCK_MS)
     try {
       const { inputHeld } = await interruptSession(name)
-      if (!inputHeld) return
+      if (!inputHeld || await promptCameBack(owner)) return
       // What waited can be in that box now. If not, the log settles it.
       const left = { status: session.statusEnteredAt ?? '', logId: page?.logId ?? null, end: page?.end ?? 0 }
       updateChatSession(owner.name, s => ({
@@ -224,7 +260,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
           <MessageList
             ref={listRef} key={page.epoch} handle={name} page={page} sent={sent} preview={preview} busy={status === 'processing'} turnOpen={working || status === 'blocked'}
             work={working ? { turnStart: turn?.startedAt ?? null, statusStart: current ? session.statusEnteredAt : undefined, tools } : null}
-            running={running} process={page.context.process} visible={visible} openAgent={openAgent} onOpenAgent={setOpenAgent} place={files.place} onOpenFile={files.open} onNearStart={setNearStart} onWantAll={setWantAll} onDismiss={dismiss}
+            running={running} process={page.context.process} visible={visible} openAgent={openAgent} onOpenAgent={setOpenAgent} place={files.place} onOpenFile={files.open} onNearStart={setNearStart} onWantAll={setWantAll} onDismiss={dismiss} onEditWaiting={canEditWaiting ? () => void editWaiting() : null}
             onAnswer={disabled || sending || failed || !current || stopping || sent.length > 0 ? null : answer}
           />
         )

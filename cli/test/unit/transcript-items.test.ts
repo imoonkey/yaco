@@ -324,6 +324,12 @@ describe("claude records", () => {
     expect(result("User rejected tool use")).toMatchObject([{ kind: "tool_result" }]);
   });
 
+  it("a message that waited and went back into the input box", () => {
+    const parse = (operation: string) => claude({ type: "queue-operation", operation, content: "one" });
+    expect(parse("popAll")).toEqual([{ kind: "taken_back", text: "one" }]);
+    expect(parse("enqueue")).toEqual([]);
+  });
+
   it("a refusal: the words of the user", () => {
     const refuse = (content: string) => claudeUser([{ type: "tool_result", tool_use_id: "toolu_1", content, is_error: true }], { toolUseResult: `Error: ${content}` });
     const REJECTED = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. …).";

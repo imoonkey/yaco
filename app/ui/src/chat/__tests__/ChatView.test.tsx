@@ -13,7 +13,7 @@ import { getChatSession, renameChatSessions, showChatEnd, updateChatSession } fr
 import type { LiveTurn } from '../live'
 import type { ChatItem, ChatPage } from '../transcript'
 
-const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn(), fetchSuggestion: vi.fn(), fetchPrompt: vi.fn(), answerPrompt: vi.fn(), fetchMenu: vi.fn(), closeMenu: vi.fn(), fetchComposerCatalog: vi.fn(), fetchSessionFiles: vi.fn(), uploadImage: vi.fn(), uploadUrl: (name: string) => `/u/${name}` }))
+const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn(), fetchSuggestion: vi.fn(), fetchPrompt: vi.fn(), answerPrompt: vi.fn(), takeBack: vi.fn(), fetchMenu: vi.fn(), closeMenu: vi.fn(), fetchComposerCatalog: vi.fn(), fetchSessionFiles: vi.fn(), uploadImage: vi.fn(), uploadUrl: (name: string) => `/u/${name}`, chatImageUrl: () => '/i' }))
 vi.mock('../../hooks/useApi', () => api)
 
 const signals = vi.hoisted(() => new Set<(event: { data: string }) => void>())
@@ -90,6 +90,7 @@ beforeEach(() => {
   api.fetchSuggestion.mockReset().mockResolvedValue(null)
   api.fetchPrompt.mockReset().mockResolvedValue(null)
   api.fetchMenu.mockReset().mockResolvedValue(null)
+  api.takeBack.mockReset().mockRejectedValue(new ApiError(409, { error: 'the box holds other text' }))
   api.closeMenu.mockReset().mockResolvedValue(undefined)
   api.fetchComposerCatalog.mockReset().mockResolvedValue({ skillPrefix: '/', filePrefix: '@', commands: [], skills: [], builtins: [] })
   api.fetchSessionFiles.mockReset().mockResolvedValue([])
@@ -624,9 +625,9 @@ describe('a message that waits its turn', () => {
     type('then run it')
     enter()
     await tick()
-    expect(sentText()).toBe('then run itQueued')
+    expect(sentText()).toBe('then run itQueued · Edit')
     await tick(60_000)
-    expect(sentText()).toBe('then run itQueued')
+    expect(sentText()).toBe('then run itQueued · Edit')
     log = { ...log, items: [...log.items, user(10, 'then run it')], end: 20 }
     await tick(1000)
     expect(screen.queryByTestId('chat-sent')).toBeNull()
@@ -651,7 +652,7 @@ describe('a message that waits its turn', () => {
     type('then run it')
     enter()
     await tick()
-    expect(screen.getAllByTestId('chat-sent')[1].textContent).toBe('then run itQueued')
+    expect(screen.getAllByTestId('chat-sent')[1].textContent).toBe('then run itQueued · Edit')
   })
 
   it('is there after a reload, and settles on a record older than the newest page', async () => {
@@ -666,7 +667,7 @@ describe('a message that waits its turn', () => {
     const reloaded = await import('../ChatView')
     const view = render(<reloaded.ChatView session={session({ status: 'processing' })} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} files={{ open: () => {}, showChanges: () => {} }} />)
     await tick()
-    expect(sentText()).toBe('then run itQueued')
+    expect(sentText()).toBe('then run itQueued · Edit')
     view.unmount()
 
     vi.resetModules()
@@ -740,6 +741,63 @@ describe('a message that waits its turn', () => {
     expect(button('Open Terminal')).toBeTruthy()
     expect(screen.queryByText(/^Working/)).toBeNull()
     expect(input().value).toBe('go on')
+  })
+})
+
+describe('a message that comes back', () => {
+  beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => {}); api.takeBack.mockResolvedValue(undefined) })
+
+  it('the prompt of a Stop before the first output is a draft again', async () => {
+    api.interruptSession.mockResolvedValue({ inputHeld: true })
+    log = { ...log, items: [user(10, 'write a poem')], end: 20 }
+    mount({ status: 'processing' })
+    await tick()
+    type('and more')
+    fireEvent.click(button('Stop'))
+    await tick()
+    expect(api.takeBack.mock.calls).toEqual([['a-1', 'write a poem', false]])
+    expect(input().value).toBe('write a poem\nand more')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('a prompt with a picture stays in the terminal, which says so', async () => {
+    api.interruptSession.mockResolvedValue({ inputHeld: true })
+    log = { ...log, items: [item(10, { kind: 'user', text: 'look', images: 1 })], end: 20 }
+    mount({ status: 'processing' })
+    await tick()
+    fireEvent.click(button('Stop'))
+    await tick()
+    expect(api.takeBack).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert').textContent).toMatch(/holds unsent text/)
+  })
+
+  it('Edit takes all that waits back into the draft', async () => {
+    log = { ...log, items: [user(0, 'go'), item(5, { kind: 'assistant', text: 'I work' })] }
+    mount({ status: 'processing' })
+    await tick()
+    for (const text of ['one', 'two']) { type(text); enter(); await tick() }
+    expect(screen.getAllByRole('button', { name: 'Edit' })).toHaveLength(1)
+    type('three')
+    fireEvent.click(button('Edit'))
+    await tick()
+    expect(api.takeBack.mock.calls).toEqual([['a-1', 'one\ntwo', true]])
+    expect(input().value).toBe('one\ntwo\nthree')
+    expect(screen.queryAllByTestId('chat-sent')).toEqual([])
+  })
+
+  it('stays when the agent has it already', async () => {
+    api.takeBack.mockRejectedValue(new ApiError(409, { error: 'the agent has the message already' }))
+    log = { ...log, items: [user(0, 'go'), item(5, { kind: 'assistant', text: 'I work' })] }
+    mount({ status: 'processing' })
+    await tick()
+    type('one')
+    enter()
+    await tick()
+    fireEvent.click(button('Edit'))
+    await tick()
+    expect(screen.getByRole('alert').textContent).toBe('Cannot edit it: the agent has the message already')
+    expect(screen.getAllByTestId('chat-sent')).toHaveLength(1)
+    expect(input().value).toBe('')
   })
 })
 

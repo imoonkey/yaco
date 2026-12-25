@@ -3,12 +3,13 @@
  *  the whole time, as it does after the first of two dialogs was answered. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleAgent } from "../../../src/commands/agent/index.ts";
 import { closeMenu } from "../../../src/commands/agent/close-menu.ts";
 import { interrupt } from "../../../src/commands/agent/interrupt.ts";
+import { takeBack } from "../../../src/commands/agent/take-back.ts";
 import { rename } from "../../../src/commands/agent/rename.ts";
 import { sendExclusive } from "../../../src/commands/agent/send.ts";
 import { applyHookEvent } from "../../../src/lib/core/agent/hook-event.ts";
@@ -38,7 +39,7 @@ const recorded = (name: string) => (existsSync(at(name)) ? readFileSync(at(name)
 const show = (text: string) => writeFileSync(at("screen"), text);
 /** The screen after the next `paste-buffer`, or after the n-th, or with `capture` after the
  *  next look. */
-const showAfter = (event: "paste" | "enter" | "clear" | "escape" | `paste-${number}` | "capture", text: string) => writeFileSync(at(`screen-after-${event}`), text);
+const showAfter = (event: "paste" | "enter" | "clear" | "escape" | "up" | `paste-${number}` | "capture", text: string) => writeFileSync(at(`screen-after-${event}`), text);
 
 const STATE: SessionState = {
   handle: "worker", provider: "claude", sessionPath: "/tmp/guarded-input", pid: 0, sessionId: "s",
@@ -67,7 +68,7 @@ while [ $# -gt 0 ] && [ "$1" != ";" ]; do last=$1; shift; done
 case "$name" in
   capture-pane) look ;;
   paste-buffer) cat buffer >> pasted; echo >> pasted; echo paste >> keys; draft; next paste; next "paste-$(grep -c paste keys)" ;;
-  send-keys) echo "$last" | sed 's/^C-u$/C-e C-u/' >> keys; [ "$last" != Enter ] || { enter; next enter; }; [ "$last" != C-u ] || { enter; next clear; }; [ "$last" != Escape ] || next escape ;;
+  send-keys) echo "$last" | sed 's/^C-u$/C-e C-u/' >> keys; [ "$last" != Enter ] || { enter; next enter; }; [ "$last" != C-u ] || { enter; next clear; }; [ "$last" != Escape ] || next escape; [ "$last" != Up ] || next up ;;
   load-buffer) cat > buffer ;;
   rename-session) touch "live-$last" ;;
   has-session) [ "$last" = "=worker:" ] || { name=\${last#=}; [ -e "live-\${name%:}" ] || exit 1; } ;;
@@ -177,6 +178,84 @@ describe("close-menu", () => {
     show(screen("dialog/claude-menu-usage"));
     await expect(closeMenu("worker")).rejects.toEqual(CONFLICT);
     expect(recorded("keys")).toEqual([]);
+  });
+});
+
+describe("take-back", () => {
+  const EMPTY = "────\n❯ \n────\n";
+  const holding = (text: string) => `────\n❯ ${text}\n────\n`;
+  const queue = screen("box/claude-queued-wide");
+  const cleared = () => { show(holding("write a poem")); writeFileSync(at("before"), EMPTY); };
+  beforeEach(() => writeState(STATE));
+
+  it("empties the box of a prompt that a Stop gave back, and the turn is over", async () => {
+    cleared();
+    await takeBack("worker", "write a\npoem");
+    expect(recorded("keys")).toEqual(["C-e C-u"]);
+    expect(readState("worker")).toMatchObject({ status: "idle", idleReason: "interrupted" });
+  });
+
+  it("empties a tall box that shows only the end of the prompt", async () => {
+    const lines = Array.from({ length: 40 }, (_, i) => `line ${i}`);
+    show(`─── ↑ 30 more ─\n${lines.slice(30).map((line) => `  ${line}`).join("\n")}\n────\n`);
+    writeFileSync(at("before"), EMPTY);
+    await takeBack("worker", lines.join("\n"));
+    expect(recorded("keys")).toEqual(["C-e C-u"]);
+  });
+
+  it.each(["write a poem now", "a poem", "x"])("presses no key for a box that holds other text than %j", async (text) => {
+    cleared();
+    await expect(takeBack("worker", text)).rejects.toEqual(CONFLICT);
+    expect(recorded("keys")).toEqual([]);
+    expect(readState("worker")?.status).toBe("processing");
+  });
+
+  it("presses no key while a dialog is open", async () => {
+    show(PROVIDERS[0]!.dialog);
+    await expect(takeBack("worker", "write a poem")).rejects.toEqual(CONFLICT);
+    expect(recorded("keys")).toEqual([]);
+  });
+
+  describe("--waiting", () => {
+    const log = (...records: object[]) => {
+      const folder = join(dir, ".claude", "projects", "-tmp-guarded-input");
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(join(folder, "s.jsonl"), records.map((record) => `${JSON.stringify({ type: "queue-operation", ...record })}\n`).join(""));
+    };
+    const enqueue = (content: string) => ({ operation: "enqueue", content });
+    beforeEach(() => {
+      vi.stubEnv("HOME", dir);
+      show(queue);
+      showAfter("up", holding("one\n  two"));
+      writeFileSync(at("before"), EMPTY);
+    });
+
+    it("brings all that waits into the box and empties it, and the turn goes on", async () => {
+      log(enqueue("old"), { operation: "dequeue" }, enqueue("one"), enqueue("<task-notification>x</task-notification>"), enqueue("two"));
+      await takeBack("worker", "one\ntwo", { waiting: true });
+      expect(recorded("keys")).toEqual(["Up", "C-e C-u"]);
+      expect(readState("worker")?.status).toBe("processing");
+    });
+
+    it.each([
+      ["another one waits too", [enqueue("one"), enqueue("two"), enqueue("three")]],
+      ["one is gone", [enqueue("one"), enqueue("two"), { operation: "remove", content: "two" }]],
+      ["none waits", []],
+      ["there is no log", null],
+    ])("presses no key when %s", async (_name, records) => {
+      if (records) log(...records);
+      await expect(takeBack("worker", "one\ntwo", { waiting: true })).rejects.toEqual(CONFLICT);
+      expect(recorded("keys")).toEqual([]);
+    });
+
+    it("presses no key when the box does not offer them, or holds text", async () => {
+      log(enqueue("one"), enqueue("two"));
+      for (const other of [EMPTY, holding("mine")]) {
+        show(other);
+        await expect(takeBack("worker", "one\ntwo", { waiting: true })).rejects.toEqual(CONFLICT);
+      }
+      expect(recorded("keys")).toEqual([]);
+    });
   });
 });
 

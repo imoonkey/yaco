@@ -339,7 +339,7 @@ describe('POST /:handle/interrupt', () => {
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ inputHeld })
     expect(recorded('yaco.argv')).toBe('agent\ninterrupt\nworker\n--json\n')
-    expect(recorded('tmux.argv')).toBe('capture-pane -p -e -t =worker:\n')
+    expect(recorded('tmux.argv')).toMatch(/^(capture-pane -p -e -t =worker:\n)+$/)
   })
 
   it('is a success when only the look at the input box fails', async () => {

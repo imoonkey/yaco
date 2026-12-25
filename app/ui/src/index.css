@@ -848,6 +848,8 @@
 }
 .chat-question-button { height: 32px; }
 @media (pointer: coarse) { .chat-question-button { height: 44px; } }
+.chat-edit-waiting:hover { text-decoration: underline; }
+@media (pointer: coarse) { .chat-edit-waiting { position: relative; } .chat-edit-waiting::after { content: ''; position: absolute; inset: -14px -12px; } }
 .chat-choice { min-height: 32px; padding-block: 5px; line-height: var(--lh-tight); overflow-wrap: anywhere; white-space: pre-wrap; background: var(--sol-editor-bg); }
 .chat-choice:disabled { opacity: 0.5; cursor: default; }
 @media (pointer: coarse) { .chat-choice { min-height: 44px; } }

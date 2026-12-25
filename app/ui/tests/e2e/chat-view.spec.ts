@@ -326,9 +326,9 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await expect(bubble).toBeVisible()
         const lines = await bubble.evaluate(el => (el.clientHeight - 14) / parseFloat(getComputedStyle(el).lineHeight))
         expect(Math.round(lines)).toBe(1)
-        await expect(waiting).toHaveText('wait: then run itQueued')
+        await expect(waiting).toHaveText(/^wait: then run itQueued/)
         await page.reload()
-        await expect(waiting).toHaveText('wait: then run itQueued')
+        await expect(waiting).toHaveText(/^wait: then run itQueued/)
         await expect(page.getByText('Not confirmed', { exact: false })).toHaveCount(0)
 
         await chat(page).getByRole('button', { name: 'Stop' }).click()

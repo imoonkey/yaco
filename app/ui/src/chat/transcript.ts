@@ -19,6 +19,8 @@ export type ChatItem = { key: string; ts: string | null; leaves?: number; folder
   | { kind: 'thought'; text: string }
   | { kind: 'interrupted' | 'branch' }
   | { kind: 'subagent'; callId: string; name: string; role?: string; agentId?: string }
+  /** A message that waited and is in the input box of the terminal again. It draws nothing. */
+  | { kind: 'taken_back'; text: string }
   /** What it does from here on. It draws nothing: `subagents.ts` joins it to its row. */
   | { kind: 'subagent_state'; agentId: string; callId?: string; state: 'running' | 'done' | 'failed' | 'stopped'; durationMs?: number }
   | { kind: 'turn_end'; durationMs: number }
@@ -36,11 +38,12 @@ export interface Diff {
   removed: number
 }
 type ItemOf<K extends ChatItem['kind']> = ChatItem & { kind: K }
+type HiddenKind = 'branch' | 'subagent_state' | 'taken_back'
 type ToolItem = ItemOf<'tool'>
 type ToolResultItem = ItemOf<'tool_result'>
 export type ThoughtItem = ItemOf<'thought'>
 export type SubagentItem = ItemOf<'subagent'>
-export type MessageItem = Exclude<ChatItem, ToolItem | ToolResultItem | ThoughtItem | SubagentItem | ItemOf<'branch' | 'subagent_state'>>
+export type MessageItem = Exclude<ChatItem, ToolItem | ToolResultItem | ThoughtItem | SubagentItem | ItemOf<HiddenKind>>
 
 /** A byte range of one log; offsets of two logs do not compare. `logId` is null while the session
  * has no log. */
@@ -70,8 +73,10 @@ export interface SessionContext {
 
 export const offsetOf = (item: ChatItem): number => Number.parseInt(item.key, 10)
 
+const isHidden = ({ kind }: ChatItem): boolean => kind === 'branch' || kind === 'subagent_state' || kind === 'taken_back'
+
 /** The other kinds answer nothing, so what was the last event before them still is. */
-const isEvent = (item: ChatItem): boolean => item.kind !== 'info' && item.kind !== 'turn_end' && item.kind !== 'branch' && item.kind !== 'subagent_state'
+const isEvent = (item: ChatItem): boolean => item.kind !== 'info' && item.kind !== 'turn_end' && !isHidden(item)
 
 export const isPrompt = (item: ChatItem | undefined): boolean => item?.kind === 'user' || item?.kind === 'agent'
 
@@ -186,7 +191,7 @@ export function toBlocks(items: ChatItem[], logged: ChatItem[] = items): ChatBlo
 
   const blocks: ChatBlock[] = []
   for (const item of items) {
-    if (item.kind === 'tool_result' || item.kind === 'branch' || item.kind === 'subagent_state') continue
+    if (item.kind === 'tool_result' || item.kind === 'branch' || item.kind === 'subagent_state' || item.kind === 'taken_back') continue
     if (item.kind === 'turn_end' && item.durationMs < TURN_END_MIN_MS) continue
     if (item.kind === 'assistant' && item.asks !== undefined) {
       const result = logged.find((other): other is ToolResultItem => other.kind === 'tool_result' && other.callId === item.asks)
@@ -322,6 +327,7 @@ export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
     if (message.waits) return [message]
     const sending = message.state === 'sending'
     if (message.logId !== null && message.logId !== page.logId) return sending ? [message] : []
+    if (!sending && page.items.some(item => item.kind === 'taken_back' && offsetOf(item) >= message.after && contentKey(item.text) === contentKey(message.text))) return []
     if (message.seen || (uncovered !== -1 && i >= uncovered)) return [message]
     const after = Math.max(message.after, floor)
     const text = asLogged(message)
@@ -390,7 +396,7 @@ export function visibleTail(page: ChatPage, sent: SentMessage[], preview: LiveTe
   sent: SentMessage[]; preview: LiveText | null; hasNew: boolean
 } {
   if (!frozen) return { sent, preview, hasNew: false }
-  const logged = page.items.some(item => item.kind !== 'branch' && item.kind !== 'subagent_state' && offsetOf(item) >= frozen.end)
+  const logged = page.items.some(item => !isHidden(item) && offsetOf(item) >= frozen.end)
   const written = preview !== null && preview.text !== frozen.preview?.text
   const sentSince = sent.some(({ id }) => !frozen.sent.some(held => held.id === id))
   return { sent: frozen.sent, preview: frozen.preview, hasNew: logged || written || sentSince }

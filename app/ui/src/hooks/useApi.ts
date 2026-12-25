@@ -547,6 +547,11 @@ export async function fetchMenu(name: string): Promise<OpenMenu | null> {
   return (await fetchChatJson<{ menu: OpenMenu | null }>(`/sessions/${encodeURIComponent(name)}/menu`, new AbortController().signal)).menu
 }
 
+/** Deletes `text` from the input box of the terminal. `waiting`: all messages that wait, joined. */
+export async function takeBack(name: string, text: string, waiting: boolean): Promise<void> {
+  await postJson(`/sessions/${encodeURIComponent(name)}/take-back`, { text, waiting }, SESSION_LIMIT_MS)
+}
+
 export async function closeMenu(name: string): Promise<void> {
   await postJson(`/sessions/${encodeURIComponent(name)}/close-menu`, undefined, SESSION_LIMIT_MS)
 }

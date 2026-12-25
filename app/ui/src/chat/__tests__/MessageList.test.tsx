@@ -22,7 +22,7 @@ function mount(items: ChatItem[], props: Partial<MessageListProps> = {}) {
   const view = (p: Partial<MessageListProps>) => (
     <MessageList
       handle="a" onAnswer={null} page={{ epoch: 1, logId: 'l', start: 0, end: 999, items, context: {} }} sent={[]} preview={null} busy={false} turnOpen={false} work={null} running={new Set()} visible openAgent={null} onOpenAgent={() => {}} place={R}
-      onOpenFile={onOpenFile} onNearStart={() => {}} onWantAll={() => {}} onDismiss={() => {}} {...p}
+      onOpenFile={onOpenFile} onNearStart={() => {}} onWantAll={() => {}} onEditWaiting={null} onDismiss={() => {}} {...p}
     />
   )
   const utils = render(view(props))

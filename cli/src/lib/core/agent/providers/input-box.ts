@@ -224,6 +224,12 @@ export function rowsOfOwnText(rawScreen: string, providerId: string, text: strin
   return at === 0 || (isRest && at > 0) ? box.text.split("\n").length : null;
 }
 
+/** Claude: Up in the empty box takes the messages that wait. */
+export function offersQueue(rawScreen: string, providerId: string): boolean {
+  const box = readInputBox(rawScreen, providerId);
+  return providerId === "claude" && box !== null && box.placeholder && box.text.startsWith("Press up to edit queued ");
+}
+
 /** A space after the last word closes the popup, which would take the Enter. */
 export function closePopup(message: string, providerId: string): string {
   return BOX_RULES.get(providerId)?.popup?.test(message) ? `${message} ` : message;
