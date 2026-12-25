@@ -1,4 +1,4 @@
-import { claudeUserInterrupt, isLocalRecord } from "./output.ts";
+import { claudeUserInterrupt, isLocalRecord, parseRecord } from "./output.ts";
 
 export type TurnEnd =
   | { kind: "failed"; text: string; isRateLimit: boolean }
@@ -13,14 +13,6 @@ interface Entry {
   error?: unknown;
   message?: { content?: unknown };
   payload?: { type?: unknown; reason?: unknown; last_agent_message?: unknown; error?: { message?: unknown; codex_error_info?: unknown } | null };
-}
-
-function parse(line: string): Entry | null {
-  try {
-    return JSON.parse(line) as Entry | null;
-  } catch {
-    return null;
-  }
 }
 
 const failed = (text: unknown, isRateLimit: boolean): TurnEnd =>
@@ -44,7 +36,7 @@ function codexTurnEnd(payload: Entry["payload"]): TurnEnd | null {
 /** A turn that ended without an answer. */
 export function turnEndOf(line: string): TurnEnd | null {
   if (!/"isApiErrorMessage":true|\[Request interrupted by user|"(task_complete|turn_aborted)"/.test(line)) return null;
-  const entry = parse(line);
+  const entry = parseRecord(line) as Entry | null;
   if (!entry || entry.isSidechain === true) return null;
   return entry.type === "event_msg" ? codexTurnEnd(entry.payload) : claudeTurnEnd(entry);
 }
@@ -52,7 +44,7 @@ export function turnEndOf(line: string): TurnEnd | null {
 /** A record of the main conversation after such an end: the session went on. */
 export function isTurnRecord(line: string): boolean {
   if (!/"type":"(user|assistant|task_started)"/.test(line)) return false;
-  const entry = parse(line);
+  const entry = parseRecord(line) as Entry | null;
   if (!entry) return false;
   if (entry.type === "event_msg") return entry.payload?.type === "task_started";
   return (entry.type === "user" || entry.type === "assistant") && entry.isSidechain !== true && entry.isMeta !== true && !isLocalRecord(entry);

@@ -2,7 +2,7 @@
  * unknown kind gives a `[<type>]` row and is not skipped. -> See: doc/main/cli/providers.md */
 
 import { claudeChatLog } from "./claude-chat-log.ts";
-import { resolveCodexLogPath } from "./output.ts";
+import { parseRecord, resolveCodexLogPath } from "./output.ts";
 import type { MessageRole, ParsedMessage, ProviderMessages } from "./types.ts";
 
 function safeStringify(v: unknown): string {
@@ -60,13 +60,8 @@ function renderClaudeBlock(b: ClaudeBlock): { text: string; type: string } {
 }
 
 function parseClaudeLine(line: string): ParsedMessage | null {
-  let entry: { type?: string; isSidechain?: boolean; timestamp?: unknown; message?: { content?: unknown } };
-  try {
-    entry = JSON.parse(line);
-  } catch {
-    return null;
-  }
-  if (!entry || typeof entry !== "object") return null;
+  const entry = parseRecord(line) as { type?: string; isSidechain?: boolean; timestamp?: unknown; message?: { content?: unknown } } | null;
+  if (!entry) return null;
   if (entry.type !== "user" && entry.type !== "assistant") return null;
   if (entry.isSidechain === true) return null;
 
@@ -150,13 +145,8 @@ function codexCallText(p: CodexPayload): string {
 }
 
 function parseCodexLine(line: string): ParsedMessage | null {
-  let entry: { type?: string; timestamp?: unknown; payload?: CodexPayload };
-  try {
-    entry = JSON.parse(line);
-  } catch {
-    return null;
-  }
-  if (!entry || typeof entry !== "object" || entry.type !== "response_item") return null;
+  const entry = parseRecord(line) as { type?: string; timestamp?: unknown; payload?: CodexPayload } | null;
+  if (entry?.type !== "response_item") return null;
   const p = entry.payload;
   if (!p || typeof p !== "object") return null;
   const ts = tsOf(entry);

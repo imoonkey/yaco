@@ -106,15 +106,18 @@ export function formatQuestion(questions: ClaudeQuestion[]): string {
   return blocks.join("\n\n");
 }
 
-function classifyClaude(line: string): AgentOutputEvent | null {
-  let entry: unknown;
+/** Null for half a line: the provider writes it now. */
+export function parseRecord(line: string): unknown {
   try {
-    entry = JSON.parse(line);
+    return JSON.parse(line);
   } catch {
     return null;
   }
-  const e = entry as { type?: string; message?: ClaudeMessage };
-  if (e.type !== "assistant") return null;
+}
+
+function classifyClaude(line: string): AgentOutputEvent | null {
+  const e = parseRecord(line) as { type?: string; message?: ClaudeMessage } | null;
+  if (e?.type !== "assistant") return null;
   const msg = e.message;
   if (!msg || !Array.isArray(msg.content)) return null;
   const blocks = msg.content as ClaudeBlock[];
@@ -253,21 +256,14 @@ function failedTurn(line: string): TranscriptTurnState | null {
 }
 
 function parseClaudeTurnLine(line: string): TranscriptTurnState | null {
-  let entry: unknown;
-  try {
-    entry = JSON.parse(line);
-  } catch {
-    return null;
-  }
-  if (!entry || typeof entry !== "object") return null;
-  const e = entry as {
+  const e = parseRecord(line) as {
     type?: unknown;
     isSidechain?: unknown;
     isMeta?: unknown;
     isCompactSummary?: unknown;
     message?: { stop_reason?: unknown; content?: unknown };
-  };
-  if (e.isSidechain === true || e.isMeta === true || e.isCompactSummary === true || isLocalRecord(e)) return null;
+  } | null;
+  if (!e || e.isSidechain === true || e.isMeta === true || e.isCompactSummary === true || isLocalRecord(e)) return null;
   if (e.type === "assistant") {
     if (e.message?.stop_reason === "end_turn") return { status: "idle" };
     if (e.message?.stop_reason === "tool_use") return { status: "processing" };
@@ -339,14 +335,8 @@ function codexAgentMessage(payload: unknown): { phase: unknown; text: string } |
 }
 
 function classifyCodex(line: string): AgentOutputEvent | null {
-  let entry: unknown;
-  try {
-    entry = JSON.parse(line);
-  } catch {
-    return null;
-  }
-  const e = entry as { type?: string; payload?: unknown };
-  if (e.type !== "event_msg") return null;
+  const e = parseRecord(line) as { type?: string; payload?: unknown } | null;
+  if (e?.type !== "event_msg") return null;
   const message = codexAgentMessage(e.payload);
   if (!message) return null;
   const text = message.text.trim();
@@ -392,14 +382,8 @@ export async function* resolveCodexLogPaths(
 }
 
 function parseCodexTurnLine(line: string): TranscriptTurnState | null {
-  let entry: unknown;
-  try {
-    entry = JSON.parse(line);
-  } catch {
-    return null;
-  }
-  const e = entry as { type?: unknown; payload?: { type?: unknown; reason?: unknown } };
-  if (e.type !== "event_msg") return null;
+  const e = parseRecord(line) as { type?: unknown; payload?: { type?: unknown; reason?: unknown } } | null;
+  if (e?.type !== "event_msg") return null;
   if (e.payload?.type === "turn_aborted") {
     return e.payload.reason === "interrupted"
       ? { status: "idle", idleReason: "interrupted" }
