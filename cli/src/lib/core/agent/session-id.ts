@@ -70,7 +70,9 @@ function scanCodexRollouts(sessionCreatedMs: number): string {
   const sessionsRoot = join(homedir(), ".codex", "sessions");
   if (!existsSync(sessionsRoot)) return "";
 
-  const isDir = (path: string): boolean => statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
+  const isDir = (path: string): boolean => {
+    try { return statSync(path).isDirectory(); } catch { return false; }
+  };
   const newestDirs = (dir: string, count: number): string[] =>
     readdirSync(dir).map((name) => join(dir, name)).filter(isDir).sort().slice(-count);
 

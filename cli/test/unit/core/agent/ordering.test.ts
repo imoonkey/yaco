@@ -16,7 +16,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
-import { linkSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { encodeClaudeCwd } from "../../../../src/lib/core/project/encode.ts";
@@ -219,6 +219,13 @@ describe("codex rollout selection", () => {
     const winner = { sessionId: IDS[0] };
     expect(resolveTie("ascending", IDS)).toEqual(winner);
     expect(resolveTie("descending", [...IDS].reverse())).toEqual(winner);
+  });
+
+  it("finds the rollout beside an entry that cannot be read", () => {
+    const sessions = join(sandbox, "loop", ".codex", "sessions");
+    mkdirSync(sessions, { recursive: true });
+    symlinkSync("loop", join(sessions, "loop"));
+    expect(resolveTie("loop", IDS)).toEqual({ sessionId: IDS[0] });
   });
 
   /** Threads-table fallback: `created_at` is second-precision, so two threads
