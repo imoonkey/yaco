@@ -50,12 +50,9 @@ async function readState(file: string): Promise<PushState | null> {
 }
 
 export class PushStore {
-  private readonly file: string
   private state: PushState | null = null
 
-  constructor(file: string) {
-    this.file = file
-  }
+  constructor(private readonly file: string) {}
 
   vapidKeys(): Promise<VapidKeys> {
     return withKeyedLock(this.file, async () => {

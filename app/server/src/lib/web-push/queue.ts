@@ -25,13 +25,8 @@ function pushItems(snapshot: AttentionSnapshot): PushItem[] {
 
 export class PushQueue {
   private readonly pending = new Map<string, Pending>()
-  private readonly readSnapshot: () => Promise<AttentionSnapshot>
-  private readonly deliver: Deliver
 
-  constructor(readSnapshot: () => Promise<AttentionSnapshot>, deliver: Deliver) {
-    this.readSnapshot = readSnapshot
-    this.deliver = deliver
-  }
+  constructor(private readonly readSnapshot: () => Promise<AttentionSnapshot>, private readonly deliver: Deliver) {}
 
   /** Must see a snapshot before the pages do, so that a report finds its item. */
   onSnapshot(snapshot: AttentionSnapshot): void {

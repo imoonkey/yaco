@@ -117,7 +117,6 @@ export async function collectEvents(
 }
 
 export class AttentionEngine {
-  private deps: AttentionEngineDeps
   private sessionCache = new Map<string, SessionCacheEntry>()
   /** The start (`createdAt`) of each session, under each name that it has or had. Also of one that
    * is not in the list: one pass can miss a live session. */
@@ -136,9 +135,7 @@ export class AttentionEngine {
   private safetyTimer: ReturnType<typeof setInterval> | null = null
   private wakeTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
-  constructor(deps: AttentionEngineDeps) {
-    this.deps = deps
-  }
+  constructor(private readonly deps: AttentionEngineDeps) {}
 
   async start(): Promise<void> {
     this.safetyTimer = setInterval(() => void this.wake(), SAFETY_TICK_MS)
