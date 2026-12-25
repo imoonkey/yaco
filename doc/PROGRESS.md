@@ -1,3 +1,10 @@
+## 2026-12-25: WhatsApp is not in the install
+
+- `whatsapp-web.js` is an optional peer: one command adds it, for npm and for a clone, and a running server finds it. Without it, the WhatsApp dialog shows the command and the log has no error.
+- A global install with npm 11 and an empty cache: 14 s, 106 MB and 45 packages. Before: 74 s, 816 MB (626 MB of it Chrome) and 241 packages.
+- The saved login stays. `.puppeteerrc.cjs` and `PUPPETEER_SKIP_DOWNLOAD` in CI are gone.
+- -> See: [workflow.md](dev/app/workflow.md#whatsapp-channel-not-in-the-install), [packaging.md](main/app/packaging.md#optional-dependencies)
+
 ## 2026-12-25: An npm install in a worktree does not reach the main tree
 
 - `scripts/worktree-provision.sh` makes real folders with hard links to the files (macOS: clones), not links to the folders of the main checkout. npm deleted packages of the main checkout through those links.
@@ -33,13 +40,6 @@
 - The row says "Asked its parent" meanwhile, with no bell and no push. `~/.yaco/answers.jsonl` has who answered what.
 - **Fix:** a request that Claude refused itself no longer makes the next command look like a new request.
 - -> See: [prompts.md](main/cli/prompts.md#the-parent-first), [notifications.md](main/app/ui/notifications.md#a-permission-request-of-a-child)
-
-## 2026-12-25: WhatsApp is not in the install
-
-- `whatsapp-web.js` is an optional peer: one command adds it, for npm and for a clone, and a running server finds it. Without it, the WhatsApp dialog shows the command and the log has no error.
-- A global install with npm 11 and an empty cache: 14 s, 106 MB and 45 packages. Before: 74 s, 816 MB (626 MB of it Chrome) and 241 packages.
-- The saved login stays. `.puppeteerrc.cjs` and `PUPPETEER_SKIP_DOWNLOAD` in CI are gone.
-- -> See: [workflow.md](dev/app/workflow.md#whatsapp-channel-not-in-the-install), [packaging.md](main/app/packaging.md#optional-dependencies)
 
 ## 2026-12-24: Sessions that stop at the usage limit
 
