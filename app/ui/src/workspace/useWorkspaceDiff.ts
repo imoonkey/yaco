@@ -4,6 +4,7 @@ import { buildEditorBufferDiff } from '../lib/editorBufferDiff'
 import { parseDiff, type DiffHunk, type ParsedFileDiff } from '../lib/parseDiff'
 import { useSignalCount } from '../hooks/useSSE'
 import { useSteadyLoad } from '../hooks/useSteadyLoad'
+import { keepEqual } from '../lib/refresh'
 import { useThrottledValue } from '../hooks/useThrottledValue'
 
 // Or a large document is compared again at each keystroke.
@@ -82,7 +83,8 @@ export function useWorkspaceDiff(opts: UseWorkspaceDiffOpts) {
   useSteadyLoad(activeFileContentReady ? editorBaselineKey : null, async isCurrent => {
     try {
       const { content, exists } = await fetchGitBaseline(projectName, activeFilePath!, worktree)
-      if (isCurrent()) setBaseline({ key: editorBaselineKey!, content, exists })
+      const next = { key: editorBaselineKey!, content, exists }
+      if (isCurrent()) setBaseline(prev => keepEqual(prev, next))
     } catch { /* The last baseline stays until the next git signal. */ }
   }, gitData, signal)
 
