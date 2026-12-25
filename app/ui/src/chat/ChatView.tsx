@@ -244,10 +244,6 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     const owner = chatOwner(name)
     const text = waitingTexts.map(m => m.text).join('\n')
     const isTaken = (m: SentMessage) => waitingTexts.some(({ id }) => id === m.id)
-    const stay = () => updateChatSession(owner.name, s => {
-      const sent = s.sent.map(m => (isTaken(m) ? { ...m, returns: undefined } : m))
-      return { sent: s.page ? unsettled(sent, s.page) : sent }
-    })
     updateChatSession(name, s => ({ stopping: true, sent: s.sent.map(m => (isTaken(m) ? { ...m, returns: true } : m)) }))
     try {
       await takeBack(name, text, true)
@@ -255,8 +251,11 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
       updateChatSession(owner.name, s => ({ sent: s.sent.filter(m => !isTaken(m)) }))
     } catch (e) {
       const refused = e instanceof ApiError && e.status < 500
-      if (!refused) prependToDraft(owner.name, text)
-      stay()
+      // Without an answer nobody knows if it still waits: in the draft too, it could go out twice.
+      updateChatSession(owner.name, s => {
+        const sent = s.sent.map(m => (!isTaken(m) ? m : refused ? { ...m, returns: undefined } : { ...m, state: 'unconfirmed' as const }))
+        return { sent: s.page ? unsettled(sent, s.page) : sent }
+      })
       setError(`${refused ? 'Cannot edit it' : 'Not confirmed'}: ${errorText(e)}`)
     } finally {
       updateChatSession(owner.name, () => ({ stopping: false }))

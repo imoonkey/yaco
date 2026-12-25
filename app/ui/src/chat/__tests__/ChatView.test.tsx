@@ -861,12 +861,14 @@ describe('a message that comes back', () => {
     return settle
   }
 
-  it('is in the draft when the answer is lost', async () => {
+  it('stays as not confirmed when the answer is lost, and is not in the draft too', async () => {
     const { reject } = await editOne()
     expect(input().value).toBe('')
     reject(new TypeError('Failed to fetch'))
     await tick()
-    expect(input().value).toBe('one')
+    expect(input().value).toBe('')
+    expect(screen.getByTestId('chat-sent').textContent).toBe('oneNot confirmed. Check Terminal.')
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
     expect(screen.getByRole('alert').textContent).toBe('Not confirmed: Failed to fetch')
   })
 
