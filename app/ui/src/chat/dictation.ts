@@ -42,6 +42,19 @@ export function dictate(handle: string, text: string): void {
   setDraftAt(handle, draft, caret)
 }
 
+/** At the end of the draft: the user can be at work in the text by now. */
+export function appendToDraft(handle: string, text: string): void {
+  const field = fieldOf(chatOwner(handle))
+  if (field.composing) {
+    field.waiting.push(text)
+    return
+  }
+  const before = getChatSession(handle).draft
+  const caret = selectionIn(field, before)?.end ?? before.length
+  const { text: draft } = spliceText(before, { start: before.length, end: before.length }, text)
+  setDraftAt(handle, draft, caret === before.length ? draft.length : caret)
+}
+
 export function setDraftAt(handle: string, draft: string, caret: number): void {
   const field = fieldOf(chatOwner(handle))
   const before = getChatSession(handle).draft

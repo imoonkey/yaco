@@ -104,7 +104,7 @@ describe('POST /files', () => {
   })
 
   it.each([
-    ['../../etc/passwd', 'passwd'], ['a\\b.txt', 'a-b.txt'], ['.env', 'env'], ['..', 'file'], ['', 'file'], ['a"$(x)`\n.md', 'a-x-.md'], [`${'x'.repeat(300)}.pdf`, `${'x'.repeat(96)}.pdf`],
+    ['../../etc/passwd', 'passwd'], ['a\\b.txt', 'a-b.txt'], ['.env', 'env'], ['..', 'file'], ['', 'file'], ['a"$(x)`\n.md', 'a-x-.md'], [`${'x'.repeat(300)}.pdf`, `${'x'.repeat(196)}.pdf`], [`${'报'.repeat(90)}.txt`, `${'报'.repeat(65)}.txt`],
   ])('makes a plain name of %j', async (name, plain) => {
     const path = await save(name)
     expect(path.split('/').at(-1)).toBe(plain)

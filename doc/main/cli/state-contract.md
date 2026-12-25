@@ -343,7 +343,7 @@ One that fails does not stop the others: `CONFLICT` with `{continued, failed: [{
 
 ### `yaco agent take-back`
 
-- `yaco agent take-back <name> --stdin` empties the input box when it holds exactly the text on stdin, line by line with Ctrl+U, and never presses Enter. The prompt of a turn that was stopped before its first output is there again, and no hook tells that this turn is over: so the session is idle after it, with `idleReason: interrupted`. Any other text, or a dialog, gets no key and a CONFLICT.
+- `yaco agent take-back <name> --stdin` empties the input box when it holds exactly the text on stdin, each space of it too, line by line with Ctrl+U, and never presses Enter. The prompt of a turn that was stopped before its first output is there again, and no hook tells that this turn is over: so the session is idle after it, with `idleReason: interrupted`. Any other text, or a dialog, gets no key and a CONFLICT.
 - `--waiting` (Claude only) first presses Up, which brings all messages that wait into the box. It does so only when the queue in the log (`queue-operation`) is exactly that text, and the box is empty and offers it. The turn goes on.
 
 ### `yaco agent interrupt`

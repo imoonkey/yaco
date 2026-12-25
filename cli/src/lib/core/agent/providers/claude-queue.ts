@@ -14,8 +14,8 @@ export async function claudeQueue(logPath: string): Promise<string[]> {
   return queue;
 }
 
-/** Messages of a machine, such as the end of a task, start with a tag. The key does not take them. */
-export const isEditable = (content: string): boolean => !content.trimStart().startsWith("<");
+/** The key does not take the end of a background task. Of any other tag that is not known. */
+export const isEditable = (content: string): boolean => !content.startsWith("<task-notification>");
 
 /** The last line can still be in the writing. */
 function parse(line: string): { type?: unknown; operation?: unknown; content?: unknown } {

@@ -208,12 +208,15 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
     setError(null)
     const owner = chatOwner(name)
     const text = waitingTexts.map(m => m.text).join('\n')
-    updateChatSession(name, () => ({ stopping: true }))
+    // First the draft: when the answer is lost, the text can be only here.
+    updateChatSession(name, s => ({ stopping: true, draft: joinDraft(text, s.draft) }))
     try {
       await takeBack(name, text, true)
-      updateChatSession(owner.name, s => ({ sent: s.sent.filter(m => !waitingTexts.some(({ id }) => id === m.id)), draft: joinDraft(text, s.draft) }))
+      updateChatSession(owner.name, s => ({ sent: s.sent.filter(m => !waitingTexts.some(({ id }) => id === m.id)) }))
     } catch (e) {
-      setError(`Cannot edit it: ${errorText(e)}`)
+      const refused = e instanceof ApiError && e.status < 500
+      if (refused) updateChatSession(owner.name, s => ({ draft: s.draft === joinDraft(text, draft) ? draft : s.draft }))
+      setError(`${refused ? 'Cannot edit it' : 'Not confirmed'}: ${errorText(e)}`)
     } finally {
       updateChatSession(owner.name, () => ({ stopping: false }))
     }

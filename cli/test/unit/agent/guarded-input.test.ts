@@ -190,7 +190,7 @@ describe("take-back", () => {
 
   it("empties the box of a prompt that a Stop gave back, and the turn is over", async () => {
     cleared();
-    await takeBack("worker", "write a\npoem");
+    await takeBack("worker", "write a poem ");
     expect(recorded("keys")).toEqual(["C-e C-u"]);
     expect(readState("worker")).toMatchObject({ status: "idle", idleReason: "interrupted" });
   });
@@ -201,6 +201,12 @@ describe("take-back", () => {
     writeFileSync(at("before"), EMPTY);
     await takeBack("worker", lines.join("\n"));
     expect(recorded("keys")).toEqual(["C-e C-u"]);
+  });
+
+  it.each(["write apoem", "writea poem"])("each space counts: %j", async (text) => {
+    cleared();
+    await expect(takeBack("worker", text)).rejects.toEqual(CONFLICT);
+    expect(recorded("keys")).toEqual([]);
   });
 
   it.each(["write a poem now", "a poem", "x"])("presses no key for a box that holds other text than %j", async (text) => {
@@ -240,6 +246,8 @@ describe("take-back", () => {
     it.each([
       ["another one waits too", [enqueue("one"), enqueue("two"), enqueue("three")]],
       ["one is gone", [enqueue("one"), enqueue("two"), { operation: "remove", content: "two" }]],
+      ["a text with a tag waits too", [enqueue("one"), enqueue("two"), enqueue("<div>mine</div>")]],
+      ["the spaces are others", [enqueue("one"), enqueue("t wo")]],
       ["none waits", []],
       ["there is no log", null],
     ])("presses no key when %s", async (_name, records) => {

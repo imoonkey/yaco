@@ -810,6 +810,23 @@ describe('a message that comes back', () => {
     expect(screen.queryAllByTestId('chat-sent')).toEqual([])
   })
 
+  it('is in the draft before the request, and stays there when the answer is lost', async () => {
+    let fail = (_: unknown) => {}
+    api.takeBack.mockReturnValue(new Promise((_, reject) => { fail = reject }))
+    log = { ...log, items: [user(0, 'go'), item(5, { kind: 'assistant', text: 'I work' })] }
+    mount({ status: 'processing' })
+    await tick()
+    type('one')
+    enter()
+    await tick()
+    fireEvent.click(button('Edit'))
+    expect(localStorage.getItem('yaco-chat-draft:a-1')).toBe('one')
+    fail(new TypeError('Failed to fetch'))
+    await tick()
+    expect(input().value).toBe('one')
+    expect(screen.getByRole('alert').textContent).toBe('Not confirmed: Failed to fetch')
+  })
+
   it('stays when the agent has it already', async () => {
     api.takeBack.mockRejectedValue(new ApiError(409, { error: 'the agent has the message already' }))
     log = { ...log, items: [user(0, 'go'), item(5, { kind: 'assistant', text: 'I work' })] }
@@ -1680,6 +1697,11 @@ describe('images', () => {
     await tick()
     expect(thumbs()).toEqual(['/u/srv-b'])
     expect(input().value).toBe('read /up/a.pdf /up/photo.heic ')
+    input().setSelectionRange(0, 4) // To copy it, while the next one is on its way.
+    fireEvent.select(input())
+    paste([file('c.txt', 4, 'text/plain')], ['Files'])
+    await tick()
+    expect(input().value).toBe('read /up/a.pdf /up/photo.heic /up/c.txt ')
     expect(button('Send').disabled).toBe(false)
   })
   it('a dropped folder says so', async () => {

@@ -38,13 +38,23 @@ export async function saveUpload(bytes: Buffer): Promise<string | null> {
   return name
 }
 
-const MAX_NAME = 100
+const MAX_NAME_BYTES = 200
+
+function firstBytes(text: string, max: number): string {
+  let cut = ''
+  for (const char of text) {
+    if (Buffer.byteLength(cut + char) > max) break
+    cut += char
+  }
+  return cut
+}
 
 /** Only what needs no quotes in a message or a shell. */
 function plainName(name: string): string {
   const plain = basename(name).replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^[.-]+/, '')
-  const extension = extname(plain).slice(0, 12)
-  return `${plain.slice(0, plain.length - extname(plain).length).slice(0, MAX_NAME - extension.length)}${extension}` || 'file'
+  const extension = extname(plain)
+  const end = firstBytes(extension, 20)
+  return `${firstBytes(plain.slice(0, plain.length - extension.length), MAX_NAME_BYTES - Buffer.byteLength(end))}${end}` || 'file'
 }
 
 /** Any file: the agent gets its path, and reads it itself. `name` is input of a client. */
@@ -70,10 +80,12 @@ export async function sweepUploads(now = Date.now()): Promise<void> {
 }
 
 async function sweep(dir: string, made: RegExp, before: number): Promise<void> {
-  const names = await readdir(dir).catch((e: NodeJS.ErrnoException) => {
-    if (e.code === 'ENOENT') return [] // Nothing was attached yet.
+  const info = await lstat(dir).catch((e: NodeJS.ErrnoException) => {
+    if (e.code === 'ENOENT') return null // Nothing was attached yet.
     throw e
   })
+  if (!info?.isDirectory()) return // Not through a link of the user.
+  const names = await readdir(dir)
   for (const name of names.filter(name => made.test(name))) {
     const { mtimeMs } = await lstat(join(dir, name))
     if (mtimeMs < before) await rm(join(dir, name), { recursive: true, force: true })

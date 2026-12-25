@@ -1,6 +1,6 @@
 import { useState, type ClipboardEvent, type DragEvent } from 'react'
 import { uploadFile, uploadImage } from '../hooks/useApi'
-import { dictate } from './dictation'
+import { appendToDraft } from './dictation'
 import { chatOwner, getChatSession, updateChatSession, type ChatOwner } from './sessionStore'
 
 /** What both agents take. The list also makes an iPhone convert its HEIC photos. */
@@ -44,7 +44,7 @@ export async function attachFiles(handle: string, files: File[]): Promise<void> 
     imageError: failed ? `Not attached: ${failed.reason instanceof Error ? failed.reason.message : failed.reason}` : s.imageError,
   }))
   const paths = done.filter(file => !file.isImage).map(file => file.value)
-  if (paths.length > 0) dictate(owner.name, `${paths.join(' ')} `)
+  if (paths.length > 0) appendToDraft(owner.name, `${paths.join(' ')} `)
 }
 
 export function removeImage(handle: string, name: string): void {

@@ -308,7 +308,7 @@ const CODEX_PATCH_TITLE_START = "  Would you like to make the";
 const CODEX_PATCH_TEXT = "Description: Apply proposed file edits";
 const CODEX_PATCH_FILE = /^ {2}Destination:( |$)/;
 
-const CODEX_COUNTS = /^• .*\((\+\d+ -\d+)\)$/;
+const CODEX_COUNTS = /^• (?:Edited|Added) .*\((\+\d+ -\d+)\)$/;
 
 /** It names the files, not their lines. The text above it says how many lines change. */
 function readCodexPatch(lines: string[], rawLines: string[]): PermissionDialog | null {
@@ -378,10 +378,11 @@ export function showsPermission(
 const countsOf = (patch: string): string =>
   `+${patch.match(/^\+/gm)?.length ?? 0} -${patch.match(/^-/gm)?.length ?? 0}`;
 
-/** In any order, and each one time. */
-const showsFiles = (shown: Wrapped[], files: string[]): boolean =>
-  new Set(files).size === files.length && shown.length === files.length
-  && files.every((file) => shown.filter((rows) => showsText(rows, `Destination: ${file}`)).length === 1);
+/** In any order: each file has one row of its own, and each row one file. */
+function showsFiles(shown: Wrapped[], files: string[]): boolean {
+  const rowsOf = files.map((file) => shown.flatMap((rows, i) => (showsText(rows, `Destination: ${file}`) ? [i] : [])));
+  return shown.length === files.length && rowsOf.every((rows) => rows.length === 1) && new Set(rowsOf.flat()).size === files.length;
+}
 
 /** False only when the dialog is surely not for this request: spaces and the place of a text do
  * not count, and a text can have the words of a dialog in it. Two changes of one file can look
