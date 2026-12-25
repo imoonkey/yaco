@@ -25,15 +25,7 @@ export const SUGGESTION_EVENTS: readonly SuggestionEvent[] = [
 ]
 
 export function zeroCounters(): SuggestionCounters {
-  return {
-    shown: 0,
-    accepted_full: 0,
-    accepted_word: 0,
-    dismissed_escape: 0,
-    dismissed_typing: 0,
-    disabled_after_shown: 0,
-    error: 0,
-  }
+  return Object.fromEntries(SUGGESTION_EVENTS.map(event => [event, 0])) as SuggestionCounters
 }
 
 // At runtime too, because a caller with a wrong type could store text as a key.

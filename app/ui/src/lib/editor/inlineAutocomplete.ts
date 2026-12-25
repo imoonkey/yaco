@@ -15,6 +15,7 @@ import {
 } from '@codemirror/view'
 import type { DecorationSet, ViewUpdate } from '@codemirror/view'
 import { isolateHistory } from '@codemirror/commands'
+import { isMarkdownFile } from '../binaryFiles'
 import type { SuggestionEvent } from './suggestionMetrics'
 
 export type CompletionProvider = (
@@ -31,13 +32,6 @@ const noopSink: SuggestionSink = () => {}
 export const SUGGESTION_DEBOUNCE_MS = 1000
 const REQUEST_TIMEOUT_MS = 3000
 
-const MARKDOWN_EXTS = ['.md', '.markdown', '.mdx']
-
-function isMarkdownPath(filePath: string): boolean {
-  const lower = filePath.toLowerCase()
-  return MARKDOWN_EXTS.some(ext => lower.endsWith(ext))
-}
-
 // The content of a file that is likely a secret never leaves the machine. The server checks it too.
 export function isSecretPath(filePath: string): boolean {
   const segments = filePath.split('/')
@@ -51,7 +45,7 @@ export function isSecretPath(filePath: string): boolean {
 }
 
 function isEligibleFile(filePath: string): boolean {
-  return isMarkdownPath(filePath) && !isSecretPath(filePath)
+  return isMarkdownFile(filePath) && !isSecretPath(filePath)
 }
 
 // A fence closes only with the same char, at least as long, and nothing after it.
@@ -94,8 +88,6 @@ function clampGhostLines(text: string): string {
 
 type SuggestionState = { text: string; pos: number } | null
 
-// This effect wins over the clear on a document change, so accept-word can change the text and keep
-// the rest visible.
 const setSuggestion = StateEffect.define<SuggestionState>()
 
 const requestSuggestion = StateEffect.define<null>()
@@ -114,12 +106,6 @@ const suggestionField = StateField.define<SuggestionState>({
   },
 })
 
-const GHOST_STYLE = {
-  color: 'var(--sol-base1)',
-  opacity: '0.7',
-  fontStyle: 'italic',
-} as const
-
 class InlineGhostWidget extends WidgetType {
   text: string
   constructor(text: string) { super(); this.text = text }
@@ -127,9 +113,9 @@ class InlineGhostWidget extends WidgetType {
   toDOM() {
     const span = document.createElement('span')
     span.textContent = this.text
-    span.style.color = GHOST_STYLE.color
-    span.style.opacity = GHOST_STYLE.opacity
-    span.style.fontStyle = GHOST_STYLE.fontStyle
+    span.style.color = 'var(--sol-base1)'
+    span.style.opacity = '0.7'
+    span.style.fontStyle = 'italic'
     span.style.whiteSpace = 'pre-wrap'
     span.className = 'cm-inline-ghost'
     return span

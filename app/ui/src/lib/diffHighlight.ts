@@ -29,7 +29,7 @@ function ensureStyles() {
 
 const tokenizerCache = new Map<string, Promise<LineTokenizer | null>>()
 
-function buildTokenizer(filePath: string): Promise<LineTokenizer | null> {
+export function loadDiffHighlighter(filePath: string): Promise<LineTokenizer | null> {
   const desc = LanguageDescription.matchFilename(languages, filePath)
   if (!desc) return Promise.resolve(null)
 
@@ -56,10 +56,6 @@ function buildTokenizer(filePath: string): Promise<LineTokenizer | null> {
 
   tokenizerCache.set(desc.name, promise)
   return promise
-}
-
-export function loadDiffHighlighter(filePath: string): Promise<LineTokenizer | null> {
-  return buildTokenizer(filePath)
 }
 
 export function mergeSyntaxAndWord(syntax: SyntaxSpan[], segments: DiffSegment[]): HlSpan[] {
