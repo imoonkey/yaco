@@ -90,7 +90,7 @@ Numbers that stand below each other or that change in place (counts, ages, quota
 
 ### Section Headers
 
-A section header (`SectionHeader`) is sentence case in `text-ui-md` semibold with a line above it. Its icons are faint until hover, a pressed one has `--sol-subtle-bg-active`, and its count has no fill.
+A section header (`SectionHeader`) is sentence case in `text-ui-md` semibold on `--sol-header-bg`. Its icons are faint until hover, a pressed one has `--sol-subtle-bg-active`, and its count has no fill.
 
 ### List Rows
 
