@@ -50,7 +50,7 @@ export function NotificationBell({
 
   // Row by row, not an ack of the project: that would also suppress a block that escalates later.
   const handleMarkAllRead = useCallback(() => {
-    for (const item of snapshot.needsYou) dismissNeedsYou(item)
+    for (const item of snapshot.needsYou) if (!item.ask) dismissNeedsYou(item)
     for (const item of snapshot.ready) {
       const s = item.subject
       if (s.kind === 'session') ackSession(s.project, s.sessionName)

@@ -159,9 +159,12 @@ function App() {
     onOpenChange: setBellOpen,
   }
 
+  // The agent of a question works on: only the bell has it, and only its own ✕ takes it away.
+  const waiting = useMemo(() => snapshot.needsYou.filter(item => !item.ask), [snapshot.needsYou])
+
   // Row by row, not an ack of the project: that would also suppress a block that escalates later.
   const handleProjectMarkAllRead = useCallback((project: string) => {
-    for (const item of snapshot.needsYou) {
+    for (const item of waiting) {
       if (item.subject.kind !== 'sessions' && item.subject.project === project) dismissNeedsYou(item)
     }
     for (const item of snapshot.ready) {
@@ -170,7 +173,7 @@ function App() {
       if (s.kind === 'session') ackSession(s.project, s.sessionName)
       else if (s.kind === 'task') ackTask(s.project, s.taskId)
     }
-  }, [snapshot.needsYou, snapshot.ready, dismissNeedsYou, ackSession, ackTask])
+  }, [waiting, snapshot.ready, dismissNeedsYou, ackSession, ackTask])
 
   const sessionWaits = useMemo(() => {
     const waits = new Map<string, SessionWait>()
@@ -178,10 +181,10 @@ function App() {
       for (const { subject: s, tsMs } of items) if (s.kind === 'session') waits.set(`${s.project}::${s.sessionName}`, { kind, since: tsMs })
     }
     add(snapshot.ready, 'ready')
-    add(snapshot.needsYou, 'needs-you')
+    add(waiting, 'needs-you')
     for (const key of snapshot.withParent) waits.set(key, { kind: 'with-parent', since: 0 })
     return waits
-  }, [snapshot.ready, snapshot.needsYou, snapshot.withParent])
+  }, [snapshot.ready, waiting, snapshot.withParent])
 
   // Only a live row counts for "blocked": a dismissed or resolved one is in `recent`.
   const attentionTaskIds = useMemo(() => {
@@ -283,7 +286,7 @@ function App() {
       {!isMobile && (
         <div className="flex h-10 shrink-0 items-center gap-3 px-3" style={{ color: 'var(--sol-text-dim)' }}>
           <span className="min-w-0 truncate text-ui-lg font-semibold">{activeProject || 'YACO'}</span>
-          <NextUp waiting={snapshot.needsYou} viewed={activeTarget} onOpen={handleNotificationClick} />
+          <NextUp waiting={waiting} viewed={activeTarget} onOpen={handleNotificationClick} />
           <span className="relative flex shrink-0 items-center gap-2">
             <UsageQuotaRail state={usage} />
             <span ref={setVoiceSlot} className="flex items-center" />

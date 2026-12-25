@@ -1,4 +1,4 @@
-import { watch, existsSync, realpathSync, type FSWatcher } from 'fs'
+import { watch, existsSync, mkdirSync, realpathSync, type FSWatcher } from 'fs'
 import { readFile } from 'fs/promises'
 import { basename, dirname, join, relative, resolve, sep } from 'path'
 import { loadProjects, type Project } from './projects'
@@ -8,7 +8,7 @@ import { watchTree, type TreeWatcher } from './tree-watcher'
 import { forgetDirty } from './worktree'
 import { AGENT_SESSIONS_DIR } from './constants'
 import { notifyAttentionSessionChange, notifyAttentionTaskChange } from './attention-runtime'
-import { ensureYacoHome, projectsFile as yacoProjectsFile, schedulesFile, TASKS_DIR, WORKTREES_DIR } from 'yaco-cli/core/paths'
+import { asksDir, ensureYacoHome, projectsFile as yacoProjectsFile, schedulesFile, TASKS_DIR, WORKTREES_DIR } from 'yaco-cli/core/paths'
 
 const DEBOUNCE_MS = 200
 const MAX_DEBOUNCE_MS = 1_000
@@ -139,6 +139,15 @@ function watchHomeFile(path: string, onChange: () => void): void {
     })
     globalWatchers.push(watcher)
   } catch (e) { console.warn(`[project-watcher] failed to watch ${path}:`, e) }
+}
+
+function watchAsks(): void {
+  try {
+    mkdirSync(asksDir(), { recursive: true, mode: 0o700 })
+    const watcher = watch(asksDir(), () => notifyAttentionSessionChange())
+    watcher.on('error', (err) => console.warn('[project-watcher] watcher error of the open questions:', err))
+    globalWatchers.push(watcher)
+  } catch (e) { console.warn('[project-watcher] failed to watch the open questions:', e) }
 }
 
 async function watchAgentSessionsDir(): Promise<void> {
@@ -320,6 +329,7 @@ export async function startProjectWatchers(projects: Project[]): Promise<void> {
       .catch(err => { console.warn('[project-watcher] failed to follow projects.json:', err) })
   })
   watchHomeFile(schedulesFile(), () => debouncedEmit('sessions'))
+  watchAsks()
   await watchAgentSessionsDir()
 
   for (const project of projects) {

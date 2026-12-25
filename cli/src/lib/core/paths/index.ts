@@ -1,6 +1,7 @@
 export {
   getYacoHome,
   projectsFile,
+  asksDir,
   sessionsDir,
   runningDir,
   originsDir,

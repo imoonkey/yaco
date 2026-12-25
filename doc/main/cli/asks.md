@@ -1,0 +1,25 @@
+# Questions beside the work
+
+> `yaco agent ask`: an agent asks the user and works on. The question is a row with buttons in the bell of the app.
+
+Code: `cli/src/commands/agent/ask.ts`, `cli/src/lib/core/agent/asks.ts`, `app/server/src/lib/asks.ts`, `app/server/src/routes/attention.ts`, `app/ui/src/components/AskOptions.tsx`
+
+```
+yaco agent ask merge-12 "Merge pull request 12?" --option "Merge now" --option "Do not merge" --else "It stays open"
+yaco agent ask merge-12 --close
+yaco agent ask                       # what is open
+```
+
+- **Who asks:** the session that runs the command. One that an agent started is told to ask that agent.
+- **A question:** one line of at most 200 characters, up to 3 options of 40, and `--else`: what happens with no answer. The same id replaces it. At most 5 are open for each session. No hidden characters: what the user sees is what the agent gets.
+- **`--final-option`** adds ", final" to the label. The app highlights the first option as the advice, but never a final one.
+- **Stored** in `${YACO_HOME}/asks/<sessionId>.<id>.json`. The key is the conversation, so a restore brings the question back, and `/clear` ends it. The row is there while a session of that conversation runs. A file of a conversation that never comes back stays.
+
+## In the app
+
+- Rows of type `session_ask`, below permissions, crashes and blocked tasks. They count in the badges. Their session stays "working" in the list, and the header does not name them. They make no event, no toast, no push and no history, because they are not in `buildOpenAct`.
+- ✕ deletes the question: the user gives no answer. "Mark all read" of the bell or of a project leaves it.
+- The row goes when the agent has the text. A refusal (a draft in the input box, an open dialog) leaves it and gives the reason; an outcome that is not known says so.
+- `POST /api/attention/answer` with `{generation, option}` is the only way to answer, and no CLI command does it. The generation has the time of the question, so a tap cannot answer a newer one. The app has no login, so an agent that calls this route itself can answer, as it can answer a permission.
+- The agent gets a message of the user: `> <question>`, then `Tapped in the bell: <label>`. So the log shows that it was a tap, and the exact words of both.
+- The buttons do nothing for 0.6 s after each change of the list.

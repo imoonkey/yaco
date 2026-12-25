@@ -88,6 +88,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
       ],
       "src/lib/core/paths/yaco-home.ts": [
         "agentWrapperPath",
+        "asksDir",
         "channelScopeDir",
         "channelsDir",
         "getYacoHome",
@@ -221,6 +222,8 @@ const EXPECTED: Record<string, ExpectedExport> = {
   "./core/agent": {
     files: [
       "src/lib/core/agent/agent-message.ts",
+      // Its one delete is the answer or the dismissal of the user.
+      "src/lib/core/agent/asks.ts",
       "src/lib/core/agent/index.ts",
       "src/lib/core/agent/model.ts",
       "src/lib/core/agent/origin-read.ts",
@@ -246,6 +249,12 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "node:sqlite",
     ],
     names: {
+      "src/lib/core/agent/asks.ts": [
+        "Ask",
+        "AskOption",
+        "closeAsk",
+        "readAsks",
+      ],
       "src/lib/core/agent/model.ts": [
         "NOTICE_MAX",
         "buildDefaultSessionName",

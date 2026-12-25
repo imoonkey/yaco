@@ -16,6 +16,7 @@ export type AttentionTier = 'critical' | 'action' | 'handoff' | 'fyi'
 export type AttentionType =
   | 'session_crashed'
   | 'session_blocked'
+  | 'session_ask'
   | 'task_blocked'
   | 'session_idle'
   | 'session_limit'
@@ -40,6 +41,8 @@ export interface AttentionItem {
   tsMs: number
   count: number
   interrupt: boolean
+  /** A question of an agent that works on. */
+  ask?: { options: { label: string; final?: true }[]; otherwise: string }
 }
 
 export type BadgeColor = 'red' | 'orange' | 'yellow' | null

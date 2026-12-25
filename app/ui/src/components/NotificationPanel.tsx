@@ -1,6 +1,9 @@
 import { useState, useEffect, useRef } from 'react'
 import { X, ListChecks } from 'lucide-react'
 import { DialogShell, useDialogClose } from './DialogShell'
+import { AskOptions } from './AskOptions'
+import { useArmed } from './useArmed'
+import { showHidden } from '../chat/showHidden'
 import { PushToggle } from './PushToggle'
 import { StateMark, type StateKind } from './StateMark'
 import { badgeColorVar, tierColor } from '../lib/attentionColors'
@@ -14,6 +17,7 @@ import { fetchRecent, type AttentionItem, type AttentionSnapshot, type Attention
 const STATE_KIND: Record<AttentionType, StateKind> = {
   session_crashed: 'crashed',
   session_blocked: 'waits',
+  session_ask: 'waits',
   session_limit: 'stopped',
   task_blocked: 'waits',
   session_idle: 'your-turn',
@@ -55,9 +59,10 @@ function ContinueButton({ sessions }: { sessions: { project: string; name: strin
   )
 }
 
-function Row({ item, muted, onClick, onDismiss }: {
+function Row({ item, muted, armed, onClick, onDismiss }: {
   item: AttentionItem
   muted: boolean
+  armed: boolean
   onClick: (item: AttentionItem) => void
   onDismiss?: (item: AttentionItem) => void
 }) {
@@ -100,10 +105,15 @@ function Row({ item, muted, onClick, onDismiss }: {
             )}
           </span>
         </div>
-        <div className="text-ui-sm line-clamp-2" style={{ color: muted ? 'var(--sol-text-faint)' : 'var(--sol-text)', lineHeight: 'var(--lh-tight)' }}>
-          <span className="font-semibold" style={{ color: accent ? badgeColorVar(accent) : undefined }}>{label}</span>
-          {notice && <> <span className="ml-0.5">{notice}</span></>}
-        </div>
+        {item.ask ? (
+          <div className="text-ui-md [overflow-wrap:anywhere]" style={{ color: 'var(--sol-text-dark)', lineHeight: 'var(--lh-tight)' }}>{showHidden(item.message)}</div>
+        ) : (
+          <div className="text-ui-sm line-clamp-2" style={{ color: muted ? 'var(--sol-text-faint)' : 'var(--sol-text)', lineHeight: 'var(--lh-tight)' }}>
+            <span className="font-semibold" style={{ color: accent ? badgeColorVar(accent) : undefined }}>{label}</span>
+            {notice && <> <span className="ml-0.5">{notice}</span></>}
+          </div>
+        )}
+        {item.ask && <AskOptions item={item} ask={item.ask} armed={armed} />}
         {item.subject.kind === 'sessions' && <ContinueButton sessions={item.subject.sessions} />}
       </div>
     </div>
@@ -116,6 +126,7 @@ function Section({
   items,
   action,
   muted = false,
+  armed = false,
   onClickItem,
   onDismissItem,
 }: {
@@ -124,6 +135,7 @@ function Section({
   items: AttentionItem[]
   action?: React.ReactNode
   muted?: boolean
+  armed?: boolean
   onClickItem: (item: AttentionItem) => void
   onDismissItem?: (item: AttentionItem) => void
 }) {
@@ -138,7 +150,7 @@ function Section({
         {tone && <span className="tabular-nums" style={{ color: tone }}>{items.length}</span>}
         <span className="ml-auto font-normal">{action}</span>
       </div>
-      {items.map(item => <Row key={item.generation} item={item} muted={muted} onClick={onClickItem} onDismiss={onDismissItem} />)}
+      {items.map(item => <Row key={item.generation} item={item} muted={muted} armed={armed} onClick={onClickItem} onDismiss={onDismissItem} />)}
     </div>
   )
 }
@@ -195,6 +207,7 @@ export function NotificationPanel({
   onClose: () => void
 }) {
   const { needsYou, ready } = snapshot
+  const armed = useArmed(needsYou.map(({ generation }) => generation).join('\n'))
   const { recent, current, failed } = useRecent(snapshot)
 
   const [, setTick] = useState(0)
@@ -222,12 +235,13 @@ export function NotificationPanel({
     </button>
   )
 
+  // On a phone the space below it is for a toast.
   return (
     <DialogShell
       onClose={onClose}
       overlay={false}
       animation="panel"
-      className="absolute right-0 top-8 max-[500px]:fixed max-[500px]:right-3 max-[500px]:top-12 z-50 rounded-xl w-[340px] max-w-[calc(100vw-24px)] max-h-[min(440px,calc(100dvh-100px))] flex flex-col overflow-hidden"
+      className="absolute right-0 top-8 max-[500px]:fixed max-[500px]:right-3 max-[500px]:top-12 z-50 rounded-xl w-[340px] max-w-[calc(100vw-24px)] max-h-[min(440px,calc(100dvh-100px))] max-[500px]:max-h-[calc(100dvh-180px)] flex flex-col overflow-hidden"
       style={{ backgroundColor: 'var(--sol-float-bg)' }}
     >
       <div className="flex items-center justify-between px-3 h-10 shrink-0" style={{ borderBottom: '1px solid var(--sol-border)' }}>
@@ -248,6 +262,7 @@ export function NotificationPanel({
               label="Needs you"
               tone="var(--sol-orange)"
               items={needsYou}
+              armed={armed}
               onClickItem={onClickItem}
               onDismissItem={onDismissNeedsYou}
               action={needsYou.length > 0 ? markAllReadButton : undefined}

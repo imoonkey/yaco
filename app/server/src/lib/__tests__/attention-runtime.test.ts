@@ -31,6 +31,7 @@ const state = vi.hoisted(() => ({
   },
 }))
 
+vi.mock('yaco-cli/core/agent', async (original) => ({ ...await original<typeof import('yaco-cli/core/agent')>(), readAsks: async () => [] }))
 vi.mock('../constants', () => ({ PENDING_SESSION_ID: 'pending' }))
 
 vi.mock('yaco-cli/core/paths', () => ({

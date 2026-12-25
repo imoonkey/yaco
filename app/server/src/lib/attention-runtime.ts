@@ -1,7 +1,7 @@
 import { join } from 'path'
 import { TASKS_DIR } from 'yaco-cli/core/paths'
 import { loadTaskStore } from 'yaco-cli/core/task'
-import { clampNotice } from 'yaco-cli/core/agent'
+import { clampNotice, readAsks, type Ask } from 'yaco-cli/core/agent'
 import { loadProjects, type Project } from './projects'
 import { askParentSession, readAllSessionsFromStateFiles } from './agent'
 import { getAllPinnedSessions, renamePinnedSessions, getUnreadWatermarks, mergeUnreadWatermarks, addDismissedActGeneration, getDismissedActGenerations, removeDismissedActGenerations } from './ui-state'
@@ -10,7 +10,7 @@ import { deliverPush } from './web-push'
 import { PushQueue } from './web-push/queue'
 import { appendEvent, readEvents } from './eventsLog'
 import { AttentionEngine, collectEvents } from './attention-engine'
-import { projectAttention, type AttentionSnapshot, type LiveSession, type LiveTask } from './attention-projection'
+import { findAsk, projectAttention, type AttentionSnapshot, type LiveSession, type LiveTask } from './attention-projection'
 
 function normalizeAgents(raw: unknown): string[] {
   if (Array.isArray(raw)) return raw.filter((a): a is string => typeof a === 'string')
@@ -73,9 +73,20 @@ function rereadTasks(): void {
   void engine?.recompute()
 }
 
+/** The other rows of the bell must not go with a folder that cannot be read. */
+async function readOpenAsks(): Promise<Ask[]> {
+  try {
+    return await readAsks()
+  } catch (err) {
+    console.warn('[attention] cannot read the open questions:', err)
+    return []
+  }
+}
+
 async function readSessions(): Promise<LiveSession[]> {
   const projects = await loadProjects()
   const rows = await readAllSessionsFromStateFiles(projects)
+  const asks = await readOpenAsks()
   return rows.map((r) => ({
     project: r.project,
     name: r.name,
@@ -90,6 +101,7 @@ async function readSessions(): Promise<LiveSession[]> {
     parentSession: r.parentSession,
     userAt: r.userAt,
     notice: r.notice,
+    asks: asks.filter(({ sessionId }) => sessionId === r.sessionId),
     ...(r.question && r.status === 'blocked' && { askedAt: r.question.at }),
     ...(r.question && r.status === 'processing' && { status: 'blocked', blockReason: 'question', statusEnteredAt: r.question.at, notice: r.question.text, workingSince: r.statusEnteredAt }),
   }))
@@ -98,6 +110,8 @@ async function readSessions(): Promise<LiveSession[]> {
 async function readPins(): Promise<Record<string, Set<string>>> {
   return Object.fromEntries([...await getAllPinnedSessions()].map(([project, names]) => [project, new Set(names)]))
 }
+
+export const readAttentionAsk = async (generation: string) => findAsk(await readSessions(), generation)
 
 export async function currentAttentionSnapshot(): Promise<AttentionSnapshot> {
   const [projects, sessions, tasks, pins, watermarks, dismissedActGen] = await Promise.all([

@@ -2,9 +2,13 @@
  * not bring a read row back. -> See: doc/main/app/ui/notifications.md */
 
 import { Hono, type Context } from 'hono'
-import { currentAttentionSnapshot, notifyAttentionWatermarkChange } from '../lib/attention-runtime'
+import { currentAttentionSnapshot, readAttentionAsk, notifyAttentionWatermarkChange } from '../lib/attention-runtime'
 import { addDismissedActGeneration, mergeUnreadWatermarks } from '../lib/ui-state'
 import { broadcastChange } from '../lib/notify'
+import { closeAsk } from 'yaco-cli/core/agent'
+import { sendToSession } from '../lib/agent'
+import { sendAnswer } from '../lib/asks'
+import { YacoCommandError } from '../lib/yaco-cli'
 import { fail } from '../lib/response'
 import { readJsonObject } from '../middleware/json'
 import { DEFAULT_FEED_LIMIT, MAX_FEED_LIMIT, feedPage, parseCursor } from '../lib/attention-feed'
@@ -126,7 +130,7 @@ app.post('/dismiss', async (c) => {
   const snapshot = await readSnapshot(c)
   if (snapshot instanceof Response) return snapshot
 
-  const matched = snapshot.needsYou.some(
+  const matched = snapshot.needsYou.find(
     (it) =>
       it.subject.project === project &&
       it.subject.kind === kind &&
@@ -139,8 +143,31 @@ app.post('/dismiss', async (c) => {
     return fail(c, 409, 'no matching needsYou item — refresh and retry')
   }
 
-  await addDismissedActGeneration(generation)
+  // A question is gone for good: "no answer" is what its row says.
+  const asked = matched.ask && await readAttentionAsk(generation)
+  if (asked) await closeAsk(asked.ask.sessionId, asked.ask.id, asked.ask.at)
+  else if (!matched.ask) await addDismissedActGeneration(generation)
   return changed(c)
+})
+
+/** The answer of the user to a question that an agent has open. */
+app.post('/answer', async (c) => {
+  const body = await readJsonObject(c)
+  if (body instanceof Response) return body
+  const { generation, option } = body
+  if (typeof generation !== 'string' || !Number.isInteger(option)) return fail(c, 400, 'generation and option required')
+  const asked = await readAttentionAsk(generation)
+  if (!asked) return fail(c, 409, 'the question is closed or has changed')
+  if (!asked.ask.options[option as number]) return fail(c, 400, 'no such option')
+  try {
+    const sent = await sendAnswer(asked.ask, option as number, (text) => sendToSession(asked.session.name, text, { ifReady: true, conversation: asked.ask.sessionId }))
+    return sent ? changed(c) : fail(c, 409, 'another tap sends it now, or it is closed')
+  } catch (err) {
+    if (err instanceof YacoCommandError && (err.code === 'CONFLICT' || err.code === 'LOCK')) return fail(c, 409, err.reason)
+    if (err instanceof YacoCommandError && err.code === 'NOT_FOUND') return fail(c, 409, 'the session ended or has another name')
+    console.error(`[attention] the answer to ${asked.session.name}:`, err)
+    return fail(c, 500, 'it is not certain that the agent has it. Look at its session')
+  }
 })
 
 export const attentionRoutes = app
