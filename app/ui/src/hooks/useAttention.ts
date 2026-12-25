@@ -98,6 +98,8 @@ async function post(path: 'ack' | 'clear' | 'dismiss', body: Record<string, stri
   await write('POST', `/api/attention/${path}`, body)
 }
 
+const BURST_MAX = 4
+
 /** The session comes first, because a phone cuts the end. */
 function osTitle(item: AttentionItem): string {
   return `${identityKey(item)} · ${item.subject.project}`
@@ -169,10 +171,13 @@ export function useAttention(
     // This device needs no push for what a page here has shown. An OS notification reports itself
     // from its `show` event below.
     if (visible) reportShown(fresh.map((item) => item.generation))
-    // An item that blocks an agent goes to the other devices also then.
-    if (visible && isUserActive()) reportSeen(fresh.filter((item) => item.type === 'session_idle').map((item) => item.generation))
 
     const items = fresh.filter((item) => !isViewed(item, targetRef.current))
+    // The toast of a burst does not name each one. The server keeps the push of a block.
+    if (visible && isUserActive()) {
+      const unnamed = new Set(items.slice(BURST_MAX))
+      reportSeen(fresh.filter((item) => !unnamed.has(item)).map((item) => item.generation))
+    }
     if (items.length === 0) return
 
     if (items.length === 1) {
@@ -220,7 +225,7 @@ export function useAttention(
     }
 
     const title = `${items.length} agents need you`
-    const shown = items.slice(0, 4)
+    const shown = items.slice(0, BURST_MAX)
     if (visible) {
       toast.custom(() => createElement('div', { style: { padding: '11px 13px' } },
         createElement('div', { className: 'text-ui-md font-semibold', style: { color: 'var(--sol-text-dark)' } }, title),

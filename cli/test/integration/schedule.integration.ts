@@ -131,7 +131,8 @@ describe.skipIf(!hasTmux).sequential("yaco schedule", () => {
     const { schedule } = yaco(["run", "now"]);
     expect(schedule.lastRun?.session).toMatch(/^now-\d{4}-\d{4}$/);
     const state = JSON.parse(readFileSync(join(sandbox, "yaco", "sessions", `${schedule.lastRun!.session}.json`), "utf-8"));
-    expect(state).toMatchObject({ provider: "codex", sessionPath: project, spawnedBy: "user:web" });
+    expect(state).toMatchObject({ provider: "codex", sessionPath: project, spawnedBy: "schedule" });
+    expect(state.parentSession).toBeUndefined();
     expect(failure(["run", "now"])).toMatchObject({ code: "CONFLICT", message: expect.stringContaining("in this minute") });
     // As if that run started a minute earlier: now only its session can stop a new one.
     const runs = join(sandbox, "yaco", "schedule-runs", schedule.id);

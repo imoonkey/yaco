@@ -381,7 +381,7 @@ describe('useAttention', () => {
     expect(toastCustom).toHaveBeenCalledTimes(1)
   })
 
-  it('an answer is seen on all devices only while the user is at the page, a question never', async () => {
+  it('an item that the page names is seen while the user is at the page', async () => {
     const calls = installFetchStub()
     renderHook(() => useAttention(null))
     await settleInitialFeed(calls, makeSnapshot())
@@ -392,12 +392,13 @@ describe('useAttention', () => {
       now.mockReturnValue(start)
       window.dispatchEvent(new Event('keydown'))
       reportSeen.mockReset()
-      pushAttention(makeSnapshot({ needsYou: [crashItem({ interrupt: true })], ready: [answer('a1')] }))
-      expect(reportSeen.mock.calls).toEqual([[['a1']]])
+      pushAttention(makeSnapshot({ ready: [answer('a1')] }))
+      pushAttention(makeSnapshot({ ready: ['b1', 'b2', 'b3', 'b4', 'b5'].map(answer) }))
+      expect(reportSeen.mock.calls).toEqual([[['a1']], [['b1', 'b2', 'b3', 'b4']]])
 
       now.mockReturnValue(start + 61_000)
       pushAttention(makeSnapshot({ ready: [answer('a2')] }))
-      expect(reportSeen).toHaveBeenCalledTimes(1)
+      expect(reportSeen).toHaveBeenCalledTimes(2)
     } finally { now.mockRestore() }
   })
 

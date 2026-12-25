@@ -127,10 +127,10 @@ describe('PushQueue', () => {
     expect([...deliver.mock.calls[0][1]]).toEqual(['laptop'])
   })
 
-  it('sends nothing to any device for an item that the user has seen', async () => {
+  it('sends nothing to any device for an answer that the user has seen, but still a block', async () => {
     const seen = item('session_idle', { group: 'ready' })
     show(snapshot([item('session_blocked')], [seen]))
-    queue.markSeen([seen.generation, 'unknown'])
+    queue.markSeen([seen.generation, item('session_blocked').generation, 'unknown'])
     await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS)
     expect(deliver.mock.calls.map(([i]) => i.type)).toEqual(['session_blocked'])
   })
