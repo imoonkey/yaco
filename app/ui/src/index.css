@@ -744,10 +744,10 @@
   .chat-status-row { display: flex; gap: 2ch; height: 16px; }
   .chat-status-row > [data-part='context'] { margin-left: auto; }
 }
-/* The keyboard of a phone is open: only the first row. */
+/* The keyboard of a phone is open, upright or in landscape: the room is for the messages. */
 @media (pointer: coarse) {
-  @container (max-width: 680px) and (max-height: 430px) {
-    .chat-status-row:last-child { display: none; }
+  @container ((max-width: 680px) and (max-height: 430px)) or (max-height: 240px) {
+    .chat-status-bar { display: none; }
   }
 }
 @media (pointer: coarse) {
