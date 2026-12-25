@@ -13,7 +13,7 @@ describe('extractPaneReply', () => {
       '  quant · main · Context 97% left · gpt-5.6-sol medium · Full Access',
     ].join('\n')
 
-    expect(extractPaneReply(pane, 'hhi', 'codex')).toBe(
+    expect(extractPaneReply(pane, 'hhi')).toBe(
       '• Hi! What would you like to work on?',
     )
   })
@@ -32,7 +32,7 @@ describe('extractPaneReply', () => {
       '  repo · main · Context 99% left',
     ].join('\n')
 
-    expect(extractPaneReply(pane, 'explain it', 'codex')).toBe([
+    expect(extractPaneReply(pane, 'explain it')).toBe([
       '• The answer has two parts:',
       '',
       '  1. first',
@@ -51,13 +51,13 @@ describe('extractPaneReply', () => {
       '  repo · main · Context 99% left',
     ].join('\n')
 
-    expect(extractPaneReply(pane, 'Improve documentation in @filename', 'codex')).toBe(
+    expect(extractPaneReply(pane, 'Improve documentation in @filename')).toBe(
       '• Updated the README.',
     )
   })
 
-  it('falls back to the rendered pane for providers without prompt framing', () => {
-    expect(extractPaneReply('plain\nrendered output\n', 'hello', 'shell')).toBe(
+  it('falls back to the rendered pane when it does not show the prompt', () => {
+    expect(extractPaneReply('plain\nrendered output\n', 'hello')).toBe(
       'plain\nrendered output',
     )
   })

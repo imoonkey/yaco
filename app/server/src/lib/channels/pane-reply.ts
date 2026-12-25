@@ -1,7 +1,5 @@
-export function extractPaneReply(pane: string, prompt: string, provider: string): string {
+export function extractPaneReply(pane: string, prompt: string): string {
   const rendered = pane.trim()
-  if (provider !== 'codex') return rendered
-
   const firstPromptLine = prompt.split('\n', 1)[0].trim()
   if (!firstPromptLine) return rendered
 

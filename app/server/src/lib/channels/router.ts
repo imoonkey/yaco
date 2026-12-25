@@ -495,7 +495,7 @@ export function createRouter(store: BindingStore) {
     let reply: string
     if (session.provider === 'codex') {
       const pane = await captureSession(handle, CAPTURE_MAX_LINES)
-      reply = extractPaneReply(pane, prompt, session.provider)
+      reply = extractPaneReply(pane, prompt)
     } else {
       const slice = sliceFromOffset(handle, offset)
       reply = slice.text.trim()
