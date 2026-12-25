@@ -204,6 +204,15 @@ it('an ack during the first pass shows after it, without the safety tick', async
   engine.stop()
 })
 
+it('a start that fails is tried again by the next signal', async () => {
+  const { state, engine } = harness({ sessions: [sess({ name: 'w', status: 'blocked', statusEnteredAt: ISO(900_000) })] })
+  state.throwOnNextAppend = true
+  await expect(engine.start()).rejects.toThrow('append failed')
+  await engine.recompute()
+  expect(state.lastSnapshot?.needsYou).toMatchObject([{ subject: { sessionName: 'w' }, interrupt: false }])
+  engine.stop()
+})
+
 it('a trigger that comes during a failed pass still gets its pass', async () => {
   const { state, engine } = harness()
   await engine.start()

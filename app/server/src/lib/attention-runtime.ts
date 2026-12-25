@@ -35,8 +35,7 @@ async function loadProjectTasks({ name, path }: Project): Promise<LiveTask[]> {
 interface KnownTasks { tasks: LiveTask[]; failed: boolean }
 let knownTasks = new Map<string, KnownTasks>()
 
-/** A store that cannot be read, as in a merge with conflicts, keeps its last tasks: the engine
- * forgets what the user dismissed of a task that is gone. */
+/** A store that cannot be read, as in a merge with conflicts, keeps its last tasks. */
 async function loadLiveTasks(): Promise<LiveTask[]> {
   const read = new Map<string, KnownTasks>()
   for (const project of await loadProjects()) {
@@ -113,6 +112,12 @@ export async function currentAttentionSnapshot(): Promise<AttentionSnapshot> {
   return projectAttention({ events, sessions, tasks, pins, watermarks, nowMs: Date.now(), dismissedActGen })
 }
 
+/** A task of a store that cannot be read is not gone. */
+function removeDismissed(dead: Set<string>): Promise<void> {
+  const unread = [...knownTasks].filter(([, { failed }]) => failed).map(([project]) => `task_blocked:${project}::`)
+  return removeDismissedActGenerations([...dead].filter((generation) => !unread.some((prefix) => generation.startsWith(prefix))))
+}
+
 let engine: AttentionEngine | null = null
 
 export const pushQueue = new PushQueue(currentAttentionSnapshot, deliverPush)
@@ -139,7 +144,7 @@ export async function startAttentionEngine(): Promise<void> {
     onRenamed: (from, to) => pushQueue.rename(from, to),
     readDismissedActGen: getDismissedActGenerations,
     dismissActGen: addDismissedActGeneration,
-    removeDismissedActGen: removeDismissedActGenerations,
+    removeDismissedActGen: removeDismissed,
   })
   await engine.start().catch((err: unknown) => console.error('[attention] the first pass failed, the next one tries again:', err))
 }

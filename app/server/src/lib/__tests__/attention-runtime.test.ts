@@ -215,6 +215,22 @@ describe('attention runtime task loading', () => {
       stopAttentionEngine()
     }
   })
+  it('keeps what the user dismissed when the store cannot be read at the start', async () => {
+    state.storeFails = true
+    const generations = ['task_blocked:yaco::t:x', 'task_blocked:gone::t:x', 'session_blocked:yaco::t:x']
+    for (const generation of generations) state.dismissed.add(generation)
+    notifyAttentionTaskChange()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      await startAttentionEngine()
+      expect([...state.dismissed]).toEqual([generations[0]])
+    } finally {
+      state.storeFails = false
+      state.dismissed.clear()
+      warn.mockRestore()
+      stopAttentionEngine()
+    }
+  })
   it('reads again at once after a read that failed', async () => {
     notifyAttentionTaskChange()
     state.registryFails = true
