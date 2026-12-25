@@ -122,7 +122,8 @@ yaco claude "add a search field to the list page"   # works there; your checkout
 ```
 
 When its work is committed, `yaco worktree merge add-search` opens a pull request with `gh` (`--mode local`
-merges on this computer), and `yaco worktree cleanup add-search` removes the worktree.
+merges on this computer). Then end the agent (`yaco agent kill <handle>`), and
+`yaco worktree cleanup add-search` removes the worktree.
 
 ### From your phone
 
@@ -130,10 +131,18 @@ With [Tailscale](https://tailscale.com) on the computer and the phone:
 
 ```bash
 tailscale serve --bg 3001        # prints your address, https://<computer>.<tailnet>.ts.net
-YACO_LISTEN_ADDRESS=127.0.0.1 YACO_ALLOWED_HOSTNAMES=<computer>.<tailnet>.ts.net yaco-app
 ```
 
-Open that address on the phone, and add it to the Home Screen. Voice input and push notifications
+Put your name into `~/.yaco/.env`, and start `yaco-app` again:
+
+```bash
+YACO_ALLOWED_HOSTNAMES=<computer>.<tailnet>.ts.net
+YACO_LISTEN_ADDRESS=127.0.0.1    # only Tailscale and this computer reach the app
+```
+
+The app has no login: each device that your tailnet lets in gets a shell on this computer.
+
+Open the address on the phone, and add it to the Home Screen. Voice input and push notifications
 need HTTPS, so they do not work at `http://<IP address>:3001`.
 
 ## Layer 1 — the agent CLI
@@ -154,7 +163,7 @@ privileged internal API.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="doc/assets/agent-tree-dark.png">
-  <img src="doc/assets/agent-tree-light.png" alt="yaco agent list and yaco agent status in a terminal, beside the app's session tree showing an orchestrator and the worker it spawned in a worktree" width="100%">
+  <img src="doc/assets/agent-tree-light.png" alt="yaco agent list and yaco agent status in a terminal, beside the session tree of the app with a lead agent and its workers" width="100%">
 </picture>
 
 The same sessions, from the CLI and from the app — here a lead agent, and a
