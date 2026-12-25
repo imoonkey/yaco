@@ -24,7 +24,30 @@ export interface RefreshScope { project: string; worktree?: string }
 
 const sseClients = new Map<SSEWriter, boolean>()
 
+/** A page that connects asks for what it missed, at most this long ago. */
+export const REMEMBER_MS = 60_000
+/** Each different event one time, the latest last. */
+const recent = new Map<string, { event: string; data: string; at: number }>()
+
+function remember(event: string, data: string): void {
+  const now = performance.now()
+  // Only the last attention snapshot is true.
+  const key = event === 'attention' ? event : `${event} ${data}`
+  recent.delete(key)
+  recent.set(key, { event, data, at: now })
+  for (const [old, { at }] of recent) {
+    if (at >= now - REMEMBER_MS) break
+    recent.delete(old)
+  }
+}
+
+export function sendMissed(writer: SSEWriter, missedMs: number): void {
+  const from = performance.now() - missedMs
+  for (const { event, data, at } of recent.values()) if (at >= from) writer(event, data)
+}
+
 function send(event: string, data: string, only?: { scoped: boolean }): void {
+  if (only?.scoped !== false) remember(event, data)
   for (const [writer, scoped] of sseClients) {
     if (only && only.scoped !== scoped) continue
     try { writer(event, data) } catch (e) { console.warn(`[notify] SSE client ${event} failed, removing:`, e); sseClients.delete(writer) }

@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { WebSocket } from 'ws'
 import { SSE_HEARTBEAT_MS } from '../constants'
-import { broadcastChange, emitRefresh, EVENT_BYTES, MAX_UNSENT_BYTES } from '../notify'
+import { broadcastChange, emitRefresh, EVENT_BYTES, MAX_UNSENT_BYTES, REMEMBER_MS } from '../notify'
 import { sendNotifications } from '../notify-socket'
 
 class FakeSocket extends EventEmitter {
@@ -57,5 +57,23 @@ it('ends the socket of a client that does not read, and keeps the others', async
   }
   expect(stalled.sent.length).toBeLessThan(2 * events)
   expect(page.sent).toHaveLength(3 * events)
+  page.emit('close')
+})
+
+it('sends what a page missed since it asked for its data, each event one time', () => {
+  vi.advanceTimersByTime(REMEMBER_MS + 1)
+  emitRefresh('tasks')
+  vi.advanceTimersByTime(1000)
+  emitRefresh('git', [{ project: 'a' }])
+  emitRefresh('sessions')
+  emitRefresh('git', [{ project: 'a' }])
+  const page = open()
+  page.emit('message', 'no JSON')
+  expect(page.sent).toEqual([])
+  page.emit('message', JSON.stringify({ missedMs: 500 }))
+  expect(page.sent).toEqual([
+    { event: 'refresh', data: 'sessions' },
+    { event: 'refresh:scoped', data: JSON.stringify({ channel: 'git', scopes: [{ project: 'a' }] }) },
+  ])
   page.emit('close')
 })

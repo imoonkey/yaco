@@ -20,7 +20,7 @@ Request/response contracts and refresh semantics for the workflow API.
 
 The server pushes these event types on two transports:
 
-- `WS /ws/notifications` — what the UI uses. Each message is JSON, `{"event":"<type>","data":"<data>"}`, and `data` is the same string as below. Always scoped. The client sends nothing.
+- `WS /ws/notifications` — what the UI uses. Each message is JSON, `{"event":"<type>","data":"<data>"}`, and `data` is the same string as below. Always scoped. The client sends at most one message, `{"missedMs":<ms>}`, when the socket opens: the server answers with each different event of that time, one time. It remembers 60 s.
 - `GET /api/notifications/stream` — the same events as SSE, for a page that was loaded from an older version.
 
 The examples below show the SSE form.

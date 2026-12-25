@@ -61,14 +61,8 @@ export function usePinnedSessions(project: string): {
   }, [refetch])
 
   useEffect(() => addSSEListener('ui-state:changed', refetch), [refetch])
-  // The signal has no payload and is not sent again: read also at each `open` of the stream.
+  // The signal has no payload and is not sent again: read also with all other data at a wake.
   useSSERefresh('ui-state:changed', refetch)
-
-  useEffect(() => {
-    const onVis = () => { if (document.visibilityState === 'visible') refetch() }
-    document.addEventListener('visibilitychange', onVis)
-    return () => document.removeEventListener('visibilitychange', onVis)
-  }, [refetch])
 
   const flushSave = useCallback(() => {
     const next = pendingSave.current

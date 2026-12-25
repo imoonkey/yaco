@@ -148,6 +148,7 @@ Broadcast registry of the server events + push helpers.
 - `broadcastChat(handle)` — there is something new to read in the chat of `handle`; no content
 - `emitRefresh(channel, scopes?)` — lightweight refresh signal without content. With `scopes`, a client on the WebSocket, or on the stream with `?scoped=1`, gets `refresh:scoped`; all others get `refresh`
 - `addSSEClient` / `removeSSEClient` — registry of the clients on `/ws/notifications` (`notify-socket.ts#sendNotifications`) and on `/api/notifications/stream`
+- `sendMissed(writer, missedMs)` — sends the events of the last `missedMs` again, at most 60 s, each different one time
 - `boundedWriter(write, end)` — the writer of both: it ends a stream with more than 1 MB of unsent data
 
 ### web-push/

@@ -7,6 +7,11 @@ type SSEListener = (event: MessageEvent) => void
 let source: WebSocket | null = null
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 let backoffMs = 1000
+/** The hooks asked for their data at this time (`performance.now()`), and the first socket after it
+ * opens needs only the signals since then. Null: the data can be older. */
+let askedAt: number | null = 0
+/** The server remembers its signals for 60 s. */
+const MISSED_LIMIT_MS = 50_000
 const MAX_BACKOFF_MS = 4000
 /** A stream that is silent for this long is dead, also without an error, as when the machine of
  * the server sleeps. The server sends a heartbeat each 30 s. */
@@ -70,6 +75,7 @@ function getSource(): WebSocket {
 
   const fail = () => {
     if (source !== ws) return
+    askedAt = null
     closeSource()
     scheduleReconnect()
   }
@@ -82,10 +88,9 @@ function getSource(): WebSocket {
   ws.addEventListener('open', () => {
     watch(SILENT_LIMIT_MS)
     backoffMs = 1000
-    // The state may have changed while disconnected.
-    for (const cbs of refreshCallbacks.values()) {
-      for (const cb of cbs) cb()
-    }
+    const missedMs = askedAt === null ? Infinity : performance.now() - askedAt
+    if (missedMs < MISSED_LIMIT_MS) ws.send(JSON.stringify({ missedMs }))
+    else refreshAll()
   })
 
   ws.addEventListener('message', ({ data: message }: MessageEvent<string>) => {
@@ -107,9 +112,18 @@ function getSource(): WebSocket {
   return ws
 }
 
+function refreshAll(): void {
+  for (const cbs of refreshCallbacks.values()) {
+    for (const cb of cbs) cb()
+  }
+}
+
+/** The data does not wait for the socket, which needs 3 round trips to open. */
 function reconnectNow(): void {
   if (!(source || reconnectTimer)) return
   closeSource()
+  askedAt = performance.now()
+  refreshAll()
   getSource()
 }
 
