@@ -103,8 +103,6 @@ const TYPING_LIMIT_MS = 5000
 const SOCKET_ANSWER_TIMES = 4
 /** The one of the addon, and it also ends at a CJK mark. */
 const TERMINAL_URL = new RegExp(`(https?|HTTPS?)://[^\\s"'!*(){}|\\\\^<>\`${CJK_MARKS}]*[^\\s"':,.!?{}|\\\\^~[\\]\`()<>${CJK_MARKS}]`)
-/** That of xterm and the CJK marks: a double click takes the word between them. */
-const WORD_SEPARATOR = ` ()[]{}',"\`，。、；：？！（）《》〈〉【】「」『』“”‘’…—\u3000`
 const SOCKET_ANSWER_MIN_MS = 1000
 const SOCKET_ANSWER_MAX_MS = 5000
 /** The server refuses a larger text paste (`MAX_TERMINAL_TEXT_PASTE_BYTES`). */
@@ -427,7 +425,6 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       scrollback: TERMINAL_SCROLLBACK_ROWS,
       minimumContrastRatio: 1,
       cursorBlink: true,
-      wordSeparator: WORD_SEPARATOR,
     })
     termRef.current = term
 

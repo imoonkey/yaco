@@ -5,7 +5,7 @@
 - **Fix:** an Enter for the input method opened a file in quick open, started the text search and selected a ref. An Escape cleared the text search.
 - The searches of files, sessions and tasks find full-width and half-width signs with each other. The text search in files and `agent history --grep` stay exact.
 - A folder whose name cannot be the name of a project gets a Name field in Add Project.
-- A double click in the terminal takes the word between two CJK marks. `agent messages --preview` and `agent history --grep` cut no emoji in half.
+- `agent messages --preview` and `agent history --grep` cut no emoji in half.
 - -> See: [editor-and-preview.md](main/app/ui/workspace/editor-and-preview.md)
 
 ## 2026-12-25: An agent asks in the bell and works on, and the tasks show their agents
