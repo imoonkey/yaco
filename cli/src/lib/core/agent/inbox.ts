@@ -18,11 +18,12 @@ const RECEIPT_POLL_MS = 50;
 
 const SETTINGS = ["--settings", JSON.stringify({ crossSessionInbound: "accept" })];
 
-/** Opt-in, because the setting lets each Claude session of the user write to this one unasked.
- * Null also when the user gives settings: which of two flags wins is not documented. */
+/** The way back to the input box, for sessions that run and for those that start. */
+const isOff = (): boolean => existsSync(join(getYacoHome(), "inbox-off"));
+
+/** Null also when the user gives settings: which of two flags wins is not documented. */
 export function inboxArgs(provider: string, args: readonly string[]): readonly string[] | null {
-  const isWanted = provider === "claude" && process.env["YACO_AGENT_INBOX"] === "1";
-  return isWanted && !args.some((arg) => arg === "--settings" || arg.startsWith("--settings=")) ? SETTINGS : null;
+  return provider === "claude" && !isOff() && !args.some((arg) => arg === "--settings" || arg.startsWith("--settings=")) ? SETTINGS : null;
 }
 
 interface Address {
@@ -32,7 +33,7 @@ interface Address {
 
 /** Null for a session that did not start with it, one in the background, and one that ended. */
 function addressOf({ inbox, pid }: SessionState): Address | null {
-  if (!inbox || pid <= 0 || existsSync(join(getYacoHome(), "inbox-off"))) return null;
+  if (!inbox || pid <= 0 || isOff()) return null;
   try {
     const record = JSON.parse(readFileSync(join(userHome(), ".claude", "sessions", `${pid}.json`), "utf-8"));
     const { messagingSocketPath: socket, sessionId, procStart, parkedJobId } = record;
@@ -47,7 +48,8 @@ function addressOf({ inbox, pid }: SessionState): Address | null {
 
 function open(path: string): Promise<Socket | null> {
   return new Promise((resolve) => {
-    const socket = connect(path, () => resolve(socket));
+    // A Claude that hangs must not keep this process alive.
+    const socket = connect(path, () => resolve(socket.unref()));
     socket.on("error", () => resolve(null));
   });
 }
@@ -83,15 +85,11 @@ export async function openInbox(state: SessionState): Promise<Inbox | null> {
     async deliver(text) {
       const from = sizeOf(logPath());
       socket.end(`${JSON.stringify({ type: "user", message: { role: "user", content: text } })}\n`);
-      try {
-        for (const end = Date.now() + RECEIPT_WAIT_MS; Date.now() < end;) {
-          if (await isQueued(logPath(), from, text)) return true;
-          await sleep(RECEIPT_POLL_MS);
-        }
-        return false;
-      } finally {
-        socket.destroy(); // A Claude that hangs would keep this process alive.
+      for (const end = Date.now() + RECEIPT_WAIT_MS; Date.now() < end;) {
+        if (await isQueued(logPath(), from, text)) return true;
+        await sleep(RECEIPT_POLL_MS);
       }
+      return false;
     },
   };
 }

@@ -633,16 +633,18 @@ such a record starts a turn, as a prompt does.
 
 ### The inbox of Claude
 
-An experiment, off by default. A session that starts with `YACO_AGENT_INBOX=1` in the environment of
-`yaco agent start` gets `--settings '{"crossSessionInbound":"accept"}'` and `inbox: true` in its state.
+`yaco agent start` gives each Claude `--settings '{"crossSessionInbound":"accept"}'` and writes `inbox: true`
+in its state. That is for this one session: no settings file changes, and any session of the same user can write to it.
 `yaco agent send` from an agent then writes the message to the socket that Claude has for messages of
 other sessions (`inbox.ts`), and not into the input box: it meets no draft and no dialog.
 
 - "Sent" means that the log of the session has the whole text as `queue-operation` / `enqueue`. Not
   there after 2 s: `CONFLICT`, and the text is not pasted, because that could make a duplicate.
 - The input box stays the way for a person, a slash command, images, the answer of a parent to a
-  dialog, Codex, a conversation in the background, and a start with `--settings` of the user.
-- `touch ~/.yaco/inbox-off` sends all through the input box again, at once.
+  dialog, Codex, a conversation in the background, a start with `--settings` of the user, a Claude without
+  an inbox, and a session from before this.
+- The way back: `touch ~/.yaco/inbox-off` sends all through the input box again, at once, and later
+  sessions start without the setting.
 - Claude documents the socket and the setting, but not the form of a message. Measured with 2.1.358.
 
 ### Session state

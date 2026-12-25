@@ -85,12 +85,12 @@ describe("openInbox", () => {
   });
 });
 
-it("a session gets the setting only on demand, and never beside settings of the user", () => {
-  expect(inboxArgs("claude", [])).toBeNull();
-  vi.stubEnv("YACO_AGENT_INBOX", "1");
+it("each Claude gets the setting, but not beside settings of the user, and not when it is off", () => {
   expect(inboxArgs("claude", ["--model", "opus"])).toEqual(["--settings", '{"crossSessionInbound":"accept"}']);
   expect(inboxArgs("claude", ["--settings=x"])).toBeNull();
   expect(inboxArgs("codex", [])).toBeNull();
+  writeFileSync(join(home, ".yaco", "inbox-off"), "");
+  expect(inboxArgs("claude", [])).toBeNull();
 });
 
 it("a message in the inbox starts a turn and gives the label, but other hidden records do not", async () => {

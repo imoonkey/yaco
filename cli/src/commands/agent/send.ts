@@ -50,9 +50,10 @@ const markFrom = (from: CallingAgent, text: string): string =>
   markAgentMessage({ from: from === "unknown" ? "unknown-agent" : from.handle, text });
 
 /** False when the message must go through the input box: also an answer, which goes to a dialog. */
-async function sentToInbox(target: InputTarget, message: string, { from = null, ifReady = false, images = [] }: SendOptions): Promise<boolean> {
+async function sentToInbox(target: InputTarget, message: string, { from = null, ifReady = false, images = [], conversation }: SendOptions): Promise<boolean> {
   const state = readState(target.handle);
   if (from === null || images.length > 0 || isSlashCommand(message) || state?.createdAt !== target.createdAt) return false;
+  if (conversation !== undefined && state.sessionId !== conversation) return false;
   if (ifReady && !isReady(state)) return false;
   if (!takesText(state) && from !== "unknown" && isParentOf(from, state)) return false;
   const inbox = hasSession(target.handle) ? await openInbox(state) : null;

@@ -90,6 +90,13 @@ it("a question gets the answer of the parent in its dialog; a message of another
   expect(readState("w")?.status).toBe("blocked");
 });
 
+it("a message for another conversation goes nowhere", async () => {
+  session();
+  m.deliver = () => { throw new Error("inbox"); };
+  await expect(sendExclusive("w", "go", { conversation: "old-id" })).rejects.toThrow(CONFLICT);
+  expect(m.pasted).toEqual([]);
+});
+
 it("a person and a slash command go through the input box", async () => {
   m.deliver = () => { throw new Error("inbox"); };
   session();
