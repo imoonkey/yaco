@@ -83,6 +83,8 @@ vi.mock('../ssh-auth', () => ({
   buildChildProcessEnv: vi.fn(() => ({ PATH: process.env.PATH ?? '' })),
 }))
 
+vi.mock('../notify', () => ({ emitRefresh: vi.fn() }))
+
 vi.mock('../clipboard-env', () => ({
   discoverClipboardEnv: vi.fn(() => ({})),
 }))
@@ -100,9 +102,9 @@ const {
   pasteTextToSession,
   captureSessionText,
   reconcileShellSessionExit,
-  setShellSessionChangeCallback,
   startShellSession,
 } = await import('../terminal')
+import { emitRefresh } from '../notify'
 import { releasePty } from '../pty-io'
 import { PtyCapacityError, PTY_SOFT_LIMIT, sweep, __resetForTests as resetPtyCapacity } from '../pty-capacity'
 
@@ -134,7 +136,6 @@ describe('attachSession', () => {
     tmuxStdin.length = 0
     vi.clearAllMocks()
     resetPtyCapacity()
-    setShellSessionChangeCallback(() => {})
     escapedSpawns.length = 0
     escapeNeeded = false
     tmuxSpawnMock.mockImplementation((cmd: string, argv: string[]) => {
@@ -340,22 +341,18 @@ describe('attachSession', () => {
 
   it('reconciles a managed shell when its tmux attach exits after shell exit', async () => {
     const shellName = await startShellSession('/tmp/project', 'workflow', 'shell-1')
-    const onChange = vi.fn()
-    setShellSessionChangeCallback(onChange)
     aliveTmuxSessions.delete(shellName)
 
     expect(await reconcileShellSessionExit(shellName)).toBe(true)
-    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(emitRefresh).toHaveBeenCalledExactlyOnceWith('sessions')
     expect(await listShellSessions([])).toEqual([])
   })
 
   it('keeps managed shell state when a tmux attach exits but the session still lives', async () => {
     const shellName = await startShellSession('/tmp/project', 'workflow', 'shell-1')
-    const onChange = vi.fn()
-    setShellSessionChangeCallback(onChange)
 
     expect(await reconcileShellSessionExit(shellName)).toBe(false)
-    expect(onChange).not.toHaveBeenCalled()
+    expect(emitRefresh).not.toHaveBeenCalled()
     expect(await listShellSessions([])).toEqual([
       {
         name: shellName,

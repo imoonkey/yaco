@@ -44,7 +44,6 @@ import { stopChatWatches } from './lib/chat-watch.js'
 import { startLiveText, stopLiveText } from './lib/live-text-lease.js'
 import { startAttentionEngine, stopAttentionEngine } from './lib/attention-runtime.js'
 import { isKeyLocked, withKeyedLock } from './lib/keyed-lock.js'
-import { emitRefresh } from './lib/notify.js'
 import { sendNotifications } from './lib/notify-socket.js'
 import { fail } from './lib/response.js'
 import { gzipJson } from './middleware/gzip-json.js'
@@ -58,7 +57,6 @@ import {
   hasSessionEnded,
   pasteTextToSession,
   reconcileShellSessionExit,
-  setShellSessionChangeCallback,
   TerminalTextPasteError,
 } from './lib/terminal.js'
 import { writeImageToClipboard, ClipboardWriteError } from './lib/clipboard-write.js'
@@ -246,7 +244,6 @@ async function startRuntime(): Promise<void> {
   startScheduler()
   deleteOldUploads()
   setInterval(deleteOldUploads, UPLOAD_SWEEP_INTERVAL_MS).unref()
-  setShellSessionChangeCallback(() => emitRefresh('sessions'))
 
   const channels = readChannelEnabled()
   if (channels.wechat) {

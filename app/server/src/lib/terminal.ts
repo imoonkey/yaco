@@ -3,6 +3,7 @@ import { readFile } from 'fs/promises'
 import { setTimeout as sleep } from 'timers/promises'
 import { join } from 'path'
 import { AGENT_SESSIONS_DIR, TMUX_NEW_SESSION_TIMEOUT_MS } from './constants'
+import { emitRefresh } from './notify'
 import { run, type RunResult } from './run'
 import { SESSION_NAME_RE, validateSessionName } from './session-names'
 import { agentTarget, readSessionState, renamedTo } from './session-state'
@@ -49,12 +50,6 @@ interface ShellSession {
 }
 
 type TmuxSessionState = 'live' | 'missing' | 'unknown'
-
-let onSessionChange: (() => void) | null = null
-
-export function setShellSessionChangeCallback(cb: () => void): void {
-  onSessionChange = cb
-}
 
 function getShellSessionsDir(): string {
   return process.env.WORKFLOW_SHELL_SESSIONS_DIR || shellSessionsDir()
@@ -362,7 +357,6 @@ export async function startShellSession(cwd: string, project: string, requestedN
   })
 
   await configureShellTmuxSession(name)
-  onSessionChange?.()
   return name
 }
 
@@ -378,7 +372,6 @@ export async function closeShellSession(name: string, anyShell = false): Promise
     throw new Error(`Cannot determine tmux session state: ${name}`)
   }
   removeShellState(name)
-  onSessionChange?.()
   return true
 }
 
@@ -390,7 +383,7 @@ export async function reconcileShellSessionExit(name: string): Promise<boolean> 
   if (await checkTmuxSession(name) !== 'missing') return false
 
   removeShellState(name)
-  onSessionChange?.()
+  emitRefresh('sessions')
   return true
 }
 

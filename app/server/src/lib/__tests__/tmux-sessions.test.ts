@@ -12,6 +12,7 @@ const root = vi.hoisted(() => {
 const { closeShellSession, captureSessionScreen, listShellSessions } = await import('../terminal')
 const { acquireTap, releaseTap } = await import('../channels/pty-tap')
 const { sendEscape } = await import('../channels/keys')
+const { addSSEClient, removeSSEClient } = await import('../notify')
 const { sessionRoutes } = await import('../../routes/sessions')
 
 const project = { name: 'p', path: join(root, 'p') }
@@ -119,6 +120,19 @@ describe.skipIf(spawnSync('tmux', ['-V']).status !== 0)('the close of a row', ()
     expect(await close('mine', 'shell')).toBe(200)
     expect(await close('shell-1', 'shell')).toBe(200)
     expect(names()).toEqual(['keep'])
+  })
+
+  it('and the start of a shell tell the pages at once', async () => {
+    const page = vi.fn()
+    addSSEClient(page)
+    const start = await sessionRoutes.request('/start', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'shell', cwd: project.path, name: 'shell-1' }),
+    })
+    expect(start.status).toBe(200)
+    expect(page.mock.calls).toEqual([['refresh', 'sessions']])
+    expect(await close('shell-1', 'shell')).toBe(200)
+    expect(page.mock.calls).toEqual([['refresh', 'sessions'], ['refresh', 'sessions']])
+    removeSSEClient(page)
   })
 
   it('ends nothing when the row is not true any more', async () => {
