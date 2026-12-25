@@ -42,11 +42,6 @@ app.post('/login', (c) => {
   return c.json(startLogin())
 })
 
-app.post('/login/reset', (c) => {
-  resetLoginState()
-  return c.json(getLoginState())
-})
-
 app.post('/logout', (c) => {
   resetLoginState()
   shutdownWeChat()

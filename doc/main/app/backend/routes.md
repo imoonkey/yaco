@@ -48,8 +48,6 @@ HTTP API endpoint reference. All routes are prefixed with `/api`. Any `/api/*` p
 | GET | `/api/sessions/:handle/suggestion` | `{text}`: the reply that the TUI suggests in its empty input box, or null. One tmux capture, and none unless the session is `idle` and its provider suggests replies. 404 for an unknown session |
 | GET | `/api/sessions/:handle/prompt` | `{prompt}`: what a `blocked` session asks, else null. `{id, questions, agentType?, agentId?, answerable, reason?, note?}`, or `permission` and `cwd` in place of `questions`; without `id` it is not known what the screen shows. One tmux capture and an in-process `readPromptView`; none unless the session is `blocked`. 404 for an unknown session. -> See: [../../cli/prompts.md](../../cli/prompts.md#which-prompt) |
 | POST | `/api/sessions/:handle/answer` | `{id, answers: [{options, text?}]}` for a question, `{id, decision: "allow"|"deny"}` for a permission request → `yaco agent answer --stdin`. `{already: true}` when this answer had gone out. 400 for an answer that does not fit, 409 when the terminal does not show this prompt untouched, 409 with `partial: true` or 500 with `unknown: true` when keys went out: only the terminal can tell. A retry with the same body is safe |
-| POST | `/api/sessions/:handle/pause` | Send `/stop` to a session that is ready; refused as a send is (409) |
-| POST | `/api/sessions/:handle/resume` | Send the optional prompt, else `continue`; refused as a send is (409) |
 | GET | `/api/sessions/:handle/text?lines=` | `{text}`: the pane text of an agent or shell session, scrollback included, to copy on a touch device. `lines` default 1,000, at most 10,000 |
 | POST | `/api/sessions/:handle/rename` | `{name}` → `yaco agent rename <handle> <name>` |
 | POST | `/api/sessions/:handle/close` | Close session. An agent: `yaco agent kill <handle>`. A shell: the complete tmux session. Body `{ provider }` is that of the row; when the session is not that kind any more, 409 and nothing ends. A refusal of the CLI comes with its reason and status. Without it only an agent or a shell of the app is closed |
@@ -317,10 +315,6 @@ Both halves share one error table. A spawned failure arrives as the `{ok:false,e
 |--------|------|-------------|
 | GET | `/api/tasks/:project` | In process: `readTaskList({repoRoot: project.path, workset: 'all'})` — **no spawn**. Returns **all worksets** (active, backlog, archive); the workspace filters client-side. Response enriched with `worktreeStatus` for each task that has a `worktree` field (resolved via `getWorktreeStatuses`). `hint` tells how to move the plan of a project with an old layout; the empty task graph shows it. One read at a time for each effective project path: requests during a read share one more read after it, so an answer has each task change from before its request |
 | PATCH | `/api/tasks/:project/:taskId` | Partial task update (`yaco task set <id> --data <json> --json`); returns the updated task body |
-| PUT | `/api/tasks/:project/:taskId` | Create task — requires `title`, `description`, `acceptCriteria`. Same `yaco task set` envelope as PATCH |
-| DELETE | `/api/tasks/:project/:taskId` | `yaco task rm <id> --json`; returns `{deleted: true}` |
-| POST | `/api/tasks/:project/:taskId/archive` | `yaco task archive <id> --json`; returns `{archived: true}` |
-| POST | `/api/tasks/:project/bulk` | Bulk update (`{ ids, patch }`) — sequential `yaco task set` per id; first failure short-circuits |
 
 ### Worktrees
 
@@ -388,8 +382,6 @@ Config: `GROQ_API_KEY` + optional `AUTOCOMPLETE_MODELS` (comma-separated) / `AUT
 |--------|------|-------------|
 | GET | `/api/ui-state/pinned-sessions?project=` | The pinned session names of a project, `string[]` |
 | PUT | `/api/ui-state/pinned-sessions?project=` | `{ sessions: string[] }` — replace them, recompute the attention snapshot, and signal all clients. 204 |
-| GET | `/api/ui-state/unread-watermarks` | `{ projectReadAt, sessionReadAt, taskReadAt, recentClearedAt }` |
-| PUT | `/api/ui-state/unread-watermarks` | Any of those maps. Monotonic-max merge: a lower value does not replace a stored one. 204 |
 
 ### Browse
 
@@ -413,7 +405,6 @@ Gated by the `wechat` switch in `${YACO_HOME:-~/.yaco}/channels/enabled.json` (s
 | GET | `/api/wechat/status` | Returns `{ enabled, initialized, loggedIn, auth: { mode, whitelist, tofuBound }, login: { phase, qrAscii?, accountId?, error? } }`. Phase ∈ `idle`, `awaiting-qr`, `awaiting-scan`, `logged-in`, `failed`. |
 | POST | `/api/wechat/enabled` | Body `{enabled}`. Persists the switch, then boots or shuts down the SDK connection. Off keeps credentials, so switching back on needs no QR; dropping the account is `/logout`. Off also **cancels any in-flight login** rather than refusing — see below. |
 | POST | `/api/wechat/login` | Starts SDK QR-code login in the background (idempotent — concurrent calls reuse the in-flight flow). Returns the current `LoginState`. 400 when the channel is off. |
-| POST | `/api/wechat/login/reset` | Drops a login that runs and sets the state to `idle`. Does not log out. |
 | POST | `/api/wechat/logout` | Drops a login that runs, stops the bot and deletes the account credentials. |
 
 ### WhatsApp

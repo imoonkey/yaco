@@ -1,11 +1,7 @@
 import { Hono } from 'hono'
-import {
-  getPinnedSessions, setPinnedSessions,
-  getUnreadWatermarks, mergeUnreadWatermarks,
-  type UnreadWatermarksPatch,
-} from '../lib/ui-state'
+import { getPinnedSessions, setPinnedSessions } from '../lib/ui-state'
 import { broadcastChange } from '../lib/notify'
-import { notifyAttentionPinChange, notifyAttentionWatermarkChange } from '../lib/attention-runtime'
+import { notifyAttentionPinChange } from '../lib/attention-runtime'
 import { fail } from '../lib/response'
 import { readJsonObject } from '../middleware/json'
 
@@ -31,30 +27,6 @@ app.put('/pinned-sessions', async (c) => {
 
   await setPinnedSessions(project, sessions)
   notifyAttentionPinChange()
-  broadcastChange('ui-state:changed')
-  return c.body(null, 204)
-})
-
-app.get('/unread-watermarks', async (c) => {
-  return c.json(await getUnreadWatermarks())
-})
-
-app.put('/unread-watermarks', async (c) => {
-  const body = await readJsonObject(c)
-  if (body instanceof Response) return body
-  const isNumberMap = (v: unknown): v is Record<string, number> => {
-    if (v === undefined) return true
-    if (!v || typeof v !== 'object' || Array.isArray(v)) return false
-    return Object.values(v as Record<string, unknown>).every((n) => typeof n === 'number' && Number.isFinite(n))
-  }
-  for (const key of ['projectReadAt', 'sessionReadAt', 'taskReadAt', 'recentClearedAt'] as const) {
-    if (!isNumberMap(body[key])) {
-      return fail(c, 400, `${key} must be a Record<string, number>`)
-    }
-  }
-
-  await mergeUnreadWatermarks(body as UnreadWatermarksPatch)
-  notifyAttentionWatermarkChange()
   broadcastChange('ui-state:changed')
   return c.body(null, 204)
 })

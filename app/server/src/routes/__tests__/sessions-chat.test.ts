@@ -305,31 +305,6 @@ describe('POST /:handle/send', () => {
   })
 })
 
-describe('POST /:handle/pause and /resume', () => {
-  it('send only to a session that is ready', async () => {
-    expect((await post('/worker/resume', { prompt: '- go on' })).status).toBe(200)
-    expect(recorded('yaco.stdin')).toBe('- go on')
-    expect(recorded('yaco.argv')).toBe('agent\nsend\nworker\n--stdin\n--if-ready\n--json\n')
-    expect((await post('/worker/resume', {})).status).toBe(200)
-    expect(recorded('yaco.stdin')).toBe('continue')
-    expect((await post('/worker/pause')).status).toBe(200)
-    expect(recorded('yaco.stdin')).toBe('/stop')
-    expect(recorded('yaco.argv')).toBe('agent\nsend\nworker\n--stdin\n--if-ready\n--json\n')
-  })
-
-  it.each(['pause', 'resume'])('%s answers 409 with the reason of a refusal', async (route) => {
-    writeFileSync(join(calls, 'typed'), '')
-    const res = await post(`/worker/${route}`, {})
-    expect(res.status).toBe(409)
-    expect(await res.json()).toEqual({ error: 'the box holds text' })
-  })
-
-  it('rejects a prompt that is not a string, and starts nothing', async () => {
-    expect((await post('/worker/resume', { prompt: {} })).status).toBe(400)
-    expect(recorded('yaco.argv')).toBeNull()
-  })
-})
-
 const RULE = '─'.repeat(20)
 const claudeBox = (text: string) => `${RULE}\n❯\u00a0${text}\n${RULE}\n  status line\n`
 const GHOST = claudeBox('\x1b[38;5;240mRun the tests.\x1b[39m')

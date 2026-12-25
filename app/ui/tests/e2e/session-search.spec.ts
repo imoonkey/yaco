@@ -77,7 +77,6 @@ async function mockApi(page: Page): Promise<void> {
         nextBefore: null,
       })
     }
-    if (path === '/api/ui-state/unread-watermarks') return fulfillJson(route, {})
     if (path === '/api/ui-state/pinned-sessions') return fulfillJson(route, [])
     // The chrome's usage-quota rail fetches this on mount and memoizes
     // `compactGroups(data)` (components/usageModel.ts), which calls `data.find`.

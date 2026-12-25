@@ -206,35 +206,33 @@ describe('GET /:project — in-process task list', () => {
   })
 })
 
-describe('PUT /:project/:taskId — envelope success', () => {
-  it('returns the task body and 200 on {ok:true,data:{task}}', async () => {
-    writeStub(
-      {
-        ok: true,
-        data: {
-          id: 'T1',
-          action: 'create',
-          task: { title: 'Stub', state: 'ready' },
-          warnings: [],
-          tasksFile: '/stub/path',
-        },
-      },
-      0,
-      'stdout',
-    )
-
+describe('PATCH /:project/:taskId — envelope success', () => {
+  it('runs one task set in the project and returns the task body', async () => {
+    writeStub({ ok: true, data: { id: 'T1', task: { title: 'Stub', state: 'ready' }, warnings: [] } }, 0, 'stdout')
     const res = await taskRoutes.request('/test-project/T1', {
-      method: 'PUT',
+      method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: 'Stub', description: 'd', acceptCriteria: 'yes' }),
+      body: JSON.stringify({ state: 'ready' }),
     })
-
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ title: 'Stub', state: 'ready' })
+    expect(spawnedArgv()).toBe(`${realpathSync(testProjectPath)}: task set T1 --data {"state":"ready"} --json`)
   })
 })
 
 describe('PATCH /:project/:taskId — error → HTTP mapping', () => {
+  it('no envelope → 500 with the reason', async () => {
+    writeFileSync(stubScript, '#!/usr/bin/env bash\necho broken >&2\nexit 7\n')
+    chmodSync(stubScript, 0o755)
+    const res = await taskRoutes.request('/test-project/T1', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ state: 'ready' }),
+    })
+    expect(res.status).toBe(500)
+    expect((await res.json()).error).toBeTruthy()
+  })
+
   it('USAGE → 400', async () => {
     writeStub({ ok: false, error: { code: 'USAGE', message: 'bad flag' } }, 2, 'stderr')
     const res = await taskRoutes.request('/test-project/T1', {
@@ -333,58 +331,5 @@ describe('PATCH /:project/:taskId — time limit', () => {
     const [done, blocked] = await Promise.all([set('done'), set('blocked')])
     expect(done.status).toBe(200)
     expect([blocked.status, await blocked.json()]).toEqual([500, { error: 'task set timed out' }])
-  })
-})
-
-describe('DELETE + archive — envelope round-trip', () => {
-  it('DELETE returns {deleted:true} on {ok:true}', async () => {
-    writeStub({ ok: true, data: { id: 'T1', removed: true, tasksFile: '/stub' } }, 0, 'stdout')
-    const res = await taskRoutes.request('/test-project/T1', { method: 'DELETE' })
-    expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ deleted: true })
-    expect(spawnedArgv()).toBe(`${realpathSync(testProjectPath)}: task rm T1 --json`)
-  })
-
-  it('POST .../archive returns {archived:true} on success', async () => {
-    writeStub({ ok: true, data: { archivedCount: 1, workset: 'archive' } }, 0, 'stdout')
-    const res = await taskRoutes.request('/test-project/T1/archive', { method: 'POST' })
-    expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ archived: true })
-  })
-
-  it('DELETE surfaces NOT_FOUND as 404', async () => {
-    writeStub({ ok: false, error: { code: 'NOT_FOUND', message: 'gone' } }, 1, 'stderr')
-    const res = await taskRoutes.request('/test-project/T1', { method: 'DELETE' })
-    expect(res.status).toBe(404)
-  })
-})
-
-describe('POST /:project/bulk', () => {
-  const bulk = () => taskRoutes.request('/test-project/bulk', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: ['T1', 'T2'], patch: { state: 'done' } }),
-  })
-
-  it('sets each task', async () => {
-    writeStub({ ok: true, data: {} }, 0, 'stdout')
-    expect(await (await bulk()).json()).toEqual({ updated: ['T1', 'T2'] })
-    expect(spawnedArgv().split('\n')).toHaveLength(2)
-  })
-
-  it('stops at the first failure, and names the task when the patch is not valid', async () => {
-    writeStub({ ok: false, error: { code: 'INVALID', message: 'bad state' } }, 1, 'stderr')
-    const invalid = await bulk()
-    expect([invalid.status, await invalid.json()]).toEqual([400, { error: 'failed on T1: bad state' }])
-    writeStub({ ok: false, error: { code: 'LOCK', message: 'busy' } }, 4, 'stderr')
-    const locked = await bulk()
-    expect([locked.status, await locked.json()]).toEqual([409, { error: 'busy' }])
-    expect(spawnedArgv().split('\n')).toHaveLength(2)
-  })
-
-  it('answers 500 with the reason when the CLI fails without an envelope', async () => {
-    writeFileSync(stubScript, '#!/usr/bin/env bash\necho broken >&2\nexit 7\n')
-    chmodSync(stubScript, 0o755)
-    const res = await bulk()
-    expect(res.status).toBe(500)
-    expect((await res.json()).error).toBeTruthy()
   })
 })
