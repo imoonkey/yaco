@@ -68,3 +68,22 @@ test('the key bar Copy button shows pane text and copies it all', async ({ page,
   await expect(textarea).toHaveCount(0)
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('COPY_MARKER_42')
 })
+
+test('an image that the terminal cannot take gives the reason and the next step', async ({ page, request }) => {
+  fixture = await createFixtureProject(request)
+  const session = await startShell(request, fixture.path)
+  await page.goto('/')
+  await waitForAppReady(page)
+  await selectProject(page, fixture.name)
+  await page.getByText(session, { exact: true }).first().click()
+  const xterm = page.locator('.xterm').first()
+  await expect(xterm).toBeVisible({ timeout: 15_000 })
+  // A JPEG never gets to the clipboard of the computer that runs the test.
+  await xterm.evaluate((element) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.items.add(new File([new Uint8Array(4)], 'photo.jpg', { type: 'image/jpeg' }))
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+  })
+  await expect(page.getByText('The image was not pasted')).toBeVisible()
+  await expect(page.getByText(/only PNG images.*attach the image in Chat/)).toBeVisible()
+})

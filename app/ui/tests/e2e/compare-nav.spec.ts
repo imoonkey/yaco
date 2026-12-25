@@ -155,3 +155,22 @@ test.describe('Compare prev/next navigation', () => {
     await expectDiffBody(page, 'bravo.txt', ['alpha.txt', 'charlie.txt'])
   })
 })
+
+test('Changes of a project that is a folder of a repository', async ({ page, request }) => {
+  const repo = await createFixtureProject(request, { files: { 'top.txt': 'top\n', 'pkg/inner.txt': 'one\n' } })
+  const name = `${repo.name}-pkg`
+  try {
+    expect((await request.post('/api/projects', { data: { name, path: join(repo.path, 'pkg') } })).ok()).toBe(true)
+    writeFileSync(join(repo.path, 'top.txt'), 'changed outside\n')
+    writeFileSync(join(repo.path, 'pkg', 'inner.txt'), 'one\nchanged inside\n')
+    await page.goto('/')
+    await selectProject(page, name)
+    const changes = page.locator('[role="button"][aria-label="Changes section"] + div')
+    await changes.locator('[title="inner.txt"]').click()
+    await expect(page.getByText('changed inside').first()).toBeVisible()
+    await expect(changes.getByText('top.txt')).toHaveCount(0)
+  } finally {
+    await request.delete(`/api/projects/${encodeURIComponent(name)}`)
+    await repo.dispose()
+  }
+})
