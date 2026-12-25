@@ -15,7 +15,7 @@ import {
 import { paneTarget } from 'yaco-cli/core/agent/tmux-escape'
 import type { Project } from './projects'
 import { validateSessionName } from './session-names'
-import { readSessionState } from './session-state'
+import { readSessionState, renamedTo } from './session-state'
 import { buildChildProcessEnv } from './ssh-auth'
 import { cancelAgentOutput } from './channels/agent-output'
 import { parseFailure, runYacoJson, spawnOutput } from './yaco-cli'
@@ -270,13 +270,15 @@ async function openWithHandle(
   proc.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString() })
   proc.on('close', (code) => { exitCode = code ?? 1 })
 
-  const poll = async <T>(look: (state: AgentSessionState) => T | null | Promise<T | null>, limitMs: number): Promise<T> => {
+  const poll = async <T>(
+    read: () => Promise<AgentSessionState | null>, look: (state: AgentSessionState) => T | null | Promise<T | null>, limitMs: number,
+  ): Promise<T> => {
     const deadline = Date.now() + limitMs
     while (Date.now() < deadline) {
       if (exitCode !== null && exitCode !== 0) {
         throw new Error(`yaco agent start exit ${exitCode}: ${parseFailure(stderr)?.message ?? stderr}`)
       }
-      const state = await readSessionState(handle)
+      const state = await read()
       // A start of another process can take the handle after the check. A resume can tell.
       const seen = state && (!resumeId || state.sessionId === resumeId) ? await look(state) : null
       if (seen !== null) return seen
@@ -285,9 +287,21 @@ async function openWithHandle(
     throw new Error('timeout waiting for session tmux process')
   }
 
-  await poll(async state => (state.pid > 0 || await hasTerminal(handle) ? true : null), OPEN_TIMEOUT_MS)
+  const { createdAt } = await poll(
+    () => readSessionState(handle), async state => (state.pid > 0 || await hasTerminal(handle) ? state : null), OPEN_TIMEOUT_MS,
+  )
+  let name = handle
+  const readRenamed = async (): Promise<AgentSessionState | null> => {
+    const state = await readSessionState(name)
+    if (state) return state
+    const next = await renamedTo(name)
+    const moved = next && await readSessionState(next)
+    if (!moved || moved.createdAt !== createdAt) return null
+    name = next
+    return moved
+  }
   // The CLI also ends well when it found no PID behind a slow login shell.
-  const started = poll(state => (state.pid > 0 || exitCode === 0 ? { handle, sessionId: state.sessionId ?? '' } : null), START_TIMEOUT_MS)
+  const started = poll(readRenamed, state => (state.pid > 0 || exitCode === 0 ? { handle: name, sessionId: state.sessionId ?? '' } : null), START_TIMEOUT_MS)
   return { handle, started }
 }
 
