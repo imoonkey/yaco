@@ -24,6 +24,11 @@ const RULED: Call = {
   input: { command: "echo one >> p1.txt", description: "Allow the requested command to append one to p1.txt outside the read-only sandbox?" },
 };
 
+const PATCH: Call = {
+  tool: "apply_patch", cwd: "/var/tmp/chat-b2/demo",
+  input: { command: "*** Begin Patch\n*** Update File: src/math.ts\n@@\n export const PORT = 3000\n+export const E = 1\n*** Add File: notes/new file.md\n+hi\n*** End Patch" },
+};
+
 /** The call of each recorded dialog that Chat can answer. */
 const SHOWN: Record<string, Call> = {
   "claude-perm-bash": hook("claude", 20),
@@ -39,6 +44,10 @@ const SHOWN: Record<string, Call> = {
   "codex-perm-long-tall": hook("codex", 23),
   "codex-perm-subagent": hook("codex", 29),
   "codex-perm-two-agents": hook("codex", 43),
+  "codex-perm-edit": hook("codex", 21),
+  "codex-perm-edit-long": hook("codex", 37),
+  "codex-perm-patch-files-narrow": PATCH,
+  "codex-perm-patch-files-wide": PATCH,
   "codex-ruled-perm-narrow": RULED,
   "codex-ruled-perm-wide": RULED,
   ...Object.fromEntries(all.flatMap((name) => {
@@ -66,7 +75,7 @@ function isFree(lines: string[]): boolean {
 
 describe("a recorded screen", () => {
   it("is there for each kind and size", () => {
-    expect(Object.keys(SHOWN)).toHaveLength(15 + 11 + 6 + 6);
+    expect(Object.keys(SHOWN)).toHaveLength(15 + 11 + 6 + 6 + 4);
   });
 
   it.each(Object.keys(SHOWN))("%s shows its own request and no other", (name) => {
@@ -110,6 +119,19 @@ describe("a recorded screen", () => {
       expect(changed).not.toBe(screen("codex-perm-sub-wide"));
       expect(readPermission(changed, "codex"), key).toBeNull();
     }
+  });
+
+  it("Codex: a patch matches by all of its files and the number of its lines", () => {
+    const patch = (...lines: string[]) => ({ ...PATCH, input: { command: ["*** Begin Patch", ...lines, "*** End Patch"].join("\n") } });
+    const matches = (call: Call) => shows(screen("codex-perm-patch-files-wide"), "codex", call);
+    const [add, update] = ["*** Add File: notes/new file.md", "*** Update File: src/math.ts"];
+    expect(matches(patch("*** Add File: /var/tmp/chat-b2/demo/notes/new file.md", "+a", update!, "@@", "+b"))).toBe(true);
+    expect(matches(patch(add!, "+a", update!, "@@", "+b", "-c"))).toBe(false);
+    expect(matches(patch(update!, "@@", "+a", "+b"))).toBe(false);
+    expect(matches(patch(add!, "+a", update!, "@@", "+b", "*** Update File: b.ts"))).toBe(false);
+    expect(matches(patch(add!, "+a", update!, "*** Move to: src/m.ts", "@@", "+b"))).toBe(false);
+    expect(matches(patch(add!, "+a", "+\u202e", update!))).toBe(false);
+    expect(matches({ ...PATCH, input: { ...PATCH.input, more: 1 } })).toBe(false);
   });
 
   it("gives the warning of the TUI", () => {

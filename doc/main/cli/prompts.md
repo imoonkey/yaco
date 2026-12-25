@@ -69,7 +69,7 @@ Text is compared row by row, in display columns: a Chinese character or an emoji
 | | Claude Code 2.1.357 | Codex 0.180.0 |
 |---|---|---|
 | Command | "Bash command", with the description of the call or "Run shell command" | "Would you like to run the following command?", with the reason and `Environment: local` |
-| File | a new file, or an edit | none: the dialog shows only the first 3 changed lines |
+| File | a new file, or an edit | its path; the text above shows the first 3 changed lines and their number |
 | Subagent | "from the `<type>` agent", equal to that of the record | a "Thread" line; it does not give the type |
 | Row that allows once | exactly "Yes" | exactly "Yes, proceed (y)" |
 
@@ -77,7 +77,7 @@ Text is compared row by row, in display columns: a Chinese character or an emoji
 - An edit matches when the old text is at one place only in the shown old side, and that side with the new text in its place is the shown new side. A line that wraps is joined again: Claude cuts it where the pane ends. The line break at the end of a file counts, too.
 - Each row between the first and the last must start with "Yes, and", and in Codex must not name `(y)` or `(esc)`. Those rows get no key. The title of Codex must be there once: a command can have the words of a dialog in it.
 - Claude puts a bar before a text that has several rows when the dialog opens. A wrap without a bar, after the terminal became narrow, is not taken for a line break.
-- The view has `patch` for a patch of Codex: to read only, because the dialog names the files and not the change.
+- The dialog of a patch of Codex names the files and not the change. So the request matches only when its files are the same and the line above the dialog, such as "Edited 2 files (+2 -0)", has the number of its lines. A patch that moves or deletes a file needs Terminal. The view has `patch` for each one, to read.
 - The view has `background` and `timeoutMs` of the call, and Chat shows them: the dialog does not.
 - A warning of Claude between the command and the question ("A variable in this command can't be checked before it runs") is not compared. The view gives it as `note`, and Chat shows it.
 - `permissionOf` gives the request of a call. It gives none, so the prompt needs Terminal, for each other tool, for an input field that is not known, for `replace_all`, for another sandbox of Codex, and for text with a character that does not show, a tab, a space that is not the plain one, or a space or blank line that the screen drops.

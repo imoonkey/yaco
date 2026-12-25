@@ -24,6 +24,7 @@ export type PromptPermission =
   | { kind: 'command'; command: string; description?: string; background?: true; timeoutMs?: number }
   | { kind: 'write'; path: string; content: string }
   | { kind: 'edit'; path: string; before: string; after: string }
+  | { kind: 'patch'; patch: string; files: string[] }
   /** That of Codex has no path. */
   | { kind: 'plan'; path?: string; plan: string }
 
