@@ -6,6 +6,10 @@
 - **Fix:** a tick on one acceptance criterion set the whole task to done.
 - -> See: [asks.md](main/cli/asks.md), [notifications.md](main/app/ui/notifications.md), [components.md](main/app/frontend/components.md)
 
+## 2026-12-25: A worktree operation does not take the page away
+
+- **Fix:** to create, provision or clean up a worktree started a new build of the live page, and the page was away for some seconds. The build watcher (`app/ui/vite.config.ts`) ignores `node_modules` now, so a change of a dependency needs a restart of the build.
+
 ## 2026-12-25: A plan is answered in Chat in the fullscreen renderer of Claude too
 
 - **Fix:** Chat gave only "Open Terminal" for a plan when Claude ran with `tui: fullscreen`. The dialog is read in both renderers now, also when the plan is scrolled in its window.
