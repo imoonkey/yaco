@@ -21,6 +21,11 @@
 - Limits for the `.gitignore` of a project and for the index of a linked folder. A damaged owner file of a messaging channel binds nobody.
 - -> See: [security.md](main/app/security.md#settings-files)
 
+## 2026-12-24: Plan bundles are directly in the plan folder
+
+- The skills write a bundle to `.yaco/plan/<project>/`. The folder `all/` and the views `active`, `backlog` and `archive` are gone; the `workset` of the task says it.
+- -> See: [paths.md](main/cli/paths.md)
+
 ## 2026-12-24: Child sessions of other projects
 
 - A session that runs in another project is in the list below its parent and in its own project. Counts, bell, channels and History stay with its own project.

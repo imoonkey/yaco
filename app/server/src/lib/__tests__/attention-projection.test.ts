@@ -620,6 +620,15 @@ describe('REVIEW — session_idle owner routing', () => {
     if (!notice.includes('Dec')) expect(ids(stopped('next', at(12, 0, 20), { notice }))).not.toEqual(ids(late))
   })
 
+  it('the limit of the next day has a row of its own, also when the row of the first is dismissed', () => {
+    const at = (day: number) => new Date(2026, 5, day, 12).toISOString()
+    const sessions = [10, 11].map((day) => stopped(`day-${day}`, at(day), { notice: 'resets 6pm' }))
+    const both = projectAttention(input({ sessions })).needsYou
+    const names = (items: typeof both) => items.map(({ subject }) => subject.kind === 'sessions' && subject.sessions.map(({ name }) => name))
+    expect(names(both)).toEqual([['day-10'], ['day-11']])
+    expect(names(projectAttention(input({ sessions, dismissedActGen: new Set([both[0]!.generation]) })).needsYou)).toEqual([['day-11']])
+  })
+
   it('a parent whose agent stopped at the limit is not finished, but its own last turn shows', () => {
     const at = '2026-06-10T00:00:05.000Z'
     const child = stopped('child', at, { parentSession: 's', spawnedBy: 'agent' })

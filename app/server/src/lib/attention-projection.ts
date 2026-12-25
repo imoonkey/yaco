@@ -318,29 +318,31 @@ function resetDay(text: string, stoppedMs: number): string {
   return day.toDateString()
 }
 
+function limitGeneration(s: LiveSession): string {
+  const text = noticeText(s.notice)
+  return ['session_limit', ...(HAS_DATE.test(text) ? [] : [resetDay(text, sinceMs(s))]), text].join(':')
+}
+
 /** One item for each limit: its text names the limit and the reset. */
 function limitItems(sessions: LiveSession[]): AttentionItem[] {
   const stopped = sessions.filter((s) => s.status === 'idle' && s.idleReason === 'limit').sort((a, b) => sinceMs(a) - sinceMs(b))
-  const byText = new Map<string, LiveSession[]>()
+  const byLimit = new Map<string, LiveSession[]>()
   for (const s of stopped) {
-    const text = noticeText(s.notice)
-    byText.set(text, [...(byText.get(text) ?? []), s])
+    const generation = limitGeneration(s)
+    byLimit.set(generation, [...(byLimit.get(generation) ?? []), s])
   }
-  return [...byText].map(([message, group]) => {
-    const tsMs = sinceMs(group[0]!)
-    return {
-      generation: ['session_limit', ...(HAS_DATE.test(message) ? [] : [resetDay(message, tsMs)]), message].join(':'),
-      type: 'session_limit',
-      tier: TIER_BY_TYPE.session_limit,
-      group: 'needs-you',
-      subject: { kind: 'sessions', project: group[0]!.project, sessions: group.map(({ project, name }) => ({ project, name })) },
-      title: 'Usage limit',
-      message,
-      tsMs,
-      count: 1,
-      interrupt: false,
-    }
-  })
+  return [...byLimit].map(([generation, group]) => ({
+    generation,
+    type: 'session_limit',
+    tier: TIER_BY_TYPE.session_limit,
+    group: 'needs-you',
+    subject: { kind: 'sessions', project: group[0]!.project, sessions: group.map(({ project, name }) => ({ project, name })) },
+    title: 'Usage limit',
+    message: noticeText(group[0]!.notice),
+    tsMs: sinceMs(group[0]!),
+    count: 1,
+    interrupt: false,
+  }))
 }
 
 /** A permission request stays hidden while its parent has it, and another fresh delegated block

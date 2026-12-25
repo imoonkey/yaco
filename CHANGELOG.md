@@ -44,6 +44,12 @@ Then restart `yaco-app` and reload its open pages. Agent sessions stay open. Fro
   shows as idle when one of its subagents fails.
 - `yaco agent wait --idle` ends with an error when the session stopped at the usage limit.
 
+### Changed
+
+- `yaco-app` can no longer be the name of a session. Rename such a session before the update.
+- The skills write the documents of a project to `.yaco/plan/<project>/`, without `all/` and the folders
+  `active`, `backlog` and `archive`. Documents that you have stay where they are.
+
 ## 0.2.0 (2026-12-24)
 
 **Please update: 0.2.0 has security fixes.** In 0.1.0, a website or a repository of somebody else can
