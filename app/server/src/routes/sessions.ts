@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { UPLOAD_MAX_PER_MESSAGE } from '../lib/constants'
 import { getHistory } from '../lib/history'
-import { answerAgentSession, closeAgentSession, interruptAgentSession, readSessionsFromStateFiles, readAllSessionsFromStateFiles, readStateFiles, renameAgentSession, sendToSession, openAgentSession, type AgentSessionState } from '../lib/agent'
+import { answerAgentSession, closeAgentSession, interruptAgentSession, readSessionsFromStateFiles, readAllSessionsFromStateFiles, readStateFiles, renameAgentSession, sendToSession, openAgentSession, takesInputNow, type AgentSessionState } from '../lib/agent'
 import { YacoCommandError } from '../lib/yaco-cli'
 import { loadProjects } from '../lib/projects'
 import { computeProjectSessionCounts } from '../lib/session-counts'
@@ -163,7 +163,9 @@ app.post('/start', requireJson, async (c) => {
 
 /** Answers when the provider takes input or a dialog waits for the user, or with the error of its start. */
 app.get('/:handle/started', async (c) => {
-  const result = await starts.get(c.req.param('handle')) ?? { takesInput: false }
+  const handle = c.req.param('handle')
+  if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
+  const result = await starts.get(handle) ?? { takesInput: await takesInputNow(handle) }
   return 'error' in result ? fail(c, 500, result.error) : c.json(result)
 })
 

@@ -94,6 +94,9 @@ const WS_PRESSURE_INITIAL_MS = 5000
 const WS_PRESSURE_MAX_MS = 60000
 const WS_PRESSURE_CLOSE_CODE = 4002
 const HELD_KEY_MS = 2000
+/** Input of a start that is given back ends with a pause: the rest of a sentence is no answer to a dialog. */
+const TYPING_PAUSE_MS = 1000
+const TYPING_LIMIT_MS = 5000
 /** How long a socket has to answer after the return to the page: some times its first answer,
  * which includes the attach, between these limits. */
 const SOCKET_ANSWER_TIMES = 4
@@ -202,7 +205,7 @@ function typedText(inputs: TerminalInput[]): string {
   let text = inputs.map(input => input.type === 'image-paste' ? '' : input.data).join('')
     // eslint-disable-next-line no-control-regex
     .replace(/\x1b(\[[\d;?<>]*[A-Za-z~]|O?.)/gs, '').replaceAll('\r', '\n')
-  while (/[^\x7f]\x7f/.test(text)) text = text.replace(/[^\x7f]\x7f/g, '')
+  while (/[^\x7f]\x7f/u.test(text)) text = text.replace(/[^\x7f]\x7f/gu, '')
   return text.replace(/[^\P{Cc}\n\t]/gu, '').trim()
 }
 
@@ -281,11 +284,22 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
 
   // Input that waits for the attach. A paste waits as long as the session is shown; keys only a
   // short time, because after a longer outage the screen is not the one that they were meant for.
+  // Input of a start has no age (`Infinity`): it is sent, or given back.
   const heldInputRef = useRef<{ input: TerminalInput; at: number }[]>([])
+  const typingRef = useRef<{ timer: ReturnType<typeof setTimeout>; until: number } | null>(null)
   // The server can still refuse an open socket, and until tmux draws, a key goes to the
   // attach itself. The first output proves the attach.
   const attachedRef = useRef(false)
   const holdsInputRef = useRef(startInput === 'held')
+  const awaitPause = useCallback(() => {
+    clearTimeout(typingRef.current?.timer)
+    const until = typingRef.current?.until ?? Date.now() + TYPING_LIMIT_MS
+    typingRef.current = { until, timer: setTimeout(() => {
+      typingRef.current = null
+      holdsInputRef.current = false
+      returnInput(heldInputRef.current.splice(0).map(({ input }) => input))
+    }, Math.min(TYPING_PAUSE_MS, until - Date.now())) }
+  }, [])
   const transmit = useCallback((input: TerminalInput) => {
     const ws = wsRef.current
     const alive = ws !== null && ws.readyState <= WebSocket.OPEN
@@ -293,8 +307,9 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     if (holdsInputRef.current && isKey && isMouseReport(input.data)) return
     const isHeld = holdsInputRef.current && !(isKey && isTerminalReply(input.data))
     if (alive && attachedRef.current && !isHeld) ws.send(JSON.stringify(input))
-    else if (alive || input.type !== 'input') heldInputRef.current.push({ input, at: Date.now() })
-  }, [])
+    else if (alive || !isKey || isHeld) heldInputRef.current.push({ input, at: isHeld ? Infinity : Date.now() })
+    if (isHeld && typingRef.current) awaitPause()
+  }, [awaitPause])
 
   /** Send the held input, without the keys that are too old for this screen unless `keepsKeys`. */
   const releaseInput = useCallback((ws: WebSocket, keepsKeys: boolean) => {
@@ -304,10 +319,11 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     }
   }, [])
   useEffect(() => {
+    if (startInput === 'returned' && heldInputRef.current.length > 0) awaitPause()
+    if (typingRef.current) return
     holdsInputRef.current = startInput === 'held'
-    if (startInput === 'returned') returnInput(heldInputRef.current.splice(0).map(({ input }) => input))
     if (!holdsInputRef.current && attachedRef.current && wsRef.current?.readyState === WebSocket.OPEN) releaseInput(wsRef.current, true)
-  }, [startInput, releaseInput])
+  }, [startInput, releaseInput, awaitPause])
 
   const unansweredRef = useRef(0)
   const sendSize = useCallback((ws: WebSocket, { cols, rows }: XTerm, isShownAgain?: true) => {
@@ -711,7 +727,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
         // A pane that was hidden and shown again can have its next socket already.
         if (disposed || wsRef.current !== ws) return
         if (stableTimer) { clearTimeout(stableTimer); stableTimer = null }
-        heldInputRef.current = heldInputRef.current.filter(({ input }) => input.type !== 'input')
+        heldInputRef.current = heldInputRef.current.filter(({ input, at }) => input.type !== 'input' || at === Infinity)
         // 4001 = PTY exited (session ended) — detach immediately, no reconnect
         if (event.code === 4001) {
           onDisconnectRef.current?.()
@@ -810,7 +826,12 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
         ws.close()
       }
       wsRef.current = null
-      heldInputRef.current = []
+      if (typingRef.current) {
+        clearTimeout(typingRef.current.timer)
+        typingRef.current = null
+        holdsInputRef.current = false
+      }
+      returnInput(heldInputRef.current.splice(0).filter(({ at }) => at === Infinity).map(({ input }) => input))
     }
   }, [sessionName, containerReady, projectName, sendSize, releaseInput])
 
