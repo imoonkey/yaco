@@ -1,3 +1,9 @@
+## 2026-12-25: An open page follows its worktree
+
+- **Fix:** the server watched at most three worktrees. With a fourth one open, in any window or device, the page of another was old until its next request. A page now names the worktrees that it shows, and the server keeps their watches.
+- **Fix:** when the system has no inotify watch left, an open file or diff did not change. The pages now read again each 30 s.
+- -> See: [libs.md](main/app/backend/libs.md#project-watcherts), [api-contracts.md](main/app/data-model/api-contracts.md#sse-protocol)
+
 ## 2026-12-25: File names on the disk of a Mac
 
 That disk ignores the case and the Unicode form of a name. Tested on a real Mac.

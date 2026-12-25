@@ -16,12 +16,14 @@ const MAX_DEBOUNCE_MS = 1_000
 const LATE_SIGNAL_GAP_MS = 5_000
 const SESSIONS_DIR_REARM_MS = 1_000
 const WATCHER_READY_TIMEOUT_MS = 10_000
+export const NO_WATCH_SIGNAL_MS = 30_000
 
 const globalWatchers: FSWatcher[] = []
 let sessionsDirRearmTimer: ReturnType<typeof setTimeout> | null = null
 const projectWatchers = new Map<string, TreeWatcher>()
 const armGeneration = new Map<string, number>()
 let armSeq = 0
+let noWatchTimer: ReturnType<typeof setInterval> | undefined
 const debounceTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; since: number }>()
 const projectIgnores = new Map<string, PathIgnore | null>()
 const worktreeScopes = new Map<string, Map<string, RefreshScope>>()
@@ -260,8 +262,8 @@ export async function watchProject(project: Project): Promise<void> {
 
 const lateSignals = new Map<string, { timer: ReturnType<typeof setTimeout>; again: boolean }>()
 
-/** Pages with more worktrees than MAX_WATCHED_WORKTREES close the watches of each other, and each
- * signal makes a page read and set its watch again. The gap bounds that. */
+/** Clients that do not name what they show, as an old page, can close the watches of each other,
+ * and each signal makes a page read and set its watch again. The gap bounds that. */
 async function signalLate(path: string): Promise<void> {
   const last = lateSignals.get(path)
   if (last) {
@@ -297,26 +299,56 @@ async function followRegistry(): Promise<void> {
   for (const path of paths) await watchLate(path)
 }
 
+/** Without a watch on each folder a change can give no signal, so all pages of it read again. */
+function signalWithoutWatch(): void {
+  for (const [path, watcher] of projectWatchers) {
+    if (watcher.isComplete()) continue
+    void emitFrom(path, 'filetree')
+    void emitFrom(path, 'git')
+  }
+}
+
 const watchedWorktrees: string[] = []
-/** A checkout is a full copy of the repo, so each one costs many inotify watches. */
-const MAX_WATCHED_WORKTREES = 3
+/** Of those that no page shows. One of 14,000 files costs 1,100 inotify watches and 8 MB. */
+const MAX_UNSEEN_WORKTREES = 3
+const shownScopes = new Map<object, Set<string>>()
+
+function isShown(path: string): boolean {
+  const scopes = [...worktreeScopes.get(path)?.keys() ?? []]
+  return [...shownScopes.values()].some(shown => scopes.some(scope => shown.has(scope)))
+}
+
+const tooManyUnseen = (): string[] => watchedWorktrees.filter(path => !isShown(path)).slice(0, -MAX_UNSEEN_WORKTREES)
+
+async function closeUnseen(): Promise<void> {
+  if (tooManyUnseen().length === 0) return
+  const registered = new Set((await loadProjects()).map(p => p.path))
+  for (const path of tooManyUnseen()) {
+    watchedWorktrees.splice(watchedWorktrees.indexOf(path), 1)
+    if (!registered.has(path)) unwatchProject(path)
+  }
+}
+
+const scopeKey = ({ project, worktree }: Required<RefreshScope>): string => JSON.stringify([project, worktree])
+
+/** All that the page shows now. It keeps the watches that these worktrees have, and sets none. */
+export function showWorktrees(page: object, shown: Required<RefreshScope>[]): void {
+  if (shown.length > 0) shownScopes.set(page, new Set(shown.map(scopeKey)))
+  else shownScopes.delete(page)
+  void closeUnseen().catch(err => console.warn('[project-watcher] failed to close watches:', err))
+}
 
 /** Do not await it on a request path: the first scan is slow. */
 export async function ensureWorktreeWatched(path: string, scope: Required<RefreshScope>): Promise<void> {
   const scopes = worktreeScopes.get(path) ?? new Map<string, RefreshScope>()
-  worktreeScopes.set(path, scopes.set(JSON.stringify(scope), scope))
+  worktreeScopes.set(path, scopes.set(scopeKey(scope), scope))
   const at = watchedWorktrees.indexOf(path)
   if (at !== -1) watchedWorktrees.splice(at, 1)
   watchedWorktrees.push(path)
 
-  while (watchedWorktrees.length > MAX_WATCHED_WORKTREES) {
-    const evicted = watchedWorktrees.shift()
-    if (evicted && !(await loadProjects()).some(p => p.path === evicted)) {
-      unwatchProject(evicted)
-    }
-  }
-
-  await watchLate(path)
+  await closeUnseen()
+  // Later requests can have closed it during the wait.
+  if (watchedWorktrees.includes(path)) await watchLate(path)
 }
 
 export function __watchedWorktreesForTests(): string[] {
@@ -343,6 +375,9 @@ export function unwatchProject(path: string): void {
 export async function startProjectWatchers(projects: Project[]): Promise<void> {
   stopProjectWatchers()
 
+  noWatchTimer = setInterval(signalWithoutWatch, NO_WATCH_SIGNAL_MS)
+  noWatchTimer.unref?.()
+
   watchHomeFile(yacoProjectsFile(), () => {
     debouncedEmit('projects')
     notifyAttentionTaskChange()
@@ -364,8 +399,10 @@ export function stopProjectWatchers(): void {
   for (const w of globalWatchers) w.close()
   globalWatchers.length = 0
   sessionTexts.clear()
+  clearInterval(noWatchTimer)
   armGeneration.clear()
   watchedWorktrees.length = 0
+  shownScopes.clear()
   for (const w of projectWatchers.values()) w.close()
   projectWatchers.clear()
   for (const { timer } of debounceTimers.values()) clearTimeout(timer)

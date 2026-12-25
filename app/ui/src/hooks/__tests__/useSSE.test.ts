@@ -4,6 +4,7 @@ import { renderHook } from '@testing-library/react'
 
 const sources: FakeSource[] = []
 class FakeSource extends EventTarget {
+  static OPEN = 1
   static CLOSING = 2
   readyState = 1
   constructor() { super(); sources.push(this) }
@@ -169,6 +170,35 @@ describe('useSSE', () => {
       expect(sources.at(-1)!.sent).toEqual([])
       unmount()
     }
+  })
+
+  it('names the worktrees that it shows, each one time, at each change and to each new socket', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('WebSocket', FakeSource)
+    vi.resetModules()
+    const { useSSERefresh } = await import('../useSSE')
+    const render = (channel: string, worktree: string | null) =>
+      renderHook(props => useSSERefresh(channel, () => {}, { project: 'a', ...props }), { initialProps: { worktree } })
+    const hooks = [render('git', '/a/one'), render('filetree', '/a/one'), render('tasks', null)]
+    const open = () => sources.at(-1)!.dispatchEvent(new Event('open'))
+    const named = () => sources.at(-1)!.sent.map(m => JSON.parse(m).shown).filter(Boolean)
+    open()
+    await Promise.resolve()
+    const one = [{ project: 'a', worktree: '/a/one' }]
+    const two = [{ project: 'a', worktree: '/a/two' }]
+    expect(named().at(-1)).toEqual(one)
+
+    for (const hook of hooks) hook.rerender({ worktree: '/a/two' })
+    await Promise.resolve()
+    expect(named().at(-1)).toEqual(two)
+    sources.at(-1)!.fail()
+    vi.advanceTimersByTime(8000)
+    open()
+    expect(named()).toEqual([two])
+
+    for (const hook of hooks) hook.unmount()
+    await Promise.resolve()
+    expect(named()).toEqual([two, []])
   })
 
   it('drops the early answers of index.html when the socket opens before a hook took them', async () => {

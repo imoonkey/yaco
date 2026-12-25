@@ -34,6 +34,11 @@ vi.mock('../projects', () => ({
 }))
 
 vi.mock('../worktree', () => ({ forgetDirty: vi.fn() }))
+const limit = vi.hoisted(() => ({ reached: false }))
+vi.mock('../tree-watcher', async (importOriginal) => {
+  const { watchTree } = await importOriginal<typeof import('../tree-watcher')>()
+  return { watchTree: (...args: Parameters<typeof watchTree>) => ({ ...watchTree(...args), isComplete: () => !limit.reached }) }
+})
 vi.mock('../session-reconciler', () => ({ endReconcilerRest: vi.fn() }))
 
 vi.mock('../agent', () => ({
@@ -58,6 +63,8 @@ import { endReconcilerRest } from '../session-reconciler'
 import { clearGitignoreCache, getProjectGitignore } from '../gitignore'
 import {
   ensureWorktreeWatched,
+  NO_WATCH_SIGNAL_MS,
+  showWorktrees,
   startProjectWatchers,
   stopProjectWatchers,
   hardVerdict,
@@ -357,6 +364,55 @@ describe('ensureWorktreeWatched', () => {
 
     expect(clearGitignoreCache).toHaveBeenCalledWith(a)
     expect(clearGitignoreCache).not.toHaveBeenCalledWith(b)
+  })
+
+  it('keeps each checkout that a page shows, and the three newest of the others', async () => {
+    const [page, other] = [{}, {}]
+    const paths = [await makeWorktree('a'), await makeWorktree('b')]
+    const [a, b] = paths
+    showWorktrees(page, paths.map(worktree => ({ project: 'p', worktree })))
+    showWorktrees(other, [{ project: 'p', worktree: a }])
+    for (const slug of ['c', 'd', 'e', 'f']) paths.push(await makeWorktree(slug))
+    expect(__watchedWorktreesForTests()).toEqual([a, b, ...paths.slice(3)])
+
+    mock.emitCalls = []
+    writeFileSync(join(a, 'src', 'app.ts'), 'export const x = 1')
+    await vi.waitFor(() => expect(mock.emitCalls).toContain('filetree'), { timeout: 2000 })
+
+    showWorktrees(page, [])
+    await vi.waitFor(() => expect(__watchedWorktreesForTests()).toEqual([a, ...paths.slice(3)]))
+    showWorktrees(other, [])
+    await vi.waitFor(() => expect(__watchedWorktreesForTests()).toEqual(paths.slice(3)))
+  })
+
+  it('leaves no watch of a checkout that later requests closed before it was set', async () => {
+    const paths = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(slug => join(root, slug))
+    for (const path of paths) mkdirSync(path)
+    await Promise.all(paths.map(path => ensureWorktreeWatched(path, { project: 'p', worktree: path })))
+    await sleep(400)
+    mock.emitCalls = []
+    for (const path of paths.slice(0, 4)) writeFileSync(join(path, 'file'), 'x')
+    await sleep(400)
+    expect(mock.emitCalls).toEqual([])
+  })
+
+  it('signals from time to time for a checkout with folders that have no watch', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      await startProjectWatchers([])
+      const path = await makeWorktree('a')
+      const scopes = [{ project: 'p', worktree: path }]
+      mock.signals = []
+      vi.advanceTimersByTime(NO_WATCH_SIGNAL_MS)
+      await sleep(20)
+      expect(mock.signals.filter(s => s.scopes)).toEqual([])
+      limit.reached = true
+      vi.advanceTimersByTime(NO_WATCH_SIGNAL_MS)
+      await vi.waitFor(() => expect(mock.signals.filter(s => s.scopes)).toEqual([{ channel: 'filetree', scopes }, { channel: 'git', scopes }]))
+    } finally {
+      limit.reached = false
+      vi.useRealTimers()
+    }
   })
 
   it('never evicts a registered project that shares the path', async () => {

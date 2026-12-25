@@ -1,11 +1,17 @@
 import type { WebSocket } from 'ws'
 import { addSSEClient, boundedWriter, removeSSEClient, sendMissed } from './notify'
 import { SSE_HEARTBEAT_MS } from './constants'
+import { openShownWorktrees } from './open-worktree'
+import { showWorktrees } from './project-watcher'
 
-function parseMissed(message: string): number | null {
+type PageMessage = { missedMs: number } | { shown: { project: string; worktree: string }[] }
+
+function parseMessage(message: string): PageMessage | null {
   try {
-    const { missedMs } = JSON.parse(message) as { missedMs?: unknown }
-    return typeof missedMs === 'number' ? missedMs : null
+    const { missedMs, shown } = JSON.parse(message) as { missedMs?: unknown; shown?: unknown }
+    if (typeof missedMs === 'number') return { missedMs }
+    if (!Array.isArray(shown) || shown.some(s => typeof s?.project !== 'string' || typeof s.worktree !== 'string')) return null
+    return { shown: shown.map(({ project, worktree }) => ({ project, worktree })) }
   } catch {
     return null
   }
@@ -23,11 +29,13 @@ export function sendNotifications(ws: WebSocket): void {
   ws.on('close', () => {
     clearInterval(heartbeat)
     removeSSEClient(writer)
+    showWorktrees(writer, [])
   })
-  ws.on('message', (message) => {
-    const missedMs = parseMissed(String(message))
-    if (missedMs === null) console.warn('[ws] notifications: unknown message')
-    else sendMissed(writer, missedMs)
+  ws.on('message', (raw) => {
+    const message = parseMessage(String(raw))
+    if (message === null) console.warn('[ws] notifications: unknown message')
+    else if ('missedMs' in message) sendMissed(writer, message.missedMs)
+    else openShownWorktrees(writer, message.shown).catch(err => console.warn('[ws] notifications: shown worktrees:', err))
   })
   addSSEClient(writer, true)
 }

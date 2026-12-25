@@ -187,6 +187,7 @@ Behavior:
 - One WebSocket to `/ws/notifications` for each page. It is not an `EventSource`: a browser opens at most 6 HTTP/1.1 connections to one server for all its pages, so 6 pages would block each other request. `refresh:scoped` names the projects that changed, and `refresh` fires each callback of its channel
 - Manual reconnect with exponential backoff (1s → 4s, plus a random part of the same size) when the socket closes
 - When a socket opens: if the hooks asked for their data less than 50 s ago (the start of the page or a wake) and no socket and no read failed since then (`readFailed`), it asks the server only for the events that it missed (`missedMs`). Else it fires all refresh callbacks
+- It tells the server which worktrees the mounted hooks show (each `scope` with a `worktree`), at each change and on each new socket, so that the server keeps their watches
 - Trailing-edge debounce (150ms) on refresh events, for each channel and scope — prevents fetch cascades during rapid file changes (server already debounces at 200ms)
 - Routes the `attention` event (live part of the server-projected `AttentionSnapshot`, Facet B) **directly** to listeners — not via the document-hidden-gated polling path — so a backgrounded tab still receives it and can fire OS interrupts
 - Routes `ui-state:changed` and `chat` events to their listeners at once too; `refresh` events go to the callbacks of their channel, debounced
