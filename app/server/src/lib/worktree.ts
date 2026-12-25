@@ -134,10 +134,20 @@ function isRegistered(dir: string, registered: Set<string>): boolean {
   }
 }
 
-async function branchAheadBehind(primaryRoot: string): Promise<Map<string, AheadBehind>> {
+/** Null in a repo with neither: there is nothing to count against. */
+async function baseBranch(primaryRoot: string): Promise<string | null> {
+  try {
+    const out = await git(ONCE, primaryRoot, ['for-each-ref', '--count=1', '--format=%(refname:short)', 'refs/heads/main', 'refs/heads/master'])
+    return out.trim() || null
+  } catch {
+    return 'main'
+  }
+}
+
+async function branchAheadBehind(primaryRoot: string, base: string): Promise<Map<string, AheadBehind>> {
   const counts = new Map<string, AheadBehind>()
   try {
-    const out = await git(ONCE, primaryRoot, ['for-each-ref', '--format=%(refname) %(ahead-behind:main)', 'refs/heads'])
+    const out = await git(ONCE, primaryRoot, ['for-each-ref', `--format=%(refname) %(ahead-behind:${base})`, 'refs/heads'])
     for (const line of out.split('\n')) {
       const [ref, ahead, behind] = line.split(' ')
       if (ref && ahead !== undefined && behind !== undefined) {
@@ -150,9 +160,9 @@ async function branchAheadBehind(primaryRoot: string): Promise<Map<string, Ahead
 
 const lastCounts = new Map<string, AheadBehind>()
 
-async function readAheadBehind(repo: string, absPath: string): Promise<AheadBehind> {
+async function readAheadBehind(repo: string, absPath: string, base: string): Promise<AheadBehind> {
   try {
-    return parseAheadBehind(await git(`${repo} counts`, absPath, ['rev-list', '--count', '--left-right', 'main...HEAD']))
+    return parseAheadBehind(await git(`${repo} counts`, absPath, ['rev-list', '--count', '--left-right', `${base}...HEAD`]))
   } catch (e) {
     return ((e as ExecFileException).killed && lastCounts.get(absPath)) || { ahead: 0, behind: 0 }
   }
@@ -222,12 +232,14 @@ export async function worktreeStatuses(
   worktrees: Array<{ path: string; branch: string }>,
   onLate?: () => void,
 ): Promise<WorktreeStatus[]> {
+  // Before the slow reads take each slot.
+  const base = await baseBranch(primaryRoot)
   const [branchCounts, dirty] = await Promise.all([
-    branchAheadBehind(primaryRoot),
+    base === null ? null : branchAheadBehind(primaryRoot, base),
     dirtyFlags(primaryRoot, worktrees.map(w => w.path), onLate),
   ])
   return Promise.all(worktrees.map(async ({ path, branch }, i) => {
-    const aheadBehind = branchCounts.get(branch) ?? await readAheadBehind(primaryRoot, path)
+    const aheadBehind = base === null ? { ahead: 0, behind: 0 } : branchCounts?.get(branch) ?? await readAheadBehind(primaryRoot, path, base)
     lastCounts.set(path, aheadBehind)
     return { active: true, dirty: dirty[i], branch, ...aheadBehind }
   }))

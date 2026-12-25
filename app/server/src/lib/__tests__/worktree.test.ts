@@ -339,6 +339,31 @@ describe('getWorktreeStatuses', () => {
   })
 })
 
+describe('the base of the counts', () => {
+  const countsWith = async (branches: string) => {
+    existsSyncMock.mockReturnValue(true)
+    execFileMock.mockImplementation((_cmd: string, args: string[], _opts: unknown, cb: Function) => {
+      if (args[0] !== 'for-each-ref') cb(null, '', '')
+      else if (args.includes('--count=1')) cb(null, branches, '')
+      else if (args[1].includes('ahead-behind:master')) cb(null, 'refs/heads/a 3 1\nrefs/heads/b 0 2\n', '')
+      else cb(new Error('no such branch'))
+    })
+    const statuses = await worktreeStatuses('/base', [{ path: '/base/a', branch: 'a' }, { path: '/base/b', branch: 'b' }])
+    return statuses.map(({ ahead, behind }) => [ahead, behind])
+  }
+  const revLists = () => execFileMock.mock.calls.filter(([, args]) => args[0] === 'rev-list')
+
+  it('is master in a repo without main', async () => {
+    expect(await countsWith('master\n')).toEqual([[3, 1], [0, 2]])
+    expect(revLists()).toHaveLength(0)
+  })
+
+  it('starts no git process for each worktree in a repo with neither', async () => {
+    expect(await countsWith('')).toEqual([[0, 0], [0, 0]])
+    expect(revLists()).toHaveLength(0)
+  })
+})
+
 // --- git spawn concurrency ---
 
 describe('git concurrency', () => {
@@ -499,7 +524,7 @@ describe('worktreeStatuses', () => {
       setTimeout(() => cb(new Error('timeout')), 5_000)
     })
     const failed = worktreeStatuses('/once', worktrees)
-    await vi.advanceTimersByTimeAsync(10_000)
+    await vi.advanceTimersByTimeAsync(15_000)
     expect((await failed)[0].dirty).toBe(false)
 
     await vi.advanceTimersByTimeAsync(12_000)
@@ -550,7 +575,7 @@ describe('worktreeStatuses', () => {
   it('a change during a read is in the next answer', async () => {
     const worktrees = many('/during', 1)
     const first = worktreeStatuses('/during', worktrees)
-    await vi.advanceTimersByTimeAsync(SPAWN_MS / 2)
+    await vi.advanceTimersByTimeAsync(SPAWN_MS * 1.5) // After the look for the base.
     forgetDirty('/during/wt0')
     const second = worktreeStatuses('/during', worktrees)
     await vi.advanceTimersByTimeAsync(1_000)
