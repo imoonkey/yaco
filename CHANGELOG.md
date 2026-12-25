@@ -40,6 +40,8 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Long chats** are faster: your prompts, a jump to an old one and a message that you send. The search of the
   browser finds only the part of the chat that is on the page. After a long time away, a chat opens where you read.
 - **Chat** shows your answers to a question, the reason of a refusal, and the patch that Codex asks for.
+- **Several agents side by side** get panes of equal width; a divider that you drag stays. `⌘ ⌃ 0` opens the next
+  session that needs you, and `⌘ K ⌘ ←/→` goes to the pane beside.
 - **Phone.** Back goes one step and stays in the app, small controls are easier to touch, and the lists
   show more rows on a screen. A notice of another agent is one line that covers no button, Send stays
   above the keyboard, and a half-made answer is there after a reload.
@@ -65,6 +67,10 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Diffs.** A renamed file showed as new as a whole, an image had no picture, and an open diff could stay old while
   the agent changed the same lines again. The files of a new folder are in Changes, each with its diff.
 - **More than three worktrees open** at the same time, in windows or on devices: each page follows the disk now.
+- **The next one that needs you.** The strip in the top bar stayed on the session that you had answered, until
+  the mouse left it. Now one click after the other goes through all that wait.
+- **Session keys** opened one more tab for each session on the way. The active tab is always in view, and a chat
+  keeps your place when its pane gets another width.
 - **Words after New.** What you typed while a session started was lost, and each space started one more session.
 - **History.** A session of a worktree went on in the main folder.
 - **Tasks** of a project that has `.yaco/` in its `.gitignore` update at once, not only once a minute.

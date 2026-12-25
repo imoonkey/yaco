@@ -10,6 +10,7 @@ const GROUPS: readonly Group[] = [
     shortcuts: [
       { keys: KEYS.project, label: 'Switch project' },
       { keys: KEYS.session, label: 'Switch session' },
+      { keys: KEYS.nextWaiting, label: 'Next session that needs you' },
       { keys: KEYS.cycleSession, label: 'Prev / next session' },
       { keys: KEYS.cycleTab, label: 'Prev / next editor tab' },
       { keys: KEYS.shortcuts, label: 'Shortcut cheatsheet' },
@@ -26,6 +27,7 @@ const GROUPS: readonly Group[] = [
       { keys: KEYS.agentView, label: 'Switch chat / terminal' },
       { keys: KEYS.split, label: 'Split focused group' },
       { keys: KEYS.splitOther, label: 'Split on other axis' },
+      { keys: KEYS.cycleGroup, label: 'Prev / next group' },
       { keys: KEYS.close, label: 'Close focused tab / group' },
       { keys: KEYS.editorView, label: 'Cycle editor view' },
       { keys: KEYS.voice, label: 'Record voice' },

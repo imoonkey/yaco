@@ -19,6 +19,8 @@ import type { FocusTarget, SplitSide, GroupPlacement } from '../workspace/contex
 import {
   normalizeDesktopTree,
   splitBeside,
+  shapeOf,
+  evenCenterGroups,
   closeGroup as closeGroupNode,
   ensureCenterGroup,
   moveLeaf,
@@ -375,6 +377,13 @@ function showNewTerminalTab(
 }
 
 export function instanceReducer(state: InstanceState, action: Action): InstanceState {
+  const next = reduceInstance(state, action)
+  return shapeOf(centerOf(next.panelLayout.desktop)) === shapeOf(centerOf(state.panelLayout.desktop))
+    ? next
+    : { ...next, panelLayout: evenCenterGroups(next.panelLayout) }
+}
+
+function reduceInstance(state: InstanceState, action: Action): InstanceState {
   switch (action.type) {
     case 'SET_PANEL_LAYOUT': {
       const raw = typeof action.update === 'function' ? action.update(state.panelLayout) : action.update

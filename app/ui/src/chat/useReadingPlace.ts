@@ -4,6 +4,8 @@ import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from '
 import { chatOwner, getChatSession, updateChatSession, type ReadingPlace } from './sessionStore'
 import { spanAround, toBlocks, visibleItems, type FrozenTail, type Transcript } from './transcript'
 
+const SCROLL_REST_MS = 100
+
 /** `height` is that of the list on the screen: when the chat goes, its header can go first,
  *  and the list then grows at its top. */
 function blockAtTop(scroller: HTMLElement, height: number): Pick<ReadingPlace, 'key' | 'top'> | null {
@@ -27,31 +29,63 @@ export function useReadingPlace(handle: string, { epoch, items }: Transcript, sc
     return span && { ...kept, frozen: { ...kept.frozen, span, laidFrom: Number.parseInt(kept.key, 10) } }
   })
   const shown = useRef<Pick<ReadingPlace, 'openRows'> & { frozen: FrozenTail | null }>({ frozen: null, openRows: new Set() })
-  const leaveAt = useCallback((frozen: FrozenTail | null, openRows: ReadonlySet<string>) => { shown.current = { frozen, openRows } }, [])
+  const reading = useRef<Pick<ReadingPlace, 'key' | 'top'> | null>(place)
+  const leaveAt = useCallback((frozen: FrozenTail | null, openRows: ReadonlySet<string>) => {
+    shown.current = { frozen, openRows }
+    if (frozen || !reading.current) return
+    reading.current = null
+    updateChatSession(handle, () => ({ place: null }))
+  }, [handle])
 
   useLayoutEffect(() => {
     const owner = chatOwner(handle)
     const scroller = scrollerRef.current!
-    const restore = () => {
-      const block = place && scroller.querySelector(`[data-block="${place.key}"]`)
-      if (block) scroller.scrollTop += block.getBoundingClientRect().top - scroller.getBoundingClientRect().top - place.top
+    const goBack = () => {
+      const at = reading.current
+      const block = at && scroller.querySelector(`[data-block="${at.key}"]`)
+      if (block) scroller.scrollTop += block.getBoundingClientRect().top - scroller.getBoundingClientRect().top - at.top
     }
-    restore()
+    goBack()
     let restored: number | null = scroller.scrollTop
-    let height = scroller.getBoundingClientRect().height
-    const observer = new ResizeObserver(() => {
-      // Again before the first paint: the composer fits its draft after this effect, and the list gets
-      // lower. That alone does not change `scrollTop`; a jump to the end does.
-      if (scroller.scrollTop === restored) restore()
-      restored = null
-      height = scroller.getBoundingClientRect().height
-    })
-    observer.observe(scroller)
-    return () => {
-      observer.disconnect()
+    let { width, height } = scroller.getBoundingClientRect()
+    const save = () => {
       const { frozen, openRows } = shown.current
       const at = frozen && blockAtTop(scroller, height)
+      reading.current = at
       updateChatSession(owner.name, () => ({ place: at && { epoch, frozen, openRows, ...at } }))
+    }
+    // Not only at the end: a split builds the pane again, and the new list reads the place before
+    // this one goes.
+    let rest: ReturnType<typeof setTimeout> | undefined
+    const onScroll = () => {
+      clearTimeout(rest)
+      rest = setTimeout(save, SCROLL_REST_MS)
+    }
+    let frame = 0
+    const observer = new ResizeObserver(() => {
+      const box = scroller.getBoundingClientRect()
+      if (box.width === 0) return
+      // Again before the first paint: the composer fits its draft after this effect, and the list gets
+      // lower. That alone does not change `scrollTop`; a jump to the end does.
+      if (scroller.scrollTop === restored) goBack()
+      restored = null
+      const isOtherWidth = box.width !== width
+      ;({ width, height } = box)
+      if (!isOtherWidth) return
+      // The rows below have other heights, and the scroller holds the bottom. Again in the next
+      // frame: a row that comes into view gets its real height only then.
+      goBack()
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(goBack)
+    })
+    observer.observe(scroller)
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      observer.disconnect()
+      cancelAnimationFrame(frame)
+      clearTimeout(rest)
+      scroller.removeEventListener('scroll', onScroll)
+      save()
     }
   }, [handle, epoch, place, scrollerRef])
 

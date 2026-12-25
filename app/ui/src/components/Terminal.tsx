@@ -118,6 +118,7 @@ const TERMINAL_RIGHT_CLIP_CUSHION_CELLS = 1
 
 type TerminalWithCore = XTerm & {
   _core?: {
+    _bufferService?: { buffer: { lines: { length: number; get: (y: number) => { resize: (cols: number) => void } | undefined } } }
     _renderService?: {
       clear?: () => void
       dimensions?: {
@@ -154,7 +155,11 @@ function fitTerminal(term: XTerm): void {
   if (term.cols === cols && term.rows === rows) return
 
   core?._renderService?.clear?.()
+  const isNarrower = cols < term.cols
   term.resize(cols, rows)
+  // In the alternate screen xterm keeps the cells after the last column, and the cushion shows them.
+  const lines = isNarrower ? core?._bufferService?.buffer.lines : undefined
+  for (let y = 0; lines && y < lines.length; y++) lines.get(y)?.resize(cols)
 }
 
 type TerminalInput =
@@ -525,7 +530,8 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     )
 
     term.attachCustomKeyEventHandler((event) => {
-      if (event.type === 'keydown') {
+      // A modifier alone can be the start of a key of the page.
+      if (event.type === 'keydown' && !['Meta', 'Control', 'Alt', 'Shift'].includes(event.key)) {
         onInteractRef.current?.()
       }
 

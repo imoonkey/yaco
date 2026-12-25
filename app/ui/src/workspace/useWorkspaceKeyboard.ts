@@ -2,11 +2,11 @@ import { useEffect, useCallback, useRef } from 'react'
 import type { UseVoiceReturn } from '../hooks/useVoice'
 import type { FileNode } from '../types'
 import { writeTextToClipboard } from '../lib/clipboard'
-import { isTyping } from '../lib/typing'
+import { isDialogOpen, isTyping } from '../lib/typing'
 import { hasChat, toggleAgentView } from '../chat/agentView'
 import { splitSideFromGeometry, orthogonalSide } from './panelInstance'
-import { editorTabsInGroup, tabsInGroup, editorTabView } from './panelLayoutModel'
-import type { LayoutNode } from '../hooks/workspaceTypes'
+import { centerOf, eachGroup, editorTabsInGroup, tabsInGroup, editorTabView } from './panelLayoutModel'
+import type { LayoutNode, TabsNode } from '../hooks/workspaceTypes'
 import { useWorkspaceCommands, useWorkspaceSelection, useWorkspaceLayout, useWorkspaceDataContext, useWorkspaceEnv, useOptionalWorkspacePanelResources } from './context'
 
 function findNodeType(nodes: FileNode[] | null, path: string): 'file' | 'dir' | null {
@@ -64,6 +64,8 @@ export function useWorkspaceKeyboard(opts: UseWorkspaceKeyboardOpts) {
   const setTabView = commands.setTabView
   const saveFile = commands.saveFile
   const closeGroup = commands.closeGroup
+  const focusPane = commands.focusPane
+  const setActiveGroup = commands.setActiveGroup
   const openRow = commands.openRow
   const openToSide = commands.openToSide
   const setShowSearch = commands.actions.setShowSearch
@@ -110,6 +112,21 @@ export function useWorkspaceKeyboard(opts: UseWorkspaceKeyboardOpts) {
       splitGroup(activeGroupId, side)
     }
 
+    const focusNextGroup = (step: 1 | -1) => {
+      const center = centerOf(panelLayout.desktop)
+      if (!center) return
+      const groups: TabsNode[] = []
+      eachGroup(center, (g) => groups.push(g))
+      const group = groups.at((groups.findIndex((g) => g.id === activeGroupId) + step) % groups.length)
+      if (!group) return
+      const tab = group.tabs.find((t) => t.instanceId === group.activeTab)
+      if (tab) focusPane(tab.kind, tab.instanceId)
+      else {
+        setActiveGroup(group.id)
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur() // Else the keys still go to the old pane.
+      }
+    }
+
     const handler = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase()
       // Any other key cancels the prefix and does its own work. A modifier alone is the start of
@@ -120,6 +137,12 @@ export function useWorkspaceKeyboard(opts: UseWorkspaceKeyboardOpts) {
           e.preventDefault()
           e.stopPropagation()
           splitFocusedPane(true)
+          return
+        }
+        if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+          e.preventDefault()
+          e.stopPropagation()
+          if (!isDialogOpen()) focusNextGroup(e.key === 'ArrowRight' ? 1 : -1)
           return
         }
       }
@@ -297,7 +320,7 @@ export function useWorkspaceKeyboard(opts: UseWorkspaceKeyboardOpts) {
     }
     window.addEventListener('keydown', handler, true)
     return () => window.removeEventListener('keydown', handler, true)
-  }, [actions, activeSession, activeEditorTab, activeEditorTabId, activeGroupId, panelLayout, canTogglePreview, closeFocusedSurface, closeGroup, openRow, editorVoiceEligible, explorerFocusedPath, fileTree, focusedPane, focusTarget, openToSide, recordEditor, recordTerminal, isMobile, orderedSessions, saveFile, setTabView, onToggleShortcutSheet, onToggleTextSearch, showSearch, splitGroup, terminalVoiceEligible, toggleActivity, toggleDock, toggleTasks, voice, setFocusTarget, setShowSearch])
+  }, [actions, activeSession, activeEditorTab, activeEditorTabId, activeGroupId, panelLayout, canTogglePreview, closeFocusedSurface, closeGroup, openRow, editorVoiceEligible, explorerFocusedPath, fileTree, focusedPane, focusPane, focusTarget, openToSide, setActiveGroup, recordEditor, recordTerminal, isMobile, orderedSessions, saveFile, setTabView, onToggleShortcutSheet, onToggleTextSearch, showSearch, splitGroup, terminalVoiceEligible, toggleActivity, toggleDock, toggleTasks, voice, setFocusTarget, setShowSearch])
 
   useEffect(() => {
     const handleBlur = () => { unlockCloseShortcut() }

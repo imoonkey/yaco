@@ -34,7 +34,7 @@ Top bar (hidden on mobile via `useIsMobile()` conditional rendering, 40px height
 
 ### Next Session
 
-`NextUp` shows the first item of **Needs you** that has a session, in the order of the bell, but not the session on the screen: its name, what it asks, and how many more wait. A click opens it, as a click on its row in the bell does, and leaves the focus where it is. With nothing to show, the strip is not there and its place stays empty. While a pointer or the focus is on the strip, its session does not change.
+`NextUp` shows the first item of **Needs you** that has a session, in the order of the bell, but not the session on the screen: its name, what it asks, and how many more wait. A click or `Cmd+Ctrl+0` opens it, as a click on its row in the bell does; the click does not take the focus itself. With nothing to show, the strip is not there and its place stays empty. While a pointer or the focus is on the strip, its session does not change, until a click opens it: then the strip shows the next one, so clicks without a move of the mouse go through all that wait. The second click of a double click does nothing.
 
 The strip gets the width that the quota rail and the controls leave, 560 px at most. Below 200 px it is not shown. The parts beside it do not move when it comes or goes.
 
