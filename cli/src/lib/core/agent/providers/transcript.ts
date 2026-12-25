@@ -40,6 +40,8 @@ export interface ChatPage {
 
 export interface PageContext extends Omit<SessionContext, "cwd"> {
   process?: string;
+  /** A `/compact` runs. */
+  compacting?: boolean;
   place?: SessionPlace | null;
   background?: BackgroundCount | null;
 }
@@ -188,6 +190,7 @@ async function pageContext(
   return {
     ...known,
     process: session.createdAt,
+    compacting: session.beforeCompact !== undefined,
     place: folder ? await readPlace(isResumed ? session.sessionPath : folder.path) : null,
     // It is only shown: no failure of it may hold back the chat.
     background: await readBackground(session, log.id, log.size, (from) => readBytes(log.file, from, log.size)).catch(() => null),

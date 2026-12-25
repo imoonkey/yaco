@@ -219,6 +219,19 @@ describe('the notice that a subagent finished', () => {
   })
 })
 
+describe('the sizes of a compaction', () => {
+  const sizes: ChatItem = { key: '1:0', ts: null, kind: 'compact_sizes', before: 260_178, after: 18_958 }
+  const compacted = (offset: number): ChatItem => ({ key: `${offset}:0`, ts: null, kind: 'notice', text: 'Conversation compacted' })
+  const texts = (...items: ChatItem[]) => toBlocks(items).map(block => (block.kind === 'message' && 'text' in block.item ? block.item.text : ''))
+  it('are in its line, also below the command, and in no other line', () => {
+    expect(texts(sizes, user(2, '/compact'), compacted(3), compacted(4)))
+      .toEqual(['/compact', 'Conversation compacted · 260k → 19k tokens', 'Conversation compacted'])
+  })
+  it('are no event, and nothing new for a reader', () => {
+    expect(lastEvent(page(0, 9, [user(1), sizes]))?.kind).toBe('user')
+  })
+})
+
 describe('the last event', () => {
   it('is not a line beside the conversation, nor the end of the turn', () => {
     expect(lastEvent(page(0, 9, [user(1), interrupted(2), info(3), turnEnd(4)]))?.kind).toBe('interrupted')

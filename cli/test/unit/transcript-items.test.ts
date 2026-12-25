@@ -372,6 +372,10 @@ describe("claude records", () => {
     expect(claude({ ...boundary, compactMetadata: { trigger: "manual" } })).toEqual([]);
     expect(claudeUser("<local-command-stdout>Compacted (ctrl+o to see full summary)\nPreCompact [x] completed</local-command-stdout>", { repeatsCompactSummary: true }))
       .toEqual([{ kind: "notice", text: "Conversation compacted" }]);
+    const sizes = { preTokens: 260_178, postTokens: 18_958 };
+    const known = { kind: "compact_sizes", before: 260_178, after: 18_958 };
+    expect(claude({ ...boundary, compactMetadata: { trigger: "manual", ...sizes } })).toEqual([known]);
+    expect(claude({ ...boundary, compactMetadata: { trigger: "auto", ...sizes } })).toEqual([known, { kind: "notice", text: "Conversation compacted" }]);
     const notice = [{ kind: "notice", text: "Conversation compacted" }];
     expect(claude(boundary)).toEqual(notice);
     expect(claude({ ...boundary, isMeta: true })).toEqual(notice);

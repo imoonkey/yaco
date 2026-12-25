@@ -8,9 +8,10 @@ export interface Work {
   /** For a session whose hooks name no turn. Absent while the page is not current. */
   statusStart?: string
   tools: RunningTool[]
+  compacting?: boolean
 }
 
-export function WorkingLine({ turnStart, statusStart, tools }: Work) {
+export function WorkingLine({ turnStart, statusStart, tools, compacting }: Work) {
   // The end of a turn is read before the status says it: the clock must not jump then.
   const [lastStart, setLastStart] = useState(turnStart)
   if (turnStart !== null && turnStart !== lastStart) setLastStart(turnStart)
@@ -19,7 +20,7 @@ export function WorkingLine({ turnStart, statusStart, tools }: Work) {
   return (
     <>
       <StateGlyph kind="works" />
-      <span className="shrink-0" style={{ color: 'var(--sol-text)' }}>Working{since === undefined ? '…' : <Clock since={since} />}</span>
+      <span className="shrink-0" style={{ color: 'var(--sol-text)' }}>{compacting ? 'Compacting' : 'Working'}{since === undefined ? '…' : <Clock since={since} />}</span>
       {newest && (
         <span data-testid="chat-running" title={newest.detail || newest.tool} className="min-w-0 truncate" style={{ color: 'var(--sol-text)' }}>
           · {newest.detail || newest.tool}

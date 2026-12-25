@@ -30,6 +30,8 @@ export type ChatContent =
   | { kind: "subagent"; callId: string; name: string; role?: string; agentId?: string }
   | SubagentStateContent
   | { kind: "interrupted" }
+  /** In tokens. The notice of the compaction comes after it, for a `/compact` in a later record. */
+  | { kind: "compact_sizes"; before: number; after: number }
   | { kind: "turn_end"; durationMs: number }
   | {
       kind: "tool";
@@ -387,9 +389,14 @@ function claudeLink(e: Json): LineLink {
   };
 }
 
+function claudeCompaction({ trigger, preTokens: before, postTokens: after }: Json = {}): ChatContent[] {
+  const sizes: ChatContent[] = Number.isSafeInteger(before) && Number.isSafeInteger(after) ? [{ kind: "compact_sizes", before, after }] : [];
+  return trigger === "manual" ? sizes : [...sizes, COMPACTED];
+}
+
 function claudeContents(e: Json): ChatContent[] {
   // Before the `isMeta` test: some of these records carry that flag.
-  if (e.type === "system" && e.subtype === "compact_boundary") return e.compactMetadata?.trigger === "manual" ? [] : [COMPACTED];
+  if (e.type === "system" && e.subtype === "compact_boundary") return claudeCompaction(e.compactMetadata);
   // The output of a `/compact`. Its boundary comes before the command.
   if (e.repeatsCompactSummary) return [COMPACTED];
   const peer = e.type === "user" ? claudePeerMessage(e.origin, e.message?.content) : null;

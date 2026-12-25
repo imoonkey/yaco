@@ -1,4 +1,5 @@
 import type { LiveText } from './live'
+import { formatTokens } from './tokens'
 
 export type ToolAction = 'run' | 'edit' | 'read' | 'other'
 
@@ -17,7 +18,10 @@ export type ChatItem = { key: string; ts: string | null; leaves?: number; folder
   /** `answers`: the `callId` of the questions that this reply in the terminal ends. */
   | { kind: 'info'; text: string; answers?: string[] }
   | { kind: 'thought'; text: string }
-  | { kind: 'interrupted' | 'branch' }
+  | { kind: 'interrupted' }
+  | { kind: 'branch' }
+  /** In tokens, for the notice of the compaction that comes after it. */
+  | { kind: 'compact_sizes'; before: number; after: number }
   | { kind: 'subagent'; callId: string; name: string; role?: string; agentId?: string }
   /** What it does from here on. It draws nothing: `subagents.ts` joins it to its row. */
   | { kind: 'subagent_state'; agentId: string; callId?: string; state: 'running' | 'done' | 'failed' | 'stopped'; durationMs?: number }
@@ -42,7 +46,8 @@ type ToolItem = ItemOf<'tool'>
 type ToolResultItem = ItemOf<'tool_result'>
 export type ThoughtItem = ItemOf<'thought'>
 export type SubagentItem = ItemOf<'subagent'>
-export type MessageItem = Exclude<ChatItem, ToolItem | ToolResultItem | ThoughtItem | SubagentItem | ItemOf<'branch' | 'subagent_state'>>
+type HiddenKind = 'branch' | 'subagent_state' | 'compact_sizes'
+export type MessageItem = Exclude<ChatItem, ToolItem | ToolResultItem | ThoughtItem | SubagentItem | ItemOf<HiddenKind>>
 
 /** A byte range of one log; offsets of two logs do not compare. `logId` is null while the session
  * has no log. */
@@ -67,13 +72,18 @@ export interface SessionContext {
   } | null
   mode?: { text: string; tone: 'bypass' | 'edits' | 'auto' | 'plan' | 'read' } | null
   place?: { path: string; branch: string | null } | null
+  /** A `/compact` runs. */
+  compacting?: boolean
   background?: { shell?: number; monitor?: number; agent?: number } | null
 }
 
 export const offsetOf = (item: ChatItem): number => Number.parseInt(item.key, 10)
 
+const isHidden = (item: ChatItem): item is ItemOf<HiddenKind> =>
+  item.kind === 'branch' || item.kind === 'subagent_state' || item.kind === 'compact_sizes'
+
 /** The other kinds answer nothing, so what was the last event before them still is. */
-const isEvent = (item: ChatItem): boolean => item.kind !== 'info' && item.kind !== 'turn_end' && item.kind !== 'branch' && item.kind !== 'subagent_state'
+const isEvent = (item: ChatItem): boolean => item.kind !== 'info' && item.kind !== 'turn_end' && !isHidden(item)
 
 export const isPrompt = (item: ChatItem | undefined): boolean => item?.kind === 'user' || item?.kind === 'agent'
 
@@ -172,11 +182,12 @@ export type ChatBlock =
   | { kind: 'tools'; key: string; steps: ToolStep[] }
   | { kind: 'subagents'; key: string; items: SubagentItem[] }
 
-const MESSAGE_KINDS: Record<Exclude<MessageItem['kind'], 'branch'>, true> = {
+const MESSAGE_KINDS: Record<MessageItem['kind'], true> = {
   user: true, agent: true, assistant: true, notice: true, recap: true, info: true, interrupted: true, turn_end: true,
 }
 
 const TURN_END_MIN_MS = 10_000
+const COMPACTED = 'Conversation compacted'
 
 const isWork = (block: ChatBlock): boolean =>
   block.kind === 'subagents' || (block.kind === 'tools' && callsOf(block.steps).length > 0)
@@ -198,8 +209,10 @@ export function toBlocks(items: ChatItem[]): ChatBlock[] {
   const blocks: ChatBlock[] = []
   const subagents = new Set<string>()
   let turnFrom = 0
+  let sizes = ''
   for (const item of items) {
-    if (item.kind === 'tool_result' || item.kind === 'branch' || item.kind === 'subagent_state') continue
+    if (item.kind === 'compact_sizes') sizes = ` · ${formatTokens(item.before)} → ${formatTokens(item.after)} tokens`
+    if (item.kind === 'tool_result' || isHidden(item)) continue
     if (item.kind === 'turn_end') {
       const at = item.durationMs < TURN_END_MIN_MS ? null : answerStart(blocks, turnFrom)
       if (at !== null) blocks.splice(at, 0, { kind: 'message', key: item.key, item })
@@ -217,7 +230,10 @@ export function toBlocks(items: ChatItem[]): ChatBlock[] {
     if (item.kind !== 'tool' && item.kind !== 'thought') {
       if (item.kind === 'interrupted') turnFrom = blocks.length + 1
       // A server that is newer than this page can send a kind that it does not know.
-      if (item.kind in MESSAGE_KINDS) blocks.push({ kind: 'message', key: item.key, item })
+      if (!(item.kind in MESSAGE_KINDS)) continue
+      const isCompacted = item.kind === 'notice' && item.text === COMPACTED
+      blocks.push({ kind: 'message', key: item.key, item: isCompacted ? { ...item, text: COMPACTED + sizes } : item })
+      if (isCompacted) sizes = ''
       continue
     }
     const step: ToolStep = item.kind === 'thought' ? { thought: item } : { tool: item, result: results.get(item.callId) }
@@ -404,7 +420,7 @@ export function visibleTail(page: ChatPage, sent: SentMessage[], preview: LiveTe
   sent: SentMessage[]; preview: LiveText | null; hasNew: boolean
 } {
   if (!frozen) return { sent, preview, hasNew: false }
-  const logged = page.items.some(item => item.kind !== 'branch' && item.kind !== 'subagent_state' && offsetOf(item) >= frozen.end)
+  const logged = page.items.some(item => !isHidden(item) && offsetOf(item) >= frozen.end)
   const written = preview !== null && preview.text !== frozen.preview?.text
   const sentSince = sent.some(({ id }) => !frozen.sent.some(held => held.id === id))
   return { sent: frozen.sent, preview: frozen.preview, hasNew: logged || written || sentSince }

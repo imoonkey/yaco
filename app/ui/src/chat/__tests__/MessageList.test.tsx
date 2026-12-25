@@ -112,6 +112,10 @@ describe('the preview', () => {
     mount([], { preview, work: { turnStart: null, statusStart: undefined, tools: [] } })
     expect(screen.getByTestId('chat-preview').nextElementSibling).toBe(screen.getByTestId('chat-working'))
   })
+  it('says that a compaction runs', () => {
+    mount([], { work: { turnStart: null, tools: [], compacting: true } })
+    expect(screen.getByTestId('chat-working').textContent).toBe('Compacting…')
+  })
   it('is no empty chat', () => {
     mount([], { preview })
     expect(screen.queryByText('No messages yet')).toBeNull()
