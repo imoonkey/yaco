@@ -1,16 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- the pure target resolver
    ships in this file alongside its sole consumer so it can be unit-tested directly */
-// GlobalVoiceControl — the desktop workspace's single voice mic, portaled by
-// WorkspaceScreen into an App-owned top-bar slot beside the notification bell
-// (design: Multi-Instance Panels §G). It is a mic that records into the live
-// idle target; the target *indicator* and its selector live in the ComposeTray
-// (see TargetSelector). The screen owns the one `useVoice`; this component is
-// presentational and drives it through the passed handlers.
-//
-// The target logic is pure (`resolveVoiceTarget`) so it is unit-tested without a
-// DOM: a voice take always has an unambiguous instance, and the default follows
-// focus (recently-focused kind's active instance, else the other kind's, else
-// the first eligible in order).
 import { LoaderCircle, Mic, Square } from 'lucide-react'
 import { chatOwner } from '../chat/sessionStore'
 import type { CapabilityState, InteractionState, VoiceTargetContext } from '../hooks/useVoice'
@@ -21,14 +10,11 @@ import { tabByInstance, editorTabView } from '../workspace/panelLayoutModel'
 
 export type VoiceInstanceKind = 'editor' | 'terminal'
 
-/** The editor tab an instance shows, or null (absent / a terminal tab). */
 export function editorVoiceTab(tree: LayoutNode, instanceId: string): GroupTab | null {
   const t = tabByInstance(tree, instanceId)
   return t && t.kind === 'editor' ? t : null
 }
 
-/** One eligible voice target: an editor pane showing an editable file, or a bound
- *  terminal pane. `filePath`/`sessionName` make the record context. */
 export type VoiceInstance = {
   kind: VoiceInstanceKind
   instanceId: string
@@ -42,7 +28,6 @@ export type ResolveVoiceTargetArgs = {
   terminalIds: string[]
   tree: LayoutNode
   terminalBindings: Record<string, string>
-  /** The active surface hides the editor (mobile tasks pane). */
   showingTasks: boolean
   activeEditorId: string
   activeTerminalId: string | null
@@ -51,12 +36,7 @@ export type ResolveVoiceTargetArgs = {
 
 const basename = (path: string): string => path.split('/').pop() || path
 
-/** An editor tab is an eligible voice target iff it shows a plain editable file: a
- *  real file tab (not a diff), not a previewable file in preview mode (markdown/
- *  html/image/pdf render a preview, not an Editor), and not hidden behind the tasks
- *  pane. The preview mode is read from the tab's OWN per-tab view. The single source
- *  of truth the resolver, target-loss, and confirm paths all share, so a take can
- *  only land where an Editor is actually mounted (§G). */
+/** Only where an Editor is mounted: not a diff, not a file in preview, not behind the tasks. */
 export function isEditorVoiceEligible(
   tab: GroupTab | null, showingTasks: boolean,
 ): boolean {
@@ -67,9 +47,6 @@ export function isEditorVoiceEligible(
   return true
 }
 
-/** Eligible instances (editors first, both in document order) + the resolved
- *  default target from focus: the recently-focused kind's active instance, else
- *  the other kind's, else the first eligible in order. */
 export function resolveVoiceTarget(args: ResolveVoiceTargetArgs): {
   instances: VoiceInstance[]
   target: VoiceInstance | null
@@ -104,8 +81,6 @@ export function resolveVoiceTarget(args: ResolveVoiceTargetArgs): {
   return { instances, target }
 }
 
-/** The frozen run target → the instance the indicator shows while a take is in
- *  flight (the live default is irrelevant once a take is bound to a pane). */
 export function instanceFromTarget(target: VoiceTargetContext | null): VoiceInstance | null {
   if (!target?.instanceId) return null
   if (target.surface === 'editor') {
@@ -116,15 +91,11 @@ export function instanceFromTarget(target: VoiceTargetContext | null): VoiceInst
   return { kind: 'terminal', instanceId: target.instanceId, label: sessionName, sessionName }
 }
 
-/** A chosen instance → the record/retarget context that routes a take to it (the
- *  inverse of `instanceFromTarget`). */
 export function targetContextOf(inst: VoiceInstance): VoiceTargetContext {
   return inst.kind === 'editor'
     ? { surface: 'editor', filePath: inst.filePath, instanceId: inst.instanceId }
     : { surface: 'terminal', owner: chatOwner(inst.sessionName!), instanceId: inst.instanceId }
 }
-
-// --- Component ------------------------------------------------------------
 
 type Visual = 'ready' | 'recording' | 'processing'
 
@@ -147,8 +118,6 @@ const MIC_LABEL: Record<Visual, string> = {
 type GlobalVoiceControlProps = {
   capability: CapabilityState
   state: InteractionState
-  /** The live idle target the mic records into; null disables the mic. The target
-   *  indicator + its selector live in the ComposeTray (TargetSelector). */
   target: VoiceInstance | null
   onRecord: () => void
   onStop: () => void
@@ -166,7 +135,6 @@ export function GlobalVoiceControl({
   const handleMic = () => {
     if (visual === 'recording') onStop()
     else if (visual === 'ready' && hasTarget) onRecord()
-    // 'processing' — a take is in flight; ignore.
   }
 
   return (

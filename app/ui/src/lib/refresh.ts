@@ -1,10 +1,9 @@
-/** The longest time that a run can hold the next one: a request can hang after a change
- *  of the network or a sleep of the device. */
+/** A request can hang after a change of the network or a sleep of the device. */
 const LIMIT_MS = 30_000
 
-/** Run `task` one at a time. Calls during a run share one more run after it, so the
- *  returned promise settles after a run that started after the call. At the limit `signal`
- *  aborts and the run counts as ended: the task must not use an answer after that. */
+/** Calls during a run share one more run after it, so the promise settles after a run that
+ * started after the call. At the limit `signal` aborts: the task must not use an answer after
+ * that. */
 export function coalesce(task: (signal: AbortSignal) => Promise<void>): () => Promise<void> {
   let running: Promise<void> | null = null
   let next: Promise<void> | null = null
@@ -30,7 +29,6 @@ export function coalesce(task: (signal: AbortSignal) => Promise<void>): () => Pr
   return call
 }
 
-/** `coalesce` for each key on its own: a slow run of one key does not hold the others. */
 export function coalesceEach(task: (key: string, signal: AbortSignal) => Promise<void>): (key: string) => Promise<void> {
   const calls = new Map<string, () => Promise<void>>()
   return (key) => {
@@ -40,7 +38,7 @@ export function coalesceEach(task: (key: string, signal: AbortSignal) => Promise
   }
 }
 
-/** `next`, or `prev` when both have the same JSON: React then has nothing to render. */
+/** With the same JSON `prev` stays, and React has nothing to render. */
 export function keepEqual<T>(prev: T, next: T): T {
   return JSON.stringify(prev) === JSON.stringify(next) ? prev : next
 }

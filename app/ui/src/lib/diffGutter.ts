@@ -10,13 +10,9 @@ import type { DecorationSet } from '@codemirror/view'
 import { StateField, StateEffect, RangeSetBuilder } from '@codemirror/state'
 import type { DiffHunk, ChangeType, DiffRow } from './parseDiff'
 
-// --- State Effects ---
-
 export const setDiffData = StateEffect.define<DiffHunk[]>()
 const toggleHunkPopup = StateEffect.define<{ id: string; anchorLine: number }>()
 const closePopup = StateEffect.define<null>()
-
-// --- State Field ---
 
 type DiffGutterState = {
   hunks: DiffHunk[]
@@ -49,8 +45,6 @@ const diffState = StateField.define<DiffGutterState>({
     return value
   },
 })
-
-// --- Gutter Markers ---
 
 class AddedMarker extends GutterMarker {
   toDOM() {
@@ -105,8 +99,6 @@ function openHunkAndScroll(view: EditorView, hunk: DiffHunk) {
   })
 }
 
-// --- Diff Gutter ---
-
 const diffGutter = gutter({
   class: 'cm-diff-gutter',
   lineMarkerChange(update) {
@@ -153,8 +145,6 @@ const diffGutter = gutter({
   },
 })
 
-// --- Line Decorations ---
-
 const addedLineDeco = Decoration.line({ class: 'cm-diff-added-line' })
 const modifiedLineDeco = Decoration.line({ class: 'cm-diff-modified-line' })
 
@@ -186,8 +176,6 @@ const lineDecorations = StateField.define<DecorationSet>({
   provide: f => EditorView.decorations.from(f),
 })
 
-// --- Popup helpers ---
-
 const TRUNCATE_ROWS = 20
 
 const BADGE_LABELS: Record<ChangeType, string> = {
@@ -213,7 +201,6 @@ function renderWordSegments(parent: HTMLElement, segments: { text: string; kind:
 
 function renderRow(row: DiffRow, body: HTMLElement) {
   if (row.kind === 'modified') {
-    // Old line
     const delEl = document.createElement('div')
     delEl.className = 'cm-diff-popup-line cm-diff-popup-del'
     const delNum = document.createElement('span')
@@ -223,7 +210,6 @@ function renderRow(row: DiffRow, body: HTMLElement) {
     renderWordSegments(delEl, row.oldSegments, 'color-mix(in srgb, var(--sol-tint-red) 25%, transparent)')
     body.appendChild(delEl)
 
-    // New line
     const addEl = document.createElement('div')
     addEl.className = 'cm-diff-popup-line cm-diff-popup-add'
     const addNum = document.createElement('span')
@@ -258,8 +244,6 @@ function renderRow(row: DiffRow, body: HTMLElement) {
   body.appendChild(el)
 }
 
-// --- Inline Popup Widget ---
-
 class DiffPopupWidget extends WidgetType {
   readonly hunk: DiffHunk
   readonly hunkIndex: number
@@ -279,11 +263,9 @@ class DiffPopupWidget extends WidgetType {
     const accentColor = BADGE_COLORS[this.hunk.type]
     wrap.style.borderLeftColor = accentColor
 
-    // Header
     const header = document.createElement('div')
     header.className = 'cm-diff-popup-header'
 
-    // Change badge
     const badge = document.createElement('span')
     badge.className = 'cm-diff-popup-badge'
     badge.textContent = BADGE_LABELS[this.hunk.type]
@@ -292,7 +274,6 @@ class DiffPopupWidget extends WidgetType {
     badge.style.fontSize = 'var(--text-ui-sm)'
     header.appendChild(badge)
 
-    // Hunk header text (with deletion context for deleted-only hunks)
     const headerText = document.createElement('span')
     if (this.hunk.type === 'deleted') {
       headerText.textContent = `${this.hunk.stats.deleted} lines deleted nearby`
@@ -303,14 +284,12 @@ class DiffPopupWidget extends WidgetType {
     headerText.style.opacity = '0.7'
     header.appendChild(headerText)
 
-    // Nav + close controls
     const controls = document.createElement('span')
     controls.style.marginLeft = 'auto'
     controls.style.display = 'flex'
     controls.style.gap = '4px'
     controls.style.alignItems = 'center'
 
-    // Prev button
     if (this.totalHunks > 1) {
       const prevBtn = document.createElement('button')
       prevBtn.className = 'cm-diff-popup-nav'
@@ -340,7 +319,6 @@ class DiffPopupWidget extends WidgetType {
       }
       controls.appendChild(nextBtn)
 
-      // Hunk counter
       const counter = document.createElement('span')
       counter.style.fontSize = 'var(--text-ui-xs)'
       counter.style.opacity = '0.6'
@@ -360,7 +338,6 @@ class DiffPopupWidget extends WidgetType {
     header.appendChild(controls)
     wrap.appendChild(header)
 
-    // Body
     const body = document.createElement('div')
     body.className = 'cm-diff-popup-body'
 
@@ -372,13 +349,11 @@ class DiffPopupWidget extends WidgetType {
       renderRow(row, body)
     }
 
-    // Show more button
     if (truncated) {
       const showMore = document.createElement('div')
       showMore.className = 'cm-diff-popup-showmore'
       showMore.textContent = `Show ${rows.length - TRUNCATE_ROWS} more lines`
       showMore.onclick = () => {
-        // Render remaining rows and remove button
         for (let i = TRUNCATE_ROWS; i < rows.length; i++) {
           renderRow(rows[i], body)
         }
@@ -422,8 +397,6 @@ const popupDecoration = StateField.define<DecorationSet>({
   provide: f => EditorView.decorations.from(f),
 })
 
-// --- Dismiss handlers ---
-
 const escapeKeymap = keymap.of([{
   key: 'Escape',
   run(view) {
@@ -446,8 +419,6 @@ const clickOutsideDismiss = EditorView.domEventHandlers({
     return false
   },
 })
-
-// --- Extension Factory ---
 
 export function diffGutterExtension() {
   return [

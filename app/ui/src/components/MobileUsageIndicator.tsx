@@ -1,7 +1,3 @@
-// Mobile usage chrome: a header icon that carries the peak quota number, opening
-// a bottom sheet with the SAME provider cards the desktop rail's popover shows
-// (single column). Mobile has no room for the desktop rail, so the icon is the
-// glance surface and the sheet is the detail.
 import { useMemo, useState, type ReactNode } from 'react'
 import { Gauge, RefreshCw, X } from 'lucide-react'
 import { DialogShell, useDialogClose } from './DialogShell'
@@ -65,7 +61,6 @@ function UsageSheet({ state, groups, onClose }: { state: UsageState; groups: Usa
       style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
       ariaLabelledBy="mobile-usage-title"
     >
-      {/* Grab handle — tapping it dismisses, matching the task-detail sheet. */}
       <SheetCloseButton className="flex shrink-0 cursor-pointer justify-center pt-2 pb-1" label="Close usage">
         <span className="h-1 w-10 rounded-full" style={{ backgroundColor: 'var(--sol-base1)' }} />
       </SheetCloseButton>

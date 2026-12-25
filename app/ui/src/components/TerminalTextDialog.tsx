@@ -1,10 +1,6 @@
-// TerminalTextDialog — the touch-device way to copy terminal output. xterm draws
-// to a canvas and owns touch gestures, so a phone cannot select text in it. This
-// dialog shows the session's tmux pane (scrollback included) in a native textarea,
-// where long-press selection and the OS copy menu work as usual; "Copy all" covers
-// the whole-buffer case in one tap. The textarea stays editable because iOS gives a
-// readOnly one no selection handles; `inputMode="none"` keeps the keyboard down, and
-// edits are a local scratch copy (handy for trimming before "Copy all").
+// xterm draws to a canvas and owns the touch, so a phone cannot select text in it. The textarea is
+// not readOnly, because iOS gives such a one no selection handles; `inputMode="none"` keeps the
+// keyboard down.
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -29,7 +25,6 @@ export function TerminalTextDialog({ sessionName, onClose }: { sessionName: stri
     return () => controller.abort()
   }, [sessionName])
 
-  // Open at the bottom, where the latest output is — the same view the terminal had.
   useEffect(() => {
     const el = textareaRef.current
     if (el && load.status === 'ready') el.scrollTop = el.scrollHeight

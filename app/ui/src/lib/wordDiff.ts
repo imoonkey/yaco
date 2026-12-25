@@ -1,7 +1,5 @@
 import { diffWordsWithSpace } from 'diff'
 
-// --- Types ---
-
 export type DiffSegment = {
   text: string
   kind: 'same' | 'added' | 'deleted'
@@ -12,8 +10,6 @@ export type DiffRow =
   | { kind: 'added'; key: string; oldLine: null; newLine: number; text: string }
   | { kind: 'deleted'; key: string; oldLine: number; newLine: null; text: string }
   | { kind: 'modified'; key: string; oldLine: number; newLine: number; oldText: string; newText: string; oldSegments: DiffSegment[]; newSegments: DiffSegment[] }
-
-// --- Word Diff ---
 
 export function computeWordDiff(
   oldLine: string,
@@ -38,14 +34,12 @@ export function computeWordDiff(
   return { oldSegments, newSegments }
 }
 
-// --- Line Pairing ---
-
 type RawChange = {
   type: 'add' | 'del' | 'normal'
   content: string
-  ln?: number   // add line number (new file)
-  ln1?: number  // normal line number (old file)
-  ln2?: number  // normal line number (new file)
+  ln?: number
+  ln1?: number
+  ln2?: number
 }
 
 export function pairChanges(changes: RawChange[], skipWordDiff = false): DiffRow[] {
@@ -102,7 +96,6 @@ export function pairChanges(changes: RawChange[], skipWordDiff = false): DiffRow
 
   for (const change of changes) {
     if (change.type === 'del') {
-      // If we had pending adds without dels, flush them first
       if (pendingAdds.length > 0 && pendingDels.length === 0) {
         flushPending()
       }

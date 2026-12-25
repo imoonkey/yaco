@@ -8,13 +8,7 @@ import type {
   InteractionState, CapabilityState, AppendText, FormatResult, VoiceProvider,
 } from '../hooks/useVoice'
 
-// The one compose surface for terminal/editor text entry: type, paste, or
-// record (one take at a time, inserted at the caret). Insert sends the draft to
-// the run's target (chosen via the header TargetSelector); ⌘/Ctrl+Enter is the
-// send key (plain Enter is a newline, so IME candidate-selection Enter never
-// mis-fires). Format polishes the whole draft via the LLM formatter (Undo sits
-// next to it). The tray only closes via the X / Esc — never an outside click.
-// The clipboard is only ever touched by the explicit Copy button.
+// Plain Enter is a newline and never sends: with an IME it selects a candidate.
 export function ComposeTray({
   target,
   instances,
@@ -65,27 +59,20 @@ export function ComposeTray({
   const isOpen = state !== 'idle'
   const [editText, setEditText] = useState('')
   const [formatting, setFormatting] = useState(false)
-  // Pre-format draft, kept while an Undo for the last Format is still offered.
   const [preFormat, setPreFormat] = useState<string | null>(null)
-  // Inline Format feedback (shown in the tray, not a toast — toasts can land far
-  // from the tray). { error:true } for failure, false for a benign "no change".
   const [formatNote, setFormatNote] = useState<{ text: string; error: boolean } | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const draftRef = useRef(editText)
   useEffect(() => { draftRef.current = editText }, [editText])
   const trayRef = useRef(0) // Counts the trays, so that a late format knows its own.
   useEffect(() => { if (!isOpen) trayRef.current++ }, [isOpen])
-  // Last known caret/selection in the draft — recorded text is spliced here.
   const caretRef = useRef<TextSelection | null>(null)
-  // Caret to apply after the next value change lands in the DOM (post-append).
   const pendingSelRef = useRef<number | null>(null)
 
-  // Insert a finished take's text at the caret when its key changes (adjust
-  // state during render — the canonical React derived-state pattern).
   const [prevAppendKey, setPrevAppendKey] = useState<number | null>(null)
   if (appendText && appendText.key !== prevAppendKey) {
     setPrevAppendKey(appendText.key)
-    setPreFormat(null) // a new take supersedes the prior format's Undo
+    setPreFormat(null)
     setFormatNote(null)
     setEditText(prev => {
       const { text, caret } = spliceText(prev, caretRef.current, appendText.text)
@@ -94,17 +81,14 @@ export function ComposeTray({
     })
   }
 
-  // Reset the draft when the tray closes (it stays mounted, returning null when
-  // idle) so the previous session's text never reappears. Render-phase
-  // derived-state, like the append above. prevAppendKey is kept (run-id keys are
-  // monotonic), so a stale appendText can't refill a fresh draft.
+  // The tray stays mounted while it is closed, so clear the draft here. `prevAppendKey` stays, or
+  // an old take would fill the new draft.
   const [prevOpen, setPrevOpen] = useState(isOpen)
   if (isOpen !== prevOpen) {
     setPrevOpen(isOpen)
     if (!isOpen) { setEditText(''); setPreFormat(null); setFormatNote(null) }
   }
 
-  // Auto-size: min ~50px, max 50vh.
   const autoSize = useCallback(() => {
     const el = textareaRef.current
     if (!el) return
@@ -114,14 +98,8 @@ export function ComposeTray({
   }, [])
   useEffect(() => { autoSize() }, [editText, autoSize])
 
-  // Move focus into the tray the moment it opens — including while a take is in
-  // flight — so the modal, not a background terminal, owns the keyboard. Without
-  // this the xterm keeps focus during recording and swallows Esc (it writes \x1b
-  // to the PTY and stops propagation), so DialogShell never sees it: Esc would
-  // leak into the terminal instead of closing the tray. On composing/recoverable
-  // also place the caret: after a take, just past the inserted text
-  // (pendingSelRef); on first open, at the end. DOM-only (no setState), keyed on
-  // prevAppendKey so it never fights live typing.
+  // Take the focus as soon as the tray opens, also during a recording: a terminal that keeps it
+  // swallows Esc, and the tray would not close.
   useEffect(() => {
     const el = textareaRef.current
     if (!el) return
@@ -133,7 +111,6 @@ export function ComposeTray({
     pendingSelRef.current = null
   }, [state, prevAppendKey])
 
-  // Track the caret/selection so a recorded take splices in at the right spot.
   const syncCaret = useCallback((e: React.SyntheticEvent<HTMLTextAreaElement>) => {
     const el = e.currentTarget
     caretRef.current = { start: el.selectionStart, end: el.selectionEnd }
@@ -149,9 +126,6 @@ export function ComposeTray({
     onConfirm(editText)
   }, [canInsert, onConfirm, editText])
 
-  // Format the whole draft via the LLM formatter; replace in place and keep the
-  // pre-format text so a flat Undo button (next to Format) can restore it.
-  // Outcome is reported inline (formatNote), never via a toast.
   const handleFormat = useCallback(async () => {
     const before = editText
     const tray = trayRef.current
@@ -204,7 +178,6 @@ export function ComposeTray({
       }}
     >
       <div>
-        {/* Header — target and take preferences stay visible throughout a run. */}
         <div style={HEADER_STYLE}>
           <TargetSelector
             target={target}
@@ -266,12 +239,10 @@ export function ComposeTray({
           placeholder="Type, paste, or record. ⌘/Ctrl+Enter to send, Esc to close."
         />
 
-        {/* No-speech / soft notice */}
         {notice && !errorMessage && (
           <div style={NOTICE_STYLE} role="status" aria-live="polite">{notice}</div>
         )}
 
-        {/* Error row — Retry re-sends the cached take */}
         {state === 'error' && errorMessage && (
           <div style={ERROR_ROW_STYLE} role="alert">
             <span>{errorMessage}</span>
@@ -279,7 +250,6 @@ export function ComposeTray({
           </div>
         )}
 
-        {/* Inline Format feedback (in the tray, not a toast) */}
         {formatNote && (
           <div
             style={{ ...NOTICE_STYLE, color: formatNote.error ? 'var(--sol-red)' : 'var(--sol-text-faint)' }}
@@ -290,8 +260,6 @@ export function ComposeTray({
           </div>
         )}
 
-        {/* One action row: input/transform on the left (Record, Format), output
-            on the right (Insert, Copy). Close is the header X (also backs up). */}
         <div style={ACTION_ROW_STYLE}>
           <div style={GROUP_STYLE}>
             {state === 'recording' ? (
@@ -363,8 +331,6 @@ export function ComposeTray({
     </DialogShell>
   )
 }
-
-// --- Styles ---
 
 const HEADER_STYLE: React.CSSProperties = {
   display: 'flex',
@@ -504,7 +470,6 @@ const FORMAT_BTN_STYLE: React.CSSProperties = {
   color: 'var(--sol-text)',
 }
 
-// Flat, subordinate to Format — quiet underlined link, no fill.
 const UNDO_BTN_STYLE: React.CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',

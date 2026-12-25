@@ -87,7 +87,6 @@ function ScheduleRow({ schedule, timeZone, onEdit, onChanged, onOpenSession }: {
   )
 }
 
-/** The agent sessions that start at set times, for all projects. */
 export function SchedulesDialog({ projects, activeProject, onOpenSession, onClose }: {
   projects: Project[]
   activeProject: string

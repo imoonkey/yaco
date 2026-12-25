@@ -68,8 +68,6 @@ export function ProjectList({
     if (isMobile) activeRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [isMobile, activeProject, projects])
 
-  // ProjectList shows projects only; the worktree selector lives in the Files
-  // header (design: §P2). Clicking a project just selects it.
   return (
     <div className={isMobile ? 'project-strip' : 'flex flex-col gap-0.5 px-1 py-1'}>
       {projects.map((project, idx) => {

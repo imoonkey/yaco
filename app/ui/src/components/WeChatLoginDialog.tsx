@@ -21,15 +21,10 @@ interface StatusResponse {
 const POLL_MS = 1500
 
 interface ChannelConfig {
-  /** Internal channel id used for the API base path (`/api/<id>`). */
   id: string
-  /** Title shown in the dialog header and tooltip. */
   label: string
-  /** Brand icon component for the dropdown row. */
   Icon: ComponentType<{ size?: number; strokeWidth?: number }>
-  /** Phases to keep polling fast for (1.5s). Other phases poll every 5s. */
   livePhases: string[]
-  /** Optional helper text shown under the QR (e.g. scan instructions). */
   qrHint: string
 }
 
@@ -293,11 +288,8 @@ function StatusRow({ label, value }: { label: string, value: string }) {
   )
 }
 
-/** Single merged header trigger for all messaging channels. Opens a dropdown
- *  to pick a channel, then shows that channel's dialog, where the channel can
- *  be switched on or off. Always renders: the on/off switch lives inside, so
- *  hiding the trigger while every channel is off would leave no way to turn one
- *  back on. */
+/** Always there: the switch of each channel is inside, so without it none could be turned on
+ * again. */
 export function ChannelsHeaderButton() {
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState<ChannelConfig | null>(null)
@@ -317,7 +309,6 @@ export function ChannelsHeaderButton() {
     setStatuses(Object.fromEntries(entries))
   }
 
-  // refresh() sets state only after its await — no synchronous cascading render.
   useEffect(() => { refresh() }, []) // eslint-disable-line react-hooks/set-state-in-effect
 
   const channels = Object.values(CHANNELS)

@@ -40,7 +40,6 @@ function loadProject(): string {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (raw) {
       const parsed = JSON.parse(raw)
-      // Tolerate old shape { view, project } — just read project
       const p = parsed.project ?? ''
       return p === 'all' ? '' : p
     }
@@ -137,16 +136,12 @@ function App() {
   const [showSchedules, setShowSchedules] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState<Project | null>(null)
 
-  // App/Workspace bridge state
   const [visibilityReport, setVisibilityReport] = useState<WorkspaceVisibilityReport | null>(null)
   const [attachIntent, setAttachIntent] = useState<AttachSessionIntent | null>(null)
   // The one voice. A dictation for Chat goes on while a project switch remounts the workspace.
   const voice = useVoice(dictate)
-  // Stable, App-owned top-bar slot the workspace portals its desktop voice control
-  // into (the control lives inside the workspace provider; the slot is App chrome).
   const [voiceSlot, setVoiceSlot] = useState<HTMLSpanElement | null>(null)
 
-  // Reconcile saved project order with the live project list (adjust during render).
   const [prevProjects, setPrevProjects] = useState(projects)
   if (projects !== prevProjects) {
     setPrevProjects(projects)
@@ -176,7 +171,6 @@ function App() {
     return ordered
   }, [projectOrder, projects])
 
-  // Resolve active project — fall back to first project if saved one doesn't exist
   const activeProject = useMemo(() => {
     if (projectName && orderedProjects.some(p => p.name === projectName)) return projectName
     return orderedProjects[0]?.name ?? ''
@@ -186,8 +180,6 @@ function App() {
 
   const currentProjectPath = orderedProjects.find(p => p.name === activeProject)?.path ?? ''
 
-  // Attention routing: clicking an item (toast / OS notification / bell row)
-  // switches to its project and attaches the session (if any).
   const openSession = useCallback((project: string, sessionName: string | undefined) => {
     setProjectName(project)
     if (sessionName) {
@@ -201,9 +193,6 @@ function App() {
   usePushNavigation(openSession)
   useEffect(() => { void syncPush() }, [])
 
-  // The active-viewing target (visible + focused + attached session) whose
-  // interrupts useAttention suppresses and auto-acks. Derived from the
-  // workspace's visibility report (its attached + shown session).
   const activeTarget = useMemo(
     () => (visibilityReport?.attachedSession && visibilityReport.terminalVisible
       ? { project: visibilityReport.projectName, sessionName: visibilityReport.attachedSession }
@@ -211,9 +200,6 @@ function App() {
     [visibilityReport],
   )
 
-  // Facet B — server-projected attention feed (bell sections, badges, interrupts).
-  // Voice read-back speaks the freshly-surfaced batch when foreground (useSpeech
-  // gates on enabled/supported, so this is a cheap no-op when off).
   const { supported: speechSupported, enabled: speechEnabled, setEnabled: setSpeechEnabled, speak } = useSpeech()
   const speakItems = useCallback(
     (items: AttentionItem[]) => speak(speechTextFor(items)),
@@ -236,13 +222,7 @@ function App() {
     onOpenChange: setBellOpen,
   }
 
-  // Project-list "Mark All Read" (per project, from the sidebar menu). Same contract
-  // as the bell-panel mark-all-read, scoped to one project: dismiss every surfaced
-  // Needs-you (ACT) row by its own generation and ack every surfaced Ready (REVIEW)
-  // row by its subject. Deliberately NOT an ack of the project — a project-scoped
-  // projectReadAt advance could pre-suppress a delegated block that escalates later
-  // (design r1 MAJOR-3) — and not recentClearedAt. REVIEW rows are still marked read
-  // via the per-subject acks, so nothing regresses.
+  // Row by row, not an ack of the project: that would also suppress a block that escalates later.
   const handleProjectMarkAllRead = useCallback((project: string) => {
     for (const item of snapshot.needsYou) {
       if (item.subject.project === project) dismissNeedsYou(item)
@@ -255,7 +235,6 @@ function App() {
     }
   }, [snapshot.needsYou, snapshot.ready, dismissNeedsYou, ackSession, ackTask])
 
-  // `proj::name` → the live row of the bell for each session that waits for the user.
   const sessionWaits = useMemo(() => {
     const waits = new Map<string, SessionWait>()
     const add = (items: AttentionItem[], kind: SessionWait['kind']) => {
@@ -266,11 +245,7 @@ function App() {
     return waits
   }, [snapshot.ready, snapshot.needsYou])
 
-  // Task chips for the active project's graph. The "blocked" chip lights ONLY from
-  // a LIVE Needs-you `task_blocked` — a dismissed or resolved one falls to Recent
-  // (muted past-tense) or is tombstoned, so reading `recent`/`ready` would wrongly
-  // keep the chip lit. The "done" chip lights from a `task_done` that reached
-  // Ready or Recent. Keyed by task id.
+  // Only a live row counts for "blocked": a dismissed or resolved one is in `recent`.
   const attentionTaskIds = useMemo(() => {
     const blocked = new Set<string>()
     const done = new Set<string>()
@@ -287,7 +262,6 @@ function App() {
     return { blocked, done }
   }, [snapshot, activeProject])
 
-  // Persist project selection
   useEffect(() => {
     if (activeProject) saveProject(activeProject) // Empty until the list is there.
   }, [activeProject])
@@ -350,7 +324,6 @@ function App() {
     }
   }, [orderedProjects, projectOrder, projects, refreshProjects])
 
-  // Cmd+1-9 switches sidebar project list (no 'all' entry)
   useEffect(() => {
     const projectNames = orderedProjects.map(p => p.name)
     const handler = (event: KeyboardEvent) => {

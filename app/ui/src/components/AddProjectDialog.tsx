@@ -24,8 +24,8 @@ function saveLastDir(path: string) {
   }
 }
 
-/** The project name for a folder: `my app` is `my-app`. Letters that are not ASCII stay, and
- *  the server says what is wrong: without them, two folders can get one name. */
+/** Letters that are not ASCII stay, and the server says what is wrong: without them, two folders
+ * can get one name. */
 function projectName(folder: string): string {
   return folder.replace(/[^\w.\-\u0080-\uffff]+/g, '-')
 }
@@ -47,7 +47,6 @@ export function AddProjectDialog({
   const listRef = useRef<HTMLDivElement>(null)
   const fetchId = useRef(0)
 
-  // Derive filtered entries from typed suffix after last /
   const lastSlash = path.lastIndexOf('/')
   const suffix = lastSlash >= 0 && lastSlash < path.length - 1
     ? path.slice(lastSlash + 1).toLowerCase()
@@ -56,13 +55,11 @@ export function AddProjectDialog({
     ? allEntries.filter(e => e.name.toLowerCase().startsWith(suffix))
     : allEntries
 
-  // Focus + select input on mount
   useEffect(() => {
     inputRef.current?.focus()
     inputRef.current?.select()
   }, [])
 
-  // Fetch autocomplete when path ends with /
   const fetchEntries = useCallback(async (prefix: string) => {
     const id = ++fetchId.current
     setLoading(true)
@@ -80,9 +77,6 @@ export function AddProjectDialog({
     }
   }, [])
 
-  // Trigger fetch when path changes and ends with /. setAllEntries clears stale
-  // results and fetchEntries drives the async load (results set after its await);
-  // setHighlighted resets the keyboard cursor.
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (path.endsWith('/') && path.length > 1) {
@@ -93,7 +87,6 @@ export function AddProjectDialog({
   }, [path, fetchEntries])
   /* eslint-enable react-hooks/set-state-in-effect */
 
-  // Scroll highlighted item into view
   useEffect(() => {
     if (highlighted < 0 || !listRef.current) return
     const el = listRef.current.children[highlighted] as HTMLElement | undefined
@@ -151,7 +144,6 @@ export function AddProjectDialog({
 
   return (
     <DialogShell onClose={onClose} className="rounded-xl w-full mx-4" style={{ maxWidth: 480 }}>
-      {/* Header */}
       <div
         className="flex items-center justify-between px-4 h-10"
         style={{ borderBottom: '1px solid var(--sol-tab-bg)' }}
@@ -169,7 +161,6 @@ export function AddProjectDialog({
         </button>
       </div>
 
-      {/* Body */}
       <div className="px-4 py-3">
         <label className="block text-ui-sm font-medium mb-1" style={{ color: 'var(--sol-text)' }}>
           Path
@@ -193,7 +184,6 @@ export function AddProjectDialog({
           autoComplete="off"
         />
 
-        {/* Autocomplete dropdown */}
         {entries.length > 0 && (
           <div
             ref={listRef}
@@ -235,7 +225,6 @@ export function AddProjectDialog({
           </div>
         )}
 
-        {/* Empty state */}
         {!loading && entries.length === 0 && path.endsWith('/') && path.length > 1 && (
           <div className="mt-1 text-ui-sm px-1" style={{ color: 'var(--sol-text)' }}>
             No subdirectories
@@ -247,14 +236,12 @@ export function AddProjectDialog({
           </div>
         )}
 
-        {/* Loading */}
         {loading && (
           <div className="mt-1 text-ui-sm px-1" style={{ color: 'var(--sol-text)' }}>
             Loading…
           </div>
         )}
 
-        {/* Error */}
         {error && (
           <div className="mt-2 text-ui-sm px-1" style={{ color: 'var(--sol-red)' }}>
             {error}
@@ -262,7 +249,6 @@ export function AddProjectDialog({
         )}
       </div>
 
-      {/* Footer */}
       <div
         className="flex items-center justify-end gap-2 px-4 h-11"
         style={{ borderTop: '1px solid var(--sol-tab-bg)' }}

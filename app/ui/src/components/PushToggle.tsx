@@ -12,7 +12,6 @@ const DETAIL: Record<PushState, string> = {
   unsupported: 'Not supported. Push needs HTTPS and a browser with Web Push.',
 }
 
-/** Push notifications for this device: the state, and the switch when there is one. */
 export function PushToggle() {
   const [state, setState] = useState<PushState | null>(null)
   const [busy, setBusy] = useState(false)

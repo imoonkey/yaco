@@ -4,10 +4,6 @@ import { KEYS, withKeys } from '../lib/keys'
 
 type VisualState = 'ready' | 'recording' | 'processing'
 
-// The header mic. Clicking starts a take immediately (same as F5) — opening the
-// empty compose tray for typing/pasting is the separate launcher (mobile key
-// bar). Clicking while recording stops the take; while a take is in flight the
-// button is inert. The icon mirrors the shared voice state.
 function resolveVisualState(interaction: InteractionState): VisualState {
   switch (interaction) {
     case 'recording': return 'recording'
@@ -80,7 +76,6 @@ export function VoiceControl({
   const handleClick = () => {
     if (visual === 'recording') onStop()
     else if (visual === 'ready') onRecord()
-    // 'processing' (requesting permission / transcribing): a take is in flight — ignore.
   }
 
   return (

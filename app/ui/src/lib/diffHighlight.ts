@@ -4,28 +4,17 @@ import { languages } from '@codemirror/language-data'
 import { editorHighlight } from './editorTheme'
 import type { DiffSegment } from './parseDiff'
 
-/**
- * Per-line syntax highlighting for the diff viewer.
- *
- * Reuses the editor's Lezer parsers and `editorHighlight` HighlightStyle so the
- * diff matches the editor's colors. A diff only carries hunk fragments (not the
- * whole file), so each line is tokenized on its own — the same tradeoff GitHub
- * makes. Multi-line constructs (block comments, multi-line strings) may be
- * mis-highlighted, but single-line tokens (keywords, strings, numbers) are correct.
- */
+/** A diff has no complete file, so each line is tokenized alone: a block comment or a string of
+ * several lines can get wrong colors. */
 
-/** One syntax token: text plus the CSS class(es) `editorHighlight` assigns it. */
 export type SyntaxSpan = { text: string; cls: string }
 
-/** A render-ready span: syntax class plus whether it sits in a changed word. */
 export type HlSpan = { text: string; cls: string; changed: boolean }
 
-/** Tokenize a single line into syntax spans covering the whole text in order. */
 export type LineTokenizer = (text: string) => SyntaxSpan[]
 
-// `editorHighlight` generates obfuscated CSS classes (e.g. `.ͼ1`) and ships their
-// rules in a StyleModule. Inside CodeMirror `syntaxHighlighting()` mounts it; the
-// diff viewer can open without an editor, so mount the rules ourselves once.
+// CodeMirror mounts the rules of these classes only with an editor, and a diff can open without
+// one.
 let stylesInjected = false
 function ensureStyles() {
   if (stylesInjected) return
@@ -38,8 +27,6 @@ function ensureStyles() {
   stylesInjected = true
 }
 
-// One tokenizer per language, keyed by LanguageDescription name. Resolving and
-// loading a parser is async and shared across every line of a file.
 const tokenizerCache = new Map<string, Promise<LineTokenizer | null>>()
 
 function buildTokenizer(filePath: string): Promise<LineTokenizer | null> {
@@ -71,21 +58,10 @@ function buildTokenizer(filePath: string): Promise<LineTokenizer | null> {
   return promise
 }
 
-/**
- * Resolve a line tokenizer for `filePath`, or null when no language matches.
- * Safe to call on every diff render; loading is cached per language.
- */
 export function loadDiffHighlighter(filePath: string): Promise<LineTokenizer | null> {
   return buildTokenizer(filePath)
 }
 
-/**
- * Merge syntax spans with word-diff segments over the same line text.
- *
- * Syntax controls foreground (`cls`); the word diff controls a changed-word
- * background (`changed`). Both segmentations cover the identical string, so we
- * walk them together and cut a new span at every boundary of either side.
- */
 export function mergeSyntaxAndWord(syntax: SyntaxSpan[], segments: DiffSegment[]): HlSpan[] {
   const out: HlSpan[] = []
   let si = 0

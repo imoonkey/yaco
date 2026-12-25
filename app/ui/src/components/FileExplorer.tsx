@@ -25,7 +25,6 @@ function insertPendingNode(nodes: FileNode[], pending: FileNode): FileNode[] {
 /** The failure to tell of: that nothing is known of one matters most. */
 const worst = (failures: unknown[]) => failures.find(e => e instanceof NoAnswerError) ?? failures[0]
 
-/** Rename a node in the tree (update path, name, and children paths recursively) */
 function renameNodeInTree(nodes: FileNode[], oldPath: string, newPath: string): FileNode[] {
   const newName = newPath.split('/').pop() || ''
   return nodes.map(n => {
@@ -43,7 +42,6 @@ function renameNodeInTree(nodes: FileNode[], oldPath: string, newPath: string): 
   })
 }
 
-/** Recursively update path prefixes for all children under a renamed dir */
 function repathChildren(nodes: FileNode[], oldPrefix: string, newPrefix: string): FileNode[] {
   return nodes.map(n => {
     const newNodePath = newPrefix + n.path.slice(oldPrefix.length)
@@ -55,7 +53,6 @@ function repathChildren(nodes: FileNode[], oldPrefix: string, newPrefix: string)
   })
 }
 
-/** Remove a node from the tree by path */
 function removeNodeFromTree(nodes: FileNode[], path: string): FileNode[] {
   return nodes.filter(n => n.path !== path).map(n => {
     if (n.children) return { ...n, children: removeNodeFromTree(n.children, path) }
@@ -63,9 +60,7 @@ function removeNodeFromTree(nodes: FileNode[], path: string): FileNode[] {
   })
 }
 
-/** Move a node from one location to another in the tree */
 function moveNodeInTree(nodes: FileNode[], sourcePath: string, destDir: string): { tree: FileNode[]; newPath: string } | null {
-  // Find and extract the node
   let sourceNode: FileNode | null = null
   function findAndRemove(ns: FileNode[]): FileNode[] {
     return ns.filter(n => {
@@ -83,7 +78,6 @@ function moveNodeInTree(nodes: FileNode[], sourcePath: string, destDir: string):
     movedNode.children = repathChildren(movedNode.children, sourcePath, newPath)
   }
 
-  // Insert into destination
   if (!destDir) return { tree: [...trimmed, movedNode], newPath }
   function insertInto(ns: FileNode[]): FileNode[] {
     return ns.map(n => {
@@ -96,7 +90,6 @@ function moveNodeInTree(nodes: FileNode[], sourcePath: string, destDir: string):
   return { tree: insertInto(trimmed), newPath }
 }
 
-// --- FileExplorer component ---
 export interface FileExplorerHandle {
   createFile: (parentPath?: string) => void
   createFolder: (parentPath?: string) => void
@@ -140,13 +133,8 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
   const pendingRef = useRef(pendingCreate)
   pendingRef.current = pendingCreate
 
-  // P3 drop-remount: the workspace no longer remounts per worktree, so a worktree
-  // switch re-roots the explorer to a different working directory IN PLACE. Drop any
-  // armed interaction carried from the previous worktree — an open context menu, a
-  // pending create input, a delete confirmation — BEFORE the next paint: confirming it
-  // would run a destructive op (delete / move / rename / create) against the NEWLY
-  // selected worktree's tree, and the callbacks already close over the new worktree.
-  // useLayoutEffect resets pre-paint so no stale armed dialog is ever interactable.
+  // A worktree switch does not remount. Before the next paint, close the menu, the input and the
+  // confirmation of the old worktree: they would now change files of the new one.
   const worktreeRef = useRef(worktree)
   useLayoutEffect(() => {
     worktreeRef.current = worktree
@@ -195,7 +183,6 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
     }
   }, [])
 
-  // Sync external selection → tree (e.g. when clicking a tab)
   useEffect(() => {
     if (!treeRef.current) return
     if (selectedFile) {
@@ -283,7 +270,6 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
 
   const handleCopyAbsolutePath = useCallback((path: string) => {
     menu.close()
-    // worktree is the selected worktree's absolute path (null → the project root).
     const root = worktree ?? projectPath
     void writeTextToClipboard(`${root}/${path}`)
   }, [menu, projectPath, worktree])
@@ -293,7 +279,6 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
     void revealInFinder(projectName, path, worktree)
   }, [projectName, worktree, menu])
 
-  // react-arborist callbacks
   const onMove = useCallback(async ({ dragIds, parentId }: { dragIds: string[]; parentId: string | null; index: number }) => {
     if (!dragIds.length) return
     const destDir = parentId || ''
@@ -302,7 +287,6 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
       source,
       expectedNew: `${destDir}/${source.split('/').pop()}`,
     }))
-    // Optimistic: move nodes in tree
     patchTree?.(prev => {
       if (!prev) return prev
       let next = prev
@@ -329,7 +313,6 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
   }, [projectName, worktree, patchTree, refreshTree, onFileRenamed])
 
   const onCreate = useCallback(({ parentId, type }: { parentId: string | null; type: 'internal' | 'leaf' }) => {
-    // Open parent chain so the pending node will be visible
     if (parentId) {
       const segments = parentId.split('/')
       for (let i = 1; i <= segments.length; i++) {
@@ -372,13 +355,11 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
       }
       return
     }
-    // Validate rename
     if (!name.trim() || name.includes('..') || name.includes('/')) return
     const oldPath = id
     const parent = parentOf(oldPath)
     const newPath = parent ? `${parent}/${name}` : name
     if (newPath === oldPath) return
-    // Optimistic: rename in tree
     patchTree?.(prev => prev ? renameNodeInTree(prev, oldPath, newPath) : prev)
     try {
       await renameFile(projectName, oldPath, newPath, worktree)
@@ -395,9 +376,8 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
     return insertPendingNode(tree, { name: '', path: pendingCreate.path, type: pendingCreate.type })
   }, [tree, pendingCreate])
 
-  // Reset virtual-list scroll only on first load (null → data) to prevent
-  // stale scrollOffset leaving items below an empty gap. Do NOT reset on
-  // subsequent refetches — the tree reference changes with each change on disk.
+  // Only on the first load, where an old offset leaves an empty gap; later the tree changes with
+  // each change on disk.
   const hadTreeRef = useRef(!!tree)
   useEffect(() => {
     if (!hadTreeRef.current && tree && treeRef.current?.list?.current) {
@@ -415,7 +395,6 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
     },
     expandToPath: (folderPath) => {
       if (!treeRef.current) return
-      // Open all ancestors using string IDs — works without node visibility
       const parts = folderPath.split('/')
       for (let i = 1; i <= parts.length; i++) {
         treeRef.current.open(parts.slice(0, i).join('/'))

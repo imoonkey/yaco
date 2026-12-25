@@ -1,6 +1,4 @@
-// Brand glyphs not shipped by lucide-react. Single-path Simple Icons
-// (https://simpleicons.org, CC0) rendered with fill="currentColor" so they
-// inherit the surrounding text color like any lucide icon.
+// From Simple Icons (https://simpleicons.org, CC0).
 type BrandIconProps = { size?: number; strokeWidth?: number }
 
 export function WeChatIcon({ size = 24 }: BrandIconProps) {

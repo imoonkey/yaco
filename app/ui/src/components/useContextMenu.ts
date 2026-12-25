@@ -2,8 +2,6 @@ import { useState, useCallback, useRef, useEffect } from 'react'
 import type { MenuPosition, ContextMenuHandlers } from './Menu'
 import { nativeContextMenuDisabledProps } from './nativeContextMenu'
 
-// --- Context-menu controller hook (open/close + element handler binding) ---
-
 const LONG_PRESS_MS = 350
 const LONG_PRESS_MOVE_TOLERANCE_PX = 10
 const TOUCH_MENU_ARM_DELAY_MS = 120
@@ -69,12 +67,8 @@ export function useContextMenu() {
     setPosition({ x: e.clientX, y: e.clientY })
   }, [cleanupTouchGuard, clearArmTimer])
 
-  // Dismiss-safe left-click opener for a visible trigger button (e.g. the split
-  // button). A plain left-click that opens a menu would also bubble to the
-  // document `click` dismiss below and close it the instant it opens. Stopping
-  // propagation halts the synthetic AND native click at React's root container —
-  // an element BELOW `document` — so the dismiss listener never sees the opening
-  // click. The menu anchors under the trigger element. Use this, never `open`.
+  // The propagation must stop here: the click that opens the menu would reach the dismiss listener
+  // on `document` and close it at once.
   const openFromTrigger = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
@@ -105,8 +99,6 @@ export function useContextMenu() {
     }
   }, [])
 
-  /** Returns event handlers for an element — spread onto the target.
-   *  Optional `onOpen` is called when the menu opens (for setting per-item state). */
   const bind = useCallback((onOpen?: () => void): ContextMenuHandlers => ({
     ...nativeContextMenuDisabledProps,
     onContextMenu: (e) => {
@@ -156,7 +148,6 @@ export function useContextMenu() {
     },
   }), [cancelLp, cleanupTouchGuard, clearArmTimer, startTouchOpenGuard])
 
-  // Dismiss on outside click + Escape
   useEffect(() => {
     if (!position) return
     const dismiss = () => setExiting(true)

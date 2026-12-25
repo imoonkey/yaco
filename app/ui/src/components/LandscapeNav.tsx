@@ -35,7 +35,6 @@ export function LandscapeNav({
 
   return (
     <>
-      {/* Toggle button — in left margin, below iPhone rounded corner */}
       <button
         className="absolute z-50 flex items-center justify-center rounded-lg cursor-pointer"
         style={{
@@ -55,7 +54,6 @@ export function LandscapeNav({
         {open ? <X size={16} strokeWidth={2.5} /> : <Menu size={16} strokeWidth={2.5} />}
       </button>
 
-      {/* Horizontal nav panel — expands RIGHT from toggle */}
       {open && (
         <>
           <div className="absolute inset-0 z-40" onClick={close} />

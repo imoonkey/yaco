@@ -1,5 +1,3 @@
-// The per-provider quota cards — one card per provider, one meter per window.
-// Shared by the desktop rail popover (two columns) and the mobile sheet (one).
 import { Clock3 } from 'lucide-react'
 import { ProviderIcon } from './SessionIcons'
 import {

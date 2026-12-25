@@ -1,7 +1,5 @@
 export interface TextSelection { start: number; end: number }
 
-/** Put dictated text into `text` in place of the selection, or at the end when there
- *  is none. A space keeps it apart from the words around it. */
 export function spliceText(
   text: string, selection: TextSelection | null, insert: string,
 ): { text: string; caret: number } {

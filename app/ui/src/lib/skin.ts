@@ -40,7 +40,6 @@ function apply(next: Saved | null): void {
   listeners.forEach(listener => listener())
 }
 
-/** The id of the theme in use, null for Solarized. */
 export const getSkin = (): string | null => saved?.id ?? null
 
 export function subscribeSkin(listener: () => void): () => void {

@@ -4,7 +4,6 @@ export function getTheme(): ThemeId {
   return (localStorage.getItem('yaco-theme') as ThemeId) || 'light'
 }
 
-/** The bar of the browser or of the installed app has the color of the page. */
 export function paintBrowserBar(): void {
   const color = getComputedStyle(document.documentElement).getPropertyValue('--sol-bg').trim()
   if (color) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color)

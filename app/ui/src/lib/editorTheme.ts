@@ -2,11 +2,6 @@ import { EditorView } from '@codemirror/view'
 import { HighlightStyle } from '@codemirror/language'
 import { tags } from '@lezer/highlight'
 
-/**
- * Static CodeMirror editor theme using CSS custom properties.
- * CSS vars cascade from :root / [data-theme="dark"] in index.css,
- * so theme switches are automatic — no compartment or remount needed.
- */
 export const editorTheme = EditorView.theme({
   '&': {
     backgroundColor: 'var(--sol-editor-bg)',
@@ -83,7 +78,6 @@ export const editorTheme = EditorView.theme({
   '.cm-nonmatchingBracket': {
     color: 'var(--sol-red)',
   },
-  // Diff gutter
   '.cm-diff-gutter': {
     width: '8px',
     minWidth: '8px',
@@ -112,14 +106,12 @@ export const editorTheme = EditorView.theme({
     borderRight: '6px solid var(--sol-red)',
     alignSelf: 'center',
   },
-  // Line tints
   '.cm-diff-added-line': {
     backgroundColor: 'color-mix(in srgb, var(--sol-tint-green) 6%, transparent)',
   },
   '.cm-diff-modified-line': {
     backgroundColor: 'color-mix(in srgb, var(--sol-tint-blue) 6%, transparent)',
   },
-  // Diff popup
   '.cm-diff-popup': {
     backgroundColor: 'var(--sol-editor-widget-bg)',
     border: '1px solid var(--sol-border)',
@@ -221,14 +213,6 @@ export const editorTheme = EditorView.theme({
   },
 })
 
-/**
- * Syntax highlighting using CSS custom properties.
- * HighlightStyle.define() generates CSS class rules (e.g. `.tok-keyword { color: ... }`),
- * so var() values cascade with data-theme — no compartment needed.
- *
- * In Solarized the accent colors (green, cyan, blue, etc.) are identical across light/dark.
- * Gray-scale colors (comments, modifiers) use semantic vars that flip per theme.
- */
 export const editorHighlight = HighlightStyle.define([
   { tag: tags.comment, color: 'var(--sol-syntax-comment)', fontStyle: 'italic' },
   { tag: [tags.string, tags.attributeValue, tags.monospace], color: 'var(--sol-cyan)' },

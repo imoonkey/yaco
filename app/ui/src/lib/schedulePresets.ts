@@ -1,6 +1,3 @@
-// The presets of the schedule form. The server knows only the cron text, so a preset is a
-// way to write one, and a text that fits a preset opens as that preset.
-
 export const PRESETS = ['hourly', 'daily', 'weekdays', 'weekly', 'custom'] as const
 export type Preset = (typeof PRESETS)[number]
 
@@ -12,11 +9,8 @@ export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday',
 
 export interface When {
   preset: Preset
-  /** `HH:MM`. Hourly uses only the minute. */
   time: string
-  /** 0 is Sunday. Only for weekly. */
   weekday: number
-  /** The text of the custom field. */
   cron: string
 }
 
@@ -34,8 +28,7 @@ export function toCron({ preset, time, weekday, cron }: When): string {
   }
 }
 
-/** `when` with another preset. A custom text starts from the times of the last preset. The
- *  time can be empty, or have one digit for the minute, while the user edits it. */
+/** The time can be empty, or have one digit for the minute, while the user edits it. */
 export function choosePreset(when: When, preset: Preset): When {
   const [hour, minute] = (when.time || DEFAULT_TIME).split(':')
   const next = { ...when, time: `${hour}:${minute.padStart(2, '0')}` }

@@ -32,7 +32,6 @@ export function isMarkdownFile(path: string): boolean {
   return MARKDOWN_EXTS.has(getExt(path))
 }
 
-// CSV/TSV — previewed as a table, edited as text like markdown.
 export function isDelimitedFile(path: string): boolean {
   return DELIMITED_EXTS.has(getExt(path))
 }

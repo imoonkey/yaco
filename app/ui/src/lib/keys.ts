@@ -6,7 +6,6 @@ const CTRL = isMac ? '⌃' : 'Ctrl'
 export const projectKeys = (n: number | string) => `${META} ${n}`
 export const sessionKeys = (n: number | string) => `${META} ${CTRL} ${n}`
 
-/** The keys of each action, as the user reads them: in the shortcut sheet, a tooltip or a hint. */
 export const KEYS = {
   project: projectKeys('1–9'),
   session: sessionKeys('1–9'),

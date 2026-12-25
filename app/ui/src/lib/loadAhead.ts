@@ -8,8 +8,8 @@ const whenIdle = (run: () => void) => {
   else setTimeout(run, 0) // Safari
 }
 
-/** Load parts of the app one after the other when the loaded page is idle, so that they are
- *  there at their first use, also after a deploy that removes their files. */
+/** One after the other in an idle page, so that they are there at their first use, also after a
+ * deploy that removes their files. */
 export function loadAhead(parts: (() => Promise<unknown>)[]): void {
   const next = ([load, ...rest]: typeof parts) => {
     if (!load) return

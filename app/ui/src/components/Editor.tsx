@@ -20,13 +20,11 @@ import { recordSuggestionEvent, type SuggestionEvent } from '../lib/editor/sugge
 import { isMarkdownFile } from '../lib/binaryFiles'
 import { offerCopy } from '../lib/offerCopy'
 
-// Inline suggestions are markdown-only and never run in read-only editors.
 function suggestionsEligible(filePath: string, readOnly: boolean, enabled: boolean): boolean {
   return enabled && !readOnly && isMarkdownFile(filePath)
 }
 
-// Marks transactions dispatched programmatically (server-driven content refreshes)
-// so the change listener can skip them instead of echoing them back as user edits.
+// Marks changes that come from the server, or the listener would report them as edits of the user.
 const ProgrammaticChange = Annotation.define<boolean>()
 
 
@@ -138,15 +136,10 @@ export function Editor({
   const syncActiveRef = useRef(false)
   const lastSelfReportedLineRef = useRef(viewportLine)
   const jumpRequestKeyRef = useRef<number | undefined>(undefined)
-  // Seeded with the key present at mount: an insert request is a one-shot event
-  // aimed at the editor that was live when it was produced. The screen keeps the
-  // last request in state, so a fresh mount must ignore it — replaying it here
-  // would duplicate the text at the new view's cursor (position 0).
+  // Seeded with the key at mount: the screen keeps the last request, and a new editor would insert
+  // it again.
   const insertRequestKeyRef = useRef<number | undefined>(insertRequestKey)
 
-  // Content-free suggestion metrics. The ref carries the latest (project,
-  // worktree) so the stable sink — captured once by the editor extension —
-  // always records under the active key without re-creating the extension.
   const metricsCtxRef = useRef<{ project?: string; worktree?: string | null }>({ project: projectName, worktree })
   const recordSuggestionRef = useRef((event: SuggestionEvent) => {
     const { project, worktree } = metricsCtxRef.current
@@ -258,12 +251,11 @@ export function Editor({
     viewRef.current = view
     contentRef.current = content
     if (!staticLang) loadDynamicLang(filePath, langCompartment, view)
-    // A new view only estimates its line heights. This read makes it measure and
-    // scroll to the line now, so the fractional offset uses real heights.
+    // A new view only estimates its line heights. This read makes it measure now, so that the
+    // offset uses real heights.
     view.lineBlockAtHeight(0)
     applyViewportLine(view, viewportLine)
 
-    // LERP-based scroll sync from Preview
     const EASE = 0.2
     let syncTarget = 0
     let syncRaf = 0
@@ -289,7 +281,6 @@ export function Editor({
       if (!syncRaf) syncRaf = requestAnimationFrame(lerpSync)
     })
 
-    // Cancel LERP on direct user interaction
     view.scrollDOM.addEventListener('wheel', cancelLerp, { passive: true })
     view.scrollDOM.addEventListener('touchstart', cancelLerp, { passive: true })
 
@@ -323,7 +314,7 @@ export function Editor({
     if (!view || content === contentRef.current) return
     contentRef.current = content
 
-    // Compute minimal change (common prefix/suffix) to preserve cursor position
+    // Only the part that differs, so that the cursor keeps its position.
     const oldText = view.state.doc.toString()
     let prefix = 0
     const minLen = Math.min(oldText.length, content.length)
@@ -335,7 +326,7 @@ export function Editor({
       newSuffix--
     }
 
-    if (prefix === oldText.length && prefix === content.length) return // identical
+    if (prefix === oldText.length && prefix === content.length) return
     view.dispatch({
       changes: { from: prefix, to: oldSuffix, insert: content.slice(prefix, newSuffix) },
       annotations: ProgrammaticChange.of(true),
@@ -345,7 +336,7 @@ export function Editor({
   useEffect(() => {
     const view = viewRef.current
     if (!view) return
-    // Skip if this viewport line is just our own scroll report echoing back
+    // Our own scroll report that comes back.
     if (viewportLine === lastSelfReportedLineRef.current) return
     applyingViewportRef.current = applyViewportLine(view, viewportLine)
   }, [viewportLine])
@@ -364,7 +355,6 @@ export function Editor({
     onViewportLineRef.current?.(readViewportLine(view))
   }, [jumpRequestKey, jumpToLine, jumpScroll])
 
-  // Insert text at cursor / replace selection as a single undoable edit
   useEffect(() => {
     const view = viewRef.current
     if (!view || insertText == null || insertRequestKeyRef.current === insertRequestKey) return
@@ -393,7 +383,6 @@ export function Editor({
   useEffect(() => {
     const view = viewRef.current
     if (!view) return
-    // disabled_after_shown: the toggle went off while a ghost was visible.
     if (prevAutocompleteRef.current && !autocompleteEnabled && view.dom.querySelector('.cm-inline-ghost')) {
       recordSuggestionRef.current('disabled_after_shown')
     }

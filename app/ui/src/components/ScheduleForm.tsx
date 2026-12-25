@@ -18,7 +18,6 @@ function Field({ label, className = '', children }: { label: string; className?:
   )
 }
 
-/** Create a schedule, or change or delete `schedule`. */
 export function ScheduleForm({ schedule, projects, defaultProject, timeZone, onDone, onCancel }: {
   schedule: Schedule | null
   projects: Project[]

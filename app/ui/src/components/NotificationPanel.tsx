@@ -26,13 +26,10 @@ function PanelCloseButton() {
   )
 }
 
-/** The row of the session list, with the project in place of the provider. */
 function Row({ item, muted, onClick, onDismiss }: {
   item: AttentionItem
   muted: boolean
   onClick: (item: AttentionItem) => void
-  /** When provided, render a per-row dismiss (×) that tombstones this generation
-   *  WITHOUT triggering the row's navigation (stops propagation). Needs-you only. */
   onDismiss?: (item: AttentionItem) => void
 }) {
   const accent = muted ? null : tierColor(item.tier)
@@ -93,7 +90,6 @@ function Section({
   onDismissItem,
 }: {
   label: string
-  /** The color of the number of rows; without it the header has no number. */
   tone?: string
   items: AttentionItem[]
   action?: React.ReactNode
@@ -119,13 +115,11 @@ function Section({
 
 const RETRY_MS = 5_000
 
-/** The Recent rows, read when the panel opens and again after each new snapshot: the
- *  server sends one when Recent changes. `recent` is `null` before the first answer, and
- *  `current` is false while the rows can be older than the snapshot. */
+/** Read again after each new snapshot: the server sends one when Recent changes. `current` is
+ * false while the rows can be older than the snapshot. */
 function useRecent(snapshot: AttentionSnapshot): { recent: AttentionItem[] | null; current: boolean; failed: boolean } {
   const [read, setRead] = useState<{ rows: AttentionItem[]; snapshot: AttentionSnapshot } | null>(null)
   const [failed, setFailed] = useState(false)
-  /** The snapshot on screen; `null` when the panel is closed. */
   const snapshotRef = useRef<AttentionSnapshot | null>(null)
   // `coalesce` calls nothing during render.
   // eslint-disable-next-line react-hooks/refs
@@ -173,7 +167,6 @@ export function NotificationPanel({
   const { needsYou, ready } = snapshot
   const { recent, current, failed } = useRecent(snapshot)
 
-  // Force a re-render every 60s so relative timestamps stay fresh.
   const [, setTick] = useState(0)
   useEffect(() => {
     const id = setInterval(() => setTick(t => t + 1), 60_000)
@@ -184,14 +177,11 @@ export function NotificationPanel({
   const empty = noRows && current
   const loading = recent === null || (noRows && !current)
 
-  // Clearing Recent clears every project that has a recent row.
   const clearRecent = () => {
     for (const project of new Set(recent?.map(item => item.subject.project))) onClear(project)
   }
 
-  // "Mark all read" clears both actionable sections (dismiss surfaced Needs-you +
-  // ack Ready). Render it once, on the TOPMOST non-empty actionable section, so it
-  // is reachable in a Needs-you-only snapshot (not just when Ready has rows).
+  // On the topmost section that has rows, so that it is there without a Ready row too.
   const markAllReadButton = (
     <button
       onClick={(e) => { e.stopPropagation(); onMarkAllRead() }}

@@ -1,5 +1,4 @@
-// The last catch for an error while drawing. Without it React removes the whole app, and
-// the page is blank.
+// Without it React removes the whole app after an error while drawing.
 import { Component, type ReactNode } from 'react'
 import { isReloading } from '../lib/staleBuild'
 

@@ -7,7 +7,6 @@ export function BadgeCount({
   className = '',
 }: {
   count: number
-  /** Tier color (red→orange→yellow). Null defaults to orange. */
   color?: BadgeColor
   className?: string
 }) {

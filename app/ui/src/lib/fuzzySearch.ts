@@ -41,8 +41,6 @@ function indexOf(files: SearchEntry[]): PathIndex {
   return index
 }
 
-/** The files that can be in the results, in the order of `files`: the best of those that
- *  `fuzzyScore` can score, and all others. */
 function candidates(files: SearchEntry[], terms: Term[], recentFiles: string[]): SearchEntry[] {
   const index = indexOf(files)
   const recency = new Map(recentFiles.map((f, i) => [f, i]))
@@ -79,13 +77,6 @@ function candidates(files: SearchEntry[], terms: Term[], recentFiles: string[]):
   return [...best.map(b => b.i), ...unscored].sort((a, b) => a - b).map(i => files[i]!)
 }
 
-/**
- * Fuzzy-search entries using fzf algorithm.
- * - Multi-term: spaces split into AND terms via extendedMatch
- * - Empty query: recent files first, then the order of the entries
- * - Path-aware: forward matching when query contains '/'
- * - Results capped at MAX_RESULTS
- */
 export function fuzzySearch(
   files: SearchEntry[],
   query: string,
@@ -119,7 +110,6 @@ export function fuzzySearch(
     .map(r => ({ entry: r.item, positions: r.positions }))
 }
 
-/** Map path-level positions to name-level positions for display */
 export function namePositions(entry: SearchEntry, pathPositions: Set<number>): Set<number> {
   const nameStart = entry.path.length - entry.name.length
   const result = new Set<number>()

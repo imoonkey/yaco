@@ -2,8 +2,6 @@ import { useEffect, useCallback, useRef } from 'react'
 import { Check } from 'lucide-react'
 import { nativeContextMenuDisabledProps, type NativeContextMenuDisabledProps } from './nativeContextMenu'
 
-// --- Shared types ---
-
 export type MenuPosition = { x: number; y: number }
 
 export type ContextMenuHandlers = {
@@ -13,8 +11,6 @@ export type ContextMenuHandlers = {
   onTouchEnd: (e: React.TouchEvent) => void
   onTouchCancel: () => void
 } & NativeContextMenuDisabledProps
-
-// --- Components ---
 
 export function Menu({ position, exiting, onExitDone, armed, focusOnOpen, children }: {
   position: MenuPosition
@@ -38,7 +34,6 @@ export function Menu({ position, exiting, onExitDone, armed, focusOnOpen, childr
     if (exiting) onExitDone?.()
   }, [exiting, onExitDone])
 
-  // Adjust position after first paint + optionally auto-focus first item.
   useEffect(() => {
     const el = menuRef.current
     if (!el) return
@@ -121,10 +116,7 @@ export function Menu({ position, exiting, onExitDone, armed, focusOnOpen, childr
 export function MenuItem({ label, danger, checked, radio, onClick }: {
   label: React.ReactNode
   danger?: boolean
-  /** When defined, the item is a checkbox: role=menuitemcheckbox, aria-checked, and a
-   *  leading Check icon (its slot is reserved when unchecked so labels stay aligned). */
   checked?: boolean
-  /** The item is one choice of a group. */
   radio?: boolean
   onClick: () => void
 }) {

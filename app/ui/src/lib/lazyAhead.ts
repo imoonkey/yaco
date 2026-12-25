@@ -1,7 +1,7 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react'
 
-/** `lazy` for a part that `ahead` can load before its first use. It then draws at once: no
- *  fallback, after which React holds the part back for up to 300 ms. */
+/** A part that `ahead` has loaded draws at once: after a fallback React holds the part back for
+ * up to 300 ms. */
 export function lazyAhead<P>(load: () => Promise<ComponentType<P>>): {
   Part: LazyExoticComponent<ComponentType<P>>
   ahead: () => Promise<unknown>

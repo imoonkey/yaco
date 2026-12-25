@@ -21,14 +21,10 @@ const EXIT_ANIM = {
   sheet: 'panel-slide-down 200ms ease-in both',
 } as const
 
-// --- Stack tracking: only the topmost shell handles Escape/Tab ---
 const shellStack: HTMLDivElement[] = []
 
-/** Context for children to trigger animated close instead of instant unmount. */
 const DialogCloseContext = createContext<(() => void) | null>(null)
 
-/** Call this inside a DialogShell child to get the animated-close function.
- *  Falls back to null if not inside a DialogShell. */
 // eslint-disable-next-line react-refresh/only-export-components
 export const useDialogClose = () => useContext(DialogCloseContext)
 
@@ -70,7 +66,6 @@ export function DialogShell({
     if (exiting) onClose()
   }, [exiting, onClose])
 
-  // Save trigger, auto-focus, register in stack, restore on unmount
   useEffect(() => {
     triggerRef.current = document.activeElement
     autoFocusRef?.current?.focus()
@@ -87,17 +82,15 @@ export function DialogShell({
     }
   }, [autoFocusRef])
 
-  // Escape dismissal + focus trap (only for topmost shell)
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       const el = shellRef.current
       if (!el) return
-      // Only topmost shell in the stack handles keyboard
+      // Only the topmost shell takes the keys.
       if (shellStack.length > 0 && shellStack[shellStack.length - 1] !== el) return
 
       if (e.key === 'Escape') { e.stopImmediatePropagation(); requestClose(); return }
 
-      // Focus trapping only for overlay (modal) shells
       if (!overlay || e.key !== 'Tab' || e.defaultPrevented) return
 
       const focusable = el.querySelectorAll<HTMLElement>(FOCUSABLE)
@@ -122,7 +115,6 @@ export function DialogShell({
     return () => document.removeEventListener('keydown', handler)
   }, [requestClose, overlay])
 
-  // Click-outside for non-overlay (panel) mode
   useEffect(() => {
     if (overlay) return
     const handler = (e: MouseEvent) => {

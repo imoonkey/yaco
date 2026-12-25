@@ -1,6 +1,5 @@
-// The score that fzf gives to a path, without the positions of the match. It reads flat
-// arrays, so that a search of ten thousands of paths takes milliseconds.
-// Only for plain terms and ASCII paths: `plainTerms` and `isScored` tell.
+// The score of fzf without the positions, in flat arrays, so that a search of ten thousands of
+// paths takes milliseconds. Only for what `plainTerms` and `isScored` accept.
 
 /** `fuzzyMatchV2` of fzf takes another algorithm above 100 * 1024 cells. */
 const MAX_TERM = 100
@@ -21,12 +20,10 @@ const UPPER = 2
 const DIGIT = 3
 
 export interface PathIndex {
-  /** The characters of all paths, one path after the other. */
   chars: Uint8Array
   lowerChars: Uint8Array
   /** What a match that starts at the character earns for its place. */
   bonus: Uint8Array
-  /** Path `i` is at `starts[i]` up to `starts[i + 1]`; empty when it is not scored. */
   starts: Uint32Array
 }
 
@@ -86,7 +83,7 @@ export function plainTerms(query: string): Term[] | null {
   }))
 }
 
-/** No match of the term scores more: the first character counts its bonus twice. */
+/** The first character counts its bonus twice. */
 export const maxScore = (term: Term): number => term.chars.length * MAX_PER_CHAR + BONUS_BOUNDARY
 
 // Two rows of the matrix of fzf: one row for each character of the term, and only the last
@@ -94,11 +91,8 @@ export const maxScore = (term: Term): number => term.chars.length * MAX_PER_CHAR
 const scoreRows = [new Int16Array(MAX_PATH + 1), new Int16Array(MAX_PATH + 1)] as const
 /** How many characters in a row match up to here; 0 when the match does not end here. */
 const runRows = [new Int16Array(MAX_PATH + 1), new Int16Array(MAX_PATH + 1)] as const
-/** Where each character of the term is found first, after the one before it. */
 const firsts = new Int32Array(MAX_TERM)
 
-/** The score of the best match of `term` in path `i`, or -1 when there is none or it is
- *  below `needed`. */
 export function scoreTerm({ chars, lowerChars, bonus, starts }: PathIndex, i: number, term: Term, needed: number): number {
   const text = term.caseSensitive ? chars : lowerChars
   const pattern = term.chars

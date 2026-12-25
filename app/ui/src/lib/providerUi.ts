@@ -1,27 +1,18 @@
-// Browser presentation policy keyed by provider. This is a UI-local superset of
-// the CLI provider catalog: it also carries `shell` and a generic terminal
-// fallback, neither of which is a CLI agent provider. It governs only what xterm
-// renders to a human — icons, contrast floors, and OSC suppression — never
-// detached-runtime behaviour, which the CLI provider config owns.
 export type ProviderIconKey = 'claude' | 'codex' | 'terminal'
 
 export interface ProviderUiConfig {
   label: string
   icon: ProviderIconKey
   terminal: {
-    // Codex renders prose in a light gray that washes out against the editor
-    // background, so it gets a high contrast floor; others render fine at 1.
+    // Codex writes prose in a light gray that is hard to read on the background of the editor.
     minimumContrastRatio: number
-    // app/server answers Codex OSC 10/11/12 color queries at the PTY bridge.
-    // Keep Codex pass-through as a fallback; Claude/shell queries are swallowed
-    // browser-side to avoid visible echoed color reports.
+    // The server answers the OSC 10/11/12 queries of Codex. The other queries stop here, or the
+    // shell shows the answer as text.
     suppressOscColorReportQuery: boolean
   }
   canStart: boolean
 }
 
-// Single source of truth for provider presentation. Adding a provider here is the
-// only edit needed for icons, terminal policy, and the startable controls below.
 const PROVIDER_UI = {
   claude: {
     label: 'Claude',
@@ -55,14 +46,11 @@ const FALLBACK_PROVIDER_UI: ProviderUiConfig = {
   canStart: false,
 }
 
-// Unknown provider ids fall back to the generic terminal entry so live/history
-// sessions for not-yet-configured providers still render.
 export function getProviderUi(provider?: string | null): ProviderUiConfig {
   if (!provider) return FALLBACK_PROVIDER_UI
   return (PROVIDER_UI as Record<string, ProviderUiConfig>)[provider] ?? FALLBACK_PROVIDER_UI
 }
 
-// Providers the session-creation controls may launch, in display order.
 export const startableProviders: ProviderId[] = (Object.keys(PROVIDER_UI) as ProviderId[]).filter(
   (id) => PROVIDER_UI[id].canStart,
 )

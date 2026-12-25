@@ -1,5 +1,5 @@
-// The one way for HTML that is made from a text into the page: a file, an agent or a
-// diagram chose the text, and a script in the page can do all that the app can do.
+// Each HTML that is made from a text goes through here: a file, an agent or a diagram chose the
+// text, and a script in the page can do all that the app can do.
 import DOMPurify, { type Config } from 'dompurify'
 
 // Of our own: mermaid adds hooks to the shared one.

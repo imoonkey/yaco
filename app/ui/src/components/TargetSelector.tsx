@@ -1,8 +1,3 @@
-// TargetSelector — the voice target dropdown shown in the ComposeTray header
-// (design: Multi-Instance Panels §G). It names the instance a confirmed take is
-// inserted into and lets the user re-point it: editors (file basename) and bound
-// terminals (session name), editors first. Re-pointing routes the next Insert to
-// the chosen pane — the target binds at Insert, not at record.
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, FileText, SquareTerminal } from 'lucide-react'
 import type { VoiceInstance, VoiceInstanceKind } from './GlobalVoiceControl'
@@ -14,9 +9,7 @@ export function InstanceIcon({ kind }: { kind: VoiceInstanceKind }) {
 }
 
 type TargetSelectorProps = {
-  /** The instance the next Insert routes into (the open run's current target). */
   target: VoiceInstance | null
-  /** Eligible instances the dropdown offers. */
   instances: VoiceInstance[]
   onSelect: (inst: VoiceInstance) => void
 }
@@ -25,7 +18,6 @@ export function TargetSelector({ target, instances, onSelect }: TargetSelectorPr
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLSpanElement>(null)
 
-  // Close the dropdown on an outside click (matches the bell/quick-open chrome).
   useEffect(() => {
     if (!open) return
     const onDown = (e: MouseEvent) => {
@@ -35,9 +27,7 @@ export function TargetSelector({ target, instances, onSelect }: TargetSelectorPr
     return () => document.removeEventListener('mousedown', onDown, true)
   }, [open])
 
-  // Re-pointing is allowed for the whole open lifecycle — even while recording —
-  // because the draft only routes to a pane at Insert (RETARGET just moves where
-  // it will land). The only gate is having somewhere to point.
+  // Also during a recording: the draft goes to its pane only at Insert.
   const canChoose = instances.length > 0
   const pick = (inst: VoiceInstance) => { onSelect(inst); setOpen(false) }
 

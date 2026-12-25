@@ -1,5 +1,4 @@
-// Seti icon theme — VS Code file icons (MIT)
-// Data from https://github.com/elviswolcott/seti-icons
+// Icons of the VS Code theme Seti (MIT), data from https://github.com/elviswolcott/seti-icons
 
 import definitions from './seti-definitions.json'
 import commonIcons from './seti-icons.json'
@@ -12,7 +11,6 @@ const extensions = definitions.extensions as unknown as Record<string, IconDef>
 const partials = definitions.partials as [string, IconDef][]
 const defaultIcon = definitions.default as IconDef
 
-/** The common icons are in the bundle; `loadMoreIcons` adds the others. */
 let icons: Record<string, string> = commonIcons
 let loading = false
 
@@ -40,15 +38,13 @@ const RETRY_MS = 30_000
 let failedAt = -Infinity
 const listeners = new Set<() => void>()
 
-/** Call `listener` when `loadMoreIcons` has added icons. */
 export function subscribeIcons(listener: () => void): () => void {
   listeners.add(listener)
   return () => { listeners.delete(listener) }
 }
 
-/** Load the icons that are not in the bundle, one time; a call after a failure tries again,
- *  but not in the first 30 s. A plain file and not a module: a module that does not load
- *  makes the page load itself again (`staleBuild.ts`). */
+/** A plain file and not a module: a module that does not load makes the page load itself again
+ * (`staleBuild.ts`). */
 export function loadMoreIcons(): void {
   if (loading || Date.now() - failedAt < RETRY_MS) return
   loading = true

@@ -1,5 +1,3 @@
-// Shared usage-quota model: the compact grouping, tones and time formatting used
-// by both the desktop `UsageQuotaRail` and the mobile `UsageIndicator`.
 import type { ProviderUsage, UsageWindow } from '../types'
 
 export interface UsageState {
@@ -115,7 +113,6 @@ export function compactGroups(data: ProviderUsage[] | null): UsageGroup[] {
   return groups
 }
 
-/** Set when the numbers are the last known ones, because a newer read failed. */
 export function staleNote(usage: ProviderUsage): string | undefined {
   return usage.error && usage.windows.length > 0
     ? `From ${localTime(usage.checkedAt)}: ${usage.error.message}`
@@ -161,7 +158,6 @@ export function tightestMetric(metrics: UsageMetric[]): UsageMetric | null {
   return metrics.reduce<UsageMetric | null>((top, item) => top && top.percent >= item.percent ? top : item, null)
 }
 
-/** The single headline number across every provider — what the mobile icon shows. */
 export function peakPercent(groups: UsageGroup[]): number | null {
   const peaks = groups.map((group) => tightestMetric(group.metrics)?.percent ?? null).filter((value): value is number => value !== null)
   return peaks.length > 0 ? Math.max(...peaks) : null

@@ -6,14 +6,11 @@ import { GIT_COLORS, GIT_STATUS_LABELS } from './fileGitColors'
 import { ExplorerContext } from './explorerContext'
 import type { FileNode } from '../types'
 
-// Static style constants extracted from render loops
 const GITIGNORED_STYLE: React.CSSProperties = { opacity: 0.5 }
 const INPUT_STYLE: React.CSSProperties = { color: 'var(--sol-text)', borderColor: 'var(--sol-accent)' }
 const CHANGE_DOT_STYLE: React.CSSProperties = { backgroundColor: 'var(--sol-warning)' }
-// Sub-repo (colocated git repo) marker — undimmed, subtle, sized via the UI token scale.
 const COLOCATED_STYLE: React.CSSProperties = { color: 'var(--sol-violet)', width: 'var(--text-ui-sm)', height: 'var(--text-ui-sm)' }
 
-// --- Editing row (separate component to satisfy Rules of Hooks) ---
 function EditingRow({ node, style, dragHandle, data, pendingNewId, cancelCreate }: {
   node: NodeRendererProps<FileNode>['node']
   style: React.CSSProperties
@@ -25,7 +22,6 @@ function EditingRow({ node, style, dragHandle, data, pendingNewId, cancelCreate 
   const isNew = data.path === pendingNewId
   const inputRef = useRef<HTMLInputElement>(null)
 
-  // Select stem only on rename (not new file creation)
   useEffect(() => {
     const input = inputRef.current
     if (!input || isNew) return
@@ -63,7 +59,6 @@ function EditingRow({ node, style, dragHandle, data, pendingNewId, cancelCreate 
   )
 }
 
-// --- Custom node renderer ---
 export function FileNodeRenderer({ node, style, dragHandle }: NodeRendererProps<FileNode>) {
   const { gitMap, gitFolders, bindContextMenu, reportContextFolder, onPreviewFile, onPinFile, onExpandDir, pendingNewId, cancelCreate } = useContext(ExplorerContext)
   const d = node.data
@@ -83,9 +78,7 @@ export function FileNodeRenderer({ node, style, dragHandle }: NodeRendererProps<
 
   const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     e.stopPropagation()
-    // This replaces react-arborist's row click entirely (a plain click previews a
-    // file or expands a directory instead of activating), so a modifier click has
-    // to select and return before reaching the preview/toggle path below.
+    // This replaces the row click of react-arborist, so a modifier click must select here.
     if (e.metaKey || e.ctrlKey) {
       if (node.isSelected) node.deselect()
       else node.selectMulti()

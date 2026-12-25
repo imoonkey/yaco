@@ -43,7 +43,6 @@ export function parseDiff(diffText: string, filePath = ''): ParsedFileDiff {
 
   const file = files[0]
 
-  // Detect binary
   if (file.chunks.length === 0 && (file.deleted || file.new || diffText.includes('Binary files'))) {
     const status: ChangeType = file.deleted ? 'deleted' : file.new ? 'added' : 'modified'
     return {
@@ -55,7 +54,7 @@ export function parseDiff(diffText: string, filePath = ''): ParsedFileDiff {
     }
   }
 
-  // Count total changed lines to decide whether to skip expensive word-level diffing
+  // The word diff is slow for a large change.
   const WORD_DIFF_LINE_THRESHOLD = 500
   let changedLineCount = 0
   for (const chunk of file.chunks) {
@@ -69,7 +68,6 @@ export function parseDiff(diffText: string, filePath = ''): ParsedFileDiff {
   let totalDeleted = 0
 
   const hunks: DiffHunk[] = file.chunks.map(chunk => {
-    // Filter sentinel lines and build raw changes for pairChanges
     const rawChanges: Array<{
       type: 'add' | 'del' | 'normal'
       content: string
@@ -92,7 +90,6 @@ export function parseDiff(diffText: string, filePath = ''): ParsedFileDiff {
 
     const rows = pairChanges(rawChanges, skipWordDiff)
 
-    // Compute hunk stats from rows
     const stats = { added: 0, deleted: 0, modified: 0 }
     for (const row of rows) {
       if (row.kind === 'added') stats.added++
@@ -103,7 +100,6 @@ export function parseDiff(diffText: string, filePath = ''): ParsedFileDiff {
     totalAdded += stats.added + stats.modified
     totalDeleted += stats.deleted + stats.modified
 
-    // Determine hunk type
     const hasAdd = stats.added > 0 || stats.modified > 0
     const hasDel = stats.deleted > 0 || stats.modified > 0
     let type: ChangeType
@@ -111,19 +107,16 @@ export function parseDiff(diffText: string, filePath = ''): ParsedFileDiff {
     else if (hasDel) type = 'deleted'
     else type = 'added'
 
-    // Compute markedLines (new-file line numbers for gutter markers)
     const markedLines: number[] = []
     for (const row of rows) {
       if (row.kind === 'added') markedLines.push(row.newLine)
       else if (row.kind === 'modified') markedLines.push(row.newLine)
     }
 
-    // Compute anchor line
     let anchorLine: number
     if (markedLines.length > 0) {
       anchorLine = markedLines[0]
     } else {
-      // Pure deletion: find first context line after a delete
       let found = false
       let seenDel = false
       for (const row of rows) {
@@ -154,7 +147,6 @@ export function parseDiff(diffText: string, filePath = ''): ParsedFileDiff {
     }
   })
 
-  // File-level status
   const hasAdds = hunks.some(h => h.type === 'added' || h.type === 'modified')
   const hasDels = hunks.some(h => h.type === 'deleted' || h.type === 'modified')
   let status: ChangeType

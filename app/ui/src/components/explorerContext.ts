@@ -2,8 +2,6 @@ import { createContext } from 'react'
 import type { ContextMenuHandlers } from './Menu'
 import { nativeContextMenuDisabledProps } from './nativeContextMenu'
 
-// --- Context for passing data to the file-tree node renderer ---
-
 export const ExplorerContext = createContext<{
   gitMap: Map<string, string>
   gitFolders: Set<string>

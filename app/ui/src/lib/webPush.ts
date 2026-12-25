@@ -1,6 +1,3 @@
-/** Web Push on this device: the subscription, and the reports that keep the server
- *  from sending a push for something that a page here has already shown. */
-
 import { assertOk } from './apiError'
 import { write } from './write'
 
@@ -20,7 +17,6 @@ function isIos(): boolean {
     || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
 }
 
-/** What rules push out on this device, or null. */
 function blocker(): PushState | null {
   if (isIos() && !window.matchMedia('(display-mode: standalone)').matches) return 'needs-install'
   // All of these are absent without HTTPS, too.
@@ -51,8 +47,7 @@ function usesKey(subscription: PushSubscription, key: string): boolean {
   return base64url === key
 }
 
-/** The state of this device. When push is on, this also gives the subscription to
- *  the server again, so a server that lost it gets it back. */
+/** Gives the subscription to the server again, so a server that lost it gets it back. */
 export async function syncPush(): Promise<PushState> {
   const blocked = blocker()
   if (blocked) return blocked
@@ -92,9 +87,7 @@ export async function disablePush(): Promise<PushState> {
   return 'off'
 }
 
-/** Tell the server that this device has shown these attention generations. If the
- *  report is lost, the device gets a push for something it has shown: a repeat, and
- *  never a miss. */
+/** A lost report gives a repeated push, never a missed one. */
 export function reportShown(generations: string[]): void {
   if (generations.length === 0) return
   currentSubscription()

@@ -1,5 +1,3 @@
-// The Accounts section of the usage popover: saved logins per provider, the
-// quota windows of each, and a Use button that switches the machine-wide login.
 import { useState } from 'react'
 import { ProviderIcon } from './SessionIcons'
 import { compactGroups, remainingTime, staleNote, tone } from './usageModel'
@@ -7,7 +5,6 @@ import { useAccounts } from '../hooks/useApi'
 import type { ProviderAccounts, ProviderUsage, SavedAccount } from '../types'
 import { errorText } from '../lib/apiError'
 
-/** The same windows, labels and order as the quota rail; one reset time (the earliest). */
 function QuotaCell({ usage, nowMs }: { usage: ProviderUsage | null | undefined, nowMs: number }) {
   if (usage === undefined) return <span style={{ color: 'var(--sol-text-faint)' }}>…</span>
   const metrics = usage ? compactGroups([usage])[0]?.metrics ?? [] : []
@@ -61,7 +58,6 @@ function SaveLive({ entry, disabled, onSave }: SaveLiveProps) {
 
 interface AccountListProps {
   nowMs: number
-  /** Called after a switch so the live usage is fetched again. */
   onSwitched: () => void
 }
 
@@ -70,7 +66,6 @@ export function AccountList({ nowMs, onSwitched }: AccountListProps) {
   const [message, setMessage] = useState<{ text: string, failed: boolean } | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
 
-  /** One mutation at a time; resolves true on success. */
   const run = async (key: string, action: () => Promise<string | undefined>): Promise<boolean> => {
     if (busy !== null) return false
     setBusy(key)

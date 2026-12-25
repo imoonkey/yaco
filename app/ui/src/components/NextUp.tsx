@@ -9,7 +9,6 @@ interface Next { item: AttentionItem; more: number }
 /** The click of a touch comes after the finger has left. */
 const TOUCH_RELEASE_MS = 350
 
-/** The first of "Needs you" that has a session and is not on the screen: what it asks, and the way to it. */
 export function NextUp({ waiting, viewed, onOpen }: {
   waiting: AttentionItem[]
   viewed: AttentionTarget | null

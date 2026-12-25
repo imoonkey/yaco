@@ -1,60 +1,23 @@
-// WorktreePicker — the Files-panel-body worktree selector (design: §P2…§P2e).
-//
-// Mirrors the Changes "Compare ref" interaction (ChangesPanel + CompareRefPicker): the
-// picker renders INLINE in the panel body as an accent box (accent top-border + tinted
-// bg), pushing the file tree down — NOT a floating dropdown. The non-default state for a
-// worktree is APP state, not a UI mode:
-//
-//   - PRIMARY active (`activeWorktree === null`) and CLOSED: nothing renders — exactly as
-//     Compare ref shows nothing when not comparing. The Files header's `GitBranch` toggle
-//     is the entry point that opens the inline list.
-//   - A NON-PRIMARY worktree active and CLOSED: a persistent collapsed INDICATOR box
-//     renders atop the Files body AT ALL TIMES (tree and search mode) — the reminder, the
-//     analogue of the CompareRefPicker box that stays shown while in compare mode. It
-//     carries the worktree's branch + dirty/ahead-behind, an `X` that REMOVES the worktree
-//     (`onSelect(null)` → back to primary, like Compare ref's exit-to-default), and is
-//     itself a trigger that opens the list.
-//   - OPEN (header toggle on, any state): the accent box wraps the full worktree LIST
-//     inline — every worktree as a row. The list is git-sourced (P1: `useProjectWorktrees`),
-//     so manually-created and task-less worktrees appear. Selecting a row calls
-//     `onSelect(id | null)` (primary → `null`) and closes. For a non-primary worktree the
-//     indicator row stays above the list while open, so its region/chevron is always a
-//     non-select close path — the only one in search mode, where the header has no toggle.
-//
-// Inline rendering needs no `position:fixed` anchor and no `DialogShell`: the list lives in
-// the panel flow, and closing it never restores focus to the header button, so a stray
-// Enter cannot open it again.
 import { Bot, GitBranch, Check, ChevronDown, X } from 'lucide-react'
 import type { AgentSession } from '../types'
 import type { WorktreeInfo } from '../hooks/useProjectWorktrees'
 
 interface WorktreePickerProps {
   worktrees: WorktreeInfo[]
-  /** The selected worktree's absolute-path id, or null for the primary checkout. */
   activeWorktree: string | null
-  /** The sessions of the project; null until the first poll. */
   sessions: AgentSession[] | null
-  /** Bind a worktree by id; null returns to the primary checkout. */
   onSelect: (id: string | null) => void
-  /** Whether the inline list is expanded (lives in FilesPanel's module store — the
-   *  header toggle and this body region are PanelFrame siblings). */
   open: boolean
   onOpenChange: (open: boolean) => void
 }
 
-// The shared accent box — CompareRefPicker styling. Both the collapsed indicator and the
-// open list use it so the two states read as one surface.
 const ACCENT_BOX = 'mx-1 mt-1 rounded-md'
 const ACCENT_BOX_STYLE: React.CSSProperties = {
   borderTop: '2px solid var(--sol-accent)',
   backgroundColor: 'color-mix(in srgb, var(--sol-accent) 3%, var(--sol-bg))',
 }
 
-/** Resolve the currently-selected worktree: the one whose id matches the selection,
- *  else the primary, else the first listed. The primary fallback runs even when
- *  `activeWorktree` is a non-null id no longer registered (a stale selection App clears
- *  on its next pass) — so a gone worktree reads as "on primary" (no indicator) and the
- *  header tooltip never names a worktree that has gone away. */
+/** A selection that is no longer registered reads as the primary checkout. */
 // eslint-disable-next-line react-refresh/only-export-components
 export function currentWorktreeEntry(
   worktrees: WorktreeInfo[], activeWorktree: string | null,
@@ -65,8 +28,8 @@ export function currentWorktreeEntry(
     ?? worktrees[0]
 }
 
-/** The names of the sessions that work in a linked worktree. The primary checkout
- *  contains the worktree folder, so a path below it says nothing: it has none. */
+/** The primary checkout contains the worktree folder, so a path below it says nothing: it has
+ * none. */
 function sessionNamesIn(wt: WorktreeInfo, sessions: AgentSession[]): string[] {
   if (wt.isPrimary) return []
   return sessions
@@ -74,9 +37,8 @@ function sessionNamesIn(wt: WorktreeInfo, sessions: AgentSession[]): string[] {
     .map(s => s.name)
 }
 
-/** Sessions, "merged", ahead/behind and the dirty dot, shared by the indicator box and the
- *  list rows. "merged" waits for the sessions: with an agent at work, a new worktree would
- *  look finished as soon as main moves. */
+/** "merged" waits for the sessions: with an agent at work, a new worktree would look finished as
+ * soon as main moves. */
 function WorktreeMeta({ wt, sessions }: { wt: WorktreeInfo; sessions: AgentSession[] | null }) {
   const names = sessionNamesIn(wt, sessions ?? [])
   const merged = sessions !== null && names.length === 0 && !wt.isPrimary && wt.ahead === 0 && wt.behind > 0
@@ -113,28 +75,17 @@ function WorktreeMeta({ wt, sessions }: { wt: WorktreeInfo; sessions: AgentSessi
 }
 
 export function WorktreePicker({ worktrees, activeWorktree, sessions, onSelect, open, onOpenChange }: WorktreePickerProps) {
-  // Nothing to pick (non-git project, or the list is still loading): render no
-  // affordance. The header toggle guards on the same count.
   if (worktrees.length === 0) return null
 
-  // Canonical selection: a gone/stale id resolves to primary (currentWorktreeEntry), so
-  // the indicator, the header title, and the open list's `Check` all agree. The `??` only
-  // satisfies the type — currentWorktreeEntry always resolves once `worktrees` is non-empty.
   const current = currentWorktreeEntry(worktrees, activeWorktree) ?? worktrees[0]
   const onPrimary = current.isPrimary
 
-  // CLOSED + primary: nothing persistent — exactly as Compare ref shows nothing when not
-  // comparing. (A non-primary worktree keeps its reminder; an open list always renders.)
   if (!open && onPrimary) return null
 
   return (
     <div className={ACCENT_BOX} style={ACCENT_BOX_STYLE}>
-      {/* Indicator row — the persistent reminder for a non-primary worktree. Shown while
-          CLOSED (the reminder) AND while OPEN, so its region/chevron stays a non-select
-          close path — the ONLY one in search mode, where the header has no toggle and
-          DialogShell's Escape/outside-click is gone. The X removes the worktree (→
-          primary) and closes. Primary has no reminder, so its box (only ever opened from
-          the tree-mode header toggle) shows just the list. */}
+      {/* Also shown while open: in search mode the header has no toggle, and this is the only
+          way to close without a selection. */}
       {!onPrimary && (
         <div className="flex items-center h-[24px] mx-1 my-1 gap-1">
           <button
@@ -181,9 +132,6 @@ export function WorktreePicker({ worktrees, activeWorktree, sessions, onSelect, 
         </div>
       )}
 
-      {/* Inline worktree list — the full git-sourced list, shown while OPEN. Selecting a
-          row binds it (primary → null) and closes; the active row (canonical `current`)
-          carries the `Check`, so a stale selection marks primary just like the indicator. */}
       {open && (
         <div role="listbox" aria-label="Worktrees" className="flex flex-col py-1 max-h-[min(320px,50vh)] overflow-y-auto">
           {worktrees.map((wt) => {

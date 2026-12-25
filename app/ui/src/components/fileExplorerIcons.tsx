@@ -2,7 +2,6 @@ import { memo, useEffect, useSyncExternalStore } from 'react'
 import { Folder, FolderOpen } from 'lucide-react'
 import { getIcon, loadMoreIcons, subscribeIcons } from '../lib/setiIcons'
 
-// --- Seti color name to hex (VS Code Seti icon theme, light background) ---
 const SETI_COLORS: Record<string, string> = {
   blue: '#498ba7', grey: '#808080', 'grey-light': '#808080',
   'medium-blue': '#498ba7', 'dark-blue': '#2d5f7b',
@@ -14,7 +13,6 @@ const SETI_COLORS: Record<string, string> = {
 
 const htmlCache = new Map<string, string>()
 
-/** The markup of the icon, and if it is the final one. */
 function iconHtml(name: string): { html: string; complete: boolean } {
   const cached = htmlCache.get(name)
   if (cached) return { html: cached, complete: true }
@@ -25,12 +23,8 @@ function iconHtml(name: string): { html: string; complete: boolean } {
   return { html, complete }
 }
 
-// --- Icons (shared with Workspace) ---
-// Memoized on their primitive props: the file tree re-renders on every git/session
-// poll (its data reference churns each cycle), and without memo React re-applies
-// `dangerouslySetInnerHTML` and rebuilds a byte-identical <svg> every time — a
-// wasteful repaint that flickers the pointer over the row (visible on remote
-// displays). memo skips the re-render entirely when `name`/`open` is unchanged.
+// `memo`, because the tree renders at each poll, and the same SVG set again makes the pointer
+// flicker on a remote display.
 export const FileTypeIcon = memo(function FileTypeIcon({ name }: { name: string }) {
   const html = useSyncExternalStore(subscribeIcons, () => iconHtml(name).html)
   useEffect(() => { if (!iconHtml(name).complete) loadMoreIcons() }, [name])

@@ -24,8 +24,6 @@ function parsePx(value: string): number {
   return Number.isFinite(parsed) ? parsed : 0
 }
 
-// Resolve the provider before metadata arrives so terminal presentation policy
-// can lock in from the session name alone.
 function inferProvider(provider: string | undefined, sessionName: string): string | undefined {
   if (provider) return provider
   const lower = sessionName.toLowerCase()
@@ -82,7 +80,6 @@ const ARROW_KEY_SUFFIX: Partial<Record<TerminalKeyBarKey, 'A' | 'B' | 'C' | 'D'>
   'arrow-up': 'A',
   'arrow-right': 'C',
 }
-/** The final letter of an arrow, in normal (`ESC [`) or application (`ESC O`) cursor mode. */
 function arrowSuffix(data: string): string | null {
   return data[0] === '\x1b' && /^[[O][ABCD]$/.test(data.slice(1)) ? data[2] : null
 }
@@ -95,7 +92,7 @@ const WS_PRESSURE_MAX_MS = 60000
 const WS_PRESSURE_CLOSE_CODE = 4002
 const HELD_KEY_MS = 2000
 /** How long a socket has to answer after the return to the page: some times its first answer,
- *  which includes the attach, between these limits. */
+ * which includes the attach, between these limits. */
 const SOCKET_ANSWER_TIMES = 4
 const SOCKET_ANSWER_MIN_MS = 1000
 const SOCKET_ANSWER_MAX_MS = 5000
@@ -106,7 +103,6 @@ const FONT_SIZE = 12
 /** A font that hangs must not keep the pane empty. */
 const FONT_LIMIT_MS = 2000
 
-/** xterm cannot read a CSS variable. */
 const monoFont = () => getComputedStyle(document.documentElement).getPropertyValue('--font-mono').trim() || 'ui-monospace, monospace'
 const TERMINAL_RIGHT_CLIP_CUSHION_CELLS = 1
 
@@ -159,14 +155,8 @@ interface TerminalProps {
   sessionName: string
   projectName?: string
   provider?: string
-  /** False while the pane is mounted but hidden (a group's keep-alive tab, or the
-   *  terminal behind a chat). */
   visible?: boolean
-  /** Whether becoming visible takes the keyboard focus. `unless-typing` leaves it in an
-   *  input outside this terminal. A dialog always keeps it. */
   takesFocus?: boolean | 'unless-typing'
-  /** True while this pane has the workspace focus. To get it takes the keyboard focus
-   *  too, as `takesFocus` allows. */
   focused?: boolean
   /** The provider does not run yet: input waits, because the login shell before it would read it. */
   holdsInput?: boolean
@@ -214,13 +204,13 @@ function applyModifiers(data: string, mods: Modifiers): string | null {
       document.dispatchEvent(new KeyboardEvent('keydown', { key, metaKey: true, bubbles: true }))
       return null
     }
-    return `\x1b${data}` // Meta sends ESC prefix
+    return `\x1b${data}`
   }
   if (mods.ctrl && data.length === 1) {
     const code = data.toUpperCase().charCodeAt(0)
-    if (code >= 65 && code <= 90) return String.fromCharCode(code - 64) // Ctrl+A-Z
+    if (code >= 65 && code <= 90) return String.fromCharCode(code - 64)
   }
-  if (mods.shift && data === '\t') return '\x1b[Z' // Shift+Tab
+  if (mods.shift && data === '\t') return '\x1b[Z'
   return data
 }
 
@@ -251,22 +241,15 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   const onFocusRef = useRef(onFocus)
   const onCloseRequestRef = useRef(onCloseRequest)
   const onDisconnectRef = useRef(onDisconnect)
-  // Read inside the long-lived xterm handlers, which are installed once per mount
-  // and must not capture a stale `visible`.
   const visibleRef = useRef(visible)
   const takesFocusRef = useRef(takesFocus)
-  // Installed by the WebSocket effect so the visible edge can check the connection, or
-  // resume one that was deliberately left dropped while this pane was hidden.
   const resumeConnectionRef = useRef<(() => void) | null>(null)
-  // Resolve the provider once per render so terminal contrast and OSC suppression
-  // share one policy source, including the session-name inference before metadata.
   const resolvedProvider = inferProvider(provider, sessionName)
   const skin = useSyncExternalStore(subscribeSkin, getSkin)
   const providerRef = useRef(resolvedProvider)
   const isTouch = useIsTouch()
   const [containerReady, setContainerReady] = useState(false)
-  // Seeded with the key present at mount — the send is a one-shot event for the
-  // terminal that was live when it was produced; a remount must not re-paste it.
+  // Seeded with the key at mount: a remount must not paste an old text again.
   const sendTextKeyRef = useRef<number | undefined>(sendTextKey)
   const [modifiers, setModifiers] = useState(NO_MODIFIERS)
   const [copyOpen, setCopyOpen] = useState(false)
@@ -277,9 +260,8 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     providerRef.current = resolvedProvider
   }, [resolvedProvider])
 
-  // Input that waits until the terminal is attached. A paste waits for as long as the
-  // session is shown. Keys wait only for a short time, while a socket connects: after a
-  // longer outage the screen is not the one that they were meant for.
+  // Input that waits for the attach. A paste waits as long as the session is shown; keys only a
+  // short time, because after a longer outage the screen is not the one that they were meant for.
   const heldInputRef = useRef<{ input: TerminalInput; at: number }[]>([])
   // The server can still refuse an open socket, and until tmux draws, a key goes to the
   // attach itself. The first output proves the attach.
@@ -307,7 +289,6 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     if (!holdsInput && attachedRef.current && wsRef.current?.readyState === WebSocket.OPEN) releaseInput(wsRef.current, true)
   }, [holdsInput, releaseInput])
 
-  /** The `resize` messages of this socket that the server did not answer yet. */
   const unansweredRef = useRef(0)
   const sendSize = useCallback((ws: WebSocket, { cols, rows }: XTerm, isShownAgain?: true) => {
     unansweredRef.current++
@@ -328,7 +309,6 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     transmit({ type: 'text-paste', data })
   }, [transmit])
 
-  /** Apply the modifiers of the key bar, once: they are off for the next key. */
   const modified = useCallback((data: string) => {
     const out = applyModifiers(data, modifiersRef.current)
     setModifiers(NO_MODIFIERS)
@@ -345,12 +325,10 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     return modified(seq) ?? ''
   }, [modified])
 
-  // External text injection (voice compose send) — no trailing newline
   useEffect(() => {
     if (sendText == null || sendTextKeyRef.current === sendTextKey) return
     sendTextKeyRef.current = sendTextKey
     pasteText(sendText)
-    // Focus xterm so user can immediately press Enter to execute
     termRef.current?.focus()
   }, [sendText, sendTextKey, pasteText])
 
@@ -362,9 +340,8 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     onDisconnectRef.current = onDisconnect
   }, [onInteract, onFocus, onCloseRequest, onDisconnect])
 
-  // Wait for container to have real dimensions before initializing xterm.
-  // On PWA cold start, flex layout may not have settled yet — opening
-  // xterm in a 0-height container breaks its renderer permanently.
+  // On a PWA cold start the layout may not have settled: xterm opened in a container without height
+  // stays broken.
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
@@ -389,7 +366,6 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     return () => { mounted = false; clearTimeout(limit); observer.disconnect() }
   }, [])
 
-  // --- Effect 1: xterm lifecycle (lives for the component's mount lifetime) ---
   useEffect(() => {
     if (!containerReady || !containerRef.current) return
 
@@ -401,12 +377,8 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       fontFamily: monoFont(),
       fontSize: FONT_SIZE,
       lineHeight: 1.4,
-      // Workflow attaches to tmux sessions; tmux owns scrollback/history. Keeping
-      // browser-side xterm scrollback reserves a permanent ~14px right gutter,
-      // which costs 1-2 usable terminal columns in the embedded pane.
+      // tmux owns the scrollback; one of xterm would reserve a gutter of 1 to 2 columns.
       scrollback: TERMINAL_SCROLLBACK_ROWS,
-      // Real value is applied by the provider effect below (keeps the xterm
-      // instance from being recreated on session switch). 1 = no adjustment.
       minimumContrastRatio: 1,
       cursorBlink: true,
     })
@@ -434,7 +406,6 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       term.refresh(0, term.rows - 1)
     })
 
-    // Touch scroll bridge
     let touchY: number | null = null
     const screenEl = term.element?.querySelector('.xterm-screen') ?? term.element
 
@@ -470,11 +441,8 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     container.addEventListener('touchend', onTouchEnd, { passive: true })
     container.addEventListener('touchcancel', onTouchEnd, { passive: true })
 
-    // Focus moving into the terminal (including the programmatic `term.focus()` on
-    // mount / session switch) is FOCUS, not a genuine interaction — route it to
-    // onFocus so it never pins a freshly-created preview terminal. Pinning is left
-    // to real input (mousedown / keystroke / paste), mirroring the editor's
-    // promote-on-edit.
+    // The programmatic `term.focus()` comes here too, so it must not count as an interaction, which
+    // pins a preview terminal.
     const handleFocusIn = () => {
       onFocusRef.current?.()
     }
@@ -524,7 +492,6 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       return false
     })
 
-    // Raw input — send to current WebSocket via ref
     let imeInputHandled = false
     term.onData((data) => {
       imeInputHandled = true
@@ -532,7 +499,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       if (out !== null) transmit({ type: 'input', data: out })
     })
 
-    // IME fix: xterm v6 silently drops characters from Chinese/CJK IME input.
+    // xterm v6 silently drops characters of a CJK IME.
     let keyDownHandledByXterm = false
     const handleKeyDown = (e: KeyboardEvent) => {
       keyDownHandledByXterm = e.keyCode !== 229
@@ -547,7 +514,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       imeInputHandled = false
       setTimeout(() => {
         if (!imeInputHandled && visibleRef.current && ie.data) {
-          onInteractRef.current?.() // CJK/IME input → pin a previewed terminal
+          onInteractRef.current?.()
           const out = modified(ie.data)
           if (out !== null) transmit({ type: 'input', data: out })
         }
@@ -556,15 +523,12 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     container.addEventListener('keydown', handleKeyDown, { capture: true })
     container.addEventListener('input', handleUnprocessedInput, { capture: true })
 
-    // Image paste: when the clipboard contains an image (e.g. a screenshot
-    // pasted into a TUI agent like Claude Code or Codex), forward the bytes
-    // to the server so it can mirror them into the desktop's X11 clipboard
-    // and trigger the agent's native paste handler. Text paste is left to
-    // xterm's default path (which already streams via WS input).
+    // An image goes to the server, which puts it on the clipboard of the desktop for the agent.
+    // xterm pastes text itself.
     const handlePaste = (event: ClipboardEvent) => {
       const items = event.clipboardData?.items
       if (!items) return
-      onInteractRef.current?.() // a genuine paste (text or image) → pin a previewed terminal
+      onInteractRef.current?.()
       for (const item of items) {
         if (item.kind !== 'file' || !item.type.startsWith('image/')) continue
         const file = item.getAsFile()
@@ -572,7 +536,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
         event.preventDefault()
         event.stopPropagation()
         file.arrayBuffer().then((buf) => {
-          if (!visibleRef.current) return // The user left the pane.
+          if (!visibleRef.current) return
           const u8 = new Uint8Array(buf)
           let binary = ''
           const chunkSize = 0x8000
@@ -588,19 +552,13 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     }
     container.addEventListener('paste', handlePaste, { capture: true })
 
-    // Resize: send dimensions to current WebSocket via ref — but only while this
-    // pane is the visible one. A hidden keep-alive pane keeps refitting locally (so
-    // it is correctly sized the moment it is shown), and its tmux client is still
-    // attached: pushing its size to the PTY would let a pane nobody is looking at
-    // resize the tmux window out from under another device viewing the same session.
-    // The visible edge below sends the pane's dimensions once instead.
+    // A hidden pane refits only locally: its size sent to tmux would resize the window under
+    // another device that shows the same session.
     term.onResize(() => {
       const ws = wsRef.current
       if (visibleRef.current && ws?.readyState === WebSocket.OPEN) sendSize(ws, term)
     })
 
-    // Refit at most once per animation frame while the container resizes, so
-    // the grid tracks splitter drags instead of freezing until the drag pauses.
     let resizeRaf: number | null = null
     const observer = new ResizeObserver(() => {
       if (resizeRaf != null) return
@@ -611,7 +569,6 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     })
     observer.observe(container)
 
-    // Live theme switching
     const themeObserver = new MutationObserver(() => {
       term.options.theme = buildXtermTheme()
       const ws = wsRef.current
@@ -642,7 +599,6 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     }
   }, [containerReady, transmit, sendSize, modified])
 
-  // --- Effect 2: WebSocket lifecycle with reconnection ---
   useEffect(() => {
     const term = termRef.current
     if (!containerReady || !term) return
@@ -657,22 +613,15 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     // Tries that no server answered. They end no session, so they have no limit.
     let outageCount = 0
     let pressureMode = false
-    // Set when a socket dropped while this pane was hidden; the visible edge picks
-    // it up through `resumeConnectionRef`.
     let reconnectWhenVisible = false
 
-    // Minimum time a connection must stay open before we consider it "stable"
-    // and reset failCount.  If the session is dead, tmux outputs an error and
-    // exits within milliseconds — the connection never reaches this threshold.
+    // A dead session closes its socket within milliseconds, so only a connection of this age resets
+    // `failCount`.
     const STABLE_MS = 5000
 
     function createWs() {
-      // The single place a socket is born, and therefore where the visibility rule
-      // belongs: the URL carries THIS pane's cols/rows and the server applies them
-      // with `tmux resize-window` as it attaches. A pane that is not on screen must
-      // not attach at all — not on a backoff timer that fires after the user
-      // switched away, and not on a mount or effect re-run that happens while
-      // hidden (a lazily imported Terminal can finish mounting after a tab switch).
+      // The attach resizes the tmux window to this pane, so a pane that is not on screen must not
+      // attach: no backoff timer, late mount or effect re-run may pass here.
       if (!visibleRef.current) { reconnectWhenVisible = true; return }
       const palette = readTerminalPalette()
       const url = buildWsUrl(sessionName, term!.cols, term!.rows, palette, projectName)
@@ -691,22 +640,18 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
         openedAt = Date.now()
         outageCount = 0
         if (disposed) { ws.close(); return }
-        // Hidden while this socket was still CONNECTING: the attach has already
-        // sized the tmux window, so detach again immediately rather than hold an
-        // off-screen tmux client. The visible edge re-attaches.
+        // Hidden while the socket was connecting: the attach has already sized the tmux window, so
+        // detach at once.
         if (!visibleRef.current) { reconnectWhenVisible = true; ws.close(); return }
         if (firstConnect) {
           firstConnect = false
-          // Reset terminal state to clear stale content and escape sequences
-          // (e.g. mouse tracking left enabled by a prior Claude Code session).
-          // \ec = RIS (Reset to Initial State) — clears screen, resets modes.
-          // Follow with \e[?25h because xterm.js RIS doesn't reset isCursorHidden.
+          // RIS clears old content and modes, such as mouse tracking of an earlier program.
+          // `\e[?25h` follows because the RIS of xterm.js does not reset isCursorHidden.
           term!.write('\x1bc\x1b[?25h')
         }
         sendSize(ws, term!)
         const current = readTerminalPalette()
         if (JSON.stringify(current) !== JSON.stringify(palette)) ws.send(JSON.stringify({ type: 'terminal-theme', ...current }))
-        // Reset fail counter once connection is stable
         stableTimer = setTimeout(() => { failCount = 0 }, STABLE_MS)
       }
 
@@ -756,10 +701,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     }
 
     function scheduleReconnect(answered: boolean) {
-      // `createWs` would refuse anyway; stopping here keeps a hidden pane from
-      // spending its retry budget (more than 5 drops detach the tab) and from writing
-      // "[Reconnecting...]" into a buffer nobody is looking at. The same goes for a
-      // page in the background: an outage there must not close its terminals.
+      // A hidden pane or page must not use up its retries: more than 5 drops detach the tab.
       if (!visibleRef.current || document.hidden) { reconnectWhenVisible = true; return }
       const attempt = answered ? ++failCount : ++outageCount
       if (failCount > WS_RECONNECT_MAX_RETRIES) {
@@ -804,7 +746,6 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       awaitAnswer(ws)
     }
 
-    // The page is on screen again, maybe after a sleep.
     const handleVisibility = () => {
       if (document.hidden || disposed || !visibleRef.current) return
       const ws = wsRef.current
@@ -821,8 +762,6 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     }
     document.addEventListener('visibilitychange', handleVisibility)
 
-    // Called by the visible edge below: hand over the size that the pane reached while it
-    // was hidden, or re-attach a socket that was left dropped.
     resumeConnectionRef.current = () => {
       const ws = wsRef.current
       if (ws?.readyState === WebSocket.OPEN) probe(ws)
@@ -853,14 +792,8 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     }
   }, [sessionName, containerReady, projectName, sendSize, releaseInput])
 
-  // Becoming the visible pane: take keyboard focus (a keep-alive pane is not
-  // remounted on a tab switch, so nothing else would move focus into it), hand the
-  // PTY the size this pane reached while it was hidden, and re-attach if its socket
-  // dropped meanwhile — all three were suppressed for as long as it was off screen.
-  //
-  // A LAYOUT effect: `visibleRef` gates handlers that a ResizeObserver notification
-  // can reach, and those run after commit — a passive effect would leave a window in
-  // which a hidden pane still looks visible.
+  // A layout effect: a ResizeObserver can run after the commit, and before a passive effect a
+  // hidden pane would still look visible to its handler.
   useLayoutEffect(() => { takesFocusRef.current = takesFocus }, [takesFocus])
   useLayoutEffect(() => {
     visibleRef.current = visible
@@ -876,8 +809,6 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     claimFocus(termRef.current, takesFocusRef.current)
   }, [focused])
 
-  // The XTerm instance is shared across attached sessions, so re-apply the
-  // contrast floor of the provider and the theme whenever one of them changes.
   useEffect(() => {
     const term = termRef.current
     if (!term) return
@@ -887,9 +818,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   }, [resolvedProvider, containerReady, skin])
 
   return (
-    // data-terminal-surface marks the keyboard-owning region (xterm helper
-    // textarea + key-bar paste textarea) so useKeyboardViewport only shrinks
-    // #root when the terminal — not a normal input — opened the keyboard.
+    // useKeyboardViewport shrinks #root only when the keyboard opens for an input inside this mark.
     <div data-terminal-surface className="h-full w-full flex flex-col" style={{ backgroundColor: 'var(--sol-editor-bg)' }}>
       <div
         className="relative flex-1 min-h-0 w-full select-text"
