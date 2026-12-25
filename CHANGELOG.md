@@ -56,7 +56,7 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - `yaco worktree create` works in a clone that has `main` only at `origin`, and beside a tag named `main`.
 - **On a Mac,** a file that was renamed only in its case, or has a name with an accent in the form of the Mac,
   shows its changes. One folder is no longer two projects because of its case.
-- `yaco task` and `yaco paths project` in a folder of the plan did not find the tasks of the project.
+- `yaco task get` and `list` in a folder of the plan did not find the tasks of the project.
 - A tick on one acceptance criterion no longer sets the whole task to done.
 - **Your unsaved text.** A save in one window no longer deletes the unsaved text of another window.
 - **Your files stay.** Two files with the same name that you move into one folder together stay two

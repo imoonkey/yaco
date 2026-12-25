@@ -67,7 +67,7 @@ yaco project current [--json]                     # cwd → owning registered pr
 ```
 
 - `runtime` returns the seven runtime helpers keyed by name. Useful for shell scripts that need a path without sourcing TS.
-- `project` resolves against `--repo` (defaults to cwd; in the plan folder, to the nearest project around it that has tasks, as for `yaco task`) and emits **absolute paths** `{ plan, tasks, worktrees, docs }` — the three layout constants joined to the repo plus `resolveDocsDir`. This mirrors `paths runtime`'s shape — a path resolver should always return paths a consumer can `cd` into without joining anything else.
+- `project` resolves against `--repo` (defaults to cwd; in the plan folder, to the nearest project around it that has tasks, as for `yaco task get`, `list` and `validate`; the other `yaco task` commands refuse there) and emits **absolute paths** `{ plan, tasks, worktrees, docs }` — the three layout constants joined to the repo plus `resolveDocsDir`. This mirrors `paths runtime`'s shape — a path resolver should always return paths a consumer can `cd` into without joining anything else.
 - Failure contracts:
   - `--repo` with no value → `USAGE` (exit 2).
   - It follows the dispatcher's `--json` envelope: `{ok:false, error:{code, message}}` on stderr, stdout empty.

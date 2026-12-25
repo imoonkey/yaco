@@ -7,7 +7,7 @@ import {
   type TaskGraph,
   type TaskWorksetFilter,
 } from "../../lib/core/task/index.ts";
-import { resolveRepoRoot } from "./paths.ts";
+import { resolveReadRoot } from "./paths.ts";
 
 interface ListOpts {
   json: boolean;
@@ -19,7 +19,7 @@ interface ListOpts {
 
 export async function runList(opts: ListOpts): Promise<Result<unknown>> {
   const result = await readTaskList({
-    repoRoot: resolveRepoRoot(opts.repo),
+    repoRoot: resolveReadRoot(opts.repo),
     workset: opts.workset,
     state: opts.state,
   });

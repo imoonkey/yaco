@@ -62,7 +62,7 @@ const USAGE = `  yaco agent start <provider> ["prompt"] [-n|--name <handle>] [--
   yaco agent capture <name> [--lines <n>] [--strip-ansi true|false]
   yaco agent list [--all] [--path <p>] [--reconcile] [--json]
                                                 (live sessions only; \`history\` has those that ended too)
-  yaco agent status [<name>] [--reconcile] [--json]   (without a name: as list)
+  yaco agent status [<name> [--reconcile]] [--json]   (without a name: as list)
   yaco agent whoami [--json]
   yaco agent history [--path <project-path>|--all] [--since <when>] [--grep <text>] [--limit <n>] [--json]
                                                 (old and live sessions; --grep: with this text in a message)

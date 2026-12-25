@@ -9,7 +9,7 @@
 
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -53,36 +53,40 @@ describe("in a folder of the plan", () => {
   });
 });
 
-describe("a change from a folder of the plan", () => {
-  const leaf = { title: "One", description: "d", acceptCriteria: ["c"], state: "running", workset: "active" };
-  const stateIn = (repo: string) => JSON.parse(readFileSync(join(repo, ".yaco/plan/tasks/tasks.json"), "utf-8")).t1.state;
-  const setIn = async (cwd: string, state: string) => {
+describe("with a second project", () => {
+  const at = async (cwd: string, ...args: string[]) => {
     const spy = vi.spyOn(process, "cwd").mockReturnValue(cwd);
     try {
-      return await handleTask(["set", "t1", "--data", JSON.stringify({ state })], { json: true });
+      const result = await handleTask(args, { json: true });
+      return isOk(result) ? (result.value as { tasksPath: string }).tasksPath : null;
     } finally {
       spy.mockRestore();
     }
   };
+  const nested = (outer: string, inner: string) => {
+    mkdirSync(join(outer, inner, ".yaco/plan/tasks"), { recursive: true });
+    writeFileSync(join(outer, inner, ".yaco/plan/tasks/tasks.json"), JSON.stringify({ t1: { title: "Inner" } }));
+    return join(outer, inner);
+  };
 
-  it.each(["", "src", ".yaco/plan/bundle"])("a project inside the plan keeps its own tasks, from its folder '%s'", async (below) => {
-    const outer = realpathSync(repoWith({ t1: leaf }));
-    const inner = join(outer, ".yaco/plan/inner");
-    mkdirSync(join(inner, ".yaco/plan/tasks"), { recursive: true });
-    mkdirSync(join(inner, ".yaco/plan/bundle"));
-    writeFileSync(join(inner, ".yaco/plan/tasks/tasks.json"), JSON.stringify({ t1: leaf }));
-    await setIn(join(inner, below), "blocked");
-    expect([stateIn(outer), stateIn(inner)]).toEqual(["running", "blocked"]);
+  it.each(["", "src", ".yaco/plan/bundle"])("inside the plan of the first, its folder '%s' reads its own tasks", async (below) => {
+    const inner = nested(realpathSync(repoWith({ t1: { title: "Outer" } })), ".yaco/plan/inner");
+    expect(await at(join(inner, below), "get", "t1")).toBe(join(inner, ".yaco/plan/tasks"));
   });
 
-  it("a leaf does not get done in a plan repo when its project has a gate", async () => {
-    const repo = realpathSync(repoWith({ t1: leaf }));
+  it("without tasks, beside the plan of the first, its plan does not read those of the first", async () => {
+    const outer = realpathSync(repoWith({ t1: { title: "Outer" } }));
+    await expect(at(join(outer, "b/.yaco/plan"), "get", "t1")).rejects.toMatchObject({ message: expect.stringContaining(join(outer, "b/.yaco/plan/tasks")) });
+  });
+
+  it.each(["", "bundle"])("a change from the plan folder '%s' is refused, and makes no second task graph", async (below) => {
+    const repo = realpathSync(repoWith({ t1: { title: "One" } }));
     const plan = join(repo, ".yaco/plan");
-    for (const dir of [repo, plan]) execFileSync("git", ["init", "-q", dir]);
-    mkdirSync(join(repo, "scripts"));
-    writeFileSync(join(repo, "scripts/gate.sh"), "exit 1\n");
-    await expect(setIn(plan, "done")).rejects.toMatchObject({ code: ErrCode.INVALID, message: expect.stringContaining("worktree") });
-    expect(stateIn(repo)).toBe("running");
+    execFileSync("git", ["init", "-q", plan]);
+    await expect(at(join(plan, below), "set", "t1", "--data", '{"state":"done"}')).rejects.toMatchObject({
+      code: ErrCode.NOT_FOUND, message: expect.stringContaining(`the plan of ${repo}.`),
+    });
+    expect(existsSync(join(plan, ".yaco"))).toBe(false);
   });
 });
 

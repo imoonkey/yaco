@@ -4,7 +4,7 @@ Measured in the logs of 7 days: the errors of the CLI that agents still met.
 
 - `yaco agent wait <name>` is `--idle`. Without a flag it was an error, also for a wait in the background.
 - `yaco agent status` without a name is `yaco agent list`; `agent ls` and `task show` are `list` and `get`.
-- **Fix:** `yaco task` and `yaco paths project` in a folder of the plan looked for a second plan below it. They take the project of the plan now; `--repo` still names another.
+- **Fix:** `yaco task get`, `list`, `validate` and `yaco paths project` in a folder of the plan looked for a second plan below it. They take the project of the plan now; `--repo` still names another. `yaco task set` refuses there and names the project; at the root of a plan repo it could begin a second task graph.
 - -> See: [state-contract.md](main/cli/state-contract.md#wait-for-an-idle-session), [paths.md](main/cli/paths.md)
 
 ## 2026-12-25: File names on the disk of a Mac

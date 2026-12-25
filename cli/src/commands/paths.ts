@@ -4,7 +4,7 @@ import { parseArgs } from "../lib/core/args.ts";
 import { CliError, ErrCode } from "../lib/core/errors.ts";
 import { ok, type Result } from "../lib/core/result.ts";
 import { dual } from "../lib/core/render.ts";
-import { resolveRepoRoot } from "./task/paths.ts";
+import { resolveReadRoot } from "./task/paths.ts";
 import {
   agentWrapperPath,
   channelsDir,
@@ -85,7 +85,7 @@ export async function handlePaths(
         const what = unknown === undefined ? `argument: ${parsed.positional[0]}` : `flag: ${unknown}`;
         throw new CliError(ErrCode.USAGE, `unknown ${what}. For another folder: yaco paths project --repo <path>`);
       }
-      const repo = resolveRepoRoot(parsed.flags["repo"]);
+      const repo = resolveReadRoot(parsed.flags["repo"]);
       const data = {
         plan: join(repo, PLAN_DIR),
         tasks: join(repo, TASKS_DIR),
