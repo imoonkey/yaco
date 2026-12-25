@@ -91,6 +91,12 @@ function validateNewPath(projectPath: string, filePath: string): string | null {
   return absPath
 }
 
+/** Fails when the project itself is gone: `mkdir` would make it again, also in the place of a disk that is away. */
+async function makeFolder(projectPath: string, folder: string): Promise<void> {
+  await stat(projectPath)
+  await mkdir(folder, { recursive: true })
+}
+
 /** A read of a pipe or a device can wait forever, and it holds one of the few I/O threads. */
 const NOT_A_FILE = 'not a regular file'
 
@@ -254,7 +260,7 @@ app.put('/:project/content', withProject, async (c) => {
     // a write through it could land outside the project.
     const absPath = validateNewPath(proj.path, filePath)
     if (!absPath || await lstat(absPath).catch(() => null)) return fail(c, 404, 'File not found')
-    await mkdir(dirname(absPath), { recursive: true })
+    await makeFolder(proj.path, dirname(absPath))
     try {
       await takeName(dirname(absPath), () => writeFile(absPath, content, { encoding: 'utf-8', flag: 'wx' }))
     } catch (err) {
@@ -289,7 +295,7 @@ app.post('/:project/create-file', withProject, async (c) => {
   const absPath = validateNewPath(proj.path, filePath)
   if (!absPath) return c.json({ error: 'invalid path' }, 400)
 
-  await mkdir(dirname(absPath), { recursive: true })
+  await makeFolder(proj.path, dirname(absPath))
   try {
     await takeName(dirname(absPath), () => writeFile(absPath, '', { flag: 'wx' }))
   } catch (err) {
@@ -308,7 +314,7 @@ app.post('/:project/create-dir', withProject, async (c) => {
   if (!absPath) return c.json({ error: 'invalid path' }, 400)
   if (existsSync(absPath)) return c.json({ error: 'already exists' }, 409)
 
-  await takeName(dirname(absPath), () => mkdir(absPath, { recursive: true }))
+  await takeName(dirname(absPath), () => makeFolder(proj.path, absPath))
   return c.json({ path: dirPath })
 })
 

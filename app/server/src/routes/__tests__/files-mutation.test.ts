@@ -200,6 +200,14 @@ describe('a project inside another one', () => {
   })
 })
 
+it('nothing makes the folder of a project again when it is gone', async () => {
+  await rm(project, { recursive: true })
+  await post('create-dir', { path: 'a' })
+  await post('create-file', { path: 'b.txt' })
+  await fileRoutes.request('/p/content?path=c.txt', { method: 'PUT', body: JSON.stringify({ content: 'c' }) })
+  await expect(stat(project)).rejects.toThrow('ENOENT')
+})
+
 it('a new folder that hangs behind a link to another disk does not stop the saves of the project', async () => {
   otherDisk = { path: join(project, 'link'), dev: -2 }
   void post('create-dir', { path: 'link/new/hangs' })
