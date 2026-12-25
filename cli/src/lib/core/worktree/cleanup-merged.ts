@@ -8,7 +8,7 @@ import { basename } from "node:path";
 import { isPathDescendantOrEqual } from "../agent/projection.ts";
 import { CliError, ErrCode } from "../errors.ts";
 import { worktreeBranch, worktreePath } from "./convention.ts";
-import { resolveRepoRoot, runGit } from "./git.ts";
+import { defaultBase, resolveRepoRoot, runGit } from "./git.ts";
 import { changesReason, inspect, localFilesReason, sessionReason } from "./keep-reasons.ts";
 
 export interface MergedRow {
@@ -45,9 +45,9 @@ interface Verdict {
 }
 
 export function cleanupMerged(opts: CleanupMergedOptions = {}): CleanupMergedResult {
-  const base = opts.base ?? "main";
   const cwd = realpathSync(opts.cwd ?? process.cwd());
   const repoRoot = realpathSync(resolveRepoRoot(cwd));
+  const base = opts.base ?? defaultBase(repoRoot);
   if (runGit(["show-ref", "--verify", "--quiet", `refs/heads/${base}`], repoRoot).status !== 0) {
     throw new CliError(ErrCode.NOT_FOUND, `base is not a local branch: ${base}`);
   }

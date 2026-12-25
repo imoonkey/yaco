@@ -21,6 +21,7 @@ import { PLAN_DIR, WORKTREES_DIR } from "../paths/index.ts";
 import { isPidAlive } from "../task/lock.ts";
 import {
   branchExists,
+  defaultBase,
   ensureExcluded,
   isWorktreeRegistered,
   resolveRepoRoot,
@@ -44,9 +45,9 @@ export interface CreateResult {
 
 export function createWorktree(slug: string, opts: CreateOptions = {}): CreateResult {
   validateSlug(slug);
-  const base = opts.base ?? "main";
   const cwd = opts.cwd ?? process.cwd();
   const repoRoot = resolveRepoRoot(cwd);
+  const base = opts.base ?? defaultBase(repoRoot);
   const branch = worktreeBranch(slug);
   const worktreeDir = worktreePath(repoRoot, slug);
   assertPhysicallyContained(repoRoot, worktreeDir, "worktree path");
@@ -65,9 +66,17 @@ export function createWorktree(slug: string, opts: CreateOptions = {}): CreateRe
     );
   }
 
+  const hasBranch = branchExists(repoRoot, branch);
+  if (!hasBranch && !branchExists(repoRoot, base)) {
+    throw new CliError(
+      ErrCode.NOT_FOUND,
+      `the base "${base}" has no commit in ${repoRoot} — make a first commit, or name another branch with --base`,
+    );
+  }
+
   mkdirSync(dirname(worktreeDir), { recursive: true });
 
-  const args = branchExists(repoRoot, branch)
+  const args = hasBranch
     ? ["worktree", "add", worktreeDir, branch]
     : ["worktree", "add", worktreeDir, "-b", branch, base];
   const r = runGit(args, repoRoot);

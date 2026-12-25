@@ -3,7 +3,7 @@
 import { existsSync } from "node:fs";
 
 import { CliError, ErrCode } from "../errors.ts";
-import { isDirty, resolveRepoRoot, runGit } from "./git.ts";
+import { defaultBase, isDirty, resolveRepoRoot, runGit } from "./git.ts";
 import { createPullRequest } from "./pr.ts";
 import { validateSlug } from "./slug.ts";
 import { worktreeBranch, worktreePath } from "./convention.ts";
@@ -37,9 +37,9 @@ export type MergeResult = MergeLocalResult | MergePRResult;
 export function mergeWorktree(slug: string, opts: MergeOptions = {}): MergeResult {
   validateSlug(slug);
   const mode: MergeMode = opts.mode ?? "pr";
-  const base = opts.base ?? "main";
   const cwd = opts.cwd ?? process.cwd();
   const repoRoot = resolveRepoRoot(cwd);
+  const base = opts.base ?? defaultBase(repoRoot);
   const branch = worktreeBranch(slug);
   const worktreeDir = worktreePath(repoRoot, slug);
 
