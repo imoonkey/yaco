@@ -346,7 +346,9 @@ function claudeLink(e: Json): LineLink {
 
 function claudeContents(e: Json): ChatContent[] {
   // Before the `isMeta` test: some of these records carry that flag.
-  if (e.type === "system" && e.subtype === "compact_boundary") return [COMPACTED];
+  if (e.type === "system" && e.subtype === "compact_boundary") return e.compactMetadata?.trigger === "manual" ? [] : [COMPACTED];
+  // The output of a `/compact`. Its boundary comes before the command.
+  if (e.repeatsCompactSummary) return [COMPACTED];
   const peer = e.type === "user" ? claudePeerMessage(e.origin) : null;
   if (peer) return peer;
   if (e.isMeta || e.isCompactSummary) return [];

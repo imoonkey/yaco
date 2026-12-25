@@ -339,6 +339,11 @@ describe("claude records", () => {
 
   it("compact boundary, with and without isMeta", () => {
     const boundary = { type: "system", subtype: "compact_boundary", content: "Conversation compacted" };
+    expect(claude({ ...boundary, compactMetadata: { trigger: "auto" } })).toEqual([{ kind: "notice", text: "Conversation compacted" }]);
+    // Of a `/compact`, the output says it, below the command.
+    expect(claude({ ...boundary, compactMetadata: { trigger: "manual" } })).toEqual([]);
+    expect(claudeUser("<local-command-stdout>Compacted (ctrl+o to see full summary)\nPreCompact [x] completed</local-command-stdout>", { repeatsCompactSummary: true }))
+      .toEqual([{ kind: "notice", text: "Conversation compacted" }]);
     const notice = [{ kind: "notice", text: "Conversation compacted" }];
     expect(claude(boundary)).toEqual(notice);
     expect(claude({ ...boundary, isMeta: true })).toEqual(notice);

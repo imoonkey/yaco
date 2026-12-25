@@ -542,7 +542,7 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 | `assistant` `text` / `tool_use` / `thinking` block | `assistant` / `tool` / `assistant` when the record has `thinkingDisplay: "updates"` (the text that the terminal shows between tool calls), else `thought`; none without text, which is most of it. With `isApiErrorMessage`, text is a `notice`. `AskUserQuestion` gives only the formatted question as `assistant`, and its result an `info` "question → answer" for each question. `ExitPlanMode` gives the plan as `assistant`, and its result an `info` "Plan approved" |
 | `attachment` / `queued_command` | as a `user` record with that text; an `origin` of kind `peer` gives `agent`, another one with `isMeta` none. A message taken up mid-turn is logged **only** here; one that waits for the end of the turn is logged only as `user` |
 | `system` / `local_command` | as a `user` record with that text |
-| `system` / `compact_boundary` | `notice` "Conversation compacted" |
+| `system` / `compact_boundary` | `notice` "Conversation compacted"; none for a `/compact`, where the output of the command (`repeatsCompactSummary`) is this notice |
 | `system` / `away_summary` | `recap` |
 | `system` / `informational` | `info`; none if empty (state of a plugin) |
 | `system` / `scheduled_task_fire` | `notice`: it starts a turn |
