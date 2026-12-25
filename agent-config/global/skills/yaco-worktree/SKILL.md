@@ -100,7 +100,7 @@ yaco worktree cleanup --merged [--base <target>] --yes --json   # delete the mer
 yaco worktree cleanup <slug> [--base <target> | --force] --json # one worktree; --base: the branch that it merged into
 ```
 
-- `--merged` compares with `main`; for leaves merged into a milestone, pass `--base task/<milestone>`.
+- `--merged` compares with `main`/`master`; for leaves merged into a milestone, pass `--base task/<milestone>`.
   It keeps every worktree that is unmerged, changed, locked or new, or that has a local `.env*` file.
   **Read the preview before `--yes`.**
 - `cleanup <slug>` refuses a worktree with a session, changes, local ignored files (`.env*`,
