@@ -73,8 +73,9 @@ function rereadTasks(): void {
   void engine?.recompute()
 }
 
-/** The other rows of the bell must not go with a folder that cannot be read. */
 const skippedAsks = new Set<string>()
+
+/** The other rows of the bell must not go with a folder that cannot be read. */
 async function readOpenAsks(): Promise<Ask[]> {
   try {
     return await readAsks(undefined, (path, reason) => {
