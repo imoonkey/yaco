@@ -9,7 +9,8 @@ test.use(DEVICES.phone)
 const NAMES = ['lumen-web', 'api', 'design-system-components-library', 'infra', 'checkout', 'docs', 'mobile-app', 'data-pipeline']
 
 let projects: FixtureProject[] = []
-test.afterEach(async () => {
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
   await Promise.all(projects.map(project => project.dispose()))
   projects = []
 })
