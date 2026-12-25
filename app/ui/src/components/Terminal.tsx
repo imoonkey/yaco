@@ -295,14 +295,10 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   // Input of a start has no age (`Infinity`): it is sent, or given back.
   const heldInputRef = useRef<{ input: TerminalInput; at: number }[]>([])
   const holdsInputRef = useRef(startInput === 'held')
+  const earlyInputRef = useRef<TerminalInput | null>(null)
   const takeOver = useCallback((term: XTerm) => {
     const typed = takeTyping(shownSessionRef.current)
-    if (typed) {
-      const input: TerminalInput = typed.isPaste ? { type: 'text-paste', data: typed.text } : { type: 'input', data: typed.text.replaceAll('\n', '\r') }
-      // When the hold is over, a dialog can be open, and an Enter would answer it.
-      if (holdsInputRef.current || providerRef.current === 'shell') heldInputRef.current.push({ input, at: Infinity })
-      else returnInput([input])
-    }
+    if (typed) earlyInputRef.current = typed.isPaste ? { type: 'text-paste', data: typed.text } : { type: 'input', data: typed.text.replaceAll('\n', '\r') }
     claimFocus(term, takesFocusRef.current)
   }, [])
   const typingRef = useRef<{ timer: ReturnType<typeof setTimeout>; until: number } | null>(null)
@@ -853,6 +849,16 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       returnInput(heldInputRef.current.splice(0).filter(({ at }) => at === Infinity).map(({ input }) => input))
     }
   }, [sessionName, containerReady, projectName, sendSize, releaseInput])
+
+  // After the effects above: in a pane that is used again, they end the session before it.
+  useEffect(() => {
+    const input = earlyInputRef.current
+    if (!input) return
+    earlyInputRef.current = null
+    // When the hold is over, a dialog can be open, and an Enter would answer it.
+    if (holdsInputRef.current || providerRef.current === 'shell') heldInputRef.current.push({ input, at: Infinity })
+    else returnInput([input])
+  })
 
   // A layout effect: a ResizeObserver can run after the commit, and before a passive effect a
   // hidden pane would still look visible to its handler.
