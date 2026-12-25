@@ -89,8 +89,8 @@ successful `npm pack` has also proved the build. `files` ships `dist`, `ui` and
 
 1. Set the version in `cli/package.json` and `app/server/package.json`, and the range
    `"yaco-cli": "^<v>"` in the app (`^0.1.0` does not accept `0.2.0`;
-   `test/manifest.test.ts` checks it). Run `npm install --package-lock-only`, commit, and
-   wait for green CI.
+   `test/manifest.test.ts` checks it). Run `npm install --package-lock-only`, add the release
+   to `CHANGELOG.md`, commit, and wait for green CI.
 2. Run `bash scripts/verify.sh`, and the integration test below.
 3. Pack one time from the clean release commit, and publish these files. A publish from the
    folder builds first, which can take longer than a one-time code is valid.

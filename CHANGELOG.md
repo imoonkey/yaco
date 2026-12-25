@@ -1,0 +1,71 @@
+# Changelog
+
+What a user of YACO notices. All changes, with links to the docs, are in [doc/PROGRESS.md](doc/PROGRESS.md).
+
+## 0.2.0
+
+**Security release: please update.** In 0.1.0, a repository or a website of somebody else can run
+code on your computer. Until you have updated, do not use the app or `yaco` in a repository that you
+do not trust, and stop the app when you do not use it.
+
+### Update
+
+```bash
+npm install -g yaco-cli@0.2.0 yaco-app@0.2.0    # npm 12 on Linux: add --allow-scripts=node-pty
+yaco install
+```
+
+Then restart `yaco-app` and reload its open pages. Agent sessions stay open. Three things need you:
+
+- **Move your plan.** Tasks and worktrees are now in `.yaco/`. The task list is empty until you
+  move `plan/`; nothing is lost.
+- **Name your host.** At a name such as `my-desktop.example.ts.net`, the app answers 403 until the
+  name is in `YACO_ALLOWED_HOSTNAMES`.
+- **Check your scripts.** Some commands are stricter, and some exports of `yaco-cli` are gone.
+
+The commands for each: [Update from 0.1.0](doc/main/upgrade-0.2.md).
+
+### New
+
+- **Chat.** Each Claude or Codex session has a second view with real text, diffs, subagents and a
+  message box. Answer questions and permission requests there, send images, and dictate. Cmd+J
+  changes between Chat and Terminal.
+- **Push notifications** when an agent waits for you or finishes, also when the app is closed.
+- **Schedules.** Start an agent at set times, in the app or with `yaco schedule`.
+- **More than one subscription.** Save several Claude and Codex logins and change between them.
+- **Continue in the other agent.** Hand a Claude session to Codex, or the other way round.
+- **tmux sessions that you opened yourself** are in the session list. `tmux set -g @yaco off`
+  turns this off.
+- **Themes:** Control room, Blueprint and Mulberry, beside Solarized.
+- **Command line:** `agent history --grep`, `agent wait --idle`, `worktree cleanup --merged`,
+  `yaco uninstall`, and the context that a session has left in `agent status`.
+
+### Faster
+
+- Less work for the server, a smaller first page, and terminals that open and reconnect sooner.
+- The server and an open page no longer grow while they run for a long time.
+
+### Fixed
+
+- **Your files.** A save does not replace what an agent wrote at the same time, and it keeps the
+  line ends. Delete, rename and move do not touch the target of a link.
+- **Your keys** go only to the terminal that you chose.
+- **Your sessions.** One process that runs out of memory no longer ends all agents (Linux with
+  systemd). A session that waits at a sign-in, or whose turn failed, says so.
+- **Your notifications.** Fewer: for an answer, a question, a crash, and the end of the work.
+- **macOS.** Terminals start after an install from npm, and closed ones leave nothing behind.
+
+### Security
+
+- Text of a file or an agent cannot run code in the page of the app.
+- A folder in a repository, or its name, cannot start a program.
+- Other websites cannot read from the app, write to it, or show it in a frame.
+- Codex hooks of somebody else always need your approval.
+- `~/.yaco`, with your session data, is private to your user.
+
+The app still has no login: each device that can reach its port can use it.
+`YACO_LISTEN_ADDRESS=127.0.0.1` opens the port only on this computer.
+
+## 0.1.0
+
+The first release.

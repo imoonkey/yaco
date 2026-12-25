@@ -81,7 +81,8 @@ tools/install.sh
 
 A clone installs `yaco` into `~/.local/bin`, which must be on your `PATH`. Re-run
 the install step after upgrading, pulling, or editing a skill, and restart the
-app after an upgrade.
+app after an upgrade. From 0.1.0, first read
+[Update from 0.1.0](doc/main/upgrade-0.2.md).
 
 To remove YACO, stop the app, run `yaco uninstall` (it lists the hooks and skill
 links to remove; `--yes` removes them), then `npm uninstall -g yaco-cli yaco-app`.
@@ -281,7 +282,8 @@ runs the standard gate — CLI, server, and UI checks. What it covers and delibe
 
 - [doc/main/README.md](doc/main/README.md) — architecture and subsystem docs.
 - [doc/dev/README.md](doc/dev/README.md) — development workflows.
-- [doc/PROGRESS.md](doc/PROGRESS.md) — change history.
+- [CHANGELOG.md](CHANGELOG.md) — what is new in each release.
+- [doc/PROGRESS.md](doc/PROGRESS.md) — change history for developers.
 
 ## Security
 

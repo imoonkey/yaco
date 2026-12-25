@@ -10,6 +10,8 @@ Root navigation hub for the YACO monorepo.
 4. [agent-config/README.md](agent-config/README.md) — global agent config and skill map.
 5. [../dev/README.md](../dev/README.md) — development workflow map.
 
+To update an installation of 0.1.0: [upgrade-0.2.md](upgrade-0.2.md).
+
 ## Map
 
 | Area | SOTA docs | Dev workflow | History |
