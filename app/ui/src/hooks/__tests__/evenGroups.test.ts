@@ -58,9 +58,9 @@ describe('the sizes of the groups', () => {
   })
 
   it('they stay equal in a smaller window and back, also when a sidebar is at its least width', () => {
-    const wide = split(split(split(start(), 'g1', 'g2'), 'g2', 'g3'), 'g3', 'g4')
+    let state = split(split(split(start(), 'g1', 'g2'), 'g2', 'g3'), 'g3', 'g4')
     for (const w of [1440, 1280, W]) {
-      const state = { ...wide, panelLayout: relayoutToViewport(wide.panelLayout, w, H) }
+      state = { ...state, panelLayout: relayoutToViewport(state.panelLayout, w, H) }
       const widths = Object.values(sizes(state, w)).map(([width]) => width)
       expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1)
     }
