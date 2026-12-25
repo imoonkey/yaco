@@ -110,7 +110,7 @@ describe("yaco agent <subcommand> --help", () => {
     const home = mkdtempSync(resolve(tmpdir(), "yaco-agent-help-"));
     try {
       return runCli(["agent", ...args], {
-        env: { ...process.env, NO_COLOR: "1", HOME: home, YACO_HOME: home, YACO_AGENT_SESSIONS_DIR: home, TMUX_TMPDIR: home, TMUX: "" },
+        env: { ...process.env, NO_COLOR: "1", HOME: home, YACO_HOME: home, YACO_AGENT_SESSIONS_DIR: home },
       });
     } finally {
       rmSync(home, { recursive: true, force: true });

@@ -4,6 +4,9 @@
  *  child_process is mocked so the decisions are observable without a tmux server:
  *  these assertions are about which command line is issued, not about tmux.
  */
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const CGROUP_LINE =
@@ -38,6 +41,9 @@ vi.mock("fs", async (importOriginal) => {
 // The escape is Linux-only by construction; pin the platform so the file asserts
 // the same thing on the maintainer's macOS laptop as on the Linux desktop.
 Object.defineProperty(process, "platform", { value: "linux" });
+const bin = mkdtempSync(join(tmpdir(), "yaco-escape-"));
+writeFileSync(join(bin, "systemd-run"), "", { mode: 0o755 });
+process.env["PATH"] = `${bin}:${process.env["PATH"]}`;
 process.env["YACO_PATH"] = "/opt/bin/yaco";
 delete process.env["YACO_HOME"];
 

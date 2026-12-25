@@ -270,9 +270,9 @@ describe("deriveMilestoneStates — the whole graph", () => {
 
   it("settles a wide-and-deep graph in linear time", () => {
     const t = chain(5_000);
-    const started = Date.now();
+    const started = process.cpuUsage();
     deriveMilestoneStates(t);
-    expect(Date.now() - started).toBeLessThan(1_000); // quadratic took ~2.9s at this size
+    expect(process.cpuUsage(started).user / 1000).toBeLessThan(1_000); // quadratic took ~2.9s at this size
   });
 
   it("terminates on a parent cycle so validateGraph can report it", () => {

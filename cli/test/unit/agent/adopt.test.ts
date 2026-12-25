@@ -3,6 +3,7 @@
  *  provider in the process table, as a real one. */
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -24,8 +25,15 @@ const stateOf = (handle: string): SessionState | null =>
   existsSync(statePath(handle)) ? JSON.parse(readFileSync(statePath(handle), "utf-8")) as SessionState : null;
 
 /** A new tmux session of the user, and its first pane. */
-const open = (name: string, ...command: string[]): string =>
-  tmux("new-session", "-d", "-P", "-F", "#{pane_id}", "-s", name, "-c", project, ...command);
+const open = (name: string, ...command: string[]): string => {
+  const pane = tmux("new-session", "-d", "-P", "-F", "#{pane_id}", "-s", name, "-c", project, ...command);
+  // Until the new process has changed its folder, tmux gives the one of the server.
+  const end = Date.now() + 5000;
+  while (tmux("display-message", "-p", "-t", pane, "#{pane_current_path}") !== project) {
+    if (Date.now() > end) throw new Error(`${name} does not start in ${project}`);
+  }
+  return pane;
+};
 
 async function until(what: string, isTrue: () => boolean): Promise<void> {
   for (let i = 0; i < 100; i++) {
@@ -60,7 +68,7 @@ const quit = async (pane: string, handle: string): Promise<void> => {
 };
 
 beforeEach(() => {
-  root = realpathSync(mkdtempSync("/tmp/yaco-adopt-"));
+  root = realpathSync(mkdtempSync(join(tmpdir(), "yaco-adopt-")));
   project = join(root, "project");
   const bin = join(root, "bin");
   for (const dir of [project, bin, join(root, "home"), join(root, "yaco")]) mkdirSync(dir);
@@ -74,7 +82,8 @@ beforeEach(() => {
   writeFileSync(join(root, "agent.sh"), handAgentScript(YACO));
   env = {
     PATH: `${bin}:${process.env["PATH"]}`, HOME: join(root, "home"), YACO_HOME: join(root, "yaco"),
-    TMUX_TMPDIR: root, SHELL: "/bin/sh", TERM: "xterm", LANG: "C.UTF-8", PS1: "$ ",
+    // Not in `root`: a helper of `agent rename` can live longer, and without the folder tmux takes the server of the user.
+    TMUX_TMPDIR: mkdtempSync(join(tmpdir(), "tmux-")), SHELL: "/bin/sh", TERM: "xterm", LANG: "C.UTF-8", PS1: "$ ",
   };
   execFileSync("tmux", ["-f", "/dev/null", "new-session", "-d", "-s", "keep", "-x", "200", "-y", "50", "sleep 600"], { env });
   tmux("set-environment", "-g", "HOME", env["HOME"]!);
@@ -84,8 +93,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  spawnSync("tmux", ["-L", "default", "kill-server"], { env });
-  rmSync(root, { recursive: true, force: true });
+  spawnSync("tmux", ["-S", join(env["TMUX_TMPDIR"]!, `tmux-${process.getuid!()}`, "default"), "kill-server"]);
+  rmSync(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
 describe.skipIf(!TMUX)("a tmux session that yaco did not start", () => {
@@ -302,7 +311,7 @@ describe.skipIf(!TMUX)("a tmux session that yaco did not start", () => {
   });
 
   it("is not adopted on another tmux server", async () => {
-    const other = (...args: string[]) => execFileSync("tmux", ["-L", "work", ...args], { env, encoding: "utf-8" }).trim();
+    const other = (...args: string[]) => execFileSync("tmux", ["-S", join(root, "work"), ...args], { env, encoding: "utf-8" }).trim();
     other("-f", "/dev/null", "new-session", "-d", "-s", "mine", "-x", "200", "-y", "50", "-c", project, `claude ${join(root, "agent.sh")}`);
     try {
       await until("the agent is up", () => other("capture-pane", "-p", "-t", "=mine:").includes("❯"));

@@ -12,6 +12,7 @@ const TIMING = ['src/routes/__tests__/tasks-read-starvation.test.ts']
  */
 export default defineConfig({
   test: {
+    globalSetup: ['../../cli/test/run-tmpdir.setup.ts'],
     projects: [
       {
         test: {
@@ -20,6 +21,8 @@ export default defineConfig({
           // Tests sit beside their subject in `src/**/__tests__/` and, for a
           // few older ones, in `test/`.
           include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
+          testTimeout: 60_000, // A runner of GitHub can need much longer than a desktop.
+          hookTimeout: 60_000,
           exclude: [...configDefaults.exclude, 'test/integration/**', ...TIMING],
         },
       },

@@ -278,13 +278,18 @@ not evidence — record `ps -eo pcpu,pid,comm --sort=-pcpu | head` beside them.
 
 `test/hermetic-env.setup.ts` runs before each unit test file of `cli` and
 `app/server`. It removes the variables that the calling shell gives (`YACO_*`, the
-provider homes, the tmux client, the Git variables of a hook), and gives tmux a
-socket folder of its own. `HOME` stays: a test that writes to `~/.yaco`, `~/.claude`
+provider homes, the tmux client, the Git variables of a hook), and gives each file a
+tmux server of its own. `HOME` stays: a test that writes to `~/.yaco`, `~/.claude`
 or `~/.codex` sets its own `HOME` or `YACO_HOME`.
 
 `test/real-home-guard.setup.ts` enforces that: a write to one of them through `node:fs`
 throws, and the test fails also when its subject catches the error. It does not see
 the writes of a child process or of SQLite.
+
+`test/run-tmpdir.setup.ts` sets `TMPDIR` to one new folder for the run. At the end it stops
+the tmux servers in that folder and deletes it, so use `tmpdir()` and not `/tmp`. A tmux
+command whose `TMUX_TMPDIR` does not exist goes to the server of the user: a test does not
+delete that folder, and `kill-server` names its socket with `-S`.
 
 ### One runner, two projects
 

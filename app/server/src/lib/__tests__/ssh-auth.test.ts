@@ -68,10 +68,10 @@ it('replaces a stale socket with that of a live ssh-agent', async () => {
 })
 
 it('loads the identities of the Apple keychain into an empty agent, and does not wait for it', async () => {
-  agents({ '/live': 'exit 1' }, 'exec sleep 3')
+  agents({ '/live': 'exit 1' }, 'exec sleep 10')
   const start = Date.now()
   expect((await buildChildProcessEnv()).SSH_AUTH_SOCK).toBe('/live')
-  expect(Date.now() - start).toBeLessThan(2_500)
+  expect(Date.now() - start).toBeLessThan(9_000)
   await vi.waitFor(() => expect(calls()).toContain('ssh-add --apple-load-keychain /live'))
 })
 

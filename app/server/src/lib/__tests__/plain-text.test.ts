@@ -31,9 +31,9 @@ describe('withoutMarkdown', () => {
   })
 
   it('is quick on a long answer with marks that do not end', () => {
-    const start = performance.now()
+    const start = process.cpuUsage()
     for (const mark of ['**a ', '`a ', '[a](', '| a ', '|--- ', '# ']) withoutMarkdown(mark.repeat(700))
-    expect(performance.now() - start).toBeLessThan(200)
+    expect(process.cpuUsage(start).user / 1000).toBeLessThan(200)
   })
 })
 

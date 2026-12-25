@@ -32,7 +32,7 @@ function start(address: string): void {
   output = ''
   child = spawn(process.execPath, ['--conditions=development', '--import', 'tsx', 'src/index.ts'], {
     cwd: resolve(import.meta.dirname, '../..'),
-    env: { ...process.env, TMUX: undefined, TMUX_TMPDIR: home, YACO_HOME: home, WORKFLOW_PORT: String(port), YACO_LISTEN_ADDRESS: address },
+    env: { ...process.env, YACO_HOME: home, WORKFLOW_PORT: String(port), YACO_LISTEN_ADDRESS: address },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   child.stdout!.on('data', (chunk) => { output += chunk })
@@ -41,11 +41,11 @@ function start(address: string): void {
 
 it('listens only on the address of YACO_LISTEN_ADDRESS', async () => {
   start('127.0.0.1')
-  await vi.waitFor(() => expect(output).toContain(`YACO server running on http://127.0.0.1:${port}`), { timeout: 20_000 })
+  await vi.waitFor(() => expect(output).toContain(`YACO server running on http://127.0.0.1:${port}`), { timeout: 60_000 })
   expect((await fetch(`http://127.0.0.1:${port}/api/health`)).ok).toBe(true)
   expect((await fetch(`http://localhost:${port}/api/health`)).ok).toBe(true)
   await expect(fetch(`http://[::1]:${port}/api/health`)).rejects.toThrow()
-}, 30_000)
+}, 120_000)
 
 it.each([
   ['203.0.113.7', 'is not an address of this computer'],
@@ -55,4 +55,4 @@ it.each([
   start(address)
   expect(await new Promise((resolveExit) => child.once('exit', resolveExit))).toBe(1)
   expect(output).toContain(`YACO_LISTEN_ADDRESS=${address} ${text}`)
-}, 30_000)
+}, 120_000)

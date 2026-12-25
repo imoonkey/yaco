@@ -50,7 +50,7 @@ afterAll(() => {
   if (ORIGINAL_PATH === undefined) delete process.env.PATH;
   else process.env.PATH = ORIGINAL_PATH;
   vi.mocked(process.cwd).mockRestore();
-  rmSync(testStateDir, { recursive: true, force: true });
+  rmSync(testStateDir, { recursive: true, force: true, maxRetries: 5 });
 });
 
 /** Screens with an open input box. */
@@ -313,7 +313,7 @@ function withCleanCodexHome<T>(fn: () => T): T {
   } finally {
     if (prevHome === undefined) delete process.env.HOME;
     else process.env.HOME = prevHome;
-    rmSync(tmpHome, { recursive: true, force: true });
+    rmSync(tmpHome, { recursive: true, force: true, maxRetries: 5 });
   }
 }
 
@@ -726,7 +726,7 @@ describe("codex start waits until its own /rename was taken", () => {
       expect(start("codex", ["--name", handle])).toMatchObject({ status: "blocked", blockReason: "trust" });
       expect(m.rawKeyCaptures).toEqual([]);
     } finally {
-      rmSync(codexDir, { recursive: true, force: true });
+      rmSync(codexDir, { recursive: true, force: true, maxRetries: 5 });
     }
   });
 });

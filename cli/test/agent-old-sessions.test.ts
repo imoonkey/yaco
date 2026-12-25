@@ -89,7 +89,7 @@ beforeAll(() => {
 afterAll(() => rmSync(home, { recursive: true, force: true }));
 
 function run(...args: string[]) {
-  const env = { HOME: home, YACO_HOME: join(home, ".yaco"), PATH: `${join(home, "bin")}:/usr/bin:/bin` };
+  const env = { HOME: home, YACO_HOME: join(home, ".yaco"), PATH: `${join(home, "bin")}:/usr/bin:/bin`, TMUX_TMPDIR: process.env["TMUX_TMPDIR"]! };
   const { status, stdout, stderr } = runCli(["agent", ...args], { cwd: shop, env, timeout: 5000 });
   return { status, stdout, stderr, lines: stdout.trimEnd().split("\n") };
 }

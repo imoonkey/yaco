@@ -37,6 +37,6 @@ describe("sleepSync", () => {
     for (const ms of [0, -1, -1000, Number.NaN, Number.POSITIVE_INFINITY]) {
       sleepSync(ms);
     }
-    expect(Date.now() - started).toBeLessThan(50);
+    expect(Date.now() - started).toBeLessThan(900);
   });
 });

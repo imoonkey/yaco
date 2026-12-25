@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'fs'
 import { readFile } from 'fs/promises'
 import { homedir } from 'os'
+import { setTimeout as sleep } from 'timers/promises'
 import { join } from 'path'
 import { AGENT_SESSIONS_DIR, TMUX_NEW_SESSION_TIMEOUT_MS } from './constants'
 import { run, type RunResult } from './run'
@@ -436,16 +437,23 @@ export async function attachSession(sessionName: string, cols: number, rows: num
   return proc
 }
 
+const ATTACH_WAIT_MS = 5000
+
 /** A hidden terminal stays the "latest" client of tmux, and another device would have its size. tmux
  * still uses the size of a client with the flag when no other client is there. */
 export async function setSizeIgnored(proc: Pty, isIgnored: boolean): Promise<boolean> {
-  const client = clientName(proc)
-  if (!client) return false
-  try {
-    await runTmux(['refresh-client', '-t', client, '-f', isIgnored ? 'ignore-size' : '!ignore-size'])
-    return true
-  } catch (e) {
-    console.warn(`[terminal] cannot change the part of ${client} in the window size:`, e)
-    return false
+  const end = Date.now() + ATTACH_WAIT_MS
+  for (let client = clientName(proc); client; client = clientName(proc)) {
+    try {
+      await runTmux(['refresh-client', '-t', client, '-f', isIgnored ? 'ignore-size' : '!ignore-size'])
+      return true
+    } catch (e) {
+      if (Date.now() > end) {
+        console.warn(`[terminal] cannot change the part of ${client} in the window size:`, e)
+        return false
+      }
+      await sleep(100) // tmux does not know a client that still attaches.
+    }
   }
+  return false
 }

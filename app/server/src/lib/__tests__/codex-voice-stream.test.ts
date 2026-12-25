@@ -91,7 +91,7 @@ describe('Codex voice WebSocket bridge', () => {
   afterEach(async () => {
     vi.useRealTimers()
     bridge.close()
-    for (const client of clients) client.terminate()
+    for (const client of [...clients, ...wss.clients]) client.terminate() // Else a closing side can wait 30 s for the other.
     clients.length = 0
     wss.close()
     await new Promise<void>((resolve) => server.close(() => resolve()))
