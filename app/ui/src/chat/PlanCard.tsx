@@ -15,7 +15,8 @@ export function PlanCard({ plan, isMenu, ...target }: ReplyTarget & { plan: stri
   const { choices, page } = useChatSession(handle)
   const { text } = choices[id]?.[0] ?? NO_CHOICE
   // Claude can log the plan from before its last change: only the request surely has the right one.
-  const isAbove = page?.items.findLast(item => item.kind === 'assistant')?.text === plan.trim()
+  const last = page?.items.findLast(item => item.kind === 'assistant')
+  const isAbove = last?.text === plan.trim()
   const other = target.prompt.otherApproval
   const disabled = !armed || sending
   const write = (next: string) => {
@@ -27,7 +28,7 @@ export function PlanCard({ plan, isMenu, ...target }: ReplyTarget & { plan: stri
       <p className="text-ui-lg font-semibold" style={{ color: 'var(--sol-text-dark)' }}>{isMenu ? 'Implement this plan?' : 'Approve the plan?'}</p>
       {!isAbove && (
         <>
-          <p className="text-ui-md" style={{ color: 'var(--sol-text)' }}>The chat above does not have this version:</p>
+          {last?.isPlan && <p className="text-ui-md" style={{ color: 'var(--sol-text)' }}>The chat above does not have this version:</p>}
           <MarkdownText text={plan} render={render} />
         </>
       )}

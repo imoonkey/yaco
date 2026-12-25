@@ -9,6 +9,9 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Plans in Chat.** Approve or refuse a plan of Claude there, or ask for changes with a text. A second
   button has the other choice of the terminal, for example "Use auto mode". The menu of Codex after a
   plan is in Chat too, and the session says that it waits for you.
+- **Answer faster in Chat.** Several questions come one at a time, with Back, and the digits choose as in the terminal.
+  What you type under a permission request goes out with "Deny and send", and an edit shows its changed lines.
+  Escape stops the agent, a long draft gets more room, and questions in plan mode can be answered too.
 - **Pictures in Chat.** The pictures that you sent stay in the chat, also after a reload. A click shows
   one large.
 - **Start with less guessing.** `yaco project add` without arguments takes the current repository, a new

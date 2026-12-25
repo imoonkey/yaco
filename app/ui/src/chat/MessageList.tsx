@@ -73,7 +73,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
   const setSpan = useCallback((next: (span: Span) => Span) => setFrozen(held => held && { ...held, span: next(held.span ?? NEWEST) }), [])
   const items = useMemo(() => visibleItems(page.items, frozen?.end), [page.items, frozen?.end])
   const tail = useMemo(() => visibleTail(page, sent, preview, frozen), [page, sent, preview, frozen])
-  const blocks = useMemo(() => toBlocks(items), [items])
+  const blocks = useMemo(() => toBlocks(items, page.items), [items, page.items])
   const drawn = useMemo(() => blocksIn(blocks, span), [blocks, span])
   const hasUndrawn = blocks.length > span.from
   // It stays in what the user reads, but an answer that is not shown yet closes it.
@@ -103,7 +103,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
   const nav = usePromptNav({
     scrollerRef, prompts, drawn: tail, hasOlder, onWantAll,
     freezeAt: (key) => {
-      const around = spanAround(toBlocks(visibleItems(page.items, page.end)), key)
+      const around = spanAround(toBlocks(visibleItems(page.items, page.end), page.items), key)
       if (!around) return
       flushSync(() => setFrozen(held => (
         { end: page.end, sent, preview, laidFrom: Math.min(Number.parseInt(key, 10), held?.laidFrom ?? Infinity), span: around }
@@ -269,7 +269,8 @@ const Blocks = memo(function Blocks({ handle, logId, blocks, laidFrom, asked, qu
       key={block.key} className="chat-block" data-block={block.key}
       data-prompt={block.kind === 'message' && isUserPrompt(block.item) ? block.key : undefined}
       data-laid={(laidFrom !== undefined && Number.parseInt(block.key, 10) >= laidFrom) || undefined}
-      data-copyable={(block.kind === 'message' && block.item.kind === 'assistant') || undefined}
+      data-copyable={(block.kind === 'message' && block.item.kind === 'assistant' && !block.isOpenQuestion) || undefined}
+      data-open-question={(block.kind === 'message' && block.isOpenQuestion) || undefined}
     >
       {block.kind === 'tools'
         ? <ToolGroup steps={block.steps} running={running} disclosures={disclosures} pendingFrom={pendingFrom} place={place} renderIn={renderIn} />

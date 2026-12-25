@@ -55,6 +55,7 @@ Claude does not wait for its hooks. In 2 of 10 recorded permissions the `Permiss
 |---|---|---|
 | Kinds | single and multi select | single select |
 | Several questions | tabs, then a review; the tabs wrap on a narrow pane | "Question 2/3 (2 unanswered)", no review |
+| Above the title | the path of the plan, in plan mode | nothing |
 | Own text | the last row, "Type something else" | "None of the above", then Tab opens a note |
 | Last key | "enter to select / submit / confirm" | "enter to submit answer", or "submit all" for the last of several |
 | Without an answer | waits | goes on after 2 minutes; the title counts the last one down, cut off on a narrow pane |
