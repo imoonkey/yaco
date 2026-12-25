@@ -6,8 +6,13 @@ import { join } from 'path'
 let project: string
 let outside: string
 vi.mock('../../lib/projects', () => ({
-  loadProjects: () => Promise.resolve([{ name: 'p', path: project }]),
+  loadProjects: () => Promise.resolve([{ name: 'p', path: project }, { name: 'other', path: outside }]),
 }))
+vi.mock('fs/promises', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('fs/promises')>()
+  const writeFile = (path: string, ...rest: unknown[]) => (path.endsWith('/hangs.txt') ? new Promise(() => {}) : fs.writeFile(path, ...rest as [string]))
+  return { ...fs, writeFile }
+})
 
 const { fileRoutes } = await import('../files')
 
@@ -163,3 +168,11 @@ describe('saves at the same moment', () => {
     expect(await readFile(join(project, 'a.txt'), 'utf-8')).toBe(answers[0].status === 200 ? 'one' : 'two')
   })
 })
+
+it('a write that hangs in one project does not stop the saves of another', async () => {
+  void post('create-file', { path: 'hangs.txt' })
+  await new Promise(resolve => setTimeout(resolve, 100))
+  const save = fileRoutes.request('/other/content?path=keep.txt', { method: 'PUT', body: JSON.stringify({ content: 'new' }) })
+  expect((await save).status).toBe(200)
+  expect(await readFile(join(outside, 'keep.txt'), 'utf-8')).toBe('new')
+}, 3_000)
