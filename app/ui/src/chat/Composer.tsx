@@ -26,7 +26,10 @@ export interface ComposerProps {
   onStop: (() => void) | null
   onTab: (() => void) | null
   stopDisabled: boolean
+  /** Nothing can be sent. */
   disabled: boolean
+  /** Text can still be typed for later. */
+  typeAhead?: boolean
   /** A message or a Stop is on its way to the terminal, or the log is not read yet;
    *  typing goes on. */
   sending: boolean
@@ -40,7 +43,7 @@ export interface ComposerProps {
 }
 
 export function Composer({
-  handle, voice, draft, onDraftChange, images, uploading, items, onSend, onStop, onTab, stopDisabled, disabled, sending, placeholder, status, enterSends, focused, passive,
+  handle, voice, draft, onDraftChange, images, uploading, items, onSend, onStop, onTab, stopDisabled, disabled, typeAhead, sending, placeholder, status, enterSends, focused, passive,
 }: ComposerProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const footRef = useRef<HTMLDivElement>(null)
@@ -89,7 +92,7 @@ export function Composer({
   }
 
   return (
-    <div className="chat-composer relative flex flex-col" data-disabled={disabled || undefined}>
+    <div className="chat-composer relative flex flex-col" data-disabled={(disabled && !typeAhead) || undefined}>
       {picker && <PickerList id={listId} picker={picker} />}
       <DraftImages handle={handle} images={images} uploading={uploading} />
       <textarea
@@ -103,7 +106,7 @@ export function Composer({
         onBlur={pickerInput.onBlur}
         onKeyDown={onKeyDown}
         onPaste={e => pasteImages(handle, e)}
-        disabled={disabled}
+        disabled={disabled && !typeAhead}
         placeholder={placeholder}
         aria-label="Message"
         aria-autocomplete="list"
