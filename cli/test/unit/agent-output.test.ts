@@ -945,7 +945,53 @@ async function expectWaitError(
   throw new Error("expected waitForAgentCompletion to reject");
 }
 
+const apiError = (over: object = {}): string => JSON.stringify({
+  type: "assistant", isApiErrorMessage: true, error: "rate_limit",
+  message: { stop_reason: "stop_sequence", content: [{ type: "text", text: "You've hit your weekly limit" }] }, ...over,
+});
+const userLine = JSON.stringify({ type: "user", message: { content: "go on" } });
+
 describe("waitForAgentCompletion", () => {
+  it.each([
+    ["a rate limit", {}, "RATE_LIMIT"],
+    ["another error", { error: "server_error" }, "IO"],
+  ])("ends with the reason when the turn failed with %s", async (_, over, code) => {
+    const { handle, cleanup } = waitSandbox({ logLines: [userLine, apiError(over)] });
+    try {
+      const error = await expectWaitError(handle, { kind: "from-start" }, { step: 500 });
+      expect(error).toMatchObject({ code, message: expect.stringContaining("You've hit your weekly limit"), details: { reason: "TURN_FAILED" } });
+    } finally {
+      cleanup();
+    }
+  });
+
+  it.each([
+    ["goes on after a failed turn", [apiError(), userLine, claudeLine("done", true)]],
+    ["does not take the error of a subagent", [apiError({ isSidechain: true }), claudeLine("done", true)]],
+  ])("%s", async (_, logLines) => {
+    const { handle, cleanup } = waitSandbox({ logLines });
+    try {
+      expect(await runWait(handle, { kind: "from-start" })).toMatchObject({ outcome: "final", text: "done" });
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("waits on when the user goes on after the failed turn", async () => {
+    const { handle, logPath, cleanup } = waitSandbox({ logLines: [apiError()] });
+    let polls = 0;
+    try {
+      const timer = fakeTimer(500, () => {
+        if (++polls === 2) appendFileSync(logPath, `${userLine}\n`);
+        if (polls === 20) appendFileSync(logPath, `${claudeLine("done", true)}\n`);
+      });
+      const result = await waitForAgentCompletion(handle, { kind: "from-start" }, { isAlive: () => true, timeoutMs: 100_000, pollMs: 1, ...timer });
+      expect(result.text).toBe("done");
+    } finally {
+      cleanup();
+    }
+  });
+
   it("returns the Claude final answer from provider-log start", async () => {
     const { handle, cleanup } = waitSandbox({
       logLines: [claudeLine("thinking", false), claudeLine("done", true)],

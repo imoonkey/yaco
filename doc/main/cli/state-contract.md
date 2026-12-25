@@ -291,6 +291,8 @@ It reads the state file each 0.5 s, and tmux when the state is not `processing` 
 
 A command of the TUI (`/compact`, `/rename`) is no turn, so the answer before it stays the last one.
 `--from-start` and `--cursor` follow the log to the next final answer or question, and see no permission.
+A turn of Claude that ends with an API error, and that nothing follows for 2 s, ends the wait too:
+`RATE_LIMIT` or `IO`, with the text of the error and `details.reason` `TURN_FAILED`.
 `--from-start` gives the first answer of a new session. It refuses with `CONFLICT` when that answer was old
 already as the wait began: a turn or the result of a call came after it, or the session was resumed.
 When Claude [moves the conversation](#a-conversation-in-the-background) during a wait, the wait goes on
