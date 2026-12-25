@@ -40,6 +40,13 @@ export function inputTarget(handle: string): InputTarget {
   return state;
 }
 
+/** Its state now, when it is still the same session. */
+export function readSame({ handle, createdAt }: InputTarget): SessionState {
+  const state = readState(handle);
+  if (state?.createdAt !== createdAt) throw new CliError(ErrCode.CONFLICT, "the session ended or was replaced");
+  return state;
+}
+
 /** One writer at a time over all processes: a look at the screen, a paste and an Enter are
  * several steps. */
 export function withSendLock<T>(handle: string, command: string, fn: () => T): Promise<T> {
@@ -83,10 +90,7 @@ export function assertInputOpen(target: InputTarget, {
   let screen = firstLook ?? captureScreen(target.handle);
   while (true) {
     // After the screen: the hook of a dialog can come before its first paint.
-    const state = readState(target.handle);
-    if (state?.createdAt !== target.createdAt) {
-      throw new CliError(ErrCode.CONFLICT, "the session ended or was replaced");
-    }
+    const state = readSame(target);
     const shows = marks === 0 && Boolean(typed) && showsDraft(screen, target.provider, typed!);
     const landed = shows || marks > 0 || !typed?.trim();
     // A draft that fills a short pane hides the rule that tells the box.

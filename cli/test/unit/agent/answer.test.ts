@@ -304,13 +304,13 @@ describe("which prompt", () => {
     expect(await send(answers)).toBe(true);
   });
 
-  it("another session with the same name gets no key", async () => {
+  it.each([["Enter", 0], ["Down", 1]])("another session with the same name gets no key: %s", async (_, option) => {
     let looks = 0;
     m.screen = () => {
       if (++looks === 3) writeState({ ...readState("worker")!, createdAt: "2026-12-24T00:00:00.000Z" });
       return tui.screen();
     };
-    await expect(send([{ options: [0] }])).rejects.toThrow("replaced");
+    await expect(send([{ options: [option] }])).rejects.toThrow("replaced");
     expect(tui.keys).toEqual([]);
   });
 

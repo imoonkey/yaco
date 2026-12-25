@@ -1,5 +1,5 @@
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
-import { inputTarget, sendKeysWhenInputEmpty, withSendLock, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
+import { inputTarget, readSame, sendKeysWhenInputEmpty, withSendLock, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
 import { checkSessionAlive, hasSession, renameSession } from "../../lib/core/agent/tmux.ts";
 import { hasProvider } from "../../lib/core/agent/providers/index.ts";
 import {
@@ -26,10 +26,7 @@ const isTaken = (name: string) => new CliError(ErrCode.CONFLICT, `Session "${nam
 
 function renameSessionAndState(target: InputTarget, newName: string): SessionState {
   const oldName = target.handle;
-  const state = readState(oldName);
-  if (state?.createdAt !== target.createdAt) {
-    throw new CliError(ErrCode.CONFLICT, "the session ended or was replaced");
-  }
+  const state = readSame(target);
   if (readState(newName) || hasSession(newName)) throw isTaken(newName);
   const alive = checkSessionAlive(oldName);
   if (alive === null) throw new Error(`Cannot determine tmux status for "${oldName}"; nothing was renamed`);

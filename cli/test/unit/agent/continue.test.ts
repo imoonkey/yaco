@@ -96,6 +96,15 @@ it("a session that works already needs nothing", async () => {
   expect(m.sent).toEqual([]);
 });
 
+it("presses no key in a session that goes on while another one has its turn", async () => {
+  session("first", MENU);
+  session("second", MENU);
+  m.onEscape = () => { updateState(readState("second")!, (state) => { const next = { ...state }; setStatus(next, "processing"); return next; }); };
+
+  await continueStopped(["first", "second"]);
+  expect(m.sent).toEqual(["first Escape", `first: ${MESSAGE}`]);
+});
+
 it("a session that ends after its menu was closed did not continue", async () => {
   session("menu", MENU);
   m.onEscape = () => session("menu", BOX, { createdAt: "2026-12-24T01:00:00.000Z" });

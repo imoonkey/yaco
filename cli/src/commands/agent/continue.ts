@@ -1,10 +1,10 @@
 /** -> See: `doc/main/cli/state-contract.md#yaco-agent-continue` */
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
-import { withSendLock } from "../../lib/core/agent/guarded-input.ts";
+import { readSame, withSendLock } from "../../lib/core/agent/guarded-input.ts";
 import { APP_SENDER, validateName, type SessionState } from "../../lib/core/agent/model.ts";
 import { limitMenuOpen } from "../../lib/core/agent/providers/limit-menu.ts";
-import { readState, readStates } from "../../lib/core/agent/session-state.ts";
+import { readStates } from "../../lib/core/agent/session-state.ts";
 import { captureScreen, sendRawKeys } from "../../lib/core/agent/tmux.ts";
 import type { CallingAgent } from "../../lib/core/agent/whoami.ts";
 import { assertMayAnswer, send, sender } from "./send.ts";
@@ -21,12 +21,6 @@ const isStopped = (state: SessionState | null): state is SessionState => state?.
 export interface ContinueResult {
   continued: string[];
   failed: { handle: string; error: string }[];
-}
-
-function readSame(state: SessionState): SessionState {
-  const now = readState(state.handle);
-  if (now?.createdAt !== state.createdAt) throw new CliError(ErrCode.CONFLICT, "the session ended or was replaced");
-  return now;
 }
 
 function closeMenu(state: SessionState): Promise<void> {

@@ -3,7 +3,7 @@
 
 import { appendFileSync } from "node:fs";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
-import { inputTarget, withSendLock, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
+import { inputTarget, readSame, withSendLock, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
 import { setStatus, stripAnsi, validateName } from "../../lib/core/agent/model.ts";
 import { withOpenPrompts } from "../../lib/core/agent/hook-event.ts";
 import { deleteOpenRecords, readOpenPromptsSync, readResultsSync, saveResult } from "../../lib/core/agent/prompt-store.ts";
@@ -148,7 +148,6 @@ function logAnswer({ handle, createdAt }: InputTarget, request: AnswerRequest, f
   }
 }
 
-const ended = () => new CliError(ErrCode.CONFLICT, "the session ended or was replaced");
 const partial = () => new CliError(ErrCode.CONFLICT, REASONS.partial, { partial: true });
 const unknown = () => new CliError(ErrCode.INTERNAL, REASONS.unknown, { unknown: true });
 
@@ -199,7 +198,7 @@ class Answering {
     const screen = captureScreen(this.target.handle);
     // After the screen: the hook of a dialog comes before its first paint.
     const { handle, createdAt, provider } = this.target;
-    if (readState(handle)?.createdAt !== createdAt) throw ended();
+    readSame(this.target);
     const prompts = readOpenPromptsSync(handle, createdAt);
     const match = matchPrompt(prompts, screen, provider);
     if (typeof match === "string") throw new CliError(ErrCode.CONFLICT, match);
@@ -371,8 +370,7 @@ class Answering {
     const { handle, createdAt } = this.target;
     return withStateLock(handle, () => {
       if (this.hasProof()) return true;
-      const session = readState(handle);
-      if (session?.createdAt !== createdAt || session.status === "crashed") throw ended(); // Its prompts are deleted.
+      if (readSame(this.target).status === "crashed") throw new CliError(ErrCode.CONFLICT, "the session ended or was replaced"); // Its prompts are deleted.
       saveResult(handle, createdAt, this.request.id, state && { ...this.request, state });
       return false;
     });
