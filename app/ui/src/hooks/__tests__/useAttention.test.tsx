@@ -710,3 +710,22 @@ describe('useAttention', () => {
     })
   })
 })
+
+it('sends a read mark again when the first one was lost', async () => {
+  setHidden(false)
+  setFocus(true)
+  const acks: string[] = []
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method !== 'POST') return { ok: true, status: 200, json: async () => makeSnapshot({ ready: [idleReadyItem()] }) }
+    acks.push(url)
+    if (acks.length === 1) throw new TypeError('Failed to fetch')
+    return { ok: true, status: 204 }
+  }))
+  const target = { project: 'proj', sessionName: 'sess' }
+  renderHook(() => useAttention(target))
+  await waitFor(() => expect(acks).toHaveLength(1))
+  await act(async () => { sseReconnect.get('attention')!() })
+  await waitFor(() => expect(acks).toHaveLength(2))
+  await act(async () => { sseReconnect.get('attention')!() })
+  expect(acks).toHaveLength(2)
+})

@@ -335,10 +335,10 @@ export function useAttention(
       if (!isViewed(item, activeTarget)) continue
       const s = item.subject
       engagedAcks.current.add(item.generation)
-      if (s.kind === 'session') ackSession(s.project, s.sessionName)
-      else ackTask(s.project, s.taskId)
+      post('ack', { scope: s.kind, project: s.project, key: s.kind === 'session' ? s.sessionName : s.taskId })
+        .catch(() => { engagedAcks.current.delete(item.generation) }) // The next snapshot sends it again.
     }
-  }, [activeTarget, snapshot.ready, ackSession, ackTask, engagementTick])
+  }, [activeTarget, snapshot.ready, engagementTick])
 
   useEffect(() => {
     const onVisibility = () => {
