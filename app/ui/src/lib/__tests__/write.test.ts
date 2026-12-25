@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { answerPrompt, closeSession, interruptSession, renameSession, sendToSession } from '../../hooks/useApi'
 import { ApiError } from '../apiError'
-import { NoAnswerError, toastFailure, write, WRITE_LIMIT_MS } from '../write'
+import { liveFetch } from '../liveFetch'
+import { NoAnswerError, SESSION_LIMIT_MS, sureWrite, toastFailure, write, WRITE_LIMIT_MS } from '../write'
 
 /** A request that hangs until its signal ends it, as in a browser. */
 const hang = (_url: string, init?: RequestInit) => new Promise<Response>((_, reject) => {
@@ -41,6 +42,7 @@ describe.each([
   ['send', () => sendToSession('a', 'hello', [])],
   ['answer', () => answerPrompt('a', 'id', { decision: 'allow' })],
   ['Stop', () => interruptSession('a')],
+  ['answer in the bell', () => sureWrite('/api/attention/answer', { option: 0 }, SESSION_LIMIT_MS)],
 ])('the lost answer of a %s', (_what, call) => {
   const lost = () => Promise.reject(new TypeError('Failed to fetch'))
   const gives = (body: object) => () => Promise.resolve(Response.json(body))
@@ -81,6 +83,27 @@ describe.each([
     void call().catch(end)
     await vi.advanceTimersByTimeAsync(5000)
     expect(end.mock.calls[0]![0]).toBeInstanceOf(NoAnswerError)
+  })
+
+  it('is not known after two minutes of a network that brings only other answers', async () => {
+    const isOther = (url: string) => url === '/other'
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => (isOther(url) ? Promise.resolve(Response.json({})) : hang(url, init))))
+    const reads = setInterval(() => void liveFetch('/other'), 4000)
+    const end = vi.fn()
+    void call().catch(end)
+    await vi.advanceTimersByTimeAsync(125_000)
+    expect(end).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(40_000)
+    expect(end.mock.calls[0]![0]).toBeInstanceOf(NoAnswerError)
+    clearInterval(reads)
+  })
+
+  it('is waited for as long as there is no network', async () => {
+    serve(lost)
+    const end = vi.fn()
+    void call().catch(end)
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(end).not.toHaveBeenCalled()
   })
 
   it('is the first one when it comes while the page asks', async () => {

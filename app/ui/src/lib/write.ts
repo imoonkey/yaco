@@ -3,6 +3,7 @@
 // one id once.
 import { toast } from 'sonner'
 import { assertOk, ApiError, errorText } from './apiError'
+import { answerCount } from './liveFetch'
 
 /** Longer than each time limit of the server for an ordinary write. The delete of a very
  *  large folder has none there. */
@@ -22,6 +23,8 @@ export class NoAnswerError extends Error {
 const ASK_AFTER_MS = 10_000
 const ASK_LIMIT_MS = 10_000
 const ASK_PAUSE_MS = 2000
+/** Of a network that brings other answers and not this one. */
+const ASK_TOTAL_MS = 120_000
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 /** `crypto.randomUUID` needs HTTPS. */
@@ -56,15 +59,20 @@ export async function write<T>(
 
 type Outcome = { answer: { status: number; body: unknown } } | { knownMs: number }
 
-/** What became of a write whose answer is lost. Without a network it waits for one. */
+/** What became of a write whose answer is lost. Without a network it waits for one, and the time
+ * until then does not count. */
 async function askFor<T>(id: string, ageMs: () => number): Promise<T> {
   let outcome: Outcome | null = null
+  let askedMs = 0
   while (outcome === null) {
+    const [answers, startedAt] = [answerCount(), performance.now()]
     outcome = await write<Outcome>('DELETE', `/api/requests/${id}`, undefined, ASK_LIMIT_MS).then(({ data }) => data, async (e: unknown) => {
       if (e instanceof ApiError) throw new NoAnswerError() // The server is older than this page.
       await sleep(ASK_PAUSE_MS)
       return null
     })
+    if (outcome === null && answerCount() !== answers) askedMs += performance.now() - startedAt
+    if (askedMs >= ASK_TOTAL_MS) throw new NoAnswerError()
   }
   if ('answer' in outcome) {
     const { status, body } = outcome.answer
