@@ -136,7 +136,7 @@ Hook to screen, live, three samples each: 137 to 151 ms (Claude, desktop size) a
 
 ## Status bar
 
-The bar below the composer (`StatusBar`) says what the terminal of the agent says below its input, in the same words. Only the mode, the background work and a low context have a color:
+The bar below the composer (`StatusBar`) says what the terminal of the agent says below its input, in the same words and colors:
 
 ```
 chat-ux (task/chat-ux)  Opus 5.6 medium  71% left (1M)          bypass permissions on  1 shell, 1 monitor
@@ -146,9 +146,9 @@ The CLI makes all values, from the log, the settings, the git files and the hook
 
 | Part | Color | Says |
 |---|---|---|
-| folder, branch | text, faint | where the agent works now. The full path is the tooltip |
-| model, effort | faint | |
-| context | faint | the percent that the terminal shows as left, and the size of the window. From 20% down in the warning color, from 10% down in red. Without a known window `420k used`; after a compact of Claude nothing until the next answer |
+| folder, branch | green, yellow | where the agent works now. The full path is the tooltip |
+| model, effort | cyan | |
+| context | magenta | the percent that the terminal shows as left, and the size of the window. From 20% down in the warning color, from 10% down in red. Without a known window `420k used`; after a compact of Claude nothing until the next answer |
 | mode | red, violet, orange, cyan | the permission mode. The default mode says nothing |
 | background work | blue | the shells, monitors and subagents of a Claude session that run |
 

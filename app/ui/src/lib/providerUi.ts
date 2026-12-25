@@ -9,8 +9,8 @@ export interface ProviderUiConfig {
   label: string
   icon: ProviderIconKey
   terminal: {
-    // xterm moves a text color that is below this contrast on its own background.
-    // Codex renders prose in a light gray that washes out, so its floor is higher.
+    // Codex renders prose in a light gray that washes out against the editor
+    // background, so it gets a high contrast floor; others render fine at 1.
     minimumContrastRatio: number
     // app/server answers Codex OSC 10/11/12 color queries at the PTY bridge.
     // Keep Codex pass-through as a fallback; Claude/shell queries are swallowed
@@ -26,7 +26,7 @@ const PROVIDER_UI = {
   claude: {
     label: 'Claude',
     icon: 'claude',
-    terminal: { minimumContrastRatio: 3, suppressOscColorReportQuery: true },
+    terminal: { minimumContrastRatio: 1, suppressOscColorReportQuery: true },
     canStart: true,
   },
   codex: {
@@ -41,7 +41,7 @@ const PROVIDER_UI = {
   shell: {
     label: 'Shell',
     icon: 'terminal',
-    terminal: { minimumContrastRatio: 3, suppressOscColorReportQuery: true },
+    terminal: { minimumContrastRatio: 1, suppressOscColorReportQuery: true },
     canStart: true,
   },
 } satisfies Record<string, ProviderUiConfig>
@@ -51,7 +51,7 @@ type ProviderId = keyof typeof PROVIDER_UI
 const FALLBACK_PROVIDER_UI: ProviderUiConfig = {
   label: 'Terminal',
   icon: 'terminal',
-  terminal: { minimumContrastRatio: 3, suppressOscColorReportQuery: false },
+  terminal: { minimumContrastRatio: 1, suppressOscColorReportQuery: false },
   canStart: false,
 }
 
