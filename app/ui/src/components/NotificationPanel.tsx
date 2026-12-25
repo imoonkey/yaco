@@ -20,7 +20,7 @@ const STATE_KIND: Record<AttentionType, StateKind> = {
 function PanelCloseButton() {
   const close = useDialogClose()
   return (
-    <button onClick={close ?? undefined} className="cursor-pointer" style={{ color: 'var(--sol-text)' }}>
+    <button onClick={close ?? undefined} aria-label="Close" className="touch-reach cursor-pointer" style={{ color: 'var(--sol-text)' }}>
       <X size={14} />
     </button>
   )
@@ -185,7 +185,7 @@ export function NotificationPanel({
   const markAllReadButton = (
     <button
       onClick={(e) => { e.stopPropagation(); onMarkAllRead() }}
-      className="text-ui-sm cursor-pointer hover:underline"
+      className="touch-reach text-ui-sm cursor-pointer hover:underline"
       style={{ color: 'var(--sol-text)' }}
     >
       Mark all read
@@ -237,7 +237,7 @@ export function NotificationPanel({
               action={(
                 <button
                   onClick={(e) => { e.stopPropagation(); clearRecent() }}
-                  className="text-ui-sm cursor-pointer hover:underline"
+                  className="touch-reach text-ui-sm cursor-pointer hover:underline"
                   style={{ color: 'var(--sol-text)' }}
                 >
                   Clear

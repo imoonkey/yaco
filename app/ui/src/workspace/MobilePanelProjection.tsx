@@ -199,8 +199,8 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
               </div>
               {usageIndicator}
               {notificationBell}
-              <SkinPicker size={14} className="p-1" />
-              <button className="theme-toggle-single shrink-0 rounded p-1 cursor-pointer text-[var(--sol-text-dim)] hover:text-[var(--sol-text)]" onClick={toggleTheme} title="Toggle theme" aria-label="Toggle theme" style={{ transition: 'color 120ms' }}>
+              <SkinPicker size={14} className="touch-reach p-1" />
+              <button className="touch-reach theme-toggle-single shrink-0 rounded p-1 cursor-pointer text-[var(--sol-text-dim)] hover:text-[var(--sol-text)]" onClick={toggleTheme} title="Toggle theme" aria-label="Toggle theme" style={{ transition: 'color 120ms' }}>
                 <Sun size={14} strokeWidth={2.5} className="icon-sun" />
                 <Moon size={14} strokeWidth={2.5} className="icon-moon" />
               </button>
@@ -334,7 +334,7 @@ function MobileEditorTabs({ tabs, activeInstanceId, onSelect, onClose, onSave, o
               ) : (
                 <button
                   onClick={(e) => { e.stopPropagation(); onClose(tab.instanceId) }}
-                  className="w-4 h-4 flex items-center justify-center rounded cursor-pointer hover:bg-sol-hover-bg shrink-0"
+                  className="touch-reach pointer-coarse:after:-inset-x-2! w-4 h-4 flex items-center justify-center rounded cursor-pointer hover:bg-sol-hover-bg shrink-0"
                   style={{ color: 'var(--sol-text-dim)' }}
                   aria-label={`Close ${tabName(tab.tabId)}`}
                 ><X size={12} /></button>

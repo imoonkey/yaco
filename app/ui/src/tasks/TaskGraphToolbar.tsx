@@ -137,7 +137,8 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
         <div ref={filtersRef} className="relative">
           <button
             onClick={() => setFiltersOpen(!filtersOpen)}
-            className="px-2 py-1 rounded text-ui-sm cursor-pointer"
+            className="touch-reach px-2 py-1 rounded text-ui-sm cursor-pointer"
+            aria-expanded={filtersOpen}
             style={{ color: 'var(--sol-text)', border: '1px solid var(--sol-border)' }}
           >
             Filter
@@ -175,7 +176,7 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
           value={searchQuery}
           onChange={e => onSearchChange(e.target.value)}
           onKeyDown={e => { if (isImeKey(e.nativeEvent)) return; if (e.key === 'Enter') onSearchSubmit(); if (e.key === 'Escape') searchRef.current?.blur() }}
-          className="h-6 px-2 rounded text-ui-sm outline-none focus:border-[var(--sol-focus-border)]"
+          className="h-6 pointer-coarse:h-8 px-2 rounded text-ui-sm outline-none focus:border-[var(--sol-focus-border)]"
           style={{
             width: isMobile ? 100 : 160,
             backgroundColor: 'var(--sol-input-bg)',

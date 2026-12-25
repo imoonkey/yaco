@@ -6,6 +6,7 @@ import { writeTextToClipboard } from '../lib/clipboard'
 import { ConfirmDialog } from './ConfirmDialog'
 import { Menu, MenuItem, MenuDivider } from './Menu'
 import { useContextMenu } from './useContextMenu'
+import { useIsTouch } from '../hooks/useIsMobile'
 import type { FileNode } from '../types'
 import { FileNodeRenderer } from './fileExplorerNode'
 import { ExplorerContext } from './explorerContext'
@@ -127,6 +128,7 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const treeRef = useRef<any>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
+  const isTouch = useIsTouch()
   const menu = useContextMenu()
   const [menuTarget, setMenuTarget] = useState<{ path: string; type: 'file' | 'dir' } | null>(null)
   const [pendingCreate, setPendingCreate] = useState<{ path: string; type: 'file' | 'dir' } | null>(null)
@@ -437,7 +439,7 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
             childrenAccessor="children"
             width={size.width}
             height={size.height}
-            rowHeight={22}
+            rowHeight={isTouch ? 30 : 22}
             indent={12}
             openByDefault={false}
             onCreate={onCreate}

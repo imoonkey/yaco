@@ -52,8 +52,8 @@ function PreviewModeToggle({ mode, splitDirection, onChange, onDirectionChange, 
                 : title}
               className="flex items-center justify-center cursor-pointer"
               style={{
-                width: 26,
-                height: 22,
+                width: isTouch ? 34 : 26,
+                height: isTouch ? 28 : 22,
                 backgroundColor: active ? 'color-mix(in srgb, var(--sol-blue) 8%, transparent)' : 'var(--sol-bg)',
                 color: active ? 'var(--sol-blue)' : 'var(--sol-text)',
                 borderRight: value !== modes[modes.length - 1].value ? '1px solid var(--sol-border)' : undefined,
@@ -94,6 +94,7 @@ export function EditorActions({ tabId, previewMode, splitDirection, autocomplete
     <div className="flex items-center gap-0.5 shrink-0">
       {showSuggestions && (
         <button
+          className="touch-reach"
           onClick={() => onSetAutocomplete(!autocompleteEnabled)}
           title={suggestionsTitle}
           aria-label={suggestionsLabel}
