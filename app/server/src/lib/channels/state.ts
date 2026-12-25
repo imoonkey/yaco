@@ -27,15 +27,19 @@ export function createBindingStore(scope: string) {
   let cache: Promise<BindingFile> | null = null
 
   /** One read for all callers: each of them changes the same object. */
-  const load = (): Promise<BindingFile> => cache ??= read()
+  const load = (): Promise<BindingFile> => cache ??= read().catch((e) => {
+    cache = null
+    throw e
+  })
 
   async function read(): Promise<BindingFile> {
+    setAsideIfDamaged(stateFile)
     try {
       const parsed = JSON.parse(await readFile(stateFile, 'utf-8')) as BindingFile
       return parsed && typeof parsed === 'object' ? parsed : {}
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') console.warn(`[${scope}-state] failed to read state file, starting empty:`, e)
-      return {}
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return {}
+      throw e // A write from an empty state would delete the bindings.
     }
   }
 
@@ -43,7 +47,6 @@ export function createBindingStore(scope: string) {
     return withKeyedLock(stateFile, async () => {
       await mkdir(scopeDir, { recursive: true })
       const tmp = `${stateFile}.tmp`
-      setAsideIfDamaged(stateFile)
       await writeFile(tmp, JSON.stringify(await load(), null, 2), { flush: true })
       await rename(tmp, stateFile)
     })

@@ -31,6 +31,17 @@ it('a write of a binding keeps the text of a damaged file', async () => {
   expect(await createBindingStore('wechat').getActive('me')).toMatchObject({ session: 's' })
 })
 
+it('a read that failed is no empty state', async () => {
+  const dir = join(home, 'channels/wechat')
+  mkdirSync(join(dir, 'state.json'), { recursive: true })
+  const store = createBindingStore('wechat')
+  await expect(store.listSessions('me')).rejects.toThrow()
+  rmSync(join(dir, 'state.json'), { recursive: true })
+  const old = { project: 'p', session: 'old', boundAt: '2026-01-01' }
+  writeFileSync(join(dir, 'state.json'), JSON.stringify({ me: { sessions: [old], active: 'old' } }))
+  expect(await store.listSessions('me')).toEqual([old])
+})
+
 it('a switch of a channel does too', () => {
   const kept = damaged('channels', 'enabled.json')
   setChannelEnabled('wechat', true)

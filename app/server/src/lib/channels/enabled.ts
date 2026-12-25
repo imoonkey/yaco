@@ -49,7 +49,7 @@ export function setChannelEnabled(id: ChannelId, enabled: boolean): ChannelEnabl
   const tmpPath = `${path}.${process.pid}.tmp`
   mkdirSync(channelsDir(), { recursive: true })
   setAsideIfDamaged(path)
-  writeFileSync(tmpPath, `${JSON.stringify(next, null, 2)}\n`, 'utf-8')
+  writeFileSync(tmpPath, `${JSON.stringify(next, null, 2)}\n`, { flush: true })
   renameSync(tmpPath, path)
   return next
 }

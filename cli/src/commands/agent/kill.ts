@@ -6,7 +6,7 @@ import { sleepSync } from "../../lib/core/sleep.ts";
 import { claudeJobOf } from "../../lib/core/agent/claude-job.ts";
 import { checkSessionAlive, getPanePid, hasSession, isAgentRunning, isProcessAlive, killSession } from "../../lib/core/agent/tmux.ts";
 import { withSendLockSync } from "../../lib/core/agent/guarded-input.ts";
-import { deleteSession, hasEnded, listByPath, readState, stateMissing, readStates, sessionOwners } from "../../lib/core/agent/session-state.ts";
+import { deleteSession, hasEnded, isStateDamaged, listByPath, readState, stateMissing, readStates, sessionOwners } from "../../lib/core/agent/session-state.ts";
 import { validateName, type SessionState } from "../../lib/core/agent/model.ts";
 import { removeKillSentinel, writeKillSentinel } from "../../lib/core/agent/kill-sentinel.ts";
 
@@ -100,7 +100,7 @@ export function kill(name: string): void {
   validateName(name);
   const state = readState(name);
   if (state) return killOne(name, state);
-  if (hasSession(name)) {
+  if (!isStateDamaged(name) && hasSession(name)) {
     throw new CliError(ErrCode.CONFLICT, `yaco has no agent in "${name}". To end the complete tmux session: tmux kill-session -t '=${name}'`);
   }
   throw stateMissing(name);

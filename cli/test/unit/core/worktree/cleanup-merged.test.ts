@@ -469,6 +469,15 @@ esac
     }
   });
 
+  it("deletes both when another checkout of the branch was deleted by hand", () => {
+    const dir = mergedWorktree("leaf");
+    git(dir, "switch", "-qc", "foo");
+    const other = inRoot(join(root, "other"));
+    git(repo, "worktree", "add", "-q", other, "task/leaf");
+    rmSync(other, { recursive: true });
+    expect(clean("leaf", "main").removed).toEqual({ worktree: true, branch: true });
+  });
+
   it("without --base, an unmerged branch keeps its worktree, as in --merged", () => {
     const dir = worktree("leaf");
     expect(row("leaf")).toMatchObject({ action: "keep", reason: expect.stringMatching(/not merged into main/) });

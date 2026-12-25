@@ -339,7 +339,10 @@ function App() {
               </button>
             )}
             {!projects && projectsError && (
-              <p role="status" style={{ color: 'var(--sol-text)' }}>Cannot load the projects. Trying again…</p>
+              <div role="status" className="px-6 max-w-2xl" style={{ color: 'var(--sol-text)' }}>
+                <p>Cannot load the projects. Trying again…</p>
+                <p className="mt-2 text-ui-sm [overflow-wrap:anywhere]" style={{ color: 'var(--sol-muted)' }}>{projectsError.message}</p>
+              </div>
             )}
           </div>
         )}

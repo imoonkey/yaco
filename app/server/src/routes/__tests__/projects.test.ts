@@ -76,3 +76,12 @@ it.each([
   expect((await send('POST', '/', { name: 'app', path })).status).toBe(201)
   expect(argv()).toBe(`project|add|--json|--|app|${expected}|`)
 })
+
+it('says which file is damaged', async () => {
+  vi.stubEnv('YACO_HOME', stub.dir)
+  writeFileSync(join(stub.dir, 'projects.json'), '[{"id":')
+  const res = await send('GET', '/')
+  expect(res.status).toBe(500)
+  expect((await res.json() as { error: string }).error).toContain(`${join(stub.dir, 'projects.json')} is damaged`)
+  vi.unstubAllEnvs()
+})

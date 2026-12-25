@@ -58,6 +58,7 @@ describe('wechat state', () => {
 
   it('writes again after a write that failed', async () => {
     const { wechatStore } = await import('../wechat/state')
+    await wechatStore.listSessions('wxid_a')
     await mkdir(stateFile)
     await expect(wechatStore.addSession('wxid_a', bind('s1'))).rejects.toThrow('EISDIR')
     await rm(stateFile, { recursive: true })

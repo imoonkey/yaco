@@ -142,7 +142,8 @@ A crash or a bad bit can leave a file empty, cut or with a wrong character. No w
 |---|---|---|
 | `projects.json`, `schedules.json`, `tasks.json` | an error that names the file and its last good copy; an empty file is damaged too | refused |
 | `web-push.json`, `channels/<scope>/auth.json` | an error that names the file | refused |
-| `ui-state/*.json`, `channels/<scope>/state.json`, `channels/enabled.json` | empty (channels off) | moves the old text to `<file>.damaged-<time>`, one line in the server log (`server/src/lib/set-aside.ts`) |
+| `ui-state/*.json`, `channels/enabled.json` | empty (channels off) | moves the old text to `<file>.damaged-<time>`, one line in the server log (`server/src/lib/set-aside.ts`) |
+| `channels/<scope>/state.json` | moves the old text aside in the same way, then empty | a new file |
 | `sessions/<handle>.json` | the session is not in the lists; `yaco agent send`, `kill` and `capture` name the file | none |
 | `schedule-runs/`, `prompts/<handle>/_results.json` | as a file with no result | replaced |
 

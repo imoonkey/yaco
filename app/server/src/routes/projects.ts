@@ -28,8 +28,11 @@ function failFromError(c: Context, e: unknown): Response {
 }
 
 app.get('/', async (c) => {
-  const projects = await loadProjects()
-  return c.json(projects)
+  try {
+    return c.json(await loadProjects())
+  } catch (e) {
+    return failFromError(c, e)
+  }
 })
 
 app.post('/', async (c) => {
