@@ -1,7 +1,7 @@
 // Each poller runs here exactly once.
 import { useMemo } from 'react'
 import { useGitStatus, useSessions } from '../hooks/useApi'
-import { useWorkspaceSessions } from './useWorkspaceSessions'
+import { useWorkspaceSessions, type StartOptions } from './useWorkspaceSessions'
 import type { AgentSession, GitChange, SessionProvider, StartInput } from '../types'
 import type { SessionWait } from './sessionGroups'
 import type { AttentionBadge } from '../hooks/useAttention'
@@ -29,8 +29,9 @@ export interface WorkspaceSessionsResource {
   liveSessionHandles: Set<string>
   getSessionBadge: (name: string) => AttentionBadge | null
   getSessionWait: (name: string) => SessionWait | undefined
-  startSession: (provider: SessionProvider) => Promise<void>
-  continueSession: (row: AgentSession, provider: SessionProvider) => Promise<void>
+  /** The name, or null for a failure that the user sees. */
+  startSession: (provider: SessionProvider, options?: StartOptions) => Promise<string | null>
+  continueSession: (row: AgentSession, provider: SessionProvider) => Promise<string | null>
   killSession: (row: AgentSession) => Promise<void>
   renameSession: (row: AgentSession, newName: string) => Promise<void>
   togglePin: (name: string) => void

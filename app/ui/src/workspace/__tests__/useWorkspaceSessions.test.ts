@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+
+vi.stubGlobal('matchMedia', () => ({ matches: false }))
 import { renderHook, cleanup, act } from '@testing-library/react'
 import {
   useWorkspaceSessions,

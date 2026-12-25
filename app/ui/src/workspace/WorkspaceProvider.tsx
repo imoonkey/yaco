@@ -23,10 +23,11 @@ import {
   relayoutToViewport as modelRelayoutToViewport,
 } from './panelLayoutModel'
 import { toast } from 'sonner'
+import { offerCopy } from '../lib/offerCopy'
 import { toastFailure } from '../lib/write'
 import { newRequestKey } from '../lib/takeRequest'
 import { isTyping } from '../lib/typing'
-import { renameChatSessions, showChatEnd } from '../chat/sessionStore'
+import { getChatSession, renameChatSessions, showChatEnd } from '../chat/sessionStore'
 import type { AgentSession, Project } from '../types'
 import type { SessionWait } from './sessionGroups'
 import type { WorktreeInfo } from '../hooks/useProjectWorktrees'
@@ -231,7 +232,10 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     // The next poll can be 30 s away, and a Chat of an ended session is empty until then.
     if (next.size > 0) setTimeout(() => void refreshSessionsRef.current(), SECOND_LOOK_MS)
     for (const [id, session] of Object.entries(bindings)) {
-      if (dead.includes(session)) closeGroupTab(groupForInstance(id), id, true)
+      if (!dead.includes(session)) continue
+      closeGroupTab(groupForInstance(id), id, true)
+      const { draft } = getChatSession(session)
+      if (draft.trim()) offerCopy(`${session} has ended. Its draft was not sent`, draft, `draft:${session}`)
     }
   }, [projectName, closeGroupTab, groupForInstance, followRenames])
 

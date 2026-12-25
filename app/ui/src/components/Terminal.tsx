@@ -8,6 +8,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
 import { writeTextToClipboard } from '../lib/clipboard'
 import { offerCopy } from '../lib/offerCopy'
+import { takeTyping } from '../lib/earlyTyping'
 import { takeRequest } from '../lib/takeRequest'
 import { isTyping } from '../lib/typing'
 import { getProviderUi } from '../lib/providerUi'
@@ -292,6 +293,11 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   // short time, because after a longer outage the screen is not the one that they were meant for.
   // Input of a start has no age (`Infinity`): it is sent, or given back.
   const heldInputRef = useRef<{ input: TerminalInput; at: number }[]>([])
+  const takeOver = useCallback((term: XTerm) => {
+    const typed = takeTyping(shownSessionRef.current)
+    if (typed) heldInputRef.current.push({ input: { type: 'input', data: typed.replaceAll('\n', '\r') }, at: Infinity })
+    claimFocus(term, takesFocusRef.current)
+  }, [])
   const typingRef = useRef<{ timer: ReturnType<typeof setTimeout>; until: number } | null>(null)
   // The server can still refuse an open socket, and until tmux draws, a key goes to the
   // attach itself. The first output proves the attach.
@@ -440,7 +446,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     }
     fitAddon.fit()
     fitTerminal(term)
-    if (visibleRef.current) claimFocus(term, takesFocusRef.current)
+    if (visibleRef.current) takeOver(term)
 
     const fitAnimationFrame = requestAnimationFrame(() => {
       fitTerminal(term)
@@ -857,14 +863,14 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     if (!sessionName || !visible || !term) return
     // The session before it ended, and the next key of the user was for that one.
     if (isOther && takesFocusRef.current !== true) term.blur()
-    else claimFocus(term, takesFocusRef.current)
+    else takeOver(term)
     resumeConnectionRef.current?.()
-  }, [sessionName, visible])
+  }, [sessionName, visible, takeOver])
   useLayoutEffect(() => {
     // On a touch screen this would open the keyboard for a tap on the key bar.
     if (!focused || !visibleRef.current || !termRef.current || matchMedia('(pointer: coarse)').matches) return
-    claimFocus(termRef.current, takesFocusRef.current)
-  }, [focused])
+    takeOver(termRef.current)
+  }, [focused, takeOver])
 
   useEffect(() => {
     const term = termRef.current

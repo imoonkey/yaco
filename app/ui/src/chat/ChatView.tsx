@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CornerDownLeft } from 'lucide-react'
 import { ApiError, errorText } from '../lib/apiError'
 import { interruptSession, sendToSession } from '../hooks/useApi'
 import type { AgentSession, SessionStatus } from '../types'
 import { Composer } from './Composer'
 import { StatusBar } from './StatusBar'
+import { takeTyping } from '../lib/earlyTyping'
 import { dictate } from './dictation'
 import { useImageDrop } from './images'
 import { openTurn, runningTools } from './live'
@@ -25,7 +26,7 @@ const NO_ITEMS: ChatItem[] = []
 
 /** A `blocked` session must not get any text: a send ends with Enter, and in a permission dialog
  * Enter approves the request. */
-const ACCEPTS_TEXT = new Set<SessionStatus>(['processing', 'idle'])
+const ACCEPTS_TEXT = new Set<SessionStatus>(['starting', 'processing', 'idle'])
 
 /** Unique over reloads too, because sent messages outlive them. */
 let nextId = Date.now()
@@ -86,7 +87,14 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
   // One at a time: two sends would type into one input box, and the Escape of a Stop could fall
   // between a paste and its Enter. Both note the end of the log, so they wait until the page is
   // current.
-  const sending = sent.some(m => m.state === 'sending')
+  const sending = status === 'starting' || sent.some(m => m.state === 'sending')
+
+  // A layout effect: the composer looks for the focus after it.
+  const isLoaded = page !== null
+  useLayoutEffect(() => {
+    const typed = isLoaded ? takeTyping(name).replace(/\n+$/, '') : ''
+    if (typed) dictate(name, typed)
+  }, [name, isLoaded])
 
   const listRef = useRef<MessageListHandle>(null)
   const seenEndRequests = useRef(endRequests)
@@ -181,7 +189,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
             ref={listRef} key={page.epoch} handle={name} page={page} sent={sent} preview={preview} busy={status === 'processing'} turnOpen={working || status === 'blocked'}
             work={working ? { turnStart: turn?.startedAt ?? null, statusStart: current ? session.statusEnteredAt : undefined, tools } : null}
             running={running} process={page.context.process} visible={visible} openAgent={openAgent} onOpenAgent={setOpenAgent} place={files.place} onOpenFile={files.open} onNearStart={setNearStart} onWantAll={setWantAll} onDismiss={dismiss}
-            onAnswer={disabled || failed || !current || stopping || sent.length > 0 ? null : answer}
+            onAnswer={disabled || sending || failed || !current || stopping || sent.length > 0 ? null : answer}
           />
         )
         : (

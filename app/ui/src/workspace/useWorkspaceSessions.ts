@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { continueSession, fetchSessions, sessionStarted, startSession, closeSession as closeRemoteSession, renameSession } from '../hooks/useApi'
 import { usePinnedSessions } from '../hooks/usePinnedSessions'
+import { catchTyping } from '../lib/earlyTyping'
 import { store } from '../lib/storage'
 import { ApiError } from '../lib/apiError'
 import { toastFailure } from '../lib/write'
@@ -29,6 +30,8 @@ const LIST_LIMIT_MS = 8_000
 
 /** `id` is the start time of the session, known when the list has it. */
 type Launch = { start: string; name: string; id?: string; input: StartInput }
+
+export interface StartOptions { cwd?: string; prompt?: string }
 
 type PendingStart = { id: string; provider: SessionProvider; name: string | null; startedAt: number }
 
@@ -321,27 +324,33 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
     return name
   }, [currentList])
 
-  const startWithPlaceholder = useCallback(async (provider: SessionProvider, start: () => Promise<string>) => {
+  const startWithPlaceholder = useCallback(async (provider: SessionProvider, start: () => Promise<string>): Promise<string | null> => {
+    const typing = catchTyping()
     const id = `${STARTING_SESSION_PREFIX}${provider}:${pendingSeq.current++}`
     setPendingStarts(prev => [...prev, { id, provider, name: null, startedAt: Date.now() }])
     try {
       const name = await start()
       setPendingStarts(prev => prev.map(p => (p.id === id ? { ...p, name } : p)))
+      typing.giveTo(name)
       // Not a plain bind: with no terminal pane it does nothing, and a dead id gets the focus.
       const started = provider === 'shell' ? true : followStart(name)
       onAttachSession(name)
       void refreshSessions()
-      if (!await started) setPendingStarts(prev => prev.filter(p => p.id !== id))
+      if (await started) return name
+      setPendingStarts(prev => prev.filter(p => p.id !== id))
     } catch (err) {
+      typing.giveBack()
       setPendingStarts(prev => prev.filter(p => p.id !== id))
       console.error('Failed to start session:', err)
       toastFailure('start the session', err)
     }
+    return null
   }, [followStart, onAttachSession, refreshSessions])
 
-  // Always the project root, never the selected worktree.
+  // The project root, unless the click names a worktree.
   const handleNewSession = useCallback(
-    (provider: SessionProvider) => startWithPlaceholder(provider, () => startSession(provider, projectPath)),
+    (provider: SessionProvider, { cwd = projectPath, prompt }: StartOptions = {}) =>
+      startWithPlaceholder(provider, () => startSession(provider, cwd, prompt)),
     [startWithPlaceholder, projectPath],
   )
 

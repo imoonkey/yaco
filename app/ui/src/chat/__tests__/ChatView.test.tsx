@@ -213,11 +213,23 @@ describe('session status', () => {
     await tick()
     expect(screen.queryByRole('alert')).toBeNull()
   })
-  it.each([['starting', 'Starting…'], ['crashed', 'Crashed (exit 3)']] as const)('%s disables the composer', async (status, text) => {
-    mount({ status, exitCode: 3 })
+  it('a crashed session takes no text', async () => {
+    mount({ status: 'crashed', exitCode: 3 })
     await tick()
     expect(input().disabled).toBe(true)
-    expect(footRow()).toBe(text)
+    expect(footRow()).toBe('Crashed (exit 3)')
+  })
+  it('the first message can be typed while the agent starts, and sent after it', async () => {
+    const { update } = mount({ status: 'starting' }, { focused: true })
+    await tick()
+    expect(document.activeElement).toBe(input())
+    expect(footRow()).toBe('Starting…')
+    fireEvent.change(input(), { target: { value: 'fix it' } })
+    fireEvent.keyDown(input(), { key: 'Enter' })
+    const send = () => screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement
+    expect([input().value, send().disabled]).toEqual(['fix it', true])
+    update({ status: 'idle' })
+    expect([input().value, send().disabled]).toEqual(['fix it', false])
   })
   it('shows Working and Stop while it processes, but not after an interrupt', async () => {
     mount({ status: 'processing' })
@@ -303,7 +315,7 @@ describe('session status', () => {
     expect(screen.getByRole('alert').textContent).toBe('Could not stop: a dialog can be open there')
   })
   it('takes the keyboard focus when the input becomes enabled, but not from another control', async () => {
-    const { update } = mount({ status: 'starting' }, { focused: true })
+    const { update } = mount({ status: 'crashed' }, { focused: true })
     await tick()
     expect(document.activeElement).toBe(document.body)
     update({ status: 'idle' })
