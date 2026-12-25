@@ -113,7 +113,8 @@ echo '${waiting}' | sed 's/"handle":"first"/"handle":"second"/' > '${sessions}/s
 echo second > '${sessions}/.renamed-first'
 rm '${sessions}/first.json'
 sleep 0.3
-sed -i 's/"pid":0/"pid":7/' '${sessions}/second.json'
+sed 's/"pid":0/"pid":7/' '${sessions}/second.json' > '${sessions}/second.part'
+mv '${sessions}/second.part' '${sessions}/second.json'
 sleep 5`)
     const { handle, started } = await openAgentSession('claude', 'first', paths.dir)
     expect(handle).toBe('first')

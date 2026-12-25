@@ -12,7 +12,8 @@ const fresh = () => import('../skin')
 
 function runFirstPaintScript(): void {
   const html = readFileSync('index.html', 'utf8')
-  new Function(html.match(/<script>([\s\S]*?)<\/script>/)![1])()
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(([, text]) => text)
+  new Function(scripts.find(text => text.includes('yaco-skin'))!)()
 }
 
 beforeEach(() => {
