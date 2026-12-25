@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync, statSync } from "fs";
 import { join } from "path";
+import { CliError, ErrCode } from "../errors.ts";
 import { sessionsDir } from "../paths/yaco-home.ts";
 import { runningToolsRoot } from "./live.ts";
 import { deleteRunningTools, moveRunningTools } from "./live-store.ts";
@@ -70,6 +71,14 @@ export function readState(handle: string): SessionState | null {
   } catch {
     return null;
   }
+}
+
+/** For a handle without a state that can be read. */
+export function stateMissing(handle: string): CliError {
+  const path = statePath(handle);
+  return existsSync(path)
+    ? new CliError(ErrCode.INVALID, `the state file of "${handle}" is damaged: ${path}. Its agent can still run: tmux attach -t '=${handle}'`)
+    : new CliError(ErrCode.NOT_FOUND, `Session "${handle}" not found`);
 }
 
 export const hasEnded = ({ pane, pid, processStart }: Pick<SessionState, "pane" | "pid" | "processStart">): boolean =>

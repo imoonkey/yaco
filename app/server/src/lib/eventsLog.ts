@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readFile, rename, stat, writeFile } from 'fs/promises'
+import { appendFile, mkdir, open, readFile, rename, stat, writeFile } from 'fs/promises'
 import { dirname } from 'path'
 import { projectEventsFile } from 'yaco-cli/core/paths'
 import { withKeyedLock } from './keyed-lock'
@@ -28,6 +28,17 @@ async function trimOldest(file: string): Promise<void> {
   await rename(tmp, file)
 }
 
+async function endsInLine(file: string): Promise<boolean> {
+  const { size } = await stat(file).catch(() => ({ size: 0 }))
+  if (size === 0) return true
+  const handle = await open(file, 'r')
+  try {
+    return (await handle.read(Buffer.alloc(1), 0, 1, size - 1)).buffer[0] === 0x0a
+  } finally {
+    await handle.close()
+  }
+}
+
 export async function appendEvent(projectId: string, input: EventInput): Promise<YacoEvent> {
   const { id, ts, kind, ...subject } = input
   const event: YacoEvent = { id, ts, kind, projectId, ...subject }
@@ -36,7 +47,9 @@ export async function appendEvent(projectId: string, input: EventInput): Promise
     await mkdir(dirname(file), { recursive: true })
     const existing = (await loadLog(file)).find((e) => e.id === id)
     if (existing) return existing
-    await appendFile(file, JSON.stringify(event) + '\n', 'utf-8')
+    // After a crash the last line can be cut: a new event behind it would be lost with it.
+    const start = await endsInLine(file) ? '' : '\n'
+    await appendFile(file, `${start}${JSON.stringify(event)}\n`, 'utf-8')
     await trimOldest(file)
     return event
   })

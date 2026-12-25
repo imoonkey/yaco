@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { channelsDir } from 'yaco-cli/core/paths'
+import { setAsideIfDamaged } from '../set-aside'
 
 const CHANNEL_IDS = ['wechat', 'whatsapp'] as const
 type ChannelId = typeof CHANNEL_IDS[number]
@@ -47,6 +48,7 @@ export function setChannelEnabled(id: ChannelId, enabled: boolean): ChannelEnabl
   const path = enabledFile()
   const tmpPath = `${path}.${process.pid}.tmp`
   mkdirSync(channelsDir(), { recursive: true })
+  setAsideIfDamaged(path)
   writeFileSync(tmpPath, `${JSON.stringify(next, null, 2)}\n`, 'utf-8')
   renameSync(tmpPath, path)
   return next

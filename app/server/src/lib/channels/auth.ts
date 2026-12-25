@@ -37,7 +37,7 @@ export function createAuthStore(scope: string, whitelistEnvKey: string) {
     await mkdir(scopeDir, { recursive: true })
     const payload: AuthFile = { boundConversationId: conversationId, boundAt: new Date().toISOString() }
     // By a rename: half a file would lock the owner out.
-    await writeFile(`${authFile}.tmp`, JSON.stringify(payload, null, 2), 'utf-8')
+    await writeFile(`${authFile}.tmp`, JSON.stringify(payload, null, 2), { flush: true })
     await rename(`${authFile}.tmp`, authFile)
   }
 

@@ -2,6 +2,7 @@ import { readFile, writeFile, mkdir, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { channelScopeDir } from 'yaco-cli/core/paths'
 import { withKeyedLock } from '../keyed-lock'
+import { setAsideIfDamaged } from '../set-aside'
 
 export interface Binding {
   project: string
@@ -42,7 +43,8 @@ export function createBindingStore(scope: string) {
     return withKeyedLock(stateFile, async () => {
       await mkdir(scopeDir, { recursive: true })
       const tmp = `${stateFile}.tmp`
-      await writeFile(tmp, JSON.stringify(await load(), null, 2), 'utf-8')
+      setAsideIfDamaged(stateFile)
+      await writeFile(tmp, JSON.stringify(await load(), null, 2), { flush: true })
       await rename(tmp, stateFile)
     })
   }

@@ -1,5 +1,6 @@
 import { chmodSync, mkdirSync, readFileSync, statSync } from "node:fs";
 
+import { lastGoodHint } from "./last-good.ts";
 import { getYacoHome, projectsFile } from "./yaco-home.ts";
 
 export interface Project {
@@ -41,8 +42,19 @@ export function readProjects(): Project[] {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
     throw e;
   }
-  const parsed = JSON.parse(raw) as ProjectRecord[];
-  return parsed.map(toProject);
+  return parseProjects(raw);
+}
+
+/** One bad record is an error for the whole file: the next write would delete it. */
+function parseProjects(raw: string): Project[] {
+  let parsed: unknown = null;
+  try { parsed = JSON.parse(raw); } catch { /* reported below */ }
+  const isRecord = (rec: Partial<ProjectRecord> | null) => typeof rec?.id === "string" && typeof rec.path === "string";
+  if (!Array.isArray(parsed) || !parsed.every(isRecord)) {
+    const file = projectsRegistryPath();
+    throw new Error(`${file} is damaged: it is not a list of projects. Repair or remove it${lastGoodHint(file)}`);
+  }
+  return (parsed as ProjectRecord[]).map(toProject);
 }
 
 function toProject(rec: ProjectRecord): Project {

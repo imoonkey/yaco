@@ -7,7 +7,9 @@ import type { Dirent, Stats } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
 import { CliError, ErrCode } from "../errors.ts";
+import { keepLastGood } from "../last-good.ts";
 import { TASKS_DIR } from "../paths/index.ts";
+import { lastGoodHint } from "../paths/last-good.ts";
 import { replaceFile } from "../replace-file.ts";
 import { deriveMilestoneStates } from "./graph.ts";
 import { DEFAULT_WORKSET, type Task, type TaskGraph } from "./model.ts";
@@ -29,13 +31,17 @@ async function mapChunked<T, R>(items: T[], fn: (item: T) => Promise<R>): Promis
   return out;
 }
 
-export const loadTasks = async (path: string): Promise<TaskGraph> => parseTasks(path, await readTasksFile(path));
+export async function loadTasks(path: string): Promise<TaskGraph> {
+  const raw = await readTasksFile(path);
+  return raw === null ? {} : parseTasks(path, raw);
+}
 
-async function readTasksFile(path: string): Promise<string> {
+/** Null when there is no file. */
+async function readTasksFile(path: string): Promise<string | null> {
   try {
     return await readFile(path, "utf-8");
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return "";
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw new CliError(
       ErrCode.IO,
       `failed to read tasks file ${path}: ${(err as Error).message}`,
@@ -44,14 +50,13 @@ async function readTasksFile(path: string): Promise<string> {
 }
 
 function parseTasks(path: string, raw: string): TaskGraph {
-  if (raw.trim() === "") return {};
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch (err) {
     throw new CliError(
       ErrCode.INVALID,
-      `tasks file ${path} is not valid JSON: ${(err as Error).message}`,
+      `tasks file ${path} is not valid JSON: ${(err as Error).message}${lastGoodHint(path)}`,
     );
   }
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
@@ -67,8 +72,13 @@ const bodyOf = (tasks: TaskGraph): string => JSON.stringify(tasks, null, 2) + "\
 
 export function saveTasks(path: string, tasks: TaskGraph): void {
   const body = bodyOf(tasks);
-  if (existsSync(path) && readFileSync(path, "utf-8") === body) return;
-  mkdirSync(dirname(path), { recursive: true });
+  const old = existsSync(path) ? readFileSync(path, "utf-8") : null;
+  if (old === body) return;
+  if (old === null) mkdirSync(dirname(path), { recursive: true });
+  else {
+    parseTasks(path, old); // It can have changed since the read. Never write over a damaged one.
+    keepLastGood(path, old);
+  }
   replaceFile(path, body);
 }
 
@@ -121,6 +131,7 @@ export async function loadTaskStore(tasksPath: string): Promise<TaskStore> {
   const texts = new Map<string, string>();
   const graphs = await mapChunked(files, async (file) => {
     const text = await readTasksFile(file);
+    if (text === null) return {};
     texts.set(file, text);
     return parseTasks(file, text);
   });

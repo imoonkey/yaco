@@ -592,7 +592,7 @@ describe("runInstall — registry safety (HIGH 5)", () => {
     }
     expect(code).toBe("ENV");
     expect(msg).toContain("projects.json");
-    expect(msg).toContain("refusing to overwrite");
+    expect(msg).toContain("is damaged");
     // The corrupt file is unchanged.
     expect(readFileSync(path, "utf-8")).toBe(corrupt);
   });

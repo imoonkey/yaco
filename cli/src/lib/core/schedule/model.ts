@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { providerCatalog } from "../agent/provider-catalog.ts";
 import { CliError, ErrCode } from "../errors.ts";
 import { readProjects, schedulesFile } from "../paths/index.ts";
+import { lastGoodHint } from "../paths/last-good.ts";
 import { matchesCron, nextCronTime, parseCron } from "./cron.ts";
 
 export interface ScheduleInput {
@@ -93,7 +94,7 @@ export async function readSchedules(): Promise<Schedule[]> {
   try { rows = JSON.parse(raw); } catch { /* reported below */ }
   const schedules = parseRows(rows);
   if (typeof schedules === "string") {
-    throw new CliError(ErrCode.ENV, `${file} is not a valid schedule file: ${schedules}`);
+    throw new CliError(ErrCode.ENV, `${file} is not a valid schedule file: ${schedules}. Repair or remove it${lastGoodHint(file)}`);
   }
   return schedules;
 }

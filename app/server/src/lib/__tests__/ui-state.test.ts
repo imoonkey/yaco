@@ -193,6 +193,20 @@ describe('ui-state: corruption recovery', () => {
     expect(JSON.parse(await readFile(file, 'utf-8'))).toEqual({ good: ['a'], proj: ['b'] })
   })
 
+  it('a write keeps the text of a damaged file beside it', async () => {
+    const { readdir, writeFile } = await import('fs/promises')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await mkdir(uiStateDir, { recursive: true })
+    await writeFile(join(uiStateDir, 'pinned-sessions.json'), '{"a": ["x", "y"]')
+    await setPinnedSessions('proj', ['b'])
+    await setPinnedSessions('proj', ['c'])
+    const aside = (await readdir(uiStateDir)).filter((f) => f.includes('.damaged-'))
+    expect(aside).toHaveLength(1)
+    expect(await readFile(join(uiStateDir, aside[0]!), 'utf-8')).toBe('{"a": ["x", "y"]')
+    expect(warn).toHaveBeenCalledTimes(1)
+    warn.mockRestore()
+  })
+
   it('getPinnedSessions returns [] when root is not an object', async () => {
     const { writeFile } = await import('fs/promises')
     await mkdir(uiStateDir, { recursive: true })

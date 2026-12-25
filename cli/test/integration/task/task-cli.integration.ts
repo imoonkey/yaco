@@ -3,6 +3,7 @@
  *  Covers: set / rm / archive / validate / list, and the lock-contention + cross-host stale-lock contracts.
  */
 
+import "../../own-home.setup.ts";
 import { describe, it, expect, beforeEach } from "vitest";
 import { spawn, spawnSync } from "node:child_process";
 import {

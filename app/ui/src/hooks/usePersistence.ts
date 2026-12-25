@@ -274,8 +274,8 @@ export function loadDraftsByWorktree(project: string, projectPath: string): Pers
   const record: PersistedDraftsByWorktree = {}
   const authoritative = new Set<string>()
 
+  const raw = localStorage.getItem(draftsKey(project))
   try {
-    const raw = localStorage.getItem(draftsKey(project))
     if (raw) {
       const parsed = JSON.parse(raw) as unknown
       if (isLegacyPrimaryBlob(parsed)) {
@@ -288,7 +288,12 @@ export function loadDraftsByWorktree(project: string, projectPath: string): Pers
         }
       }
     }
-  } catch { /* corrupt blob — fall through to legacy fold */ }
+  } catch (e) {
+    // The next save replaces the record, and its text is work of the user.
+    const kept = `${draftsKey(project)}:damaged`
+    console.warn(`[drafts] the unsaved text of ${project} is damaged and stays in localStorage as ${kept}:`, e)
+    store(kept, raw!)
+  }
 
   for (const key of legacyDraftKeys(project)) {
     const suffix = key.slice(legacyDraftPrefix(project).length)

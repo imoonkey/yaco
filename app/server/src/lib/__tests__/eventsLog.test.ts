@@ -53,6 +53,15 @@ describe('eventsLog', () => {
     expect(await ids('gone')).toEqual([])
   })
 
+  it('keeps a new event behind a line that a crash cut', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await appendEvent('cut', { id: 'a', ts: TS, kind: 'session_idle' })
+    await appendFile(logOf('cut'), '{"id":"b","ts":"20')
+    await appendEvent('cut', { id: 'c', ts: TS, kind: 'session_idle' })
+    expect(await ids('cut')).toEqual(['a', 'c'])
+    warn.mockRestore()
+  })
+
   it('keeps the newest events when the log passes its cap', async () => {
     const text = 'x'.repeat(EVENTS_MAX_BYTES / 4)
     for (const id of ['1', '2', '3', '4', '5']) await appendEvent('cap', { id, ts: TS, kind: 'session_idle', payload: { text } })

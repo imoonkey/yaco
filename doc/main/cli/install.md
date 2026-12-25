@@ -457,8 +457,8 @@ There is no fallback chain. A missing packaged asset is a broken install and say
 ## Registry safety (HIGH 5 from review pass 1)
 
 `upsertRegistry` REFUSES to overwrite a malformed `${YACO_HOME}/projects.json`.
-On parse failure it throws `CliError(ENV, ...)` with the path + reason and a
-"refusing to overwrite" message; the corrupt file is left byte-for-byte
+On parse failure it throws `CliError(ENV, ...)` with the path, the reason, and
+the path of the last good copy if there is one; the corrupt file is left byte-for-byte
 unchanged. Operator must repair or remove the file manually before re-running
 `yaco install`.
 
