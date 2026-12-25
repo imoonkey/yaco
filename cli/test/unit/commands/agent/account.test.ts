@@ -172,7 +172,8 @@ describe("save", () => {
 
   it("fails when there is no live login", () => {
     const w = makeWorld();
-    expect(run(w, ["save", "claude"]).error.code).toBe("NOT_FOUND");
+    // On macOS the login can be in the keychain, which yaco does not read.
+    expect(run(w, ["save", "claude"]).error.code).toBe(process.platform === "darwin" ? "ENV" : "NOT_FOUND");
   });
 
   it("copies the whole codex auth.json", () => {
