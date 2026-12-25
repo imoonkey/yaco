@@ -1,8 +1,10 @@
 /** A bundler does not rewrite `import.meta.url`, so this module must stay one level below the
  * package root in each layout: `src/`, `dist/` and the inlined copy in `dist/yaco.mjs`. */
-import { accessSync, constants, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { delimiter, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { isExecutable } from "./lib/core/which.ts";
 
 export const PACKAGE_ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -27,25 +29,14 @@ export function listSkillNames(skillsDir: string): string[] {
 /** Not `which yaco`: npm puts the `node_modules/.bin` of a checkout first on PATH, and a hook
  * must not name a checkout. The key of the memo is PATH, because the tests change it. */
 const WORKSPACE_SHIM_DIR = join("node_modules", ".bin");
-const { X_OK } = constants;
 
 let _pathYaco: { path: string | undefined; found: string | null } | null = null;
 function yacoOnPath(): string | null {
   const path = process.env["PATH"];
   const cached = _pathYaco;
   if (cached && cached.path === path) return cached.found;
-  let found: string | null = null;
-  for (const dir of (path ?? "").split(delimiter)) {
-    if (dir.length === 0 || !isAbsolute(dir)) continue;
-    if (dir.endsWith(sep + WORKSPACE_SHIM_DIR)) continue;
-    const candidate = join(dir, "yaco");
-    try {
-      accessSync(candidate, X_OK);
-      if (!statSync(candidate).isFile()) continue;
-    } catch { continue; }
-    found = candidate;
-    break;
-  }
+  const dirs = (path ?? "").split(delimiter).filter((dir) => isAbsolute(dir) && !dir.endsWith(sep + WORKSPACE_SHIM_DIR));
+  const found = dirs.map((dir) => join(dir, "yaco")).find(isExecutable) ?? null;
   _pathYaco = { path, found };
   return found;
 }

@@ -20,7 +20,7 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 
 import { listSkillNames, PACKAGE_ROOT, packagedAssetPath, yacoExecutable } from "../../src/package-root.ts";
 import { readAgentWrapperScript } from "../../src/lib/core/agent/lifecycle.ts";
@@ -119,6 +119,21 @@ describe("package assets from source", () => {
         if (v === undefined) delete process.env[k];
         else process.env[k] = v;
       }
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("does not take a yaco from a relative PATH entry", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yaco-relative-"));
+    writeFileSync(join(dir, "yaco"), "", { mode: 0o755 });
+    const saved = { ...process.env };
+    delete process.env["YACO_PATH"];
+    delete process.env["YACO_BIN_DIR"];
+    process.env["PATH"] = relative(process.cwd(), dir);
+    try {
+      expect(yacoExecutable()).toBe(packagedAssetPath("bin", "yaco.mjs"));
+    } finally {
+      Object.assign(process.env, saved);
       rmSync(dir, { recursive: true, force: true });
     }
   });
