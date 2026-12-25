@@ -291,18 +291,6 @@ async function openWithHandle(
   return { handle, started }
 }
 
-export async function queryAgentStatus(cwd: string): Promise<AgentSession[]> {
-  try {
-    const data = await runYacoJson(
-      ['agent', 'list', '--path', cwd, '--json'],
-      YACO_AGENT_STATUS_TIMEOUT_MS,
-    )
-    return Array.isArray(data) ? (data as unknown[]).filter(isUsableRow) : []
-  } catch {
-    return []
-  }
-}
-
 export async function closeAgentSession(handle: string): Promise<void> {
   validateSessionName(handle)
   // Before the kill, or the follower polls a dead log until its timeout.
