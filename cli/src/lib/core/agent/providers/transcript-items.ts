@@ -2,6 +2,7 @@
 
 import { inboxMessage, parseAgentMessages } from "../agent-message.ts";
 import { stripAnsi } from "../model.ts";
+import { commandSummary } from "./command-summary.ts";
 import { questionTexts, type ClaudeQuestion } from "./output.ts";
 import { claudeContext, codexContext, type SessionContext } from "./session-context.ts";
 import { diffOf, diffOfFiles, signedLines, toolText, type Diff } from "./transcript-diff.ts";
@@ -435,10 +436,6 @@ function claudeContents(e: Json): ChatContent[] {
       return [];
   }
 }
-
-const LEADING_CD = /^\s*cd\s+(?:"[^"\n]*"|'[^'\n]*'|[^\s;&|]+)[ \t]*(?:&&|;|\n)\s*(?=\S)/;
-
-const commandSummary = (command: string): string => command.replace(LEADING_CD, "");
 
 function codexCommand(command: Json): string {
   const argv = (command as Json[]).map(required);

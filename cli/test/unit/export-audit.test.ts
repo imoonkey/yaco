@@ -552,6 +552,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/agent/model.ts",
       "src/lib/core/agent/providers/chat-log.ts",
       "src/lib/core/agent/providers/claude-chat-log.ts",
+      "src/lib/core/agent/providers/command-summary.ts",
       "src/lib/core/agent/providers/output.ts",
       "src/lib/core/agent/providers/provider-home.ts",
       "src/lib/core/agent/providers/session-context.ts",

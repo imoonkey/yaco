@@ -488,6 +488,15 @@ describe("codex records", () => {
     ["cd /r", "cd /r"],
     ["cd /r || exit 1", "cd /r || exit 1"],
     ["cdk deploy && ls", "cdk deploy && ls"],
+    ["p=src/app; cat $p/a.ts", "cat $p/a.ts"],
+    ["set -euo pipefail\nexport A='x y' B=\"$HOME/b\"\ncd /r && git show $A", "git show $A"],
+    ["cd /r; out=$(npm test 2>&1); echo $out", "out=$(npm test 2>&1); echo $out"],
+    ['A="$(rm -rf build)"; ls', 'A="$(rm -rf build)"; ls'],
+    ["A=`make`; ls", "A=`make`; ls"],
+    ["cd\nmake", "cd make"],
+    ["CI=1 npm test", "CI=1 npm test"],
+    ["A=1", "A=1"],
+    ["for f in a b; do cat $f; done", "for f in a b; do cat $f; done"],
   ])("the summary of a command says what it does, not where: %j", (text, summary) => {
     expect(command({ command: ["/bin/bash", "-lc", text] })[0]).toMatchObject({ summary, input: text });
   });
