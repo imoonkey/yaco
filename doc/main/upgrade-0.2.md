@@ -57,8 +57,8 @@ YACO_ALLOWED_HOSTNAMES=my-desktop,.example.ts.net
 ```
 
 0.2.0 reads `.env` in the folder where you start `yaco-app` instead. From 0.2.1 that file is not
-read: move its settings to `~/.yaco/.env`. The app does not start while a `YACO_` or `WORKFLOW_`
-setting is only there, and names it.
+read: move its settings to `~/.yaco/.env`. The app does not start while a `YACO_`,
+`WORKFLOW_`, `WECHAT_` or `WHATSAPP_` setting is only there, and names it.
 
 ## 4. Changed behavior
 

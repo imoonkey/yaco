@@ -70,13 +70,13 @@ A schedule starts an agent with the rights of the user, so its routes have the o
 
 ## Settings Files
 
-The server reads `${YACO_HOME}/.env`, and in a clone `app/server/.env` before it; the environment wins over both. It never reads the `.env` of the folder in which it starts: that folder can be a repository of somebody else, and a setting such as `YACO_PATH` names a program. When that file has a `YACO_` or `WORKFLOW_` name that is not set, the start ends with an error, so that no setting is lost without a sign. Then the server changes to the home folder, because packages and programs that it starts also look for a configuration in the current folder.
+The server reads `${YACO_HOME}/.env`, and in a clone `app/server/.env` before it; the environment wins over both. It never reads the `.env` of the folder in which it starts: that folder can be a repository of somebody else, and a setting such as `YACO_PATH` names a program. When that file has a `YACO_`, `WORKFLOW_`, `WECHAT_` or `WHATSAPP_` name that is not set, the start ends with an error; for a `GROQ_`, `VOICE_` or `AUTOCOMPLETE_` name it logs a warning. Then the server changes to the folder `/`, because packages and programs that it starts also look for a configuration in the current folder.
 
 **Code path**: `server/src/lib/env.ts`
 
 ## Files of a Repository
 
-A `.gitignore` counts only as a regular file of at most 256 KB. A rule with more than three runs of `*`, or more than two in one name, is left out, because its regular expression could stop the event loop; git itself still obeys it. A path is tested to a depth of 64 folders. The file index stops at 100,000 files, also in a linked folder.
+The rules of a `.gitignore` run in the event loop. So it counts only as a regular file of at most 32 KB, and a rule with more than 1,000 characters, four runs of `*`, or two in one name, is left out. A path is tested to a depth of 64 folders. When the tests need more than 0.5 s and 1 ms each, or a rule fails, the file is not used any more, with a line in the log. git itself still obeys all rules. The file index takes at most 100,000 files from linked folders.
 
 **Code path**: `server/src/lib/gitignore.ts`, `server/src/lib/search-index.ts`
 
