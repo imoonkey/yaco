@@ -21,7 +21,7 @@ export function TerminalNote({ handle, text, menu, onLook }: { handle: string; t
       setClosing(false)
     }
   }
-  const title = menu ? 'A menu is open in Terminal' : text!
+  const title = menu ? 'A menu or panel is open in Terminal' : text!
   return (
     <div data-testid="chat-terminal-note" className="chat-blocked flex flex-wrap items-center justify-end gap-x-3 gap-y-2 px-3 py-2.5">
       <div role="alert" className="flex-1 basis-60 min-w-0">

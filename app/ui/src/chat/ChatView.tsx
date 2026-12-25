@@ -51,10 +51,10 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
   /** What the terminal refused. It goes away with the menu that was the reason. */
   const [refusal, setRefusal] = useState<{ text: string; byMenu: boolean } | null>(null)
   const lookForMenu = useMenu(name, menu, visible)
-  const refuse = async (text: string) => {
+  const refuse = async (text: string, short: string) => {
     setRefusal({ text, byMenu: false })
     await lookForMenu()
-    if (getChatSession(name).menu !== null) setRefusal(now => now && { ...now, byMenu: true })
+    if (getChatSession(name).menu !== null) setRefusal(now => now && { text: short, byMenu: true })
   }
   const refused = refusal && (menu !== null || !refusal.byMenu) ? refusal.text : null
   const [nearStart, setNearStart] = useState(false)
@@ -157,7 +157,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
       }))
       if (delivered || unsure) return
       const reason = `${refused ? 'Not sent' : 'Not confirmed'}: ${errorText(e)}`
-      if (e instanceof ApiError && e.status === 409) await refuse(reason)
+      if (e instanceof ApiError && e.status === 409) await refuse(reason, 'Your message was not sent.')
       else setError(reason)
     } finally {
       trimClosedPages()
@@ -192,7 +192,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
       }))
     } catch (e) {
       const reason = `Could not stop: ${errorText(e)}`
-      if (e instanceof ApiError && e.status === 409) await refuse(reason)
+      if (e instanceof ApiError && e.status === 409) await refuse(reason, 'The agent was not stopped.')
       else setError(reason)
     } finally {
       updateChatSession(owner.name, () => ({ stopping: false }))

@@ -3,7 +3,7 @@ import { isSlashCommand, markAgentMessage } from "../../lib/core/agent/agent-mes
 import { assertInputOpen, assertKnown, assertSubmitted, inputTarget, takesText, withdraw, withSendLock, type InputCheck, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
 import { hiddenDialog } from "../../lib/core/agent/providers/hidden-dialog.ts";
 import { openInbox } from "../../lib/core/agent/inbox.ts";
-import { closePopup, imageMarks, startsWithDraft } from "../../lib/core/agent/providers/input-box.ts";
+import { closePopup, imageMarks, inputBoxOpen, startsWithDraft } from "../../lib/core/agent/providers/input-box.ts";
 import { isParentOf } from "../../lib/core/agent/projection.ts";
 import { captureScreen, hasSession, pasteChunks, pasteText, sendKeys } from "../../lib/core/agent/tmux.ts";
 import { REASONS } from "../../lib/core/agent/prompt-view.ts";
@@ -103,16 +103,16 @@ const isCommand = (message: string): boolean => /^[/!]/.test(message);
 const COMMAND_SETTLE_MS = 1500;
 const COMMAND_POLL_MS = 150;
 
-/** After its Enter: the hook of a prompt, or the screen, tells if the command works. */
+/** After its Enter: the hook of a prompt tells that the command works. Without one the screen does,
+ * at the end only: for one frame each command looks like work. */
 function settleCommand(target: InputTarget, text: string, before: SessionState): void {
-  for (const start = Date.now(); Date.now() - start < COMMAND_SETTLE_MS && hasSession(target.handle); sleepSync(COMMAND_POLL_MS)) {
+  for (const start = Date.now(); hasSession(target.handle); sleepSync(COMMAND_POLL_MS)) {
     const screen = captureScreen(target.handle);
     assertKnown(target, text, screen);
     if (readState(target.handle)?.statusEnteredAt !== before.statusEnteredAt) return;
-    if (before.status === "idle" && showsBusy(stripAnsi(screen))) {
-      writeProcessingHint(before, false);
-      return;
-    }
+    if (Date.now() - start < COMMAND_SETTLE_MS) continue;
+    if (before.status === "idle" && inputBoxOpen(screen, target.provider) && showsBusy(stripAnsi(screen))) writeProcessingHint(before, false);
+    return;
   }
 }
 

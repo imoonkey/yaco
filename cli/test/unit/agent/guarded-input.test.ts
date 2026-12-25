@@ -112,7 +112,17 @@ it.each(SENT)("%s that shows no work after a send of %s is %s, before any hook",
   expect(readState("worker")!.status).toBe(status);
 });
 
-it.each(PROVIDERS)("$provider is processing as soon as it shows the work of a command", async ({ provider, box }) => {
+it("one frame that looks like work, before a menu, is no work", async () => {
+  writeState({ ...STATE, status: "idle" });
+  show(screen("box/claude-empty-wide"));
+  showAfter("enter", screen("box/claude-busy-wide"));
+  writeFileSync(at("menu"), screen("dialog/claude-menu-usage"));
+  writeFileSync(at("tmux"), readFileSync(at("tmux"), "utf-8").replace("next enter;", "next enter; cp menu screen-after-capture;"));
+  await sendExclusive("worker", "/usage");
+  expect(readState("worker")!.status).toBe("idle");
+});
+
+it.each(PROVIDERS)("$provider is processing when it goes on to show the work of a command", async ({ provider, box }) => {
   writeState({ ...STATE, provider, status: "idle" });
   show(box);
   await sendExclusive("worker", "/implement it");
