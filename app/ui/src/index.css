@@ -1263,6 +1263,11 @@ button, input, textarea, select { text-rendering: inherit; }
   outline-offset: 1px;
 }
 
+/* `:root` wins over the styles that sonner adds later. */
+:root [data-sonner-toast][data-styled=true] [data-button] { background: transparent; color: var(--sol-text-dark); border: 1px solid var(--sol-border); border-radius: calc(4px * var(--round)); }
+:root [data-sonner-toast][data-styled=true] [data-button]:hover { background: color-mix(in srgb, var(--sol-text) 10%, transparent); }
+:root [data-sonner-toast][data-styled=true] [data-button]:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--sol-accent) 50%, transparent); }
+
 .resize-handle { position: relative; z-index: 1; flex-shrink: 0; background: var(--sol-border); }
 .resize-handle::before, .resize-handle::after { content: ''; position: absolute; }
 .resize-handle::after { background: var(--sol-accent); opacity: 0; transition: opacity var(--transition-fast); }
