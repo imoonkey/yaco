@@ -17,7 +17,7 @@ const ACCOUNTS = new URL("../../../../src/lib/core/agent/accounts.ts", import.me
 
 const TMP: string[] = [];
 afterAll(() => {
-  for (const dir of TMP) rmSync(dir, { recursive: true, force: true });
+  for (const dir of TMP) rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
 });
 
 interface World {

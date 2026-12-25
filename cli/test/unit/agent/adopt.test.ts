@@ -94,7 +94,7 @@ beforeEach(() => {
 
 afterEach(() => {
   spawnSync("tmux", ["-S", join(env["TMUX_TMPDIR"]!, `tmux-${process.getuid!()}`, "default"), "kill-server"]);
-  rmSync(root, { recursive: true, force: true });
+  rmSync(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
 describe.skipIf(!TMUX)("a tmux session that yaco did not start", () => {

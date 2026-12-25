@@ -78,7 +78,7 @@ describe("agent-wrapper.sh execution", () => {
   });
 
   afterEach(() => {
-    rmSync(tmpDir, { recursive: true, force: true });
+    rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5 });
   });
 
   it("deletes state file when wrapped command exits", () => {
@@ -323,7 +323,7 @@ describe("agent-wrapper.sh crash contract", () => {
   });
 
   afterEach(() => {
-    rmSync(tmpDir, { recursive: true, force: true });
+    rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5 });
   });
 
   it("invokes `yaco agent mark-crashed` with exit code + createdAt on non-zero exit", () => {
