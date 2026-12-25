@@ -4,11 +4,16 @@ import type { ComposerCatalog } from '../chat/picker'
 import type { LiveTurn } from '../chat/live'
 import type { ChatPage } from '../chat/transcript'
 import type { SearchEntry } from '../lib/fuzzySearch'
-import { useSSERefresh, type RefreshScope } from './useSSE'
+import { readFailed, useSSERefresh, type RefreshScope } from './useSSE'
 import { assertOk, errorText } from '../lib/apiError'
 import { lastAnswers, type LastAnswers } from '../lib/lastAnswers'
 import { coalesce, keepEqual } from '../lib/refresh'
 import { write, WRITE_LIMIT_MS } from '../lib/write'
+
+declare global {
+  /** Requests that index.html sent, by path. */
+  interface Window { __ahead?: Record<string, Promise<Response>> }
+}
 
 export const API = '/api'
 const FILE_TREE_FALLBACK_MS = 60_000
@@ -28,9 +33,16 @@ export function appendWorktree(url: string, worktree?: string | null): string {
 }
 
 export async function fetchJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(`${API}${path}`, signal ? { signal } : undefined)
-  await assertOk(res)
-  return res.json()
+  const ahead = window.__ahead?.[path]
+  if (ahead) delete window.__ahead![path]
+  try {
+    const res = await (ahead ?? fetch(`${API}${path}`, signal ? { signal } : undefined))
+    await assertOk(res)
+    return await res.json()
+  } catch (e) {
+    if (!signal?.aborted) readFailed()
+    throw e
+  }
 }
 
 async function fetchChatJson<T>(path: string, signal: AbortSignal): Promise<T> {
@@ -64,7 +76,7 @@ export type AsyncData<T> = { data: T | null; error: Error | null; loading: boole
 /** Enough for the projects and worktrees that a user goes between. */
 const KEPT_LISTS = 40
 
-/** No request in a hidden document: the stream opens again when it is shown and refreshes all. */
+/** No request in a hidden document: `useSSE` refreshes all when it is shown. */
 export function usePolling<T>(
   fetcher: (signal: AbortSignal) => Promise<T>, intervalMs: number, sseChannel?: string,
   { scope, onAnswer, last }: {

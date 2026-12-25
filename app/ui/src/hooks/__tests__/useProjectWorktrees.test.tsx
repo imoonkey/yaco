@@ -4,6 +4,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 
 const signals = new Map<string, () => void>()
 vi.mock('../useSSE', () => ({
+  readFailed: () => {},
   useSSERefresh: (channel: string, callback: () => void) => { signals.set(channel, callback) },
 }))
 const { useProjectWorktrees } = await import('../useProjectWorktrees')

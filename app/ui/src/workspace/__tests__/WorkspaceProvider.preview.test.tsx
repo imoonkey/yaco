@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render } from '@testing-library/react'
 
 const signals = vi.hoisted(() => new Map<string, () => void>())
-vi.mock('../../hooks/useSSE', () => ({ useSSERefresh: (channel: string, refresh: () => void) => { signals.set(channel, refresh) }, addSSEListener: () => () => {} }))
+vi.mock('../../hooks/useSSE', () => ({ readFailed: () => {}, useSSERefresh: (channel: string, refresh: () => void) => { signals.set(channel, refresh) }, addSSEListener: () => () => {} }))
 
 import { toast } from 'sonner'
 import type { AgentSession } from '../../types'

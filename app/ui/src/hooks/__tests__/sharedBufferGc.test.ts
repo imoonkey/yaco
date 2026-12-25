@@ -9,6 +9,7 @@ import { renderHook, act, cleanup } from '@testing-library/react'
 
 // useFileState wires useSSERefresh (opens a WebSocket). Stub it.
 vi.mock('../useSSE', () => ({
+  readFailed: () => {},
   useSSERefresh: () => {},
   addSSEListener: () => () => {},
 }))

@@ -18,6 +18,7 @@ vi.mock('../../hooks/useApi', () => api)
 
 const signals = vi.hoisted(() => new Set<(event: { data: string }) => void>())
 vi.mock('../../hooks/useSSE', () => ({
+  readFailed: () => {},
   addSSEListener: (event: string, listener: (event: { data: string }) => void) => {
     if (event !== 'chat') throw new Error(`no such event: ${event}`)
     signals.add(listener)

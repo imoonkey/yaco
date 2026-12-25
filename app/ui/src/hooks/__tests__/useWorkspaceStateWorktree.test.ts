@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
 
-vi.mock('../useSSE', () => ({ useSSERefresh: () => {}, addSSEListener: () => () => {} }))
+vi.mock('../useSSE', () => ({ readFailed: () => {}, useSSERefresh: () => {}, addSSEListener: () => () => {} }))
 
 import { useWorkspaceState } from '../useWorkspaceState'
 import { editorTabPaths } from '../../workspace/panelLayoutModel'

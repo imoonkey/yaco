@@ -13,6 +13,7 @@ vi.mock('../useSSE', () => ({
     sseListeners.set(event, cb)
     return () => { sseListeners.delete(event) }
   },
+  readFailed: () => {},
   useSSERefresh: (channel: string, callback: () => void) => { sseReconnect.set(channel, callback) },
 }))
 
@@ -101,7 +102,7 @@ function pushAttention(snapshot: AttentionSnapshot) {
 }
 
 function returnToPage() {
-  act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+  act(() => { sseReconnect.get('attention')!() })
 }
 
 function idleReadyItem(over: Partial<AttentionItem> = {}): AttentionItem {
@@ -432,15 +433,14 @@ describe('useAttention', () => {
       .toEqual({ project: 'proj', kind: 'task', key: 't1', generation: 'task_blocked:proj::t1:200' })
   })
 
-  it('refetches the feed on visibilitychange → visible', async () => {
+  it('refetches the feed at a wake', async () => {
     installNotification('granted')
     const calls = installFetchStub()
     renderHook(() => useAttention(null))
     await settleInitialFeed(calls, makeSnapshot())
     const feedCountBefore = calls.filter(c => c.url.includes('/attention/feed')).length
 
-    setHidden(false)
-    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    returnToPage()
 
     await waitFor(() => expect(
       calls.filter(c => c.url.includes('/attention/feed')).length,

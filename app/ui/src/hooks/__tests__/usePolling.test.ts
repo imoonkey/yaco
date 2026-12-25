@@ -5,6 +5,7 @@ import { renderHook, act, cleanup, waitFor } from '@testing-library/react'
 // Capture the SSE refresh callback so we can fire it manually
 let sseCallback: (() => void) | null = null
 vi.mock('../useSSE', () => ({
+  readFailed: () => {},
   useSSERefresh: (_channel: string, cb: () => void) => { sseCallback = cb },
 }))
 

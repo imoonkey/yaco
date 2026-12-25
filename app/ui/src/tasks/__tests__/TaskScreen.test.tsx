@@ -8,6 +8,7 @@ const signals = new Set<() => void>()
 vi.mock('../../hooks/useSSE', async () => {
   const { useEffect } = await import('react')
   return {
+    readFailed: () => {},
     useSSERefresh: (_channel: string, callback: () => void) => {
       useEffect(() => { signals.add(callback); return () => { signals.delete(callback) } })
     },

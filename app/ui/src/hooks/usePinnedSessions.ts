@@ -6,6 +6,7 @@ import { toastFailure, write } from '../lib/write'
 import { lastAnswers } from '../lib/lastAnswers'
 
 const SAVE_DEBOUNCE_MS = 400
+const READ_RETRY_MS = 2000
 const NONE: string[] = []
 const keptPins = lastAnswers<string[]>(40)
 
@@ -38,8 +39,10 @@ export function usePinnedSessions(project: string): {
     pendingSave.current != null || inFlightPuts.current > 0
   ), [])
 
+  /** The project whose list is known. A PUT replaces the complete list. */
+  const knownProject = useRef<string | null>(null)
   const latestRead = useRef<AbortController | null>(null)
-  const refetch = useCallback(() => {
+  const refetch = useCallback(function read() {
     latestRead.current?.abort()
     if (!project) { setLocal([]); return }
     const { signal } = latestRead.current = new AbortController()
@@ -47,6 +50,7 @@ export function usePinnedSessions(project: string): {
     fetchPinned(project, signal)
       .then(list => {
         if (signal.aborted) return
+        knownProject.current = project
         if (mutationVersion.current !== versionAtStart) return
         if (hasPendingWrite()) return
         keptPins.set(project, list)
@@ -56,24 +60,19 @@ export function usePinnedSessions(project: string): {
         if (signal.aborted) return
         if (err instanceof DOMException && err.name === 'AbortError') return
         console.warn('[usePinnedSessions] fetch failed:', err)
+        setTimeout(() => { if (!signal.aborted) read() }, READ_RETRY_MS)
       })
   }, [project, hasPendingWrite])
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+     
     refetch()
     return () => latestRead.current?.abort()
   }, [refetch])
 
   useEffect(() => addSSEListener('ui-state:changed', refetch), [refetch])
-  // The signal has no payload and is not sent again: read also at each `open` of the stream.
+  // The signal has no payload and is not sent again: read also with all other data at a wake.
   useSSERefresh('ui-state:changed', refetch)
-
-  useEffect(() => {
-    const onVis = () => { if (document.visibilityState === 'visible') refetch() }
-    document.addEventListener('visibilitychange', onVis)
-    return () => document.removeEventListener('visibilitychange', onVis)
-  }, [refetch])
 
   const refetchRef = useRef(refetch)
   useEffect(() => { refetchRef.current = refetch })
@@ -92,7 +91,7 @@ export function usePinnedSessions(project: string): {
 
   const setPinnedSessions = useCallback((next: string[] | ((prev: string[]) => string[])) => {
     const resolved = typeof next === 'function' ? (next as (prev: string[]) => string[])(stateRef.current) : next
-    if (resolved === stateRef.current) return
+    if (resolved === stateRef.current || knownProject.current !== project) return
     mutationVersion.current += 1
     setLocal(resolved)
     if (!project) return

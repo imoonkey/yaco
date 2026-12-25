@@ -144,7 +144,7 @@ Unsaved drafts (with `baseRevision` as the save token for reconciliation on relo
 - `listeners`: event type → callback set (for `attention`, `chat` and `ui-state:changed`)
 - `refreshCallbacks`: channel → callback set (for `refresh` events)
 
-The singleton auto-reconnects and fires all callbacks on reconnect to catch up on missed state.
+The singleton auto-reconnects. -> See: [hooks.md](hooks.md#usessets) for what is read again then.
 
 ## Caching Strategy
 

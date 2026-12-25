@@ -3,7 +3,7 @@ import { useLayoutEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 
-vi.mock('../useSSE', () => ({ useSSERefresh: () => {} }))
+vi.mock('../useSSE', () => ({ readFailed: () => {}, useSSERefresh: () => {} }))
 
 import { useActiveWorktree } from '../useActiveWorktree'
 

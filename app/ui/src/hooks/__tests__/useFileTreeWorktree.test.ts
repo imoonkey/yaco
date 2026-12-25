@@ -12,6 +12,7 @@ import type { FileNode } from '../../types'
 // useFileTree wires useSSERefresh (opens a WebSocket). Stub it.
 const sse = vi.hoisted(() => ({ refresh: (_callback: () => void) => {} }))
 vi.mock('../useSSE', () => ({
+  readFailed: () => {},
   useSSERefresh: (_channel: string, callback: () => void) => { sse.refresh(callback) },
   addSSEListener: () => () => {},
 }))
