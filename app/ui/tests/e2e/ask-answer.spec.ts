@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
 import { DEVICES, FakeSession, openChat, type Device } from './helpers/chat'
-import { createFixtureProject, type FixtureProject } from './helpers/workspace'
+import { createFixtureProject, onlyOwnInBell, type FixtureProject } from './helpers/workspace'
 
 // "Write an answer" in the bell: the quote goes to the input of the agent, and the user sends it.
 
@@ -24,15 +24,11 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       session.write('user', 'Build the page')
       session.hook('UserPromptSubmit', 'A', { prompt: 'Build the page' })
       session.fileAsk(QUESTION, ['Merge now', 'Do not merge'])
-      // The rows of other specs would come and go above it, and each move locks its buttons again.
-      await page.route('**/api/attention/feed*', async (route) => {
-        const response = await route.fetch()
-        const feed = await response.json() as { needsYou: { subject: { sessionName?: string } }[] }
-        await route.fulfill({ response, json: { ...feed, needsYou: feed.needsYou.filter(({ subject }) => subject.sessionName === session.name) } })
-      })
+      await onlyOwnInBell(page, project) // A row that comes above it locks its buttons again.
       await openChat(page, project, session, device)
     })
-    test.afterEach(async () => {
+    test.afterEach(async ({ page }) => {
+      await page.unrouteAll({ behavior: 'ignoreErrors' })
       try { session?.dispose() } finally { await project.dispose() }
     })
 
