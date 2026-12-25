@@ -70,7 +70,7 @@ export function NotificationBell({
         <button
           type="button"
           onClick={() => voiceReadback.setEnabled(!voiceReadback.enabled)}
-          className="chrome-icon-btn flex items-center justify-center cursor-pointer w-7 h-7 rounded"
+          className="touch-reach chrome-icon-btn flex items-center justify-center cursor-pointer w-7 h-7 rounded"
           aria-pressed={voiceReadback.enabled}
           aria-label="Read notifications aloud"
           title={voiceReadback.enabled ? 'Read notifications aloud: on' : 'Read notifications aloud: off'}
@@ -81,7 +81,7 @@ export function NotificationBell({
       )}
       <span className="relative flex items-center">
         <button
-          className="chrome-icon-btn flex items-center justify-center cursor-pointer w-7 h-7 rounded"
+          className="touch-reach chrome-icon-btn flex items-center justify-center cursor-pointer w-7 h-7 rounded"
           onClick={toggleOpen}
           title="Notifications"
           aria-label="Notifications"

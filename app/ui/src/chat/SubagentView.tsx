@@ -6,6 +6,7 @@ import { SubagentFacts, SubagentIcon } from './SubagentGroup'
 import { MessageList } from './MessageList'
 import { findSubagent, SUBAGENT_STATE_TEXT, type Subagent } from './subagents'
 import type { Transcript } from './transcript'
+import { useBackLayer } from '../hooks/useBackLayer'
 import { useChatTranscript } from './useChatTranscript'
 
 const NO_CALLS: ReadonlySet<string> = new Set()
@@ -36,6 +37,7 @@ export function SubagentView({ handle, id, agents, process, visible, place, onOp
     agent: id, cached: null, visible, busy: canGoOn, wantOlder: nearStart, wantAll, onRead,
   })
   const back = useRef<HTMLButtonElement>(null)
+  useBackLayer(true, onClose)
   // Also when a nested one closes, so that Escape works again.
   useEffect(() => { if (openAgent === null) back.current?.focus({ preventScroll: true }) }, [openAgent])
   const { name = 'Subagent', role } = agent ?? page?.subagent ?? {}

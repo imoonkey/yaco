@@ -1313,6 +1313,7 @@ button, input, textarea, select { text-rendering: inherit; }
   color: var(--sol-text-dim);
   transition: color 120ms cubic-bezier(0.2, 0, 0, 1), background-color 120ms;
 }
+@media (pointer: coarse) { .section-header-icon-btn { --section-icon-box: 28px; --section-icon-size: 15px; } }
 .section-header-icon-btn :is(svg, img) {
   width: var(--section-icon-size);
   height: var(--section-icon-size);
@@ -1342,6 +1343,7 @@ button, input, textarea, select { text-rendering: inherit; }
   color: var(--sol-text-dim);
   transition: color 120ms cubic-bezier(0.2, 0, 0, 1), background-color 120ms;
 }
+@media (pointer: coarse) { .session-tab-seg { padding: 7px 6px; } }
 .session-tab-seg:hover {
   color: var(--sol-text);
   background: var(--sol-subtle-bg);
@@ -1376,6 +1378,8 @@ button, input, textarea, select { text-rendering: inherit; }
 /* The session counts give the pills their width: shown before them, the pills would jump. */
 .project-strip[data-waits] { visibility: hidden; animation: project-strip-show 0s 1s forwards; }
 @keyframes project-strip-show { to { visibility: visible; } }
+/* In index.html, until the script is there. Only on a slow network. */
+.page-loading { display: grid; place-content: center; height: 100%; margin: 0; color: var(--sol-text); font-size: var(--text-ui-lg); visibility: hidden; animation: project-strip-show 0s 0.7s forwards; }
 .project-strip-room { position: absolute; inset-inline: 10px; height: 0; }
 .project-strip > [data-pill] { flex-shrink: 0; width: max-content; max-width: 200px; }
 /* Out of the flow, but its width can still be measured. */
@@ -1574,6 +1578,14 @@ button, input, textarea, select { text-rendering: inherit; }
 /* Pressed: the answer to a click, before the server answers. */
 :is(.section-header-icon-btn, .chrome-icon-btn, .session-tab-seg, .agent-view-toggle, .usage-quota-refresh, .usage-quota-toggle, .chat-disclosure, .chat-plain-button, .chat-choice, .list-row, .menu-item):active:not(:disabled, [data-selected]) { background-color: var(--sol-subtle-bg-active); transition-duration: 0s; }
 :is(.chat-round-button, .chat-primary-button):active:enabled { transform: scale(0.96); }
+
+/* A finger reaches a small control also beside it. In a row, the gap is shared with the next one. */
+@media (pointer: coarse) {
+  :is(.touch-reach, .chat-round-button, .section-header-icon-btn) { position: relative; }
+  :is(.touch-reach, .chat-round-button, .section-header-icon-btn)::after { content: ''; position: absolute; inset: -8px -2px; }
+  .chat-round-button::after { inset: -7px -4px; }
+  .section-header-icon-btn::after { inset: -4px -1px; }
+}
 
 /* ═══ Reduced Motion ═══ */
 

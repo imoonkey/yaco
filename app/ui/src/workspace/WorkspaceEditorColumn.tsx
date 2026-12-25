@@ -36,6 +36,7 @@ export interface WorkspaceEditorColumnProps {
   onNavigateDir: (dir: string) => Promise<void>
   onFocusEditor: () => void
   onCloseTab: () => void
+  onFindFile: () => void
 }
 
 export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
@@ -46,7 +47,7 @@ export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
     projectName, worktree, rootPath, compareContext,
     instanceId, onSetView,
     onSaveFile, onForceSave, onAcceptDisk, onUpdateDraft, onUpdateViewport,
-    onSetJumpRequest, onNavigateToFile, onNavigateDir, onFocusEditor, onCloseTab,
+    onSetJumpRequest, onNavigateToFile, onNavigateDir, onFocusEditor, onCloseTab, onFindFile,
   } = props
 
   const { previewMode, splitDirection, splitSize, autocompleteEnabled } = layout
@@ -112,6 +113,7 @@ export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
         insertRequestKey={editorInsert?.key}
         autocompleteEnabled={autocompleteEnabled}
         isMobile={isMobile}
+        onFindFile={onFindFile}
         compareContext={compareContext}
         projectName={projectName}
         worktree={worktree}

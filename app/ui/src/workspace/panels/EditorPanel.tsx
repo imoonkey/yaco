@@ -126,6 +126,7 @@ export function EditorPanel() {
       onNavigateDir={handleNavigateDir}
       onFocusEditor={handleFocusEditor}
       onCloseTab={handleCloseTab}
+      onFindFile={commands.showQuickOpen}
       compareContext={compareContext}
     />
   )

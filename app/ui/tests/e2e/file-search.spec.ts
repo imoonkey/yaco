@@ -37,7 +37,7 @@ test.describe('File search (Cmd+P)', () => {
 
     // Search for a term present only in a subdirectory file (src/util/helper.ts).
     await searchInput.fill('helper')
-    const results = page.locator('.max-h-\\[300px\\] > div')
+    const results = page.getByTestId('file-search-results').locator('> div')
     await expect(results.first()).toBeVisible({ timeout: 3000 })
 
     // Verify results contain path with directory separators (i.e. nested file).
