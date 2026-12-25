@@ -269,7 +269,8 @@ const Blocks = memo(function Blocks({ handle, logId, blocks, laidFrom, asked, qu
       key={block.key} className="chat-block" data-block={block.key}
       data-prompt={block.kind === 'message' && isUserPrompt(block.item) ? block.key : undefined}
       data-laid={(laidFrom !== undefined && Number.parseInt(block.key, 10) >= laidFrom) || undefined}
-      data-copyable={(block.kind === 'message' && block.item.kind === 'assistant') || undefined}
+      data-copyable={(block.kind === 'message' && block.item.kind === 'assistant' && !block.isOpenQuestion) || undefined}
+      data-open-question={(block.kind === 'message' && block.isOpenQuestion) || undefined}
     >
       {block.kind === 'tools'
         ? <ToolGroup steps={block.steps} running={running} disclosures={disclosures} pendingFrom={pendingFrom} place={place} renderIn={renderIn} />

@@ -2,7 +2,7 @@
 
 import { inboxMessage, parseAgentMessages } from "../agent-message.ts";
 import { stripAnsi } from "../model.ts";
-import { formatQuestion, type ClaudeQuestion } from "./output.ts";
+import { questionTexts, type ClaudeQuestion } from "./output.ts";
 import { claudeContext, codexContext, type SessionContext } from "./session-context.ts";
 import { diffOf, signedLines, toolText, type Diff } from "./transcript-diff.ts";
 
@@ -23,7 +23,8 @@ export type ChatContent =
   | { kind: "user"; text: string; images?: number }
   /** `isError`: the provider stopped the turn, for example at a usage limit. */
   | { kind: "notice"; text: string; isError?: true }
-  | { kind: "assistant"; text: string; questions?: AsyncQuestion[]; callId?: string }
+  /** `asks`: the call of a dialog with these questions. */
+  | { kind: "assistant"; text: string; questions?: AsyncQuestion[]; callId?: string; asks?: string }
   | { kind: "info"; text: string; answers?: string[] }
   | { kind: "agent"; from: string; text: string }
   | { kind: "subagent"; callId: string; name: string; role?: string; agentId?: string }
@@ -279,7 +280,9 @@ function subagent(callId: Json, name: Json, role: Json, agentId?: Json): ChatCon
 function claudeToolUse(block: Json): ChatContent[] {
   const { id, name, input } = block;
   if ((name === "Agent" || name === "Task") && typeof input?.prompt === "string") return [subagent(id, input.description ?? input.prompt, input.subagent_type)];
-  if (name === "AskUserQuestion" && Array.isArray(input?.questions)) return message("assistant", formatQuestion(input.questions as ClaudeQuestion[]));
+  if (name === "AskUserQuestion" && Array.isArray(input?.questions)) {
+    return [{ kind: "assistant", text: questionTexts(input.questions as ClaudeQuestion[]).join("\n\n"), asks: required(id) }];
+  }
   if (name === "ExitPlanMode" && typeof input?.plan === "string") return message("assistant", input.plan);
   return [toolCall(
     id,

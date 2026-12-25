@@ -304,7 +304,7 @@ describe("claude records", () => {
       type: "tool_use", id: "toolu_1", name: "AskUserQuestion",
       input: { questions: [{ question: "Which one?", options: [{ label: "A", description: "first" }, { label: "B" }] }] },
     });
-    expect(items).toEqual([{ kind: "assistant", text: expect.stringMatching(/Which one\?[\s\S]*1\) A — first\n2\) B/) }]);
+    expect(items).toEqual([{ kind: "assistant", asks: "toolu_1", text: "Which one?\n\n1) A — first\n2) B" }]);
 
     const result = [{ type: "tool_result", tool_use_id: "toolu_1", content: "Your questions have been answered: …" }];
     const questions = [{ question: "Which one?" }, { question: "Which days?" }];

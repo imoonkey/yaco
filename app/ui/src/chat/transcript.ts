@@ -12,7 +12,8 @@ export type ChatItem = { key: string; ts: string | null; leaves?: number; folder
   /** `isError`: the provider stopped the turn. */
   | { kind: 'notice'; text: string; isError?: true }
   | { kind: 'agent'; from: string; text: string }
-  | { kind: 'assistant'; text: string; questions?: AskedQuestion[]; callId?: string }
+  /** `asks`: the call of a dialog with these questions. */
+  | { kind: 'assistant'; text: string; questions?: AskedQuestion[]; callId?: string; asks?: string }
   /** `answers`: the `callId` of the questions that this reply in the terminal ends. */
   | { kind: 'info'; text: string; answers?: string[] }
   | { kind: 'thought'; text: string }
@@ -165,13 +166,16 @@ export type ToolStep = ToolCall | { thought: ThoughtItem }
 export const callsOf = (steps: ToolStep[]): ToolCall[] => steps.filter(step => 'tool' in step)
 
 export type ChatBlock =
-  | { kind: 'message'; key: string; item: MessageItem }
+  | { kind: 'message'; key: string; item: MessageItem; isOpenQuestion?: true }
   | { kind: 'tools'; key: string; steps: ToolStep[] }
   | { kind: 'subagents'; key: string; items: SubagentItem[] }
 
 const MESSAGE_KINDS: Record<Exclude<MessageItem['kind'], 'branch'>, true> = {
   user: true, agent: true, assistant: true, notice: true, recap: true, info: true, interrupted: true, turn_end: true,
 }
+
+/** The agent could not ask: the user never saw the question. */
+const isInvalidCall = (result: ToolResultItem) => result.isError && result.text.startsWith('<tool_use_error>')
 
 const TURN_END_MIN_MS = 10_000
 
@@ -183,6 +187,11 @@ export function toBlocks(items: ChatItem[]): ChatBlock[] {
   for (const item of items) {
     if (item.kind === 'tool_result' || item.kind === 'branch' || item.kind === 'subagent_state') continue
     if (item.kind === 'turn_end' && item.durationMs < TURN_END_MIN_MS) continue
+    if (item.kind === 'assistant' && item.asks !== undefined) {
+      const result = results.get(item.asks)
+      if (!result || !isInvalidCall(result)) blocks.push({ kind: 'message', key: item.key, item, ...(!result && { isOpenQuestion: true }) })
+      continue
+    }
     if (item.kind === 'subagent') {
       const last = blocks.at(-1)
       if (last?.kind === 'subagents') last.items.push(item)

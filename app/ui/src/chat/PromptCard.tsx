@@ -103,7 +103,7 @@ function QuestionCard({ handle, id, questions, prompt, onAnswered, reload, onOpe
 
   const { agentType, note } = prompt
   return (
-    <div role="group" aria-label="Question of the agent" data-testid="chat-question" className="chat-blocked chat-question flex flex-col">
+    <div role="group" aria-label="Question of the agent" data-testid="chat-question" data-asking className="chat-blocked chat-question flex flex-col">
       <div className="min-h-0 overflow-y-auto overscroll-contain px-3 pt-2.5 flex flex-col gap-3">
         {agentType && <p className="text-ui-md" style={{ color: 'var(--sol-text)' }}><FromSubagent prompt={prompt} onOpen={onOpenAgent} /></p>}
         {questions.map((question, i) => (
