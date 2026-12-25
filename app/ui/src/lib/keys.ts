@@ -9,6 +9,7 @@ export const sessionKeys = (n: number | string) => `${META} ${CTRL} ${n}`
 export const KEYS = {
   project: projectKeys('1–9'),
   session: sessionKeys('1–9'),
+  nextWaiting: sessionKeys(0),
   cycleSession: `${META} ${CTRL} ↑ / ↓`,
   cycleTab: `${META} ${CTRL} ← / →`,
   shortcuts: '?',
@@ -20,6 +21,7 @@ export const KEYS = {
   agentView: `${META} J`,
   split: `${META} \\`,
   splitOther: `${META} K ${META} \\`,
+  cycleGroup: `${META} K ${META} ← / →`,
   close: `${META} W`,
   editorView: `${META} ⇧ V`,
   voice: 'F5 / Ctrl ⇧ V',

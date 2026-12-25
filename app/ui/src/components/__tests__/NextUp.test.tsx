@@ -62,6 +62,18 @@ describe('NextUp', () => {
     expect(onOpen.mock.calls.map(([opened]) => opened)).toEqual([FIRST, second, third])
   })
 
+  it('opens with its key what waits now, not what a pointer holds', () => {
+    const onOpen = vi.fn()
+    const strip = (waiting: AttentionItem[]) => <NextUp waiting={waiting} viewed={null} onOpen={onOpen} />
+    const { rerender } = render(strip([FIRST]))
+    fireEvent.pointerEnter(screen.getByRole('button'))
+    const other = item('other', 3)
+    rerender(strip([other]))
+    fireEvent.keyDown(window, { code: 'Digit0', metaKey: true })
+    fireEvent.keyDown(window, { code: 'Digit0', metaKey: true, ctrlKey: true })
+    expect(onOpen.mock.calls).toEqual([[other]])
+  })
+
   it('leaves the focus where it is on a click', () => {
     render(<NextUp waiting={[FIRST]} viewed={null} onOpen={vi.fn()} />)
     expect(fireEvent.mouseDown(screen.getByRole('button'))).toBe(false)

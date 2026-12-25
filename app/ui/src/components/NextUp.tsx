@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { badgeColorVar, tierColor } from '../lib/attentionColors'
 import { identityKey, noticeDisplay, stateLabel } from '../lib/attentionContent'
+import { KEYS, withKeys } from '../lib/keys'
 import { isAbout, type AttentionItem, type AttentionTarget } from '../hooks/useAttention'
 
 interface Next { item: AttentionItem; more: number }
@@ -33,6 +34,18 @@ export function NextUp({ waiting, viewed, onOpen }: {
     if (holders.current.size === 0) setHeld(null)
   }
   const next = holds(held) ? held : fresh
+  const first = fresh?.item
+  useEffect(() => {
+    if (!first) return
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.metaKey || !event.ctrlKey || event.shiftKey || event.altKey || event.code !== 'Digit0') return
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat) onOpen(first)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [first, onOpen])
   if (!next) return <div className="next-up-place" />
   const label = stateLabel(next.item)
   const text = noticeDisplay(next.item) || label
@@ -52,7 +65,7 @@ export function NextUp({ waiting, viewed, onOpen }: {
           setHeld(null)
           onOpen(next.item)
         }}
-        title={text}
+        title={withKeys(text, KEYS.nextWaiting)}
         aria-label={`Next: ${identityKey(next.item)}. ${label}`}
       >
         <span aria-hidden="true" className="w-2 h-2 shrink-0 rounded-full" style={{ background: badgeColorVar(tierColor(next.item.tier)) }} />
