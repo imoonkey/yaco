@@ -5,8 +5,7 @@ import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const root = vi.hoisted(() => {
-  const { mkdtempSync, realpathSync } = process.getBuiltinModule('node:fs')
-  const dir = realpathSync(mkdtempSync('/tmp/yaco-tmux-sessions-'))
+  const dir = process.getBuiltinModule('node:fs').mkdtempSync(`${process.env.TMPDIR}/yaco-tmux-sessions-`)
   process.env.YACO_HOME = `${dir}/yaco`
   process.env.TMUX_TMPDIR = dir
   return dir

@@ -2,6 +2,7 @@ import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { request } from 'node:http'
 import { createConnection, createServer } from 'node:net'
 import { chmod, mkdir, mkdtemp, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import WebSocket from 'ws'
@@ -61,7 +62,7 @@ async function expectRejected(path: string, origin = ALLOWED_ORIGIN): Promise<vo
 }
 
 beforeAll(async () => {
-  home = await mkdtemp('/tmp/yaco-ws-')
+  home = await mkdtemp(join(tmpdir(), 'yaco-ws-'))
   await chmod(home, 0o775)
   tmux('new-session', '-d', '-s', 'keep', 'sleep 600') // Else the server ends with the last session of a test.
   // For the server, a terminal of a session with `late` in its name attaches late.

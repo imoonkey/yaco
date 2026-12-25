@@ -4,9 +4,10 @@
  *  - `YACO_*` and the provider homes: a set `YACO_HOME` wins over the home folder that a
  *    test replaces, so the test would write to the store of the user.
  *  - The Git variables that a hook sets: they point each fixture repo at the outer repo.
- *  - tmux: a test gets its own socket, never the server that has the sessions of the user.
+ *  - tmux: a test file gets its own server, never the one that has the sessions of the user
+ *    or the one of another test file.
  */
-import { mkdirSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -17,7 +18,4 @@ for (const name of Object.keys(process.env)) {
   if (INHERITED.test(name)) delete process.env[name];
 }
 
-// One folder for all runs: Vitest can end a worker without its cleanup.
-const tmuxDir = join(tmpdir(), `yaco-test-tmux-${process.getuid?.()}`);
-mkdirSync(tmuxDir, { recursive: true });
-process.env["TMUX_TMPDIR"] = tmuxDir;
+process.env["TMUX_TMPDIR"] = mkdtempSync(join(tmpdir(), "tmux-"));

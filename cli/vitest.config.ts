@@ -23,6 +23,7 @@ const shared = {
 
 export default defineConfig({
   test: {
+    globalSetup: ["./test/run-tmpdir.setup.ts"],
     projects: [
       {
         test: {

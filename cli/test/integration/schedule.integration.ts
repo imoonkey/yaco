@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 
 import { CLI_ENTRY, runCli } from "../helpers/cli-process.ts";
@@ -53,8 +53,7 @@ async function freePort(): Promise<number> {
 }
 
 beforeAll(() => {
-  // A socket path has about 100 characters at most, so not the long temporary folder of macOS.
-  sandbox = mkdtempSync("/tmp/ysched-");
+  sandbox = mkdtempSync(join(tmpdir(), "ysched-"));
   project = join(sandbox, "demo");
   const bin = join(sandbox, "bin");
   for (const dir of [project, bin, join(sandbox, "tmux"), join(sandbox, "home"), join(sandbox, "yaco")]) {

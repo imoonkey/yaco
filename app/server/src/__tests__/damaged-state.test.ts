@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer } from 'node:net'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import WebSocket from 'ws'
@@ -11,7 +12,7 @@ let child: ChildProcess
 let output = ''
 
 beforeEach(async () => {
-  home = await mkdtemp('/tmp/yaco-damaged-')
+  home = await mkdtemp(join(tmpdir(), 'yaco-damaged-'))
   port = await new Promise((resolvePort) => {
     const probe = createServer().listen(0, '127.0.0.1', () => {
       const { port } = probe.address() as { port: number }
