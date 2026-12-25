@@ -48,9 +48,18 @@ describe('a branch against its base', () => {
 
   it('leaves out what the base got after the branch began', async () => {
     const own = [{ path: 'task.txt', status: 'A' }]
-    expect(await compare('main', 'HEAD')).toEqual({ base: 'main', files: own, stats: { added: 1, deleted: 0 } })
+    expect(await compare('main', 'HEAD')).toEqual({ base: 'main', files: own, stats: { added: 1, deleted: 0 }, commits: [{ hash: expect.any(String), subject: 'task' }] })
     expect((await compare('main', 'Working Tree')).files).toEqual(own)
     expect(await diff('later.txt', 'main', 'HEAD')).toBe('')
+  })
+
+  it('names the commits of the branch, newest first, without merges', async () => {
+    await write('second.txt', 'second\n')
+    commit('a\ttab: 图')
+    git('merge', '-q', '--no-edit', 'main')
+    const { commits } = await compare('main', 'Working Tree') as unknown as { commits: { hash: string; subject: string }[] }
+    expect(commits.map(({ subject }) => subject)).toEqual(['a\ttab: 图', 'task'])
+    expect((await compare(`${commits[0].hash}^`, commits[0].hash)).files).toEqual([{ path: 'second.txt', status: 'A' }])
   })
 
   it('compares two branches without a common commit directly', async () => {

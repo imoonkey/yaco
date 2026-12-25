@@ -49,7 +49,7 @@ vi.mock('../../../hooks/useApi', async (importOriginal) => {
     ...actual,
     fetchGitBaseline: vi.fn().mockResolvedValue({ content: '', exists: false }),
     fetchGitDiff: vi.fn().mockResolvedValue(''),
-    fetchGitCompare: vi.fn().mockResolvedValue({ base: 'main', files: [], stats: { added: 0, deleted: 0 } }),
+    fetchGitCompare: vi.fn().mockResolvedValue({ base: 'main', files: [], stats: { added: 0, deleted: 0 }, commits: [] }),
   }
 })
 
@@ -75,7 +75,7 @@ afterEach(cleanup)
 beforeEach(() => {
   mockFetchGitBaseline.mockReset().mockResolvedValue({ content: '', exists: false })
   mockFetchGitDiff.mockReset().mockResolvedValue('')
-  mockFetchGitCompare.mockReset().mockResolvedValue({ base: 'main', files: [], stats: { added: 0, deleted: 0 } })
+  mockFetchGitCompare.mockReset().mockResolvedValue({ base: 'main', files: [], stats: { added: 0, deleted: 0 }, commits: [] })
 })
 
 // A minimal unified diff so the diff view renders its toolbar (and the compare ref
@@ -445,7 +445,7 @@ describe('EditorPanel — compare diff tabs', () => {
     mockFetchGitDiff.mockResolvedValue(FOO_DIFF)
     mockFetchGitCompare.mockResolvedValue({
       base: 'main', files: [{ path: 'src/foo.ts', status: 'M' }, { path: 'src/bar.ts', status: 'M' }],
-      stats: { added: 1, deleted: 1 },
+      stats: { added: 1, deleted: 1 }, commits: [],
     })
     renderEditorPanel({ instanceId: 'editor:2', tabId: 'diff:src/foo.ts?base=main&compare=HEAD' })
     await waitFor(() =>
@@ -461,7 +461,7 @@ describe('EditorPanel — compare diff tabs', () => {
     mockFetchGitDiff.mockResolvedValue(FOO_DIFF)
     mockFetchGitCompare.mockResolvedValue({
       base: 'main', files: [{ path: 'src/foo.ts', status: 'M' }, { path: 'src/bar.ts', status: 'M' }],
-      stats: { added: 1, deleted: 1 },
+      stats: { added: 1, deleted: 1 }, commits: [],
     })
     const { actions, commands } = renderEditorPanel({
       instanceId: 'editor:2', tabId: 'diff:src/foo.ts?base=main&compare=HEAD',

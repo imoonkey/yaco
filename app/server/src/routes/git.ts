@@ -348,13 +348,30 @@ app.get('/:project/diff', withProject, async (c) => {
   return c.json({ diff })
 })
 
+export interface Commit { hash: string; subject: string }
+
+const MAX_COMMITS = 100
+
+/** Newest first, without the merges themselves. With a path, git compares the trees of the whole
+ * range, so only a project in a folder of its repository gives one. */
+async function commitsBetween(cwd: string, base: string, compare: string): Promise<Commit[]> {
+  if (base === WORKING_TREE) return []
+  const range = `${base}..${compare === WORKING_TREE ? 'HEAD' : compare}`
+  const { stdout } = await git(cwd, ['log', '--no-show-signature', `-${MAX_COMMITS}`, '--min-parents=1', '--max-parents=1', '--format=%h%x09%s', range, '--', ...(await folderInRepo(cwd) ? ['.'] : [])])
+  return stdout.split('\n').filter(Boolean).map(line => {
+    const tab = line.indexOf('\t')
+    return { hash: line.slice(0, tab), subject: line.slice(tab + 1) }
+  })
+}
+
 async function readCompare(cwd: string, base: string, compare: string) {
   const range = await compareRange(cwd, base, compare)
   const untracked = compare === WORKING_TREE && base !== WORKING_TREE ? await untrackedFiles(cwd) : []
   if (!range) return null
-  const [result, statResult] = await Promise.all([
+  const [result, statResult, commits] = await Promise.all([
     git(cwd, ['diff', '--relative', '--name-status', '-z', ...range, '--']),
     git(cwd, ['diff', '--relative', '--shortstat', ...range, '--']),
+    commitsBetween(cwd, base, compare),
   ])
 
   if (result.ok && !untracked) return null
@@ -368,7 +385,7 @@ async function readCompare(cwd: string, base: string, compare: string) {
     files.push({ path: fields[i + 1], status: statusMap[letter] ?? 'M', ...(letter === 'R' && { from: fields[i] }) })
   }
   for (const path of untracked ?? []) files.push({ path, status: 'U' })
-  return { result, answer: { base, files, stats: parseShortstat(statResult.stdout) } }
+  return { result, answer: { base, files, stats: parseShortstat(statResult.stdout), commits } }
 }
 
 /** The page and an open diff ask at the same signal. */

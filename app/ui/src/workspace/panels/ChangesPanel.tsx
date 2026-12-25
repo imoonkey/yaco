@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { GitCompareArrows } from 'lucide-react'
 import { GitChangeItem } from '../WorkspaceSidebar'
 import { CompareRefPicker } from '../CompareRefPicker'
+import { CommitList } from '../CommitList'
 import { SectionRefreshButton } from '../SectionHeader'
 import { ListSkeleton } from '../ListSkeleton'
 import { fetchGitCompare } from '../../hooks/useApi'
@@ -13,22 +14,33 @@ import {
   useWorkspaceEnv, useWorkspaceDataContext, useWorkspaceSelection, useWorkspaceCommands,
 } from '../context'
 import { diffTabId } from '../../hooks/workspaceTypes'
-import { baseOf, compareKey, isComparing, setCompare, useCompareState } from '../compareState'
+import { baseOf, compareKey, isComparing, parentOf, refsKey, setCompare, setOfCommit, shownOf, useCompareState, type CompareResult } from '../compareState'
 import { PANEL_META } from '../panelMeta'
 import type { PanelDefinition, PanelHeaderSlots } from '../panelRegistry'
+
+async function readCompare(
+  projectName: string, base: string | null, head: string, worktree: string | null | undefined, key: string,
+): Promise<CompareResult> {
+  try {
+    return { ...await fetchGitCompare(projectName, base, head, worktree), key }
+  } catch (e) {
+    return { files: [], stats: { added: 0, deleted: 0 }, commits: [], key, error: errorText(e) }
+  }
+}
+
+async function loadCommit(
+  key: string, projectName: string, commit: string, worktree: string | null | undefined,
+): Promise<void> {
+  setOfCommit(key, await readCompare(projectName, parentOf(commit), commit, worktree, commit))
+}
 
 async function loadCompare(
   key: string, projectName: string, base: string | null, head: string,
   worktree: string | null | undefined, isCurrent: () => boolean,
 ): Promise<void> {
   if (!projectName) return
-  const resultKey = `${base}:${head}`
-  try {
-    const result = await fetchGitCompare(projectName, base, head, worktree)
-    if (isCurrent()) setCompare(key, { result: { ...result, key: resultKey } })
-  } catch (e) {
-    if (isCurrent()) setCompare(key, { result: { files: [], stats: { added: 0, deleted: 0 }, key: resultKey, error: errorText(e) } })
-  }
+  const result = await readCompare(projectName, base, head, worktree, refsKey(base, head))
+  if (isCurrent()) setCompare(key, { result })
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
@@ -41,11 +53,13 @@ function ChangesPanelBody() {
   const { isMobile } = env.viewport
   const key = compareKey(projectName, worktree)
   const compare = useCompareState(key)
-  const { mode, base, head, result, reveal } = compare
+  const { mode, base, head, reveal } = compare
+  const { commits, commit, result: shown } = shownOf(compare)
   const shownBase = baseOf(compare)
+  const refs: [base: string, compare: string] = commit ? [parentOf(commit), commit] : [shownBase, head]
 
-  const compareFiles = result?.files ?? []
-  const compareLoading = mode && result?.key !== `${base}:${head}`
+  const compareFiles = shown?.files ?? []
+  const compareLoading = mode && !shown
 
   // On a phone the section can be below the screen.
   const topRef = useRef<HTMLDivElement>(null)
@@ -61,6 +75,7 @@ function ChangesPanelBody() {
     mode && projectName ? `${key}:${base}:${head}` : null,
     isCurrent => loadCompare(key, projectName, base, head, worktree, isCurrent), git.changes, signal,
   )
+  useSteadyLoad(mode && commit ? `${key}:${commit}` : null, () => loadCommit(key, projectName, commit!, worktree), null)
 
   const row = (c: GitChange, refs?: [base: string, compare: string]) => {
     const isDir = c.path.endsWith('/')
@@ -82,19 +97,20 @@ function ChangesPanelBody() {
         <CompareRefPicker
           base={shownBase}
           compare={head}
-          onChange={(b, c) => setCompare(key, { base: b, head: c })}
+          onChange={(b, c) => setCompare(key, { base: b, head: c, commit: null })}
           projectName={projectName}
           worktree={worktree}
         />
+        <CommitList key={`${key}:${shownBase}:${head}`} commits={commits} chosen={commit} onChoose={hash => setCompare(key, { commit: hash })} />
         {compareLoading && <ListSkeleton />}
-        {!compareLoading && compareFiles.map(c => row(c, [shownBase, head]))}
-        {!compareLoading && result?.error && (
-          <p role="alert" className="px-3 py-4 text-ui-sm" style={{ color: 'var(--sol-status-error)' }}>Cannot compare: {result.error}</p>
+        {!compareLoading && compareFiles.map(c => row(c, refs))}
+        {!compareLoading && shown?.error && (
+          <p role="alert" className="px-3 py-4 text-ui-sm" style={{ color: 'var(--sol-status-error)' }}>Cannot compare: {shown.error}</p>
         )}
-        {!compareLoading && !result?.error && compareFiles.length === 0 && (
+        {!compareLoading && !shown?.error && compareFiles.length === 0 && (
           <div className="flex flex-col items-center py-4 gap-1">
             <span className="text-ui-sm font-medium" style={{ color: 'var(--sol-text)' }}>No differences</span>
-            <span className="text-ui-xs" style={{ color: 'var(--sol-text-faint)' }}>{head} changed nothing since {shownBase}</span>
+            <span className="text-ui-xs" style={{ color: 'var(--sol-text-faint)' }}>{refs[1]} changed nothing since {refs[0]}</span>
           </div>
         )}
       </>
@@ -124,7 +140,9 @@ function useChangesHeader(): PanelHeaderSlots {
   const { git } = useWorkspaceDataContext()
   const { name: projectName, worktree } = env.project
   const key = compareKey(projectName, worktree)
-  const { mode, base, head, result } = useCompareState(key)
+  const compare = useCompareState(key)
+  const { mode, base, head } = compare
+  const { commit, result } = shownOf(compare)
 
   const compareFiles = result?.files ?? []
   const rawStats = mode ? result?.stats : git.stats
@@ -135,9 +153,10 @@ function useChangesHeader(): PanelHeaderSlots {
     </span>
   ) : undefined
 
-  const handleRefresh = () => (
-    mode ? loadCompare(key, projectName, base, head, worktree, () => isComparing(key, base, head)) : git.refresh()
-  )
+  const handleRefresh = async () => {
+    if (!mode) return git.refresh()
+    await Promise.all([loadCompare(key, projectName, base, head, worktree, () => isComparing(key, base, head)), commit && loadCommit(key, projectName, commit, worktree)])
+  }
 
   const actions = (
     <div className="flex gap-0.5 items-center">

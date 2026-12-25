@@ -9,6 +9,7 @@ import { FileTypeIcon } from '../../components/fileExplorerIcons'
 import { GIT_COLORS } from '../../components/fileGitColors'
 import { writeTextToClipboard } from '../../lib/clipboard'
 import { ImagePreview } from '../ImagePreview'
+import { parentOf } from '../compareState'
 import { loadDiffHighlighter, mergeSyntaxAndWord, type LineTokenizer } from '../../lib/diffHighlight'
 
 const VIEW_MODE_KEY = 'yaco-diff-viewmode'
@@ -534,8 +535,12 @@ function DiffToolbar({
         <>
           <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 'var(--text-ui-sm)', color: 'var(--sol-text-dim)', marginRight: 10 }}>
             <GitBranch size={10} style={{ color: 'var(--sol-blue)' }} />
-            <span className="font-semibold" style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-ui-xs)', color: 'var(--sol-text)' }}>{diffFiles.refs.base}</span>
-            <span style={{ color: 'var(--sol-text-faint)', fontSize: 'var(--text-ui-xs)' }}>&rarr;</span>
+            {diffFiles.refs.base !== parentOf(diffFiles.refs.compare) && (
+              <>
+                <span className="font-semibold" style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-ui-xs)', color: 'var(--sol-text)' }}>{diffFiles.refs.base}</span>
+                <span style={{ color: 'var(--sol-text-faint)', fontSize: 'var(--text-ui-xs)' }}>&rarr;</span>
+              </>
+            )}
             <span className="font-semibold" style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-ui-xs)', color: 'var(--sol-text)' }}>{diffFiles.refs.compare}</span>
           </span>
           <div className="toolbar-sep" />

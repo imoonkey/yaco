@@ -14,13 +14,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PanelFrame } from '../../PanelFrame'
 import { resolvePanelTitle } from '../../panelMeta'
 import { changesPanelDef } from '../ChangesPanel'
+import { compareKey, setCompare } from '../../compareState'
 import {
   WorkspaceEnvContext, WorkspaceDataContext,
   WorkspaceSelectionContext, WorkspaceCommandsContext,
   type WorkspaceEnv, type WorkspaceData,
   type WorkspaceSelection, type WorkspaceCommands,
 } from '../../context'
-import { compareKey, setCompare } from '../../compareState'
 import type { GitChange } from '../../../types'
 
 // Only the compare fetch is stubbed; the rest of useApi (e.g. RefSearchDropdown's
@@ -180,7 +180,7 @@ describe('ChangesPanel — working-tree mode (DOM parity with the inline changes
 
 describe('ChangesPanel — compare mode (self-contained refs + fetch + diff-by-tab-id)', () => {
   it('toggles compare on, shows the ref picker, fetches the diff, and opens files by tab id', async () => {
-    mockedFetchGitCompare.mockResolvedValue({ base: 'main', files: [{ path: 'src/x.ts', status: 'M' }], stats: { added: 3, deleted: 1 } })
+    mockedFetchGitCompare.mockResolvedValue({ base: 'main', files: [{ path: 'src/x.ts', status: 'M' }], stats: { added: 3, deleted: 1 }, commits: [] })
     const { commands } = renderChangesPanel({ projectName: 'compare' })
 
     const toggle = screen.getByRole('button', { name: 'Compare refs' })
@@ -211,17 +211,17 @@ describe('ChangesPanel — compare mode (self-contained refs + fetch + diff-by-t
   })
 
   it('loads the comparison again at a git signal, also when the git status stays equal', async () => {
-    mockedFetchGitCompare.mockResolvedValue({ base: 'master', files: [], stats: { added: 0, deleted: 0 } })
+    mockedFetchGitCompare.mockResolvedValue({ base: 'master', files: [], stats: { added: 0, deleted: 0 }, commits: [] })
     renderChangesPanel({ projectName: 'merged' })
     fireEvent.click(screen.getByRole('button', { name: 'Compare refs' }))
     expect(await screen.findByText('Working Tree changed nothing since master')).toBeTruthy()
-    mockedFetchGitCompare.mockResolvedValue({ base: 'master', files: [{ path: 'merged.ts', status: 'A' }], stats: { added: 1, deleted: 0 } })
+    mockedFetchGitCompare.mockResolvedValue({ base: 'master', files: [{ path: 'merged.ts', status: 'A' }], stats: { added: 1, deleted: 0 }, commits: [] })
     act(() => signalGit())
     fireEvent.click(await screen.findByText('merged.ts'))
   })
 
   it('drops the answer of a Refresh for refs that are no longer selected', async () => {
-    const none = { base: 'main', files: [], stats: { added: 0, deleted: 0 } }
+    const none = { base: 'main', files: [], stats: { added: 0, deleted: 0 }, commits: [] }
     mockedFetchGitCompare.mockResolvedValue(none)
     renderChangesPanel({ projectName: 'late' })
     fireEvent.click(screen.getByRole('button', { name: 'Compare refs' }))
@@ -235,8 +235,77 @@ describe('ChangesPanel — compare mode (self-contained refs + fetch + diff-by-t
     expect(screen.getByText('v2 changed nothing since main')).toBeTruthy()
   })
 
+  it('shows one commit with one click, goes back with one, and leaves a commit that the branch lost', async () => {
+    const stats = { added: 1, deleted: 0 }
+    const commits = [{ hash: 'bbb', subject: 'second' }, { hash: 'aaa', subject: 'first' }]
+    let ofBranch = commits
+    mockedFetchGitCompare.mockImplementation(async (_, base, head) => (head === 'Working Tree'
+      ? { base: 'main', files: [{ path: 'one.ts', status: 'A' }, { path: 'two.ts', status: 'A' }], stats, commits: ofBranch }
+      : { base: base!, files: [{ path: 'one.ts', status: 'A' }], stats, commits: [commits[1]] }))
+    const { commands } = renderChangesPanel({ projectName: 'commits' })
+    fireEvent.click(screen.getByRole('button', { name: 'Compare refs' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'first' }))
+    expect(screen.queryByText('two.ts')).toBeNull()
+    fireEvent.click(await screen.findByText('one.ts'))
+    expect(commands.openDiffTabId).toHaveBeenCalledWith('diff:one.ts?base=aaa%5E&compare=aaa', { preview: true })
+    expect(screen.getByRole('button', { name: 'second' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }))
+    expect(screen.getByText('two.ts')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'first' }))
+    await waitFor(() => expect(screen.queryByText('two.ts')).toBeNull())
+    ofBranch = [{ hash: 'ccc', subject: 'amended' }]
+    act(() => signalGit())
+    expect(await screen.findByText('two.ts')).toBeTruthy()
+    // The commits of the old refs go at once, before the answer for the new ones.
+    fireEvent.click(screen.getByRole('button', { name: '1 commit' }))
+    fireEvent.click(screen.getByRole('button', { name: 'amended' }))
+    mockedFetchGitCompare.mockImplementation(() => new Promise(() => {}))
+    act(() => setCompare(compareKey('commits', null), { base: 'dev', commit: null }))
+    expect(screen.queryByRole('button', { name: '1 commit' })).toBeNull()
+    expect(screen.queryByText('one.ts')).toBeNull()
+  })
+
+  it('folds one commit, and Refresh loads a commit again after an error', async () => {
+    const stats = { added: 1, deleted: 0 }
+    let fails = true
+    mockedFetchGitCompare.mockImplementation(async (_, base, head) => {
+      if (head !== 'Working Tree' && fails) throw new Error('too slow')
+      return { base: base ?? 'main', files: [{ path: 'one.ts', status: 'A' }], stats, commits: [{ hash: 'ccc', subject: 'amended' }] }
+    })
+    renderChangesPanel({ projectName: 'one-commit' })
+    fireEvent.click(screen.getByRole('button', { name: 'Compare refs' }))
+    expect(await screen.findByText('one.ts')).toBeTruthy()
+    // One commit needs no list, until the user asks.
+    expect(screen.queryByRole('button', { name: 'amended' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '1 commit' }))
+    fireEvent.click(screen.getByRole('button', { name: 'amended' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('too slow')
+    fails = false
+    fireEvent.click(screen.getByTitle('Refresh compare'))
+    expect(await screen.findByText('one.ts')).toBeTruthy()
+  })
+
+  it('a late Refresh of one commit leaves the next one on the screen', async () => {
+    const answer = (path: string) => ({ base: 'main', files: [{ path, status: 'A' as const }], stats: { added: 1, deleted: 0 }, commits: [{ hash: 'bbb', subject: 'second' }, { hash: 'aaa', subject: 'first' }] })
+    mockedFetchGitCompare.mockImplementation(async (_, _base, head) => answer(`${head}.ts`))
+    renderChangesPanel({ projectName: 'late-refresh' })
+    fireEvent.click(screen.getByRole('button', { name: 'Compare refs' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'first' }))
+    expect(await screen.findByText('aaa.ts')).toBeTruthy()
+    let finish = () => {}
+    mockedFetchGitCompare.mockImplementation((_, _base, head) => (
+      head === 'aaa' ? new Promise(resolve => { finish = () => resolve(answer('aaa.ts')) }) : Promise.resolve(answer(`${head}.ts`))))
+    fireEvent.click(screen.getByTitle('Refresh compare'))
+    fireEvent.click(screen.getByRole('button', { name: 'second' }))
+    expect(await screen.findByText('bbb.ts')).toBeTruthy()
+    await act(async () => finish())
+    expect(screen.getByText('bbb.ts')).toBeTruthy()
+  })
+
   it('shows "No differences" when nothing changed', async () => {
-    mockedFetchGitCompare.mockResolvedValue({ base: 'main', files: [], stats: { added: 0, deleted: 0 } })
+    mockedFetchGitCompare.mockResolvedValue({ base: 'main', files: [], stats: { added: 0, deleted: 0 }, commits: [] })
     renderChangesPanel({ projectName: 'identical' })
 
     fireEvent.click(screen.getByRole('button', { name: 'Compare refs' }))
@@ -248,7 +317,7 @@ describe('ChangesPanel — compare mode (self-contained refs + fetch + diff-by-t
   // must reset when the active (project, worktree) key changes — including a
   // round-trip A → B → A that must not resurrect A's stale compare state.
   it('resets compare mode/refs/result when the (project, worktree) key changes', async () => {
-    mockedFetchGitCompare.mockResolvedValue({ base: 'main', files: [{ path: 'src/x.ts', status: 'M' }], stats: { added: 3, deleted: 1 } })
+    mockedFetchGitCompare.mockResolvedValue({ base: 'main', files: [{ path: 'src/x.ts', status: 'M' }], stats: { added: 3, deleted: 1 }, commits: [] })
     const { rerender } = render(buildChangesTree({ projectName: 'switch-a' }).element)
 
     // Enter compare on A, then swap the refs so base/head are non-default.
