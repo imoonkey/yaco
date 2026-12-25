@@ -40,7 +40,7 @@ function emptySnapshot(): AttentionSnapshot {
     badgesByProject: {},
     badgesBySession: {},
     global: { count: 0, color: null },
-    hidden: [],
+    hidden: [], withParent: [],
   }
 }
 

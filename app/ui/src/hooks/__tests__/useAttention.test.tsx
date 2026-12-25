@@ -75,7 +75,7 @@ function setFocus(focused: boolean) {
 const emptyBadge = { count: 0, color: null as null }
 function makeSnapshot(over: Partial<AttentionSnapshot> = {}): AttentionSnapshot {
   return {
-    needsYou: [], ready: [], recentDone: [],
+    needsYou: [], ready: [], recentDone: [], withParent: [],
     badgesByProject: {}, badgesBySession: {}, global: emptyBadge,
     ...over,
   }

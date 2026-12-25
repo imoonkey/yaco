@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { AttentionEngine, MIN_PROCESSING_MS, EDGE_DEBOUNCE_MS, FINISHED_HOLD_MS, SAFETY_TICK_MS } from '../attention-engine'
+import { AttentionEngine, ASK_PARENT_MS, MIN_PROCESSING_MS, EDGE_DEBOUNCE_MS, FINISHED_HOLD_MS, SAFETY_TICK_MS } from '../attention-engine'
 import type { AttentionEngineDeps } from '../attention-engine'
 import type { AttentionSnapshot, LiveSession, LiveTask, Watermarks } from '../attention-projection'
 import type { YacoEvent, EventInput } from '../eventsLog'
@@ -29,6 +29,9 @@ function harness(initial?: { sessions?: LiveSession[]; tasks?: LiveTask[]; pins?
     renamedPins: [] as [string, Record<string, string>][],
     /** One-shot: make the next appendEvent throw, to exercise append-failure retry. */
     throwOnNextAppend: false,
+    asked: [] as string[],
+    interrupts: [] as string[],
+    askParent: async (): Promise<boolean> => true,
   }
   for (const e of initial?.events ?? []) {
     const list = state.events.get(e.projectId) ?? []
@@ -75,8 +78,9 @@ function harness(initial?: { sessions?: LiveSession[]; tasks?: LiveTask[]; pins?
       state.appended.push({ projectId, input })
       return event
     },
-    broadcast: (snap) => { state.lastSnapshot = snap; state.broadcasts += 1 },
+    broadcast: (snap) => { state.lastSnapshot = snap; state.broadcasts += 1; state.interrupts.push(...snap.needsYou.filter((i) => i.interrupt).map((i) => i.title)) },
     now: () => state.nowMs,
+    askParent: (name) => { state.asked.push(name); return state.askParent() },
   }
 
   const engine = new AttentionEngine(deps)
@@ -1044,5 +1048,128 @@ describe('engine — blocked edge appends once (no re-append loop)', () => {
     await engine.recompute()
     expect(vi.getTimerCount()).toBe(idleTimers)
     expect((state.events.get('proj') ?? []).filter((e) => e.kind === 'session_blocked')).toHaveLength(1)
+  })
+})
+
+describe('a permission request of a child', () => {
+  const lead = sess({ name: 'lead', status: 'idle', statusEnteredAt: ISO(900_000), spawnedBy: 'user:web' })
+  const child = sess({ name: 'child', status: 'processing', statusEnteredAt: ISO(900_000), spawnedBy: 'agent', parentSession: 'lead' })
+  const blocked = (at: number): LiveSession => ({ ...child, status: 'blocked', blockReason: 'permission', statusEnteredAt: ISO(at) })
+  const started = async (sessions = [lead, child]) => {
+    const h = harness({ sessions })
+    await h.engine.start()
+    return h
+  }
+  /** The child asks, and the time of the debounce is over. */
+  const ask = async (h: Awaited<ReturnType<typeof started>>, parent: LiveSession[] = [lead], request = blocked(1_000_000)) => {
+    h.state.sessions = [...parent, request]
+    h.state.nowMs = Date.parse(request.statusEnteredAt!) + EDGE_DEBOUNCE_MS
+    await h.engine.recompute()
+    await vi.advanceTimersByTimeAsync(0)
+  }
+  const titles = (h: Awaited<ReturnType<typeof started>>) => h.state.lastSnapshot!.needsYou.map(({ title, interrupt }) => ({ title, interrupt }))
+  const TOLD = [{ title: 'Needs approval', interrupt: true }]
+
+  it('goes to its parent once, and to the user only when the time of the parent is over', async () => {
+    const h = await started()
+    h.state.sessions = [lead, blocked(1_000_000)]
+    await h.engine.recompute()
+    expect(titles(h), 'before the time of the debounce').toEqual([])
+    expect(h.state.asked).toEqual([])
+    await ask(h)
+    await h.engine.recompute()
+    expect(h.state.asked).toEqual(['child'])
+    expect(titles(h)).toEqual([])
+    expect(h.state.lastSnapshot!.hidden).toHaveLength(1)
+    expect(h.state.lastSnapshot!.withParent).toEqual(['proj::child'])
+    h.state.nowMs += ASK_PARENT_MS
+    await vi.advanceTimersByTimeAsync(ASK_PARENT_MS)
+    expect(titles(h)).toHaveLength(1)
+    expect(h.state.interrupts).toEqual(['Needs approval'])
+    expect(h.state.lastSnapshot!.withParent).toEqual([])
+    h.engine.stop()
+  })
+
+  it('never reaches the user when it is over in time', async () => {
+    const h = await started()
+    await ask(h)
+    h.state.sessions = [lead, child]
+    h.state.nowMs += ASK_PARENT_MS
+    await vi.advanceTimersByTimeAsync(ASK_PARENT_MS)
+    expect(titles(h)).toEqual([])
+    expect(h.state.interrupts).toEqual([])
+    h.engine.stop()
+  })
+
+  it.each<[string, () => Promise<boolean>]>([
+    ['was not told', async () => false],
+    ['could not be told', async () => { throw new Error('no yaco') }],
+  ])('goes to the user at once when the parent %s', async (_why, result) => {
+    const h = await started()
+    h.state.askParent = async () => { await new Promise((done) => setTimeout(done, 10)); return result() }
+    await ask(h)
+    expect(titles(h)).toEqual([])
+    await vi.advanceTimersByTimeAsync(10)
+    expect(titles(h)).toEqual(TOLD)
+    h.engine.stop()
+  })
+
+  it.each<[string, LiveSession[]]>([
+    ['is gone', []],
+    ['waits for the user too', [{ ...lead, status: 'blocked', blockReason: 'permission' }]],
+    ['crashed', [{ ...lead, status: 'crashed' }]],
+  ])('goes to the user when the parent %s, before and after it was told', async (_why, parent) => {
+    const before = await started()
+    await ask(before, parent)
+    expect(before.state.asked).toEqual([])
+    expect(titles(before)).toContainEqual(TOLD[0])
+    before.engine.stop()
+    const after = await started()
+    await ask(after)
+    after.state.sessions = [...parent, blocked(1_000_000)]
+    await after.engine.recompute()
+    expect(titles(after)).toContainEqual(TOLD[0])
+    after.engine.stop()
+  })
+
+  it('goes to the user when the user watches the child (a pin)', async () => {
+    const h = await started()
+    h.state.pins = { proj: new Set(['child']) }
+    await ask(h)
+    expect(h.state.asked).toEqual([])
+    expect(titles(h)).toEqual(TOLD)
+    h.engine.stop()
+  })
+
+  it.each([['with an alert', 30_000, true], ['without one when it is old', 180_000, false]])('goes to the user after a restart of the server, %s', async (_how, age, interrupt) => {
+    const h = harness({ sessions: [lead, blocked(1_000_000 - age)] })
+    await h.engine.start()
+    expect(h.state.asked).toEqual([])
+    expect(titles(h)).toEqual([{ title: 'Needs approval', interrupt }])
+    h.engine.stop()
+  })
+
+  it('keeps its time when the child gets another name', async () => {
+    const h = await started([lead, { ...child, sessionId: 's1' }])
+    const request = { ...blocked(1_000_000), sessionId: 's1' }
+    await ask(h, [lead], request)
+    h.state.nowMs = 1_000_000 + ASK_PARENT_MS - 5_000
+    h.state.sessions = [lead, { ...request, name: 'renamed' }]
+    await h.engine.recompute()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(h.state.asked).toEqual(['child', 'renamed'])
+    expect(titles(h)).toEqual([])
+    h.state.nowMs += 7_000
+    await h.engine.recompute()
+    expect(h.state.interrupts).toEqual(['Needs approval'])
+    h.engine.stop()
+  })
+
+  it('finds a parent in another project', async () => {
+    const h = await started()
+    await ask(h, [{ ...lead, project: 'other' }])
+    expect(h.state.asked).toEqual(['child'])
+    expect(titles(h)).toEqual([])
+    h.engine.stop()
   })
 })

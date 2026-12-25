@@ -54,6 +54,10 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
   if (answers) {
     assertSession(name);
     assertMayAnswer(from, now);
+    // The Enter after the text would allow what the dialog shows now.
+    if (from !== null && now.blockReason === "permission") {
+      throw new CliError(ErrCode.CONFLICT, "the session waits for a permission: answer it with `yaco agent answer`");
+    }
   }
   const accepts = mustBeReady ? isReady : takesText;
   const before = answers ? now : firstLook(target, accepts);

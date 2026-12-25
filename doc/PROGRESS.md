@@ -1,3 +1,10 @@
+## 2026-12-24: An agent asks its parent before the user
+
+- A session that an agent started sends its permission request to that agent, with the limits of what it may decide. The user is asked when the parent does not answer in 60 s, or cannot.
+- The row says "Asked its parent" meanwhile, with no bell and no push. `~/.yaco/answers.jsonl` has who answered what.
+- **Fix:** a request that Claude refused itself no longer makes the next command look like a new request.
+- -> See: [prompts.md](main/cli/prompts.md#the-parent-first), [notifications.md](main/app/ui/notifications.md#a-permission-request-of-a-child)
+
 ## 2026-12-24: Last fixes for 0.2.0
 
 - What is typed while a new agent starts waits for its input box. If it cannot be sent, the page offers it for copying.
