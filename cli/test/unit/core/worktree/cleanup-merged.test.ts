@@ -355,6 +355,11 @@ esac
 });
 
 describe("worktree cleanup <slug>", () => {
+  it("takes the slug also after --force", () => {
+    const r = runCli(["worktree", "cleanup", "--force", "none", "--json"], { cwd: repo, env: { ...process.env } });
+    expect(JSON.parse(r.stdout).data).toMatchObject({ slug: "none", removed: { worktree: false, branch: false } });
+  });
+
   function expectRefused(slug: string, reason: RegExp): void {
     const dir = join(repo, ".yaco/worktrees", slug);
     expect(() => cleanupWorktree(slug, { cwd: inRoot(repo) })).toThrow(reason);

@@ -48,20 +48,8 @@ function parseSub(argv: string[]): ParsedSub {
       out.flags.help = true;
       continue;
     }
-    if (arg === "--json") {
-      out.flags.json = true;
-      continue;
-    }
-    if (arg === "--force") {
-      out.flags.force = true;
-      continue;
-    }
-    if (arg === "--merged") {
-      out.flags.merged = true;
-      continue;
-    }
-    if (arg === "--yes") {
-      out.flags.yes = true;
+    if (arg === "--json" || arg === "--force" || arg === "--merged" || arg === "--yes") {
+      out.flags[arg.slice(2) as "json" | "force" | "merged" | "yes"] = true;
       continue;
     }
     const eq = arg.startsWith("--") ? arg.indexOf("=") : -1;
@@ -117,9 +105,7 @@ const ALLOWED_FLAGS: Record<string, ReadonlyArray<string>> = {
 };
 
 function rejectExtraFlags(parsed: ParsedSub, sub: string): void {
-  const allowed = ALLOWED_FLAGS[sub];
-  if (!allowed) return;
-  const ok = new Set<string>([...allowed, "json", "help"]);
+  const ok = new Set<string>([...ALLOWED_FLAGS[sub]!, "json", "help"]);
   for (const [key, val] of Object.entries(parsed.flags)) {
     if (val === undefined || val === false) continue;
     if (!ok.has(key)) {
