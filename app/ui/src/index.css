@@ -1378,6 +1378,8 @@ button, input, textarea, select { text-rendering: inherit; }
 @keyframes project-strip-show { to { visibility: visible; } }
 .project-strip-room { position: absolute; inset-inline: 10px; height: 0; }
 .project-strip > [data-pill] { flex-shrink: 0; width: max-content; max-width: 200px; }
+/* In index.html, until the script is there. Only on a slow network. */
+.page-loading { display: grid; place-content: center; height: 100%; margin: 0; color: var(--sol-text); font-size: var(--text-ui-lg); visibility: hidden; animation: project-strip-show 0s 0.7s forwards; }
 /* Out of the flow, but its width can still be measured. */
 .project-strip > [data-hidden] { position: absolute; top: 0; left: 0; visibility: hidden; }
 .project-strip button { height: 34px; padding-inline: 11px !important; border: 1px solid var(--sol-border) !important; border-radius: calc(8px * var(--round)); gap: 7px; font-size: var(--text-ui-lg); }
