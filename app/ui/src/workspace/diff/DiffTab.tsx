@@ -5,7 +5,7 @@ import type { ParsedFileDiff, DiffRow, DiffSegment } from '../../lib/parseDiff'
 import type { DiffHunk } from '../../lib/parseDiff'
 import type { GitChange } from '../../types'
 import { FileTypeIcon } from '../../components/fileExplorerIcons'
-import { GIT_COLORS } from '../../components/fileGitColors'
+import { gitBackground, GIT_COLORS } from '../../components/fileGitColors'
 import { ImagePreview } from '../ImagePreview'
 import { parentOf } from '../compareState'
 import { useBackLayer } from '../../hooks/useBackLayer'
@@ -392,14 +392,6 @@ function FileListDropdown({
 
   if (!pos) return null
 
-  const STATUS_BG: Record<string, string> = {
-    M: 'color-mix(in srgb, var(--sol-warning) 14%, transparent)',
-    U: 'color-mix(in srgb, var(--sol-diff-add) 14%, transparent)',
-    A: 'color-mix(in srgb, var(--sol-diff-add) 14%, transparent)',
-    D: 'color-mix(in srgb, var(--sol-diff-del) 14%, transparent)',
-    C: 'color-mix(in srgb, var(--sol-status-error) 14%, transparent)',
-  }
-
   return (
     <div
       ref={dropdownRef}
@@ -448,7 +440,7 @@ function FileListDropdown({
             {dir && <span className="truncate text-ui-xs min-w-0 shrink" style={{ color: 'var(--sol-text-faint)' }}>{dir}</span>}
             <span
               className="ml-auto shrink-0 rounded text-ui-2xs font-bold leading-none"
-              style={{ color: GIT_COLORS[file.status], backgroundColor: STATUS_BG[file.status], padding: '2px 4px' }}
+              style={{ color: GIT_COLORS[file.status], backgroundColor: gitBackground(file.status), padding: '2px 4px' }}
             >{file.status}</span>
           </div>
         )

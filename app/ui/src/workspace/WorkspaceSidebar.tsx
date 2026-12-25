@@ -1,14 +1,6 @@
 import { FileTypeIcon, FolderIcon } from '../components/fileExplorerIcons'
-import { GIT_COLORS, GIT_STATUS_LABELS } from '../components/fileGitColors'
+import { gitBackground, GIT_COLORS, GIT_STATUS_LABELS } from '../components/fileGitColors'
 import type { GitChange } from '../types'
-
-const STATUS_BG: Record<string, string> = {
-  M: 'color-mix(in srgb, var(--sol-warning) 14%, transparent)',
-  U: 'color-mix(in srgb, var(--sol-diff-add) 14%, transparent)',
-  A: 'color-mix(in srgb, var(--sol-diff-add) 14%, transparent)',
-  D: 'color-mix(in srgb, var(--sol-diff-del) 14%, transparent)',
-  C: 'color-mix(in srgb, var(--sol-status-error) 14%, transparent)',
-}
 
 export function GitChangeItem({
   change, isActive, onActivate, onOpenPinned,
@@ -43,7 +35,7 @@ export function GitChangeItem({
         title={GIT_STATUS_LABELS[change.status]}
         style={{
           color: statusColor,
-          backgroundColor: STATUS_BG[change.status],
+          backgroundColor: gitBackground(change.status),
           padding: '2px 4px',
           letterSpacing: '0.02em',
         }}
