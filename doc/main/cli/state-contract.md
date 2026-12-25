@@ -160,7 +160,8 @@ environment (`src/commands/agent/start.ts#deriveSessionLineage`):
 - the caller is [an agent that the user started](#sessions-of-the-user-pane), which has no `YACO_AGENT_HANDLE` → `spawnedBy="agent"`, `parentSession=<it>`;
 - otherwise → `spawnedBy="user:terminal"`.
 
-Lineage is captured-once and never mutated after start; legacy state files
+`spawnedBy` never changes after start. `parentSession` follows a rename of the parent, and
+`parentCreatedAt` and `parentSessionId` follow its `/clear` and its move to a background job. Legacy state files
 predating this field omit it (treated as unknown). Children are derived by
 scanning live sessions for `parentSession === handle`; no `childSessions` field
 is persisted.

@@ -16,8 +16,8 @@ implementation rather than two.
 Newer reads never had a command: the chat page, the prompt view, running tools, live
 text, the composer, the input box and schedules.
 
-**No session or task state changes in process.** The one write there is the live-text
-file, by which the app asks for text. The split is not "hot paths move" — it is a rule with three
+**No session or task state changes in process.** The server writes the live-text
+file, by which the app asks for text, and deletes the file of a question that the user answered or closed. The split is not "hot paths move" — it is a rule with three
 independent conditions, each carrying its own evidence.
 
 ```mermaid
