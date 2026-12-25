@@ -213,6 +213,8 @@ test.describe('Attention surfaces', () => {
     const handle = `toast-${Date.now()}`
     const context = await browser.newContext({ baseURL, viewport, hasTouch: true, isMobile: true })
     try {
+      // In its own project: another test that removes the open project would close the bell.
+      await context.addInitScript((name) => localStorage.setItem('yaco-ui-state', JSON.stringify({ project: name })), project.name)
       const page = await context.newPage()
       await page.goto('/')
       await waitForAppReady(page)
