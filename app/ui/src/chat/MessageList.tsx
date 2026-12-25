@@ -71,10 +71,6 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
   const span = frozen?.span ?? NEWEST
   const showsEnd = span.to === 0
   const setSpan = useCallback((next: (span: Span) => Span) => setFrozen(held => held && { ...held, span: next(held.span ?? NEWEST) }), [])
-  // The kept place can be at the end in a list that is higher now, and no scroll event says so.
-  useLayoutEffect(() => {
-    if (kept?.frozen.span?.to === 0 && scrollerRef.current!.scrollTop > -BOTTOM_PX) setFrozen(null)
-  }, [kept])
   const items = useMemo(() => visibleItems(page.items, frozen?.end), [page.items, frozen?.end])
   const tail = useMemo(() => visibleTail(page, sent, preview, frozen), [page, sent, preview, frozen])
   const blocks = useMemo(() => toBlocks(items), [items])
@@ -116,16 +112,23 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
   })
 
   /** The scroller holds the bottom, so what comes in there would move the text up. */
-  const drawLater = () => {
+  const drawLater = useCallback(() => {
     const scroller = scrollerRef.current!
     if (scroller.scrollTop <= -BOTTOM_PX) return
     const last = [...scroller.querySelectorAll('[data-block]')].at(-1)!
     const before = last.getBoundingClientRect().top
     flushSync(() => setSpan(({ from, to }) => ({ from, to: Math.max(0, to - SPAN_STEP) })))
     scroller.scrollTop += last.getBoundingClientRect().top - before
-  }
+  }, [setSpan])
   const rest = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => clearTimeout(rest.current), [])
+  // The kept place can be at the end in a list that is higher now, and no scroll event says so.
+  useLayoutEffect(() => {
+    if (kept?.frozen.span?.to === 0 && scrollerRef.current!.scrollTop > -BOTTOM_PX) setFrozen(null)
+  }, [kept])
+  useLayoutEffect(() => {
+    if (kept?.frozen.span?.to) rest.current = setTimeout(drawLater, SCROLL_REST_MS)
+    return () => clearTimeout(rest.current)
+  }, [kept, drawLater])
 
   const onScroll = () => {
     clearTimeout(rest.current)

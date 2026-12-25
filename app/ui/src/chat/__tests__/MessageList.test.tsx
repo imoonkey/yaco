@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // What the list draws of each item, and its controls. Layout is in the e2e spec.
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MessageList, type MessageListProps } from '../MessageList'
 import { updateChatSession } from '../sessionStore'
@@ -60,6 +60,15 @@ describe('the place where the user read, in a long list that opens again', () =>
     open(texts(0, 999))
     expect(drawn()).toContain(300)
     expect(drawn().length).toBeLessThanOrEqual(300)
+  })
+  it('reads on when it opens at the end of its drawn part, which gives no scroll event', () => {
+    vi.useFakeTimers()
+    try {
+      open(texts(0, 999))
+      const last = drawn().at(-1)!
+      act(() => { vi.advanceTimersByTime(150) })
+      expect(drawn().at(-1)).toBe(last + 200)
+    } finally { vi.useRealTimers() }
   })
   it('opens at its end when the page does not reach back to it', () => {
     open(texts(939, 999))
