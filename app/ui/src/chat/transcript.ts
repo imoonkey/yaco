@@ -14,6 +14,7 @@ export type ChatItem = { key: string; ts: string | null; leaves?: number; folder
    * `callId` is done. */
   | { kind: 'notice'; text: string; isError?: true; finished?: string }
   | { kind: 'agent'; from: string; text: string }
+  /** `callId`: it waits for an answer of the user. */
   | { kind: 'assistant'; text: string; questions?: AskedQuestion[]; callId?: string }
   /** `answers`: the `callId` of the questions that this reply in the terminal ends. */
   | { kind: 'info'; text: string; answers?: string[] }
@@ -415,13 +416,13 @@ export const SPAN_STEP = 200
 const BLOCKS_ABOVE = 100
 export const NEWEST: Span = { from: SPAN_STEP, to: 0 }
 
-export const blocksIn = (blocks: ChatBlock[], { from, to }: Span): ChatBlock[] =>
+export const blocksIn = <Row>(blocks: Row[], { from, to }: Span): Row[] =>
   blocks.slice(Math.max(0, blocks.length - from), Math.max(0, blocks.length - to))
 
-/** Null when no block has the key. */
-export function spanAround(blocks: ChatBlock[], key: string): Span | null {
-  const at = blocks.findIndex(block => block.key === key)
-  const below = blocks.length - at
+/** Null when no block has the key, also not inside a fold. */
+export function spanAround(rows: { key: string; blocks?: ChatBlock[] }[], key: string): Span | null {
+  const at = rows.findIndex(row => row.key === key || row.blocks?.some(block => block.key === key))
+  const below = rows.length - at
   return at === -1 ? null : { from: below + BLOCKS_ABOVE, to: Math.max(0, below - SPAN_STEP) }
 }
 

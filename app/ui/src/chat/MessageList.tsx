@@ -1,6 +1,6 @@
 // The scroller is a reversed column, so the browser itself holds the bottom. No scroll or touch
 // handler writes `scrollTop`: that would end the momentum of a touch scroll on iOS.
-import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type Ref } from 'react'
+import { Fragment, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowDown, Copy, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -23,6 +23,8 @@ import { SubagentView } from './SubagentView'
 import { ToolGroup, type Disclosures } from './ToolGroup'
 import { blocksIn, isCommand, lastFolder, liveItems, NEWEST, openQuestion, openTurnStart, SPAN_STEP, spanAround, textAboveChoices, toBlocks, visibleItems, visibleTail, withoutLastMarks, type ChatBlock, type FrozenTail, type MessageItem, type SentMessage, type Span, type Transcript } from './transcript'
 import { clockTime, fullTime, shortTime } from './time'
+import { foldsAfter, foldTurns, type ChatRow } from './turnFold'
+import { TurnFoldRow } from './TurnFoldRow'
 import { usePromptNav } from './usePromptNav'
 import { useReadingPlace } from './useReadingPlace'
 import { UserText } from './UserText'
@@ -74,9 +76,6 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
   const setSpan = useCallback((next: (span: Span) => Span) => setFrozen(held => held && { ...held, span: next(held.span ?? NEWEST) }), [])
   const items = useMemo(() => visibleItems(page.items, frozen?.end), [page.items, frozen?.end])
   const tail = useMemo(() => visibleTail(page, sent, preview, frozen), [page, sent, preview, frozen])
-  const blocks = useMemo(() => toBlocks(items), [items])
-  const drawn = useMemo(() => blocksIn(blocks, span), [blocks, span])
-  const hasUndrawn = blocks.length > span.from
   // It stays in what the user reads, but an answer that is not shown yet closes it.
   const asked = useMemo(() => openQuestion(items), [items])
   const stillOpen = useMemo(() => asked !== null && openQuestion(page.items)?.key === asked.key, [asked, page.items])
@@ -86,12 +85,19 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
 
   // From all that is loaded: a row changes also while the user reads above.
   const agents = useMemo(() => foldSubagents(page.items, { process, running, pendingFrom }), [page.items, process, running, pendingFrom])
+  // As far as the user reads, so that nothing above folds when one of them ends.
+  const working = useMemo(() => new Set(
+    [...foldSubagents(items, { process, running, pendingFrom }).values()].filter(({ state }) => state === 'running').map(({ callId }) => callId),
+  ), [items, process, running, pendingFrom])
+  const rows = useMemo(() => foldTurns(toBlocks(items), working, hasOlder), [items, working, hasOlder])
+  const drawn = useMemo(() => blocksIn(rows, span), [rows, span])
+  const hasUndrawn = rows.length > span.from
   const subagents: SubagentRows = useMemo(
     () => ({ handle, agents, active: visible && openAgent === null, onOpen: onOpenAgent }), [handle, agents, visible, openAgent, onOpenAgent],
   )
 
-  const setRows = useCallback((ids: string[], open: boolean) => setOpenRows((rows) => {
-    const next = new Set(rows)
+  const setRows = useCallback((ids: string[], open: boolean) => setOpenRows((held) => {
+    const next = new Set(held)
     for (const id of ids) {
       if (open) next.add(id)
       else next.delete(id)
@@ -103,12 +109,16 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
   const prompts = useMemo(() => liveItems(page.items).filter(isUserPrompt), [page.items])
   const nav = usePromptNav({
     scrollerRef, prompts, drawn: tail, hasOlder, onWantAll,
-    freezeAt: (key) => {
-      const around = spanAround(toBlocks(visibleItems(page.items, page.end)), key)
+    freezeAt: (key, opensTurn) => {
+      const all = foldTurns(toBlocks(visibleItems(page.items, page.end)), working, hasOlder)
+      const around = spanAround(all, key)
       if (!around) return
-      flushSync(() => setFrozen(held => (
-        { end: page.end, sent, preview, laidFrom: Math.min(Number.parseInt(key, 10), held?.laidFrom ?? Infinity), span: around }
-      )))
+      flushSync(() => {
+        if (opensTurn) setRows(foldsAfter(all, key), true)
+        setFrozen(held => (
+          { end: page.end, sent, preview, laidFrom: Math.min(Number.parseInt(key, 10), held?.laidFrom ?? Infinity), span: around }
+        ))
+      })
     },
   })
 
@@ -183,7 +193,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
     <div inert={openAgent !== null} className="isolate flex-1 min-h-0 flex flex-col">
     {(prompts.length > 0 || hasOlder) && (
       <PromptBar
-        prompts={prompts} current={nav.current} hasOlder={hasOlder} open={nav.listOpen} onOpenChange={nav.setListOpen} onChoose={nav.jumpTo}
+        prompts={prompts} current={nav.current} hasOlder={hasOlder} open={nav.listOpen} onOpenChange={nav.setListOpen} onChoose={key => nav.jumpTo(key, true)}
         onPrevious={nav.canGoPrevious ? nav.goPrevious : null} onNext={frozen ? goNext : null} waiting={nav.waiting}
       />
     )}
@@ -205,7 +215,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
             </div>
           )}
           <Blocks
-            handle={handle} logId={page.logId} blocks={drawn} laidFrom={frozen?.laidFrom} asked={asked} questionId={`${page.logId} ${asked?.key}`} onAnswer={stillOpen ? onAnswer : null}
+            handle={handle} logId={page.logId} rows={drawn} laidFrom={frozen?.laidFrom} asked={asked} questionId={`${page.logId} ${asked?.key}`} onAnswer={stillOpen ? onAnswer : null}
             disclosures={disclosures} running={running} pendingFrom={pendingFrom} place={place} renderIn={renderIn}
             subagents={subagents}
           />
@@ -221,7 +231,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
               open={openRows.has(sentRow(message))} onToggle={setRows}
             />
           ))}
-          {blocks.length === 0 && tail.sent.length === 0 && !tail.preview && !hasOlder && (
+          {rows.length === 0 && tail.sent.length === 0 && !tail.preview && !hasOlder && (
             <p className="py-8 text-center text-ui-lg" style={{ color: 'var(--sol-text)' }}>No messages yet</p>
           )}
           {/* Always there, so that no message moves when the work starts or ends. */}
@@ -253,7 +263,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
 
 interface BlocksProps extends Pick<MessageListProps, 'handle' | 'running' | 'place' | 'onAnswer'> {
   logId: string | null
-  blocks: ChatBlock[]
+  rows: ChatRow[]
   laidFrom: number | undefined
   asked: ReturnType<typeof openQuestion>
   questionId: string
@@ -263,13 +273,13 @@ interface BlocksProps extends Pick<MessageListProps, 'handle' | 'running' | 'pla
   renderIn: (folder?: string | null) => (text: string) => string
 }
 
-const Blocks = memo(function Blocks({ handle, logId, blocks, laidFrom, asked, questionId, onAnswer, disclosures, subagents, running, pendingFrom, place, renderIn }: BlocksProps) {
+const Blocks = memo(function Blocks({ handle, logId, rows, laidFrom, asked, questionId, onAnswer, disclosures, subagents, running, pendingFrom, place, renderIn }: BlocksProps) {
   const askedItem = useMemo(() => asked && { ...asked, text: textAboveChoices(asked) }, [asked])
-  return blocks.map(block => (
+  const drawBlock = (block: ChatBlock, isLaid: boolean) => (
     <div
       key={block.key} className="chat-block" data-block={block.key}
       data-prompt={block.kind === 'message' && isUserPrompt(block.item) ? block.key : undefined}
-      data-laid={(laidFrom !== undefined && Number.parseInt(block.key, 10) >= laidFrom) || undefined}
+      data-laid={isLaid || (laidFrom !== undefined && Number.parseInt(block.key, 10) >= laidFrom) || undefined}
       data-copyable={(block.kind === 'message' && block.item.kind === 'assistant') || undefined}
     >
       {block.kind === 'tools'
@@ -282,6 +292,13 @@ const Blocks = memo(function Blocks({ handle, logId, blocks, laidFrom, asked, qu
         <AsyncQuestion handle={handle} id={questionId} questions={asked.questions} onAnswer={onAnswer} />
       )}
     </div>
+  )
+  // An opened turn has its real height at once: it would get it later and move the text.
+  return rows.map(row => row.kind !== 'fold' ? drawBlock(row, false) : (
+    <Fragment key={row.key}>
+      <div className="chat-block" data-block={row.key} data-laid><TurnFoldRow fold={row} disclosures={disclosures} /></div>
+      {disclosures.open.has(row.key) && row.blocks.map(block => drawBlock(block, true))}
+    </Fragment>
   ))
 })
 

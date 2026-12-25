@@ -149,8 +149,8 @@ function Summary({ text }: { text: string }) {
   return <span className="chat-closed-only min-w-0 truncate text-ui-sm" style={{ color: 'var(--sol-text-faint)', fontFamily: 'var(--font-mono)' }}>{text}</span>
 }
 
-function Disclosure({ ids, disclosures, label, testId, children }: {
-  ids: string[]; disclosures: Disclosures; label: ReactNode; testId: string; children: ReactNode
+export function Disclosure({ ids, disclosures, label, testId, children }: {
+  ids: string[]; disclosures: Disclosures; label: ReactNode; testId: string; children?: ReactNode
 }) {
   const open = ids.some(id => disclosures.open.has(id))
   return (
@@ -167,7 +167,7 @@ function Disclosure({ ids, disclosures, label, testId, children }: {
         />
         {label}
       </button>
-      {open && <div className="pl-[18px]">{children}</div>}
+      {open && children && <div className="pl-[18px]">{children}</div>}
     </div>
   )
 }

@@ -311,23 +311,23 @@ describe("claude records", () => {
       type: "tool_use", id: "toolu_1", name: "AskUserQuestion",
       input: { questions: [{ question: "Which one?", options: [{ label: "A", description: "first" }, { label: "B" }] }] },
     });
-    expect(items).toEqual([{ kind: "assistant", text: expect.stringMatching(/Which one\?[\s\S]*1\) A — first\n2\) B/) }]);
+    expect(items).toEqual([{ kind: "assistant", text: expect.stringMatching(/Which one\?[\s\S]*1\) A — first\n2\) B/), callId: "toolu_1" }]);
 
     const result = [{ type: "tool_result", tool_use_id: "toolu_1", content: "Your questions have been answered: …" }];
     const questions = [{ question: "Which one?" }, { question: "Which days?" }];
     expect(claudeUser(result, { toolUseResult: { questions, answers: { "Which one?": "A", "Which days?": "Mon, Tue" } } })).toEqual([
       expect.objectContaining({ kind: "tool_result" }),
-      { kind: "info", text: "Which one? → A" },
-      { kind: "info", text: "Which days? → Mon, Tue" },
+      { kind: "info", text: "Which one? → A", answers: ["toolu_1"] },
+      { kind: "info", text: "Which days? → Mon, Tue", answers: ["toolu_1"] },
     ]);
     expect(claudeUser(result, { toolUseResult: "Error: The user doesn't want to proceed" }).map(({ kind }) => kind)).toEqual(["tool_result"]);
   });
 
   it("ExitPlanMode: the plan as assistant text, and the approval as a line", () => {
     expect(claudeAssistant({ type: "tool_use", id: "toolu_1", name: "ExitPlanMode", input: { plan: "# Plan\n1. Go", planFilePath: "/p.md" } }))
-      .toEqual([{ kind: "assistant", text: "# Plan\n1. Go" }]);
+      .toEqual([{ kind: "assistant", text: "# Plan\n1. Go", callId: "toolu_1" }]);
     const result = (toolUseResult: unknown) => claudeUser([{ type: "tool_result", tool_use_id: "toolu_1", content: "…" }], { toolUseResult });
-    expect(result({ plan: "# Plan\n1. Go", isAgent: false, filePath: "/p.md" })).toMatchObject([{ kind: "tool_result" }, { kind: "info", text: "Plan approved" }]);
+    expect(result({ plan: "# Plan\n1. Go", isAgent: false, filePath: "/p.md" })).toMatchObject([{ kind: "tool_result" }, { kind: "info", text: "Plan approved", answers: ["toolu_1"] }]);
     expect(result("User rejected tool use")).toMatchObject([{ kind: "tool_result" }]);
   });
 
@@ -335,7 +335,7 @@ describe("claude records", () => {
     const refuse = (content: string) => claudeUser([{ type: "tool_result", tool_use_id: "toolu_1", content, is_error: true }], { toolUseResult: `Error: ${content}` });
     const REJECTED = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. …).";
     expect(refuse(`${REJECTED} To tell you how to proceed, the user said:\nuse Postgres,\nnot files\n\nNote: The user's next message may contain a correction.`))
-      .toMatchObject([{ kind: "tool_result" }, { kind: "info", text: "Refused: use Postgres,\nnot files" }]);
+      .toMatchObject([{ kind: "tool_result" }, { kind: "info", text: "Refused: use Postgres,\nnot files", answers: ["toolu_1"] }]);
     expect(refuse(`${REJECTED} STOP what you are doing.\n\nNote: x`)).toMatchObject([{ kind: "tool_result" }]);
   });
 

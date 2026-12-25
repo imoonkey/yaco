@@ -24,6 +24,7 @@ export type ChatContent =
   /** `isError`: the provider stopped the turn, for example at a usage limit. `finished`: the `callId`
    * of the subagent of which the text says no more than that it is done. */
   | { kind: "notice"; text: string; isError?: true; finished?: string }
+  /** `callId`: it waits for an answer of the user. */
   | { kind: "assistant"; text: string; questions?: AsyncQuestion[]; callId?: string }
   | { kind: "info"; text: string; answers?: string[] }
   | { kind: "agent"; from: string; text: string }
@@ -294,8 +295,9 @@ function subagent(callId: Json, name: Json, role: Json, agentId?: Json): ChatCon
 function claudeToolUse(block: Json): ChatContent[] {
   const { id, name, input } = block;
   if ((name === "Agent" || name === "Task") && typeof input?.prompt === "string") return [subagent(id, input.description ?? input.prompt, input.subagent_type)];
-  if (name === "AskUserQuestion" && Array.isArray(input?.questions)) return message("assistant", formatQuestion(input.questions as ClaudeQuestion[]));
-  if (name === "ExitPlanMode" && typeof input?.plan === "string") return message("assistant", input.plan);
+  const ask = (text: string) => message("assistant", text).map((item) => ({ ...item, callId: required(id) }) as ChatContent);
+  if (name === "AskUserQuestion" && Array.isArray(input?.questions)) return ask(formatQuestion(input.questions as ClaudeQuestion[]));
+  if (name === "ExitPlanMode" && typeof input?.plan === "string") return ask(input.plan);
   if (name === "Bash") {
     const { command = "", description } = input ?? {};
     const call = toolCall(id, "run", name, description || commandSummary(String(command)), String(command));
@@ -309,11 +311,12 @@ const REFUSAL = /^The user doesn't want to proceed[^\n]* the user said:\n([\s\S]
 
 /** What the user decided in a dialog. */
 function claudeAnswers(block: Json, result: Json): ChatContent[] {
+  const answer = (text: string) => message("info", text).map((item) => ({ ...item, answers: [required(block.tool_use_id)] }) as ChatContent);
   const reason = block.is_error === true && REFUSAL.exec(blockText(block.content))?.[1];
-  if (reason) return message("info", `Refused: ${reason}`);
-  if (typeof result?.plan === "string") return message("info", "Plan approved");
+  if (reason) return answer(`Refused: ${reason}`);
+  if (typeof result?.plan === "string") return answer("Plan approved");
   if (!Array.isArray(result?.questions) || typeof result.answers !== "object") return [];
-  return Object.entries(result.answers ?? {}).flatMap(([question, answer]) => message("info", `${question} → ${String(answer)}`));
+  return Object.entries(result.answers ?? {}).flatMap(([question, choice]) => answer(`${question} → ${String(choice)}`));
 }
 
 function claudeDiff({ type, content, structuredPatch: patch }: Json): ResultFacts {

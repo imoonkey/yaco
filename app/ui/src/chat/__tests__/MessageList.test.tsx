@@ -265,6 +265,30 @@ describe('the folder of a path in a text', () => {
   })
 })
 
+describe('the work of an older turn', () => {
+  const says = (offset: number, text: string) => item(offset, { kind: 'assistant', text })
+  const items = [item(1, { kind: 'user', text: 'go' }), says(2, 'first'), bash(3), result(4), says(5, 'done'), item(6, { kind: 'turn_end', durationMs: 134_000 }), item(7, { kind: 'user', text: 'next' })]
+
+  it('is one line, that opens and closes it', () => {
+    mount(items)
+    expect(screen.queryByText('first')).toBeNull()
+    expect(screen.getByText('done')).toBeTruthy()
+    click('Worked for 2m 14s · 1 step · 1 message')
+    expect(screen.getByText('first')).toBeTruthy()
+    click('Worked for 2m 14s')
+    expect(screen.queryByText('first')).toBeNull()
+  })
+  it('opens for a prompt that was chosen in the list, but not on the way with the arrows', () => {
+    mount(items)
+    click('Previous prompt')
+    click('Previous prompt')
+    expect(screen.queryByText('first')).toBeNull()
+    click(/^Your prompts/)
+    click(/^go$/)
+    expect(screen.getByText('first')).toBeTruthy()
+  })
+})
+
 describe('messages', () => {
   it('says how long a turn took', () => {
     mount([bash(1), { ...item(2, { kind: 'turn_end', durationMs: 134_000 }), ts: new Date(2026, 11, 23, 14, 5).toISOString() }])
