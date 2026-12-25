@@ -9,6 +9,8 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Settings are in `~/.yaco/.env`** (from a clone also in `app/server/.env`). A `.env` in the folder
   where you start `yaco-app` is not read any more. If it has settings of the app, the start stops and
   says what to move.
+- `yaco install` installs the packages of a yaco checkout only when you name it with `--repo`
+  (`tools/install.sh` does), and no longer because you are in its folder.
 - A repository can no longer stop the app with its `.gitignore`, and the file search ends also in a
   very large linked folder.
 - A messaging channel whose owner file is damaged accepts no message until you repair or delete the file.

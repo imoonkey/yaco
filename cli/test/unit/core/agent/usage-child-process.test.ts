@@ -10,8 +10,8 @@
  *  to get past.
  */
 import { describe, it, expect, afterEach, afterAll } from "vitest";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { _spawnCodexAppServerForTests } from "../../../../src/lib/core/agent/providers/usage.ts";
@@ -49,6 +49,16 @@ describe("writing to a codex child that cannot read", () => {
     await proc.exited;
     expect(proc.spawnError()?.code).toBe("ENOENT");
     proc.child.kill();
+  });
+
+  it("starts in the home folder, not in the repository of the caller", async () => {
+    const codex = join(isolatedBin(), "codex");
+    writeFileSync(codex, "#!/bin/sh\npwd\n");
+    chmodSync(codex, 0o755);
+    const proc = _spawnCodexAppServerForTests();
+    const folder = await new Promise<Buffer>((resolve) => proc.child.stdout.once("data", resolve));
+    expect(String(folder).trim()).toBe(realpathSync(homedir()));
+    await proc.exited;
   });
 
   it("survives the EPIPE from a live child that closed its read end", async () => {

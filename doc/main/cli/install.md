@@ -251,7 +251,7 @@ yaco install [--cli-only] [--skip-hooks] [--no-registry] [--skip-links]
 | `--skip-doctor` | Do not run `yaco doctor` after install |
 | `--force` | Retarget existing skills links whose targets differ (container and per-skill; never a non-symlink) and rebind an existing `yaco` registry entry. Without it, a different `~/.claude/skills` or `~/.agents/skills` link and a different `yaco` registry entry are refused (`CONFLICT`); a single foreign skill link is skipped (see [Global links are additive](#global-links-are-additive) and [Registry safety](#registry-safety-high-5-from-review-pass-1)) |
 | `--dry-run` | Print planned actions to stderr (text mode); zero filesystem mutations |
-| `--repo <path>` | Override repo root (default: `$YACO_REPO_ROOT`, fall back to `process.cwd()`). Flows through to the trailing `yaco doctor` `task-graph` check. |
+| `--repo <path>` | The yaco checkout (default: `$YACO_REPO_ROOT`). Only a checkout that is named here or there gets `npm install`, which runs its scripts, and the registry entry; the current folder can belong to anybody. Without one, the current folder is only what the trailing `yaco doctor` `task-graph` check reads. |
 | `--bin-dir <path>` | Override the bin dir for legacy symlink cleanup AND for resolving the canonical hook command (default: `$YACO_BIN_DIR`, fall back to `$HOME/.local/bin`) |
 | `--json` | The success envelope is on stdout, the failure envelope on stderr. In a checkout, `npm install` writes its own output to both streams; `--cli-only` leaves it out |
 
@@ -311,9 +311,8 @@ checkout above it.
 `tools/install.sh` MUST pass `YACO_REPO_ROOT` and `YACO_BIN_DIR` through the
 exec, because:
 
-- `install.ts#resolveRepoRoot` chains `--repo` flag → `$YACO_REPO_ROOT` →
-  `process.cwd()`. Without the env, an `install.sh` invoked from `/tmp` would
-  take `/tmp` for the repo, and skip the npm install and the registry entry.
+- `install.ts#namedRepo` takes the `--repo` flag, then `$YACO_REPO_ROOT`. Without
+  either, it skips the npm install and the registry entry.
 - `package-root.ts#yacoExecutable()` chains `$YACO_PATH` → `$YACO_BIN_DIR/yaco`
   → the first installed `yaco` on `$PATH` → this package's own `bin/yaco.mjs`. Without the env a fresh
   install into a prefix that is not yet on `$PATH` would write hook commands
