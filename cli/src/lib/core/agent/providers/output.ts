@@ -161,43 +161,23 @@ export interface TranscriptTurnState {
 }
 
 async function tailLines(path: string, tailBytes = 256 * 1024): Promise<string[] | null> {
-  let size: number;
   try {
-    size = (await stat(path)).size;
+    const { size } = await stat(path);
+    // With the byte before the tail: a record that starts right after it is whole.
+    const from = Math.max(0, size - tailBytes - 1);
+    const text = (await readRange(path, from, size)).toString("utf-8");
+    const start = from === 0 ? 0 : text.indexOf("\n") + 1 || text.length;
+    return text.slice(start).split("\n").map((line) => line.trim()).filter(Boolean);
   } catch {
     return null;
   }
-
-  const from = size > tailBytes ? size - tailBytes : 0;
-  let text: string;
-  try {
-    text = (await readRange(path, from, size)).toString("utf-8");
-  } catch {
-    return null;
-  }
-
-  if (from > 0) {
-    let boundaryClean = false;
-    try {
-      boundaryClean = (await readRange(path, from - 1, from))[0] === NEWLINE;
-    } catch {
-      /* unreadable preceding byte — treat as mid-record */
-    }
-    if (!boundaryClean) {
-      const nl = text.indexOf("\n");
-      text = nl >= 0 ? text.slice(nl + 1) : "";
-    }
-  }
-
-  return text.split("\n").map((line) => line.trim()).filter(Boolean);
 }
 
 export async function lastFinalFromTranscript(
   path: string,
   classify: (line: string) => AgentOutputEvent | null,
-  tailBytes = 256 * 1024,
 ): Promise<string | null> {
-  const lines = await tailLines(path, tailBytes);
+  const lines = await tailLines(path);
   if (!lines) return null;
   let last: string | null = null;
   for (const line of lines) {
