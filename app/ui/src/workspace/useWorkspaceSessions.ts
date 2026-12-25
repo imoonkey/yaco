@@ -321,7 +321,7 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
       const name = await start()
       setPendingStarts(prev => prev.map(p => (p.id === id ? { ...p, name } : p)))
       // Not a plain bind: with no terminal pane it does nothing, and a dead id gets the focus.
-      const started = followStart(name)
+      const started = provider === 'shell' ? true : followStart(name)
       onAttachSession(name)
       void refreshSessions()
       if (!await started) setPendingStarts(prev => prev.filter(p => p.id !== id))

@@ -238,6 +238,17 @@ describe('useWorkspaceSessions optimistic start', () => {
     expect(result.current.orderedSessions).toEqual([])
   })
 
+  it('does not hold the input of a shell, which takes it at once', async () => {
+    vi.mocked(startSession).mockResolvedValue('shell-new')
+    vi.mocked(sessionStarted).mockClear()
+    const onAttachSession = vi.fn()
+    const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: makeOpts({ onAttachSession }) })
+    await act(async () => { await result.current.handleNewSession('shell') })
+    expect(onAttachSession).toHaveBeenCalledWith('shell-new')
+    expect(sessionStarted).not.toHaveBeenCalled()
+    expect(result.current.launching.size).toBe(0)
+  })
+
   it('holds the input of a session under its new name', async () => {
     let end: (takesInput: boolean) => void = () => {}
     vi.mocked(sessionStarted).mockReturnValueOnce(new Promise(resolve => { end = resolve }))
