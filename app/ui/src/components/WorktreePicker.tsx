@@ -172,7 +172,7 @@ export function WorktreePicker({ projectName, worktrees, activeWorktree, session
             <button
               type="submit"
               disabled={isCreating}
-              className="shrink-0 px-1.5 pointer-coarse:h-[22px] pointer-coarse:px-3 rounded-sm text-ui-sm cursor-pointer disabled:cursor-default disabled:opacity-60 hover:bg-sol-hover-bg"
+              className="shrink-0 px-1.5 pointer-coarse:h-full pointer-coarse:px-3 rounded-sm text-ui-sm cursor-pointer disabled:cursor-default disabled:opacity-60 hover:bg-sol-hover-bg"
               style={{ border: '1px solid var(--sol-border)', color: 'var(--sol-text)' }}
             >
               {isCreating ? 'Creating…' : 'Create'}

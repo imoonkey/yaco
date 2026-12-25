@@ -1319,7 +1319,9 @@ button, input, textarea, select { text-rendering: inherit; }
 .menu-divider { height: 1px; margin: 4px 8px; background: var(--sol-border); }
 @media (pointer: coarse) {
   .menu-item { min-height: var(--touch-row); }
-  .menu-item[data-danger] { min-height: 40px; } /* A wrong tap costs here. */
+  /* A wrong tap costs here. */
+  .menu-item[data-danger] { min-height: 40px; }
+  .menu-item + .menu-item[data-danger] { margin-top: 8px; }
 }
 
 /* Sidebar section-header bar — solid header surface with a faint NEUTRAL hover
@@ -1419,9 +1421,9 @@ button, input, textarea, select { text-rendering: inherit; }
 .project-strip > [data-pill] { flex-shrink: 0; width: max-content; max-width: 200px; }
 /* Out of the flow, but its width can still be measured. */
 .project-strip > [data-hidden] { position: absolute; top: 0; left: 0; visibility: hidden; }
-.project-strip button { height: var(--touch-row); padding-inline: 9px !important; border: 1px solid var(--sol-border) !important; border-radius: calc(8px * var(--round)); gap: 7px; font-size: var(--text-ui-lg); }
+.project-strip button { height: var(--touch-row); padding-inline: 9px 11px !important; border: 1px solid var(--sol-border) !important; border-radius: calc(8px * var(--round)); gap: 7px; font-size: var(--text-ui-lg); }
 /* On the corner: a badge that comes or goes moves no pill. */
-.project-strip-badge { position: absolute; top: -4px; right: -5px; }
+.project-strip-badge { position: absolute; top: -7px; right: -6px; }
 .project-strip button[data-active] { border-color: var(--sol-accent) !important; }
 
 .panel-search-box {
@@ -1441,7 +1443,7 @@ button, input, textarea, select { text-rendering: inherit; }
 }
 @media (pointer: coarse) {
   .quick-search-row { height: var(--touch-row); }
-  .quick-search-row > span { flex-shrink: 0; max-width: 75%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .quick-search-row > span { flex-shrink: 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .quick-search-row > span:last-child { flex-shrink: 1; }
 }
 .quick-search-header {
