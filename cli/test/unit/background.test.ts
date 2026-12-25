@@ -1,12 +1,13 @@
-/** The background work of a Claude session: hooks and log in, counts out. The payloads and
- *  the records have the form of Claude Code 2.1.357. */
+/** The background work of a session: hooks and log in, counts out. The payloads and the records
+ *  have the form of Claude Code 2.1.357 and Codex 0.180.0. */
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { applyBackgroundEvent, backgroundMoment, type BackgroundEvent } from "../../src/lib/core/agent/background-store.ts";
+import { applyBackgroundEvent, backgroundMoment, withTerminals, type BackgroundEvent } from "../../src/lib/core/agent/background-store.ts";
 import { backgroundPath, readBackground } from "../../src/lib/core/agent/background.ts";
+import { codexTerminals } from "../../src/lib/core/agent/providers/codex-terminals.ts";
 import { applyToolEvent } from "../../src/lib/core/agent/live-store.ts";
 import type { HookEvent, SessionState } from "../../src/lib/core/agent/model.ts";
 import { readFile } from "node:fs/promises";
@@ -246,5 +247,130 @@ describe("background work", () => {
     applyToolEvent("demo", "UserPromptSubmit", "turn-2", {});
     expect(existsSync(backgroundPath("demo"))).toBe(true);
     expect(await count()).toEqual({ shell: 1 });
+  });
+});
+
+describe("background work of Codex", () => {
+  const run = (id: string, extra: object = {}) => {
+    hook("PreToolUse", { tool_name: "Bash", tool_use_id: id, ...extra });
+    applyToolEvent("demo", "PreToolUse", session.turn!.id, { tool_name: "Bash", tool_use_id: id, tool_input: { command: "x" } });
+  };
+  const logEnd = (id: string) => write({ type: "event_msg", payload: { type: "item_completed", item: { type: "CommandExecution", id, status: "completed" } } });
+  const turn = (id: string) => {
+    session = { ...session, status: "processing", turn: { id, startedAt: "2026-12-24T01:00:00Z" } };
+    hook("UserPromptSubmit");
+    applyToolEvent("demo", "UserPromptSubmit", id, {});
+  };
+  const endTurn = () => {
+    hook("Stop");
+    applyToolEvent("demo", "Stop", session.turn!.id, {});
+    session = { ...session, status: "idle", turn: undefined };
+  };
+  beforeEach(() => {
+    session = { ...session, provider: "codex" };
+    turn("t1");
+  });
+
+  it("counts a command that outlives its turn, until the log has its end", async () => {
+    run("e1");
+    run("e2");
+    expect(await count()).toEqual({});
+    hook("PostToolUse", { tool_name: "Bash", tool_use_id: "e2" });
+    endTurn();
+    expect(await count()).toEqual({ shell: 1 });
+    write({ type: "event_msg", payload: { type: "item_completed", item: { type: "AgentMessage", id: "m", text: '"type":"CommandExecution","id":"e1"' } } });
+    expect(await count()).toEqual({ shell: 1 });
+    logEnd("e1");
+    expect(await count()).toEqual({});
+  });
+
+  it("a Stop of the user has no hook: its command is counted at once, and over the next prompts", async () => {
+    run("e1");
+    expect(await count()).toEqual({});
+    write({ type: "event_msg", payload: { type: "turn_aborted", root_turn_id: "t1", turn_id: "t1", reason: "interrupted" } });
+    expect(await count()).toEqual({ shell: 1 });
+    turn("t2");
+    noise(3 * 1024 * 1024);
+    turn("t3");
+    noise(3 * 1024 * 1024);
+    expect(await count()).toEqual({ shell: 1 });
+    logEnd("e1");
+    endTurn();
+    expect(await count()).toEqual({});
+    expect(JSON.parse(readFileSync(backgroundPath("demo"), "utf-8")).tasks).toEqual([]);
+  });
+
+  it.each([
+    [0, {}, {}, 1],
+    [1, { shell: 1 }, {}, 1],
+    [null, { shell: 2 }, { shell: 1 }, 2],
+  ])("a refused call has no end: the terminal says that %s run", async (terminals, atStop, atEnd, withNext) => {
+    run("e1");
+    run("refused");
+    hook("Stop", {}, { ...moment(), terminals });
+    applyToolEvent("demo", "Stop", "t1", {});
+    session = { ...session, status: "idle", turn: undefined };
+    expect(await count()).toEqual(atStop);
+    logEnd("e1");
+    expect(await count()).toEqual(atEnd);
+    turn("t2");
+    run("e2");
+    endTurn();
+    expect(await count()).toEqual({ shell: withNext });
+  });
+
+  it("a command that ends during the look at the terminal is not taken for a refused one", async () => {
+    run("server");
+    run("short");
+    const before = moment();
+    logEnd("short");
+    hook("Stop", {}, withTerminals(before, 1));
+    session = { ...session, status: "idle", turn: undefined };
+    expect(await count()).toEqual({ shell: 1 });
+  });
+
+  it("a wrong look at the terminal is right again at the next Stop", async () => {
+    run("server");
+    hook("Stop", {}, { ...moment(), terminals: 0 });
+    session = { ...session, status: "idle", turn: undefined };
+    expect(await count()).toEqual({});
+    hook("UserPromptSubmit");
+    hook("Stop", {}, { ...moment(), terminals: 1 });
+    expect(await count()).toEqual({ shell: 1 });
+  });
+
+  const box = "\x1b[1m›\x1b[0m \x1b[2mAsk Codex to do anything\x1b[0m\n\n  GPT-6 · /r";
+  it.each([
+    ["  1 background terminal running · /ps to view · /stop to close", 1],
+    ["• Working (5s • esc to interrupt) · 12 background terminals running · /ps to view", 12],
+    ["  1 background terminal running · /p", 1],
+    ["• Working (5s • esc to interrupt)", 0],
+    ["• Working (5s • esc to interrupt) · Running hooks", 0],
+    ["• Working (5s • esc to interrupt) · 1 backgr", null],
+    ["• Working (5s • esc to inter", null],
+    ["  2 backg", null],
+    ["• 3 background terminals are fine", 0],
+    ["  1 background terminal running · /ps to view\n\n  2 background terminals running · /ps to view", 2],
+    ["• Working (5s • esc to interrupt) · 1 background terminal running\n\n• Queued\n  a\n  b\n  c\n  d", 1],
+    ["", 0],
+  ])("reads the line of Codex: %j", (line, terminals) => {
+    expect(codexTerminals(`• ok\n\n${line}\n\n${box}`)).toBe(terminals);
+  });
+
+  it.each(["  Run this?\n› 1. Yes\n  2. No", "/ T R A N S C R I P T /\n› start the server\n  ok"])("knows nothing from a screen without the open box: %j", (screen) => {
+    expect(codexTerminals(screen)).toBeNull();
+  });
+
+  it("not the command of a subagent, another tool, another log or another process", async () => {
+    run("e1", { agent_id: "a1" });
+    hook("PreToolUse", { tool_name: "apply_patch", tool_use_id: "e2" });
+    run("e3");
+    endTurn();
+    expect(await count()).toEqual({ shell: 1 });
+    hook("PreToolUse", { tool_name: "Bash", tool_use_id: "e4" }, moment(join(dir, "log-2.jsonl")));
+    expect(await count()).toBeNull();
+    session = { ...session, createdAt: "2026-12-24T09:00:00Z" };
+    hook("UserPromptSubmit");
+    expect(await count()).toEqual({});
   });
 });

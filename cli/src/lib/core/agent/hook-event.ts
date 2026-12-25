@@ -3,7 +3,7 @@ import { isUserPrompt } from "./agent-message.ts";
 import { applyPromptEvent, deleteOpenRecords, readMainRecordId, readOpenPromptsSync } from "./prompt-store.ts";
 import { ASYNC_QUESTION_TOOL, CODEX_PLAN, QUESTION_TOOLS, type PromptRecord } from "./prompts.ts";
 import { deleteSession, followParentSession, followSession, hasEnded, readStates, sessionOwners, updateState } from "./session-state.ts";
-import { applyBackgroundEvent, backgroundMoment, type BackgroundEvent, type BackgroundMoment } from "./background-store.ts";
+import { applyBackgroundEvent, backgroundMoment, withTerminals, type BackgroundEvent, type BackgroundMoment } from "./background-store.ts";
 import { claudeJobOf } from "./claude-job.ts";
 import { applyToolEvent } from "./live-store.ts";
 import { keyArgument, toolSubject } from "./tool-input.ts";
@@ -316,11 +316,12 @@ export async function runHookEventForSession(
   if (eventName === "PermissionRequest" && before.provider === "codex" && await isReviewedByCodex(input)) return;
   let moment: BackgroundMoment | null = null;
   trackLive(before, "background work", () => {
-    if (before.provider === "claude" && input.transcript_path) moment = backgroundMoment(before, input.transcript_path);
+    if (input.transcript_path) moment = backgroundMoment(before, input.transcript_path);
   });
   const refused = eventName === "PreToolUse" ? await refusedRequests(before) : [];
   const lastCall = readMainRecordId(before.handle, before.createdAt);
   if (isStop) sleepSync(STOP_DEBOUNCE_MS);
+  if (isStop && before.provider === "codex") moment = await lookAtTerminals(before, moment);
   // It came before the Stop of its turn was written, so this is the end of that turn.
   const endsTurn = eventName === "PostCompact" && input.trigger === "manual" && !before.beforeCompact;
   const end = endsTurn ? await (await import("./providers/output.ts")).turnStateFromTranscript(before, input.transcript_path ?? undefined) : null;
@@ -396,6 +397,16 @@ async function forgetTimer(before: SessionState, written: SessionState, input: H
   if (source !== "system") return false;
   updateState(written, (state) => (state.userAt === written.userAt ? { ...state, userAt: before.userAt } : null));
   return true;
+}
+
+async function lookAtTerminals({ handle }: SessionState, moment: BackgroundMoment | null): Promise<BackgroundMoment | null> {
+  if (!moment?.held?.tasks.length) return moment;
+  const [{ captureScreen }, { codexTerminals }] = await Promise.all([import("./tmux.ts"), import("./providers/codex-terminals.ts")]);
+  try {
+    return withTerminals(moment, codexTerminals(captureScreen(handle)));
+  } catch {
+    return moment; // Not seen is not known.
+  }
 }
 
 /** This is only shown: the status must be written without it. */

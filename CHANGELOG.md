@@ -35,6 +35,8 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
   Undo brings it back. YACO asks only where there is no trash. A tab with unsaved text stays open.
 - **Commands in Chat.** `/usage`, `/login` and all others are sent as you type them. When one opens a menu in the terminal,
   Chat says so: "Close it", or "Open Terminal", which leads back to Chat by itself. A command no longer looks like work.
+- **Codex in Chat.** The status bar says "1 shell" when a command goes on after a Stop or after the turn. A command row
+  starts with what the command does, and a web search has its words.
 - **Read a document of an agent, and answer it.** A Markdown file from a chat opens as a page and does not cover the
   chat. "Contents" lists its headings, and it stays where you read while the agent writes. A comment on a paragraph
   goes into the file, or into your message to the agent. On a phone, an edited file has a Save button.

@@ -439,6 +439,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
         "inputBoxOpen",
         "inputImageMarks",
         "isInputEmpty",
+        "linesAboveInput",
         "readInputBox",
         "rowsOfOwnText",
         "showsDraft",

@@ -99,7 +99,7 @@ An event with no turn id, with one that does not match `[A-Za-z0-9_-]{1,100}`, o
 ${YACO_HOME:-~/.yaco}/running/<handle>/<turn>.<call>.json    { id, tool, detail, startedAt }
 ```
 
-One small file for each call that runs, written by the same hooks (`live-store.ts`) and read by `readLiveTurn` (`live.ts`). `id` is the id of the call in the provider log. `detail` is its command, file, pattern or query in one line of at most 300 characters; for a patch of Codex, the files in it. It comes from a list of known fields (`tool-input.ts`), because another field can hold content, such as the keys that Codex types into a process.
+One small file for each call that runs, written by the same hooks (`live-store.ts`) and read by `readLiveTurn` (`live.ts`). `id` is the id of the call in the provider log. `detail` is its command, file, pattern or query in one line of at most 300 characters; for a patch of Codex, the files in it. A command is without the `cd`, the variables and the `set` before it (`commandSummary`); one with a `$(…)` stays, because that can be the work. It comes from a list of known fields (`tool-input.ts`), because another field can hold content, such as the keys that Codex types into a process.
 
 | Event | Action |
 |---|---|
@@ -120,7 +120,7 @@ One small file for each call that runs, written by the same hooks (`live-store.t
 ${YACO_HOME:-~/.yaco}/running/<handle>/background.json    { createdAt, logId, isComplete, tasks: [{ id, kind, since: { size, time } }] }
 ```
 
-The shells, monitors and subagents that Claude runs in the background. The hooks tell what starts, and the log tells what ends. So the hooks keep a list (`background-store.ts`), and a reader takes from it what has its end in the log (`readBackground`, `background.ts`). `since` is the size of the log and the time when the task was known to run. The reader looks from 2 MB before that size, because a hook runs a moment after its event; for an agent, which can end more than once, the time says whether an end is the last one.
+The shells, monitors and subagents that Claude runs in the background, and the [shells of Codex](#shells-of-codex). The hooks tell what starts, and the log tells what ends. So the hooks keep a list (`background-store.ts`), and a reader takes from it what has its end in the log (`readBackground`, `background.ts`). `since` is the size of the log and the time when the task was known to run. The reader looks from 2 MB before that size, because a hook runs a moment after its event; for an agent, which can end more than once, the time says whether an end is the last one.
 
 | Event | Action |
 |---|---|
@@ -133,10 +133,24 @@ The shells, monitors and subagents that Claude runs in the background. The hooks
 
 The end is an enqueued `<task-notification>` with the id and a `<status>` (`completed`, `failed`, `killed`, `stopped`), or with the event `[Monitor expired after <time> with <n> events delivered`. Claude logs it at once, also during a turn and when the user stops the task.
 
-- **It is not known, and the reader gives null,** when the file is of another process (`createdAt`) or another log (`logId`), when the list is not complete, when more than 4 MB were logged since, or when the file cannot be read.
+- **It is not known, and the reader gives null,** when the file is of another process (`createdAt`) or another log (`logId`), when the list is not complete, when more than 4 MB (Codex: 6 MB) were logged since, or when the file cannot be read.
 - A subagent that ended stays in the list, 50 at most, because it can wake up. The next `Stop` sets its `since` to null. Its first event is the next tool call: until then it is not counted.
-- Not counted: workflows, teammates, cloud sessions, MCP tasks and timers. Codex tells nothing of its background terminals to its hooks, and logs a command only at its end.
+- Not counted: workflows, teammates, cloud sessions, MCP tasks and timers.
 - It is written under the state lock and is no part of the state file, for the same reasons as the running tools. It has no command or output of a task.
+
+#### Shells of Codex
+
+Codex leaves a command that takes long in the background, and a command also goes on after a Stop of the user. No hook tells either, and none tells the end after the turn; the log has a `CommandExecution` with the id of the call at the end. So `nextCodexFile` holds each command from its start:
+
+| Event | Action |
+|---|---|
+| `PreToolUse` of `Bash` | add the call |
+| `PostToolUse` of `Bash` | remove it |
+| `UserPromptSubmit`, `Stop` | remove what has its end in the log, and set `since` to now, so that no reader looks far back. With more than 32 MB since then all are dropped |
+| `Stop` | a call that a hook of the user refused has no `PostToolUse` and no record. So `refused` is what the list has more than the terminal says ("2 background terminals running", `codex-terminals.ts`), and the reader takes it off. Behind a dialog or in a narrow pane the terminal says nothing, and `refused` stays |
+| an event of a subagent | nothing: its commands are in its own log |
+
+`readBackground` does not count the running tools of the open turn, which the working row shows. After a Stop of the user the status is late by some seconds, so a `turn_aborted` of that turn in the log ends it here too.
 
 ### Live text
 
