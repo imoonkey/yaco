@@ -160,6 +160,10 @@ Folders containing changed files show a yellow dot indicator.
 | Codex | Inline SVG |
 | Shell | Inline SVG terminal window |
 
+## Panes
+
+A working pane is a `.pane-sheet` on the ground of the page: `--sol-editor-bg`, a `--sol-border` line, radius 9px, and its tabs inside it. The active one has `--elevation-1`. The gap between two sheets is their resize handle. The sidebars stand on the ground without a box, and a thin line separates their sections. A tab is a `.pane-tab`, 24px high, and the active tab has `--sol-subtle-bg-active`.
+
 ## Floating Surfaces
 
 Menus, popovers and dialogs are opaque: `--sol-float-bg`, a `--sol-border` line and `--elevation-2` (menu) or `--elevation-3` (popover, dialog). A menu is `.menu` with `.menu-item` rows of 24px (40px on touch). A `MenuDivider` stands before a destructive item at the end.
@@ -172,7 +176,7 @@ The dark theme sets `color-scheme: dark`, so native inputs, pickers and scroll b
 
 - Panel padding: `8px`
 - Section gap: `4px`
-- Resize handle: `1px` line, `9px` to grab
+- Resize handle: `9px` to grab. Between two panes it is the `6px` gap, inside a pane a `1px` line
 - Terminal pane padding: `3px` symmetric (no extra right-side gutter)
 
 ## Motion

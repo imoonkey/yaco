@@ -200,7 +200,7 @@ Single-workspace shell. Manages project selection, the attention feed, and brows
 
 **Responsibilities**:
 - Project selection and ordering (project list lives in workspace sidebar)
-- Desktop header bar with the `UsageQuotaRail`, notification bell, channels, theme, voice, and clock controls
+- Desktop header bar with the `NextUp` strip, the `UsageQuotaRail`, notification bell, channels, theme, voice, and clock controls
 - Mobile chrome nodes handed to the workspace: the notification bell and the `MobileUsageIndicator` (icon + bottom sheet over the same `useUsage()` state)
 - Keyboard shortcuts: `Cmd+1` through `Cmd+9` for project switching (holding `Cmd` reveals index hints in `ProjectList`)
 - Server-projected attention feed via `useAttention` (bell sections, badges, interrupts)
@@ -245,6 +245,7 @@ Multi-pane workspace with file explorer, code editor, terminal, and git integrat
 | `usePanelResize.ts` | Drag-to-resize of a tree split |
 | `WorkspaceEditorColumn.tsx` | Editor pane: tab bar + breadcrumbs + editor area |
 | `WorkspaceEditorArea.tsx` | Editor, split view, preview, diff, conflict banner, skeleton loaders |
+| `EmptyGroup.tsx` | A group without a tab: the first steps, each with its key |
 | `MarkdownPreview.tsx` | The Markdown preview: sanitized HTML, diagrams, links, scroll sync. Loads with the first preview |
 | `markdown.ts` | Markdown rendering, syntax highlighting, lazy mermaid loader |
 | `GroupTabBar.tsx` | mixed tab strip with editor/terminal tabs, tab context menus, direct split icons, Split menu, drag-reorder |
@@ -257,7 +258,7 @@ Multi-pane workspace with file explorer, code editor, terminal, and git integrat
 | `WorkspaceHistoryList.tsx` | History tab items |
 | `useWorkspaceSessionSection.tsx` | Session tab/search state, list rendering, drag, resume, history JSX |
 | `useResize.ts` | Drag-to-resize hook |
-| `ResizeHandle.tsx` | VResizeHandle + HResizeHandle (solid 3px sash) |
+| `ResizeHandle.tsx` | VResizeHandle + HResizeHandle (the gap between two panes, or a line inside one) |
 | `WorkspaceSidebar.tsx` | GitChangeItem component — status pill badges, active left accent border |
 | `CompareRefPicker.tsx` | Vertical two-row ref selector (base/compare) with swap animation, opens RefSearchDropdown |
 | `RefSearchDropdown.tsx` | Search-first ref picker dropdown — filter tabs (All/Branches/Tags/Commits), fuzzy search, grouped sections, keyboard nav, relative dates + author on commits |
