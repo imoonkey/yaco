@@ -6,8 +6,8 @@ export interface ProviderUiConfig {
   terminal: {
     // Codex writes prose in a light gray that is hard to read on the background of the editor.
     minimumContrastRatio: number
-    // The server answers the OSC 10/11/12 queries of Codex. The other queries stop here, or the
-    // shell shows the answer as text.
+    // The server answers the OSC 10/11/12 queries of Codex; its `false` is a fallback. Those of
+    // Claude and a shell stop here, or the answer shows as text. An unknown provider passes.
     suppressOscColorReportQuery: boolean
   }
   canStart: boolean

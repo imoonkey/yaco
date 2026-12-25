@@ -390,7 +390,7 @@ export function start(provider: string, args: string[]): SessionState {
     startOscColorQueryResponder(resolvedName);
   }
 
-  // Read again before the write: a hook can have changed the state.
+  // The wrapper can need some time to start the agent process, so look again for up to 3 s.
   let pid: number | null = null;
   const pidDeadline = Date.now() + 3000;
   while (Date.now() < pidDeadline) {
