@@ -25,7 +25,8 @@ export type ChatItem = { key: string; ts: string | null; leaves?: number; folder
   | { kind: 'subagent'; callId: string; name: string; role?: string; agentId?: string }
   /** What it does from here on. It draws nothing: `subagents.ts` joins it to its row. */
   | { kind: 'subagent_state'; agentId: string; callId?: string; state: 'running' | 'done' | 'failed' | 'stopped'; durationMs?: number }
-  | { kind: 'turn_end'; durationMs: number }
+  /** `isPlain`: it has no line. */
+  | { kind: 'turn_end'; durationMs: number; isPlain?: true }
   | { kind: 'tool'; callId: string; action: ToolAction; name: string; summary: string; isDescribed?: true; input: string; path?: string }
   | { kind: 'tool_result'; callId: string; text: string; isError: boolean; diff?: Diff; exitCode?: number; durationMs?: number }
 )
@@ -81,6 +82,9 @@ export const offsetOf = (item: ChatItem): number => Number.parseInt(item.key, 10
 
 const isHidden = (item: ChatItem): item is ItemOf<HiddenKind> =>
   item.kind === 'branch' || item.kind === 'subagent_state' || item.kind === 'compact_sizes'
+
+/** It says no more than the rows around it. */
+const isAside = (item: ChatItem): boolean => item.kind === 'turn_end' || (item.kind === 'notice' && item.finished !== undefined)
 
 /** The other kinds answer nothing, so what was the last event before them still is. */
 const isEvent = (item: ChatItem): boolean => item.kind !== 'info' && item.kind !== 'turn_end' && !isHidden(item)
@@ -148,7 +152,17 @@ export function mergeNewer(held: Transcript | null, page: ChatPage): Transcript 
 
 export function mergeOlder(held: Transcript, page: ChatPage): Transcript | null {
   if (page.logId !== held.logId || page.end !== held.start) return null
-  return { ...held, items: [...page.items, ...held.items], start: page.start }
+  return { ...held, items: [...page.items, ...asDrawn(held.items)], start: page.start }
+}
+
+/** What is above decides if these two are drawn. The rows below the reader must stay the same when
+ * more comes in above, so each keeps what was decided without it. */
+function asDrawn(items: ChatItem[]): ChatItem[] {
+  const drawn = new Set(toBlocks(liveItems(items)).map(({ key }) => key))
+  return items.map((item) => {
+    if (item.kind === 'notice' && item.finished !== undefined && drawn.has(item.key)) return { ...item, finished: undefined }
+    return item.kind === 'turn_end' && !item.isPlain && !drawn.has(item.key) ? { ...item, isPlain: true } : item
+  })
 }
 
 /** Without what was taken back or rewound. For drawing only: a left record still proves that a
@@ -214,7 +228,7 @@ export function toBlocks(items: ChatItem[]): ChatBlock[] {
     if (item.kind === 'compact_sizes') sizes = ` · ${formatTokens(item.before)} → ${formatTokens(item.after)} tokens`
     if (item.kind === 'tool_result' || isHidden(item)) continue
     if (item.kind === 'turn_end') {
-      const at = item.durationMs < TURN_END_MIN_MS ? null : answerStart(blocks, turnFrom)
+      const at = item.isPlain || item.durationMs < TURN_END_MIN_MS ? null : answerStart(blocks, turnFrom)
       if (at !== null) blocks.splice(at, 0, { kind: 'message', key: item.key, item })
       turnFrom = blocks.length
       continue
@@ -420,7 +434,7 @@ export function visibleTail(page: ChatPage, sent: SentMessage[], preview: LiveTe
   sent: SentMessage[]; preview: LiveText | null; hasNew: boolean
 } {
   if (!frozen) return { sent, preview, hasNew: false }
-  const logged = page.items.some(item => !isHidden(item) && offsetOf(item) >= frozen.end)
+  const logged = page.items.some(item => !isHidden(item) && !isAside(item) && offsetOf(item) >= frozen.end)
   const written = preview !== null && preview.text !== frozen.preview?.text
   const sentSince = sent.some(({ id }) => !frozen.sent.some(held => held.id === id))
   return { sent: frozen.sent, preview: frozen.preview, hasNew: logged || written || sentSince }

@@ -110,6 +110,17 @@ describe('page merge', () => {
   it('puts an older page in front', () => {
     expect(mergeOlder(now, page(20, 100, [user(20)]))).toEqual(held(20, 200, [user(20), user(100)]))
   })
+  it('an older page changes no row below it: none comes in and none goes', () => {
+    const done: ChatItem = { key: '110:0', ts: null, kind: 'notice', text: 'Agent "Look" finished', finished: 's' }
+    const now = held(100, 200, [reply(100), done, user(120), reply(130), turnEnd(140), tool(150, 'b'), reply(160), turnEnd(170)])
+    const start: ChatItem = { key: '30:0', ts: null, kind: 'subagent', callId: 's', name: 'Look' }
+    const drawn = (items: ChatItem[]) => toBlocks(items).map(({ key }) => key)
+    const joined = mergeOlder(now, page(20, 100, [user(20), start, tool(40, 'a')]))!
+    expect(drawn(joined.items)).toEqual(['20:0', '30:0', '40:0', ...drawn(now.items)])
+    const again = mergeOlder(joined, page(0, 20, [tool(1, 'c')]))!
+    expect(again.items.slice(1)).toEqual(joined.items)
+    expect(again.items.slice(1).every((item, i) => item === joined.items[i])).toBe(true)
+  })
   it('refuses an older page that does not join', () => {
     expect(mergeOlder(now, page(20, 90, []))).toBeNull()
     expect(mergeOlder(now, page(20, 100, [], 'other'))).toBeNull()
@@ -354,6 +365,10 @@ describe('frozen tail', () => {
   it('hides what arrived after the freeze and says so', () => {
     expect(visibleTail(now, [], null, { end: 200, sent, preview: null })).toEqual({ sent, preview: null, hasNew: true })
     expect(visibleItems(now.items, 200)).toEqual([user(100)])
+  })
+  it('has nothing new for a line that says no more than a row', () => {
+    const done: ChatItem = { key: '210:0', ts: null, kind: 'notice', text: 'Agent "Look" finished', finished: 's' }
+    expect(visibleTail(page(100, 300, [user(100), done, turnEnd(220)]), [], null, { end: 200, sent: [], preview: null }).hasNew).toBe(false)
   })
   it('has nothing new while the log does not grow', () => {
     expect(visibleTail(now, [], null, { end: 300, sent, preview: null }).hasNew).toBe(false)
