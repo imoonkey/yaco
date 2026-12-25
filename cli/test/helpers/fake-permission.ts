@@ -13,6 +13,8 @@ export class FakePermission {
   keys: string[] = [];
   taken: Taken | null = null;
   cursor = 0;
+  /** Claude in its fullscreen renderer, while its user reads further up. */
+  isScrolledUp = false;
   readonly provider: "claude" | "codex";
   readonly permission: CallPermission;
   readonly agentType?: string;
@@ -33,6 +35,8 @@ export class FakePermission {
     if (!this.open) return;
     const rows: Taken[] = ["once", "always", "denied"];
     if (key === "Down") this.cursor = Math.min(2, this.cursor + 1);
+    else if (key === "PageUp") this.isScrolledUp = this.provider === "claude";
+    else if (key === "C-End") this.isScrolledUp = false;
     else if (key === "Up") this.cursor = Math.max(0, this.cursor - 1);
     else if (key === "Escape") this.taken = "denied";
     else if (key === "Enter") this.taken = rows[this.cursor]!;
@@ -54,6 +58,7 @@ export class FakePermission {
   screen(): string {
     const rule = "─".repeat(this.width);
     if (!this.open) return `${rule}\n${this.provider === "codex" ? "\x1b[1m›\x1b[0m " : "❯ "}\n${rule}\n  status`;
+    if (this.isScrolledUp) return `old text\n  Waiting for your answer (ctrl+end) ↓\n${rule}`;
     return this.provider === "claude" ? this.claude(rule) : this.codex();
   }
 

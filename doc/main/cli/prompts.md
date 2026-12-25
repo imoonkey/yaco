@@ -117,7 +117,7 @@ A hook can be lost: `yaco` was missing in an install, or the process was killed.
 
 `matchPrompt` gives the one open record that the screen shows. It gives none, with a reason, when a record is for Terminal only, a file cannot be read, there are more than 32 files, or two records look equal. With several open records it also gives none when one of them cannot be compared (`permissionOf` or `questionsOf` has nothing): its dialog can look like that of another. A permission also needs that no other open request `couldShow` in this dialog: that check ignores all spaces and where a text stands, and of a file it takes only the name. So two requests that a wrap, or a command with the words of a dialog in it, makes look alike get no key. A question of a subagent also stays in Terminal: how a TUI names the asker was never seen. So do several questions with the same key: Claude reports the answers by the text of the question, Codex by its id. So does a Codex question with less than 3 s left, or with a countdown that a narrow pane cuts off: Codex would close it itself, and the last key would go to what comes next.
 
-Claude can hide an open dialog (`hidden-dialog.ts`): its user reads further up in the fullscreen renderer ("Waiting for your answer"), or opened the transcript with ctrl+o ("dialog waiting"). Then the reason says what to do in the terminal, the next poll finds the dialog, and a plain `yaco agent send` is refused: the text would be lost, or stay in the dialog without its Enter.
+Claude can hide an open dialog (`hidden-dialog.ts`): its user reads further up in the fullscreen renderer ("Waiting for your answer"), or opened the transcript with ctrl+o ("dialog waiting"). Then the reason says what to do in the terminal, the next poll finds the dialog, and a plain `yaco agent send` is refused: the text would be lost, or stay in the dialog without its Enter. For the scrolled one the view has `isScrolledUp`, and Chat a button that sends `show`: one Ctrl+End, only while the screen says that it is scrolled up. Checked live: in a permission, a question and a plan that key moves no row, no cursor and no text.
 
 `readPromptView` is the exported read for `GET /api/sessions/:handle/prompt`, and gives `prompt` in `yaco agent status <name> --json`. It uses the same function, so Chat offers only what the command accepts. `agentId`, from the name of the record file, leads Chat to the transcript of the subagent that asks.
 
@@ -128,6 +128,7 @@ yaco agent answer <name> --stdin --json
 { "id": "…", "answers": [{ "options": [0, 2], "text": "…" }] }
 { "id": "…", "decision": "allow" }
 { "id": "…", "decision": "deny", "text": "…" }
+{ "id": "…", "show": true }
 ```
 
 A permission request takes `allow` (once) or `deny`. There is no "always allow". Only a [plan](#plans) takes a `text` (with `deny`) or a `row` (with `allow`).

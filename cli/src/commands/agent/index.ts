@@ -454,11 +454,12 @@ export async function handleAgent(
       if (!name || parsed.positional.length !== 1 || !parsed.options.stdin) {
         throw new CliError(ErrCode.USAGE, "yaco agent answer <name> --stdin");
       }
-      const sent = await answer(name, parseAnswerRequest(readAllStdin()));
+      const request = parseAnswerRequest(readAllStdin());
+      const sent = await answer(name, request);
       return dual(
         parsed.options.json || opts.json,
         sent ? {} : { already: true },
-        () => (sent ? `answered ${name}\n` : `${name} already has this answer\n`),
+        () => ("show" in request ? `no answer was sent to ${name}\n` : sent ? `answered ${name}\n` : `${name} already has this answer\n`),
       );
     }
 

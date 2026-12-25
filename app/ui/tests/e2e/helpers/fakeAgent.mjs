@@ -53,9 +53,9 @@ const question = () => provider === 'claude'
   ? [RULE, ' Do you want to proceed?', ' ❯ 1. Yes', '   2. No', ' esc to cancel', RULE]
   : ['  Would you like to run it?', '\x1b[1;7m› 1. Yes, proceed (y)\x1b[0m', '  2. No', '  Press enter to confirm']
 const draw = () => process.stdout.write(`\x1b[H\x1b[J${asked ? asked.screen().replaceAll('\n', '\r\n') : ['FAKE AGENT READY', ...(dialog ? question() : box())].join('\r\n')}`)
-const KEYS = { '\x1b[A': 'Up', '\x1b[B': 'Down', '\t': 'Tab', ' ': 'Space', '\r': 'Enter', '\x1b': 'Escape', 1: '1', 2: '2', 3: '3', y: 'y' }
+const KEYS = { '\x1b[5~': 'PageUp', '\x1b[1;5F': 'C-End', '\x1b[A': 'Up', '\x1b[B': 'Down', '\t': 'Tab', ' ': 'Space', '\r': 'Enter', '\x1b': 'Escape', 1: '1', 2: '2', 3: '3', y: 'y' }
 function answer(data) {
-  for (const [part, pasted] of data.matchAll(/\x1b\[200~([^]*?)\x1b\[201~|\x1b\[[AB]|[^]/g)) {
+  for (const [part, pasted] of data.matchAll(/\x1b\[200~([^]*?)\x1b\[201~|\x1b\[(?:[AB]|5~|1;5F)|[^]/g)) {
     if (pasted !== undefined) asked.paste(pasted.replaceAll('\r', '\n'))
     else if (KEYS[part]) asked.press(KEYS[part])
   }

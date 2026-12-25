@@ -5,6 +5,7 @@ import { PlanCard } from './PlanCard'
 import { FromSubagent, OpenTerminal, Reason, type OpenAgent } from './promptParts'
 import { QuestionFields } from './QuestionFields'
 import { isComplete, NO_CHOICE, updateChatSession, useChatSession, type PromptChoice } from './sessionStore'
+import { answerPrompt } from '../hooks/useApi'
 import { usePrompt } from './usePrompt'
 import { showHidden } from './showHidden'
 import { useReply, type ReplyTarget } from './useReply'
@@ -50,6 +51,14 @@ export function PromptCard({ session, visible, onOpenAgent }: { session: AgentSe
             onAnswered={setAnsweredId} reload={reload} onOpenAgent={onOpenAgent}
           />
         )}
+      {prompt?.id && prompt.isScrolledUp && (
+        <button
+          type="button" onClick={() => void answerPrompt(session.name, prompt.id!, { show: true }).then(reload, e => console.warn('[chat] cannot scroll the terminal down:', e))}
+          className="chat-primary-button chat-question-button shrink-0 self-end mt-2 px-3 text-ui-md font-medium cursor-pointer"
+        >
+          Scroll terminal down
+        </button>
+      )}
     </>
   )
 }

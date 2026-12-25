@@ -1,6 +1,7 @@
 ## 2026-12-25: A plan is answered in Chat in the fullscreen renderer of Claude too
 
 - **Fix:** Chat gave only "Open Terminal" for a plan when Claude ran with `tui: fullscreen`. The dialog is read in both renderers now, also when the plan is scrolled in its window.
+- When the user scrolled up in Claude, the open request is hidden: Chat says so and has a button that scrolls down. **Fix:** `yaco agent send` said "sent" there, and the text was lost.
 - -> See: [prompts.md](main/cli/prompts.md#plans)
 
 ## 2026-12-25: Plans and pictures in the chat, an editor that keeps its place, and an easier first hour

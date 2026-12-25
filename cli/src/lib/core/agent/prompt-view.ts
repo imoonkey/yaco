@@ -36,6 +36,8 @@ export interface PromptView {
   agentId?: string;
   answerable: boolean;
   reason?: string;
+  /** Only a scroll in the terminal hides it. */
+  isScrolledUp?: true;
   note?: string;
 }
 
@@ -138,6 +140,7 @@ export function viewPrompt(prompts: OpenPrompts, results: PromptResult[], rawScr
     ...(record?.agentId ? { agentId: record.agentId } : {}),
     answerable: reason === undefined,
     ...(reason ? { reason } : {}),
+    ...(record && reason === REASONS.scrolledUp ? { isScrolledUp: true } : {}),
     ...(note ? { note } : {}),
   };
 }

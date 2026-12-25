@@ -504,3 +504,45 @@ it("a user who reads further up hides the dialog, and the reason says so", async
   show(tui);
   expect(view()).toMatchObject({ answerable: true });
 });
+
+describe("show", () => {
+  const scrolledUp = readFileSync(new URL("../../fixtures/screens/dialog/claude-scrolled-up-narrow.ansi", import.meta.url), "utf-8");
+  const showIt = (id = open()[0]!.id) => answer("worker", { id, show: true });
+  let keys: string[];
+  const scroll = () => {
+    keys = [];
+    m.screen = () => scrolledUp;
+    m.press = (key) => { keys.push(key); };
+  };
+
+  it("scrolls down with one key that answers nothing, each time", async () => {
+    await start("claude");
+    scroll();
+    expect(view()).toMatchObject({ isScrolledUp: true, answerable: false });
+    await showIt();
+    await showIt();
+    expect(keys).toEqual(["C-End", "C-End"]);
+    expect(readResultsSync("worker")).toEqual([]);
+    expect(log()).toEqual([]);
+    expect(readState("worker")).toMatchObject({ status: "blocked" });
+  });
+
+  it("sends no key when the dialog shows, the request is another one, or the provider is Codex", async () => {
+    await start("claude");
+    expect(view().isScrolledUp).toBeUndefined();
+    await showIt();
+    expect(tui.keys).toEqual([]);
+    scroll();
+    await showIt("other");
+    writeState({ ...readState("worker")!, provider: "codex" });
+    await showIt();
+    expect(keys).toEqual([]);
+  });
+
+  it("has no answer beside it", () => {
+    expect(parseAnswerRequest('{"id":"p","show":true}')).toEqual({ id: "p", show: true });
+    for (const extra of ['"show":false', '"show":true,"decision":"allow"', '"show":true,"answers":[]', '"show":true,"text":"x"', '"show":true,"row":"x"']) {
+      expect(() => parseAnswerRequest(`{"id":"p",${extra}}`), extra).toThrow("show must be true");
+    }
+  });
+});
