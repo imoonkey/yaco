@@ -254,7 +254,7 @@ export const parentOf = (s: LiveSession, sessions: readonly LiveSession[]): Live
   s.parentSession === undefined ? undefined : sessions.find(({ name }) => name === s.parentSession)
 
 export const canDecide = (parent: LiveSession | undefined): boolean =>
-  parent?.status === 'idle' || parent?.status === 'processing'
+  parent?.status === 'processing' || (parent?.status === 'idle' && parent.idleReason !== 'limit')
 
 const GRACE_MS = 10 * 60 * 1000
 const ANSWER_MAX_CHARS = 200

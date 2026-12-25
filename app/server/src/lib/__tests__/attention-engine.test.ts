@@ -1117,6 +1117,20 @@ describe('a permission request of a child', () => {
     h.engine.stop()
   })
 
+  it('stays with its parent while another child is at the usage limit', async () => {
+    const h = await started()
+    const other = sess({ name: 'other', status: 'idle', idleReason: 'limit', statusEnteredAt: ISO(1_000_000), notice: 'weekly limit', spawnedBy: 'agent', parentSession: 'lead' })
+    await ask(h, [lead, other])
+    expect(h.state.asked).toEqual(['child'])
+    expect(titles(h).map(({ title }) => title)).toEqual(['Usage limit'])
+    expect(h.state.lastSnapshot!.withParent).toEqual(['proj::child'])
+    h.state.nowMs += ASK_PARENT_MS
+    await vi.advanceTimersByTimeAsync(ASK_PARENT_MS)
+    expect(titles(h).map(({ title }) => title)).toEqual(['Needs approval', 'Usage limit'])
+    expect(h.state.interrupts).toEqual(['Usage limit', 'Needs approval'])
+    h.engine.stop()
+  })
+
   it('never reaches the user when it is over in time', async () => {
     const h = await started()
     await ask(h)
@@ -1145,6 +1159,7 @@ describe('a permission request of a child', () => {
     ['is gone', []],
     ['waits for the user too', [{ ...lead, status: 'blocked', blockReason: 'permission' }]],
     ['crashed', [{ ...lead, status: 'crashed' }]],
+    ['is at the usage limit', [{ ...lead, idleReason: 'limit', notice: 'weekly limit' }]],
   ])('goes to the user when the parent %s, before and after it was told', async (_why, parent) => {
     const before = await started()
     await ask(before, parent)

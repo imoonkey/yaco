@@ -2,7 +2,7 @@
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { withSendLock } from "../../lib/core/agent/guarded-input.ts";
-import { validateName, type SessionState } from "../../lib/core/agent/model.ts";
+import { APP_SENDER, validateName, type SessionState } from "../../lib/core/agent/model.ts";
 import { limitMenuOpen } from "../../lib/core/agent/providers/limit-menu.ts";
 import { readState, readStates } from "../../lib/core/agent/session-state.ts";
 import { captureScreen, sendRawKeys } from "../../lib/core/agent/tmux.ts";
@@ -11,7 +11,7 @@ import { assertMayAnswer, send, sender } from "./send.ts";
 
 const MESSAGE = "The usage limit stopped you, and it can be over now. Continue where you stopped.";
 /** Not the user: the answer still belongs to their last message. */
-const YACO: CallingAgent = { handle: "yaco", createdAt: "" };
+const APP: CallingAgent = { handle: APP_SENDER, createdAt: "" };
 
 /** After the menu, Claude starts by itself when results of its background work wait. */
 const OWN_START_MS = 2000;
@@ -71,6 +71,6 @@ export async function continueStopped(names: readonly string[]): Promise<Continu
   };
   await each(closeMenu);
   if (states.length > 0) await new Promise((resolve) => setTimeout(resolve, OWN_START_MS));
-  await each((state) => sendContinue(state, from ?? YACO));
+  await each((state) => sendContinue(state, from ?? APP));
   return { continued: states.map(({ handle }) => handle).filter((name) => !failed.some(({ handle }) => handle === name)), failed };
 }

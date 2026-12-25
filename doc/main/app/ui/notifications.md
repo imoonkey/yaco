@@ -185,7 +185,7 @@ first look, and after the debounce runs `yaco agent ask-parent`. -> See: [prompt
 |---|---|
 | the parent answers in time | sees only "Asked its parent" in the row of the session (`withParent` of the snapshot) |
 | the time is over | gets the row in the bell, the toast and the push |
-| the parent is gone, blocked or crashed, or the command failed | gets them at once |
+| the parent is gone, blocked, crashed or at its usage limit, or the command failed | gets them at once |
 | the session is pinned | gets them at once |
 | the server started again meanwhile | gets them at once, perhaps a second time (only a request younger than 2 minutes) |
 

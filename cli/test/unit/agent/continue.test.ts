@@ -22,7 +22,7 @@ vi.mock("../../../src/lib/core/agent/tmux.ts", async (original) => ({
 const screen = (path: string) => readFileSync(new URL(`../../fixtures/screens/${path}.ansi`, import.meta.url), "utf-8");
 const BOX = screen("box/claude-empty-wide");
 const MENU = screen("dialog/claude-limit-wide");
-const MESSAGE = '<yaco-message from="yaco">\nThe usage limit stopped you, and it can be over now. Continue where you stopped.\n</yaco-message>';
+const MESSAGE = '<yaco-message from="yaco-app">\nThe usage limit stopped you, and it can be over now. Continue where you stopped.\n</yaco-message>';
 const CONFLICT = expect.objectContaining({ code: "CONFLICT" });
 const ENV = { ...process.env };
 let dir: string;

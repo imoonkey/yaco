@@ -330,7 +330,7 @@ the time of now. Start it without a prompt, then `send --wait`.
 
 1. Claude shows a menu at the limit (`/rate-limit-options`), and one of its rows switches to paid credits. When the screen is exactly this menu (`providers/limit-menu.ts`), one Escape closes it. No other key goes to it, and no key goes to any other dialog.
 2. After 2 s, a session that works again gets nothing: Claude starts by itself when results of its background work wait.
-3. Each other one gets one message through the [send guard](#send-guard), marked as from `yaco`, or from the agent that calls. It is no message of the user, so `userAt` stays.
+3. Each other one gets one message through the [send guard](#send-guard), marked as from `yaco-app`, or from the agent that calls. It is no message of the user, so `userAt` stays.
 
 One that fails does not stop the others: `CONFLICT` with `{continued, failed: [{handle, error}]}`. A session that was restored from its log has no reason any more, so `--all` leaves it out. Too early is harmless: the session stops again with the same reason. When the reset is near, Claude shows no menu and goes on by itself at that time.
 
