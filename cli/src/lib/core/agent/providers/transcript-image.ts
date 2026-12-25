@@ -1,5 +1,5 @@
 /** A picture that the user sent, or that the agent read, out of the log. -> See:
- * `doc/main/cli/providers.md#pictures` */
+ * `doc/main/cli/providers.md#one-record` */
 
 import type { FileHandle } from "node:fs/promises";
 import type { Result } from "../../result.ts";

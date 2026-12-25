@@ -454,16 +454,19 @@ So `send` pastes the text and one space, then one path at a time, and waits for 
 
 Both logs have the marks in the text of the message.
 
-### Pictures of a prompt
+### One record
 
-A `user` item has `images`, the count of its pictures. `readChatImage(session, {logId, offset, index})` in `transcript-image.ts` gives one, by the offset in the key of the item, and null when the log of this session has none there. It reads no other file.
+`transcript-record.ts` reads one record of the log of a session, or of one of its subagents (`agent`), by the offset in the key of an item. It gives null when that log has no record there, and reads no other file. A record above 32 MB is refused: to parse it holds the event loop.
 
-| Log | Where the picture is |
-|---|---|
-| Claude | in the record of the prompt, or of the queued prompt, as base64. The TUI can have made it smaller |
-| Codex | in the message to the model (`input_image`), the record before the `UserMessage` item. That item has only the path of a temporary file, which is not read |
+- `readChatText` gives all of an input, an output or a diff that a page has cut (`isCut`). `whole` in `transcript-diff.ts` parses the record without the limits.
+- `readChatImage` (`transcript-image.ts`) gives a picture. `images` of a `user` or a `tool_result` item is their count.
 
-The search for Codex goes back to the `UserMessage` before it, 32 MB at most. A record of Claude above 32 MB is refused: to parse it holds the event loop.
+| Log | Picture of a prompt | Picture that the agent read |
+|---|---|---|
+| Claude | in the record of the prompt, or of the queued prompt, as base64. The TUI can have made it smaller | in the record of the result, when it has only one result |
+| Codex | in the message to the model (`input_image`), the record before the `UserMessage` item. That item has only the path of a temporary file, which is not read | in the output of the call, after the `ImageView` items of that call and in their order. An interrupted call has none |
+
+Each search for Codex reads 32 MB at most.
 
 ## Chat Transcript
 

@@ -44,6 +44,11 @@ export const RECORDS = {
     ],
     /** What the log has of a command while it runs: Codex logs it only at its end. */
     running: (n, command) => [claudeRecord(n, 'assistant', [{ type: 'tool_use', id: `toolu_${n}`, name: 'Bash', input: { command } }])],
+    /** The agent looks at a picture on the disk. */
+    look: (n, path) => [
+      claudeRecord(n, 'assistant', [{ type: 'tool_use', id: `toolu_${n}`, name: 'Read', input: { file_path: path } }]),
+      claudeRecord(n, 'user', [{ type: 'tool_result', tool_use_id: `toolu_${n}`, content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: base64(path) } }] }]),
+    ],
     edit: (n, path, before, after) => [
       claudeRecord(n, 'assistant', [{ type: 'tool_use', id: `toolu_${n}`, name: 'Edit', input: { file_path: path, old_string: before, new_string: after } }]),
       {
@@ -102,6 +107,10 @@ export const RECORDS = {
       status: failed ? 'failed' : 'completed', aggregated_output: output, exit_code: failed ? 1 : 0, duration: { secs: 1, nanos: 0 },
     })],
     running: () => [],
+    look: (n, path) => [
+      codexItem(n, { type: 'ImageView', path }),
+      { ...codexEvent(n, { type: 'custom_tool_call_output', output: [{ type: 'input_image', image_url: `data:image/png;base64,${base64(path)}` }] }), type: 'response_item' },
+    ],
     edit: (n, path, before, after) => [codexItem(n, {
       type: 'FileChange', status: 'completed', stdout: 'Success. Updated the following files.', stderr: '',
       changes: { [path]: { type: 'update', unified_diff: `@@ -1 +1 @@\n-${before}\n+${after}\n`, move_path: null } },
