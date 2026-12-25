@@ -50,7 +50,7 @@ export interface ProjectableSessionState {
 
 const VALID_STATUSES = new Set<string>(["starting", "idle", "processing", "blocked", "crashed"]);
 const VALID_BLOCK_REASONS = new Set<string>(["permission", "question", "trust"]);
-const VALID_SPAWNED_BY = new Set<string>(["user:web", "user:terminal", "agent"]);
+const VALID_SPAWNED_BY = new Set<string>(["user:web", "user:terminal", "agent", "schedule"]);
 
 export function normalizeProjectPath(path: string): string {
   const normalized = normalize(path);

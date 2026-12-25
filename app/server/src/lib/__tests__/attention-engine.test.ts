@@ -892,6 +892,25 @@ describe('engine — which idles interrupt', () => {
     engine.stop()
   })
 
+  it('the run of a schedule is a quiet row, and its question interrupts', async () => {
+    const { engine, state, news, set } = await orchestrator()
+    await engine.start()
+    const run = async (name: string, notice: string) => {
+      const o = { name, spawnedBy: 'schedule' as const }
+      await set(sess({ ...o, status: 'processing', statusEnteredAt: ISO(state.nowMs) }))
+      state.nowMs += MIN
+      const idle = sess({ ...o, status: 'idle', statusEnteredAt: ISO(state.nowMs), notice })
+      state.nowMs += EDGE_DEBOUNCE_MS
+      await set(idle)
+    }
+    await run('watch-1', 'all is well')
+    expect(news).toEqual([])
+    expect(state.lastSnapshot!.ready).toMatchObject([{ message: 'all is well', interrupt: false }])
+    await run('watch-2', 'A job stopped. Start it again?')
+    expect(news).toEqual(['A job stopped. Start it again?'])
+    engine.stop()
+  })
+
   it('a state file with no userAt: a quiet row, and an interrupt after the first message', async () => {
     const { engine, state, news, turn, rests } = await orchestrator()
     await engine.start()

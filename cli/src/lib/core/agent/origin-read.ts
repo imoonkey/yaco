@@ -17,7 +17,7 @@ export interface OriginRecord {
 const READ_CONCURRENCY = 8;
 
 export function isSpawnedBy(value: unknown): value is SpawnedBy {
-  return value === "user:web" || value === "user:terminal" || value === "agent";
+  return value === "user:web" || value === "user:terminal" || value === "agent" || value === "schedule";
 }
 
 export function originPathForSessionId(sessionId: string): string | null {

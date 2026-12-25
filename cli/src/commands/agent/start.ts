@@ -251,9 +251,8 @@ export function deriveSessionLineage(
       ? { spawnedBy: "agent", parentSession: caller.handle, parentCreatedAt: caller.createdAt }
       : { spawnedBy: "agent", parentSession: resolveRenamedHandle(parent) };
   }
-  if (env["YACO_AGENT_SPAWNED_BY"] === "user:web") {
-    return { spawnedBy: "user:web" };
-  }
+  const marker = env["YACO_AGENT_SPAWNED_BY"];
+  if (marker === "user:web" || marker === "schedule") return { spawnedBy: marker };
   const caller = callingAgent({ env });
   if (caller && caller !== "unknown" && readState(caller.handle)?.pane) {
     return { spawnedBy: "agent", parentSession: caller.handle, parentCreatedAt: caller.createdAt };

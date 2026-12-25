@@ -28,7 +28,7 @@ export async function startSession(
       cwd,
       detached: true,
       stdio: ["ignore", "ignore", stderr],
-      env: { ...env, YACO_AGENT_SPAWNED_BY: "user:web" },
+      env: { ...env, YACO_AGENT_SPAWNED_BY: "schedule" },
     });
     let spawnError: Error | undefined;
     child.on("error", (err) => { spawnError = err; });

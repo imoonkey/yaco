@@ -63,7 +63,7 @@ export interface LiveSession {
   exitCode?: number
   blockReason?: string
   idleReason?: 'interrupted'
-  spawnedBy?: 'user:web' | 'user:terminal' | 'agent'
+  spawnedBy?: 'user:web' | 'user:terminal' | 'agent' | 'schedule'
   parentSession?: string
   userAt?: string
   workingSince?: string

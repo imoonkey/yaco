@@ -1,6 +1,6 @@
 # Schedules
 
-A schedule starts an agent session at set times. The session is a normal one: it shows in Sessions, and it notifies as others do.
+A schedule starts an agent session at set times. The session is a normal one: it shows in Sessions, and it notifies as others do, with one difference: its result is a quiet row in "Your turn". Only a question, a permission or a crash interrupts, until the user writes to the session.
 
 ## Owns
 

@@ -67,6 +67,16 @@ it("a message of the user during the turn of a timer counts", async () => {
   expect(isUser()).toBe(true);
 });
 
+it("the prompt of a schedule is not of the user, the next one is", async () => {
+  seed({ spawnedBy: "schedule", userAt: undefined });
+  await hook("UserPromptSubmit", { prompt: "check the run" });
+  expect(readState(H)).toMatchObject({ status: "processing" });
+  expect(readState(H)!.userAt).toBeUndefined();
+  await hook("Stop", {});
+  await hook("UserPromptSubmit", { prompt: "go on", prompt_id: "B" });
+  expect(readState(H)!.userAt).toBeDefined();
+});
+
 it("a prompt without a record is of the user", async () => {
   writeFileSync(log, "");
   await hook("UserPromptSubmit", { prompt: "go on" });

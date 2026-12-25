@@ -27,7 +27,7 @@ interface StateFile {
   blockReason?: "permission" | "question" | "trust"  // only when status === "blocked"; absent there: an unknown startup screen
   idleReason?: "interrupted"                  // present iff status === "idle" from a user interrupt; silent attention edge
   createdAt: string                           // ISO 8601; `start` adds three random digits after the milliseconds, so it is an id
-  spawnedBy?: "user:web" | "user:terminal" | "agent"  // spawn source, captured once at start
+  spawnedBy?: "user:web" | "user:terminal" | "agent" | "schedule"  // spawn source, captured once at start
   parentSession?: string                      // parent handle; present only when spawnedBy === "agent"
   parentCreatedAt?: string                    // `createdAt` of the parent: tells it from a later session of that name
   userAt?: string                             // ISO time of the last message of the user
@@ -75,7 +75,7 @@ A plain `codex` of 0.180 or later runs its hooks in the app-server, with the env
 
 A hook payload names its turn: `prompt_id` in Claude, `turn_id` in Codex. `UserPromptSubmit` opens the turn, and `PreToolUse` too, because the prompt event of a turn can come late or not at all. A prompt that is queued during a turn names that turn, so `startedAt` stays. `setStatus` ends the turn on `idle` and `crashed`, whoever writes that. (The shell fallback of the wrapper changes only the status, so a crashed file can have a `turn`; readers ignore it.) No hook changes a `crashed` session.
 
-`userAt` tells which work the user asked for. A `UserPromptSubmit` sets it, also one during a turn, and so does the answer to a question. These prompts do not count: a [marked message](providers.md#messages-between-agents) of another agent, `<task-notification>` (the end of a background task), and a timer of Claude. The payload of a timer looks like the user; its log record has `promptSource: "system"`, so the hook waits up to 0.5 s for the record of a prompt that opens a turn and then puts the old `userAt` back. With no record the prompt is of the user. A state file of an older version has no `userAt` until the next message.
+`userAt` tells which work the user asked for. A `UserPromptSubmit` sets it, also one during a turn, and so does the answer to a question. These prompts do not count: a [marked message](providers.md#messages-between-agents) of another agent, a `<cross-session-message>` of Claude, `<task-notification>` (the end of a background task), the first prompt of a schedule, and a timer of Claude. The payload of a timer looks like the user; its log record has `promptSource: "system"`, so the hook waits up to 0.5 s for the record of a prompt that opens a turn and then puts the old `userAt` back. With no record the prompt is of the user. A state file of an older version has no `userAt` until the next message.
 
 `turn.question` is what Codex asked with `request_user_input_async`: the first question of the last call. The `PreToolUse` of the call sets it. A `UserPromptSubmit` removes it, also one of the same turn: any message is an answer. It goes with its turn, and stays over a permission. `agent list --json` has it as `question` while the status is `processing` or `blocked`. -> See: [prompts.md](prompts.md#question-tools)
 
@@ -154,7 +154,7 @@ Captured once at `start()` before the first state write, derived from the
 environment (`src/commands/agent/start.ts#deriveSessionLineage`):
 
 - `YACO_AGENT_HANDLE` present → `spawnedBy="agent"`, `parentSession=<resolved handle>`, or the session that calls when `whoami` finds it; only then `parentCreatedAt` is set. The agent wrapper exports `YACO_AGENT_HANDLE=<this session>` for the provider process, so a child `yaco agent start` launched from inside an agent inherits it. A stale parent handle (parent renamed after launch — process env can't be mutated) is normalized through the `.renamed-*` breadcrumb chain via `resolveRenamedHandle()`.
-- `YACO_AGENT_SPAWNED_BY=user:web` (set by the app server in the spawned child env) → `spawnedBy="user:web"`. The wrapper clears this marker before launching the provider so it never leaks into child sessions.
+- `YACO_AGENT_SPAWNED_BY=user:web` (set by the app server in the spawned child env) → `spawnedBy="user:web"`. The wrapper clears this marker before launching the provider so it never leaks into child sessions. `yaco schedule` sets `schedule` in the same way.
 - the caller is [an agent that the user started](#sessions-of-the-user-pane), which has no `YACO_AGENT_HANDLE` → `spawnedBy="agent"`, `parentSession=<it>`;
 - otherwise → `spawnedBy="user:terminal"`.
 

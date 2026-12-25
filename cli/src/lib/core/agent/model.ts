@@ -7,7 +7,7 @@ export type BlockReason = "permission" | "question" | "trust";
 
 export type IdleReason = "interrupted";
 
-export type SpawnedBy = "user:web" | "user:terminal" | "agent";
+export type SpawnedBy = "user:web" | "user:terminal" | "agent" | "schedule";
 
 export interface SessionState {
   handle: string;
