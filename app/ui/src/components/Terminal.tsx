@@ -245,6 +245,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   const onDisconnectRef = useRef(onDisconnect)
   const visibleRef = useRef(visible)
   const takesFocusRef = useRef(takesFocus)
+  const shownSessionRef = useRef(sessionName)
   const resumeConnectionRef = useRef<(() => void) | null>(null)
   const resolvedProvider = inferProvider(provider, sessionName)
   const skin = useSyncExternalStore(subscribeSkin, getSkin)
@@ -804,8 +805,12 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     visibleRef.current = visible
     const term = termRef.current
     if (!visible) term?.blur()
+    const isOther = shownSessionRef.current !== sessionName
+    shownSessionRef.current = sessionName
     if (!sessionName || !visible || !term) return
-    claimFocus(term, takesFocusRef.current)
+    // The session before it ended, and the next key of the user was for that one.
+    if (isOther && takesFocusRef.current !== true) term.blur()
+    else claimFocus(term, takesFocusRef.current)
     resumeConnectionRef.current?.()
   }, [sessionName, visible])
   useLayoutEffect(() => {
