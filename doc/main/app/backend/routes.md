@@ -61,7 +61,7 @@ Images for chat messages (`routes/uploads.ts`, `lib/uploads.ts`). -> See: [../ui
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/api/uploads` | The image is the body, as `application/octet-stream`. → `{name}`, made by the server. 413 over 10 MB, 415 when the content is not PNG, JPEG, GIF or WebP |
+| POST | `/api/uploads` | The image is the body, as `application/octet-stream`. → `{name}`, made by the server. 413 over 10 MB, 415 when the content is not PNG, JPEG, GIF or WebP, 500 with the reason when the disk is full; no part of the file stays |
 | GET | `/api/uploads/:name` | The image, for a thumbnail. 404 when it is not there or the name is not one that the server made |
 
 ### Usage

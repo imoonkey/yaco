@@ -1,11 +1,24 @@
 /** Uploads: what is taken, how it is stored, and when it goes. */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { UPLOAD_MAX_BYTES, UPLOAD_TTL_MS } from '../../lib/constants'
 import { sweepUploads } from '../../lib/uploads'
 import { uploadRoutes } from '../uploads'
+
+const disk = vi.hoisted(() => ({ isFull: false }))
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof import('node:fs/promises')>()
+  return {
+    ...fs,
+    writeFile: async (...args: Parameters<typeof fs.writeFile>) => {
+      if (!disk.isFull) return fs.writeFile(...args)
+      await fs.writeFile(args[0], '', args[2])
+      throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' })
+    },
+  }
+})
 
 const originalHome = process.env.YACO_HOME
 let home: string
@@ -53,6 +66,15 @@ describe('POST /', () => {
   ])('refuses %s with 415 and stores nothing', async (_what, bytes) => {
     expect((await post(bytes)).status).toBe(415)
     expect(existsSync(dir())).toBe(false)
+  })
+
+  it('says that the disk is full, and leaves no empty file', async () => {
+    disk.isFull = true
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+    const answer = await post(PNG)
+    disk.isFull = false
+    expect([answer.status, await answer.json()]).toEqual([500, { error: 'the disk of the server is full' }])
+    expect(readdirSync(dir())).toEqual([])
   })
 
   it('refuses a content type that a page of another origin can send without a preflight', async () => {

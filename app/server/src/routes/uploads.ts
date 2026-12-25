@@ -7,6 +7,11 @@ import { findUpload, mimeOf, saveUpload } from '../lib/uploads'
 
 const app = new Hono()
 
+app.onError((e, c) => {
+  console.error('[uploads]', e)
+  return fail(c, 500, (e as NodeJS.ErrnoException).code === 'ENOSPC' ? 'the disk of the server is full' : e.message)
+})
+
 /** The header is no word on the type: a page of another origin cannot send this one without a
  * preflight, which the server refuses. */
 app.post('/', bodyLimit({
