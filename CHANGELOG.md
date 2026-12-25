@@ -49,7 +49,8 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
   the agent changed the same lines again. The files of a new folder are in Changes, each with its diff.
 - **Words after New.** What you typed while a session started was lost, and each space started one more session.
 - **History.** A session of a worktree went on in the main folder.
-- **Tasks** of a project that has `.yaco/` in its `.gitignore` update in the page without a reload.
+- **Tasks** of a project that has `.yaco/` in its `.gitignore` update at once, not only once a minute.
+- `yaco worktree create` works in a clone that has `main` only at `origin`, and beside a tag named `main`.
 - A tick on one acceptance criterion no longer sets the whole task to done.
 - **Your unsaved text.** A save in one window no longer deletes the unsaved text of another window.
 - **Your files stay.** Two files with the same name that you move into one folder together stay two

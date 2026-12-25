@@ -3,7 +3,7 @@
 - New Claude and New Codex in the bar of the selected worktree start there. The page could not do it before.
 - Start Claude and Start Codex in a ready task: in the worktree of the task, with its id as the prompt, linked to the task. A task gets one agent.
 - A field above the worktree list makes a worktree (`POST /api/worktrees/:project`) and selects it.
-- **Fix:** what is typed right after a click on New reaches the new session. Before, the words were lost and each space started one more session. When the start fails, the page offers the words with Copy.
+- **Fix:** what is typed right after a click on New reaches the new session. Before, the words were lost and each space started one more session. When the start fails, the page offers the words with Copy. An open composition of an input method goes on to its end first.
 - **Fix:** a session of a worktree that goes on from History went on in the main folder.
 - The input of Chat is open while the agent starts; Send waits for the agent.
 - -> See: [sessions-and-terminal.md](main/app/ui/workspace/sessions-and-terminal.md), [routes.md](main/app/backend/routes.md), [components.md](main/app/frontend/components.md)
@@ -13,6 +13,7 @@
 - **Fix:** in a large repository steady writes of an agent held back the list of "Show changes" until they stopped.
 - **Fix:** in a project whose `.gitignore` has `.yaco/`, a change of a task gave no signal: the tasks view stayed old, and a blocked task could come to the bell 90 s late.
 - **Fix:** with a tag named `main`, "Show changes" compared with the tag.
+- **Fix:** `yaco worktree create` failed beside a tag named `main`, and in a clone that has `main` only at `origin`. The gate also takes the branch and not the tag.
 - An attention pass that fails runs again after 5 s, before up to 60 s.
 - -> See: [libs.md](main/app/backend/libs.md), [routes.md](main/app/backend/routes.md#git)
 
