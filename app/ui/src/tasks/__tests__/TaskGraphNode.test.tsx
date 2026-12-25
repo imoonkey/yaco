@@ -36,7 +36,6 @@ function renderNode(props: { isAttentionBlocked?: boolean; isAttentionDone?: boo
         isAttentionBlocked={props.isAttentionBlocked ?? false}
         isAttentionDone={props.isAttentionDone ?? false}
         isCollapsed={false}
-        depCount={0}
         onClick={vi.fn()}
         onOpen={vi.fn()}
         onToggleCollapse={vi.fn()}

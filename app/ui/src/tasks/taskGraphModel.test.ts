@@ -21,7 +21,7 @@ import {
 } from './taskGraphModel'
 import { PX_PER_UNIT, MIN_BAR } from './taskGraphConstants'
 import { buildRail } from './metadataRail'
-import { computeHighlight, computeLinkedTaskIds } from './taskGraphSelection'
+import { computeHighlight, computeLinkedTaskIds, taskOpacity } from './taskGraphSelection'
 
 type Workset = 'active' | 'backlog' | 'archive'
 
@@ -659,6 +659,11 @@ describe('computeHighlight', () => {
     expect([upstreamTaskIds, downstreamTaskIds]).toEqual([new Set(['a']), new Set(['c', 'd'])])
     expect(activeEdgeIds).toEqual(new Set(['a->b', 'b->c', 'c->d']))
     expect(directEdgeIds).toEqual(new Set(['a->b', 'b->c']))
+  })
+
+  it('dims by the distance to the selected task', () => {
+    expect(['b', 'a', 'c', 'd', 'x'].map(id => taskOpacity(id, computeHighlight('b', model)))).toEqual([1, 1, 1, 0.55, 0.22])
+    expect(taskOpacity('x', computeHighlight(null, model))).toBe(1)
   })
 
   it('of a group has the edges of what is in it', () => {

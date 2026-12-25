@@ -35,6 +35,11 @@ function reach(taskId: string, links: Map<string, string[]>): Set<string> {
   return visited
 }
 
+export function taskOpacity(id: string, highlight: HighlightModel): number {
+  if (!highlight.dimUnrelated || highlight.activeTaskIds.has(id) || highlight.directTaskIds.has(id)) return 1
+  return highlight.upstreamTaskIds.has(id) || highlight.downstreamTaskIds.has(id) ? 0.55 : 0.22
+}
+
 export function computeHighlight(selection: Selection, model: TaskGraphModel): HighlightModel {
   if (!selection) return EMPTY_HIGHLIGHT
 

@@ -101,7 +101,6 @@ export function TaskGraphRows({ graph, rows, layout, searchMatchIds, linkedTaskI
               isAttentionBlocked={attentionTaskIds.blocked.has(node.id)}
               isAttentionDone={attentionTaskIds.done.has(node.id)}
               isCollapsed={collapsedTaskIds.has(node.id)}
-              depCount={task.depends.length}
               onClick={onSelectTask}
               onOpen={onOpenTask}
               onToggleCollapse={onToggleCollapse}

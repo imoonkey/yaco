@@ -1,6 +1,6 @@
 import type { GanttBar } from './taskGraphModel'
 import { NODE_HEIGHT } from './taskGraphModel'
-import type { HighlightModel } from './taskGraphSelection'
+import { taskOpacity, type HighlightModel } from './taskGraphSelection'
 import type { TooltipTarget } from './TaskGraphTooltip'
 import { RULER_HEIGHT } from './TaskGanttRuler'
 import {
@@ -17,17 +17,8 @@ import {
   SUMMARY_BAR_OPACITY,
 } from './taskGraphConstants'
 
-type Bar = GanttBar
-
-function barOpacity(id: string, bar: Bar, highlight: HighlightModel): number {
-  if (!highlight.dimUnrelated) return 1
-  if (highlight.activeTaskIds.has(id) || highlight.directTaskIds.has(id) || bar.critical) return 1
-  if (highlight.upstreamTaskIds.has(id) || highlight.downstreamTaskIds.has(id)) return 0.55
-  return 0.22
-}
-
 function LeafBar({ bar, fill, showCritical, isSelected }: {
-  bar: Bar
+  bar: GanttBar
   fill: string
   showCritical: boolean
   isSelected: boolean
@@ -73,7 +64,7 @@ function LeafBar({ bar, fill, showCritical, isSelected }: {
   )
 }
 
-function SummaryBar({ bar, fill, showCritical }: { bar: Bar; fill: string; showCritical: boolean }) {
+function SummaryBar({ bar, fill, showCritical }: { bar: GanttBar; fill: string; showCritical: boolean }) {
   const top = bar.y + NODE_HEIGHT / 2 - SUMMARY_BAR_HEIGHT / 2
   const right = bar.x + bar.width
   const capBottom = top + SUMMARY_BAR_HEIGHT + SUMMARY_CAP_SIZE
@@ -108,7 +99,7 @@ export function GanttBarDefs() {
 
 export function TaskGanttBar({ id, bar, leftWidth, highlight, isSelected, onClick, onOpen, onPointerEnter, onPointerLeave }: {
   id: string
-  bar: Bar
+  bar: GanttBar
   leftWidth: number
   highlight: HighlightModel
   isSelected: boolean
@@ -137,7 +128,7 @@ export function TaskGanttBar({ id, bar, leftWidth, highlight, isSelected, onClic
       })}
       onPointerLeave={onPointerLeave}
       style={{ cursor: 'pointer', transition: 'opacity 150ms ease-out' }}
-      opacity={barOpacity(id, bar, highlight)}
+      opacity={bar.critical ? 1 : taskOpacity(id, highlight)}
     >
       {bar.isSummary
         ? <SummaryBar bar={bar} fill={fill} showCritical={showCritical} />

@@ -1,7 +1,7 @@
 import { memo } from 'react'
 import type { LayoutNode, TaskGraphTask, LayoutGroup } from './taskGraphModel'
 import { NODE_HEIGHT } from './taskGraphModel'
-import type { HighlightModel } from './taskGraphSelection'
+import { taskOpacity, type HighlightModel } from './taskGraphSelection'
 import type { TooltipTarget } from './TaskGraphTooltip'
 import { getWorktreeColor } from './taskGraphConstants'
 import { StateShape } from './shared/StateDot'
@@ -36,14 +36,6 @@ function fitTitle(title: string, width: number): string {
   return `${chars.slice(0, fits).join('').trimEnd()}…`
 }
 
-function getNodeOpacity(node: LayoutNode, highlight: HighlightModel): number {
-  if (!highlight.dimUnrelated) return 1
-  const { id } = node
-  if (highlight.activeTaskIds.has(id) || highlight.directTaskIds.has(id)) return 1
-  if (highlight.upstreamTaskIds.has(id) || highlight.downstreamTaskIds.has(id)) return 0.55
-  return 0.22
-}
-
 function getNodeFill(node: LayoutNode, highlight: HighlightModel): string {
   if (highlight.upstreamTaskIds.has(node.id)) return 'var(--sol-orange)'
   if (highlight.downstreamTaskIds.has(node.id)) return 'var(--sol-cyan)'
@@ -55,7 +47,7 @@ function getNodeFillOpacity(node: LayoutNode, highlight: HighlightModel): number
   return 1
 }
 
-export const TaskGraphNode = memo(function TaskGraphNode({ node, task, group, highlight, isSelected, isSearchMatch, agentLooks, isLinkedToActiveSession, isAttentionBlocked, isAttentionDone, isCollapsed, depCount, onClick, onOpen, onToggleCollapse, onPointerEnter, onPointerLeave }: {
+export const TaskGraphNode = memo(function TaskGraphNode({ node, task, group, highlight, isSelected, isSearchMatch, agentLooks, isLinkedToActiveSession, isAttentionBlocked, isAttentionDone, isCollapsed, onClick, onOpen, onToggleCollapse, onPointerEnter, onPointerLeave }: {
   node: LayoutNode
   task: TaskGraphTask
   group?: LayoutGroup
@@ -67,7 +59,6 @@ export const TaskGraphNode = memo(function TaskGraphNode({ node, task, group, hi
   isAttentionBlocked: boolean
   isAttentionDone: boolean
   isCollapsed: boolean
-  depCount: number
   onClick: (id: string) => void
   onOpen: (id: string) => void
   onToggleCollapse: (id: string) => void
@@ -75,15 +66,15 @@ export const TaskGraphNode = memo(function TaskGraphNode({ node, task, group, hi
   onPointerLeave: () => void
 }) {
   // A task of the active terminal session stays readable also when a selection dims the others.
-  const opacity = isLinkedToActiveSession ? 1 : getNodeOpacity(node, highlight)
+  const opacity = isLinkedToActiveSession ? 1 : taskOpacity(node.id, highlight)
 
   const strokeColor = isSearchMatch ? 'var(--sol-violet)' : isSelected ? 'var(--sol-accent)' : 'var(--sol-border)'
   const strokeW = isSearchMatch || isSelected ? 1.5 : 1
 
-  const hasGroupAffordances = task.hasChildren
-  const chevronWidth = hasGroupAffordances ? 18 : 0
+  const chevronWidth = task.hasChildren ? 18 : 0
   const estimateWidth = task.estimate ? 4 + 7 * task.estimate.length : 0
   const progressText = group ? `${group.progress.done}/${group.progress.total}` : ''
+  const rightLabel = task.hasChildren ? progressText : task.depends.length || ''
   // Reserved also without a count, so that the metadata of all rows ends at the same edge.
   const rightLabelWidth = Math.max(32, progressText.length * COUNT_CHAR_W + 5)
 
@@ -218,7 +209,7 @@ export const TaskGraphNode = memo(function TaskGraphNode({ node, task, group, hi
         />
       )}
 
-      {hasGroupAffordances && (
+      {task.hasChildren && (
         <g
           onClick={(e) => { e.stopPropagation(); onToggleCollapse(node.id) }}
           onDoubleClick={(e) => { e.stopPropagation() }}
@@ -266,7 +257,7 @@ export const TaskGraphNode = memo(function TaskGraphNode({ node, task, group, hi
       </clipPath>
 
       <text
-        x={node.x + chevronWidth + 24 + estimateWidth}
+        x={titleTextX}
         y={titleY}
         fontSize={TITLE_FONT_SIZE}
         fontWeight={400}
@@ -277,7 +268,7 @@ export const TaskGraphNode = memo(function TaskGraphNode({ node, task, group, hi
         {fitTitle(task.title, clipRight - titleTextX)}
       </text>
 
-      {hasGroupAffordances && progressText && (
+      {rightLabel && (
         <text
           x={node.x + node.width - 10}
           y={titleY}
@@ -285,23 +276,9 @@ export const TaskGraphNode = memo(function TaskGraphNode({ node, task, group, hi
           fontWeight={400}
           textAnchor="end"
           fill={'var(--sol-muted)'}
-          opacity={0.85}
+          opacity={task.hasChildren ? 0.85 : 0.75}
         >
-          {progressText}
-        </text>
-      )}
-
-      {!hasGroupAffordances && depCount > 0 && (
-        <text
-          x={node.x + node.width - 10}
-          y={titleY}
-          fontSize={COUNT_FONT_SIZE}
-          fontWeight={400}
-          textAnchor="end"
-          fill={'var(--sol-muted)'}
-          opacity={0.75}
-        >
-          {depCount}
+          {rightLabel}
         </text>
       )}
 
