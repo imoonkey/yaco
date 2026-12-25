@@ -296,6 +296,9 @@ async function startClient(): Promise<void> {
 
   void ensureAuthLoaded().then(() => {
     setState({ boundChat: BOUND_CHAT_JID ?? getAuthSnapshot().tofuBound ?? undefined })
+  }, (e: Error) => {
+    console.error(`[whatsapp] ${e.message}`)
+    setState({ error: e.message })
   })
 
   if (!BOUND_CHAT_JID) {

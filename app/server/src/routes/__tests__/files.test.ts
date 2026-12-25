@@ -5,6 +5,8 @@ import { execFileSync } from 'child_process'
 import { basename, join } from 'path'
 import { tmpdir } from 'os'
 
+vi.mock('../../lib/constants', async (original) => ({ ...await original<typeof import('../../lib/constants')>(), SEARCH_INDEX_BUDGET: 50 }))
+
 // Mock loadProjects to return a test project pointing to our temp dir
 let testProjectPath: string
 vi.mock('../../lib/projects', () => ({
@@ -14,7 +16,7 @@ vi.mock('../../lib/projects', () => ({
 // Import the file routes (after mocks are set up)
 const { fileRoutes } = await import('../files')
 const { clearColocatedReposCache } = await import('../../lib/colocatedRepos')
-const { FILE_SIZE_LIMIT, RAW_FILE_SIZE_LIMIT } = await import('../../lib/constants')
+const { FILE_SIZE_LIMIT, RAW_FILE_SIZE_LIMIT, SEARCH_INDEX_BUDGET } = await import('../../lib/constants')
 
 describe('POST /:project/create-file', () => {
   beforeEach(async () => {
@@ -193,6 +195,19 @@ describe('GET /:project/search-index — symlinked directories', () => {
       const entries = await fetchIndex()
       const paths = entries.map(e => e.path)
       expect(paths).toContain('linked/inside.txt')
+    } finally {
+      await rm(target, { recursive: true, force: true })
+    }
+  })
+
+  it('stops in a linked directory at the limit of the index', async () => {
+    const target = await mkdtemp(join(tmpdir(), 'workflow-target-'))
+    try {
+      await Promise.all(Array.from({ length: SEARCH_INDEX_BUDGET + 5 }, (_, i) => writeFile(join(target, `${i}`), '')))
+      await symlink(target, join(testProjectPath, 'linked'))
+      await writeFile(join(testProjectPath, 'own.txt'), '')
+      const linked = (await fetchIndex()).filter(e => e.path.startsWith('linked/'))
+      expect(linked).toHaveLength(SEARCH_INDEX_BUDGET)
     } finally {
       await rm(target, { recursive: true, force: true })
     }

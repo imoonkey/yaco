@@ -91,7 +91,8 @@ mid-layer `yaco agent claude ...` is rejected with USAGE (canonical is
 **Internal slash commands:** provider-title sync (`/rename <handle>`) uses
 `sendKeysWhenInputEmpty()` in `guarded-input.ts`. If the input box is open and empty,
 the command is sent immediately; else YACO queues a detached `_send-when-input-empty`
-helper, so the caller can return while the command waits for a safe prompt.
+helper, so the caller can return while the command waits for a safe prompt. The helper takes only a
+slash command: any other text would arrive without the mark of its sender.
 
 **Send guard:** no key goes to a session without a look at its screen, under one lock.
 -> See: [state-contract.md](state-contract.md#send-guard)

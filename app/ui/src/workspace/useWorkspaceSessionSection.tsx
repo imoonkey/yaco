@@ -258,6 +258,7 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
         const label = session && (waitLabel(session) ?? besideWork(session))
         if (!label) return []
         const wait = sessionsMgr.getSessionWait(name)
+        if (wait?.kind === 'with-parent') return []
         return [{ text: `${name}: ${label}`, inBell: wait ? 0 : 1, since: wait?.since ?? Date.parse(session.statusEnteredAt ?? '') }]
       })
       .sort((a, b) => a.inBell - b.inBell || a.since - b.since)
@@ -289,7 +290,8 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
         rollupBadge={hasChildren && isCollapsed ? sessionsMgr.getSessionBadge(s.name) : null}
         ask={askOf(row)}
         yourTurn={sessionsMgr.getSessionWait(s.name)?.kind === 'ready'}
-        waitSince={sessionsMgr.getSessionWait(s.name)?.since}
+        withParent={sessionsMgr.getSessionWait(s.name)?.kind === 'with-parent'}
+        waitSince={sessionsMgr.getSessionWait(s.name)?.since || undefined}
         lines={lines}
         shortcutIndex={shortcutIndex}
         searchMatch={liveSearchMatches.get(s.name)}
@@ -319,7 +321,9 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
     if (members.length === 0) continue
     // The numbers of the waiting sessions add up to the badge of the project. A child of another
     // project counts there.
-    const waits = present.flatMap(row => (row.session.project === opts.projectName && sessionsMgr.getSessionWait(row.session.name)) || [])
+    const waits = present
+      .flatMap(row => (row.session.project === opts.projectName && sessionsMgr.getSessionWait(row.session.name)) || [])
+      .filter(wait => wait.kind !== 'with-parent')
     const tone = waits.some(wait => wait.kind === 'needs-you') ? 'var(--sol-orange)' : 'var(--sol-yellow)'
     const folded = group === 'Quiet' && quietFolded && !searchActive
     const label = (

@@ -44,7 +44,7 @@ Options:
                    ~/.agents/skills symlink
   --skip-doctor    Do not run \`yaco doctor\` after install
   --dry-run        Print planned actions to stderr without changing files
-  --repo <path>    Override the repo root (default: \$YACO_REPO_ROOT or cwd)
+  --repo <path>    The yaco checkout to install from (default: \$YACO_REPO_ROOT)
   --bin-dir <path> Override the bin dir for legacy symlink cleanup
                    (default: \$YACO_BIN_DIR or \$HOME/.local/bin)
   --force          Overwrite existing global links + project registry entry
@@ -117,11 +117,9 @@ function parseOpts(argv: string[]): InstallOptions {
   return out;
 }
 
-function resolveRepoRoot(opt?: string): string {
-  if (opt && opt.length > 0) return resolve(opt);
-  const env = process.env["YACO_REPO_ROOT"];
-  if (env && env.length > 0) return resolve(env);
-  return resolve(process.cwd());
+function namedRepo(opt?: string): string | undefined {
+  const named = opt || process.env["YACO_REPO_ROOT"];
+  return named ? resolve(named) : undefined;
 }
 
 function resolveBinDir(opt?: string): string {
@@ -476,7 +474,8 @@ async function runDoctor(
 }
 
 export async function runInstall(opts: InstallOptions): Promise<InstallReport> {
-  const repoRoot = resolveRepoRoot(opts.repoRoot);
+  const named = namedRepo(opts.repoRoot);
+  const repoRoot = named ?? process.cwd();
   const binDir = resolveBinDir(opts.binDir);
   const yacoHome = getYacoHome();
   const actions: string[] = [];
@@ -509,11 +508,15 @@ export async function runInstall(opts: InstallOptions): Promise<InstallReport> {
   removeLegacySymlink(join(binDir, "mt"), actions, opts.dryRun);
   removeLegacySymlink(join(binDir, "multmux"), actions, opts.dryRun);
 
-  if (!opts.cliOnly) {
+  // `npm install` runs scripts of the checkout, and the current folder can belong to anybody.
+  const isGuess = named === undefined && isYacoCheckout(repoRoot);
+  if (isGuess) actions.push(`skipped npm install and registry: for this checkout, use \`--repo ${repoRoot}\``);
+
+  if (!opts.cliOnly && !isGuess) {
     installWorkspaceDeps(repoRoot, actions, opts.dryRun);
   }
 
-  if (!opts.noRegistry) {
+  if (!opts.noRegistry && !isGuess) {
     if (isYacoCheckout(repoRoot)) {
       upsertRegistry(repoRoot, opts.force, actions, opts.dryRun);
     } else {

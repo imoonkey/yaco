@@ -7,6 +7,7 @@ import { CliError, ErrCode } from "../../errors.ts";
 import { usageCacheFile } from "../../paths/yaco-home.ts";
 import { writePrivateJson } from "../../replace-file.ts";
 import { autosaveAccount, credentialFile, liveHome, profileFile, stopRequested, withLiveProfile, withProfile } from "../accounts.ts";
+import { userHome } from "./provider-home.ts";
 import { refreshCommand } from "./refresh-command.ts";
 
 export interface UsageWindow {
@@ -166,6 +167,7 @@ function spawnCodexAppServer(home: string = liveHome("codex"), live = true): Cod
   const appServer = ["app-server", "--listen", "stdio://"];
   const [command, args] = live ? ["codex", appServer] : refreshCommand("codex", appServer);
   const child = spawn(command, args, {
+    cwd: userHome(), // Not a repository, whose configuration it would read.
     env: { ...process.env, CODEX_HOME: home },
     detached: true,
   });
@@ -634,6 +636,7 @@ function refreshClaude(home: string): Promise<void> {
   const [command, args] = refreshCommand("claude", ["auth", "status"]);
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
+      cwd: userHome(),
       env: { ...process.env, CLAUDE_CONFIG_DIR: home },
       stdio: "ignore",
       detached: true, // As the Codex app-server above.

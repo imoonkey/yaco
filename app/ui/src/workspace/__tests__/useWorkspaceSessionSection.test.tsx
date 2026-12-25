@@ -185,6 +185,14 @@ describe('useWorkspaceSessionSection', () => {
     expect(screen.getByText('worker: Needs approval')).toBeTruthy()
   })
 
+  it('counts nothing as waiting while the parent has the request', () => {
+    render(<Harness sessions={[makeSession('lead', 'idle'), { ...makeSession('worker', 'blocked', 'lead'), blockReason: 'permission' }]} waits={{ worker: { kind: 'with-parent', since: 0 } }} />)
+    expect(screen.getByText('Asked its parent')).toBeTruthy()
+    expect(screen.queryByLabelText(/waiting/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse lead' }))
+    expect(screen.queryByText(/^worker: /)).toBeNull()
+  })
+
   it('holds the rows for a touch until its click has come', () => {
     vi.useFakeTimers()
     try {

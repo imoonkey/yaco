@@ -518,6 +518,11 @@ export async function uploadImage(image: Blob): Promise<string> {
 
 export const uploadUrl = (name: string): string => `${API}/uploads/${encodeURIComponent(name)}`
 
+const CONTINUE_LIMIT_MS = 5 * 60_000
+
+export const continueStopped = (sessions: string[]): Promise<void> =>
+  postJson('/sessions/continue-stopped', { sessions }, CONTINUE_LIMIT_MS)
+
 /** `inputHeld`: the input box of the terminal holds text after the stop. */
 export function interruptSession(name: string): Promise<{ inputHeld: boolean }> {
   return postJson(`/sessions/${encodeURIComponent(name)}/interrupt`)

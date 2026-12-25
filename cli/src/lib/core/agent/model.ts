@@ -5,7 +5,11 @@ export type SessionStatus = "starting" | "idle" | "processing" | "blocked" | "cr
 
 export type BlockReason = "permission" | "question" | "trust";
 
-export type IdleReason = "interrupted";
+/** `limit`: the usage limit of the provider ended the turn. */
+export type IdleReason = "interrupted" | "limit";
+
+/** Claude reports a short overload with the same error, and says so in the text. */
+export const isUsageLimit = (text: string): boolean => !text.includes("not your usage limit");
 
 export type SpawnedBy = "user:web" | "user:terminal" | "agent";
 
@@ -122,11 +126,16 @@ export type HookEvent =
 
 const VALID_NAME = /^[a-zA-Z0-9_-]+$/;
 
+/** The sender of a message that yaco itself writes. No session can have it, so an agent cannot send
+ * one that looks the same. */
+export const APP_SENDER = "yaco-app";
+
 export function isValidSessionHandle(name: string): boolean {
-  return VALID_NAME.test(name);
+  return VALID_NAME.test(name) && name !== APP_SENDER;
 }
 
 export function validateName(name: string): void {
+  if (name === APP_SENDER) throw new CliError(ErrCode.USAGE, `Invalid session name: "${name}" is the name of the app.`);
   if (!VALID_NAME.test(name)) {
     throw new CliError(
       ErrCode.USAGE,

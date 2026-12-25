@@ -109,7 +109,7 @@ describe('deliverPush', () => {
   it('from the snapshot to the wire: only the device that did not report gets the push', async () => {
     const laptop = await subscribe('/201/laptop')
     await subscribe('/201/phone')
-    const snapshot = { needsYou: [item], ready: [], recent: [], badgesByProject: {}, badgesBySession: {}, global: { count: 1, color: null }, hidden: [] }
+    const snapshot = { needsYou: [item], ready: [], recent: [], badgesByProject: {}, badgesBySession: {}, global: { count: 1, color: null }, hidden: [], withParent: [] }
     const queue = new PushQueue(async () => snapshot, deliverPush)
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {

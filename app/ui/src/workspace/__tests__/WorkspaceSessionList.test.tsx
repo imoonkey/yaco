@@ -108,9 +108,21 @@ describe('SessionItem — continue', () => {
 })
 
 describe('SessionItem — blocked', () => {
+  it('a session at its usage limit says so, and when it resets', () => {
+    render(<SessionItem {...baseProps()} session={makeSession({ status: 'idle', idleReason: 'limit', notice: "You've hit your weekly limit · resets Dec 26, 4pm" })} />)
+    expect(screen.getByLabelText('Usage limit')).toBeTruthy()
+    expect(screen.getByText('resets Dec 26, 4pm')).toBeTruthy()
+  })
+
   it.each([['trust', 'Needs trust review'], [undefined, 'Needs you']] as const)('with the reason %s reads "%s"', (blockReason, label) => {
     render(<SessionItem {...baseProps()} session={makeSession({ status: 'blocked', blockReason })} />)
     expect(screen.getByTitle(label)).toBeTruthy()
+  })
+
+  it('is quiet while its parent has the request', () => {
+    render(<SessionItem {...baseProps()} session={makeSession({ status: 'blocked', blockReason: 'permission' })} withParent />)
+    expect(screen.getByText('Asked its parent').style.color).toBe('var(--sol-text-faint)')
+    expect(screen.queryByText('Needs approval')).toBeNull()
   })
 })
 

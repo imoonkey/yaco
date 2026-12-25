@@ -319,4 +319,34 @@ test.describe('Attention surfaces', () => {
     expect(ack.status()).toBe(204)
     await expect(marks).toHaveCount(0)
   })
+
+  test('sessions at the usage limit say so in the list, and one row of the bell continues all', async ({ page, request }) => {
+    const project = await fixture(request)
+    const id = Date.now()
+    const notice = `You've hit your weekly limit · resets Dec 26, 4pm (${id})`
+    const names = ['lead', 'worker', 'review'].map((name) => `${name}-${id}`)
+    names.forEach((handle, i) => {
+      const statusEnteredAt = new Date(id + i * 1000).toISOString()
+      seedSession({
+        pid: process.pid, handle, sessionPath: project.path, status: 'idle', idleReason: 'limit', statusEnteredAt, notice,
+        ...(i > 0 ? { spawnedBy: 'agent', parentSession: names[0] } : { spawnedBy: 'user:web' }),
+      })
+    })
+    const asked: unknown[] = []
+    await page.route('**/api/sessions/continue-stopped', async (route) => {
+      asked.push(route.request().postDataJSON())
+      await route.fulfill({ json: {} })
+    })
+
+    await loadProject(page, project)
+    await expect(page.locator('.session-row').getByLabel('Usage limit')).toHaveCount(3, { timeout: 15_000 })
+    await expect(page.locator('span[aria-label="Your turn"]')).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Notifications', exact: true }).click()
+    const row = page.locator('.notif-row').filter({ hasText: notice })
+    await expect(row).toHaveCount(1)
+    await expect(row).toContainText('3 sessions stopped')
+    await row.getByRole('button', { name: 'Continue all' }).click()
+    await expect.poll(() => asked).toEqual([{ sessions: names }])
+  })
 })

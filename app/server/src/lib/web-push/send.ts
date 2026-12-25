@@ -16,21 +16,24 @@ export interface PushMessage {
   body: string
   tag: string
   project: string
+  /** Empty when the message is about more than one. */
   session: string
 }
 
-export type PushItem = AttentionItem & { subject: { kind: 'session' } }
+export type PushItem = AttentionItem & { subject: { kind: 'session' | 'sessions' } }
 
 export function messageFor(item: PushItem): PushMessage {
-  const { project, sessionName } = item.subject
+  const { subject } = item
+  const { project } = subject
+  const session = subject.kind === 'session' ? subject.sessionName : ''
   const text = item.answer ?? item.message.replace(/\s+/g, ' ')
   const isPlainTurn = item.title === 'Your turn' || item.title === 'Replied'
   return {
-    title: `${sessionName} · ${project}`,
+    title: subject.kind === 'session' ? `${session} · ${project}` : `${subject.sessions.length} ${subject.sessions.length === 1 ? 'session' : 'sessions'} stopped`,
     body: clampText(isPlainTurn ? text || 'Your turn' : [item.title, text].filter(Boolean).join(': '), BODY_MAX_CHARS),
     tag: item.generation,
     project,
-    session: sessionName,
+    session,
   }
 }
 

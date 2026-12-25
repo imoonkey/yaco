@@ -22,7 +22,7 @@ function item(type: AttentionType, overrides: Partial<AttentionItem> = {}): Atte
 }
 
 function snapshot(needsYou: AttentionItem[], ready: AttentionItem[] = []): AttentionSnapshot {
-  return { needsYou, ready, recent: [], badgesByProject: {}, badgesBySession: {}, global: { count: 0, color: null }, hidden: [] }
+  return { needsYou, ready, recent: [], badgesByProject: {}, badgesBySession: {}, global: { count: 0, color: null }, hidden: [], withParent: [] }
 }
 
 describe('PushQueue', () => {

@@ -258,8 +258,8 @@ function typedRecords(items: ChatItem[]): { offset: number; text: string }[] {
     const offset = offsetOf(item)
     if (item.kind === 'user') records.push({ offset, text: item.text })
     if (item.kind !== 'agent') continue
-    // An end tag in the text has one backslash more in the log.
-    const text = item.text.replace(/<(\\*)\/yaco-message>/g, '<\\$1/yaco-message>')
+    // A tag in the text has one backslash more in the log.
+    const text = item.text.replace(/<(\\*\/?yaco-message\b)/g, '<\\$1')
     const mark = `<yaco-message from="${item.from}">\n${text}\n</yaco-message>`
     const last = records.at(-1)
     if (last?.offset === offset) last.text += `\n${mark}`

@@ -75,7 +75,7 @@ function setFocus(focused: boolean) {
 const emptyBadge = { count: 0, color: null as null }
 function makeSnapshot(over: Partial<AttentionSnapshot> = {}): AttentionSnapshot {
   return {
-    needsYou: [], ready: [], recentDone: [],
+    needsYou: [], ready: [], recentDone: [], withParent: [],
     badgesByProject: {}, badgesBySession: {}, global: emptyBadge,
     ...over,
   }
@@ -232,6 +232,20 @@ describe('useAttention', () => {
     expect(onSpeak).toHaveBeenCalledTimes(1)
     expect(notificationCtor).toHaveBeenCalledTimes(1)
     expect(toastCustom).not.toHaveBeenCalled()
+  })
+
+  it('a usage limit shows a toast and says nothing aloud', async () => {
+    const onSpeak = vi.fn()
+    const calls = installFetchStub()
+    renderHook(() => useAttention(null, undefined, onSpeak))
+    await settleInitialFeed(calls, makeSnapshot())
+
+    const sessions = [{ project: 'p', name: 'one' }, { project: 'q', name: 'two' }]
+    pushAttention(makeSnapshot({ needsYou: [{ ...crashItem({ interrupt: true }), type: 'session_limit', title: 'Usage limit', message: 'resets 4pm', subject: { kind: 'sessions', project: 'p', sessions } }] }))
+
+    expect(toastCustom).toHaveBeenCalledTimes(1)
+    expect(render(toastCustom.mock.calls[0][0]('t')).container.textContent).toBe('2 sessions stoppedUsage limit — resets 4pm')
+    expect(onSpeak).not.toHaveBeenCalled()
   })
 
   it('does NOT fire an OS Notification when permission is not granted', async () => {

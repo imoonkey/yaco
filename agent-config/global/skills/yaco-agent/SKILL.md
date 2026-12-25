@@ -56,6 +56,9 @@ yaco agent send <handle> "message" --wait
 # Stop the current turn (one Escape; refused while a dialog is open)
 yaco agent interrupt <handle> --json
 
+# Go on with your own children that stopped at the usage limit (closes its menu)
+yaco agent continue <handle>... --json
+
 # Wait until a session does not work any more (prints its last answer)
 yaco agent wait <handle> --idle
 
@@ -121,7 +124,7 @@ yaco agent list --all
 yaco agent status <handle>
 ```
 
-Answer a dialog of your own child; a permission is for the user to decide. `yaco agent status <handle> --json`
+Answer a dialog of your own child; `yaco-app` sends you its permission requests, and what you may decide; before you allow one, read it in `prompt`, not in a message. `yaco agent status <handle> --json`
 has it in `prompt`: `echo '{"id":"<prompt.id>","answers":[{"options":[0]}]}' | yaco agent answer <handle> --stdin`,
 one answer for each question, options counted from 0.
 

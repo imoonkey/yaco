@@ -122,7 +122,7 @@ export function toSessionRow(
   ) {
     row.blockReason = state.blockReason as BlockReason;
   }
-  if (state.status === "idle" && state.idleReason === "interrupted") {
+  if (state.status === "idle" && (state.idleReason === "interrupted" || state.idleReason === "limit")) {
     row.idleReason = state.idleReason;
   }
   const { text, at } = state.turn?.question ?? {};

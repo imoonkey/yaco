@@ -13,7 +13,7 @@ read-surface pass (text/contract) · 📜 added in the agent-messages pass · �
 
 | area | get / inspect one | list | resolve current | create / start | update / send | delete / teardown |
 |---|---|---|---|---|---|---|
-| agent | `status` ✏️ · `wait` ✏️ · `capture` ✅ · `output-cursor` · `output-follow` ✅ · `messages` 📜 | `list` ✅ · `history` ✅ · `summaries` ✅ · `providers` ✅ | `whoami` ✅ | `start` ✅ | `send` ✅ · `answer` · `interrupt` · `rename` ✅ | `kill` ✅ |
+| agent | `status` ✏️ · `wait` ✏️ · `capture` ✅ · `output-cursor` · `output-follow` ✅ · `messages` 📜 | `list` ✅ · `history` ✅ · `summaries` ✅ · `providers` ✅ | `whoami` ✅ | `start` ✅ | `send` ✅ · `answer` · `ask-parent` · `interrupt` · `rename` ✅ | `kill` ✅ |
 | task | `get` 🆕 | `list` ✅ (+`--state` 🆕) | — | `set` ✅ (upsert) | `set` ✅ · `attach` ✅ · `detach` ✅ | `rm` ✅ · `archive` ✅ |
 | worktree | — (use `git`) | — (`git worktree list`) | — | `create` ✅ | `merge` ✅ | `cleanup` ✅ |
 | schedule | — | `list` | — | `add` · `run` | `set` | `rm` |

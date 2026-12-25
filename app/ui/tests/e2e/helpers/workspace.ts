@@ -621,6 +621,7 @@ export interface SeedSessionOpts {
   provider?: string
   exitCode?: number
   blockReason?: 'permission' | 'question' | 'trust'
+  idleReason?: 'interrupted' | 'limit'
   spawnedBy?: 'user:web' | 'user:terminal' | 'agent'
   parentSession?: string
   userAt?: string
@@ -649,6 +650,7 @@ export function seedSession(opts: SeedSessionOpts): string {
   }
   if (opts.exitCode !== undefined) state.exitCode = opts.exitCode
   if (opts.blockReason !== undefined) state.blockReason = opts.blockReason
+  if (opts.idleReason !== undefined) state.idleReason = opts.idleReason
   if (opts.spawnedBy !== undefined) state.spawnedBy = opts.spawnedBy
   if (opts.parentSession !== undefined) state.parentSession = opts.parentSession
   if (opts.userAt !== undefined) state.userAt = opts.userAt
