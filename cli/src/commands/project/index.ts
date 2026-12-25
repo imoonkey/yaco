@@ -1,3 +1,5 @@
+import { basename } from "node:path";
+
 import { unknownSubcommand } from "../unknown-subcommand.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { ok, type Result } from "../../lib/core/result.ts";
@@ -13,7 +15,7 @@ const HELP = `yaco project — operations on registered YACO projects
 Usage:
   yaco project list
   yaco project current
-  yaco project add <name> <absolute-path>
+  yaco project add [<name> [<absolute-path>]]
   yaco project remove <name>
   yaco project reorder <name>...
   yaco project move <old-path> <new-path> [options]
@@ -23,8 +25,9 @@ Subcommands:
   list    List registered projects (and the registry file path under --json).
   current Resolve the current directory to its owning registered project
           (longest-prefix, canonicalized match). NOT_FOUND when unregistered.
-  add     Register <name> -> <absolute-path>. Validates a URL-safe name and an
-          absolute existing directory; rejects duplicate names and paths.
+  add     Register <name> -> <absolute-path>. Default: the current folder, with
+          its own name. Validates a URL-safe name and an absolute existing
+          directory; rejects duplicate names and paths.
   remove  Unregister a project by name.
   reorder Put the projects in this order. It must name each project once.
   move    Rekey project metadata (yaco sessions + registry, ~/.claude/projects,
@@ -108,14 +111,13 @@ export async function handleProject(
       }
       return runCurrent({ json });
 
-    case "add":
-      if (parsed.positional.length !== 2) {
-        throw new CliError(
-          ErrCode.USAGE,
-          `yaco project add <name> <absolute-path>`,
-        );
+    case "add": {
+      if (parsed.positional.length > 2) {
+        throw new CliError(ErrCode.USAGE, `yaco project add [<name> [<absolute-path>]]`);
       }
-      return runAdd(parsed.positional[0]!, parsed.positional[1]!, { json });
+      const [name = basename(process.cwd()), path = process.cwd()] = parsed.positional;
+      return runAdd(name, path, { json });
+    }
 
     case "remove":
       if (parsed.positional.length !== 1) {

@@ -41,7 +41,7 @@ src/
     project/
       index.ts                         # yaco project area handler (list/current/add/remove/reorder/move dispatch; move-only flag scoping)
       list.ts                          # yaco project list — {projects, projectsFile} envelope
-      add.ts                           # yaco project add <name> <abs-path> — validated registry insert + plan init
+      add.ts                           # yaco project add [<name> [<abs-path>]] — validated registry insert + plan init
       remove.ts                        # yaco project remove <name> — by-name delete, NOT_FOUND when missing
       current.ts                       # yaco project current — cwd → owning project
       reorder.ts                       # yaco project reorder <name>...

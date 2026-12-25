@@ -113,6 +113,13 @@ describe("yaco project list", () => {
 });
 
 describe("yaco project add", () => {
+  it("without arguments registers the current folder with its own name", () => {
+    const fix = fixture();
+    const path = fix.dir("recipe-box");
+    const r = runCli(["project", "add", "--json"], { cwd: path, env: { ...process.env, YACO_HOME: fix.yacoHome } });
+    expect(JSON.parse(r.stdout).data.project).toEqual({ name: "recipe-box", path });
+  });
+
   it("registers a name -> absolute directory", async () => {
     const fix = fixture();
     const path = fix.dir("alpha");
@@ -286,9 +293,9 @@ describe("yaco project — argument validation", () => {
     expect(registryRaw(fix).map((p) => p.id)).toEqual(["a", "b"]);
   });
 
-  it("add requires <name> <absolute-path>", async () => {
+  it("add takes at most a name and a path", async () => {
     fixture();
-    await expect(handleProject(["add", "only-name"], { json: false })).rejects.toThrow(/yaco project add/);
+    await expect(handleProject(["add", "a", "/b", "c"], { json: false })).rejects.toThrow(/yaco project add/);
   });
 
   it("remove requires <name>", async () => {
