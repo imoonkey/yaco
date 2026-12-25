@@ -97,6 +97,15 @@ describe('a branch against its base', () => {
     expect(await paths('compare', { base: 'main', compare: 'Working Tree' })).toEqual(['task.txt', 'cache/', 'new/'])
   })
 
+  it('takes the branch main as the base, not a tag of that name', async () => {
+    const files = (await get('compare', { compare: 'HEAD' })).files
+    git('tag', 'main', git('commit-tree', '-m', 'other', 'HEAD^{tree}').trim())
+    const tagged = await get('compare', { compare: 'HEAD' }) as unknown as { base: string; files: object[] }
+    expect(tagged.base).toBe('heads/main')
+    expect(tagged.files).toEqual(files)
+    expect(files).not.toHaveLength(0)
+  })
+
   it('knows the base of a repository, also when that is master', async () => {
     const base = async () => (await get('compare', { compare: 'Working Tree' }) as unknown as { base: string }).base
     expect(await base()).toBe('main')

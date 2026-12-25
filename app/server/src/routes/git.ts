@@ -49,11 +49,13 @@ function unsafeRef(ref: string): boolean {
 /** What the picker of the page offers beside the refs. It has a space, so no ref has this name. */
 const WORKING_TREE = 'Working Tree'
 
-/** `git init` still makes `master` unless its config says another name. */
+/** `git init` still makes `master` unless its config says another name. The short name of git is
+ * `heads/main` when a tag is named `main` too, because `main` is then the tag. */
 async function defaultBase(cwd: string): Promise<string> {
   const known = ['refs/heads/main', 'refs/remotes/origin/main', 'refs/heads/master']
-  const refs = (await git(cwd, ['for-each-ref', '--format=%(refname)', ...known])).stdout.split('\n')
-  return known.find(ref => refs.includes(ref))?.replace(/^refs\/(heads|remotes)\//, '') ?? 'main'
+  const { stdout } = await git(cwd, ['for-each-ref', '--format=%(refname) %(refname:short)', ...known])
+  const names = new Map(stdout.split('\n').map(line => line.split(' ') as [string, string]))
+  return known.map(ref => names.get(ref)).find(Boolean) ?? 'main'
 }
 
 /** From the commit where the two parted: a base that moved on is no change of the branch. Null when
