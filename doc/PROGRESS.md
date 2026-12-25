@@ -1,3 +1,12 @@
+## 2026-12-25: File names on the disk of a Mac
+
+That disk ignores the case and the Unicode form of a name. Tested on a real Mac.
+
+- **Fix:** after a rename that changes only the case, and for a name such as `é` in its decomposed form, a file had no change mark, and its diff showed each line as new. In a project in such a folder the paths of the changes were cut.
+- **Fix:** one folder could be a project two times, as `/x/Proj` and `/x/proj`. A rename to the other form of the same name was refused.
+- **Fix:** a save or a rename that hangs on a disk that is away stopped those of all projects. The lock is for each disk now.
+- -> See: [libs.md](main/app/backend/libs.md#disk-namests)
+
 ## 2026-12-25: One commit of the agent, in one click
 
 - A comparison lists its commits above the files, newest first (at most 100). A click shows only that commit, also in the diff and for ‹ ›; "Show all" goes back.

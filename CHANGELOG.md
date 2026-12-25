@@ -52,6 +52,9 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **History.** A session of a worktree went on in the main folder.
 - **Tasks** of a project that has `.yaco/` in its `.gitignore` update at once, not only once a minute.
 - `yaco worktree create` works in a clone that has `main` only at `origin`, and beside a tag named `main`.
+- **On a Mac,** a file that was renamed only in its case, or has a name with an accent in the form of the Mac,
+  shows its changes. One folder is no longer two projects because of its case.
+- A network disk that is away no longer stops the saves of files on other disks.
 - A tick on one acceptance criterion no longer sets the whole task to done.
 - **Your unsaved text.** A save in one window no longer deletes the unsaved text of another window.
 - **Your files stay.** Two files with the same name that you move into one folder together stay two
