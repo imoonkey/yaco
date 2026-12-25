@@ -345,7 +345,6 @@ export function claudeProjectMove(): ProviderProjectMove {
 
     renderText(plan: ProviderMovePlan): readonly string[] {
       const { items } = plan.payload as ClaudeMovePayload;
-      if (items.length === 0) return [];
       const lines = ["~/.claude/projects:"];
       for (const c of items) {
         const tag = c.merge ? " (merge into existing target)" : "";
@@ -409,68 +408,40 @@ function planCodexThreads(inputs: ProjectMoveInputs): CodexThreadsPlanItem[] {
   }
 
   try {
-    if (!hasThreadsTable(db)) return [];
+    if (!hasColumn(db, "cwd")) return [];
 
     const oldNorm = normalizePath(inputs.oldPath);
     const newNorm = normalizePath(inputs.newPath);
 
-    const buckets = new Map<string, { oldCwd: string; newCwd: string; ids: string[] }>();
+    const buckets = new Map<string, { oldCwd: string; newCwd: string; ids: Set<string> }>();
     const pushHit = (id: string, oldCwd: string, newCwd: string): void => {
       const key = `${oldCwd} ${newCwd}`;
-      const bucket = buckets.get(key) ?? { oldCwd, newCwd, ids: [] };
-      bucket.ids.push(id);
+      const bucket = buckets.get(key) ?? { oldCwd, newCwd, ids: new Set() };
+      bucket.ids.add(id);
       buckets.set(key, bucket);
     };
 
-    const cwdRows = inputs.mode === "exact"
-      ? db.prepare("SELECT id, cwd FROM threads WHERE cwd = ? ORDER BY id ASC").all(oldNorm) as Array<{ id: string; cwd: string }>
-      : db.prepare("SELECT id, cwd FROM threads WHERE cwd = ? OR cwd LIKE ? ORDER BY id ASC")
-          .all(oldNorm, `${oldNorm}/%`) as Array<{ id: string; cwd: string }>;
-    for (const row of cwdRows) {
-      const next = translatePath(row.cwd, inputs.oldPath, inputs.newPath, inputs.mode);
-      if (next === null || next === row.cwd) continue;
-      pushHit(row.id, row.cwd, next);
-    }
+    // `LIKE` also finds others (`_` is any character): `translatePath` decides.
+    const pattern = inputs.mode === "exact" ? oldNorm : `${oldNorm}/%`;
+    const movedRows = (column: "cwd" | "agent_path") =>
+      (db.prepare(`SELECT id, ${column} AS path FROM threads WHERE ${column} = ? OR ${column} LIKE ? ORDER BY id ASC`)
+        .all(oldNorm, pattern) as { id: string; path: string }[]).flatMap(({ id, path }) => {
+        const next = translatePath(path, inputs.oldPath, inputs.newPath, inputs.mode);
+        return next === null || next === path ? [] : [{ id, path, next }];
+      });
+    for (const { id, path, next } of movedRows("cwd")) pushHit(id, path, next);
+    if (hasColumn(db, "agent_path")) for (const { id } of movedRows("agent_path")) pushHit(id, oldNorm, newNorm);
 
-    if (hasColumn(db, "threads", "agent_path")) {
-      const apRows = inputs.mode === "exact"
-        ? db.prepare("SELECT id, agent_path FROM threads WHERE agent_path = ? ORDER BY id ASC").all(oldNorm) as Array<{ id: string; agent_path: string | null }>
-        : db.prepare("SELECT id, agent_path FROM threads WHERE agent_path = ? OR agent_path LIKE ? ORDER BY id ASC")
-            .all(oldNorm, `${oldNorm}/%`) as Array<{ id: string; agent_path: string | null }>;
-      for (const row of apRows) {
-        if (typeof row.agent_path !== "string") continue;
-        const next = translatePath(row.agent_path, inputs.oldPath, inputs.newPath, inputs.mode);
-        if (next === null || next === row.agent_path) continue;
-        pushHit(row.id, oldNorm, newNorm);
-      }
-    }
-
-    const items: CodexThreadsPlanItem[] = [];
-    for (const bucket of buckets.values()) {
-      const ids = [...new Set(bucket.ids)].sort();
-      items.push({ dbPath, ids, oldCwd: bucket.oldCwd, newCwd: bucket.newCwd });
-    }
-    return items.sort((a, b) => (a.oldCwd < b.oldCwd ? -1 : a.oldCwd > b.oldCwd ? 1 : 0));
+    return [...buckets.values()].map((bucket) => ({ ...bucket, dbPath, ids: [...bucket.ids].sort() })).sort((a, b) => (a.oldCwd < b.oldCwd ? -1 : a.oldCwd > b.oldCwd ? 1 : 0));
   } finally {
     try { db.close(); } catch { /* best-effort */ }
   }
 }
 
-function hasThreadsTable(db: DatabaseSync): boolean {
+/** False also without the table. */
+function hasColumn(db: DatabaseSync, column: string): boolean {
   try {
-    // A miss is `undefined`, not `null`.
-    const row = db.prepare(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'threads'",
-    ).get();
-    return row !== undefined;
-  } catch {
-    return false;
-  }
-}
-
-function hasColumn(db: DatabaseSync, table: string, column: string): boolean {
-  try {
-    const rows = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+    const rows = db.prepare(`PRAGMA table_info(threads)`).all() as Array<{ name: string }>;
     return rows.some((r) => r.name === column);
   } catch {
     return false;
@@ -514,7 +485,7 @@ function applyCodexThreads(
   }
   let updated = 0;
   try {
-    const hasAgentPath = hasColumn(db, "threads", "agent_path");
+    const hasAgentPath = hasColumn(db, "agent_path");
     db.exec("BEGIN");
     try {
       const updateCwd = db.prepare(
@@ -592,30 +563,10 @@ export function codexProjectMove(): ProviderProjectMove {
         rewriteCwdInJsonl(item.file, moved);
       }
 
-      const configByFile = new Map<string, CodexConfigPlanItem[]>();
-      for (const item of config) {
-        const arr = configByFile.get(item.file) ?? [];
-        arr.push(item);
-        configByFile.set(item.file, arr);
-      }
-      let codexConfig = 0;
-      for (const [file, items] of configByFile) {
-        rewriteCodexConfig(file, items);
-        codexConfig += items.length;
-      }
+      if (config[0]) rewriteCodexConfig(config[0].file, config);
+      const codexThreads = threads[0] ? applyCodexThreads(threads[0].dbPath, threads) : 0;
 
-      const threadsByDb = new Map<string, CodexThreadsPlanItem[]>();
-      for (const item of threads) {
-        const arr = threadsByDb.get(item.dbPath) ?? [];
-        arr.push(item);
-        threadsByDb.set(item.dbPath, arr);
-      }
-      let codexThreads = 0;
-      for (const [dbPath, items] of threadsByDb) {
-        codexThreads += applyCodexThreads(dbPath, items);
-      }
-
-      return { codexSessions: sessions.length, codexConfig, codexThreads };
+      return { codexSessions: sessions.length, codexConfig: config.length, codexThreads };
     },
 
     renderText(plan: ProviderMovePlan): readonly string[] {

@@ -736,6 +736,21 @@ describe("codex state_5.sqlite threads.cwd rewrite", () => {
     expect(after.get("t1")!.agent_path).toBe(fix.newPath);
   });
 
+  it("takes only the same path in a database without agent_path, not one that LIKE takes for equal", () => {
+    const fix = tmpFixture();
+    process.env["YACO_HOME"] = fix.yacoHome;
+    const oldPath = join(fix.root, "my_app");
+    const db = new DatabaseSync(join(fix.codexHome, "state_5.sqlite"));
+    db.exec("CREATE TABLE threads (id TEXT PRIMARY KEY, cwd TEXT NOT NULL)");
+    const insert = db.prepare("INSERT INTO threads VALUES (?, ?)");
+    for (const [id, cwd] of [["own", oldPath], ["slash", `${oldPath}/`], ["other", join(fix.root, "myXapp")], ["case", join(fix.root, "MY_APP")]]) insert.run(id!, cwd!);
+    db.close();
+    const move = (mode: "exact" | "prefix") =>
+      codexThreadItems(planMove({ oldPath, newPath: fix.newPath, mode, providerHomeOverrides: homes(fix) })).flatMap(({ ids }) => ids);
+    expect(move("exact")).toEqual(["own"]);
+    expect(move("prefix")).toEqual(["own", "slash"]);
+  });
+
   it("is a no-op when state_5.sqlite is missing", () => {
     const fix = tmpFixture();
     process.env["YACO_HOME"] = fix.yacoHome;
