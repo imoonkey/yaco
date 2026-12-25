@@ -200,7 +200,7 @@ One line above the messages (`PromptBar`) has the prompt of the user that the vi
 | `processing` | the clock, the running command and Stop; nothing after a Stop until a message is sent | enabled, the agent queues the text |
 | `idle` | the suggested reply, or empty | enabled |
 | `blocked` | empty; a [card](#questions) above has the question or the [permission request](#permissions), or the reason and "Open Terminal" | takes text for later; Send is disabled |
-| `starting` | Starting… | disabled |
+| `starting` | Starting… | takes text and images; Send waits for the agent |
 | `crashed` | Crashed (exit code) | disabled |
 
 **Text goes out only while `idle` or `processing`, as a safety rule.** A send ends with Enter, and Enter accepts an open permission or startup dialog. The server refuses such a send too (409). The input stays open while `blocked`, so that a dialog does not stop the user in the middle of a word, but a pane that opens then does not focus it. The status can be wrong while two subagents ask, so the CLI also looks at the screen before each key. -> See: [state-contract.md](../../cli/state-contract.md#send-guard)

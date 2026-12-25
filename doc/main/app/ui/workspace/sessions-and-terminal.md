@@ -53,6 +53,8 @@ Each session row shows:
 
 **Optimistic placeholder.** Clicking a New-session button inserts a placeholder row instantly (before the server returns the real handle), keyed by a synthetic `__starting__:<provider>:<n>` name so the list never sits empty during the ~1-3s CLI cold-start. The row shows a friendly **"Starting…"** label (not the raw synthetic id) and suppresses kill/rename/pin actions. It reconciles into the real session row once the handle lands, or ages out (TTL) if the start never materializes. Placeholders are detected by the name prefix, not status, so a *real* server session reporting `starting` with a proper name still renders normally. Because the sessions-dir watcher can surface the real session in the list *before* the start POST resolves with the handle (so it can't yet be matched by name), a still-nameless placeholder is also retired when a session **newly appears for the same provider** — identity-free correlation that prevents a brief "placeholder + real row" duplicate (provider-coarse by necessity; baselined off a real non-null snapshot, reset across project switches). -> See: `useWorkspaceSessions.ts` (`STARTING_SESSION_PREFIX`, `pendingStarts`, `seenSessions`).
 
+**Keys after the click.** Until the input of the new session is on the page (0.3 to 3 s), a hidden field has the focus and takes the keys (`lib/earlyTyping.ts`): else the button keeps the focus, the words are lost, and each space starts one more session. The terminal or the composer takes the text over. A failed start, or no input after 10 s, offers it with a Copy button. Not on a touch screen. The draft of a shown session that ends is offered in the same way.
+
 ### Ordering
 
 `placeSessions` (`sessionGroups.ts`) puts each subtree in the group of its most urgent member. The groups follow the attention feed, so the list and the bell say the same (-> See: [../notifications.md](../notifications.md)):
@@ -96,6 +98,8 @@ Full summary strings are returned; the UI cuts them.
 ### History Tab
 
 The History tab calls `GET /api/sessions/history?project=<name>` and renders the list returned by the server. The server gets rows from `yaco-cli`'s `readProjectHistory`, called in its own process, which returns a windowed object `{rows, returned, truncated, oldestUpdatedAt}` (sorting, the default 200-row `--limit` and the per-provider cap are CLI-owned). A row belongs to the project when its cwd is the project path **or below it** — the same subtree rule the Live tab applies — so an agent that ran in `<project>/.yaco/worktrees/<slug>` stays in the list once it is only history, and its `gitBranch` (`task/<slug>`) is what identifies it. -> See: [../../../cli/read-path.md](../../../cli/read-path.md#a-project-is-a-subtree). `getHistory` maps the CLI shape to the UI shape (`sessionId` → `id`, `updatedAt` → `modified`), tagging `liveSessionName` by matching CLI `sessionId` against the live YACO session list. Provider-native reads and timestamp logic (Claude embedded JSONL timestamps, Codex thread timestamps) live in the CLI provider adapters. The row meta line shows `gitBranch` only when it is not the default branch (`main`/`master`), and a compact `· N tok` (the row's `tokens`, last-turn total token count, via `formatTokens`) when present. → See: `doc/main/cli/providers.md`.
+
+A resume goes on in the registered worktree that holds the `cwd` of the last turn, else in the project root. When that `cwd` is gone, as after a merge, the page says so.
 
 ### Search
 
