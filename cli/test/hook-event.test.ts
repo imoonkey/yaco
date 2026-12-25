@@ -952,6 +952,17 @@ describe("Provider idle notice — Stop final message tail", () => {
     expect([readState(handle)?.status, readState(handle)?.notice]).toEqual(["idle", undefined]);
   });
 
+  it("StopFailure of a subagent keeps its parent at work", async () => {
+    const handle = "parent-works";
+    writeState(makeState({ handle, provider: "claude", status: "processing" }));
+
+    await runHookEventForSession(readState(handle)!, "StopFailure", {
+      hook_event_name: "StopFailure", agent_id: "a30acc265bd1e1f0b", agent_type: "general-purpose", transcript_path: writeTranscript("OLD"),
+    });
+
+    expect(readState(handle)?.status).toBe("processing");
+  });
+
   it("a stale Stop that backs off in the debounce writes NO notice", async () => {
     const handle = "idle-stale";
     writeState(makeState({ handle, provider: "claude", status: "processing", sessionId: "turn-N" }));

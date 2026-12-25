@@ -248,6 +248,8 @@ export async function runHookEventForSession(
   if (!before) return;
 
   const isStop = eventName === "Stop" || eventName === "StopFailure";
+  // Claude names the session of the parent when a subagent fails.
+  if (isStop && input.agent_id) return;
   let moment: BackgroundMoment | null = null;
   trackLive(before, "background work", () => {
     if (before.provider === "claude" && input.transcript_path) moment = backgroundMoment(before, input.transcript_path);

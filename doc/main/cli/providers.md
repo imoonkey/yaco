@@ -95,7 +95,7 @@ Hook is the **primary** status signal; screen scraping is fallback only (trust d
 | SessionStart | Yes | Yes | → idle |
 | UserPromptSubmit | Yes | Yes | → processing |
 | Stop | Yes | Yes | → idle |
-| StopFailure | Yes | No | → idle |
+| StopFailure | Yes | No | → idle; one of a subagent (`agent_id`) changes nothing |
 | PreToolUse | Yes | Yes | → blocked(question) for a question tool, else → processing |
 | PostToolUse | Yes | Yes (Bash only) | → processing (error correction + mtime refresh) |
 | PostToolUseFailure | Yes | No | → processing |
