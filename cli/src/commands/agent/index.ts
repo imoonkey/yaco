@@ -449,7 +449,7 @@ export async function handleAgent(
       return dual(
         parsed.options.json || opts.json,
         { sent: { name, length: message.length } },
-        () => `sent to ${name} (${message.length} bytes)\n`,
+        () => `sent to ${name} (${Buffer.byteLength(message)} bytes)\n`,
       );
     }
 
