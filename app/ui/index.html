@@ -49,8 +49,10 @@
       if (bar) document.querySelector('meta[name="theme-color"]').content = bar;
       // Apple platforms: prefer native SF Mono via ui-monospace (it can't be
       // self-hosted). Everywhere else keeps the CSS default (JetBrains Mono).
+      // Their text is thinner with geometricPrecision, the default of `body`.
       if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '')) {
         document.documentElement.style.setProperty('--font-mono', "ui-monospace, 'SF Mono', Menlo, monospace, var(--font-cjk)");
+        document.documentElement.style.setProperty('--text-rendering', 'auto');
       }
     </script>
     <script type="module" src="/src/main.tsx"></script>

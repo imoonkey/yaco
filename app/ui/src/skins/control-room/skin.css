@@ -17,7 +17,6 @@
 }
 
 :root[data-skin="control-room"] {
-  text-rendering: geometricPrecision;
   --font-ui: 'B612', -apple-system, BlinkMacSystemFont, system-ui, sans-serif, var(--font-cjk);
   --round: 0.75;
   --sol-bubble-bg: #dbe8da;

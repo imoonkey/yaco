@@ -9,7 +9,6 @@
 }
 
 :root[data-skin="mulberry"] {
-  text-rendering: geometricPrecision;
   --font-ui: 'Cabin', -apple-system, BlinkMacSystemFont, system-ui, sans-serif, var(--font-cjk);
   --round: 1.6;
   --sol-bubble-bg: #eddfe7;

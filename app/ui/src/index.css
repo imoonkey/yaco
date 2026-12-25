@@ -848,8 +848,9 @@ body {
   color: var(--sol-base00);
   font-family: var(--font-ui);
   font-size: var(--text-ui-lg);
-  /* Linux rounds the width of each letter to a full pixel without it, and a space disappears. */
-  text-rendering: geometricPrecision;
+  /* Linux rounds the width of each letter to a full pixel without it, and a space disappears.
+     On a Mac it makes the text thinner: index.html sets `auto` there. */
+  text-rendering: var(--text-rendering, geometricPrecision);
 }
 button, input, textarea, select { text-rendering: inherit; }
 .cm-editor { text-rendering: auto; }

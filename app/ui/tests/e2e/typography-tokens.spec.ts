@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs'
 import { test, expect, type Page } from '@playwright/test'
+import { SKINS } from '../../src/skins'
 
 // Token → expected px (must match @theme static block in src/index.css).
 const EXPECTED: Record<string, number> = {
@@ -69,3 +71,22 @@ test.describe('Typography token migration', () => {
     expect(bodyFsDark, 'body font-size is theme-independent').toBe('13px')
   })
 })
+
+for (const [platform, rendering] of [['MacIntel', 'auto'], ['iPhone', 'auto'], ['Linux x86_64', 'geometricprecision']] as const) {
+  test(`text on ${platform} is drawn with ${rendering}, in each theme`, async ({ page }) => {
+    await page.addInitScript((value) => Object.defineProperty(navigator, 'platform', { get: () => value }), platform)
+    await page.goto('/')
+    for (const skin of [null, ...SKINS.map(({ id }) => ({ id, css: readFileSync(`src/skins/${id}/skin.css`, 'utf8') }))]) {
+      await page.evaluate(value => value ? localStorage.setItem('yaco-skin', JSON.stringify(value)) : localStorage.removeItem('yaco-skin'), skin)
+      await page.reload()
+      expect(await page.evaluate(() => document.documentElement.dataset.skin ?? null)).toBe(skin?.id ?? null)
+      const drawn = await page.evaluate(() => ['span', 'button', 'input', 'textarea'].map((tag) => {
+        const element = document.body.appendChild(document.createElement(tag))
+        const value = getComputedStyle(element).textRendering.toLowerCase()
+        element.remove()
+        return value
+      }))
+      expect(new Set(drawn)).toEqual(new Set([rendering]))
+    }
+  })
+}

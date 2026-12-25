@@ -9,7 +9,6 @@
 }
 
 :root[data-skin="blueprint"] {
-  text-rendering: geometricPrecision;
   --font-ui: 'Sofia Sans', -apple-system, BlinkMacSystemFont, system-ui, sans-serif, var(--font-cjk);
   --round: 0.25;
   --sol-bubble-bg: #e1e8ff;
