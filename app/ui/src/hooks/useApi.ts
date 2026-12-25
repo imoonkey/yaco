@@ -1,6 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react'
 import type { Project, AgentSession, FileNode, GitChange, SessionProvider, HistorySession, ProviderUsage, ProviderAccounts, AccountUseResult, ChatPrompt, PromptReply } from '../types'
 import type { ComposerCatalog } from '../chat/picker'
+import type { UsageState } from '../components/usageModel'
 import type { LiveTurn } from '../chat/live'
 import type { ChatPage } from '../chat/transcript'
 import type { SearchEntry } from '../lib/fuzzySearch'
@@ -152,14 +153,6 @@ export function usePolling<T>(
 export function useProjects() {
   const fetcher = useCallback((signal: AbortSignal) => fetchJson<Project[]>('/projects', signal), [])
   return usePolling(fetcher, 60_000, 'projects')
-}
-
-interface UsageState {
-  data: ProviderUsage[] | null
-  error: Error | null
-  loading: boolean
-  refreshing: boolean
-  refresh: () => Promise<void>
 }
 
 export function useUsage(): UsageState {
@@ -314,6 +307,9 @@ export function useSessions(projectName?: string | null, onAnswer?: (sessions: A
 
 const placeKey = (projectName: string | null, worktree?: string | null) => `${projectName}:${worktree ?? ''}`
 
+const fetchChildren = (project: string, worktree: string | null | undefined, dirPath: string, signal?: AbortSignal): Promise<FileNode[]> =>
+  fetchJson(appendWorktree(`/files/${encodeURIComponent(project)}/children?dir=${encodeURIComponent(dirPath)}`, worktree), signal)
+
 /** Without the rows of open folders: a tree that opens again has all folders closed. */
 const keptRoots = lastAnswers<FileNode[]>(KEPT_LISTS)
 
@@ -343,31 +339,21 @@ export function useFileTree(projectName: string | null, worktree?: string | null
     }
   }, [projectName, worktree, key])
 
-  const mergeChildren = useCallback((dirPath: string, children: FileNode[]) => {
-    setData(prev => {
-      if (!prev) return prev
-      return updateNodeChildren(prev, dirPath, children)
-    })
-  }, [])
-
   const expandDir = useCallback(async (dirPath: string) => {
     const outdated = () => activeRootRef.current !== loadRoot
     if (!projectName || outdated() || loadedDirsRef.current.has(dirPath)) return
     loadedDirsRef.current.add(dirPath)
     try {
-      const children = await fetchJson<FileNode[]>(
-        appendWorktree(`/files/${encodeURIComponent(projectName)}/children?dir=${encodeURIComponent(dirPath)}`, worktree),
-        wtAbortRef.current?.signal,
-      )
+      const children = await fetchChildren(projectName, worktree, dirPath, wtAbortRef.current?.signal)
       // Leave `loadedDirs` alone: it belongs to the new worktree already.
       if (outdated()) return
-      mergeChildren(dirPath, children)
+      setData(prev => prev && updateNodeChildren(prev, dirPath, children))
     } catch (e) {
       if (outdated()) return
       console.warn(`useFileTree: failed to expand dir "${dirPath}"`, e)
       loadedDirsRef.current.delete(dirPath)
     }
-  }, [projectName, worktree, loadRoot, mergeChildren])
+  }, [projectName, worktree, loadRoot])
 
   const reload = useCallback(async (signal: AbortSignal) => {
     if (!projectName || document.hidden || activeRootRef.current !== loadRoot) return
@@ -380,10 +366,7 @@ export function useFileTree(projectName: string | null, worktree?: string | null
       const results = await batchMap([...known], async (dirPath) => {
         if (outdated()) return null
         try {
-          return { dirPath, children: await fetchJson<FileNode[]>(
-            appendWorktree(`/files/${encodeURIComponent(projectName)}/children?dir=${encodeURIComponent(dirPath)}`, worktree),
-            signal,
-          ) }
+          return { dirPath, children: await fetchChildren(projectName, worktree, dirPath, signal) }
         } catch {
           return null // Still in `loadedDirs`: the row stays open, and the folder can come back.
         }
