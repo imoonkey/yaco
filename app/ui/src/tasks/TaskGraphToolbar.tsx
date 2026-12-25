@@ -92,7 +92,7 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
       className="shrink-0 flex items-center gap-2 px-2"
       style={{ height: isMobile ? 40 : 36, backgroundColor: 'var(--sol-header-bg)', borderBottom: '1px solid var(--sol-border)' }}
     >
-      <div className={`flex items-center gap-2 min-w-0 ${isMobile ? '' : 'overflow-x-auto [scrollbar-width:none]'}`}>
+      <div className={`flex items-center gap-2 min-w-0 ${isMobile ? '' : 'py-1 overflow-x-auto [scrollbar-width:none]'}`}>
         {ganttCapable && layoutControl}
 
         {!isMobile && <div className="shrink-0" style={{ width: 1, height: 16, backgroundColor: 'var(--sol-border)' }} />}

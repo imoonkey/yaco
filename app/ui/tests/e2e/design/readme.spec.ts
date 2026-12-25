@@ -44,8 +44,8 @@ test.beforeAll(async ({ request }) => {
 })
 test.afterAll(async () => {
   if (!world) return // Not on the isolated tmux server: these names can be sessions of the user.
-  for (const name of [...IN_TMUX, SHELL]) execFileSync('tmux', ['kill-session', '-t', `=${name}`])
   await world.dispose()
+  for (const name of [...IN_TMUX, SHELL]) execFileSync('tmux', ['kill-session', '-t', `=${name}`])
 })
 
 const row = (page: Page, name: string) => activityPanel(page).getByText(name, { exact: true }).first()
