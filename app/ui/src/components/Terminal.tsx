@@ -1,6 +1,7 @@
 import { useRef, useEffect, useLayoutEffect, useCallback, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { isCloseShortcut, isCopyShortcut } from '../lib/shortcuts'
+import { toast } from 'sonner'
 import { Terminal as XTerm } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
@@ -15,6 +16,7 @@ import { useIsTouch } from '../hooks/useIsMobile'
 import { TerminalKeyBar } from './TerminalKeyBar'
 import { TerminalTextDialog } from './TerminalTextDialog'
 import type { TerminalKeyBarKey, Modifiers } from './TerminalKeyBar'
+import type { StartInput } from '../types'
 
 function getCssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
@@ -159,8 +161,8 @@ interface TerminalProps {
   visible?: boolean
   takesFocus?: boolean | 'unless-typing'
   focused?: boolean
-  /** The provider does not run yet: input waits, because the login shell before it would read it. */
-  holdsInput?: boolean
+  /** Set until the provider takes input: before it, the login shell or a dialog would read it. */
+  startInput?: StartInput
   onInteract?: () => void
   onFocus?: () => void
   onCloseRequest?: () => void
@@ -194,6 +196,21 @@ const isTerminalReply = (data: string) => data[0] === '\x1b' && /^(\[[?>]|[P\]].
 const isMouseReport = (data: string) => data[0] === '\x1b' && /^\[[<M]/.test(data.slice(1))
 const FOCUS_REPORTS = ['\x1b[I', '\x1b[O']
 const isTyped = (data: string) => !isTerminalReply(data) && !isMouseReport(data) && !FOCUS_REPORTS.includes(data)
+
+/** What the user typed, without the keys that are no text. */
+function typedText(inputs: TerminalInput[]): string {
+  let text = inputs.map(input => input.type === 'image-paste' ? '' : input.data).join('')
+    // eslint-disable-next-line no-control-regex
+    .replace(/\x1b(\[[\d;?<>]*[A-Za-z~]|O?.)/gs, '').replaceAll('\r', '\n')
+  while (/[^\x7f]\x7f/.test(text)) text = text.replace(/[^\x7f]\x7f/g, '')
+  return text.replace(/[^\P{Cc}\n\t]/gu, '').trim()
+}
+
+function returnInput(inputs: TerminalInput[]): void {
+  const text = typedText(inputs)
+  if (text) offerCopy('Not sent: the agent did not take input yet', text)
+  if (inputs.some(({ type }) => type === 'image-paste')) toast('Image not sent: the agent did not take input yet')
+}
 
 const NO_MODIFIERS: Modifiers = { ctrl: false, shift: false, meta: false }
 
@@ -236,7 +253,7 @@ function buildWsUrl(sessionName: string, cols: number, rows: number, palette: Te
   return `${proto}//${host}/ws/terminal/${encodeURIComponent(sessionName)}?${params.toString()}`
 }
 
-export function Terminal({ sessionName, projectName, provider, visible = true, takesFocus = true, focused = false, holdsInput = false, onInteract, onFocus, onCloseRequest, onDisconnect, sendText, sendTextKey, onOpenCompose }: TerminalProps) {
+export function Terminal({ sessionName, projectName, provider, visible = true, takesFocus = true, focused = false, startInput, onInteract, onFocus, onCloseRequest, onDisconnect, sendText, sendTextKey, onOpenCompose }: TerminalProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<XTerm | null>(null)
   const wsRef = useRef<WebSocket | null>(null)
@@ -268,7 +285,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   // The server can still refuse an open socket, and until tmux draws, a key goes to the
   // attach itself. The first output proves the attach.
   const attachedRef = useRef(false)
-  const holdsInputRef = useRef(holdsInput)
+  const holdsInputRef = useRef(startInput === 'held')
   const transmit = useCallback((input: TerminalInput) => {
     const ws = wsRef.current
     const alive = ws !== null && ws.readyState <= WebSocket.OPEN
@@ -287,9 +304,10 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     }
   }, [])
   useEffect(() => {
-    holdsInputRef.current = holdsInput
-    if (!holdsInput && attachedRef.current && wsRef.current?.readyState === WebSocket.OPEN) releaseInput(wsRef.current, true)
-  }, [holdsInput, releaseInput])
+    holdsInputRef.current = startInput === 'held'
+    if (startInput === 'returned') returnInput(heldInputRef.current.splice(0).map(({ input }) => input))
+    if (!holdsInputRef.current && attachedRef.current && wsRef.current?.readyState === WebSocket.OPEN) releaseInput(wsRef.current, true)
+  }, [startInput, releaseInput])
 
   const unansweredRef = useRef(0)
   const sendSize = useCallback((ws: WebSocket, { cols, rows }: XTerm, isShownAgain?: true) => {

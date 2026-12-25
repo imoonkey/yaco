@@ -489,8 +489,9 @@ export async function continueSession(name: string, provider: SessionProvider): 
   return (await postJson<{ name: string }>(`/sessions/${encodeURIComponent(name)}/continue`, { provider })).name
 }
 
-export async function sessionStarted(name: string): Promise<void> {
-  await fetchJson(`/sessions/${encodeURIComponent(name)}/started`)
+/** False when a dialog of the provider waits for the user. */
+export async function sessionStarted(name: string): Promise<boolean> {
+  return (await fetchJson<{ takesInput: boolean }>(`/sessions/${encodeURIComponent(name)}/started`)).takesInput
 }
 
 const chatPath = (name: string, agent?: string) =>

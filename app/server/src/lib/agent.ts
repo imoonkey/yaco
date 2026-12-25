@@ -12,9 +12,11 @@ import {
   toSessionRow,
   type AgentSessionRow,
 } from 'yaco-cli/core/agent'
+import { inputBoxOpen } from 'yaco-cli/core/agent/input-box'
 import { paneTarget } from 'yaco-cli/core/agent/tmux-escape'
 import type { Project } from './projects'
 import { validateSessionName } from './session-names'
+import { captureSessionScreen } from './terminal'
 import { readSessionState, renamedTo } from './session-state'
 import { buildChildProcessEnv } from './ssh-auth'
 import { cancelAgentOutput } from './channels/agent-output'
@@ -182,6 +184,8 @@ const START_POLL_MS = 50
 const OPEN_TIMEOUT_MS = 10_000
 /** Longer than the CLI waits for a provider behind a slow login shell. */
 const START_TIMEOUT_MS = 45_000
+/** From the PID to the input box, with a trust dialog that the CLI answers. */
+const INPUT_TIMEOUT_MS = 10_000
 
 function assertKnownAgentProvider(provider: string): void {
   const catalog = providerCatalog()
@@ -209,8 +213,10 @@ async function reserveHandle(name: string): Promise<string> {
 
 type StartedSession = { handle: string; sessionId: string }
 
-/** `started` settles when the state file has the PID of the provider, or the start failed. */
-type OpenedSession = { handle: string; started: Promise<StartedSession> }
+/** `started` settles when the state file has the PID of the provider, or the start failed.
+ * `takesInput`, after it, waits for the input box: Claude drops what comes while its trust dialog
+ * is there. False when another dialog waits for the user. */
+type OpenedSession = { handle: string; started: Promise<StartedSession>; takesInput: () => Promise<boolean> }
 
 /** Returns when the state file has the PID; the CLI goes on in the background. */
 export async function startAgentSession(...args: Parameters<typeof openAgentSession>): Promise<StartedSession> {
@@ -304,7 +310,12 @@ async function openWithHandle(
   }
   // The CLI also ends well when it found no PID behind a slow login shell.
   const started = poll(readRenamed, state => (state.pid > 0 || exitCode === 0 ? { handle: name, sessionId: state.sessionId ?? '' } : null), START_TIMEOUT_MS)
-  return { handle, started }
+  const seesInput = async ({ status }: AgentSessionState): Promise<boolean | null> => {
+    if (status === 'blocked') return false
+    return inputBoxOpen(await captureSessionScreen(name).catch(() => ''), provider) || null
+  }
+  const takesInput = () => poll(readRenamed, seesInput, INPUT_TIMEOUT_MS).catch(() => false)
+  return { handle, started, takesInput }
 }
 
 export async function closeAgentSession(handle: string): Promise<void> {
