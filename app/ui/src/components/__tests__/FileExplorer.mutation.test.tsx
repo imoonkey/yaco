@@ -2,7 +2,7 @@
 import { createRef } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createFile, deleteFile, moveFile, renameFile } from '../../hooks/useApi'
+import { createFile, deleteFile, moveFile, renameFile, revealInFinder } from '../../hooks/useApi'
 import type { FileNode } from '../../types'
 
 type TreeCallbacks = {
@@ -10,7 +10,7 @@ type TreeCallbacks = {
   onRename: (args: { id: string; name: string }) => Promise<void>
   onMove: (args: { dragIds: string[]; parentId: string | null; index: number }) => Promise<void>
 }
-const { tree, api, toastError } = vi.hoisted(() => ({ tree: {} as TreeCallbacks, api: {} as Record<string, unknown>, toastError: vi.fn() }))
+const { tree, api, toastError, writeTextToClipboard } = vi.hoisted(() => ({ writeTextToClipboard: vi.fn(), tree: {} as TreeCallbacks, api: {} as Record<string, unknown>, toastError: vi.fn() }))
 
 vi.mock('react-arborist', async () => {
   const { useImperativeHandle } = await import('react')
@@ -18,7 +18,7 @@ vi.mock('react-arborist', async () => {
     Tree: (props: TreeCallbacks & { ref: React.Ref<unknown> }) => {
       Object.assign(tree, props)
       useImperativeHandle(props.ref, () => Object.assign(api, { get: () => ({ isOpen: true, edit: () => {} }), open: () => {}, edit: () => {} }))
-      return null
+      return (tree as unknown as { row?: React.ReactNode }).row ?? null
     },
   }
 })
@@ -29,7 +29,9 @@ vi.mock('../../hooks/useApi', async (actual) => ({
   moveFile: vi.fn(),
   createFile: vi.fn(),
   deleteFile: vi.fn(),
+  revealInFinder: vi.fn(),
 }))
+vi.mock('../../lib/clipboard', () => ({ writeTextToClipboard }))
 
 const { FileExplorer } = await import('../FileExplorer')
 const handle = createRef<import('../FileExplorer').FileExplorerHandle>()
@@ -59,6 +61,7 @@ const explorer = (worktree: string) => (
 
 beforeEach(() => {
   vi.resetAllMocks()
+  Object.assign(tree, { row: null })
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 400))
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
@@ -140,6 +143,78 @@ it('moves a file to the root, and what is in a moved folder only with that folde
   await act(() => tree.onMove({ dragIds: ['dir/c.txt', 'b.txt'], parentId: null, index: 0 }))
   expect(vi.mocked(moveFile).mock.calls).toEqual([['p', 'dir/c.txt', '', '/wt/a']])
   expect(onFileRenamed).toHaveBeenLastCalledWith('dir/c.txt', 'c.txt', '/wt/a')
+})
+
+describe('the tree before the disk is read again', () => {
+  const nested: FileNode[] = [
+    { name: 'dir', path: 'dir', type: 'dir', children: [
+      { name: 'sub', path: 'dir/sub', type: 'dir', children: [{ name: 'dir', path: 'dir/sub/dir', type: 'file', gitignored: true }] },
+      { name: 'empty', path: 'dir/empty', type: 'dir' },
+    ] },
+    { name: 'z.txt', path: 'z.txt', type: 'file' },
+  ]
+  const after = () => patchTree.mock.lastCall![0](nested) as FileNode[]
+
+  it('a renamed folder takes all that is in it along', async () => {
+    await act(() => tree.onRename({ id: 'dir', name: 'new' }))
+    expect(paths(after())).toEqual(['new', 'new/sub', 'new/sub/dir', 'new/empty', 'z.txt'])
+    expect(after()[0].name).toBe('new')
+    await act(() => tree.onRename({ id: 'dir/sub/dir', name: 'x' }))
+    expect(after()[0].children![0].children).toEqual([{ name: 'x', path: 'dir/sub/x', type: 'file', gitignored: true }])
+  })
+
+  it('a moved folder too, and a path that is not in the tree changes nothing', async () => {
+    await act(() => tree.onMove({ dragIds: ['dir/sub'], parentId: null, index: 0 }))
+    expect(paths(after())).toEqual(['dir', 'dir/empty', 'sub', 'sub/dir', 'z.txt'])
+    await act(() => tree.onMove({ dragIds: ['z.txt'], parentId: 'dir/empty', index: 0 }))
+    expect(paths(after())).toEqual(['dir', 'dir/sub', 'dir/sub/dir', 'dir/empty', 'dir/empty/z.txt'])
+    await act(() => tree.onMove({ dragIds: ['dir/gone.txt'], parentId: null, index: 0 }))
+    expect(paths(after())).toEqual(paths(nested))
+    expect(patchTree.mock.lastCall![0](null)).toBeNull()
+  })
+
+  it('a deleted folder goes with all that is in it', async () => {
+    Object.assign(api, { selectedNodes: [{ id: 'dir/sub' }] })
+    fireEvent.keyDown(view.container.firstElementChild!, { key: 'Delete' })
+    await act(async () => { fireEvent.click(screen.getByText('Delete')) })
+    expect(paths(after())).toEqual(['dir', 'dir/empty', 'z.txt'])
+  })
+})
+
+describe('the row of a file', () => {
+  const row = async (data: FileNode) => {
+    const { FileNodeRenderer } = await import('../fileExplorerNode')
+    const node = { data, id: data.path, isSelected: false, isEditing: false, isOpen: false, select: vi.fn(), focus: vi.fn(), toggle: vi.fn(), edit: vi.fn() }
+    Object.assign(tree, { row: <FileNodeRenderer {...{ node, style: {} } as unknown as React.ComponentProps<typeof FileNodeRenderer>} /> })
+    view.rerender(explorer('/wt/a'))
+    return node
+  }
+  const label = (name: string) => screen.getByText(name)
+
+  it('opens with a double click, and a folder does not', async () => {
+    await row(nodes[1])
+    fireEvent.doubleClick(label('a.txt'))
+    expect(onSelectFile).toHaveBeenCalledWith('a.txt')
+    onSelectFile.mockClear()
+    await row(nodes[0])
+    fireEvent.doubleClick(label('dir'))
+    expect(onSelectFile).not.toHaveBeenCalled()
+  })
+
+  it('has a menu that copies its paths, shows it in the file manager and closes', async () => {
+    await row(nodes[1])
+    const choose = (item: string) => {
+      fireEvent.contextMenu(label('a.txt'))
+      fireEvent.click(screen.getByText(item))
+      expect(screen.getByRole('menu').hasAttribute('data-exiting')).toBe(true)
+    }
+    choose('Copy Relative Path')
+    expect(writeTextToClipboard).toHaveBeenLastCalledWith('a.txt')
+    choose('Copy Absolute Path')
+    expect(writeTextToClipboard).toHaveBeenLastCalledWith('/wt/a/a.txt')
+    choose('Reveal in Finder')
+    expect(revealInFinder).toHaveBeenCalledWith('p', 'a.txt', '/wt/a')
+  })
 })
 
 it('a folder that opens with the keyboard loads its files', () => {

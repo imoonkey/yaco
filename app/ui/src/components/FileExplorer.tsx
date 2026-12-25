@@ -38,60 +38,30 @@ const topLevel = (paths: string[]) => paths.filter(path => !paths.some(other => 
 /** The failure to tell of: that nothing is known of one matters most. */
 const worst = (failures: unknown[]) => failures.find(e => e instanceof NoAnswerError) ?? failures[0]
 
-function renameNodeInTree(nodes: FileNode[], oldPath: string, newPath: string): FileNode[] {
-  const newName = newPath.split('/').pop() || ''
-  return nodes.map(n => {
-    if (n.path === oldPath) {
-      const updated: FileNode = { ...n, path: newPath, name: newName }
-      if (n.children) {
-        updated.children = repathChildren(n.children, oldPath, newPath)
-      }
-      return updated
-    }
-    if (n.children) {
-      return { ...n, children: renameNodeInTree(n.children, oldPath, newPath) }
-    }
-    return n
-  })
+/** `node` and all below it, from the path `from` to the path `to`. */
+function repath(node: FileNode, from: string, to: string): FileNode {
+  return { ...node, path: to + node.path.slice(from.length), ...(node.children && { children: node.children.map(child => repath(child, from, to)) }) }
 }
 
-function repathChildren(nodes: FileNode[], oldPrefix: string, newPrefix: string): FileNode[] {
+function renameNodeInTree(nodes: FileNode[], oldPath: string, newPath: string): FileNode[] {
   return nodes.map(n => {
-    const newNodePath = newPrefix + n.path.slice(oldPrefix.length)
-    const updated: FileNode = { ...n, path: newNodePath }
-    if (n.children) {
-      updated.children = repathChildren(n.children, oldPrefix, newPrefix)
-    }
-    return updated
+    if (n.path === oldPath) return { ...repath(n, oldPath, newPath), name: newPath.split('/').pop() || '' }
+    return n.children ? { ...n, children: renameNodeInTree(n.children, oldPath, newPath) } : n
   })
 }
 
 function removeNodeFromTree(nodes: FileNode[], path: string): FileNode[] {
-  return nodes.filter(n => n.path !== path).map(n => {
-    if (n.children) return { ...n, children: removeNodeFromTree(n.children, path) }
-    return n
-  })
+  return nodes.filter(n => n.path !== path).map(n => n.children ? { ...n, children: removeNodeFromTree(n.children, path) } : n)
 }
 
-function moveNodeInTree(nodes: FileNode[], sourcePath: string, destDir: string): FileNode[] | null {
-  let sourceNode: FileNode | null = null
-  function findAndRemove(ns: FileNode[]): FileNode[] {
-    return ns.filter(n => {
-      if (n.path === sourcePath) { sourceNode = n; return false }
-      return true
-    }).map(n => n.children ? { ...n, children: findAndRemove(n.children) } : n)
-  }
-  const trimmed = findAndRemove(nodes)
-  if (!sourceNode) return null
+function findNode(nodes: FileNode[], path: string): FileNode | undefined {
+  return nodes.find(n => n.path === path) ?? nodes.map(n => n.children && findNode(n.children, path)).find(Boolean)
+}
 
-  const name = (sourceNode as FileNode).name
-  const newPath = destDir ? `${destDir}/${name}` : name
-  const movedNode: FileNode = { ...(sourceNode as FileNode), path: newPath }
-  if (movedNode.children) {
-    movedNode.children = repathChildren(movedNode.children, sourcePath, newPath)
-  }
-
-  return addNodeToTree(trimmed, movedNode, destDir)
+function moveNodeInTree(nodes: FileNode[], sourcePath: string, destDir: string): FileNode[] {
+  const source = findNode(nodes, sourcePath)
+  if (!source) return nodes
+  return addNodeToTree(removeNodeFromTree(nodes, sourcePath), repath(source, sourcePath, destDir ? `${destDir}/${source.name}` : source.name), destDir)
 }
 
 export interface FileExplorerHandle {
@@ -287,7 +257,7 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
     patchTree?.(prev => {
       if (!prev) return prev
       let next = prev
-      for (const m of moves) next = moveNodeInTree(next, m.source, destDir) ?? next
+      for (const m of moves) next = moveNodeInTree(next, m.source, destDir)
       return next
     })
     // Only a move that worked retargets open tabs: a name that is taken can be open too.
