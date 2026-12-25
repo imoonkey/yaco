@@ -104,7 +104,7 @@ export function Composer({
         onFocus={pickerInput.onFocus}
         onBlur={pickerInput.onBlur}
         onKeyDown={onKeyDown}
-        onPaste={e => pasteImages(handle, e)}
+        onPaste={e => { if (!disabled) pasteImages(handle, e) }}
         disabled={disabled && !typeAhead}
         placeholder={placeholder}
         aria-label="Message"
