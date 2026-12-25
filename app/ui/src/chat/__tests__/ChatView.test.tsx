@@ -238,6 +238,18 @@ describe('session status', () => {
     expect(screen.getByText('A line beside it')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
   })
+  it('a failed turn of Codex shows its error and no work, before the status is right', async () => {
+    const failed = item(10, { kind: 'notice', text: 'You’ve hit your usage limit.', isError: true })
+    log = { ...log, items: [...log.items, failed], end: 20 }
+    mount({ status: 'processing' })
+    await tick()
+    expect(button('Stop')).toBeTruthy() // An error inside a turn: the agent can try again.
+    log = { ...log, items: [...log.items, item(20, TURN_END)], end: 30 }
+    await tick(1000)
+    expect(screen.getByText('You’ve hit your usage limit.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
+    expect(input().disabled).toBe(false)
+  })
   it('a line beside the conversation does not end the lock of Stop', async () => {
     mount({ status: 'processing' })
     await tick()

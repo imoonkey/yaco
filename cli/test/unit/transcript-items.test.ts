@@ -573,6 +573,12 @@ describe("codex records", () => {
       .toEqual([{ kind: "notice", text: "Turn stopped: budget_limited" }]);
   });
 
+  it("a failed turn says why, before its end", () => {
+    const error = { message: "You’ve hit your usage limit.", codex_error_info: "usage_limit_exceeded" };
+    expect(codexEvent({ type: "task_complete", last_agent_message: null, error, duration_ms: 283 }))
+      .toEqual([{ kind: "notice", text: error.message, isError: true }, { kind: "turn_end", durationMs: 283 }]);
+  });
+
   it("error", () => {
     expect(codexEvent({ type: "error", message: "stream disconnected", codex_error_info: "other" }))
       .toEqual([{ kind: "notice", text: "stream disconnected", isError: true }]);
