@@ -83,8 +83,12 @@ feature instead of stopping the server at load.
 | Package | Why optional |
 |---|---|
 | `msedge-tts` | Ships `preinstall: npx only-allow pnpm`, which refuses under npm and **aborts `npm install --global` of anything requiring it**. Optional is the one classification npm tolerates that failure for. Absent, `/api/voice/speak` answers 502 and the browser speaks instead. Every 2.x has the gate. |
-| `whatsapp-web.js` | Hard-depends on puppeteer, whose Chromium is 626 MB. |
 | `qrcode-terminal` | The WhatsApp QR render, and reachable only from that path. |
+
+`whatsapp-web.js` is an optional **peer** (`peerDependenciesMeta`), because its puppeteer brings a
+Chrome of 626 MB: npm installs an optional dependency, but not an optional peer. The manifest still
+has its version range and makes it external. Beside a global `yaco-app`, `npm install -g` puts it
+where the bundle finds it.
 
 ## Releasing
 

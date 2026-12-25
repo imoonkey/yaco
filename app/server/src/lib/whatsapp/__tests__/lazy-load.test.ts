@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { WHATSAPP_MISSING_DEPENDENCY } from '../load'
+import { installCommand, WHATSAPP_MISSING_DEPENDENCY } from '../load'
 
 const execFileAsync = promisify(execFile)
 
@@ -46,40 +46,40 @@ async function freePort(): Promise<number> {
 }
 
 describe.concurrent('whatsapp-web.js is loaded lazily', () => {
-  it('stays out of the module registry when the channel is off, and loads on demand', async () => {
+  it('is not asked for when the channel is off, and is on demand', async () => {
     const port = await freePort()
     const { stdout } = await runProbe('boot-probe.ts', { env: { WORKFLOW_PORT: String(port) } })
-    const probe = probeResult<{
-      afterBoot: string[]
-      afterLoad: string[]
-      constructors: string[]
-    }>(stdout)
-
-    expect(probe.afterBoot).toEqual([])
-    // Same process, one loadWweb() later: the deferred import resolves the real
-    // package, puppeteer and all — the graph was skipped, not broken.
-    expect(probe.afterLoad).toEqual(['whatsapp-web.js', 'puppeteer', 'puppeteer-core'])
-    expect(probe.constructors).toEqual(['Client', 'LocalAuth', 'MessageMedia'])
+    expect(probeResult(stdout)).toEqual({ afterBoot: 0, afterLoad: 1 })
   }, 120_000)
 
-  it('reports an actionable install command when the optional dependency is absent', async () => {
+  it('reports the install command, and no error, when the package is absent', async () => {
     const { stdout, stderr } = await runProbe('missing-dep-probe.ts')
     const probe = probeResult<{
       login: { phase: string; error?: string; ready: boolean }
       initialized: boolean
+      asked: number
+      savedLogin: string
     }>(stdout)
 
+    expect(probe.asked).toBe(1)
+    expect(probe.savedLogin).toBe('keep')
     expect(probe.login.phase).toBe('failed')
     expect(probe.login.ready).toBe(false)
     expect(probe.initialized).toBe(false)
     expect(probe.login.error).toBe(WHATSAPP_MISSING_DEPENDENCY)
-    expect(WHATSAPP_MISSING_DEPENDENCY).toContain('npm install --workspace app/server whatsapp-web.js')
-
-    // The operator sees one actionable line, not a rejected promise's stack.
-    expect(stderr).toContain(`[whatsapp] ${WHATSAPP_MISSING_DEPENDENCY}`)
-    expect(stderr).not.toMatch(/^\s+at /m)
+    expect(stdout).toContain(`[whatsapp] ${WHATSAPP_MISSING_DEPENDENCY}`)
+    expect(stderr).not.toContain('whatsapp')
   }, 60_000)
 
+  it('names the command for the way in which the app was installed', () => {
+    expect(installCommand('/usr/lib/node_modules/yaco-app/'))
+      .toBe('npm install -g --allow-scripts=puppeteer whatsapp-web.js@1')
+    expect(installCommand('/src/yaco/app/server/')).toBe(
+      "npm install --prefix '/src/yaco/app' --no-save --install-strategy=shallow whatsapp-web.js@1"
+      + " && npx --prefix '/src/yaco/app/node_modules/whatsapp-web.js' puppeteer browsers install chrome",
+    )
+    expect(installCommand("/it's $me/app/server/")).toContain(`--prefix '/it'\\''s $me/app' `)
+  })
 })
 
 interface LifecycleResult {

@@ -60,6 +60,7 @@ export const bundleOptions = {
   external: [
     ...Object.keys(manifest.dependencies ?? {}),
     ...Object.keys(manifest.optionalDependencies ?? {}),
+    ...Object.keys(manifest.peerDependencies ?? {}),
   ].flatMap((name) => [name, `${name}/*`]),
 };
 

@@ -1,23 +1,17 @@
-/** Boots the server the way `npm start` does and reports which optional
- *  WhatsApp modules ended up in the module registry.
+/** Boots the server the way `npm start` does and counts how often it asked for `whatsapp-web.js`.
+ *  Counted at the resolver, so the result is the same with and without the package.
  *
- *  This runs as a child process (see lazy-load.test.ts): "did booting load
- *  puppeteer" is only answerable in a process that has just booted, and the
- *  vitest worker has already imported half the tree. Both whatsapp-web.js and
- *  puppeteer are CommonJS, so Node's ESM→CJS interop routes them through the
- *  require cache and `require.cache` is an exact registry of what got loaded. */
-import { createRequire } from 'node:module'
-import { sep } from 'node:path'
-import { loadWweb } from '../load.js'
+ *  Runs as a child process (see lazy-load.test.ts): the vitest worker has already imported half
+ *  the tree. */
+import { registerHooks } from 'node:module'
 
-const require = createRequire(import.meta.url)
-
-const OPTIONAL_MODULES = ['whatsapp-web.js', 'puppeteer', 'puppeteer-core']
-
-function loadedOptionalModules(): string[] {
-  const keys = Object.keys(require.cache)
-  return OPTIONAL_MODULES.filter((name) => keys.some((k) => k.includes(`${sep}${name}${sep}`)))
-}
+let asked = 0
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === 'whatsapp-web.js') asked += 1
+    return nextResolve(specifier, context)
+  },
+})
 
 async function waitForServer(port: number): Promise<void> {
   const deadline = Date.now() + 15_000
@@ -40,12 +34,15 @@ await waitForServer(port)
 // reach initWhatsApp(). Give it room to get past the channel gate.
 await new Promise((r) => setTimeout(r, 1500))
 
-const afterBoot = loadedOptionalModules()
+const afterBoot = asked
 
-const wweb = await loadWweb()
-const afterLoad = loadedOptionalModules()
-const constructors = ['Client', 'LocalAuth', 'MessageMedia']
-  .filter((name) => typeof (wweb as unknown as Record<string, unknown>)[name] === 'function')
+const { loadWweb, WHATSAPP_MISSING_DEPENDENCY } = await import('../load.js')
+const wweb = await loadWweb().catch((err: Error) => {
+  if (err.message !== WHATSAPP_MISSING_DEPENDENCY) throw err
+})
+if (wweb) for (const Constructor of [wweb.Client, wweb.LocalAuth, wweb.MessageMedia]) {
+  if (typeof Constructor !== 'function') throw new Error('the package does not have what the channel uses')
+}
 
-console.log(JSON.stringify({ afterBoot, afterLoad, constructors }))
+console.log(JSON.stringify({ afterBoot, afterLoad: asked }))
 process.exit(0)

@@ -27,6 +27,13 @@
 - **Fix:** a request that Claude refused itself no longer makes the next command look like a new request.
 - -> See: [prompts.md](main/cli/prompts.md#the-parent-first), [notifications.md](main/app/ui/notifications.md#a-permission-request-of-a-child)
 
+## 2026-12-25: WhatsApp is not in the install
+
+- `whatsapp-web.js` is an optional peer: one command adds it, for npm and for a clone, and a running server finds it. Without it, the WhatsApp dialog shows the command and the log has no error.
+- A global install with npm 11 and an empty cache: 14 s, 106 MB and 45 packages. Before: 74 s, 816 MB (626 MB of it Chrome) and 241 packages.
+- The saved login stays. `.puppeteerrc.cjs` and `PUPPETEER_SKIP_DOWNLOAD` in CI are gone.
+- -> See: [workflow.md](dev/app/workflow.md#whatsapp-channel-not-in-the-install), [packaging.md](main/app/packaging.md#optional-dependencies)
+
 ## 2026-12-24: Sessions that stop at the usage limit
 
 - The session list says "Usage limit", with the reset time. In place of a "Your turn" for each session, the bell has one row for all, with one toast and one push for each limit.

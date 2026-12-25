@@ -73,8 +73,9 @@ yaco install
 
 - npm 12 (`npm -v`) runs no install script without permission. With it on Linux, use
   `npm install -g --allow-scripts=node-pty yaco-cli yaco-app`; else the app does not start.
-- npm 11 also downloads a Chrome of 626 MB, which only the optional WhatsApp channel needs. Put
-  `PUPPETEER_SKIP_DOWNLOAD=1` before the command to leave it out.
+- WhatsApp is not in the install, because it needs a Chrome of 626 MB. To add it:
+  `npm install -g --allow-scripts=puppeteer whatsapp-web.js@1`. In a clone, the WhatsApp dialog of
+  the app shows the command.
 
 **From a clone**, to change it — skills included:
 
