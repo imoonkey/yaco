@@ -1,8 +1,15 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { NotificationBell } from '../NotificationBell'
+import { useState, type ComponentProps } from 'react'
+import { NotificationBell as ControlledBell } from '../NotificationBell'
 import type { AttentionItem, AttentionSnapshot } from '../../hooks/useAttention'
+
+/** The bell with the open state that the app has. */
+function NotificationBell(props: Omit<ComponentProps<typeof ControlledBell>, 'open' | 'onOpenChange'>) {
+  const [open, setOpen] = useState(false)
+  return <ControlledBell {...props} open={open} onOpenChange={setOpen} />
+}
 
 const feedUrls: string[] = []
 let recentRows: AttentionItem[] | null = []
@@ -100,6 +107,20 @@ describe('NotificationBell', () => {
     render(<NotificationBell {...props} />)
     fireEvent.click(screen.getByRole('button', { name: 'Notifications' }))
     expect(props.requestPermission).toHaveBeenCalledTimes(1)
+  })
+
+  it('is closed after a change of project that unmounts it before the panel has closed', () => {
+    const props = makeProps(makeSnapshot())
+    function App({ project }: { project: string }) {
+      const [open, setOpen] = useState(false)
+      return <ControlledBell key={project} {...props} open={open} onOpenChange={setOpen} />
+    }
+    const { rerender } = render(<App project="a" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }))
+    expect(screen.getByText('Notifications')).toBeTruthy()
+    fireEvent.mouseDown(document.body)
+    rerender(<App project="b" />)
+    expect(screen.queryByText('Notifications')).toBeNull()
   })
 
   it('renders the two live sections from the snapshot and Recent from the feed', async () => {

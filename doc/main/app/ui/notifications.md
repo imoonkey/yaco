@@ -355,7 +355,7 @@ signature is a fixed neutral address, not the user.
 ## Notification Bell & Panel
 
 `NotificationBell` (`ui/src/components/NotificationBell.tsx`) — self-contained
-bell + badge + panel; manages its own open/close.
+bell + badge + panel; `App` has the open state, because it places the toasts.
 
 - Used in desktop header (App.tsx) and mobile header (`notificationBell` slot).
 - Badge = `snapshot.global` (count + tier color) via `BadgeCount`.
