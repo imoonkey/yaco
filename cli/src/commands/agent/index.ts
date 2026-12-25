@@ -6,6 +6,7 @@ import { unknownSubcommand } from "../unknown-subcommand.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { getProvider, hasProvider, listProviderIds } from "../../lib/core/agent/providers/index.ts";
 import { validateName } from "../../lib/core/agent/model.ts";
+import { isSlashCommand } from "../../lib/core/agent/agent-message.ts";
 import { waitForInputEmptyThenSend } from "../../lib/core/agent/guarded-input.ts";
 import { extractResume, firstWordIndex } from "../../lib/core/agent/providers/args.ts";
 import { start, requireProviderExecutable } from "./start.ts";
@@ -383,6 +384,9 @@ export async function handleAgent(
       validateName(name);
       if (!hasProvider(provider)) {
         throw new CliError(ErrCode.USAGE, `unknown provider: ${provider}`);
+      }
+      if (!isSlashCommand(input)) {
+        throw new CliError(ErrCode.USAGE, "yaco agent _send-when-input-empty: only a slash command");
       }
       const result = waitForInputEmptyThenSend({ handle: name, provider, createdAt }, input, parsed.options.timeoutMs);
       return dual(
