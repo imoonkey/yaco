@@ -113,11 +113,14 @@ describe("yaco project list", () => {
 });
 
 describe("yaco project add", () => {
-  it("without arguments registers the current folder with its own name", () => {
+  it("without arguments registers the repository of the current folder, else that folder", () => {
     const fix = fixture();
+    const add = (cwd: string) => JSON.parse(runCli(["project", "add", "--json"], { cwd, env: { ...process.env, YACO_HOME: fix.yacoHome } }).stdout).data.project;
     const path = fix.dir("recipe-box");
-    const r = runCli(["project", "add", "--json"], { cwd: path, env: { ...process.env, YACO_HOME: fix.yacoHome } });
-    expect(JSON.parse(r.stdout).data.project).toEqual({ name: "recipe-box", path });
+    expect(add(path)).toEqual({ name: "recipe-box", path });
+    const repo = fix.dir("shop");
+    execFileSync("git", ["init", "-q", repo]);
+    expect(add(fix.dir("shop/src"))).toEqual({ name: "shop", path: repo });
   });
 
   it("registers a name -> absolute directory", async () => {

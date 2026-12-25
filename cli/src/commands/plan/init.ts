@@ -103,7 +103,7 @@ export function runPlanInit(opts: PlanInitOptions = {}): PlanInitResult {
 /** Else the app shows a change that the user did not make. Without a git identity it stays one. */
 function commitGitignore(planDir: string): void {
   if (runGit(["add", "--", ".gitignore"], planDir).status !== 0) return;
-  runGit(["-c", "commit.gpgsign=false", "commit", "--quiet", "--no-verify", "-m", "chore: start the plan repo", "--", ".gitignore"], planDir);
+  runGit(["-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "commit", "--quiet", "-m", "chore: start the plan repo", "--", ".gitignore"], planDir);
 }
 
 function rootGitignoreMatches(repoRoot: string, plan: string): boolean {

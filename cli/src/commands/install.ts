@@ -553,7 +553,7 @@ function renderInstall(report: InstallReport): string {
   const verb = report.dryRun ? "would install" : "installed";
   const isCheckout = isYacoCheckout(report.repoRoot);
   const lines = [isCheckout ? `${verb} yaco (repo: ${report.repoRoot})` : `${verb} yaco`];
-  for (const a of report.actions) if (isCheckout || !a.startsWith("skipped ")) lines.push(`  ${a}`);
+  for (const a of report.actions) if (isCheckout || !a.includes(`${report.repoRoot} is not a yaco checkout`)) lines.push(`  ${a}`);
   if (report.doctor) {
     lines.push(`  doctor: ${report.doctor.summary.pass} pass, ${report.doctor.summary.fail} fail`);
   }

@@ -3,6 +3,7 @@ import { basename } from "node:path";
 import { unknownSubcommand } from "../unknown-subcommand.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { ok, type Result } from "../../lib/core/result.ts";
+import { runGit } from "../../lib/core/worktree/git.ts";
 import { runList } from "./list.ts";
 import { runCurrent } from "./current.ts";
 import { runAdd } from "./add.ts";
@@ -25,8 +26,8 @@ Subcommands:
   list    List registered projects (and the registry file path under --json).
   current Resolve the current directory to its owning registered project
           (longest-prefix, canonicalized match). NOT_FOUND when unregistered.
-  add     Register <name> -> <absolute-path>. Default: the current folder, with
-          its own name. Validates a URL-safe name and an absolute existing
+  add     Register <name> -> <absolute-path>. Default: the repository of the
+          current folder, else that folder, with its own name. Validates a URL-safe name and an absolute existing
           directory; rejects duplicate names and paths.
   remove  Unregister a project by name.
   reorder Put the projects in this order. It must name each project once.
@@ -115,7 +116,8 @@ export async function handleProject(
       if (parsed.positional.length > 2) {
         throw new CliError(ErrCode.USAGE, `yaco project add [<name> [<absolute-path>]]`);
       }
-      const [name = basename(process.cwd()), path = process.cwd()] = parsed.positional;
+      const here = runGit(["rev-parse", "--show-toplevel"]).stdout.trim() || process.cwd();
+      const [name = basename(here), path = here] = parsed.positional;
       return runAdd(name, path, { json });
     }
 
