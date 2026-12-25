@@ -42,7 +42,7 @@ import {
   type WorkspaceEnv, type WorkspaceSelection, type WorkspaceLayoutContextValue,
   type WorkspaceEditorBuffers, type WorkspaceEditorTabs,
   type WorkspaceCommands, type WorkspaceControllers, type WorkspaceRawActions,
-  type WorkspaceControllerRegistry, type FileRevealIntent, type WorkspacePanelResources,
+  type WorkspaceControllerRegistry, type FolderRevealIntent, type WorkspacePanelResources,
   type FocusTarget, type JumpRequest, type PanelId,
   type SplitSide,
 } from './context'
@@ -146,7 +146,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   }
 
   const controllersRef = useRef<WorkspaceControllers>(NOOP_CONTROLLERS)
-  const revealBufferRef = useRef<FileRevealIntent | null>(null)
+  const revealBufferRef = useRef<FolderRevealIntent | null>(null)
   const revealKeyRef = useRef(0)
   const registry = useMemo<WorkspaceControllerRegistry>(
     () => ({ controllers: controllersRef, revealBuffer: revealBufferRef }), [],
@@ -592,18 +592,13 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   }, [pinTab, groupForInstance])
 
   // Buffered: a Files panel that is not mounted yet drains it when it registers.
-  const recordReveal = useCallback((kind: 'file' | 'folder', path: string) => {
+  const expandFolderInFiles = useCallback((path: string) => {
     revealKeyRef.current += 1
-    revealBufferRef.current = { kind, path, key: revealKeyRef.current }
+    revealBufferRef.current = { path, key: revealKeyRef.current }
     if (latestRef.current.isMobile) setMobilePane('files')
     else updateLayout({ showSidebar: true, showExplorer: true })
     controllersRef.current.drainReveal()
   }, [setMobilePane, updateLayout])
-  const revealPathInFiles = useCallback((path: string) => {
-    setSelectedFilePath(path)
-    recordReveal('file', path)
-  }, [recordReveal])
-  const expandFolderInFiles = useCallback((path: string) => { recordReveal('folder', path) }, [recordReveal])
 
   const showChangesOf = useCallback((folder: string) => {
     const checkout = checkoutOf(folder, [projectPath, ...worktrees.map(w => w.id)])
@@ -707,7 +702,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     moveTab, moveTabToSplit, moveGroup,
     clickSession, openRow,
     setSelectedFilePath, setExplorerFocusedPath, setFocusTarget,
-    revealPathInFiles, expandFolderInFiles, showChangesOf, setFilesMode, showQuickOpen, closeFocusedSurface,
+    expandFolderInFiles, showChangesOf, setFilesMode, showQuickOpen, closeFocusedSurface,
     toggleTasks, showTasks,
     collapsePanel, resizeSplitChild, toggleDock, toggleActivity,
     resetLayout, setTabView, setAutocomplete, toggleSeparateKinds,
@@ -719,7 +714,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     splitGroup, closeGroup, setActiveGroup, pinFocusedTab,
     moveTab, moveTabToSplit, moveGroup,
     clickSession, openRow, setFocusTarget,
-    revealPathInFiles, expandFolderInFiles, showChangesOf, setFilesMode, showQuickOpen, closeFocusedSurface,
+    expandFolderInFiles, showChangesOf, setFilesMode, showQuickOpen, closeFocusedSurface,
     toggleTasks, showTasks,
     collapsePanel, resizeSplitChild, toggleDock, toggleActivity,
     resetLayout, setTabView, setAutocomplete, toggleSeparateKinds, rawActions,

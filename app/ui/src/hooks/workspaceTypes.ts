@@ -182,8 +182,6 @@ export type SplitNode = {
   children: SplitChild[]
 }
 
-export type GroupTabKind = 'editor' | 'terminal' | 'tasks'
-
 export const TASKS_INSTANCE_ID = 'tasks'
 
 /** A field at its default is OMITTED. `tabId` is a path or `diff:<path>?...`; two tabs with the

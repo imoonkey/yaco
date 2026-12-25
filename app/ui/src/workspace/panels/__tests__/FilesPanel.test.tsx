@@ -23,7 +23,7 @@ import {
 } from '../../context'
 import type {
   WorkspaceEnv, WorkspaceData, WorkspaceSelection, WorkspaceLayoutContextValue,
-  WorkspaceCommands, WorkspaceControllerRegistry, WorkspaceControllers, FileRevealIntent,
+  WorkspaceCommands, WorkspaceControllerRegistry, WorkspaceControllers, FolderRevealIntent,
 } from '../../context'
 import type { WorktreeInfo } from '../../../hooks/useProjectWorktrees'
 
@@ -83,7 +83,8 @@ afterEach(() => {
 
 type RenderOpts = {
   showTextSearch?: boolean
-  revealIntent?: FileRevealIntent | null
+  showExplorer?: boolean
+  revealIntent?: FolderRevealIntent | null
   worktrees?: WorktreeInfo[]
   activeWorktree?: string | null
 }
@@ -113,7 +114,7 @@ function renderFilesPanel(opts: RenderOpts = {}) {
   } as unknown as WorkspaceSelection
 
   const layout = {
-    layout: { showTextSearch, showSidebar: true, showExplorer: true },
+    layout: { showTextSearch, showSidebar: true, showExplorer: opts.showExplorer ?? true },
     mobilePane: 'files',
     panelLayout: defaultWorkspacePanelLayout(),
   } as unknown as WorkspaceLayoutContextValue
@@ -143,7 +144,7 @@ function renderFilesPanel(opts: RenderOpts = {}) {
     current: { drainReveal: vi.fn() },
   }
   const initialControllers = { ...controllers.current }
-  const revealBuffer: { current: FileRevealIntent | null } = { current: opts.revealIntent ?? null }
+  const revealBuffer: { current: FolderRevealIntent | null } = { current: opts.revealIntent ?? null }
   const registry: WorkspaceControllerRegistry = { controllers, revealBuffer }
 
   const Body = filesPanelDef.Component
@@ -298,10 +299,11 @@ describe('FilesPanel — file-reveal controller', () => {
     expect(controllers.current.drainReveal).not.toBe(registeredDrain)
   })
 
-  it('drains a buffered file reveal intent on mount (reveals the Files surface)', async () => {
+  it('drains a buffered reveal intent on mount: a hidden Files surface shows', async () => {
     const { updateLayout } = renderFilesPanel({
       showTextSearch: false,
-      revealIntent: { kind: 'file', path: 'src/x.ts', key: 7 },
+      showExplorer: false,
+      revealIntent: { path: 'src', key: 7 },
     })
 
     await waitFor(() => {
