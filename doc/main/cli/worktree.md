@@ -167,7 +167,8 @@ root of that worktree, with its path as `$1`.
 Both modes refuse a dirty worktree, and one whose HEAD is not `task/<slug>`:
 detached, in a rebase, or on another branch (`CONFLICT` exit 1). `local`
 additionally refuses a dirty primary checkout, and a `--base` that is not a local
-branch (`NOT_FOUND` exit 1).
+branch (`NOT_FOUND` exit 1). It also refuses when the merge would write over an ignored file of
+one of the two checkouts (`CONFLICT` exit 1, with the names): git does that without a word.
 
 - **`pr`** (default): `git push -u origin task/<slug>` then `gh pr create
   --base <base> --head task/<slug> --fill`. gh's stdio is **captured**, not
@@ -201,7 +202,8 @@ state that cannot be read. The message names all the reasons. End its sessions f
 (`yaco agent kill <handle>`).
 
 Commits on a detached HEAD that no branch, tag or remote branch has are a
-`CONFLICT` too, because they would go with the worktree.
+`CONFLICT` too, because they would go with the worktree. The same when its folder is
+gone: the message has the `git branch` command that keeps them.
 
 Tolerant of partially-cleaned state: missing directory is skipped, and
 its stale entry is removed; missing branch is skipped. The entries of other
@@ -270,6 +272,7 @@ On a failure, the same value is in `error.details`.
 | Worktree dir absent on `merge` | `NOT_FOUND` | 1 |
 | Dirty worktree (or dirty primary on `local`) | `CONFLICT` | 1 |
 | `merge`: the worktree is not on `task/<slug>` | `CONFLICT` | 1 |
+| `merge --mode local` would write over an ignored file | `CONFLICT` | 1 |
 | Rebase conflict in `local` mode (rebase aborted) | `CONFLICT` | 1 |
 | `cleanup <slug>`: the branch is not merged into the base, or it has another checkout | `CONFLICT` | 1 |
 | `cleanup <slug>`: a session, changes or local ignored files in the worktree, or its state cannot be read | `CONFLICT` | 1 |
