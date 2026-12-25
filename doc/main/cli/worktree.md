@@ -198,7 +198,7 @@ had all commits already.
 ### `cleanup <slug> [--base <branch> | --force]`
 
 All checks come before the first deletion, so a refusal leaves the worktree and the branch.
-Then `git worktree remove <dir>` and `git branch -D task/<slug>` run. `--force` goes past the
+Then `git worktree remove <dir>` runs, and the branch goes only at the commit that was checked. `--force` goes past the
 checks for work that would be lost, and removes a dirty worktree.
 
 The branch must be merged into `--base`; if not, `CONFLICT`. The default is the branch that the worktree

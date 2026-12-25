@@ -240,7 +240,11 @@ describe("the base of a worktree", () => {
     mkdirSync(join(repo, ".git", "hooks"), { recursive: true });
     writeFileSync(hook, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
     expect(() => made("leaf", "task/milestone")).toThrow(/worktree add failed/);
+    git(repo, "branch", "task/again", "task/milestone");
+    expect(() => made("again", "task/milestone")).toThrow(/worktree add failed/);
     rmSync(hook);
+    made("again");
+    expect(mergeWorktree("again", { mode: "local", cwd: repo })).toMatchObject({ base: "task/milestone" });
     made("leaf");
     expect(mergeWorktree("leaf", { mode: "local", cwd: repo })).toMatchObject({ base: "task/milestone" });
     createWorktree("leaf", { base: "main", cwd: repo });
@@ -295,6 +299,30 @@ describe("cleanup after a squash merge", () => {
     squash();
     commit(repo, "other", "later");
     expect(cleanup().removed).toEqual({ worktree: true, branch: true });
+  });
+
+  it("keeps a commit that comes after the last check, and drops the upstream with the branch", () => {
+    git(repo, "config", "branch.task/one.merge", "refs/heads/task/one");
+    squash();
+    const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf-8" }).trim();
+    const late = git(worktree, "commit-tree", "-p", "task/one", "-m", "late", "task/one^{tree}");
+    const bin = join(root, "bin");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "git"), `#!/bin/sh
+case "$*" in *"update-ref --no-deref -d"*) "${real}" -C "${repo}" update-ref refs/heads/task/one ${late};; esac
+exec "${real}" "$@"
+`, { mode: 0o755 });
+    const path = process.env["PATH"];
+    process.env["PATH"] = `${bin}:${path}`;
+    try {
+      expect(cleanup).toThrow(/the worktree is removed, but task\/one stays/);
+    } finally {
+      process.env["PATH"] = path;
+    }
+    expect(git(repo, "rev-parse", "task/one")).toBe(late);
+    git(repo, "update-ref", "refs/heads/task/one", `${late}^`);
+    expect(cleanup().removed.branch).toBe(true);
+    expect(() => git(repo, "config", "branch.task/one.merge")).toThrow();
   });
 
   it("keeps a change that a merge driver would drop", () => {

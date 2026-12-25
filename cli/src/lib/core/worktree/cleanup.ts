@@ -44,12 +44,12 @@ export function cleanupWorktree(slug: string, opts: CleanupOptions = {}): Cleanu
   const began = rememberedBase(worktreeDir);
   // A milestone that is merged and deleted went into the default branch.
   const base = opts.base ?? (began && hasRef(repoRoot, `refs/heads/${began}`) ? began : defaultBase(repoRoot));
-  const tipOf = (): string => runGit(["rev-parse", `refs/heads/${branch}`], repoRoot).stdout;
+  const tipOf = (): string => runGit(["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], repoRoot).stdout.trim();
   const tip = tipOf();
-  const assertMerged = (prefix = ""): void => {
+  const assertMerged = (now: string, prefix = ""): void => {
     if (force) return;
     try {
-      assertMergedInto(repoRoot, branch, base, prefix, tipOf() === tip);
+      assertMergedInto(repoRoot, branch, base, now, prefix, now === tip);
     } catch (error) {
       if (opts.base !== undefined || !(error instanceof CliError) || error.code !== ErrCode.CONFLICT) throw error;
       throw new CliError(error.code, `${error.message}. If a pull request merged it, update ${base} first (\`git pull\` in its checkout); ` +
@@ -64,7 +64,7 @@ export function cleanupWorktree(slug: string, opts: CleanupOptions = {}): Cleanu
     if (existsSync(own)) assertNothingToKeep(own);
     assertCommitsHaveRef(repoRoot, checkouts.find(({ path }) => path === own));
   }
-  assertMerged();
+  assertMerged(tip);
   dropOtherCheckouts(repoRoot, branch, checkouts, own);
 
   if (existsSync(worktreeDir)) {
@@ -84,38 +84,41 @@ export function cleanupWorktree(slug: string, opts: CleanupOptions = {}): Cleanu
   if (branchExists(repoRoot, branch)) {
     const gone = result.removed.worktree ? "the worktree is removed, but " : "";
     // Again: a commit can come before the worktree goes.
-    assertMerged(gone);
-    const r = runGit(["-c", "advice.forceDeleteBranch=false", "branch", "-D", branch], repoRoot);
+    const now = tipOf();
+    assertMerged(now, gone);
+    // Not `branch -D`: with the commit that was checked, git refuses when a new one came.
+    const r = runGit(["update-ref", "--no-deref", "-d", `refs/heads/${branch}`, now], repoRoot);
     if (r.status !== 0) {
       throw new CliError(ErrCode.CONFLICT, `${gone}${branch} stays: ${r.stderr.trim() || `exit ${r.status}`}`);
     }
     result.removed.branch = true;
+    runGit(["config", "--remove-section", `branch.${branch}`], repoRoot); // Its upstream, if it has one.
   }
 
   return result;
 }
 
-function assertMergedInto(repoRoot: string, branch: string, base: string, prefix: string, isSquashFine: boolean): void {
+function assertMergedInto(repoRoot: string, branch: string, base: string, tip: string, prefix: string, isSquashFine: boolean): void {
   if (!branchExists(repoRoot, branch)) return;
   assertLocalBase(repoRoot, base);
   const target = runGit(["symbolic-ref", "--quiet", `refs/heads/${base}`], repoRoot).stdout.trim();
   if (base === branch || target === `refs/heads/${branch}`) {
     throw new CliError(ErrCode.USAGE, `--base ${base} is the branch itself`);
   }
-  const r = runGit(["merge-base", "--is-ancestor", `refs/heads/${branch}`, `refs/heads/${base}`], repoRoot);
-  if (r.status !== 0 && !(isSquashFine && hasAllChanges(repoRoot, base, branch))) {
+  const r = runGit(["merge-base", "--is-ancestor", tip, `refs/heads/${base}`], repoRoot);
+  if (r.status !== 0 && !(isSquashFine && hasAllChanges(repoRoot, base, tip))) {
     throw new CliError(ErrCode.CONFLICT, `${prefix}${branch} is not merged into ${base}`);
   }
 }
 
 /** After a squash or rebase merge on GitHub: each file that the branch changed is in the base as the
  * branch has it. Not `git merge-tree`: a merge driver can drop a change without a word. */
-function hasAllChanges(repoRoot: string, base: string, branch: string): boolean {
-  const [baseRef, branchRef] = [`refs/heads/${base}`, `refs/heads/${branch}`];
-  const began = runGit(["merge-base", "--all", baseRef, branchRef], repoRoot).stdout.trim();
+function hasAllChanges(repoRoot: string, base: string, tip: string): boolean {
+  const baseRef = `refs/heads/${base}`;
+  const began = runGit(["merge-base", "--all", baseRef, tip], repoRoot).stdout.trim();
   if (!began || began.includes("\n")) return false;
   const changed = (from: string): string[] | null => {
-    const r = runGit(["diff-tree", "-r", "-z", "--name-only", "--no-renames", from, branchRef], repoRoot);
+    const r = runGit(["diff-tree", "-r", "-z", "--name-only", "--no-renames", from, tip], repoRoot);
     return r.status === 0 ? r.stdout.split("\0").filter(Boolean) : null;
   };
   const own = changed(began);

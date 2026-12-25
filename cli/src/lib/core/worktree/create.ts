@@ -104,7 +104,7 @@ export function createWorktree(slug: string, opts: CreateOptions = {}): CreateRe
       !existsSync(provisionMarker(worktreeDir))
     ) {
       markProvisioning(worktreeDir);
-      if (!hadBranch) keepBase();
+      if (!hadBranch || opts.base !== undefined) keepBase();
     }
     throw new CliError(
       ErrCode.IO,
