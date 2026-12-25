@@ -1,5 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react'
-import type { Project, AgentSession, FileNode, GitChange, SessionProvider, HistorySession, ProviderUsage, ProviderAccounts, AccountUseResult, ChatPrompt, ModelChoices, OpenMenu, PromptReply } from '../types'
+import type { Project, AgentSession, FileNode, GitChange, SessionProvider, HistorySession, ProviderUsage, ProviderAccounts, AccountUseResult, ChatPrompt, ModelChoices, OpenMenu, PromptPermission, PromptReply } from '../types'
 import type { ComposerCatalog } from '../chat/picker'
 import type { LiveTurn } from '../chat/live'
 import type { ChatPage, SessionContext } from '../chat/transcript'
@@ -602,8 +602,13 @@ export async function fetchSuggestion(name: string, signal: AbortSignal): Promis
   return (await fetchChatJson<{ text: string | null }>(`/sessions/${encodeURIComponent(name)}/suggestion`, signal)).text
 }
 
+const PERMISSION_KINDS: Record<PromptPermission['kind'], true> = { command: true, write: true, edit: true, patch: true, plan: true }
+
+/** The server can be newer than this page: a permission of a kind that is not known here is left out. */
 export async function fetchPrompt(name: string, signal: AbortSignal): Promise<ChatPrompt | null> {
-  return (await fetchChatJson<{ prompt: ChatPrompt | null }>(`/sessions/${encodeURIComponent(name)}/prompt`, signal)).prompt
+  const { prompt } = await fetchChatJson<{ prompt: ChatPrompt | null }>(`/sessions/${encodeURIComponent(name)}/prompt`, signal)
+  if (!prompt?.permission || Object.hasOwn(PERMISSION_KINDS, prompt.permission.kind)) return prompt
+  return { ...prompt, permission: undefined, reason: 'This page does not know this kind of request. Reload the page, or answer in Terminal.' }
 }
 
 /** To send the same answer again is safe: it goes out once. */
