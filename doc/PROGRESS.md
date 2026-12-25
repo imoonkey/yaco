@@ -1,3 +1,12 @@
+## 2026-12-25: What an agent changed, in one click
+
+- "Show changes" (menu of a session, or the folder below the composer in Chat) selects the checkout of the session and lists `main` → `Working Tree`, with the commits and with what is not committed. Before: three to six clicks.
+- **Fix:** a comparison starts at the merge base. Before, what `main` got later was in the list, as if the branch had removed it.
+- **Fix:** a renamed file shows its old name and only its changed lines. New folders list their files, and the counts have the staged lines.
+- **Fix:** an open diff did not load again when the agent changed the same lines a second time.
+- A diff has ‹ and › also for the working tree and on a binary file, shows an image, copies `path:line` with a click on the number, and opens the file at the change. All of a row in Changes opens the diff; its path did something else before.
+- -> See: [explorer-and-changes.md](main/app/ui/workspace/explorer-and-changes.md#what-an-agent-changed), [editor-and-preview.md](main/app/ui/workspace/editor-and-preview.md#diff-tab), [routes.md](main/app/backend/routes.md#git)
+
 ## 2026-12-25: An agent asks in the bell and works on, and the tasks show their agents
 
 - `yaco agent ask` files a question with up to 3 options. It is a row with buttons in the bell, with no toast and no push, and the agent works on. Only a tap of the user answers it.

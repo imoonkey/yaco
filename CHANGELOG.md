@@ -15,6 +15,10 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
   session says how to open it, and `yaco-app` says what to do when it cannot start. `yaco worktree`
   works in a repository with the branch `master`. The README shows a second agent in a worktree, and the phone.
 
+- **What did this agent change?** One click on the folder below the chat, or "Show changes" in the menu of a session,
+  lists all that it changed in its worktree, committed or not. In a diff, ‹ and › go to the next file, a
+  click on a line number copies `file:line` for your next message, and Open file goes to the place in the file.
+
 ### Better
 
 - **Fewer notices.** Only the first open question after your message interrupts you. A run of a schedule
@@ -36,6 +40,9 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 
 ### Fixed
 
+- **Compare** listed what `main` got after the branch began as changes of the branch.
+- **Diffs.** A renamed file showed as new as a whole, an image had no picture, and an open diff could stay old while
+  the agent changed the same lines again. The files of a new folder are in Changes, each with its diff.
 - A tick on one acceptance criterion no longer sets the whole task to done.
 - **Your unsaved text.** A save in one window no longer deletes the unsaved text of another window.
 - **Messages to agents.** A message from the app or from another agent arrives whole, or is refused with a

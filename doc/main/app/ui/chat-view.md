@@ -146,7 +146,7 @@ The CLI makes all values, from the log, the settings, the git files and the hook
 
 | Part | Color | Says |
 |---|---|---|
-| folder, branch | green, yellow | where the agent works now. The full path is the tooltip |
+| folder, branch | green, yellow | where the agent works now. The full path is the tooltip, and a click shows the changes there |
 | model, effort | cyan | |
 | context | magenta | the percent that the terminal shows as left, and the size of the window. From 20% down in the warning color, from 10% down in red. Without a known window `420k used`; after a compact of Claude nothing until the next answer |
 | mode | red, violet, orange, cyan | the permission mode. The default mode says nothing |
