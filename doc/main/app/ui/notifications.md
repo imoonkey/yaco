@@ -458,9 +458,10 @@ on no audio path at all:         toast still shows, silent        [silent]
 - **One window reads.** Each window of a browser gets the notice. `speak(text, key)` takes a
   Web Lock with the generations as its name; the window that gets it reads, and keeps the lock
   until it closes. A window without a gesture claims 500 ms later, because it can be mute.
+  When that window closes early or cannot play, no other one reads the notice.
   Without a secure context there are no locks, and each window reads. The toggle follows the
   other windows through the `storage` event.
-- **One message.** The first answer that is not ok shows one toast: the browser voice reads
+- **One message.** The first 502 shows one toast: the browser voice reads
   instead. It comes again only after the service worked in between (`yaco.voiceFallbackTold`).
 - **Dual gesture prime.** iOS gesture-locks each audio path separately. `prime()`
   unlocks **both** in one gesture — a silent-mp3 data URL on the *same reused*

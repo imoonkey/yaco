@@ -43,6 +43,13 @@ describe('shortNames', () => {
     ['详情：https://example.com/a/b。完成', '详情：example.com。完成'],
     ['[the log](https://example.com/a) in src/lib/boat-list.ts:12', '[the log](example.com) in boat-list.ts:12'],
     ['/tmp/a/b.png, ~/notes/c.md and ./d.ts', 'b.png, c.md and d.ts'],
+    ['页面 https://example.com/pr/12！测试失败了，请看', '页面 example.com！测试失败了，请看'],
+    ['请看https://example.com/a、两个测试失败', '请看example.com、两个测试失败'],
+    ['https://example.com/a的页面显示错误，完成', 'example.com的页面显示错误，完成'],
+    ['打开 https://example.com。运行/verify然后检查', '打开 example.com。运行/verify然后检查'],
+    ['Open https://example.com/a. It is at http://localhost:3000/b?c=1!', 'Open example.com. It is at localhost:3000!'],
+    ['https://me:secret@example.com/a and https://example.com/a|FAILED| ok', 'example.com and example.com|FAILED| ok'],
+    ['latency 1.2/3.4 s, passed 10/12.5', 'latency 1.2/3.4 s, passed 10/12.5'],
     ['read and/or write, 3/4 of src/lib, v1.2/v1', 'read and/or write, 3/4 of src/lib, v1.2/v1'],
   ])('%s', (text, short) => expect(shortNames(text)).toBe(short))
 })
@@ -51,6 +58,10 @@ describe('speakable', () => {
   it.each([
     ['Done. **Two** boats. ```sh paint --all ``` Good.', 'Done. Two boats. Good.'],
     ['Boats: | Name | Color | |---|---| | Anna | blue |', 'Boats:, Name, Color, Anna, blue,'],
+    ['Done. ```js const s = `a${b}` ``` Two tests failed. Deploy it?', 'Done. Two tests failed. Deploy it?'],
+    ['The start … rest of code ``` All good. Deploy it?', 'The start … rest of code All good. Deploy it?'],
+    ['Open `https://x.com/a` then run `npm test` now', 'Open x.com then run npm test now'],
+    ['see **https://x.com/a** and **b**', 'see x.com and b'],
     ['Crashed (exit 1)', 'Crashed (exit 1)'],
     ['cat a | grep b', 'cat a | grep b'],
   ])('%s', (text, spoken) => expect(speakable(text)).toBe(spoken))

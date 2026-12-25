@@ -22,8 +22,9 @@ export function withoutMarkdown(text: string): string {
     .trim()
 }
 
-const URL_ADDRESS = /https?:\/\/([^\s/?#)]+)[^\s,;)，。；）]*/g
-const FILE_PATH = /(?<![\w./~@-])[\w.~@-]*\/(?:[\w.@-]+\/)*([\w.-]*\w\.\w+)/g
+/** Only ASCII, and no mark at the end: Chinese words can follow with no space. */
+const URL_ADDRESS = /https?:\/\/(?:[\w.:%-]+@)?([\w.-]*\w(?::\d+)?)(?:[/?#](?:[\w\-.~:/?#[\]@!$&'(+=%]*[\w/=&#%~+-])?)?/g
+const FILE_PATH = /(?<![\w./~@-])[\w.~@-]*\/(?:[\w.@-]+\/)*([\w.-]*\w\.[A-Za-z]\w*)/g
 
 /** A voice spells each slash: only the site of an address, and the name of a file. */
 export function shortNames(text: string): string {
@@ -32,7 +33,9 @@ export function shortNames(text: string): string {
 
 /** For a voice: no code blocks, and the cells of a table with a pause. */
 export function speakable(text: string): string {
-  const prose = shortNames(text).replace(/```[^`]*(?:```|$)/g, ' ')
+  const parts = shortNames(text).split('```')
+  // With a fence missing, what is code is not known: read all of it.
+  const prose = parts.filter((_, i) => i % 2 === 0 || parts.length % 2 === 0).join(' ')
   const rows = prose.replace(TABLE_RULE, '|')
   const spoken = rows === prose ? prose : rows.replace(/\s*\|[\s|]*/g, ', ')
   return withoutMarkdown(spoken)

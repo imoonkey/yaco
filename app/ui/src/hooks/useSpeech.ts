@@ -168,7 +168,7 @@ export function useSpeech(): UseSpeech {
       if (!res.ok) {
         const body = await res.json().catch(() => null) as { spoken?: string } | null
         if (!current()) return
-        tellFallback()
+        if (res.status === 502) tellFallback()
         speakViaBrowser(body?.spoken || text)
         return
       }
