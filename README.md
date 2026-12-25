@@ -69,6 +69,9 @@ npm install -g yaco-cli yaco-app
 yaco install
 ```
 
+npm 12 runs no install script without permission. With it on Linux, use
+`npm install -g --allow-scripts=node-pty yaco-cli yaco-app`; else the app does not start.
+
 **From a clone**, to change it — skills included:
 
 ```bash
