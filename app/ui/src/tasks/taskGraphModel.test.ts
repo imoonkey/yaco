@@ -7,6 +7,9 @@ import {
   GRAPH_PADDING,
   INDENT,
   NODE_WIDTH,
+  NODE_HEIGHT,
+  NODE_GAP,
+  ROOT_GAP,
   DEPENDS_GUTTER,
   type RawTaskMap,
   type RawTaskEntry,
@@ -159,6 +162,32 @@ describe('stacked layout — vertical roots, indented children, width-driven row
 })
 
 // --- Criterion 3: only real `depends` edges render ---------------------------
+
+describe('stacked layout — order and distance of the roots', () => {
+  it('puts the blocked and the running tasks before the ready ones', () => {
+    const layout = layoutFor({
+      a: entry({ title: 'A' }),
+      b: entry({ title: 'B', state: 'done' }),
+      c: entry({ title: 'C', state: 'running' }),
+      d: entry({ title: 'D', state: 'blocked' }),
+    }, new Set(['active']))
+    expect(layout.visibleOrder).toEqual(['d', 'c', 'a', 'b'])
+  })
+
+  it('keeps single rows close, and a group and a section apart', () => {
+    const { nodes, sections } = layoutFor({
+      g: entry({ title: 'Group' }),
+      g1: entry({ title: 'Child', parent: 'g' }),
+      s: entry({ title: 'Single one' }),
+      t: entry({ title: 'Single two' }),
+      later: entry({ title: 'Later', workset: 'backlog' }),
+    }, new Set(['active', 'backlog']))
+    const gap = (above: string, y: number) => y - nodes.get(above)!.y - NODE_HEIGHT
+    expect(gap('g1', nodes.get('s')!.y)).toBe(ROOT_GAP)
+    expect(gap('s', nodes.get('t')!.y)).toBe(NODE_GAP)
+    expect(gap('t', sections[0].y)).toBe(ROOT_GAP)
+  })
+})
 
 describe('edges — only real dependency relationships, never structural ones', () => {
   it('renders exactly one edge for a single depends, none for parent/sibling links', () => {

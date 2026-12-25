@@ -125,7 +125,9 @@ task screen. Tab and Enter need the focus on the graph or the page. The menu of
 an `InlineEdit` takes its keys first. An `InlineEdit` with typed text keeps it
 when the task changes, and shows the new text of the other writer below it.
 Visible same-level tasks are ranked by workset (`active`, then `backlog`, then
-`archive`) before the existing group/state/title tie-breaks. Root-level backlog
+`archive`), then groups before single tasks, then by state (`blocked`, `running`,
+`ready`, `done`, `cancelled`) and title. Single root rows are as close as siblings; a
+group has more room around it. Root-level backlog
 and archive blocks get subtle section dividers when those worksets are visible.
 
 Task selection is distinct from opening details. A first click selects/highlights

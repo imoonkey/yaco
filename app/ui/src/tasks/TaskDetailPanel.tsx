@@ -5,6 +5,7 @@ import { useBackLayer } from '../hooks/useBackLayer'
 import type { TaskV2, TaskState, Priority, RawTaskV2 } from './model/taskModel'
 import type { UpdateTask } from './hooks/useTaskData'
 import { STATE_COLORS } from './taskGraphConstants'
+import { STATE_PRIORITY } from './taskGraphModel'
 import { StateDot } from './shared/StateDot'
 import { InlineEdit } from './shared/InlineEdit'
 import { isTaskScreenKey } from './taskKeys'
@@ -123,10 +124,6 @@ function AcceptCriteriaItem({ text, checked, onToggle }: {
   )
 }
 
-const STATE_PRIORITY: Record<string, number> = {
-  blocked: 0, ready: 1, running: 2, done: 3, cancelled: 4,
-}
-
 function getLeafDescendants(taskId: string, allTasks: Map<string, TaskV2>): TaskV2[] {
   const children = Array.from(allTasks.values()).filter(t => t.parent === taskId)
   if (children.length === 0) return []
@@ -223,7 +220,7 @@ export function TaskDetailPanel({
   const children = useMemo(() => {
     const kids = Array.from(allTasks.values()).filter(t => t.parent === taskId)
     return kids.sort((a, b) => {
-      const sp = (STATE_PRIORITY[a.state] ?? 4) - (STATE_PRIORITY[b.state] ?? 4)
+      const sp = STATE_PRIORITY[a.state] - STATE_PRIORITY[b.state]
       return sp !== 0 ? sp : a.title.localeCompare(b.title)
     })
   }, [allTasks, taskId])

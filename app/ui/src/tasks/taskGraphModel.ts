@@ -130,10 +130,10 @@ export const GRAPH_PADDING = 12
 export const DEPENDS_GUTTER = 32
 export const ARC_OFFSET = 18
 
-const STATE_PRIORITY: Record<TaskState, number> = {
+export const STATE_PRIORITY: Record<TaskState, number> = {
   blocked: 0,
-  ready: 1,
-  running: 2,
+  running: 1,
+  ready: 2,
   done: 3,
   cancelled: 4,
 }
@@ -636,8 +636,11 @@ function layoutRows(
 
   let rootY = GRAPH_PADDING
   let previousRootWorkset: Workset | null = null
+  let previousRoot: MeasuredItem | null = null
   for (const root of measuredRoots) {
     const rootWorkset = tasks.get(root.id)?.workset ?? 'active'
+    const areSingleRows = previousRootWorkset === rootWorkset && !previousRoot?.children.length && !root.children.length
+    if (previousRoot) rootY += areSingleRows ? NODE_GAP : ROOT_GAP
     const label = WORKSET_SECTION_LABEL[rootWorkset]
     if (label && rootWorkset !== previousRootWorkset) {
       sections.push({
@@ -650,9 +653,9 @@ function layoutRows(
       })
       rootY += WORKSET_SECTION_HEIGHT
     }
-    const endY = positionTree(root, GRAPH_PADDING, rootY, 0, rightEdge, tasks, leafProgressByTask, groups, nodes, visibleOrder, visibleChildrenByTask)
-    rootY = endY + ROOT_GAP
+    rootY = positionTree(root, GRAPH_PADDING, rootY, 0, rightEdge, tasks, leafProgressByTask, groups, nodes, visibleOrder, visibleChildrenByTask)
     previousRootWorkset = rootWorkset
+    previousRoot = root
   }
 
   let maxY = 0
