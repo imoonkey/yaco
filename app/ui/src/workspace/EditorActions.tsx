@@ -1,4 +1,4 @@
-import { Sparkles, Columns2, Rows2, Pencil, Eye } from 'lucide-react'
+import { Sparkles, Columns2, Rows2, Pencil, Eye, type LucideIcon } from 'lucide-react'
 import { isDiffTab, isFileTab, type PreviewMode, type SplitDirection, type EditorTabView } from '../hooks/workspaceTypes'
 import { isBinaryPreviewFile, isPreviewableFile } from '../lib/binaryFiles'
 
@@ -12,44 +12,25 @@ function PreviewModeToggle({ mode, splitDirection, onChange, onDirectionChange, 
   mode: PreviewMode; splitDirection: SplitDirection
   onChange: (m: PreviewMode) => void; onDirectionChange: (d: SplitDirection) => void; isTouch: boolean
 }) {
-  const splitIcon = splitDirection === 'horizontal'
-    ? <Columns2 size={13} aria-hidden="true" />
-    : <Rows2 size={13} aria-hidden="true" />
-  const modes: { value: PreviewMode; label: string; title: string; icon: React.ReactNode }[] = isTouch
-    ? [
-        { value: 'edit', label: 'Edit', title: 'Edit', icon: <Pencil size={13} aria-hidden="true" /> },
-        { value: 'preview', label: 'Preview', title: 'Preview', icon: <Eye size={13} aria-hidden="true" /> },
-      ]
-    : [
-        { value: 'edit', label: 'Edit', title: 'Edit', icon: <Pencil size={13} aria-hidden="true" /> },
-        { value: 'split', label: splitDirection === 'horizontal' ? 'Split preview right' : 'Split preview down', title: splitDirection === 'horizontal' ? 'Split preview right' : 'Split preview down', icon: splitIcon },
-        { value: 'preview', label: 'Preview', title: 'Preview', icon: <Eye size={13} aria-hidden="true" /> },
-      ]
-  const toggleSplitDirection = () => {
-    onDirectionChange(splitDirection === 'horizontal' ? 'vertical' : 'horizontal')
-  }
+  const isRight = splitDirection === 'horizontal'
+  const modes: { value: PreviewMode; label: string; Icon: LucideIcon }[] = [
+    { value: 'edit', label: 'Edit', Icon: Pencil },
+    ...(isTouch ? [] : [{ value: 'split' as const, label: isRight ? 'Split preview right' : 'Split preview down', Icon: isRight ? Columns2 : Rows2 }]),
+    { value: 'preview', label: 'Preview', Icon: Eye },
+  ]
 
   return (
     <div className="flex items-center shrink-0">
       <div className="flex rounded border overflow-hidden" style={{ borderColor: 'var(--sol-border)' }}>
-        {modes.map(({ value, label, title, icon }) => {
+        {modes.map(({ value, label, Icon }) => {
           const active = mode === value
-          const click = () => {
-            if (value === 'split' && active) {
-              toggleSplitDirection()
-              return
-            }
-            onChange(value)
-          }
+          const isTurn = value === 'split' && active
+          const name = isTurn ? (isRight ? 'Switch split preview down' : 'Switch split preview right') : label
           return (
-            <button key={value} onClick={click}
-              aria-label={value === 'split' && active
-                ? (splitDirection === 'horizontal' ? 'Switch split preview down' : 'Switch split preview right')
-                : label}
+            <button key={value} onClick={() => (isTurn ? onDirectionChange(isRight ? 'vertical' : 'horizontal') : onChange(value))}
+              aria-label={name}
               aria-pressed={active}
-              title={value === 'split' && active
-                ? (splitDirection === 'horizontal' ? 'Switch split preview down' : 'Switch split preview right')
-                : title}
+              title={name}
               className="flex items-center justify-center cursor-pointer"
               style={{
                 width: isTouch ? 34 : 26,
@@ -58,7 +39,7 @@ function PreviewModeToggle({ mode, splitDirection, onChange, onDirectionChange, 
                 color: active ? 'var(--sol-blue)' : 'var(--sol-text)',
                 borderRight: value !== modes[modes.length - 1].value ? '1px solid var(--sol-border)' : undefined,
               }}>
-              {icon}
+              <Icon size={13} aria-hidden="true" />
             </button>
           )
         })}

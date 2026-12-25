@@ -487,6 +487,17 @@ describe('GroupTabBar — preview / group emphasis / editor actions', () => {
     expect(onPinTab).not.toHaveBeenCalled()
   })
 
+  it('offers no split view on a touch screen', () => {
+    renderBar({
+      tabs: [EDITOR('editor:1', 'notes.md')],
+      activeTab: 'editor:1',
+      editorPrefs: { previewMode: 'edit', splitDirection: 'horizontal', autocompleteEnabled: false },
+      onSetView: vi.fn(), onSetAutocomplete: vi.fn(),
+    }, { isTouch: true })
+    expect(screen.getByRole('button', { name: 'Preview' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Split preview/ })).toBeNull()
+  })
+
   it('renders markdown/html view modes as icon buttons and toggles split direction from the middle button', () => {
     const onSetView = vi.fn()
     renderBar({
