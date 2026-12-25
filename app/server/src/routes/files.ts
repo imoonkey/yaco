@@ -6,8 +6,7 @@ import { promisify } from 'util'
 import { isUtf8 } from 'buffer'
 import { join, relative, resolve, dirname, normalize, basename, extname } from 'path'
 import { Hono } from 'hono'
-import type { Ignore } from 'ignore'
-import { getProjectGitignore } from '../lib/gitignore'
+import { getProjectGitignore, type PathIgnore } from '../lib/gitignore'
 import { getColocatedRepos } from '../lib/colocatedRepos'
 import { FILE_SIZE_LIMIT, RAW_FILE_SIZE_LIMIT } from '../lib/constants'
 import { buildSearchIndex, shouldIgnoreEntry } from '../lib/search-index'
@@ -27,7 +26,7 @@ export interface FileNode {
   colocated?: true
 }
 
-async function listDir(absDir: string, basePath: string, ig: Ignore | null, relPrefix?: string, colocated?: Set<string>): Promise<FileNode[]> {
+async function listDir(absDir: string, basePath: string, ig: PathIgnore | null, relPrefix?: string, colocated?: Set<string>): Promise<FileNode[]> {
   let entries
   try {
     entries = await readdir(absDir, { withFileTypes: true })

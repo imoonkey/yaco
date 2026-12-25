@@ -274,8 +274,9 @@ Per-project `.gitignore` parser and cache.
 
 - Parses root `.gitignore` using the `ignore` npm package
 - Caches parsed patterns per project path, keyed by mtime (one `stat()` call per cache check)
+- Keeps the results of at most 10,000 tests for each project path
 - Used by both `project-watcher.ts` (SSE filtering) and `files.ts` (tree building)
-- `clearGitignoreCache()` called when `.gitignore` changes on disk
+- `clearGitignoreCache()` called when `.gitignore` changes on disk, and when the watch of the project or worktree ends
 
 ### colocatedRepos.ts
 

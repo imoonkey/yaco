@@ -1,15 +1,37 @@
-import ignore, { type Ignore } from 'ignore'
+import ignore from 'ignore'
 import { readFile, stat } from 'fs/promises'
 import { join } from 'path'
 
+/** `ignore` keeps a result for each path that it ever tested, and agents make new temporary names
+ * all the time. */
+const MAX_TESTS = 10_000
+
+export interface PathIgnore {
+  ignores(path: string): boolean
+}
+
+function parseIgnore(content: string): PathIgnore {
+  let rules = ignore().add(content)
+  let tests = 0
+  return {
+    ignores(path) {
+      if (++tests > MAX_TESTS) {
+        rules = ignore().add(content)
+        tests = 0
+      }
+      return rules.ignores(path)
+    },
+  }
+}
+
 interface CacheEntry {
-  ig: Ignore
+  ig: PathIgnore
   mtime: number
 }
 
 const cache = new Map<string, CacheEntry>()
 
-export async function getProjectGitignore(projectPath: string): Promise<Ignore | null> {
+export async function getProjectGitignore(projectPath: string): Promise<PathIgnore | null> {
   const filePath = join(projectPath, '.gitignore')
 
   let info
@@ -33,7 +55,7 @@ export async function getProjectGitignore(projectPath: string): Promise<Ignore |
     return null
   }
 
-  const ig = ignore().add(content)
+  const ig = parseIgnore(content)
   cache.set(projectPath, { ig, mtime: info.mtimeMs })
   return ig
 }
