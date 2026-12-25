@@ -17,6 +17,12 @@ const scrollTo = async (page: Page, fromEnd: number) => {
   await rest(page)
 }
 
+/** From the end of each of these to the start of the next one. */
+const gapsBelow = (page: Page, selector: string): Promise<number[]> => scroller(page).evaluate((el, wanted) => {
+  const boxes = [...el.querySelectorAll(wanted)].map(row => row.getBoundingClientRect())
+  return boxes.slice(1).map((box, i) => Math.round(box.top - boxes[i]!.bottom))
+}, selector)
+
 const tall = (name: string) => `${name}\n\n${Array.from({ length: 12 }, (_, i) => `${name} line ${i}`).join('\n\n')}`
 function writeTurn(session: FakeSession, n: number): void {
   session.write('user', `prompt ${n}.`)
@@ -89,6 +95,18 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await expect(rows.nth(n)).toHaveAttribute('aria-expanded', 'true')
         await expect(scroller(page).locator('.chat-block button[aria-expanded=true]')).toHaveCount(3 - n)
       }
+      expect(await gapsBelow(page, '.chat-block:has(button[aria-expanded])')).toEqual([12, 12])
+    })
+
+    test('the calls of a group are close too, but none lies over the text of an open one', async ({ page }) => {
+      for (const name of ['a', 'b', 'c']) session.write('run', `make ${name}`, 'ok')
+      await openChat(page, project, session, device)
+      await scroller(page).getByRole('button', { name: /^Ran 3 commands/ }).click()
+      const call = page.getByTestId('chat-tool-call')
+      expect(await gapsBelow(page, '[data-testid=chat-tool-call]')).toEqual(device === 'phone' ? [-4, -4] : [0, 0])
+      await call.first().getByRole('button').first().click()
+      await expect(call.first().getByLabel('Result', { exact: true })).toBeVisible()
+      expect(await gapsBelow(page, '[data-testid=chat-tool-call]')).toEqual(device === 'phone' ? [0, -4] : [0, 0])
     })
 
     test('does not fold what the user reads further up', async ({ page }) => {
