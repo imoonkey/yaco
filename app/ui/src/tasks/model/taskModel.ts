@@ -1,6 +1,3 @@
-// V2 task types + normalizer
-// Backward compatible: V1 tasks.json works without any new fields
-
 import type { TaskState, RawTaskEntry, Priority } from '../taskGraphModel'
 import { normalizeAgents } from '../taskGraphModel'
 
@@ -17,7 +14,6 @@ export type WorktreeStatus = {
   behind: number
 }
 
-/** Raw V2 task as stored in tasks.json — extends V1 with optional fields */
 export type RawTaskV2 = RawTaskEntry & {
   worktree?: string | null
   worktreeStatus?: WorktreeStatus
@@ -30,7 +26,6 @@ export type RawTaskV2 = RawTaskEntry & {
   workset?: Workset
 }
 
-/** Normalized V2 task — all fields present with defaults */
 export type TaskV2 = {
   id: string
   title: string

@@ -1,5 +1,4 @@
-// The live transcript of one session: a single request loop over its chat pages. The
-// server signals new log content; the poll finds what a lost signal did not tell.
+// The server signals new log content; the poll finds what a lost signal did not tell.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { fetchChatPage } from '../hooks/useApi'
 import { addSSEListener } from '../hooks/useSSE'
@@ -21,33 +20,24 @@ export function useDocumentVisible(): boolean {
 }
 
 export interface TranscriptOptions {
-  /** Read the log of this subagent. No signal tells of it, so it is only polled. */
+  /** No signal tells of the log of a subagent, so it is only polled. */
   agent?: string
-  /** What an earlier mount read last; only the first render looks at it. */
   cached: Transcript | null
   visible: boolean
-  /** Something is about to be logged: poll faster. */
   busy: boolean
-  /** Read older pages too, until this is false. */
   wantOlder: boolean
-  /** The same, in large pages: the user looks for something far back. */
   wantAll: boolean
-  /** Called with the transcript after each read that changed it. Must be stable. */
   onRead: (transcript: Transcript) => void
 }
 
-/** Reads `handle` while `visible`. A change of an option starts the loop again at
- *  once and drops a request in flight. The state is one session's: key the component
- *  that calls this by handle. */
+/** A change of an option starts the loop again and drops a request in flight. Key the component
+ * that calls this by handle. */
 export function useChatTranscript(handle: string, { agent, cached, visible, busy, wantOlder, wantAll, onRead }: TranscriptOptions): {
-  /** Null until the first page arrives, if there is no cached one. */
   page: Transcript | null
-  /** What the agent did at the last read; null while the page is not current. */
   live: LiveTurn | null
   /** The page was read since the pane is on screen, and is not known to be of an old log.
    *  If not, the log can be longer or another one. */
   current: boolean
-  /** The last request failed; what was read stays. */
   failed: boolean
 } {
   const [page, setPage] = useState(cached)
@@ -55,7 +45,6 @@ export function useChatTranscript(handle: string, { agent, cached, visible, busy
   const [current, setCurrent] = useState(false)
   const [failed, setFailed] = useState(false)
   const held = useRef(cached)
-  /** The turn of the last read, for the next one. */
   const turn = useRef<LiveTurn | null>(null)
   const documentVisible = useDocumentVisible()
   const polling = visible && documentVisible
@@ -74,7 +63,6 @@ export function useChatTranscript(handle: string, { agent, cached, visible, busy
     let holdSignals = false
     /** A signal came after the read of newer items began, so that read can have missed it. */
     let signaled = false
-    /** An older page that failed is not asked for again before this time. */
     let olderRetryAt = 0
     const hold = (next: Transcript) => {
       if (next === held.current) return
@@ -83,7 +71,6 @@ export function useChatTranscript(handle: string, { agent, cached, visible, busy
       onRead(next)
     }
 
-    /** True when an older page was added. */
     const readOlder = async (): Promise<boolean> => {
       const current = held.current
       if (!current || current.start === 0 || !(wantOlder || wantAll || needsOlder(turn.current, current)) || Date.now() < olderRetryAt) return false

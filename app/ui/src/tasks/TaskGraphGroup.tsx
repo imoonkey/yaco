@@ -1,13 +1,11 @@
 import type { LayoutGroup } from './taskGraphModel'
 import type { HighlightModel } from './taskGraphSelection'
 
-// Renders a vertical indentation guide line for an expanded group
 export function TaskGraphGroup({ group, subtreeIds, highlight }: {
   group: LayoutGroup
   subtreeIds: string[]
   highlight: HighlightModel
 }) {
-  // No guide line for collapsed groups
   if (group.childIds.length === 0) return null
 
   const isDimmed = highlight.dimUnrelated &&

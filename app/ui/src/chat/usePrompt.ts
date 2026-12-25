@@ -1,6 +1,5 @@
-// What a blocked agent asks. The records of the hooks have the text, and only the
-// terminal knows which one is open, so each look costs the server a process: look only
-// while the user can see it.
+// Each look costs the server a process, because only the terminal knows which prompt is open: look
+// only while the user can see it.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchPrompt } from '../hooks/useApi'
 import type { ChatPrompt } from '../types'
@@ -9,9 +8,7 @@ import { useDocumentVisible } from './useChatTranscript'
 const POLL_MS = 2000
 
 export interface PromptReader {
-  /** Null until the first look, and when the agent asks nothing. */
   prompt: ChatPrompt | null
-  /** Look now, and return when the answer is shown. */
   reload(): Promise<void>
 }
 

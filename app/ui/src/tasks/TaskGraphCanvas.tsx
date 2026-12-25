@@ -25,10 +25,6 @@ export const TaskGraphCanvas = memo(function TaskGraphCanvas({ graph, rows, layo
   onPointerEnter: (target: TooltipTarget) => void
   onPointerLeave: () => void
 }) {
-  // The SVG is sized to the layout bounds so the scroll container
-  // navigates it natively (vertical scroll). The row
-  // layers (sections/guides/cards) are shared with the Gantt left column;
-  // dependency arcs are painted between the guides and the cards.
   return (
     <svg
       className="block"

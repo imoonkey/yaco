@@ -1,10 +1,7 @@
-// The bar below the composer, as the terminal of the agent has it: where it works, which
-// model, how much context is left, what it may do, and what runs in the background.
 import { useLayoutEffect, useRef, useState } from 'react'
 import { fitStatusBar } from './statusBarFit'
 import type { SessionContext } from './transcript'
 
-/** Percent left from which the number is a warning, and from which it is urgent. */
 const LOW_PERCENT = 20
 const URGENT_PERCENT = 10
 
@@ -15,7 +12,6 @@ function levelOf(left: number | null | undefined): 'low' | 'urgent' | undefined 
   return left > URGENT_PERCENT ? 'low' : 'urgent'
 }
 
-/** How many characters a row has, and whether the style gives the bar two rows. */
 function useRoom() {
   const bar = useRef<HTMLDivElement>(null)
   const probe = useRef<HTMLSpanElement>(null)

@@ -10,8 +10,6 @@ import { isTaskScreenKey } from './taskKeys'
 const ALL_STATES: TaskState[] = ['ready', 'running', 'done', 'blocked', 'cancelled']
 const ALL_WORKSETS: Workset[] = ['active', 'backlog', 'archive']
 
-/** A switch of the toolbar: on is a neutral surface, off is only text. The dot has the color
- *  of a task state, full when the state is shown and a ring when it is hidden. */
 function ToggleChip({ on, label, dot, onClick, children }: {
   on: boolean
   label?: string
@@ -54,7 +52,6 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
   const [filtersOpen, setFiltersOpen] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
 
-  // Expose search focus for keyboard shortcut
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.key === '/' && isTaskScreenKey(e)) {
@@ -66,7 +63,6 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
     return () => document.removeEventListener('keydown', handler)
   }, [])
 
-  // Layout mode — Stacked (daily scan) + Pseudo-Gantt (execution-flow).
   const layoutControl = (
     <div className="flex items-center gap-0.5" role="group" aria-label="Layout mode">
       <ToggleChip on={layout === 'stacked'} onClick={() => onSetLayout('stacked')}>Stacked</ToggleChip>
@@ -95,13 +91,10 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
       className="shrink-0 flex items-center gap-2 px-2"
       style={{ height: isMobile ? 40 : 36, backgroundColor: 'var(--sol-header-bg)', borderBottom: '1px solid var(--sol-border)' }}
     >
-      {/* Layout mode — shown when the viewport is wide enough for two-pane Gantt
-          (landscape phone qualifies; portrait does not). */}
       {ganttCapable && layoutControl}
 
       {!isMobile && <div style={{ width: 1, height: 16, backgroundColor: 'var(--sol-border)' }} />}
 
-      {/* Collapse/expand controls — hide on mobile to save space */}
       {!isMobile && (
         <div className="flex items-center gap-0.5">
           {!allCollapsed && (
@@ -131,7 +124,6 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
 
       {!isMobile && <div style={{ width: 1, height: 16, backgroundColor: 'var(--sol-border)' }} />}
 
-      {/* Workset + state filters */}
       {isMobile ? (
         <div className="relative">
           <button
@@ -164,7 +156,6 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
 
       <div className="flex-1" />
 
-      {/* Search */}
       <div className="flex items-center gap-1.5">
         <input
           ref={searchRef}

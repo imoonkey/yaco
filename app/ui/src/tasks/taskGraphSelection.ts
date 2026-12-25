@@ -1,8 +1,5 @@
-// Selection traversal and highlight derivation — pure functions, no React dependency
-
 import type { TaskGraphModel, TaskGraphTask } from './taskGraphModel'
 
-// Selection is just a task id or null — no separate milestone type
 export type Selection = string | null
 
 export type HighlightModel = {
@@ -56,10 +53,8 @@ export function computeHighlight(selection: Selection, model: TaskGraphModel): H
   if (!task) return EMPTY_HIGHLIGHT
 
   if (task.hasChildren) {
-    // Group task: highlight subtree + boundary edges
     const subtreeIds = new Set(model.subtreeIdsByTask.get(selection) ?? [selection])
 
-    // Collect upstream/downstream outside subtree
     const upstream = new Set<string>()
     const downstream = new Set<string>()
     for (const tid of subtreeIds) {
@@ -75,7 +70,6 @@ export function computeHighlight(selection: Selection, model: TaskGraphModel): H
     for (const edge of model.layout.edges) {
       const srcInSubtree = subtreeIds.has(edge.sourceId)
       const tgtInSubtree = subtreeIds.has(edge.targetId)
-      // Edges within subtree or crossing boundary
       if (srcInSubtree || tgtInSubtree) {
         activeEdgeIds.add(edge.id)
         if (edge.originalEdgeIds) {
@@ -88,7 +82,6 @@ export function computeHighlight(selection: Selection, model: TaskGraphModel): H
       activeTaskIds: subtreeIds,
       upstreamTaskIds: upstream,
       downstreamTaskIds: downstream,
-      // Group boundary neighbours are all one hop from the subtree — treat them as direct.
       directTaskIds: new Set([...upstream, ...downstream]),
       activeEdgeIds,
       directEdgeIds: activeEdgeIds,
@@ -96,12 +89,10 @@ export function computeHighlight(selection: Selection, model: TaskGraphModel): H
     }
   }
 
-  // Leaf task: highlight upstream/downstream dependency closures
   const upstream = getUpstream(selection, model.dependenciesByTask)
   const downstream = getDownstream(selection, model.dependentsByTask)
   const allRelevant = new Set([selection, ...upstream, ...downstream])
 
-  // Direct (one-hop) neighbours get emphasised; transitive ancestors/descendants recede.
   const directTaskIds = new Set<string>([
     ...(model.dependenciesByTask.get(selection) ?? []),
     ...(model.dependentsByTask.get(selection) ?? []),
@@ -115,7 +106,6 @@ export function computeHighlight(selection: Selection, model: TaskGraphModel): H
       if (edge.originalEdgeIds) {
         for (const eid of edge.originalEdgeIds) activeEdgeIds.add(eid)
       }
-      // Direct edges are the ones touching the selected task itself.
       if (edge.sourceId === selection || edge.targetId === selection) {
         directEdgeIds.add(edge.id)
         if (edge.originalEdgeIds) {
@@ -136,10 +126,6 @@ export function computeHighlight(selection: Selection, model: TaskGraphModel): H
   }
 }
 
-// Tasks linked to the active terminal session — those whose `agents` list contains
-// the active session handle. This is a SEPARATE relationship from selection/search/
-// dependency highlight: it adds no graph edge and never changes the selection. A dead
-// handle can never be the active session, so dead handles never produce a linked set.
 export function computeLinkedTaskIds(
   tasks: Map<string, TaskGraphTask>,
   activeSession: string | null | undefined,
@@ -152,7 +138,6 @@ export function computeLinkedTaskIds(
   return linked
 }
 
-// Search: returns matching task IDs (case-insensitive substring match on all tasks)
 export function searchTasks(query: string, model: TaskGraphModel): string[] {
   if (!query.trim()) return []
   const lower = query.toLowerCase()

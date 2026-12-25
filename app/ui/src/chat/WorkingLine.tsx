@@ -1,11 +1,9 @@
-// The last row of the messages while the agent works: how long, and the newest call that
-// runs. The time comes first, so that a phone cuts the detail.
+// The time comes first, so that a phone cuts the detail.
 import { useEffect, useState } from 'react'
 import { StateGlyph } from '../components/StateMark'
 import { formatClock, type RunningTool } from './live'
 
 export interface Work {
-  /** When the open turn began; null while none is known. */
   turnStart: string | null
   /** For a session whose hooks name no turn. Absent while the page is not current. */
   statusStart?: string

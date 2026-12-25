@@ -1,5 +1,4 @@
-// The list of a picker, above the composer. The input keeps the focus, so that a tap
-// does not close the keyboard of a phone.
+// The input keeps the focus, so that a tap does not close the keyboard of a phone.
 import { useEffect, useRef } from 'react'
 import { Folder, Sparkles, Terminal } from 'lucide-react'
 import { FileTypeIcon } from '../components/fileExplorerIcons'

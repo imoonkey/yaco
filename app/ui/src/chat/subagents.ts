@@ -1,14 +1,10 @@
-// The subagents that the log names, with what became of each. Pure.
-// -> See: doc/main/app/ui/chat-view.md#subagents
 import { offsetOf, type ChatItem } from './transcript'
 
 /** `unknown`: the log has no end, and what could still write one is gone. */
 export type SubagentState = 'running' | 'done' | 'failed' | 'stopped' | 'unknown'
 
 export interface Subagent {
-  /** Of the call that started it. */
   callId: string
-  /** Absent until the log tells it. */
   agentId?: string
   name: string
   role?: string
@@ -22,7 +18,6 @@ export const SUBAGENT_STATE_TEXT: Record<SubagentState, string> = {
   running: 'working', done: 'done', failed: 'failed', stopped: 'stopped', unknown: 'no result',
 }
 
-/** The id that the server finds its log with. */
 export const refOf = ({ agentId, callId }: Subagent): string => agentId ?? callId
 
 const isOf = (id: string) => ({ agentId, callId }: Subagent): boolean => agentId === id || callId === id
@@ -37,17 +32,14 @@ function runTime(from: string | null, to: string | null): { durationMs?: number 
 export interface FoldContext {
   /** When the process of the agent began: its subagents end with it. */
   process?: string
-  /** The ids of the calls that run now. */
   running: ReadonlySet<string>
   /** A call from this offset on can still get a result. */
   pendingFrom: number
 }
 
-/** By `callId`. */
 export function foldSubagents(items: ChatItem[], { process, running, pendingFrom }: FoldContext): ReadonlyMap<string, Subagent> {
   const agents = new Map<string, Subagent>()
   const byAgentId = new Map<string, string>()
-  /** Whose state the log tells. */
   const told = new Set<string>()
   const isOfOldProcess = (ts: string | null) => process !== undefined && ts !== null && Date.parse(ts) < Date.parse(process)
   const set = (agent: Subagent, change: Partial<Subagent>) => agents.set(agent.callId, { ...agent, ...change })

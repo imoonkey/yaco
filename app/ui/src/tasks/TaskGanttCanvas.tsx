@@ -9,18 +9,9 @@ import { edgesInWindow, nodesInWindow, type RowWindow } from './rowWindow'
 import { TaskGanttBar, GanttBarDefs } from './TaskGanttBar'
 import { TaskGanttRuler, RULER_HEIGHT } from './TaskGanttRuler'
 
-// Width of the gutter between the two panes. The 3px resize handle is centered in
-// it, so the leftover space on each side is the breathing room between the task
-// cards / time grid and the divider.
 const DIVIDER_GUTTER = 19
 
-// Two-pane Pseudo-Gantt: a frozen left task column (sticky left) + a horizontally
-// scrollable time pane with a sticky top ruler. Both panes share the same row `y`
-// coordinates, so vertical scroll stays in lock step with no manual scroll-sync. A blank corner spacer keeps both panes' rows
-// aligned beneath the ruler band. The left column reuses the same row renderer as
-// the stacked canvas, so cards, indent guides, and workset section dividers render
-// identically; a draggable divider (the app's VResizeHandle style) between the
-// panes resizes that column.
+// Both panes share the `y` of the rows and one vertical scroll, so nothing has to sync them.
 export const TaskGanttCanvas = memo(function TaskGanttCanvas({ graph, rows, layout, searchMatchIds, linkedTaskIds, attentionTaskIds, highlight, selection, collapsedTaskIds, onSelectTask, onOpenTask, onClearSelection, onToggleCollapse, onPointerEnter, onPointerLeave, onResizeLeftWidth }: {
   graph: TaskGraphModel
   rows: RowWindow
@@ -44,7 +35,6 @@ export const TaskGanttCanvas = memo(function TaskGanttCanvas({ graph, rows, layo
   const contentH = layout.bounds.height
   const [dragging, setDragging] = useState(false)
 
-  // Drag the divider (computeGanttLayout clamps below the auto floor so cards never clip).
   const onDividerMouseDown = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
@@ -63,7 +53,6 @@ export const TaskGanttCanvas = memo(function TaskGanttCanvas({ graph, rows, layo
 
   return (
     <div className="flex" style={{ width: leftW + DIVIDER_GUTTER + timeW, position: 'relative' }}>
-      {/* Left frozen task column — stays put during horizontal scroll. */}
       <div className="shrink-0" style={{ position: 'sticky', left: 0, zIndex: 2, width: leftW }}>
         <div style={{ position: 'sticky', top: 0, zIndex: 3, height: RULER_HEIGHT, backgroundColor: 'var(--sol-header-bg)', borderBottom: '1px solid var(--sol-border)' }} />
         <svg
@@ -92,9 +81,6 @@ export const TaskGanttCanvas = memo(function TaskGanttCanvas({ graph, rows, layo
         </svg>
       </div>
 
-      {/* Resizable divider gutter — sticky just past the frozen column, so it stays
-          at the column edge during horizontal scroll. The handle is centered,
-          leaving margin on both sides. Matches the app's VResizeHandle. */}
       <div
         className="shrink-0 flex justify-center"
         style={{ position: 'sticky', left: leftW, zIndex: 3, width: DIVIDER_GUTTER, height: RULER_HEIGHT + contentH, backgroundColor: 'var(--sol-editor-bg)' }}
@@ -109,7 +95,6 @@ export const TaskGanttCanvas = memo(function TaskGanttCanvas({ graph, rows, layo
         />
       </div>
 
-      {/* Time pane — bars + FS links over a synthetic-unit grid; scrolls horizontally. */}
       <div className="shrink-0" style={{ position: 'relative', width: timeW }}>
         <TaskGanttRuler ticks={layout.ruler.ticks} timeWidth={layout.timeWidth} />
         <svg className="block" width={timeW} height={contentH} onClick={onClearSelection}>

@@ -1,5 +1,3 @@
-// The subagents that the agent started one after another: a row for each. A row opens the
-// transcript of its subagent.
 import { useRef } from 'react'
 import { Ban, Check, ChevronRight, Minus, X } from 'lucide-react'
 import { formatDuration } from './duration'
@@ -9,12 +7,10 @@ import type { SubagentItem } from './transcript'
 import { StateGlyph } from '../components/StateMark'
 import { Clock } from './WorkingLine'
 
-/** What the rows need, for the whole list. Must be stable. */
+/** Must be stable. */
 export interface SubagentRows {
-  /** The name of the session. */
   handle: string
   agents: ReadonlyMap<string, Subagent>
-  /** The rows are on the screen, so their last steps are wanted. */
   active: boolean
   onOpen: (id: string) => void
 }
@@ -28,7 +24,6 @@ export function SubagentIcon({ state }: { state: SubagentState }) {
   return <Icon size={12} aria-hidden="true" className="shrink-0" style={{ color }} />
 }
 
-/** The state in words, but for the usual ones, and the time. */
 export function SubagentFacts({ agent: { state, startedAt, durationMs } }: { agent: Subagent }) {
   return (
     <span className="shrink-0 text-ui-sm" style={{ color: state === 'failed' ? 'var(--sol-status-error)' : 'var(--sol-text)' }}>

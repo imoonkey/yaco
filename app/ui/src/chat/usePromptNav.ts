@@ -1,17 +1,14 @@
-// Goes from prompt to prompt in the list. It scrolls only for a tap: at once, or when the
-// older page that the tap waits for is there.
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { around, landingShift, type PromptPlace } from './promptNav'
 
 export interface PromptNavOptions {
   scrollerRef: RefObject<HTMLDivElement | null>
-  /** What the list draws. A new object can be a new layout. */
   drawn: object
   hasOlder: boolean
-  /** Draw the list with all that is loaded, now, and hold its end. All rows from `key` on
-   *  must have their real height. */
+  /** Draw all that is loaded, now, and hold its end. All rows from `key` on must have their real
+   * height. */
   freezeAt: (key: string) => void
-  /** Much of the log is wanted while this holds. Must be stable. */
+  /** Must be stable. */
   onWantAll: (want: boolean) => void
 }
 
@@ -23,7 +20,6 @@ function placesIn(scroller: HTMLElement): PromptPlace[] {
 
 export function usePromptNav({ scrollerRef, drawn, hasOlder, freezeAt, onWantAll }: PromptNavOptions) {
   const [listOpen, setListOpen] = useState(false)
-  /** A tap on "previous" waits for an older prompt. */
   const [waiting, setWaiting] = useState(false)
   const [current, setCurrent] = useState<string | null>(null)
   const [hasPrevious, setHasPrevious] = useState(false)
@@ -35,7 +31,6 @@ export function usePromptNav({ scrollerRef, drawn, hasOlder, freezeAt, onWantAll
     () => (landed.current?.scrollTop === scrollerRef.current!.scrollTop ? landed.current.key : null), [scrollerRef],
   )
   const look = useCallback(() => around(placesIn(scrollerRef.current!), landedKey()), [scrollerRef, landedKey])
-  /** Once for each frame. It only reads. */
   const track = useCallback(() => {
     cancelAnimationFrame(frame.current)
     frame.current = requestAnimationFrame(() => {
@@ -86,7 +81,7 @@ export function usePromptNav({ scrollerRef, drawn, hasOlder, freezeAt, onWantAll
     return () => onWantAll(false)
   }, [wantAll, onWantAll])
 
-  /** The view is at the live end again. When it was there already, no scroll event says so. */
+  /** When the view was at the live end already, no scroll event says so. */
   const reset = () => {
     landed.current = null
     setWaiting(false)
@@ -96,13 +91,12 @@ export function usePromptNav({ scrollerRef, drawn, hasOlder, freezeAt, onWantAll
   return {
     reset, listOpen, setListOpen, waiting, current, jumpTo, goPrevious,
     canGoPrevious: hasPrevious || hasOlder,
-    /** The next prompt that is drawn, if there is one. */
     findNext: () => look().next,
-    /** For each scroll event. True when the event is that of a jump. */
+    /** True when the event is that of a jump. */
     onScroll: (): boolean => {
       if (landedKey() !== null) return true
       landed.current = null
-      if (waiting) setWaiting(false) // The user reads on.
+      if (waiting) setWaiting(false)
       track()
       return false
     },

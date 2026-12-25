@@ -1,7 +1,5 @@
-// The change of an edit: its lines with their signs, colored as in the diff view.
 import type { Diff } from './transcript'
 
-/** By the first character. A line without one of these is a file heading or a mark. */
 const LINE_KIND: Record<string, string> = { '+': 'added', '-': 'removed', ' ': 'context', '@': 'hunk' }
 
 export function ToolDiff({ diff }: { diff: Diff }) {

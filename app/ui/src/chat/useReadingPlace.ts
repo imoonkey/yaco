@@ -1,6 +1,5 @@
-// Where the user reads in a chat that closes and opens again, as each pane switch of a
-// phone does. The place is a block and not a distance from the end: the rows below it can
-// have other heights when they are drawn again.
+// The place is a block and not a distance from the end: the rows below it can have other heights
+// when they are drawn again.
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { chatOwner, getChatSession, updateChatSession, type ReadingPlace } from './sessionStore'
 import type { FrozenTail } from './transcript'
@@ -17,9 +16,7 @@ function blockAtTop(scroller: HTMLElement, height: number): Pick<ReadingPlace, '
 }
 
 export function useReadingPlace(handle: string, epoch: number, scrollerRef: RefObject<HTMLElement | null>): {
-  /** What the last chat of `handle` left, to start from; null for the end. */
   place: ReadingPlace | null
-  /** What the list shows now. Must be told of each change. */
   leaveAt: (frozen: FrozenTail | null, openRows: ReadonlySet<string>) => void
 } {
   const [place] = useState(() => {

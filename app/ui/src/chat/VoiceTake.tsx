@@ -1,5 +1,3 @@
-// Dictation controls of the composer. They show the one voice of the app, so each
-// composer shows the same take; one of another session is shown with its name.
 import { Check, LoaderCircle, Mic, X } from 'lucide-react'
 import type { MouseEvent } from 'react'
 import type { InteractionState } from '../hooks/useVoice'
@@ -8,12 +6,10 @@ export interface ChatVoice {
   available: boolean
   state: InteractionState
   elapsedMs: number
-  /** The session of the chat take under way; null when there is none. */
   session: string | null
   failure: { session: string; message: string; retryable: boolean } | null
   onRecord: (session: string) => void
   onStop: () => void
-  /** Drop the take or its failure. */
   onDiscard: () => void
   onRetry: () => void
 }
@@ -21,7 +17,6 @@ export interface ChatVoice {
 /** The input keeps or lacks the focus as before the tap, and so does a phone keyboard. */
 const keepFocus = (e: MouseEvent) => e.preventDefault()
 
-/** Starts a take, and ends it from the same place. */
 export function MicButton({ voice, handle }: { voice: ChatVoice; handle: string }) {
   if (voice.session === null) {
     return (

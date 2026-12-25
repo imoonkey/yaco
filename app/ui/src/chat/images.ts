@@ -1,5 +1,3 @@
-// The images of a draft: each is stored on the server when it is attached, and the draft
-// keeps its name. The agent gets the file when the message is sent.
 import { useState, type ClipboardEvent, type DragEvent } from 'react'
 import { uploadImage } from '../hooks/useApi'
 import { chatOwner, getChatSession, updateChatSession, type ChatOwner } from './sessionStore'
@@ -19,7 +17,6 @@ async function upload(file: File): Promise<string> {
 /** What was attached first is first in the message, also when its upload takes longer. */
 const lastBatch = new Map<ChatOwner, Promise<void>>()
 
-/** Attach `files` to the draft of a session, also when its chat closes meanwhile. */
 export async function attachImages(handle: string, files: File[]): Promise<void> {
   const owner = chatOwner(handle)
   const { images, uploading } = getChatSession(handle)
@@ -45,8 +42,7 @@ export function removeImage(handle: string, name: string): void {
   updateChatSession(handle, s => ({ images: s.images.filter(image => image !== name), imageError: null }))
 }
 
-/** Take the images of a paste. Cells and rich text also bring a picture of themselves:
- *  those are pasted as text. */
+/** Cells and rich text also bring a picture of themselves: those are pasted as text. */
 export function pasteImages(handle: string, e: ClipboardEvent): void {
   const { files, types } = e.clipboardData
   const images = [...files].filter(file => file.type.startsWith('image/'))
@@ -55,8 +51,8 @@ export function pasteImages(handle: string, e: ClipboardEvent): void {
   void attachImages(handle, images)
 }
 
-/** Files can be dropped on the element with these props. While it takes none, a drop does
- *  nothing: the browser would leave the app to open the file. */
+/** While the element takes no files, a drop does nothing: the browser would leave the app to open
+ * the file. */
 export function useImageDrop(handle: string, enabled: boolean) {
   const [over, setOver] = useState(false)
   const isFiles = (e: DragEvent) => e.dataTransfer.types.includes('Files')

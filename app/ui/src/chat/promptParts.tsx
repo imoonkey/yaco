@@ -1,12 +1,9 @@
-// The parts that the cards of a blocked agent share.
 import { SquareTerminal } from 'lucide-react'
 import type { ChatPrompt } from '../types'
 import { setAgentView } from './agentView'
 
-/** Shows the transcript of the subagent with this id. */
 export type OpenAgent = (id: string) => void
 
-/** Who asks, when it is not the main agent. Its transcript says why. */
 export function FromSubagent({ prompt: { agentType, agentId }, onOpen }: { prompt: ChatPrompt; onOpen: OpenAgent }) {
   if (!agentType) return null
   if (!agentId) return <>From a subagent ({agentType}). </>

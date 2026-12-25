@@ -106,7 +106,6 @@ export function TaskGraphStatusPane({
 
   if (hint) return <StatePane title="No tasks defined" message={hint} tone={'var(--sol-base01)'} />
 
-  // empty
   return (
     <div className="flex items-center justify-center h-full" style={{ color: 'var(--sol-text)' }}>
       <span className="text-ui-md">No tasks defined</span>

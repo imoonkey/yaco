@@ -1,18 +1,14 @@
-// A line beside the conversation. A long one, such as a background command that the
-// agent quotes whole, is closed to one row.
 import type { ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 
 const ONE_ROW_CHARS = 160
 
-/** What a notice says after the command that it quotes: `completed (exit code 0)`. */
 function outcomeOf(text: string): string {
   const outcome = text.slice(text.lastIndexOf('" ') + 1).trim()
   return outcome.length <= 40 && !outcome.includes('\n') ? outcome : ''
 }
 
 interface RowProps {
-  /** Of the disclosure. */
   id: string
   kind: string
   text: string
@@ -20,7 +16,6 @@ interface RowProps {
   onToggle: (ids: string[], open: boolean) => void
 }
 
-/** `lead` is before the text and `tail` after its first line; both stay when it is closed. */
 export function FoldedRow({ id, kind, text, open, onToggle, lead, tail }: RowProps & { lead?: ReactNode; tail?: ReactNode }) {
   // By the text alone, so that the first layout is the final one.
   if (text.length <= ONE_ROW_CHARS && !text.includes('\n')) {

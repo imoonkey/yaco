@@ -19,7 +19,6 @@ import type { AttentionTaskIds } from '../hooks/useAttention'
 
 const EMPTY_ATTENTION_TASK_IDS: AttentionTaskIds = { blocked: new Set(), done: new Set() }
 
-/** `navigate` selects a task, shows it when it is hidden, and scrolls to it. */
 export type TaskGraphHandle = { navigate: (id: string) => void }
 
 type TaskGraphScreenProps = {
@@ -38,8 +37,6 @@ type TaskGraphScreenProps = {
 export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, onSelectTask, onOpenTask, onCloseTask, openTaskId, activeSession, attentionTaskIds = EMPTY_ATTENTION_TASK_IDS }: TaskGraphScreenProps) {
   const { status, graph, error, warnings, hint, refresh } = useTaskGraph(projectName)
   const isMobile = useIsMobile()
-  // Gantt needs real horizontal room; gate it on viewport width (not platform) so
-  // a landscape phone qualifies but a portrait one does not.
   const ganttCapable = useIsWideViewport()
   const containerRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -48,11 +45,8 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
   const [containerHeight, setContainerHeight] = useState(0)
   const [step, setStep] = useState(0)
 
-  // Track the scroll-container size, for the rows in the view and for width-driven layout (clientWidth excludes the
-  // vertical scrollbar, so the SVG fits exactly and never adds a horizontal scrollbar).
-  // A callback ref binds the observer whenever the scroll container mounts — including
-  // the loading→ready transition, which a mount-time effect would miss (the div does
-  // not exist while the loading pane is shown, leaving containerWidth stuck at 0).
+  // A callback ref, because the element mounts only after the loading pane. `clientWidth` is
+  // without the scrollbar, so the SVG never adds a horizontal one.
   const attachScrollRef = useCallback((el: HTMLDivElement | null) => {
     scrollRef.current = el
     resizeObserverRef.current?.disconnect()
@@ -74,10 +68,6 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
   const { handleNavigate, handleSelectTask: selectGraphTask } = ix
   useImperativeHandle(ref, () => ({ navigate: handleNavigate }), [handleNavigate])
 
-  // Compute display layout from graph + interaction view state.
-  // The workset filter is applied to the rendered set here: tasks whose workset is
-  // disabled (archive by default) are dropped before layout, so they never render.
-  // Gantt is desktop-only; mobile always falls back to the stacked layout.
   const isGantt = ix.layout === 'gantt' && ganttCapable
   const displayLayout = useMemo(() => {
     if (!graph) return null
@@ -94,8 +84,6 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
   const graphHeight = displayLayout?.bounds.height ?? 0
   const rows = useMemo(() => rowWindow(step, containerHeight, graphHeight), [step, containerHeight, graphHeight])
 
-  // Tasks linked to the active terminal session get a distinct highlight on their
-  // visible nodes. Independent of selection/search/dependency state and adds no edge.
   const linkedTaskIds = useMemo(
     () => computeLinkedTaskIds(graph?.tasks ?? new Map(), activeSession),
     [graph, activeSession],
@@ -117,9 +105,8 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
     setStep(scrollStep(el.scrollTop))
   }, [projectName, graph, displayLayout])
 
-  // A filter or a collapse that hides the selected task clears the selection, and with it
-  // the detail panel. An update of the tasks does not while the panel is open: the reader
-  // keeps the task that an agent moved out of the filter. A task that is gone clears it always.
+  // An update of the tasks does not clear it while the panel is open: the reader keeps a task that
+  // an agent moved out of the filter.
   const { filters, collapsedTaskIds } = ix
   useEffect(() => {
     const { layout } = shownRef.current
@@ -130,8 +117,7 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
   useEffect(() => { if (isSelectionLost) onSelectTask(null) }, [isSelectionLost, onSelectTask])
   const highlight = selection && displayLayout?.nodes.has(selection) ? ix.highlight : EMPTY_HIGHLIGHT
 
-  // Scroll the pending navigate target to the vertical center. This runs after each
-  // render: a target that was visible already does not change the layout.
+  // After each render: a target that was visible already does not change the layout.
   const { pendingPanRef, clearPendingPan } = ix
   useEffect(() => {
     const id = pendingPanRef.current
@@ -161,7 +147,6 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
     onOpenTask?.(id)
   }, [selectGraphTask, onOpenTask])
 
-  // Create tasks file handler
   const [creating, setCreating] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
 
@@ -185,7 +170,6 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
     }
   }, [creating, projectName, refresh])
 
-  // --- Status panes ---
   if (status === 'loading') {
     return <TaskGraphStatusPane status="loading" />
   }
@@ -217,7 +201,6 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
     return <TaskGraphStatusPane status="empty" hint={hint} />
   }
 
-  // --- Main render ---
   return (
     <div className="flex flex-col h-full">
       <TaskGraphToolbar

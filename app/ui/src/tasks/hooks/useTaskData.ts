@@ -12,16 +12,14 @@ const NO_TASKS = new Map<string, TaskV2>()
 
 /** The tasks that go to `done` now, over a remount of the tab. */
 const checkingTasks = new Map<string, 'waits' | 'sent'>()
-/** The last `done` of each project that has no answer. Each one runs the gate in the checkout of the project
- *  and keeps a connection of the browser, so the next one waits for its answer. */
+/** Each `done` runs the gate in the checkout of the project and keeps a connection of the
+ * browser, so the next one waits for its answer. */
 const lastDone = new Map<string, Promise<void>>()
 
 export type UpdateTask = (id: string, patch: Partial<RawTaskV2>) => Promise<void>
 
 export function useTaskData(projectName: string): { tasks: Map<string, TaskV2>; updateTask: UpdateTask } {
   const fetcher = useCallback((signal: AbortSignal) => fetchTasks(projectName, signal), [projectName])
-  // 'tasks' fires only on plan/tasks writes (not every file change), so the task
-  // payload isn't refetched on unrelated edits — same channel as useTaskGraph.
   const { data, refresh } = usePolling(fetcher, POLL_INTERVAL, 'tasks', { scope: { project: projectName } })
   const loaded = useMemo(() => (data ? normalizeTaskMap(data.tasks) : NO_TASKS), [data])
 
@@ -36,7 +34,7 @@ export function useTaskData(projectName: string): { tasks: Map<string, TaskV2>; 
 
   const updateTask = useCallback(async (id: string, patch: Partial<RawTaskV2>) => {
     const existing = tasks.get(id)
-    // `done` is no optimistic edit: the checks of the project run first and can refuse it.
+    // The checks of the project run first and can refuse it, so it is no optimistic edit.
     const checking = `task-done:${projectName}/${id}`
     let endTurn!: () => void
     const turn = new Promise<void>(resolve => { endTurn = resolve })

@@ -1,6 +1,5 @@
-// A command or a change to a file that an agent wants to make: all of it, then Allow once
-// and Deny. No button takes the focus, and no key is bound to one.
-// -> See: doc/main/app/ui/chat-view.md#permissions
+// No button takes the focus, and no key is bound to one. -> See:
+// doc/main/app/ui/chat-view.md#permissions
 import type { PromptPermission } from '../types'
 import { FromSubagent, OpenTerminal, Reason, type OpenAgent } from './promptParts'
 import { showHidden } from './showHidden'

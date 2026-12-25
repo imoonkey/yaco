@@ -1,7 +1,6 @@
 import { STATE_COLORS } from '../taskGraphConstants'
 import type { TaskState } from '../model/taskModel'
 
-/** 8px SVG dot with distinct shape per state */
 export function StateDot({ state }: { state: TaskState }) {
   const color = STATE_COLORS[state] ?? 'var(--sol-base1)'
   const size = 8

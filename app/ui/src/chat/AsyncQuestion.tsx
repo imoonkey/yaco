@@ -1,6 +1,5 @@
-// The choices of a question that does not stop the agent. The composer stays open below
-// it: any message is an answer, so a choice goes out as one.
-// -> See: doc/main/app/ui/chat-view.md#questions-beside-the-work
+// The composer stays open below: any message is an answer. -> See:
+// doc/main/app/ui/chat-view.md#questions-beside-the-work
 import { QuestionFields } from './QuestionFields'
 import { showHidden } from './showHidden'
 import { isComplete, NO_CHOICE, updateChatSession, useChatSession, type PromptChoice } from './sessionStore'
@@ -19,10 +18,8 @@ const PLAIN = /^[\p{L}\p{N}][^.%]*$/u
 
 export interface AsyncQuestionProps {
   handle: string
-  /** Names this question over all logs. */
   id: string
   questions: AskedQuestion[]
-  /** Null while no message can go out. */
   onAnswer: ((text: string) => void) | null
 }
 
@@ -32,7 +29,6 @@ export function AsyncQuestion({ handle, id, questions, onAnswer }: AsyncQuestion
     : <SeveralQuestions handle={handle} id={id} questions={questions} onAnswer={onAnswer} />
 }
 
-/** With no options there is only the composer. */
 function Choices({ question: { title, options }, onAnswer }: { question: AskedQuestion } & Pick<AsyncQuestionProps, 'onAnswer'>) {
   if (options.length === 0) return null
   return (

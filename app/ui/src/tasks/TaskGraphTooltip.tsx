@@ -3,9 +3,9 @@ import type { TaskGraphModel } from './taskGraphModel'
 
 export type TooltipTarget = {
   id: string
-  graphX: number   // center X in graph coords
-  graphY: number   // top Y in graph coords
-  graphH: number   // height in graph coords
+  graphX: number
+  graphY: number
+  graphH: number
 }
 
 function MetaChip({ children, color, mono }: { children: React.ReactNode; color?: string; mono?: boolean }) {
@@ -26,9 +26,7 @@ function MetaChip({ children, color, mono }: { children: React.ReactNode; color?
   )
 }
 
-// `containerRef` is the scroll container: its scroll offsets map graph coords to
-// the visible viewport, and its client size clamps the tooltip on screen. The
-// tooltip is cleared on scroll, so reading offsets in layout effect is exact.
+// A scroll clears the tooltip, so the offsets that the layout effect reads stay right.
 export function TaskGraphTooltip({ target, graph, containerRef }: {
   target: TooltipTarget
   graph: TaskGraphModel
@@ -123,7 +121,6 @@ export function TaskGraphTooltip({ target, graph, containerRef }: {
           {progress}
         </div>
       )}
-      {/* Full metadata — always present here so nothing is lost when the node rail collapses */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 5 }}>
         <MetaChip mono>{task.id}</MetaChip>
         <MetaChip color="var(--sol-base01)">{task.priority}</MetaChip>

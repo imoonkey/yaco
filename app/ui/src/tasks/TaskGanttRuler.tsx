@@ -1,5 +1,3 @@
-// Sticky time ruler for the Pseudo-Gantt time pane. Tick labels are optimistic
-// units (not dates).
 import { COUNT_FONT_SIZE } from './graphType'
 
 export const RULER_HEIGHT = 26

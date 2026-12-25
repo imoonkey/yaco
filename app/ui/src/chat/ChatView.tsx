@@ -1,6 +1,3 @@
-// The chat of one live agent session: its provider log as native text, and a
-// composer that types into the same tmux session. Key it by session.
-// -> See: doc/main/app/ui/chat-view.md
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CornerDownLeft } from 'lucide-react'
 import { ApiError, errorText } from '../lib/apiError'
@@ -26,8 +23,8 @@ const CONFIRM_MS = 15_000
 const STOP_LOCK_MS = 3000
 const NO_ITEMS: ChatItem[] = []
 
-/** Text can go to the agent. A `blocked` session must not get any: a send ends with
- *  Enter, and in a permission dialog Enter approves the request. */
+/** A `blocked` session must not get any text: a send ends with Enter, and in a permission dialog
+ * Enter approves the request. */
 const ACCEPTS_TEXT = new Set<SessionStatus>(['processing', 'idle'])
 
 /** Unique over reloads too, because sent messages outlive them. */
@@ -37,11 +34,8 @@ let nextId = Date.now()
 export interface ChatViewProps {
   session: AgentSession
   isMobile: boolean
-  /** False while the pane is a hidden tab. */
   visible: boolean
-  /** This pane has the workspace focus. */
   focused: boolean
-  /** See `Composer`. */
   passive?: boolean
   voice: ChatVoice
   files: ChatFiles
@@ -53,7 +47,6 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
   const [error, setError] = useState<string | null>(null)
   const [nearStart, setNearStart] = useState(false)
   const [wantAll, setWantAll] = useState(false)
-  /** The subagent whose transcript is open, of the page of that `epoch`. */
   const [opened, setOpened] = useState<{ epoch: number; id: string } | null>(null)
   const settle = useCallback((page: Transcript) => {
     updateChatSession(name, s => ({
@@ -90,11 +83,9 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
   const tools = useMemo(() => runningTools(turn, page), [turn, page])
   const running = useMemo(() => new Set(tools.map(tool => tool.id)), [tools])
 
-  // --- Send -----------------------------------------------------------------
-
-  // One at a time: two sends would type into one input box, and the Escape of a Stop
-  // could fall between a paste and its Enter. Both also wait until the page is
-  // current: they note the log and its end, and what is older must not settle them.
+  // One at a time: two sends would type into one input box, and the Escape of a Stop could fall
+  // between a paste and its Enter. Both note the end of the log, so they wait until the page is
+  // current.
   const sending = sent.some(m => m.state === 'sending')
 
   const listRef = useRef<MessageListHandle>(null)
@@ -105,7 +96,6 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
     // After the effect: the jump draws the list at once.
     queueMicrotask(() => listRef.current?.jumpToEnd())
   }, [endRequests])
-  /** Send the draft, or the `answer` to a question: its button stays when that fails. */
   const send = async (answer?: string) => {
     if (!page || sending || stopping) return
     const [text, files] = answer === undefined ? [draft, images] : [answer, []]
@@ -115,9 +105,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
     updateChatSession(name, s => ({
       held: null, unsureAnswer: null, ...(answer === undefined && { draft: '', images: [], imageError: null }), sent: [...s.sent, { id, text, images: files, state: 'sending', queued: working, logId: page.logId, after: page.end }],
     }))
-    // The choices of a question are in what the user reads: an answer leaves it there.
     if (answer === undefined) listRef.current?.jumpToEnd()
-    /** What is open when the message itself has its answer. */
     const answered = (s: ChatSession) => {
       const open = s.sent.flatMap(m => (m.id !== id ? m : m.seen ? [] : { ...m, state: 'pending' as const }))
       return s.page ? unsettled(open, s.page) : open
@@ -134,7 +122,6 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
       const sameLog = logId === null || logId === now.page?.logId
       const open = refused || !sameLog ? now.sent : answered(now)
       const delivered = !open.some(m => m.id === id)
-      // Its message stays and says what is not known. It holds the choices until it is dismissed.
       const unsure = answer !== undefined && !refused && sameLog
       updateChatSession(owner.name, s => ({
         sent: open.flatMap(m => (m.id !== id ? m : unsure ? { ...m, state: 'unconfirmed' as const } : [])),
@@ -151,8 +138,6 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
   const dismiss = useCallback((id: number) => {
     updateChatSession(name, s => ({ sent: s.sent.filter(m => m.id !== id) }))
   }, [name])
-
-  // --- Stop -----------------------------------------------------------------
 
   // One Escape for each state of the session: a second one opens the rewind dialog
   // of Claude.
@@ -180,12 +165,8 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
     }
   }
 
-  // --- Suggested reply -------------------------------------------------------
-
   const suggested = useSuggestion(name, visible && status === 'idle' ? session.statusEnteredAt ?? '' : null)
-  // A take has the foot row, where the suggestion would be.
   const suggestion = draft === '' && images.length + uploading === 0 && sent.length === 0 && !failed && voice.session === null ? suggested : null
-  // As dictated text, so that the caret goes to its end.
   const takeSuggestion = suggestion === null ? null : () => dictate(name, suggestion)
 
   const disabled = !page || !ACCEPTS_TEXT.has(status)
@@ -287,8 +268,7 @@ function StatusText({ color, text }: { color: string; text: string }) {
   )
 }
 
-/** It fills the draft and never sends. It sits in the foot row, which is empty while
- *  the agent is idle, so it moves nothing. */
+/** It fills the draft and never sends. */
 function SuggestedReply({ text, onTake, tabKey }: { text: string; onTake: () => void; tabKey: boolean }) {
   return (
     <button
@@ -296,7 +276,7 @@ function SuggestedReply({ text, onTake, tabKey }: { text: string; onTake: () => 
       data-testid="chat-suggestion"
       title={text}
       aria-label={`Use suggested reply: ${text}`}
-      onMouseDown={e => e.preventDefault()} // The input keeps the focus.
+      onMouseDown={e => e.preventDefault()}
       onClick={onTake}
       className="chat-suggestion min-w-0 h-8 flex items-center gap-1.5 text-ui-md cursor-pointer"
     >

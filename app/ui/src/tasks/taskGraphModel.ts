@@ -1,6 +1,3 @@
-// Pure-function graph model: normalize, layout, edge paths
-// No React dependency — independently testable
-
 import { PX_PER_UNIT, LEFT_COL_PAD, MIN_BAR } from './taskGraphConstants'
 import { computeGanttSchedule } from './ganttSchedule'
 
@@ -45,13 +42,11 @@ export type TaskGraphTask = {
   tags: string[]
 }
 
-// Layout types — flat indented tree, no nested boxes
-
 export interface LayoutGroup {
   id: string
-  guideX: number        // x of vertical guide line
-  guideY1: number       // top of guide (bottom of parent card)
-  guideY2: number       // bottom of guide (center of last child)
+  guideX: number
+  guideY1: number
+  guideY2: number
   childIds: string[]
   progress: { done: number; total: number }
 }
@@ -94,9 +89,6 @@ export interface LayoutSection {
   width: number
 }
 
-// Pseudo-Gantt layout — extends GraphLayout so selection/keyboard/search/collapse
-// keep working unchanged, and adds the time-pane bars + ruler + column widths.
-
 export interface GanttBar {
   x: number
   width: number
@@ -128,19 +120,16 @@ export interface TaskGraphModel {
   cycleEdgeIds: Set<string>
 }
 
-// Constants — flat indented tree layout
-
-export const NODE_WIDTH = 280   // minimum card width floor (stacked rows are width-driven)
+export const NODE_WIDTH = 280
 export const NODE_HEIGHT = 36
 export const NODE_GAP = 6
 export const INDENT = 24
-export const ROOT_GAP = 28       // vertical gap between stacked root sections
+export const ROOT_GAP = 28
 export const WORKSET_SECTION_HEIGHT = 30
 export const GRAPH_PADDING = 12
-export const DEPENDS_GUTTER = 32 // reserved right-side gutter for dependency arcs
+export const DEPENDS_GUTTER = 32
 export const ARC_OFFSET = 18
 
-// State priority for sorting
 const STATE_PRIORITY: Record<TaskState, number> = {
   blocked: 0,
   ready: 1,
@@ -160,12 +149,8 @@ const WORKSET_SECTION_LABEL: Partial<Record<Workset, string>> = {
   archive: 'Archive',
 }
 
-// --- Normalization ---
-
-/** Canonical session handles for a task. Upgrades the legacy `agent?: string`
- *  field to `agents`. An explicit `agents` array always wins — even when empty,
- *  so an intentional clear is honored rather than resurrected from a stale
- *  `agent`. Trims, dedupes, and drops empties while preserving order. */
+/** An explicit `agents` array wins also when it is empty: a cleared list must not come back from
+ * an old `agent`. */
 export function normalizeAgents(raw: { agents?: string[]; agent?: string | null }): string[] {
   const legacy = typeof raw.agent === 'string' && raw.agent.trim() ? [raw.agent] : []
   const source = Array.isArray(raw.agents) ? raw.agents : legacy
@@ -176,7 +161,6 @@ export function normalizeTasks(raw: RawTaskMap): { tasks: Map<string, TaskGraphT
   const warnings: string[] = []
   const ids = new Set(Object.keys(raw))
 
-  // Determine which IDs have children
   const childrenOf = new Set<string>()
   for (const entry of Object.values(raw)) {
     if (entry.parent && ids.has(entry.parent)) childrenOf.add(entry.parent)
@@ -216,8 +200,6 @@ export function normalizeTasks(raw: RawTaskMap): { tasks: Map<string, TaskGraphT
   return { tasks, warnings }
 }
 
-// --- Forest building ---
-
 function buildForest(tasks: Map<string, TaskGraphTask>): {
   childIdsByTask: Map<string, string[]>
   rootIds: string[]
@@ -236,8 +218,6 @@ function buildForest(tasks: Map<string, TaskGraphTask>): {
 
   return { childIdsByTask, rootIds }
 }
-
-// --- Subtree metadata (post-order traversal) ---
 
 function computeSubtreeMetadata(
   tasks: Map<string, TaskGraphTask>,
@@ -263,12 +243,10 @@ function computeSubtreeMetadata(
     subtreeIdsByTask.set(id, subtreeIds)
 
     if (children.length === 0) {
-      // Leaf
       const task = tasks.get(id)!
       aggregateStateByTask.set(id, task.state)
       leafProgressByTask.set(id, { done: task.state === 'done' ? 1 : 0, total: 1 })
     } else {
-      // Group: aggregate from children
       let done = 0, total = 0
       const childStates: TaskState[] = []
       for (const childId of children) {
@@ -294,8 +272,6 @@ function computeAggregateState(states: TaskState[]): TaskState {
   if (states.some(s => s === 'ready')) return 'ready'
   return 'cancelled'
 }
-
-// --- Topological sort ---
 
 function topoSort(
   nodeIds: string[],
@@ -334,22 +310,18 @@ function topoSort(
   return [...sorted, ...nodeIds.filter(id => !sortedSet.has(id)).sort(tieBreak)]
 }
 
-// --- Sibling ordering ---
-
 function orderSiblings(
   siblingIds: string[],
   tasks: Map<string, TaskGraphTask>,
   subtreeIdsByTask: Map<string, string[]>,
   aggregateStateByTask: Map<string, TaskState>,
 ): string[] {
-  // Build reverse lookup: task id → owning sibling id
   const taskToSibling = new Map<string, string>()
   for (const sibId of siblingIds) {
     const subtree = subtreeIdsByTask.get(sibId) ?? [sibId]
     for (const tid of subtree) taskToSibling.set(tid, sibId)
   }
 
-  // Build cross-subtree dependency edges for ordering
   const edges: [string, string][] = []
   const edgeSet = new Set<string>()
 
@@ -372,28 +344,21 @@ function orderSiblings(
   }
 
   return topoSort(siblingIds, edges, (a, b) => {
-    // Workset priority: active, then backlog, then archive.
     const aw = WORKSET_PRIORITY[tasks.get(a)?.workset ?? 'active']
     const bw = WORKSET_PRIORITY[tasks.get(b)?.workset ?? 'active']
     if (aw !== bw) return aw - bw
-    // Group before leaf
     const aHas = tasks.get(a)?.hasChildren ? 0 : 1
     const bHas = tasks.get(b)?.hasChildren ? 0 : 1
     if (aHas !== bHas) return aHas - bHas
-    // Aggregate state priority
     const aState = aggregateStateByTask.get(a) ?? 'cancelled'
     const bState = aggregateStateByTask.get(b) ?? 'cancelled'
     const sp = STATE_PRIORITY[aState] - STATE_PRIORITY[bState]
     if (sp !== 0) return sp
-    // Title
     const tp = (tasks.get(a)?.title ?? a).localeCompare(tasks.get(b)?.title ?? b)
     if (tp !== 0) return tp
-    // ID fallback
     return a.localeCompare(b)
   })
 }
-
-// --- SCC cycle detection (Tarjan's) ---
 
 function findSCCCycleEdges(
   tasks: Map<string, TaskGraphTask>,
@@ -441,7 +406,6 @@ function findSCCCycleEdges(
     if (!index.has(id)) strongConnect(id)
   }
 
-  // Mark edges whose both endpoints are in the same SCC
   const taskToSCC = new Map<string, number>()
   for (let i = 0; i < sccs.length; i++) {
     for (const id of sccs[i]) taskToSCC.set(id, i)
@@ -460,8 +424,6 @@ function findSCCCycleEdges(
 
   return cycleEdgeIds
 }
-
-// --- Display layout ---
 
 interface MeasuredItem {
   id: string
@@ -486,12 +448,10 @@ function measureTree(
   const isCollapsed = collapsedTaskIds.has(id) && task.hasChildren
   const rawChildren = childIdsByTask.get(id) ?? []
 
-  // Leaf or collapsed group — just the card
   if (rawChildren.length === 0 || isCollapsed) {
     return { id, height: NODE_HEIGHT, children: [] }
   }
 
-  // Expanded group: order and measure children
   const visibleChildIds = orderSiblings(
     rawChildren.filter(cid => visibleFilter.has(cid)),
     tasks,
@@ -529,13 +489,11 @@ function positionTree(
   outVisibleOrder: string[],
   outVisibleChildren: Map<string, string[]>,
 ): number {
-  // returns the y of the last positioned node (for guide line end)
   const task = tasks.get(item.id)
   if (!task) return y
 
   outVisibleOrder.push(item.id)
 
-  // Every task is a card at (x, y); width fills to the shared right edge (indentation-driven)
   outNodes.set(item.id, {
     id: item.id,
     x,
@@ -546,7 +504,6 @@ function positionTree(
   })
 
   if (item.children.length > 0) {
-    // Expanded group — position children below, indented
     outVisibleChildren.set(item.id, item.children.map(c => c.id))
 
     let childY = y + NODE_HEIGHT + NODE_GAP
@@ -556,11 +513,10 @@ function positionTree(
       childY = lastChildEndY + NODE_GAP
     }
 
-    // Emit guide line from bottom of parent card to center of last child
     const lastChildNode = outNodes.get(item.children[item.children.length - 1].id)
     outGroups.push({
       id: item.id,
-      guideX: x + 8,  // align with chevron center
+      guideX: x + 8,
       guideY1: y + NODE_HEIGHT,
       guideY2: lastChildNode ? lastChildNode.y + NODE_HEIGHT / 2 : y + NODE_HEIGHT,
       childIds: item.children.map(c => c.id),
@@ -570,13 +526,12 @@ function positionTree(
     return lastChildEndY
   }
 
-  // Leaf or collapsed group — emit group data without guide line
   if (task.hasChildren) {
     outGroups.push({
       id: item.id,
       guideX: x + 8,
       guideY1: y + NODE_HEIGHT,
-      guideY2: y + NODE_HEIGHT,  // zero-length (collapsed)
+      guideY2: y + NODE_HEIGHT,
       childIds: [],
       progress: leafProgressByTask.get(item.id) ?? { done: 0, total: 0 },
     })
@@ -585,7 +540,6 @@ function positionTree(
   return y + NODE_HEIGHT
 }
 
-// Compute visible task set considering filters and collapse
 function computeVisibleSet(
   tasks: Map<string, TaskGraphTask>,
   childIdsByTask: Map<string, string[]>,
@@ -622,9 +576,7 @@ function computeVisibleSet(
   return visible
 }
 
-// Edge path computation — endpoints anchor at each card's own right edge, but every
-// real `depends` arc bows past a single global right edge so it clears intervening
-// cards (deep rows can overflow the shared edge under the NODE_WIDTH floor).
+// Deep rows can pass the shared right edge, so each arc bows past the edge of the widest card.
 function computeEdgePath(
   source: LayoutNode,
   target: LayoutNode,
@@ -635,15 +587,11 @@ function computeEdgePath(
   const sy = source.y + NODE_HEIGHT / 2
   const tx = target.x + target.width
   const ty = target.y + NODE_HEIGHT / 2
-  // Bow further out for longer vertical spans so neighbouring arcs separate, capped to the gutter.
   const vertDist = Math.abs(ty - sy)
   const cpx = baseline + Math.min(gutter - 8, ARC_OFFSET + vertDist * 0.08)
   return `M ${sx},${sy} C ${cpx},${sy} ${cpx},${ty} ${tx},${ty}`
 }
 
-// Shared row layout — the measureTree + positionTree core used by BOTH the stacked
-// and the Pseudo-Gantt modes. Positions every visible card at its indented (x, y);
-// callers stretch widths / build edges on top. No tree algorithm is duplicated.
 interface RowLayout {
   sections: LayoutSection[]
   nodes: Map<string, LayoutNode>
@@ -654,7 +602,6 @@ interface RowLayout {
   maxVisibleDepth: number
 }
 
-/** The maps of the graph that a layout reads. `tasks` can be a filtered part. */
 type LayoutModel = Omit<TaskGraphModel, 'layout' | 'dependenciesByTask' | 'dependentsByTask'>
 
 type LayoutViewState = { collapsedTaskIds: Set<string>; filters: Set<TaskState> }
@@ -678,7 +625,6 @@ function layoutRows(
     return { sections, nodes, groups, visibleOrder, visibleChildrenByTask, totalHeight: 0, maxVisibleDepth: 0 }
   }
 
-  // Order root-level items, then measure + position each root tree stacked vertically.
   const visibleRoots = rootIds.filter(id => visibleSet.has(id))
   const orderedRoots = orderSiblings(visibleRoots, tasks, subtreeIdsByTask, aggregateStateByTask)
 
@@ -734,7 +680,6 @@ export function computeDisplayLayout(
 ): GraphLayout {
   const { tasks, cycleEdgeIds } = model
 
-  // Stacked rows fill the container width; reserve the right gutter for dependency arcs.
   const rightEdge = Math.max(
     GRAPH_PADDING + NODE_WIDTH,
     containerWidth - GRAPH_PADDING - DEPENDS_GUTTER,
@@ -746,20 +691,16 @@ export function computeDisplayLayout(
     return { sections: [], groups: [], nodes: new Map(), edges: [], visibleOrder: [], visibleChildrenByTask: new Map(), bounds: { width: 0, height: 0 } }
   }
 
-  // Single global right edge across all visible cards. Under the NODE_WIDTH floor a deep
-  // row can overflow `rightEdge`, so the bow baseline must be the true max, not `rightEdge`.
   let globalRight = rightEdge
   for (const node of nodes.values()) {
     globalRight = Math.max(globalRight, node.x + node.width)
   }
 
-  // Compute edges
   const edges: LayoutEdge[] = []
   const edgeGroups = new Map<string, { edges: { id: string; isCycle: boolean }[]; sourceId: string; targetId: string }>()
 
   for (const [tid, task] of tasks) {
     for (const dep of task.depends) {
-      // Resolve to visible anchors
       const sourceAnchor = resolveVisibleAnchor(dep, nodes, tasks)
       const targetAnchor = resolveVisibleAnchor(tid, nodes, tasks)
       if (!sourceAnchor || !targetAnchor || sourceAnchor === targetAnchor) continue
@@ -805,8 +746,6 @@ export function computeDisplayLayout(
   }
 }
 
-// --- Pseudo-Gantt layout ---
-
 export function computeGanttLayout(
   model: LayoutModel,
   viewState: LayoutViewState,
@@ -815,11 +754,9 @@ export function computeGanttLayout(
   const { tasks, childIdsByTask, rootIds, subtreeIdsByTask, aggregateStateByTask, cycleEdgeIds } = model
   const { filters } = viewState
 
-  // Depth probe — `maxVisibleDepth` is structural (independent of the right edge), so a
-  // throwaway pass fixes `leftWidth` before the real pass shares that column right edge.
+  // `maxVisibleDepth` does not depend on the width, so a first pass gives `leftWidth` for the real
+  // one.
   const probe = layoutRows(model, viewState, GRAPH_PADDING + NODE_WIDTH)
-  // Auto width fits the deepest row + a full card; a user drag may only widen it
-  // (never below the auto floor, so cards never clip).
   const autoLeftWidth = GRAPH_PADDING + probe.maxVisibleDepth * INDENT + NODE_WIDTH + LEFT_COL_PAD
   const leftWidth = leftWidthOverride != null ? Math.max(autoLeftWidth, leftWidthOverride) : autoLeftWidth
 
@@ -833,12 +770,10 @@ export function computeGanttLayout(
     }
   }
 
-  // Schedule over the filter-visible leaf set. Collapse does NOT change the scheduled set
-  // (it only hides rows), so a collapsed group's summary bar stays meaningful.
+  // Collapse does not change the scheduled set, so the bar of a collapsed group keeps its meaning.
   const scheduleVisible = computeVisibleSet(tasks, childIdsByTask, rootIds, new Set(), filters)
   const schedule = computeGanttSchedule({ tasks, subtreeIdsByTask }, scheduleVisible)
 
-  // Time-pane bars (origin x=0) — one per visible row that has a schedule entry.
   const bars = new Map<string, GanttBar>()
   for (const id of visibleOrder) {
     const entry = schedule.entries.get(id)
@@ -856,11 +791,8 @@ export function computeGanttLayout(
     })
   }
 
-  // Edges — real `depends` only, routed FINISH-TO-START as cubic beziers (left→right).
-  // View-local: an endpoint may only render if it has a leaf in the schedule set S. A
-  // predecessor hidden by the STATE filter is not in S — it must NOT resurface as an edge
-  // through a visible ancestor that merely carries a summary bar over its OTHER leaves.
-  // (Collapse keeps leaves in S, so a collapsed group's summary anchor stays legitimate.)
+  // A predecessor that the state filter hides must not come back as an edge of a visible ancestor,
+  // whose bar is of its other leaves.
   const scheduledLeaves = new Set([...scheduleVisible].filter(id => tasks.get(id)?.hasChildren === false))
   const hasScheduledLeaf = (id: string): boolean => {
     const task = tasks.get(id)
@@ -894,9 +826,7 @@ export function computeGanttLayout(
     const sy = src.y + NODE_HEIGHT / 2
     const tx = tgt.x
     const ty = tgt.y + NODE_HEIGHT / 2
-    // Back-edges (sx > tx, from raw `depends` cycles or a summary source that overruns the
-    // target) would route right-to-left with negative bezier control coords. FS arcs are
-    // forward-only; omit them. The cycle's other (forward) arc still renders red via isCycle.
+    // From a cycle, or a group that ends after its target: the curve would run backwards.
     if (sx > tx) continue
     const k = Math.max(MIN_BAR, (tx - sx) / 2)
     edges.push({
@@ -906,11 +836,10 @@ export function computeGanttLayout(
       path: `M ${sx},${sy} C ${sx + k},${sy} ${tx - k},${ty} ${tx},${ty}`,
       isCycle: group.ids.some(e => e.isCycle),
       count: group.ids.length,
-      originalEdgeIds: group.ids.map(e => e.id), // ALWAYS populated (even count===1)
+      originalEdgeIds: group.ids.map(e => e.id),
     })
   }
 
-  // Ruler — one tick per optimistic unit in 0..ceil(makespan).
   const ticks: { x: number; label: string }[] = []
   for (let unit = 0; unit <= Math.ceil(schedule.makespan); unit++) {
     ticks.push({ x: unit * PX_PER_UNIT, label: String(unit) })
@@ -949,15 +878,12 @@ function resolveVisibleAnchor(
   return null
 }
 
-// --- Build full model ---
-
 export function buildTaskGraphModel(raw: RawTaskMap): { model: TaskGraphModel; warnings: string[] } {
   const { tasks, warnings } = normalizeTasks(raw)
 
   const { childIdsByTask, rootIds } = buildForest(tasks)
   const { subtreeIdsByTask, aggregateStateByTask, leafProgressByTask } = computeSubtreeMetadata(tasks, childIdsByTask, rootIds)
 
-  // Build adjacency maps
   const dependenciesByTask = new Map<string, string[]>()
   const dependentsByTask = new Map<string, string[]>()
   for (const [id, task] of tasks) {
@@ -968,10 +894,8 @@ export function buildTaskGraphModel(raw: RawTaskMap): { model: TaskGraphModel; w
     }
   }
 
-  // Cycle detection
   const cycleEdgeIds = findSCCCycleEdges(tasks)
 
-  // Initial layout with all states visible, nothing collapsed
   const allStates = new Set<TaskState>(['ready', 'running', 'done', 'blocked', 'cancelled'])
   const maps = { tasks, childIdsByTask, rootIds, subtreeIdsByTask, aggregateStateByTask, leafProgressByTask, cycleEdgeIds }
   const layout = computeDisplayLayout(maps, { collapsedTaskIds: new Set(), filters: allStates })

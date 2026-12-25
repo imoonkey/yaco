@@ -1,12 +1,10 @@
-// The open picker of a composer: its items, the active one, and its keys. It opens only
-// for text that the user types, not for a draft that comes back or is recalled.
+// It opens only for text that the user types, not for a draft that comes back or is recalled.
 import { useEffect, useMemo, useState, type KeyboardEvent, type SyntheticEvent } from 'react'
 import { fetchComposerCatalog, fetchSessionFiles } from '../hooks/useApi'
 import type { SearchEntry } from '../lib/fuzzySearch'
 import { setDraftAt } from './dictation'
 import { applyChoice, findTrigger, pickerItems, toFileIndex, type PickerItem } from './picker'
 
-/** What `read` gave last. It is read again each time that `wanted` becomes true. */
 function useRefreshed<T>(handle: string, wanted: boolean, read: (handle: string, signal: AbortSignal) => Promise<T>): T | null {
   const [value, setValue] = useState<T | null>(null)
   useEffect(() => {
@@ -24,8 +22,6 @@ const readFiles = async (handle: string, signal: AbortSignal) => toFileIndex(awa
 
 const NONE: SearchEntry[] = []
 
-/** `text` starts with the word, longer or shorter than it was. Not so when another word
- *  replaced it, or the draft was sent. */
 function isSameWord(word: string, text: string): boolean {
   const now = /^\S*/.exec(text)![0]
   return now !== '' && (now.startsWith(word) || word.startsWith(now))
@@ -42,7 +38,6 @@ export interface Picker {
 export function usePicker(handle: string, draft: string, enabled: boolean) {
   const [focused, setFocused] = useState(false)
   const [typed, setTyped] = useState<{ text: string; caret: number } | null>(null)
-  /** The word whose list the user closed. */
   const [closed, setClosed] = useState<{ start: number; word: string } | null>(null)
   const [selected, setSelected] = useState(0)
 
@@ -84,15 +79,13 @@ export function usePicker(handle: string, draft: string, enabled: boolean) {
   }
   return {
     picker: items.length > 0 ? { items, active, choose } satisfies Picker : null,
-    /** True when the key was for the list. */
     onKeyDown,
     onType: (e: SyntheticEvent<HTMLTextAreaElement>) => {
       const { text, caret } = read(e)
       setTyped({ text, caret })
-      setSelected(0) // Another query starts at its best match.
+      setSelected(0)
       if (closed && ![draft, text].every(value => isSameWord(closed.word, value.slice(closed.start)))) setClosed(null)
     },
-    /** The caret moved: the list follows it, or closes. */
     onCaret: (e: SyntheticEvent<HTMLTextAreaElement>) => {
       const { caret, isRange } = read(e)
       setTyped(last => (last === null || isRange ? null : last.caret === caret ? last : { ...last, caret }))

@@ -2,8 +2,7 @@ import type { LayoutNode } from './taskGraphModel'
 
 type Rows = Map<string, LayoutNode>
 
-/** How far most rows of the view (`top` to `bottom`) moved between two layouts. A row
- *  that changed its place by itself does not count as long as the others agree. */
+/** How far most rows of the view moved: one that changed its place by itself does not count. */
 export function viewShift(before: Rows, after: Rows, top: number, bottom: number): number {
   const votes = new Map<number, number>()
   for (const [id, row] of before) {

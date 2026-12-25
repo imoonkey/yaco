@@ -1,4 +1,3 @@
-// The images of a message as thumbnails, and the button that adds one to the draft.
 import { useRef } from 'react'
 import { ImagePlus, Loader2, X } from 'lucide-react'
 import { uploadUrl } from '../hooks/useApi'
@@ -7,7 +6,6 @@ import { attachImages, IMAGE_TYPES, removeImage } from './images'
 export function ImageStrip({ images, uploading = 0, onRemove }: {
   images: string[]
   uploading?: number
-  /** Without it the images are sent already. */
   onRemove?: (name: string) => void
 }) {
   if (images.length + uploading === 0) return null
@@ -41,7 +39,6 @@ export function DraftImages({ handle, images, uploading }: { handle: string; ima
   )
 }
 
-/** A phone offers its photo library and its camera for this input. */
 export function AttachButton({ handle, disabled, onAttached }: { handle: string; disabled: boolean; onAttached: () => void }) {
   const inputRef = useRef<HTMLInputElement>(null)
   return (

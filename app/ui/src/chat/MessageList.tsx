@@ -1,7 +1,5 @@
-// The scrolling transcript. The scroller is a reversed column, so the browser
-// itself holds the bottom: new items need no scroll, and an older page added at the
-// top moves nothing. No scroll or touch handler writes `scrollTop` — that would end
-// the momentum of a touch scroll on iOS. Only a tap or a send does.
+// The scroller is a reversed column, so the browser itself holds the bottom. No scroll or touch
+// handler writes `scrollTop`: that would end the momentum of a touch scroll on iOS.
 import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowDown, Copy, X } from 'lucide-react'
@@ -28,55 +26,38 @@ import { useReadingPlace } from './useReadingPlace'
 import { UserText } from './UserText'
 import { WorkingLine, type Work } from './WorkingLine'
 
-/** Within this distance the user is at the bottom and follows the tail. */
 const BOTTOM_PX = 32
-/** How far above the viewport the older pages start to load. */
 const OLDER_MARGIN = '800px 0px 0px 0px'
 
 export interface MessageListHandle {
-  /** For a tap of the user: go to the live end. */
   jumpToEnd: () => void
 }
 
 export interface MessageListProps {
   ref?: Ref<MessageListHandle>
   handle: string
-  /** Under what the place where the user reads is kept. */
   placeKey?: string
   page: Transcript
   sent: SentMessage[]
-  /** The reply that is written now and is not in `page`. */
   preview: LiveText | null
-  /** The agent is at work, so a queued message still waits. */
   busy: boolean
-  /** The last turn has not ended: a call with no result can still get one. */
   turnOpen: boolean
-  /** Null when the agent is not at work. */
   work: Work | null
-  /** The ids of the calls that run now. */
   running: ReadonlySet<string>
-  /** When the process of the agent began. */
   process?: string
-  /** False while the pane is a hidden tab. */
   visible: boolean
-  /** The subagent whose transcript covers the list; null for none. */
   openAgent: string | null
   onOpenAgent: (id: string | null) => void
-  /** Where the files of the session are. Absent when they cannot open: a path is then
-   *  text. Must be stable. */
+  /** Absent when the files cannot open: a path is then text. Must be stable. */
   place?: ChatPlace
   onOpenFile: (file: FileRef) => void
-  /** The start of what is loaded is near: older pages are wanted while this holds. */
   onNearStart: (near: boolean) => void
-  /** The user looks for a prompt that is not loaded: much of the log is wanted. */
   onWantAll: (want: boolean) => void
   onDismiss: (id: number) => void
-  /** Sends the answer to a question. Null while no message can go out. */
   onAnswer: ((text: string) => void) | null
 }
 
-/** Key it by the epoch of the transcript: scroll, freeze and open rows are those of
- *  one content. */
+/** Key it by the epoch of the transcript: scroll, freeze and open rows are those of one content. */
 export function MessageList({ ref, handle, placeKey = handle, page, sent, preview, busy, turnOpen, work, running, process, visible, openAgent, onOpenAgent, place, onOpenFile, onNearStart, onWantAll, onDismiss, onAnswer }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const olderRef = useRef<HTMLDivElement>(null)
@@ -123,7 +104,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
   })
 
   const onScroll = () => {
-    if (nav.onScroll()) return // A jump to the last screen stays frozen at the bottom.
+    if (nav.onScroll()) return
     const atBottom = scrollerRef.current!.scrollTop > -BOTTOM_PX
     if (atBottom === !frozen) return
     setFrozen(atBottom ? null : { end: page.end, sent, preview })
@@ -162,7 +143,6 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
 
   return (
     <div className="relative flex-1 min-h-0 flex flex-col">
-    {/* It keeps its size and its place below the transcript of a subagent. */}
     <div inert={openAgent !== null} className="isolate flex-1 min-h-0 flex flex-col">
     {(prompts.length > 0 || hasOlder) && (
       <PromptBar
@@ -236,9 +216,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
 
 interface BlocksProps extends Pick<MessageListProps, 'handle' | 'running' | 'place' | 'onAnswer'> {
   blocks: ChatBlock[]
-  /** Of the frozen tail. */
   laidFrom: number | undefined
-  /** The question whose choices are shown. */
   asked: ReturnType<typeof openQuestion>
   questionId: string
   disclosures: Disclosures
@@ -247,7 +225,6 @@ interface BlocksProps extends Pick<MessageListProps, 'handle' | 'running' | 'pla
   renderIn: (folder?: string | null) => (text: string) => string
 }
 
-/** All that the log has. Typed text and a reply that is written now do not draw it again. */
 const Blocks = memo(function Blocks({ handle, blocks, laidFrom, asked, questionId, onAnswer, disclosures, subagents, running, pendingFrom, place, renderIn }: BlocksProps) {
   const askedItem = useMemo(() => asked && { ...asked, text: textAboveChoices(asked) }, [asked])
   return blocks.map(block => (
@@ -261,7 +238,6 @@ const Blocks = memo(function Blocks({ handle, blocks, laidFrom, asked, questionI
         ? <ToolGroup steps={block.steps} running={running} disclosures={disclosures} pendingFrom={pendingFrom} place={place} renderIn={renderIn} />
         : block.kind === 'subagents'
         ? <SubagentGroup items={block.items} rows={subagents} />
-        // A form for several questions has all of the text.
         : (asked?.key !== block.key || asked.questions.length === 1)
           && <Message item={askedItem?.key === block.key ? askedItem : block.item} render={renderIn(block.item.folder)} open={disclosures.open.has(block.key)} onToggle={disclosures.set} />}
       {asked?.key === block.key && (
@@ -310,7 +286,6 @@ function holdDisclosure(e: MouseEvent, scroller: HTMLElement): void {
 const Message = memo(function Message({ item, render, open, onToggle }: {
   item: MessageItem
   render: (text: string) => string
-  /** The whole text of a long user message or notice is shown. */
   open: boolean
   onToggle: (ids: string[], open: boolean) => void
 }) {

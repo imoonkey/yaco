@@ -22,7 +22,6 @@ export function useTaskGraphKeyboard(
         return
       }
 
-      // Collapse shortcuts
       if (e.key === 'c' && !e.shiftKey && selection && graph?.tasks.get(selection)?.hasChildren) {
         interaction.handleToggleCollapse(selection)
         return
@@ -38,7 +37,6 @@ export function useTaskGraphKeyboard(
 
       if (!displayLayout) return
 
-      // Enter / Space: the same as a click on the selected task
       if ((e.key === 'Enter' || e.key === ' ') && isGraphKey(e)) {
         const id = selection ?? (e.target as Element).getAttribute('data-task-id')
         if (!id) return
@@ -47,7 +45,6 @@ export function useTaskGraphKeyboard(
         return
       }
 
-      // Tab: DFS traversal
       if (e.key === 'Tab') {
         if (!isGraphKey(e)) return
         e.preventDefault()
@@ -72,7 +69,6 @@ export function useTaskGraphKeyboard(
       const task = graph.tasks.get(selection)
       if (!task) return
 
-      // ArrowUp/ArrowDown: previous/next in DFS visible order
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault()
         const idx = order.indexOf(selection)
@@ -84,7 +80,6 @@ export function useTaskGraphKeyboard(
         return
       }
 
-      // ArrowLeft: collapse or go to parent
       if (e.key === 'ArrowLeft') {
         e.preventDefault()
         if (task.hasChildren && !collapsedTaskIds.has(selection)) {
@@ -98,7 +93,6 @@ export function useTaskGraphKeyboard(
         return
       }
 
-      // ArrowRight: expand or go to first child
       if (e.key === 'ArrowRight') {
         e.preventDefault()
         if (task.hasChildren && collapsedTaskIds.has(selection)) {
@@ -115,7 +109,6 @@ export function useTaskGraphKeyboard(
         return
       }
 
-      // Home / End
       if (e.key === 'Home') {
         e.preventDefault()
         if (order.length > 0) interaction.handleNavigate(order[0])

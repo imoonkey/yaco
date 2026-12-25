@@ -1,7 +1,3 @@
-// What a blocked agent waits for. A question is answered here: the options as in the
-// terminal, and one Send for all. A permission request has its own card, and what Chat
-// cannot check is answered in Terminal.
-// -> See: doc/main/app/ui/chat-view.md#questions
 import { useState } from 'react'
 import type { AgentSession, BlockReason, PromptAnswer, PromptQuestion } from '../types'
 import { PermissionCard } from './PermissionCard'
@@ -53,7 +49,6 @@ export function PromptCard({ session, visible, onOpenAgent }: { session: AgentSe
   )
 }
 
-/** It is answered in Terminal. */
 function ReasonCard({ session, reason }: { session: AgentSession; reason?: string }) {
   return (
     <div role="alert" className="chat-blocked flex items-center gap-3 px-3 py-2.5">

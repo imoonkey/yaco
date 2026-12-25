@@ -1,10 +1,9 @@
-// Markdown of the agent. A long list draws again for each new item, but parses only new text.
 import { memo, useMemo } from 'react'
 import { sanitizeHtml } from '../lib/sanitizeHtml'
 
 export const MarkdownText = memo(function MarkdownText({ text, render, kind }: {
   text: string
-  /** Of `chatMarkdown`, stable. */
+  /** Must be stable, or each message is parsed again. */
   render: (text: string) => string
   kind?: 'assistant'
 }) {

@@ -1,5 +1,4 @@
-/** Where the user was in the tasks of a project. The Tasks tab unmounts when another tab of
- *  its group is shown, as the design file of a task. */
+/** The Tasks tab unmounts when another tab of its group is shown. */
 export type TaskPlace = { selected: string | null; open: string | null; scrollTop: number }
 
 const places = new Map<string, TaskPlace>()

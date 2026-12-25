@@ -8,9 +8,6 @@ import { TaskGraphNode } from './TaskGraphNode'
 import { groupsInWindow, nodesInWindow, type RowWindow } from './rowWindow'
 import { SECTION_FONT_SIZE } from './graphType'
 
-// Workset divider (e.g. "Backlog", "Archive") shown above the first root of a
-// non-active workset. Shared by the stacked canvas and the Gantt left column so
-// both render the section grouping identically.
 export function TaskGraphSectionHeader({ section }: { section: LayoutSection }) {
   const labelWidth = section.label.length * 7 + 20
   const lineY = section.y + 13
@@ -40,11 +37,6 @@ export function TaskGraphSectionHeader({ section }: { section: LayoutSection }) 
   )
 }
 
-// The task-row layers (sections + indent guides + cards) shared by the
-// stacked canvas and the Gantt left column, so the left task column is rendered
-// by one code path in both modes. `edges` is an optional slot painted between
-// the guides and the cards (stacked draws dependency arcs here; Gantt routes its
-// finish-to-start links in the separate time pane instead).
 export function TaskGraphRows({ graph, rows, layout, searchMatchIds, linkedTaskIds, attentionTaskIds, highlight, selection, collapsedTaskIds, onSelectTask, onOpenTask, onToggleCollapse, onPointerEnter, onPointerLeave, edges }: {
   graph: TaskGraphModel
   rows: RowWindow

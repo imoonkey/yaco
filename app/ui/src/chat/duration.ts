@@ -1,4 +1,3 @@
-/** "<0.1 s", "0.4 s", "14 s", "2m 14s", "1h 05m". */
 export function formatDuration(ms: number): string {
   if (ms < 50) return '<0.1 s'
   if (ms < 9950) return `${(ms / 1000).toFixed(1)} s`

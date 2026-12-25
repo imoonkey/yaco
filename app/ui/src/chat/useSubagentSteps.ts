@@ -1,5 +1,5 @@
-// What subagents that work do now. Each look costs the server a read of the end of their
-// logs: look only while their rows are on the screen.
+// Each look costs the server a read of the end of the logs: look only while the rows are on the
+// screen.
 import { useEffect, useState, type RefObject } from 'react'
 import { fetchSubagentSteps } from '../hooks/useApi'
 import { useDocumentVisible } from './useChatTranscript'
@@ -23,7 +23,6 @@ function useOnScreen(element: RefObject<HTMLElement | null>, wanted: boolean): b
   return onScreen
 }
 
-/** By the id of the subagent. */
 export function useSubagentSteps(handle: string, ids: string[], element: RefObject<HTMLElement | null>): Record<string, string> {
   const [steps, setSteps] = useState(NONE)
   const onScreen = useOnScreen(element, ids.length > 0)

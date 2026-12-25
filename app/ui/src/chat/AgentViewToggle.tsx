@@ -2,7 +2,6 @@ import { MessageSquareText, SquareTerminal } from 'lucide-react'
 import { KEYS, withKeys } from '../lib/keys'
 import { setAgentView, useAgentView } from './agentView'
 
-/** Switches all agent panes between chat and terminal. Shows where it leads. */
 export function AgentViewToggle() {
   const next = useAgentView() === 'chat' ? 'terminal' : 'chat'
   const Icon = next === 'chat' ? MessageSquareText : SquareTerminal

@@ -1,6 +1,5 @@
-// The reply that the agent's TUI suggests in its empty input box. It is only on the
-// screen, and each look costs the server a process, so an idle period gets a few looks
-// in all, however often the pane is hidden, shown or mounted.
+// Each look costs the server a process, so an idle period gets a few looks in all, however often
+// the pane is hidden, shown or mounted.
 import { useEffect, useState } from 'react'
 import { fetchSuggestion } from '../hooks/useApi'
 import { useDocumentVisible } from './useChatTranscript'
@@ -15,7 +14,6 @@ interface IdlePeriod {
 }
 const periods = new Map<string, IdlePeriod>()
 
-/** `idleSince` names one idle period; null while there is none, or nobody looks. */
 export function useSuggestion(handle: string, idleSince: string | null): string | null {
   const [found, setFound] = useState<IdlePeriod | null>(null)
   const since = useDocumentVisible() ? idleSince : null

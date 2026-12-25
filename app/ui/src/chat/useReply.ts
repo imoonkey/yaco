@@ -1,4 +1,3 @@
-// Sends the answer to one prompt of an agent, and holds what became of it.
 import { useEffect, useState } from 'react'
 import { answerPrompt } from '../hooks/useApi'
 import { ApiError, errorText } from '../lib/apiError'
@@ -59,7 +58,6 @@ export function useReply({ handle, id, prompt, onAnswered, reload }: ReplyTarget
 
   return {
     answerable, armed, sending, send,
-    /** Why it is not answered. */
     problem: closed ?? prompt.reason ?? error,
     clearError: () => setError(null),
   }

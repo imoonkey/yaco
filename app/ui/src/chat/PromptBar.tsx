@@ -1,22 +1,16 @@
-// The line above the messages: the prompt that the visible text answers, the way to the one
-// before and after it, and the list of all.
 import { useEffect, useRef } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, LoaderCircle } from 'lucide-react'
 import { promptLabel, type Prompt } from './promptNav'
 
 export interface PromptBarProps {
-  /** The oldest first. */
   prompts: Prompt[]
-  /** By key; null when it is not loaded. */
   current: string | null
   hasOlder: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
   onChoose: (key: string) => void
-  /** Null when there is none. */
   onPrevious: (() => void) | null
   onNext: (() => void) | null
-  /** An older prompt is on its way. */
   waiting: boolean
 }
 
@@ -75,14 +69,14 @@ export function PromptBar({ prompts, current, hasOlder, open, onOpenChange, onCh
 
 function PromptList({ prompts, current, hasOlder, onChoose }: Pick<PromptBarProps, 'prompts' | 'current' | 'hasOlder' | 'onChoose'>) {
   const listRef = useRef<HTMLDivElement>(null)
-  // The place at the opening. After that the list is the user's, also when older ones come.
+  // Only at the opening: after that the list is the user's, also when older ones come.
   useEffect(() => {
     listRef.current!.querySelector<HTMLElement>('[aria-current]')?.scrollIntoView({ block: 'center' })
     listRef.current!.focus({ preventScroll: true })
   }, [])
 
   return (
-    // Reversed, as the messages are: older prompts come in at the top and move nothing.
+    // Reversed, so that older prompts come in at the top and move nothing.
     <div ref={listRef} tabIndex={-1} role="group" aria-label="Your prompts" className="chat-prompt-list flex flex-col-reverse">
       <div className="mb-auto">
         {hasOlder && <div role="status" className="px-2.5 py-1.5 text-ui-sm">Loading earlier prompts…</div>}
@@ -104,7 +98,6 @@ function PromptList({ prompts, current, hasOlder, onChoose }: Pick<PromptBarProp
   )
 }
 
-/** The time of a prompt of today, the day of an older one. */
 function shortTime(date: Date): string {
   return date.toDateString() === new Date().toDateString()
     ? date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })

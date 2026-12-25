@@ -126,7 +126,6 @@ const STATE_PRIORITY: Record<string, number> = {
   blocked: 0, ready: 1, running: 2, done: 3, cancelled: 4,
 }
 
-/** Collect all leaf descendants of a task for progress calculation */
 function getLeafDescendants(taskId: string, allTasks: Map<string, TaskV2>): TaskV2[] {
   const children = Array.from(allTasks.values()).filter(t => t.parent === taskId)
   if (children.length === 0) return []
@@ -181,9 +180,7 @@ export type TaskDetailPanelProps = {
   onSelectTask: (id: string) => void
   onOpenTerminal?: (handle: string) => void
   onOpenFile?: (path: string) => void
-  // Live session handles for this project. A linked handle is clickable only when live.
   liveSessionHandles?: Set<string>
-  // The currently attached terminal session handle, if any.
   activeSession?: string | null
   updateTask: UpdateTask
   width?: number
@@ -208,7 +205,6 @@ export function TaskDetailPanel({
   const isMobile = useIsMobile()
   const panelRef = useRef<HTMLDivElement>(null)
 
-  // Escape to close
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isTaskScreenKey(e)) onClose()
@@ -249,7 +245,6 @@ export function TaskDetailPanel({
 
   const content = (
     <div className="flex flex-col gap-4 p-4 text-ui-md" style={{ color: 'var(--sol-text)' }}>
-      {/* Breadcrumb + ID */}
       <div className="flex items-center justify-between gap-2">
         <Breadcrumb task={task} allTasks={allTasks} onSelectTask={onSelectTask} />
         <span
@@ -264,7 +259,6 @@ export function TaskDetailPanel({
         </span>
       </div>
 
-      {/* Title — editable */}
       <InlineEdit
         value={task.title}
         onSave={v => patch('title', v)}
@@ -272,7 +266,6 @@ export function TaskDetailPanel({
         className="text-ui-2xl font-bold tracking-[-0.02em]"
       />
 
-      {/* State / Priority / Estimate row */}
       <div className="flex items-center gap-3 flex-wrap">
         <div className="flex items-center gap-1.5">
           <SectionHeader divider={false}>State</SectionHeader>
@@ -318,11 +311,7 @@ export function TaskDetailPanel({
         </div>
       </div>
 
-      {/* Agents — every linked session handle. A live handle (one matching a running
-          session) opens/reveals its terminal; the attached one is marked but still
-          offers a Show Terminal action because the surface can be hidden while it
-          stays the active session. A non-live handle stays visible but inactive and
-          is never auto-removed. */}
+      {/* The attached session has the action too, because its terminal can be hidden. */}
       {task.agents.length > 0 && (
         <div className="flex flex-col gap-1">
           <SectionHeader>{task.agents.length > 1 ? 'Agents' : 'Agent'}</SectionHeader>
@@ -363,7 +352,6 @@ export function TaskDetailPanel({
         </div>
       )}
 
-      {/* Worktree */}
       {task.worktree && (
         <div className="flex flex-col gap-1">
           <SectionHeader>Worktree</SectionHeader>
@@ -410,7 +398,6 @@ export function TaskDetailPanel({
         </div>
       )}
 
-      {/* Tags */}
       {task.tags.length > 0 && (
         <div className="flex flex-col gap-1">
           <SectionHeader>Tags</SectionHeader>
@@ -432,7 +419,6 @@ export function TaskDetailPanel({
         </div>
       )}
 
-      {/* Description */}
       <div className="flex flex-col gap-1">
         <SectionHeader>Description</SectionHeader>
         <InlineEdit
@@ -444,7 +430,6 @@ export function TaskDetailPanel({
         />
       </div>
 
-      {/* Accept Criteria */}
       {task.acceptCriteria.length > 0 && (
         <div className="flex flex-col gap-1">
           <SectionHeader>Acceptance Criteria</SectionHeader>
@@ -454,8 +439,7 @@ export function TaskDetailPanel({
               text={ac}
               checked={task.state === 'done'}
               onToggle={() => {
-                // Toggle individual criteria not supported in V2 schema yet;
-                // toggling marks entire task done/ready
+                // The schema has no state for one criterion, so this sets the state of the task.
                 patch('state', task.state === 'done' ? 'ready' : 'done')
               }}
             />
@@ -463,7 +447,6 @@ export function TaskDetailPanel({
         </div>
       )}
 
-      {/* Children (for parent/milestone tasks) */}
       {children.length > 0 && (
         <div className="flex flex-col gap-1">
           <SectionHeader>Children ({children.length})</SectionHeader>
@@ -481,7 +464,6 @@ export function TaskDetailPanel({
         </div>
       )}
 
-      {/* Dependencies */}
       {deps.length > 0 && (
         <div className="flex flex-col gap-1">
           <SectionHeader>Dependencies ({deps.length})</SectionHeader>
@@ -491,7 +473,6 @@ export function TaskDetailPanel({
         </div>
       )}
 
-      {/* Dependents */}
       {dependents.length > 0 && (
         <div className="flex flex-col gap-1">
           <SectionHeader>Dependents ({dependents.length})</SectionHeader>
@@ -501,7 +482,6 @@ export function TaskDetailPanel({
         </div>
       )}
 
-      {/* Scope files */}
       {task.scope.length > 0 && (
         <div className="flex flex-col gap-1">
           <SectionHeader>Scope</SectionHeader>
@@ -518,7 +498,6 @@ export function TaskDetailPanel({
         </div>
       )}
 
-      {/* Design doc link — opens in editor for file paths, new tab for URLs */}
       {task.design && (
         <div className="flex flex-col gap-1">
           <SectionHeader>Design Doc</SectionHeader>
@@ -547,7 +526,6 @@ export function TaskDetailPanel({
         </div>
       )}
 
-      {/* Notes */}
       <div className="flex flex-col gap-1">
         <SectionHeader>Notes</SectionHeader>
         <InlineEdit
@@ -561,11 +539,9 @@ export function TaskDetailPanel({
     </div>
   )
 
-  // Mobile: bottom sheet with backdrop
   if (isMobile) {
     return (
       <>
-        {/* Backdrop */}
         <div
           className="absolute inset-0 z-10"
           style={{ backgroundColor: 'var(--sol-overlay-bg)' }}
@@ -584,7 +560,6 @@ export function TaskDetailPanel({
             animation: 'panel-slide-up 200ms cubic-bezier(0.16, 1, 0.3, 1) both',
           }}
         >
-          {/* Header: drag handle + close button */}
           <div className="sticky top-0 z-10" style={{ backgroundColor: 'var(--sol-bg)' }}>
             <div className="flex justify-center pt-2 pb-1 cursor-pointer" onClick={onClose}>
               <div className="w-10 h-1 rounded-full" style={{ backgroundColor: 'var(--sol-base1)' }} />
@@ -614,7 +589,6 @@ export function TaskDetailPanel({
     )
   }
 
-  // Desktop: right overlay panel
   return (
     <div
       ref={panelRef}

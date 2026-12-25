@@ -24,7 +24,6 @@ function DropdownPopover({ options, value, onSelect, onClose }: {
     return idx >= 0 ? idx : 0
   })
 
-  // Click outside
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) onClose()
@@ -33,8 +32,7 @@ function DropdownPopover({ options, value, onSelect, onClose }: {
     return () => document.removeEventListener('mousedown', handler)
   }, [onClose])
 
-  // Keyboard. The open menu takes the keys of the task screen, in the capture phase: none is for
-  // the graph below it. A shortcut, or a key for a dialog that is above it, closes the menu.
+  // In the capture phase: the open menu takes the keys, and none goes to the graph below it.
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (!isTaskScreenKey(e)) return onClose()
@@ -95,7 +93,6 @@ export function InlineEdit({
   className = '',
   displayClassName = '',
 }: InlineEditProps) {
-  // The text that the user types, and the value that it started from.
   const [edit, setEdit] = useState<{ from: string; draft: string } | null>(null)
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null)
   const editing = edit !== null

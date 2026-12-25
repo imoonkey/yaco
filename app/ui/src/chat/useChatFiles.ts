@@ -1,4 +1,3 @@
-// The files that a chat names: a tap opens one as the explorer does.
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 import { fetchSessionFiles, fileExists } from '../hooks/useApi'
@@ -7,7 +6,7 @@ import { candidates, checkoutOf, matches, type ChatPlace, type FileRef } from '.
 import { errorText } from '../lib/apiError'
 
 export interface ChatFiles {
-  /** Of the session, while its checkout is the open one: the editor shows no other. */
+  /** Absent while another checkout is open: the editor shows no file of this one. */
   place?: ChatPlace
   open: (file: FileRef) => void
 }
@@ -28,7 +27,6 @@ export function useChatFiles(handle: string, sessionPath: string | undefined): C
 
     const exists = (path: string) => fileExists(projectName, inRoot(path), worktree)
 
-    /** The file, and whether the agent can mean another one. */
     const find = async (): Promise<{ path?: string; unsure?: boolean }> => {
       const isFolderUnknown = file.folder === undefined && !file.name.startsWith('/')
       const paths = candidates(place, file)

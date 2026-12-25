@@ -1,6 +1,4 @@
-// The transcript of one subagent, over the chat that started it. Nothing can be sent from
-// here: the input box of the terminal is that of the main agent.
-// -> See: doc/main/app/ui/chat-view.md#subagents
+// Nothing can be sent from here: the input box of the terminal is that of the main agent.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import type { ChatPlace, FileRef } from './filePaths'
@@ -15,11 +13,8 @@ const ignore = () => {}
 
 interface SubagentViewProps {
   handle: string
-  /** Of the subagent, or of the call that started it. */
   id: string
-  /** Those that the log of its parent names. */
   agents: ReadonlyMap<string, Subagent>
-  /** See `FoldContext`. */
   process: string | undefined
   visible: boolean
   place?: ChatPlace
@@ -65,7 +60,6 @@ export function SubagentView({ handle, id, agents, process, visible, place, onOp
           <span className="min-w-0 truncate text-ui-md font-semibold" style={{ color: 'var(--sol-text-dark)' }}>{name}</span>
           {role && <span className="min-w-0 truncate text-ui-sm" style={{ color: 'var(--sol-text-faint)' }}>{role}</span>}
           <span className="flex-1" />
-          {/* While it works, the last row of the messages has the clock. */}
           {agent && !canGoOn && <SubagentFacts agent={agent} />}
         </div>
       </header>

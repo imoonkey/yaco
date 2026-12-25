@@ -1,4 +1,3 @@
-// One question of the agent: its options, and a field for own words in their place.
 import { useId } from 'react'
 import type { PromptQuestion } from '../types'
 import { showHidden } from './showHidden'
@@ -9,7 +8,6 @@ const MAX_TEXT = 500
 
 interface QuestionFieldsProps {
   question: PromptQuestion
-  /** With several questions the terminal shows it as the name of a tab. */
   withHeader: boolean
   choice: PromptChoice
   disabled: boolean

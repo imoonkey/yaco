@@ -1,10 +1,7 @@
-// Up in an empty draft brings back the prompts of this session, the newest first. Down
-// goes forward, and past the newest the draft is empty again.
 import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { setDraftAt } from './dictation'
 import { withoutImages, type ChatItem } from './transcript'
 
-/** Returns the key handler. True when the key was for the history. */
 export function usePromptHistory(handle: string, draft: string, items: ChatItem[]) {
   /** By key, so that a new item in the log does not move it. */
   const recalled = useRef<{ key: string; text: string } | null>(null)
@@ -28,7 +25,7 @@ export function usePromptHistory(handle: string, draft: string, items: ChatItem[
     if (at === -1 || (step === 1 && !from)) return false
     let next = at + step
     while (prompts[next] && prompts[next]!.text === from?.text) next += step
-    if (next < 0) next = at // The oldest one stays.
+    if (next < 0) next = at
     recalled.current = prompts[next] ?? null
     const text = recalled.current?.text ?? ''
     setDraftAt(handle, text, text.length)

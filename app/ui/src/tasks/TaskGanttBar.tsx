@@ -17,12 +17,8 @@ import {
   SUMMARY_BAR_OPACITY,
 } from './taskGraphConstants'
 
-// Effective-cycle tasks (`bar.cycle`) render red, not state-colored. The schedule also
-// excludes cycle nodes from `critical`, so they never pick up the critical outline.
 type Bar = GanttBar
 
-// Row-level dim mirrors TaskGraphNode (direct = full, transitive = receded, unrelated =
-// faded), with one addition: the critical chain stays prominent regardless of selection.
 function barOpacity(id: string, bar: Bar, highlight: HighlightModel): number {
   if (!highlight.dimUnrelated) return 1
   if (highlight.activeTaskIds.has(id) || highlight.directTaskIds.has(id) || bar.critical) return 1
@@ -30,8 +26,6 @@ function barOpacity(id: string, bar: Bar, highlight: HighlightModel): number {
   return 0.22
 }
 
-// Leaf bar — a solid rounded rect colored by task state. Assumed estimates overlay a
-// diagonal hatch; critical-path bars gain an accent outline; selection adds a left accent.
 function LeafBar({ bar, fill, showCritical, isSelected }: {
   bar: Bar
   fill: string
@@ -79,8 +73,6 @@ function LeafBar({ bar, fill, showCritical, isSelected }: {
   )
 }
 
-// Summary (group) bar — a thin, lighter span with downward end-cap wedges so it reads as
-// a bracket over its descendants rather than a task. No hatch (summaries are never assumed).
 function SummaryBar({ bar, fill, showCritical }: { bar: Bar; fill: string; showCritical: boolean }) {
   const top = bar.y + NODE_HEIGHT / 2 - SUMMARY_BAR_HEIGHT / 2
   const right = bar.x + bar.width
@@ -104,8 +96,6 @@ function SummaryBar({ bar, fill, showCritical }: { bar: Bar; fill: string; showC
   )
 }
 
-// Shared <defs> for the bar layer — the assumed-estimate hatch pattern, defined once and
-// referenced by id from every assumed bar. Rendered once by the canvas time pane.
 export function GanttBarDefs() {
   return (
     <defs>
@@ -119,7 +109,7 @@ export function GanttBarDefs() {
 export function TaskGanttBar({ id, bar, leftWidth, highlight, isSelected, onClick, onOpen, onPointerEnter, onPointerLeave }: {
   id: string
   bar: Bar
-  leftWidth: number   // unscaled width of the frozen left pane — offsets the tooltip into content space
+  leftWidth: number
   highlight: HighlightModel
   isSelected: boolean
   onClick: (id: string) => void
@@ -142,7 +132,6 @@ export function TaskGanttBar({ id, bar, leftWidth, highlight, isSelected, onClic
       onPointerEnter={() => onPointerEnter({
         id,
         graphX: leftWidth + bar.x + bar.width / 2,
-        // Bars sit below the fixed ruler band; offset so the tooltip lands on the bar.
         graphY: RULER_HEIGHT + bar.y,
         graphH: NODE_HEIGHT,
       })}

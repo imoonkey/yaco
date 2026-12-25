@@ -1,10 +1,7 @@
-// A message of another agent: one row with the name of its session, and no bubble, so that
-// the messages of the user stand out.
 import { Bot } from 'lucide-react'
 import { FoldedRow } from './NoticeText'
 
 export function AgentText({ from, ...row }: {
-  /** Of the disclosure. */
   id: string
   from: string
   text: string

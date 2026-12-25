@@ -1,7 +1,3 @@
-// The pickers of the composer as data: what the word at the caret asks for, what fits
-// it, and the text that a choice puts in its place. Pure, and it knows no provider: the
-// tokens come from the server.
-// -> See: doc/main/app/ui/chat-view.md
 import { Fzf, byLengthAsc } from 'fzf'
 import { fuzzySearch, type SearchEntry } from '../lib/fuzzySearch'
 
@@ -10,7 +6,6 @@ export interface NamedEntry {
   description: string
 }
 
-/** What a message to the agent of a session can name. */
 export interface ComposerCatalog {
   skillPrefix: '/' | '$'
   filePrefix: '@' | ''
@@ -18,7 +13,6 @@ export interface ComposerCatalog {
   skills: NamedEntry[]
 }
 
-/** What is typed of a name, from `start` to the caret at `end`. */
 export interface Trigger {
   lists: 'files' | 'skills' | 'commands and skills'
   query: string
@@ -30,7 +24,6 @@ export interface PickerItem {
   kind: 'file' | 'folder' | 'skill' | 'command'
   label: string
   detail: string
-  /** What goes into the draft. */
   token: string
 }
 
@@ -50,7 +43,7 @@ export function findTrigger(text: string, caret: number, skillPrefix: ComposerCa
   // Right behind the sign of a word there is no telling if the word belongs to it.
   if (query === '' && rest !== '') return null
   const start = caret - word.length
-  // The text behind the caret stays: a language without spaces has no end of a word there.
+  // The text behind the caret stays: in a language without spaces no word ends there.
   const at = { query, start, end: caret }
 
   if (word[0] === '@') return { lists: 'files', ...at }
@@ -60,7 +53,6 @@ export function findTrigger(text: string, caret: number, skillPrefix: ComposerCa
   return null
 }
 
-/** A folder ends in `/`, and the entries near the top come first. */
 export function toFileIndex(entries: SearchEntry[]): SearchEntry[] {
   const depth = (entry: SearchEntry) => entry.path.split('/').length
   return entries
@@ -93,8 +85,7 @@ export function pickerItems(trigger: Trigger, catalog: ComposerCatalog, files: S
     .find(trigger.query).map(result => result.item)
 }
 
-/** The draft with what was typed replaced by the token and one space. The space also tells the
- *  TUI that the word is complete. */
+/** The space tells the TUI that the word is complete. */
 export function applyChoice(text: string, trigger: Trigger, item: PickerItem): { draft: string; caret: number } {
   const head = `${text.slice(0, trigger.start)}${item.token} `
   return { draft: head + text.slice(trigger.end).replace(/^ /, ''), caret: head.length }

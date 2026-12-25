@@ -1,16 +1,12 @@
-// Dictated text for the draft of a session. It goes in at the caret of its composer,
-// also when that composer is not on screen: the caret is kept here by session, and
-// follows its rename.
+// The caret is kept by session, so text goes in also when the composer is not on screen.
 import { useEffect, useLayoutEffect, type RefObject, type SyntheticEvent } from 'react'
 import { spliceText, type TextSelection } from '../lib/spliceText'
 import { chatOwner, getChatSession, updateChatSession, type ChatOwner } from './sessionStore'
 
 interface Field {
-  /** The input on screen, if any. */
   input: HTMLTextAreaElement | null
-  /** Where the user was in the input, and the text that it had then. */
+  /** With the text that the input had then. */
   selection: (TextSelection & { text: string }) | null
-  /** Where the input must put its caret after an insert. */
   placeAt: number | null
   /** An IME composes. A new value would break its candidate, so text waits. */
   composing: boolean
@@ -25,7 +21,6 @@ function fieldOf(owner: ChatOwner): Field {
   return field
 }
 
-/** The selection in `draft`. Null, for its end, when the user was never in this text. */
 const selectionIn = ({ selection }: Field, draft: string): TextSelection | null =>
   (selection?.text === draft ? selection : null)
 
@@ -47,7 +42,6 @@ export function dictate(handle: string, text: string): void {
   setDraftAt(handle, draft, caret)
 }
 
-/** Replace the draft and put the caret at `caret`. */
 export function setDraftAt(handle: string, draft: string, caret: number): void {
   const field = fieldOf(chatOwner(handle))
   const before = getChatSession(handle).draft
@@ -63,7 +57,6 @@ function endComposition(owner: ChatOwner): void {
   for (const text of field.waiting.splice(0)) dictate(owner.name, text)
 }
 
-/** Connects the input of a composer: props for it, and `focusInput`. */
 export function useDictationField(handle: string, inputRef: RefObject<HTMLTextAreaElement | null>, draft: string) {
   useLayoutEffect(() => {
     const field = fieldOf(chatOwner(handle))

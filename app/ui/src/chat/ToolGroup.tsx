@@ -1,5 +1,3 @@
-// A run of tool calls: one collapsed row, then its calls and the thoughts between them,
-// then a call's input and result.
 import { memo, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { formatDuration } from './duration'
@@ -8,8 +6,8 @@ import { MarkdownText } from './MarkdownText'
 import { DiffCounts, ToolDiff } from './ToolDiff'
 import { callsOf, exitCodeOf, offsetOf, toolGroupLabel, type ToolCall, type ToolStep } from './transcript'
 
-/** The open rows of a list, by step. It lives above the groups, because an older
- *  page can extend a group at its top, and the row the user reads must stay open. */
+/** By step, and above the groups: an older page can extend a group at its top, and the row that
+ * the user reads must stay open. */
 export interface Disclosures {
   open: ReadonlySet<string>
   set: (ids: string[], open: boolean) => void
@@ -26,13 +24,11 @@ interface DetailProps {
   /** A call from this offset on can still get a result. */
   pendingFrom: number
   place?: ChatPlace
-  /** The markdown renderer for a text that was written in `folder`. */
   renderIn: (folder?: string | null) => (markdown: string) => string
 }
 
 type ToolGroupProps = {
   steps: ToolStep[]
-  /** The ids of the calls that run, of all groups. */
   running: ReadonlySet<string>
   disclosures: Disclosures
 } & DetailProps
@@ -51,12 +47,10 @@ function sameGroup({ steps: a, running: ranBefore, ...before }: ToolGroupProps, 
 export const ToolGroup = memo(function ToolGroup({ steps, running, disclosures, ...detail }: ToolGroupProps) {
   const failed = callsOf(steps).filter(call => call.result?.isError).length
   const only = steps.length === 1 ? steps[0]! : null
-  // The row above the composer has the command that runs.
   const isRunning = steps.some(step => runs(step, running))
   return (
     <Disclosure
       testId="chat-tool-group"
-      // A group of one opens straight to its step.
       ids={only ? [groupId(only), stepId(only)] : steps.map(groupId)}
       disclosures={disclosures}
       label={(
@@ -86,7 +80,6 @@ export const ToolGroup = memo(function ToolGroup({ steps, running, disclosures, 
 
 const FILES_IN_ROW = 2
 
-/** What the user looks for in a closed group: the edited files, else the last command. */
 function GroupFacts({ steps }: { steps: ToolStep[] }) {
   const calls = callsOf(steps)
   const files = new Map<string, { added: number; removed: number }>()
@@ -129,8 +122,7 @@ function StepLabel({ step, running }: { step: ToolStep; running: boolean }) {
   )
 }
 
-/** The file of a call and how much changed. The name first: on a phone the end of the
- *  path is cut off. */
+/** The name first: on a phone the end of the path is cut off. */
 function FileFacts({ call: { result }, path }: { call: ToolCall; path: string }) {
   const cut = path.lastIndexOf('/') + 1
   return (
@@ -192,7 +184,6 @@ function CallDetail({ call, pending, place }: { call: ToolCall; pending: boolean
     <>
       {tool.path && <FilePath path={tool.path} folder={tool.folder} place={place} />}
       {diff && <ToolDiff diff={diff} />}
-      {/* The diff says what the input of an edit says. */}
       {!diff && tool.input && tool.input !== tool.path && <pre className="chat-tool-text" aria-label="Input">{tool.input}</pre>}
       {facts && <span className="text-ui-sm" style={{ color: 'var(--sol-text-faint)' }}>{facts}</span>}
       {!result && <span className="text-ui-sm" style={{ color: 'var(--sol-text-faint)' }}>{pending ? 'No result yet' : 'No result'}</span>}
@@ -203,7 +194,6 @@ function CallDetail({ call, pending, place }: { call: ToolCall; pending: boolean
   )
 }
 
-/** The list opens it, as it does for a path in a text. */
 function FilePath({ path, folder, place }: { path: string; folder?: string | null; place?: ChatPlace }) {
   const text = <code className="chat-file-path text-ui-sm">{path}</code>
   const file = place && { name: path, folder: folderIn(place, folder) }

@@ -20,7 +20,6 @@ const DEFAULT_WORKSETS: Workset[] = ['active', 'backlog']
 
 export type TaskGraphInteraction = ReturnType<typeof useTaskGraphInteraction>
 
-// Persisted workspace state (new key). Unknown/stale layout resolves to stacked.
 type LoadedWorkspace = {
   layout: TaskWorkspaceLayout
   worksets: Set<Workset>
@@ -44,7 +43,6 @@ function loadWorkspace(project: string): LoadedWorkspace {
     const worksets = Array.isArray(p.worksets) ? p.worksets.filter((w: unknown): w is Workset => ALL_WORKSETS.includes(w as Workset)) : []
     const states = Array.isArray(p.states) ? p.states.filter((s: unknown): s is TaskState => ALL_STATES.includes(s as TaskState)) : []
     return {
-      // Unknown/stale persisted layout resolves to stacked.
       layout: ALL_LAYOUTS.includes(p.layout) ? p.layout : 'stacked',
       worksets: worksets.length ? new Set(worksets) : new Set(DEFAULT_WORKSETS),
       states: states.length ? new Set(states) : new Set(ALL_STATES),
@@ -56,7 +54,6 @@ function loadWorkspace(project: string): LoadedWorkspace {
   }
 }
 
-/** `set` with `values`; the same object when it has them all. */
 function withAll<T>(set: Set<T>, values: T[]): Set<T> {
   return values.every(v => set.has(v)) ? set : new Set([...set, ...values])
 }
@@ -79,10 +76,8 @@ export function useTaskGraphInteraction(
 
   const clickConsumed = useRef(false)
 
-  // --- Collapse state ---
   const [collapsedTaskIds, setCollapsedTaskIds] = useState<Set<string>>(initial.collapsed)
 
-  // Persist workspace state under the new key
   useEffect(() => {
     store(`yaco-task-workspace:${projectName}`, JSON.stringify({
       layout,
@@ -93,7 +88,6 @@ export function useTaskGraphInteraction(
     }))
   }, [projectName, layout, worksets, stateFilters, collapsedTaskIds, ganttLeftWidth])
 
-  // --- Tooltip state ---
   const [tooltipTarget, setTooltipTarget] = useState<TooltipTarget | null>(null)
   const tooltipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -116,7 +110,6 @@ export function useTaskGraphInteraction(
     clearTooltip()
   }, [clearTooltip])
 
-  // --- Collapse handlers ---
   const handleToggleCollapse = useCallback((taskId: string) => {
     clickConsumed.current = true
     queueMicrotask(() => { clickConsumed.current = false })
@@ -154,24 +147,20 @@ export function useTaskGraphInteraction(
     setCollapsedTaskIds(new Set())
   }, [clearTooltip])
 
-  // Collapse toolbar state
   const { allCollapsed, allExpanded } = useMemo(() => {
     const groups = [...(graph?.tasks.values() ?? [])].filter(task => task.hasChildren)
     const collapsed = groups.filter(task => collapsedTaskIds.has(task.id))
     return { allCollapsed: groups.length > 0 && collapsed.length === groups.length, allExpanded: collapsed.length === 0 }
   }, [graph, collapsedTaskIds])
 
-  // --- Search ---
   const searchMatchList = useMemo(() => (graph ? searchTasks(searchQuery, graph) : []), [graph, searchQuery])
   const searchMatchIds = useMemo(() => new Set(searchMatchList), [searchMatchList])
 
-  // --- Highlight ---
   const highlight = useMemo(() => {
     if (!graph || !selection) return EMPTY_HIGHLIGHT
     return computeHighlight(selection, graph)
   }, [graph, selection])
 
-  // --- Selection handlers ---
   const handleSelectTask = useCallback((id: string) => {
     clickConsumed.current = true
     queueMicrotask(() => { clickConsumed.current = false })
@@ -201,15 +190,12 @@ export function useTaskGraphInteraction(
       else next.add(workset)
       return next
     })
-    // Selection that becomes hidden by this change is cleared centrally where the
-    // rendered layout is known (TaskGraphScreen), so any filter is covered.
+    // TaskGraphScreen clears a selection that this hides: it knows the layout.
   }, [])
 
-  // --- Navigate to node ---
   const pendingPanRef = useRef<string | null>(null)
   const clearPendingPan = useCallback(() => { pendingPanRef.current = null }, [])
 
-  /** Select a task and scroll to it. Opens the groups above it and sets the filters that hide it. */
   const handleNavigate = useCallback((id: string) => {
     const task = graph?.tasks.get(id)
     if (!graph || !task) return
@@ -227,7 +213,7 @@ export function useTaskGraphInteraction(
     pendingPanRef.current = id
   }, [graph, setSelection])
 
-  /** Go to the next match. Matches in a hidden workset count only when there are no others. */
+  /** Matches in a hidden workset count only when there are no others. */
   const handleSearchSubmit = useCallback((visibleOrder: string[]) => {
     const inWorksets = searchMatchList.filter(id => worksets.has(graph!.tasks.get(id)!.workset))
     const matches = inWorksets.length > 0 ? inWorksets : searchMatchList

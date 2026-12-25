@@ -1,15 +1,13 @@
-// The reply that the agent writes now, before its log has it. The hook that tells the text
-// does not name the log record, so the two are paired by time and text.
-// -> See: doc/main/app/ui/chat-view.md#live-text
+// The hook that tells the text does not name the log record, so the two are paired by time and
+// text. -> See: doc/main/app/ui/chat-view.md#live-text
 import type { LiveText, LiveTurn } from './live'
 import { liveItems, type ChatPage } from './transcript'
 
 /** The clock of the hook has seconds, and a record can have its time before the first line. */
 const SLACK_MS = 3000
 
-/** The text to draw below `page`, or null; without the space at its ends, as in the log. It is one test on what is on screen, with no
- *  memory: a reply that starts with the words of an earlier one is hidden only until it
- *  differs, and those words are on screen then. */
+/** Without memory: a reply that starts with the words of an earlier one is hidden only until it
+ * differs, and those words are on screen then. */
 export function previewOf(turn: LiveTurn | null, page: ChatPage | null): LiveText | null {
   if (!turn?.text || !page) return null
   const { text: live, startedAt } = turn

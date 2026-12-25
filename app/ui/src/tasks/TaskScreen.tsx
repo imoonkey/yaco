@@ -10,22 +10,12 @@ interface TaskScreenProps {
   projectName: string
   onOpenTasksFile?: () => void
   onOpenFile?: (path: string) => void
-  // Active terminal session handle — highlights linked task nodes and marks the
-  // matching handle in the detail panel. Empty/absent means no attached terminal.
   activeSession?: string | null
-  // Live session handles for this project — a linked handle is clickable only when live.
   liveSessionHandles?: Set<string>
-  // Open the existing terminal surface for a live session handle.
   onOpenTerminal?: (handle: string) => void
-  // Attention task chips (blocked / done task ids) for the active project.
   attentionTaskIds?: AttentionTaskIds
 }
 
-/**
- * Single task workspace shell: one graph workspace (with its toolbar owning layout,
- * workset, state, and search) plus the detail panel for the selected task. No
- * Board/List/Graph/Archive pane switching — workset is a filter, not a separate view.
- */
 export function TaskScreen({ projectName, onOpenTasksFile, onOpenFile, activeSession, liveSessionHandles, onOpenTerminal, attentionTaskIds }: TaskScreenProps) {
   const { tasks, updateTask } = useTaskData(projectName)
   const rootRef = useRef<HTMLDivElement>(null)

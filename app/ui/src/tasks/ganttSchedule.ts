@@ -1,14 +1,5 @@
-// Pure CPM schedule for the Pseudo-Gantt task workspace mode.
-// No React dependency — independently testable.
-//
-// Computes an optimistic execution schedule (x = synthetic units derived from
-// `estimate`) over the filter-visible leaf set, with ancestor-inherited and
-// group-expanded dependencies, effective-cycle detection, forward/backward CPM
-// passes, and group summary bars. See the design doc, §1.
-
 import type { TaskGraphTask } from './taskGraphModel'
 
-// Duration map (tunable). Missing/unknown estimate → m (3), flagged assumed.
 export const DURATION: Record<string, number> = { xs: 1, s: 2, m: 3, l: 5, xl: 8 }
 export const DEFAULT_DURATION = DURATION.m
 
@@ -41,8 +32,6 @@ function durationOf(task: TaskGraphTask): { duration: number; assumed: boolean }
 
 const byId = (a: string, b: string) => a.localeCompare(b)
 
-// --- Effective-predecessor graph E over the visible leaf set S ----------------
-
 function buildEffPreds(
   S: string[],
   sSet: Set<string>,
@@ -51,7 +40,6 @@ function buildEffPreds(
 ): Map<string, Set<string>> {
   const isLeaf = (id: string) => tasks.get(id)?.hasChildren === false
 
-  // leavesOf(d): {d} if a leaf, else the leaves of its subtree (full graph).
   const leavesCache = new Map<string, string[]>()
   function leavesOf(d: string): string[] {
     const cached = leavesCache.get(d)
@@ -81,12 +69,10 @@ function buildEffPreds(
   const effPreds = new Map<string, Set<string>>()
   for (const L of S) {
     const task = tasks.get(L)!
-    // rawPreds(L) = L.depends ∪ ⋃ ancestor.depends
     const rawPreds = new Set<string>(task.depends)
     for (const a of ancestors(L)) {
       for (const dep of tasks.get(a)?.depends ?? []) rawPreds.add(dep)
     }
-    // effPreds(L) = (⋃ leavesOf(d)) ∩ S \ {L}
     const preds = new Set<string>()
     for (const d of rawPreds) {
       for (const leaf of leavesOf(d)) {
@@ -97,8 +83,6 @@ function buildEffPreds(
   }
   return effPreds
 }
-
-// --- Kahn topo over E; nodes never emitted are in an effective cycle ----------
 
 function topoOverE(
   S: string[],
@@ -134,8 +118,7 @@ function topoOverE(
 
   const emitted = new Set(order)
   const cycleNodes = new Set(S.filter(id => !emitted.has(id)))
-  // Append cycle nodes (deterministic) so every node is scheduled; back-edges
-  // into not-yet-scheduled cycle nodes are ignored by the forward pass below.
+  // The nodes of a cycle go last, so that every node has a place.
   return { order: [...order, ...[...cycleNodes].sort(byId)], cycleNodes }
 }
 
@@ -146,7 +129,6 @@ export function computeGanttSchedule(
   const { tasks, subtreeIdsByTask } = input
   const entries = new Map<string, GanttEntry>()
 
-  // S = filter-visible leaves.
   const S = [...visibleSet].filter(id => tasks.get(id)?.hasChildren === false)
   if (S.length === 0) return { entries, makespan: 0 }
   const sSet = new Set(S)
@@ -162,7 +144,6 @@ export function computeGanttSchedule(
     assumed.set(L, d.assumed)
   }
 
-  // Forward pass — earliest start in topo order.
   const start = new Map<string, number>()
   const finish = new Map<string, number>()
   let makespan = 0
@@ -178,14 +159,12 @@ export function computeGanttSchedule(
     makespan = Math.max(makespan, f)
   }
 
-  // effSuccs(L) = { t : L ∈ effPreds(t) }
   const effSuccs = new Map<string, Set<string>>()
   for (const L of S) effSuccs.set(L, new Set())
   for (const L of S) {
     for (const p of effPreds.get(L)!) effSuccs.get(p)!.add(L)
   }
 
-  // Backward pass — latest finish in reverse topo order.
   const slack = new Map<string, number>()
   const latestStart = new Map<string, number>()
   for (let i = order.length - 1; i >= 0; i--) {
@@ -203,7 +182,6 @@ export function computeGanttSchedule(
     slack.set(L, ls - start.get(L)!)
   }
 
-  // Leaf entries.
   for (const L of S) {
     const isCycle = cycleNodes.has(L)
     const sl = slack.get(L)!
@@ -219,12 +197,11 @@ export function computeGanttSchedule(
     })
   }
 
-  // Group summaries — over each visible group's scheduled visible descendant leaves.
   for (const id of visibleSet) {
     const task = tasks.get(id)
     if (!task?.hasChildren) continue
     const leaves = (subtreeIdsByTask.get(id) ?? []).filter(x => sSet.has(x))
-    if (leaves.length === 0) continue // no scheduled visible leaves → no bar
+    if (leaves.length === 0) continue
 
     let gStart = Infinity
     let gFinish = 0

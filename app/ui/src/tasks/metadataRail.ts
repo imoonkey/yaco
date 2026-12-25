@@ -1,27 +1,8 @@
-// Metadata rail — a right-aligned strip of metadata badges for a task card.
-// Fields are kept in display order (id > agent > priority) and dropped from the
-// RIGHT as the row narrows, so a shrinking card sheds priority first, then agent,
-// then id — id is the stable anchor closest to the title.
-// The full metadata set always lives in the tooltip and detail panel, so dropping
-// here loses nothing.
-//
-// Tags are SECONDARY to the title: the caller only offers the rail whatever space
-// is left after the full title fits (see TaskGraphNode). Within that space every
-// badge is all-or-nothing — a field shows its full text or is dropped; nothing is
-// ever truncated. Badges share identical geometry and monospace typography; only
-// the color differs per field.
-//
-// Conditional presence (default/common values are hidden to avoid noise):
-//   - id       always a candidate
-//   - agent    shown only when set
-//   - priority shown only when != 'normal'
-// Visibility is width-driven (measured against the leftover space), not breakpoints.
-
 import type { TaskGraphTask, Priority } from './taskGraphModel'
 import { RAIL_CHAR_W } from './graphType'
 
 export const RAIL_GAP = 5
-export const RAIL_PADX = 5           // symmetric horizontal padding inside each badge
+export const RAIL_PADX = 5
 
 export const PRIORITY_COLOR: Record<Priority, string> = {
   critical: 'var(--sol-red)',
@@ -40,7 +21,6 @@ export function buildRail(task: TaskGraphTask, leftBound: number, rightBound: nu
   const avail = rightBound - leftBound
   if (avail <= 0) return []
 
-  // Full-text candidates in display order; widths come from the full text.
   const candidates: Omit<RailItem, 'x'>[] = []
   candidates.push({ key: 'id', text: task.id, color: 'var(--sol-base1)', width: railItemWidth(task.id) })
   if (task.agents.length > 0) {
@@ -51,9 +31,8 @@ export function buildRail(task: TaskGraphTask, leftBound: number, rightBound: nu
     candidates.push({ key: 'priority', text: task.priority, color: PRIORITY_COLOR[task.priority], width: railItemWidth(task.priority) })
   }
 
-  // Greedily keep full-width badges from the front (highest priority) while they
-  // fit; the first field that overflows drops itself and everything after it. A
-  // badge that cannot fit in full is dropped entirely — never truncated.
+  // The first field that does not fit drops itself and all after it, so the id goes last. Nothing
+  // is truncated: the tooltip has it all.
   const kept: Omit<RailItem, 'x'>[] = []
   let used = 0
   for (const c of candidates) {
@@ -64,7 +43,6 @@ export function buildRail(task: TaskGraphTask, leftBound: number, rightBound: nu
   }
   if (kept.length === 0) return []
 
-  // Right-align the kept group so its last badge ends at rightBound.
   let x = rightBound - used
   return kept.map(c => {
     const item: RailItem = { ...c, x }
