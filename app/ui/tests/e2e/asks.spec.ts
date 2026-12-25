@@ -54,7 +54,7 @@ for (const [device, use] of Object.entries({ desktop: {}, phone: { viewport: { w
       await openBell(page)
       await expect(row(page, 'Merge pull request 12').getByRole('button', { name: 'Merge now' })).toBeVisible()
       await expect(row(page, 'Delete 60 old images')).toContainText('No answer: they stay')
-      await expect(row(page, 'Delete 60 old images').getByRole('button')).toHaveText(['', 'List them first', 'Delete them, final', 'Keep them'])
+      await expect(row(page, 'Delete 60 old images').getByRole('button')).toHaveText(['', 'List them first', 'Delete them, final', 'Keep them', ' Write an answer'])
     })
 
     if (device === 'phone') test('the panel takes the height of the phone, but for a toast', async ({ page }) => {

@@ -46,6 +46,7 @@ const USAGE = `  yaco agent start <provider> ["prompt"] [-n|--name <handle>] [--
   yaco agent send <name> --stdin                (read message from stdin)
                           [--if-ready]         (refuse unless idle or processing)
                           [--conversation <id>] (refuse when the session has another one now)
+                          [--draft]            (leave the text in the empty input box; the user sends it)
                           [--image <path>]     (attach an image file; can repeat)
                           [--scheduled]        (the prompt of a schedule: refuse unless it is idle; used by \`yaco schedule\`)
   yaco agent answer <name> --stdin              (answer the question on its screen: {"id","answers":[{"options":[0],"text"}]},
@@ -146,6 +147,7 @@ interface ParsedSubArgs {
     ifReady: boolean;
     ifUnused: boolean;
     scheduled: boolean;
+    draft: boolean;
     conversation?: string;
     images: string[];
     reconcile: boolean;
@@ -162,6 +164,7 @@ function emptyOpts(): ParsedSubArgs["options"] {
     ifReady: false,
     ifUnused: false,
     scheduled: false,
+    draft: false,
     images: [],
     reconcile: false,
   };
@@ -188,7 +191,7 @@ function lineCount(arg: string | undefined): number {
 
 const SUB_FLAGS = {
   "_send-when-input-empty": ["--timeout-ms"],
-  send: ["--stdin", "--if-ready", "--scheduled", "--conversation", "--image", "--wait", "--timeout-ms"],
+  send: ["--stdin", "--if-ready", "--scheduled", "--draft", "--conversation", "--image", "--wait", "--timeout-ms"],
   answer: ["--stdin"],
   "ask-parent": [],
   interrupt: [],
@@ -234,6 +237,7 @@ function parseSubArgs(sub: keyof typeof SUB_FLAGS, argv: string[]): ParsedSubArg
       case "--stdin": options.stdin = true; break;
       case "--if-ready": options.ifReady = true; break;
       case "--scheduled": options.scheduled = true; break;
+      case "--draft": options.draft = true; break;
       case "--reconcile": options.reconcile = true; break;
       case "--timeout-ms": options.timeoutMs = parseTimeoutMs(value()); break;
       case "--conversation": options.conversation = value(); break;
@@ -446,9 +450,12 @@ export async function handleAgent(
       } else {
         message = parsed.positional.slice(1).join(" ");
       }
-      const { ifReady, scheduled, images, conversation } = parsed.options;
+      const { ifReady, scheduled, images, conversation, draft } = parsed.options;
       if (!message.trim() && images.length === 0) {
         throw new CliError(ErrCode.USAGE, 'the message is empty: yaco agent send <name> "message" | --stdin');
+      }
+      if (draft && (parsed.options.wait || scheduled || images.length > 0)) {
+        throw new CliError(ErrCode.USAGE, "--draft sends nothing: use it without --wait, --scheduled and --image");
       }
       if (parsed.options.wait) {
         // BEFORE the send, because a fast reply can land between the send and the wait.
@@ -457,11 +464,11 @@ export async function handleAgent(
         const result = await waitForAgentCompletion(name, origin, { timeoutMs: parsed.options.timeoutMs });
         return dual(parsed.options.json || opts.json, result, () => result.text);
       }
-      await sendExclusive(name, message, { ifReady, scheduled, images, conversation });
+      await sendExclusive(name, message, { ifReady, scheduled, images, conversation, draft });
       return dual(
         parsed.options.json || opts.json,
-        { sent: { name, length: message.length } },
-        () => `sent to ${name} (${Buffer.byteLength(message)} bytes)\n`,
+        { [draft ? "draft" : "sent"]: { name, length: message.length } },
+        () => `${draft ? "left in the input box of" : "sent to"} ${name} (${Buffer.byteLength(message)} bytes)\n`,
       );
     }
 

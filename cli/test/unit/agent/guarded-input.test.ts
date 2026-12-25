@@ -654,3 +654,32 @@ describe("a dialog that Claude hides", () => {
     expect(recorded("keys")).toEqual(["paste", "Enter"]);
   });
 });
+
+describe.each(PROVIDERS)("a draft for the user in $provider", ({ provider, box, dialog }) => {
+  const START = "> 合并 PR 12 \"now\"? It goes to all customers at once.\nMy answer: ";
+  const draft = (text = START) => sendExclusive("worker", text, { draft: true });
+  beforeEach(() => { writeState({ ...STATE, provider }); show(box); });
+
+  it("is pasted without an Enter, and the status stays", async () => {
+    await draft();
+    expect(recorded("keys")).toEqual(["paste"]);
+    expect(readFileSync(at("pasted"), "utf-8")).toBe(`${START}\n`);
+    expect(readState("worker")?.status).toBe("processing");
+  });
+
+  it("is not pasted a second time, also when the user has written after it", async () => {
+    await draft();
+    await draft();
+    show(readFileSync(at("screen"), "utf-8").replace("My answer:", "My answer: 好, but tomorrow"));
+    await draft();
+    expect(recorded("keys")).toEqual(["paste"]);
+  });
+
+  it("does not touch another text, or a dialog", async () => {
+    await draft("half a sentence");
+    await expect(draft()).rejects.toThrow("unsent text");
+    show(dialog);
+    await expect(draft()).rejects.toThrow("does not show its input box");
+    expect(recorded("keys")).toEqual(["paste"]);
+  });
+});

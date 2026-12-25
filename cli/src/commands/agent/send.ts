@@ -3,9 +3,9 @@ import { isSlashCommand, markAgentMessage } from "../../lib/core/agent/agent-mes
 import { assertInputOpen, assertSubmitted, inputTarget, takesText, withSendLock, type InputCheck, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
 import { hiddenDialog } from "../../lib/core/agent/providers/hidden-dialog.ts";
 import { openInbox } from "../../lib/core/agent/inbox.ts";
-import { closePopup, imageMarks } from "../../lib/core/agent/providers/input-box.ts";
+import { closePopup, imageMarks, startsWithDraft } from "../../lib/core/agent/providers/input-box.ts";
 import { isParentOf } from "../../lib/core/agent/projection.ts";
-import { sendKeys, hasSession } from "../../lib/core/agent/tmux.ts";
+import { captureScreen, hasSession, pasteChunks, pasteText, sendKeys } from "../../lib/core/agent/tmux.ts";
 import { REASONS } from "../../lib/core/agent/prompt-view.ts";
 import { readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
 import { CODEX_PLAN } from "../../lib/core/agent/prompts.ts";
@@ -25,6 +25,8 @@ export interface SendOptions {
   scheduled?: boolean;
   /** The session id that the text is for: the name can have another one by now. */
   conversation?: string;
+  /** Leave the text in the empty input box: the user finishes and sends it. */
+  draft?: boolean;
 }
 
 /** Null for a person. The app says that its user calls, because its server can run in the
@@ -47,6 +49,7 @@ export async function sendExclusive(name: string, message: string, opts: SendOpt
   const target = inputTarget(name);
   const from = opts.scheduled ? SCHEDULE : sender();
   return withSendLock(name, "yaco agent send", async () => {
+    if (opts.draft) return pasteDraft(target, message, opts);
     if (!(await sentToInbox(target, message, { from, ...opts }))) send(target, message, { from, ...opts });
   });
 }
@@ -71,6 +74,28 @@ async function sentToInbox(target: InputTarget, message: string, { from = null, 
   throw new CliError(ErrCode.CONFLICT, `the message went to the inbox of the session, but its log does not show it. Do not send it again before you look: yaco agent capture ${target.handle}`);
 }
 
+const assertConversation = (now: SessionState | null, conversation: string | undefined): void => {
+  if (conversation !== undefined && now?.sessionId !== conversation) throw new CliError(ErrCode.CONFLICT, "the session has another conversation now");
+};
+
+function pasteDraft(target: InputTarget, text: string, { conversation }: SendOptions): void {
+  assertConversation(readState(target.handle), conversation);
+  assertSession(target.handle);
+  if (startsWithDraft(captureScreen(target.handle), target.provider, text)) return;
+  firstLook(target, isReady);
+  const chunks = pasteChunks(text);
+  const check = (typed: string, screen?: string) => {
+    try {
+      assertInputOpen(target, { accepts: isReady, typed, screen });
+    } catch (error) {
+      if (!typed || !(error instanceof CliError)) throw error;
+      throw new CliError(error.code, `${error.message}. The text can be in the terminal`);
+    }
+  };
+  pasteText(target.handle, chunks, (count, screen) => check(chunks.slice(0, count).join(""), screen));
+  check(text);
+}
+
 /** They start no turn, and no hook would end the hint. Others, as `/plan <text>`, need it: a wait
  * for the answer must not take the one before. */
 const CODEX_QUIET_COMMAND = /^\/(clear|new|rename|model|status|permissions)(\s|$)/;
@@ -81,7 +106,7 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
   // Only a plain send to a `blocked` session goes to a dialog: that is its purpose. An unknown
   // startup screen gets nothing.
   const now = readState(name);
-  if (conversation !== undefined && now?.sessionId !== conversation) throw new CliError(ErrCode.CONFLICT, "the session has another conversation now");
+  assertConversation(now, conversation);
   const mustBeReady = ifReady || scheduled || images.length > 0;
   const answers = !mustBeReady && now !== null && !takesText(now) && now.createdAt === target.createdAt;
   if (answers) {

@@ -9,17 +9,18 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
 const question = (id: string, options: { label: string; final?: true }[]): AttentionItem => ({
   generation: id, type: 'session_ask', tier: 'action', group: 'needs-you', subject: { kind: 'session', project: 'p', sessionName: 'lead' },
-  title: 'Asks you', message: `Question ${id}?`, tsMs: Date.now(), count: 1, interrupt: false, ask: { options, otherwise: 'It stays open' },
+  title: 'Asks you', message: `Question ${id}?`, tsMs: Date.now(), count: 1, interrupt: false, ask: { options, otherwise: 'It stays open', reply: `> Question ${id}?\nMy answer: ` },
 })
 const A = question('a', [{ label: 'Merge now' }, { label: 'Leave it' }])
 const B = question('b', [{ label: 'Delete, final', final: true }, { label: 'Keep' }])
 
 const dismiss = vi.fn()
 const click = vi.fn()
+const writeAnswer = vi.fn()
 const bell = (needsYou: AttentionItem[]) => (
   <NotificationBell
     snapshot={{ needsYou, ready: [], recentDone: [], badgesByProject: {}, badgesBySession: {}, global: { count: needsYou.length, color: 'orange' }, withParent: [] }}
-    onItemClick={click} ackSession={vi.fn()} ackTask={vi.fn()} dismissNeedsYou={dismiss} clear={vi.fn()} requestPermission={vi.fn()}
+    onItemClick={click} onWriteAnswer={writeAnswer} ackSession={vi.fn()} ackTask={vi.fn()} dismissNeedsYou={dismiss} clear={vi.fn()} requestPermission={vi.fn()}
     voiceReadback={{ supported: false } as never} open onOpenChange={vi.fn()}
   />
 )
@@ -46,6 +47,19 @@ describe('a question of an agent in the bell', () => {
     tap('Merge now')
     await wait(0)
     expect(answers()).toEqual([{ generation: 'a', option: 1 }])
+    expect(click).not.toHaveBeenCalled()
+  })
+
+  it('has one way to write an answer, with and without options, and it answers nothing itself', async () => {
+    const open = question('c', [])
+    render(bell([A, open]))
+    const buttons = screen.getAllByRole('button', { name: 'Write an answer' })
+    fireEvent.click(buttons[0]!)
+    expect(writeAnswer).not.toHaveBeenCalled()
+    await wait(600)
+    buttons.forEach((button) => fireEvent.click(button))
+    expect(writeAnswer.mock.calls).toEqual([[A], [open]])
+    expect(answers()).toEqual([])
     expect(click).not.toHaveBeenCalled()
   })
 

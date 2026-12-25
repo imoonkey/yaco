@@ -79,6 +79,7 @@ function makeProps(snapshot: AttentionSnapshot) {
   return {
     snapshot,
     onItemClick: vi.fn(),
+    onWriteAnswer: vi.fn(),
     ackSession: vi.fn(),
     ackTask: vi.fn(),
     dismissNeedsYou: vi.fn(),
@@ -274,7 +275,7 @@ describe('NotificationBell', () => {
   })
 
   it('Mark all read is absent when only questions of agents are there, which it leaves open', () => {
-    const question = { ...sessionItem({ project: 'p', sessionName: 'asks', title: 'Which one?' }), ask: { options: [{ label: 'A' }], otherwise: 'B' } }
+    const question = { ...sessionItem({ project: 'p', sessionName: 'asks', title: 'Which one?' }), ask: { options: [{ label: 'A' }], otherwise: 'B', reply: '' } }
     render(<NotificationBell {...makeProps(makeSnapshot({ needsYou: [question], global: { count: 1, color: 'orange' } }))} />)
     fireEvent.click(screen.getByRole('button', { name: 'Notifications' }))
     expect(screen.queryByText('Mark all read')).toBeNull()

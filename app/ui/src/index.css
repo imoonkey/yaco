@@ -849,6 +849,10 @@
 .chat-choice { min-height: 32px; padding-block: 5px; line-height: var(--lh-tight); overflow-wrap: anywhere; white-space: pre-wrap; background: var(--sol-editor-bg); }
 .chat-choice:disabled { opacity: 0.5; cursor: default; }
 @media (pointer: coarse) { .chat-choice { min-height: 44px; } }
+.ask-write { min-height: 28px; color: var(--sol-text); }
+.ask-write:hover:enabled { color: var(--sol-text-dark); text-decoration: underline; }
+.ask-write:disabled { opacity: 0.5; cursor: default; }
+@media (pointer: coarse) { .ask-write { min-height: 44px; padding-right: 16px; } }
 .chat-plain-button:hover:enabled { background: var(--sol-subtle-bg); }
 .chat-primary-button:hover:enabled { background: color-mix(in srgb, var(--sol-accent) 88%, var(--sol-base03)); }
 .chat-plain-button { border-radius: calc(8px * var(--round)); border: 1px solid color-mix(in srgb, var(--sol-text-dim) 45%, transparent); color: var(--sol-text-dark); }

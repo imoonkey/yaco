@@ -13,7 +13,7 @@ export {
   type ProjectableSessionState,
 } from "./projection.ts";
 
-export { closeAsk, readAsks, type Ask, type AskOption } from "./asks.ts";
+export { answerStart, closeAsk, readAsks, type Ask, type AskOption } from "./asks.ts";
 
 export { buildDefaultSessionName, clampNotice, NOTICE_MAX } from "./model.ts";
 

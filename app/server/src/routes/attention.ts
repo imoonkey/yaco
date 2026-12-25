@@ -5,7 +5,7 @@ import { Hono, type Context } from 'hono'
 import { currentAttentionSnapshot, readAttentionAsk, notifyAttentionWatermarkChange } from '../lib/attention-runtime'
 import { addDismissedActGeneration, mergeUnreadWatermarks } from '../lib/ui-state'
 import { broadcastChange } from '../lib/notify'
-import { closeAsk } from 'yaco-cli/core/agent'
+import { answerStart, closeAsk } from 'yaco-cli/core/agent'
 import { sendToSession } from '../lib/agent'
 import { sendAnswer } from '../lib/asks'
 import { YacoCommandError } from '../lib/yaco-cli'
@@ -150,6 +150,13 @@ app.post('/dismiss', async (c) => {
   return changed(c)
 })
 
+function notDelivered(c: Context, session: string, err: unknown, unsure: string): Response {
+  if (err instanceof YacoCommandError && (err.code === 'CONFLICT' || err.code === 'LOCK')) return fail(c, 409, err.reason)
+  if (err instanceof YacoCommandError && err.code === 'NOT_FOUND') return fail(c, 409, 'the session ended or has another name')
+  console.error(`[attention] the answer to ${session}:`, err)
+  return fail(c, 500, unsure)
+}
+
 /** The answer of the user to a question that an agent has open. */
 app.post('/answer', async (c) => {
   const body = await readJsonObject(c)
@@ -163,10 +170,22 @@ app.post('/answer', async (c) => {
     const sent = await sendAnswer(asked.ask, option as number, (text) => sendToSession(asked.session.name, text, { ifReady: true, conversation: asked.ask.sessionId }))
     return sent ? changed(c) : fail(c, 409, 'another tap sends it now, or it is closed')
   } catch (err) {
-    if (err instanceof YacoCommandError && (err.code === 'CONFLICT' || err.code === 'LOCK')) return fail(c, 409, err.reason)
-    if (err instanceof YacoCommandError && err.code === 'NOT_FOUND') return fail(c, 409, 'the session ended or has another name')
-    console.error(`[attention] the answer to ${asked.session.name}:`, err)
-    return fail(c, 500, 'it is not certain that the agent has it. Look at its session')
+    return notDelivered(c, asked.session.name, err, 'it is not certain that the agent has it. Look at its session')
+  }
+})
+
+/** The start of an answer in the terminal of the agent. The user finishes and sends it there. */
+app.post('/draft', async (c) => {
+  const body = await readJsonObject(c)
+  if (body instanceof Response) return body
+  if (typeof body.generation !== 'string') return fail(c, 400, 'generation required')
+  const asked = await readAttentionAsk(body.generation)
+  if (!asked) return fail(c, 409, 'the question is closed or has changed')
+  try {
+    await sendToSession(asked.session.name, answerStart(asked.ask), { draft: true, conversation: asked.ask.sessionId })
+    return c.body(null, 204)
+  } catch (err) {
+    return notDelivered(c, asked.session.name, err, 'it is not certain that the input box has it')
   }
 })
 

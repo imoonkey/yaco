@@ -1,13 +1,16 @@
 import { useState } from 'react'
+import { Pencil } from 'lucide-react'
 import { showHidden } from '../chat/showHidden'
 import { SESSION_LIMIT_MS, toastFailure, write } from '../lib/write'
 import type { AttentionItem } from '../hooks/useAttention'
 
-export function AskOptions({ item: { generation, message }, ask, armed }: {
+export function AskOptions({ item, ask, armed, onWrite }: {
   item: AttentionItem
   ask: NonNullable<AttentionItem['ask']>
   armed: boolean
+  onWrite: (item: AttentionItem) => void
 }) {
+  const { generation, message } = item
   const [sending, setSending] = useState(false)
   const answer = async (option: number) => {
     setSending(true)
@@ -35,6 +38,13 @@ export function AskOptions({ item: { generation, message }, ask, armed }: {
           ))}
         </div>
       )}
+      <button
+        type="button" disabled={sending} aria-disabled={!armed}
+        onClick={(e) => { e.stopPropagation(); if (armed) onWrite(item) }}
+        className="ask-write flex items-center gap-1.5 text-ui-sm cursor-pointer"
+      >
+        <Pencil size={11} aria-hidden="true" /> Write an answer
+      </button>
     </>
   )
 }

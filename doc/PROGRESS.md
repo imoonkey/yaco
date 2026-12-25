@@ -1,3 +1,11 @@
+## 2026-12-25: An answer of one's own in the bell
+
+- A tapped option arrives as `My answer: <label>` under the quote of the question.
+- "Write an answer" below each question opens the session with the quote and `My answer: ` in its input, in Chat and in the terminal. The user finishes and sends it. Another draft in the input stays as it is.
+- A question closes when a message of the user with its quote and an answer arrives at the agent, from any view or device.
+- `yaco agent send --draft` leaves a text in an empty input box and sends no Enter.
+- -> See: [asks.md](main/cli/asks.md#an-answer-in-own-words)
+
 ## 2026-12-25: A schedule can go on in one session
 
 - A schedule has the setting "Session": a new one for each run (as before), or the same one for all runs (`yaco schedule add|set --session same`). Then the prompt is a message of the schedule in the session of the last run. A closed session is opened again; when that is not possible, a new one starts and the run says why.

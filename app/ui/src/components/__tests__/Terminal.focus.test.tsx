@@ -1193,6 +1193,21 @@ describe('Input while the socket is not open', () => {
       expect(sent()).toEqual([])
       expect(toastSpy).toHaveBeenCalledOnce()
     })
+    it('after a draft go to an agent that runs, as a paste with no Enter, and the terminal takes the focus', async () => {
+      toastSpy.mockClear()
+      const Terminal = await loadTerminal()
+      const { catchTyping } = await import('../../lib/earlyTyping')
+      render(<Terminal sessionName="session-a" provider="claude" />)
+      open()
+      repaint()
+      const typing = catchTyping()
+      ;(document.activeElement as HTMLTextAreaElement).value = 'yes \n'
+      focusSpy.mockClear()
+      act(() => typing.giveTo('session-a', { afterDraft: true }))
+      expect(sent()).toEqual(['text-paste:yes '])
+      expect(focusSpy).toHaveBeenCalled()
+      expect(toastSpy).not.toHaveBeenCalled()
+    })
     it('wait for the end of a composition, and the terminal then takes the focus', async () => {
       const Terminal = await loadTerminal()
       await typeEarly("ni'hao")

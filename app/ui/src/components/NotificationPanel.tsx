@@ -59,12 +59,13 @@ function ContinueButton({ sessions }: { sessions: { project: string; name: strin
   )
 }
 
-function Row({ item, muted, armed, onClick, onDismiss }: {
+function Row({ item, muted, armed, onClick, onDismiss, onWriteAnswer }: {
   item: AttentionItem
   muted: boolean
   armed: boolean
   onClick: (item: AttentionItem) => void
   onDismiss?: (item: AttentionItem) => void
+  onWriteAnswer?: (item: AttentionItem) => void
 }) {
   const accent = muted ? null : tierColor(item.tier)
   const notice = noticeDisplay(item)
@@ -113,7 +114,7 @@ function Row({ item, muted, armed, onClick, onDismiss }: {
             {notice && <> <span className="ml-0.5">{notice}</span></>}
           </div>
         )}
-        {item.ask && <AskOptions item={item} ask={item.ask} armed={armed} />}
+        {item.ask && onWriteAnswer && <AskOptions item={item} ask={item.ask} armed={armed} onWrite={onWriteAnswer} />}
         {item.subject.kind === 'sessions' && <ContinueButton sessions={item.subject.sessions} />}
       </div>
     </div>
@@ -129,6 +130,7 @@ function Section({
   armed = false,
   onClickItem,
   onDismissItem,
+  onWriteAnswer,
 }: {
   label: string
   tone?: string
@@ -138,6 +140,7 @@ function Section({
   armed?: boolean
   onClickItem: (item: AttentionItem) => void
   onDismissItem?: (item: AttentionItem) => void
+  onWriteAnswer?: (item: AttentionItem) => void
 }) {
   if (items.length === 0) return null
   return (
@@ -150,7 +153,7 @@ function Section({
         {tone && <span className="tabular-nums" style={{ color: tone }}>{items.length}</span>}
         <span className="ml-auto font-normal">{action}</span>
       </div>
-      {items.map(item => <Row key={item.generation} item={item} muted={muted} armed={armed} onClick={onClickItem} onDismiss={onDismissItem} />)}
+      {items.map(item => <Row key={item.generation} item={item} muted={muted} armed={armed} onClick={onClickItem} onDismiss={onDismissItem} onWriteAnswer={onWriteAnswer} />)}
     </div>
   )
 }
@@ -195,6 +198,7 @@ export function NotificationPanel({
   snapshot,
   onClickItem,
   onDismissNeedsYou,
+  onWriteAnswer,
   onClear,
   onMarkAllRead,
   onClose,
@@ -202,6 +206,7 @@ export function NotificationPanel({
   snapshot: AttentionSnapshot
   onClickItem: (item: AttentionItem) => void
   onDismissNeedsYou: (item: AttentionItem) => void
+  onWriteAnswer: (item: AttentionItem) => void
   onClear: (project: string) => void
   onMarkAllRead: () => void
   onClose: () => void
@@ -265,6 +270,7 @@ export function NotificationPanel({
               armed={armed}
               onClickItem={onClickItem}
               onDismissItem={onDismissNeedsYou}
+              onWriteAnswer={onWriteAnswer}
               action={ready.length > 0 || needsYou.some(item => !item.ask) ? markAllReadButton : undefined}
             />
             <Section

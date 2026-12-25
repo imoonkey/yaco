@@ -6,7 +6,7 @@ import { sendExclusive } from "../../../src/commands/agent/send.ts";
 import { openTurn, setStatus, type SessionState } from "../../../src/lib/core/agent/model.ts";
 import { readState, updateState, writeState } from "../../../src/lib/core/agent/session-state.ts";
 
-const m = vi.hoisted(() => ({ screen: "", pasted: [] as string[], caller: null as unknown, deliver: null as null | ((text: string) => boolean), onOpen: () => {} }));
+const m = vi.hoisted(() => ({ screen: "", pasted: [] as string[], drafts: [] as string[], caller: null as unknown, deliver: null as null | ((text: string) => boolean), onOpen: () => {} }));
 vi.mock("../../../src/lib/core/agent/whoami.ts", async (original) => ({
   ...(await original<typeof import("../../../src/lib/core/agent/whoami.ts")>()), callingAgent: () => m.caller,
 }));
@@ -19,6 +19,7 @@ vi.mock("../../../src/lib/core/agent/tmux.ts", async (original) => ({
   hasSession: () => true,
   captureScreen: () => m.screen,
   sendKeys: (_: string, text: string) => { m.pasted.push(text); },
+  pasteText: (_: string, chunks: string[]) => { m.drafts.push(chunks.join("")); },
 }));
 
 const screen = (name: string) => readFileSync(new URL(`../../fixtures/screens/${name}.ansi`, import.meta.url), "utf-8");
@@ -37,7 +38,7 @@ beforeEach(() => {
   vi.stubEnv("YACO_HOME", dir);
   vi.stubEnv("YACO_AGENT_SESSIONS_DIR", "");
   vi.stubEnv("YACO_AGENT_SPAWNED_BY", "");
-  Object.assign(m, { screen: screen("box/claude-empty-wide"), pasted: [], caller: PARENT, deliver: null, onOpen: () => {} });
+  Object.assign(m, { screen: screen("box/claude-empty-wide"), pasted: [], drafts: [], caller: PARENT, deliver: null, onOpen: () => {} });
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -119,4 +120,11 @@ it("the prompt of a schedule goes through the input box with its mark: in the in
   session();
   await sendExclusive("w", "look", { scheduled: true });
   expect(m.pasted).toEqual(['<yaco-message from="yaco-schedule">\nlook\n</yaco-message>']);
+});
+
+it("a draft for the user is only pasted, also when an agent leaves it", async () => {
+  m.deliver = () => { throw new Error("inbox"); };
+  session();
+  await sendExclusive("w", "My answer: ", { draft: true }).catch(() => {}); // The screen is a picture: it does not show the text.
+  expect([m.drafts, m.pasted, readState("w")?.status]).toEqual([["My answer: "], [], "idle"]);
 });

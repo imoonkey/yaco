@@ -5,8 +5,8 @@ import { interruptSession, sendToSession } from '../hooks/useApi'
 import type { AgentSession, SessionStatus } from '../types'
 import { Composer } from './Composer'
 import { StatusBar } from './StatusBar'
-import { takeTyping } from '../lib/earlyTyping'
-import { dictate } from './dictation'
+import { isTypingEarly, onTypingGiven, takeTyping } from '../lib/earlyTyping'
+import { dictate, focusComposer } from './dictation'
 import { useImageDrop } from './images'
 import { openTurn, runningTools } from './live'
 import { MessageList, type MessageListHandle } from './MessageList'
@@ -92,10 +92,14 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
   // A layout effect: the composer looks for the focus after it.
   const isLoaded = page !== null
   const [composed, setComposed] = useState(0)
+  useEffect(() => onTypingGiven(name, () => setComposed(n => n + 1)), [name])
   useLayoutEffect(() => {
-    const typed = isLoaded && takeTyping(name, () => setComposed(n => n + 1))
+    const hadFocus = isTypingEarly()
+    if (!isLoaded || (hadFocus && !visible)) return
+    const typed = takeTyping(name, () => setComposed(n => n + 1))
     if (typed) dictate(name, typed.text.replace(/\n+$/, ''))
-  }, [name, isLoaded, composed])
+    if (hadFocus && !isTypingEarly()) focusComposer(name)
+  }, [name, isLoaded, visible, composed])
 
   const listRef = useRef<MessageListHandle>(null)
   const seenEndRequests = useRef(endRequests)

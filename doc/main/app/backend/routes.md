@@ -141,6 +141,7 @@ A **colocated repo** is a directory that is its own git repo but is deliberately
 | POST | `/api/attention/clear` | `{ project }` — set the project's monotonic `recentClearedAt`. 204 |
 | POST | `/api/attention/dismiss` | `{ project, kind: 'session'\|'task', key, generation }` — tombstone one ACT generation; a question of `yaco agent ask` is deleted in place of that. Requires an exact live `needsYou` match on project+kind+key+generation; **204** match, **409** stale/resolved, 400 bad body. Writes no watermark |
 | POST | `/api/attention/answer` | `{ generation, option }` — send the chosen option of a question of `yaco agent ask` to its session. 400 no such option; 409 when the question is closed or changed, or the session is not ready |
+| POST | `/api/attention/draft` | `{ generation }` — leave the start of an answer to that question in the empty input box of its session (`send --draft`). 409 when the question is closed or changed, or the box is not free |
 
 ### Web Push
 

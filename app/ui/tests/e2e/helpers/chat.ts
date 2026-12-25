@@ -148,6 +148,18 @@ export class FakeSession {
     this.hook('PostToolUse', turn, payload)
   }
 
+  /** What `yaco agent ask` files: a row in the bell, while the agent goes on. */
+  fileAsk(question: string, options: string[]): void {
+    const path = join(requireEphemeralHome(), 'asks', `${this.sessionId}.ask.json`)
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, JSON.stringify({ sessionId: this.sessionId, id: 'ask', at: new Date().toISOString(), question, options: options.map(label => ({ label })), otherwise: 'nothing changes' }))
+    this.logs.push(path)
+  }
+
+  screen(): string {
+    return execFileSync('tmux', ['capture-pane', '-p', '-t', `=${this.name}:`], { encoding: 'utf-8' })
+  }
+
   /** Open a permission dialog in the terminal, with the hooks before and after it. One that
    *  `replaces` another comes while the session is still blocked on that. */
   request(permission: PromptPermission, { replaces = false, agent }: { replaces?: boolean; agent?: { id: string; type: string } } = {}): void {

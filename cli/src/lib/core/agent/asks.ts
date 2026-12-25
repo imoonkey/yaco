@@ -21,6 +21,11 @@ export interface Ask {
   otherwise: string;
 }
 
+const quoteOf = (question: string): string => `> ${question}`;
+
+/** Its quote tells which question the answer is for. */
+export const answerStart = ({ question }: Pick<Ask, "question">): string => `${quoteOf(question)}\nMy answer: `;
+
 export const ASK_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const SESSION_ID = /^[A-Za-z0-9-]{1,64}$/;
 
@@ -84,4 +89,21 @@ export async function closeAsk(sessionId: string, id: string, at?: string): Prom
   const path = askFile(sessionId, id);
   if (at !== undefined && (await readAsk(path))?.at !== at) return false;
   return (await ifPresent(rm(path))) !== null;
+}
+
+/** The answer to a question ends at the quote of the next one. */
+function answers(lines: string[], { question }: Ask, quotes: Set<string>): boolean {
+  const start = lines.indexOf(quoteOf(question)) + 1;
+  if (start === 0) return false;
+  const next = lines.findIndex((line, i) => i >= start && quotes.has(line));
+  return lines.slice(start, next === -1 ? undefined : next).join("\n").replace(/^My answer:/, "").trim() !== "";
+}
+
+export async function closeAnswered(sessionId: string, prompt: string): Promise<void> {
+  const open = await readAsks(sessionId);
+  const quotes = new Set(open.map(({ question }) => quoteOf(question)));
+  const lines = prompt.replace(/\r\n?/g, "\n").split("\n");
+  for (const ask of open) {
+    if (answers(lines, ask, quotes)) await closeAsk(sessionId, ask.id, ask.at);
+  }
 }
