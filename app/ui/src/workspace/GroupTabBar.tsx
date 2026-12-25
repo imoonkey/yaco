@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useContext, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { X, AlertTriangle, Columns2, Rows2, FileDiff, ListTodo } from 'lucide-react'
 import { isDiffTab, isFileTab } from '../hooks/workspaceTypes'
 import { WorkspaceDataContext, WorkspaceEnvContext, WorkspaceLayoutContext, WorkspaceCommandsContext, useWorkspaceEditorTabs, type GroupPlacement, type SplitSide } from './context'
@@ -118,6 +118,16 @@ export function GroupTabBar(props: GroupTabBarProps) {
     if (tab.kind === 'editor') onDiscardDirty(tabIdToPath(tab.tabId))
     onCloseTab(tab.instanceId)
   }, [onCloseTab, onDiscardDirty])
+
+  useEffect(() => {
+    const strip = stripRef.current
+    if (!strip) return
+    const show = () => strip.querySelector('[data-tab-active]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    show()
+    const observer = new ResizeObserver(show)
+    observer.observe(strip)
+    return () => observer.disconnect()
+  }, [activeTab, tabs])
 
   // A foreign drag has no pane mime, so check it and the payload.
   const measureTabs = useCallback((): Rect[] => {
