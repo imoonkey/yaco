@@ -104,10 +104,12 @@ export function defaultWorkspacePanelLayout(): WorkspacePanelLayout {
   }
 }
 
-export function eachGroup(node: LayoutNode, cb: (group: TabsNode) => void): void {
-  if (node.kind === 'tabs') cb(node)
-  else if (node.kind === 'split') for (const c of node.children) eachGroup(c.node, cb)
+export function groupsOf(node: LayoutNode): TabsNode[] {
+  if (node.kind === 'tabs') return [node]
+  return node.kind === 'split' ? node.children.flatMap((c) => groupsOf(c.node)) : []
 }
+
+const tabsOf = (tree: LayoutNode): GroupTab[] => groupsOf(tree).flatMap((g) => g.tabs)
 
 export function collectIds(node: LayoutNode, out: Set<string> = new Set()): Set<string> {
   if (node.kind === 'leaf') out.add(node.id)
@@ -130,36 +132,18 @@ export function newInstanceId(tree: LayoutNode, panel: 'editor' | 'terminal'): s
   return freshId(ids, panel, 2)
 }
 
-export function firstGroupId(node: LayoutNode): string | null {
-  if (node.kind === 'tabs') return node.id
-  if (node.kind === 'split') {
-    for (const c of node.children) {
-      const hit = firstGroupId(c.node)
-      if (hit) return hit
-    }
-  }
-  return null
-}
+export const firstGroupId = (node: LayoutNode): string | null => groupsOf(node)[0]?.id ?? null
 
-export function groupCount(node: LayoutNode): number {
-  let n = 0
-  eachGroup(node, () => { n++ })
-  return n
-}
+export const groupCount = (node: LayoutNode): number => groupsOf(node).length
 
-export function groupOf(tree: LayoutNode, instanceId: string): string | null {
-  let found: string | null = null
-  eachGroup(tree, (g) => {
-    if (!found && g.tabs.some((t) => t.instanceId === instanceId)) found = g.id
-  })
-  return found
-}
+export const findGroup = (tree: LayoutNode, id: string): TabsNode | null =>
+  groupsOf(tree).find((g) => g.id === id) ?? null
 
-export function tabsInGroup(tree: LayoutNode, groupId: string): GroupTab[] {
-  let tabs: GroupTab[] = []
-  eachGroup(tree, (g) => { if (g.id === groupId) tabs = g.tabs })
-  return tabs
-}
+export const groupOf = (tree: LayoutNode, instanceId: string): string | null =>
+  groupsOf(tree).find((g) => g.tabs.some((t) => t.instanceId === instanceId))?.id ?? null
+
+export const tabsInGroup = (tree: LayoutNode, groupId: string): GroupTab[] =>
+  findGroup(tree, groupId)?.tabs ?? []
 
 export const editorTabsInGroup = (tree: LayoutNode, groupId: string): EditorGroupTab[] =>
   tabsInGroup(tree, groupId).filter((t): t is EditorGroupTab => t.kind === 'editor')
@@ -200,40 +184,18 @@ export function groupBodies(
   return [...(active ? [active] : []), ...others].slice(0, cap)
 }
 
-export function tabByInstance(tree: LayoutNode, instanceId: string): GroupTab | null {
-  let hit: GroupTab | null = null
-  eachGroup(tree, (g) => {
-    if (hit) return
-    const t = g.tabs.find((x) => x.instanceId === instanceId)
-    if (t) hit = t
-  })
-  return hit
-}
+export const tabByInstance = (tree: LayoutNode, instanceId: string): GroupTab | null =>
+  tabsOf(tree).find((t) => t.instanceId === instanceId) ?? null
 
 export function tabIdToPath(tabId: string): string {
   return parseDiffTab(tabId)?.path ?? tabId
 }
 
-export function editorTabPaths(tree: LayoutNode): string[] {
-  const seen = new Set<string>()
-  const paths: string[] = []
-  eachGroup(tree, (g) => {
-    for (const t of g.tabs) {
-      if (t.kind !== 'editor') continue
-      const p = tabIdToPath(t.tabId)
-      if (!seen.has(p)) { seen.add(p); paths.push(p) }
-    }
-  })
-  return paths
-}
+export const editorTabPaths = (tree: LayoutNode): string[] =>
+  [...new Set(tabsOf(tree).flatMap((t) => (t.kind === 'editor' ? [tabIdToPath(t.tabId)] : [])))]
 
-function instancesOfKind(tree: LayoutNode, kind: 'editor' | 'terminal'): string[] {
-  const out: string[] = []
-  eachGroup(tree, (g) => {
-    for (const t of g.tabs) if (t.kind === kind) out.push(t.instanceId)
-  })
-  return out
-}
+const instancesOfKind = (tree: LayoutNode, kind: 'editor' | 'terminal'): string[] =>
+  tabsOf(tree).filter((t) => t.kind === kind).map((t) => t.instanceId)
 
 export const editorInstancesInOrder = (tree: LayoutNode): string[] => instancesOfKind(tree, 'editor')
 export const terminalInstancesInOrder = (tree: LayoutNode): string[] => instancesOfKind(tree, 'terminal')
@@ -246,7 +208,7 @@ function centerChildIndex(children: SplitChild[]): number {
   const grown = children.filter((c) => c.grow === true && c.hidden !== true)
   if (grown.length === 1) {
     const only = children.indexOf(grown[0])
-    if (containsGroup(children[only].node)) return only
+    if (groupCount(children[only].node) > 0) return only
   }
   const cand = children
     .map((c, i) => ({ i, n: groupCount(c.node) }))
@@ -551,12 +513,6 @@ function collectNodeIds(node: LayoutNode, out: Set<string>): Set<string> {
   return out
 }
 
-function groupNodesOf(node: LayoutNode): TabsNode[] {
-  const out: TabsNode[] = []
-  eachGroup(node, (g) => out.push(g))
-  return out
-}
-
 function pruneNodes(
   node: LayoutNode, take: (n: LayoutNode) => boolean,
 ): { kept: LayoutNode | null; taken: LayoutNode[] } {
@@ -659,7 +615,7 @@ export function normalizeRegions(root: LayoutNode): LayoutNode {
     }
 
   let rightItems: SplitChild[] = postChildren.map((c) => sidebarChild(c.node, c))
-  const rightGroups = rightItems.flatMap((c) => groupNodesOf(c.node))
+  const rightGroups = rightItems.flatMap((c) => groupsOf(c.node))
   if (rightGroups.length > 1) {
     const merged = mergeTabsIntoFirst(rightGroups)
     const removeIds = new Set(rightGroups.slice(1).map((g) => g.id))
@@ -828,12 +784,6 @@ export function withRoomForChanges({ desktop, refSize }: WorkspacePanelLayout): 
     return { ...node, children: children.map(c => (c === changes ? { ...c, basis } : c)) }
   }
   return grow(desktop)
-}
-
-function containsGroup(node: LayoutNode): boolean {
-  if (node.kind === 'tabs') return true
-  if (node.kind === 'split') return node.children.some((c) => containsGroup(c.node))
-  return false
 }
 
 /** The center scales as a whole, or one neighbour takes all of the width. Without `rootBasis` the
@@ -1110,12 +1060,6 @@ export function moveLeafToEdge(
     : (side === 'left' ? center : center + 1)
   const children = [...base.children.slice(0, at), inserted, ...base.children.slice(at)]
   return withDesktop(layout, { ...base, children })
-}
-
-export function findGroup(tree: LayoutNode, id: string): TabsNode | null {
-  let hit: TabsNode | null = null
-  eachGroup(tree, (g) => { if (!hit && g.id === id) hit = g })
-  return hit
 }
 
 export function removeTab(group: TabsNode, instanceId: string): TabsNode {

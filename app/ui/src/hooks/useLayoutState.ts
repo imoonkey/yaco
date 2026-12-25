@@ -25,7 +25,7 @@ import {
   moveLeafToEdge as modelMoveLeafToEdge,
   mapGroup,
   collectIds,
-  eachGroup,
+  groupsOf,
   findGroup,
   freshId,
   groupCount,
@@ -261,8 +261,7 @@ function sessionsDockSide(tree: LayoutNode): 'left' | 'right' | null {
 
 function newGroupPlacement(kind: 'editor' | 'terminal', tree: LayoutNode): NewGroupPlacement {
   const center = centerOf(tree)
-  const groups: string[] = []
-  if (center) eachGroup(center, (g) => groups.push(g.id))
+  const groups = center ? groupsOf(center).map((g) => g.id) : []
   const first = groups[0] ?? firstGroupId(tree) ?? ''
   const last = groups[groups.length - 1] ?? first
   const sessionsSide = sessionsDockSide(tree)
