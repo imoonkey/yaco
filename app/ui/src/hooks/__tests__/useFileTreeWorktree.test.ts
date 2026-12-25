@@ -10,8 +10,9 @@ import { renderHook, act, cleanup, waitFor } from '@testing-library/react'
 import type { FileNode } from '../../types'
 
 // useFileTree wires useSSERefresh (opens a WebSocket). Stub it.
+const sse = vi.hoisted(() => ({ refresh: (_callback: () => void) => {} }))
 vi.mock('../useSSE', () => ({
-  useSSERefresh: () => {},
+  useSSERefresh: (_channel: string, callback: () => void) => { sse.refresh(callback) },
   addSSEListener: () => () => {},
 }))
 
@@ -182,4 +183,21 @@ describe('useFileTree worktree race guard', () => {
       dir('b', [file('b/new.ts')]),
     ])
   })
+})
+
+it('an open folder that goes away and comes back has its files again', async () => {
+  const signals: (() => void)[] = []
+  sse.refresh = callback => { signals.push(callback) }
+  const { result } = renderHook(() => useFileTree('proj', null))
+  await act(async () => { take(isRoot).resolve([dir('src')]) })
+  act(() => { void result.current.expandDir('src') })
+  await act(async () => { take(isChild).resolve([file('src/a.ts')]) })
+  act(() => { signals.at(-1)!() })
+  await act(async () => { take(isRoot).resolve([]) })
+  await act(async () => { take(isChild).fail() })
+  expect(result.current.data).toEqual([])
+  act(() => { signals.at(-1)!() })
+  await act(async () => { take(isRoot).resolve([dir('src')]) })
+  await act(async () => { take(isChild).resolve([file('src/a.ts')]) })
+  expect(result.current.data).toEqual([dir('src', [file('src/a.ts')])])
 })

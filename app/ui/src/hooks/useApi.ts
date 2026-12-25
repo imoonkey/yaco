@@ -355,8 +355,7 @@ export function useFileTree(projectName: string | null, worktree?: string | null
             signal,
           ) }
         } catch {
-          if (!outdated()) loadedDirsRef.current.delete(dirPath)
-          return null
+          return null // Still in `loadedDirs`: the row stays open, and the folder can come back.
         }
       })
       if (outdated()) return
