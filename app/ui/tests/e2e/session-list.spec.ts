@@ -105,3 +105,26 @@ test('Quiet folds, and stays folded after a reload', async ({ page }) => {
   await expect(row(page, 'works-0')).toBeVisible()
   await expect(row(page, 'quiet-')).toHaveCount(0)
 })
+
+test('the worktree marks stand in one column in front of the provider, and a long name keeps to its place', async ({ page }) => {
+  const long = 'a-worktree-with-a-very-long-name'
+  const worktrees: Record<string, string> = { 'works-0': 'agent-flow', 'works-1': long, 'works-2': 'works-2', 'quiet-00': long }
+  await page.route(/\/api\/sessions\?/, async (route) => {
+    const response = await route.fetch()
+    const all = await response.json() as { name: string }[]
+    await route.fulfill({ response, json: all.map(session => ({ ...session, worktree: worktrees[session.name.replace(/-\d+$/, '')] ?? null })) })
+  })
+  await page.reload()
+  const icons = activityPanel(page).locator('[aria-label^="worktree "]')
+  await expect(icons).toHaveCount(4)
+  const lefts = await icons.evaluateAll(all => all.map(el => Math.round(el.getBoundingClientRect().left)))
+  expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThanOrEqual(1)
+  await expect(row(page, 'works-0').getByTitle('agent-flow')).toHaveText('agent-flow')
+  await expect(row(page, 'works-2').getByTitle('works-2', { exact: true })).toHaveText('')
+  const name = row(page, 'works-1').getByTitle(long)
+  expect((await name.boundingBox())!.width).toBeLessThan(130)
+  const title = (await row(page, 'works-1').locator('.truncate').first().boundingBox())!
+  expect(title.width).toBeGreaterThan(80)
+  expect(title.x + title.width).toBeLessThanOrEqual((await name.boundingBox())!.x)
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+})

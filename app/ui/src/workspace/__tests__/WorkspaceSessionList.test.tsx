@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SessionItem } from '../WorkspaceSessionList'
+import { matchAgentSessions } from '../sessionSearch'
 import type { AgentSession } from '../../types'
 import type { AttentionBadge } from '../../hooks/useAttention'
 
@@ -123,4 +124,39 @@ it('an Enter for the candidates of an IME does not end a rename', () => {
   expect(onRename).not.toHaveBeenCalled()
   fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
   expect(onRename).toHaveBeenCalled()
+})
+
+describe('SessionItem — the worktree', () => {
+  const row = (over: Partial<AgentSession>, extra = {}) => render(<SessionItem {...baseProps()} session={makeSession({ summary: 'the task', ...over })} {...extra} />).container
+  const meta = (container: HTMLElement) => container.querySelector('.session-meta')!
+
+  for (const lines of [1, 2] as const) {
+    it(`stands with its name in front of the provider, in a row of ${lines}`, () => {
+      const container = row({ name: 'other', worktree: 'agent-flow' }, { lines })
+      const mark = within(meta(container) as HTMLElement).getByTitle('agent-flow')
+      expect(mark.textContent).toBe('agent-flow')
+      expect(mark.lastElementChild!.getAttribute('aria-label')).toBe('worktree agent-flow')
+      expect(mark.nextElementSibling!.querySelector('svg, img')).toBeTruthy()
+      expect(container.textContent!.match(/agent-flow/g)).toHaveLength(1)
+    })
+  }
+
+  it('is only the icon when the session name says it', () => {
+    const container = row({ name: 'w-agent-flow', worktree: 'agent-flow' })
+    expect(within(meta(container) as HTMLElement).getByTitle('agent-flow').textContent).toBe('')
+    expect(screen.getByLabelText('worktree agent-flow')).toBeTruthy()
+  })
+
+  it('has no mark without a worktree', () => {
+    expect(row({}).querySelector('[aria-label^="worktree"]')).toBeNull()
+  })
+
+  it('shows a search hit in its name at the same place, also when the session name says it', () => {
+    const session = makeSession({ name: 'w-agent-flow', worktree: 'agent-flow' })
+    const searchMatch = matchAgentSessions([session], 'flow')[0]!.match
+    const container = render(<SessionItem {...baseProps()} session={session} searchMatch={searchMatch} />).container
+    const mark = within(meta(container) as HTMLElement).getByTitle('agent-flow')
+    expect(mark.textContent).toBe('agent-flow')
+    expect(mark.querySelector('.font-semibold')!.textContent).toBe('flow')
+  })
 })

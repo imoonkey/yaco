@@ -168,7 +168,7 @@ export function SessionItem({
   const notice = (lead !== null || yourTurn) && !summaryMatch && !summarySnippet ? session.notice : undefined
   const since = waitSince ?? Date.parse(session.statusEnteredAt ?? '')
   const compact = lines === 1
-  const worktreeIcon = !worktreeMatch && namesWorktree(session)
+  const worktreeHit = worktreeSnippet ?? worktreeMatch
   const summaryNode = summaryText && (
     <SearchHighlightedText text={summaryText} positions={summaryPositions} />
   )
@@ -176,12 +176,6 @@ export function SessionItem({
     <>
       {lead && <span className="font-semibold mr-1.5" style={{ color: session.status === 'crashed' ? 'var(--sol-red)' : 'var(--sol-orange)' }}>{lead}</span>}
       {!lead && ask && <span className="font-semibold mr-1.5" style={{ color: 'var(--sol-orange)' }}>{ask}</span>}
-      {session.worktree && !worktreeIcon && (
-        <span className="mr-1.5 whitespace-nowrap">
-          <FolderGit2 size={10} className="inline align-[-1px] mr-0.5" />
-          <SearchHighlightedText text={worktreeText} positions={worktreeSnippet?.positions ?? worktreeMatch?.positions} />
-        </span>
-      )}
       {notice ?? summaryNode}
     </>
   )
@@ -240,11 +234,11 @@ export function SessionItem({
         />
       ) : (
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5 h-[18px]">
+          <div className="@container flex items-center gap-1.5 h-[18px]">
             {isPlaceholder ? (
               <span className="font-medium" style={{ color: companionColor }}>{displayName}</span>
             ) : (
-              <span className={`truncate ${compact ? 'shrink-0 max-w-[75%]' : 'min-w-0'}`} title={newName ?? session.name}>
+              <span className={`truncate ${compact ? 'min-w-0 max-w-[75%]' : 'min-w-0'}`} title={newName ?? session.name}>
                 <SearchHighlightedText text={newName ?? session.name} positions={newName ? undefined : nameMatch?.positions} className={waits ? 'font-semibold' : 'font-medium'} />
               </span>
             )}
@@ -270,14 +264,23 @@ export function SessionItem({
                 not managed
               </span>
             )}
-            {compact && <span className="min-w-0 truncate text-ui-sm" style={{ color: companionColor }} title={notice ?? lead ?? ask ?? undefined}>{says}</span>}
+            {compact && <span className="min-w-0 shrink-[999] truncate text-ui-sm" style={{ color: companionColor }} title={notice ?? lead ?? ask ?? undefined}>{says}</span>}
             <span className="ml-auto shrink-0 flex items-center gap-1">
               {rollupBadge && <BadgeCount count={rollupBadge.count} color={rollupBadge.color} />}
               {!isPlaceholder && (
                 <span className="session-end">
                   <span className="session-meta flex items-center gap-1 text-ui-xs tabular-nums" style={{ color: companionColor }}>
                     {pinned && <Pin size={10} aria-label="Pinned" style={PIN_ICON_STYLE} />}
-                    {worktreeIcon && <FolderGit2 size={11} aria-label={`worktree ${session.worktree}`} />}
+                    {session.worktree && (
+                      <span className="flex items-center gap-1" title={session.worktree}>
+                        {(worktreeHit || !namesWorktree(session)) && (
+                          <span aria-hidden="true" className={`truncate ${worktreeHit ? 'max-w-[50cqi]' : 'max-w-[min(14ch,30cqi)]'}`}>
+                            <SearchHighlightedText text={worktreeText} positions={worktreeHit?.positions} />
+                          </span>
+                        )}
+                        <FolderGit2 size={11} className="shrink-0" aria-label={`worktree ${session.worktree}`} />
+                      </span>
+                    )}
                     <span style={{ color: isActive || focused ? 'var(--sol-blue)' : 'var(--sol-text)' }}><ProviderIcon provider={session.provider} className="w-3 h-3" /></span>
                     <span className="min-w-[20px] text-right" title={since ? `Since ${new Date(since).toLocaleString()}` : undefined}>{shortAge(since)}</span>
                   </span>
