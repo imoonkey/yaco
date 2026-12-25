@@ -59,7 +59,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   process.env = { ...ENV };
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
 });
 const locked = expect.objectContaining({ code: "LOCK" });
 
