@@ -11,7 +11,7 @@ import { assertMayAnswer, send, sender } from "./send.ts";
 
 const MESSAGE = "The usage limit stopped you, and it can be over now. Continue where you stopped.";
 /** Not the user: the answer still belongs to their last message. */
-const APP: CallingAgent = { handle: APP_SENDER, createdAt: "" };
+const APP: CallingAgent = { handle: APP_SENDER, createdAt: "", sessionId: "" };
 
 /** After the menu, Claude starts by itself when results of its background work wait. */
 const OWN_START_MS = 2000;

@@ -45,7 +45,7 @@ import {
   resolveRenamedHandle,
   type ExitReport,
 } from "../../lib/core/agent/session-state.ts";
-import { callingAgent } from "../../lib/core/agent/whoami.ts";
+import { callingAgent, type CallingAgent } from "../../lib/core/agent/whoami.ts";
 import { sleepSync } from "../../lib/core/sleep.ts";
 
 const READY_TIMEOUT_MS = 30000;
@@ -238,17 +238,26 @@ function waitForSessionId(
   return PENDING_SESSION_ID;
 }
 
+type Lineage = Pick<SessionState, "parentSession" | "parentCreatedAt" | "parentSessionId"> & { spawnedBy: SpawnedBy };
+
+const childOf = ({ handle, createdAt, sessionId }: Exclude<CallingAgent, "unknown">): Lineage => ({
+  spawnedBy: "agent",
+  parentSession: handle,
+  parentCreatedAt: createdAt,
+  ...(isResolvedSessionId(sessionId) ? { parentSessionId: sessionId } : {}),
+});
+
 /** The handle can be from before a rename; one that is not valid is ignored. -> See:
  * `doc/main/cli/state-contract.md` */
 export function deriveSessionLineage(
   env: NodeJS.ProcessEnv = process.env,
-): { spawnedBy: SpawnedBy; parentSession?: string; parentCreatedAt?: string } {
+): Lineage {
   const parent = env["YACO_AGENT_HANDLE"]?.trim();
   if (parent && isValidSessionHandle(parent)) {
     // The inherited handle can be that of another session now, so it proves no parent.
     const caller = callingAgent({ env });
     return caller && caller !== "unknown"
-      ? { spawnedBy: "agent", parentSession: caller.handle, parentCreatedAt: caller.createdAt }
+      ? childOf(caller)
       : { spawnedBy: "agent", parentSession: resolveRenamedHandle(parent) };
   }
   if (env["YACO_AGENT_SPAWNED_BY"] === "user:web") {
@@ -256,7 +265,7 @@ export function deriveSessionLineage(
   }
   const caller = callingAgent({ env });
   if (caller && caller !== "unknown" && readState(caller.handle)?.pane) {
-    return { spawnedBy: "agent", parentSession: caller.handle, parentCreatedAt: caller.createdAt };
+    return childOf(caller);
   }
   return { spawnedBy: "user:terminal" };
 }

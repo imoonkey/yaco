@@ -104,7 +104,7 @@ it("a session that ends after its menu was closed did not continue", async () =>
 });
 
 it("an agent continues only its own children, by name", async () => {
-  m.caller = { handle: "parent", createdAt: "p1" };
+  m.caller = { handle: "parent", createdAt: "p1", sessionId: "s1" };
   session("child", MENU, { parentSession: "parent", parentCreatedAt: "p1" });
   session("other", MENU, { parentSession: "parent", parentCreatedAt: "p0" });
 

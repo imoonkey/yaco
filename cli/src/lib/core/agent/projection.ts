@@ -52,6 +52,15 @@ const VALID_STATUSES = new Set<string>(["starting", "idle", "processing", "block
 const VALID_BLOCK_REASONS = new Set<string>(["permission", "question", "trust"]);
 const VALID_SPAWNED_BY = new Set<string>(["user:web", "user:terminal", "agent"]);
 
+/** The very session that started the child, not a later one of that name. A parent that was started
+ * again in its conversation is still the parent. */
+export const isParentOf = (
+  parent: { handle: string; createdAt: string; sessionId: string },
+  child: { parentSession?: string; parentCreatedAt?: string; parentSessionId?: string },
+): boolean =>
+  parent.handle === child.parentSession
+  && (parent.createdAt === child.parentCreatedAt || (Boolean(child.parentSessionId) && parent.sessionId === child.parentSessionId));
+
 export function normalizeProjectPath(path: string): string {
   const normalized = normalize(path);
   if (normalized === sep) return normalized;

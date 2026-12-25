@@ -199,7 +199,7 @@ function askDefaultServer(pane: string): string {
   }
 }
 
-export type CallingAgent = Pick<SessionState, "handle" | "createdAt"> | "unknown";
+export type CallingAgent = Pick<SessionState, "handle" | "createdAt" | "sessionId"> | "unknown";
 
 /** Null for a person. `unknown` when no session of yaco holds the agent, or an ancestor cannot be
  * read: then a pane or an id can be those of the agent that started a Codex app-server. */
@@ -209,7 +209,7 @@ export function callingAgent(options: Pick<ResolveWhoamiOptions, "env" | "curren
   if (!knowsAncestors(processes, distances)) return "unknown";
   const match = resolveWhoamiMatch({ env, currentPid, processes, states });
   const session = states.find(({ handle }) => handle === match?.handle);
-  if (session) return { handle: session.handle, createdAt: session.createdAt };
+  if (session) return { handle: session.handle, createdAt: session.createdAt, sessionId: session.sessionId };
   const isAgent = sessionIdEnvKeys(false).some((key) => Boolean(env[key]?.trim()))
     || processes.some(({ pid, args }) => distances.has(pid) && CODEX_APP_SERVER.test(args ?? ""));
   return isAgent ? "unknown" : null;

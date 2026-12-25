@@ -2,7 +2,7 @@ import { closeSync, existsSync, openSync, readSync } from "node:fs";
 import { isUserPrompt } from "./agent-message.ts";
 import { applyPromptEvent, deleteOpenRecords, readMainRecordId, readOpenPromptsSync } from "./prompt-store.ts";
 import { ASYNC_QUESTION_TOOL, QUESTION_TOOLS, type PromptRecord } from "./prompts.ts";
-import { deleteSession, followSession, hasEnded, readStates, sessionOwners, updateState } from "./session-state.ts";
+import { deleteSession, followParentSession, followSession, hasEnded, readStates, sessionOwners, updateState } from "./session-state.ts";
 import { applyBackgroundEvent, backgroundMoment, type BackgroundEvent, type BackgroundMoment } from "./background-store.ts";
 import { claudeJobOf } from "./claude-job.ts";
 import { applyToolEvent } from "./live-store.ts";
@@ -317,6 +317,7 @@ export async function runHookEventForSession(
   // A rename can move the state while the hook waits.
   const moved = found ? null : followSession(before);
   if (moved) written = updateState(moved, change);
+  if (written && written.sessionId !== before.sessionId) followParentSession(before, written);
   if (written && eventName === "UserPromptSubmit" && written.userAt !== before.userAt) await forgetTimer(before, written, input);
   if (written && !isResolvedSessionId(before.sessionId) && (eventName === "SessionStart" || eventName === "UserPromptSubmit")) {
     (await import("./origin.ts")).recordOriginIfResolved(written);

@@ -57,7 +57,7 @@ describe("deriveSessionLineage", () => {
     session("parent", "2026-12-24T00:00:00.000Z");
     writeFileSync(join(dir, ".renamed-parent"), "renamed");
     expect(deriveSessionLineage({ YACO_AGENT_HANDLE: "parent", CLAUDE_CODE_SESSION_ID: "id-renamed" }))
-      .toEqual({ spawnedBy: "agent", parentSession: "renamed", parentCreatedAt: "2026-12-23T00:00:00.000Z" });
+      .toEqual({ spawnedBy: "agent", parentSession: "renamed", parentCreatedAt: "2026-12-23T00:00:00.000Z", parentSessionId: "id-renamed" });
   });
 
   it("records no creation time when it is not known who calls", () => {

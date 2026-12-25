@@ -28,6 +28,7 @@ export interface SessionState {
   spawnedBy?: SpawnedBy;
   parentSession?: string;
   parentCreatedAt?: string;
+  parentSessionId?: string;
   resumedFrom?: string;
   notice?: string;
   userAt?: string;

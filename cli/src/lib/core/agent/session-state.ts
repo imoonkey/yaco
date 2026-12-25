@@ -5,6 +5,7 @@ import { runningToolsRoot } from "./live.ts";
 import { deleteRunningTools, moveRunningTools } from "./live-store.ts";
 import { isOwnerAlive, withLockSync } from "../task/lock.ts";
 import type { SessionState } from "./model.ts";
+import { isParentOf } from "./projection.ts";
 import { deletePrompts, movePrompts } from "./prompt-store.ts";
 import { promptsRoot } from "./prompts.ts";
 
@@ -243,6 +244,13 @@ export function rewriteChildParentSessions(
     rewritten.push(handle);
   }
   return rewritten;
+}
+
+/** The conversation proves a parent that is started again, so its children follow a `/clear`. */
+export function followParentSession(before: SessionState, { createdAt, sessionId }: SessionState): void {
+  for (const child of readStates()) {
+    if (isParentOf(before, child)) updateState(child, (state) => ({ ...state, parentCreatedAt: createdAt, parentSessionId: sessionId }));
+  }
 }
 
 export function isStale(handle: string): boolean {
