@@ -233,7 +233,7 @@ export function GroupTabBar(props: GroupTabBarProps) {
                   : isTasks
                     ? <ListTodo size={13} aria-hidden="true" className="shrink-0" />
                     : <ProviderIcon provider={provider ?? 'terminal'} className="w-3.5 h-3.5 shrink-0" />}
-                <span className="truncate max-w-[120px] pr-0.5">{label}</span>
+                <span className={`truncate max-w-[120px] ${isPreview ? 'pr-0.5' : ''}`}>{label}</span>
                 {suffix && <span className="text-ui-xs ml-0.5 shrink-0" style={{ color: 'var(--sol-text-faint)' }}>{suffix}</span>}
                 {isConflict ? (
                   <span className="w-3 h-3 flex items-center justify-center shrink-0" style={{ color: 'var(--sol-warning)' }} title="File changed on disk"><AlertTriangle size={10} /></span>

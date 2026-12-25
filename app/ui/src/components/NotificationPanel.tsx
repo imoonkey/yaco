@@ -215,7 +215,7 @@ export function NotificationPanel({
   const markAllReadButton = (
     <button
       onClick={(e) => { e.stopPropagation(); onMarkAllRead() }}
-      className="touch-reach text-ui-sm cursor-pointer hover:underline"
+      className="touch-reach pointer-coarse:after:-inset-y-1! text-ui-sm cursor-pointer hover:underline"
       style={{ color: 'var(--sol-text)' }}
     >
       Mark all read
@@ -267,7 +267,7 @@ export function NotificationPanel({
               action={(
                 <button
                   onClick={(e) => { e.stopPropagation(); clearRecent() }}
-                  className="touch-reach text-ui-sm cursor-pointer hover:underline"
+                  className="touch-reach pointer-coarse:after:-inset-y-1! text-ui-sm cursor-pointer hover:underline"
                   style={{ color: 'var(--sol-text)' }}
                 >
                   Clear
