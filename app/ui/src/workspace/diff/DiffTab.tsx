@@ -485,7 +485,7 @@ function DiffToolbar({
   onOpenFile?: () => void
 }) {
   const navGap = isMobile ? 8 : 3
-  const navReach = 'touch-reach pointer-coarse:after:-inset-x-1!'
+  const navReach = isMobile ? 'touch-reach after:-inset-x-1!' : 'touch-reach'
   const navBtnStyle: React.CSSProperties = {
     padding: '0 5px',
     minWidth: isMobile ? 28 : undefined,
@@ -552,7 +552,7 @@ function DiffToolbar({
         </>
       )}
 
-      <span className="font-semibold" style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '0 10px', fontSize: 'var(--text-ui-sm)' }}>
+      <span className="font-semibold" style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '0 10px', minWidth: 0, overflow: 'hidden', fontSize: 'var(--text-ui-sm)' }}>
         <span style={{ color: 'var(--sol-green)' }}>+{parsed.stats.added}</span>
         <span style={{ color: 'var(--sol-red)' }}>-{parsed.stats.deleted}</span>
       </span>
