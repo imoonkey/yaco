@@ -28,7 +28,7 @@ export function isTurnRecord(line: string): boolean {
   if (!/"type":"(user|assistant)"/.test(line)) return false;
   try {
     const entry = JSON.parse(line);
-    return (entry.type === "user" || entry.type === "assistant") && entry.isSidechain !== true && !isLocalRecord(entry);
+    return (entry.type === "user" || entry.type === "assistant") && entry.isSidechain !== true && entry.isMeta !== true && !isLocalRecord(entry);
   } catch {
     return false;
   }

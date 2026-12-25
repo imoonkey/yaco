@@ -982,6 +982,7 @@ describe("waitForAgentCompletion", () => {
 
   it.each([
     ["a command of the TUI", { type: "user", message: { content: "<command-name>/usage</command-name>" } }],
+    ["a caveat before such a command", { type: "user", isMeta: true, message: { content: "<local-command-caveat>x</local-command-caveat>" } }],
     ["a subagent", { type: "user", isSidechain: true, message: { content: "x" } }],
   ])("still tells of the failed turn after a record of %s", async (_, record) => {
     const { handle, cleanup } = waitSandbox({ logLines: [apiError(), JSON.stringify(record)] });

@@ -48,7 +48,7 @@ function renameSessionAndState(target: InputTarget, newName: string): SessionSta
     try {
       if (alive && !readState(newName)) renameSession(newName, oldName);
     } catch {
-      console.error(`Warning: the tmux session is "${newName}" now, but yaco knows it as "${oldName}". Rename it again: yaco agent rename ${oldName} ${newName}`);
+      console.error(`Warning: the tmux session is "${newName}" now, but yaco knows it as "${oldName}". Give the old name back: tmux rename-session -t '=${newName}:' ${oldName}`);
     }
     throw error;
   }
