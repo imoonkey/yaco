@@ -181,6 +181,34 @@ describe('the layout Now', () => {
   })
 })
 
+describe('Now and the graph', () => {
+  const layout = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+
+  it('the keys of the graph do nothing in Now, and the open task stays open in Stacked', async () => {
+    await open()
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse all groups' }))
+    layout('Now')
+    fireEvent.click(within(screen.getByTestId('tasks-now')).getByText('Beta one'))
+    press('C', { shiftKey: true })
+    expect(inPanel().getByText('b-1')).toBeTruthy()
+    layout('Stacked')
+    expect(inPanel().getByText('b-1')).toBeTruthy()
+    expect(selected()).toBe('b-1')
+  })
+
+  it('Now keeps its scroll place, and says when the search has no match', async () => {
+    await open()
+    layout('Now')
+    const list = () => screen.getByTestId('tasks-now')
+    fireEvent.scroll(list(), { target: { scrollTop: 70 } })
+    layout('Stacked')
+    layout('Now')
+    expect(list().scrollTop).toBe(70)
+    fireEvent.change(screen.getByPlaceholderText('Search tasks...'), { target: { value: 'qqqq' } })
+    expect(screen.getByText('No task matches the search')).toBeTruthy()
+  })
+})
+
 describe('links to a task that the graph hides', () => {
   const collapse = (id: string) => fireEvent.click(row(id)!.querySelector('rect[fill="transparent"]')!)
   const search = (text: string) => {

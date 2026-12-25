@@ -228,7 +228,11 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
         searchMatchCount={nowTaskIds ? new Set(nowTaskIds).size : ix.searchMatchIds.size}
         allCollapsed={ix.allCollapsed}
         allExpanded={ix.allExpanded}
-        onSetLayout={ix.setLayout}
+        onSetLayout={(next) => {
+          ix.setLayout(next)
+          // The folds and the filters of the graph can hide a task that Now shows.
+          if (isNow && next !== 'now' && selection) handleNavigate(selection)
+        }}
         onToggleState={ix.handleToggleFilter}
         onToggleWorkset={ix.handleToggleWorkset}
         onSearchChange={ix.setSearchQuery}
@@ -256,7 +260,7 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
       <div className="flex flex-1 overflow-hidden">
         {nowGroups ? (
           <div className="flex-1 min-w-0">
-            <TaskNowList graph={graph} groups={nowGroups} openTaskId={openTaskId} onOpen={handleTaskDoubleClick} />
+            <TaskNowList projectName={projectName} graph={graph} groups={nowGroups} isSearching={!!ix.searchQuery.trim()} openTaskId={openTaskId} onOpen={handleTaskDoubleClick} />
           </div>
         ) : (
         <div ref={containerRef} className="relative flex-1 overflow-hidden">

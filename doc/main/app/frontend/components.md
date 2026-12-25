@@ -73,7 +73,7 @@ TaskScreen — workspace shell: loads task data, owns selectedTaskId/openTaskId
 │   ├── (Now) TaskNowList — what happens now, in the rows, marks and words of the
 │   │     Sessions list (`nowRows.ts`): Needs you, Your turn, Working, Nobody works on
 │   │     it, Blocked, Can start now. A task has a row for each agent that works or
-│   │     waits. A click opens the details, the search keeps the rows that match, and
+│   │     waits, and a group only such rows. A click opens the details, the search keeps the rows that match, and
 │   │     the filters are not in the toolbar. The default on a phone; the desktop starts
 │   │     with Stacked, and each keeps its own choice
 │   ├── (Stacked) TaskGraphCanvas → TaskGraphRows (shared row renderer: section

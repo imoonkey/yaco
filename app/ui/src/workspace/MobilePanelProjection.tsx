@@ -72,10 +72,11 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
 
   const activeDock = panelLayout.mobile.activeDock
   const activePane = mobileDockToPane(activeDock)
-  // How the user came here: back goes the same way, and each pane is there once.
+  // How the user came here: back goes the same way. Each pane is there once, except one that a link
+  // opened: back goes to the pane of that link.
   const [trail, setTrail] = useState<MobilePane[]>(['files'])
   if (trail.at(-1) !== activePane) {
-    const at = trail.indexOf(activePane)
+    const at = trail.at(-1) === mobileBack ? -1 : trail.lastIndexOf(activePane)
     setTrail(at === -1 ? [...trail, activePane] : trail.slice(0, at + 1))
   }
   // From the whole desktop tree: the active instance can be in a group of a sidebar.
@@ -163,8 +164,7 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
         onTouchStartCapture={onInteractionCapture}
         onKeyDownCapture={onInteractionCapture}
       >
-        {trail.slice(1).map((pane, i) => <BackStep key={pane} onBack={() => setMobilePane(trail[i]!)} />)}
-        {mobileBack && <BackStep key={`from:${mobileBack}`} onBack={() => setMobilePane(mobileBack)} />}
+        {trail.slice(1).map((pane, i) => <BackStep key={`${i}:${pane}`} onBack={() => setMobilePane(trail[i]!)} />)}
         {searchOverlay}
         <div
           className="flex-1 min-w-0 flex flex-col relative"

@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { StateMark } from '../components/StateMark'
 import { shortAge } from '../lib/shortAge'
 import { SessionGroupLabel } from '../workspace/SessionGroupLabel'
 import { StateDot } from './shared/StateDot'
 import { NOW_GROUPS, type NowGroup, type NowRow } from './nowRows'
 import type { TaskGraphModel } from './taskGraphModel'
+import { keepTaskPlace, taskPlace } from './taskPlaces'
 
 function Row({ row: { task, agent, look }, group, milestone, isOpen, onOpen }: {
   row: NowRow
@@ -50,9 +51,11 @@ function Row({ row: { task, agent, look }, group, milestone, isOpen, onOpen }: {
   )
 }
 
-export function TaskNowList({ graph, groups, openTaskId, onOpen }: {
+export function TaskNowList({ projectName, graph, groups, isSearching, openTaskId, onOpen }: {
+  projectName: string
   graph: TaskGraphModel
   groups: Map<NowGroup, NowRow[]>
+  isSearching: boolean
   openTaskId?: string | null
   onOpen: (id: string) => void
 }) {
@@ -63,11 +66,18 @@ export function TaskNowList({ graph, groups, openTaskId, onOpen }: {
   }, [])
   const shown = useMemo(() => NOW_GROUPS.filter(group => groups.get(group)!.length > 0), [groups])
 
+  const restoreScroll = useCallback((el: HTMLDivElement | null) => { if (el) el.scrollTop = taskPlace(projectName).nowScrollTop }, [projectName])
+
   if (shown.length === 0) {
-    return <div className="flex h-full items-center justify-center text-ui-md" style={{ color: 'var(--sol-text)' }}>No task runs, waits or can start</div>
+    return <div className="flex h-full items-center justify-center text-ui-md" style={{ color: 'var(--sol-text)' }}>{isSearching ? 'No task matches the search' : 'No task runs, waits or can start'}</div>
   }
   return (
-    <div className="h-full overflow-y-auto py-1" data-testid="tasks-now">
+    <div
+      ref={restoreScroll}
+      className="h-full overflow-y-auto py-1"
+      data-testid="tasks-now"
+      onScroll={e => keepTaskPlace(projectName, { nowScrollTop: e.currentTarget.scrollTop })}
+    >
       {shown.map(group => {
         const rows = groups.get(group)!
         const wait = group === 'Needs you' ? 'needs-you' : group === 'Your turn' ? 'ready' : null

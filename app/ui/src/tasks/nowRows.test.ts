@@ -28,10 +28,18 @@ it('a running task whose agents rest or have no session is one that nobody works
   })).toEqual({ 'Nobody works on it': ['a:idle', 'b'], Blocked: ['c:idle'] })
 })
 
+it('a group has a row for an agent that works or waits, and none for itself', () => {
+  expect(shown({
+    a: entry({ state: 'running', agents: ['asks', 'idle'] }), a1: entry({ parent: 'a', state: 'done' }),
+    b: entry({ state: 'running', agents: ['idle'] }), b1: entry({ parent: 'b', state: 'done' }),
+  })).toEqual({ 'Needs you': ['a:asks'] })
+})
+
 it('a task can start when it and the groups above it wait for nothing', () => {
   expect(shown({
     done: entry({ state: 'done', workset: 'archive' }),
-    open: entry({ depends: ['done'] }),
+    dropped: entry({ state: 'cancelled' }),
+    open: entry({ depends: ['done', 'dropped'] }),
     waits: entry({ depends: ['open'] }),
     group: entry({ depends: ['open'] }),
     child: entry({ parent: 'group' }),
