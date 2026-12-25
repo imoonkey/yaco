@@ -1,3 +1,12 @@
+## 2026-12-25: Commands, menus and answers in Chat
+
+- A command such as `/usage` goes out as it is typed, and does not look like work. When it opens a menu in the terminal, Chat says so and can close it, but only a menu that says that Escape closes it, never a dialog that asks (`yaco agent close-menu`).
+- No message goes into the side question of Claude (`/btw`), and a command that the agent does not know comes back into the draft.
+- Several questions come one at a time, with the digits of the terminal. Words under a permission card go out with the denial ("Deny and send"). An edit shows its changed lines. Escape in the composer stops the agent, Alt+Enter makes a new line.
+- **Fix:** a question in plan mode can be answered in Chat.
+- **Fix:** a click on a schedule right after a save opened the form with the old text.
+- -> See: [chat-view.md](main/app/ui/chat-view.md), [providers.md](main/cli/providers.md#menus)
+
 ## 2026-12-25: Lists that hold still
 
 - **Fix:** with `Cmd` held, the numbers in the Projects list made each row higher, and in the session list they pushed the name (`Cmd+Ctrl`). They stand in the free space before the name now, and nothing moves.
