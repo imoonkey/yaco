@@ -1,23 +1,25 @@
-# Update from 0.1.0 to 0.2.0
+# Update from 0.1.0 to 0.2
+
+From 0.2.0 you need only step 1, and the part about `.env` in step 3.
 
 Let `yaco` commands that still run come to an end first. Agent sessions can stay open.
 
 ## 1. Install
 
 ```bash
-npm install -g yaco-cli@0.2.0 yaco-app@0.2.0
+npm install -g yaco-cli@0.2.1 yaco-app@0.2.1
 yaco install
 ```
 
 npm 12 runs no install script without permission. On Linux, `node-pty` needs its script, or the
-app does not start: use `npm install -g --allow-scripts=node-pty yaco-cli@0.2.0 yaco-app@0.2.0`.
+app does not start: use `npm install -g --allow-scripts=node-pty yaco-cli@0.2.1 yaco-app@0.2.1`.
 
 Restart `yaco-app` and reload each open page. From a clone: pull, run `tools/install.sh`, and
 restart the app.
 
 ## 2. Move the plan of each project
 
-0.2.0 reads only `.yaco/plan` and `.yaco/worktrees`, and no `yaco.toml`. Do this with no agent at
+0.2 reads only `.yaco/plan` and `.yaco/worktrees`, and no `yaco.toml`. Do this with no agent at
 work in the project and nothing to commit (`git status`). If `.yaco/plan` exists already, look at
 it and move it away first.
 

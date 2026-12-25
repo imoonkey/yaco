@@ -21,6 +21,12 @@
 - Limits for the `.gitignore` of a project and for the index of a linked folder. A damaged owner file of a messaging channel binds nobody.
 - -> See: [security.md](main/app/security.md#settings-files)
 
+## 2026-12-24: Child sessions of other projects
+
+- A session that runs in another project is in the list below its parent and in its own project. Counts, bell, channels and History stay with its own project.
+- The worktree of a session is always at the right of its row. In a narrow line the summary gives way first, then the name of the project or worktree, and the name of the session last.
+- -> See: [sessions-and-terminal.md](main/app/ui/workspace/sessions-and-terminal.md)
+
 ## 2026-12-24: Last fixes for 0.2.0
 
 - What is typed while a new agent starts waits for its input box. If it cannot be sent, the page offers it for copying.
