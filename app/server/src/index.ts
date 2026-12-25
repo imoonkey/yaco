@@ -73,7 +73,7 @@ import {
   terminalPaletteFromSearchParams,
   type TerminalPalette,
 } from './lib/terminal-osc.js'
-import { releasePty, resizePty, writePty, type Pty } from './lib/pty-io'
+import { claimWindow, releasePty, resizePty, writePty, type Pty } from './lib/pty-io'
 
 const { isAllowedOrigin, isAllowedHost } = createRequestGuard(process.env)
 
@@ -482,6 +482,7 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, requestedName:
         const msg = JSON.parse(str)
         if (msg.type === 'resize') {
           resizePty(proc, msg.cols, msg.rows)
+          if (msg.claim === true) claimWindow(proc)
           // Shows nothing in the terminal, and tells the page that this socket is alive.
           if (ws.readyState === WebSocket.OPEN) ws.send('')
           return

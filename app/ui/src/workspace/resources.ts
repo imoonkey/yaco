@@ -27,6 +27,9 @@ export interface WorkspaceGitResource {
 
 export interface WorkspaceSessionsResource {
   projectSessions: AgentSession[]
+  /** The sessions that this page started and whose provider does not run yet. */
+  launching: ReadonlySet<string>
+  followStart: (name: string) => Promise<boolean>
   orderedSessions: AgentSession[]
   pinnedSet: Set<string>
   liveSessionHandles: Set<string>
@@ -101,7 +104,7 @@ export function useWorkspaceSessionsResource(
   const { projectName, onSessionsAnswer } = opts
   const { data: rawSessions, refresh: refreshSessions } = useSessions(projectName, onSessionsAnswer)
   const {
-    projectSessions, orderedSessions, pinnedSet, getSessionBadge, getSessionWait,
+    projectSessions, launching, followStart, orderedSessions, pinnedSet, getSessionBadge, getSessionWait,
     handleNewSession, handleContinueSession, killSession, handleRenameSession, togglePin,
     handlePinnedReorder, markSubtreeRead, refreshSessions: refresh,
   } = useWorkspaceSessions({
@@ -124,6 +127,8 @@ export function useWorkspaceSessionsResource(
 
   const sessions = useMemo<WorkspaceSessionsResource>(() => ({
     projectSessions,
+    launching,
+    followStart,
     orderedSessions,
     pinnedSet,
     liveSessionHandles,
@@ -138,7 +143,7 @@ export function useWorkspaceSessionsResource(
     markSubtreeRead,
     refresh,
   }), [
-    projectSessions, orderedSessions, pinnedSet, liveSessionHandles,
+    projectSessions, launching, followStart, orderedSessions, pinnedSet, liveSessionHandles,
     getSessionBadge, getSessionWait, handleNewSession, handleContinueSession, killSession, handleRenameSession,
     togglePin, handlePinnedReorder, markSubtreeRead, refresh,
   ])

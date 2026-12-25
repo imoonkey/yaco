@@ -22,6 +22,7 @@ const wsUrls: string[] = []
 let lastTermOptions: Record<string, unknown> = {}
 /** Every fake socket built, so a test can drive a drop the way the network would. */
 const wsInstances: { readyState: number; onopen: ((e: Event) => void) | null; onmessage: ((e: MessageEvent) => void) | null; onclose: ((e: CloseEvent) => void) | null }[] = []
+const dataHandlers: ((data: string) => void)[] = []
 /** xterm resize listeners, so a test can fire one the way a refit would. */
 const resizeHandlers: ((size: { cols: number; rows: number }) => void)[] = []
 
@@ -95,7 +96,7 @@ vi.mock('@xterm/xterm', () => {
     writeln() { /* no-op */ }
     clear() { /* no-op */ }
     attachCustomKeyEventHandler() { /* no-op */ }
-    onData() { return { dispose: () => undefined } }
+    onData(handler: (data: string) => void) { dataHandlers.push(handler); return { dispose: () => undefined } }
     onResize(handler: (size: { cols: number; rows: number }) => void) {
       resizeHandlers.push(handler)
       return { dispose: () => undefined }
@@ -183,6 +184,7 @@ beforeEach(() => {
   wsSends.length = 0
   wsUrls.length = 0
   resizeHandlers.length = 0
+  dataHandlers.length = 0
   wsInstances.length = 0
   oscHandlers.clear()
   document.documentElement.style.setProperty('--sol-editor-bg', '#fdf6e3')
@@ -423,6 +425,19 @@ describe('Terminal visibility', () => {
     expect(focusSpy).toHaveBeenCalledTimes(1)
   })
 
+  it('reports the focus to the tab that shows it now', async () => {
+    const Terminal = await loadTerminal()
+    const heard: string[] = []
+    const view = (tab: string, visible: boolean) => <Terminal sessionName="session-a" visible={visible} onFocus={() => heard.push(tab)} />
+    const { rerender, container } = render(view('t1', true))
+    await waitFor(() => expect(wsUrls).toHaveLength(1))
+    rerender(view('t1', false))
+    heard.length = 0
+    focusSpy.mockImplementationOnce(() => { container.querySelector('.xterm-screen')!.dispatchEvent(new FocusEvent('focusin', { bubbles: true })) })
+    rerender(view('t3', true))
+    expect(new Set(heard)).toEqual(new Set(['t3']))
+  })
+
   it('gives up the focus when it is hidden', async () => {
     const Terminal = await loadTerminal()
     const { rerender } = render(<Terminal sessionName="session-a" visible />)
@@ -477,7 +492,7 @@ describe('Terminal visibility', () => {
         Object.assign(socket, { readyState: 3, onopen: null })
         socket.onclose?.({ code: 1006 } as CloseEvent)
         // Up to the next socket, before its own open event.
-        for (let ms = 0; ms < 30_000 && wsInstances.at(-1) === socket; ms++) vi.advanceTimersByTime(1)
+        while (wsInstances.at(-1) === socket && vi.getTimerCount() > 0) vi.advanceTimersToNextTimer()
       }
       expect(onDisconnect.mock.calls.length > 0).toBe(answers)
     } finally {
@@ -613,13 +628,39 @@ describe('Terminal in a page that was in the background', () => {
     expect(wsInstances, 'the canceled backoff makes no second socket').toHaveLength(8)
   })
 
+  it('attaches again at once after a lost connection, and then waits longer each time', async () => {
+    const Terminal = await loadTerminal()
+    render(<Terminal sessionName="session-a" />)
+    vi.advanceTimersByTime(0)
+    drop()
+    vi.advanceTimersByTime(0)
+    expect(wsInstances).toHaveLength(2)
+
+    Object.assign(wsInstances[1], { onopen: null }) // No server answers.
+    drop()
+    vi.advanceTimersByTime(499)
+    expect(wsInstances, 'the pages do not all come back at the same time').toHaveLength(2)
+    vi.advanceTimersByTime(1_001)
+    expect(wsInstances).toHaveLength(3)
+  })
+
+  it('does not attach at once to a server that is overloaded', async () => {
+    const Terminal = await loadTerminal()
+    render(<Terminal sessionName="session-a" />)
+    vi.advanceTimersByTime(0)
+    wsInstances[0].readyState = 3
+    wsInstances[0].onclose?.({ code: 4002 } as CloseEvent)
+    vi.advanceTimersByTime(2_499)
+    expect(wsInstances).toHaveLength(1)
+  })
+
   it('writes to a socket that looks open, so that a dead one closes', async () => {
     const Terminal = await loadTerminal()
     render(<Terminal sessionName="session-a" />)
     setHidden(true)
     wsSends.length = 0
     setHidden(false)
-    expect(wsSends.map(s => JSON.parse(s).type)).toEqual(['resize'])
+    expect(wsSends.map(s => JSON.parse(s))).toEqual([expect.objectContaining({ type: 'resize', claim: true })])
     expect(wsInstances).toHaveLength(1)
   })
 
@@ -633,7 +674,7 @@ describe('Terminal in a page that was in the background', () => {
     setHidden(true)
     setHidden(false)
     rerender(<Terminal sessionName="session-a" sendTextKey={1} sendText="paste" />)
-    vi.advanceTimersByTime(4_999)
+    vi.advanceTimersByTime(999)
     expect(wsInstances).toHaveLength(1)
     expect(wsSends.some(s => s.includes('paste'))).toBe(false)
     vi.advanceTimersByTime(1)
@@ -660,7 +701,7 @@ describe('Terminal in a page that was in the background', () => {
     setHidden(true)
     setHidden(false)
     for (let i = 0; i < 5; i++) {
-      vi.advanceTimersByTime(4_000)
+      vi.advanceTimersByTime(900)
       wsInstances[0].onmessage?.({ data: 'output' } as MessageEvent)
     }
     expect(wsInstances).toHaveLength(1)
@@ -683,6 +724,26 @@ describe('Terminal in a page that was in the background', () => {
     expect(wsInstances).toHaveLength(2)
     vi.advanceTimersByTime(1)
     expect(wsSends.filter(s => s.includes('paste'))).toHaveLength(1)
+  })
+
+  it.each([
+    ['four times its first answer', 600, 2_400],
+    ['five seconds at most', 3_000, 5_000],
+  ])('a slow connection gets more time: %s', async (_, first, limit) => {
+    const Terminal = await loadTerminal()
+    render(<Terminal sessionName="session-a" />)
+    const [ws] = wsInstances
+    ws.onopen!(new Event('open'))
+    ws.onopen = null
+    vi.setSystemTime(Date.now() + first)
+    ws.onmessage!({ data: '' } as MessageEvent)
+    vi.advanceTimersByTime(0)
+    setHidden(true)
+    setHidden(false)
+    vi.advanceTimersByTime(limit - 1)
+    expect(wsInstances).toHaveLength(1)
+    vi.advanceTimersByTime(1)
+    expect(wsInstances).toHaveLength(2)
   })
 
   it('keeps a socket that answers', async () => {
@@ -879,6 +940,9 @@ describe('Input while the socket is not open', () => {
   it('keys that wait for the check of a good socket all arrive, also after a slow answer', async () => {
     const Terminal = await loadTerminal()
     const { rerender } = render(<Terminal sessionName="session-a" />)
+    open()
+    vi.setSystemTime(Date.now() + 1_500) // A slow connection.
+    message('')
     vi.advanceTimersByTime(0)
     rerender(<Terminal sessionName="session-a" visible={false} />)
     rerender(<Terminal sessionName="session-a" visible />)
@@ -934,6 +998,34 @@ describe('Input while the socket is not open', () => {
     open()
     repaint()
     expect(sent()).toEqual(['text-paste:dictated'])
+  })
+
+  it('keys and a paste wait for the start of the provider, however long it takes', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" holdsInput />)
+    open()
+    repaint()
+    pressLeft()
+    rerender(<Terminal sessionName="session-a" holdsInput sendText="dictated" sendTextKey={1} />)
+    vi.advanceTimersByTime(4_000)
+    repaint()
+    expect(sent()).toEqual([])
+    rerender(<Terminal sessionName="session-a" sendText="dictated" sendTextKey={1} />)
+    expect(sent()).toEqual(['input:\x1bOD', 'text-paste:dictated'])
+    pressLeft()
+    expect(sent()).toHaveLength(3)
+  })
+
+  it('xterm answers tmux during the start, and the mouse is not kept', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" holdsInput />)
+    open()
+    repaint()
+    const replies = ['\x1b[?1;2c', '\x1b[>0;276;0c', '\x1bP>|xterm.js(6.0)\x1b\\', '\x1b]11;rgb:fd/f6/e3\x1b\\']
+    for (const data of [...replies, '\x1b[<64;10;5M', '\x1bP', 'a', '\r']) dataHandlers[0](data)
+    expect(sent()).toEqual(replies.map(data => `input:${data}`))
+    rerender(<Terminal sessionName="session-a" />)
+    expect(sent().slice(replies.length)).toEqual(['input:\x1bP', 'input:a', 'input:\r'])
   })
 
   it('a paste for one session does not reach the next one', async () => {

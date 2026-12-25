@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { PENDING_SESSION_ID, UPLOAD_MAX_PER_MESSAGE } from '../lib/constants'
 import { getHistory } from '../lib/history'
-import { answerAgentSession, closeAgentSession, interruptAgentSession, queryAgentStatus, readSessionsFromStateFiles, readAllSessionsFromStateFiles, renameAgentSession, sendToSession, startAgentSession, type AgentSessionState } from '../lib/agent'
+import { answerAgentSession, closeAgentSession, interruptAgentSession, queryAgentStatus, readSessionsFromStateFiles, readAllSessionsFromStateFiles, renameAgentSession, sendToSession, openAgentSession, type AgentSessionState } from '../lib/agent'
 import { YacoCommandError } from '../lib/yaco-cli'
 import { loadProjects } from '../lib/projects'
 import { computeProjectSessionCounts } from '../lib/session-counts'
@@ -77,6 +77,23 @@ async function buildSessionsResponse(projectName: string | null): Promise<unknow
   return [...enriched, ...filteredShell.map(s => ({ ...s, summary: '' }))]
 }
 
+/** A page asks for the result right after the start: it is kept for this long. */
+const START_RESULT_MS = 60_000
+/** The starts whose session can be attached, with their error when there is one. */
+const starts = new Map<string, Promise<string | null>>()
+
+async function openSession(...args: Parameters<typeof openAgentSession>): Promise<string> {
+  const { handle, started } = await openAgentSession(...args)
+  const result = started.then(() => null, (e: unknown) => (e instanceof Error ? e.message : String(e)))
+  starts.set(handle, result)
+  void result.then(() => {
+    signalSessionsChange()
+    setTimeout(() => { if (starts.get(handle) === result) starts.delete(handle) }, START_RESULT_MS).unref()
+  })
+  signalSessionsChange()
+  return handle
+}
+
 const withState = createMiddleware<{ Variables: { state: AgentSessionState } }>(async (c, next) => {
   const handle = c.req.param('handle') ?? ''
   if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
@@ -120,12 +137,16 @@ app.post('/start', requireJson, async (c) => {
       if (existing) return c.json({ name: existing.name })
     }
 
-    const { handle } = await startAgentSession(provider, name, cwd, prompt, resumeId)
-    signalSessionsChange()
-    return c.json({ name: handle })
+    return c.json({ name: await openSession(provider, name, cwd, prompt, resumeId) })
   } catch (e) {
     return c.json({ error: String(e) }, 500)
   }
+})
+
+/** Answers when the provider runs, or with the error of its start. */
+app.get('/:handle/started', async (c) => {
+  const error = await starts.get(c.req.param('handle'))
+  return error ? fail(c, 500, error) : c.json({})
 })
 
 app.post('/:handle/continue', requireJson, async (c) => {
@@ -140,9 +161,7 @@ app.post('/:handle/continue', requireJson, async (c) => {
   try {
     const prompt = await buildContinuePrompt(state)
     if (!prompt) return fail(c, 409, 'the session has no transcript yet')
-    const started = await startAgentSession(body.provider, undefined, state.sessionPath, prompt)
-    signalSessionsChange()
-    return c.json({ name: started.handle })
+    return c.json({ name: await openSession(body.provider, undefined, state.sessionPath, prompt) })
   } catch (e) {
     return fail(c, e instanceof TranscriptChanged ? 409 : 500, e instanceof Error ? e.message : String(e))
   }

@@ -2,6 +2,7 @@ import { spawn } from 'child_process'
 import { existsSync } from 'fs'
 import { readdir, readFile } from 'fs/promises'
 import { join } from 'path'
+import { setTimeout as sleep } from 'timers/promises'
 import {
   buildDefaultSessionName,
   isPathDescendantOrEqual,
@@ -11,6 +12,7 @@ import {
   toSessionRow,
   type AgentSessionRow,
 } from 'yaco-cli/core/agent'
+import { paneTarget } from 'yaco-cli/core/agent/tmux-escape'
 import type { Project } from './projects'
 import { validateSessionName } from './session-names'
 import { readSessionState } from './session-state'
@@ -171,8 +173,10 @@ export async function inspectSessionMessages(handle: string, args: string[]): Pr
   return spawnOutput(YACO_PATH, ['agent', 'messages', handle, ...args], YACO_AGENT_COMMAND_TIMEOUT_MS)
 }
 
-const STATE_POLL_MS = 200
-const STATE_POLL_TIMEOUT_MS = 10_000
+const START_POLL_MS = 50
+const OPEN_TIMEOUT_MS = 10_000
+/** Longer than the CLI waits for a provider behind a slow login shell. */
+const START_TIMEOUT_MS = 45_000
 
 function assertKnownAgentProvider(provider: string): void {
   const catalog = providerCatalog()
@@ -198,29 +202,45 @@ async function reserveHandle(name: string): Promise<string> {
   }
 }
 
-/** Returns when the state file has the PID; the CLI goes on in the background. The handle is
+type StartedSession = { handle: string; sessionId: string }
+
+/** `started` settles when the state file has the PID of the provider, or the start failed. */
+type OpenedSession = { handle: string; started: Promise<StartedSession> }
+
+/** Returns when the state file has the PID; the CLI goes on in the background. */
+export async function startAgentSession(...args: Parameters<typeof openAgentSession>): Promise<StartedSession> {
+  return (await openAgentSession(...args)).started
+}
+
+/** Returns when a terminal can attach, while a login shell still prepares the provider. The handle is
  * chosen here, because other sessions can start in the same folder at the same time. */
-export async function startAgentSession(
+export async function openAgentSession(
   provider: string,
   name: string | undefined,
   cwd: string,
   prompt?: string,
   resumeId?: string,
-): Promise<{ handle: string; sessionId: string }> {
+): Promise<OpenedSession> {
   assertKnownAgentProvider(provider)
   const requested = name || buildDefaultSessionName(provider)
   validateSessionName(requested)
   const handle = await reserveHandle(requested)
   try {
-    return await startWithHandle(provider, handle, cwd, prompt, resumeId)
+    return await openWithHandle(provider, handle, cwd, prompt, resumeId)
   } finally {
     reservedHandles.delete(handle)
   }
 }
 
-async function startWithHandle(
+/** The CLI sets `mouse` last, after the options that a client draws by. */
+async function hasTerminal(handle: string): Promise<boolean> {
+  return spawnOutput('tmux', ['show-options', '-v', '-t', paneTarget(handle), 'mouse'], YACO_AGENT_COMMAND_TIMEOUT_MS)
+    .then(value => value.trim() === 'on', () => false)
+}
+
+async function openWithHandle(
   provider: string, handle: string, cwd: string, prompt?: string, resumeId?: string,
-): Promise<{ handle: string; sessionId: string }> {
+): Promise<OpenedSession> {
   const args: string[] = ['agent', 'start', provider, '--json']
   if (resumeId) {
     args.push('--resume', resumeId)
@@ -243,20 +263,27 @@ async function startWithHandle(
   let exitCode: number | null = null
   let stderr = ''
   proc.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString() })
-  proc.on('close', (code) => { exitCode = code })
+  proc.on('close', (code) => { exitCode = code ?? 1 })
 
-  const deadline = Date.now() + STATE_POLL_TIMEOUT_MS
-  while (Date.now() < deadline) {
-    if (exitCode !== null && exitCode !== 0) {
-      throw new Error(`yaco agent start exit ${exitCode}: ${parseFailure(stderr)?.message ?? stderr}`)
+  const poll = async <T>(look: (state: AgentSessionState) => T | null | Promise<T | null>, limitMs: number): Promise<T> => {
+    const deadline = Date.now() + limitMs
+    while (Date.now() < deadline) {
+      if (exitCode !== null && exitCode !== 0) {
+        throw new Error(`yaco agent start exit ${exitCode}: ${parseFailure(stderr)?.message ?? stderr}`)
+      }
+      const state = await readSessionState(handle)
+      // A start of another process can take the handle after the check. A resume can tell.
+      const seen = state && (!resumeId || state.sessionId === resumeId) ? await look(state) : null
+      if (seen !== null) return seen
+      await sleep(START_POLL_MS)
     }
-    const state = await readSessionState(handle)
-    // A start of another process can take the handle after the check. A resume can tell.
-    if (state && state.pid > 0 && (!resumeId || state.sessionId === resumeId)) return { handle, sessionId: state.sessionId ?? '' }
-    await new Promise(r => setTimeout(r, STATE_POLL_MS))
+    throw new Error('timeout waiting for session tmux process')
   }
 
-  throw new Error('timeout waiting for session tmux process')
+  await poll(async state => (state.pid > 0 || await hasTerminal(handle) ? true : null), OPEN_TIMEOUT_MS)
+  // The CLI also ends well when it found no PID behind a slow login shell.
+  const started = poll(state => (state.pid > 0 || exitCode === 0 ? { handle, sessionId: state.sessionId ?? '' } : null), START_TIMEOUT_MS)
+  return { handle, started }
 }
 
 export async function queryAgentStatus(cwd: string): Promise<AgentSession[]> {

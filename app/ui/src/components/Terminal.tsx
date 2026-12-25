@@ -94,8 +94,11 @@ const WS_PRESSURE_INITIAL_MS = 5000
 const WS_PRESSURE_MAX_MS = 60000
 const WS_PRESSURE_CLOSE_CODE = 4002
 const HELD_KEY_MS = 2000
-/** How long a socket has to answer after the return to the page. */
-const SOCKET_ANSWER_MS = 5000
+/** How long a socket has to answer after the return to the page: some times its first answer,
+ *  which includes the attach, between these limits. */
+const SOCKET_ANSWER_TIMES = 4
+const SOCKET_ANSWER_MIN_MS = 1000
+const SOCKET_ANSWER_MAX_MS = 5000
 /** The server refuses a larger text paste (`MAX_TERMINAL_TEXT_PASTE_BYTES`). */
 const MAX_PASTE_BYTES = 1_000_000
 const TERMINAL_SCROLLBACK_ROWS = 0
@@ -159,6 +162,8 @@ interface TerminalProps {
   /** True while this pane has the workspace focus. To get it takes the keyboard focus
    *  too, as `takesFocus` allows. */
   focused?: boolean
+  /** The provider does not run yet: input waits, because the login shell before it would read it. */
+  holdsInput?: boolean
   onInteract?: () => void
   onFocus?: () => void
   onCloseRequest?: () => void
@@ -186,6 +191,10 @@ function suppressOscColorReportQuery(data: string, provider?: string): boolean {
   if (!isOscColorReportQuery(data)) return false
   return getProviderUi(provider).terminal.suppressOscColorReportQuery
 }
+
+/** What xterm answers to a question of tmux, which waits for it only some seconds. */
+const isTerminalReply = (data: string) => data[0] === '\x1b' && /^(\[[?>]|[P\]].)/s.test(data.slice(1))
+const isMouseReport = (data: string) => data[0] === '\x1b' && /^\[[<M]/.test(data.slice(1))
 
 const NO_MODIFIERS: Modifiers = { ctrl: false, shift: false, meta: false }
 
@@ -228,7 +237,7 @@ function buildWsUrl(sessionName: string, cols: number, rows: number, palette: Te
   return `${proto}//${host}/ws/terminal/${encodeURIComponent(sessionName)}?${params.toString()}`
 }
 
-export function Terminal({ sessionName, projectName, provider, visible = true, takesFocus = true, focused = false, onInteract, onFocus, onCloseRequest, onDisconnect, sendText, sendTextKey, onOpenCompose }: TerminalProps) {
+export function Terminal({ sessionName, projectName, provider, visible = true, takesFocus = true, focused = false, holdsInput = false, onInteract, onFocus, onCloseRequest, onDisconnect, sendText, sendTextKey, onOpenCompose }: TerminalProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<XTerm | null>(null)
   const wsRef = useRef<WebSocket | null>(null)
@@ -269,18 +278,34 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   // The server can still refuse an open socket, and until tmux draws, a key goes to the
   // attach itself. The first output proves the attach.
   const attachedRef = useRef(false)
+  const holdsInputRef = useRef(holdsInput)
   const transmit = useCallback((input: TerminalInput) => {
     const ws = wsRef.current
     const alive = ws !== null && ws.readyState <= WebSocket.OPEN
-    if (alive && attachedRef.current) ws.send(JSON.stringify(input))
+    const isKey = input.type === 'input'
+    if (holdsInputRef.current && isKey && isMouseReport(input.data)) return
+    const isHeld = holdsInputRef.current && !(isKey && isTerminalReply(input.data))
+    if (alive && attachedRef.current && !isHeld) ws.send(JSON.stringify(input))
     else if (alive || input.type !== 'input') heldInputRef.current.push({ input, at: Date.now() })
   }, [])
 
+  /** Send the held input, without the keys that are too old for this screen unless `keepsKeys`. */
+  const releaseInput = useCallback((ws: WebSocket, keepsKeys: boolean) => {
+    if (holdsInputRef.current) return
+    for (const { input, at } of heldInputRef.current.splice(0)) {
+      if (input.type !== 'input' || keepsKeys || Date.now() - at < HELD_KEY_MS) ws.send(JSON.stringify(input))
+    }
+  }, [])
+  useEffect(() => {
+    holdsInputRef.current = holdsInput
+    if (!holdsInput && attachedRef.current && wsRef.current?.readyState === WebSocket.OPEN) releaseInput(wsRef.current, true)
+  }, [holdsInput, releaseInput])
+
   /** The `resize` messages of this socket that the server did not answer yet. */
   const unansweredRef = useRef(0)
-  const sendSize = useCallback((ws: WebSocket, { cols, rows }: XTerm) => {
+  const sendSize = useCallback((ws: WebSocket, { cols, rows }: XTerm, isShownAgain?: true) => {
     unansweredRef.current++
-    ws.send(JSON.stringify({ type: 'resize', cols, rows }))
+    ws.send(JSON.stringify({ type: 'resize', cols, rows, claim: isShownAgain }))
   }, [])
 
   const sendInput = useCallback((data: string) => {
@@ -323,21 +348,13 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     termRef.current?.focus()
   }, [sendText, sendTextKey, pasteText])
 
-  useEffect(() => {
+  // A layout effect, before the one that takes the focus: that calls `onFocus` of this render.
+  useLayoutEffect(() => {
     onInteractRef.current = onInteract
-  }, [onInteract])
-
-  useEffect(() => {
     onFocusRef.current = onFocus
-  }, [onFocus])
-
-  useEffect(() => {
     onCloseRequestRef.current = onCloseRequest
-  }, [onCloseRequest])
-
-  useEffect(() => {
     onDisconnectRef.current = onDisconnect
-  }, [onDisconnect])
+  }, [onInteract, onFocus, onCloseRequest, onDisconnect])
 
   // Wait for container to have real dimensions before initializing xterm.
   // On PWA cold start, flex layout may not have settled yet — opening
@@ -625,6 +642,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null
     let stableTimer: ReturnType<typeof setTimeout> | null = null
     let answerTimer: ReturnType<typeof setTimeout> | undefined
+    let firstAnswerMs: number | null = null
     let failCount = 0
     // Tries that no server answered. They end no session, so they have no limit.
     let outageCount = 0
@@ -653,11 +671,14 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       wsRef.current = ws
       attachedRef.current = false
       unansweredRef.current = 0
+      firstAnswerMs = null
+      let openedAt = 0
       let opened = false
       let drawn = false
 
       ws.onopen = () => {
         opened = true
+        openedAt = Date.now()
         outageCount = 0
         if (disposed) { ws.close(); return }
         // Hidden while this socket was still CONNECTING: the attach has already
@@ -685,7 +706,10 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
         // can be from before a sleep, or they can hold the last answer back on a slow link:
         // the wait starts again.
         const isAnswer = event.data === ''
-        if (isAnswer && wsRef.current === ws) unansweredRef.current--
+        if (isAnswer && wsRef.current === ws) {
+          unansweredRef.current--
+          firstAnswerMs ??= Date.now() - openedAt
+        }
         const isEarlierAnswer = isAnswer && unansweredRef.current > 0
         const wasAttached = drawn
         if (!isAnswer) drawn = true
@@ -697,9 +721,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
         if (drawn && !isEarlierAnswer && !attachedRef.current && wsRef.current === ws && ws.readyState === WebSocket.OPEN) {
           attachedRef.current = true
           // After a check of this socket the screen is still the one that the keys were meant for.
-          for (const { input, at } of heldInputRef.current.splice(0)) {
-            if (input.type !== 'input' || wasAttached || Date.now() - at < HELD_KEY_MS) ws.send(JSON.stringify(input))
-          }
+          releaseInput(ws, wasAttached)
         }
         term!.write(typeof event.data === 'string' ? event.data : new Uint8Array(event.data))
       }
@@ -743,23 +765,24 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       }
       const base = pressureMode ? WS_PRESSURE_INITIAL_MS : WS_RECONNECT_INITIAL_MS
       const cap = pressureMode ? WS_PRESSURE_MAX_MS : WS_RECONNECT_MAX_MS
-      const delay = Math.min(base * Math.pow(2, attempt - 1), cap)
-      const jitter = delay * (0.5 + Math.random())
+      const backoff = Math.min(base * Math.pow(2, attempt - 1), cap) * (0.5 + Math.random())
+      const atOnce = answered && attempt === 1 && !pressureMode
       reconnectTimer = setTimeout(() => {
         reconnectTimer = null
         if (disposed) return
         createWs()
-      }, jitter)
+      }, atOnce ? 0 : backoff)
     }
 
     function awaitAnswer(ws: WebSocket) {
       clearTimeout(answerTimer)
+      const limit = Math.min(Math.max(SOCKET_ANSWER_TIMES * (firstAnswerMs ?? Infinity), SOCKET_ANSWER_MIN_MS), SOCKET_ANSWER_MAX_MS)
       answerTimer = setTimeout(() => {
         answerTimer = undefined
         if (document.hidden || wsRef.current !== ws || ws.readyState !== WebSocket.OPEN) return
         ws.close()
         createWs()
-      }, SOCKET_ANSWER_MS)
+      }, limit)
     }
 
     // The server drops a client that sleeps, and the close can be lost on the way: this
@@ -767,7 +790,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     // for a sign of life, so that a paste is not lost.
     function probe(ws: WebSocket) {
       attachedRef.current = false
-      sendSize(ws, term!)
+      sendSize(ws, term!, true)
       awaitAnswer(ws)
     }
 
@@ -818,7 +841,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       wsRef.current = null
       heldInputRef.current = []
     }
-  }, [sessionName, containerReady, projectName, sendSize])
+  }, [sessionName, containerReady, projectName, sendSize, releaseInput])
 
   // Becoming the visible pane: take keyboard focus (a keep-alive pane is not
   // remounted on a tab switch, so nothing else would move focus into it), hand the

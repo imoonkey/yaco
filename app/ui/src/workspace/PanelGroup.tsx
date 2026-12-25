@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { PanelHost } from './PanelHost'
 import { GroupTabBar } from './GroupTabBar'
 import { DropOverlay } from './DropOverlay'
@@ -7,7 +7,7 @@ import {
   type PanelId, type SplitSide,
 } from './context'
 import type { PaneMarker } from './panelInstance'
-import { collectIds, editorInstancesInOrder, editorTabView, groupCount, mountedTabs, regionsOf, tabIdToPath } from './panelLayoutModel'
+import { collectIds, editorInstancesInOrder, editorTabView, groupBodies, groupCount, regionsOf, tabIdToPath, type GroupBody } from './panelLayoutModel'
 import { editorTabByInstance } from '../hooks/useLayoutState'
 import type { LayoutNode, TabsNode } from '../hooks/workspaceTypes'
 import type { Region } from './dndGeometry'
@@ -21,6 +21,40 @@ export type PanelGroupProps = {
 
 // Each kept terminal costs a tmux client and a PTY on the server.
 const MAX_MOUNTED_BODIES = 6
+const PARK_MS = 5 * 60_000
+
+/** One mounted body. `visibility` and not `display`, so that xterm keeps its cell size, and out of
+ *  the viewport, where xterm draws nothing. `inert`,
+ *  because Chromium still sends keys to a focused element that is only invisible. A hidden one has no
+ *  pane markers: exactly one leaf per group may have them. */
+function MountedBody({ body: { key, instanceId, kind, session, tab }, isActive, marker, onParkEnd }: {
+  body: GroupBody
+  isActive: boolean
+  marker: PaneMarker | null
+  onParkEnd: (key: string) => void
+}) {
+  const isParked = tab === null
+  const end = useCallback(() => onParkEnd(key), [onParkEnd, key])
+  useEffect(() => {
+    if (!isParked) return
+    const timer = setTimeout(end, PARK_MS)
+    return () => clearTimeout(timer)
+  }, [isParked, end])
+  return (
+    <div
+      data-instance-id={isActive ? instanceId : undefined}
+      data-panel-leaf={isActive ? kind : undefined}
+      data-focused={(isActive && marker?.focused) || undefined}
+      data-active={(isActive && marker?.active) || undefined}
+      inert={!isActive}
+      className={isActive
+        ? 'flex flex-col flex-1 min-w-0 min-h-0'
+        : 'absolute inset-0 flex flex-col invisible -translate-x-[100vw]'}
+    >
+      <PanelHost id={kind} instanceId={instanceId} visible={isActive} parked={isParked ? { session, end } : undefined} />
+    </div>
+  )
+}
 
 export function PanelGroup({ group, sizing, isMain, markerFor }: PanelGroupProps) {
   const selection = useWorkspaceSelection()
@@ -84,12 +118,18 @@ export function PanelGroup({ group, sizing, isMain, markerFor }: PanelGroupProps
     void commands.saveFile(path, file.draft ?? file.serverContent ?? '')
   }, [commands])
 
-  // Set during the render, not in an effect: the mounted tabs must not be one frame late.
-  const [visitOrder, setVisitOrder] = useState<string[]>([group.activeTab])
-  if (visitOrder[0] !== group.activeTab) {
-    setVisitOrder([group.activeTab, ...visitOrder.filter((id) => id !== group.activeTab)])
+  // Set during the render, not in an effect: the mounted bodies must not be one frame late.
+  const [lastBodies, setLastBodies] = useState<GroupBody[]>([])
+  const bodies = groupBodies(group.tabs, group.activeTab, selection.terminalBindings, lastBodies, MAX_MOUNTED_BODIES)
+  if (bodies.length !== lastBodies.length || bodies.some(({ key, tab, session }, i) => key !== lastBodies[i].key || tab !== lastBodies[i].tab || session !== lastBodies[i].session)) {
+    setLastBodies(bodies)
   }
-  const mounted = mountedTabs(group.tabs, group.activeTab, visitOrder, MAX_MOUNTED_BODIES)
+  const endPark = useCallback((key: string) => setLastBodies((last) => last.filter((body) => body.key !== key)), [])
+  // In the order of the tabs: a move in the DOM takes the focus away.
+  const mounted = [
+    ...group.tabs.flatMap((tab) => bodies.find((body) => body.tab === tab) ?? []),
+    ...bodies.filter((body) => body.tab === null),
+  ]
 
   const activeTabNode = group.tabs.find((t) => t.instanceId === group.activeTab) ?? null
   const marker = activeTabNode ? markerFor(activeTabNode.kind, activeTabNode.instanceId) : null
@@ -139,27 +179,15 @@ export function PanelGroup({ group, sizing, isMain, markerFor }: PanelGroupProps
         onMoveTabToSplit={commands.moveTabToSplit}
         onMoveGroup={commands.moveGroup}
       >
-        {mounted.map((tab) => {
-          const isActive = tab.instanceId === group.activeTab
-          // `visibility` and not `display`, so that xterm keeps its cell size. `inert`, because
-          // Chromium still sends keys to a focused element that is only invisible. No pane markers:
-          // exactly one leaf per group may have them.
-          return (
-            <div
-              key={tab.instanceId}
-              data-instance-id={isActive ? tab.instanceId : undefined}
-              data-panel-leaf={isActive ? tab.kind : undefined}
-              data-focused={(isActive && marker?.focused) || undefined}
-              data-active={(isActive && marker?.active) || undefined}
-              inert={!isActive}
-              className={isActive
-                ? 'flex flex-col flex-1 min-w-0 min-h-0'
-                : 'absolute inset-0 flex flex-col invisible'}
-            >
-              <PanelHost id={tab.kind} instanceId={tab.instanceId} visible={isActive} />
-            </div>
-          )
-        })}
+        {mounted.map((body) => (
+          <MountedBody
+            key={body.key}
+            body={body}
+            isActive={body.tab !== null && body.instanceId === group.activeTab}
+            marker={marker}
+            onParkEnd={endPark}
+          />
+        ))}
       </DropOverlay>
     </div>
   )
