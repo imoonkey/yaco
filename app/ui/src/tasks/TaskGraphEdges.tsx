@@ -9,46 +9,29 @@ const COLORS = {
   cycle: 'var(--sol-red)',
 }
 
-function isActiveEdge(edge: LayoutEdge, highlight: HighlightModel): boolean {
-  if (highlight.activeEdgeIds.has(edge.id)) return true
-  return edge.originalEdgeIds?.some(id => highlight.activeEdgeIds.has(id)) ?? false
-}
+const isIn = (edge: LayoutEdge, edgeIds: Set<string>) =>
+  edgeIds.has(edge.id) || !!edge.originalEdgeIds?.some(id => edgeIds.has(id))
 
-function isDirectEdge(edge: LayoutEdge, highlight: HighlightModel): boolean {
-  if (highlight.directEdgeIds.has(edge.id)) return true
-  return edge.originalEdgeIds?.some(id => highlight.directEdgeIds.has(id)) ?? false
-}
-
-function edgeColor(edge: LayoutEdge, highlight: HighlightModel): string {
-  if (edge.isCycle) return COLORS.cycle
-  if (!highlight.dimUnrelated || !isActiveEdge(edge, highlight)) return COLORS.default
-
-  if (highlight.upstreamTaskIds.has(edge.sourceId)) return COLORS.upstream
-  if (highlight.downstreamTaskIds.has(edge.targetId)) return COLORS.downstream
-  return COLORS.default
+function edgeKind(edge: LayoutEdge, highlight: HighlightModel): keyof typeof COLORS {
+  if (edge.isCycle) return 'cycle'
+  if (!highlight.dimUnrelated || !isIn(edge, highlight.activeEdgeIds)) return 'default'
+  if (highlight.upstreamTaskIds.has(edge.sourceId)) return 'upstream'
+  if (highlight.downstreamTaskIds.has(edge.targetId)) return 'downstream'
+  return 'default'
 }
 
 function edgeOpacity(edge: LayoutEdge, highlight: HighlightModel): number {
   if (edge.isCycle) return 0.7
   if (!highlight.dimUnrelated) return 0.45
-  if (isDirectEdge(edge, highlight)) return 0.95
-  if (isActiveEdge(edge, highlight)) return 0.28
+  if (isIn(edge, highlight.directEdgeIds)) return 0.95
+  if (isIn(edge, highlight.activeEdgeIds)) return 0.28
   return 0.06
 }
 
 function edgeWidth(edge: LayoutEdge, highlight: HighlightModel): number {
   if (!highlight.dimUnrelated) return 1.5
-  if (isDirectEdge(edge, highlight)) return 2.2
+  if (isIn(edge, highlight.directEdgeIds)) return 2.2
   return 1
-}
-
-function markerRef(edge: LayoutEdge, highlight: HighlightModel): string {
-  if (edge.isCycle) return 'url(#arrow-cycle)'
-  if (highlight.dimUnrelated && isActiveEdge(edge, highlight)) {
-    if (highlight.upstreamTaskIds.has(edge.sourceId)) return 'url(#arrow-upstream)'
-    if (highlight.downstreamTaskIds.has(edge.targetId)) return 'url(#arrow-downstream)'
-  }
-  return 'url(#arrow-default)'
 }
 
 function getEdgeMidpoint(path: string): { x: number; y: number } | null {
@@ -67,34 +50,25 @@ export function TaskGraphEdges({ edges, highlight }: {
   return (
     <g data-layer="edges">
       <defs>
-        <marker id="arrow-default" viewBox="0 0 6 6" refX="6" refY="3"
-          markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 0 L 6 3 L 0 6 z" fill={COLORS.default} />
-        </marker>
-        <marker id="arrow-upstream" viewBox="0 0 6 6" refX="6" refY="3"
-          markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 0 L 6 3 L 0 6 z" fill={COLORS.upstream} />
-        </marker>
-        <marker id="arrow-downstream" viewBox="0 0 6 6" refX="6" refY="3"
-          markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 0 L 6 3 L 0 6 z" fill={COLORS.downstream} />
-        </marker>
-        <marker id="arrow-cycle" viewBox="0 0 6 6" refX="6" refY="3"
-          markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 0 L 6 3 L 0 6 z" fill={COLORS.cycle} />
-        </marker>
+        {Object.entries(COLORS).map(([kind, color]) => (
+          <marker key={kind} id={`arrow-${kind}`} viewBox="0 0 6 6" refX="6" refY="3"
+            markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 0 L 6 3 L 0 6 z" fill={color} />
+          </marker>
+        ))}
       </defs>
       {edges.map(edge => {
+        const kind = edgeKind(edge, highlight)
         const mid = edge.count > 1 ? getEdgeMidpoint(edge.path) : null
         return (
           <g key={edge.id}>
             <path
               d={edge.path}
               fill="none"
-              stroke={edgeColor(edge, highlight)}
+              stroke={COLORS[kind]}
               strokeWidth={edgeWidth(edge, highlight)}
               opacity={edgeOpacity(edge, highlight)}
-              markerEnd={markerRef(edge, highlight)}
+              markerEnd={`url(#arrow-${kind})`}
               style={{
                 transition: 'opacity 150ms ease-out, stroke 150ms ease-out, stroke-width 150ms ease-out',
                 d: `path("${edge.path}")`,
