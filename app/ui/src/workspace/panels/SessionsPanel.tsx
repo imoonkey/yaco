@@ -44,24 +44,6 @@ export function SessionsPanel() {
   const ownHistory = useHistory(resources ? null : projectName)
   const history = resources?.history ?? ownHistory
 
-  const sessionsMgr = useMemo(() => ({
-    loaded: data.sessionsLoaded,
-    orderedSessions: data.sessions.orderedSessions,
-    projectSessions: data.sessions.projectSessions,
-    renaming: data.sessions.renaming,
-    pinnedSet: data.sessions.pinnedSet,
-    getSessionBadge: data.sessions.getSessionBadge,
-    getSessionWait: data.sessions.getSessionWait,
-    killSession: data.sessions.killSession,
-    handleNewSession: data.sessions.startSession,
-    followStart: data.sessions.followStart,
-    handleContinueSession: data.sessions.continueSession,
-    handleRenameSession: data.sessions.renameSession,
-    togglePin: data.sessions.togglePin,
-    handlePinnedReorder: data.sessions.reorderPinned,
-    markSubtreeRead: data.sessions.markSubtreeRead,
-  }), [data.sessions, data.sessionsLoaded])
-
   // A phone shows one terminal, so only its session reads as shown.
   const shownSessions = useMemo(
     () => {
@@ -72,7 +54,8 @@ export function SessionsPanel() {
   )
 
   const { sessionsActions, sessionsSearch, sessionsBody } = useWorkspaceSessionSection({
-    sessionsMgr,
+    sessionsMgr: data.sessions,
+    loaded: data.sessionsLoaded,
     shownSessions,
     focusedSession: selection.activeSession,
     isMobile,

@@ -10,7 +10,7 @@ import { SessionGroupLabel } from './SessionGroupLabel'
 import { SessionItem } from './WorkspaceSessionList'
 import { PanelSearchBox } from './PanelSearchBox'
 import { collectSubtree, filterCollapsedRows } from './sessionLineage'
-import { placeSessions, SESSION_GROUPS, type PlacedRow, type SessionWait } from './sessionGroups'
+import { placeSessions, SESSION_GROUPS, type PlacedRow } from './sessionGroups'
 import { useHeldRows } from './useHeldRows'
 import { findRenames, sessionIdsByName } from './useWorkspaceSessions'
 import { matchAgentSessions, matchHistorySessions } from './sessionSearch'
@@ -18,29 +18,12 @@ import { WorkspaceHistoryList } from './WorkspaceHistoryList'
 import { SectionRefreshButton } from './SectionHeader'
 import { ListSkeleton } from './ListSkeleton'
 import type { AgentSession, HistorySession } from '../types'
-import type { AttentionBadge } from '../hooks/useAttention'
-
-interface SessionsMgr {
-  /** False until the first answer of the server. */
-  loaded: boolean
-  orderedSessions: AgentSession[]
-  projectSessions: AgentSession[]
-  renaming: ReadonlyMap<string, string>
-  pinnedSet: Set<string>
-  getSessionBadge: (name: string) => AttentionBadge | null
-  getSessionWait: (name: string) => SessionWait | undefined
-  killSession: (row: AgentSession) => Promise<void>
-  handleNewSession: (provider: string) => Promise<void>
-  followStart: (name: string) => Promise<boolean>
-  handleContinueSession: (row: AgentSession, provider: string) => Promise<void>
-  handleRenameSession: (row: AgentSession, next: string) => Promise<void>
-  togglePin: (name: string) => void
-  handlePinnedReorder: (from: string, to: string) => void
-  markSubtreeRead: (row: AgentSession) => Promise<void>
-}
+import type { WorkspaceSessionsResource } from './resources'
 
 interface UseWorkspaceSessionSectionOpts {
-  sessionsMgr: SessionsMgr
+  sessionsMgr: Omit<WorkspaceSessionsResource, 'launching' | 'liveSessionHandles' | 'refresh'>
+  /** False until the first answer of the server. */
+  loaded: boolean
   shownSessions: Set<string>
   focusedSession: string
   isMobile: boolean
@@ -164,7 +147,7 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
       {sessionTab === 'live' && (
         <div className="flex gap-1">
           {startableProviders.map(p => (
-            <button key={p} type="button" onClick={() => { void sessionsMgr.handleNewSession(p) }} className="section-header-icon-btn" title={`New ${getProviderUi(p).label}`} aria-label={`New ${getProviderUi(p).label}`}>
+            <button key={p} type="button" onClick={() => { void sessionsMgr.startSession(p) }} className="section-header-icon-btn" title={`New ${getProviderUi(p).label}`} aria-label={`New ${getProviderUi(p).label}`}>
               <ProviderIcon provider={p} className="" />
             </button>
           ))}
@@ -302,15 +285,15 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
         onClick={() => openRow(s)}
         onOpenBeside={isMobile ? undefined : () => openRow(s, true)}
         onPin={() => { settle(); sessionsMgr.togglePin(s.name) }}
-        onRename={s.provider !== 'shell' && !newName ? (newName) => { void sessionsMgr.handleRenameSession(s, newName) } : undefined}
-        onContinue={s.provider !== 'shell' && s.project === opts.projectName ? (provider) => { void sessionsMgr.handleContinueSession(s, provider) } : undefined}
+        onRename={s.provider !== 'shell' && !newName ? (newName) => { void sessionsMgr.renameSession(s, newName) } : undefined}
+        onContinue={s.provider !== 'shell' && s.project === opts.projectName ? (provider) => { void sessionsMgr.continueSession(s, provider) } : undefined}
         onShowChanges={s.sessionPath && s.project === opts.projectName ? () => opts.showChangesOf(s.sessionPath!) : undefined}
         onMarkSubtreeRead={hasChildren ? () => { void sessionsMgr.markSubtreeRead(s) } : undefined}
         {...(isPinned ? {
           onDragStart: (e: React.DragEvent) => { e.dataTransfer.setData('text/plain', s.name); e.dataTransfer.effectAllowed = 'move'; setDraggedSession(s.name) },
           onDragEnd: () => setDraggedSession(null),
           onDragOver: (e: React.DragEvent) => e.preventDefault(),
-          onDrop: (e: React.DragEvent) => { e.preventDefault(); if (draggedSession && sessionsMgr.pinnedSet.has(draggedSession)) { settle(); sessionsMgr.handlePinnedReorder(draggedSession, s.name) } },
+          onDrop: (e: React.DragEvent) => { e.preventDefault(); if (draggedSession && sessionsMgr.pinnedSet.has(draggedSession)) { settle(); sessionsMgr.reorderPinned(draggedSession, s.name) } },
           dragging: draggedSession === s.name,
         } : {})}
       />
@@ -339,7 +322,7 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
   }
   liveSessionChildren.push(...placed.filter(row => row.late).map(renderSessionItem))
   if (filteredLiveSessions.length === 0) {
-    liveSessionChildren.push(!sessionsMgr.loaded ? <ListSkeleton key="loading" /> : (
+    liveSessionChildren.push(!opts.loaded ? <ListSkeleton key="loading" /> : (
       <div key="empty" className="px-2 py-3 text-ui-sm text-center" style={{ color: 'var(--sol-text)' }}>
         {liveEmptyMessage}
       </div>

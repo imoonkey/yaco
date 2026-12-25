@@ -16,9 +16,8 @@ function makeSession(name: string, status: AgentSession['status'], parentSession
   }
 }
 
-function makeSessionsMgr(sessions: AgentSession[], loaded = true) {
+function makeSessionsMgr(sessions: AgentSession[]) {
   return {
-    loaded,
     orderedSessions: sessions,
     projectSessions: sessions,
     renaming: new Map<string, string>(),
@@ -26,19 +25,20 @@ function makeSessionsMgr(sessions: AgentSession[], loaded = true) {
     getSessionBadge: () => null,
     getSessionWait: () => undefined,
     killSession: vi.fn<() => Promise<void>>(),
-    handleNewSession: vi.fn<() => Promise<void>>(),
+    startSession: vi.fn<() => Promise<void>>(),
     followStart: vi.fn(async () => true),
-    handleContinueSession: vi.fn<() => Promise<void>>(),
-    handleRenameSession: vi.fn<() => Promise<void>>(),
+    continueSession: vi.fn<() => Promise<void>>(),
+    renameSession: vi.fn<() => Promise<void>>(),
     togglePin: vi.fn<(name: string) => void>(),
-    handlePinnedReorder: vi.fn<(from: string, to: string) => void>(),
+    reorderPinned: vi.fn<(from: string, to: string) => void>(),
     markSubtreeRead: vi.fn<() => Promise<void>>(),
   }
 }
 
-function Harness({ sessions, loaded, waits = {}, pins = [], history = [], refreshHistory = vi.fn<() => Promise<void>>(), followStart = vi.fn(async () => true), killSession = vi.fn<() => Promise<void>>() }: { sessions: AgentSession[]; loaded?: boolean; waits?: Record<string, SessionWait>; pins?: string[]; history?: HistorySession[]; refreshHistory?: () => Promise<void>; followStart?: (name: string) => Promise<boolean>; killSession?: (row: AgentSession) => Promise<void> }) {
+function Harness({ sessions, loaded = true, waits = {}, pins = [], history = [], refreshHistory = vi.fn<() => Promise<void>>(), followStart = vi.fn(async () => true), killSession = vi.fn<() => Promise<void>>() }: { sessions: AgentSession[]; loaded?: boolean; waits?: Record<string, SessionWait>; pins?: string[]; history?: HistorySession[]; refreshHistory?: () => Promise<void>; followStart?: (name: string) => Promise<boolean>; killSession?: (row: AgentSession) => Promise<void> }) {
   const { sessionsActions, sessionsSearch, sessionsBody } = useWorkspaceSessionSection({
-    sessionsMgr: { ...makeSessionsMgr(sessions, loaded), getSessionWait: (name: string) => waits[name], pinnedSet: new Set(pins), followStart, killSession },
+    sessionsMgr: { ...makeSessionsMgr(sessions), getSessionWait: (name: string) => waits[name], pinnedSet: new Set(pins), followStart, killSession },
+    loaded,
     shownSessions: new Set<string>(),
     focusedSession: '',
     isMobile: false,

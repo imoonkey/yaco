@@ -86,52 +86,16 @@ export function useWorkspaceSessionsResource(
 ): { sessions: WorkspaceSessionsResource; loaded: boolean; error: Error | null } {
   const { projectName, onSessionsAnswer } = opts
   const { data: rawSessions, current, error, refresh: refreshSessions } = useSessions(projectName, onSessionsAnswer)
-  const {
-    projectSessions, launching, renaming, followStart, orderedSessions, pinnedSet, getSessionBadge, getSessionWait,
-    handleNewSession, handleContinueSession, killSession, handleRenameSession, togglePin,
-    handlePinnedReorder, markSubtreeRead, refreshSessions: refresh,
-  } = useWorkspaceSessions({
-    projectPath: opts.projectPath,
-    sessions: rawSessions,
-    current,
-    refreshSessions,
-    projectName,
-    onSessionChange: opts.onSessionChange,
-    onAttachSession: opts.onAttachSession,
-    onRenamed: opts.onRenamed,
-    badgesBySession: opts.badgesBySession,
-    sessionWaits: opts.sessionWaits,
-    ackSession: opts.ackSession,
-  })
+  const own = useWorkspaceSessions({ ...opts, sessions: rawSessions, current, refreshSessions })
 
   const liveSessionHandles = useMemo(
     () => new Set((current && rawSessions || []).map(s => s.name)),
     [current, rawSessions],
   )
 
-  const sessions = useMemo<WorkspaceSessionsResource>(() => ({
-    projectSessions,
-    launching,
-    renaming,
-    followStart,
-    orderedSessions,
-    pinnedSet,
-    liveSessionHandles,
-    getSessionBadge,
-    getSessionWait,
-    startSession: handleNewSession,
-    continueSession: handleContinueSession,
-    killSession,
-    renameSession: handleRenameSession,
-    togglePin,
-    reorderPinned: handlePinnedReorder,
-    markSubtreeRead,
-    refresh,
-  }), [
-    projectSessions, launching, renaming, followStart, orderedSessions, pinnedSet, liveSessionHandles,
-    getSessionBadge, getSessionWait, handleNewSession, handleContinueSession, killSession, handleRenameSession,
-    togglePin, handlePinnedReorder, markSubtreeRead, refresh,
-  ])
+  const sessions = useMemo<WorkspaceSessionsResource>(
+    () => ({ ...own, liveSessionHandles }), [own, liveSessionHandles],
+  )
 
   return useMemo(() => ({ sessions, loaded: current, error }), [sessions, current, error])
 }

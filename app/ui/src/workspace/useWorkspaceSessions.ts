@@ -441,7 +441,7 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
     }
   }, [currentList, ackSession])
 
-  return {
+  return useMemo(() => ({
     projectSessions,
     launching,
     renaming,
@@ -450,13 +450,17 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
     orderedSessions,
     getSessionBadge,
     getSessionWait,
-    handleNewSession,
-    handleContinueSession,
+    startSession: handleNewSession,
+    continueSession: handleContinueSession,
     killSession,
-    handleRenameSession,
-    refreshSessions,
+    renameSession: handleRenameSession,
+    refresh: refreshSessions,
     togglePin,
-    handlePinnedReorder,
+    reorderPinned: handlePinnedReorder,
     markSubtreeRead,
-  }
+  }), [
+    projectSessions, launching, renaming, followStart, pinnedSet, orderedSessions, getSessionBadge, getSessionWait,
+    handleNewSession, handleContinueSession, killSession, handleRenameSession, refreshSessions,
+    togglePin, handlePinnedReorder, markSubtreeRead,
+  ])
 }

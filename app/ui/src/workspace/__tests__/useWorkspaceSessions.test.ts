@@ -126,7 +126,7 @@ describe('useWorkspaceSessions rename', () => {
     const opts = makeOpts({ sessions: [makeSession('s1', 'processing')], onRenamed })
     const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: opts })
 
-    await act(async () => { await result.current.handleRenameSession(makeSession('s1'), 's2') })
+    await act(async () => { await result.current.renameSession(makeSession('s1'), 's2') })
 
     expect(renameSession).toHaveBeenCalledWith('s1', 's2')
     expect(onRenamed).toHaveBeenCalledWith('s1', 's2')
@@ -143,7 +143,7 @@ describe('useWorkspaceSessions rename', () => {
     const opts = makeOpts({ sessions: [makeSession('s1')], refreshSessions })
     const { result } = renderHook(() => useWorkspaceSessions(opts))
 
-    act(() => { void result.current.handleRenameSession(makeSession('s1'), 's2') })
+    act(() => { void result.current.renameSession(makeSession('s1'), 's2') })
     expect(result.current.renaming.get('s1')).toBe('s2')
     await act(async () => { end() })
     expect(result.current.renaming.get('s1')).toBe('s2')
@@ -151,7 +151,7 @@ describe('useWorkspaceSessions rename', () => {
     expect(result.current.renaming.size).toBe(0)
 
     vi.mocked(renameSession).mockReturnValueOnce(new Promise((_, reject) => { fail = reject }))
-    act(() => { void result.current.handleRenameSession(makeSession('s1'), 's3') })
+    act(() => { void result.current.renameSession(makeSession('s1'), 's3') })
     expect(result.current.renaming.get('s1')).toBe('s3')
     await act(async () => { fail(new Error('name is in use')) })
     expect(result.current.renaming.size).toBe(0)
@@ -210,7 +210,7 @@ describe('useWorkspaceSessions optimistic start', () => {
     const { result, rerender } = renderHook((props) => useWorkspaceSessions(props), { initialProps: opts })
 
     // Click new-session: a starting placeholder appears synchronously.
-    act(() => { void result.current.handleNewSession('codex') })
+    act(() => { void result.current.startSession('codex') })
     const placeholder = result.current.orderedSessions.find(s => s.name.startsWith(STARTING_SESSION_PREFIX))
     expect(placeholder).toBeTruthy()
     expect(placeholder!.status).toBe('starting')
@@ -234,7 +234,7 @@ describe('useWorkspaceSessions optimistic start', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
 
     const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: makeOpts() })
-    await act(async () => { await result.current.handleNewSession('codex') })
+    await act(async () => { await result.current.startSession('codex') })
 
     expect(result.current.orderedSessions.some(s => s.name.startsWith(STARTING_SESSION_PREFIX))).toBe(false)
   })
@@ -244,7 +244,7 @@ describe('useWorkspaceSessions optimistic start', () => {
     vi.mocked(continueSession).mockResolvedValue('codex-next')
     const onAttachSession = vi.fn()
     const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: makeOpts({ onAttachSession }) })
-    await act(async () => { await result.current.handleContinueSession(makeSession('claude-old'), 'codex') })
+    await act(async () => { await result.current.continueSession(makeSession('claude-old'), 'codex') })
 
     expect(continueSession).toHaveBeenCalledWith('claude-old', 'codex')
     expect(startSession).not.toHaveBeenCalled()
@@ -259,7 +259,7 @@ describe('useWorkspaceSessions optimistic start', () => {
     const error = vi.spyOn(toast, 'error')
     const onAttachSession = vi.fn()
     const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: makeOpts({ onAttachSession }) })
-    await act(async () => { void result.current.handleNewSession('claude') })
+    await act(async () => { void result.current.startSession('claude') })
     expect(onAttachSession).toHaveBeenCalledWith('claude-new')
     expect([...result.current.launching]).toEqual([['claude-new', 'held']])
 
@@ -274,7 +274,7 @@ describe('useWorkspaceSessions optimistic start', () => {
     vi.mocked(sessionStarted).mockClear()
     const onAttachSession = vi.fn()
     const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: makeOpts({ onAttachSession }) })
-    await act(async () => { await result.current.handleNewSession('shell') })
+    await act(async () => { await result.current.startSession('shell') })
     expect(onAttachSession).toHaveBeenCalledWith('shell-new')
     expect(sessionStarted).not.toHaveBeenCalled()
     expect(result.current.launching.size).toBe(0)
@@ -288,7 +288,7 @@ describe('useWorkspaceSessions optimistic start', () => {
     await act(async () => { void result.current.followStart('claude-new') })
     rerender(makeOpts({ sessions: [{ ...old, name: 'mine' }] }))
     expect(result.current.launching.get('mine')).toBe('held')
-    await act(async () => { await result.current.handleRenameSession({ ...old, name: 'mine' }, 'other') })
+    await act(async () => { await result.current.renameSession({ ...old, name: 'mine' }, 'other') })
     expect([...result.current.launching.keys()], 'the list has the old name still').toEqual(['other', 'mine'])
     await act(async () => { end(true) })
     expect(result.current.launching.size).toBe(0)
@@ -303,7 +303,7 @@ describe('useWorkspaceSessions optimistic start', () => {
     const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: makeOpts({ sessions: [makeSession('claude-new', 'starting')] }) })
     let started: Promise<boolean>
     await act(async () => { started = result.current.followStart('claude-new') })
-    await act(async () => { await result.current.handleRenameSession(makeSession('claude-new'), 'mine') })
+    await act(async () => { await result.current.renameSession(makeSession('claude-new'), 'mine') })
     act(() => { vi.advanceTimersByTime(ms) })
     await act(async () => { await result.current.killSession(makeSession('mine')) })
     await act(async () => { fail(new ApiError(500, { error: 'Session "claude-new" ended during its start' })) })
@@ -356,7 +356,7 @@ describe('useWorkspaceSessions optimistic start', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const error = vi.spyOn(toast, 'error')
     const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: makeOpts() })
-    await act(async () => { await result.current.handleContinueSession(makeSession('claude-old'), 'codex') })
+    await act(async () => { await result.current.continueSession(makeSession('claude-old'), 'codex') })
 
     expect(error.mock.calls.map(([message]) => message)).toEqual(['Failed to start the session: the session has no transcript yet'])
     expect(result.current.orderedSessions.some(s => s.name.startsWith(STARTING_SESSION_PREFIX))).toBe(false)
@@ -374,7 +374,7 @@ describe('useWorkspaceSessions optimistic start', () => {
       { initialProps: makeOpts({ sessions: [] as AgentSession[] }) },
     )
 
-    act(() => { void result.current.handleNewSession('codex') })
+    act(() => { void result.current.startSession('codex') })
     expect(result.current.orderedSessions.some(s => s.name.startsWith(STARTING_SESSION_PREFIX))).toBe(true)
 
     // Server list gains the real codex session while the POST is still in flight.
@@ -397,7 +397,7 @@ describe('useWorkspaceSessions optimistic start', () => {
       { initialProps: makeOpts({ sessions: null }) }, // no snapshot yet
     )
 
-    act(() => { void result.current.handleNewSession('codex') })
+    act(() => { void result.current.startSession('codex') })
     // First real snapshot already holds an unrelated codex session — placeholder survives.
     await act(async () => { rerender(makeOpts({ sessions: [existing] })) })
     expect(result.current.orderedSessions.some(s => s.name.startsWith(STARTING_SESSION_PREFIX))).toBe(true)
@@ -445,7 +445,7 @@ describe('useWorkspaceSessions — a failed kill or rename', () => {
     vi.mocked(renameSession).mockRejectedValueOnce(new Error('name is in use'))
     const { result } = renderHook(() => useWorkspaceSessions(makeOpts({ sessions: [makeSession('s1')] })))
     await act(() => result.current.killSession(makeSession('s1')))
-    await act(() => result.current.handleRenameSession(makeSession('s1'), 's2'))
+    await act(() => result.current.renameSession(makeSession('s1'), 's2'))
     expect(error.mock.calls.map(([message]) => message)).toEqual(['Failed to close s1: kill failed', 'Failed to rename s1: name is in use'])
   })
 })
@@ -456,8 +456,8 @@ describe('useWorkspaceSessions — an act on a row of an old list', () => {
   const old: AgentSession = { ...makeSession('a'), createdAt: '1' }
   const acts = {
     kill: (m: ReturnType<typeof useWorkspaceSessions>) => m.killSession(old),
-    rename: (m: ReturnType<typeof useWorkspaceSessions>) => m.handleRenameSession(old, 'x'),
-    continue: (m: ReturnType<typeof useWorkspaceSessions>) => m.handleContinueSession(old, 'codex'),
+    rename: (m: ReturnType<typeof useWorkspaceSessions>) => m.renameSession(old, 'x'),
+    continue: (m: ReturnType<typeof useWorkspaceSessions>) => m.continueSession(old, 'codex'),
   }
   const sent = { kill: closeSession, rename: renameSession, continue: continueSession }
 

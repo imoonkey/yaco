@@ -149,6 +149,17 @@ describe('useWorkspaceData single-poller composition', () => {
     expect(countMatching(PINNED_ROUTE)).toBe(1)
   })
 
+  it('keeps the sessions the same object in a render that changes none of them', async () => {
+    const opts = makeOpts()
+    const { result, rerender } = renderHook(() => useWorkspaceData(opts))
+    await waitFor(() => expect(result.current.sessionsLoaded).toBe(true))
+    const { sessions } = result.current
+    rerender()
+    expect(result.current.sessions).toBe(sessions)
+    act(() => sessions.togglePin('a'))
+    expect(result.current.sessions).not.toBe(sessions)
+  })
+
   it('exposes the explicit git + sessions resource shape', () => {
     const { result } = renderHook(() => useWorkspaceData(makeOpts()))
 
