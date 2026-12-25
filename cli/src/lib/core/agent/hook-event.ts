@@ -306,7 +306,7 @@ export async function runHookEventForSession(
   // It came before the Stop of its turn was written, so this is the end of that turn.
   const endsTurn = eventName === "PostCompact" && input.trigger === "manual" && !before.beforeCompact;
   const end = endsTurn ? await (await import("./providers/output.ts")).turnStateFromTranscript(before, input.transcript_path ?? undefined) : null;
-  const closing = end?.idleReason ? end.notice ?? null : isStop || endsTurn ? await idleFinalMessage(before, input, eventName === "StopFailure") : null;
+  const closing = end?.idleReason || end?.notice ? end.notice ?? null : isStop || endsTurn ? await idleFinalMessage(before, input, eventName === "StopFailure") : null;
   const sessionAlive = eventName !== "SessionEnd" || (await import("./tmux.ts")).hasSession(before.handle);
 
   let found = false;

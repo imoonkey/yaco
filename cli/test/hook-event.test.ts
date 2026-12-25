@@ -968,13 +968,14 @@ describe("Provider idle notice — Stop final message tail", () => {
   });
 
   it.each([
-    ["keeps the answer", false, [undefined, "THE ANSWER"]],
-    ["shows no answer of an older turn when the user stopped it", true, ["interrupted", undefined]],
-  ])("a `/compact` that starts before the end of its turn is written %s", async (_, isStopped, expected) => {
+    ["keeps the answer", null, [undefined, "THE ANSWER"]],
+    ["shows no answer of an older turn when the user stopped it", { type: "user", message: { content: "[Request interrupted by user]" } }, ["interrupted", undefined]],
+    ["shows the error when it failed", { type: "assistant", isApiErrorMessage: true, error: "server_error", message: { content: [{ type: "text", text: "API Error: 500" }] } }, [undefined, "API Error: 500"]],
+  ])("a `/compact` that starts before the end of its turn is written %s", async (_, end, expected) => {
     const handle = "compact-claude";
     writeState(makeState({ handle, provider: "claude", status: "processing" }));
     const transcript_path = writeTranscript("THE ANSWER");
-    if (isStopped) appendFileSync(transcript_path, JSON.stringify({ type: "user", message: { content: "[Request interrupted by user]" } }) + "\n");
+    if (end) appendFileSync(transcript_path, JSON.stringify(end) + "\n");
     for (const event of ["PreCompact", "PostCompact"]) {
       await runHookEventForSession(readState(handle)!, event, { hook_event_name: event, transcript_path, trigger: "manual" } as never);
     }

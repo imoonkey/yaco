@@ -177,6 +177,17 @@ it("looks behind a stale state: an interrupt has no hook", async () => {
   expect(await wait({}, 60_000, async (handle) => ({ ...readState(handle)!, status: "idle" }))).toMatchObject({ outcome: "none" });
 });
 
+it("goes on over the moment between a `/compact` and a prompt that waits, though the idle is an old one", async () => {
+  log([prompt(), final("old")]);
+  put("processing", 0);
+  const result = await wait({
+    5: () => put("idle", -600),
+    6: () => put("processing", 6),
+    20: () => { log([prompt(), final("old"), prompt(), final("new")]); put("idle", 20); },
+  });
+  expect(result).toMatchObject({ outcome: "final", text: "new" });
+});
+
 it("a compact is over when its command is in the log", async () => {
   put("processing", -60);
   log([

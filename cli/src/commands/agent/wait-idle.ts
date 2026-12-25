@@ -41,6 +41,7 @@ export async function waitForIdle(handle: string, options: IdleOptions = {}): Pr
   const deadline = now() + (options.timeoutMs ?? DEFAULT_MAX_LIFETIME_MS);
 
   let rest = null as { edge: string; since: number } | null;
+  let workedAt = -Infinity; // The idle after a `/compact` is older than that.
   for (;;) {
     const held = followSession(state); // A rename can move it.
     const isWorking = held?.status === "processing" && !isStale(held.handle);
@@ -53,11 +54,12 @@ export async function waitForIdle(handle: string, options: IdleOptions = {}): Pr
     }
     if (seen.status === "processing" || seen.status === "starting") {
       rest = null;
+      workedAt = now();
     } else {
       const edge = `${seen.status} ${held.statusEnteredAt}`;
       if (rest?.edge !== edge) {
         const enteredAt = held.status === seen.status ? Date.parse(held.statusEnteredAt ?? "") : NaN;
-        rest = { edge, since: Number.isNaN(enteredAt) ? now() : enteredAt };
+        rest = { edge, since: Number.isNaN(enteredAt) ? now() : Math.max(enteredAt, workedAt) };
       }
       const restedMs = now() - rest.since;
       if (restedMs >= SETTLE_MS) {
