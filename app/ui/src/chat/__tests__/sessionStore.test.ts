@@ -32,6 +32,17 @@ describe('a renamed session', () => {
     expect(Object.keys(localStorage).sort()).toEqual([`yaco-chat-draft:${b}`, `yaco-chat-images:${b}`, `yaco-chat-sent:${b}`])
   })
 
+  it('takes its half-made answers, and the storage holds those of the newest five prompts', () => {
+    const [a, b] = names('a', 'b')
+    const choice = (text: string) => [{ options: [], other: true, text }]
+    for (const id of ['p1', 'p2', 'p3', 'p4', 'p5', 'p6']) updateChatSession(a, s => ({ choices: { ...s.choices, [id]: choice(id) } }))
+    const kept = JSON.parse(localStorage.getItem(`yaco-chat-choices:${a}`)!) as [string, unknown][]
+    expect(kept.map(([id]) => id)).toEqual(['p2', 'p3', 'p4', 'p5', 'p6'])
+    rename([[a, b]])
+    expect(getChatSession(b).choices.p6).toEqual(choice('p6'))
+    expect(localStorage.getItem(`yaco-chat-choices:${a}`)).toBeNull()
+  })
+
   it('takes a draft that this page did not load yet', () => {
     const [a, b] = names('a', 'b')
     localStorage.setItem(`yaco-chat-draft:${a}`, 'from before the reload')

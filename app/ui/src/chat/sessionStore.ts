@@ -1,5 +1,5 @@
-// Outside the pane, so that a switch of view or tab keeps it. Draft, images and sent messages are
-// also in localStorage: a message that waits in the TUI may be in no log.
+// Outside the pane, so that a switch of view or tab keeps it. Draft, images, half-made answers and sent
+// messages are also in localStorage: a message that waits in the TUI may be in no log.
 import { useCallback, useSyncExternalStore } from 'react'
 import type { FrozenTail, HeldInput, SentMessage, Transcript } from './transcript'
 
@@ -54,6 +54,7 @@ const sentKey = (handle: string) => `yaco-chat-sent:${handle}`
 
 const imagesKey = (handle: string) => `yaco-chat-images:${handle}`
 const uploadingKey = (handle: string) => `yaco-chat-uploading:${handle}`
+const choicesKey = (handle: string) => `yaco-chat-choices:${handle}`
 
 function loadList<T>(key: string): T[] {
   try {
@@ -67,6 +68,11 @@ function loadList<T>(key: string): T[] {
 /** The answer to a request that was out at the reload never comes: the log decides. */
 const loadSent = (handle: string): SentMessage[] =>
   loadList<SentMessage>(sentKey(handle)).filter(m => !m.seen).map(m => (m.state === 'sending' ? { ...m, state: 'pending' } : m))
+
+type Choices = ChatSession['choices']
+const loadChoices = (handle: string): Choices => Object.fromEntries(loadList<[string, PromptChoice[]]>(choicesKey(handle)))
+/** A prompt that ends in the terminal leaves its entry, so only the newest are stored. */
+const choicesJson = (choices: Choices) => toJson(Object.entries(choices).slice(-5))
 
 /** The reload ended an upload: the image is lost, and the user must know. */
 function loadImageError(handle: string): string | null {
@@ -84,6 +90,7 @@ export function getChatSession(handle: string): ChatSession {
     images: loadList<string>(imagesKey(handle)),
     imageError: loadImageError(handle),
     sent: loadSent(handle),
+    choices: loadChoices(handle),
   }
   sessions.set(handle, session)
   return session
@@ -115,6 +122,7 @@ export function updateChatSession(handle: string, change: (session: ChatSession)
   write(draftKey(handle), next.draft !== session.draft, next.draft)
   write(sentKey(handle), next.sent !== session.sent, toJson(next.sent))
   write(imagesKey(handle), next.images !== session.images, toJson(next.images))
+  write(choicesKey(handle), next.choices !== session.choices, choicesJson(next.choices))
   next.imagesUnsaved = (next.images.length > 0 && unsaved.has(imagesKey(handle)))
     || (next.sent.some(m => m.images?.length) && unsaved.has(sentKey(handle)))
   sessions.set(handle, next)
@@ -143,13 +151,14 @@ function withStored(handle: string, session: ChatSession): ChatSession {
     draft: isNewest(draftKey(handle), session.draft) ? session.draft : localStorage.getItem(draftKey(handle)) ?? '',
     images: isNewest(imagesKey(handle), toJson(session.images)) ? session.images : loadList<string>(imagesKey(handle)),
     sent: isNewest(sentKey(handle), toJson(session.sent)) ? session.sent : loadSent(handle),
+    choices: isNewest(choicesKey(handle), choicesJson(session.choices)) ? session.choices : loadChoices(handle),
   }
 }
 
 function takeOut(handle: string, isStored: boolean) {
   const owner = owners.get(handle)
   const session = isStored ? withStored(handle, getChatSession(handle)) : sessions.get(handle)
-  if (isStored) for (const keyOf of [draftKey, sentKey, imagesKey, uploadingKey]) save(keyOf(handle), '')
+  if (isStored) for (const keyOf of [draftKey, sentKey, imagesKey, uploadingKey, choicesKey]) save(keyOf(handle), '')
   sessions.delete(handle)
   owners.delete(handle)
   return { session, owner }
