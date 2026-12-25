@@ -12,6 +12,7 @@ import { basename, dirname, join, resolve, sep } from "node:path";
 import { listSkillNames, PACKAGE_ROOT, PACKAGED_SKILLS_DIR, packagedAssetPath, packageVersion, SKILLS_DIR_SHAPE } from "../package-root.ts";
 import { isExecutable, which } from "../lib/core/which.ts";
 import { ok, type Result } from "../lib/core/result.ts";
+import { flagValue } from "../lib/core/args.ts";
 import { CliError, ErrCode } from "../lib/core/errors.ts";
 import { emit } from "../lib/core/json.ts";
 import {
@@ -395,12 +396,8 @@ export async function handleDoctor(
     const a = argv[i]!;
     if (a === "--help" || a === "-h") return ok({ help: HELP });
     if (a === "--json") { json = true; continue; }
-    if (a === "--repo" || a.startsWith("--repo=")) {
-      const v = a.startsWith("--repo=") ? a.slice("--repo=".length) : argv[++i];
-      if (!v) throw new CliError(ErrCode.USAGE, "--repo requires a value");
-      repoFlag = v;
-      continue;
-    }
+    const repo = flagValue(argv, i, "--repo");
+    if (repo) { repoFlag = repo.value; i = repo.last; continue; }
     throw new CliError(ErrCode.USAGE, `unknown doctor flag: ${a}`);
   }
   const report = await runAllChecks(repoFlag);

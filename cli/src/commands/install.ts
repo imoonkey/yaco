@@ -15,6 +15,7 @@ import {
 import { dirname, join, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 
+import { flagValue } from "../lib/core/args.ts";
 import { CliError, ErrCode } from "../lib/core/errors.ts";
 import { ok, type Result } from "../lib/core/result.ts";
 import { dual } from "../lib/core/render.ts";
@@ -99,16 +100,10 @@ function parseOpts(argv: string[]): InstallOptions {
       case "--force": out.force = true; continue;
       case "--json": out.json = true; continue;
     }
-    if (a === "--repo" || a.startsWith("--repo=")) {
-      const v = a.startsWith("--repo=") ? a.slice("--repo=".length) : argv[++i];
-      if (!v) throw new CliError(ErrCode.USAGE, "--repo requires a value");
-      out.repoRoot = v; continue;
-    }
-    if (a === "--bin-dir" || a.startsWith("--bin-dir=")) {
-      const v = a.startsWith("--bin-dir=") ? a.slice("--bin-dir=".length) : argv[++i];
-      if (!v) throw new CliError(ErrCode.USAGE, "--bin-dir requires a value");
-      out.binDir = v; continue;
-    }
+    const repo = flagValue(argv, i, "--repo");
+    if (repo) { out.repoRoot = repo.value; i = repo.last; continue; }
+    const binDir = flagValue(argv, i, "--bin-dir");
+    if (binDir) { out.binDir = binDir.value; i = binDir.last; continue; }
     throw new CliError(ErrCode.USAGE, `unknown install flag: ${a}`);
   }
   return out;

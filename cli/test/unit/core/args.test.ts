@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseArgs } from "../../../src/lib/core/args.ts";
+import { flagValue, parseArgs } from "../../../src/lib/core/args.ts";
 
 describe("parseArgs", () => {
   it("returns empty shape for empty input", () => {
@@ -50,5 +50,19 @@ describe("parseArgs", () => {
     const r = parseArgs(["agent", "start", "claude", "--name", "x", "fix"]);
     expect(r.positional).toEqual(["agent", "start", "claude", "fix"]);
     expect(r.flags).toEqual({ name: "x" });
+  });
+});
+
+describe("flagValue", () => {
+  it("reads both forms, and gives the index of the last part", () => {
+    expect(flagValue(["x", "--cwd", "a"], 1, "--cwd")).toEqual({ value: "a", last: 2 });
+    expect(flagValue(["x", "--cwd=a=b", "c"], 1, "--cwd")).toEqual({ value: "a=b", last: 1 });
+    expect(flagValue(["--cwdx", "a"], 0, "--cwd")).toBeNull();
+  });
+
+  it("refuses a flag without a value", () => {
+    for (const argv of [["--cwd"], ["--cwd="], ["--cwd", ""]]) {
+      expect(() => flagValue(argv, 0, "--cwd")).toThrow("--cwd requires a value");
+    }
   });
 });

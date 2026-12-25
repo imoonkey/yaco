@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
+import { flagValue } from "../lib/core/args.ts";
 import { CliError, ErrCode } from "../lib/core/errors.ts";
 import { ok, type Result } from "../lib/core/result.ts";
 import { dual } from "../lib/core/render.ts";
@@ -143,16 +144,8 @@ function handleInitLinks(argv: string[], json: boolean): Result<unknown> {
     const a = argv[i]!;
     if (a === "--help" || a === "-h") return ok({ help: HELP });
     if (a === "--json") { json = true; continue; }
-    if (a === "--cwd" || a.startsWith("--cwd=")) {
-      const v = a.startsWith("--cwd=")
-        ? a.slice("--cwd=".length)
-        : argv[++i];
-      if (v === undefined || v === "") {
-        throw new CliError(ErrCode.USAGE, "--cwd requires a value");
-      }
-      cwd = v;
-      continue;
-    }
+    const dir = flagValue(argv, i, "--cwd");
+    if (dir) { cwd = dir.value; i = dir.last; continue; }
     if (a.startsWith("-")) {
       throw new CliError(
         ErrCode.USAGE,

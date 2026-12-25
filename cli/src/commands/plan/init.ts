@@ -3,6 +3,7 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+import { flagValue } from "../../lib/core/args.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { ensureLine } from "../../lib/core/ensure-line.ts";
 import { ok, type Result } from "../../lib/core/result.ts";
@@ -139,18 +140,10 @@ export function handlePlanInit(argv: string[], json: boolean, help: string): Res
     if (a === "--help" || a === "-h") return ok({ help });
     if (a === "--json") { json = true; continue; }
     if (a === "--force") { opts.force = true; continue; }
-    if (a === "--remote" || a.startsWith("--remote=")) {
-      const v = a.startsWith("--remote=") ? a.slice("--remote=".length) : argv[++i];
-      if (v === undefined || v === "") throw new CliError(ErrCode.USAGE, "--remote requires a value");
-      opts.remote = v;
-      continue;
-    }
-    if (a === "--cwd" || a.startsWith("--cwd=")) {
-      const v = a.startsWith("--cwd=") ? a.slice("--cwd=".length) : argv[++i];
-      if (v === undefined || v === "") throw new CliError(ErrCode.USAGE, "--cwd requires a value");
-      opts.cwd = v;
-      continue;
-    }
+    const remote = flagValue(argv, i, "--remote");
+    if (remote) { opts.remote = remote.value; i = remote.last; continue; }
+    const dir = flagValue(argv, i, "--cwd");
+    if (dir) { opts.cwd = dir.value; i = dir.last; continue; }
     throw new CliError(ErrCode.USAGE, `yaco plan init: unexpected argument '${a}'`);
   }
 
