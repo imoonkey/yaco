@@ -23,11 +23,11 @@ exports map).
 
   | Constant | Value | Holds |
   |---|---|---|
-  | `PLAN_DIR` | `.yaco/plan` | `tasks/ all/ active/ backlog/ archive/` — the plan tree (may be its own git repo, see [plan.md](plan.md)) |
+  | `PLAN_DIR` | `.yaco/plan` | `tasks/` and one folder for each bundle — the plan tree (may be its own git repo, see [plan.md](plan.md)) |
   | `TASKS_DIR` | `.yaco/plan/tasks` | the recursive task store |
   | `WORKTREES_DIR` | `.yaco/worktrees` | `<slug>/` checkouts on `task/<slug>` (see [worktree.md](worktree.md)) |
 
-  `plan` and `worktrees` are siblings, so a worktree never sits inside a plan repo. `active`/`archive`/`backlog` are `<plan>/<name>` by convention and have no constant.
+  `plan` and `worktrees` are siblings, so a worktree never sits inside a plan repo.
 - `resolveDocsDir(repoRoot)` returns the project's `docs/` folder, absolute (created by whichever skill first writes into it). A repo that already keeps a `doc/` **directory** resolves to that instead; a directory symlink counts, a regular file does not.
 - Project identity lives only in `~/.yaco/projects.json`.
 - `agentWrapperPath()` returns `${YACO_HOME}/agent-wrapper.sh`. `yaco install` and each `yaco agent start` write it from `scripts/agent-wrapper.sh` of the installed package. A package without that file is an `INTERNAL` error.

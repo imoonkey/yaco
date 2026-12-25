@@ -10,8 +10,8 @@ milestones down to leaf tasks. The graph lives in `<tasks>/**/tasks.json` —
 `<tasks>` is `.yaco/plan/tasks`, and `yaco paths project --json` resolves it
 absolute. Never edit those files or script around them: every read
 and write goes through the `yaco task` CLI, which owns the graph constraints
-(ref validation, cycle detection, state guards, parent rollup). For where docs,
-bundles, and the archive/symlink views live, follow `/yaco-paths`.
+(ref validation, cycle detection, state guards, parent rollup). For where docs
+and bundles live, follow `/yaco-paths`.
 
 ## Scope
 
@@ -31,7 +31,7 @@ bundles, and the archive/symlink views live, follow `/yaco-paths`.
     "depends": [],
     "state": "ready",
     "workset": "active",
-    "design": ".yaco/plan/all/workspace-state/final/design_aligned.md",
+    "design": ".yaco/plan/workspace-state/final/design_aligned.md",
     "scope": ["src/store/**", "src/hooks/useEditor*"],
     "acceptCriteria": "- editor state persists across refresh\n- npm test passes\n- no console errors on reload",
     "note": null
@@ -131,10 +131,9 @@ yaco task detach <id> <session-handle> [--repo <path>] --json   # remove a handl
 
 `archive` sets `workset=archive` on a terminal task and all its descendants,
 which must themselves be terminal. Non-terminal work that should leave the
-current workset goes to `workset=backlog`, not `archive`. To archive a
-top-level bundle, follow `/yaco-paths` — it covers the bundle docs and the
-dated view-symlink rename. If the bundle's task store is relocated to an
-archive area, reuse that dated name (e.g. `<tasks>/archive/YYYYMMDD_<bundle>/tasks.json`).
+current workset goes to `workset=backlog`, not `archive`. The docs of a
+bundle stay where they are. A task store that moves to an archive area gets a
+dated name (e.g. `<tasks>/archive/YYYYMMDD_<bundle>/tasks.json`).
 
 ## Examples
 
