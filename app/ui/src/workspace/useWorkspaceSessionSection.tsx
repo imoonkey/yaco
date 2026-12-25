@@ -135,13 +135,10 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
     }
   }, [])
 
-  const historyFetchedRef = useRef(false)
+  const refreshHistory = history.refresh
   useEffect(() => {
-    if (sessionTab === 'history' && !historyFetchedRef.current) {
-      historyFetchedRef.current = true
-      void history.refresh()
-    }
-  }, [sessionTab, history])
+    if (sessionTab === 'history') void refreshHistory()
+  }, [sessionTab, refreshHistory])
 
   const handleRefresh = useCallback(() => {
     if (sessionTab === 'history') {
