@@ -12,12 +12,6 @@ import { appendEvent, readEvents } from './eventsLog'
 import { AttentionEngine, collectEvents } from './attention-engine'
 import { findAsk, projectAttention, type AttentionSnapshot, type LiveSession, type LiveTask } from './attention-projection'
 
-function normalizeAgents(raw: unknown): string[] {
-  if (Array.isArray(raw)) return raw.filter((a): a is string => typeof a === 'string')
-  if (typeof raw === 'string' && raw) return [raw]
-  return []
-}
-
 const listProjects = async (): Promise<string[]> => (await loadProjects()).map((p) => p.name)
 
 async function loadProjectTasks({ name, path }: Project): Promise<LiveTask[]> {
@@ -27,7 +21,7 @@ async function loadProjectTasks({ name, path }: Project): Promise<LiveTask[]> {
     id,
     state: task.state,
     stateEnteredAt: typeof task.stateEnteredAt === 'string' ? task.stateEnteredAt : undefined,
-    agents: normalizeAgents(task.agents ?? (task as { agent?: unknown }).agent),
+    agents: task.agents ?? [],
     notice: (typeof task.title === 'string' ? clampNotice(task.title) : '') || clampNotice(id),
   }))
 }
