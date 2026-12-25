@@ -55,6 +55,8 @@ Collapsible floating nav (`LandscapeNav` component) to maximize vertical space:
 
 `Browse` | `Editor` | `Tasks` | `Terminal`
 
+An Editor pane without a file has a button that opens the file search.
+
 Controlled by PaneSwitch component (`MobilePanelProjection` renders the active dock). The `Files` pane stacks the workspace sidebar sections in order: Projects, Sessions, Explorer, Changes. The projects are pills that wrap to three rows at most; with more, the last pill (`+N`, with the unread sum of the hidden projects) opens all of them and `Less` closes the list, as does the selection of a project. The open project is always one of the visible pills. The open list scrolls with the pane (`ui/src/components/projectStrip.ts`). The open sections below it share the free height: 400 px at least for Sessions, 160 px for the others; when that does not fit (many projects, landscape), the pane scrolls. The `Editor` and `Terminal` panes **project the active instance** of their type across the whole desktop tree (mobile shows one editor and one terminal — the most-recently-focused live instance, even if its desktop group is parked in the right sidebar — with no split/open-beside affordances).
 
 The mobile Editor pane owns a single top row: editor tabs scroll horizontally on the left, while the mic and editor view actions stay fixed on the right. The editor body itself only renders breadcrumbs and content. The mobile Terminal pane still renders a single active terminal body, which for an agent session is the [chat view](chat-view.md) unless the user picks the terminal; terminal tabs can exist in the desktop tree, but the Sessions list highlights only the session bound to the currently visible mobile terminal.
@@ -70,7 +72,23 @@ The mobile Editor pane owns a single top row: editor tabs scroll horizontally on
 
 Only the active pane is mounted. Each pane opens again where the user read it: the editor by its viewport line, a diff by its scroll position, change and open contexts while its text is the same (`places` in `DiffTab.tsx`), Browse by its scroll position, the chat by the block at the top. -> See: [chat-view.md](chat-view.md#scroll)
 
+### Back
+
+The back button and the back swipe go one step and do not leave the app: first they close what is open (dialog, sheet, menu, bell, task details, subagent), then they go to the pane that the user came from, and at last to Browse. In Browse with nothing open, back leaves the app. Each open layer has one entry in the history of the browser (`useBackLayer`); one that the user closes in the page takes its entry with it. Only with a touch screen.
+
+-> See: `ui/src/hooks/useBackLayer.ts`
+
+### Slow Network and Sleep
+
+- Until the script is there, `index.html` shows "Loading…" after 0.7 s.
+- After a sleep, the page connects its event socket again and reads all lists. A read can wait on a connection that died in the sleep. When the new socket is open and such a read has no answer 2 s later, it is sent again (`ui/src/lib/liveFetch.ts`).
+
 ## Touch Handling
+
+### Touch Targets
+
+With `pointer: coarse`, section headers are 36 px high with icons of 30 px pitch, and the rows of the explorer (30 px) and the changes (32 px) are higher than with a mouse. A small control with `.touch-reach` keeps its look and takes taps 8 px above and below it.
+
 
 ### Touch Detection
 
