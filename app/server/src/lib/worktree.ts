@@ -134,14 +134,18 @@ function isRegistered(dir: string, registered: Set<string>): boolean {
   }
 }
 
-/** Null in a repo with neither: there is nothing to count against. */
+const BASES = ['refs/heads/main', 'refs/remotes/origin/main', 'refs/heads/master']
+const lastBases = new Map<string, string | null>()
+
+/** Null in a repo with none of them: there is nothing to count against. */
 async function baseBranch(primaryRoot: string): Promise<string | null> {
   try {
-    const out = await git(ONCE, primaryRoot, ['for-each-ref', '--count=1', '--format=%(refname:short)', 'refs/heads/main', 'refs/heads/master'])
-    return out.trim() || null
-  } catch {
-    return 'main'
-  }
+    // Git also lists what is below a name, such as `main/foo`.
+    const refs = (await git(ONCE, primaryRoot, ['for-each-ref', '--format=%(refname)', ...BASES])).split('\n')
+    lastBases.set(primaryRoot, BASES.find(base => refs.includes(base)) ?? null)
+  } catch { /* the last base stays */ }
+  const last = lastBases.get(primaryRoot)
+  return last === undefined ? BASES[0] : last
 }
 
 async function branchAheadBehind(primaryRoot: string, base: string): Promise<Map<string, AheadBehind>> {

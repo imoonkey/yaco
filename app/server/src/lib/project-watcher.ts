@@ -117,7 +117,6 @@ async function gitHomeOf(path: string): Promise<string | null> {
   return gitDir ? /^(.+?)\/\.git\//.exec(resolve(path, gitDir))?.[1] ?? null : null
 }
 
-/** Of any folder: a session can be in the list of a project because of its parent. */
 const sessionTexts = new Map<string, string>()
 
 /** An agent writes an equal state at each tool call, as a sign of life. Synchronous, so that the
@@ -135,6 +134,7 @@ function isEqualState(file: string): boolean {
   return false
 }
 
+/** Of any folder: a session can be in the list of a project because of its parent. */
 function signalAgentSessions(): void {
   debouncedEmit('sessions')
   notifyAttentionSessionChange()

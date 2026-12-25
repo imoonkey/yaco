@@ -69,7 +69,7 @@ describe('getWorktreeStatuses of one task', () => {
     existsSyncMock.mockReturnValue(false)
     execFileMock.mockImplementation((_cmd: string, _args: string[], _opts: unknown, cb: Function) => cb(null, '', ''))
 
-    const result = await statusOf('/project', 'my-task')
+    const result = await statusOf('/gone', 'my-task')
 
     expect(result).toEqual({
       active: false,
@@ -223,7 +223,7 @@ describe('getWorktreeStatuses of one task', () => {
       cb(null, 'worktree /project\n\n', '')
     })
 
-    const result = await statusOf('/project', 'broken')
+    const result = await statusOf('/broken', 'broken')
 
     expect(result).toEqual({
       active: false,
@@ -344,8 +344,8 @@ describe('the base of the counts', () => {
     existsSyncMock.mockReturnValue(true)
     execFileMock.mockImplementation((_cmd: string, args: string[], _opts: unknown, cb: Function) => {
       if (args[0] !== 'for-each-ref') cb(null, '', '')
-      else if (args.includes('--count=1')) cb(null, branches, '')
-      else if (args[1].includes('ahead-behind:master')) cb(null, 'refs/heads/a 3 1\nrefs/heads/b 0 2\n', '')
+      else if (!args[1].includes('ahead-behind')) cb(null, branches, '')
+      else if (args[1].includes('ahead-behind:refs/heads/master')) cb(null, 'refs/heads/a 3 1\nrefs/heads/b 0 2\n', '')
       else cb(new Error('no such branch'))
     })
     const statuses = await worktreeStatuses('/base', [{ path: '/base/a', branch: 'a' }, { path: '/base/b', branch: 'b' }])
@@ -354,8 +354,16 @@ describe('the base of the counts', () => {
   const revLists = () => execFileMock.mock.calls.filter(([, args]) => args[0] === 'rev-list')
 
   it('is master in a repo without main', async () => {
-    expect(await countsWith('master\n')).toEqual([[3, 1], [0, 2]])
+    expect(await countsWith('refs/heads/main/foo\nrefs/heads/master\n')).toEqual([[3, 1], [0, 2]])
     expect(revLists()).toHaveLength(0)
+  })
+
+  it('stays when git does not answer', async () => {
+    await countsWith('refs/heads/master\n')
+    const answer = execFileMock.getMockImplementation()!
+    execFileMock.mockImplementation((cmd: string, args: string[], opts: unknown, cb: Function) =>
+      args[0] === 'for-each-ref' && !args[1].includes('ahead-behind') ? cb(new Error('timeout')) : answer(cmd, args, opts, cb))
+    expect((await worktreeStatuses('/base', [{ path: '/base/a', branch: 'a' }]))[0]).toMatchObject({ ahead: 3, behind: 1 })
   })
 
   it('starts no git process for each worktree in a repo with neither', async () => {
