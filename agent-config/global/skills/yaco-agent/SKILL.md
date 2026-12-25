@@ -60,7 +60,7 @@ yaco agent interrupt <handle> --json
 yaco agent continue <handle>... --json
 
 # Wait until a session does not work any more (prints its last answer)
-yaco agent wait <handle> --idle
+yaco agent wait <handle>
 
 # Rename a session handle
 yaco agent rename <old-handle> <new-handle> --json
@@ -99,14 +99,14 @@ text mode. Say in the prompt that this answer is the report. With `--json`:
 ```
 
 - `final` is the only completed-turn result. `question`: the agent asks its user
-  mid-turn, and `text` is the question. `none` (only `--idle`): the last turn has no answer
-  (interrupted, an error). `background` (only `--idle`): shells still run, and their end can start a turn.
+  mid-turn, and `text` is the question. `none` (only `wait`): the last turn has no answer
+  (interrupted, an error). `background` (only `wait`): shells still run, and their end can start a turn.
 - A timeout, a missing log or a dead session is an `{ok:false, error}` envelope. `CONFLICT` with
   "startup screen", "trust review" or "permission": the session lives and its user must answer.
-  Tell the user and start no second one. Then `yaco agent wait <handle> --idle`.
+  Tell the user and start no second one. Then `yaco agent wait <handle>`.
 
 For one start or one follow-up turn, use `--wait`. For a **parallel fanout**, or any session that
-works now, use `yaco agent wait <handle> --idle`, and no loop over `status`.
+works now, use `yaco agent wait <handle>`, and no loop over `status`.
 
 To start sessions at set times, use `yaco schedule` (`--help`), only when the user asks for a schedule.
 
@@ -128,7 +128,7 @@ Answer a dialog of your own child; `yaco-app` sends you its permission requests,
 has it in `prompt`: `echo '{"id":"<prompt.id>","answers":[{"options":[0]}]}' | yaco agent answer <handle> --stdin`,
 one answer for each question, options counted from 0.
 
-`status` takes exactly one handle and returns that session's full metadata: `handle`, `provider`, `sessionPath`, `pid`,
+`status` returns the full metadata of the session: `handle`, `provider`, `sessionPath`, `pid`,
 `sessionId`, `status`, `createdAt`, `contextLeft`, plus the lineage fields below.
 
 ## Diagnostic capture
