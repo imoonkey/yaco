@@ -3,9 +3,9 @@ import { Readable } from 'stream'
 import { readdir, lstat, stat, readFile, writeFile, mkdir, realpath, rename as fsRename, rm } from 'fs/promises'
 import { execFile } from 'child_process'
 import { isUtf8 } from 'buffer'
-import { join, relative, resolve, dirname, normalize, basename, extname } from 'path'
+import { join, resolve, dirname, normalize, basename, extname } from 'path'
 import { Hono } from 'hono'
-import { getProjectGitignore, type PathIgnore } from '../lib/gitignore'
+import { getProjectGitignore } from '../lib/gitignore'
 import { getColocatedRepos } from '../lib/colocatedRepos'
 import { FILE_SIZE_LIMIT, RAW_FILE_SIZE_LIMIT } from '../lib/constants'
 import { buildSearchIndex, shouldIgnoreEntry } from '../lib/search-index'
@@ -24,7 +24,9 @@ export interface FileNode {
   colocated?: true
 }
 
-async function listDir(absDir: string, basePath: string, ig: PathIgnore | null, relPrefix?: string, colocated?: Set<string>): Promise<FileNode[]> {
+async function listDir(projectPath: string, dir: string, absDir: string): Promise<FileNode[]> {
+  const ig = await getProjectGitignore(projectPath)
+  const colocated = new Set(await getColocatedRepos(projectPath))
   let entries
   try {
     entries = await readdir(absDir, { withFileTypes: true })
@@ -52,14 +54,15 @@ async function listDir(absDir: string, basePath: string, ig: PathIgnore | null, 
   })
 
   return resolved.map(({ entry, isDir }) => {
-    const relPath = relPrefix ? join(relPrefix, entry.name) : relative(basePath, join(absDir, entry.name))
-    const ignored = ig ? ig.ignores(isDir ? relPath + '/' : relPath) : false
-
-    if (isDir) {
-      const isColocated = colocated?.has(relPath)
-      return { name: entry.name, path: relPath, type: 'dir', children: [], ...(ignored && { gitignored: true }), ...(isColocated && { colocated: true }) } satisfies FileNode
+    const relPath = join(dir, entry.name)
+    return {
+      name: entry.name,
+      path: relPath,
+      type: isDir ? 'dir' : 'file',
+      ...(isDir && { children: [] }),
+      ...(ig?.ignores(isDir ? `${relPath}/` : relPath) && { gitignored: true }),
+      ...(isDir && colocated.has(relPath) && { colocated: true }),
     }
-    return { name: entry.name, path: relPath, type: 'file', ...(ignored && { gitignored: true }) } satisfies FileNode
   })
 }
 
@@ -132,10 +135,7 @@ const app = new Hono<ProjectEnv>()
 app.get('/:project', withProject, async (c) => {
   const proj = c.var.project
 
-  const ig = await getProjectGitignore(proj.path)
-  const colocated = new Set(await getColocatedRepos(proj.path))
-  const tree = await listDir(proj.path, proj.path, ig, undefined, colocated)
-  return c.json(tree)
+  return c.json(await listDir(proj.path, '', proj.path))
 })
 
 app.get('/:project/search-index', withProject, async (c) =>
@@ -152,10 +152,7 @@ app.get('/:project/children', withProject, async (c) => {
   const info = await stat(result.path)
   if (!info.isDirectory()) return c.json({ error: 'not a directory' }, 400)
 
-  const ig = await getProjectGitignore(proj.path)
-  const colocated = new Set(await getColocatedRepos(proj.path))
-  const children = await listDir(result.path, proj.path, ig, dirPath, colocated)
-  return c.json(children)
+  return c.json(await listDir(proj.path, dirPath, result.path))
 })
 
 app.get('/:project/content', withProject, async (c) => {

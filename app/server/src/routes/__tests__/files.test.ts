@@ -304,6 +304,31 @@ describe('GET /:project/search-index — symlinked directories', () => {
   })
 })
 
+describe('the file tree', () => {
+  beforeEach(async () => {
+    testProjectPath = await mkdtemp(join(tmpdir(), 'workflow-tree-'))
+  })
+  afterEach(async () => {
+    await rm(testProjectPath, { recursive: true, force: true })
+  })
+
+  it('gives the nodes of the root and of a folder, with their path from the root', async () => {
+    await mkdir(join(testProjectPath, 'src/out'), { recursive: true })
+    await writeFile(join(testProjectPath, 'src/a.log'), '')
+    await writeFile(join(testProjectPath, 'src/b.ts'), '')
+    await writeFile(join(testProjectPath, '.gitignore'), 'out/\n*.log\n')
+    expect(await (await fileRoutes.request('/test-project')).text()).toBe(JSON.stringify([
+      { name: 'src', path: 'src', type: 'dir', children: [] },
+      { name: '.gitignore', path: '.gitignore', type: 'file' },
+    ]))
+    expect(await (await fileRoutes.request('/test-project/children?dir=src')).text()).toBe(JSON.stringify([
+      { name: 'out', path: 'src/out', type: 'dir', children: [], gitignored: true },
+      { name: 'a.log', path: 'src/a.log', type: 'file', gitignored: true },
+      { name: 'b.ts', path: 'src/b.ts', type: 'file' },
+    ]))
+  })
+})
+
 describe('GET /:project/search-index — colocated repos', () => {
   beforeEach(async () => {
     testProjectPath = await mkdtemp(join(tmpdir(), 'workflow-test-'))
