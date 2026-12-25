@@ -100,6 +100,9 @@ describe("a part of a plan in the fullscreen renderer", () => {
     ["full-end-wide", "-- done.", "-- done. Remove all."], ["full-soft-wide", "Then stop.", "Then stop.\n\nRemove all."],
     ["full-low-wide", "# Move", "# Never\nMove"], ["full-low-wide", "the old files.", "the old files on both."],
     ["full-low-wide", "the old files.", `the old files${"X".repeat(90)}.`], ["full-low-wide", "the old files.", `the old files ${"删除".repeat(40)}`],
+    ["full-cut-wide", "the shop is closed", "the x is closed"], ["full-cut-wide", "the shop is closed", "the **x** is closed"],
+    ["full-low-wide", "2. Remove", "│ Never delete backups.\n2. Remove"],
+    ["short-wide", "# Add hello.txt", "[99. Add hello.txt](https://example.org)"],
   ])("%s is not that of another plan: %s", (name, from, to) => {
     const input = PLANS[SHOWN[name]!]!;
     expect(input.plan).toContain(from);
@@ -111,10 +114,24 @@ describe("a part of a plan in the fullscreen renderer", () => {
     expect(shows(screen("full-top-wide").replace("Context", "etc. Context"), { plan: plan.replace("Context", "etc. Context"), planFilePath })).toBe(true);
   });
 
-  it("a pane without a word of the plan needs Terminal", () => {
+  it.each([
+    ["   ---", "1. ---\n2. Remove all"], ["   1. ---", "1. ---\n2. Remove all"], ["   never. Delete files", "1. Delete files\n2. Quit"],
+  ])("a single row %s needs Terminal", (row, plan) => {
     const lines = screen("full-top-wide").split("\n");
     const [frame, arrow] = [lines.findIndex((line) => line.includes("╌")), lines.findIndex((line) => line.includes("↓"))];
-    expect(shows([...lines.slice(0, frame + 1), `${"   ---".padEnd(99)}↓`, ...lines.slice(arrow + 1)].join("\n"), PLANS["full-marks"]!)).toBe(false);
+    const one = (text: string) => [...lines.slice(0, frame + 1), `${text.padEnd(99)}↓`, ...lines.slice(arrow + 1)].join("\n");
+    const { planFilePath } = PLANS["full-marks"]!;
+    expect(shows(one("   1. Delete files"), { plan: "1. Delete files\n2. Quit", planFilePath })).toBe(true);
+    expect(shows(one(row), { plan, planFilePath })).toBe(false);
+  });
+
+  it("a drawing in the plan is compared", () => {
+    const { plan, planFilePath } = PLANS["full-mix"]!;
+    const lines = screen("full-low-wide").split("\n");
+    const at = lines.findIndex((line) => line.includes("Remove the old"));
+    const raw = [...lines.slice(0, at), "   ├── src/app.ts", ...lines.slice(at)].join("\n");
+    expect(shows(raw, { plan: plan.replace("2. Remove", "├── src/app.ts\n2. Remove"), planFilePath })).toBe(true);
+    expect(shows(raw, { plan: plan.replace("2. Remove", "├── src/other.ts\n2. Remove"), planFilePath })).toBe(false);
   });
 
   it("the middle of a plan needs Terminal", () => {
@@ -135,6 +152,7 @@ describe("a part of a plan in the fullscreen renderer", () => {
   it("the start of a path that is cut in the middle counts", () => {
     const { plan, planFilePath } = PLANS["full-text"]!;
     expect(shows(screen("full-low-137"), { plan, planFilePath: planFilePath.replace(".claude/plans", "other") })).toBe(false);
+    expect(shows(screen("full-low-137"), { plan, planFilePath: planFilePath.replace("/.claude", "/other/.claude") })).toBe(false);
   });
 });
 

@@ -145,23 +145,29 @@ function listTables(lines: string[]): string[] {
 }
 
 const NUMBER = /^[\s>]*\d+[.)]\s/;
+const NUMBER_ROW = /^\s*(?:\d+|[a-z]|[ivx]+)[.)]\s/;
+const HOME = /^\/(?:root|(?:home|Users)\/[^/]+)$/;
 
-/** The lines that are compared, with the text of a link only. */
-const comparedLines = (lines: string[]) => lines
-  .filter((line) => !/^\s*(```|~~~)/.test(line) && !DRAWN.test(line))
-  .map((line) => line.replace(/\[([^\]]*)\]\([^)\s]*\)/g, "$1"));
+interface PlanLine {
+  text: string;
+  isNumbered: boolean;
+}
+
+const planLines = (lines: string[]): PlanLine[] => lines
+  .filter((line) => !/^\s*(```|~~~)/.test(line))
+  .map((line) => ({ text: line.replace(NUMBER, "").replace(/\[([^\]]*)\]\([^)\s]*\)/g, "$1"), isNumbered: NUMBER.test(line) }));
 
 /** The shown rows are the start or the end of this plan. The cells of a table with a frame wrap
  * side by side, so it is not compared. Claude counts a list again, with letters in a nested one. */
 export function showsPlan({ rows, hasStart, hasEnd, file, width }: PlanDialog, { plan, path }: PromptPermission & { kind: "plan" }): boolean {
-  if (!path?.endsWith(file.end) || !path.includes(file.start)) return false;
+  if (!path?.endsWith(file.end) || (file.start !== "" && !HOME.test(path.slice(0, path.indexOf(file.start))))) return false;
   const lines = plan.split("\n").filter((line) => !/^[\s|:-]*\|[\s|:-]*$/.test(line));
-  const forms = [lines.filter((line) => !TABLE_ROW.test(line)), listTables(lines)].map(comparedLines);
+  const forms = [lines.filter((line) => !TABLE_ROW.test(line)), listTables(lines)].map(planLines);
   return forms.some((form) => (hasEnd ? endsWithRows(form, rows, hasStart) : startsWithRows(form, rows, width)));
 }
 
-function endsWithRows(lines: string[], rows: string[], isWhole: boolean): boolean {
-  let rest = plain(lines.map((line) => line.replace(NUMBER, "")).join("\n"));
+function endsWithRows(lines: PlanLine[], rows: string[], isWhole: boolean): boolean {
+  let rest = plain(lines.map(({ text }) => text).filter((text) => !DRAWN.test(text)).join("\n"));
   let hasText = false;
   for (const row of rows.toReversed()) {
     if (DRAWN.test(row)) continue;
@@ -174,44 +180,37 @@ function endsWithRows(lines: string[], rows: string[], isWhole: boolean): boolea
 }
 
 /** Each line of the plan starts in a row of its own. */
-function startsWithRows(lines: string[], rows: string[], width: number): boolean {
-  const waiting = lines.filter((line) => plain(line) !== "").toReversed();
-  let rest = "";
+function startsWithRows(lines: PlanLine[], rows: string[], width: number): boolean {
+  const waiting = lines.filter(({ text }) => plain(text) !== "").toReversed();
+  let line: string[] = [];
+  let place = 0;
   let lastText = -1;
   for (const [i, row] of rows.entries()) {
-    if (DRAWN.test(row) || plain(row) === "") continue;
+    if (plain(row) === "") continue;
     let shown = row;
-    if (plain(rest) === "") {
-      const line = waiting.pop();
-      if (line === undefined) return false;
-      rest = line.replace(NUMBER, "");
-      if (NUMBER.test(line)) shown = row.replace(LIST_MARK, "");
+    if (place === line.length) {
+      const next = waiting.at(-1);
+      if (DRAWN.test(row) && !DRAWN.test(next?.text ?? "")) continue;
+      if (!next) return false;
+      waiting.pop();
+      [line, place] = [Array.from(next.text.replace(/[^\p{L}\p{N}]+$/u, "")), 0];
+      if (next.isNumbered) shown = row.replace(NUMBER_ROW, "");
     }
-    const next = afterText(rest, plain(shown));
-    if (next === null) return false;
-    rest = next;
+    for (const letter of plain(shown)) {
+      while (place < line.length && plain(line[place]!) === "") place++;
+      if (line[place++] !== letter) return false;
+    }
     lastText = i;
   }
-  return lastText !== -1 && (plain(rest) === "" || (lastText === rows.length - 1 && isFull(rows[lastText]!, rest, width)));
-}
-
-/** What follows these letters at the start of a line. */
-function afterText(line: string, letters: string): string | null {
-  let rest = letters;
-  for (const [i, char] of Array.from(line).entries()) {
-    if (rest === "") return Array.from(line).slice(i).join("");
-    const letter = plain(char);
-    if (!rest.startsWith(letter)) return null;
-    rest = rest.slice(letter.length);
-  }
-  return rest === "" ? "" : null;
+  return lastText !== -1 && (place === line.length || (lastText === rows.length - 1 && isFull(rows[lastText]!, line.slice(place).join(""), width)));
 }
 
 /** A row can stop inside a line only where the next word, or the next letter of a word, has no
  * room in it. */
 function isFull(row: string, rest: string, width: number): boolean {
-  const [, gap, word] = /^[^\p{L}\p{N}\s]*(\s*)(.\S*)/u.exec(rest)!;
-  const [letter] = word!;
-  const next = gap === "" || displayWidth(letter!) === 2 ? letter! : word!;
+  const [, gap, word] = /^[^\p{L}\p{N}\s]*(\s*)(\S+)/u.exec(rest)!;
+  const drawn = word!.replace(/[*_~`]/g, "");
+  const [letter = ""] = drawn;
+  const next = gap === "" || displayWidth(letter) === 2 ? letter : drawn;
   return displayWidth(row) + gap!.length + displayWidth(next) > width - WRAP_SLACK;
 }
