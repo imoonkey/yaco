@@ -1,6 +1,6 @@
 // The place is a block and not a distance from the end: the rows below it can have other heights
 // when they are drawn again.
-import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { chatOwner, getChatSession, updateChatSession, type ReadingPlace } from './sessionStore'
 import { spanAround, toBlocks, visibleItems, type FrozenTail, type Transcript } from './transcript'
 
@@ -17,7 +17,7 @@ function blockAtTop(scroller: HTMLElement, height: number): Pick<ReadingPlace, '
   return null
 }
 
-export function useReadingPlace(handle: string, { epoch, items }: Transcript, scrollerRef: RefObject<HTMLElement | null>): {
+export function useReadingPlace(handle: string, { epoch, items }: Transcript, scrollerRef: RefObject<HTMLElement | null>, onLaidOut: () => void): {
   place: ReadingPlace | null
   leaveAt: (frozen: FrozenTail | null, openRows: ReadonlySet<string>) => void
 } {
@@ -30,6 +30,8 @@ export function useReadingPlace(handle: string, { epoch, items }: Transcript, sc
   })
   const shown = useRef<Pick<ReadingPlace, 'openRows'> & { frozen: FrozenTail | null }>({ frozen: null, openRows: new Set() })
   const reading = useRef<Pick<ReadingPlace, 'key' | 'top'> | null>(place)
+  const laidOut = useRef(onLaidOut)
+  useEffect(() => { laidOut.current = onLaidOut })
   const leaveAt = useCallback((frozen: FrozenTail | null, openRows: ReadonlySet<string>) => {
     shown.current = { frozen, openRows }
     if (frozen || !reading.current) return
@@ -78,7 +80,10 @@ export function useReadingPlace(handle: string, { epoch, items }: Transcript, sc
       // frame: a row that comes into view gets its real height only then.
       goBack()
       cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(goBack)
+      frame = requestAnimationFrame(() => {
+        goBack()
+        laidOut.current()
+      })
     })
     observer.observe(scroller)
     scroller.addEventListener('scroll', onScroll, { passive: true })

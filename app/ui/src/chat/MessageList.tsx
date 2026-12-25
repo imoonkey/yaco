@@ -76,7 +76,7 @@ export interface MessageListProps {
 export function MessageList({ ref, handle, placeKey = handle, page, sent, preview, busy, turnOpen, stopsAtAnswer = false, findable = false, work, running, process, visible, openAgent, onOpenAgent, place, onOpenFile, peers, onNearStart, onWantAll, onDismiss, onAnswer }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const olderRef = useRef<HTMLDivElement>(null)
-  const { place: kept, leaveAt } = useReadingPlace(placeKey, page, scrollerRef)
+  const { place: kept, leaveAt } = useReadingPlace(placeKey, page, scrollerRef, () => followAtBottom())
   const [frozen, setFrozen] = useState<FrozenTail | null>(kept?.frozen ?? null)
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(kept?.openRows ?? new Set())
   useEffect(() => leaveAt(frozen, openRows), [leaveAt, frozen, openRows])
@@ -159,11 +159,14 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
   }
   const stoppedAt = useAnswerHold(scrollerRef, stopsAtAnswer && turnOpen && visible && !frozen ? () => setFrozen({ end: page.end, sent, preview, atAnswer: true }) : null)
   const rest = useRef<ReturnType<typeof setTimeout>>(undefined)
-  // The kept place can be at the end in a list that is higher now, and no scroll event says so.
-  useLayoutEffect(() => {
+  /** The place can be at the end in a list that is higher or wider now, and no scroll event says so.
+   * A pane that is not shown has no height, and says it when it gets one. */
+  const followAtBottom = () => {
     const { scrollTop, clientHeight } = scrollerRef.current!
-    if (kept?.frozen.span?.to === 0 && clientHeight > 0 && scrollTop > -BOTTOM_PX) setFrozen(null)
-  }, [kept])
+    if (frozen && !frozen.atAnswer && showsEnd && clientHeight > 0 && scrollTop > -BOTTOM_PX) release()
+  }
+  const opened = useRef(followAtBottom)
+  useLayoutEffect(() => opened.current(), [])
   useLayoutEffect(() => {
     if (kept?.frozen.span?.to) rest.current = setTimeout(drawLater, SCROLL_REST_MS)
     return () => clearTimeout(rest.current)
