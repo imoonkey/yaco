@@ -952,6 +952,20 @@ describe("Provider idle notice — Stop final message tail", () => {
     expect([readState(handle)?.status, readState(handle)?.notice]).toEqual(["idle", undefined]);
   });
 
+  it.each([["rate_limit", "limit"], ["server_error", undefined]])("StopFailure keeps the reason of the provider: %s", async (error, idleReason) => {
+    const handle = "stopped";
+    writeState(makeState({ handle, provider: "claude", status: "processing" }));
+
+    await runHookEventForSession(readState(handle)!, "StopFailure", {
+      hook_event_name: "StopFailure", error, last_assistant_message: "why", transcript_path: join(dir, "not-written-yet.jsonl"),
+    });
+
+    expect(readState(handle)).toMatchObject({ status: "idle", notice: "why" });
+    expect(readState(handle)?.idleReason).toBe(idleReason);
+    await runHookEventForSession(readState(handle)!, "UserPromptSubmit", { hook_event_name: "UserPromptSubmit" });
+    expect(readState(handle)?.idleReason).toBeUndefined();
+  });
+
   it("StopFailure of a subagent keeps its parent at work", async () => {
     const handle = "parent-works";
     writeState(makeState({ handle, provider: "claude", status: "processing" }));

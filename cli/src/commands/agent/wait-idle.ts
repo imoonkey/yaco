@@ -61,6 +61,9 @@ export async function waitForIdle(handle: string, options: IdleOptions = {}): Pr
       }
       const restedMs = now() - rest.since;
       if (restedMs >= SETTLE_MS) {
+        if (seen.idleReason === "limit") {
+          throw new CliError(ErrCode.RATE_LIMIT, `the turn of "${handle}" failed: ${seen.notice ?? "usage limit"}`, { reason: "TURN_FAILED" });
+        }
         const result = seen.status === "blocked" ? blockedResult(held, seen) : await idleResult(seen as SessionState, restedMs);
         if (result) return { handle, provider: state.provider, ...result };
       }

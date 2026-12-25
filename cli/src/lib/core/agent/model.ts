@@ -5,7 +5,8 @@ export type SessionStatus = "starting" | "idle" | "processing" | "blocked" | "cr
 
 export type BlockReason = "permission" | "question" | "trust";
 
-export type IdleReason = "interrupted";
+/** `limit`: the usage limit of the provider ended the turn. */
+export type IdleReason = "interrupted" | "limit";
 
 export type SpawnedBy = "user:web" | "user:terminal" | "agent";
 

@@ -111,6 +111,12 @@ describe("an idle session", () => {
     expect(await wait()).toMatchObject({ outcome: "final", text: "one" });
   });
 
+  it("fails when the usage limit stopped it", async () => {
+    put("idle", -60, { idleReason: "limit", notice: "resets 4pm" });
+    log([prompt(), final("old"), prompt()]);
+    expect(await wait()).toMatchObject({ code: "RATE_LIMIT", message: expect.stringContaining("resets 4pm"), reason: "TURN_FAILED" });
+  });
+
   it("keeps its answer after a command of the TUI", async () => {
     put("idle", -60);
     log([prompt(), final("one"), prompt("<command-name>/compact</command-name>"), prompt("<local-command-stdout>Compacted</local-command-stdout>")]);

@@ -149,8 +149,8 @@ describe("turnStateFromTranscript", () => {
         JSON.stringify({ type: "event_msg", payload: { type: "task_complete", error: { message: text, codex_error_info: "usage_limit_exceeded" } } }),
       ]);
 
-      expect(await turnStateFromTranscript(claude)).toEqual({ status: "idle", notice: text });
-      expect(await turnStateFromTranscript(codex)).toEqual({ status: "idle", notice: text });
+      expect(await turnStateFromTranscript(claude)).toEqual({ status: "idle", idleReason: "limit", notice: text });
+      expect(await turnStateFromTranscript(codex)).toEqual({ status: "idle", idleReason: "limit", notice: text });
     });
   });
 

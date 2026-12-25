@@ -25,7 +25,7 @@ interface StateFile {
   statusEnteredAt?: string                    // ISO time the current status was entered (stamped on every transition)
   exitCode?: number                           // agent process exit code; present iff status === "crashed"
   blockReason?: "permission" | "question" | "trust"  // only when status === "blocked"; absent there: an unknown startup screen
-  idleReason?: "interrupted"                  // present iff status === "idle" from a user interrupt; silent attention edge
+  idleReason?: "interrupted" | "limit"        // only when status === "idle": the user stopped the turn, or the usage limit of the provider did; no "Your turn"
   createdAt: string                           // ISO 8601; `start` adds three random digits after the milliseconds, so it is an id
   spawnedBy?: "user:web" | "user:terminal" | "agent"  // spawn source, captured once at start
   parentSession?: string                      // parent handle; present only when spawnedBy === "agent"
@@ -285,6 +285,7 @@ It reads the state file each 0.5 s, and tmux when the state is not `processing` 
 | is at a startup screen | goes on while it starts; `CONFLICT` with the text of an unknown screen ([lifecycle.md](lifecycle.md#unknown-startup-screens)) |
 | runs a subagent in the background (Claude) | goes on: the end of it starts a turn. When it is not known what runs, as after a `/clear`, the wait returns |
 | runs a shell or a monitor in the background (Claude) | returns, with the count in `background`: a server never ends. The end of a shell can start a turn |
+| stopped at the usage limit | `RATE_LIMIT` with the text of the provider, `details.reason` is `TURN_FAILED` |
 | crashed or ended | `NOT_FOUND`, `details.reason` is `CRASHED` or `ENDED` |
 | is renamed | goes on with it |
 | works longer than `--timeout-ms` (30 min) | `TIMEOUT` |
@@ -322,6 +323,16 @@ the time of now. Start it without a prompt, then `send --wait`.
 ### `yaco agent answer`
 
 - `yaco agent answer <name> --stdin [--json]` answers the question or permission request that the terminal shows, by the id of its [prompt record](prompts.md). An agent answers only for its own child, by the rule of `send` above; the user answers each session, in a terminal and in the app. -> See: [prompts.md](prompts.md#answer)
+
+### `yaco agent continue`
+
+`yaco agent continue <name>... | --all [--json]` goes on with sessions that stopped at the usage limit (`idleReason: "limit"`) → `{continued: [handle]}`. Any other session is a `CONFLICT`. `--all` takes each stopped session of the machine, and only the user can do that; an agent can name its own children (the rule of `answer`).
+
+1. Claude shows a menu at the limit (`/rate-limit-options`), and one of its rows switches to paid credits. When the screen is exactly this menu (`providers/limit-menu.ts`), one Escape closes it. No other key goes to it, and no key goes to any other dialog.
+2. After 2 s, a session that works again gets nothing: Claude starts by itself when results of its background work wait.
+3. Each other one gets one message through the [send guard](#send-guard), marked as from `yaco`, or from the agent that calls. It is no message of the user, so `userAt` stays.
+
+One that fails does not stop the others: `CONFLICT` with `{continued, failed: [{handle, error}]}`. Too early is harmless: the session stops again with the same reason. When the reset is near, Claude shows no menu and goes on by itself at that time.
 
 ### `yaco agent interrupt`
 

@@ -284,8 +284,13 @@ async function openPrompt(session: RuntimeSessionState): Promise<PromptView | un
 
 const ASKS_MAX = 200;
 
-const asks = ({ status, blockReason, notice }: Pick<RuntimeSessionState, "blockReason" | "notice"> & { status: string }): string =>
+type Shown = Pick<RuntimeSessionState, "blockReason" | "idleReason" | "notice"> & { status: string };
+
+const asks = ({ status, blockReason, notice }: Shown): string =>
   status !== "blocked" ? "" : clampNotice([blockReason, notice].filter(Boolean).join(": ") || "see `yaco agent capture`", ASKS_MAX);
+
+const limit = ({ idleReason, notice }: Shown): string =>
+  idleReason !== "limit" ? "" : clampNotice(notice || "usage limit", ASKS_MAX);
 
 export function renderStatus(resolved: WithContext<RuntimeSessionState>): string {
   const project = resolveProjectForPath(resolved.sessionPath, knownProjects());
@@ -293,6 +298,7 @@ export function renderStatus(resolved: WithContext<RuntimeSessionState>): string
     ["handle", resolved.handle],
     ["status", resolved.status],
     ["asks", asks(resolved)],
+    ["stopped", limit(resolved)],
     ["contextLeft", resolved.contextLeft === undefined ? undefined : `${resolved.contextLeft}%`],
     ["provider", resolved.provider],
     ["pid", resolved.pid > 0 ? resolved.pid : undefined],
@@ -405,7 +411,7 @@ export function renderList(rows: WithContext<AgentSessionRow>[], unmanaged: Unma
   return [
     ...rows.map((r) => {
       const context = r.contextLeft === undefined ? "" : `${r.contextLeft}% left`;
-      const details = [context, asks(r)].filter(Boolean).join("  ");
+      const details = [context, asks(r), limit(r)].filter(Boolean).join("  ");
       return `${r.name.padEnd(30)} ${r.status.padEnd(12)} ${details ? `${r.project.padEnd(width)} ${details}` : r.project}`;
     }),
     ...unmanaged.map(({ name, project }) => `${name.padEnd(30)} ${"not managed".padEnd(12)} ${project}`),
