@@ -195,10 +195,7 @@ function renderFrontmatterTable(map: Record<string, FrontmatterValue>): string {
 function renderFrontmatter(yaml: string): string {
   const lines = tokenizeYaml(yaml)
   if (lines.length === 0) return ''
-  const parsed = parseYaml(lines, { i: 0 }, lines[0].indent)
-  const table = Array.isArray(parsed)
-    ? renderFrontmatterValue(parsed)
-    : renderFrontmatterTable(parsed as Record<string, FrontmatterValue>)
+  const table = renderFrontmatterValue(parseYaml(lines, { i: 0 }, lines[0].indent))
   return `<div class="markdown-frontmatter">${table}</div>`
 }
 

@@ -1,5 +1,6 @@
 import { isDiffTab, parseDiffTab } from '../hooks/workspaceTypes'
 import { parentOf } from './compareState'
+import { tabIdToPath } from './panelLayoutModel'
 
 function truncateRef(ref: string): string {
   return ref.length > 12 ? ref.slice(0, 11) + '…' : ref
@@ -17,10 +18,6 @@ export function tabName(tab: string): string {
     return filename
   }
   return tab.split('/').pop() || tab
-}
-
-function labelPath(tab: string): string {
-  return parseDiffTab(tab)?.path ?? tab
 }
 
 /** A plain diff looks like the tab of its file, with only an aria-hidden icon as the difference. */
@@ -45,7 +42,7 @@ export function computeDisambigSuffixes(tabs: string[]): Map<string, string> {
   for (const [, group] of byLabel) {
     if (group.length < 2) continue
     const parentSegments = group.map(tab => {
-      const parts = labelPath(tab).split('/')
+      const parts = tabIdToPath(tab).split('/')
       return parts.slice(0, -1)
     })
     for (let gi = 0; gi < group.length; gi++) {
