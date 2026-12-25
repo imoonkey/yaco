@@ -49,15 +49,6 @@ function exec(cmd: string): string {
   }).trim();
 }
 
-function execOk(cmd: string): boolean {
-  try {
-    execSync(cmd, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function execTmux(args: string[], input?: string): string {
   return execFileSync("tmux", args, {
     input,
@@ -72,7 +63,12 @@ export function isTmuxAvailable(): boolean {
 }
 
 function isTmuxServerRunning(): boolean {
-  return execOk("tmux list-sessions");
+  try {
+    execSync("tmux list-sessions", { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 let _cgroupEscapeNeeded: boolean | undefined = undefined;
@@ -97,22 +93,19 @@ function serverEscapePrefix(): string {
 }
 
 export function hasSession(handle: string): boolean {
-  return execOk(`tmux has-session -t ${quotedTarget(handle)} 2>/dev/null`);
+  return checkSessionAlive(handle) === true;
 }
+
+/** tmux ran and found nothing. A timeout or a tmux that cannot start has another status. */
+const isRefusal = (e: unknown): boolean => (e as { status?: unknown }).status === 1;
 
 /** null = uncertain (a timeout, an error of tmux). Only `false` permits a delete. */
 export function checkSessionAlive(handle: string): boolean | null {
   try {
-    execSync(`tmux has-session -t ${quotedTarget(handle)} 2>/dev/null`, {
-      stdio: "pipe",
-      timeout: EXEC_TIMEOUT_MS,
-    });
+    execTmux(["has-session", "-t", agentTarget(handle)]);
     return true;
-  } catch (e: unknown) {
-    if (typeof e === "object" && e !== null && "status" in e && (e as { status: number }).status === 1) {
-      return false;
-    }
-    return null;
+  } catch (e) {
+    return isRefusal(e) ? false : null;
   }
 }
 
@@ -141,10 +134,7 @@ export function ensureTrueColorSupport(): void {
   const configured = new Set(existing.split("\n").map((line) => line.trim()).filter(Boolean));
   for (const feature of RGB_TERMINAL_FEATURES) {
     if (configured.has(feature)) continue;
-    execSync(`tmux set-option -ag terminal-features '${feature}'`, {
-      stdio: "pipe",
-      timeout: EXEC_TIMEOUT_MS,
-    });
+    execTmux(["set-option", "-ag", "terminal-features", feature]);
   }
 }
 
@@ -377,13 +367,8 @@ function readPanes(window?: string): Map<string, Pane> | null {
   try {
     const target = window === undefined ? ["-a"] : ["-t", window];
     const format = "#{session_name}:#{pane_id}:#{pane_pid}:#{window_activity}:#{pane_title}";
-    const output = execFileSync("tmux", ["list-panes", ...target, "-F", format], {
-      encoding: "utf-8",
-      stdio: ["pipe", "pipe", "pipe"],
-      timeout: EXEC_TIMEOUT_MS,
-    });
     const panes = new Map<string, Pane>();
-    for (const line of output.split("\n")) {
+    for (const line of execTmux(["list-panes", ...target, "-F", format]).split("\n")) {
       const [, name, id, pid, lastOutput, title] = /^([^:]+):(%\d+):(\d+):(\d*):(.*)$/s.exec(line) ?? [];
       if (!name) continue;
       const pane = { pid: Number(pid), lastOutput: Number(lastOutput), title: title! };
@@ -391,9 +376,8 @@ function readPanes(window?: string): Map<string, Pane> | null {
       if (!panes.has(paneTarget(name))) panes.set(paneTarget(name), pane);
     }
     return panes;
-  } catch (e: unknown) {
-    const status = typeof e === "object" && e !== null && "status" in e ? (e as { status: number }).status : null;
-    return status === 1 ? new Map() : null;
+  } catch (e) {
+    return isRefusal(e) ? new Map() : null;
   }
 }
 
@@ -406,9 +390,7 @@ const paneMayAsk = (pane: Pane | undefined): boolean =>
 
 export function listTmuxSessions(): TmuxSession[] {
   try {
-    return parseSessions(execFileSync("tmux", LIST_SESSIONS, {
-      encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"], timeout: EXEC_TIMEOUT_MS,
-    }));
+    return parseSessions(execTmux(LIST_SESSIONS));
   } catch {
     return [];
   }
@@ -512,9 +494,5 @@ export function capturePane(
 const captureArgs = (handle: string): string[] => ["capture-pane", "-p", "-e", "-t", agentTarget(handle)];
 
 export function captureScreen(handle: string): string {
-  return execFileSync("tmux", captureArgs(handle), {
-    encoding: "utf-8",
-    stdio: ["ignore", "pipe", "pipe"],
-    timeout: EXEC_TIMEOUT_MS,
-  });
+  return execTmux(captureArgs(handle));
 }
