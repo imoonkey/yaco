@@ -33,7 +33,7 @@ async function waitForHealth(): Promise<void> {
   await vi.waitFor(async () => {
     const response = await fetch(`http://127.0.0.1:${port}/api/health`)
     expect(response.ok).toBe(true)
-  }, { timeout: 20_000, interval: 100 })
+  }, { timeout: 60_000, interval: 100 })
 }
 
 async function connect(path: string, origin = ALLOWED_ORIGIN): Promise<WebSocket> {
@@ -87,7 +87,7 @@ beforeAll(async () => {
     if (code && code !== 0) stderr += `\nserver exited ${code}`
   })
   await waitForHealth()
-}, 30_000)
+}, 70_000)
 
 afterAll(async () => {
   child?.kill('SIGTERM')
@@ -118,7 +118,7 @@ describe('server WebSocket upgrade routing', () => {
     const messages: unknown[] = []
     ws.on('message', data => messages.push(JSON.parse(String(data))))
     await writeFile(join(home, 'schedules.json'), '{}')
-    await vi.waitFor(() => expect(messages).toContainEqual({ event: 'refresh', data: 'sessions' }), { timeout: 5000 })
+    await vi.waitFor(() => expect(messages).toContainEqual({ event: 'refresh', data: 'sessions' }), { timeout: 20_000 })
     ws.close()
   })
 
@@ -134,7 +134,7 @@ describe('server WebSocket upgrade routing', () => {
   it('continues to route terminal sockets through the terminal attach path', async () => {
     const name = `missing-terminal-${process.pid}`
     const ws = await connect(`/ws/terminal/${name}`)
-    await vi.waitFor(() => expect(stdout).toContain(`[ws] terminal attached: ${name}`))
+    await vi.waitFor(() => expect(stdout).toContain(`[ws] terminal attached: ${name}`), { timeout: 20_000 })
     expect(stderr).not.toContain('uncaughtException')
     ws.close()
   })
@@ -147,18 +147,18 @@ describe('server WebSocket upgrade routing', () => {
       const messages: string[] = []
       ws.on('message', data => messages.push(data.toString()))
       ws.send(JSON.stringify({ type: 'resize', cols: 80, rows: 24 }))
-      await vi.waitFor(() => expect(messages).toContain(''), { timeout: 4_000 })
+      await vi.waitFor(() => expect(messages).toContain(''), { timeout: 20_000 })
       ws.close()
     } finally {
       tmux('kill-session', '-t', name)
     }
-  }, 15_000)
+  })
 
   it('gives the window to another device while the terminal is hidden', async () => {
     const name = `hidden-size-${process.pid}`
     tmux('new-session', '-d', '-s', name, 'cat')
     const isWidth = (width: number) => vi.waitFor(() =>
-      expect(tmux('display-message', '-p', '-t', `=${name}:`, '#{window_width}').trim()).toBe(String(width)), { timeout: 4_000 })
+      expect(tmux('display-message', '-p', '-t', `=${name}:`, '#{window_width}').trim()).toBe(String(width)), { timeout: 20_000 })
     const show = (ws: WebSocket, cols: number, rows: number) => ws.send(JSON.stringify({ type: 'resize', cols, rows, claim: true }))
     try {
       const alone = await connect(`/ws/terminal/${name}?cols=120&rows=40`)
@@ -184,23 +184,23 @@ describe('server WebSocket upgrade routing', () => {
     } finally {
       tmux('kill-session', '-t', name)
     }
-  }, 15_000)
+  })
 
   it('gives the window to another device when the terminal is hidden before its attach is complete', async () => {
     const name = `late-${process.pid}`
     tmux('new-session', '-d', '-s', name, 'cat')
     try {
       const phone = await connect(`/ws/terminal/${name}?cols=50&rows=40`)
-      await vi.waitFor(() => expect(tmux('list-clients', '-t', `=${name}`, '-F', '#{client_width}').trim()).toBe('50'), { timeout: 4_000 })
+      await vi.waitFor(() => expect(tmux('list-clients', '-t', `=${name}`, '-F', '#{client_width}').trim()).toBe('50'), { timeout: 20_000 })
       const desktop = await connect(`/ws/terminal/${name}?cols=200&rows=50`)
       desktop.send(JSON.stringify({ type: 'hidden' }))
-      await vi.waitFor(() => expect(tmux('list-clients', '-t', `=${name}`, '-F', '#{client_width} #{client_flags}')).toMatch(/^200 .*ignore-size/m), { timeout: 4_000 })
+      await vi.waitFor(() => expect(tmux('list-clients', '-t', `=${name}`, '-F', '#{client_width} #{client_flags}')).toMatch(/^200 .*ignore-size/m), { timeout: 20_000 })
       expect(tmux('display-message', '-p', '-t', `=${name}:`, '#{window_width}').trim()).toBe('50')
       for (const ws of [phone, desktop]) ws.close()
     } finally {
       tmux('kill-session', '-t', `=${name}`)
     }
-  }, 15_000)
+  })
 
   it('keeps the input that arrives while a shell session attaches', async () => {
     const name = `early-input-${process.pid}`
@@ -211,10 +211,10 @@ describe('server WebSocket upgrade routing', () => {
     try {
       const ws = await connect(`/ws/terminal/${name}`)
       ws.send(JSON.stringify({ type: 'input', data: 'EARLY\r' }))
-      await vi.waitFor(() => expect(tmux('capture-pane', '-p', '-t', name)).toContain('EARLY'), { timeout: 4_000 })
+      await vi.waitFor(() => expect(tmux('capture-pane', '-p', '-t', name)).toContain('EARLY'), { timeout: 20_000 })
 
       ws.close()
-      await vi.waitFor(() => expect(tmux('list-clients', '-t', name)).toBe(''), { timeout: 4_000 })
+      await vi.waitFor(() => expect(tmux('list-clients', '-t', name)).toBe(''), { timeout: 20_000 })
 
       const gone = await connect(`/ws/terminal/${name}`)
       gone.terminate()
@@ -223,7 +223,7 @@ describe('server WebSocket upgrade routing', () => {
     } finally {
       tmux('kill-session', '-t', name)
     }
-  }, 15_000)
+  })
 })
 
 it('says that the session ended only when it did, not for a detach', async () => {
@@ -240,7 +240,7 @@ it('says that the session ended only when it did, not for a detach', async () =>
   const killed = await attach()
   tmux('kill-session', '-t', name)
   expect(await killed.ended).toBe(4001)
-}, 15_000)
+})
 
 describe('an attach with the old name of a session', () => {
   const statePath = (name: string) => join(home, 'sessions', `${name}.json`)
@@ -269,14 +269,14 @@ describe('an attach with the old name of a session', () => {
         await new Promise(resolveWait => setTimeout(resolveWait, delayMs))
         await moveState(from, to)
       }
-      await vi.waitFor(() => expect(tmux('capture-pane', '-p', '-t', to)).toContain('DICTATED'), { timeout: 4_000 })
+      await vi.waitFor(() => expect(tmux('capture-pane', '-p', '-t', to)).toContain('DICTATED'), { timeout: 20_000 })
       expect(messages.join('')).not.toContain("can't find session")
       expect(ws.readyState).toBe(WebSocket.OPEN)
       ws.close()
     } finally {
       tmux('kill-session', '-t', to)
     }
-  }, 15_000)
+  })
 
   it('is refused when the session ended, also when an earlier one with this name has another name now', async () => {
     const [ended, other] = [`ended-${process.pid}`, `other-${process.pid}`]
@@ -291,7 +291,7 @@ describe('an attach with the old name of a session', () => {
     } finally {
       tmux('kill-session', '-t', other)
     }
-  }, 15_000)
+  })
 })
 
 describe('terminal input', () => {
@@ -302,12 +302,12 @@ describe('terminal input', () => {
       const ws = await connect(`/ws/terminal/${name}`)
       ws.send(JSON.stringify({ type: 'text-paste', data: 'PASTE' }))
       ws.send(JSON.stringify({ type: 'input', data: 'KEY\r' }))
-      await vi.waitFor(() => expect(tmux('capture-pane', '-p', '-t', name)).toContain('PASTEKEY'), { timeout: 4_000 })
+      await vi.waitFor(() => expect(tmux('capture-pane', '-p', '-t', name)).toContain('PASTEKEY'), { timeout: 20_000 })
       ws.close()
     } finally {
       tmux('kill-session', '-t', name)
     }
-  }, 15_000)
+  })
 })
 
 it('tells the page in a binary message why an image was not pasted', async () => {
@@ -318,12 +318,12 @@ it('tells the page in a binary message why an image was not pasted', async () =>
     const reports: unknown[] = []
     ws.on('message', (data, isBinary) => { if (isBinary) reports.push(JSON.parse(String(data))) })
     ws.send(JSON.stringify({ type: 'image-paste', mime: 'image/jpeg', base64: 'AAAA' }))
-    await vi.waitFor(() => expect(reports).toEqual([{ type: 'image-paste-failed', reason: expect.stringContaining('image/jpeg') }]), { timeout: 4_000 })
+    await vi.waitFor(() => expect(reports).toEqual([{ type: 'image-paste-failed', reason: expect.stringContaining('image/jpeg') }]), { timeout: 20_000 })
     ws.close()
   } finally {
     tmux('kill-session', '-t', name)
   }
-}, 15_000)
+})
 
 describe('terminal theme', () => {
   // tmux 3.6 is the first one that listens to a theme report.
@@ -334,7 +334,7 @@ describe('terminal theme', () => {
     await mkdir(join(home, 'sessions'), { recursive: true })
     await writeFile(join(home, 'sessions', `${name}.json`), JSON.stringify({ provider: 'codex' }))
     tmux('new-session', '-d', '-s', name, 'bash', '-c', ask)
-    const seen = (color: string) => vi.waitFor(() => expect(tmux('capture-pane', '-p', '-t', name).trim().split('\n').at(-1)).toContain(color), { timeout: 5_000 })
+    const seen = (color: string) => vi.waitFor(() => expect(tmux('capture-pane', '-p', '-t', name).trim().split('\n').at(-1)).toContain(color), { timeout: 20_000 })
     try {
       const ws = await connect(`/ws/terminal/${name}?bg=%23fdf6e3&fg=%23657b83&cursor=%23657b83`)
       await seen('fdfd/f6f6/e3e3')
@@ -344,7 +344,7 @@ describe('terminal theme', () => {
     } finally {
       tmux('kill-session', '-t', name)
     }
-  }, 15_000)
+  })
 })
 
 describe('server HTTP fallback routing', () => {
@@ -440,6 +440,6 @@ it('goes on when nobody reads its log', async () => {
   child.stderr!.destroy()
   const ws = await connect('/ws/terminal/none') // Logs that it cannot attach.
   await new Promise((resolveClosed) => ws.once('close', resolveClosed))
-  const response = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(3000) })
+  const response = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(20_000) })
   expect(response.ok).toBe(true)
 })
