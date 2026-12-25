@@ -44,6 +44,39 @@ describe('git refs of a request', () => {
     expect(await newest()).toBe('on main')
     expect(await newest(`?worktree=${encodeURIComponent(worktree)}`)).toBe('on topic')
   })
+
+  it('compares with the working tree, and names a file as the disk does', async () => {
+    writeFileSync(join(repo, '设计 1.md'), 'one\n')
+    git(repo, 'add', '.')
+    git(repo, 'commit', '-q', '-m', 'file')
+    writeFileSync(join(repo, '设计 1.md'), 'two\n')
+    const refs = (base: string, compare: string) => `base=${encodeURIComponent(base)}&compare=${encodeURIComponent(compare)}`
+    const files = async (base: string, compare: string) =>
+      (await (await gitRoutes.request(`/p/compare?${refs(base, compare)}`)).json()).files
+    const diff = async (base: string, compare: string) =>
+      (await (await gitRoutes.request(`/p/diff?path=${encodeURIComponent('设计 1.md')}&${refs(base, compare)}`)).json()).diff
+    expect(await files('HEAD~1', 'HEAD')).toEqual([{ path: '设计 1.md', status: 'A' }])
+    expect(await files('HEAD', 'Working Tree')).toEqual([{ path: '设计 1.md', status: 'M' }])
+    expect(await diff('HEAD', 'Working Tree')).toContain('-one\n+two')
+    expect(await diff('Working Tree', 'HEAD')).toContain('-two\n+one')
+    expect(await files('Working Tree', 'Working Tree')).toEqual([])
+    git(repo, 'mv', '设计 1.md', 'b.md')
+    git(repo, 'commit', '-q', '-am', 'renamed')
+    expect((await files('HEAD~1', 'HEAD')).map((f: { path: string }) => f.path)).toContain('b.md')
+  })
+
+  it('does not take a folder for a ref', async () => {
+    mkdirSync(join(repo, 'folder'))
+    expect((await gitRoutes.request('/p/compare?base=folder&compare=Working%20Tree')).status).toBe(400)
+  })
+
+  it('says that a ref is unknown', async () => {
+    for (const route of ['compare?', 'diff?path=a&']) {
+      const res = await gitRoutes.request(`/p/${route}base=nope&compare=HEAD`)
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toContain('nope')
+    }
+  })
 })
 
 describe('names that git writes in a special way', () => {

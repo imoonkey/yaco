@@ -32,7 +32,7 @@ function write(kind: 'sessions' | 'shell-sessions', name: string, state: object)
 const shell = (name: string) => write('shell-sessions', name, { name, project: 'p', cwd: project.path, createdAt: '2026-01-01T00:00:00.000Z' })
 const agent = (handle: string, more: object = {}) =>
   write('sessions', handle, { handle, provider: 'claude', sessionPath: project.path, pid: process.pid, sessionId: 's', status: 'idle', createdAt: '2026-01-01T00:00:00.000Z', ...more })
-const row = (name: string, more: object = {}) => ({ name, provider: 'shell', status: 'idle', project: 'p', ...more })
+const row = (name: string, more: object = {}) => ({ name, provider: 'shell', status: 'idle', project: 'p', createdAt: expect.stringMatching(/^\d{4}-.*Z$/) as string, ...more })
 
 beforeEach(() => {
   mkdirSync(join(project.path, 'sub'), { recursive: true })
@@ -50,6 +50,16 @@ describe.skipIf(spawnSync('tmux', ['-V']).status !== 0)('the tmux sessions', () 
   it('has a row for a session that yaco did not start, in the project of its folder', async () => {
     open('mine', join(project.path, 'sub'))
     expect(await listShellSessions([project])).toEqual([row('mine', { unmanaged: true })])
+  })
+
+  it('tells a new session from an ended one with the same name, also in one second', async () => {
+    open('mine')
+    const [before] = await listShellSessions([project])
+    tmux('rename-session', '-t', '=mine', 'renamed')
+    open('mine')
+    const now = await listShellSessions([project])
+    expect(now.find(s => s.name === 'renamed')?.createdAt).toBe(before!.createdAt)
+    expect(now.find(s => s.name === 'mine')?.createdAt).not.toBe(before!.createdAt)
   })
 
   it('has no such row for an agent, a session that said no, one that ends, and one in no project', async () => {

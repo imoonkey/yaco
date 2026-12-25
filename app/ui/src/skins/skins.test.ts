@@ -5,7 +5,7 @@ import { SKINS } from '.'
 type Tokens = Record<string, string>
 const block = (css: string, selector: string): Tokens => {
   const start = css.indexOf(`${selector} {`)
-  return Object.fromEntries([...css.slice(start, css.indexOf('\n}', start)).matchAll(/--sol-([\w-]+): ([^;]+);/g)].map(m => [m[1], m[2]]))
+  return Object.fromEntries([...css.slice(start, css.indexOf('\n}', start)).matchAll(/--sol-([\w-]+): +([^;]+);/g)].map(m => [m[1], m[2]]))
 }
 const channels = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
 const luminance = (color: number[]) => {
@@ -74,6 +74,18 @@ it.each(cases)('$name is readable', ({ tokens }) => {
   }
   for (const name of ACCENTS) for (const text of ['on-fill', 'on-badge']) check(text, color(name), name, 3)
   expect(low).toEqual([])
+})
+
+it('Solarized shows a search hit that can be read, on both sides', () => {
+  const css = readFileSync('src/index.css', 'utf8')
+  const light = block(css.slice(css.indexOf('/* Solarized Light palette */')), ':root')
+  const dark = block(css.slice(css.indexOf('/* Palette (same Solarized 16') - 40), '[data-theme="dark"]')
+  const onMatch = [...css.matchAll(/--sol-on-match: var\(--sol-([\w-]+)\);/g)].map(m => m[1])
+  expect(onMatch).toHaveLength(2)
+  for (const [i, tokens] of [light, dark].entries()) {
+    const back = channels(tokens.bg).map((v, c) => v * 0.81 + channels(tokens.yellow)[c] * 0.19)
+    expect(contrast(channels(tokens[onMatch[i]]), back)).toBeGreaterThan(4)
+  }
 })
 
 it('names a Chinese font after the generic one in each font list', () => {

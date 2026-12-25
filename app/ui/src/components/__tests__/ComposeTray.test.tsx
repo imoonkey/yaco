@@ -118,3 +118,18 @@ describe('ComposeTray format', () => {
     expect(screen.queryByRole('status')).toBeNull()
   })
 })
+
+it('an Escape for the candidates of an IME keeps the tray open', () => {
+  const { props } = renderTray()
+  const input = screen.getByRole('textbox', { name: 'Compose input' })
+  const press = (extra: object) => {
+    fireEvent.keyDown(input, { key: 'Escape', ...extra })
+    // React listens to this name, because jsdom has no `AnimationEvent`.
+    fireEvent(screen.getByRole('dialog'), new Event('webkitAnimationEnd', { bubbles: true }))
+  }
+  press({ isComposing: true })
+  press({ keyCode: 229 })
+  expect(props.onClose).not.toHaveBeenCalled()
+  press({})
+  expect(props.onClose).toHaveBeenCalled()
+})

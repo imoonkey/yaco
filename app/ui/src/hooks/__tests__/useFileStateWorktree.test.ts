@@ -15,6 +15,7 @@ import { renderHook, act, cleanup, waitFor } from '@testing-library/react'
 // capture the 'filetree' callback so a test can drive an SSE refetch manually.
 let sseCallback: (() => void) | null = null
 vi.mock('../useSSE', () => ({
+  readFailed: () => {},
   useSSERefresh: (_channel: string, cb: () => void) => { sseCallback = cb },
   addSSEListener: () => () => {},
 }))

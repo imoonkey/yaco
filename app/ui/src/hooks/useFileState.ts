@@ -36,6 +36,8 @@ async function fetchContent(
   return res.json()
 }
 
+const slotOf = (worktreeKey: string, path: string) => JSON.stringify([worktreeKey, path])
+
 const saveToast = (path: string) => `save:${path}`
 
 const UNDO_ACCEPT_MS = 8000
@@ -116,15 +118,21 @@ export function useFileState(
     })
   }, [setActiveFiles])
 
+  /** The saves of each file that are done. A read that began before one can have the old text. */
+  const savesRef = useRef(new Map<string, number>())
+  const readFileRef = useRef<(path: string) => Promise<void>>(async () => {})
   const loadFile = useCallback(async (path: string, limit: AbortSignal) => {
     const visit = wtAbortRef.current?.signal // Not the key alone: the user can switch away and back.
     const outdated = () => limit.aborted || visit?.aborted || worktreeKeyRef.current !== worktreeKey
     if (outdated()) return
+    const slot = slotOf(worktreeKey, path)
+    const saves = savesRef.current.get(slot)
     const read = new AbortController()
     for (const end of [limit, visit]) end?.addEventListener('abort', () => read.abort(), { signal: read.signal })
     try {
       const result = await fetchContent(projectName, path, worktree, read.signal)
       if (outdated()) return
+      if (saves !== savesRef.current.get(slot)) return void readFileRef.current(path)
       if (result && filesRef.current[path]?.draft === result.content) toast.dismiss(saveToast(path))
       setActiveFiles(prev => {
         const next = reconcileFile(prev[path], result)
@@ -140,7 +148,6 @@ export function useFileState(
   // Each file has one read at a time, so that a late answer never replaces a newer one.
   // eslint-disable-next-line react-hooks/refs
   const readFile = useMemo(() => coalesceEach(loadFile), [loadFile])
-  const readFileRef = useRef(readFile)
   useLayoutEffect(() => { readFileRef.current = readFile })
 
   const firstHydrate = useRef(true)
@@ -271,7 +278,7 @@ export function useFileState(
     const loaded = filesByWorktreeRef.current[key]?.[path]
     // The user must choose first: Keep Mine (a forced save) or Accept Disk.
     if (loaded?.status === 'conflict' && !force) return { conflict: true }
-    const slot = JSON.stringify([key, path])
+    const slot = slotOf(key, path)
     const previous = writesRef.current.get(slot)
 
     const put = async (): Promise<{ conflict: boolean; revision: number | null }> => {
@@ -281,6 +288,7 @@ export function useFileState(
         const { status, data: { revision } } = await send<{ revision: number }>(
           'PUT', `${API}${appendWorktree(`/files/${encodeURIComponent(project)}/content?path=${encodeURIComponent(path)}`, wt)}`, { content, baseRevision },
         )
+        savesRef.current.set(slot, (savesRef.current.get(slot) ?? 0) + 1)
         dispatch({ type: 'SAVE_SUCCESS', content, revision })
         toast.dismiss(saveToast(path))
         if (status === 201) toast.success(`${path} was deleted on disk. The save created it again.`)
@@ -353,8 +361,10 @@ export function useFileState(
         return { ...prev, [path]: fileTransition(existing, { type: 'ACCEPT_DISK', content: cachedContent!, revision: cachedRevision!, readOnly: existing.readOnly }) }
       })
     }
+    const slot = slotOf(key, path)
+    const saves = savesRef.current.get(slot)
     fetchContent(project, path, wt, signal).then(result => {
-      if (signal?.aborted) return
+      if (signal?.aborted || saves !== savesRef.current.get(slot)) return
       setFilesIn(key, prev => {
         const existing = prev[path] ?? defaultFileState()
         const stillCachedAccept = usedCached

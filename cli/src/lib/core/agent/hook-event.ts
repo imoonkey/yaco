@@ -254,7 +254,7 @@ export async function runHookEventForSession(
   });
   const lastCall = readMainRecordId(before.handle, before.createdAt);
   if (isStop) sleepSync(STOP_DEBOUNCE_MS);
-  const closing = isStop ? await idleFinalMessage(before, input) : null;
+  const closing = isStop ? await idleFinalMessage(before, input, eventName === "StopFailure") : null;
   const sessionAlive = eventName !== "SessionEnd" || (await import("./tmux.ts")).hasSession(before.handle);
 
   let found = false;
@@ -327,10 +327,18 @@ function trackTools(state: SessionState, event: HookEvent, input: HookInput): vo
   applyToolEvent(state.handle, event, turn, input);
 }
 
-async function idleFinalMessage(state: SessionState, input: HookInput): Promise<string | null> {
+async function idleFinalMessage(state: SessionState, input: HookInput, isFailure: boolean): Promise<string | null> {
   const { claudeOutput, codexOutput, lastFinalFromTranscript, resolveCodexLogPath } = await import("./providers/output.ts");
   if (state.provider === "claude" && input.transcript_path) {
-    return lastFinalFromTranscript(input.transcript_path, claudeOutput().classifyLine);
+    if (!isFailure) return lastFinalFromTranscript(input.transcript_path, claudeOutput().classifyLine);
+    // An answer or an error before the last prompt is of an older turn.
+    const { isTurnRecord, turnErrorOf } = await import("./providers/turn-error.ts");
+    let failure: string | null = null;
+    await lastFinalFromTranscript(input.transcript_path, (line) => {
+      failure = turnErrorOf(line)?.text ?? (isTurnRecord(line) ? null : failure);
+      return null;
+    });
+    return failure;
   }
   if (state.provider === "codex") {
     const path = await resolveCodexLogPath(state);

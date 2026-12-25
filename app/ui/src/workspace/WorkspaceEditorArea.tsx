@@ -157,6 +157,7 @@ export function WorkspaceEditorArea({
   /* eslint-disable react-hooks/refs */
   if (activeTab !== prevTabRef.current) {
     prevTabRef.current = activeTab
+    clearTimeout(persistTimerRef.current) // It would give the line of the old file to this one.
     prevPreviewModeRef.current = previewMode
     latestLineRef.current = activeViewportLine
     setLocalViewportLine(activeViewportLine)

@@ -2,10 +2,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 
+const offerCopy = vi.hoisted(() => vi.fn())
+vi.mock('../../lib/offerCopy', () => ({ offerCopy }))
 const signals = new Set<() => void>()
 vi.mock('../../hooks/useSSE', async () => {
   const { useEffect } = await import('react')
   return {
+    readFailed: () => {},
     useSSERefresh: (_channel: string, callback: () => void) => {
       useEffect(() => { signals.add(callback); return () => { signals.delete(callback) } })
     },
@@ -350,4 +353,38 @@ it('Gantt shows a group whose children are all hidden, without a bar', async () 
   expect(row('g')).not.toBeNull()
   const bars = [...document.querySelectorAll('[data-layer="bars"] [data-task-id]')]
   expect(bars.map(bar => bar.getAttribute('data-task-id'))).toEqual(['r'])
+})
+
+describe('the text of an edit', () => {
+  const editNote = async (text: string) => {
+    fireEvent.doubleClick(row('a-2')!)
+    fireEvent.click(inPanel().getByText('first note'))
+    fireEvent.change(inPanel().getByDisplayValue('first note'), { target: { value: text } })
+  }
+
+  it('is offered again when the save fails', async () => {
+    await open()
+    await editNote('a long note')
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500, json: async () => ({ error: 'no' }) })))
+    fireEvent.blur(inPanel().getByDisplayValue('a long note'))
+    await settle()
+    expect(offerCopy).toHaveBeenCalledWith(expect.stringContaining('Alpha two'), 'a long note')
+  })
+
+  it('is saved when the tab goes away', async () => {
+    const { unmount } = await open()
+    await editNote('a long note')
+    unmount()
+    await settle()
+    expect(patches.map(p => p.body)).toEqual([{ note: 'a long note' }])
+  })
+
+  it('is not saved after Escape', async () => {
+    const { unmount } = await open()
+    await editNote('a long note')
+    fireEvent.keyDown(inPanel().getByDisplayValue('a long note'), { key: 'Escape' })
+    unmount()
+    await settle()
+    expect(patches).toEqual([])
+  })
 })

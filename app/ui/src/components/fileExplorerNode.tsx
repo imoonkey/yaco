@@ -5,6 +5,7 @@ import { FileTypeIcon, FolderIcon } from './fileExplorerIcons'
 import { GIT_COLORS, GIT_STATUS_LABELS } from './fileGitColors'
 import { ExplorerContext } from './explorerContext'
 import type { FileNode } from '../types'
+import { isImeKey } from '../lib/typing'
 
 const GITIGNORED_STYLE: React.CSSProperties = { opacity: 0.5 }
 const INPUT_STYLE: React.CSSProperties = { color: 'var(--sol-text)', borderColor: 'var(--sol-accent)' }
@@ -46,6 +47,7 @@ function EditingRow({ node, style, dragHandle, data, pendingNewId, cancelCreate 
           defaultValue={isNew ? '' : data.name}
           onBlur={() => { node.reset(); if (isNew) cancelCreate() }}
           onKeyDown={(e) => {
+            if (isImeKey(e.nativeEvent)) return
             if (e.key === 'Enter') {
               const val = e.currentTarget.value.trim()
               if (val) node.submit(val)

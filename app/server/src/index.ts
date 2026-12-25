@@ -53,6 +53,7 @@ import { initWhatsApp, shutdownWhatsApp } from './lib/whatsapp/index.js'
 import { readChannelEnabled } from './lib/channels/enabled.js'
 import {
   attachSession,
+  setSizeIgnored,
   currentSessionName,
   pasteTextToSession,
   reconcileShellSessionExit,
@@ -304,6 +305,10 @@ type TerminalConnection = {
   dataSub: PtySubscription
   exitSub: PtySubscription
   alive: boolean
+  /** Until tmux says that the flag is gone. */
+  mayIgnoreSize: boolean
+  /** The changes of its part in the window size, one after the other. */
+  sizing: Promise<void>
 }
 
 const connections = new Map<WebSocket, TerminalConnection>()
@@ -442,6 +447,8 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, requestedName:
     dataSub,
     exitSub,
     alive: true,
+    mayIgnoreSize: false,
+    sizing: Promise.resolve(),
   }
   connections.set(ws, conn)
   ws.on('pong', () => { conn.alive = true })
@@ -455,9 +462,21 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, requestedName:
         const msg = JSON.parse(str)
         if (msg.type === 'resize') {
           resizePty(proc, msg.cols, msg.rows)
-          if (msg.claim === true) claimWindow(proc)
+          if (msg.claim === true) {
+            conn.sizing = conn.sizing.then(async () => {
+              if (conn.mayIgnoreSize) conn.mayIgnoreSize = !await setSizeIgnored(proc, false)
+              claimWindow(proc)
+            })
+          }
           // Shows nothing in the terminal, and tells the page that this socket is alive.
           if (ws.readyState === WebSocket.OPEN) ws.send('')
+          return
+        }
+        if (msg.type === 'hidden') {
+          conn.sizing = conn.sizing.then(async () => {
+            conn.mayIgnoreSize = true
+            await setSizeIgnored(proc, true)
+          })
           return
         }
         if (msg.type === 'terminal-theme') {

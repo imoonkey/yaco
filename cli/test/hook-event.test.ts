@@ -4,7 +4,7 @@
  *  tests exercise the CLI handler against a temp state file via stdin.
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "fs";
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync, mkdirSync } from "fs";
 import { spawn } from "child_process";
 import { join } from "path";
 import { tmpdir } from "os";
@@ -917,6 +917,39 @@ describe("Provider idle notice — Stop final message tail", () => {
     const after = readState(handle);
     expect(after?.status).toBe("idle");
     expect(after?.notice).toBe("All set — every test passes.");
+  });
+
+  it.each([
+    ["the error is in the log", true, "You've hit your weekly limit"],
+    ["the error is not in the log yet", false, undefined],
+  ])("StopFailure never shows the answer of an older turn: %s", async (_, isLogged, expected) => {
+    const handle = "failed-claude";
+    writeState(makeState({ handle, provider: "claude", status: "processing" }));
+    const transcript_path = writeTranscript("OLD: every test passes.");
+    if (isLogged) {
+      appendFileSync(transcript_path, JSON.stringify({
+        type: "assistant", isApiErrorMessage: true, error: "rate_limit",
+        message: { stop_reason: "stop_sequence", content: [{ type: "text", text: "You've hit your weekly limit" }] },
+      }) + "\n");
+    }
+
+    await runHookEventForSession(readState(handle)!, "StopFailure", { hook_event_name: "StopFailure", transcript_path });
+
+    expect([readState(handle)?.status, readState(handle)?.notice]).toEqual(["idle", expected]);
+  });
+
+  it("StopFailure does not show the error of an older turn", async () => {
+    const handle = "failed-twice";
+    writeState(makeState({ handle, provider: "claude", status: "processing" }));
+    const transcript_path = join(dir, "twice.jsonl");
+    writeFileSync(transcript_path, [
+      { type: "assistant", isApiErrorMessage: true, message: { content: [{ type: "text", text: "OLD error" }] } },
+      { type: "user", message: { content: "again" } },
+    ].map((record) => JSON.stringify(record)).join("\n") + "\n");
+
+    await runHookEventForSession(readState(handle)!, "StopFailure", { hook_event_name: "StopFailure", transcript_path });
+
+    expect([readState(handle)?.status, readState(handle)?.notice]).toEqual(["idle", undefined]);
   });
 
   it("a stale Stop that backs off in the debounce writes NO notice", async () => {

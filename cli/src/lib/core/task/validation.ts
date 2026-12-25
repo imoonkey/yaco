@@ -17,12 +17,15 @@ function invalid(msg: string): never {
 }
 
 export function validateTypes(data: Record<string, unknown>): void {
+  if ("title" in data && typeof data["title"] !== "string") invalid("'title' must be str");
+  const description = data["description"] ?? "";
+  if (typeof description !== "string") invalid("'description' must be str or null");
   if ("parent" in data) {
     const v = data["parent"];
     if (!(typeof v === "string" || v === null)) invalid("'parent' must be str/NoneType");
   }
   if ("depends" in data) {
-    if (!Array.isArray(data["depends"])) invalid("'depends' must be list");
+    if (!isStringList(data["depends"])) invalid("'depends' must be list of strings");
   }
   if ("state" in data) {
     if (typeof data["state"] !== "string") invalid("'state' must be str");
@@ -33,7 +36,7 @@ export function validateTypes(data: Record<string, unknown>): void {
     }
   }
   if ("scope" in data) {
-    if (!Array.isArray(data["scope"])) invalid("'scope' must be list");
+    if (!isStringList(data["scope"])) invalid("'scope' must be list of strings");
   }
   if ("requireHumanReview" in data) {
     if (typeof data["requireHumanReview"] !== "boolean") {

@@ -221,6 +221,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
           onTab={takeSuggestion}
           stopDisabled={!current || sending || stopping || stoppedAt === stateKey}
           disabled={disabled}
+          typeAhead={page !== null && status === 'blocked'}
           sending={!current || sending || stopping}
           placeholder={status === 'blocked' ? 'Answer the agent first' : 'Message'}
           status={suggestion !== null && takeSuggestion

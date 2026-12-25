@@ -411,8 +411,8 @@ export async function handleAgent(
         message = parsed.positional.slice(1).join(" ");
       }
       const { ifReady, images } = parsed.options;
-      if (!message && images.length === 0) {
-        throw new CliError(ErrCode.USAGE, 'yaco agent send <name> "message" | --stdin');
+      if (!message.trim() && images.length === 0) {
+        throw new CliError(ErrCode.USAGE, 'the message is empty: yaco agent send <name> "message" | --stdin');
       }
       if (parsed.options.wait) {
         // BEFORE the send, because a fast reply can land between the send and the wait.

@@ -13,6 +13,7 @@ vi.mock('../useSSE', () => ({
     sseListeners.set(event, cb)
     return () => { sseListeners.delete(event) }
   },
+  readFailed: () => {},
   useSSERefresh: (channel: string, callback: () => void) => { sseReconnect.set(channel, callback) },
 }))
 
@@ -101,7 +102,7 @@ function pushAttention(snapshot: AttentionSnapshot) {
 }
 
 function returnToPage() {
-  act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+  act(() => { sseReconnect.get('attention')!() })
 }
 
 function idleReadyItem(over: Partial<AttentionItem> = {}): AttentionItem {
@@ -432,15 +433,14 @@ describe('useAttention', () => {
       .toEqual({ project: 'proj', kind: 'task', key: 't1', generation: 'task_blocked:proj::t1:200' })
   })
 
-  it('refetches the feed on visibilitychange → visible', async () => {
+  it('refetches the feed at a wake', async () => {
     installNotification('granted')
     const calls = installFetchStub()
     renderHook(() => useAttention(null))
     await settleInitialFeed(calls, makeSnapshot())
     const feedCountBefore = calls.filter(c => c.url.includes('/attention/feed')).length
 
-    setHidden(false)
-    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    returnToPage()
 
     await waitFor(() => expect(
       calls.filter(c => c.url.includes('/attention/feed')).length,
@@ -709,4 +709,23 @@ describe('useAttention', () => {
       expect(reportShown).toHaveBeenCalledWith(['session_crashed:proj::sess:100', 'g2'])
     })
   })
+})
+
+it('sends a read mark again when the first one was lost', async () => {
+  setHidden(false)
+  setFocus(true)
+  const acks: string[] = []
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method !== 'POST') return { ok: true, status: 200, json: async () => makeSnapshot({ ready: [idleReadyItem()] }) }
+    acks.push(url)
+    if (acks.length === 1) throw new TypeError('Failed to fetch')
+    return { ok: true, status: 204 }
+  }))
+  const target = { project: 'proj', sessionName: 'sess' }
+  renderHook(() => useAttention(target))
+  await waitFor(() => expect(acks).toHaveLength(1))
+  await act(async () => { sseReconnect.get('attention')!() })
+  await waitFor(() => expect(acks).toHaveLength(2))
+  await act(async () => { sseReconnect.get('attention')!() })
+  expect(acks).toHaveLength(2)
 })

@@ -12,6 +12,22 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <link rel="preload" as="font" type="font/woff2" crossorigin href="/src/fonts/instrument-sans-latin.woff2">
+    <script>
+      // `fetchJson` takes these answers, which do not wait for the script of the page. An old one is no use.
+      window.__ahead = {};
+      setTimeout(function () { window.__ahead = {}; }, 10000);
+      (function () {
+        function ask(path) {
+          window.__ahead[path] = fetch('/api' + path);
+          window.__ahead[path].catch(function () {}); // Whoever takes it gets the error.
+        }
+        ask('/projects');
+        try {
+          var project = new URLSearchParams(location.search).get('project') || JSON.parse(localStorage.getItem('yaco-ui-state')).project;
+          if (project) ask('/sessions?project=' + encodeURIComponent(project));
+        } catch (e) { /* no project yet */ }
+      })();
+    </script>
     <title>Workflow</title>
   </head>
   <body>
@@ -34,7 +50,7 @@
       // Apple platforms: prefer native SF Mono via ui-monospace (it can't be
       // self-hosted). Everywhere else keeps the CSS default (JetBrains Mono).
       if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '')) {
-        document.documentElement.style.setProperty('--font-mono', "ui-monospace, 'SF Mono', monospace, var(--font-cjk)");
+        document.documentElement.style.setProperty('--font-mono', "ui-monospace, 'SF Mono', Menlo, monospace, var(--font-cjk)");
       }
     </script>
     <script type="module" src="/src/main.tsx"></script>

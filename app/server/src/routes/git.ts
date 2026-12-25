@@ -1,4 +1,4 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { existsSync } from 'fs'
 import { realpath } from 'fs/promises'
 import { join, dirname, basename, relative, sep } from 'path'
@@ -42,6 +42,19 @@ function unsafeFilePath(filePath: string): boolean {
  * ref name can start with one. */
 function unsafeRef(ref: string): boolean {
   return ref.startsWith('-')
+}
+
+/** What the picker of the page offers beside the refs. It has a space, so no ref has this name. */
+const WORKING_TREE = 'Working Tree'
+
+function compareRange(base: string, compare: string): string[] {
+  if (compare === WORKING_TREE) return base === WORKING_TREE ? ['HEAD', 'HEAD'] : [base]
+  return base === WORKING_TREE ? ['-R', compare] : [base, compare]
+}
+
+function compareFailed(c: Context, { code }: GitOutput, base: string, compare: string) {
+  if (code === 128) return fail(c, 400, `git cannot compare ${base} with ${compare}`)
+  return fail(c, 500, 'git diff failed')
 }
 
 interface FileRepo { cwd: string; relPath: string }
@@ -253,7 +266,8 @@ app.get('/:project/diff', withProject, async (c) => {
 
   if (base && compare) {
     if (unsafeRef(base) || unsafeRef(compare)) return fail(c, 400, 'invalid ref')
-    const result = await git(proj.path, ['diff', base, compare, '--', filePath])
+    const result = await git(proj.path, ['diff', ...compareRange(base, compare), '--', filePath])
+    if (!result.ok) return compareFailed(c, result, base, compare)
     return c.json({ diff: result.stdout })
   }
 
@@ -285,20 +299,20 @@ app.get('/:project/compare', withProject, async (c) => {
   }
   if (unsafeRef(base) || unsafeRef(compare)) return fail(c, 400, 'invalid ref')
 
-  const result = await git(proj.path, ['diff', '--relative', '--name-status', '-z', base, compare, '--'])
-  if (!result.ok) return fail(c, 500, 'git diff failed')
+  const result = await git(proj.path, ['diff', '--relative', '--name-status', '-z', ...compareRange(base, compare), '--'])
+  if (!result.ok) return compareFailed(c, result, base, compare)
 
   const statusMap: Record<string, GitChange['status']> = { M: 'M', A: 'A', D: 'D', R: 'M' }
 
   const files: GitChange[] = []
-  const fields = result.stdout.split('\0').filter(Boolean)
-  for (let i = 0; i < fields.length; i += 2) {
+  const fields = result.stdout.split('\0')
+  for (let i = 0; i + 1 < fields.length; i += 2) {
     const letter = fields[i][0]
-    if (letter === 'R' || letter === 'C') i++ // The old name comes first.
+    if (letter === 'R' || letter === 'C') i++ // The old path comes first.
     files.push({ path: fields[i + 1], status: statusMap[letter] ?? 'M' })
   }
 
-  const statResult = await git(proj.path, ['diff', '--relative', '--shortstat', base, compare, '--'])
+  const statResult = await git(proj.path, ['diff', '--relative', '--shortstat', ...compareRange(base, compare), '--'])
   const stats = parseShortstat(statResult.stdout)
 
   return c.json({ files, stats })

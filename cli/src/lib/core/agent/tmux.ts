@@ -56,9 +56,10 @@ function execOk(cmd: string): boolean {
   }
 }
 
-function execTmux(args: string[], input?: string): void {
-  execFileSync("tmux", args, {
+function execTmux(args: string[], input?: string): string {
+  return execFileSync("tmux", args, {
     input,
+    encoding: "utf-8",
     stdio: ["pipe", "pipe", "pipe"],
     timeout: EXEC_TIMEOUT_MS,
   });
@@ -167,12 +168,24 @@ export function createSession(handle: string, command: string, cwd?: string): vo
     }
     throw new CliError(ErrCode.INVALID, "tmux takes a command of at most 16 KB: write the prompt to a file, and tell the agent to read it");
   }
-  ensureTrueColorSupport();
-  execSync(`tmux set-option -t ${quotedTarget(handle)} status off`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
-  execSync(`tmux set-option -t ${quotedTarget(handle)} focus-events on`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
-  execSync(`tmux set-option -t ${quotedTarget(handle)} allow-passthrough on`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
-  execSync(`tmux set-option -t ${quotedTarget(handle)} window-size latest`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
-  execSync(`tmux set -t ${quotedTarget(handle)} mouse on`, { stdio: "pipe", timeout: EXEC_TIMEOUT_MS });
+  try {
+    ensureTrueColorSupport();
+    setSessionOptions(handle);
+  } catch (error) {
+    // A provider that ends at once takes the session with it, and `start` then tells why.
+    if (checkSessionAlive(handle) !== false) {
+      console.error(`Warning: tmux did not take the options of session "${handle}": ${(error as Error).message}`);
+    }
+  }
+}
+
+const SESSION_OPTIONS = [
+  ["status", "off"], ["focus-events", "on"], ["window-size", "latest"], ["mouse", "on"], ["allow-passthrough", "on"],
+] as const;
+
+function setSessionOptions(handle: string): void {
+  const target = agentTarget(handle);
+  execTmux(SESSION_OPTIONS.flatMap(([name, value]) => ["set-option", "-t", target, name, value, ";"]).slice(0, -1));
 }
 
 function oscHex(code: string, rgb: string): string {
@@ -415,25 +428,19 @@ export function pasteChunks(text: string): string[] {
   });
 }
 
-/** In one start of tmux: the look comes after the load. */
-function loadAndLook(handle: string, bufferName: string, chunk: string): string {
-  return execFileSync("tmux", ["load-buffer", "-b", bufferName, "-", ";", ...captureArgs(handle)], {
-    input: chunk,
-    encoding: "utf-8",
-    stdio: ["pipe", "pipe", "pipe"],
-    timeout: EXEC_TIMEOUT_MS,
-  });
-}
-
-/** `beforeKey` gets the screen as it is just before the paste. */
+/** `beforeKey` gets the screen as it is just before the paste. The paste of one chunk, the load of
+ * the next and its look are one start of tmux. */
 export function pasteText(handle: string, chunks: readonly string[], beforeKey: (pasted: number, screen: string) => void): void {
   const bufferName = `multmux-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  let paste: string[] = [];
   try {
-    // Without bracketed paste (-p), the autocomplete of Codex takes part of a slash command.
     for (const [i, chunk] of chunks.entries()) {
-      beforeKey(i, loadAndLook(handle, bufferName, chunk));
-      execTmux(["paste-buffer", "-d", "-p", "-t", keyTarget(handle), "-b", bufferName]);
+      const screen = execTmux([...paste, "load-buffer", "-b", bufferName, "-", ";", ...captureArgs(handle)], chunk);
+      beforeKey(i, screen);
+      // Without bracketed paste (-p), the autocomplete of Codex takes part of a slash command.
+      paste = ["paste-buffer", "-d", "-p", "-t", keyTarget(handle), "-b", bufferName, ";"];
     }
+    if (paste.length > 0) execTmux(paste);
   } catch (error) {
     try {
       execTmux(["delete-buffer", "-b", bufferName]);

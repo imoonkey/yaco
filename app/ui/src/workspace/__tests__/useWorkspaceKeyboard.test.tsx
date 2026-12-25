@@ -6,7 +6,7 @@
 // axis on the Cmd+K prefix (Cmd+K Cmd+\); open the explorer selection to the side
 // (Cmd+Enter); close the focused tab via `closeFocusedSurface`, or an empty
 // non-last active group via `closeGroup` (Cmd+W); and cycle sessions/tabs on the
-// ACTIVE group — session cycling routes through the flat `clickSession`
+// ACTIVE group — session cycling routes through the flat `openRow`
 // (focus-or-create, never a rebind). The hook owns a window-level capture
 // listener, so the tests drive it by dispatching keydown on `window`.
 import { cleanup, fireEvent, render } from '@testing-library/react'
@@ -30,7 +30,7 @@ afterEach(() => {
 type CommandMocks = WorkspaceCommands & {
   splitGroup: ReturnType<typeof vi.fn>
   closeGroup: ReturnType<typeof vi.fn>
-  clickSession: ReturnType<typeof vi.fn>
+  openRow: ReturnType<typeof vi.fn>
   openToSide: ReturnType<typeof vi.fn>
   closeFocusedSurface: ReturnType<typeof vi.fn>
   setFocusTarget: ReturnType<typeof vi.fn>
@@ -47,7 +47,7 @@ function makeCommands(): CommandMocks {
   return {
     splitGroup: vi.fn(),
     closeGroup: vi.fn(),
-    clickSession: vi.fn(),
+    openRow: vi.fn(),
     openToSide: vi.fn(),
     closeFocusedSurface: vi.fn(() => true),
     setFocusTarget: vi.fn(),
@@ -400,7 +400,7 @@ describe('useWorkspaceKeyboard — cycling routes through the flat session resol
       orderedSessions: [{ name: 'a' }, { name: 'b' }, { name: 'c' }],
     })
     fireEvent.keyDown(window, { key: 'ArrowDown', code: 'ArrowDown', metaKey: true, ctrlKey: true })
-    expect(commands.clickSession).toHaveBeenCalledWith('b')
+    expect(commands.openRow).toHaveBeenCalledWith(expect.objectContaining({ name: 'b' }))
     expect(commands.setFocusTarget, 'it would focus the terminal before the switch').not.toHaveBeenCalled()
   })
 
@@ -409,7 +409,7 @@ describe('useWorkspaceKeyboard — cycling routes through the flat session resol
       orderedSessions: [{ name: 'a' }, { name: 'b' }],
     })
     fireEvent.keyDown(window, { key: '1', code: 'Digit1', metaKey: true, ctrlKey: true })
-    expect(commands.clickSession).toHaveBeenCalledWith('a')
+    expect(commands.openRow).toHaveBeenCalledWith(expect.objectContaining({ name: 'a' }))
     expect(commands.setFocusTarget).not.toHaveBeenCalled()
   })
 
@@ -422,4 +422,17 @@ describe('useWorkspaceKeyboard — cycling routes through the flat session resol
     expect(commands.actions.setActiveTab).toHaveBeenCalledWith('y')
     expect(commands.setFocusTarget).toHaveBeenCalledWith('editor')
   })
+})
+
+it.each([['Enter', 'Enter'], ['c', 'KeyC']])('Cmd+%s in a text field stays there after a click in the explorer', (key, code) => {
+  const { commands } = renderKeyboard({
+    selection: { focusTarget: 'explorer', explorerFocusedPath: 'a.ts', showSearch: false },
+    fileTree: [{ name: 'a.ts', path: 'a.ts', type: 'file' }],
+  })
+  const input = document.body.appendChild(document.createElement('textarea'))
+  input.focus()
+  const notPrevented = fireEvent.keyDown(input, { key, code, metaKey: true })
+  input.remove()
+  expect(notPrevented).toBe(true)
+  expect(commands.openToSide).not.toHaveBeenCalled()
 })

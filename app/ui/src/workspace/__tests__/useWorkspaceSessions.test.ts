@@ -1,22 +1,24 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { renderHook, cleanup, act } from '@testing-library/react'
 import {
   useWorkspaceSessions,
   resolveSessionClick,
   resolveOpenBeside,
   findRenames,
+  nameNow,
   loadSessionIds,
   saveSessionIds,
   STARTING_SESSION_PREFIX,
 } from '../useWorkspaceSessions'
 import { toast } from 'sonner'
 import { ApiError } from '../../lib/apiError'
-import { closeSession, continueSession, renameSession, sessionStarted, startSession } from '../../hooks/useApi'
+import { closeSession, continueSession, fetchSessions, renameSession, sessionStarted, startSession } from '../../hooks/useApi'
 import type { AgentSession } from '../../types'
 
 vi.mock('../../hooks/useApi', () => ({
   startSession: vi.fn(),
+  fetchSessions: vi.fn(),
   continueSession: vi.fn(),
   sessionStarted: vi.fn(async () => {}),
   closeSession: vi.fn(),
@@ -27,7 +29,7 @@ vi.mock('../../hooks/usePinnedSessions', () => ({
   usePinnedSessions: () => ({ pinnedSessions: [], setPinnedSessions: vi.fn() }),
 }))
 
-function makeSession(name: string, status: 'idle' | 'processing' = 'idle', parentSession?: string): AgentSession {
+function makeSession(name: string, status: AgentSession['status'] = 'idle', parentSession?: string): AgentSession {
   return { name, provider: 'claude', status, project: 'test', summary: '', parentSession }
 }
 
@@ -35,6 +37,7 @@ function makeOpts(overrides: Partial<Parameters<typeof useWorkspaceSessions>[0]>
   return {
     projectPath: '/test',
     sessions: [] as AgentSession[],
+    current: true,
     refreshSessions: vi.fn(),
     ackSession: vi.fn<(project: string, sessionName: string) => void>(),
     projectName: 'test',
@@ -77,6 +80,20 @@ describe('resolveOpenBeside', () => {
   })
 })
 
+describe('nameNow', () => {
+  const at = (name: string, createdAt?: string) => ({ ...makeSession(name), createdAt })
+
+  it('finds the session of an old row: with its new name, and not another one with its name', () => {
+    expect(nameNow(at('a', '1'), [at('b', '1'), at('a', '2')])).toBe('b')
+    expect(nameNow(at('a', '1'), [at('a', '2')])).toBeUndefined()
+    expect(nameNow(at('a', '1'), [at('b', '1'), at('a', '1')])).toBe('a')
+  })
+
+  it('is the name of a row that this page just started', () => {
+    expect(nameNow(at('a'), [])).toBe('a')
+  })
+})
+
 describe('the stored session ids', () => {
   afterEach(() => { localStorage.clear() })
 
@@ -100,10 +117,35 @@ describe('useWorkspaceSessions rename', () => {
     const opts = makeOpts({ sessions: [makeSession('s1', 'processing')], onRenamed })
     const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: opts })
 
-    await act(async () => { await result.current.handleRenameSession('s1', 's2') })
+    await act(async () => { await result.current.handleRenameSession(makeSession('s1'), 's2') })
 
     expect(renameSession).toHaveBeenCalledWith('s1', 's2')
     expect(onRenamed).toHaveBeenCalledWith('s1', 's2')
+  })
+
+  it('has the new name until the list has it, and none after a failure', async () => {
+    vi.spyOn(toast, 'error').mockReturnValue('id')
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let end!: () => void
+    let fail!: (err: Error) => void
+    let listed!: () => void
+    vi.mocked(renameSession).mockReturnValueOnce(new Promise(resolve => { end = resolve }))
+    const refreshSessions = () => new Promise<void>(resolve => { listed = resolve })
+    const opts = makeOpts({ sessions: [makeSession('s1')], refreshSessions })
+    const { result } = renderHook(() => useWorkspaceSessions(opts))
+
+    act(() => { void result.current.handleRenameSession(makeSession('s1'), 's2') })
+    expect(result.current.renaming.get('s1')).toBe('s2')
+    await act(async () => { end() })
+    expect(result.current.renaming.get('s1')).toBe('s2')
+    await act(async () => { listed() })
+    expect(result.current.renaming.size).toBe(0)
+
+    vi.mocked(renameSession).mockReturnValueOnce(new Promise((_, reject) => { fail = reject }))
+    act(() => { void result.current.handleRenameSession(makeSession('s1'), 's3') })
+    expect(result.current.renaming.get('s1')).toBe('s3')
+    await act(async () => { fail(new Error('name is in use')) })
+    expect(result.current.renaming.size).toBe(0)
   })
 })
 
@@ -171,7 +213,7 @@ describe('useWorkspaceSessions optimistic start', () => {
     vi.mocked(continueSession).mockResolvedValue('codex-next')
     const onAttachSession = vi.fn()
     const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: makeOpts({ onAttachSession }) })
-    await act(async () => { await result.current.handleContinueSession('claude-old', 'codex') })
+    await act(async () => { await result.current.handleContinueSession(makeSession('claude-old'), 'codex') })
 
     expect(continueSession).toHaveBeenCalledWith('claude-old', 'codex')
     expect(startSession).not.toHaveBeenCalled()
@@ -194,6 +236,38 @@ describe('useWorkspaceSessions optimistic start', () => {
     expect([...result.current.launching]).toEqual([])
     expect(error.mock.calls.map(([message]) => message)).toEqual(['Failed to start the session: claude exited 1'])
     expect(result.current.orderedSessions).toEqual([])
+  })
+
+  it('holds the input of a session under its new name', async () => {
+    let end: () => void = () => {}
+    vi.mocked(sessionStarted).mockReturnValueOnce(new Promise(resolve => { end = resolve }))
+    const old = { ...makeSession('claude-new', 'starting'), createdAt: 'at-1' }
+    const { result, rerender } = renderHook((props) => useWorkspaceSessions(props), { initialProps: makeOpts({ sessions: [old] }) })
+    await act(async () => { void result.current.followStart('claude-new') })
+    rerender(makeOpts({ sessions: [{ ...old, name: 'mine' }] }))
+    expect([...result.current.launching]).toContain('mine')
+    await act(async () => { await result.current.handleRenameSession({ ...old, name: 'mine' }, 'other') })
+    expect([...result.current.launching], 'the list has the old name still').toEqual(['other', 'mine'])
+    await act(async () => { end() })
+    expect(result.current.launching.size).toBe(0)
+  })
+
+  it.each([['soon', 100], ['after the hold of the keys', 6_000]])('a session that the user renames and ends %s is no failed start', async (_when, ms) => {
+    vi.useFakeTimers()
+    let fail: (e: Error) => void = () => {}
+    vi.mocked(sessionStarted).mockReturnValueOnce(new Promise((_, reject) => { fail = reject }))
+    const error = vi.spyOn(toast, 'error')
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: makeOpts({ sessions: [makeSession('claude-new', 'starting')] }) })
+    let started: Promise<boolean>
+    await act(async () => { started = result.current.followStart('claude-new') })
+    await act(async () => { await result.current.handleRenameSession(makeSession('claude-new'), 'mine') })
+    act(() => { vi.advanceTimersByTime(ms) })
+    await act(async () => { await result.current.killSession(makeSession('mine')) })
+    await act(async () => { fail(new ApiError(500, { error: 'Session "claude-new" ended during its start' })) })
+    expect(await started!).toBe(false)
+    expect(error).not.toHaveBeenCalled()
+    vi.useRealTimers()
   })
 
   it.each([new TypeError('Failed to fetch'), new ApiError(502, {})])('a lost connection is not a failed start: %s', async (lost) => {
@@ -226,7 +300,7 @@ describe('useWorkspaceSessions optimistic start', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const error = vi.spyOn(toast, 'error')
     const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: makeOpts() })
-    await act(async () => { await result.current.handleContinueSession('claude-old', 'codex') })
+    await act(async () => { await result.current.handleContinueSession(makeSession('claude-old'), 'codex') })
 
     expect(error.mock.calls.map(([message]) => message)).toEqual(['Failed to start the session: the session has no transcript yet'])
     expect(result.current.orderedSessions.some(s => s.name.startsWith(STARTING_SESSION_PREFIX))).toBe(false)
@@ -286,7 +360,7 @@ describe('useWorkspaceSessions markSubtreeRead', () => {
     vi.clearAllMocks()
   })
 
-  it('acks the parent and every descendant, skipping an unrelated sibling', () => {
+  it('acks the parent and every descendant, skipping an unrelated sibling', async () => {
     const sessions = [
       makeSession('parent'),
       makeSession('childA', 'idle', 'parent'),
@@ -298,7 +372,7 @@ describe('useWorkspaceSessions markSubtreeRead', () => {
     const opts = makeOpts({ sessions, ackSession })
     const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: opts })
 
-    act(() => result.current.markSubtreeRead('parent'))
+    await act(() => result.current.markSubtreeRead(makeSession('parent')))
 
     const acked = ackSession.mock.calls.map(([, name]) => name)
     expect(new Set(acked)).toEqual(new Set(['parent', 'childA', 'childB', 'grandchild']))
@@ -314,8 +388,49 @@ describe('useWorkspaceSessions — a failed kill or rename', () => {
     vi.mocked(closeSession).mockRejectedValueOnce(new Error('kill failed'))
     vi.mocked(renameSession).mockRejectedValueOnce(new Error('name is in use'))
     const { result } = renderHook(() => useWorkspaceSessions(makeOpts({ sessions: [makeSession('s1')] })))
-    await act(() => result.current.killSession({ name: 's1', provider: 'claude' }))
-    await act(() => result.current.handleRenameSession('s1', 's2'))
+    await act(() => result.current.killSession(makeSession('s1')))
+    await act(() => result.current.handleRenameSession(makeSession('s1'), 's2'))
     expect(error.mock.calls.map(([message]) => message)).toEqual(['Failed to close s1: kill failed', 'Failed to rename s1: name is in use'])
+  })
+})
+
+describe('useWorkspaceSessions — an act on a row of an old list', () => {
+  beforeEach(() => { vi.clearAllMocks() })
+  afterEach(() => { cleanup(); vi.clearAllMocks(); vi.restoreAllMocks() })
+  const old: AgentSession = { ...makeSession('a'), createdAt: '1' }
+  const acts = {
+    kill: (m: ReturnType<typeof useWorkspaceSessions>) => m.killSession(old),
+    rename: (m: ReturnType<typeof useWorkspaceSessions>) => m.handleRenameSession(old, 'x'),
+    continue: (m: ReturnType<typeof useWorkspaceSessions>) => m.handleContinueSession(old, 'codex'),
+  }
+  const sent = { kill: closeSession, rename: renameSession, continue: continueSession }
+
+  describe.each(['kill', 'rename', 'continue'] as const)('%s', (kind) => {
+    it.each([true, false])('goes to the session of the row, or tells the user that it ended (list is current: %s)', async (current) => {
+      const error = vi.spyOn(toast, 'error').mockReturnValue('id')
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const run = async (now: AgentSession[]) => {
+        vi.mocked(fetchSessions).mockResolvedValue(now)
+        const { result, unmount } = renderHook(() => useWorkspaceSessions(makeOpts({ sessions: current ? now : [old], current })))
+        await act(async () => { await acts[kind](result.current) })
+        unmount()
+      }
+      await run([{ ...makeSession('a'), createdAt: '9' }])
+      expect(sent[kind]).not.toHaveBeenCalled()
+      expect(String(error.mock.calls[0][0])).toContain('This session has ended')
+
+      vi.mocked(sent.continue).mockResolvedValue('new')
+      await run([{ ...makeSession('b'), createdAt: '1' }, { ...makeSession('a'), createdAt: '9' }])
+      expect(vi.mocked(sent[kind]).mock.calls.map(([name]) => name)).toEqual(['b'])
+    })
+  })
+
+  it('marks as read what belongs to the row now', async () => {
+    vi.mocked(fetchSessions).mockResolvedValue([{ ...makeSession('b'), createdAt: '1' }, makeSession('child', 'idle', 'b'), { ...makeSession('a'), createdAt: '9' }])
+    const ackSession = vi.fn<(project: string, sessionName: string) => void>()
+    const opts = makeOpts({ sessions: [old], current: false, ackSession })
+    const { result } = renderHook(() => useWorkspaceSessions(opts))
+    await act(() => result.current.markSubtreeRead(old))
+    expect(ackSession.mock.calls.map(([, name]) => name)).toEqual(['b', 'child'])
   })
 })

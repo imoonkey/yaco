@@ -208,6 +208,7 @@ export function renameState(
   // The new file comes before the delete of the old one, or a GC in between leaves none.
   state.handle = newHandle;
   writeState(state);
+  if (existsSync(exitReportPath(oldHandle))) renameSync(exitReportPath(oldHandle), exitReportPath(newHandle));
   moveRunningTools(oldHandle, newHandle);
   movePrompts(oldHandle, newHandle);
 

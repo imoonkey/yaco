@@ -5,6 +5,7 @@ import { DialogShell } from './DialogShell'
 import { errorText } from '../lib/apiError'
 import { store } from '../lib/storage'
 import type { BrowseEntry } from '../hooks/useApi'
+import { isImeKey } from '../lib/typing'
 
 const STORAGE_KEY = 'yaco-last-browse-dir'
 const DEFAULT_PREFIX = '~/'
@@ -118,6 +119,7 @@ export function AddProjectDialog({
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (isImeKey(e.nativeEvent)) return
     if (entries.length === 0) {
       if (e.key === 'Enter') {
         e.preventDefault()

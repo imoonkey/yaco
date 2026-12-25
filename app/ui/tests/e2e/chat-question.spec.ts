@@ -76,10 +76,15 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         expect(row.height).toBeGreaterThanOrEqual(44)
         expect(box.x + box.width).toBeLessThanOrEqual(DEVICES[device].viewport.width)
         await expect(send(page)).toBeInViewport({ ratio: 1 })
-        await expect(chat(page).getByRole('textbox', { name: 'Message' })).toBeDisabled()
+        const message = chat(page).getByRole('textbox', { name: 'Message' })
+        await message.fill('for later')
+        await expect(chat(page).getByRole('button', { name: 'Send', exact: true })).toBeDisabled()
+        await message.press('ControlOrMeta+Enter')
+        await expect(message).toHaveValue('for later')
 
         await send(page).click()
         await expect(lastUser(page)).toHaveText(`ANSWERED my own layout | ${multi ? 'Lid, Box, kiwi' : 'Lid'} | Small`)
+        await expect(message).toHaveValue('for later')
       })
 
       test('a question that somebody began in the terminal is finished there', async ({ page }) => {

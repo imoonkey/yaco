@@ -30,8 +30,6 @@ export function fileTransition(state: FileState, event: FileEvent): FileState {
       }
 
     case 'SERVER_SYNC': {
-      const knownRevision = Math.max(state.baseRevision ?? -Infinity, state.serverRevision ?? -Infinity)
-      if (event.revision < knownRevision) return state
       const readOnly = event.readOnly ?? false
       if (readOnly !== (state.readOnly ?? false)) state = { ...state, readOnly }
 

@@ -176,3 +176,12 @@ it('writes the characters that do not show', async () => {
   await mount()
   expect(screen.getAllByText((_, node) => node?.children.length === 0 && node.textContent === 'a\\u202eb\\u200b 👩\u200d💻\nnext')).toHaveLength(3)
 })
+
+it('says so when an own answer is as long as it can be', async () => {
+  await mount()
+  const own = screen.getByRole('textbox')
+  fireEvent.change(own, { target: { value: 'x'.repeat(499) } })
+  expect(screen.queryByText(/500 characters/)).toBeNull()
+  fireEvent.change(own, { target: { value: 'x'.repeat(500) } })
+  expect(screen.getByText(/500 characters/)).toBeTruthy()
+})

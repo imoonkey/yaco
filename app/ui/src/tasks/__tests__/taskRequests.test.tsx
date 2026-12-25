@@ -5,6 +5,7 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 
 const signals: Array<() => void> = []
 vi.mock('../../hooks/useSSE', () => ({
+  readFailed: () => {},
   useSSERefresh: (channel: string, callback: () => void) => { if (channel === 'tasks') signals.push(callback) },
 }))
 const { useTaskGraph } = await import('../../hooks/useTaskGraph')
@@ -50,6 +51,19 @@ it('a failed refresh keeps the painted graph; a first load that fails says why',
   const first = mount()
   await settle()
   expect(first.result.current.graph.status).toBe('missing')
+})
+
+it('a graph that opens again has its last tasks at once', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => answer('kept')))
+  const { unmount } = mount()
+  await settle()
+  unmount()
+  vi.stubGlobal('fetch', vi.fn(async () => answer('new')))
+  const { result } = mount()
+  expect(result.current.graph.graph?.tasks.get('a')?.title).toBe('kept')
+  expect(result.current.detail.tasks.get('a')?.title).toBe('kept')
+  await settle()
+  expect(result.current.graph.graph?.tasks.get('a')?.title).toBe('new')
 })
 
 it('an edit that fails goes back also when the server has the same tasks as before', async () => {

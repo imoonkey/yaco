@@ -74,11 +74,11 @@ export function placeSessions(
 export function holdPlaces(held: PlacedRow[], fresh: PlacedRow[]): PlacedRow[] {
   const byName = new Map(fresh.map(row => [row.session.name, row]))
   const idOf = ({ session }: PlacedRow) => session.createdAt
-  const heldNames = new Set(held.map(row => row.session.name))
-  const renamed = new Map(fresh.filter(row => idOf(row) && !heldNames.has(row.session.name)).map(row => [idOf(row), row]))
+  const byId = new Map(fresh.filter(row => idOf(row)).map(row => [idOf(row), row]))
   const taken = new Set<string>()
   const rows = held.map((row): PlacedRow => {
-    const now = byName.get(row.session.name) ?? renamed.get(idOf(row))
+    const sameName = byName.get(row.session.name)
+    const now = sameName && idOf(sameName) === idOf(row) ? sameName : byId.get(idOf(row)) ?? sameName
     if (!now || taken.has(now.session.name)) return row.gone ? row : { ...row, gone: true }
     taken.add(now.session.name)
     return { ...row, session: now.session, hasChildren: now.hasChildren, gone: false }

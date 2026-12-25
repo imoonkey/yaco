@@ -9,7 +9,7 @@ import { agentTarget, readSessionState, renamedTo } from './session-state'
 import { buildChildProcessEnv } from './ssh-auth'
 import { discoverClipboardEnv } from './clipboard-env'
 import { assertCanSpawn } from './pty-capacity'
-import type { Pty } from './pty-io'
+import { clientName, type Pty } from './pty-io'
 import { spawnPty } from './pty-spawn'
 import { shellSessionsDir } from 'yaco-cli/core/paths'
 import { resolveProjectForPath, type ProjectRef } from 'yaco-cli/core/agent'
@@ -36,6 +36,7 @@ export interface ShellSessionSummary {
   provider: 'shell'
   status: 'idle'
   project: string
+  createdAt: string
   /** A tmux session that yaco did not start. */
   unmanaged?: true
 }
@@ -309,15 +310,15 @@ export async function listShellSessions(projects: ProjectRef[]): Promise<ShellSe
   const live = new Set(sessions?.map(({ name }) => name))
 
   const rows: ShellSessionSummary[] = []
-  for (const { name, project } of states) {
+  for (const { name, project, createdAt } of states) {
     if (sessions !== null && !live.has(name)) removeShellState(name)
-    else if (!await hasAgentRow(name, projects)) rows.push({ name, provider: 'shell', status: 'idle', project })
+    else if (!await hasAgentRow(name, projects)) rows.push({ name, provider: 'shell', status: 'idle', project, createdAt })
   }
-  for (const { name, path, hidden } of sessions ?? []) {
+  for (const { name, path, hidden, createdAt } of sessions ?? []) {
     const isKnown = hidden || existsSync(join(AGENT_SESSIONS_DIR, `${name}.json`)) || existsSync(join(getShellSessionsDir(), `${name}.json`))
     if (isKnown || !SESSION_NAME_RE.test(name)) continue
     const project = resolveProjectForPath(path, projects)?.name
-    if (project) rows.push({ name, provider: 'shell', status: 'idle', project, unmanaged: true })
+    if (project) rows.push({ name, provider: 'shell', status: 'idle', project, createdAt, unmanaged: true })
   }
   return rows
 }
@@ -428,4 +429,18 @@ export async function attachSession(sessionName: string, cols: number, rows: num
   })
 
   return proc
+}
+
+/** A hidden terminal stays the "latest" client of tmux, and another device would have its size. tmux
+ * still uses the size of a client with the flag when no other client is there. */
+export async function setSizeIgnored(proc: Pty, isIgnored: boolean): Promise<boolean> {
+  const client = clientName(proc)
+  if (!client) return false
+  try {
+    await runTmux(['refresh-client', '-t', client, '-f', isIgnored ? 'ignore-size' : '!ignore-size'])
+    return true
+  } catch (e) {
+    console.warn(`[terminal] cannot change the part of ${client} in the window size:`, e)
+    return false
+  }
 }

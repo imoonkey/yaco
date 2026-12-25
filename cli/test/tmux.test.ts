@@ -38,8 +38,7 @@ describe("tmux exact-match safety", () => {
   });
 
   it("pastes the text in bracketed chunks before submitting Enter", () => {
-    expect(src).toContain('["load-buffer", "-b", bufferName, "-", ";", ...captureArgs(handle)]');
-    expect(src).toContain('execTmux(["paste-buffer", "-d", "-p", "-t", keyTarget(handle), "-b", bufferName]);');
+    expect(src).toContain('["paste-buffer", "-d", "-p", "-t", keyTarget(handle), "-b", bufferName, ";"]');
     expect(src).toContain('execTmux(["send-keys", "-t", keyTarget(handle), "Enter"]);');
   });
 });

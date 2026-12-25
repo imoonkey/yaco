@@ -21,6 +21,7 @@ function makeSessionsMgr(sessions: AgentSession[], loaded = true) {
     loaded,
     orderedSessions: sessions,
     projectSessions: sessions,
+    renaming: new Map<string, string>(),
     pinnedSet: new Set<string>(),
     getSessionBadge: () => null,
     getSessionWait: () => undefined,
@@ -31,23 +32,23 @@ function makeSessionsMgr(sessions: AgentSession[], loaded = true) {
     handleRenameSession: vi.fn<() => Promise<void>>(),
     togglePin: vi.fn<(name: string) => void>(),
     handlePinnedReorder: vi.fn<(from: string, to: string) => void>(),
-    markSubtreeRead: vi.fn<(parentName: string) => void>(),
+    markSubtreeRead: vi.fn<() => Promise<void>>(),
     detachActiveSession: vi.fn<() => boolean>(),
   }
 }
 
-function Harness({ sessions, loaded, waits = {}, pins = [], history = [], followStart = vi.fn(async () => true), killSession = vi.fn<() => Promise<void>>() }: { sessions: AgentSession[]; loaded?: boolean; waits?: Record<string, SessionWait>; pins?: string[]; history?: HistorySession[]; followStart?: (name: string) => Promise<boolean>; killSession?: (session: Pick<AgentSession, 'name' | 'provider'>) => Promise<void> }) {
+function Harness({ sessions, loaded, waits = {}, pins = [], history = [], refreshHistory = vi.fn<() => Promise<void>>(), followStart = vi.fn(async () => true), killSession = vi.fn<() => Promise<void>>() }: { sessions: AgentSession[]; loaded?: boolean; waits?: Record<string, SessionWait>; pins?: string[]; history?: HistorySession[]; refreshHistory?: () => Promise<void>; followStart?: (name: string) => Promise<boolean>; killSession?: (row: AgentSession) => Promise<void> }) {
   const { sessionsActions, sessionsSearch, sessionsBody } = useWorkspaceSessionSection({
     sessionsMgr: { ...makeSessionsMgr(sessions, loaded), getSessionWait: (name: string) => waits[name], pinnedSet: new Set(pins), followStart, killSession },
     shownSessions: new Set<string>(),
     focusedSession: '',
     isMobile: false,
     isTouch: false,
-    history: { data: history, loading: false, refresh: vi.fn<() => Promise<void>>() },
+    history: { data: history, loading: false, refresh: refreshHistory },
     projectPath: '/test',
     projectName: 'test',
     clickSession: vi.fn<(name: string) => void>(),
-    openBeside: vi.fn<(name: string) => void>(),
+    openRow: vi.fn<() => void>(),
     refreshSessions: vi.fn<() => Promise<void>>(),
   })
 
@@ -275,4 +276,14 @@ describe('useWorkspaceSessionSection', () => {
       expect(container.querySelectorAll('.session-row')).toHaveLength(1)
     } finally { vi.useRealTimers() }
   })
+})
+
+it('reads the history each time that its tab opens', () => {
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  const refresh = vi.fn(async () => {})
+  render(<Harness sessions={[]} refreshHistory={refresh} />)
+  for (let i = 0; i < 3; i++) fireEvent.click(screen.getByTitle(/^Show (history|live sessions)$/))
+  expect(refresh).toHaveBeenCalledTimes(2)
+  cleanup()
+  vi.unstubAllGlobals()
 })

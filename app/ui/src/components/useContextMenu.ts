@@ -6,6 +6,9 @@ const LONG_PRESS_MS = 350
 const LONG_PRESS_MOVE_TOLERANCE_PX = 10
 const TOUCH_MENU_ARM_DELAY_MS = 120
 
+/** Of the one menu that is open: a right click elsewhere sends no `click`. */
+let dismissOpen: (() => void) | null = null
+
 function signalLongPressFeedback() {
   navigator.vibrate?.(10)
 }
@@ -152,9 +155,12 @@ export function useContextMenu() {
     if (!position) return
     const dismiss = () => setExiting(true)
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') dismiss() }
+    dismissOpen?.()
+    dismissOpen = dismiss
     document.addEventListener('click', dismiss)
     document.addEventListener('keydown', onKey)
     return () => {
+      if (dismissOpen === dismiss) dismissOpen = null
       document.removeEventListener('click', dismiss)
       document.removeEventListener('keydown', onKey)
     }

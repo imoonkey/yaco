@@ -19,6 +19,8 @@ import type { CompletionProvider } from '../lib/editor/inlineAutocomplete.js'
 import { recordSuggestionEvent, type SuggestionEvent } from '../lib/editor/suggestionMetrics'
 import { isMarkdownFile } from '../lib/binaryFiles'
 import { offerCopy } from '../lib/offerCopy'
+import { lineEndOf, toLf } from '../lib/lineEnds'
+import { takeInsert } from '../lib/takeInsert'
 
 function suggestionsEligible(filePath: string, readOnly: boolean, enabled: boolean): boolean {
   return enabled && !readOnly && isMarkdownFile(filePath)
@@ -136,9 +138,7 @@ export function Editor({
   const syncActiveRef = useRef(false)
   const lastSelfReportedLineRef = useRef(viewportLine)
   const jumpRequestKeyRef = useRef<number | undefined>(undefined)
-  // Seeded with the key at mount: the screen keeps the last request, and a new editor would insert
-  // it again.
-  const insertRequestKeyRef = useRef<number | undefined>(insertRequestKey)
+  const lineEndRef = useRef('\n')
 
   const metricsCtxRef = useRef<{ project?: string; worktree?: string | null }>({ project: projectName, worktree })
   const recordSuggestionRef = useRef((event: SuggestionEvent) => {
@@ -175,11 +175,15 @@ export function Editor({
     metricsCtxRef.current = { project: projectName, worktree }
   }, [projectName, worktree])
 
+  /** The document has `\n` only; the file keeps its own line ends. */
+  const textOf = (state: EditorState) => state.doc.toString().replaceAll('\n', lineEndRef.current)
+
   useEffect(() => {
     if (!containerRef.current) return
+    lineEndRef.current = lineEndOf(content)
 
     const saveKeymap = onSaveRef.current ? [
-      { key: 'Mod-s', run: (view: EditorView) => { if (!view.state.readOnly) onSaveRef.current?.(view.state.doc.toString()); return true } },
+      { key: 'Mod-s', run: (view: EditorView) => { if (!view.state.readOnly) onSaveRef.current?.(textOf(view.state)); return true } },
     ] : []
 
     const langCompartment = new Compartment()
@@ -235,7 +239,7 @@ export function Editor({
         }),
         EditorView.updateListener.of(update => {
           if (update.docChanged && !update.transactions.some(tr => tr.annotation(ProgrammaticChange))) {
-            const nextContent = update.state.doc.toString()
+            const nextContent = textOf(update.state)
             contentRef.current = nextContent
             onChangeRef.current?.(nextContent)
           }
@@ -307,28 +311,30 @@ export function Editor({
       viewRef.current = null
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filePath, readOnly])
+  }, [filePath, readOnly, worktree])
 
   useEffect(() => {
     const view = viewRef.current
     if (!view || content === contentRef.current) return
     contentRef.current = content
+    lineEndRef.current = lineEndOf(content)
+    const newText = toLf(content)
 
     // Only the part that differs, so that the cursor keeps its position.
     const oldText = view.state.doc.toString()
     let prefix = 0
-    const minLen = Math.min(oldText.length, content.length)
-    while (prefix < minLen && oldText[prefix] === content[prefix]) prefix++
+    const minLen = Math.min(oldText.length, newText.length)
+    while (prefix < minLen && oldText[prefix] === newText[prefix]) prefix++
     let oldSuffix = oldText.length
-    let newSuffix = content.length
-    while (oldSuffix > prefix && newSuffix > prefix && oldText[oldSuffix - 1] === content[newSuffix - 1]) {
+    let newSuffix = newText.length
+    while (oldSuffix > prefix && newSuffix > prefix && oldText[oldSuffix - 1] === newText[newSuffix - 1]) {
       oldSuffix--
       newSuffix--
     }
 
-    if (prefix === oldText.length && prefix === content.length) return
+    if (prefix === oldText.length && prefix === newText.length) return
     view.dispatch({
-      changes: { from: prefix, to: oldSuffix, insert: content.slice(prefix, newSuffix) },
+      changes: { from: prefix, to: oldSuffix, insert: newText.slice(prefix, newSuffix) },
       annotations: ProgrammaticChange.of(true),
     })
   }, [content])
@@ -357,19 +363,18 @@ export function Editor({
 
   useEffect(() => {
     const view = viewRef.current
-    if (!view || insertText == null || insertRequestKeyRef.current === insertRequestKey) return
-    insertRequestKeyRef.current = insertRequestKey
+    if (!view || insertText == null || !takeInsert(insertRequestKey)) return
     if (view.state.readOnly) {
       offerCopy('Not inserted: this file is read-only', insertText)
       return
     }
     const { from, to } = view.state.selection.main
     view.dispatch({
-      changes: { from, to, insert: insertText },
-      selection: EditorSelection.cursor(from + insertText.length),
+      changes: { from, to, insert: toLf(insertText) },
+      selection: EditorSelection.cursor(from + toLf(insertText).length),
     })
     view.focus()
-    const nextContent = view.state.doc.toString()
+    const nextContent = textOf(view.state)
     contentRef.current = nextContent
     onChangeRef.current?.(nextContent)
   }, [insertRequestKey, insertText])

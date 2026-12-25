@@ -16,6 +16,7 @@ import { fieldMatch, type SearchMatch } from './sessionSearch'
 import { namesWorktree } from './sessionGroups'
 import type { AgentSession, BlockReason, SessionStatus } from '../types'
 import type { AttentionBadge } from '../hooks/useAttention'
+import { isImeKey } from '../lib/typing'
 
 const INDENT_BASE = 0
 const INDENT_STEP = 14
@@ -48,6 +49,7 @@ export function waitLabel(session: AgentSession): string | null {
 
 export function SessionItem({
   session,
+  newName,
   isActive,
   focused,
   pinned,
@@ -76,6 +78,8 @@ export function SessionItem({
   onDrop,
 }: {
   session: AgentSession
+  /** The server still renames it. */
+  newName?: string
   isActive: boolean
   focused?: boolean
   pinned?: boolean
@@ -226,6 +230,7 @@ export function SessionItem({
           onChange={e => setRenameValue(e.target.value)}
           onBlur={commitRename}
           onKeyDown={e => {
+            if (isImeKey(e.nativeEvent)) return
             if (e.key === 'Enter') commitRename()
             if (e.key === 'Escape') setRenaming(false)
           }}
@@ -239,8 +244,8 @@ export function SessionItem({
             {isPlaceholder ? (
               <span className="font-medium" style={{ color: companionColor }}>{displayName}</span>
             ) : (
-              <span className={`truncate ${compact ? 'shrink-0 max-w-[75%]' : 'min-w-0'}`} title={session.name}>
-                <SearchHighlightedText text={session.name} positions={nameMatch?.positions} className={waits ? 'font-semibold' : 'font-medium'} />
+              <span className={`truncate ${compact ? 'shrink-0 max-w-[75%]' : 'min-w-0'}`} title={newName ?? session.name}>
+                <SearchHighlightedText text={newName ?? session.name} positions={newName ? undefined : nameMatch?.positions} className={waits ? 'font-semibold' : 'font-medium'} />
               </span>
             )}
             {shortcutIndex != null && (

@@ -60,7 +60,7 @@ On desktop, voice is a single **mic** in the top bar (`GlobalVoiceControl`), ren
 - **Eligibility**: an editor is a target iff its active tab is an editable file (not a diff, not a previewable file in preview mode, and not while the Tasks tab is the focused surface); a terminal is a target iff bound. The mic is disabled when nothing is eligible.
 - A take's target **binds at Insert**, not at record: the tray's selector re-points the open run (`RETARGET`) at any time it is open — even mid-recording, since the transcript only routes at confirm — so it lands wherever the selector points when you Insert. An unretargeted take still lands where it was started even if focus moves. On mobile the per-pane mic is used instead (the single active pane is unambiguous). -> See: [workspace/sessions-and-terminal.md](workspace/sessions-and-terminal.md), `ui/src/components/GlobalVoiceControl.tsx`, and `ui/src/components/TargetSelector.tsx`.
 - **A terminal pane in Chat** has no tray: the mic records into the draft of its composer. -> See: [chat-view.md](chat-view.md#dictation)
-- **The routed transcript is a one-shot event living in retained state.** `WorkspaceScreen` holds the last confirmed take in `editorInsert` / `terminalSend` and never clears it; each pane de-dupes by the bumped `key` in a ref. A ref only resets on unmount, so a consumer that mounts *after* the event was produced must ignore it — `Editor` / `Terminal` seed that ref with the key present at mount. Without the seed, any remount of the target pane (tab switch back, preview toggle, a transient content reload) replays the take into a fresh CodeMirror view, whose cursor sits at position 0: the text lands a second time at the top of the file.
+- **The routed transcript is a one-shot event living in retained state.** `WorkspaceScreen` holds the last confirmed take in `editorInsert` / `terminalSend` and never clears it. `lib/takeInsert.ts` gives each request out one time, by its key: a pane that mounts after the request takes it, and any later mount (tab switch back, preview toggle, a reload of the content) does not. Insert also brings the tab of its target to the front, because a tab behind another one has no pane.
 
 ### Clock
 
@@ -81,7 +81,7 @@ CSS animation (`rhythm-pulse` keyframe in `index.css`) animates opacity for smoo
 - `Cmd+1` through `Cmd+9` switch projects by sidebar order
 - Holding `Cmd` displays index hints (1–9) after the project name in `ProjectList`, so the correct shortcut is visible before pressing
 - Selected project persisted in localStorage key `yaco-ui-state`
-- Project order persisted server-side via `POST /api/projects/reorder`
+- Project order persisted server-side via `POST /api/projects/reorder`; each open page takes a new order with the next `projects` signal
 
 ### State
 

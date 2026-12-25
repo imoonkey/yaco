@@ -41,6 +41,7 @@ function makeData(sessions: AgentSession[]): WorkspaceData {
   const resource: WorkspaceSessionsResource = {
     projectSessions: sessions,
     launching: new Set(),
+    renaming: new Map(),
     followStart: vi.fn(async () => true),
     orderedSessions: sessions,
     pinnedSet: new Set<string>(),
@@ -53,10 +54,10 @@ function makeData(sessions: AgentSession[]): WorkspaceData {
     renameSession: vi.fn(async () => {}),
     togglePin: vi.fn(),
     reorderPinned: vi.fn(),
-    markSubtreeRead: vi.fn(),
+    markSubtreeRead: vi.fn(async () => {}),
     refresh: vi.fn(async () => {}),
   }
-  return { git, sessions: resource, sessionsLoaded: true }
+  return { git, sessions: resource, sessionsLoaded: true, sessionsError: null }
 }
 
 // Only the slices SessionsPanel reads are populated; the rest is cast away so
@@ -71,10 +72,10 @@ function makeEnv(isMobile = false, path = '/test', effectivePath = path): Worksp
 }
 
 // Session gestures route through the spine command surface; the panel never sets
-// active session itself. clickSession/openBeside own focus + the mobile reveal.
+// active session itself. clickSession/openRow own focus + the mobile reveal.
 const commands = {
   clickSession: vi.fn(),
-  openBeside: vi.fn(),
+  openRow: vi.fn(),
   detachSession: vi.fn(() => false),
   setFocusTarget: vi.fn(),
   actions: { setMobilePane: vi.fn() },
@@ -216,27 +217,26 @@ describe('SessionsPanel', () => {
 
   // --- Session gestures (design §C / §3.5) ---------------------------------
 
-  it('routes a primary session-row click to clickSession exactly once', () => {
+  it('routes a primary session-row click to openRow exactly once', () => {
     renderBody([makeSession('alpha', 'idle')])
     fireEvent.click(screen.getByText('alpha'))
-    expect(commands.clickSession).toHaveBeenCalledTimes(1)
-    expect(commands.clickSession).toHaveBeenCalledWith('alpha')
+    expect(commands.openRow).toHaveBeenCalledTimes(1)
+    expect(commands.openRow).toHaveBeenCalledWith(expect.objectContaining({ name: 'alpha' }))
   })
 
-  it('clicking a session already shown in a terminal still routes one clickSession (command focuses, no dup PTY)', () => {
+  it('clicking a session already shown in a terminal still routes one openRow (command focuses, no dup PTY)', () => {
     renderBody([makeSession('alpha', 'idle')], { terminal: 'alpha' })
     fireEvent.click(screen.getByText('alpha'))
-    expect(commands.clickSession).toHaveBeenCalledTimes(1)
-    expect(commands.clickSession).toHaveBeenCalledWith('alpha')
+    expect(commands.openRow).toHaveBeenCalledTimes(1)
+    expect(commands.openRow).toHaveBeenCalledWith(expect.objectContaining({ name: 'alpha' }))
   })
 
-  it('routes context-menu Open beside to openBeside without triggering the row click', () => {
+  it('routes context-menu Open beside to openRow without triggering the row click', () => {
     renderBody([makeSession('alpha', 'idle')])
     fireEvent.contextMenu(screen.getByText('alpha'))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Open beside' }))
-    expect(commands.openBeside).toHaveBeenCalledTimes(1)
-    expect(commands.openBeside).toHaveBeenCalledWith('alpha')
-    expect(commands.clickSession).not.toHaveBeenCalled()
+    expect(commands.openRow).toHaveBeenCalledTimes(1)
+    expect(commands.openRow).toHaveBeenCalledWith(expect.objectContaining({ name: 'alpha' }), true)
   })
 
   it('marks a session shown in a terminal as live, leaving others inactive', () => {

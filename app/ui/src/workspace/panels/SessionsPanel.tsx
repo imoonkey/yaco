@@ -49,6 +49,7 @@ export function SessionsPanel() {
     loaded: data.sessionsLoaded,
     orderedSessions: data.sessions.orderedSessions,
     projectSessions: data.sessions.projectSessions,
+    renaming: data.sessions.renaming,
     pinnedSet: data.sessions.pinnedSet,
     getSessionBadge: data.sessions.getSessionBadge,
     getSessionWait: data.sessions.getSessionWait,
@@ -82,7 +83,7 @@ export function SessionsPanel() {
     projectPath,
     projectName,
     clickSession: commands.clickSession,
-    openBeside: commands.openBeside,
+    openRow: commands.openRow,
     refreshSessions: data.sessions.refresh,
   })
 

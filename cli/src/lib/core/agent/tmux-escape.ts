@@ -42,19 +42,23 @@ export const paneTarget = (handle: string, pane?: string): string => `=${handle}
 
 export const OPT_OUT_FORMAT = "#{==:#{@yaco},off}";
 
-/** Without `-u` and a UTF-8 locale, tmux writes `_` for each other character. The middle field is
- * set for a session that is not for the list. */
+/** Without `-u` and a UTF-8 locale, tmux writes `_` for each other character. The second field
+ * is set for a session that is not for the list. */
 export const LIST_SESSIONS = ["-u", "list-sessions", "-F",
-  `#{session_name}:#{?#{||:${OPT_OUT_FORMAT},#{m:*/agent-wrapper.sh*,#{pane_start_command}}},1,}:#{pane_current_path}`];
+  `#{session_name}:#{?#{||:${OPT_OUT_FORMAT},#{m:*/agent-wrapper.sh*,#{pane_start_command}}},1,}:#{session_created}:#{session_id}:#{pane_current_path}`];
 
 export interface TmuxSession {
   name: string;
   path: string;
   hidden: boolean;
+  /** ISO time. tmux has only seconds, so the milliseconds are the number of the session. */
+  createdAt: string;
 }
 
 export const parseSessions = (output: string): TmuxSession[] =>
-  [...output.matchAll(/^([^:\n]+):(1?):(.*)$/gm)].map(([, name, hidden, path]) => ({ name: name!, path: path!, hidden: hidden === "1" }));
+  [...output.matchAll(/^([^:\n]+):(1?):(\d+):\$(\d+):(.*)$/gm)].map(([, name, hidden, seconds, id, path]) => ({
+    name: name!, path: path!, hidden: hidden === "1", createdAt: new Date(Number(seconds) * 1000 + Number(id) % 1000).toISOString(),
+  }));
 
 /** tmux expands `#`, but keeps a run of them before `[`, and a last `;` ends its command. */
 export const tmuxFolder = (path: string): string => path.replace(/#+(?![#[])/g, "$&$&").replace(/;$/, "\\;");

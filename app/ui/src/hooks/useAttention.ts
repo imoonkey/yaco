@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback, createElement } from 'react'
 import { toast } from 'sonner'
 import { SquareTerminal, ListChecks } from 'lucide-react'
-import { addSSEListener, useSSERefresh } from './useSSE'
+import { addSSEListener, readFailed, useSSERefresh } from './useSSE'
 import { assertOk } from '../lib/apiError'
 import { badgeColorVar, tierColor } from '../lib/attentionColors'
 import { alertParts, identityKey } from '../lib/attentionContent'
@@ -277,6 +277,7 @@ export function useAttention(
       })
       .catch((err) => {
         if (err instanceof DOMException && err.name === 'AbortError') return
+        readFailed()
         console.warn('[useAttention] feed fetch failed:', err)
       })
   }, [ingest])
@@ -287,7 +288,7 @@ export function useAttention(
     return () => ctrl.abort()
   }, [loadFeed])
 
-  // The stream was away: a snapshot that it missed can hold an interrupt.
+  // At a wake, and when the stream was away: a snapshot that it missed can hold an interrupt.
   useSSERefresh('attention', () => loadFeed())
 
   const dismissNeedsYou = useCallback((item: AttentionItem) => {
@@ -335,18 +336,10 @@ export function useAttention(
       if (!isViewed(item, activeTarget)) continue
       const s = item.subject
       engagedAcks.current.add(item.generation)
-      if (s.kind === 'session') ackSession(s.project, s.sessionName)
-      else ackTask(s.project, s.taskId)
+      post('ack', { scope: s.kind, project: s.project, key: s.kind === 'session' ? s.sessionName : s.taskId })
+        .catch(() => { engagedAcks.current.delete(item.generation) }) // The next snapshot sends it again.
     }
-  }, [activeTarget, snapshot.ready, ackSession, ackTask, engagementTick])
-
-  useEffect(() => {
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') loadFeed()
-    }
-    document.addEventListener('visibilitychange', onVisibility)
-    return () => document.removeEventListener('visibilitychange', onVisibility)
-  }, [loadFeed])
+  }, [activeTarget, snapshot.ready, engagementTick])
 
   const requestPermission = useCallback(() => {
     if (typeof Notification === 'undefined') return

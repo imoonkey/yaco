@@ -10,8 +10,10 @@ import { renderHook, act, cleanup, waitFor } from '@testing-library/react'
 import type { FileNode } from '../../types'
 
 // useFileTree wires useSSERefresh (opens a WebSocket). Stub it.
+const sse = vi.hoisted(() => ({ refresh: (_callback: () => void) => {} }))
 vi.mock('../useSSE', () => ({
-  useSSERefresh: () => {},
+  readFailed: () => {},
+  useSSERefresh: (_channel: string, callback: () => void) => { sse.refresh(callback) },
   addSSEListener: () => () => {},
 }))
 
@@ -130,7 +132,7 @@ describe('useFileTree worktree race guard', () => {
     // Switch to B: the previous tree must be dropped IMMEDIATELY — before B's root
     // resolves — so the explorer never renders primary's rows under worktree B (no
     // remount now reloads it). Without the sync clear, data would still be primary's.
-    rerender({ wt: '/wt/B' })
+    rerender({ wt: '/wt/first-time' })
     expect(result.current.data).toBeNull()
 
     // B's root resolves → B's tree shows.
@@ -182,4 +184,45 @@ describe('useFileTree worktree race guard', () => {
       dir('b', [file('b/new.ts')]),
     ])
   })
+
+  it('draws the last rows of a worktree at once, and a folder that opens in them stays open', async () => {
+    const { result, rerender } = renderHook(({ wt }: { wt: string }) => useFileTree('kept', wt), { initialProps: { wt: '/a' } })
+    await act(async () => { take(isRoot).resolve([dir('src'), file('old.ts')]) })
+    rerender({ wt: '/b' })
+    await act(async () => { take(isRoot).resolve([dir('b-only')]) })
+
+    rerender({ wt: '/a' })
+    expect(result.current.data).toEqual([dir('src'), file('old.ts')])
+    act(() => { void result.current.expandDir('src') })
+    await act(async () => { take(isChild).resolve([file('src/x.ts')]) })
+    await act(async () => { take(isRoot).resolve([dir('src'), file('new.ts')]) })
+    await act(async () => { take(isChild).resolve([file('src/x.ts')]) })
+    expect(result.current.data).toEqual([dir('src', [file('src/x.ts')]), file('new.ts')])
+  })
+
+  it('a file that was deleted before a switch does not come back with the last rows', async () => {
+    const { result, rerender } = renderHook(({ wt }: { wt: string }) => useFileTree('deleted', wt), { initialProps: { wt: '/a' } })
+    await act(async () => { take(isRoot).resolve([file('x.ts'), file('y.ts')]) })
+    act(() => { result.current.patchTree(tree => tree!.filter(n => n.path !== 'x.ts')) })
+    rerender({ wt: '/b' })
+    rerender({ wt: '/a' })
+    expect(result.current.data).toEqual([file('y.ts')])
+  })
+})
+
+it('an open folder that goes away and comes back has its files again', async () => {
+  const signals: (() => void)[] = []
+  sse.refresh = callback => { signals.push(callback) }
+  const { result } = renderHook(() => useFileTree('proj', null))
+  await act(async () => { take(isRoot).resolve([dir('src')]) })
+  act(() => { void result.current.expandDir('src') })
+  await act(async () => { take(isChild).resolve([file('src/a.ts')]) })
+  act(() => { signals.at(-1)!() })
+  await act(async () => { take(isRoot).resolve([]) })
+  await act(async () => { take(isChild).fail() })
+  expect(result.current.data).toEqual([])
+  act(() => { signals.at(-1)!() })
+  await act(async () => { take(isRoot).resolve([dir('src')]) })
+  await act(async () => { take(isChild).resolve([file('src/a.ts')]) })
+  expect(result.current.data).toEqual([dir('src', [file('src/a.ts')])])
 })

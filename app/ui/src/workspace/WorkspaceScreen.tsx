@@ -102,6 +102,10 @@ function WorkspaceScreen({ voice, voiceSlot }: Pick<WorkspaceProps, 'voice' | 'v
     (sessionName: string) => showsChat(agentView, projectSessions.find(s => s.name === sessionName)),
     [agentView, projectSessions],
   )
+  const showEditor = useCallback((filePath: string, instanceId: string) => {
+    commands.selectTab(filePath, instanceId)
+    actions.setMobilePane('editor')
+  }, [commands, actions])
   const voiceBridge = useWorkspaceVoice({
     voice,
     activeEditorId: selection.activeEditorId,
@@ -112,7 +116,8 @@ function WorkspaceScreen({ voice, voiceSlot }: Pick<WorkspaceProps, 'voice' | 'v
     terminalBindings: selection.terminalBindings,
     inChat,
     setEditorInsert, setTerminalSend,
-    focusPane: commands.focusPane,
+    showTerminal: commands.clickSession,
+    showEditor,
   })
 
   const [recentMultiKind, setRecentMultiKind] = useState<'editor' | 'terminal'>('editor')

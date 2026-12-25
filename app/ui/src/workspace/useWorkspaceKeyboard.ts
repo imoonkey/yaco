@@ -2,6 +2,7 @@ import { useEffect, useCallback, useRef } from 'react'
 import type { UseVoiceReturn } from '../hooks/useVoice'
 import type { FileNode } from '../types'
 import { writeTextToClipboard } from '../lib/clipboard'
+import { isTyping } from '../lib/typing'
 import { hasChat, toggleAgentView } from '../chat/agentView'
 import { splitSideFromGeometry, orthogonalSide } from './panelInstance'
 import { editorTabsInGroup, tabsInGroup, editorTabView } from './panelLayoutModel'
@@ -62,7 +63,7 @@ export function useWorkspaceKeyboard(opts: UseWorkspaceKeyboardOpts) {
   const splitGroup = commands.splitGroup
   const setTabView = commands.setTabView
   const closeGroup = commands.closeGroup
-  const clickSession = commands.clickSession
+  const openRow = commands.openRow
   const openToSide = commands.openToSide
   const setShowSearch = commands.actions.setShowSearch
   const { activeSession, activeGroupId, activeEditorTab, activeEditorTabId, focusedPane, focusTarget, explorerFocusedPath, showSearch } = useWorkspaceSelection()
@@ -126,7 +127,7 @@ export function useWorkspaceKeyboard(opts: UseWorkspaceKeyboardOpts) {
         e.stopPropagation()
         const target = orderedSessions[Number(e.code.slice(5)) - 1]
         if (target) {
-          clickSession(target.name)
+          openRow(target)
           if (isMobile) actions.setMobilePane('terminal')
         }
         return
@@ -159,7 +160,7 @@ export function useWorkspaceKeyboard(opts: UseWorkspaceKeyboardOpts) {
           : e.key === 'ArrowDown'
             ? (cur + 1) % orderedSessions.length
             : (cur - 1 + orderedSessions.length) % orderedSessions.length
-        clickSession(orderedSessions[next].name)
+        openRow(orderedSessions[next])
         if (isMobile) actions.setMobilePane('terminal')
         return
       }
@@ -175,7 +176,7 @@ export function useWorkspaceKeyboard(opts: UseWorkspaceKeyboardOpts) {
         chordPendingRef.current = true
         return
       }
-      if (!showSearch && e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey
+      if (!showSearch && !isTyping() && e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey
           && e.key === 'Enter' && focusTarget === 'explorer' && explorerFocusedPath
           && findNodeType(fileTree, explorerFocusedPath) === 'file') {
         e.preventDefault()
@@ -223,7 +224,7 @@ export function useWorkspaceKeyboard(opts: UseWorkspaceKeyboardOpts) {
         setShowSearch(v => !v)
         return
       }
-      if (!showSearch && e.metaKey && !e.ctrlKey && !e.altKey && key === 'c' && focusTarget === 'explorer' && explorerFocusedPath) {
+      if (!showSearch && !isTyping() && e.metaKey && !e.ctrlKey && !e.altKey && key === 'c' && focusTarget === 'explorer' && explorerFocusedPath) {
         e.preventDefault()
         e.stopPropagation()
         void writeTextToClipboard(explorerFocusedPath)
@@ -285,7 +286,7 @@ export function useWorkspaceKeyboard(opts: UseWorkspaceKeyboardOpts) {
     }
     window.addEventListener('keydown', handler, true)
     return () => window.removeEventListener('keydown', handler, true)
-  }, [actions, activeSession, activeEditorTab, activeEditorTabId, activeGroupId, panelLayout, canTogglePreview, closeFocusedSurface, closeGroup, clickSession, editorVoiceEligible, explorerFocusedPath, fileTree, focusedPane, focusTarget, openToSide, recordEditor, recordTerminal, isMobile, orderedSessions, setTabView, onToggleShortcutSheet, onToggleTextSearch, showSearch, splitGroup, terminalVoiceEligible, toggleActivity, toggleDock, toggleTasks, voice, setFocusTarget, setShowSearch])
+  }, [actions, activeSession, activeEditorTab, activeEditorTabId, activeGroupId, panelLayout, canTogglePreview, closeFocusedSurface, closeGroup, openRow, editorVoiceEligible, explorerFocusedPath, fileTree, focusedPane, focusTarget, openToSide, recordEditor, recordTerminal, isMobile, orderedSessions, setTabView, onToggleShortcutSheet, onToggleTextSearch, showSearch, splitGroup, terminalVoiceEligible, toggleActivity, toggleDock, toggleTasks, voice, setFocusTarget, setShowSearch])
 
   useEffect(() => {
     const handleBlur = () => { unlockCloseShortcut() }

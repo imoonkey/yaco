@@ -13,7 +13,7 @@ const api = vi.hoisted(() => ({
   fetchChatPage: vi.fn(), fetchSubagentSteps: vi.fn(), fetchPrompt: vi.fn(), fetchSuggestion: vi.fn(), fetchComposerCatalog: vi.fn(), fetchSessionFiles: vi.fn(),
 }))
 vi.mock('../../hooks/useApi', () => api)
-vi.mock('../../hooks/useSSE', () => ({ addSSEListener: () => () => {} }))
+vi.mock('../../hooks/useSSE', () => ({ readFailed: () => {}, addSSEListener: () => () => {} }))
 
 const item = (offset: number, content: object) => ({ key: `${offset}:0`, ts: new Date(offset * 1000).toISOString(), ...content }) as ChatItem
 const start = (offset: number, id: string) => [

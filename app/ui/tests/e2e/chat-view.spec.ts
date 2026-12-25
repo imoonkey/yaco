@@ -397,14 +397,14 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await expect(scroller(page).locator('[data-chat-kind="user"]')).toHaveCount(0)
       })
 
-      test('a blocked session takes no text; its card opens the terminal', async ({ page }) => {
+      test('a blocked session sends no text; its card opens the terminal', async ({ page }) => {
         session.write('user', 'Clean the build folder')
         await openChat(page, project, session.name, device)
         await composer(page).fill('go on')
         session.setStatus('blocked', { blockReason: 'permission', notice: 'Bash: rm -rf build' })
         await expect(page.getByText('Needs approval').last()).toBeVisible()
         await expect(chat(page).getByText('Bash: rm -rf build')).toBeVisible()
-        await expect(composer(page)).toBeDisabled()
+        await composer(page).fill('go on, then test')
         await expect(send(page)).toBeDisabled()
 
         await chat(page).getByRole('button', { name: 'Open Terminal' }).click()
@@ -414,8 +414,8 @@ for (const device of Object.keys(DEVICES) as Device[]) {
 
         session.setStatus('idle')
         await toggle(page, 'chat').click()
-        await expect(composer(page)).toHaveValue('go on')
-        await expect(composer(page)).toBeEnabled()
+        await expect(composer(page)).toHaveValue('go on, then test')
+        await expect(send(page)).toBeEnabled()
       })
 
       test('the toggle switches the view and a reload keeps it', async ({ page }) => {

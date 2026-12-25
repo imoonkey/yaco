@@ -163,8 +163,10 @@ root of that worktree, with its path as `$1`.
 
 ### `merge <slug> --mode {pr|local}`
 
-Both modes refuse a dirty worktree (`CONFLICT` exit 1). `local` additionally
-refuses a dirty primary checkout.
+Both modes refuse a dirty worktree, and one whose HEAD is not `task/<slug>`:
+detached, in a rebase, or on another branch (`CONFLICT` exit 1). `local`
+additionally refuses a dirty primary checkout, and a `--base` that is not a local
+branch (`NOT_FOUND` exit 1).
 
 - **`pr`** (default): `git push -u origin task/<slug>` then `gh pr create
   --base <base> --head task/<slug> --fill`. gh's stdio is **captured**, not
@@ -267,6 +269,7 @@ On a failure, the same value is in `error.details`.
 | Not in a git repository | `ENV` | 3 |
 | Worktree dir absent on `merge` | `NOT_FOUND` | 1 |
 | Dirty worktree (or dirty primary on `local`) | `CONFLICT` | 1 |
+| `merge`: the worktree is not on `task/<slug>` | `CONFLICT` | 1 |
 | Rebase conflict in `local` mode (rebase aborted) | `CONFLICT` | 1 |
 | `git branch -d` refused (unmerged), or the branch is not merged into `--base` | `CONFLICT` | 1 |
 | `cleanup <slug>`: a session, changes or local ignored files in the worktree, or its state cannot be read | `CONFLICT` | 1 |
@@ -276,7 +279,7 @@ On a failure, the same value is in `error.details`.
 | `git merge --ff-only` failed | `CONFLICT` | 1 |
 | `git worktree remove` failed | `CONFLICT` | 1 |
 | `cleanup --merged --yes`: a deletion did not complete | `CONFLICT` | 1 |
-| `cleanup`: `--base` is not a local branch | `NOT_FOUND` | 1 |
+| `cleanup`, `merge --mode local`: `--base` is not a local branch | `NOT_FOUND` | 1 |
 | `gh` not on PATH | `ENV` | 3 |
 | `gh pr create` exited non-zero | `IO` | 1 |
 | `gh pr create` succeeded but no PR URL in output | `INVALID` | 1 |

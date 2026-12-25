@@ -1,6 +1,6 @@
 // The foot row always has the same height: the list above is anchored at its bottom, so a row that
 // comes and goes would move the text that the user reads.
-import { isTyping } from '../lib/typing'
+import { isImeKey, isTyping } from '../lib/typing'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowUp, Square } from 'lucide-react'
 import { useDictationField } from './dictation'
@@ -26,7 +26,10 @@ export interface ComposerProps {
   onStop: (() => void) | null
   onTab: (() => void) | null
   stopDisabled: boolean
+  /** Nothing can be sent. */
   disabled: boolean
+  /** Text can still be typed for later. */
+  typeAhead?: boolean
   /** A message or a Stop is on its way to the terminal, or the log is not read yet;
    *  typing goes on. */
   sending: boolean
@@ -40,7 +43,7 @@ export interface ComposerProps {
 }
 
 export function Composer({
-  handle, voice, draft, onDraftChange, images, uploading, items, onSend, onStop, onTab, stopDisabled, disabled, sending, placeholder, status, enterSends, focused, passive,
+  handle, voice, draft, onDraftChange, images, uploading, items, onSend, onStop, onTab, stopDisabled, disabled, typeAhead, sending, placeholder, status, enterSends, focused, passive,
 }: ComposerProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const footRef = useRef<HTMLDivElement>(null)
@@ -75,8 +78,7 @@ export function Composer({
   }, [focused, disabled])
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    // An IME uses Enter to accept its candidate; 229 is Safari's word for it.
-    const composing = e.nativeEvent.isComposing || e.keyCode === 229
+    const composing = isImeKey(e.nativeEvent)
     if (!composing && (pickerInput.onKeyDown(e) || recallPrompt(e))) return
     if (e.key === 'Tab' && !e.shiftKey && !composing && onTab) {
       e.preventDefault()
@@ -89,7 +91,7 @@ export function Composer({
   }
 
   return (
-    <div className="chat-composer relative flex flex-col" data-disabled={disabled || undefined}>
+    <div className="chat-composer relative flex flex-col" data-disabled={(disabled && !typeAhead) || undefined}>
       {picker && <PickerList id={listId} picker={picker} />}
       <DraftImages handle={handle} images={images} uploading={uploading} />
       <textarea
@@ -102,8 +104,8 @@ export function Composer({
         onFocus={pickerInput.onFocus}
         onBlur={pickerInput.onBlur}
         onKeyDown={onKeyDown}
-        onPaste={e => pasteImages(handle, e)}
-        disabled={disabled}
+        onPaste={e => { if (!disabled) pasteImages(handle, e) }}
+        disabled={disabled && !typeAhead}
         placeholder={placeholder}
         aria-label="Message"
         aria-autocomplete="list"

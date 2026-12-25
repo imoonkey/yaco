@@ -56,6 +56,9 @@ export function QuestionFields({ question: { header, question, options, multiSel
           className="chat-question-input flex-1 min-w-0 resize-none bg-transparent text-ui-xl outline-none"
         />
       </div>
+      {choice.text.length >= MAX_TEXT && (
+        <p role="status" className="text-ui-md" style={{ color: 'var(--sol-status-warning)' }}>An answer has at most {MAX_TEXT} characters. Check its end.</p>
+      )}
     </fieldset>
   )
 }

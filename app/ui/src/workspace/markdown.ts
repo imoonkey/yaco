@@ -6,6 +6,7 @@ import { languages } from '@codemirror/language-data'
 import { LanguageDescription } from '@codemirror/language'
 import { classHighlighter, highlightCode } from '@lezer/highlight'
 import { marked, type Tokens } from 'marked'
+import { toLf } from '../lib/lineEnds'
 
 // Mermaid is about 500 KB, so not in the main bundle. A failed import (a redeploy under an open
 // tab) is not kept, so that the next call tries again.
@@ -77,7 +78,7 @@ export function renderCodeBlock(text: string, lang: string | undefined): string 
 }
 
 function slugify(text: string): string {
-  return text.toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/\s+/g, '-')
+  return text.toLowerCase().trim().replace(/[^\p{L}\p{N}_\s-]/gu, '').replace(/\s+/g, '-')
 }
 
 type FrontmatterValue = string | FrontmatterValue[] | { [key: string]: FrontmatterValue }
@@ -129,6 +130,8 @@ function tokenizeYaml(yaml: string): YamlLine[] {
   return lines
 }
 
+const isItem = ({ text }: YamlLine) => text === '-' || text.startsWith('- ')
+
 // Only the shapes of a frontmatter. Anything else stays a plain string.
 function parseYaml(lines: YamlLine[], cursor: { i: number }, indent: number): FrontmatterValue {
   const map: Record<string, FrontmatterValue> = {}
@@ -143,7 +146,9 @@ function parseYaml(lines: YamlLine[], cursor: { i: number }, indent: number): Fr
       continue
     }
 
-    if (line.text.startsWith('- ')) {
+    // A list can have the indent of its key, and then the next key ends it.
+    if (isList && !isItem(line)) break
+    if (isItem(line)) {
       isList = true
       list.push(parseScalar(line.text.slice(2)))
       cursor.i += 1
@@ -160,7 +165,7 @@ function parseYaml(lines: YamlLine[], cursor: { i: number }, indent: number): Fr
     cursor.i += 1
     if (valueText !== '') {
       map[key] = parseScalar(valueText)
-    } else if (cursor.i < lines.length && lines[cursor.i].indent > indent) {
+    } else if (cursor.i < lines.length && (lines[cursor.i].indent > indent || (lines[cursor.i].indent === indent && isItem(lines[cursor.i])))) {
       map[key] = parseYaml(lines, cursor, lines[cursor.i].indent)
     } else {
       map[key] = ''
@@ -224,9 +229,9 @@ function createMarkdownRenderer() {
     return html.replace('<blockquote>', `<blockquote class="${cls}">`)
   }
 
-  renderer.heading = ({ text, depth }: Tokens.Heading) => {
+  renderer.heading = ({ text, depth, tokens }: Tokens.Heading) => {
     const id = slugify(text)
-    return `<h${depth} id="${escapeHtml(id)}">${text}</h${depth}>\n`
+    return `<h${depth} id="${escapeHtml(id)}">${renderer.parser.parseInline(tokens)}</h${depth}>\n`
   }
 
   return renderer
@@ -245,8 +250,16 @@ export function clampLine(line: number): number {
   return Math.max(1, Math.round(line))
 }
 
+export function decodeHref(href: string): string {
+  try {
+    return decodeURIComponent(href)
+  } catch {
+    return href // A `%` of the path itself.
+  }
+}
+
 export function resolveRelativePath(currentFile: string, href: string): string {
-  const clean = href.split('#')[0].split('?')[0]
+  const clean = decodeHref(href.split('#')[0].split('?')[0])
   if (clean.startsWith('/')) return clean.slice(1)
   const dir = currentFile.includes('/') ? currentFile.replace(/\/[^/]*$/, '') : ''
   const segments = (dir ? dir + '/' + clean : clean).split('/')
@@ -259,7 +272,8 @@ export function resolveRelativePath(currentFile: string, href: string): string {
   return resolved.join('/')
 }
 
-export function renderMarkdown(content: string): string {
+export function renderMarkdown(source: string): string {
+  const content = toLf(source) // As the lexer reads it, so that the lines count right.
   const renderer = createMarkdownRenderer()
   let html = ''
   let body = content
@@ -275,7 +289,8 @@ export function renderMarkdown(content: string): string {
     currentLine = frontmatter.endLine + 1
   }
 
-  const tokens = marked.lexer(body)
+  const options = { ...marked.defaults, renderer, breaks: true }
+  const tokens = marked.lexer(body, options)
   let cursor = 0
 
   for (const token of tokens) {
@@ -293,7 +308,7 @@ export function renderMarkdown(content: string): string {
     const lineStart = currentLine
     const trimmedRaw = raw.replace(/\n+$/, '')
     const lineEnd = trimmedRaw ? lineStart + countNewlines(trimmedRaw) : lineStart
-    const blockHtml = marked.parse(raw, { async: false, renderer, breaks: true }) as string
+    const blockHtml = marked.parser([token], options)
 
     if (blockHtml.trim()) {
       html += `<div class="markdown-block" data-source-line-start="${lineStart}" data-source-line-end="${lineEnd}">${blockHtml}</div>`

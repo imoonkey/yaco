@@ -14,6 +14,9 @@ vi.mock('../useSSE', () => ({
   useSSERefresh: (_channel: string, cb: () => void) => { onOpen = cb },
 }))
 
+const toastFailure = vi.hoisted(() => vi.fn())
+vi.mock('../../lib/write', async original => ({ ...await original<typeof import('../../lib/write')>(), toastFailure }))
+
 const { usePinnedSessions } = await import('../usePinnedSessions')
 
 type Resolver = (data: unknown) => void
@@ -124,7 +127,7 @@ describe('usePinnedSessions optimistic-edit protection', () => {
     await waitFor(() => expect(result.current.pinnedSessions).toEqual(['X', 'Y']))
   })
 
-  it('reads the pins again when the stream connects: a signal can be lost before', async () => {
+  it('reads the pins again when all data is read again', async () => {
     const calls = installFetchStub()
     const { result } = renderHook(() => usePinnedSessions('proj'))
     await act(async () => { calls.shift()!.resolve(['a']) })
@@ -135,4 +138,39 @@ describe('usePinnedSessions optimistic-edit protection', () => {
     await act(async () => { calls.shift()!.resolve(['a-renamed']) })
     expect(result.current.pinnedSessions).toEqual(['a-renamed'])
   })
+
+  it('repeats a failed read, and saves no list before one read', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    let fails = true
+    const fetchStub = vi.fn((_url: string, _init?: RequestInit) => (fails
+      ? Promise.reject(new TypeError('Failed to fetch'))
+      : Promise.resolve(new Response('["a","b"]', { headers: { 'content-type': 'application/json' } }))))
+    vi.stubGlobal('fetch', fetchStub)
+    const { result, unmount } = renderHook(() => usePinnedSessions('proj'))
+    await act(async () => { await vi.advanceTimersByTimeAsync(100) })
+    act(() => result.current.setPinnedSessions(prev => [...prev, 'x']))
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(fetchStub.mock.calls.filter(([, init]) => init?.method === 'PUT')).toEqual([])
+    fails = false
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+    expect(result.current.pinnedSessions).toEqual(['a', 'b'])
+    unmount()
+    vi.useRealTimers()
+  })
+})
+
+it('says that a pin is not saved, and shows what the server has', async () => {
+  let gets = 0
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method === 'PUT') return { ok: false, status: 500, json: async () => ({ error: 'no' }) }
+    gets++
+    return { ok: true, status: 200, json: async () => ['old'] }
+  }))
+  const { result } = renderHook(() => usePinnedSessions('proj'))
+  await waitFor(() => expect(result.current.pinnedSessions).toEqual(['old']))
+  act(() => { result.current.setPinnedSessions(['old', 'new']) })
+  await waitFor(() => expect(toastFailure).toHaveBeenCalled())
+  await waitFor(() => expect(result.current.pinnedSessions).toEqual(['old']))
+  expect(gets).toBe(2)
 })

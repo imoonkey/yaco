@@ -7,7 +7,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
-  clearOpenTurn,
   hashFinal,
   initBundle,
   openTurn,
@@ -16,6 +15,8 @@ import {
   resolveWaitBundle,
   waitForTurn,
 } from "../../../../src/commands/align/store.ts";
+
+import { runHandoff, tokenize } from "../../../../src/commands/align/verbs.ts";
 
 const ROOTS: string[] = [];
 function bundle(): string {
@@ -118,13 +119,25 @@ describe("openTurn / readOpenTurn", () => {
     expect(t3.baseHash).not.toBe(t1.baseHash);
   });
 
-  it("clearOpenTurn removes the snapshot", () => {
+  it("a new alignment has no turn of an older one", () => {
     const dir = bundle();
     initBundle(dir, "CODEX");
     openTurn(dir, "CODEX", 1);
-    expect(readOpenTurn(dir)).not.toBeNull();
-    clearOpenTurn(dir);
+    rmSync(join(dir, "discussion", "status.txt"));
+    initBundle(dir, "CODEX");
     expect(readOpenTurn(dir)).toBeNull();
+  });
+
+  it("a handoff leaves the turn that the other agent opened meanwhile", () => {
+    const dir = bundle();
+    initBundle(dir, "CODEX");
+    openTurn(dir, "CODEX", 1);
+    writeFileSync(join(dir, "discussion", "0001_CODEX.md"), "notes");
+    expect(runHandoff(tokenize(["CODEX", dir]))).toMatchObject({ ok: true });
+    // The turn of the other agent has another number, so this one is never taken for it.
+    expect(readOpenTurn(dir)).toMatchObject({ role: "CODEX", turnSeq: 1 });
+    expect(() => runHandoff(tokenize(["CLAUDE", dir]))).toThrow("no active turn");
+    expect(openTurn(dir, "CLAUDE", 2)).toMatchObject({ role: "CLAUDE", turnSeq: 2 });
   });
 
   it("treats a structurally-incomplete snapshot (no baseHash) as no open turn", () => {

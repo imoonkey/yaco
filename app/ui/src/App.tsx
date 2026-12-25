@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { Workspace } from './workspace/WorkspaceScreen'
 import { useProjects, useSessionCounts, useUsage, removeProject, reorderProjects, type SessionCounts } from './hooks/useApi'
 import { useActiveWorktree } from './hooks/useActiveWorktree'
+import { Clock } from './components/Clock'
 import { AddProjectDialog } from './components/AddProjectDialog'
 import { SchedulesDialog } from './components/SchedulesDialog'
 import { ConfirmDialog } from './components/ConfirmDialog'
@@ -51,10 +52,6 @@ function saveProject(project: string) {
   store(STORAGE_KEY, JSON.stringify({ project }))
 }
 
-function arraysEqual(a: string[], b: string[]): boolean {
-  return a.length === b.length && a.every((value, index) => value === b[index])
-}
-
 function moveItem<T>(items: T[], fromIndex: number, toIndex: number): T[] {
   if (fromIndex === toIndex) return items
   const next = [...items]
@@ -63,63 +60,13 @@ function moveItem<T>(items: T[], fromIndex: number, toIndex: number): T[] {
   return next
 }
 
-const CLOCK_PILL = { backgroundColor: 'var(--sol-base02)', color: 'var(--sol-base2)', boxShadow: 'var(--elevation-1)' }
-
-function Clock({ onPulse }: { onPulse?: (type: 'light' | 'strong') => void }) {
-  const [now, setNow] = useState(() => new Date())
-  const lastPulseMinRef = useRef(-1)
-
-  useEffect(() => {
-    // Align to minute boundary so we never skip :00/:15/:30/:45
-    const tick = () => setNow(new Date())
-    const msToNextMin = (60 - new Date().getSeconds()) * 1000
-    const timeout = setTimeout(() => {
-      tick()
-      const id = setInterval(tick, 60_000)
-      cleanup = () => clearInterval(id)
-    }, msToNextMin)
-    let cleanup = () => clearTimeout(timeout)
-    return () => cleanup()
-  }, [])
-
-  useEffect(() => {
-    if (!onPulse) return
-    const m = now.getMinutes()
-    if (m === lastPulseMinRef.current) return
-    if (document.visibilityState !== 'visible') return
-
-    if (m === 0 || m === 30) {
-      lastPulseMinRef.current = m
-      onPulse('strong')
-    } else if (m === 15 || m === 45) {
-      lastPulseMinRef.current = m
-      onPulse('light')
-    }
-  }, [now, onPulse])
-
-  const weekday = now.toLocaleDateString('en-US', { weekday: 'short' })
-  const monthDay = now.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-  const dateStr = `${weekday} ${monthDay}`
-
-  return (
-    <span className="flex items-center gap-1.5">
-      <span className="text-ui-lg tracking-tight" style={{ color: 'var(--sol-text-dim)' }}>{dateStr}</span>
-      <span
-        className="text-ui-lg tabular-nums rounded-lg px-2.5 py-0.5"
-        style={CLOCK_PILL}
-      >
-        {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-      </span>
-    </span>
-  )
-}
-
 function App() {
   useKeyboardViewport()
   useVersionNotice()
   const isMobile = useIsMobile()
   const [projectName, setProjectName] = useState<string>(loadProject)
-  const [projectOrder, setProjectOrder] = useState<string[]>([])
+  /** Until the server has it. */
+  const [draggedOrder, setDraggedOrder] = useState<string[] | null>(null)
   const [pulseType, setPulseType] = useState<'none' | 'light' | 'strong'>('none')
   const pulseTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
 
@@ -142,34 +89,20 @@ function App() {
   const voice = useVoice(dictate)
   const [voiceSlot, setVoiceSlot] = useState<HTMLSpanElement | null>(null)
 
-  const [prevProjects, setPrevProjects] = useState(projects)
-  if (projects !== prevProjects) {
-    setPrevProjects(projects)
-    if (projects) {
-      const names = projects.map((project) => project.name)
-      setProjectOrder((currentOrder) => {
-        const remaining = new Set(names)
-        const nextOrder = currentOrder.filter((name) => remaining.delete(name))
-        nextOrder.push(...names.filter((name) => remaining.has(name)))
-        return arraysEqual(currentOrder, nextOrder) ? currentOrder : nextOrder
-      })
-    }
-  }
-
   const orderedProjects = useMemo(() => {
     if (!projects) return []
-    if (projectOrder.length === 0) return projects
+    if (!draggedOrder) return projects
     const byName = new Map(projects.map((project) => [project.name, project]))
-    const ordered = projectOrder
+    const ordered = draggedOrder
       .map((name) => byName.get(name))
       .filter((project): project is Project => Boolean(project))
     for (const project of projects) {
-      if (!projectOrder.includes(project.name)) {
+      if (!draggedOrder.includes(project.name)) {
         ordered.push(project)
       }
     }
     return ordered
-  }, [projectOrder, projects])
+  }, [draggedOrder, projects])
 
   const activeProject = useMemo(() => {
     if (projectName && orderedProjects.some(p => p.name === projectName)) return projectName
@@ -282,7 +215,6 @@ function App() {
     setShowAddDialog(false)
     refreshProjects()
     setProjectName(name)
-    setProjectOrder((currentOrder) => currentOrder.includes(name) ? currentOrder : [...currentOrder, name])
   }
 
   const handleRemoveProject = useCallback(async (project: Project) => {
@@ -295,7 +227,6 @@ function App() {
     try {
       await removeProject(project.name)
       refreshProjects()
-      setProjectOrder(prev => prev.filter(n => n !== project.name))
       if (activeProject === project.name) {
         const idx = orderedProjects.findIndex(p => p.name === project.name)
         const neighbor = orderedProjects[idx + 1] ?? orderedProjects[idx - 1]
@@ -307,22 +238,22 @@ function App() {
   }, [confirmRemove, orderedProjects, activeProject, refreshProjects])
 
   const handleProjectReorder = useCallback(async (fromName: string, toName: string) => {
-    const currentOrder = projectOrder.length > 0 ? projectOrder : orderedProjects.map((project) => project.name)
+    const currentOrder = orderedProjects.map((project) => project.name)
     if (fromName === toName) return
     const fromIndex = currentOrder.indexOf(fromName)
     const toIndex = currentOrder.indexOf(toName)
     if (fromIndex === -1 || toIndex === -1) return
 
     const nextOrder = moveItem(currentOrder, fromIndex, toIndex)
-    setProjectOrder(nextOrder)
+    setDraggedOrder(nextOrder)
     try {
       await reorderProjects(nextOrder)
-      refreshProjects()
+      await refreshProjects()
     } catch (err) {
-      setProjectOrder(projects?.map((project) => project.name) ?? [])
       toastFailure('reorder the projects', err)
     }
-  }, [orderedProjects, projectOrder, projects, refreshProjects])
+    setDraggedOrder(order => (order === nextOrder ? null : order))
+  }, [orderedProjects, refreshProjects])
 
   useEffect(() => {
     const projectNames = orderedProjects.map(p => p.name)

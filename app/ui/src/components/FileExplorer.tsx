@@ -430,6 +430,7 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
           </div>
         ) : (
           <Tree
+            key={worktree ?? ''}
             ref={treeRef}
             data={treeData}
             idAccessor="path"

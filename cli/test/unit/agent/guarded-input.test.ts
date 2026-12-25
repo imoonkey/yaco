@@ -47,12 +47,19 @@ beforeEach(() => {
 cd "${dir}"
 look() { cat screen; next capture; }
 next() { [ -e "screen-after-$1" ] && mv "screen-after-$1" screen; }
-case "$1" in
+while [ $# -gt 0 ]; do
+name=$1
+while [ $# -gt 0 ] && [ "$1" != ";" ]; do last=$1; shift; done
+[ $# -gt 0 ] && shift
+case "$name" in
   capture-pane) look ;;
   paste-buffer) cat buffer >> pasted; echo >> pasted; echo paste >> keys; next paste; next "paste-$(grep -c paste keys)" ;;
-  send-keys) for key in "$@"; do last=$key; done; echo "$last" >> keys ;;
-  load-buffer) cat > buffer; [ "$5" = ";" ] && look ;;
+  send-keys) echo "$last" >> keys ;;
+  load-buffer) cat > buffer ;;
+  rename-session) touch "live-$last" ;;
+  has-session) [ "$last" = "=worker:" ] || { name=\${last#=}; [ -e "live-\${name%:}" ] || exit 1; } ;;
 esac
+done
 exit 0
 `);
   writeFileSync(at("yaco"), `#!/bin/sh\nprintf '%s\\n' "$@" > "${dir}/queued.part"; mv "${dir}/queued.part" "${dir}/queued"\n`);
@@ -411,7 +418,7 @@ it("a failed send takes nothing back when a hook writes while tmux answers", asy
   writeFileSync(at("newer.json"), JSON.stringify(newer));
   // Only the rollback asks for the session.
   writeFileSync(at("tmux"), readFileSync(at("tmux"), "utf-8")
-    .replace('case "$1" in', 'case "$1" in\n  has-session) cp newer.json worker.json ;;'));
+    .replace('case "$name" in', 'case "$name" in\n  has-session) cp newer.json worker.json ;;'));
   show(box);
   showAfter("paste", dialog);
   await expect(sendExclusive("worker", "one")).rejects.toEqual(CONFLICT);
@@ -483,10 +490,10 @@ describe("a slash command", () => {
 it("starts tmux only for a look or a key", async () => {
   writeState(STATE);
   show(PROVIDERS[0]!.box);
-  writeFileSync(at("tmux"), readFileSync(at("tmux"), "utf-8").replace('case "$1" in', 'echo "$1" >> starts\ncase "$1" in'));
+  writeFileSync(at("tmux"), readFileSync(at("tmux"), "utf-8").replace('while [ $# -gt 0 ]; do\nname', 'echo "$1" >> starts\nwhile [ $# -gt 0 ]; do\nname'));
   await sendExclusive("worker", "one\ntwo");
   expect(recorded("starts")).toEqual([
-    "capture-pane", "load-buffer", "paste-buffer", "load-buffer", "paste-buffer", "capture-pane", "send-keys",
+    "capture-pane", "load-buffer", "paste-buffer", "paste-buffer", "capture-pane", "send-keys",
   ]);
 });
 

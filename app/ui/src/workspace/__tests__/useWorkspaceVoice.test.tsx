@@ -12,15 +12,19 @@ const TERMINAL: VoiceTargetContext = { surface: 'terminal', owner: chatOwner('a-
 const CHAT: VoiceTargetContext = { surface: 'chat', owner: chatOwner('a-1') }
 const voice = { record: vi.fn(), confirm: vi.fn(), markTargetLost: vi.fn(), state: 'idle', target: null as VoiceTargetContext | null }
 const setTerminalSend = vi.fn()
+const showTerminal = vi.fn()
+const showEditor = vi.fn()
+
+const TREE = { kind: 'tabs', id: 'g', activeTab: 'terminal', tabs: [{ kind: 'terminal', instanceId: 'terminal' }, { kind: 'editor', instanceId: 'editor', tabId: 'a.ts' }] } as never
 
 function mount(chat: boolean, target: VoiceTargetContext | null = null, bound = 'a-1', effect = () => {}) {
   return renderHook(() => { useEffect(effect); return useWorkspaceVoice({
     voice: { ...voice, target, state: target ? 'composing' : 'idle' } as unknown as UseVoiceReturn,
     activeEditorId: 'editor', activeTerminalId: 'terminal', activeFilePath: 'a.ts', attachedSession: 'a-1',
     activeDiffTab: false, isPreviewable: false, activePreviewMode: 'edit', showingTasks: false,
-    tree: { kind: 'group', id: 'g', tabs: [], activeInstanceId: null } as never,
+    tree: TREE,
     terminalBindings: { terminal: bound }, inChat: () => chat,
-    setEditorInsert: vi.fn(), setTerminalSend, focusPane: vi.fn(),
+    setEditorInsert: vi.fn(), setTerminalSend, showTerminal, showEditor,
   }) }).result.current
 }
 
@@ -49,6 +53,15 @@ describe('useWorkspaceVoice', () => {
     const inTerminal = mount(false, TERMINAL)
     act(() => inTerminal.handleVoiceConfirm('hello'))
     expect(setTerminalSend).toHaveBeenCalledWith(expect.objectContaining({ text: 'hello', instanceId: 'terminal' }))
+  })
+  it('Insert of the tray brings the tab of its target to the front', () => {
+    const terminal = mount(false, TERMINAL)
+    act(() => terminal.handleVoiceConfirm('hello'))
+    expect(showTerminal).toHaveBeenCalledWith('a-1')
+    const editor = mount(false, { surface: 'editor', filePath: 'a.ts', instanceId: 'editor' })
+    act(() => editor.handleVoiceConfirm('hello'))
+    expect(showEditor).toHaveBeenCalledWith('a.ts', 'editor')
+    expect(voice.confirm).toHaveBeenCalledTimes(2)
   })
   it('a chat take is not lost when its pane shows another session; a terminal take is', () => {
     mount(true, CHAT, 'b-2')

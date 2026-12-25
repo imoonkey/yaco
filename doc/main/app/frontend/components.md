@@ -213,7 +213,7 @@ Single-workspace shell. Manages project selection, the attention feed, and brows
 
 Multi-pane workspace with file explorer, code editor, terminal, and git integration. `Workspace` wires `WorkspaceProvider` around `WorkspaceScreen`. The provider owns the state (`useWorkspaceState`), the git and session pollers (`resources.ts`), and the command surface, and publishes them as contexts (`context.ts`). Each panel reads the contexts and renders itself through `PanelHost`.
 
-**Compare mode**: Toggle via `GitCompareArrows` icon in Changes section header. State: `{ mode, base, head, result }`, a module store in `ChangesPanel.tsx`. When active, the Changes section shows `CompareRefPicker` + file list from `/git/:project/compare`. Clicking a file opens a compare diff tab (`diff:path?base=X&compare=Y`) via `openDiffTabId`. Loading shows a skeleton.
+**Compare mode**: Toggle via `GitCompareArrows` icon in Changes section header. State: `{ mode, base, head, result }`, a module store in `ChangesPanel.tsx`. When active, the Changes section shows `CompareRefPicker` + file list from `/git/:project/compare`. Clicking a file opens a compare diff tab (`diff:path?base=X&compare=Y`) via `openDiffTabId`. Loading shows a skeleton, and a compare that git refuses shows the reason.
 
 **Props**: `WorkspaceProps` in `WorkspaceScreen.tsx`. `worktree`, `activeWorktree` and `onWorktreeSelect` carry the worktree's **absolute path**, not a slug.
 

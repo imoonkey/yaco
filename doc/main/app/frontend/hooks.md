@@ -104,7 +104,7 @@ type GroupTab =
 
 ## useApi.ts
 
-Generic data fetching layer. All hooks follow the same pattern: immediate fetch, SSE-triggered refresh, fallback polling interval. Exports `appendWorktree(url, worktree?)` helper that appends `?worktree=<abspath>` (url-encoded) to any API URL when a worktree is selected — the value is the worktree's absolute path, validated server-side against `git worktree list`. Used by all file/git hooks. `usePolling` catch block sets `loading=false` on error (retains previous `data`) — prevents stuck loading state after transient network failures (e.g., sleep/wake). When its fetcher changes (another worktree), `data` is null and `loading` true until the new answer.
+Generic data fetching layer. All hooks follow the same pattern: immediate fetch, SSE-triggered refresh, fallback polling interval. Exports `appendWorktree(url, worktree?)` helper that appends `?worktree=<abspath>` (url-encoded) to any API URL when a worktree is selected — the value is the worktree's absolute path, validated server-side against `git worktree list`. Used by all file/git hooks. `index.html` sends the requests for the projects and for the sessions of the last project before the script is there; `fetchJson` takes these answers from `window.__ahead` in the first 10 s and before the events socket opens, by path. `usePolling` catch block sets `loading=false` on error (retains previous `data`) — prevents stuck loading state after transient network failures (e.g., sleep/wake). When its fetcher changes (another worktree), `data` is the last known answer for its `last.key` or null, `current` is false and `loading` true until the new answer. -> See: [Last known lists](state.md#last-known-lists)
 
 ### Data Hooks
 
@@ -122,7 +122,7 @@ Most data hooks return `{ data, error, refresh }`.
 
 `useUsage` returns `{ data, error, loading, refreshing, refresh }`. Its ordinary load calls cached `GET /api/usage`; `refresh()` calls `POST /api/usage/refresh`. Separate poll and refresh sequence counters make manual refresh authoritative over an overlapping poll, while the last successful `data` stays rendered during either request. It does not poll while the document is hidden, and loads when the document is shown.
 
-`useHistory` is on-demand only — not polled, not SSE-driven. Fetches when `refresh()` is called (first History tab open, after resume/close/rename). Returns `{ data, error, loading, refresh }`.
+`useHistory` is on-demand only — not polled, not SSE-driven. Fetches when `refresh()` is called (each time the History tab opens, after resume/close/rename). Returns `{ data, error, loading, refresh }`.
 
 ## useActiveWorktree.ts
 
@@ -147,13 +147,13 @@ Behavior:
 
 `useFileTree` uses lazy loading (VS Code pattern):
 - Returns `{ data, error, refresh, expandDir, patchTree }`
-- Initial load fetches only root-level entries (dirs have `children: []`)
+- Initial load fetches only root-level entries (dirs have `children: []`); the last known root shows until they are there
 - `expandDir(path)` fetches one directory's children on demand via `/api/files/:project/children?dir=path`
 - `patchTree(fn)` exposes the tree setter for optimistic mutations from FileExplorer
 - Tracks loaded directories in a `Set`; skips re-fetch for already-loaded dirs
 - SSE `filetree` refresh re-fetches root + all expanded dirs in batches of 6, one cycle at a time (`coalesce`). A cycle that started before a `patchTree` changes nothing, and a folder that was opened during a cycle keeps its rows
-- **Worktree race guard (design §P3)**: root load (`loadRoot`), child loads (`expandDir`), and the SSE refresh all capture their `worktree` and drop a result whose captured worktree ≠ current — on both the success and the failure path (a stale failure never `setError`s on the new worktree nor deletes its `loadedDirs`). The current-worktree ref is updated in a `useLayoutEffect`, so it is current before any fetch callback runs; a per-worktree-epoch AbortController cancels the previous worktree's in-flight loads. With no remount, the load effect also **clears `data` + `loadedDirs` pre-paint (`useLayoutEffect`)** on a worktree switch, so the explorer never renders the old worktree's rows (which a destructive op — delete/move/rename — would otherwise execute against the newly selected worktree).
-- Focus/visibility-triggered refresh
+- **Worktree race guard (design §P3)**: root load (`loadRoot`), child loads (`expandDir`), and the SSE refresh all capture their `worktree` and drop a result whose captured worktree ≠ current — on both the success and the failure path (a stale failure never `setError`s on the new worktree nor deletes its `loadedDirs`). The current-worktree ref is updated in a `useLayoutEffect`, so it is current before any fetch callback runs; a per-worktree-epoch AbortController cancels the previous worktree's in-flight loads. With no remount, the load effect also **replaces `data` with the last known root of the new worktree, or null, and clears `loadedDirs` pre-paint (`useLayoutEffect`)** on a worktree switch, so the explorer never renders the old worktree's rows (which a destructive op — delete/move/rename — would otherwise execute against the newly selected worktree).
+- A focus of the window refreshes too; a wake does it through `useSSERefresh`
 
 ### Mutation Functions
 
@@ -186,11 +186,11 @@ Shared WebSocket singleton that receives the server events and dispatches them.
 Behavior:
 - One WebSocket to `/ws/notifications` for each page. It is not an `EventSource`: a browser opens at most 6 HTTP/1.1 connections to one server for all its pages, so 6 pages would block each other request. `refresh:scoped` names the projects that changed, and `refresh` fires each callback of its channel
 - Manual reconnect with exponential backoff (1s → 4s, plus a random part of the same size) when the socket closes
-- On reconnect: fires all registered refresh callbacks immediately (catch-up)
+- When a socket opens: if the hooks asked for their data less than 50 s ago (the start of the page or a wake) and no socket and no read failed since then (`readFailed`), it asks the server only for the events that it missed (`missedMs`). Else it fires all refresh callbacks
 - Trailing-edge debounce (150ms) on refresh events, for each channel and scope — prevents fetch cascades during rapid file changes (server already debounces at 200ms)
 - Routes the `attention` event (live part of the server-projected `AttentionSnapshot`, Facet B) **directly** to listeners — not via the document-hidden-gated polling path — so a backgrounded tab still receives it and can fire OS interrupts
 - Routes `ui-state:changed` and `chat` events to their listeners at once too; `refresh` events go to the callbacks of their channel, debounced
-- **Wake and network recovery**: when the page becomes visible or the network returns (`online`), the stream is replaced at once, also one that looks open or waits for its next try. A stream that does not open in 10 s, or gets no heartbeat for 70 s, is replaced too. The `open` handler then refreshes all polling hooks
+- **Wake and network recovery**: when the page becomes visible or the network returns (`online`), the stream is replaced at once, also one that looks open or waits for its next try. A stream that does not open in 10 s, or gets no heartbeat for 70 s, is replaced too. The refresh callbacks fire at once at a wake, and do not wait for the socket
 
 ## useAttention.ts
 

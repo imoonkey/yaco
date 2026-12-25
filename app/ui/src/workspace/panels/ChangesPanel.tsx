@@ -7,6 +7,7 @@ import { CompareRefPicker } from '../CompareRefPicker'
 import { SectionRefreshButton } from '../SectionHeader'
 import { ListSkeleton } from '../ListSkeleton'
 import { fetchGitCompare } from '../../hooks/useApi'
+import { errorText } from '../../lib/apiError'
 import type { GitChange } from '../../types'
 import {
   useWorkspaceEnv, useWorkspaceDataContext, useWorkspaceSelection, useWorkspaceCommands,
@@ -14,7 +15,7 @@ import {
 import { PANEL_META } from '../panelMeta'
 import type { PanelDefinition, PanelHeaderSlots } from '../panelRegistry'
 
-type CompareResult = { files: GitChange[]; stats: { added: number; deleted: number }; key: string }
+type CompareResult = { files: GitChange[]; stats: { added: number; deleted: number }; key: string; error?: string }
 type CompareState = { mode: boolean; base: string; head: string; result: CompareResult | null }
 type CompareSlot = CompareState & { key: string }
 
@@ -52,7 +53,6 @@ function useCompareState(key: string): CompareState {
   return useSyncExternalStore(subscribeCompare, () => readCompare(key))
 }
 
-// On an error the result is empty, so that the body does not show a spinner forever.
 async function loadCompare(
   key: string, projectName: string, base: string, head: string,
   worktree: string | null | undefined, signal?: AbortSignal,
@@ -62,8 +62,8 @@ async function loadCompare(
   try {
     const result = await fetchGitCompare(projectName, base, head, worktree)
     if (!signal?.aborted) setCompare(key, { result: { files: result.files, stats: result.stats, key: resultKey } })
-  } catch {
-    if (!signal?.aborted) setCompare(key, { result: { files: [], stats: { added: 0, deleted: 0 }, key: resultKey } })
+  } catch (e) {
+    if (!signal?.aborted) setCompare(key, { result: { files: [], stats: { added: 0, deleted: 0 }, key: resultKey, error: errorText(e) } })
   }
 }
 
@@ -109,7 +109,10 @@ function ChangesPanelBody() {
             />
           )
         })}
-        {!compareLoading && compareFiles.length === 0 && (
+        {!compareLoading && result?.error && (
+          <p role="alert" className="px-3 py-4 text-ui-sm" style={{ color: 'var(--sol-status-error)' }}>Cannot compare: {result.error}</p>
+        )}
+        {!compareLoading && !result?.error && compareFiles.length === 0 && (
           <div className="flex flex-col items-center py-4 gap-1">
             <span className="text-ui-sm font-medium" style={{ color: 'var(--sol-text)' }}>No differences</span>
             <span className="text-ui-xs" style={{ color: 'var(--sol-text-faint)' }}>These refs are identical</span>

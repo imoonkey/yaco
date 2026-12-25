@@ -111,7 +111,6 @@ async function dispatch(argv: string[]): Promise<{
   json: boolean;
 }> {
   const top = parseArgs(argv);
-  // Also when a positional follows it, which the parser then takes as its value.
   const json = "json" in top.flags;
 
   const area = top.positional[0];

@@ -69,6 +69,11 @@ describe('holdPlaces', () => {
       .toEqual(['Working: a', 'Quiet: b2', 'Quiet: c'])
   })
 
+  it('gives the place of a renamed session to it, and not to a new one with its old name', () => {
+    const now = place([make('a', { status: 'processing' }), make('b2', { createdAt: 'at-b' }), make('b', { createdAt: 'later' }), make('c')])
+    expect(shape(holdPlaces(before, now))).toEqual(['Working: a', 'Quiet: b2', 'Quiet: c', 'late: b'])
+  })
+
   it('knows a rename that shows both names for a moment', () => {
     const both = holdPlaces(before, place([make('a', { status: 'processing' }), make('a2', { createdAt: 'at-a' }), make('b'), make('c')]))
     expect(shape(both)).toEqual(shape(before))

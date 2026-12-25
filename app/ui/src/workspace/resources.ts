@@ -20,27 +20,31 @@ export interface WorkspaceSessionsResource {
   projectSessions: AgentSession[]
   /** The sessions that this page started and whose provider does not run yet. */
   launching: ReadonlySet<string>
+  /** Old name to new name. The old one is the name of the session until the list has the new one. */
+  renaming: ReadonlyMap<string, string>
   followStart: (name: string) => Promise<boolean>
   orderedSessions: AgentSession[]
   pinnedSet: Set<string>
+  /** From a current answer only. */
   liveSessionHandles: Set<string>
   getSessionBadge: (name: string) => AttentionBadge | null
   getSessionWait: (name: string) => SessionWait | undefined
   startSession: (provider: SessionProvider) => Promise<void>
-  continueSession: (name: string, provider: SessionProvider) => Promise<void>
-  killSession: (session: Pick<AgentSession, 'name' | 'provider'>) => Promise<void>
-  renameSession: (oldName: string, newName: string) => Promise<void>
+  continueSession: (row: AgentSession, provider: SessionProvider) => Promise<void>
+  killSession: (row: AgentSession) => Promise<void>
+  renameSession: (row: AgentSession, newName: string) => Promise<void>
   togglePin: (name: string) => void
   reorderPinned: (fromName: string, toName: string) => void
-  markSubtreeRead: (parentName: string) => void
+  markSubtreeRead: (row: AgentSession) => Promise<void>
   refresh: () => Promise<void>
 }
 
 export interface WorkspaceData {
   git: WorkspaceGitResource
   sessions: WorkspaceSessionsResource
-  /** Else a poller without an answer looks like "no sessions" to an attach intent. */
+  /** Before the first answer the sessions are the last known ones, or none. */
   sessionsLoaded: boolean
+  sessionsError: Error | null
 }
 
 export interface WorkspaceSessionsResourceOptions {
@@ -79,16 +83,17 @@ export function useWorkspaceGitResource(
 
 export function useWorkspaceSessionsResource(
   opts: WorkspaceSessionsResourceOptions,
-): { sessions: WorkspaceSessionsResource; loaded: boolean } {
+): { sessions: WorkspaceSessionsResource; loaded: boolean; error: Error | null } {
   const { projectName, onSessionsAnswer } = opts
-  const { data: rawSessions, refresh: refreshSessions } = useSessions(projectName, onSessionsAnswer)
+  const { data: rawSessions, current, error, refresh: refreshSessions } = useSessions(projectName, onSessionsAnswer)
   const {
-    projectSessions, launching, followStart, orderedSessions, pinnedSet, getSessionBadge, getSessionWait,
+    projectSessions, launching, renaming, followStart, orderedSessions, pinnedSet, getSessionBadge, getSessionWait,
     handleNewSession, handleContinueSession, killSession, handleRenameSession, togglePin,
     handlePinnedReorder, markSubtreeRead, refreshSessions: refresh,
   } = useWorkspaceSessions({
     projectPath: opts.projectPath,
     sessions: rawSessions,
+    current,
     refreshSessions,
     projectName,
     onSessionChange: opts.onSessionChange,
@@ -100,13 +105,14 @@ export function useWorkspaceSessionsResource(
   })
 
   const liveSessionHandles = useMemo(
-    () => new Set((rawSessions ?? []).map(s => s.name)),
-    [rawSessions],
+    () => new Set((current && rawSessions || []).map(s => s.name)),
+    [current, rawSessions],
   )
 
   const sessions = useMemo<WorkspaceSessionsResource>(() => ({
     projectSessions,
     launching,
+    renaming,
     followStart,
     orderedSessions,
     pinnedSet,
@@ -122,16 +128,16 @@ export function useWorkspaceSessionsResource(
     markSubtreeRead,
     refresh,
   }), [
-    projectSessions, launching, followStart, orderedSessions, pinnedSet, liveSessionHandles,
+    projectSessions, launching, renaming, followStart, orderedSessions, pinnedSet, liveSessionHandles,
     getSessionBadge, getSessionWait, handleNewSession, handleContinueSession, killSession, handleRenameSession,
     togglePin, handlePinnedReorder, markSubtreeRead, refresh,
   ])
 
-  return useMemo(() => ({ sessions, loaded: rawSessions != null }), [sessions, rawSessions])
+  return useMemo(() => ({ sessions, loaded: current, error }), [sessions, current, error])
 }
 
 export function useWorkspaceData(opts: WorkspaceDataOptions): WorkspaceData {
   const git = useWorkspaceGitResource(opts.projectName, opts.worktree)
-  const { sessions, loaded: sessionsLoaded } = useWorkspaceSessionsResource(opts)
-  return useMemo<WorkspaceData>(() => ({ git, sessions, sessionsLoaded }), [git, sessions, sessionsLoaded])
+  const { sessions, loaded: sessionsLoaded, error: sessionsError } = useWorkspaceSessionsResource(opts)
+  return useMemo<WorkspaceData>(() => ({ git, sessions, sessionsLoaded, sessionsError }), [git, sessions, sessionsLoaded, sessionsError])
 }

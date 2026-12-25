@@ -18,6 +18,7 @@ vi.mock('../../hooks/useApi', () => api)
 
 const signals = vi.hoisted(() => new Set<(event: { data: string }) => void>())
 vi.mock('../../hooks/useSSE', () => ({
+  readFailed: () => {},
   addSSEListener: (event: string, listener: (event: { data: string }) => void) => {
     if (event !== 'chat') throw new Error(`no such event: ${event}`)
     signals.add(listener)
@@ -152,7 +153,6 @@ describe('session status', () => {
     await tick()
     type('yes')
     update({ status: 'blocked', blockReason: 'permission', notice: 'Bash: rm -rf build' })
-    expect(input().disabled).toBe(true)
     expect(button('Send').disabled).toBe(true)
     fireEvent.click(button('Send'))
     enter()
@@ -161,6 +161,29 @@ describe('session status', () => {
     expect(screen.getByText('Bash: rm -rf build')).toBeTruthy()
     fireEvent.click(button('Open Terminal'))
     expect(localStorage.getItem('yaco-agent-view')).toBe('terminal')
+  })
+  it('a permission that opens while the user types leaves the input as it is', async () => {
+    const { update } = mount({ status: 'processing' }, { focused: true })
+    await tick()
+    expect(document.activeElement).toBe(input())
+    type('then run')
+    update({ status: 'blocked', blockReason: 'permission' })
+    expect(input().disabled).toBe(false)
+    expect(document.activeElement).toBe(input())
+    type('then run the tests')
+    enter()
+    expect(input().value).toBe('then run the tests')
+    expect(api.sendToSession).not.toHaveBeenCalled()
+    update({ status: 'processing' })
+    await tick()
+    enter()
+    expect(api.sendToSession).toHaveBeenCalledWith('a-1', 'then run the tests', [])
+    await tick()
+  })
+  it('a pane that opens on a blocked session does not take the focus', async () => {
+    mount({ status: 'blocked', blockReason: 'permission' }, { focused: true })
+    await tick()
+    expect(document.activeElement).toBe(document.body)
   })
   it('says that an answer is not certain also when its question is gone, until the next message', async () => {
     let fail = (_: unknown) => {}

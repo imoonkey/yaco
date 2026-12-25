@@ -34,6 +34,7 @@ import { which } from "../../lib/core/which.ts";
 import { recordOriginIfResolved } from "../../lib/core/agent/origin.ts";
 import {
   deleteSession,
+  followSession,
   readExitReport,
   readState,
   updateState,
@@ -65,13 +66,29 @@ function sessionIdPriority(sessionId: string): number {
   return 2;
 }
 
+type SessionKey = Pick<SessionState, "handle" | "createdAt">;
+
+/** The session under a new name, when it has one: a rename changes tmux before the state, and holds
+ * the send lock until both have the name. */
+function afterRename(session: SessionKey): SessionState | null {
+  const moved = withSendLockSync(session.handle, "yaco agent start", () => followSession(session));
+  return moved?.handle === session.handle ? null : moved;
+}
+
+/** Null when it ended, or another session has its name. */
+function findLive(target: SessionKey): SessionState | null {
+  const held = followSession(target);
+  return held && (hasSession(held.handle) ? held : afterRename(held));
+}
+
 function syncStateAfterStart(
-  target: Pick<SessionState, "handle" | "createdAt">,
+  target: SessionKey,
   pid: number | null,
   ready: boolean,
   sessionId: string,
 ): SessionState | null {
-  const written = updateState(target, (state) => {
+  const session = followSession(target) ?? target;
+  const written = updateState(session, (state) => {
     const current = { ...state };
     if (pid !== null && pid > 0) current.pid = pid;
     // Only `starting` to `idle`: the hook decides the rest.
@@ -80,8 +97,9 @@ function syncStateAfterStart(
     return JSON.stringify(current) === JSON.stringify(state) ? null : current;
   });
   if (written) return written;
-  const current = readState(target.handle);
-  return current?.createdAt === target.createdAt ? current : null;
+  const current = followSession(target);
+  // A rename came before the lock.
+  return current && current.handle !== session.handle ? syncStateAfterStart(current, pid, ready, sessionId) : current;
 }
 
 type InterstitialOutcome = "none" | "handled" | "blocked";
@@ -142,29 +160,30 @@ interface StartupPane {
 
 /** False when the session is gone, a dialog blocks it, or time runs out. */
 function pollStartup(
-  { handle, prov, sessionPath, args, createdAt, handled }: StartupPane,
+  { prov, sessionPath, args, handled, ...target }: StartupPane,
   statusSettled: (status: SessionState["status"]) => boolean,
-  screenSettled: (output: string) => boolean,
+  screenSettled: (output: string, handle: string) => boolean,
   { stableMs = STABLE_IDLE_MS, isProven = () => false }: { stableMs?: number; isProven?: () => boolean } = {},
 ): boolean {
   const start = Date.now();
   let settledSince: number | null = null;
   while (Date.now() - start < READY_TIMEOUT_MS) {
-    if (!hasSession(handle)) return false;
-    const state = readState(handle);
-    if (state && statusSettled(state.status)) return state.createdAt === createdAt;
+    const session = findLive(target);
+    if (!session) return false;
+    if (statusSettled(session.status)) return true;
+    const { handle, createdAt } = session;
 
     try {
       // Under the lock no other session can take the name between the look and a key.
       const { output, outcome } = withSendLockSync(handle, "yaco agent start", () => {
-        if (readState(handle)?.createdAt !== createdAt) return { output: "", outcome: "replaced" as const };
+        if (readState(handle)?.createdAt !== createdAt) return { output: "", outcome: "moved" as const };
         const output = stripAnsi(capturePane(handle, 80, true));
         return { output, outcome: handleStartupInterstitial(handle, output, prov.command.startupInterstitials ?? [], handled, sessionPath, args) };
       });
-      if (outcome === "replaced") return false;
+      if (outcome === "moved") continue;
       if (outcome === "blocked") return false;
       if (outcome === "none" && isProven()) return true;
-      if (outcome === "none" && screenSettled(output)) {
+      if (outcome === "none" && screenSettled(output, handle)) {
         settledSince ??= Date.now();
         if (Date.now() - settledSince >= stableMs) return true;
       } else {
@@ -194,13 +213,13 @@ function waitForInputTaken(pane: StartupPane): boolean {
   return pollStartup(
     pane,
     (status) => status === "blocked",
-    () => isInputEmpty(captureScreen(pane.handle), pane.prov.id),
+    (_output, handle) => isInputEmpty(captureScreen(handle), pane.prov.id),
     { isProven: () => pane.prov.command.ranPostStartInputs?.(pane) ?? false },
   );
 }
 
 function waitForSessionId(
-  handle: string,
+  target: SessionKey,
   pid: number,
   prov: TuiProvider,
   sessionCreatedMs?: number,
@@ -208,11 +227,11 @@ function waitForSessionId(
 ): string {
   const start = Date.now();
   while (Date.now() - start < SID_POLL_TIMEOUT_MS) {
-    const state = readState(handle);
+    const state = followSession(target);
     if (state && isResolvedSessionId(state.sessionId)) return state.sessionId;
     const resolved = prov.sessionId.resolve({ pid, sessionCreatedMs, sessionPath });
     if (resolved) return resolved.sessionId;
-    if (checkSessionAlive(handle) === false) break;
+    if (checkSessionAlive((state ?? target).handle) === false) break;
     sleepSync(SID_POLL_MS);
   }
   return PENDING_SESSION_ID;
@@ -266,7 +285,10 @@ export function hasPrompt(args: readonly string[], valueFlags: readonly string[]
 /** False when the provider did not take one, so the session is not ready for a message. */
 function submitPostStartInputs(pane: StartupPane, inputs: readonly string[]): boolean {
   for (const input of inputs) {
-    sendKeysWhenInputEmpty({ handle: pane.handle, provider: pane.prov.id, createdAt: pane.createdAt }, input);
+    // A rename types the new title itself.
+    if (findLive(pane)?.handle === pane.handle) {
+      sendKeysWhenInputEmpty({ handle: pane.handle, provider: pane.prov.id, createdAt: pane.createdAt }, input);
+    }
     if (!waitForInputTaken(pane)) return false;
   }
   return true;
@@ -338,10 +360,17 @@ function reserveSession(request: StartRequest): StartedSession {
   }
 }
 
+/** The page knows a session by its start time, and an orchestrator starts several in one millisecond:
+ * the three digits after it are random. */
+function startTime(): string {
+  const digits = String(Math.floor(Math.random() * 1000)).padStart(3, "0");
+  return new Date().toISOString().replace("Z", `${digits}Z`);
+}
+
 function createReserved(handle: string, { prov, effectiveArgs, resumeId, cwd }: StartRequest): StartedSession {
   if (hasSession(handle)) throw new Error(`tmux session "${handle}" already exists (not managed by multmux)`);
 
-  const createdAt = new Date().toISOString();
+  const createdAt = startTime();
   const state: SessionState = {
     handle,
     provider: prov.id,
@@ -394,8 +423,9 @@ export function start(provider: string, args: string[]): SessionState {
   let pid: number | null = null;
   const pidDeadline = Date.now() + 3000;
   while (Date.now() < pidDeadline) {
-    pid = getAgentPid(resolvedName, prov.executable);
-    if (pid !== null || checkSessionAlive(resolvedName) === false) break;
+    const session = followSession(state) ?? state;
+    pid = getAgentPid(session.handle, prov.executable);
+    if (pid !== null || (checkSessionAlive(session.handle) === false && !afterRename(session))) break;
     sleepSync(200);
   }
   if (pid !== null) {
@@ -409,24 +439,28 @@ export function start(provider: string, args: string[]): SessionState {
   let sessionId = resumeId ?? "";
   if (!resumeId) {
     if (prov.sessionId.startResolution === "state-file-only") {
-      sessionId = readState(resolvedName)?.sessionId || PENDING_SESSION_ID;
+      sessionId = followSession(state)?.sessionId || PENDING_SESSION_ID;
     } else {
-      sessionId = waitForSessionId(resolvedName, pid ?? 0, prov, new Date(createdAt).getTime(), cwd);
+      sessionId = waitForSessionId(state, pid ?? 0, prov, new Date(createdAt).getTime(), cwd);
     }
   }
 
   const synced = syncStateAfterStart(state, pid, ready, sessionId);
   if (synced) recordOriginIfResolved(synced);
 
-  if (checkSessionAlive(resolvedName) === false) {
+  const last = synced ?? state;
+  const renamed = checkSessionAlive(last.handle) === false ? afterRename(last) : last;
+  if (!renamed) {
     // BEFORE deleteSession, which removes it. The wrapper writes it before its tmux session ends.
-    const report = readExitReport(resolvedName, state.createdAt);
-    deleteSession(state);
-    throw new Error(bootstrapDeathMessage(resolvedName, prov.executable, report));
+    const report = readExitReport(last.handle, createdAt);
+    // A kill and an exit with code 0 leave no state.
+    if (!report && !followSession(last)) throw new Error(`Session "${last.handle}" ended during its start`);
+    deleteSession(last);
+    throw new Error(bootstrapDeathMessage(last.handle, prov.executable, report));
   }
 
   if (!synced && readState(resolvedName)) {
     throw new CliError(ErrCode.CONFLICT, `Session "${resolvedName}" ended, and a new one took its name`);
   }
-  return synced ?? { ...state, pid: pid ?? 0, sessionId };
+  return synced ? followSession(synced) ?? synced : { ...state, pid: pid ?? 0, sessionId };
 }

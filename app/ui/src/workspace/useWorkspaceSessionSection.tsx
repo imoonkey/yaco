@@ -23,17 +23,18 @@ interface SessionsMgr {
   loaded: boolean
   orderedSessions: AgentSession[]
   projectSessions: AgentSession[]
+  renaming: ReadonlyMap<string, string>
   pinnedSet: Set<string>
   getSessionBadge: (name: string) => AttentionBadge | null
   getSessionWait: (name: string) => SessionWait | undefined
-  killSession: (session: Pick<AgentSession, 'name' | 'provider'>) => Promise<void>
+  killSession: (row: AgentSession) => Promise<void>
   handleNewSession: (provider: string) => Promise<void>
   followStart: (name: string) => Promise<boolean>
-  handleContinueSession: (name: string, provider: string) => Promise<void>
-  handleRenameSession: (old: string, next: string) => Promise<void>
+  handleContinueSession: (row: AgentSession, provider: string) => Promise<void>
+  handleRenameSession: (row: AgentSession, next: string) => Promise<void>
   togglePin: (name: string) => void
   handlePinnedReorder: (from: string, to: string) => void
-  markSubtreeRead: (parentName: string) => void
+  markSubtreeRead: (row: AgentSession) => Promise<void>
   detachActiveSession: () => boolean
 }
 
@@ -47,7 +48,7 @@ interface UseWorkspaceSessionSectionOpts {
   projectPath: string
   projectName: string
   clickSession: (name: string) => void
-  openBeside: (name: string) => void
+  openRow: (row: AgentSession, beside?: boolean) => void
   refreshSessions: () => Promise<void>
 }
 
@@ -70,7 +71,7 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
 } {
   const {
     sessionsMgr, shownSessions, focusedSession, isMobile, isTouch, history,
-    clickSession, openBeside, refreshSessions,
+    clickSession, openRow, refreshSessions,
   } = opts
 
   const [sessionTab, setSessionTab] = useState<'live' | 'history'>('live')
@@ -135,13 +136,10 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
     }
   }, [])
 
-  const historyFetchedRef = useRef(false)
+  const refreshHistory = history.refresh
   useEffect(() => {
-    if (sessionTab === 'history' && !historyFetchedRef.current) {
-      historyFetchedRef.current = true
-      void history.refresh()
-    }
-  }, [sessionTab, history])
+    if (sessionTab === 'history') void refreshHistory()
+  }, [sessionTab, refreshHistory])
 
   const handleRefresh = useCallback(() => {
     if (sessionTab === 'history') {
@@ -281,8 +279,10 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
     const idx = sessionsMgr.orderedSessions.findIndex(x => x.name === s.name)
     const shortcutIndex = cmdCtrlHeld && idx >= 0 && idx < 9 ? idx + 1 : null
     const isCollapsed = collapsedSessions.has(s.name)
+    const newName = sessionsMgr.renaming.get(s.name)
     return (
-      <SessionItem key={`session:${s.name}`} session={s} isActive={shownSessions.has(s.name)} focused={!!focusedSession && s.name === focusedSession} pinned={isPinned} depth={depth}
+      // With the start time, an open menu or rename never goes over to another session.
+      <SessionItem key={`session:${s.name}:${s.createdAt}`} session={s} newName={newName} isActive={shownSessions.has(s.name)} focused={!!focusedSession && s.name === focusedSession} pinned={isPinned} depth={depth}
         hasChildren={hasChildren}
         collapsed={isCollapsed}
         onToggleCollapse={() => toggleCollapse(s.name)}
@@ -294,12 +294,12 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
         shortcutIndex={shortcutIndex}
         searchMatch={liveSearchMatches.get(s.name)}
         onKill={() => { if (isTouch || s.unmanaged) setKilling(s); else void sessionsMgr.killSession(s) }}
-        onClick={() => clickSession(s.name)}
-        onOpenBeside={isMobile ? undefined : () => openBeside(s.name)}
+        onClick={() => openRow(s)}
+        onOpenBeside={isMobile ? undefined : () => openRow(s, true)}
         onPin={() => { settle(); sessionsMgr.togglePin(s.name) }}
-        onRename={s.provider !== 'shell' ? (newName) => { void sessionsMgr.handleRenameSession(s.name, newName) } : undefined}
-        onContinue={s.provider !== 'shell' ? (provider) => { void sessionsMgr.handleContinueSession(s.name, provider) } : undefined}
-        onMarkSubtreeRead={hasChildren ? () => sessionsMgr.markSubtreeRead(s.name) : undefined}
+        onRename={s.provider !== 'shell' && !newName ? (newName) => { void sessionsMgr.handleRenameSession(s, newName) } : undefined}
+        onContinue={s.provider !== 'shell' ? (provider) => { void sessionsMgr.handleContinueSession(s, provider) } : undefined}
+        onMarkSubtreeRead={hasChildren ? () => { void sessionsMgr.markSubtreeRead(s) } : undefined}
         {...(isPinned ? {
           onDragStart: (e: React.DragEvent) => { e.dataTransfer.setData('text/plain', s.name); e.dataTransfer.effectAllowed = 'move'; setDraggedSession(s.name) },
           onDragEnd: () => setDraggedSession(null),
