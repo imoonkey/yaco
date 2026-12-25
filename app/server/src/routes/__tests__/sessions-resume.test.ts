@@ -78,6 +78,11 @@ it('goes on in the worktree of the conversation, and in the main folder when tha
 
   rmSync(join(paths.dir, 'sessions', 'talk.json'))
   rmSync(join(paths.dir, 'starts'))
+  expect(await resumeIn(join(worktree, 'deleted'))).toEqual({ name: 'talk', folderGone: false })
+  expect(folder()).toBe(worktree)
+
+  rmSync(join(paths.dir, 'sessions', 'talk.json'))
+  rmSync(join(paths.dir, 'starts'))
   git('worktree', 'remove', '--force', worktree)
   expect(await resumeIn(worktree)).toEqual({ name: 'talk', folderGone: true })
   expect(folder()).toBe(paths.dir)

@@ -30,9 +30,9 @@ interface SessionsMgr {
   getSessionBadge: (name: string) => AttentionBadge | null
   getSessionWait: (name: string) => SessionWait | undefined
   killSession: (row: AgentSession) => Promise<void>
-  handleNewSession: (provider: string) => Promise<unknown>
+  handleNewSession: (provider: string) => Promise<void>
   followStart: (name: string) => Promise<boolean>
-  handleContinueSession: (row: AgentSession, provider: string) => Promise<unknown>
+  handleContinueSession: (row: AgentSession, provider: string) => Promise<void>
   handleRenameSession: (row: AgentSession, next: string) => Promise<void>
   togglePin: (name: string) => void
   handlePinnedReorder: (from: string, to: string) => void

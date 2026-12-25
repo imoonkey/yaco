@@ -462,15 +462,18 @@ describe('start an agent on a task', () => {
     ['one with an agent', { agents: ['w'] }, new Map([['w', look]]), false],
     ['one that is done', { state: 'done' }, new Map(), false],
     ['one before the sessions are known', {}, null, false],
+    ['one that waits for another task', { depends: ['open'] }, new Map(), false],
   ])('%s', async (_what, over, agentLooks, offered) => {
-    tasks = { s: task(null, 'Solo', over) }
-    const onStartAgent = vi.fn()
+    tasks = { s: task(null, 'Solo', over), open: task(null, 'Open') }
+    const onStartAgent = vi.fn(() => new Promise<void>(() => {}))
     await open(undefined, { agentLooks, onStartAgent })
     fireEvent.doubleClick(row('s')!)
     const button = inPanel().queryByRole('button', { name: 'Start Claude' })
     expect(button !== null).toBe(offered)
     if (!button) return
     fireEvent.click(button)
+    fireEvent.click(button)
+    expect(onStartAgent).toHaveBeenCalledOnce()
     expect(onStartAgent).toHaveBeenCalledWith('claude', expect.objectContaining({ id: 's' }))
   })
 })

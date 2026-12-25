@@ -29,9 +29,8 @@ export interface WorkspaceSessionsResource {
   liveSessionHandles: Set<string>
   getSessionBadge: (name: string) => AttentionBadge | null
   getSessionWait: (name: string) => SessionWait | undefined
-  /** The name, or null for a failure that the user sees. */
-  startSession: (provider: SessionProvider, options?: StartOptions) => Promise<string | null>
-  continueSession: (row: AgentSession, provider: SessionProvider) => Promise<string | null>
+  startSession: (provider: SessionProvider, options?: StartOptions) => Promise<void>
+  continueSession: (row: AgentSession, provider: SessionProvider) => Promise<void>
   killSession: (row: AgentSession) => Promise<void>
   renameSession: (row: AgentSession, newName: string) => Promise<void>
   togglePin: (name: string) => void

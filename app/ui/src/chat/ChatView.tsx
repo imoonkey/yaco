@@ -92,8 +92,8 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
   // A layout effect: the composer looks for the focus after it.
   const isLoaded = page !== null
   useLayoutEffect(() => {
-    const typed = isLoaded ? takeTyping(name).replace(/\n+$/, '') : ''
-    if (typed) dictate(name, typed)
+    const typed = isLoaded && takeTyping(name)
+    if (typed) dictate(name, typed.text.replace(/\n+$/, ''))
   }, [name, isLoaded])
 
   const listRef = useRef<MessageListHandle>(null)

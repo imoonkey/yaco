@@ -22,9 +22,9 @@ it('gives what is typed after the click to the input of the new session, one tim
   type('fix ')
   typing.giveTo('a')
   type('the bug')
-  expect(takeTyping('b')).toBe('')
-  expect(takeTyping('a')).toBe('fix the bug')
-  expect(takeTyping('a')).toBe('')
+  expect(takeTyping('b')).toBeNull()
+  expect(takeTyping('a')).toEqual({ text: 'fix the bug', isPaste: false })
+  expect(takeTyping('a')).toBeNull()
   expect(document.querySelector('textarea')).toBeNull()
   vi.runAllTimers()
   expect(offerCopy).not.toHaveBeenCalled()
@@ -45,11 +45,16 @@ it('offers the text when no input of the session comes', () => {
   typing.giveTo('a')
   vi.runAllTimers()
   expect(offerCopy).toHaveBeenCalledWith(expect.any(String), 'fix it')
-  expect(takeTyping('a')).toBe('')
+  expect(takeTyping('a')).toBeNull()
 })
 
 it('leaves the focus on a touch screen', () => {
   coarse = true
   catchTyping()
   expect(document.activeElement?.tagName).toBe('BUTTON')
+})
+
+it('Tab does not leave the field', () => {
+  catchTyping()
+  expect(document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', cancelable: true }))).toBe(false)
 })

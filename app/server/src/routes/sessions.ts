@@ -163,11 +163,11 @@ app.post('/start', requireJson, async (c) => {
     if (!resumeId) return c.json({ name: await openSession(provider, name, cwd, prompt) })
     const folder = owner ? await resumeFolder(cwd, owner.path) : cwd
     // Two sessions on one conversation would both write its log.
-    const resumed = await withKeyedLock(`resume ${provider} ${resumeId}`, async () => {
+    return c.json(await withKeyedLock(`resume ${provider} ${resumeId}`, async () => {
       const running = (await readStateFiles()).find(s => s.provider === provider && s.sessionId === resumeId && s.status !== 'crashed' && !hasEnded(s.pid))
-      return running?.handle ?? openSession(provider, name, folder, prompt, resumeId)
-    })
-    return c.json({ name: resumed, folderGone: !existsSync(cwd) })
+      if (running) return { name: running.handle, folderGone: false }
+      return { name: await openSession(provider, name, folder, prompt, resumeId), folderGone: folder === owner?.path && !existsSync(cwd) }
+    }))
   } catch (e) {
     return c.json({ error: String(e) }, 500)
   }

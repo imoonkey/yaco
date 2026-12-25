@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { WorktreeInfo } from '../../hooks/useProjectWorktrees'
 import type { AgentSession } from '../../types'
 import { WorktreePicker } from '../WorktreePicker'
@@ -53,4 +53,11 @@ describe('WorktreePicker — merged and sessions', () => {
   it('shows no count on the primary checkout, which contains all worktrees', () => {
     expect(row(wt({ id: '/r', isPrimary: true }), [at('w', '/r/x')]).queryByTitle(/Sessions/)).toBeNull()
   })
+})
+
+it('starts an agent in the selected worktree', () => {
+  const onStart = vi.fn()
+  render(<WorktreePicker worktrees={[wt({})]} activeWorktree="/r/.yaco/worktrees/a" sessions={[]} onSelect={() => {}} open={false} onOpenChange={() => {}} onStart={onStart} />)
+  fireEvent.click(screen.getByRole('button', { name: 'New Codex in this worktree' }))
+  expect(onStart).toHaveBeenCalledWith('codex')
 })

@@ -1151,6 +1151,45 @@ describe('Input while the socket is not open', () => {
     expect(sent()).toEqual(['input:2'])
   })
 
+  describe('words from before the terminal', () => {
+    beforeEach(() => vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} })))
+    const typeEarly = async (text: string) => {
+      const { catchTyping } = await import('../../lib/earlyTyping')
+      const typing = catchTyping()
+      document.querySelector<HTMLTextAreaElement>('[data-early-typing]')!.value = text
+      typing.giveTo('session-a')
+    }
+    it.each([['fix it\n', 'input:fix it\r'], ['line one\nline two', 'text-paste:line one\nline two']])('%j is sent one time, when the provider is ready', async (text, message) => {
+      const Terminal = await loadTerminal()
+      await typeEarly(text)
+      const { rerender } = render(<Terminal sessionName="session-a" startInput="held" />)
+      open()
+      repaint()
+      expect(sent()).toEqual([])
+      rerender(<Terminal sessionName="session-a" />)
+      expect(sent()).toEqual([message])
+    })
+    it.each(['returned', undefined] as const)('are given back when the hold is over (%s): a dialog can be open', async (startInput) => {
+      toastSpy.mockClear()
+      const Terminal = await loadTerminal()
+      await typeEarly('fix it\n')
+      render(<Terminal sessionName="session-a" startInput={startInput} />)
+      open()
+      repaint()
+      expect(sent()).toEqual([])
+      expect(toastSpy).toHaveBeenCalledOnce()
+    })
+    it('of another start keep the focus', async () => {
+      const Terminal = await loadTerminal()
+      const { catchTyping } = await import('../../lib/earlyTyping')
+      const typing = catchTyping()
+      focusSpy.mockClear()
+      render(<Terminal sessionName="session-a" startInput="held" />)
+      expect(focusSpy).not.toHaveBeenCalled()
+      typing.giveBack()
+    })
+  })
+
   it('does not lock out a user who types without a pause', async () => {
     const Terminal = await loadTerminal()
     const { rerender } = render(<Terminal sessionName="session-a" startInput="held" />)

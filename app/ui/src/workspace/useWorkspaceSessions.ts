@@ -31,7 +31,11 @@ const LIST_LIMIT_MS = 8_000
 /** `id` is the start time of the session, known when the list has it. */
 type Launch = { start: string; name: string; id?: string; input: StartInput }
 
-export interface StartOptions { cwd?: string; prompt?: string }
+export interface StartOptions {
+  cwd?: string
+  prompt?: string
+  onNamed?: (session: string) => void
+}
 
 type PendingStart = { id: string; provider: SessionProvider; name: string | null; startedAt: number }
 
@@ -324,7 +328,7 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
     return name
   }, [currentList])
 
-  const startWithPlaceholder = useCallback(async (provider: SessionProvider, start: () => Promise<string>): Promise<string | null> => {
+  const startWithPlaceholder = useCallback(async (provider: SessionProvider, start: () => Promise<string>) => {
     const typing = catchTyping()
     const id = `${STARTING_SESSION_PREFIX}${provider}:${pendingSeq.current++}`
     setPendingStarts(prev => [...prev, { id, provider, name: null, startedAt: Date.now() }])
@@ -336,21 +340,23 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
       const started = provider === 'shell' ? true : followStart(name)
       onAttachSession(name)
       void refreshSessions()
-      if (await started) return name
-      setPendingStarts(prev => prev.filter(p => p.id !== id))
+      if (!await started) setPendingStarts(prev => prev.filter(p => p.id !== id))
     } catch (err) {
       typing.giveBack()
       setPendingStarts(prev => prev.filter(p => p.id !== id))
       console.error('Failed to start session:', err)
       toastFailure('start the session', err)
     }
-    return null
   }, [followStart, onAttachSession, refreshSessions])
 
   // The project root, unless the click names a worktree.
   const handleNewSession = useCallback(
-    (provider: SessionProvider, { cwd = projectPath, prompt }: StartOptions = {}) =>
-      startWithPlaceholder(provider, () => startSession(provider, cwd, prompt)),
+    (provider: SessionProvider, { cwd = projectPath, prompt, onNamed }: StartOptions = {}) =>
+      startWithPlaceholder(provider, async () => {
+        const name = await startSession(provider, cwd, prompt)
+        onNamed?.(name)
+        return name
+      }),
     [startWithPlaceholder, projectPath],
   )
 

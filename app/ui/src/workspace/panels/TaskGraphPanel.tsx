@@ -53,14 +53,11 @@ export function TaskGraphPanel() {
 
   const { startSession } = data.sessions
   const projectPath = env.project.path
-  const handleStartAgent = useCallback(async (provider: string, task: TaskV2) => {
-    const name = await startSession(provider, {
-      cwd: task.worktreeStatus?.active ? `${projectPath}/.yaco/worktrees/${task.worktree}` : undefined,
-      prompt: `Do the task "${task.id}" of this project. Read it with: yaco task get ${task.id}`,
-    })
-    if (!name) return
-    await attachToTask(projectName, task.id, name).catch(e => toastFailure(`link ${name} to the task`, e))
-  }, [startSession, projectPath, projectName])
+  const handleStartAgent = useCallback((provider: string, task: TaskV2) => startSession(provider, {
+    cwd: task.worktreeStatus?.active ? `${projectPath}/.yaco/worktrees/${task.worktree}` : undefined,
+    prompt: `Do the task "${task.id}" of this project. Read it with: yaco task get ${task.id}`,
+    onNamed: name => { attachToTask(projectName, task.id, name).catch(e => toastFailure(`link ${name} to the task`, e)) },
+  }), [startSession, projectPath, projectName])
 
   const handleOpenTasksFile = useCallback(() => openFile(TASKS_FILE_PATH), [openFile])
   // Voice and Cmd+W go by the focused kind: an old 'editor' focus would send both to the wrong

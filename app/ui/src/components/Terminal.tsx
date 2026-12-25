@@ -8,7 +8,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
 import { writeTextToClipboard } from '../lib/clipboard'
 import { offerCopy } from '../lib/offerCopy'
-import { takeTyping } from '../lib/earlyTyping'
+import { isTypingEarly, takeTyping } from '../lib/earlyTyping'
 import { takeRequest } from '../lib/takeRequest'
 import { isTyping } from '../lib/typing'
 import { getProviderUi } from '../lib/providerUi'
@@ -240,6 +240,7 @@ function applyModifiers(data: string, mods: Modifiers): string | null {
 
 function claimFocus(term: XTerm, takesFocus: boolean | 'unless-typing'): void {
   if (document.activeElement?.closest('[role="dialog"], [role="menu"]:not([data-exiting])')) return
+  if (isTypingEarly()) return
   if (takesFocus === true || (takesFocus && !isTyping())) term.focus()
 }
 
@@ -293,16 +294,21 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   // short time, because after a longer outage the screen is not the one that they were meant for.
   // Input of a start has no age (`Infinity`): it is sent, or given back.
   const heldInputRef = useRef<{ input: TerminalInput; at: number }[]>([])
+  const holdsInputRef = useRef(startInput === 'held')
   const takeOver = useCallback((term: XTerm) => {
     const typed = takeTyping(shownSessionRef.current)
-    if (typed) heldInputRef.current.push({ input: { type: 'input', data: typed.replaceAll('\n', '\r') }, at: Infinity })
+    if (typed) {
+      const input: TerminalInput = typed.isPaste ? { type: 'text-paste', data: typed.text } : { type: 'input', data: typed.text.replaceAll('\n', '\r') }
+      // When the hold is over, a dialog can be open, and an Enter would answer it.
+      if (holdsInputRef.current || providerRef.current === 'shell') heldInputRef.current.push({ input, at: Infinity })
+      else returnInput([input])
+    }
     claimFocus(term, takesFocusRef.current)
   }, [])
   const typingRef = useRef<{ timer: ReturnType<typeof setTimeout>; until: number } | null>(null)
   // The server can still refuse an open socket, and until tmux draws, a key goes to the
   // attach itself. The first output proves the attach.
   const attachedRef = useRef(false)
-  const holdsInputRef = useRef(startInput === 'held')
   const awaitPause = useCallback(() => {
     clearTimeout(typingRef.current?.timer)
     const until = typingRef.current?.until ?? Date.now() + TYPING_LIMIT_MS
@@ -647,7 +653,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       term.dispose()
       termRef.current = null
     }
-  }, [containerReady, transmit, sendSize, modified])
+  }, [containerReady, transmit, sendSize, modified, takeOver])
 
   useEffect(() => {
     const term = termRef.current

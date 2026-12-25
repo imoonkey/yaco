@@ -1,4 +1,4 @@
-import { useMemo, useCallback, useEffect, useRef } from 'react'
+import { useMemo, useCallback, useEffect, useRef, useState } from 'react'
 import { X, ExternalLink, Terminal, Tag, FileCode, Link2, ChevronRight, FileText, FolderGit2, FolderOpen, GitBranch } from 'lucide-react'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useBackLayer } from '../hooks/useBackLayer'
@@ -149,7 +149,7 @@ function ChildrenProgressBar({ leaves }: { leaves: TaskV2[] }) {
   )
 }
 
-export type StartAgent = (provider: string, task: TaskV2) => void
+export type StartAgent = (provider: string, task: TaskV2) => Promise<void>
 
 export type TaskDetailPanelProps = {
   onStartAgent?: StartAgent
@@ -186,6 +186,7 @@ export function TaskDetailPanel({
 }: TaskDetailPanelProps) {
   const isMobile = useIsMobile()
   const panelRef = useRef<HTMLDivElement>(null)
+  const [startingId, setStartingId] = useState<string | null>(null)
   useBackLayer(isMobile, onClose)
 
   useEffect(() => {
@@ -227,7 +228,7 @@ export function TaskDetailPanel({
   }))
 
   // Before the first list of sessions an agent can be at work that is not known yet.
-  const canStart = task.state === 'ready' && children.length === 0 && agentLooks !== null && !task.agents.some(agent => agentLooks.has(agent))
+  const canStart = task.state === 'ready' && children.length === 0 && deps.every(dep => dep.state === 'done') && agentLooks !== null && !task.agents.some(agent => agentLooks.has(agent))
 
   const content = (
     <div className="flex flex-col gap-4 p-4 text-ui-md" style={{ color: 'var(--sol-text)' }}>
@@ -311,9 +312,13 @@ export function TaskDetailPanel({
             <button
               key={provider}
               type="button"
-              onClick={() => onStartAgent(provider, task)}
+              disabled={startingId === task.id}
+              onClick={() => {
+                setStartingId(task.id)
+                void onStartAgent(provider, task).finally(() => setStartingId(null))
+              }}
               title={`Start ${getProviderUi(provider).label} on this task in ${task.worktreeStatus?.active ? `the worktree ${task.worktree}` : 'the main folder'}`}
-              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-ui-sm cursor-pointer transition-colors hover:bg-sol-hover-bg"
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-ui-sm cursor-pointer disabled:cursor-default disabled:opacity-60 transition-colors hover:bg-sol-hover-bg"
               style={{ border: '1px solid var(--sol-border)' }}
             >
               <ProviderIcon provider={provider} className="w-3 h-3" />
