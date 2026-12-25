@@ -133,7 +133,7 @@ export function FileSearch({ projectName, worktree, recentFiles, onSelect, onOpe
             className="quick-search-ignore-button px-2 py-1 mr-1 rounded text-ui-xs font-medium"
             style={{
               backgroundColor: includeIgnored ? 'var(--sol-blue)' : undefined,
-              color: includeIgnored ? 'var(--sol-editor-bg)' : 'var(--sol-text)',
+              color: includeIgnored ? 'var(--sol-on-fill)' : 'var(--sol-text)',
               borderColor: includeIgnored ? 'var(--sol-blue)' : undefined,
             }}
           >.gitignore</button>
@@ -207,7 +207,7 @@ function SearchResultRow({ result, selected, index, hasQuery, onClick, onHover }
   return (
     <div onClick={onClick}
       data-search-result-idx={index}
-      className={`flex items-center gap-1.5 px-3 py-0.5 text-ui-md cursor-pointer ${selected ? 'bg-[var(--sol-blue)]/15 text-[var(--sol-text-dark)]' : 'hover:bg-sol-hover-bg'}`}
+      className={`flex items-center gap-1.5 px-3 py-0.5 text-ui-md cursor-pointer ${selected ? 'bg-[var(--sol-blue)]/15 text-[var(--sol-blue)]' : 'hover:bg-sol-hover-bg'}`}
       style={!selected ? { color: 'var(--sol-text)' } : undefined}
       // Not mouseenter: that also fires when a row appears under a pointer at rest.
       onMouseMove={onHover}>

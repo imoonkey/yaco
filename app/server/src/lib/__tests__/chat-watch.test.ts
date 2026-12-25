@@ -39,6 +39,9 @@ let heldOpen: number | null = null
 const client = (event: string, data: string) => { if (event === 'chat') signals.push(data) }
 /** Long enough for an inotify event and the window that joins them. */
 const settle = () => sleep(JOIN_MS * 4)
+/** On macOS a watch begins after this turn of the event loop, and that of a folder also tells
+ *  what happened up to 50 ms before it. On Linux it begins at once, and no wait may hide that. */
+const macPause = () => process.platform === 'darwin' ? sleep(JOIN_MS * 2) : undefined
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'yaco-chat-watch-'))
@@ -122,6 +125,7 @@ describe('the watched file', () => {
     writeFileSync(next, '')
     await watchChat('a', 'log', log)
     await watchChat('a', 'log', next)
+    await macPause()
     signals = []
     appendFileSync(next, 'new\n')
     await settle()
@@ -140,10 +144,12 @@ describe('the watched file', () => {
   ])('is found again when it was %s', async (how, replace) => {
     sameInode.on = how.includes('same inode')
     await watchChat('a', 'log', log)
+    await macPause()
     replace()
     await settle()
     expect(signals).toEqual(['a'])
     await watchChat('a', 'log', log) // The read that the signal asks for.
+    await macPause()
     signals = []
     appendFileSync(log, 'more\n')
     await settle()
@@ -158,6 +164,7 @@ describe('the watched file', () => {
     expect(fsWatch.open).toBe(0)
     writeFileSync(late, '')
     await watchChat('a', 'log', late)
+    await macPause()
     appendFileSync(late, 'first\n')
     await settle()
     expect(signals).toEqual(['a'])
@@ -168,7 +175,9 @@ describe('the folder of the running tools', () => {
   it('signals each call that starts or ends, with one watch beside that of the log', async () => {
     const tools = join(dir, 'tools')
     mkdirSync(tools)
+    await macPause()
     await Promise.all([watchChat('a', 'log', log), watchChat('a', 'tools', tools)])
+    await macPause()
     writeFileSync(join(tools, 'A.t1.json'), '{}')
     await settle()
     expect(signals).toEqual(['a'])
@@ -191,6 +200,7 @@ describe('the folder of the running tools', () => {
     mkdirSync(tools)
     await settle()
     await watchChat('a', 'tools', tools)
+    await macPause()
     signals = []
     writeFileSync(join(tools, 'A.t1.json'), '{}')
     await settle()

@@ -77,7 +77,7 @@ function HistoryItem({
         </div>
         {extraSnippet && (
           <div className="text-ui-sm mt-0.5 truncate" style={{ color: 'var(--sol-text-faint)' }}>
-            <span className="uppercase text-ui-xs mr-1" style={{ color: 'var(--sol-text-faint)' }}>{extraSnippet.label}:</span>
+            <span className="uppercase text-ui-xs mr-1" style={{ color: 'var(--sol-muted)' }}>{extraSnippet.label}:</span>
             <SearchHighlightedText text={extraSnippet.text} positions={extraSnippet.positions} />
           </div>
         )}
@@ -136,7 +136,7 @@ export function WorkspaceHistoryList({
   return (
     <>
       {error && (
-        <div className="px-2 py-1 text-ui-sm rounded mx-1 mb-1" style={{ color: 'var(--sol-red)', backgroundColor: 'var(--sol-red-bg, rgba(220,50,47,0.08))' }}>
+        <div className="px-2 py-1 text-ui-sm rounded mx-1 mb-1" style={{ color: 'var(--sol-red)', backgroundColor: 'color-mix(in srgb, var(--sol-tint-red) 8%, transparent)' }}>
           {error}
         </div>
       )}

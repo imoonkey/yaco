@@ -8,7 +8,7 @@ export const STATE_COLORS: Record<string, string> = {
   running: 'var(--sol-yellow)',
   done: 'var(--sol-green)',
   blocked: 'var(--sol-red)',
-  cancelled: 'var(--sol-text-faint)',
+  cancelled: 'var(--sol-base1)',
 }
 
 // --- Pseudo-Gantt bar visuals ---

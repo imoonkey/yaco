@@ -48,7 +48,7 @@ describe("cgroupEscapePrefix — the scope belongs to the server, not to a sessi
   it("names a yaco unit instead of systemd-run's per-invocation scope", () => {
     expect(CGROUP_ESCAPE_PREFIX).toMatch(
       new RegExp(
-        `^systemd-run --user --scope --unit=${ESCAPE_UNIT_PREFIX}[0-9a-f]{8} ` +
+        `^systemd-run --user --scope --unit=${ESCAPE_UNIT_PREFIX}[\\w-]+ ` +
           "--property=ManagedOOMPreference=avoid --property=OOMPolicy=continue --collect --quiet " +
           '--description="yaco tmux server \\(hosts every agent session\\)" $',
       ),

@@ -88,7 +88,7 @@ type MockOpts = {
   activeGroupId?: string
   // terminalBindings[instanceId]; '' (default unbound when omitted) → placeholder.
   binding?: string
-  sessions?: Array<{ name: string; provider: string; sessionId?: string }>
+  sessions?: Array<{ name: string; provider: string; sessionId?: string; createdAt?: string }>
   launching?: string[]
   parked?: Parked
   isMobile?: boolean
@@ -201,7 +201,7 @@ describe('TerminalPanel — bound instance (desktop)', () => {
   })
 
   describe('parked, after its tab went', () => {
-    const own = [{ name: 'claude-1', provider: 'claude', sessionId: 'id-1' }]
+    const own = [{ name: 'claude-1', provider: 'claude', sessionId: 'id-1', createdAt: 'at-1' }]
     const park = async () => {
       const end = vi.fn()
       const { update, closePane } = renderTerminalPanel({ sessions: own })
@@ -243,11 +243,17 @@ describe('TerminalPanel — bound instance (desktop)', () => {
 
     it.each([
       ['its session has gone', []],
-      ['another session has its name', [{ ...own[0], sessionId: 'id-2' }]],
+      ['another session has its name', [{ ...own[0], createdAt: 'at-2' }]],
     ])('ends when %s', async (_, sessions) => {
       const { end, update } = await park()
       update({ sessions })
       expect(end).toHaveBeenCalled()
+    })
+
+    it('stays when its session starts a new conversation', async () => {
+      const { end, update } = await park()
+      update({ sessions: [{ ...own[0], sessionId: 'id-2' }] })
+      expect(end).not.toHaveBeenCalled()
     })
 
     it('ends in the chat view', async () => {

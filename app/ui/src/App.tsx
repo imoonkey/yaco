@@ -20,6 +20,7 @@ import { speechTextFor } from './lib/attentionContent'
 import { useKeyboardViewport } from './hooks/useKeyboardViewport'
 import { useIsMobile } from './hooks/useIsMobile'
 import { store } from './lib/storage'
+import { SkinPicker } from './components/SkinPicker'
 import { toggleTheme } from './lib/theme'
 import { toastFailure } from './lib/write'
 import { Sun, Moon } from 'lucide-react'
@@ -374,6 +375,7 @@ function App() {
             <span ref={setVoiceSlot} className="flex items-center" />
             <NotificationBell {...notificationBellProps} />
             <ChannelsHeaderButton />
+            <SkinPicker />
             <span className="theme-toggle inline-flex rounded border border-[var(--sol-border)] p-0.5 cursor-pointer" onClick={toggleTheme} title="Toggle theme" role="button" aria-label="Toggle theme">
               <span className="icon-sun rounded px-1.5 py-0.5 leading-none transition-colors flex items-center justify-center"><Sun size={14} strokeWidth={2.5} /></span>
               <span className="icon-moon rounded px-1.5 py-0.5 leading-none transition-colors flex items-center justify-center"><Moon size={14} strokeWidth={2.5} /></span>
@@ -416,7 +418,7 @@ function App() {
           />
         )}
         {!activeProject && (
-          <div className="flex items-center justify-center h-full text-ui-lg" style={{ color: 'var(--sol-text-faint)' }}>
+          <div className="flex items-center justify-center h-full text-ui-lg" style={{ color: 'var(--sol-muted)' }}>
             {projects && (
               <button onClick={handleAddProject} className="px-4 py-2 rounded-md bg-[var(--sol-blue)]/10 hover:bg-[var(--sol-blue)]/20 text-[var(--sol-blue)] cursor-pointer">
                 Add a project to get started
@@ -480,7 +482,7 @@ function App() {
             background: 'var(--sol-editor-bg)',
             color: 'var(--sol-text)',
             border: '1px solid var(--sol-border)',
-            borderRadius: 8,
+            borderRadius: 'calc(8px * var(--round))',
             fontSize: 'var(--text-ui-md)',
             cursor: 'pointer',
           },

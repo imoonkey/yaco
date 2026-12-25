@@ -4,6 +4,7 @@ import { resolveSessionId } from "../session-id.ts";
 import { shellEscape } from "./shell-escape.ts";
 import { hasPermissionFlag, stripNameFlag, extractResume, stripResume } from "./args.ts";
 import { codexHooks } from "./hooks.ts";
+import { hasCodexName } from "./codex-names.ts";
 import { codexOutput } from "./output.ts";
 import { codexProjectMove } from "./project-move.ts";
 import { codexHooksAllYacoOwned } from "../lifecycle.ts";
@@ -84,6 +85,8 @@ export const codexProvider: TuiProvider = {
     renameInputs(newHandle: string): readonly string[] {
       return [`/rename ${newHandle}`];
     },
+
+    ranPostStartInputs: ({ handle, createdAt }) => hasCodexName(handle, createdAt),
 
     startupInterstitials: [
       // Trust-FOLDER is a separate per-path trust mechanism with no foreign-content

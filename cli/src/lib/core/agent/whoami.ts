@@ -2,6 +2,7 @@ import { execFileSync } from "child_process";
 import { basename } from "path";
 import { readStates, sessionOwners } from "./session-state.ts";
 import { listProviders } from "./providers/index.ts";
+import { readAncestry, type ProcessArgs } from "./processes.ts";
 import { OPT_OUT_FORMAT } from "./tmux-escape.ts";
 import { isValidSessionHandle, PENDING_SESSION_ID, type SessionState } from "./model.ts";
 
@@ -10,12 +11,6 @@ export type WhoamiSource = "tmux-pane" | "session-id" | "ancestor-pid";
 export interface WhoamiMatch {
   handle: string;
   source: WhoamiSource;
-}
-
-export interface WhoamiProcessInfo {
-  pid: number;
-  ppid: number;
-  args?: string;
 }
 
 interface Pane {
@@ -28,7 +23,7 @@ interface ResolveWhoamiOptions {
   env?: Record<string, string | undefined>;
   currentPid?: number;
   states?: readonly SessionState[];
-  processes?: readonly WhoamiProcessInfo[];
+  processes?: readonly ProcessArgs[];
   readPane?: (pane: string) => Pane | null;
 }
 
@@ -52,31 +47,6 @@ function readTmuxPane(pane: string): Pane | null {
   }
 }
 
-function readProcesses(): WhoamiProcessInfo[] {
-  try {
-    // -ww: without it `ps` cuts the args at $COLUMNS, and an app-server is not recognized.
-    const output = execFileSync("ps", ["-ww", "-eo", "pid=,ppid=,args="], {
-      encoding: "utf-8",
-      stdio: ["pipe", "pipe", "pipe"],
-      timeout: 5000,
-      maxBuffer: 64 * 1024 * 1024, // args make this output large
-    });
-    const processes: WhoamiProcessInfo[] = [];
-    for (const line of output.split("\n")) {
-      const match = line.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/);
-      if (!match) continue;
-      processes.push({
-        pid: parseInt(match[1]!, 10),
-        ppid: parseInt(match[2]!, 10),
-        args: match[3]!,
-      });
-    }
-    return processes;
-  } catch {
-    return [];
-  }
-}
-
 function firstKnownSessionId(env: Record<string, string | undefined>, inAppServer: boolean): string | null {
   for (const key of sessionIdEnvKeys(inAppServer)) {
     const value = env[key]?.trim();
@@ -86,7 +56,7 @@ function firstKnownSessionId(env: Record<string, string | undefined>, inAppServe
 }
 
 function ancestorDistances(
-  processes: readonly WhoamiProcessInfo[],
+  processes: readonly ProcessArgs[],
   currentPid: number,
 ): Map<number, number> {
   const parentByPid = new Map<number, number>();
@@ -110,7 +80,7 @@ function ancestorDistances(
 }
 
 /** Pid 1 is hidden from other users on some machines. */
-function knowsAncestors(processes: readonly WhoamiProcessInfo[], distances: ReadonlyMap<number, number>): boolean {
+function knowsAncestors(processes: readonly ProcessArgs[], distances: ReadonlyMap<number, number>): boolean {
   const listed = new Set(processes.map(({ pid }) => pid));
   return [...distances.keys()].every((pid) => pid === 1 || listed.has(pid));
 }
@@ -122,7 +92,7 @@ const CODEX_APP_SERVER = /^(?:(?! -).)*\bcodex(?:\.js)?\s+app-server\b/;
 
 /** The ancestors of an agent in an agent (`codex exec`, `claude -p`) have both. A launcher with
  * the name of its agent has the same arguments, so it does not count. */
-function isNested(ancestors: readonly WhoamiProcessInfo[]): boolean {
+function isNested(ancestors: readonly ProcessArgs[]): boolean {
   const agents = new Set<string>(listProviders().map(({ executable }) => executable));
   const runs = ancestors.map(({ args = "" }) => args.split(" ")).filter(([program]) => agents.has(basename(program!)));
   return new Set(runs.map(([program, ...args]) => [basename(program!), ...args].join(" "))).size > 1;
@@ -145,7 +115,7 @@ export function resolveWhoamiMatch(options: ResolveWhoamiOptions = {}): WhoamiMa
   if (owners.length === 1) return { handle: owners[0]!.handle, source: "session-id" };
 
   const currentPid = options.currentPid ?? process.pid;
-  const processes = options.processes ?? readProcesses();
+  const processes = options.processes ?? readAncestry([currentPid, ...states.map(({ pid }) => pid)]);
   const distances = ancestorDistances(processes, currentPid);
   const ancestors = processes.filter(({ pid }) => distances.has(pid));
   const inAppServer = ancestors.some(({ args }) => CODEX_APP_SERVER.test(args ?? ""));
@@ -201,7 +171,7 @@ export interface UnmanagedAgent {
 export function unmanagedAgent(env: NodeJS.ProcessEnv = process.env): UnmanagedAgent | null {
   const pane = env["TMUX_PANE"];
   if (!pane || env["CLAUDE_CODE_ENTRYPOINT"]?.startsWith("sdk")) return null;
-  const processes = readProcesses();
+  const processes = readAncestry([process.pid]);
   const distances = ancestorDistances(processes, process.pid);
   const ancestors = processes.filter(({ pid }) => distances.has(pid));
   if (!knowsAncestors(processes, distances) || isNested(ancestors)) return null;
@@ -234,7 +204,7 @@ export type CallingAgent = Pick<SessionState, "handle" | "createdAt"> | "unknown
 /** Null for a person. `unknown` when no session of yaco holds the agent, or an ancestor cannot be
  * read: then a pane or an id can be those of the agent that started a Codex app-server. */
 export function callingAgent(options: Pick<ResolveWhoamiOptions, "env" | "currentPid" | "states" | "processes"> = {}): CallingAgent | null {
-  const { env = process.env, currentPid = process.pid, processes = readProcesses(), states = readStates() } = options;
+  const { env = process.env, currentPid = process.pid, processes = readAncestry([currentPid]), states = readStates() } = options;
   const distances = ancestorDistances(processes, currentPid);
   if (!knowsAncestors(processes, distances)) return "unknown";
   const match = resolveWhoamiMatch({ env, currentPid, processes, states });

@@ -121,6 +121,26 @@ const SCREEN = [
   '  \x1b[36mgpt-6.3-astra medium\x1b[0m \x1b[2m·\x1b[0m 81% left \x1b[2m·\x1b[0m \x1b[32mlumen-web\x1b[0m',
 ].join('\r\n')
 
+/** The color codes that Claude Code uses in its light theme. */
+const CLAUDE_SCREEN = [
+  '\x1b[48;5;254;38;5;16m> Write the release notes of 4.2 from the merged work          \x1b[0m', '',
+  '\x1b[38;5;16m●\x1b[0m I read the 14 merged changes first.', '',
+  '\x1b[38;5;28m●\x1b[0m \x1b[1mBash\x1b[0m(git log --oneline v4.1..main)',
+  '  \x1b[38;5;240m⎿  14 commits, 3 with a change of the API\x1b[0m', '',
+  '\x1b[38;5;28m●\x1b[0m \x1b[1mUpdate\x1b[0m(\x1b[38;5;27mdocs/release-4.2.md\x1b[0m)',
+  '      12 \x1b[48;5;224;38;5;236m-  Prices are rounded per line                    \x1b[0m',
+  '      12 \x1b[48;5;195;38;5;236m+  Prices are rounded once, on the total          \x1b[0m', '',
+  '\x1b[38;5;124m●\x1b[0m \x1b[1mBash\x1b[0m(npm run docs:check)',
+  '  \x1b[38;5;124m⎿  Error: 1 dead link\x1b[0m', '',
+  '\x1b[33m✻ Working…\x1b[0m \x1b[38;5;245m(38s · esc to interrupt)\x1b[0m', '',
+  '\x1b[38;5;245m────────────────────────────────────────────────────────────\x1b[0m',
+  '> ',
+  '\x1b[38;5;245m────────────────────────────────────────────────────────────\x1b[0m',
+  '  \x1b[38;5;240mlumen-web (main)  Opus 5.6  71% left\x1b[0m   \x1b[38;5;124mbypass permissions on\x1b[0m',
+].join('\r\n')
+
+const SCREENS = { 'w-search-index': SCREEN, 'release-notes': CLAUDE_SCREEN }
+
 export interface World { main: FixtureProject; dispose: () => Promise<void> }
 
 export async function buildWorld(request: APIRequestContext): Promise<World> {
@@ -172,12 +192,14 @@ export async function buildWorld(request: APIRequestContext): Promise<World> {
     }
   }
 
-  // The session with the terminal picture.
-  const screen = join(home, 'screen.txt')
-  writeFileSync(screen, SCREEN)
+  // The two sessions with a terminal picture.
   session(L, 'w-search-index', 'Build the search index, then compare it with the old one', { status: 'processing', provider: 'codex', sessionPath: index }, 2)
-  execFileSync('tmux', ['new-session', '-d', '-s', 'w-search-index', '-x', '110', '-y', '40', 'sh', '-c', `stty -echo; while :; do clear; cat '${screen}'; read -r _; done`])
-  execFileSync('tmux', ['set-option', '-t', 'w-search-index', 'status', 'off'])
+  for (const [name, text] of Object.entries(SCREENS)) {
+    const screen = join(home, `${name}.txt`)
+    writeFileSync(screen, text)
+    execFileSync('tmux', ['new-session', '-d', '-s', name, '-x', '110', '-y', '40', 'sh', '-c', `stty -echo; while :; do clear; cat '${screen}'; read -r _; done`])
+    execFileSync('tmux', ['set-option', '-t', name, 'status', 'off'])
+  }
   // The attach resizes the pane; an Enter then draws it again.
 
   // The two sessions with a real chat.
@@ -216,5 +238,5 @@ export async function buildWorld(request: APIRequestContext): Promise<World> {
   appendFileSync(join(root, 'docs/checkout-design.md'), '\nShipping is free from $50, after the discount.\n')
   writeFileSync(join(root, 'src/checkout/GiftCard.tsx'), 'export const GiftCard = () => null\n')
 
-  return { main: project, dispose: async () => { chat.dispose(); asks.dispose(); execFileSync('tmux', ['kill-session', '-t', '=w-search-index']) } }
+  return { main: project, dispose: async () => { chat.dispose(); asks.dispose(); for (const name of Object.keys(SCREENS)) execFileSync('tmux', ['kill-session', '-t', `=${name}`]) } }
 }

@@ -33,7 +33,7 @@ const BASE_STYLE: React.CSSProperties = {
   height: 24,
   padding: 0,
   fontSize: 'var(--text-ui-sm)',
-  borderRadius: 6,
+  borderRadius: 'calc(6px * var(--round))',
   border: 'none',
   cursor: 'pointer',
   touchAction: 'manipulation',
@@ -45,7 +45,7 @@ const BASE_STYLE: React.CSSProperties = {
 const VISUAL_STYLES: Record<VisualState, React.CSSProperties> = {
   ready: {
     background: 'var(--sol-subtle-bg)',
-    color: 'var(--sol-text)',
+    color: 'var(--sol-base01)',
     opacity: 1,
   },
   recording: {

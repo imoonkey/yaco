@@ -341,7 +341,7 @@ Per provider, in order, stopping at the first label:
 
 | Provider | Source |
 |---|---|
-| claude | the session's project JSONL |
+| claude | the session's project JSONL; for a conversation that Claude moved to its daemon, the one before the move until the new one is there, as in Chat |
 | codex | `state_5.sqlite` `first_user_message` → one rollout per day, newest day back → the `title` column |
 
 Codex auto-renames the thread `title` to the YACO handle on start, so the title
@@ -756,6 +756,7 @@ apply displays apply counts (matching the historical plan-vs-apply split).
 | X17 | Codex shows its composer before startup ends and holds an Enter until then | live QA 2026-12-23 | `src/commands/agent/start.ts#waitForInputTaken` | lifecycle-guards.test.ts: codex start | the first `send` joins the held `/rename` |
 | X18 | In the default setup and in Plan mode the model asks with `request_user_input_async`: a `PreToolUse` with `questions[].title`, no dialog, and the composer stays open. So the session is `processing` or `idle`, not `blocked(question)` | live QA 2026-12-23 (gpt-6.3-astra, gpt-6-astra) | `src/lib/core/agent/hook-event.ts`, `prompts.ts#ASYNC_QUESTION_TOOL` | hook-event.test.ts: a question that does not stop the agent | a blocking question tool with a new name shows as `processing` |
 | X19 | Threads of one process have different `session_id`s. `transcript_path` is `null` for one without a log (memory job, title). Each other thread has its log before its first hook, and the log of a side chat has `"attached_thread":true` in its first 4 KB | payloads recorded with 0.180.0, 2026-12-24 | `src/lib/core/agent/hook-event.ts#opensThread` | hook-event-identity.test.ts: threads of one Codex process | another thread takes the session over until the next prompt, or a `/new` is not followed |
+| X20 | Codex adds `{id, thread_name, updated_at}` to `~/.codex/session_index.jsonl` when it runs a `/rename`, also with no turn yet, and not while it holds the Enter | live QA 2026-12-24, 0.180.0 | `src/lib/core/agent/providers/codex-names.ts` | lifecycle-guards.test.ts: codex start | `start` waits for a quiet screen again, about 1 s more |
 
 ## Missing Guard Tests
 

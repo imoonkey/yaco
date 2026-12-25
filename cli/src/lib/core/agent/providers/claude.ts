@@ -56,8 +56,8 @@ export const claudeProvider: TuiProvider = {
     startupInterstitials: [
       // An Enter on "No, exit" ends the provider, so it needs a look at the selected row. Claude
       // draws the dialog a second time about 0.15 s after the first, with "No, exit" selected
-      // again, and drops the keys that came before.
-      { pattern: TRUST_ON_NO_PATTERN, keys: ["Down"], retryMs: 0, skipWhenPattern: INPUT_PROMPT_AFTER_INTERSTITIAL_PATTERN },
+      // again, and drops the keys that came before. A second Down goes back to "No, exit".
+      { pattern: TRUST_ON_NO_PATTERN, keys: ["Down"], retryMs: 500, skipWhenPattern: INPUT_PROMPT_AFTER_INTERSTITIAL_PATTERN },
       { pattern: TRUST_ON_YES_PATTERN, keys: ["Enter"], retryMs: TRUST_ENTER_RETRY_MS, skipWhenPattern: INPUT_PROMPT_AFTER_INTERSTITIAL_PATTERN },
     ],
   },

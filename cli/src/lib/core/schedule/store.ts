@@ -1,11 +1,11 @@
 /** Each writer reads the file again under the lock, so of two changes at the same time both stay. */
 
-import { randomUUID } from "node:crypto";
 import { rename, rm, writeFile } from "node:fs/promises";
 
 import { CliError, ErrCode } from "../errors.ts";
 import { schedulesFile } from "../paths/index.ts";
 import { withLock } from "../task/lock.ts";
+import { uniqueName } from "../unique-name.ts";
 import { checkScheduleInput, readSchedules, type Schedule, type ScheduleInput } from "./model.ts";
 import { runsDir } from "./view.ts";
 
@@ -16,7 +16,7 @@ export function exclusive<T>(task: () => Promise<T>): Promise<T> {
 }
 
 export async function writeScheduleJson(file: string, value: unknown): Promise<void> {
-  const tmp = `${file}.${randomUUID()}.tmp`;
+  const tmp = `${file}.${uniqueName()}.tmp`;
   await writeFile(tmp, JSON.stringify(value, null, 2), { mode: 0o600, flag: "wx" });
   await rename(tmp, file);
 }
@@ -35,7 +35,7 @@ export function findSchedule(schedules: Schedule[], ref: string): Schedule {
 
 export function addSchedule(value: unknown): Promise<Schedule> {
   return exclusive(async () => {
-    const schedule = { id: randomUUID(), ...checkScheduleInput(value) };
+    const schedule = { id: process.getBuiltinModule("node:crypto").randomUUID(), ...checkScheduleInput(value) };
     await writeScheduleJson(schedulesFile(), [...await readSchedules(), schedule]);
     return schedule;
   });

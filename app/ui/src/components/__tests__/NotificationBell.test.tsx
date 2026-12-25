@@ -189,7 +189,7 @@ describe('NotificationBell', () => {
     // The state label leads the content line; the captured notice follows on its
     // own room — no longer crammed behind `project / session` on one truncating line.
     expect(screen.getByText('Has a question')).toBeTruthy()
-    const content = screen.getByText((_t, el) => el?.textContent === 'Has a question — Ship v1 or wait for review?')
+    const content = screen.getByText((_t, el) => el?.textContent === 'Has a question Ship v1 or wait for review?')
     expect(content).toBeTruthy()
   })
 

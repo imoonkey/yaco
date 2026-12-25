@@ -47,7 +47,7 @@ import { callingAgent } from "../../lib/core/agent/whoami.ts";
 import { sleepSync } from "../../lib/core/sleep.ts";
 
 const READY_TIMEOUT_MS = 30000;
-const POLL_MS = 500;
+const POLL_MS = 200;
 const STABLE_IDLE_MS = 1000;
 /** The same for a start with a prompt. Codex shows an empty composer before it runs that,
  *  and holds what is typed there until the turn is over. The hook of the turn comes long
@@ -153,12 +153,12 @@ interface StartupPane {
 }
 
 /** Poll until the status settles, or the screen stays settled for
- *  `stableMs`, answering startup dialogs on the way. False when the session is gone, a dialog blocks it, or time runs out. */
+ *  `stableMs`, or `isProven` says so, answering startup dialogs on the way. False when the session is gone, a dialog blocks it, or time runs out. */
 function pollStartup(
   { handle, prov, sessionPath, args, createdAt, handled }: StartupPane,
   statusSettled: (status: SessionState["status"]) => boolean,
   screenSettled: (output: string) => boolean,
-  stableMs = STABLE_IDLE_MS,
+  { stableMs = STABLE_IDLE_MS, isProven = () => false }: { stableMs?: number; isProven?: () => boolean } = {},
 ): boolean {
   const start = Date.now();
   let settledSince: number | null = null;
@@ -178,6 +178,7 @@ function pollStartup(
       // A failed trust gate already wrote blocked(trust); bail so the session
       // stays paused on the dialog instead of spinning to the ready timeout.
       if (outcome === "blocked") return false;
+      if (outcome === "none" && isProven()) return true;
       if (outcome === "none" && screenSettled(output)) {
         settledSince ??= Date.now();
         if (Date.now() - settledSince >= stableMs) return true;
@@ -199,7 +200,7 @@ function waitForReady(pane: StartupPane, stableMs: number): boolean {
     pane,
     (status) => status !== "starting",
     (output) => isIdle(output),
-    stableMs,
+    { stableMs },
   );
 }
 
@@ -213,6 +214,7 @@ function waitForInputTaken(pane: StartupPane): boolean {
     pane,
     (status) => status === "blocked",
     () => isInputEmpty(captureScreen(pane.handle), pane.prov.id),
+    { isProven: () => pane.prov.command.ranPostStartInputs?.(pane) ?? false },
   );
 }
 

@@ -345,7 +345,7 @@ export function DelimitedPreview({ content, filePath }: { content: string; fileP
           title={wrap ? 'Wrapping long values — click to clip them instead' : 'Clipping long values — click to wrap them instead'}
           className="ml-auto flex items-center gap-1 px-2 rounded border cursor-pointer transition-colors hover:bg-[var(--sol-subtle-bg)]"
           style={{
-            color: wrap ? 'var(--sol-editor-bg)' : 'var(--sol-text)',
+            color: wrap ? 'var(--sol-on-fill)' : 'var(--sol-text)',
             backgroundColor: wrap ? 'var(--sol-blue)' : undefined,
             borderColor: wrap ? 'var(--sol-blue)' : 'var(--sol-border)',
           }}

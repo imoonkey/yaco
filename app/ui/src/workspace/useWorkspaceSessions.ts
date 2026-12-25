@@ -7,7 +7,6 @@ import { toastFailure } from '../lib/write'
 import { collectSubtree } from './sessionLineage'
 import type { AgentSession, SessionProvider } from '../types'
 import { placeSessions, type SessionWait } from './sessionGroups'
-import { PENDING_SESSION_ID } from './sessionIds'
 import type { AttentionBadge } from '../hooks/useAttention'
 
 /** Synthetic name prefix for an optimistic "starting" row shown the instant the
@@ -85,12 +84,11 @@ export function stepSessionMisses(
   return { next, dead }
 }
 
-/** The provider id of each session by its name. A rename shows both names for a moment: the
+/** What tells each session from the others, its start time, by its name. A rename shows both names for a moment: the
  *  new one is left out while the one of `before` is there, so that `findRenames` sees it
  *  appear when the old one goes. */
 export function sessionIdsByName(sessions: readonly AgentSession[], before: ReadonlyMap<string, string>): Map<string, string> {
-  const ids = new Map(sessions.flatMap(({ name, sessionId }) =>
-    sessionId && sessionId !== PENDING_SESSION_ID ? [[name, sessionId] as const] : []))
+  const ids = new Map(sessions.flatMap(({ name, createdAt }) => createdAt ? [[name, createdAt] as const] : []))
   const holders = new Map([...before].filter(([name, id]) => ids.get(name) === id).map(([name, id]) => [id, name]))
   return new Map([...ids].filter(([name, id]) => (holders.get(id) ?? name) === name))
 }

@@ -218,10 +218,10 @@ describe('useWorkspaceSessionSection', () => {
   })
 
   it('keeps a renamed parent folded', () => {
-    const child = { ...makeSession('kid', 'idle', 'lead'), sessionId: 'k' }
-    const { rerender } = render(<Harness sessions={[{ ...makeSession('lead', 'idle'), sessionId: 'l' }, child]} />)
+    const child = { ...makeSession('kid', 'idle', 'lead'), createdAt: 'k' }
+    const { rerender } = render(<Harness sessions={[{ ...makeSession('lead', 'idle'), createdAt: 'l' }, child]} />)
     fireEvent.click(screen.getByRole('button', { name: 'Collapse lead' }))
-    rerender(<Harness sessions={[{ ...makeSession('lead2', 'idle'), sessionId: 'l' }, { ...child, parentSession: 'lead2' }]} />)
+    rerender(<Harness sessions={[{ ...makeSession('lead2', 'idle'), createdAt: 'l' }, { ...child, parentSession: 'lead2' }]} />)
     expect(screen.getByText('lead2')).toBeTruthy()
     expect(screen.queryByText('kid')).toBeNull()
   })
@@ -231,6 +231,13 @@ describe('useWorkspaceSessionSection', () => {
     render(<Harness sessions={[makeSession('lead', 'idle'), child('old', '2026-12-01T00:00:00Z'), child('live', '2026-12-20T00:00:00Z')]} waits={{ live: { kind: 'needs-you', since: Date.parse('2026-12-20T00:00:00Z') } }} />)
     fireEvent.click(screen.getByRole('button', { name: 'Collapse lead' }))
     expect(screen.getByText('live: Has a question')).toBeTruthy()
+  })
+
+  it('says on a second line that an agent asks beside its work', () => {
+    render(<Harness sessions={[makeSession('asks', 'processing'), makeSession('works', 'processing')]} waits={{ asks: { kind: 'needs-you', since: 1 } }} />)
+    const lines = (name: string) => screen.getByTitle(name).closest('.session-row')!.getAttribute('data-lines')
+    expect(screen.getAllByText('Has a question')).toHaveLength(1)
+    expect([lines('asks'), lines('works')]).toEqual(['2', '1'])
   })
 
   it('keeps the place of a new session that took the place of another new one', () => {

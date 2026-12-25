@@ -256,10 +256,6 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
     ? 'No matching past sessions'
     : 'No past sessions'
 
-  // Lineage is built over the visible list (after search), so a parent is always followed
-  // by its visible descendants, in the group of its subtree.
-  const placedRows = placeSessions(filteredLiveSessions, name => sessionsMgr.pinnedSet.has(name), sessionsMgr.getSessionWait)
-  const { rows: placed, holdProps, settle } = useHeldRows(placedRows, effectiveSessionSearchQuery)
   const sessionsByName = new Map(filteredLiveSessions.map(session => [session.name, session]))
 
   /** The session below a folded parent that asks, and what: one in the bell first, then the
@@ -276,8 +272,20 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
       .sort((a, b) => a.inBell - b.inBell || a.since - b.since)
     return asking?.text ?? null
   }
+  /** What a row asks besides its own state. An agent can ask and go on with its work. */
+  const askOf = ({ session, hasChildren }: PlacedRow): string | null => {
+    if (session.status === 'processing' && sessionsMgr.getSessionWait(session.name)?.kind === 'needs-you') return 'Has a question'
+    return hasChildren && collapsedSessions.has(session.name) ? hiddenAskOf(session) : null
+  }
 
-  const renderSessionItem = ({ session: s, depth, hasChildren, lines, gone }: PlacedRow) => {
+  // Lineage is built over the visible list (after search), so a parent is always followed
+  // by its visible descendants, in the group of its subtree.
+  const placedRows = placeSessions(filteredLiveSessions, name => sessionsMgr.pinnedSet.has(name), sessionsMgr.getSessionWait)
+    .map((row): PlacedRow => row.lines === 1 && askOf(row) ? { ...row, lines: 2 } : row)
+  const { rows: placed, holdProps, settle } = useHeldRows(placedRows, effectiveSessionSearchQuery)
+
+  const renderSessionItem = (row: PlacedRow) => {
+    const { session: s, depth, hasChildren, lines, gone } = row
     if (gone) return <div key={`session:${s.name}`} aria-hidden className="session-row" data-lines={lines} />
     const isPinned = sessionsMgr.pinnedSet.has(s.name)
     const idx = sessionsMgr.orderedSessions.findIndex(x => x.name === s.name)
@@ -291,7 +299,7 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
         // Rollup badge only on a COLLAPSED parent (subtree attention, hidden
         // children); separate from the self-only status dot.
         rollupBadge={hasChildren && isCollapsed ? sessionsMgr.getSessionBadge(s.name) : null}
-        hiddenAsk={hasChildren && isCollapsed ? hiddenAskOf(s) : null}
+        ask={askOf(row)}
         yourTurn={sessionsMgr.getSessionWait(s.name)?.kind === 'ready'}
         waitSince={sessionsMgr.getSessionWait(s.name)?.since}
         lines={lines}

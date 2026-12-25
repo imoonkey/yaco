@@ -16,41 +16,57 @@ Visual design language: colors, typography, iconography, and spacing.
 
 ## Related Code
 
-`ui/src/index.css`, `ui/src/lib/theme.ts`, `ui/src/lib/editorTheme.ts`, `ui/src/tasks/graphType.ts`
+`ui/src/index.css`, `ui/src/lib/theme.ts`, `ui/src/lib/skin.ts`, `ui/src/skins/`, `ui/src/lib/editorTheme.ts`, `ui/src/tasks/graphType.ts`
+
+## Themes
+
+Solarized is in `index.css` and is the default. Each other theme is one folder in `ui/src/skins/`: `index.ts` (id, name, sample colors for the picker) and `skin.css` (the same tokens for `:root[data-skin="<id>"]`, light, and with `[data-theme="dark"]`, dark). Delete the folder and the theme is gone.
+
+- The palette button (`SkinPicker`) beside the sun and moon picks the theme; the sun and moon switch between its light and dark side. Both are kept for each browser.
+- `localStorage['yaco-skin']` holds the id and the CSS. The script in `index.html` applies it before the first paint; after the start `refreshSkin` takes the CSS of the current build, or Solarized when the theme does not exist any more. Without a picked theme no theme CSS is loaded.
+- A theme sets each `--sol-*` color that `:root` and `[data-theme="dark"]` set. The names are roles: `--sol-blue` is "selected or a link" in each theme. It can also set `--sol-ansi-contrast` (the lowest contrast of a text in the terminal), `--font-ui`, `--elevation-*` and `--round`. Its `@font-face` loads only with the theme, with `font-display: swap`.
+- Each theme has the contrast of its character: Mulberry is the softest (main text about 4.5:1), Control room is in the middle, Blueprint is crisp. None has pure white beside near-black in large areas. `skins.test.ts` holds the common lower limits: 4:1 for main text, 3:1 for small text, accents and the 16 terminal colors.
+- `theme-color` is `--sol-bg` of the theme in use. The manifest is static, so the splash screen of the installed app is Solarized.
+
+`SHOTS=<folder> SHOTS_SKIN=<id>` makes the pictures of `tests/e2e/design/shots.spec.ts` in a theme.
 
 ## Color Palette
 
-Solarized, light and dark. The gray scale (base03 to base3) is the original one and is the same in both themes. The accents have the Solarized hue, but each theme has its own lightness, so that they can be read as text.
+This section gives the values of Solarized; the meaning of each token is the same in all themes.
+
+VS Code Solarized Light theme adapted for web. The Solarized themes keep their original values; a new look is a new theme.
 
 ### Base Solarized Colors
 
-| Token | Light | Dark | Usage |
-|-------|-------|------|-------|
-| base03, base02 | `#002B36`, `#073642` | same | Terminal black, clock |
-| base01 to base1 | `#586E75` `#657B83` `#839496` `#93A1A1` | same | Terminal grays, dots without a state |
-| base2 | `#EEE8D5` | same | Terminal white |
-| base3 | `#FDF6E3` | same | Text on `--sol-accent` |
-| yellow | `#735600` | `#D3A52A` | Your turn, warnings, changed files |
-| orange | `#A33608` | `#F0854F` | A session waits for you |
-| red | `#AE211E` | `#F2706B` | Crashed, failed, destructive |
-| magenta | `#B8296D` | `#EA7FB0` | Syntax, terminal |
-| violet | `#565BB0` | `#9CA0E6` | Syntax, terminal |
-| blue | `#1A6AA8` | `#5FB0EA` | Selected, links |
-| cyan | `#19746C` | `#45BDB3` | A session works |
-| green | `#586700` | `#A3B82A` | Added, syntax |
-
-Each accent is at least 4.5:1 on the editor and the sidebar surface. Text on a filled accent (badge, pressed toggle, danger button) is `--sol-editor-bg`: it is light in the light theme and dark in the dark theme. `--sol-accent` (`#1F74B5` in both themes) is the fill of a primary button, and its text is `--sol-base3`. Text and icons use `--sol-blue`, never `--sol-accent`.
+| Token | Hex | Usage |
+|-------|-----|-------|
+| base03 | `#002B36` | — |
+| base02 | `#073642` | — |
+| base01 | `#586E75` | Primary text, body content |
+| base00 | `#657B83` | Secondary text |
+| base0 | `#839496` | Muted text |
+| base1 | `#93A1A1` | Placeholder text |
+| base2 | `#EEE8D5` | Sidebar background, panel backgrounds |
+| base3 | `#FDF6E3` | Editor background, main content background |
+| yellow | `#B58900` | Folder change indicator dots |
+| orange | `#CB4B16` | — |
+| red | `#DC322F` | Diff deletions, error states |
+| magenta | `#D33682` | — |
+| violet | `#6C71C4` | — |
+| blue | `#268BD2` | Links, selection tint, active states |
+| cyan | `#2AA198` | Keywords, markdown file icons, processing session indicator (glow-pulse) |
+| green | `#859900` | Diff additions |
 
 ### Derived UI Colors
 
 | Token | Value | Usage |
 |-------|-------|-------|
-| Border | `#ddd4bc` / `#124552` | Panel borders, section headers |
-| Sidebar, header, tab bar | `--sol-bg`: `#f4eddb` / `#00212b` | Chrome surfaces |
+| Border | `#ddd6c1` | Panel borders, section headers |
 | Resize handle | `--sol-border`; `--sol-accent` during a drag | 3px |
-| Tab | `--sol-editor-bg` active, `--sol-bg` inactive | Editor tabs |
-| Selection | `--sol-editor-selection-bg`; `--sol-blue` at 28% in the terminal | Text selection |
-| Focus ring | `--sol-blue`, 2px | Keyboard focus |
+| Tab active bg | `#FDF6E3` | Active editor tab |
+| Tab inactive bg | `#EEE8D5` | Inactive editor tabs |
+| Selection | `#268BD2` at 30% | Editor and terminal text selection |
+| Focus ring | `#268BD2` at 50% | Input focus indicators |
 
 ### Applying Tokens
 
@@ -60,33 +76,28 @@ Most components apply Solarized tokens via inline `style={{ color: 'var(--sol-�
 
 Text uses **theme-split semantic tokens** (resolved per `[data-theme]`), not the raw base colors above. Picking the right tier is a two-question test — *is this the main thing in its area, or a companion to something else?* and *must it be read, or just glanced at?*
 
-| Token | Light / Dark | Role | Lowest contrast |
-|-------|--------------|------|-----------------|
-| `--sol-text-dark` | `#073642` / `#e4e0d0` | Strongest primary: active names, dialog titles, current file | 10.6 |
-| `--sol-text` | `#3a5660` / `#adbbba` | **Default "you read this":** body, empty states, dialog bodies/hints, status messages, section labels, inactive controls, names | 6.6 |
-| `--sol-text-faint` | `#52666b` / `#8aa0a7` | **Ambient companion ("glance"):** paths beside filenames, timestamps, counts, nav glyphs, tab suffixes, detail-panel meta, chart ticks, gitignored filenames, placeholders | 4.5 |
-| `--sol-text-dim` | same as faint | Controls, icons, diff body, chrome | 4.5 |
-| `--sol-muted` | `#93a1a1` / `#586e75` | Decoration and skeletons, never text | 2.2 |
-| `--sol-text-disabled` | `#93a1a1` / `#506872` | Disabled controls | 2.2 |
-
-The base grays are not text colors: they do not change with the theme.
+| Token | Light / Dark | Role | WCAG (on bg / editor-bg) |
+|-------|--------------|------|--------------------------|
+| `--sol-text-dark` | `#073642` / `#93a1a1` | Strongest primary: active names, dialog titles, current file | AA+ |
+| `--sol-text` | `#586e75` / `#839496` | **Default "you read this":** body, empty states, dialog bodies/hints, status messages, section labels, inactive controls, names | AA both themes |
+| `--sol-text-faint` | `#889392` / `#6a8088` | **Ambient companion ("glance"):** paths beside filenames, timestamps, counts, nav glyphs, tab suffixes, detail-panel meta, chart ticks, gitignored filenames, placeholders | sub-AA by design (~2.6–4.0) |
+| `--sol-text-dim` | `#657b83` (fixed) | Controls / icons / diff body / chrome — **not** a readable-text role | varies; **fails AA on dark editor-bg (~3.4)** |
+| `--sol-muted` | `#93a1a1` / `#586e75` | Decorative chrome, icons, skeletons | sub-AA |
+| `--sol-text-disabled` | `#93a1a1` / `#506872` | Disabled controls (replaces opacity-only fades); reads "off" but visible | ~2.5 (intentional) |
 
 **Rules & pitfalls:**
-- Non-primary text is a **two-tier scale**: `--sol-text` (read it) → `--sol-text-faint` (ambient). There is **no `--sol-text-secondary`** — the weight and `--sol-text-faint` give the levels.
+- Non-primary text is a **two-tier scale**: `--sol-text` (read it) → `--sol-text-faint` (ambient). There is **no `--sol-text-secondary`** — in light it would be the same `#586e75` as `--sol-text`.
 - Sidebar primary/secondary hierarchy is driven by **font-weight** (names get `font-medium`, matching Projects/file-tree), not by darkening the primary — keep primary tone consistent across the sidebar so Changes/Sessions don't read heavier than Projects.
+- Do **not** use `--sol-text-dim` for must-read text: it is fixed `#657b83` and only ~3.4:1 on the dark editor surface. Use `--sol-text` (must-read) or `--sol-text-faint` (ambient) instead.
 - Section-header hover uses a neutral header-bg darken/lighten (`.section-header-bar`), **not** `--sol-hover-bg` (the warm list-selection tint, which flashes a bright band across the full-width bar).
-
-### One Meaning for Each Color
-
-In the chrome and in the chat a color says the state of something: orange waits for the user, cyan works, yellow is "your turn" or a warning, red failed, blue is selected or a link. Usage below 80% and the emphasis in chat prose use the text scale. In the chat status bar only the permission mode, the background work and a low context have a color.
 
 ## Typography
 
 - **UI font**: `Instrument Sans` (loaded via Google Fonts, without a block of the first paint: the system font shows until it is there), `--font-ui`.
 - **Mono font**: platform-split via `--font-mono`. **Apple platforms** keep native **SF Mono** (reached through `ui-monospace` — SF Mono is system-restricted and can't be self-hosted or name-matched on the web); an early inline script in `index.html` sets `--font-mono: ui-monospace, 'SF Mono', monospace` when `navigator.platform`/UA is Mac/iOS. **Everywhere else** the CSS default is self-hosted **JetBrains Mono** (`@fontsource/jetbrains-mono`, woff2 bundled, local-first/no CDN) — fixing the old bare-`monospace`/DejaVu fallback. xterm can't read CSS vars, so `Terminal.tsx` reads the *resolved* `--font-mono` at init to match.
-- **Body text**: `--sol-text`
-- **Editor**: CodeMirror 6 with a Solarized syntax theme (its own line-height metrics — not the `--lh-*` tokens below)
-- **Terminal**: xterm.js; its 16 colors come from the same tokens (`buildXtermTheme`), so each chromatic one is at least 4.5:1 on the editor surface. The 256-color and RGB colors of a program stay as they are
+- **Body text**: `#586E75` (base01) — deliberately darker than raw Solarized `#93A1A1` for readability
+- **Editor**: CodeMirror 6 with Solarized Light syntax theme (its own line-height metrics — not the `--lh-*` tokens below)
+- **Terminal**: xterm.js with Solarized Light terminal colors, through `buildXtermTheme`; the grays and the bright ones are `--sol-ansi-*`
 
 ### Section Headers
 
@@ -121,10 +132,6 @@ All UI font sizes flow from one named scale, declared as `@theme static` in `ind
 - **Task graph** (`tasks/graphType.ts`) — a deliberate second source of numeric sizes because canvas `ctx.font` measurement (title width, rail width) parses a string itself and can't read `var()`. SVG `<text>` and the canvas measurement share these constants so render and measurement stay in sync; `RAIL_CHAR_W` is derived from `RAIL_FONT_SIZE` so a font edit can't desync them.
 - **Decorative / relative-`em`** — the ASCII-QR `<pre>` (geometry, not type), the empty-state emoji glyph, markdown heading `em` sizes, and the notification toast's `0.875em` body.
 
-### Terminal Contrast Floor
-
-xterm moves each text color that is below 3:1 (Codex: 5:1) on its own background, and dim text below half of that: `minimumContrastRatio` in `providerUi.ts`.
-
 ## Iconography
 
 ### File Type Icons
@@ -156,6 +163,10 @@ Folders containing changed files show a yellow dot indicator.
 
 The dark theme sets `color-scheme: dark`, so native inputs, pickers and scroll bars are dark too.
 
+## Corner Radius
+
+Each px radius is `calc(Npx * var(--round))`, and the `rounded-*` classes follow it. `--round` is 1 in Solarized. The SVG shapes of the task graph do not follow it.
+
 ## Spacing
 
 - Panel padding: `8px`
@@ -168,8 +179,8 @@ The dark theme sets `color-scheme: dark`, so native inputs, pickers and scroll b
 `.markdown-preview` class in `index.css`:
 - Heading hierarchy with bottom borders (h1, h2)
 - Ordered/unordered list markers restored (global reset removes them)
-- Inline code: `--sol-code-fg` on `--sol-code-bg`
-- Code blocks: `--sol-code-bg` background with border, horizontal-only overflow (`overflow-x: auto; overflow-y: hidden`) with `overscroll-behavior-x: contain` so vertical wheel events propagate to the parent
+- Inline code: red foreground (`--sol-code-fg`, `#a31515` in light), light background
+- Code blocks: `#EEE8D5` background with border, horizontal-only overflow (`overflow-x: auto; overflow-y: hidden`) with `overscroll-behavior-x: contain` so vertical wheel events propagate to the parent
 - Syntax tokens colored to match Solarized scheme
 - Tables wrapped in `.table-scroll` div (`overflow-x: auto`) for horizontal scrolling when content exceeds container width
 - Blockquotes, images styled for readability
@@ -188,16 +199,16 @@ Diff gutter indicators in the CodeMirror editor. Styles defined in `diffGutter.t
 
 | Type | Bar color | Line tint |
 |------|-----------|-----------|
-| Added | `green` | `#85990010` background |
-| Modified | `blue` | `#268BD210` background |
-| Deleted | `red` triangle | None |
+| Added | `green` (`#859900`) | `--sol-tint-green` at 6% |
+| Modified | `blue` (`#268BD2`) | `--sol-tint-blue` at 6% |
+| Deleted | `red` (`#DC322F`) triangle | None |
 
 ### Inline Popup
 
-- Background: `--sol-editor-widget-bg`
-- Border: `1px solid` `--sol-border`
+- Background: `editorWidgetBackground` (`#EEE8D5`)
+- Border: `1px solid` `border` (`#DDD6C1`)
 - Left accent border: 3px in hunk type color
 - Max height: ~300px with overflow scroll
 - Deleted rows: red text, red-tinted background
 - Added rows: green text, green-tinted background
-- Context rows: `--sol-text`
+- Context rows: muted text (`base0`)

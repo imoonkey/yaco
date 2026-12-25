@@ -74,7 +74,7 @@ export function FileNodeRenderer({ node, style, dragHandle }: NodeRendererProps<
   const nameColor = isGitignored ? 'var(--sol-text-faint)'
     : gitStatus ? (GIT_COLORS[gitStatus] || 'var(--sol-text)')
     : folderChanged ? 'var(--sol-warning)'
-    : isSelected ? 'var(--sol-text-dark)'
+    : isSelected ? 'var(--sol-blue)'
     : 'var(--sol-text)'
 
   if (node.isEditing) {

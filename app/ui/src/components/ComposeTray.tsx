@@ -196,7 +196,7 @@ export function ComposeTray({
       overlayBg="var(--sol-overlay-bg)"
       overlayClassName="z-[1000] items-center justify-center"
       style={{
-        borderRadius: 8,
+        borderRadius: 'calc(8px * var(--round))',
         padding: 16,
         width: '90%',
         maxWidth: 520,
@@ -388,7 +388,7 @@ const PROVIDER_SELECT_STYLE: React.CSSProperties = {
   height: 28,
   padding: '0 6px',
   border: '1px solid var(--sol-border)',
-  borderRadius: 4,
+  borderRadius: 'calc(4px * var(--round))',
   background: 'var(--sol-input-bg)',
   color: 'var(--sol-text)',
   fontSize: 'var(--text-ui-sm)',
@@ -425,7 +425,7 @@ const TEXTAREA_STYLE: React.CSSProperties = {
   color: 'var(--sol-editor-fg)',
   background: 'var(--sol-input-bg)',
   border: '1px solid var(--sol-border)',
-  borderRadius: 4,
+  borderRadius: 'calc(4px * var(--round))',
   padding: '8px 10px',
   resize: 'vertical',
   outline: 'none',
@@ -483,7 +483,7 @@ const BTN_BASE: React.CSSProperties = {
   gap: 6,
   height: 30,
   fontSize: 'var(--text-ui-md)',
-  borderRadius: 4,
+  borderRadius: 'calc(4px * var(--round))',
   border: 'none',
   cursor: 'pointer',
   padding: '0 12px',
@@ -495,7 +495,7 @@ const BTN_BASE: React.CSSProperties = {
 const RECORD_BTN_STYLE: React.CSSProperties = {
   ...BTN_BASE,
   background: 'var(--sol-subtle-bg)',
-  color: 'var(--sol-text)',
+  color: 'var(--sol-base01)',
 }
 
 const FORMAT_BTN_STYLE: React.CSSProperties = {
@@ -557,7 +557,7 @@ const ERROR_ROW_STYLE: React.CSSProperties = {
   color: 'var(--sol-red)',
   fontSize: 'var(--text-ui-sm)',
   padding: '4px 8px',
-  borderRadius: 4,
+  borderRadius: 'calc(4px * var(--round))',
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'space-between',

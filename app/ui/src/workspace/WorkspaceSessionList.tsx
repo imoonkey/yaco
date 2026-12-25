@@ -6,6 +6,8 @@ import { getProviderUi, startableProviders } from '../lib/providerUi'
 import { Menu, MenuItem } from '../components/Menu'
 import { useContextMenu } from '../components/useContextMenu'
 import { BadgeCount } from '../components/BadgeCount'
+import { StateMark, type StateKind } from '../components/StateMark'
+import { shortAge } from '../lib/shortAge'
 import { sanitizeSummary } from './sanitizeSummary'
 import { STARTING_SESSION_PREFIX } from './useWorkspaceSessions'
 import { SearchHighlightedText } from './SearchHighlightedText'
@@ -34,28 +36,11 @@ const PIN_ICON_STYLE: React.CSSProperties = { transform: 'rotate(45deg)', transf
 
 const continueProviders = startableProviders.filter(provider => provider !== 'shell')
 
-/** The state as a shape and a color: a disk waits for the user, an open ring works, a check
- *  mark is the turn of the user, a cross is dead, a thin ring is quiet. */
-function StateMark({ status, yourTurn, label }: { status: SessionStatus; yourTurn: boolean; label: string }) {
-  const works = status === 'processing' || status === 'starting'
-  const mark = status === 'blocked' ? <circle cx="6" cy="6" r="5" fill="var(--sol-orange)" />
-    : status === 'crashed' ? <path d="M2.5 2.5 9.5 9.5 M9.5 2.5 2.5 9.5" stroke="var(--sol-red)" strokeWidth="2.4" strokeLinecap="round" />
-      : works ? <circle cx="6" cy="6" r="4" fill="none" stroke={status === 'starting' ? 'var(--sol-yellow)' : 'var(--sol-cyan)'} strokeWidth="2.2" strokeDasharray="18 7.2" strokeLinecap="round" />
-        : yourTurn ? <path d="M2 6.4 4.8 9.2 10 3" fill="none" stroke="var(--sol-yellow)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-          : <circle cx="6" cy="6" r="3.2" fill="none" stroke="var(--sol-text-faint)" strokeWidth="1.2" />
-  return (
-    <span aria-label={label} className={`shrink-0 mt-[3px] ${works ? 'status-pulse' : ''}`}>
-      <svg width="12" height="12" viewBox="0 0 12 12" className="block" aria-hidden="true">{mark}</svg>
-    </span>
-  )
-}
-
-function shortAge(since: number): string {
-  const minutes = Math.floor((Date.now() - since) / 60_000)
-  if (Number.isNaN(minutes)) return ''
-  if (minutes < 1) return 'now'
-  if (minutes < 60) return `${minutes}m`
-  return minutes < 1440 ? `${Math.floor(minutes / 60)}h` : `${Math.floor(minutes / 1440)}d`
+function stateKind(status: SessionStatus, yourTurn: boolean): StateKind {
+  if (status === 'blocked') return 'waits'
+  if (status === 'crashed' || status === 'starting') return status
+  if (status === 'processing') return 'works'
+  return yourTurn ? 'your-turn' : 'quiet'
 }
 
 // Reason a blocked session is waiting → human-readable badge / a11y text.
@@ -82,7 +67,7 @@ export function SessionItem({
   hasChildren,
   collapsed,
   rollupBadge,
-  hiddenAsk,
+  ask,
   yourTurn = false,
   waitSince,
   lines = 2,
@@ -114,8 +99,9 @@ export function SessionItem({
   // Subtree rollup badge (count + worst-tier color), shown only on a collapsed
   // parent. Never recolors the self-only status dot.
   rollupBadge?: AttentionBadge | null
-  /** The most urgent child that a collapsed parent hides, and what it asks. */
-  hiddenAsk?: string | null
+  /** What the row asks besides its own state: a question beside the work, or that of a child
+   *  that a collapsed parent hides. */
+  ask?: string | null
   /** The session has an unread result in the bell. */
   yourTurn?: boolean
   /** When the wait in the bell began (epoch ms); it orders the list. */
@@ -198,20 +184,19 @@ export function SessionItem({
 
   // Three visual tiers by background depth: closed (hover only) → open in a
   // terminal (faint blue wash) → focused (deeper wash + left accent bar). Open
-  // and focused share the dark text; the wash alpha and accent bar separate them.
+  // and focused share the blue text; the wash alpha and accent bar separate them.
   const rowTone = focused
-    ? 'bg-[var(--sol-blue)]/20 text-[var(--sol-text-dark)]'
+    ? 'bg-[var(--sol-blue)]/20 text-[var(--sol-blue)]'
     : isActive
-      ? 'bg-[var(--sol-blue)]/10 text-[var(--sol-text-dark)]'
+      ? 'bg-[var(--sol-blue)]/10 text-[var(--sol-blue)]'
       : 'hover:bg-sol-hover-bg'
 
-  const companionColor = isActive || focused ? 'var(--sol-text)' : 'var(--sol-text-faint)'
+  const companionColor = 'var(--sol-text-faint)'
 
-  const waits = lead !== null || yourTurn || !!hiddenAsk
+  const waits = lead !== null || yourTurn || !!ask
   // What the agent asks or said last, else what it was asked to do.
   const notice = (lead !== null || yourTurn) && !summaryMatch && !summarySnippet ? session.notice : undefined
   const since = waitSince ?? Date.parse(session.statusEnteredAt ?? '')
-  const reasonColor = (color: string) => focused ? 'var(--sol-text-dark)' : color
   const compact = lines === 1
   const worktreeIcon = !worktreeMatch && namesWorktree(session)
   const summaryNode = summaryText && (
@@ -219,8 +204,8 @@ export function SessionItem({
   )
   const says = (
     <>
-      {lead && <span className="font-semibold mr-1.5" style={{ color: reasonColor(session.status === 'crashed' ? 'var(--sol-red)' : 'var(--sol-orange)') }}>{lead}</span>}
-      {!lead && hiddenAsk && <span className="font-semibold mr-1.5" style={{ color: reasonColor('var(--sol-orange)') }}>{hiddenAsk}</span>}
+      {lead && <span className="font-semibold mr-1.5" style={{ color: session.status === 'crashed' ? 'var(--sol-red)' : 'var(--sol-orange)' }}>{lead}</span>}
+      {!lead && ask && <span className="font-semibold mr-1.5" style={{ color: 'var(--sol-orange)' }}>{ask}</span>}
       {session.worktree && !worktreeIcon && (
         <span className="mr-1.5 whitespace-nowrap">
           <FolderGit2 size={10} className="inline align-[-1px] mr-0.5" />
@@ -265,7 +250,7 @@ export function SessionItem({
           <ChevronRight size={12} aria-hidden="true" style={{ transform: collapsed ? undefined : 'rotate(90deg)' }} />
         </button>
       ) : <span className="shrink-0 w-3.5" />}
-      <StateMark status={session.status} yourTurn={yourTurn} label={lead ? (session.status === 'blocked' ? `blocked: ${lead}` : lead) : yourTurn ? (session.status === 'idle' ? 'Your turn' : 'Replied') : session.status} />
+      <StateMark kind={stateKind(session.status, yourTurn)} label={lead ? (session.status === 'blocked' ? `blocked: ${lead}` : lead) : yourTurn ? (session.status === 'idle' ? 'Your turn' : 'Replied') : session.status} />
       {renaming ? (
         <input
           ref={inputRef}
@@ -287,14 +272,14 @@ export function SessionItem({
               <span className="font-medium" style={{ color: companionColor }}>{displayName}</span>
             ) : (
               <span className={`truncate ${compact ? 'shrink-0 max-w-[75%]' : 'min-w-0'}`} title={session.name}>
-                <SearchHighlightedText text={session.name} positions={nameMatch?.positions} className={waits ? 'font-semibold text-[var(--sol-text-dark)]' : 'font-medium'} />
+                <SearchHighlightedText text={session.name} positions={nameMatch?.positions} className={waits ? 'font-semibold' : 'font-medium'} />
               </span>
             )}
             {shortcutIndex != null && (
               <span
                 className="shrink-0 text-ui-sm tabular-nums px-1 rounded"
                 style={{
-                  color: 'var(--sol-text)',
+                  color: 'var(--sol-text-faint)',
                   border: '1px solid var(--sol-border)',
                   background: 'var(--sol-subtle-bg)',
                 }}
@@ -306,13 +291,13 @@ export function SessionItem({
             {session.unmanaged && (
               <span
                 className="shrink-0 px-1 rounded text-ui-xs font-medium"
-                style={{ color: 'var(--sol-text)', backgroundColor: 'var(--sol-subtle-bg)' }}
+                style={{ color: 'var(--sol-text-faint)', backgroundColor: 'var(--sol-subtle-bg)' }}
                 title="A tmux session that yaco did not start"
               >
                 not managed
               </span>
             )}
-            {compact && <span className="min-w-0 truncate text-ui-sm" style={{ color: companionColor }} title={notice ?? lead ?? hiddenAsk ?? undefined}>{says}</span>}
+            {compact && <span className="min-w-0 truncate text-ui-sm" style={{ color: companionColor }} title={notice ?? lead ?? ask ?? undefined}>{says}</span>}
             <span className="ml-auto shrink-0 flex items-center gap-1">
               {rollupBadge && <BadgeCount count={rollupBadge.count} color={rollupBadge.color} />}
               {!isPlaceholder && (
@@ -320,7 +305,7 @@ export function SessionItem({
                   <span className="session-meta flex items-center gap-1 text-ui-xs tabular-nums" style={{ color: companionColor }}>
                     {pinned && <Pin size={10} aria-label="Pinned" style={PIN_ICON_STYLE} />}
                     {worktreeIcon && <FolderGit2 size={11} aria-label={`worktree ${session.worktree}`} />}
-                    <span className="grayscale opacity-75"><ProviderIcon provider={session.provider} className="w-3 h-3" /></span>
+                    <span style={{ color: isActive || focused ? 'var(--sol-blue)' : 'var(--sol-text)' }}><ProviderIcon provider={session.provider} className="w-3 h-3" /></span>
                     <span className="min-w-[20px] text-right" title={since ? `Since ${new Date(since).toLocaleString()}` : undefined}>{shortAge(since)}</span>
                   </span>
                   <span className="session-actions">
@@ -337,7 +322,7 @@ export function SessionItem({
                     )}
                     <button
                       onClick={e => { e.stopPropagation(); onKill() }}
-                      className="session-action hover:text-[var(--sol-red)] focus-visible:text-[var(--sol-red)] hover:bg-[var(--sol-red)]/10"
+                      className="session-action text-[var(--sol-text-faint)] hover:text-[var(--sol-red)] focus-visible:text-[var(--sol-red)] hover:bg-[var(--sol-red)]/10"
                       title={`Kill ${displayName}`}
                       aria-label={`Kill session ${displayName}`}
                     >
@@ -349,7 +334,7 @@ export function SessionItem({
             </span>
           </div>
           {!compact && (
-            <div className={`text-ui-sm ${lines === 3 ? 'line-clamp-2' : 'truncate'}`} title={notice ?? lead ?? hiddenAsk ?? undefined}
+            <div className={`text-ui-sm ${lines === 3 ? 'line-clamp-2' : 'truncate'}`} title={notice ?? lead ?? ask ?? undefined}
               style={{ color: waits ? 'var(--sol-text)' : companionColor, lineHeight: 'var(--lh-tight)' }}>
               {says}
             </div>

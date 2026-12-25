@@ -146,7 +146,7 @@ const suggestionField = StateField.define<SuggestionState>({
 // --- Ghost text widget (current line + an optional next line/block) ---
 
 const GHOST_STYLE = {
-  color: 'var(--sol-text-faint)',
+  color: 'var(--sol-base1)',
   opacity: '0.7',
   fontStyle: 'italic',
 } as const

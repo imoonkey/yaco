@@ -15,8 +15,8 @@ function MetaChip({ children, color, mono }: { children: React.ReactNode; color?
         fontSize: 'var(--text-ui-xs)',
         lineHeight: 'var(--lh-tight)',
         padding: '1px 5px',
-        borderRadius: 4,
-        color: color ?? 'var(--sol-text)',
+        borderRadius: 'calc(4px * var(--round))',
+        color: color ?? 'var(--sol-base01)',
         backgroundColor: 'var(--sol-subtle-bg)',
         fontFamily: mono ? 'var(--font-mono)' : undefined,
       }}
@@ -96,7 +96,7 @@ export function TaskGraphTooltip({ target, graph, containerRef }: {
         boxShadow: 'var(--elevation-2)',
         padding: '6px 10px',
         maxWidth: 300,
-        borderRadius: 5,
+        borderRadius: 'calc(5px * var(--round))',
         pointerEvents: 'none' as const,
         zIndex: 30,
       }}
@@ -126,7 +126,7 @@ export function TaskGraphTooltip({ target, graph, containerRef }: {
       {/* Full metadata — always present here so nothing is lost when the node rail collapses */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 5 }}>
         <MetaChip mono>{task.id}</MetaChip>
-        <MetaChip color="var(--sol-text)">{task.priority}</MetaChip>
+        <MetaChip color="var(--sol-base01)">{task.priority}</MetaChip>
         <MetaChip color="var(--sol-violet)">{task.workset}</MetaChip>
         {task.agents.map(a => (
           <MetaChip key={a} color="var(--sol-cyan)">{a}</MetaChip>

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, render, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 
 // Shared spy across all fake XTerm instances. Must be declared before the
 // vi.mock factory uses it (vi.mock is hoisted, so reference inside factory
@@ -19,6 +19,7 @@ type OscHandler = (data: string) => boolean | Promise<boolean>
 const oscHandlers = new Map<number, OscHandler[]>()
 const wsSends: string[] = []
 const wsUrls: string[] = []
+let lastTermOptions: Record<string, unknown> = {}
 /** Every fake socket built, so a test can drive a drop the way the network would. */
 const wsInstances: { readyState: number; onopen: ((e: Event) => void) | null; onmessage: ((e: MessageEvent) => void) | null; onclose: ((e: CloseEvent) => void) | null }[] = []
 const dataHandlers: ((data: string) => void)[] = []
@@ -63,6 +64,7 @@ vi.mock('@xterm/xterm', () => {
     modes = { applicationCursorKeysMode: true }
     constructor(options: Record<string, unknown> = {}) {
       this.options = { ...options }
+      lastTermOptions = this.options
       this.element = document.createElement('div')
       const screen = document.createElement('div')
       screen.className = 'xterm-screen'
@@ -847,6 +849,23 @@ describe('Theme change', () => {
       expect.objectContaining({ type: 'terminal-theme', background: '#002b36' })))
     document.documentElement.removeAttribute('style')
     delete document.documentElement.dataset.theme
+  })
+})
+
+describe('Contrast floor', () => {
+  it('is the higher one of the provider and the theme, and follows a new theme', async () => {
+    const Terminal = await loadTerminal()
+    const { setSkin } = await import('../../lib/skin')
+    const colors: [string, string, string, string] = ['', '', '', '']
+    const theme = { id: 'x', name: 'x', light: colors, dark: colors, load: async () => ({ default: ':root { --sol-ansi-contrast: 4 }' }) }
+    render(<Terminal sessionName="shell-a" />)
+    await waitFor(() => expect(wsSends).toHaveLength(1))
+    const floor = () => lastTermOptions.minimumContrastRatio
+    const plain = floor()
+    await act(() => setSkin('x', [theme]))
+    expect(floor()).toBe(4)
+    await act(() => setSkin(null))
+    expect(floor()).toBe(plain)
   })
 })
 

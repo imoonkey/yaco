@@ -219,7 +219,8 @@ async function walkTaskDir(dir: string, found: string[]): Promise<void> {
       `failed to read tasks directory ${dir}: ${(err as Error).message}`,
     );
   }
-  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+  // Not `localeCompare`: its first call in a process loads the locale data, 10 ms or more.
+  for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) await walkTaskDir(path, found);
     else if (entry.isFile() && entry.name === "tasks.json") found.push(path);

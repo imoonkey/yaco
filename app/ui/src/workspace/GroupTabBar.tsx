@@ -97,7 +97,7 @@ const TAB_STYLE_BASE: React.CSSProperties = {
 
 const SPLIT_BTN_STYLE: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-  width: 22, height: 22, padding: 0, border: 'none', borderRadius: 3,
+  width: 22, height: 22, padding: 0, border: 'none', borderRadius: 'calc(3px * var(--round))',
   cursor: 'pointer', background: 'transparent', color: 'var(--sol-text-dim)',
 }
 

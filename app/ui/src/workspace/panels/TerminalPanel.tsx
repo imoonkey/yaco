@@ -64,7 +64,7 @@ export function TerminalPanel() {
   if (terminalOf !== attached) setAttached(terminalOf)
 
   // Another session can take the name of a parked one, and a click on it would show this terminal.
-  const identity = sessionInfo && (sessionInfo.sessionId ?? '')
+  const identity = sessionInfo && (sessionInfo.createdAt ?? '')
   const [shownIdentity, setShownIdentity] = useState(identity)
   if (!parked && shownIdentity !== identity) setShownIdentity(identity)
   const [disconnected, setDisconnected] = useState(false)
