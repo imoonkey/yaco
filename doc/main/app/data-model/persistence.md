@@ -55,7 +55,7 @@ ${YACO_HOME:-~/.yaco}/
       session/               # browser profile (WhatsApp)
 ```
 
-There is no boot-time legacy migration. The server expects this layout to already exist; the one-time operator migration from `~/.workflow` and `~/.multmux` is `app/scripts/migrate-to-yaco.sh`.
+There is no boot-time legacy migration. The server expects this layout to already exist.
 
 ### `${YACO_HOME}/projects.json`
 
