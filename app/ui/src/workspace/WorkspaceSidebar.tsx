@@ -10,13 +10,12 @@ const STATUS_BG: Record<string, string> = {
 }
 
 export function GitChangeItem({
-  change, isActive, onActivate, onOpenPinned, onPathClick,
+  change, isActive, onActivate, onOpenPinned,
 }: {
   change: GitChange
   isActive: boolean
   onActivate: () => void
   onOpenPinned?: () => void
-  onPathClick?: (path: string) => void
 }) {
   const isDir = change.path.endsWith('/')
   const cleanPath = isDir ? change.path.slice(0, -1) : change.path
@@ -31,19 +30,13 @@ export function GitChangeItem({
       data-change-path={cleanPath}
       className="list-row flex items-center gap-1 h-[24px] pointer-coarse:h-[26px] mx-1 px-1 text-ui-md"
       data-selected={isActive || undefined}
-      title={cleanPath}
+      title={change.from ? `${cleanPath}\nRenamed from ${change.from}` : cleanPath}
     >
       <span className="list-row-icon" style={{ opacity: isActive ? 1 : 0.8 }}>
         {isDir ? <FolderIcon /> : <FileTypeIcon name={name} />}
       </span>
       <span className="truncate" style={{ color: isActive ? 'var(--sol-text-dark)' : 'var(--sol-text)' }}>{name}</span>
-      {pathLabel && <span
-        className="truncate text-ui-xs hover:underline shrink min-w-0"
-        style={{ color: 'var(--sol-text-faint)' }}
-        title={`Reveal ${cleanPath}`}
-        onClick={onPathClick ? (e) => { e.stopPropagation(); onPathClick(cleanPath) } : undefined}
-        onDoubleClick={onPathClick ? (e) => e.stopPropagation() : undefined}
-      >{pathLabel}</span>}
+      {pathLabel && <span className="truncate text-ui-xs shrink min-w-0" style={{ color: 'var(--sol-text-faint)' }}>{pathLabel}</span>}
       <span
         className="ml-auto shrink-0 rounded text-ui-xs font-bold leading-none"
         style={{

@@ -53,7 +53,7 @@ const session = (fields: Partial<AgentSession> = {}): AgentSession =>
 
 function mount(fields: Partial<AgentSession> = {}, props: Partial<ChatViewProps> = {}) {
   const view = (f: Partial<AgentSession>, p: Partial<ChatViewProps>) =>
-    <ChatView session={session(f)} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} files={{ open: () => {} }} {...p} />
+    <ChatView session={session(f)} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} files={{ open: () => {}, showChanges: () => {} }} {...p} />
   const utils = render(view(fields, props))
   return { ...utils, update: (f: Partial<AgentSession>, p: Partial<ChatViewProps> = props) => utils.rerender(view(f, p)) }
 }
@@ -513,7 +513,7 @@ describe('a message that waits its turn', () => {
 
     vi.resetModules() // A reload: the memory is gone, localStorage stays.
     const reloaded = await import('../ChatView')
-    const view = render(<reloaded.ChatView session={session({ status: 'processing' })} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} files={{ open: () => {} }} />)
+    const view = render(<reloaded.ChatView session={session({ status: 'processing' })} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} files={{ open: () => {}, showChanges: () => {} }} />)
     await tick()
     expect(sentText()).toBe('then run itQueued')
     view.unmount()
@@ -521,7 +521,7 @@ describe('a message that waits its turn', () => {
     vi.resetModules()
     const later = await import('../ChatView')
     log = { ...log, items: [user(10, 'then run it'), user(500, 'newest')], start: 500, end: 600 }
-    render(<later.ChatView session={session()} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} files={{ open: () => {} }} />)
+    render(<later.ChatView session={session()} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} files={{ open: () => {}, showChanges: () => {} }} />)
     await tick()
     expect(screen.queryByTestId('chat-sent')).toBeNull()
     expect(messages().getByText('newest')).toBeTruthy()

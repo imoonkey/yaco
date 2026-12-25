@@ -165,6 +165,9 @@ export type WorkspaceCommands = {
 
   revealPathInFiles: (path: string) => void
   expandFolderInFiles: (path: string) => void
+  /** What was done in the checkout of this folder: a worktree against its base, else the files that
+   * are not committed. */
+  showChangesOf: (folder: string) => void
   setFilesMode: (mode: 'tree' | 'search') => void
   showQuickOpen: () => void
   closeFocusedSurface: () => boolean

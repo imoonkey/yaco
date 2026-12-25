@@ -48,6 +48,7 @@ function Harness({ sessions, loaded, waits = {}, pins = [], history = [], refres
     projectName: 'test',
     clickSession: vi.fn<(name: string) => void>(),
     openRow: vi.fn<() => void>(),
+    showChangesOf: vi.fn<() => void>(),
     refreshSessions: vi.fn<() => Promise<void>>(),
   })
 

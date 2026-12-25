@@ -231,7 +231,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
           focused={visible && focused && !isMobile && page !== null && openAgent === null}
           passive={passive}
         />
-        <StatusBar context={page?.context} />
+        <StatusBar context={page?.context} onShowChanges={files.showChanges} />
         </div>
       </div>
     </div>
