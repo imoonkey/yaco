@@ -227,6 +227,7 @@ export async function openAgentSession(
   resumeId?: string,
 ): Promise<OpenedSession> {
   assertKnownAgentProvider(provider)
+  if (!existsSync(cwd)) throw new Error(`the folder does not exist: ${cwd}`)
   const requested = name || buildDefaultSessionName(provider)
   validateSessionName(requested)
   const handle = await reserveHandle(requested)
@@ -268,6 +269,7 @@ async function openWithHandle(
   let exitCode: number | null = null
   let stderr = ''
   proc.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString() })
+  proc.on('error', (err) => { stderr += err.message })
   proc.on('close', (code) => { exitCode = code ?? 1 })
 
   const poll = async <T>(look: (state: AgentSessionState) => T | null | Promise<T | null>, limitMs: number): Promise<T> => {

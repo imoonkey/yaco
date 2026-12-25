@@ -72,6 +72,16 @@ echo '${state('back')}' | sed 's/id-back/sid/' > '${paths.dir}'/sessions/back.js
     expect(argv()).toEqual(['agent start claude --json --resume id-back -n back', `agent start codex --json --resume sid -n ${handle}`])
   })
 
+  it('says at once that the folder is gone', async () => {
+    const gone = join(paths.dir, 'gone')
+    await expect(startAgentSession('claude', 'x', gone)).rejects.toThrow(`the folder does not exist: ${gone}`)
+  })
+
+  it('says at once that the CLI cannot start', async () => {
+    rmSync(join(paths.dir, 'yaco'))
+    await expect(startAgentSession('claude', 'x', paths.dir)).rejects.toThrow('ENOENT')
+  })
+
   it('opens the session when tmux has it, before the provider runs', async () => {
     const pane = join(paths.dir, 'pane'), go = join(paths.dir, 'go')
     script('tmux', `[ "$*" = "show-options -v -t =back: mouse" ] && [ -f '${pane}' ] && echo on`)
