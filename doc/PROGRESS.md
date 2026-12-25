@@ -1,3 +1,12 @@
+## 2026-12-24: Sessions that stop at the usage limit
+
+- The session list says "Usage limit", with the reset time. In place of a "Your turn" for each session, the bell has one row for all, with one toast and one push for each limit.
+- **Continue all** in that row, or `yaco agent continue --all`, closes the menu of Claude with Escape and sends one message. It never chooses the paid credits. An agent can continue its own children.
+- `yaco agent wait --idle` ends with `RATE_LIMIT` for such a session. Before, it returned as if the session was done, with no answer.
+- **Fix:** a subagent that failed, for example at the limit, made its parent idle while the parent worked.
+- **Fix:** a session could stay "processing" after a failed turn.
+- -> See: [state-contract.md](main/cli/state-contract.md#yaco-agent-continue), [notifications.md](main/app/ui/notifications.md)
+
 ## 2026-12-24: Last fixes for 0.2.0
 
 - What is typed while a new agent starts waits for its input box. If it cannot be sent, the page offers it for copying.

@@ -24,6 +24,7 @@ import { parseFailure, runYacoJson, spawnOutput } from './yaco-cli'
 import {
   YACO_AGENT_COMMAND_TIMEOUT_MS,
   YACO_AGENT_SEND_IMAGE_TIMEOUT_MS,
+  YACO_AGENT_CONTINUE_TIMEOUT_MS,
   YACO_AGENT_SEND_TIMEOUT_MS,
   YACO_AGENT_STATUS_TIMEOUT_MS,
   AGENT_SESSIONS_DIR,
@@ -153,6 +154,11 @@ export async function interruptAgentSession(handle: string): Promise<boolean> {
     YACO_AGENT_SEND_TIMEOUT_MS, // It waits for a send of the same session.
   )
   return (data as { interrupted: boolean }).interrupted
+}
+
+export async function continueStoppedSessions(handles: string[]): Promise<void> {
+  handles.forEach(validateSessionName)
+  await runYacoJson(['agent', 'continue', ...handles, '--json'], YACO_AGENT_CONTINUE_TIMEOUT_MS)
 }
 
 export async function answerAgentSession(handle: string, request: { id: unknown; answers?: unknown; decision?: unknown }): Promise<boolean> {

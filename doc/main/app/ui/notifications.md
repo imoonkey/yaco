@@ -92,6 +92,7 @@ Recompute triggers: session fs-watch, task fs-watch, pin change
 |---|---|---|---|---|
 | `session_crashed` | →crashed | `session_crashed:<proj>::<s>:<statusEnteredAt>` | critical | immediate |
 | `session_blocked` | →blocked | `session_blocked:…:<statusEnteredAt>` | action | debounced session edge (`EDGE_DEBOUNCE_MS` = 1.5s held since `statusEnteredAt`) |
+| `session_limit` | the first session that a usage limit stops | `session_limit:<day>:<text of the provider>` | action | immediate |
 | `task_blocked` | task→blocked | `task_blocked:<proj>::<id>:<stateEnteredAt>` | action | immediate |
 | `session_idle` | active→idle | `session_idle:…:<statusEnteredAt>` | handoff(owned)/fyi(deleg); payload has `userAt` | debounced session edge (`EDGE_DEBOUNCE_MS` = 1.5s) + fixed ≥`MIN_PROCESSING_MS` (1.5s) work span (`idleAt − activeSince`) |
 | `task_done` | task→done | `task_done:…:<stateEnteredAt>` | handoff | immediate |
@@ -101,6 +102,12 @@ only interrupt-derived `idle` corrections with `idleReason:'interrupted'`; the
 engine skips live `session_idle` edge creation for that generation, boot
 reconciliation does not create a missing idle event for it, and the projector
 hides only the current interrupted idle generation. Older normal idle history for the same session remains visible.
+
+**Usage limit.** An idle with `idleReason:'limit'` is silent in the same way. All sessions that stopped with the
+same text make one `needsYou` item (`limitItems`, subject `sessions`), which interrupts once: one toast and one push for the limit, no
+speech. More sessions that stop, or one that stops again after a continue too early, change only the number. The row has
+**Continue all** (`POST /api/sessions/continue-stopped`). It counts in the global badge only, and goes when no session is
+stopped. A stopped agent still counts as work of its parent, so the parent is not "Agents finished".
 
 **Boot reconciliation.** An empty cache cannot mean "no edges happened" — a
 crash/block while the server was down must surface. On startup the engine treats
@@ -192,6 +199,7 @@ and flowed through the existing session-state read — no app-side `~/.claude` /
 | `Has a question` | hook `tool_input.questions[0].question` — Claude `AskUserQuestion` + Codex `request_user_input`, identical shape |
 | `Needs approval` | `${tool_name}: ${arg}` from the gating hook `tool_input` (`command` / `file_path` / `cmd`); bare tool name only when no arg |
 | `Your turn` (idle), `Replied` (works on) | the agent's final-message opening on `Stop` / `StopFailure`: Claude reads the hook-provided transcript tail; Codex resolves the rollout log from `sessionId` and reads the last `final_answer` |
+| `Usage limit` | the text of the provider, with the reset time |
 | `Done` / `Blocked` (task) | the task title (`Task.title \|\| id`), set in `readTasks` |
 | `Crashed (exit N)` | — `notice` ignored; the exit code is already in the label |
 

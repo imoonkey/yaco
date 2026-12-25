@@ -304,6 +304,12 @@ export class AttentionEngine {
       if (!liveSessionKeys.has(key)) { this.sessionCache.delete(key); this.clearWakeTimer(key) }
     }
 
+    for (const { type, generation, subject, meta, tsMs } of openAndReviewGenerations(snapshot)) {
+      if (type !== 'session_limit' || this.knownGenerations.has(generation) || this.liveEdgeGenerations.has(generation)) continue
+      await this.appendEdge(subject.project, type, generation, subject, meta, tsMs)
+      this.noteEdge(type, generation, false)
+    }
+
     const liveTaskKeys = new Set<string>()
     for (const t of snapshot.tasks) {
       const key = sKey(t.project, t.id)
@@ -416,6 +422,7 @@ export class AttentionEngine {
       kind: type,
       ...(subject.kind === 'session'
         ? { sessionId: subject.sessionName, payload: { sessionName: subject.sessionName, ...meta } }
+        : subject.kind === 'sessions' ? { payload: { sessions: subject.sessions, ...meta } }
         : { taskId: subject.taskId, payload: { taskId: subject.taskId, agents: subject.sessionNames, ...meta } }),
     })
   }

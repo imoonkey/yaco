@@ -9,6 +9,7 @@ import {
   type LiveSession,
   type LiveTask,
   type Watermarks,
+  workBelowEndedAt,
 } from '../attention-projection'
 import type { YacoEvent } from '../eventsLog'
 
@@ -584,6 +585,33 @@ describe('REVIEW — session_idle owner routing', () => {
     expect(snap.ready).toHaveLength(0)
     expect(snap.recent.some((r) => r.generation === sessionGenerationId('session_idle', 'proj', 's', 'T1'))).toBe(true)
     expect(snap.recent.some((r) => r.generation === sessionGenerationId('session_idle', 'proj', 's', 'T2'))).toBe(false)
+  })
+
+  const TEXT = "You've hit your weekly limit · resets Dec 26, 4pm"
+  const stopped = (name: string, at: string, extra: Partial<LiveSession> = {}) =>
+    sess({ name, status: 'idle', idleReason: 'limit', statusEnteredAt: at, notice: TEXT, ...extra })
+
+  it('sessions that one usage limit stopped are one row, and none is your turn', () => {
+    const at = '2026-06-10T00:00:05.000Z'
+    const snap = projectAttention(input({
+      events: [idleEvent(at, at)],
+      sessions: [
+        stopped('later', '2026-06-10T00:00:30.000Z', { project: 'other', spawnedBy: 'agent' }),
+        stopped('s', at, { spawnedBy: 'user:web' }),
+        stopped('short', at, { notice: 'Another limit' }),
+      ],
+    }))
+    expect(snap.ready).toEqual([])
+    expect(snap.needsYou.map(({ title, message, subject }) => [title, message, subject.kind === 'sessions' && subject.sessions])).toEqual([
+      ['Usage limit', TEXT, [{ project: 'proj', name: 's' }, { project: 'other', name: 'later' }]],
+      ['Usage limit', 'Another limit', [{ project: 'proj', name: 'short' }]],
+    ])
+    expect(snap.global.count).toBe(2)
+    expect(snap.badgesByProject).toEqual({})
+  })
+
+  it('a parent whose agent stopped at the limit is not finished', () => {
+    expect(workBelowEndedAt('p', [stopped('child', '2026-06-10T00:00:05.000Z', { parentSession: 'p' })])).toBeNull()
   })
 
   it('delegated idle (agent-spawned, unpinned) → FYI: never Ready, only history', () => {

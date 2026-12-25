@@ -15,7 +15,7 @@ interface Pending {
 type Deliver = (item: PushItem, shownOn: ReadonlySet<string>) => Promise<void>
 
 function isPushItem(item: AttentionItem): item is PushItem {
-  return item.type === 'session_blocked' || item.type === 'session_idle'
+  return item.type === 'session_blocked' || item.type === 'session_idle' || item.type === 'session_limit'
 }
 
 function pushItems(snapshot: AttentionSnapshot): PushItem[] {

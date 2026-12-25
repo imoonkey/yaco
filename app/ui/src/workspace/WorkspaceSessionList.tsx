@@ -14,7 +14,7 @@ import { STARTING_SESSION_PREFIX } from './useWorkspaceSessions'
 import { SearchHighlightedText } from './SearchHighlightedText'
 import { fieldMatch, type SearchMatch } from './sessionSearch'
 import { namesWorktree } from './sessionGroups'
-import type { AgentSession, BlockReason, SessionStatus } from '../types'
+import type { AgentSession, BlockReason } from '../types'
 import type { AttentionBadge } from '../hooks/useAttention'
 import { isImeKey } from '../lib/typing'
 
@@ -28,7 +28,8 @@ const PIN_ICON_STYLE: React.CSSProperties = { transform: 'rotate(45deg)', transf
 
 const continueProviders = startableProviders.filter(provider => provider !== 'shell')
 
-function stateKind(status: SessionStatus, yourTurn: boolean): StateKind {
+function stateKind({ status, idleReason }: AgentSession, yourTurn: boolean): StateKind {
+  if (idleReason === 'limit') return 'stopped'
   if (status === 'blocked') return 'waits'
   if (status === 'crashed' || status === 'starting') return status
   if (status === 'processing') return 'works'
@@ -44,6 +45,7 @@ const BLOCK_REASON_LABEL: Record<BlockReason, string> = {
 // eslint-disable-next-line react-refresh/only-export-components
 export function waitLabel(session: AgentSession): string | null {
   if (session.status === 'blocked') return session.blockReason ? BLOCK_REASON_LABEL[session.blockReason] : 'Needs you'
+  if (session.idleReason === 'limit') return 'Usage limit'
   return session.status === 'crashed' ? `Crashed (exit ${session.exitCode ?? '?'})` : null
 }
 
@@ -222,7 +224,7 @@ export function SessionItem({
           <ChevronRight size={12} aria-hidden="true" style={{ transform: collapsed ? undefined : 'rotate(90deg)' }} />
         </button>
       ) : <span className="shrink-0 w-3.5" />}
-      <StateMark kind={stateKind(session.status, yourTurn)} label={lead ? (session.status === 'blocked' ? `blocked: ${lead}` : lead) : yourTurn ? (session.status === 'idle' ? 'Your turn' : 'Replied') : session.status} />
+      <StateMark kind={stateKind(session, yourTurn)} label={lead ? (session.status === 'blocked' ? `blocked: ${lead}` : lead) : yourTurn ? (session.status === 'idle' ? 'Your turn' : 'Replied') : session.status} />
       {renaming ? (
         <input
           ref={inputRef}

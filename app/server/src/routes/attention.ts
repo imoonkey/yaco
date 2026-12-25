@@ -103,7 +103,7 @@ app.post('/clear', async (c) => {
 })
 
 function needsYouKey(it: AttentionItem): string {
-  return it.subject.kind === 'session' ? it.subject.sessionName : it.subject.taskId
+  return it.subject.kind === 'session' ? it.subject.sessionName : it.subject.kind === 'task' ? it.subject.taskId : it.type
 }
 
 app.post('/dismiss', async (c) => {
@@ -113,8 +113,8 @@ app.post('/dismiss', async (c) => {
   if (typeof project !== 'string' || !project) {
     return fail(c, 400, 'project must be a non-empty string')
   }
-  if (kind !== 'session' && kind !== 'task') {
-    return fail(c, 400, "kind must be 'session' | 'task'")
+  if (kind !== 'session' && kind !== 'task' && kind !== 'sessions') {
+    return fail(c, 400, "kind must be 'session' | 'task' | 'sessions'")
   }
   if (typeof key !== 'string' || !key) {
     return fail(c, 400, 'key must be a non-empty string')
