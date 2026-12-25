@@ -64,6 +64,7 @@ beforeAll(async () => {
   // The path of the tmux socket has about 100 characters at most, so not the long folder of macOS.
   home = await mkdtemp('/tmp/yaco-ws-')
   await chmod(home, 0o775)
+  tmux('new-session', '-d', '-s', 'keep', 'sleep 600') // Else the server ends with the last session of a test.
   port = await freePort()
   child = spawn(process.execPath, ['--conditions=development', '--import', 'tsx', 'src/index.ts'], {
     cwd: SERVER_ROOT,
@@ -91,6 +92,7 @@ afterAll(async () => {
     await new Promise<void>((resolveExit) => child.once('exit', () => resolveExit()))
     clearTimeout(force)
   }
+  tmux('kill-server')
   await rm(home, { recursive: true, force: true })
 })
 
