@@ -5,7 +5,8 @@ import { python } from '@codemirror/lang-python'
 import { languages } from '@codemirror/language-data'
 import { LanguageDescription } from '@codemirror/language'
 import { classHighlighter, highlightCode } from '@lezer/highlight'
-import { marked, type Tokens } from 'marked'
+import { Marked, Renderer, type Tokens } from 'marked'
+import { cjkMarkdown } from '../lib/cjk'
 import { toLf } from '../lib/lineEnds'
 
 // Mermaid is about 500 KB, so not in the main bundle. A failed import (a redeploy under an open
@@ -201,8 +202,10 @@ function renderFrontmatter(yaml: string): string {
   return `<div class="markdown-frontmatter">${table}</div>`
 }
 
+const marked = new Marked(cjkMarkdown)
+
 function createMarkdownRenderer() {
-  const renderer = new marked.Renderer()
+  const renderer = new Renderer()
 
   renderer.code = ({ text, lang }: Tokens.Code) => {
     if (lang?.toLowerCase() === 'mermaid') {
@@ -212,13 +215,13 @@ function createMarkdownRenderer() {
   }
 
   renderer.table = (token: Tokens.Table) => {
-    const original = marked.Renderer.prototype.table.call(renderer, token)
+    const original = Renderer.prototype.table.call(renderer, token)
     return `<div class="table-scroll">${original}</div>`
   }
 
   // The `/discuss` convention: **Q{n}** or **A{n}**, with a <mark> in the newest round.
   renderer.blockquote = (token: Tokens.Blockquote) => {
-    const html = marked.Renderer.prototype.blockquote.call(renderer, token)
+    const html = Renderer.prototype.blockquote.call(renderer, token)
     const marker = /^<blockquote>\s*<p>(<mark>)?<strong>(Q|A)\d/.exec(html)
     if (!marker) return html
     const base = marker[2] === 'Q' ? 'discuss-q' : 'discuss-a'

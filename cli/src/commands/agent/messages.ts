@@ -5,7 +5,7 @@ import {
   type MessagesRange,
 } from "../../lib/core/agent/providers/message-read.ts";
 import { isErr } from "../../lib/core/result.ts";
-import { isValidSessionHandle, validateName } from "../../lib/core/agent/model.ts";
+import { isValidSessionHandle, validateName, wholeChars } from "../../lib/core/agent/model.ts";
 import { sessionLogs, sourceOf, type SessionLogs } from "../../lib/core/agent/providers/session-logs.ts";
 import { readState } from "../../lib/core/agent/session-state.ts";
 import { runHistory } from "./history.ts";
@@ -168,7 +168,7 @@ type MessageRow = MessageMeta & Partial<Pick<MessageFull, "text">>;
 function toMeta(row: MessageFull, { preview, full, ts }: Extract<MessagesMode, { kind: "meta" }>): MessageRow {
   const meta: MessageRow = { index: row.index, role: row.role, types: row.types, chars: row.chars };
   if (ts && row.ts !== null) meta.ts = row.ts;
-  if (preview !== undefined) meta.preview = collapse(row.text).slice(0, preview);
+  if (preview !== undefined) meta.preview = wholeChars(collapse(row.text).slice(0, preview));
   if (full) meta.text = row.text;
   return meta;
 }

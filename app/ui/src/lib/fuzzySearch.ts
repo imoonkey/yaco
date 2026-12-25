@@ -1,5 +1,6 @@
 import { Fzf, byLengthAsc, extendedMatch } from 'fzf'
 import type { FzfResultItem, Tiebreaker } from 'fzf'
+import { foldWidth } from './cjk'
 import { indexPaths, isScored, maxScore, plainTerms, scoreTerm, type PathIndex, type Term } from './fuzzyScore'
 
 export type SearchEntry = { name: string; path: string; type: 'file' | 'dir' }
@@ -22,7 +23,7 @@ const MAX_RESULTS = 30
 
 function find(files: SearchEntry[], query: string, recentFiles: string[]): FzfResultItem<SearchEntry>[] {
   return new Fzf(files, {
-    selector: (entry: SearchEntry) => entry.path,
+    selector: (entry: SearchEntry) => foldWidth(entry.path),
     tiebreakers: [byRecency(recentFiles), byLengthAsc],
     limit: MAX_RESULTS,
     forward: query.includes('/'),
@@ -82,7 +83,7 @@ export function fuzzySearch(
   query: string,
   recentFiles: string[],
 ): FuzzyResult[] {
-  const trimmed = query.trim()
+  const trimmed = foldWidth(query.trim())
   if (!trimmed) {
     const fileMap = new Map(files.map(f => [f.path, f]))
     const seen = new Set<string>()

@@ -46,3 +46,16 @@ it('shows the reason of the server', async () => {
   expect(await screen.findByText('path is not an existing directory: /x')).toBeTruthy()
   expect(onAdded).not.toHaveBeenCalled()
 })
+
+it('asks for a name when the name of the folder is not possible', async () => {
+  const onAdded = vi.fn()
+  render(<AddProjectDialog onAdded={onAdded} onClose={vi.fn()} />)
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '~/项目' } })
+  const name = screen.getByRole('textbox', { name: 'Name' })
+  fireEvent.change(name, { target: { value: 'xiangmu' } })
+  fireEvent.keyDown(name, { key: 'Enter', isComposing: true })
+  expect(api.addProject).not.toHaveBeenCalled()
+  fireEvent.keyDown(name, { key: 'Enter' })
+  await waitFor(() => expect(onAdded).toHaveBeenCalledWith('xiangmu'))
+  expect(api.addProject).toHaveBeenCalledWith('xiangmu', '~/项目')
+})

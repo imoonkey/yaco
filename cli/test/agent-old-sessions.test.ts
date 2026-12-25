@@ -237,6 +237,14 @@ describe("agent history", () => {
     expect(find("приветприветпривет zzqq")).toEqual([]);
   }, 10_000);
 
+  it("a cut leaves no half of a character", () => {
+    const words = `${"🙂".repeat(100)}错误码${"🙂".repeat(100)}`;
+    claude(far, SPACED, "2026-12-01", null, [["user", text(`一${words}`)]]);
+    const { match } = json("history", "--path", far, "--grep", "错误码").rows[0];
+    expect(match.text).toMatch(/^…🙂+错误码🙂+…$/u);
+    expect(json("messages", SPACED, "--preview=2")[0].preview).toBe("一");
+  });
+
   it("--grep finds a match beside a log that it cannot read", () => {
     const newest = join(home, ".codex", "sessions", "2026", "11", "20", `rollout-2026-11-21T10-00-00-${CODEX}_seg.jsonl`);
     writeFileSync(newest, "{}\n");

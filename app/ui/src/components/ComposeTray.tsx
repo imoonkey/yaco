@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import { X, Mic, Square, LoaderCircle, Wand } from 'lucide-react'
 import { DialogShell } from './DialogShell'
 import { TargetSelector } from './TargetSelector'
+import { isImeKey } from '../lib/typing'
 import { spliceText, type TextSelection } from '../lib/spliceText'
 import type { VoiceInstance } from './GlobalVoiceControl'
 import type {
@@ -224,7 +225,7 @@ export function ComposeTray({
             if (formatNote !== null) setFormatNote(null)
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !isImeKey(e.nativeEvent)) {
               e.preventDefault()
               handleConfirm()
             }

@@ -194,6 +194,9 @@ export function stripAnsi(text: string): string {
     .replace(CONTROL_CHARS_REGEX, "");
 }
 
+/** A cut can leave one half of a character, which is no valid UTF-8. */
+export const wholeChars = (text: string): string => text.replace(/\p{Cs}/gu, "");
+
 export const NOTICE_MAX = 2000;
 
 export function clampNotice(text: string, max = NOTICE_MAX): string {
