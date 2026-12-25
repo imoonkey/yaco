@@ -17,6 +17,7 @@ import { chatOwner, getChatSession, joinDraft, updateChatSession, useChatSession
 import { hasFailed, isAnswered, isCommand, isCommandText, isCovered, isPrompt, lastEvent, unsettled, type ChatItem, type Transcript } from './transcript'
 import { TerminalNote } from './TerminalNote'
 import { useChatTranscript } from './useChatTranscript'
+import { QuoteButton } from './QuoteButton'
 import { useMenu } from './useMenu'
 import { useSuggestion } from './useSuggestion'
 import type { ChatFiles } from './useChatFiles'
@@ -112,6 +113,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
     if (hadFocus && !isTypingEarly()) focusComposer(name)
   }, [name, isLoaded, visible, composed])
 
+  const rootRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<MessageListHandle>(null)
   const seenEndRequests = useRef(endRequests)
   useEffect(() => {
@@ -254,7 +256,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
   const alert = error ?? imageError
 
   return (
-    <div {...drop} data-terminal-surface data-testid="chat-view" className="chat-view h-full w-full flex flex-col" style={{ backgroundColor: 'var(--sol-editor-bg)' }}>
+    <div ref={rootRef} {...drop} data-terminal-surface data-testid="chat-view" className="chat-view relative h-full w-full flex flex-col" style={{ backgroundColor: 'var(--sol-editor-bg)' }}>
       {page
         ? (
           <MessageList
@@ -269,6 +271,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
             {failed ? 'Cannot load the chat. Trying again…' : 'Loading chat…'}
           </div>
         )}
+      {page && openAgent === null && status !== 'crashed' && <QuoteButton handle={name} rootRef={rootRef} />}
       {status === 'idle' && page && current && sent.every(m => isCovered(m, page)) && sent.map(m => m.state === 'pending' && <ConfirmTimer key={m.id} handle={name} id={m.id} />)}
       <div className="chat-column w-full shrink-0 flex flex-col gap-2 px-2 pt-1 chat-foot">
         {status === 'blocked' && <PromptCard session={session} visible={visible} focused={visible && focused} onOpenAgent={setOpenAgent} onSendAfter={page && !sending && !stopping ? first => void send(undefined, first) : null} />}

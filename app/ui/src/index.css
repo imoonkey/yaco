@@ -672,6 +672,9 @@
   border: 1px solid color-mix(in srgb, var(--sol-text-dim) 30%, transparent);
   box-shadow: var(--elevation-2);
 }
+/* Below the end of the selection: above it a phone has its own menu. */
+.chat-quote { position: absolute; z-index: 5; height: 28px; padding: 0 10px; margin-top: 6px; transform: translateX(-100%); min-width: max-content; }
+@media (pointer: coarse) { .chat-quote { height: 40px; padding: 0 16px; margin-top: 28px; left: 50% !important; transform: translateX(-50%); } }
 /* An open question gets lower, and never goes over the prompt bar. */
 .chat-foot { padding-bottom: 12px; max-height: calc(100cqh - 34px); }
 .chat-foot > :not(.chat-question) { flex-shrink: 0; }
