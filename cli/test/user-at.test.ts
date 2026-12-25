@@ -43,6 +43,8 @@ it.each([
   ["text of the user in Chinese", "继续", true],
   ["text of the user that quotes a message of an agent", `${agent}\nwhat is this?`, true],
   ["a message of another agent", agent, false],
+  ["a message of another Claude session", 'Another Claude session sent a message:\n<cross-session-message from="uds:/s" from-name="w-1">\ndone\n</cross-session-message>', false],
+  ["one that comes during a turn", '<cross-session-message from="uds:/s" from-name="w-1">\ndone\n</cross-session-message>', false],
   ["the end of a background task", "<task-notification>\n<task-id>b1</task-id>\n</task-notification>", false],
 ])("%s", async (_, prompt, expected) => {
   await hook("UserPromptSubmit", { prompt });
