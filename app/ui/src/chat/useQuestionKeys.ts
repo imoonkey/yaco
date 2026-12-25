@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react'
+import { isImeKey } from '../lib/typing'
 
 const TEXT_FIELD = 'textarea, input:not([type="radio"], [type="checkbox"])'
 
@@ -20,7 +21,7 @@ export function useQuestionKeys(cardRef: RefObject<HTMLElement | null>, enabled:
     if (!enabled) return
     const onKeyDown = (e: KeyboardEvent) => {
       const at = document.activeElement!
-      if (e.defaultPrevented || e.repeat || e.isComposing || e.altKey || e.shiftKey) return
+      if (e.defaultPrevented || e.repeat || isImeKey(e) || e.altKey || e.shiftKey) return
       const isEmpty = isEmptyComposer(at, cardRef.current!)
       if (at !== document.body && !isEmpty && !cardRef.current!.contains(at)) return
       const isMod = e.metaKey || e.ctrlKey

@@ -269,6 +269,8 @@ describe('several questions', () => {
     expect(key('1')).toBe(false)
     expect(shown()).toContain('Side')
     expect(key('a')).toBe(true)
+    expect(key('1', { keyCode: 229 })).toBe(true)
+    expect(shown()).toContain('Side')
     expect(document.activeElement).toBe(screen.getByLabelText('Message'))
   })
 

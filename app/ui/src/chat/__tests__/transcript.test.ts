@@ -44,6 +44,9 @@ describe('live items', () => {
     const notice = (offset: number, text: string): ChatItem => ({ key: `${offset}:0`, ts: null, kind: 'notice', text })
     expect(offsets(liveItems([user(20, '/rename x'), notice(30, 'Session renamed to: x'), user(40, '/model'), notice(50, 'Set model to Opus')]))).toEqual([30, 50])
     expect(offsets(liveItems([user(20, '/model'), notice(30, 'Kept model as `Haiku 5.5`'), reply(40)]))).toEqual([40])
+    expect(offsets(liveItems([user(20, '/model'), notice(30, 'Background command "x" completed')]))).toEqual([20, 30])
+    const frozen = { end: 20, sent: [], preview: null }
+    expect(visibleTail(page(0, 40, [reply(10), user(20, '/model'), notice(30, 'Kept model as `Haiku 5.5`')]), [], null, frozen).hasNew).toBe(false)
     expect(offsets(liveItems([user(20, '/model'), reply(30), user(40, '/compact'), notice(50, 'Compacted'), user(60, '/rename x')]))).toEqual([20, 30, 40, 50, 60])
   })
   it('do not settle less: a message that was taken back has arrived, and the one after it waits', () => {

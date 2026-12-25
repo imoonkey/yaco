@@ -170,8 +170,13 @@ describe('useWorkspaceSessionSection', () => {
       expect(names()).toEqual(['a', 'b'])
       act(() => { vi.advanceTimersByTime(200) })
       expect(names()).toEqual(['b', 'a'])
-      fireEvent.pointerMove(list, { pointerType: 'mouse' })
+      fireEvent.wheel(list)
       rerender(<Harness sessions={[a, b]} />)
+      expect(names()).toEqual(['b', 'a'])
+      // A finger is on the list too: only its end counts.
+      fireEvent.touchStart(list)
+      fireEvent.pointerMove(list, { pointerType: 'mouse' })
+      act(() => { vi.advanceTimersByTime(4000) })
       expect(names()).toEqual(['b', 'a'])
     } finally { vi.useRealTimers() }
   })

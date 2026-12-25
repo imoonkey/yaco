@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type TouchEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type TouchEvent, type WheelEvent } from 'react'
 import { holdPlaces, type PlacedRow } from './sessionGroups'
 
 /** The click of a touch comes after the finger has left. */
@@ -35,10 +35,10 @@ export function useHeldRows(fresh: PlacedRow[], searchText: string) {
   }, [])
   const settle = useCallback(() => setHeld(current => current && { ...current, rows: [] }), [])
 
-  const holdForMouse = useCallback((event: PointerEvent) => {
-    if (event.pointerType === 'touch') return
+  const holdForMouse = useCallback((event: PointerEvent | WheelEvent) => {
+    if ('pointerType' in event && event.pointerType === 'touch') return
     hold()
-    timer.current = setTimeout(release, REST_MS)
+    if (touched.current.size === 0) timer.current = setTimeout(release, REST_MS)
   }, [hold, release])
 
   // A list that goes away gets no leave event.
@@ -48,6 +48,7 @@ export function useHeldRows(fresh: PlacedRow[], searchText: string) {
     ref,
     onPointerEnter: holdForMouse,
     onPointerMove: holdForMouse,
+    onWheel: holdForMouse,
     onPointerLeave: (event: PointerEvent) => { if (event.pointerType !== 'touch') release() },
     onTouchStart: ({ target }: TouchEvent) => {
       hold()
