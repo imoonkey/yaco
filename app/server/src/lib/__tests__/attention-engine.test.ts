@@ -221,7 +221,10 @@ it('an ack during the first pass shows after it, without the safety tick', async
 it('a start that fails is tried again by the next signal', async () => {
   const { state, engine } = harness({ sessions: [sess({ name: 'w', status: 'blocked', statusEnteredAt: ISO(900_000) })] })
   state.throwOnNextAppend = true
-  await expect(engine.start()).rejects.toThrow('append failed')
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  await engine.start()
+  expect(log).toHaveBeenCalledOnce()
+  log.mockRestore()
   await engine.recompute()
   expect(state.lastSnapshot?.needsYou).toMatchObject([{ subject: { sessionName: 'w' }, interrupt: false }])
   engine.stop()

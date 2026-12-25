@@ -143,7 +143,7 @@ export class AttentionEngine {
   async start(): Promise<void> {
     this.safetyTimer = setInterval(() => void this.wake(), SAFETY_TICK_MS)
     this.safetyTimer.unref?.()
-    await this.recompute()
+    await this.wake()
   }
 
   stop(): void {

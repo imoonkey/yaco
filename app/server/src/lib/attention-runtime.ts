@@ -166,7 +166,7 @@ export async function startAttentionEngine(): Promise<void> {
     dismissActGen: addDismissedActGeneration,
     removeDismissedActGen: removeDismissed,
   })
-  await engine.start().catch((err: unknown) => console.error('[attention] the first pass failed, the next one tries again:', err))
+  await engine.start()
 }
 
 export function stopAttentionEngine(): void {
