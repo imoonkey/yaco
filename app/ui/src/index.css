@@ -1259,10 +1259,11 @@ button, input, textarea, select { text-rendering: inherit; }
 .workspace-tree { width: calc(100% - 8px); height: calc(100% - 4px); margin: 0 4px 4px; }
 .workspace-tree .section-header-bar { border-top-color: transparent; border-radius: calc(5px * var(--round)); }
 .workspace-tree .resize-handle:not(.pane-sheet *) { background: none; }
-.workspace-tree .resize-handle-v:not(.pane-sheet *) { width: 4px; }
-.workspace-tree .resize-handle-h:not(.pane-sheet *) { height: 4px; }
-.workspace-tree .resize-handle-v:not(.pane-sheet *)::after { inset: 0 1px; border-radius: 1px; }
-.workspace-tree .resize-handle-h:not(.pane-sheet *)::after { inset: 1px 0; border-radius: 1px; }
+.workspace-tree .resize-handle-v:not(.pane-sheet *) { width: 2px; }
+.workspace-tree .resize-handle-h:not(.pane-sheet *) { height: 2px; }
+.workspace-tree .resize-handle-v:not(.pane-sheet *)::before { inset: 0 -5px; }
+.workspace-tree .resize-handle-h:not(.pane-sheet *)::before { inset: -5px 0; }
+.workspace-tree .resize-handle:not(.pane-sheet *)::after { inset: 0; border-radius: 1px; }
 /* In these themes a section header has the color of the ground: a line parts two sections, on the
    handle between them, or on the second header if a folded section left no handle. */
 :root[data-skin] .workspace-tree :is([role="navigation"], [role="complementary"]) > .resize-handle-h:not(.pane-sheet + *, :has(+ .pane-sheet)),
