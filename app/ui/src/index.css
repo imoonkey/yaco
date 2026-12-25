@@ -1604,6 +1604,11 @@ button, input, textarea, select { text-rendering: inherit; }
 .session-row[data-lines="2"] { height: 39px; }
 .session-row[data-lines="3"] { height: 53px; }
 .session-end { position: relative; }
+/* In a narrow line the name of the worktree gives way first, down to nothing, and then that of
+   the session. The factor is so large that the latter loses no part of a pixel before. */
+.session-line-end { flex-shrink: 100000; }
+.session-meta > :not(.session-worktree) { flex-shrink: 0; }
+.session-worktree { display: grid; grid-template-columns: minmax(0, max-content) auto; }
 /* Pin and kill are over the meta data. They are transparent and not absent, so the Tab key reaches them. */
 .session-actions { position: absolute; inset-block: 0; right: 0; display: flex; align-items: center; gap: 2px; opacity: 0; }
 .session-action { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 18px; border-radius: calc(4px * var(--round)); cursor: pointer; }

@@ -168,6 +168,7 @@ export function SessionItem({
   const since = waitSince ?? Date.parse(session.statusEnteredAt ?? '')
   const compact = lines === 1
   const worktreeName = startAtHit(worktreeSnippet?.text ?? session.worktree ?? '', (worktreeSnippet ?? worktreeMatch)?.positions)
+  const showsWorktree = !!session.worktree && !namesWorktree(session)
   const summaryNode = summaryText && (
     <SearchHighlightedText text={summaryText} positions={summaryPositions} />
   )
@@ -233,11 +234,11 @@ export function SessionItem({
         />
       ) : (
         <div className="min-w-0 flex-1">
-          <div className="@container flex items-center gap-1.5 h-[18px]">
+          <div className="flex items-center gap-1.5 h-[18px]">
             {isPlaceholder ? (
               <span className="font-medium" style={{ color: companionColor }}>{displayName}</span>
             ) : (
-              <span className={`truncate ${compact ? 'min-w-0 max-w-[75%]' : 'min-w-0'}`} title={newName ?? session.name}>
+              <span className={`truncate ${compact && !showsWorktree ? 'min-w-0 max-w-[75%]' : 'min-w-0'}`} title={newName ?? session.name}>
                 <SearchHighlightedText text={newName ?? session.name} positions={newName ? undefined : nameMatch?.positions} className={waits ? 'font-semibold' : 'font-medium'} />
               </span>
             )}
@@ -264,23 +265,23 @@ export function SessionItem({
               </span>
             )}
             {compact && <span className="min-w-0 flex-1 truncate text-ui-sm" style={{ color: companionColor }} title={notice ?? lead ?? ask ?? undefined}>{says}</span>}
-            <span className="ml-auto shrink-0 flex items-center gap-1">
+            <span className="session-line-end ml-auto flex items-center gap-1">
               {rollupBadge && <BadgeCount count={rollupBadge.count} color={rollupBadge.color} />}
               {!isPlaceholder && (
                 <span className="session-end">
                   <span className="session-meta flex items-center gap-1 text-ui-xs tabular-nums" style={{ color: companionColor }}>
                     {pinned && <Pin size={10} aria-label="Pinned" style={PIN_ICON_STYLE} />}
                     {session.worktree && (
-                      <span className="flex items-center gap-1" title={session.worktree}>
-                        {!namesWorktree(session) && (
-                          <span aria-hidden="true" className="truncate max-w-[min(14ch,30cqi)]">
+                      <span className={`items-center gap-1 ${showsWorktree ? 'session-worktree' : 'flex'}`} title={session.worktree}>
+                        {showsWorktree && (
+                          <span aria-hidden="true" className="truncate max-w-[14ch]">
                             <SearchHighlightedText {...worktreeName} />
                           </span>
                         )}
                         <FolderGit2 size={11} className="shrink-0" aria-label={`worktree ${session.worktree}`} />
                       </span>
                     )}
-                    <span style={{ color: isActive || focused ? 'var(--sol-blue)' : 'var(--sol-text)' }}><ProviderIcon provider={session.provider} className="w-3 h-3" /></span>
+                    <span className="w-3" style={{ color: isActive || focused ? 'var(--sol-blue)' : 'var(--sol-text)' }}><ProviderIcon provider={session.provider} className="w-3 h-3" /></span>
                     <span className="min-w-[20px] text-right" title={since ? `Since ${new Date(since).toLocaleString()}` : undefined}>{shortAge(since)}</span>
                   </span>
                   <span className="session-actions">

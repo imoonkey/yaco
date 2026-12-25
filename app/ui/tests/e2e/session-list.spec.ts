@@ -109,25 +109,30 @@ test('Quiet folds, and stays folded after a reload', async ({ page }) => {
 
 test('the worktree marks stand in one column in front of the provider, and a long name keeps to its place', async ({ page }) => {
   const long = 'a-worktree-with-a-very-long-name'
-  const worktrees: Record<string, string> = { 'works-0': 'agent-flow', 'works-1': long, 'works-2': 'works-2', 'quiet-00': long }
+  const longSession = 'a-session-with-a-name-that-is-longer-than-the-line'
+  const worktrees: Record<string, string> = { 'works-0': 'agent-flow', 'works-1': long, 'works-2': 'works-2', 'quiet-00': long, 'quiet-01': long }
   await page.route(/\/api\/sessions\?/, async (route) => {
     const response = await route.fetch()
     const all = await response.json() as { name: string }[]
-    await route.fulfill({ response, json: all.map(session => ({ ...session, worktree: worktrees[session.name.replace(/-\d+$/, '')] ?? null, summary: 'A long summary that has no room in a narrow panel, so it is cut' })) })
+    await route.fulfill({ response, json: all.map(session => ({ ...session, name: session.name.startsWith('quiet-01-') ? longSession : session.name, worktree: worktrees[session.name.replace(/-\d+$/, '')] ?? null, summary: 'A long summary that has no room in a narrow panel, so it is cut' })) })
   })
   await page.reload()
   const icons = activityPanel(page).locator('[aria-label^="worktree "]')
-  await expect(icons).toHaveCount(4)
+  await expect(icons).toHaveCount(5)
   const lefts = await icons.evaluateAll(all => all.map(el => Math.round(el.getBoundingClientRect().left)))
   expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThanOrEqual(1)
   await expect(row(page, 'works-0').getByTitle('agent-flow')).toHaveText('agent-flow')
   await expect(row(page, 'works-2').getByTitle('works-2', { exact: true })).toHaveText('')
-  const name = row(page, 'works-1').getByTitle(long)
-  expect((await name.boundingBox())!.width).toBeLessThan(130)
-  // Nothing cuts the session name while there is room for it.
-  expect(await row(page, 'works-3').locator('.truncate').first().evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
-  const title = (await row(page, 'works-1').locator('.truncate').first().boundingBox())!
-  expect(title.width).toBeGreaterThan(80)
-  expect(title.x + title.width).toBeLessThanOrEqual((await name.boundingBox())!.x)
+  const cut = (text: string, part: string) => row(page, text).locator(part).first().evaluate(el => el.scrollWidth - el.clientWidth)
+  const [sessionName, worktreeName] = ['.truncate', '.session-worktree .truncate']
+  // The worktree gives way to the session, and the summary to both.
+  for (const text of ['works-0', 'works-1', 'works-3']) expect(await cut(text, sessionName)).toBe(0)
+  expect(await cut('works-1', worktreeName)).toBeGreaterThan(0)
+  expect(await cut(longSession, sessionName)).toBeGreaterThan(0)
+  expect(await row(page, longSession).locator(worktreeName).evaluate(el => el.clientWidth)).toBe(0)
+  for (const text of ['works-1', longSession]) {
+    const title = (await row(page, text).locator(sessionName).first().boundingBox())!
+    expect(title.x + title.width).toBeLessThanOrEqual((await row(page, text).getByTitle(long).boundingBox())!.x)
+  }
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
