@@ -13,18 +13,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <link rel="preload" as="font" type="font/woff2" crossorigin href="/src/fonts/instrument-sans-latin.woff2">
     <script>
-      // The first fetch() of each URL takes the answer, which does not wait for the script of the page then.
+      // `fetchJson` takes these answers, which do not wait for the script of the page. An old one is no use.
+      window.__ahead = {};
+      setTimeout(function () { window.__ahead = {}; }, 10000);
       (function () {
-        var urls = ['/api/projects'];
+        function ask(path) {
+          window.__ahead[path] = fetch('/api' + path);
+          window.__ahead[path].catch(function () {}); // Whoever takes it gets the error.
+        }
+        ask('/projects');
         try {
-          var project = JSON.parse(localStorage.getItem('yaco-ui-state')).project;
-          if (project) urls.push('/api/sessions?project=' + encodeURIComponent(project));
+          var project = new URLSearchParams(location.search).get('project') || JSON.parse(localStorage.getItem('yaco-ui-state')).project;
+          if (project) ask('/sessions?project=' + encodeURIComponent(project));
         } catch (e) { /* no project yet */ }
-        urls.forEach(function (url) {
-          var link = document.createElement('link');
-          link.rel = 'preload'; link.as = 'fetch'; link.crossOrigin = 'anonymous'; link.href = url;
-          document.head.append(link);
-        });
       })();
     </script>
     <title>Workflow</title>

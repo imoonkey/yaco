@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { addSSEListener, useSSERefresh } from './useSSE'
+import { addSSEListener, readFailed, useSSERefresh } from './useSSE'
 import { assertOk } from '../lib/apiError'
 import { write } from '../lib/write'
 
@@ -50,6 +50,7 @@ export function usePinnedSessions(project: string): {
       .catch(err => {
         if (signal.aborted) return
         if (err instanceof DOMException && err.name === 'AbortError') return
+        readFailed()
         console.warn('[usePinnedSessions] fetch failed:', err)
       })
   }, [project, hasPendingWrite])

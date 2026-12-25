@@ -5,6 +5,7 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 
 const signals: Array<() => void> = []
 vi.mock('../../hooks/useSSE', () => ({
+  readFailed: () => {},
   useSSERefresh: (channel: string, callback: () => void) => { if (channel === 'tasks') signals.push(callback) },
 }))
 const { useTaskGraph } = await import('../../hooks/useTaskGraph')

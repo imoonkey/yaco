@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 
 let refetch: () => void
-vi.mock('../useSSE', () => ({ useSSERefresh: (_channel: string, cb: () => void) => { refetch = cb }, addSSEListener: () => () => {} }))
+vi.mock('../useSSE', () => ({ readFailed: () => {}, useSSERefresh: (_channel: string, cb: () => void) => { refetch = cb }, addSSEListener: () => () => {} }))
 
 const offerCopy = vi.hoisted(() => vi.fn())
 vi.mock('../../lib/offerCopy', () => ({ offerCopy }))

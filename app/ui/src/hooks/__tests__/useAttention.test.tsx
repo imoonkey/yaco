@@ -13,6 +13,7 @@ vi.mock('../useSSE', () => ({
     sseListeners.set(event, cb)
     return () => { sseListeners.delete(event) }
   },
+  readFailed: () => {},
   useSSERefresh: (channel: string, callback: () => void) => { sseReconnect.set(channel, callback) },
 }))
 

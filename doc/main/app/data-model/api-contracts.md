@@ -84,7 +84,7 @@ data:
 
 ### Reconnect Behavior
 
-On reconnect (`open` event of the WebSocket), all registered refresh callbacks fire to catch up on missed state.
+When the WebSocket opens, the page asks for the events that it missed (`missedMs`, above). After a failed socket or a failed read, or more than 50 s after it asked for its data, all registered refresh callbacks fire. They also fire at once at a wake.
 
 ## Refresh Semantics
 

@@ -6,7 +6,9 @@ import { renderHook, act, cleanup, waitFor } from '@testing-library/react'
 let sseListener: (() => void) | null = null
 // What the stream calls at each `open`.
 let onOpen: (() => void) | null = null
+const readFailed = vi.fn()
 vi.mock('../useSSE', () => ({
+  readFailed: () => readFailed(),
   addSSEListener: (_event: string, cb: () => void) => {
     sseListener = cb
     return () => { sseListener = null }
@@ -124,7 +126,7 @@ describe('usePinnedSessions optimistic-edit protection', () => {
     await waitFor(() => expect(result.current.pinnedSessions).toEqual(['X', 'Y']))
   })
 
-  it('reads the pins again when the stream connects: a signal can be lost before', async () => {
+  it('reads the pins again when all data is read again', async () => {
     const calls = installFetchStub()
     const { result } = renderHook(() => usePinnedSessions('proj'))
     await act(async () => { calls.shift()!.resolve(['a']) })
@@ -134,5 +136,13 @@ describe('usePinnedSessions optimistic-edit protection', () => {
     expect(calls).toHaveLength(1)
     await act(async () => { calls.shift()!.resolve(['a-renamed']) })
     expect(result.current.pinnedSessions).toEqual(['a-renamed'])
+  })
+
+  it('reports a failed read, which has no poll that repeats it', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    readFailed.mockClear()
+    renderHook(() => usePinnedSessions('proj'))
+    await waitFor(() => expect(readFailed).toHaveBeenCalled())
   })
 })

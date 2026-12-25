@@ -104,7 +104,7 @@ type GroupTab =
 
 ## useApi.ts
 
-Generic data fetching layer. All hooks follow the same pattern: immediate fetch, SSE-triggered refresh, fallback polling interval. Exports `appendWorktree(url, worktree?)` helper that appends `?worktree=<abspath>` (url-encoded) to any API URL when a worktree is selected — the value is the worktree's absolute path, validated server-side against `git worktree list`. Used by all file/git hooks. `usePolling` catch block sets `loading=false` on error (retains previous `data`) — prevents stuck loading state after transient network failures (e.g., sleep/wake). When its fetcher changes (another worktree), `data` is null and `loading` true until the new answer.
+Generic data fetching layer. All hooks follow the same pattern: immediate fetch, SSE-triggered refresh, fallback polling interval. Exports `appendWorktree(url, worktree?)` helper that appends `?worktree=<abspath>` (url-encoded) to any API URL when a worktree is selected — the value is the worktree's absolute path, validated server-side against `git worktree list`. Used by all file/git hooks. `index.html` sends the requests for the projects and for the sessions of the last project before the script is there; `fetchJson` takes these answers from `window.__ahead` in the first 10 s, by path. `usePolling` catch block sets `loading=false` on error (retains previous `data`) — prevents stuck loading state after transient network failures (e.g., sleep/wake). When its fetcher changes (another worktree), `data` is null and `loading` true until the new answer.
 
 ### Data Hooks
 
@@ -186,7 +186,7 @@ Shared WebSocket singleton that receives the server events and dispatches them.
 Behavior:
 - One WebSocket to `/ws/notifications` for each page. It is not an `EventSource`: a browser opens at most 6 HTTP/1.1 connections to one server for all its pages, so 6 pages would block each other request. `refresh:scoped` names the projects that changed, and `refresh` fires each callback of its channel
 - Manual reconnect with exponential backoff (1s → 4s, plus a random part of the same size) when the socket closes
-- When a socket opens: if the hooks asked for their data less than 50 s ago (the start of the page or a wake) and no attempt failed since then, it asks the server only for the events that it missed (`missedMs`). Else it fires all refresh callbacks
+- When a socket opens: if the hooks asked for their data less than 50 s ago (the start of the page or a wake) and no socket and no read failed since then (`readFailed`), it asks the server only for the events that it missed (`missedMs`). Else it fires all refresh callbacks
 - Trailing-edge debounce (150ms) on refresh events, for each channel and scope — prevents fetch cascades during rapid file changes (server already debounces at 200ms)
 - Routes the `attention` event (live part of the server-projected `AttentionSnapshot`, Facet B) **directly** to listeners — not via the document-hidden-gated polling path — so a backgrounded tab still receives it and can fire OS interrupts
 - Routes `ui-state:changed` and `chat` events to their listeners at once too; `refresh` events go to the callbacks of their channel, debounced

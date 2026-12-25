@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback, createElement } from 'react'
 import { toast } from 'sonner'
 import { SquareTerminal, ListChecks } from 'lucide-react'
-import { addSSEListener, useSSERefresh } from './useSSE'
+import { addSSEListener, readFailed, useSSERefresh } from './useSSE'
 import { assertOk } from '../lib/apiError'
 import { badgeColorVar, tierColor } from '../lib/attentionColors'
 import { alertParts, identityKey } from '../lib/attentionContent'
@@ -277,6 +277,7 @@ export function useAttention(
       })
       .catch((err) => {
         if (err instanceof DOMException && err.name === 'AbortError') return
+        readFailed()
         console.warn('[useAttention] feed fetch failed:', err)
       })
   }, [ingest])

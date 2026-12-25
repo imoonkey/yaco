@@ -13,7 +13,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { renderHook, act, cleanup } from '@testing-library/react'
 
 // useWorkspaceState → useFileState → useSSERefresh opens a WebSocket.
-vi.mock('../useSSE', () => ({ useSSERefresh: () => {}, addSSEListener: () => () => {} }))
+vi.mock('../useSSE', () => ({ readFailed: () => {}, useSSERefresh: () => {}, addSSEListener: () => () => {} }))
 
 import { loadDraftsByWorktree, usePersistence } from '../usePersistence'
 import { useWorkspaceState } from '../useWorkspaceState'

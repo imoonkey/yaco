@@ -13,6 +13,7 @@ import { renderHook, cleanup } from '@testing-library/react'
 // useWorkspaceState pulls in useFileState → useSSERefresh, which opens a
 // WebSocket. Stub the SSE surface so the hook mounts.
 vi.mock('../useSSE', () => ({
+  readFailed: () => {},
   useSSERefresh: () => {},
   addSSEListener: () => () => {},
 }))

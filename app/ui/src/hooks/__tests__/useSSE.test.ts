@@ -152,6 +152,22 @@ describe('useSSE', () => {
     vi.advanceTimersByTime(400)
     sources.at(-1)!.dispatchEvent(new Event('open'))
     expect(asked).toBe(before + 1)
-    expect(JSON.parse(sources.at(-1)!.sent[0]).missedMs).toBeCloseTo(400, -1)
+    expect(JSON.parse(sources.at(-1)!.sent[0]).missedMs).toBeCloseTo(2400, -1)
+  })
+
+  it('asks for all data when the first socket opens after a read failed, or too late for the memory of the server', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('WebSocket', FakeSource)
+    for (const before of [(m: typeof import('../useSSE')) => m.readFailed(), () => vi.advanceTimersByTime(51_000)]) {
+      vi.resetModules()
+      const sse = await import('../useSSE')
+      let asked = 0
+      const { unmount } = renderHook(() => sse.useSSERefresh('git', () => { asked++ }))
+      before(sse)
+      sources.at(-1)!.dispatchEvent(new Event('open'))
+      expect(asked).toBe(1)
+      expect(sources.at(-1)!.sent).toEqual([])
+      unmount()
+    }
   })
 })

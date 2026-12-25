@@ -12,6 +12,8 @@ let backoffMs = 1000
 let askedAt: number | null = 0
 /** The server remembers its signals for 60 s. */
 const MISSED_LIMIT_MS = 50_000
+/** The question for missed events can reach the server this much later than the requests. */
+const TRAVEL_MS = 2000
 const MAX_BACKOFF_MS = 4000
 /** A stream that is silent for this long is dead, also without an error, as when the machine of
  * the server sleeps. The server sends a heartbeat each 30 s. */
@@ -112,6 +114,11 @@ function getSource(): WebSocket {
   return ws
 }
 
+/** The missed events do not repeat a read that failed: the next socket that opens refreshes all. */
+export function readFailed(): void {
+  askedAt = null
+}
+
 function refreshAll(): void {
   for (const cbs of refreshCallbacks.values()) {
     for (const cb of cbs) cb()
@@ -122,7 +129,7 @@ function refreshAll(): void {
 function reconnectNow(): void {
   if (!(source || reconnectTimer)) return
   closeSource()
-  askedAt = performance.now()
+  askedAt = performance.now() - TRAVEL_MS
   refreshAll()
   getSource()
 }

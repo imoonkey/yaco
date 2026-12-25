@@ -6,7 +6,7 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 
 const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }))
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: toastError }) }))
-vi.mock('../useSSE', () => ({ useSSERefresh: () => {}, addSSEListener: () => () => {} }))
+vi.mock('../useSSE', () => ({ readFailed: () => {}, useSSERefresh: () => {}, addSSEListener: () => () => {} }))
 
 import { useWorkspaceState } from '../useWorkspaceState'
 import { loadDraftsByWorktree, loadPersistedState } from '../usePersistence'

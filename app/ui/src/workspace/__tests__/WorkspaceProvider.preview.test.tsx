@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { act, cleanup, render } from '@testing-library/react'
 
 const signals = vi.hoisted(() => new Map<string, () => void>())
-vi.mock('../../hooks/useSSE', () => ({ useSSERefresh: (channel: string, refresh: () => void) => { signals.set(channel, refresh) }, addSSEListener: () => () => {} }))
+vi.mock('../../hooks/useSSE', () => ({ readFailed: () => {}, useSSERefresh: (channel: string, refresh: () => void) => { signals.set(channel, refresh) }, addSSEListener: () => () => {} }))
 
 import { WorkspaceProvider, type WorkspaceProviderProps } from '../WorkspaceProvider'
 import { useWorkspaceCommands, useWorkspaceSelection, type WorkspaceCommands } from '../context'
