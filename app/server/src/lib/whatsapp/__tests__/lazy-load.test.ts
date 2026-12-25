@@ -181,7 +181,7 @@ describe.concurrent('a lost connection', () => {
     expect(probe.isInitialized).toBe(true)
   }, 60_000)
 
-  it.each(['logged-out-by-phone', 'stop-before-reconnect'])('is not made again: %s', async (mode) => {
+  it.each(['logged-out-by-phone', 'unpaired-by-phone', 'stop-before-reconnect'])('is not made again: %s', async (mode) => {
     expect((await lifecycle(mode)).constructed).toBe(1)
   }, 60_000)
 })

@@ -73,6 +73,7 @@ let stopGeneration = 0
 let teardown: Promise<void> = Promise.resolve()
 let myJid: string | null = null
 
+const ENDED_BY_USER = new Set(['LOGOUT', 'UNPAIRED', 'UNPAIRED_IDLE'])
 const RECONNECT_MIN_MS = 60_000
 const RECONNECT_MAX_MS = 60 * 60_000
 /** After a lost connection. Null for a start that the user asked for: that one is not tried again. */
@@ -354,7 +355,8 @@ async function startClient(): Promise<void> {
     setState({ phase: 'disconnected', ready: false, error: `disconnected: ${reason}` })
     myJid = null
     console.warn('[whatsapp] disconnected:', reason)
-    if (String(reason) !== 'LOGOUT') reconnectLater(RECONNECT_MIN_MS)
+    if (ENDED_BY_USER.has(String(reason))) stopReconnect()
+    else reconnectLater(RECONNECT_MIN_MS)
   })
 
   wa.on('message_create', (msg) => {

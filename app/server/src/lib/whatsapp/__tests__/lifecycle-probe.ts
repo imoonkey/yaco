@@ -93,6 +93,7 @@ const MODES = [
   'shutdown-during-failed-launch',
   'reconnect',
   'logged-out-by-phone',
+  'unpaired-by-phone',
   'stop-before-reconnect',
 ] as const
 type Mode = typeof MODES[number]
@@ -196,10 +197,11 @@ switch (mode) {
     break
   }
   case 'logged-out-by-phone':
+  case 'unpaired-by-phone':
   case 'stop-before-reconnect':
     await initWhatsApp()
     fake().clients[0].emit('ready')
-    fake().clients[0].emit('disconnected', mode === 'logged-out-by-phone' ? 'LOGOUT' : 'NAVIGATION')
+    fake().clients[0].emit('disconnected', mode === 'logged-out-by-phone' ? 'LOGOUT' : mode === 'unpaired-by-phone' ? 'UNPAIRED' : 'NAVIGATION')
     if (mode === 'stop-before-reconnect') await shutdownWhatsApp()
     break
   // The stop comes before the client has the browser, so its destroy() closes nothing.
