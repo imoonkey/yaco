@@ -5,7 +5,7 @@ import {
   type TaskAgentLinkOp,
 } from "../../lib/core/task/link.ts";
 import { taskLockTimeoutMs } from "./lock-timeout.ts";
-import { resolveTaskPaths } from "./paths.ts";
+import { existingTasksPath } from "./paths.ts";
 
 interface LinkOpts {
   json: boolean;
@@ -18,9 +18,9 @@ export async function runLink(
   handle: string,
   opts: LinkOpts,
 ): Promise<Result<unknown>> {
-  const paths = resolveTaskPaths(opts.repo);
+  const tasksPath = existingTasksPath(opts.repo);
   const result = await mutateTaskAgentLink({
-    tasksPath: paths.tasksPath,
+    tasksPath,
     taskId: id,
     sessionHandle: handle,
     op,
@@ -28,7 +28,7 @@ export async function runLink(
   });
   return dual(
     opts.json,
-    { ...result, op, tasksPath: paths.tasksPath },
+    { ...result, op, tasksPath },
     () =>
       op === "attach"
         ? `attached '${handle}' to task '${id}'\n`

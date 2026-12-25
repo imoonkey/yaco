@@ -33,6 +33,10 @@ describe("validateTypes", () => {
     expect(() => validateTypes({ parent: 1 as unknown })).toThrow(/'parent'/);
   });
 
+  it.each([{ title: null }, { description: null }, { title: 1 }, { scope: [1] }, { depends: [1] }])("rejects %j, which a later read cannot show", (data) => {
+    expect(() => validateTypes(data)).toThrow(expect.objectContaining({ code: "INVALID" }));
+  });
+
   it("rejects bad depends type", () => {
     expect(() => validateTypes({ depends: "x" as unknown })).toThrow(/'depends'/);
   });
