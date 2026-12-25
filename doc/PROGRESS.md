@@ -1,3 +1,12 @@
+## 2026-12-25: All changes since 0.2.1, read as one
+
+- **Fix:** `yaco install` failed for a skill link that it keeps, one to a disk that is not mounted.
+- **Fix:** the children of a session follow it also when only a reconcile sees its move to the background.
+- **Fix:** a comparison had two rows for a file that the branch deleted and that is written again, and its diff did not have the new text.
+- **Fix:** the notice "This file was deleted" stayed after the file was back, and a key hid it. The change marks in the editor stayed after a commit.
+- A refused `yaco worktree cleanup`, `create --base` and `yaco project add` say what to do. After a merged pull request, `git pull` comes before the cleanup.
+- -> See: [doctor.md](main/cli/doctor.md), [worktree.md](main/cli/worktree.md), [state-contract.md](main/cli/state-contract.md)
+
 ## 2026-12-25: What an agent changed, in one click
 
 - "Show changes" (menu of a session, or the folder below the composer in Chat) selects the checkout of the session and lists `main` → `Working Tree`, with the commits and with what is not committed. Before: three to six clicks.
