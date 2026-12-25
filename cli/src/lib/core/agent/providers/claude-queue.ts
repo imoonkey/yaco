@@ -1,6 +1,6 @@
 import { readLines } from "./output.ts";
 
-interface QueueChange { operation: unknown; content: string }
+interface QueueChange { operation: unknown; content: unknown }
 
 /** Each change of the queue of Claude is a record. With `queue`, the messages that waited at `from`. */
 async function* queueChanges(logPath: string, queue: string[], from = 0, to = Infinity): AsyncGenerator<QueueChange> {
@@ -13,8 +13,8 @@ async function* queueChanges(logPath: string, queue: string[], from = 0, to = In
       continue;
     }
     const at = typeof content === "string" ? queue.indexOf(content) : 0;
-    const [left] = at === -1 ? [] : queue.splice(at, 1);
-    if (left !== undefined) yield { operation, content: left };
+    if (at !== -1) queue.splice(at, 1);
+    yield { operation, content };
   }
 }
 
@@ -25,15 +25,17 @@ export async function claudeQueue(logPath: string, to?: number): Promise<string[
   return queue;
 }
 
-/** Where the messages of `queue` went after the byte `from`: into the input box, or to the agent.
- * Null while the log has neither. */
+/** Where the messages of `queue` went after the byte `from`: all into the input box, or all to the
+ * agent. Null while the log says neither, thus also when only some came back. */
 export async function leftQueue(logPath: string, from: number, queue: readonly string[]): Promise<"box" | "agent" | null> {
-  let isTaken = false;
-  for await (const { operation, content } of queueChanges(logPath, [...queue], from)) {
-    if (operation === "popAll") return "box";
-    if (isEditable(content)) isTaken = true;
+  const waiting = [...queue];
+  const back: unknown[] = [];
+  for await (const { operation, content } of queueChanges(logPath, waiting, from)) {
+    if (operation === "popAll") back.push(content);
   }
-  return isTaken ? "agent" : null;
+  const count = (list: readonly unknown[], text: string) => list.filter((other) => other === text).length;
+  if (queue.filter(isEditable).every((text) => count(back, text) >= count(queue, text))) return "box";
+  return back.length === 0 && !waiting.some(isEditable) ? "agent" : null;
 }
 
 /** The key does not take the end of a background task. Of any other tag that is not known. */

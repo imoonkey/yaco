@@ -488,4 +488,9 @@ it('a waiting message that went back into the terminal is no message any more', 
   expect(unsettled([sent], page(0, 20, [back(10, 'one')]))).toEqual([])
   expect(unsettled([sent], page(0, 20, [back(2, 'one'), back(10, 'two')]))).toEqual([sent])
   expect(toBlocks([back(1, 'one')])).toEqual([])
+  // Also below a reader above the end, but not before the draft has it.
+  const frozen = { end: 8, sent: [sent], preview: null }
+  expect(visibleTail(page(0, 20, [back(10, 'one')]), [], null, frozen).sent).toEqual([])
+  expect(visibleTail(page(0, 20, [back(10, 'one')]), [{ ...sent, returns: true }], null, frozen).sent).toEqual([sent])
+  expect(visibleTail(page(0, 20, [user(10, 'one')]), [], null, frozen).sent).toEqual([sent])
 })
