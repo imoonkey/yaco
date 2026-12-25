@@ -193,7 +193,7 @@ function CallDetail({ call, pending, place }: { call: ToolCall; pending: boolean
   return (
     <>
       {tool.path && <FilePath path={tool.path} folder={tool.folder} place={place} />}
-      {diff && <ToolDiff diff={diff} />}
+      {diff && <ToolDiff diff={diff} path={tool.path} />}
       {!diff && tool.input && tool.input !== tool.path && <ToolText label="Input" text={tool.input} />}
       {facts && <span className="text-ui-sm" style={{ color: 'var(--sol-text-faint)' }}>{facts}</span>}
       {!result && <span className="text-ui-sm" style={{ color: 'var(--sol-text-faint)' }}>{pending ? 'No result yet' : 'No result'}</span>}

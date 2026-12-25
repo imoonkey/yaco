@@ -1,12 +1,56 @@
+import { Fragment, useEffect, useMemo, useState } from 'react'
+import { loadDiffHighlighter, type LineTokenizer } from '../lib/diffHighlight'
 import { diffLineKind } from './diffLine'
 import type { Diff } from './transcript'
 
-export function ToolDiff({ diff }: { diff: Diff }) {
+const NO_TOKENIZERS: ReadonlyMap<string, LineTokenizer> = new Map()
+/** Each line is parsed at each draw. */
+const MAX_COLOURED_LINES = 2000
+const GAP = /^… \[\d+ characters not shown\]$/
+
+/** The file of each line. A change of several files has a head for each, and below a gap nothing
+ * says which file it is. */
+function withPaths(lines: string[], only: string | undefined): { line: string; path?: string }[] {
+  let path = only
+  return lines.map((line) => {
+    if (only === undefined && diffLineKind(line) === 'heading') {
+      path = GAP.test(line) ? undefined : line.slice(Math.max(line.indexOf(' ') + 1, line.lastIndexOf(' → ') + 3))
+      return { line }
+    }
+    return { line, path }
+  })
+}
+
+function useTokenizers(paths: string): ReadonlyMap<string, LineTokenizer> {
+  const [loaded, setLoaded] = useState(NO_TOKENIZERS)
+  useEffect(() => {
+    let isGone = false
+    const names = paths.split('\n').filter(Boolean)
+    void Promise.all(names.map(async name => [name, await loadDiffHighlighter(name)] as const)).then((all) => {
+      if (!isGone) setLoaded(new Map(all.flatMap(([name, tokenize]) => (tokenize ? [[name, tokenize]] : []))))
+    })
+    return () => { isGone = true }
+  }, [paths])
+  return loaded
+}
+
+export function ToolDiff({ diff, path: only }: { diff: Diff; path?: string }) {
+  const lines = useMemo(() => withPaths(diff.text.split('\n'), only), [diff.text, only])
+  const paths = lines.length > MAX_COLOURED_LINES ? '' : [...new Set(lines.flatMap(({ path }) => path ?? []))].join('\n')
+  const tokenizers = useTokenizers(paths)
   return (
     <pre className="chat-tool-text chat-diff" aria-label="Diff">
-      {diff.text.split('\n').map((line, i) => (
-        <span key={i} data-line={diffLineKind(line)}>{line || ' '}</span>
-      ))}
+      {lines.map(({ line, path }, i) => {
+        const kind = diffLineKind(line)
+        const tokenize = kind === 'hunk' || path === undefined ? undefined : tokenizers.get(path)
+        if (!tokenize) return <span key={i} data-line={kind}>{line || ' '}</span>
+        return (
+          <span key={i} data-line={kind} data-code>
+            <i>{line.charAt(0)}</i>
+            {tokenize(line.slice(1)).map(({ text, cls }, n) => (cls ? <span key={n} className={cls}>{text}</span> : <Fragment key={n}>{text}</Fragment>))}
+          </span>
+        )
+      })}
     </pre>
   )
 }
