@@ -10,6 +10,7 @@ const isChanging = (s: AgentSession): boolean =>
 
 let reconcileTimer: ReturnType<typeof setTimeout> | null = null
 let isResting = false
+let hasChanged = false
 let lastSessionSnapshot = ''
 
 export function startSessionReconciler(): void {
@@ -27,6 +28,7 @@ function schedule(delay: number): void {
 
 /** A turn can start and be stopped, or fail, inside one long pause. */
 export function endReconcilerRest(): void {
+  hasChanged = true
   if (!isResting || !reconcileTimer) return
   clearTimeout(reconcileTimer)
   schedule(PROCESSING_RECONCILE_INTERVAL)
@@ -34,6 +36,7 @@ export function endReconcilerRest(): void {
 
 async function reconcile(): Promise<void> {
   isResting = false
+  hasChanged = false
   let nextDelay = IDLE_RECONCILE_INTERVAL
 
   try {
@@ -49,6 +52,6 @@ async function reconcile(): Promise<void> {
   } catch (err) {
     console.error('[session-reconciler] reconcile failed:', err)
   } finally {
-    schedule(nextDelay)
+    schedule(hasChanged ? PROCESSING_RECONCILE_INTERVAL : nextDelay)
   }
 }

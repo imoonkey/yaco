@@ -42,6 +42,14 @@ it('asks 8 s after a change of a session, also when more changes follow', async 
   expect(mock.sessions).toHaveBeenCalledTimes(2)
 })
 
+it('does not lose a change that comes while it asks', async () => {
+  vi.useFakeTimers()
+  mock.sessions.mockClear().mockImplementationOnce(async () => { endReconcilerRest(); return [] }).mockResolvedValue([])
+  startSessionReconciler()
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(mock.sessions).toHaveBeenCalledTimes(2)
+})
+
 it('asks the CLI again after 8 s while a session works, else after 60 s, and signals only a change', async () => {
   vi.useFakeTimers()
   mock.sessions.mockClear().mockResolvedValue([{ name: 'a', status: 'processing' }])
