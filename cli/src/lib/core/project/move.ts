@@ -103,15 +103,6 @@ function planRegistry(inputs: ProjectMoveInputs): RegistryPlanItem[] {
   return items;
 }
 
-function planProviders(inputs: ProjectMoveInputs): ProviderMovePlan[] {
-  const plans: ProviderMovePlan[] = [];
-  for (const provider of listProviders()) {
-    const plan = provider.projectMove?.plan(inputs);
-    if (plan) plans.push(plan);
-  }
-  return plans;
-}
-
 export function planMove(inputs: ProjectMoveInputs): MovePlan {
   return {
     oldPath: normalizePath(inputs.oldPath),
@@ -119,7 +110,7 @@ export function planMove(inputs: ProjectMoveInputs): MovePlan {
     mode: inputs.mode,
     sessions: planSessions(inputs),
     registry: planRegistry(inputs),
-    providers: planProviders(inputs),
+    providers: listProviders().flatMap((provider) => provider.projectMove?.plan(inputs) ?? []),
   };
 }
 
@@ -156,12 +147,5 @@ export function applyPlan(plan: MovePlan): MoveCounts {
 export const liveWriters = (plan: MovePlan): string[] =>
   plan.providers.flatMap((item) => getProvider(item.provider).projectMove?.liveWriters?.(item) ?? []);
 
-export function renderProviderSections(plan: MovePlan): string[] {
-  const lines: string[] = [];
-  for (const providerPlan of plan.providers) {
-    const provider = getProvider(providerPlan.provider);
-    if (!provider.projectMove) continue;
-    lines.push(...provider.projectMove.renderText(providerPlan));
-  }
-  return lines;
-}
+export const renderProviderSections = (plan: MovePlan): string[] =>
+  plan.providers.flatMap((item) => getProvider(item.provider).projectMove?.renderText(item) ?? []);
