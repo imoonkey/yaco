@@ -9,6 +9,7 @@ import { runHookEventForSession } from "../../../src/lib/core/agent/hook-event.t
 import { readOpenPromptsSync, readResultsSync } from "../../../src/lib/core/agent/prompt-store.ts";
 import { viewPrompt } from "../../../src/lib/core/agent/prompt-view.ts";
 import { readState, writeState, type SessionState } from "../../../src/lib/core/agent/session-state.ts";
+import { FakePermission } from "../../helpers/fake-permission.ts";
 import { FakePlan } from "../../helpers/fake-plan.ts";
 
 const m = vi.hoisted(() => ({ slept: 0, screen: (): string => "", press: (_key: string) => {}, paste: (_text: string) => {} }));
@@ -95,17 +96,33 @@ it.each(["allow", "deny"] as const)("%s sends no key when somebody is at the row
   expect(tui.keys).toEqual([]);
 });
 
-it("sends no key while a subagent waits too: its dialog can be next", async () => {
-  const plan = id();
+const askOfSubagent = async () => {
+  const dialog = new FakePermission("claude", { kind: "command", command: "make", description: "Build" }, { agentType: "Explore" });
+  const { tool, input } = dialog.call;
   for (const event of ["PreToolUse", "PermissionRequest"]) {
     await runHookEventForSession(readState("worker")!, event, {
-      tool_name: "Bash", tool_input: { command: "make", description: "Build" }, cwd: "/tmp", agent_id: "sub-1", agent_type: "Explore",
-      ...(event === "PreToolUse" && { tool_use_id: "call-2" }),
+      tool_name: tool, tool_input: input, cwd: "/tmp", agent_id: "sub-1", agent_type: "Explore", ...(event === "PreToolUse" && { tool_use_id: "call-2" }),
     });
   }
-  expect(view().answerable).toBe(false);
+  return dialog;
+};
+
+it("sends no key while a subagent waits too: its dialog can be next", async () => {
+  const plan = id();
+  await askOfSubagent();
+  expect(view()).toMatchObject({ id: plan, answerable: false, reason: expect.stringContaining("not certain") });
   await expect(answer("worker", { id: plan, decision: "allow" })).rejects.toEqual(CONFLICT);
   expect(tui.keys).toEqual([]);
+});
+
+it("a plan that opens behind another request proves the decision on that one", async () => {
+  const plan = id();
+  const dialog = await askOfSubagent();
+  m.screen = () => (dialog.open ? dialog : tui).screen();
+  m.press = (key) => (dialog.open ? dialog : tui).press(key);
+  await answer("worker", { id: prompts().open.find((record) => record.id !== plan)!.id, decision: "deny" });
+  expect(dialog.taken).toBe("denied");
+  expect(view()).toMatchObject({ id: plan, answerable: true });
 });
 
 it("stops when somebody types between its keys", async () => {

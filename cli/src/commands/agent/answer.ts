@@ -8,7 +8,7 @@ import { setStatus, stripAnsi, validateName } from "../../lib/core/agent/model.t
 import { withOpenPrompts } from "../../lib/core/agent/hook-event.ts";
 import { deleteOpenRecords, readOpenPromptsSync, readResultsSync, saveResult } from "../../lib/core/agent/prompt-store.ts";
 import type { PromptQuestion, PromptReply, PromptResult, QuestionAnswer } from "../../lib/core/agent/prompts.ts";
-import { isDialogUntouched, matchPrompt, REASONS, type PermissionMatch, type PromptMatch, type QuestionMatch } from "../../lib/core/agent/prompt-view.ts";
+import { isDialogUntouched, matchPrompt, mayTakeKey, REASONS, type PermissionMatch, type PromptMatch, type QuestionMatch } from "../../lib/core/agent/prompt-view.ts";
 import { isPlaceholderText, isUntouched, type Dialog } from "../../lib/core/agent/providers/dialog.ts";
 import { nextKey, permissionKey, refusePlanKey, type DialogStep } from "../../lib/core/agent/providers/dialog-keys.ts";
 import { showsBusy } from "../../lib/core/agent/providers/idle.ts";
@@ -179,8 +179,10 @@ class Answering {
     // After the screen: the hook of a dialog comes before its first paint.
     const { handle, createdAt, provider } = this.target;
     if (readState(handle)?.createdAt !== createdAt) throw ended();
-    const match = matchPrompt(readOpenPromptsSync(handle, createdAt), screen, provider);
+    const prompts = readOpenPromptsSync(handle, createdAt);
+    const match = matchPrompt(prompts, screen, provider);
     if (typeof match === "string") throw new CliError(ErrCode.CONFLICT, match);
+    if (!mayTakeKey(match, prompts)) throw new CliError(ErrCode.CONFLICT, REASONS.uncertain);
     if (match.record.id !== this.request.id) throw new CliError(ErrCode.CONFLICT, "the terminal shows another prompt now");
     return { ...match, at };
   }
