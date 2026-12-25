@@ -86,7 +86,7 @@ export function useWorkspaceDiff(opts: UseWorkspaceDiffOpts) {
       })
       .catch(() => {}) // The last baseline stays until the next git signal.
     return () => controller.abort()
-  }, [activeFilePath, activeFileContentReady, editorBaselineKey, projectName, worktree, gitData])
+  }, [activeFilePath, activeFileContentReady, editorBaselineKey, projectName, worktree, gitData, signal])
 
   const activeDiff = diff?.key === activeDiffCacheKey ? diff : null
 
