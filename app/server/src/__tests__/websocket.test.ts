@@ -99,7 +99,7 @@ afterAll(async () => {
     clearTimeout(force)
   }
   if (home) tmux('kill-session', '-t', '=keep')
-  await rm(home, { recursive: true, force: true })
+  await rm(home, { recursive: true, force: true, maxRetries: 5 })
 })
 
 describe('server WebSocket upgrade routing', () => {
