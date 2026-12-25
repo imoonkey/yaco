@@ -7,6 +7,7 @@ import { getProjectGitignore, clearGitignoreCache, type PathIgnore } from './git
 import { watchTree, type TreeWatcher } from './tree-watcher'
 import { forgetDirty } from './worktree'
 import { AGENT_SESSIONS_DIR } from './constants'
+import { endReconcilerRest } from './session-reconciler'
 import { notifyAttentionSessionChange, notifyAttentionTaskChange } from './attention-runtime'
 import { ensureYacoHome, projectsFile as yacoProjectsFile, schedulesFile, TASKS_DIR, WORKTREES_DIR } from 'yaco-cli/core/paths'
 
@@ -120,6 +121,7 @@ async function gitHomeOf(path: string): Promise<string | null> {
 /** Of any folder: a session can be in the list of a project because of its parent. */
 function signalAgentSessions(): void {
   debouncedEmit('sessions')
+  endReconcilerRest()
   notifyAttentionSessionChange()
 }
 
