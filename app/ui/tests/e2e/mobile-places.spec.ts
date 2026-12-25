@@ -63,8 +63,8 @@ test('the chat is where the user read it after another pane was open', async ({ 
 test('the tap on a notification shows the end of a chat that was left further up', async ({ page, request }) => {
   const other = await createFixtureProject(request)
   projects.push(other)
-  const tap = () => page.evaluate(data => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data })), {
-    type: 'open-session', project: projects[0]!.name, session: session.name,
+  const tap = (project = projects[0]!.name, name = session.name) => page.evaluate(data => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data })), {
+    type: 'open-session', project, session: name,
   })
   await openChat(page, projects[0]!, session, 'phone')
   // A toast of a session of another spec can be over the project.
@@ -79,6 +79,13 @@ test('the tap on a notification shows the end of a chat that was left further up
   await pane(page, 'Browse').click()
   await selectProject(page, other.name)
   await expect(page.getByText(session.name, { exact: true })).toHaveCount(0)
+  await tap()
+  await expect(answer(page, 39)).toBeInViewport()
+
+  // The project is left with the chat on the screen, so the chat is there before the jump.
+  await readAt(page, 20)
+  await tap(other.name, 'ended')
+  await expect(page.getByTestId('chat-view')).toHaveCount(0)
   await tap()
   await expect(answer(page, 39)).toBeInViewport()
 })
