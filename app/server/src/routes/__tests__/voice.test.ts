@@ -5,6 +5,7 @@ let mockTranscriptionCreate: ReturnType<typeof vi.fn>
 const mockInspectCodexTranscribe = vi.fn()
 const mockTranscribeCodex = vi.fn()
 
+const groqOptions = vi.hoisted(() => vi.fn())
 vi.mock('yaco-codex-transcribe', () => {
   class CodexTranscribeError extends Error {
     readonly code: string
@@ -48,6 +49,7 @@ vi.mock('groq-sdk', () => {
   }
   // Use a class so `new Groq()` works
   class MockGroq {
+    constructor(options: object) { groqOptions(options) }
     audio = {
       transcriptions: {
         get create() { return mockTranscriptionCreate },
@@ -262,6 +264,17 @@ describe('POST /transcribe', () => {
     const json = await res.json()
     expect(json.error).toBe('Voice input is unavailable. Set GROQ_API_KEY.')
     expect(mockTranscribeCodex).not.toHaveBeenCalled()
+  })
+
+  it('asks Groq one time, and ends the request when the page gives up', async () => {
+    mockTranscriptionCreate.mockResolvedValue({ text: 'hi' })
+    const page = new AbortController()
+    const body = makeFormData({ audio: new File(['x'], 'a.webm', { type: 'audio/webm' }), provider: 'groq' })
+    await voiceRoutes.request('/transcribe', { method: 'POST', body, signal: page.signal })
+    expect(groqOptions).toHaveBeenLastCalledWith(expect.objectContaining({ maxRetries: 0 }))
+    const { signal } = mockTranscriptionCreate.mock.lastCall![1] as { signal: AbortSignal }
+    page.abort()
+    expect(signal.aborted).toBe(true)
   })
 
   it('returns 400 for missing audio', async () => {
