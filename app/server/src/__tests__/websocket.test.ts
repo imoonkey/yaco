@@ -155,6 +155,10 @@ describe('server WebSocket upgrade routing', () => {
       expect(tmux('display-message', '-p', '-t', `=${name}:`, '#{window_width}').trim()).toBe(String(width)), { timeout: 4_000 })
     const show = (ws: WebSocket, cols: number, rows: number) => ws.send(JSON.stringify({ type: 'resize', cols, rows, claim: true }))
     try {
+      const alone = await connect(`/ws/terminal/${name}?cols=120&rows=40`)
+      show(alone, 120, 40)
+      await isWidth(120)
+      alone.send(JSON.stringify({ type: 'hidden' }))
       const phone = await connect(`/ws/terminal/${name}?cols=50&rows=40`)
       show(phone, 50, 40)
       await isWidth(50)
@@ -170,8 +174,7 @@ describe('server WebSocket upgrade routing', () => {
       await new Promise(resolve => setTimeout(resolve, 500))
       await isWidth(200)
       expect(tmux('capture-pane', '-p', '-t', `=${name}:`)).not.toContain('hidden')
-      phone.close()
-      desktop.close()
+      for (const ws of [alone, phone, desktop]) ws.close()
     } finally {
       tmux('kill-session', '-t', name)
     }

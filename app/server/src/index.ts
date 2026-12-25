@@ -302,7 +302,8 @@ type TerminalConnection = {
   dataSub: PtySubscription
   exitSub: PtySubscription
   alive: boolean
-  isSizeIgnored: boolean
+  /** Until tmux says that the flag is gone. */
+  mayIgnoreSize: boolean
   /** The changes of its part in the window size, one after the other. */
   sizing: Promise<void>
 }
@@ -443,13 +444,8 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, requestedName:
     dataSub,
     exitSub,
     alive: true,
-    isSizeIgnored: false,
+    mayIgnoreSize: false,
     sizing: Promise.resolve(),
-  }
-  const ignoreSize = (isIgnored: boolean) => {
-    if (conn.isSizeIgnored === isIgnored) return
-    conn.isSizeIgnored = isIgnored
-    conn.sizing = conn.sizing.then(() => setSizeIgnored(proc, isIgnored))
   }
   connections.set(ws, conn)
   ws.on('pong', () => { conn.alive = true })
@@ -464,16 +460,20 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, requestedName:
         if (msg.type === 'resize') {
           resizePty(proc, msg.cols, msg.rows)
           if (msg.claim === true) {
-            ignoreSize(false)
-            void conn.sizing.then(() => claimWindow(proc))
+            conn.sizing = conn.sizing.then(async () => {
+              if (conn.mayIgnoreSize) conn.mayIgnoreSize = !await setSizeIgnored(proc, false)
+              claimWindow(proc)
+            })
           }
           // Shows nothing in the terminal, and tells the page that this socket is alive.
           if (ws.readyState === WebSocket.OPEN) ws.send('')
           return
         }
         if (msg.type === 'hidden') {
-          // With no other terminal on the session there is nobody to give the window to.
-          if ([...connections.values()].some(other => other !== conn && other.sessionName === sessionName)) ignoreSize(true)
+          conn.sizing = conn.sizing.then(async () => {
+            conn.mayIgnoreSize = true
+            await setSizeIgnored(proc, true)
+          })
           return
         }
         if (msg.type === 'terminal-theme') {
