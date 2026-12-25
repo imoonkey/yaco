@@ -460,10 +460,11 @@ export interface FrozenTail {
  * that come in change neither. */
 export interface Span { from: number; to: number }
 
-export const SPAN_STEP = 200
+/** Drawn in one frame while the user scrolls. */
+export const SPAN_STEP = 100
 /** A jump waits for all of them. */
 const AROUND = { above: 50, below: 100 }
-export const NEWEST: Span = { from: SPAN_STEP, to: 0 }
+export const NEWEST: Span = { from: 200, to: 0 }
 
 export const blocksIn = <Row>(blocks: Row[], { from, to }: Span): Row[] =>
   blocks.slice(Math.max(0, blocks.length - from), Math.max(0, blocks.length - to))
