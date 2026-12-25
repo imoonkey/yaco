@@ -22,7 +22,7 @@ const INPUT_HOLD_MS = 5_000
 const CLOSING_SESSION_TTL_MS = 10_000
 
 /** `id` is the start time of the session, known when the list has it. */
-type Launch = { start: string; name: string; id?: string }
+type Launch = { start: string; name: string; id?: string; holdsInput: boolean }
 
 type PendingStart = { id: string; provider: SessionProvider; name: string | null; startedAt: number }
 
@@ -149,7 +149,7 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
   const [launches, setLaunches] = useState<readonly Launch[]>([])
   // In the render, not in an effect, and with both names: the terminal can have the new name before
   // the list, or after it, and one moment without the hold sends the held keys.
-  const launching = useMemo<ReadonlySet<string>>(() => new Set(launches.flatMap(({ name, id }) =>
+  const launching = useMemo<ReadonlySet<string>>(() => new Set(launches.filter(({ holdsInput }) => holdsInput).flatMap(({ name, id }) =>
     [name, projectSessions.find(s => id !== undefined && s.createdAt === id)?.name ?? name])), [launches, projectSessions])
   const startNameOf = useRef((name: string) => name)
   useEffect(() => {
@@ -264,8 +264,9 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
   const followStart = useCallback(async (name: string): Promise<boolean> => {
     endedByUser.current.delete(name)
     const release = () => setLaunches(prev => prev.filter(({ start }) => start !== name))
-    const limit = setTimeout(release, INPUT_HOLD_MS)
-    setLaunches(prev => [...prev.filter(({ start }) => start !== name), { start: name, name }])
+    const endHold = () => setLaunches(prev => prev.map(launch => launch.start === name ? { ...launch, holdsInput: false } : launch))
+    const limit = setTimeout(endHold, INPUT_HOLD_MS)
+    setLaunches(prev => [...prev.filter(({ start }) => start !== name), { start: name, name, holdsInput: true }])
     try {
       await sessionStarted(name)
       return true

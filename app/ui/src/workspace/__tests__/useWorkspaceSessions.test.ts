@@ -210,7 +210,8 @@ describe('useWorkspaceSessions optimistic start', () => {
     expect(result.current.launching.size).toBe(0)
   })
 
-  it('a session that the user ends during its start is no failed start', async () => {
+  it.each([['soon', 100], ['after the hold of the keys', 6_000]])('a session that the user renames and ends %s is no failed start', async (_when, ms) => {
+    vi.useFakeTimers()
     let fail: (e: Error) => void = () => {}
     vi.mocked(sessionStarted).mockReturnValueOnce(new Promise((_, reject) => { fail = reject }))
     const error = vi.spyOn(toast, 'error')
@@ -218,10 +219,13 @@ describe('useWorkspaceSessions optimistic start', () => {
     const { result } = renderHook((props) => useWorkspaceSessions(props), { initialProps: makeOpts({ sessions: [makeSession('claude-new', 'starting')] }) })
     let started: Promise<boolean>
     await act(async () => { started = result.current.followStart('claude-new') })
-    await act(async () => { await result.current.killSession({ name: 'claude-new', provider: 'claude' }) })
+    await act(async () => { await result.current.handleRenameSession('claude-new', 'mine') })
+    act(() => { vi.advanceTimersByTime(ms) })
+    await act(async () => { await result.current.killSession({ name: 'mine', provider: 'claude' }) })
     await act(async () => { fail(new ApiError(500, { error: 'Session "claude-new" ended during its start' })) })
     expect(await started!).toBe(false)
     expect(error).not.toHaveBeenCalled()
+    vi.useRealTimers()
   })
 
   it.each([new TypeError('Failed to fetch'), new ApiError(502, {})])('a lost connection is not a failed start: %s', async (lost) => {
