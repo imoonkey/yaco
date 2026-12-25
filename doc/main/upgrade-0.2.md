@@ -36,7 +36,8 @@ yaco task list                                                # shows your tasks
   the second line, use `[ ! -e .yaco/plan ] && mv plan .yaco/plan`, then `yaco plan init`, then
   `yaco worktree create <name>` for each worktree.
 - **A project with submodules:** git cannot move a worktree that has them. Commit and push all in
-  that worktree, also in its submodules. Then make it again on its branch:
+  that worktree, also in its submodules. When the plan is a submodule, first merge the commit of
+  the move into its branch. Then make it again on its branch:
   `git worktree remove --force .worktrees/<name>`, `yaco worktree create <name>`, and
   `git submodule update --init` in the new folder. `--force` deletes what is not committed.
 - **`plan` is a link:** make `.yaco/plan` a link to the same folder.
