@@ -705,6 +705,16 @@ describe("Stop debounce — runHookEventForSession", () => {
     expect(after?.sessionId).toBe("turn-N+1");
   });
 
+  it("ends the turn when only the parent had a `/clear` meanwhile", async () => {
+    const child = makeState({ handle: "child-stop", status: "processing", parentSession: "lead", parentCreatedAt: "p", parentSessionId: "before" });
+    writeState(child);
+    const rival = await armRivalWrite("child-stop", { ...child, parentSessionId: "after" });
+    rival.fire();
+    await runHookEventForSession(child, "Stop", { hook_event_name: "Stop" });
+    await rival.confirmLandedInWindow();
+    expect(readState("child-stop")).toMatchObject({ status: "idle", parentSessionId: "after" });
+  });
+
   it("StopFailure honors the same debounce", async () => {
     const handle = "debounce-failure";
     writeState(makeState({

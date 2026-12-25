@@ -417,7 +417,8 @@ export function start(provider: string, args: string[]): SessionState {
   requireProviderExecutable(prov);
   const cwd = process.cwd();
 
-  const resumeId = extractResume(args, prov.command.valueFlags);
+  // A fork is another conversation, which gets its own id.
+  const resumeId = args.includes("--fork-session") ? undefined : extractResume(args, prov.command.valueFlags);
 
   const effectiveArgs = prov.command.normalizeResumeArgs(args);
 

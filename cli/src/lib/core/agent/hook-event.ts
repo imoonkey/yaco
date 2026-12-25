@@ -269,6 +269,12 @@ async function refusedRequests({ handle, createdAt, provider }: SessionState): P
   }
 }
 
+/** Without what changes while no event of the session comes: a rename, the time of a message, a
+ * `/clear` of the parent. */
+function momentOf({ handle: _, userAt: __, parentSession: ___, parentCreatedAt: ____, parentSessionId: _____, ...moment }: SessionState): string {
+  return JSON.stringify(moment);
+}
+
 /** What takes time (the pause, the log of the provider, tmux) comes before the state lock. */
 export async function runHookEventForSession(
   session: SessionState,
@@ -298,7 +304,7 @@ export async function runHookEventForSession(
     // The user opened another thread while the hook waited.
     if (state.sessionId !== session.sessionId && state.sessionId !== input.session_id) return null;
     // Any change since the Stop came means that a newer event won.
-    if (isStop && JSON.stringify({ ...state, handle: before.handle, userAt: before.userAt }) !== JSON.stringify(before)) return null;
+    if (isStop && momentOf(state) !== momentOf(before)) return null;
     // The prompt of a subagent keeps the state the same, so a new call counts too.
     const call = readMainRecordId(state.handle, state.createdAt);
     if (isStop && call !== null && call !== lastCall) return null;
@@ -406,7 +412,10 @@ async function sessionOf(eventName: string, input: HookInput, states: readonly S
     const moved = states.find((state) => claudeJobOf(state)?.sessionId === sessionId);
     if (moved && input.source === "fork") return undefined;
     const written = moved && updateState(moved, (state) => ({ ...state, sessionId }));
-    if (written) (await import("./origin.ts")).recordOriginIfResolved(written);
+    if (written) {
+      followParentSession(moved, written);
+      (await import("./origin.ts")).recordOriginIfResolved(written);
+    }
     if (moved) return written ?? undefined;
   }
   if (owners.length === 0 && !opensThread(eventName, input)) return undefined;

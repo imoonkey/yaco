@@ -77,6 +77,16 @@ it("takes the next name when another start was faster", () => {
   expect(readState("worker-2")).toEqual(rival);
 });
 
+it.each([
+  ["a resume", [], "old-id"],
+  ["a fork, which is another conversation", ["--fork-session"], ""],
+])("%s starts with the right id", (_, flags, expected) => {
+  let first: SessionState | null = null;
+  m.onCreate = (handle) => { first = readState(handle); };
+  start("claude", ["--name", "other", "--resume", "old-id", ...flags]);
+  expect(first).toMatchObject({ sessionId: expected });
+});
+
 it("no other session can take the name before a startup key", () => {
   m.screen = TRUST;
   m.onKey = (handle) => { expect(() => kill(handle)).toThrow(locked); };
