@@ -14,7 +14,7 @@ export const requireAllowedOrigin = (isAllowed: (origin?: string | null, host?: 
 export const requireAllowedHost = (isAllowed: (host?: string | null) => boolean) =>
   createMiddleware(async (c, next) => {
     const host = c.req.header('host')
-    if (!isAllowed(host)) return fail(c, 403, `host not allowed: set YACO_ALLOWED_HOSTNAMES=${host?.replace(/:\d+$/, '')} in the environment or the .env file of yaco-app, and start it again`)
+    if (!isAllowed(host)) return fail(c, 403, `host not allowed: set YACO_ALLOWED_HOSTNAMES=${host?.replace(/:\d+$/, '')} in the environment of yaco-app or in ~/.yaco/.env, and start it again`)
     await next()
   })
 

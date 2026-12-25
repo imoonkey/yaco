@@ -10,7 +10,7 @@ Usage:
   yaco-app --version
   yaco-app --help
 
-Settings, in the environment or in a .env file in the folder where you start it:
+Settings, in the environment or in ~/.yaco/.env:
   WORKFLOW_PORT            the port (default 3001)
   YACO_LISTEN_ADDRESS      the one address to listen on (default: all interfaces)
   YACO_ALLOWED_HOSTNAMES   the names, such as my-desktop.example.ts.net, at which it answers
