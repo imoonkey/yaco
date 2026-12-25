@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { Fzf } from 'fzf'
 import { DialogShell } from '../components/DialogShell'
+import { isImeKey } from '../lib/typing'
 import { fetchGitRefs, type GitRefsResult } from '../hooks/useApi'
 
 type RefGroup = 'special' | 'branches' | 'tags' | 'commits'
@@ -143,6 +144,7 @@ function RefSearchDropdownInner({ onSelect, onClose, projectName, worktree, posS
   }, [onSelect, onClose])
 
   const handleKey = useCallback((e: React.KeyboardEvent) => {
+    if (isImeKey(e.nativeEvent)) return
     if (e.key === 'ArrowDown') { e.preventDefault(); setFocusIdx(i => Math.min(i + 1, filtered.length - 1)) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setFocusIdx(i => Math.max(i - 1, 0)) }
     else if (e.key === 'Enter') {

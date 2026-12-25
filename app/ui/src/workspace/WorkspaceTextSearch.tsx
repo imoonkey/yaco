@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect, memo } from 'react'
 import { ChevronRight, ChevronDown } from 'lucide-react'
 import { assertOk, errorText } from '../lib/apiError'
+import { isImeKey } from '../lib/typing'
 import { PanelSearchBox } from './PanelSearchBox'
 
 type SearchMatch = {
@@ -232,6 +233,7 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
   }, [executeSearch, options])
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
+    if (isImeKey(e.nativeEvent)) return
     if (e.key === 'Enter' && document.activeElement === inputRef.current) {
       e.preventDefault()
       handleSubmit()

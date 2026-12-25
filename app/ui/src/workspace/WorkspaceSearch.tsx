@@ -3,6 +3,7 @@ import { FileTypeIcon } from '../components/fileExplorerIcons'
 import { DialogShell } from '../components/DialogShell'
 
 import { fuzzySearch, namePositions, type FuzzyResult } from '../lib/fuzzySearch'
+import { isImeKey } from '../lib/typing'
 import { getCached, fetchIndex } from './quickOpenIndex'
 
 export type { SearchEntry } from '../lib/fuzzySearch'
@@ -68,6 +69,7 @@ export function FileSearch({ projectName, worktree, recentFiles, onSelect, onOpe
   const selectedIdx = Math.max(0, Math.min(requestedIdx, displayItems.length - 1))
 
   const handleKey = (e: React.KeyboardEvent) => {
+    if (isImeKey(e.nativeEvent)) return
     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && displayItems.length === 0) {
       e.preventDefault()
       return
@@ -91,7 +93,7 @@ export function FileSearch({ projectName, worktree, recentFiles, onSelect, onOpe
       return
     }
     if (!isInput && e.key === ' ') return
-    if (!isInput && !e.metaKey && !e.ctrlKey && !e.altKey && e.key.length === 1 && !e.nativeEvent.isComposing) {
+    if (!isInput && !e.metaKey && !e.ctrlKey && !e.altKey && e.key.length === 1) {
       e.preventDefault()
       setQuery(prev => prev + e.key)
       setSelectedIdx(0)

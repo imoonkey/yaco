@@ -21,3 +21,16 @@ it('lists the refs of the open worktree', async () => {
   expect(url.pathname).toBe('/api/git/p/refs')
   expect(url.searchParams.get('worktree')).toBe('/repo/wt')
 })
+
+it('an Enter for an IME selects no ref', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ branches: ['dev'], tags: [], recentCommits: [] }))
+  const onChange = vi.fn()
+  render(<CompareRefPicker base="main" compare="HEAD" onChange={onChange} projectName="p" worktree="/repo/wt" />)
+  fireEvent.click(screen.getByText('main'))
+  await screen.findByText('dev')
+  const input = screen.getByRole('textbox')
+  fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+  expect(onChange).not.toHaveBeenCalled()
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(onChange).toHaveBeenCalled()
+})
