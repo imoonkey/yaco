@@ -105,6 +105,22 @@ describe('a question of an agent in the bell', () => {
     expect(answers()).toEqual([])
   })
 
+  it('has no error when the browser scrolls as a question goes', async () => {
+    const errors = vi.fn()
+    window.addEventListener('error', errors)
+    const { rerender } = render(bell([A]))
+    // Like the scroll of a list that got shorter: after React removed the row, before its passive effects.
+    const remove = vi.spyOn(Node.prototype, 'removeChild').mockImplementation(function (this: Node, child: Node) {
+      (child as ChildNode).replaceWith()
+      window.dispatchEvent(new Event('scroll'))
+      return child as never
+    })
+    rerender(bell([]))
+    remove.mockRestore()
+    window.removeEventListener('error', errors)
+    expect(errors).not.toHaveBeenCalled()
+  })
+
   it('ignores a tap after a row above got higher', async () => {
     const blocked = (notice: string) => ({ ...A, generation: 'old', type: 'session_blocked', ask: undefined, message: notice, notice }) as AttentionItem
     const { rerender } = render(bell([blocked('short'), A]))
