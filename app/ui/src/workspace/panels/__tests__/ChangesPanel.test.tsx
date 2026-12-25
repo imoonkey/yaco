@@ -9,7 +9,7 @@
 //
 // Each test uses a distinct project name so the panel-local compare store (keyed
 // by project/worktree) starts at its default, keeping cases independent.
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PanelFrame } from '../../PanelFrame'
 import { resolvePanelTitle } from '../../panelMeta'
@@ -27,6 +27,11 @@ import type { GitChange } from '../../../types'
 vi.mock('../../../hooks/useApi', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../hooks/useApi')>()
   return { ...actual, fetchGitCompare: vi.fn() }
+})
+let signalGit = () => {}
+vi.mock('../../../hooks/useSSE', async (importOriginal) => {
+  const { useState } = await import('react')
+  return { ...await importOriginal<object>(), useSignalCount: () => { const [count, setCount] = useState(0); signalGit = () => setCount(n => n + 1); return count } }
 })
 import { fetchGitCompare } from '../../../hooks/useApi'
 const mockedFetchGitCompare = vi.mocked(fetchGitCompare)
@@ -174,7 +179,7 @@ describe('ChangesPanel — working-tree mode (DOM parity with the inline changes
 
 describe('ChangesPanel — compare mode (self-contained refs + fetch + diff-by-tab-id)', () => {
   it('toggles compare on, shows the ref picker, fetches the diff, and opens files by tab id', async () => {
-    mockedFetchGitCompare.mockResolvedValue({ files: [{ path: 'src/x.ts', status: 'M' }], stats: { added: 3, deleted: 1 } })
+    mockedFetchGitCompare.mockResolvedValue({ base: 'main', files: [{ path: 'src/x.ts', status: 'M' }], stats: { added: 3, deleted: 1 } })
     const { commands } = renderChangesPanel({ projectName: 'compare' })
 
     const toggle = screen.getByRole('button', { name: 'Compare refs' })
@@ -190,7 +195,7 @@ describe('ChangesPanel — compare mode (self-contained refs + fetch + diff-by-t
 
     // The compare fetch resolves into a listed file + count badge + stats.
     expect(await screen.findByText('x.ts')).toBeTruthy()
-    expect(mockedFetchGitCompare).toHaveBeenCalledWith('compare', 'main', 'Working Tree', null)
+    expect(mockedFetchGitCompare).toHaveBeenCalledWith('compare', null, 'Working Tree', null)
     expect(screen.getByText('1')).toBeTruthy()  // badge = compare file count
     expect(screen.getByText('+3')).toBeTruthy()
     expect(screen.getByText('-1')).toBeTruthy()
@@ -204,8 +209,18 @@ describe('ChangesPanel — compare mode (self-contained refs + fetch + diff-by-t
     expect(commands.openDiffTabId).toHaveBeenCalledWith('diff:src/x.ts?base=main&compare=Working%20Tree', { preview: false })
   })
 
+  it('loads the comparison again at a git signal, also when the git status stays equal', async () => {
+    mockedFetchGitCompare.mockResolvedValue({ base: 'master', files: [], stats: { added: 0, deleted: 0 } })
+    renderChangesPanel({ projectName: 'merged' })
+    fireEvent.click(screen.getByRole('button', { name: 'Compare refs' }))
+    expect(await screen.findByText('Working Tree changed nothing since master')).toBeTruthy()
+    mockedFetchGitCompare.mockResolvedValue({ base: 'master', files: [{ path: 'merged.ts', status: 'A' }], stats: { added: 1, deleted: 0 } })
+    act(() => signalGit())
+    fireEvent.click(await screen.findByText('merged.ts'))
+  })
+
   it('shows "No differences" when nothing changed', async () => {
-    mockedFetchGitCompare.mockResolvedValue({ files: [], stats: { added: 0, deleted: 0 } })
+    mockedFetchGitCompare.mockResolvedValue({ base: 'main', files: [], stats: { added: 0, deleted: 0 } })
     renderChangesPanel({ projectName: 'identical' })
 
     fireEvent.click(screen.getByRole('button', { name: 'Compare refs' }))
@@ -217,13 +232,13 @@ describe('ChangesPanel — compare mode (self-contained refs + fetch + diff-by-t
   // must reset when the active (project, worktree) key changes — including a
   // round-trip A → B → A that must not resurrect A's stale compare state.
   it('resets compare mode/refs/result when the (project, worktree) key changes', async () => {
-    mockedFetchGitCompare.mockResolvedValue({ files: [{ path: 'src/x.ts', status: 'M' }], stats: { added: 3, deleted: 1 } })
+    mockedFetchGitCompare.mockResolvedValue({ base: 'main', files: [{ path: 'src/x.ts', status: 'M' }], stats: { added: 3, deleted: 1 } })
     const { rerender } = render(buildChangesTree({ projectName: 'switch-a' }).element)
 
     // Enter compare on A, then swap the refs so base/head are non-default.
     fireEvent.click(screen.getByRole('button', { name: 'Compare refs' }))
     expect(await screen.findByText('x.ts')).toBeTruthy()
-    await waitFor(() => expect(mockedFetchGitCompare).toHaveBeenLastCalledWith('switch-a', 'main', 'Working Tree', null))
+    await waitFor(() => expect(mockedFetchGitCompare).toHaveBeenLastCalledWith('switch-a', null, 'Working Tree', null))
     fireEvent.click(screen.getByRole('button', { name: 'Swap base and compare' }))
     await waitFor(() => expect(mockedFetchGitCompare).toHaveBeenLastCalledWith('switch-a', 'Working Tree', 'main', null))
 
@@ -243,7 +258,7 @@ describe('ChangesPanel — compare mode (self-contained refs + fetch + diff-by-t
     // base/head/result were reset rather than restored to the swapped pair.
     mockedFetchGitCompare.mockClear()
     fireEvent.click(screen.getByRole('button', { name: 'Compare refs' }))
-    await waitFor(() => expect(mockedFetchGitCompare).toHaveBeenLastCalledWith('switch-a', 'main', 'Working Tree', null))
+    await waitFor(() => expect(mockedFetchGitCompare).toHaveBeenLastCalledWith('switch-a', null, 'Working Tree', null))
   })
 })
 

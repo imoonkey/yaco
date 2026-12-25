@@ -49,11 +49,22 @@ function unsafeRef(ref: string): boolean {
 /** What the picker of the page offers beside the refs. It has a space, so no ref has this name. */
 const WORKING_TREE = 'Working Tree'
 
-/** From the commit where the two parted: a base that moved on is no change of the branch. */
-async function compareRange(cwd: string, base: string, compare: string): Promise<string[]> {
+/** `git init` still makes `master` unless its config says another name. */
+async function defaultBase(cwd: string): Promise<string> {
+  const known = ['refs/heads/main', 'refs/remotes/origin/main', 'refs/heads/master']
+  const refs = (await git(cwd, ['for-each-ref', '--format=%(refname)', ...known])).stdout.split('\n')
+  return known.find(ref => refs.includes(ref))?.replace(/^refs\/(heads|remotes)\//, '') ?? 'main'
+}
+
+/** From the commit where the two parted: a base that moved on is no change of the branch. Null when
+ * git did not find out. */
+async function compareRange(cwd: string, base: string, compare: string): Promise<string[] | null> {
   if (base === WORKING_TREE) return compare === WORKING_TREE ? ['HEAD', 'HEAD'] : ['-R', compare]
   const head = compare === WORKING_TREE ? 'HEAD' : compare
-  const from = (await git(cwd, ['merge-base', base, head])).stdout.trim() || base
+  const mergeBase = await git(cwd, ['merge-base', base, head])
+  // 1: no common commit. 128: a bad ref, which the diff then reports.
+  if (!mergeBase.ok && mergeBase.code !== 1 && mergeBase.code !== 128) return null
+  const from = mergeBase.stdout.trim() || base
   return compare === WORKING_TREE ? [from] : [from, compare]
 }
 
@@ -70,6 +81,8 @@ async function untrackedFiles(cwd: string, path = '.'): Promise<string[] | null>
   if (files && files.length > MAX_UNTRACKED) return list('--directory', '--no-empty-directory')
   return files && files.filter(file => !file.endsWith('/')) // A repository inside this one.
 }
+
+const NO_ANSWER = 'git did not answer in time'
 
 function compareFailed(c: Context, { code }: GitOutput, base: string, compare: string) {
   if (code === 128) return fail(c, 400, `git cannot compare ${base} with ${compare}`)
@@ -279,7 +292,8 @@ async function withOldPath(cwd: string, range: string[], path: string, diff: str
   if (!/^new file mode /m.test(diff)) return diff
   const renames = (await git(cwd, ['diff', '--relative', '--name-status', '-z', '--diff-filter=R', ...range, '--'])).stdout.split('\0')
   for (let i = 0; i + 2 < renames.length; i += 3) {
-    if (renames[i + 2] === path) return (await git(cwd, ['diff', ...range, '--', renames[i + 1], path])).stdout
+    // The filter: a file that became a folder of its name matches all files in it.
+    if (renames[i + 2] === path) return (await git(cwd, ['diff', '--diff-filter=R', ...range, '--', renames[i + 1], path])).stdout
   }
   return diff
 }
@@ -305,6 +319,7 @@ app.get('/:project/diff', withProject, async (c) => {
   if (base && compare) {
     if (unsafeRef(base) || unsafeRef(compare)) return fail(c, 400, 'invalid ref')
     const range = await compareRange(proj.path, base, compare)
+    if (!range) return fail(c, 500, NO_ANSWER)
     const result = await git(proj.path, ['diff', ...range, '--', filePath])
     if (!result.ok) return compareFailed(c, result, base, compare)
     const isNew = !result.stdout && compare === WORKING_TREE && (await untrackedFiles(proj.path, filePath))?.includes(filePath)
@@ -329,22 +344,16 @@ app.get('/:project/diff', withProject, async (c) => {
   return c.json({ diff })
 })
 
-app.get('/:project/compare', withProject, async (c) => {
-  const proj = c.var.project
-  const base = c.req.query('base')
-  const compare = c.req.query('compare')
-
-  if (!base || !compare) {
-    return fail(c, 400, 'base and compare query params are required')
-  }
-  if (unsafeRef(base) || unsafeRef(compare)) return fail(c, 400, 'invalid ref')
-
-  const range = await compareRange(proj.path, base, compare)
-  const result = await git(proj.path, ['diff', '--relative', '--name-status', '-z', ...range, '--'])
-  if (!result.ok) return compareFailed(c, result, base, compare)
+async function readCompare(cwd: string, base: string, compare: string) {
+  const range = await compareRange(cwd, base, compare)
+  const untracked = compare === WORKING_TREE && base !== WORKING_TREE ? await untrackedFiles(cwd) : []
+  if (!range || !untracked) return null
+  const [result, statResult] = await Promise.all([
+    git(cwd, ['diff', '--relative', '--name-status', '-z', ...range, '--']),
+    git(cwd, ['diff', '--relative', '--shortstat', ...range, '--']),
+  ])
 
   const statusMap: Record<string, GitChange['status']> = { M: 'M', A: 'A', D: 'D', R: 'M' }
-
   const files: GitChange[] = []
   const fields = result.stdout.split('\0')
   for (let i = 0; i + 1 < fields.length; i += 2) {
@@ -352,15 +361,23 @@ app.get('/:project/compare', withProject, async (c) => {
     if (letter === 'R' || letter === 'C') i++ // The old path comes first.
     files.push({ path: fields[i + 1], status: statusMap[letter] ?? 'M', ...(letter === 'R' && { from: fields[i] }) })
   }
+  for (const path of untracked) files.push({ path, status: 'U' })
+  return { result, answer: { base, files, stats: parseShortstat(statResult.stdout) } }
+}
 
-  if (compare === WORKING_TREE && base !== WORKING_TREE) {
-    for (const path of await untrackedFiles(proj.path) ?? []) files.push({ path, status: 'U' })
-  }
+/** The page and an open diff ask at the same signal. */
+const compareRuns: Runs<Awaited<ReturnType<typeof readCompare>>> = new Map()
 
-  const statResult = await git(proj.path, ['diff', '--relative', '--shortstat', ...range, '--'])
-  const stats = parseShortstat(statResult.stdout)
+app.get('/:project/compare', withProject, async (c) => {
+  const { path } = c.var.project
+  const compare = c.req.query('compare')
+  if (!compare) return fail(c, 400, 'the compare query param is required')
+  const base = c.req.query('base') || await defaultBase(path)
+  if (unsafeRef(base) || unsafeRef(compare)) return fail(c, 400, 'invalid ref')
 
-  return c.json({ files, stats })
+  const read = await shareNext(compareRuns, `${path}\0${base}\0${compare}`, () => readCompare(path, base, compare))
+  if (!read) return fail(c, 500, NO_ANSWER)
+  return read.result.ok ? c.json(read.answer) : compareFailed(c, read.result, base, compare)
 })
 
 export const gitRoutes = app

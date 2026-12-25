@@ -5,25 +5,26 @@ import { CompareRefPicker } from '../CompareRefPicker'
 import { SectionRefreshButton } from '../SectionHeader'
 import { ListSkeleton } from '../ListSkeleton'
 import { fetchGitCompare } from '../../hooks/useApi'
+import { useSignalCount } from '../../hooks/useSSE'
 import { errorText } from '../../lib/apiError'
 import type { GitChange } from '../../types'
 import {
   useWorkspaceEnv, useWorkspaceDataContext, useWorkspaceSelection, useWorkspaceCommands,
 } from '../context'
 import { diffTabId } from '../../hooks/workspaceTypes'
-import { compareKey, setCompare, useCompareState } from '../compareState'
+import { baseOf, compareKey, setCompare, useCompareState } from '../compareState'
 import { PANEL_META } from '../panelMeta'
 import type { PanelDefinition, PanelHeaderSlots } from '../panelRegistry'
 
 async function loadCompare(
-  key: string, projectName: string, base: string, head: string,
+  key: string, projectName: string, base: string | null, head: string,
   worktree: string | null | undefined, signal?: AbortSignal,
 ): Promise<void> {
   if (!projectName) return
   const resultKey = `${base}:${head}`
   try {
     const result = await fetchGitCompare(projectName, base, head, worktree)
-    if (!signal?.aborted) setCompare(key, { result: { files: result.files, stats: result.stats, key: resultKey } })
+    if (!signal?.aborted) setCompare(key, { result: { ...result, key: resultKey } })
   } catch (e) {
     if (!signal?.aborted) setCompare(key, { result: { files: [], stats: { added: 0, deleted: 0 }, key: resultKey, error: errorText(e) } })
   }
@@ -38,7 +39,9 @@ function ChangesPanelBody() {
   const { name: projectName, worktree } = env.project
   const { isMobile } = env.viewport
   const key = compareKey(projectName, worktree)
-  const { mode, base, head, result, reveal } = useCompareState(key)
+  const compare = useCompareState(key)
+  const { mode, base, head, result, reveal } = compare
+  const shownBase = baseOf(compare)
 
   const compareFiles = result?.files ?? []
   const compareLoading = mode && result?.key !== `${base}:${head}`
@@ -51,13 +54,14 @@ function ChangesPanelBody() {
     setCompare(key, { reveal: false })
   }, [reveal, isMobile, key])
 
-  // `git.changes`: a commit or a new file can change the comparison too.
+  // A merge or a commit can change the comparison and leave the git status equal.
+  const signal = useSignalCount('git', { project: projectName, worktree: worktree ?? null })
   useEffect(() => {
     if (!mode || !projectName) return
     const controller = new AbortController()
     void loadCompare(key, projectName, base, head, worktree, controller.signal)
     return () => controller.abort()
-  }, [mode, base, head, projectName, worktree, key, git.changes])
+  }, [mode, base, head, projectName, worktree, key, git.changes, signal])
 
   const row = (c: GitChange, refs?: [base: string, compare: string]) => {
     const isDir = c.path.endsWith('/')
@@ -77,21 +81,21 @@ function ChangesPanelBody() {
       <>
         <div ref={topRef} />
         <CompareRefPicker
-          base={base}
+          base={shownBase}
           compare={head}
           onChange={(b, c) => setCompare(key, { base: b, head: c })}
           projectName={projectName}
           worktree={worktree}
         />
         {compareLoading && <ListSkeleton />}
-        {!compareLoading && compareFiles.map(c => row(c, [base, head]))}
+        {!compareLoading && compareFiles.map(c => row(c, [shownBase, head]))}
         {!compareLoading && result?.error && (
           <p role="alert" className="px-3 py-4 text-ui-sm" style={{ color: 'var(--sol-status-error)' }}>Cannot compare: {result.error}</p>
         )}
         {!compareLoading && !result?.error && compareFiles.length === 0 && (
           <div className="flex flex-col items-center py-4 gap-1">
             <span className="text-ui-sm font-medium" style={{ color: 'var(--sol-text)' }}>No differences</span>
-            <span className="text-ui-xs" style={{ color: 'var(--sol-text-faint)' }}>{head} changed nothing since {base}</span>
+            <span className="text-ui-xs" style={{ color: 'var(--sol-text-faint)' }}>{head} changed nothing since {shownBase}</span>
           </div>
         )}
       </>

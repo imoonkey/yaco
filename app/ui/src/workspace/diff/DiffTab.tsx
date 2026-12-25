@@ -734,7 +734,7 @@ export function DiffTab({
 
   const navigateNext = useCallback(() => {
     setActiveHunkIndex(i => {
-      const next = Math.min(hunkCount - 1, i + 1)
+      const next = Math.max(0, Math.min(hunkCount - 1, i + 1))
       scrollToHunk(next)
       return next
     })
@@ -820,7 +820,7 @@ export function DiffTab({
       {hunkCount === 0 ? (
         <div className="flex-1 min-h-0">
           {imageUrl && parsed.mode === 'binary' && parsed.status !== 'deleted'
-            ? <ImagePreview src={imageUrl} />
+            ? <ImagePreview src={`${imageUrl}&version=${/^index (\S+)/m.exec(raw ?? '')?.[1] ?? ''}`} />
             : <div className="flex items-center justify-center h-full text-ui-md" style={{ color: 'var(--sol-text)' }}>{noTextDiff(parsed, raw)}</div>}
         </div>
       ) : <div

@@ -3,6 +3,7 @@ import { diffTabId, isDiffTab, isFileTab, parseDiffTab } from '../../hooks/works
 import { editorTabByInstance } from '../../hooks/useLayoutState'
 import { editorTabView } from '../panelLayoutModel'
 import { fetchGitCompare } from '../../hooks/useApi'
+import { useSignalCount } from '../../hooks/useSSE'
 import type { GitChange } from '../../types'
 import type { DiffFiles } from '../diff/DiffTab'
 import {
@@ -57,7 +58,8 @@ export function EditorPanel() {
   const { changes } = data.git
   const [compareList, setCompareList] = useState<{ key: string; files: GitChange[] } | null>(null)
 
-  // `changes`: a commit or a new file can change the list too.
+  // A merge or a commit can change the list and leave the git status equal.
+  const signal = useSignalCount('git', { project: projectName, worktree: worktree ?? null })
   useEffect(() => {
     if (!isCompareDiff || !projectName) return
     const key = `${compareBase}:${compareHead}`
@@ -66,7 +68,7 @@ export function EditorPanel() {
       .then(result => { if (!controller.signal.aborted) setCompareList({ key, files: result.files }) })
       .catch(() => { if (!controller.signal.aborted) setCompareList({ key, files: [] }) })
     return () => controller.abort()
-  }, [isCompareDiff, compareBase, compareHead, projectName, worktree, changes])
+  }, [isCompareDiff, compareBase, compareHead, projectName, worktree, changes, signal])
 
   const navigateDiffFile = useCallback((path: string) => {
     actions.openPreviewDiffTabByIdIn(instanceId, diffTabId(path, compareBase, compareHead))

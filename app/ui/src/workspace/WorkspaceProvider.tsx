@@ -608,11 +608,11 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   const showChangesOf = useCallback((folder: string) => {
     const checkout = checkoutOf(folder, [projectPath, ...worktrees.map(w => w.id)])
     if (checkout === null || (checkout === projectPath && folder.startsWith(`${projectPath}/.yaco/worktrees/`))) {
-      toast.error('The worktree of this session does not exist')
+      toast.error(`No checkout of this project has the folder ${folder}`)
       return
     }
     const target = checkout === projectPath ? null : checkout
-    setCompare(compareKey(projectName, target), { mode: target !== null, base: 'main', head: WORKING_TREE, reveal: true })
+    setCompare(compareKey(projectName, target), { mode: target !== null, base: null, head: WORKING_TREE, reveal: true })
     onWorktreeSelect(target)
     updateLayout({ showSidebar: true, showChanges: true })
     const from = latestRef.current.mobilePane

@@ -49,7 +49,7 @@ vi.mock('../../../hooks/useApi', async (importOriginal) => {
     ...actual,
     fetchGitBaseline: vi.fn().mockResolvedValue({ content: '', exists: false }),
     fetchGitDiff: vi.fn().mockResolvedValue(''),
-    fetchGitCompare: vi.fn().mockResolvedValue({ files: [], stats: { added: 0, deleted: 0 } }),
+    fetchGitCompare: vi.fn().mockResolvedValue({ base: 'main', files: [], stats: { added: 0, deleted: 0 } }),
   }
 })
 
@@ -75,7 +75,7 @@ afterEach(cleanup)
 beforeEach(() => {
   mockFetchGitBaseline.mockReset().mockResolvedValue({ content: '', exists: false })
   mockFetchGitDiff.mockReset().mockResolvedValue('')
-  mockFetchGitCompare.mockReset().mockResolvedValue({ files: [], stats: { added: 0, deleted: 0 } })
+  mockFetchGitCompare.mockReset().mockResolvedValue({ base: 'main', files: [], stats: { added: 0, deleted: 0 } })
 })
 
 // A minimal unified diff so the diff view renders its toolbar (and the compare ref
@@ -444,7 +444,7 @@ describe('EditorPanel — compare diff tabs', () => {
   it('derives compare context from a self-describing diff tab id', async () => {
     mockFetchGitDiff.mockResolvedValue(FOO_DIFF)
     mockFetchGitCompare.mockResolvedValue({
-      files: [{ path: 'src/foo.ts', status: 'M' }, { path: 'src/bar.ts', status: 'M' }],
+      base: 'main', files: [{ path: 'src/foo.ts', status: 'M' }, { path: 'src/bar.ts', status: 'M' }],
       stats: { added: 1, deleted: 1 },
     })
     renderEditorPanel({ instanceId: 'editor:2', tabId: 'diff:src/foo.ts?base=main&compare=HEAD' })
@@ -460,7 +460,7 @@ describe('EditorPanel — compare diff tabs', () => {
   it('navigating compare files opens the sibling diff IN THIS instance and focuses it', async () => {
     mockFetchGitDiff.mockResolvedValue(FOO_DIFF)
     mockFetchGitCompare.mockResolvedValue({
-      files: [{ path: 'src/foo.ts', status: 'M' }, { path: 'src/bar.ts', status: 'M' }],
+      base: 'main', files: [{ path: 'src/foo.ts', status: 'M' }, { path: 'src/bar.ts', status: 'M' }],
       stats: { added: 1, deleted: 1 },
     })
     const { actions, commands } = renderEditorPanel({

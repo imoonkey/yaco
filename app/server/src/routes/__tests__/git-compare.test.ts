@@ -48,7 +48,7 @@ describe('a branch against its base', () => {
 
   it('leaves out what the base got after the branch began', async () => {
     const own = [{ path: 'task.txt', status: 'A' }]
-    expect(await compare('main', 'HEAD')).toEqual({ files: own, stats: { added: 1, deleted: 0 } })
+    expect(await compare('main', 'HEAD')).toEqual({ base: 'main', files: own, stats: { added: 1, deleted: 0 } })
     expect((await compare('main', 'Working Tree')).files).toEqual(own)
     expect(await diff('later.txt', 'main', 'HEAD')).toBe('')
   })
@@ -95,6 +95,24 @@ describe('a branch against its base', () => {
     await Promise.all(Array.from({ length: 501 }, (_, i) => write(`cache/${i}`, '')))
     expect(await paths('status')).toEqual(['cache/', 'new/'])
     expect(await paths('compare', { base: 'main', compare: 'Working Tree' })).toEqual(['task.txt', 'cache/', 'new/'])
+  })
+
+  it('knows the base of a repository, also when that is master', async () => {
+    const base = async () => (await get('compare', { compare: 'Working Tree' }) as unknown as { base: string }).base
+    expect(await base()).toBe('main')
+    git('branch', '-m', 'main', 'master')
+    expect(await base()).toBe('master')
+  })
+
+  it('shows a file that moved into a folder of its own name', async () => {
+    await rm(join(root, 'old.txt'))
+    await mkdir(join(root, 'old.txt'))
+    await write('old.txt/a.txt', 'another\n')
+    await write('old.txt/z.txt', `${lines(20)}more\n`)
+    commit('folder')
+    const text = await diff('old.txt/z.txt', 'main', 'HEAD')
+    expect(text).toContain('+more')
+    expect(text).not.toContain('another')
   })
 
   it('keeps a folder of worktrees as one entry', async () => {

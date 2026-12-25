@@ -316,7 +316,7 @@ describe('a project that is a folder of a repository', () => {
   it('compares only its own files', async () => {
     commitAll(root, 'next')
     const res = await gitRoutes.request('/test-project/compare?base=HEAD~1&compare=HEAD')
-    expect(await res.json()).toEqual({ files: [{ path: 'sub/f.txt', status: 'M' }], stats: { added: 1, deleted: 0 } })
+    expect(await res.json()).toEqual({ base: 'HEAD~1', files: [{ path: 'sub/f.txt', status: 'M' }], stats: { added: 1, deleted: 0 } })
   })
 
   it('is the same through a link', async () => {

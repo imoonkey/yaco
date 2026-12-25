@@ -6,15 +6,15 @@ import type { GitChange } from '../types'
 /** The name that the server knows for the files on disk. It has a space, so no ref has it. */
 export const WORKING_TREE = 'Working Tree'
 
-type CompareResult = { files: GitChange[]; stats: { added: number; deleted: number }; key: string; error?: string }
+type CompareResult = { base?: string; files: GitChange[]; stats: { added: number; deleted: number }; key: string; error?: string }
 type CompareState = {
-  mode: boolean; base: string; head: string; result: CompareResult | null
+  mode: boolean; /** Null: the default branch, which the server names. */ base: string | null; head: string; result: CompareResult | null
   /** Bring the section into view. */
   reveal: boolean
 }
 type CompareSlot = CompareState & { key: string }
 
-const DEFAULT_COMPARE: CompareState = { mode: false, base: 'main', head: WORKING_TREE, result: null, reveal: false }
+const DEFAULT_COMPARE: CompareState = { mode: false, base: null, head: WORKING_TREE, result: null, reveal: false }
 
 // Discarded when the key changes: a way back to a project must not show its old compare.
 let compareSlot: CompareSlot | null = null
@@ -27,6 +27,8 @@ export function compareKey(projectName: string, worktree?: string | null): strin
 function readCompare(key: string): CompareState {
   return compareSlot && compareSlot.key === key ? compareSlot : DEFAULT_COMPARE
 }
+
+export const baseOf = ({ base, result }: CompareState): string => base ?? result?.base ?? 'main'
 
 export function setCompare(key: string, patch: Partial<CompareState>): void {
   const current = compareSlot && compareSlot.key === key ? compareSlot : { key, ...DEFAULT_COMPARE }

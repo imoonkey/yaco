@@ -16,7 +16,10 @@ vi.mock('../../hooks/useApi', () => ({
 }))
 
 let signalGit = () => {}
-vi.mock('../../hooks/useSSE', () => ({ useSSERefresh: (_channel: string, callback: () => void) => { signalGit = callback } }))
+vi.mock('../../hooks/useSSE', async () => {
+  const { useState } = await import('react')
+  return { useSignalCount: () => { const [count, setCount] = useState(0); signalGit = () => setCount(n => n + 1); return count } }
+})
 
 const { useWorkspaceDiff } = await import('../useWorkspaceDiff')
 
