@@ -7,6 +7,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
 import { writeTextToClipboard } from '../lib/clipboard'
 import { offerCopy } from '../lib/offerCopy'
+import { takeInsert } from '../lib/takeInsert'
 import { isTyping } from '../lib/typing'
 import { getProviderUi } from '../lib/providerUi'
 import { getSkin, subscribeSkin } from '../lib/skin'
@@ -252,8 +253,6 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   const providerRef = useRef(resolvedProvider)
   const isTouch = useIsTouch()
   const [containerReady, setContainerReady] = useState(false)
-  // Seeded with the key at mount: a remount must not paste an old text again.
-  const sendTextKeyRef = useRef<number | undefined>(sendTextKey)
   const [modifiers, setModifiers] = useState(NO_MODIFIERS)
   const [copyOpen, setCopyOpen] = useState(false)
   const modifiersRef = useRef(modifiers)
@@ -329,8 +328,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   }, [modified])
 
   useEffect(() => {
-    if (sendText == null || sendTextKeyRef.current === sendTextKey) return
-    sendTextKeyRef.current = sendTextKey
+    if (sendText == null || !takeInsert(sendTextKey)) return
     pasteText(sendText)
     termRef.current?.focus()
   }, [sendText, sendTextKey, pasteText])

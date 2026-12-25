@@ -3,7 +3,7 @@ import { dictate } from '../chat/dictation'
 import { chatOwner } from '../chat/sessionStore'
 import type { UseVoiceReturn, VoiceTargetContext } from '../hooks/useVoice'
 import type { LayoutNode, PreviewMode } from '../hooks/workspaceTypes'
-import type { FocusTarget, InsertRequest } from './context'
+import type { InsertRequest } from './context'
 import { isEditorVoiceEligible, editorVoiceTab } from '../components/GlobalVoiceControl'
 
 /** Only the pane with this `instanceId` takes the text, and an editor only while it shows
@@ -27,7 +27,8 @@ interface UseWorkspaceVoiceOpts {
   inChat: (sessionName: string) => boolean
   setEditorInsert: (v: VoiceInsert | null) => void
   setTerminalSend: (v: VoiceInsert | null) => void
-  focusPane: (kind: FocusTarget, instanceId: string) => void
+  showTerminal: (sessionName: string) => void
+  showEditor: (filePath: string, instanceId: string) => void
 }
 
 /** Never where no Editor is mounted: not in a diff, a preview or behind the tasks. */
@@ -45,7 +46,7 @@ export function useWorkspaceVoice(opts: UseWorkspaceVoiceOpts) {
     voice, activeEditorId, activeTerminalId, activeFilePath, attachedSession,
     activeDiffTab, isPreviewable, activePreviewMode, showingTasks,
     tree, terminalBindings, inChat,
-    setEditorInsert, setTerminalSend, focusPane,
+    setEditorInsert, setTerminalSend, showTerminal, showEditor,
   } = opts
 
   const editorVoiceEligible = !!activeFilePath && !activeDiffTab && !(isPreviewable && activePreviewMode === 'preview')
@@ -87,15 +88,16 @@ export function useWorkspaceVoice(opts: UseWorkspaceVoiceOpts) {
     if (target.surface === 'editor') {
       if (!editorTargetValid(tree, id, target.filePath, showingTasks)) return
       setEditorInsert({ text, key: Date.now(), instanceId: id, filePath: target.filePath })
+      showEditor(target.filePath!, id)
     } else {
       const session = target.owner?.name
       if (!session || terminalBindings[id] !== session) return
       if (inChat(session)) dictate(session, text)
       else setTerminalSend({ text, key: Date.now(), instanceId: id })
-      focusPane('terminal', id)
+      showTerminal(session)
     }
     voice.confirm(text)
-  }, [voice, tree, terminalBindings, showingTasks, inChat, setEditorInsert, setTerminalSend, focusPane])
+  }, [voice, tree, terminalBindings, showingTasks, inChat, setEditorInsert, setTerminalSend, showTerminal, showEditor])
 
   // A rename changes the name of the owner in an effect, before the render with the new binding.
   const targetSession = voice.target?.owner?.name

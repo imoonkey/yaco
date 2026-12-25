@@ -196,6 +196,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.resetModules() // `takeInsert` keeps the last key.
 })
 
 // Import Terminal AFTER mocks are set up (dynamic import inside test to
@@ -898,6 +899,62 @@ describe('Key bar arrows with a modifier', () => {
     type('c')
     await waitFor(() => expect(inputs()).toEqual(['\x03', 'c']))
   })
+})
+
+it('the mouse and the answers of xterm do not use up a modifier', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }))
+  const Terminal = await loadTerminal()
+  render(<Terminal sessionName="session-a" />)
+  fireEvent.pointerDown(screen.getByLabelText('Show more terminal keys'))
+  fireEvent.pointerDown(screen.getByLabelText('Control modifier'))
+  const reports = ['\x1b[I', '\x1b[<0;10;5M', '\x1b[<0;10;5m', '\x1b[?1;2c']
+  for (const data of [...reports, 'c', 'c']) act(() => { dataHandlers[0](data) })
+  await waitFor(() => expect(wsSends.map(s => JSON.parse(s)).filter(m => m.type === 'input').map(m => m.data)).toEqual([...reports, '\x03', 'c']))
+})
+
+describe('A terminal that gets another session', () => {
+  it('ends the typing when the user did not choose it', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" takesFocus />)
+    await waitFor(() => expect(wsUrls).toHaveLength(1))
+    focusSpy.mockClear()
+    rerender(<Terminal sessionName="session-b" takesFocus="unless-typing" />)
+    expect(blurSpy).toHaveBeenCalled()
+    expect(focusSpy).not.toHaveBeenCalled()
+  })
+
+  it('keeps it when the user chose it', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" takesFocus />)
+    await waitFor(() => expect(wsUrls).toHaveLength(1))
+    rerender(<Terminal sessionName="session-b" takesFocus />)
+    expect(blurSpy).not.toHaveBeenCalled()
+  })
+})
+
+it('sends a text that came before the terminal was on screen, one time', async () => {
+  const Terminal = await loadTerminal()
+  const pasted = () => wsSends.filter(s => JSON.parse(s).type === 'text-paste').length
+  const first = render(<Terminal sessionName="session-a" sendText="dictated" sendTextKey={5} />)
+  await waitFor(() => expect(pasted()).toBe(1))
+  first.unmount()
+  render(<Terminal sessionName="session-a" sendText="dictated" sendTextKey={5} />)
+  await waitFor(() => expect(wsInstances).toHaveLength(2))
+  await new Promise(r => setTimeout(r, 20))
+  expect(pasted()).toBe(1)
+})
+
+it('cells of a table are pasted as text and not as their picture', async () => {
+  const Terminal = await loadTerminal()
+  const { container } = render(<Terminal sessionName="session-a" />)
+  const file = { type: 'image/png', arrayBuffer: () => Promise.resolve(new ArrayBuffer(4)) }
+  const event = Object.assign(new Event('paste', { bubbles: true, cancelable: true }), {
+    clipboardData: { types: ['text/plain', 'text/html', 'Files'], items: [{ kind: 'string', type: 'text/plain' }, { kind: 'string', type: 'text/html' }, { kind: 'file', type: 'image/png', getAsFile: () => file }] },
+  })
+  container.querySelector('.xterm-screen')!.dispatchEvent(event)
+  await new Promise(r => setTimeout(r, 20))
+  expect(event.defaultPrevented).toBe(false)
+  expect(wsSends.filter(s => JSON.parse(s).type === 'image-paste')).toEqual([])
 })
 
 describe('Input while the socket is not open', () => {

@@ -20,6 +20,7 @@ import { recordSuggestionEvent, type SuggestionEvent } from '../lib/editor/sugge
 import { isMarkdownFile } from '../lib/binaryFiles'
 import { offerCopy } from '../lib/offerCopy'
 import { lineEndOf, toLf } from '../lib/lineEnds'
+import { takeInsert } from '../lib/takeInsert'
 
 function suggestionsEligible(filePath: string, readOnly: boolean, enabled: boolean): boolean {
   return enabled && !readOnly && isMarkdownFile(filePath)
@@ -137,9 +138,6 @@ export function Editor({
   const syncActiveRef = useRef(false)
   const lastSelfReportedLineRef = useRef(viewportLine)
   const jumpRequestKeyRef = useRef<number | undefined>(undefined)
-  // Seeded with the key at mount: the screen keeps the last request, and a new editor would insert
-  // it again.
-  const insertRequestKeyRef = useRef<number | undefined>(insertRequestKey)
   const lineEndRef = useRef('\n')
 
   const metricsCtxRef = useRef<{ project?: string; worktree?: string | null }>({ project: projectName, worktree })
@@ -365,8 +363,7 @@ export function Editor({
 
   useEffect(() => {
     const view = viewRef.current
-    if (!view || insertText == null || insertRequestKeyRef.current === insertRequestKey) return
-    insertRequestKeyRef.current = insertRequestKey
+    if (!view || insertText == null || !takeInsert(insertRequestKey)) return
     if (view.state.readOnly) {
       offerCopy('Not inserted: this file is read-only', insertText)
       return
