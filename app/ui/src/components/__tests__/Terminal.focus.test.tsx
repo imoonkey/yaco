@@ -642,6 +642,25 @@ describe('Terminal in a page that was in the background', () => {
     expect(wsInstances, 'the canceled backoff makes no second socket').toHaveLength(8)
   })
 
+  it('attaches again after a detach, and closes only when the session ended', async () => {
+    const Terminal = await loadTerminal()
+    const onDisconnect = vi.fn()
+    render(<Terminal sessionName="session-a" onDisconnect={onDisconnect} />)
+    const close = (code: number) => {
+      const socket = wsInstances.at(-1)!
+      socket.readyState = 3
+      act(() => socket.onclose?.({ code } as CloseEvent))
+      vi.advanceTimersByTime(0)
+    }
+    vi.advanceTimersByTime(0)
+    close(4004)
+    expect(wsInstances).toHaveLength(2)
+    expect(onDisconnect).not.toHaveBeenCalled()
+    close(4001)
+    expect(wsInstances).toHaveLength(2)
+    expect(onDisconnect).toHaveBeenCalledTimes(1)
+  })
+
   it('attaches again at once after a lost connection, and then waits longer each time', async () => {
     const Terminal = await loadTerminal()
     render(<Terminal sessionName="session-a" />)

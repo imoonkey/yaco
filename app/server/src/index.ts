@@ -444,6 +444,9 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, requestedName:
     void hasSessionEnded(sessionName).then(ended => {
       if (ended) ws.close(4001, 'session_ended')
       else ws.close(4004, 'detached')
+    }).catch(err => {
+      console.warn(`[ws] cannot tell if ${sessionName} ended:`, err)
+      ws.close(4004, 'detached')
     })
   })
 

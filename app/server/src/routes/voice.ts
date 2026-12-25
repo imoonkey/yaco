@@ -53,7 +53,7 @@ function isAllowedAudio(audio: File): boolean {
 function getGroqClient(): Groq | null {
   const apiKey = process.env.GROQ_API_KEY
   if (!apiKey) return null
-  return new Groq({ apiKey, maxRetries: 0 }) // The page tries again, and shows a rate limit.
+  return new Groq({ apiKey, maxRetries: 0 }) // A wait here outlasts the page. The take stays there for a retry.
 }
 
 function getSttModel(): string {
