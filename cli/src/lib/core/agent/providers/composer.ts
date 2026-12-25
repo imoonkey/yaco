@@ -4,6 +4,7 @@ import type { Dirent } from "node:fs";
 import { access, open, readdir, realpath, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { parse as parseToml } from "smol-toml";
+import { inBatches } from "../../in-batches.ts";
 import { userHome } from "./provider-home.ts";
 
 export interface ComposerEntry {
@@ -39,15 +40,6 @@ const CONFIG_BYTES = 4 * 1024 * 1024;
 const MAX_DIRS = 2000;
 const MAX_SKILLS = 2000;
 const OPEN_FILES = 32;
-
-/** A few at a time: each one can hold a file open. */
-async function inBatches<T, R>(items: readonly T[], run: (item: T) => Promise<R[]>): Promise<R[]> {
-  const results: R[] = [];
-  for (let i = 0; i < items.length; i += OPEN_FILES) {
-    results.push(...(await Promise.all(items.slice(i, i + OPEN_FILES).map(run))).flat());
-  }
-  return results;
-}
 
 /** Only a regular file: a pipe would never end. Null when it cannot be read: the provider then
  * loads nothing too. */
@@ -211,9 +203,9 @@ async function codexPluginRoots(config: Json): Promise<SkillRoot[]> {
   const loaded = marketplaces.includes(CODEX_REMOTE_MARKETPLACE)
     ? marketplaces.filter((name) => name !== "openai-curated")
     : marketplaces;
-  const plugins = await inBatches(loaded, async (marketplace) =>
-    (await listDir(join(cache, marketplace))).map(({ name }) => ({ marketplace, name })));
-  return inBatches(plugins, async ({ marketplace, name }): Promise<SkillRoot[]> => {
+  const plugins = (await inBatches(loaded, OPEN_FILES, async (marketplace) =>
+    (await listDir(join(cache, marketplace))).map(({ name }) => ({ marketplace, name })))).flat();
+  const roots = await inBatches(plugins, OPEN_FILES, async ({ marketplace, name }): Promise<SkillRoot[]> => {
     const enabled = config.plugins?.[`${name}@${marketplace}`]?.enabled ?? marketplace === CODEX_REMOTE_MARKETPLACE;
     if (!enabled) return [];
     const versions = (await listDir(join(cache, marketplace, name))).map((entry) => entry.name);
@@ -223,6 +215,7 @@ async function codexPluginRoots(config: Json): Promise<SkillRoot[]> {
     const { skills } = await readConfig(join(plugin, ".codex-plugin", "plugin.json"));
     return strings(skills ?? "skills").map((path) => ({ path: resolve(plugin, path), depth: NESTED_DEPTH, namespace: name }));
   });
+  return roots.flat();
 }
 
 const COMPOSER_RULES = new Map<string, ComposerRules>([
@@ -281,7 +274,7 @@ export async function readComposer(providerId: string, cwd: string): Promise<Com
   if (!rules) return null;
   const [roots, hidden] = await Promise.all([rules.roots(cwd), rules.hidden(cwd)]);
   const found = (await Promise.all(roots.map(findEntries))).flat();
-  const entries = await inBatches(found.slice(0, MAX_SKILLS), (one) => readEntry(one, rules.nameOf));
+  const entries = (await inBatches(found.slice(0, MAX_SKILLS), OPEN_FILES, (one) => readEntry(one, rules.nameOf))).flat();
 
   const files = new Set<string>();
   const names = new Set(rules.skillPrefix === "/" ? rules.commands.map((command) => command.name) : []);

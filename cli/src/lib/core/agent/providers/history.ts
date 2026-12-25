@@ -5,6 +5,7 @@
 import { open, readdir, readFile, stat } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { toErr } from "../../errors.ts";
+import { inBatches } from "../../in-batches.ts";
 import { ok, type Result } from "../../result.ts";
 import { encodeClaudeCwd } from "../../project/encode.ts";
 import { isPathDescendantOrEqual, normalizeProjectPath } from "../projection.ts";
@@ -33,15 +34,6 @@ export interface HistoryLiveSession {
 }
 
 type ProviderHistoryReader = (projectPath: string, cap: number) => Promise<HistorySession[]>;
-
-async function chunked<T, R>(items: readonly T[], worker: (item: T) => Promise<R>): Promise<R[]> {
-  const out: R[] = [];
-  for (let i = 0; i < items.length; i += READ_CONCURRENCY) {
-    out.push(...await Promise.all(items.slice(i, i + READ_CONCURRENCY).map(worker)));
-    if (i + READ_CONCURRENCY < items.length) await yieldLoop();
-  }
-  return out;
-}
 
 function yieldLoop(): Promise<void> {
   return new Promise<void>((resolve) => setImmediate(resolve));
@@ -342,18 +334,18 @@ function newestPerSession(tails: ClaudeTail[]): ClaudeTail[] {
 
 async function claudeList(rawProjectPath: string, cap: number): Promise<HistorySession[]> {
   const projectPath = normalizeProjectPath(rawProjectPath);
-  const dirs = (await chunked(await claudeProjectDirs(projectPath), claudeLogDir))
+  const dirs = (await inBatches(await claudeProjectDirs(projectPath), READ_CONCURRENCY, claudeLogDir))
     .filter((d): d is ClaudeLogDir => d !== null);
 
   // One cap over all folders: with one for each, a busy worktree would push the sessions of the
   // project out.
   const logs = dirs.flatMap((d) => d.files.map((file) => ({ d, file })));
-  const tails = await chunked(logs, ({ d, file }) => claudeTail(d.dir, file, d.index));
+  const tails = await inBatches(logs, READ_CONCURRENCY, ({ d, file }) => claudeTail(d.dir, file, d.index));
   const window = newestPerSession(
     tails.filter((t): t is ClaudeTail => t !== null && isPathDescendantOrEqual(t.cwd, projectPath)),
   ).slice(0, cap);
 
-  return chunked(window, claudeRow);
+  return inBatches(window, READ_CONCURRENCY, claudeRow);
 }
 
 function epochToISO(epoch: number): string {
@@ -388,7 +380,7 @@ async function codexList(projectPath: string, cap: number): Promise<HistorySessi
 
   const threadNames = await loadCodexThreadNames();
 
-  return chunked(rows, async (row) => ({
+  return inBatches(rows, READ_CONCURRENCY, async (row) => ({
     sessionId: row.id,
     provider: "codex",
     title: threadNames.get(row.id) ?? null,

@@ -236,6 +236,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/agent/providers/provider-home.ts",
       "src/lib/core/agent/words.ts",
       "src/lib/core/errors.ts",
+      "src/lib/core/in-batches.ts",
       "src/lib/core/paths/yaco-home.ts",
       "src/lib/core/project/encode.ts",
       "src/lib/core/result.ts",
@@ -376,6 +377,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/agent/providers/turn-end.ts",
       "src/lib/core/agent/words.ts",
       "src/lib/core/errors.ts",
+      "src/lib/core/in-batches.ts",
       "src/lib/core/project/encode.ts",
       "src/lib/core/result.ts",
     ],
@@ -404,6 +406,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
     files: [
       "src/lib/core/agent/providers/composer.ts",
       "src/lib/core/agent/providers/provider-home.ts",
+      "src/lib/core/in-batches.ts",
     ],
     externals: ["node:fs/promises", "node:os", "node:path", "smol-toml"],
     names: {

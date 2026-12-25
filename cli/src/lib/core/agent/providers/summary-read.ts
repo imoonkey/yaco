@@ -1,6 +1,7 @@
 /** -> See: `doc/main/cli/providers.md#session-summaries`, `doc/main/cli/exports.md` */
 
 import { toErr } from "../../errors.ts";
+import { inBatches } from "../../in-batches.ts";
 import { ok, type Result } from "../../result.ts";
 import { isResolvedSessionId } from "../model.ts";
 import { claudeChatLog } from "./claude-chat-log.ts";
@@ -81,29 +82,15 @@ export async function readSessionSummaries(
   targets: readonly SummaryTarget[],
 ): Promise<Result<SessionSummary[]>> {
   try {
-    const summaries: SessionSummary[] = [];
     const readable = targets.filter(
       (t) => isResolvedSessionId(t.sessionId) && summarizerForProvider(t.provider),
     );
-
-    for (let i = 0; i < readable.length; i += READ_CONCURRENCY) {
-      const chunk = readable.slice(i, i + READ_CONCURRENCY);
-      const labels = await Promise.all(
-        chunk.map((target) => summarizerForProvider(target.provider)!(target)),
-      );
-      for (const [n, label] of labels.entries()) {
-        if (label === null) continue;
-        const target = chunk[n]!;
-        summaries.push({
-          handle: target.handle,
-          sessionId: target.sessionId,
-          provider: target.provider,
-          label,
-        });
-      }
-    }
-
-    return ok(summaries);
+    const summaries = await inBatches(readable, READ_CONCURRENCY, async (target) => {
+      const label = await summarizerForProvider(target.provider)!(target);
+      const { handle, sessionId, provider } = target;
+      return label === null ? [] : [{ handle, sessionId, provider, label }];
+    });
+    return ok(summaries.flat());
   } catch (e) {
     return toErr(e);
   }

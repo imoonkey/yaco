@@ -3,6 +3,7 @@
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { inBatches } from "../in-batches.ts";
 import { originsDir } from "../paths/yaco-home.ts";
 import { isResolvedSessionId, type SpawnedBy } from "./model.ts";
 
@@ -48,22 +49,13 @@ function parseOrigin(sessionId: string, raw: string): OriginRecord | null {
   }
 }
 
-export async function readOrigins(
-  sessionIds: readonly string[],
-): Promise<Map<string, OriginRecord>> {
-  const found = new Map<string, OriginRecord>();
-  for (let i = 0; i < sessionIds.length; i += READ_CONCURRENCY) {
-    const chunk = sessionIds.slice(i, i + READ_CONCURRENCY);
-    const records = await Promise.all(chunk.map(async (sessionId) => {
-      const path = originPathForSessionId(sessionId);
-      if (!path) return null;
-      try {
-        return parseOrigin(sessionId, await readFile(path, "utf-8"));
-      } catch {
-        return null;
-      }
-    }));
-    for (const record of records) if (record) found.set(record.sessionId, record);
-  }
-  return found;
+async function readOrigin(sessionId: string): Promise<OriginRecord | null> {
+  const path = originPathForSessionId(sessionId);
+  const raw = path && await readFile(path, "utf-8").catch(() => null);
+  return raw ? parseOrigin(sessionId, raw) : null;
+}
+
+export async function readOrigins(sessionIds: readonly string[]): Promise<Map<string, OriginRecord>> {
+  const records = await inBatches(sessionIds, READ_CONCURRENCY, readOrigin);
+  return new Map(records.flatMap((record) => (record ? [[record.sessionId, record]] : [])));
 }
