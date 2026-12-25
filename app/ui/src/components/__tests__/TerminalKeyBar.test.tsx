@@ -136,6 +136,15 @@ describe('TerminalKeyBar', () => {
       expect(onModifierChange).toHaveBeenCalledWith({ ctrl: false, shift: false, meta: true })
     })
 
+    it.each(['Control modifier', /more terminal keys/])('the press of %s stays in the bar and keeps the focus where it is', (name) => {
+      renderBar()
+      expandSecondaryRow()
+      const stopped = vi.spyOn(Event.prototype, 'stopPropagation')
+      expect(fireEvent.pointerDown(screen.getByRole('button', { name }))).toBe(false)
+      expect(stopped).toHaveBeenCalled()
+      stopped.mockRestore()
+    })
+
     it('Ctrl button shows active style when modifier is on', () => {
       renderBar({ ctrl: true, shift: false, meta: false })
       expandSecondaryRow()
