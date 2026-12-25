@@ -302,6 +302,10 @@ describe('hardVerdict (watch-prune rules)', () => {
     for (const rel of ['.yaco', '.yaco/plan', '.yaco/plan/tasks', '.yaco/plan/tasks/x.json']) expect(hardVerdict(rel)).toBe(false)
   })
 
+  it('leaves the lock of the tasks and a repository below the root to the gitignore check', () => {
+    for (const rel of ['.yaco/plan/tasks/.lock.d', '.yaco/plan/tasks/.lock.d/owner', '.yaco/plan/.git', '.yaco/plan/.git/HEAD']) expect(hardVerdict(rel)).toBeUndefined()
+  })
+
   it('defers everything else to the gitignore check', () => {
     expect(hardVerdict('src/index.ts')).toBeUndefined()
     expect(hardVerdict('dist')).toBeUndefined()

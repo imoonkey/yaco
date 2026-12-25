@@ -57,11 +57,12 @@ export function hardVerdict(rel: string): boolean | undefined {
   if (gitIdx !== -1) {
     const sub = segs[gitIdx + 1]
     if (segs[segs.length - 1] === 'index.lock') return true
-    return sub === 'objects' || sub === 'logs'
+    if (sub === 'objects' || sub === 'logs') return true
+    return gitIdx === 0 ? false : undefined
   }
   if (rel === WORKTREES_DIR || WORKTREE_SLUG_RE.test(rel)) return false
   if (rel.startsWith(`${WORKTREES_DIR}/`)) return true
-  if (holds(rel, TASKS_DIR) || rel.startsWith(`${TASKS_DIR}/`)) return false
+  if (holds(rel, TASKS_DIR) || TASK_PATH_RE.test(rel)) return false
   return undefined
 }
 
