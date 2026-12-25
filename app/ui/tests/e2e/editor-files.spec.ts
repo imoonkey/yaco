@@ -17,7 +17,7 @@ const text = (page: Page) => page.locator('.cm-content')
 const disk = (path: string) => readFileSync(join(project.path, path), 'utf8')
 const typeAtStart = async (page: Page, words: string) => {
   await expect(text(page)).toBeFocused()
-  await page.keyboard.press('Control+Home')
+  await page.keyboard.press('ControlOrMeta+Home')
   await page.keyboard.type(words)
 }
 
@@ -30,7 +30,7 @@ test('the text of one window stays after a save in the other one and a reload', 
   await typeAtStart(page, 'mine ')
   await page.waitForTimeout(700) // The draft is stored after 500 ms.
   await typeAtStart(other, 'other ')
-  await other.keyboard.press('Control+s')
+  await other.keyboard.press('ControlOrMeta+s')
   await expect.poll(() => disk('one.txt')).toBe('other one\n')
   await expect(page.getByText('File changed on disk')).toBeVisible()
   await other.close()
@@ -47,7 +47,7 @@ test('undo works after a visit to another tab', async ({ page }) => {
   await groupTab(page, 'one.txt').click()
   await expect(text(page)).toContainText('new one')
   await expect(text(page)).toBeFocused()
-  await page.keyboard.press('Control+z')
+  await page.keyboard.press('ControlOrMeta+z')
   await expect(text(page)).not.toContainText('new')
 })
 
@@ -69,10 +69,10 @@ test('lines that an agent adds above do not move the text', async ({ page }) => 
 test('Tab indents as the file does', async ({ page }) => {
   await openPinnedFile(page, 'main.go')
   await expect(text(page)).toBeFocused()
-  await page.keyboard.press('Control+End')
+  await page.keyboard.press('ControlOrMeta+End')
   await page.keyboard.press('Tab')
   await page.keyboard.type('x')
-  await page.keyboard.press('Control+s')
+  await page.keyboard.press('ControlOrMeta+s')
   await expect.poll(() => disk('main.go')).toBe('func main() {\n\trun()\n}\n\tx')
 })
 
@@ -109,7 +109,7 @@ test('a deleted file with unsaved text says so, and a save from the explorer cre
   await page.evaluate(name => fetch(`/api/files/${name}/delete`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: 'one.txt' }) }), project.name)
   await expect(page.getByText('deleted or moved on disk')).toBeVisible()
   await explorerRow(page, 'src').click()
-  await page.keyboard.press('Control+s')
+  await page.keyboard.press('ControlOrMeta+s')
   await expect.poll(() => existsSync(join(project.path, 'one.txt')) && disk('one.txt')).toBe('kept one\n')
 })
 
@@ -135,20 +135,20 @@ test('a file that loads late does not take the keyboard from the next place', as
 test('Delete takes the highlighted files, and undo leaves the work of an agent', async ({ page }) => {
   await openPinnedFile(page, 'one.txt')
   await typeAtStart(page, 'mine ')
-  await page.keyboard.press('Control+s')
+  await page.keyboard.press('ControlOrMeta+s')
   await expect.poll(() => disk('one.txt')).toBe('mine one\n')
   await openPinnedFile(page, 'two.txt')
   writeFileSync(join(project.path, 'one.txt'), 'mine one\nagent\n')
   await groupTab(page, 'one.txt').click()
   await expect(text(page)).toContainText('agent')
   await expect(text(page)).toBeFocused()
-  await page.keyboard.press('Control+z')
+  await page.keyboard.press('ControlOrMeta+z')
   await expect(text(page)).toHaveText('oneagent')
 
   await explorerRow(page, 'long.txt').click()
-  await explorerRow(page, 'main.go').click({ modifiers: ['Control'] })
-  await explorerRow(page, 'two.txt').click({ modifiers: ['Control'] })
-  await explorerRow(page, 'two.txt').click({ modifiers: ['Control'] })
+  await explorerRow(page, 'main.go').click({ modifiers: ['ControlOrMeta'] })
+  await explorerRow(page, 'two.txt').click({ modifiers: ['ControlOrMeta'] })
+  await explorerRow(page, 'two.txt').click({ modifiers: ['ControlOrMeta'] })
   await page.keyboard.press('Delete')
   await expect(page.getByRole('dialog')).toContainText('Delete 2 items?')
   await expect(page.getByRole('dialog')).toContainText('long.txt, main.go.')

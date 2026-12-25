@@ -23,6 +23,9 @@ export async function diskNames(cwd: string, paths: string[]): Promise<string[]>
   return names
 }
 
+/** What git on a Mac makes of a path in its arguments. */
+export const argumentName = (path: string): string => process.platform === 'darwin' ? path.normalize('NFC') : path
+
 /** The name in the index of the file that is `path` on the disk, when it is another one. */
 export async function indexName(cwd: string, path: string): Promise<string | null> {
   if (process.platform !== 'darwin') return null

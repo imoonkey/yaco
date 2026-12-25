@@ -78,6 +78,26 @@ describe.skipIf(!ignoresCase)('names on a disk that ignores the case', () => {
     expect((await file('diff', nfd)).diff).toContain('-one\n+two')
   })
 
+  it.each(['', 'dossé'.normalize('NFD')])('shows only the changed lines of a file with a new decomposed name, in the project "%s"', async (folder) => {
+    const root = project
+    project = join(root, folder)
+    try {
+      const text = Array.from({ length: 20 }, (_, i) => `line ${i}\n`)
+      const name = 'été.md'.normalize('NFD')
+      mkdirSync(project, { recursive: true })
+      writeFileSync(join(project, 'old.txt'), text.join(''))
+      git('add', '-A')
+      git('commit', '-qm', 'old')
+      renameSync(join(project, 'old.txt'), join(project, name))
+      writeFileSync(join(project, name), text.with(3, 'changed\n').join(''))
+      git('add', '-A')
+      expect((await json('/p/status')).changes).toEqual([{ path: name, status: 'M', from: 'old.txt' }])
+      expect((await file('diff', name)).diff).toContain('-line 3\n+changed')
+    } finally {
+      project = root
+    }
+  })
+
   it('keeps the name of a deleted file, and lists a file in a new folder', async () => {
     rmSync(join(project, 'a.txt'))
     mkdirSync(join(project, 'New'))

@@ -16,6 +16,9 @@ const type = (name: string, line: string) => {
   tmux('send-keys', '-t', `=${name}:`, 'Enter')
 }
 
+// The agent of two tests is a copy of bash.
+const KILLED = 'macOS kills a copy of its own bash'
+
 let project: FixtureProject
 let name: string
 test.beforeEach(async ({ request }) => {
@@ -30,6 +33,7 @@ test.afterEach(async () => {
 })
 
 test('a tmux session opened by hand is a terminal, an agent while one runs in it, and asks before it is closed', async ({ page }) => {
+  test.skip(process.platform === 'darwin', KILLED)
   await page.goto('/')
   await waitForAppReady(page)
   await selectProject(page, project.name)
@@ -70,6 +74,7 @@ test('a tmux session opened by hand is a terminal, an agent while one runs in it
 })
 
 test('the kill of an agent that was started by hand leaves the other panes of the user', async ({ page }) => {
+  test.skip(process.platform === 'darwin', KILLED)
   const agent = join(project.path, 'claude')
   copyFileSync('/bin/bash', agent)
   writeFileSync(join(project.path, 'agent.sh'), handAgentScript(YACO))

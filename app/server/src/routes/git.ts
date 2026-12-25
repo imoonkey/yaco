@@ -4,7 +4,7 @@ import { realpath } from 'fs/promises'
 import { join, dirname, basename, relative, sep } from 'path'
 import { readGit, type GitRead } from '../lib/read-git'
 import { editorText } from '../lib/line-ends'
-import { diskNames, indexName } from '../lib/disk-names'
+import { argumentName, diskNames, indexName } from '../lib/disk-names'
 import { fail } from '../lib/response'
 import { shareNext, type Runs } from '../lib/share-running'
 import { getColocatedRepos } from '../lib/colocatedRepos'
@@ -316,7 +316,7 @@ async function withOldPath(cwd: string, range: string[], path: string, diff: str
   const renames = (await git(cwd, ['diff', '--relative', '--name-status', '-z', '--diff-filter=R', ...range, '--'])).stdout.split('\0')
   for (let i = 0; i + 2 < renames.length; i += 3) {
     // The filter: a file that became a folder of its name matches all files in it.
-    if (renames[i + 2] === path) return (await git(cwd, ['diff', '--diff-filter=R', ...range, '--', renames[i + 1], path])).stdout
+    if (renames[i + 2] === path || renames[i + 2] === argumentName(path)) return (await git(cwd, ['diff', '--diff-filter=R', ...range, '--', renames[i + 1], path])).stdout
   }
   return diff
 }
