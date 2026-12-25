@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { renderHook, act, cleanup, waitFor } from '@testing-library/react'
+import { render, renderHook, act, cleanup, waitFor } from '@testing-library/react'
 import type { AttentionItem, AttentionSnapshot } from '../useAttention'
 
 // ── SSE mock ─────────────────────────────────────────────────────────────────
@@ -172,6 +172,49 @@ describe('useAttention', () => {
 
     expect(notificationCtor).toHaveBeenCalledTimes(1)
     expect(toastCustom).not.toHaveBeenCalled()
+  })
+
+  it('a hidden page names the project, and leaves out "Your turn" beside an answer', async () => {
+    installNotification('granted')
+    setHidden(true)
+    const calls = installFetchStub()
+    renderHook(() => useAttention(null))
+    await settleInitialFeed(calls, makeSnapshot())
+    const show = (over: Partial<AttentionItem>, ...more: AttentionItem[]) => {
+      notificationCtor.mockClear()
+      pushAttention(makeSnapshot({ ready: [idleReadyItem({ interrupt: true, message: '**All** green', answer: 'All green', ...over }), ...more] }))
+      return [notificationCtor.mock.calls[0][0], notificationCtor.mock.calls[0][1].body]
+    }
+    expect(show({ generation: 'g1' })).toEqual(['sess · proj', 'All green'])
+    expect(show({ generation: 'g2', message: '', answer: '' })).toEqual(['sess · proj', 'Your turn'])
+    expect(show({ generation: 'g3', title: 'Agents finished' })).toEqual(['sess · proj', 'Agents finished: All green'])
+    const approval = crashItem({ generation: 'g5', type: 'session_blocked', title: 'Needs approval', message: 'Bash: ls' })
+    expect(show({ generation: 'g4' }, approval)).toEqual(['2 agents need you', 'sess · proj\nNeeds approval: sess · proj'])
+  })
+
+  it('a toast shows the answer without Markdown, and "Your turn" only without one', async () => {
+    installNotification('granted')
+    const calls = installFetchStub()
+    renderHook(() => useAttention(null))
+    await settleInitialFeed(calls, makeSnapshot())
+    const show = (over: Partial<AttentionItem>) => {
+      toastCustom.mockClear()
+      pushAttention(makeSnapshot({ ready: [idleReadyItem({ interrupt: true, message: '**All** green', answer: 'All green', ...over })] }))
+      const { container, unmount } = render(toastCustom.mock.calls[0][0]('t'))
+      const text = container.textContent
+      unmount()
+      return text
+    }
+    expect(show({ generation: 'g1' })).toBe('sessprojAll green')
+    expect(show({ generation: 'g2', message: '', answer: '' })).toBe('sessprojYour turn')
+    expect(show({ generation: 'g3', title: 'Agents finished' })).toBe('sessprojAgents finished — All green')
+
+    toastCustom.mockClear()
+    const approval = crashItem({ generation: 'g5', type: 'session_blocked', title: 'Needs approval', message: 'Bash: ls' })
+    pushAttention(makeSnapshot({ ready: [idleReadyItem({ generation: 'g4', interrupt: true, answer: 'All green' }), approval] }))
+    const { container } = render(toastCustom.mock.calls[0][0]('t'))
+    expect([...container.querySelectorAll('.text-ui-sm')].map(row => [...row.querySelectorAll('span')].map(part => part.textContent)))
+      .toEqual([['sess · proj'], ['Needs approval', 'sess · proj']])
   })
 
   it('still speaks the read-back while HIDDEN (audio is not foreground-gated)', async () => {
