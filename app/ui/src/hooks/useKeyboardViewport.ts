@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 
-/** Only for the terminal: the browser never scrolls the hidden textarea of xterm into view. Other
- * inputs work without it, and a measured height leaves a blank band there. -> See:
+/** Only for the terminal: in other inputs a measured height leaves a blank band. -> See:
  * doc/main/app/ui/mobile.md */
 
 const TAP_MS = 500

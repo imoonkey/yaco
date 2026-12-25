@@ -1,15 +1,9 @@
 import codexPcmProcessorUrl from '../audio/codexPcmProcessor.ts?worker&url'
 
-// Single-take audio capture as a plain module (not a hook). MediaRecorder owns
-// the canonical whole-take Blob. A caller may additionally request parallel
-// PCM16 frames; failure of that optional path never invalidates the Blob.
-
 const ELAPSED_INTERVAL_MS = 1000
 const PCM_DRAIN_TIMEOUT_MS = 1000
 const RECORDER_STOP_GRACE_MS = 500
 
-// Overall session cap. The module reports elapsed time; the consuming hook
-// enforces the cap by calling stop() (the single path that finalizes a take).
 export const MAX_RECORDING_SECONDS = 300
 
 const AUDIO_CONSTRAINTS: MediaStreamConstraints = {
@@ -21,8 +15,7 @@ const AUDIO_CONSTRAINTS: MediaStreamConstraints = {
   },
 }
 
-// MediaRecorder container/codec preference: Opus-in-WebM is the smallest upload
-// and Groq-accepted; Safari only records mp4/aac. Pick the first supported.
+// Safari records only mp4/aac.
 const MIME_CANDIDATES = [
   'audio/webm;codecs=opus',
   'audio/webm',
@@ -38,15 +31,13 @@ function pickMimeType(): string {
   return ''
 }
 
-// Upload filename for a recorder mime. The server allow-list falls back to the
-// extension when a Blob carries no usable MIME, so the suffix must be honest.
+// The server reads the extension when a Blob has no usable MIME.
 export function filenameForMime(mime: string): string {
   if (mime.includes('ogg')) return 'take.ogg'
   if (mime.includes('mp4')) return 'take.mp4'
   return 'take.webm'
 }
 
-// PCM is optional, so browser capability remains the MediaRecorder baseline.
 export function checkBrowserCapability(): { ok: boolean; message?: string } {
   if (typeof window === 'undefined') {
     return { ok: false, message: 'No browser environment.' }
@@ -64,30 +55,23 @@ export function checkBrowserCapability(): { ok: boolean; message?: string } {
 }
 
 export interface CaptureSession {
-  /** Stop recording and resolve the complete take after optional PCM drain.
-   *  Idempotent: a second call resolves null. */
   stop: () => Promise<Blob | null>
-  /** Stop every owned browser audio resource. Idempotent and safe after stop(). */
   release: () => Promise<void>
 }
 
 export interface CaptureCallbacks {
   onElapsed?: (ms: number) => void
-  /** Called once when the recording ends without stop(): the microphone went away, or
-   *  the recorder failed. stop() still gives the audio up to then. */
+  /** The recording ended without stop(). stop() still gives the audio up to then. */
   onEnded?: () => void
 }
 
 export interface PcmCaptureSink {
   start: (sampleRateHz: number) => void
   append: (chunk: Int16Array) => void
-  /** Called once when PCM becomes unavailable; it may precede start(). The
-   *  canonical Blob capture continues. */
+  /** It can come before start(). The recording continues. */
   fail: () => void
 }
 
-// The session constructor, narrowed so tests can inject a fake recorder without
-// a real mic. The real implementation below satisfies it.
 export type CaptureLoader = (
   callbacks: CaptureCallbacks,
   pcmSink?: PcmCaptureSink,
@@ -100,9 +84,8 @@ declare global {
   }
 }
 
-/** Acquire the mic and start a whole-take recording plus optional PCM capture.
- *  `signal` turns the mic off at once, also while the capture still starts up and the
- *  caller has no session to release. */
+/** `signal` turns the mic off at once, also while the capture still starts up and the caller has
+ * no session to release. */
 export async function startCaptureSession(
   callbacks: CaptureCallbacks,
   pcmSink?: PcmCaptureSink,

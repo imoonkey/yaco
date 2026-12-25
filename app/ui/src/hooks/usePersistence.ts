@@ -22,8 +22,6 @@ import {
   asRecord, centerOf, findGroup, firstCenterGroupId, groupOf, sidebarVisibility,
 } from '../workspace/panelLayoutModel'
 
-// --- Load helpers ---
-
 function defaultPersistedState(): PersistedState {
   const panelLayout = defaultWorkspacePanelLayout()
   return {
@@ -38,9 +36,6 @@ function defaultPersistedState(): PersistedState {
   }
 }
 
-/** Is this stored desktop tree ALREADY in the flat group shape (tabs nodes carry a
- *  `tabs` array, no `editor`/`terminal` leaves)? Distinguishes a new group blob
- *  (skip migration) from an old `panels[]`/leaf tree (migrate). */
 function isGroupShapeTree(node: unknown): boolean {
   const raw = asRecord(node)
   if (raw.kind === 'leaf') return raw.panel !== 'editor' && raw.panel !== 'terminal'
@@ -52,9 +47,6 @@ function isGroupShapeTree(node: unknown): boolean {
   return false
 }
 
-/** Parse the flat `WorkspaceLayout` bag, salvaging every field independently to
- *  its default. `pl` is `parsed.layout` (or `parsed` itself for very old blobs
- *  that stored the fields at the top level). */
 function parseFlatLayout(pl: Record<string, unknown>): WorkspaceLayout {
   return {
     showSidebar: typeof pl.showSidebar === 'boolean' ? pl.showSidebar : DEFAULT_LAYOUT.showSidebar,
@@ -75,8 +67,6 @@ function parseFlatLayout(pl: Record<string, unknown>): WorkspaceLayout {
   }
 }
 
-/** Parse + salvage one legacy editor view: dedupe its tabs, drop the pre-group NUL
- *  tasks sentinel, and pin active/preview to a tab that survived. */
 function parseEditorView(raw: unknown): EditorView {
   const r = asRecord(raw)
   const openTabs = dedupeTabs(Array.isArray(r.openTabs)
@@ -87,9 +77,6 @@ function parseEditorView(raw: unknown): EditorView {
   return { openTabs, activeTab, previewTab }
 }
 
-/** The legacy per-editor views: the old `editorViews` map (v1 blob), or the single
- *  flat editor view (oldest blob — top-level openTabs/activeTab/previewTab) keyed as
- *  the home editor. The migration expands each into a group of per-file tabs. */
 function parseOldViews(parsed: Record<string, unknown>): Record<string, EditorView> {
   if (parsed.editorViews && typeof parsed.editorViews === 'object') {
     const out: Record<string, EditorView> = {}
@@ -109,8 +96,6 @@ function parseMru(raw: unknown, liveIds: ReadonlySet<string>): string[] {
   return out
 }
 
-/** Terminal bindings for live terminals, deduped to one terminal per session
- *  (keep the first in document order) — the 1-per-session invariant on load. */
 function parseTerminalBindings(raw: unknown, orderedTerminalIds: string[]): Record<string, string> {
   const r = asRecord(raw)
   const seenSessions = new Set<string>()
@@ -125,10 +110,6 @@ function parseTerminalBindings(raw: unknown, orderedTerminalIds: string[]): Reco
   return out
 }
 
-/** A synthetic OLD-shape default tree (dock + main editor tabs node + optional
- *  terminal leaf + a sessions activity column) used to migrate a flat blob that
- *  never persisted a tree, so it lands the same dock as a stored old tree would.
- *  Tasks is a group tab now (reopened with Cmd+Shift+T), so it is not a leaf here. */
 function syntheticOldTree(hasTerminal: boolean): Record<string, unknown> {
   const children: unknown[] = [
     { basis: 220, node: { kind: 'split', id: 'dock', axis: 'col', children: [
@@ -151,8 +132,6 @@ type LoadedTree = {
   activeGroupId: string
 }
 
-/** Load a stored NEW group blob: normalize + GC the aux maps, restore activeGroupId
- *  if it still names a live group. No migration. */
 function loadGroupBlob(parsed: Record<string, unknown>, stored: Record<string, unknown>): LoadedTree {
   const panelLayout = normalizeLayout(stored)
   const tree = panelLayout.desktop
@@ -169,11 +148,6 @@ function loadGroupBlob(parsed: Record<string, unknown>, stored: Record<string, u
   }
 }
 
-/** Migrate an OLD blob (v1 panels/leaf tree, or the oldest flat blob) into the
- *  group model: expand every old editor's `openTabs` into per-file tabs, re-point
- *  `editorMru` through the migration id map, preserve terminal bindings + dirty
- *  buffers (the latter via the path-keyed file state), seed activeGroupId from the
- *  MRU head's group. */
 function migrateOldBlob(parsed: Record<string, unknown>): LoadedTree {
   const stored = asRecord(parsed.panelLayout)
   const isV1 = stored.version === 1
@@ -183,9 +157,6 @@ function migrateOldBlob(parsed: Record<string, unknown>): LoadedTree {
   const oldViews = parseOldViews(parsed)
   const { tree: migratedTree, idMap } = migrateTreeToGroups(oldTree, oldViews)
 
-  // The md/html view is per-tab now, so a pre-group blob carries no panelState —
-  // an old global previewMode is simply dropped and each migrated tab loads at the
-  // default view. `separateKinds`/files-mode default off/tree via normalization.
   const panelState = isV1 ? stored.panelState : {}
   const panelLayout = normalizeLayout({
     version: 1,
@@ -232,14 +203,8 @@ export function loadPersistedState(project: string): PersistedState {
     const isNewGroupBlob = stored.version === 1 && isGroupShapeTree(stored.desktop)
     const loaded: LoadedTree = isNewGroupBlob ? loadGroupBlob(parsed, stored) : migrateOldBlob(parsed)
 
-    // The flat `showSidebar`/`showRightPanel` flags and the tree's `hidden` flags
-    // are persisted independently (and computed independently by the migration), so
-    // a stale or mismatched blob can load with the flag disagreeing with the tree's
-    // actual sidebar presence. The provider mirrors them bidirectionally (flag→tree
-    // and tree→flag) — a mount-time disagreement makes those two effects fight one
-    // render out of phase forever (React "Maximum update depth"). The tree is the
-    // richer, DnD-aware representation, so derive the flags FROM it: load is always
-    // self-consistent, and neither mirror has anything to reconcile on mount.
+    // Take the flags FROM the tree. If they disagree at mount, the two mirror effects of the
+    // provider fight without end ("Maximum update depth").
     const sidebars = sidebarVisibility(loaded.panelLayout.desktop)
     layout.showSidebar = sidebars.left
     layout.showRightPanel = sidebars.right
@@ -262,9 +227,6 @@ export function loadPersistedState(project: string): PersistedState {
   }
 }
 
-/** Validate + salvage one drafts bucket (a `relpath → entry` map): keep only real
- *  file tabs with a well-formed entry. Shared by the new multi-bucket reader and the
- *  legacy `{ files }` readers. */
 function parseDraftBucket(raw: unknown): Record<string, PersistedDraftEntry> {
   const out: Record<string, PersistedDraftEntry> = {}
   if (!raw || typeof raw !== 'object') return out
@@ -283,9 +245,8 @@ function parseDraftBucket(raw: unknown): Record<string, PersistedDraftEntry> {
   return out
 }
 
-/** A legacy single-bucket blob carries a top-level `files` object; the new
- *  multi-bucket record is keyed by worktree abspaths (never the literal "files").
- *  This discriminates the two on the SHARED `yaco-drafts:${project}` key. */
+/** A legacy blob under the same key has `files` at the top; the new record has absolute paths as
+ * keys. */
 function isLegacyPrimaryBlob(parsed: unknown): parsed is { files: unknown } {
   return !!parsed && typeof parsed === 'object' && typeof (parsed as Record<string, unknown>).files === 'object'
 }
@@ -295,10 +256,6 @@ const legacyDraftPrefix = (project: string) => `${draftsKey(project)}:wt:`
 const legacyDraftKeys = (project: string): string[] =>
   Object.keys(localStorage).filter(key => key.startsWith(legacyDraftPrefix(project)))
 
-/** Merge a legacy bucket into an existing one, newer `updatedAt` winning per path —
- *  so a worktree carrying BOTH a pre-P1 slug key and a post-P1 abspath key (which
- *  canonicalize to the same bucket) keeps every path's freshest draft, order-
- *  independently. */
 function mergeNewerWins(
   into: Record<string, PersistedDraftEntry> | undefined,
   add: Record<string, PersistedDraftEntry>,
@@ -311,29 +268,11 @@ function mergeNewerWins(
   return out
 }
 
-/**
- * Load the on-disk drafts record, folding legacy keys in (design §P3 migration).
- * worktreeKey = abspath; primary = projectPath.
- *
- * Sources, in precedence order (earlier wins — a newer bucket is never clobbered by
- * a stale legacy fold):
- *  1. `yaco-drafts:${project}` — the new multi-bucket record, OR a legacy primary
- *     `{ files }` blob (same key, discriminated by shape → folded into `projectPath`).
- *     These buckets are AUTHORITATIVE (the post-migration store) — no legacy `:wt:`
- *     key overrides them.
- *  2. `yaco-drafts:${project}:wt:<suffix>` — legacy per-worktree blobs. The suffix is
- *     the raw worktree id `draftsKey` was called with: an ABSPATH (post-P1, e.g.
- *     `/repo/proj/.yaco/worktrees/B`) is the bucket key verbatim; a bare SLUG (pre-P1,
- *     e.g. `B`) resolves to `${projectPath}/.yaco/worktrees/<slug>` (where that slug's
- *     checkout lives). Folded only into buckets NOT already authoritative; duplicates that
- *     canonicalize to the same bucket merge newer-per-path (lossless).
- *
- * Runs synchronously at mount so the merged base exists before any save — this is
- * the r2 "gate the first save until the merge ran" data-loss guard.
- */
+/** The new record wins over each legacy `:wt:` key. -> See:
+ * doc/main/app/data-model/persistence.md */
 export function loadDraftsByWorktree(project: string, projectPath: string): PersistedDraftsByWorktree {
   const record: PersistedDraftsByWorktree = {}
-  const authoritative = new Set<string>() // buckets from the primary blob — legacy never overrides
+  const authoritative = new Set<string>()
 
   try {
     const raw = localStorage.getItem(draftsKey(project))
@@ -353,11 +292,9 @@ export function loadDraftsByWorktree(project: string, projectPath: string): Pers
 
   for (const key of legacyDraftKeys(project)) {
     const suffix = key.slice(legacyDraftPrefix(project).length)
-    // Post-P1 the worktree id IS an abspath → use it verbatim; a pre-P1 slug resolves
-    // under `.yaco/worktrees/`. (A raw abspath suffixed under it would
-    // never restore — the live worktree key is the abspath itself.)
+    // The suffix is an absolute path, or in older blobs the slug.
     const abspath = suffix.startsWith('/') ? suffix : `${projectPath}/.yaco/worktrees/${suffix}`
-    if (authoritative.has(abspath)) continue // the multi-bucket record already won
+    if (authoritative.has(abspath)) continue
     try {
       const parsed = JSON.parse(localStorage.getItem(key) ?? '') as { files?: unknown }
       const files = parseDraftBucket(parsed?.files)
@@ -368,10 +305,6 @@ export function loadDraftsByWorktree(project: string, projectPath: string): Pers
   return record
 }
 
-// --- Save helpers ---
-
-/** Drop empty buckets so the persisted record never grows a key for a worktree with
- *  no live drafts. */
 function pruneEmptyBuckets(record: PersistedDraftsByWorktree): PersistedDraftsByWorktree {
   const out: PersistedDraftsByWorktree = {}
   for (const [key, files] of Object.entries(record)) {
@@ -383,7 +316,6 @@ function pruneEmptyBuckets(record: PersistedDraftsByWorktree): PersistedDraftsBy
 type DraftId = { key: string; path: string }
 type StoredDraft = DraftId & { entry: PersistedDraftEntry }
 
-/** The longest value up to `max` characters that the browser takes for `key`. */
 function storageRoom(key: string, max: number): number {
   let fits = 0
   let tooLong = max
@@ -399,8 +331,7 @@ function storageRoom(key: string, max: number): number {
   return fits
 }
 
-/** Write the record. When the storage is full, keep what fits: unsaved text before scroll
- *  positions, and the newest first. Returns the entries that did not fit. */
+/** When the storage is full, keep unsaved text before scroll positions, and the newest first. */
 function saveDrafts(project: string, record: PersistedDraftsByWorktree): StoredDraft[] {
   const pruned = pruneEmptyBuckets(record)
   const all = JSON.stringify(pruned)
@@ -424,7 +355,6 @@ function saveDrafts(project: string, record: PersistedDraftsByWorktree): StoredD
 
 type DraftChange = DraftId & { entry: PersistedDraftEntry | undefined }
 
-/** A copy of the record with these entries; no `entry` removes one. */
 function withChanges(record: PersistedDraftsByWorktree, changes: DraftChange[]): PersistedDraftsByWorktree {
   const out = { ...record }
   for (const { key, path, entry } of changes) {
@@ -437,9 +367,8 @@ function withChanges(record: PersistedDraftsByWorktree, changes: DraftChange[]):
 const without = (record: PersistedDraftsByWorktree, ids: DraftId[]) =>
   withChanges(record, ids.map(id => ({ ...id, entry: undefined })))
 
-/** What changed in this window between two snapshots, for the stored record. The text and
- *  the scroll position count apart: a scroll here must not write the old text of this
- *  window over what another one typed. */
+/** Text and scroll position count apart: a scroll here must not write the old text of this window
+ * over what another one typed. */
 function draftChanges(
   from: PersistedDraftsByWorktree, to: PersistedDraftsByWorktree, stored: PersistedDraftsByWorktree,
 ): DraftChange[] {
@@ -464,24 +393,8 @@ function draftChanges(
   }))
 }
 
-/**
- * One-shot migration commit. Legacy per-worktree blobs live under their OWN keys
- * (`yaco-drafts:${project}:wt:<suffix>`), separate from the new record. Folding them
- * into the base in memory is not enough: once a migrated bucket is emptied and
- * `saveDrafts` prunes it from the record, the stale legacy key would re-fold on the
- * next load and resurrect the cleared draft. So retire every legacy `:wt:` key, then
- * persist the merged base.
- *
- * Order matters: the base ALREADY holds the legacy data (folded by
- * `loadDraftsByWorktree` at mount), so we free the legacy storage FIRST and write the
- * merged record second. Writing first would transiently double the legacy data on
- * disk (legacy keys + the merged copy), and a near-quota user would then evict real
- * entries that actually fit post-migration — eviction the subsequent delete makes
- * irreversible. The delete + write are synchronous and adjacent (no await between),
- * so there is no crash window where the in-memory base could be lost.
- * (The legacy primary `{ files }` blob shares the new record's key, so the merged
- *  write overwrites it in place — no separate key to retire, no resurrection path.)
- */
+/** Remove the legacy keys, or a draft that was cleared comes back from them. Remove them FIRST:
+ * both copies together can exceed the quota and evict drafts. */
 export function commitDraftMigration(project: string, base: PersistedDraftsByWorktree): StoredDraft[] {
   const legacyKeys = legacyDraftKeys(project)
   if (legacyKeys.length === 0) return []
@@ -489,30 +402,11 @@ export function commitDraftMigration(project: string, base: PersistedDraftsByWor
   return saveDrafts(project, base)
 }
 
-// --- Hook ---
-
-/**
- * Two-phase persistence hook.
- * Phase 1: returns initialLayout + initialDraftsByWorktree synchronously at mount.
- * Phase 2: call bindSnapshots() after state hooks are created to enable
- *          debounced saves and a synchronous flush at pagehide, hide and unmount.
- *
- * `projectPath` is the project root's absolute path — the primary worktree's bucket
- * key and the base for resolving legacy `:wt:<slug>` → abspath during migration.
- * Drafts persist as a multi-bucket record (one bucket per worktree abspath); layout
- * is project-global. The full migrated record is returned so `useFileState` seeds
- * EVERY bucket up front — under the no-remount flip a worktree switch restores its
- * drafts without a reload.
- */
 export function usePersistence(projectName: string, projectPath: string) {
   const [initialLayout] = useState(() => loadPersistedState(projectName))
 
-  // Migrate-on-mount: the full drafts record (legacy keys folded in) is BOTH the seed
-  // `useFileState` restores every bucket from AND the first snapshot that a flush
-  // compares with. Computed once, synchronously, before any save can run: the r2
-  // first-save data-loss gate.
+  // Computed before any save can run: a save without the legacy drafts would lose them.
   const [initialDraftsByWorktree] = useState(() => loadDraftsByWorktree(projectName, projectPath))
-  /** The drafts of this window at its last save. */
   const savedDraftsRef = useRef(initialDraftsByWorktree)
   const lostTextRef = useRef<string[]>([])
   const noteSaved = useCallback((drafts: PersistedDraftsByWorktree, dropped: StoredDraft[]) => {
@@ -524,11 +418,8 @@ export function usePersistence(projectName: string, projectPath: string) {
     }
     lostTextRef.current = lostText
   }, [])
-  /** The layout of this window at its last save. */
   const savedLayoutRef = useRef<string | null>(null)
 
-  // Commit the migration once at mount: persist the merged base and retire the legacy
-  // per-worktree keys so an emptied-then-pruned bucket can never resurrect from them.
   useEffect(() => {
     const dropped = commitDraftMigration(projectName, initialDraftsByWorktree)
     if (dropped.length > 0) noteSaved(initialDraftsByWorktree, dropped)
@@ -538,8 +429,8 @@ export function usePersistence(projectName: string, projectPath: string) {
   const layoutSnapshotRef = useRef<(() => PersistedState) | null>(null)
   const draftsSnapshotRef = useRef<(() => PersistedDraftsByWorktree) | null>(null)
 
-  // Another window can show the same project, so a flush writes only what changed here:
-  // a window without a change must not overwrite the work of the other one.
+  // Another window can show the same project: a window without a change must not overwrite its
+  // work.
   const flushLayout = useCallback(() => {
     if (!layoutSnapshotRef.current) return
     const layout = JSON.stringify(layoutSnapshotRef.current())
@@ -555,7 +446,6 @@ export function usePersistence(projectName: string, projectPath: string) {
     if (changes.length > 0) noteSaved(drafts, saveDrafts(projectName, withChanges(stored, changes)))
   }, [projectName, projectPath, noteSaved])
 
-  // Debounce timers
   const layoutTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const draftsTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
@@ -569,8 +459,7 @@ export function usePersistence(projectName: string, projectPath: string) {
     draftsTimer.current = setTimeout(flushDrafts, 500)
   }, [flushDrafts])
 
-  // Synchronous flush when the page unloads or goes to the background. A phone can end a
-  // page in the background without another event.
+  // A phone can end a page in the background without another event.
   useEffect(() => {
     const flush = () => {
       flushLayout()
@@ -585,7 +474,6 @@ export function usePersistence(projectName: string, projectPath: string) {
     }
   }, [flushLayout, flushDrafts])
 
-  // Synchronous flush on unmount + timer cleanup
   useEffect(() => () => {
     flushLayout()
     flushDrafts()

@@ -1,8 +1,6 @@
 import type { FileState } from './workspaceTypes'
 import { defaultFileState } from './workspaceTypes'
 
-// --- Events ---
-
 export type FileEvent =
   | { type: 'SERVER_SYNC'; content: string; revision: number; readOnly?: boolean }
   | { type: 'SERVER_MISSING' }
@@ -15,14 +13,10 @@ export type FileEvent =
   | { type: 'UNDO_ACCEPT'; draft: string; baseRevision: number | null; editedAt: number }
   | { type: 'LOAD_ERROR'; status: number; message: string }
 
-// --- Transition ---
-
-/** `state` with the content of the disk and no draft. */
 const inSync = (state: FileState, { content, revision }: { content: string; revision: number }, readOnly: boolean | undefined): FileState => ({
   ...state, serverContent: content, serverRevision: revision, draft: null, baseRevision: revision, status: 'clean', loadError: null, readOnly,
 })
 
-/** Pure state transition for a single file. Returns prev reference when nothing changes. */
 export function fileTransition(state: FileState, event: FileEvent): FileState {
   switch (event.type) {
     case 'SERVER_MISSING':
@@ -41,37 +35,29 @@ export function fileTransition(state: FileState, event: FileEvent): FileState {
       const readOnly = event.readOnly ?? false
       if (readOnly !== (state.readOnly ?? false)) state = { ...state, readOnly }
 
-      // Dirty/conflict with draft: a conflict is about CONTENT divergence, not
-      // mtime. Comparing the file's mtime (our revision token) alone flags our
-      // own save echoed back through the file watcher as a phantom disk change.
+      // A conflict is about CONTENT: our own save also comes back through the watcher with a new
+      // mtime.
       if (state.draft != null && state.status !== 'clean') {
-        // The first read under a restored draft, which has no server content yet: the
-        // disk is still at the revision that the draft started from.
+        // The first read under a restored draft: the disk is still at the revision that the draft
+        // started from.
         if (state.serverContent == null && state.baseRevision === event.revision) {
           return {
             ...state, serverContent: event.content, serverRevision: event.revision,
             status: state.status === 'saving' ? 'saving' : 'dirty', loadError: null,
           }
         }
-        // Disk content unchanged vs our base — only the mtime moved (typically
-        // our own write coming back via the watcher). Absorb the new revision so
-        // the next save doesn't spuriously 409. Never while in conflict: there
-        // the stale base revision is the guard that forces an explicit
-        // Keep-Mine / Accept-Disk choice before a plain Ctrl+S overwrites disk.
+        // Take the new revision, or the next save gets a 409. Not in a conflict: there the stale
+        // base makes the user choose before Ctrl+S overwrites the disk.
         if (state.serverContent === event.content) {
           if (state.status === 'conflict') {
             return state.serverRevision === event.revision ? state : { ...state, serverRevision: event.revision }
           }
           return state.baseRevision === event.revision && state.serverRevision === event.revision ? state : { ...state, baseRevision: event.revision, serverRevision: event.revision }
         }
-        // Disk now equals our live buffer — buffer and disk agree, so we're back
-        // in sync; clears any stale conflict/dirty for this path.
         if (state.draft === event.content) return inSync(state, event, state.readOnly)
-        // Disk content genuinely diverged under an unsaved draft — real conflict.
         return { ...state, serverContent: event.content, serverRevision: event.revision, status: 'conflict' }
       }
 
-      // Clean file: adopt server content
       if (state.serverContent === event.content && state.baseRevision === event.revision && state.serverRevision === event.revision && state.status === 'clean' && state.loadError == null) {
         return state
       }
@@ -90,10 +76,7 @@ export function fileTransition(state: FileState, event: FileEvent): FileState {
       return { ...state, status: 'saving' }
 
     case 'SAVE_SUCCESS':
-      // Edits typed while the save was in flight must survive — saving never
-      // discards the live buffer (cf. VSCode). Only go clean when the buffer
-      // still equals the bytes we persisted; otherwise keep the newer draft
-      // dirty over the freshly-written revision.
+      // Text typed while the save was in flight stays as a draft.
       if (state.draft == null || state.draft === event.content) {
         return inSync(state, event, false)
       }
@@ -114,10 +97,7 @@ export function fileTransition(state: FileState, event: FileEvent): FileState {
       return { ...state, draft: event.draft, baseRevision: event.baseRevision, status: 'conflict', editedAt: event.editedAt }
 
     case 'LOAD_ERROR': {
-      // A 413 on a clean file means the bytes on disk now exceed the editor cap —
-      // drop the stale buffer so the pane shows the too-large notice, not old
-      // content. Keep a draft (unsaved work) and keep content on transient
-      // (non-413) errors so a flaky refetch never blanks an open file.
+      // After a 413 the content is stale. Other errors pass, and must not blank an open file.
       const clearStale = event.status === 413 && state.draft == null
       return {
         ...state,
@@ -128,9 +108,6 @@ export function fileTransition(state: FileState, event: FileEvent): FileState {
   }
 }
 
-// --- Reconciliation helper (thin wrapper for server fetch results) ---
-
-/** Apply server fetch result to file state via the state machine. */
 export function reconcileFile(
   prev: FileState | undefined,
   result: { content: string; revision: number; readOnly?: boolean } | null,

@@ -14,8 +14,6 @@ export interface CodexVoiceStream {
 
 type StreamState = 'idle' | 'connecting' | 'ready' | 'terminal'
 
-/** One browser-to-YACO socket for one Codex take. Credentials and the hidden
- * upstream protocol remain wholly owned by the server. */
 export function createCodexVoiceStream(): CodexVoiceStream {
   let state: StreamState = 'idle'
   let socket: WebSocket | null = null

@@ -2,8 +2,7 @@ import { useEffect } from 'react'
 
 type OpenSession = (project: string, session: string) => void
 
-// The service worker can send a tap before the app is mounted, so the listener starts
-// with the module and keeps the last target for the app.
+// The service worker can send a tap before the app is mounted.
 let open: OpenSession | null = null
 let waiting: Parameters<OpenSession> | null = null
 
@@ -15,8 +14,7 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
   })
 }
 
-/** The target of a cold start, `/?project=…&session=…`. Removed from the URL, so a
- *  reload stays where the user went after this. */
+/** Removed from the URL, so a reload stays where the user went after this. */
 function takeUrlTarget(): Parameters<OpenSession> | null {
   const url = new URL(window.location.href)
   const project = url.searchParams.get('project')
@@ -28,7 +26,6 @@ function takeUrlTarget(): Parameters<OpenSession> | null {
   return [project, session]
 }
 
-/** Open the session of a tapped push notification. */
 export function usePushNavigation(openSession: OpenSession): void {
   useEffect(() => {
     open = openSession

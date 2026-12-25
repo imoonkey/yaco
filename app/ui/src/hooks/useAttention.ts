@@ -8,11 +8,7 @@ import { alertParts, identityKey } from '../lib/attentionContent'
 import { reportShown } from '../lib/webPush'
 import { write } from '../lib/write'
 
-// ── Client-local mirror of the server's AttentionSnapshot shape ────────────────
-// Facet B is server-projected and pushed over the `attention` SSE event / served
-// by `GET /api/attention/feed`. These types mirror the server contract
-// (`app/server/src/lib/attention-projection.ts`); we deliberately do NOT import
-// across packages (R4) — the client only consumes the JSON shape.
+// Mirrors `app/server/src/lib/attention-projection.ts`; the UI does not import the server.
 
 export type AttentionTier = 'critical' | 'action' | 'handoff' | 'fyi'
 
@@ -37,7 +33,6 @@ export interface AttentionItem {
   subject: AttentionSubject
   title: string
   message: string
-  /** The start of an answer in Ready, without Markdown. */
   answer?: string
   tsMs: number
   count: number
@@ -51,26 +46,20 @@ export interface AttentionBadge {
   color: BadgeColor
 }
 
-/** The live part of the feed. Recent has its own read, `fetchRecent`. */
 export interface AttentionSnapshot {
   needsYou: AttentionItem[]
   ready: AttentionItem[]
-  /** Tasks with a `task_done` among the newest Recent rows. */
   recentDone: { project: string; taskId: string }[]
   badgesByProject: Record<string, AttentionBadge>
   badgesBySession: Record<string, AttentionBadge>
   global: AttentionBadge
 }
 
-/** Task ids (for one project) the task graph chips off of: a `task_blocked` →
- *  blocked chip; a `task_done` → done chip. Derived from the snapshot. */
 export interface AttentionTaskIds {
   blocked: Set<string>
   done: Set<string>
 }
 
-/** The session the user is currently attached to + viewing — the active-viewing
- *  target whose interrupts are suppressed and auto-acked (spec §5.5). */
 export interface AttentionTarget {
   project: string
   sessionName: string
@@ -81,10 +70,7 @@ const EMPTY: AttentionSnapshot = {
   badgesByProject: {}, badgesBySession: {}, global: { count: 0, color: null },
 }
 
-/** Coerce a (possibly partial/malformed) payload into the full snapshot shape.
- *  The cold feed and the SSE push are both external JSON; a missing array would
- *  crash `ingest` (it spreads `needsYou`/`ready`). Normalizing at the boundary
- *  keeps the app rendering even against a stale/empty server response. */
+/** A stale server can leave out an array, and the page must still render. */
 function normalizeSnapshot(raw: Partial<AttentionSnapshot> | null | undefined): AttentionSnapshot {
   return {
     needsYou: Array.isArray(raw?.needsYou) ? raw.needsYou : [],
@@ -96,15 +82,12 @@ function normalizeSnapshot(raw: Partial<AttentionSnapshot> | null | undefined): 
   }
 }
 
-// ── HTTP helpers ───────────────────────────────────────────────────────────────
-
 async function fetchFeed(limit: number, signal?: AbortSignal): Promise<Partial<AttentionSnapshot> & { recent?: unknown }> {
   const res = await fetch(`/api/attention/feed?limit=${limit}`, signal ? { signal } : undefined)
   await assertOk(res)
   return res.json()
 }
 
-/** The newest Recent rows. */
 export async function fetchRecent(signal: AbortSignal): Promise<AttentionItem[]> {
   const { recent } = await fetchFeed(50, signal)
   return Array.isArray(recent) ? recent : []
@@ -114,14 +97,11 @@ async function post(path: 'ack' | 'clear' | 'dismiss', body: Record<string, stri
   await write('POST', `/api/attention/${path}`, body)
 }
 
-// ── Interrupt presentation ─────────────────────────────────────────────────────
-
 /** The session comes first, because a phone cuts the end. */
 function osTitle(item: AttentionItem): string {
   return `${identityKey(item)} · ${item.subject.project}`
 }
 
-/** Kind glyph for the toast meta line — an agent session vs a task-graph node. */
 function kindIcon(item: AttentionItem) {
   return item.subject.kind === 'task' ? ListChecks : SquareTerminal
 }
@@ -135,7 +115,6 @@ export function isAbout({ subject: s }: AttentionItem, target: AttentionTarget |
   return s.kind === 'session' ? s.sessionName === target.sessionName : s.sessionNames.includes(target.sessionName)
 }
 
-/** The user has the session of this item open and in front. */
 function isViewed(item: AttentionItem, target: AttentionTarget | null): boolean {
   return document.visibilityState === 'visible' && document.hasFocus() && isAbout(item, target)
 }
@@ -145,32 +124,11 @@ export interface UseAttention {
   ackSession: (project: string, sessionName: string) => void
   ackTask: (project: string, taskId: string) => void
   clear: (project: string) => void
-  /** Dismiss a live ACT (Needs-you) row by its exact generation (POST
-   *  `/attention/dismiss`); refreshes the feed on completion (204 drops the row,
-   *  409 means it resolved/re-entered — reconciled quietly). */
   dismissNeedsYou: (item: AttentionItem) => void
-  /** Request OS notification permission. Call ONLY from a user gesture (the bell);
-   *  NEVER on mount (M13). No-op when unsupported / already decided. */
+  /** Only from a gesture of the user, never on mount. */
   requestPermission: () => void
 }
 
-/**
- * Hidden-tab-safe Facet B consumer (spec §5.4, §5.5; eng-design §6 T7).
- *
- *  - Cold mount: `GET /api/attention/feed?limit=0` for the initial snapshot.
- *  - Live: subscribe to the `attention` SSE event DIRECTLY (delivered even while
- *    `document.hidden`, unlike the polling hook) and replace the snapshot.
- *  - Interrupts: a newly-seen `interrupt` item fires a toast (visible) or an OS
- *    `new Notification` (hidden) — coalesced per generation, a burst collapsed to
- *    one summary (§10.5).
- *  - Active-viewing guard: the session that is open and in front gets no toast, and its
- *    Ready row is acked. Its read-back is still spoken.
- *
- * @param activeTarget the session the user is attached to + viewing (or null).
- * @param onItemClick  optional routing invoked when an interrupt is clicked.
- * @param onSpeak      optional voice read-back invoked with the freshly-surfaced
- *   items, regardless of tab visibility (audio is not foreground-gated) — see `useSpeech`.
- */
 export function useAttention(
   activeTarget: AttentionTarget | null,
   onItemClick?: (item: AttentionItem) => void,
@@ -178,17 +136,11 @@ export function useAttention(
 ): UseAttention {
   const [snapshot, setSnapshot] = useState<AttentionSnapshot>(EMPTY)
 
-  // Generations we've already interrupted for — dedupe so a reconnect / re-projection
-  // re-pushing the same snapshot never re-toasts (§10.5).
+  // The same snapshot can come again, for example after a reconnect.
   const seenInterrupts = useRef<Set<string>>(new Set())
 
-  // Generations we've already auto-acked from the active-viewing engage path (F3)
-  // so a re-render / re-push doesn't re-POST the same ack before the refresh
-  // removes it from Ready.
   const engagedAcks = useRef<Set<string>>(new Set())
 
-  // Keep the handlers in refs so the SSE listener effect
-  // (registered once) always reads the latest without re-subscribing.
   const onClickRef = useRef(onItemClick)
   useEffect(() => { onClickRef.current = onItemClick }, [onItemClick])
   const targetRef = useRef(activeTarget)
@@ -206,23 +158,17 @@ export function useAttention(
     post('clear', { project }).catch(() => { /* server resyncs via SSE */ })
   }, [])
 
-  /** Fire a toast (visible) or one OS notification (hidden) for a batch of newly
-   *  interrupting items. A burst collapses to a single summary (§10.5). */
   const surfaceInterrupts = useCallback((fresh: AttentionItem[]) => {
     if (fresh.length === 0) return
     const visible = document.visibilityState === 'visible'
 
-    // Voice read-back fires regardless of tab visibility: audio can play in a
-    // background tab once the engine is primed, and a hidden tab is exactly when
-    // hearing the reply matters most. The visible/hidden split below only governs
-    // the VISUAL surface (in-app toast vs OS notification), never the audio.
+    // Also in a hidden tab: only the toast and the OS notification depend on that.
     onSpeakRef.current?.(fresh)
 
-    // This device needs no push for what a page here has shown. A toast is certain;
-    // an OS notification reports itself from its `show` event below.
+    // This device needs no push for what a page here has shown. An OS notification reports itself
+    // from its `show` event below.
     if (visible) reportShown(fresh.map((item) => item.generation))
 
-    // What is in front of the user needs no toast.
     const items = fresh.filter((item) => !isViewed(item, targetRef.current))
     if (items.length === 0) return
 
@@ -237,7 +183,6 @@ export function useAttention(
             style: { padding: '11px 13px', cursor: 'pointer' },
             onClick: () => { toast.dismiss(id); onClickRef.current?.(item) },
           },
-            // Scan line: kind glyph + identity anchor it, project demoted to faint meta.
             createElement('div', { style: { display: 'flex', alignItems: 'center', gap: 7 } },
               createElement(kindIcon(item), { size: 13, color: 'var(--sol-text-faint)', style: { flexShrink: 0 } }),
               createElement('span', {
@@ -271,7 +216,6 @@ export function useAttention(
       return
     }
 
-    // Burst → one summary (don't spam): each agent as state + identity.
     const title = `${items.length} agents need you`
     const shown = items.slice(0, 4)
     if (visible) {
@@ -300,9 +244,6 @@ export function useAttention(
     }
   }, [])
 
-  /** Replace the snapshot + process interrupts (the single ingest point for both
-   *  the cold feed and live SSE pushes). Normalizes the payload so a partial /
-   *  malformed response can't crash the render. */
   const ingest = useCallback((raw: Partial<AttentionSnapshot> | null | undefined) => {
     const next = normalizeSnapshot(raw)
     setSnapshot(next)
@@ -317,8 +258,7 @@ export function useAttention(
     surfaceInterrupts(fresh)
   }, [surfaceInterrupts])
 
-  // F4: version the feed requests so an out-of-order stale answer never overwrites a
-  // newer one, or a push.
+  // An older answer must not replace a newer one, or a push.
   const feedReqVersion = useRef(0)
 
   const loadFeed = useCallback((signal?: AbortSignal) => {
@@ -326,8 +266,8 @@ export function useAttention(
     fetchFeed(0, signal)
       .then((feed) => {
         if (signal?.aborted) return
-        // The page was opened or came back after the interrupt, and shows the item
-        // now: the push that can still wait for this device is not needed.
+        // The page shows the item now, so the push that can still wait for this device is not
+        // needed.
         if (document.visibilityState === 'visible') {
           const { needsYou, ready } = normalizeSnapshot(feed)
           reportShown([...needsYou, ...ready].map((item) => item.generation))
@@ -350,18 +290,11 @@ export function useAttention(
   // The stream was away: a snapshot that it missed can hold an interrupt.
   useSSERefresh('attention', () => loadFeed())
 
-  // Dismiss a live ACT (Needs-you) row by its EXACT generation. Maps the row's
-  // subject → `{ project, kind, key }` and POSTs `/attention/dismiss` with its
-  // generation. On 204 we optimistically remove the clicked row and drop the bell
-  // badge by one immediately — so "× drops the badge by one" holds even if the SSE
-  // push / feed reconcile lags — THEN loadFeed() reconciles the authoritative
-  // snapshot. On 409 the row had resolved/re-entered: skip the optimistic drop and
-  // let the refresh restore truth. Either way a 409 is reconciled silently.
   const dismissNeedsYou = useCallback((item: AttentionItem) => {
     const s = item.subject
     const key = s.kind === 'session' ? s.sessionName : s.taskId
-    // The server wants the exact generation: a stale click gets 409, and the refresh below
-    // shows what is true.
+    // The server wants the exact generation: a stale click gets 409, and the refresh below shows
+    // what is true.
     post('dismiss', { project: s.project, kind: s.kind, key, generation: item.generation })
       .then(() => {
         setSnapshot((prev) => {
@@ -374,7 +307,6 @@ export function useAttention(
       .finally(() => loadFeed())
   }, [loadFeed])
 
-  // Live: the `attention` SSE push (hidden-safe). Registered once.
   useEffect(() => {
     return addSSEListener('attention', (e) => {
       try {
@@ -385,16 +317,8 @@ export function useAttention(
     })
   }, [ingest])
 
-  // F3 — Engaging a session clears its pending "your turn". When the user is
-  // actively viewing a target (attached + visible + window-focused), ack any
-  // pending Ready item whose subject is that target: a session_idle for the
-  // target → ackSession; a task_* bound to the target → ackTask. Acks each
-  // generation once (it disappears with the next push anyway). An ACT row
-  // (Needs-you) is never auto-acked: only the user dismisses it.
-  //
-  // `engagementTick` re-fires this effect on window focus / visibility regain,
-  // so gaining focus on an already-attached session clears its pending "your
-  // turn" — the data deps alone wouldn't catch a pure focus change.
+  // A Ready row of the session on screen is acked. A Needs-you row never is: only the user
+  // dismisses it.
   const [engagementTick, setEngagementTick] = useState(0)
   useEffect(() => {
     const bump = () => setEngagementTick((t) => t + 1)
@@ -416,8 +340,6 @@ export function useAttention(
     }
   }, [activeTarget, snapshot.ready, ackSession, ackTask, engagementTick])
 
-  // On visibilitychange → visible, refetch the feed (SSE force-reconnect lives in
-  // useSSE). Cross-device acks/clears land too.
   useEffect(() => {
     const onVisibility = () => {
       if (document.visibilityState === 'visible') loadFeed()

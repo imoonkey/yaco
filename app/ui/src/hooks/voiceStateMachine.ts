@@ -24,8 +24,8 @@ export type InteractionState =
   | 'recoverable'
   | 'error'
 
-// A chat take always ends in `idle`, because its draft is not here; `failure` says what went wrong.
-// `targetLost` stays through all phases, because it blocks the Insert at the end.
+// A chat take always ends in `idle`, because its draft is not here. `targetLost` stays through all
+// phases, because it blocks the Insert at the end.
 export type VoicePhase =
   | { phase: 'idle'; failure: TakeFailure | null }
   | { phase: 'requesting_permission'; target: VoiceTargetContext; runId: number; targetLost: boolean }

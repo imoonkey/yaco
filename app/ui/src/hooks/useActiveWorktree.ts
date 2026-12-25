@@ -11,8 +11,6 @@ function saveWorktree(project: string, worktree: string | null) {
   else localStorage.removeItem(storageKey(project))
 }
 
-/** The selected worktree (abspath, null = primary) of the active project, remembered
- *  per project. */
 export function useActiveWorktree(project: string): {
   worktrees: WorktreeInfo[]
   activeWorktree: string | null
@@ -21,8 +19,7 @@ export function useActiveWorktree(project: string): {
   const worktrees = useProjectWorktrees(project || null)
   const [activeWorktree, setActiveWorktree] = useState(() => loadWorktree(project))
 
-  // Adjust during render: the workspace of a project must never mount with the
-  // worktree of another project.
+  // During render: the workspace of a project must never mount with the worktree of another one.
   const [prevProject, setPrevProject] = useState(project)
   if (project !== prevProject) {
     setPrevProject(project)

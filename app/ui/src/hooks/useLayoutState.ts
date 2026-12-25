@@ -1,16 +1,5 @@
-// The flat tab-group hot-state core (design: VSCode Tab Groups). ONE reducer owns
-// the desktop tree + the per-instance terminal bindings + MRU + the focused pane +
-// the explicit active group, so every structural change is a single atomic
-// transition that edits the tree, GCs the aux maps, and updates MRU/activeGroupId
-// together. The TREE is authoritative for group order, per-group `activeTab`, AND
-// editor-tab payload (`tabId`/`preview`/`pinned`); the aux maps hold only data
-// keyed by instanceId, GC'd against the tree (a missing id defaults — unbound /
-// reconciled focus). There is exactly one source of truth for each datum.
-//
-// The hook derives the selection API (`activeEditorTab`/`activeEditorTabId`,
-// the resolved `activeGroupId`) over the active editor instance
-// and the group tree, and exposes group-targeted dispatchers (open/preview/diff/
-// bound-terminal/pin/close/split/move) that the command surface composes on.
+// The tree is the authority for group order, active tabs and editor tabs. -> See:
+// doc/main/app/frontend/state.md
 import { useReducer, useState, useCallback, useRef, useEffect, type MutableRefObject } from 'react'
 import {
   type WorkspaceLayout,
@@ -61,26 +50,20 @@ import {
   resolveActiveTerminal,
 } from '../workspace/panelLayoutModel'
 
-// --- Selection-API selectors (tree-walks over the model) --------------------
-
-/** The editor variant of a group tab (carries `tabId`/`preview`/`pinned`). */
 export type EditorGroupTab = Extract<GroupTab, { kind: 'editor' }>
 
-/** One editor tab's payload by instanceId (null when absent or a terminal tab). */
 export function editorTabByInstance(tree: LayoutNode, instanceId: string): EditorGroupTab | null {
   const t = tabByInstance(tree, instanceId)
   return t && t.kind === 'editor' ? t : null
 }
 
-// --- State + actions --------------------------------------------------------
-
 export type InstanceState = {
-  panelLayout: WorkspacePanelLayout          // tree is the authority — also holds editor-tab tabId/preview/pin
-  terminalBindings: Record<string, string>   // by instanceId (UNCHANGED aux map)
-  editorMru: string[]                        // most-recent-first by instanceId
-  terminalMru: string[]                      // most-recent-first by instanceId
-  focusedPane: FocusedPane                   // { kind, instanceId }
-  activeGroupId: string                      // the explicitly-selected target group (may be EMPTY)
+  panelLayout: WorkspacePanelLayout
+  terminalBindings: Record<string, string>
+  editorMru: string[]
+  terminalMru: string[]
+  focusedPane: FocusedPane
+  activeGroupId: string
 }
 
 type PanelLayoutUpdate = WorkspacePanelLayout | ((prev: WorkspacePanelLayout) => WorkspacePanelLayout)
@@ -91,11 +74,7 @@ type Action =
   | { type: 'OPEN_TASKS_TAB'; groupId: string }
   | { type: 'OPEN_PREVIEW_TAB'; groupId: string; tabId: string; newId: string; protectedPaths: ReadonlySet<string> }
   | { type: 'OPEN_BOUND_TERMINAL_TAB'; groupId: string; session: string; newId: string; preview: boolean; protectedPaths: ReadonlySet<string> }
-  // Routed opens (design: separateKinds). No group/instance ids — the reducer
-  // resolves the target group (creating a split when the kind has no group) and
-  // mints ids from LIVE state, so rapid dispatches coalesce into one new group. The
-  // optional `newGroupBasis` (half the center group's measured size, supplied by the
-  // command wrapper) seeds a `{new}` split ~50-50 instead of a fixed sliver.
+  // The reducer mints the ids from LIVE state, so that fast opens go into one new group.
   | { type: 'OPEN_ROUTED_PREVIEW_TAB'; tabId: string; protectedPaths: ReadonlySet<string>; newGroupBasis?: number }
   | { type: 'OPEN_ROUTED_TAB'; tabId: string; newGroupBasis?: number }
   | { type: 'OPEN_ROUTED_BOUND_TERMINAL_TAB'; session: string; preview: boolean; protectedPaths: ReadonlySet<string>; newGroupBasis?: number }
@@ -115,10 +94,6 @@ type Action =
   | { type: 'MOVE_PANE_TO_EDGE'; id: string; side: 'left' | 'right' }
   | { type: 'FOCUS_PANE'; kind: FocusTarget; instanceId: string }
 
-// --- Pure group-tab logic (re-homed from the old per-EditorView fns) ---------
-
-/** Open (or activate) a pinned editor tab for `tabId`. Dedup is by EXACT `tabId`
- *  (so `a.ts` / `diff:a.ts` coexist); an existing match is activated + pinned. */
 function openEditorTab(group: TabsNode, tabId: string, newId: string): TabsNode {
   const existing = group.tabs.find((t) => t.kind === 'editor' && t.tabId === tabId)
   if (existing) {
@@ -131,9 +106,6 @@ function openEditorTab(group: TabsNode, tabId: string, newId: string): TabsNode 
   return { ...group, tabs: [...group.tabs, tab], activeTab: newId }
 }
 
-/** Open `tabId` as a preview editor tab: already-open-pinned → just activate; else
- *  drop the group's current droppable preview (clean / non-protected file, or a
- *  terminal preview) and add the new preview. Spans the group's tabs. */
 function previewEditorTab(
   group: TabsNode, tabId: string, newId: string, protectedPaths: ReadonlySet<string>,
 ): TabsNode {
@@ -154,16 +126,12 @@ function previewEditorTab(
   return { ...group, tabs: [...tabs, tab], activeTab: newId }
 }
 
-/** Remap a plain file path on rename/move (exact, or a dir prefix). */
 function remapPlainPath(path: string, oldPath: string, newPath: string): string {
   if (path === oldPath) return newPath
   if (path.startsWith(oldPath + '/')) return newPath + path.slice(oldPath.length)
   return path
 }
 
-/** Remap a single tab id on rename/move. A diff tab is retargeted on its UNDERLYING
- *  path (via `parseDiffTab`) with its `base`/`compare` query refs preserved, so a
- *  compare diff (`diff:a.ts?base=…&compare=…`) is not left stale. */
 function remapTab(tab: string, oldPath: string, newPath: string): string {
   const diff = parseDiffTab(tab)
   if (diff) {
@@ -173,8 +141,6 @@ function remapTab(tab: string, oldPath: string, newPath: string): string {
   return remapPlainPath(tab, oldPath, newPath)
 }
 
-/** Does `tab` reference `path` (exact file, a diff on it, or a dir prefix)? Diff
- *  tabs match on their underlying path, regardless of any `base`/`compare` query. */
 function tabMatchesPath(tab: string, path: string): boolean {
   const diff = parseDiffTab(tab)
   const p = diff ? diff.path : tab
@@ -202,9 +168,6 @@ function closeTabsUnderGroup(group: TabsNode, path: string): TabsNode {
   return { ...group, tabs, activeTab }
 }
 
-// --- Target group -----------------------------------------------------------
-
-/** Apply `fn` to every group node, re-normalizing the result. */
 function mapEveryGroup(layout: WorkspacePanelLayout, fn: (group: TabsNode) => TabsNode): WorkspacePanelLayout {
   function walk(node: LayoutNode): LayoutNode {
     if (node.kind === 'tabs') return fn(node)
@@ -214,8 +177,6 @@ function mapEveryGroup(layout: WorkspacePanelLayout, fn: (group: TabsNode) => Ta
   return { ...layout, desktop: normalizeDesktopTree(walk(layout.desktop)) }
 }
 
-/** The one target-group resolution rule: explicit activeGroupId (if live), else the
- *  focused tab's group, else the first CENTER group (the working area's default). */
 export function targetGroup(state: InstanceState): string {
   const tree = state.panelLayout.desktop
   if (findGroup(tree, state.activeGroupId)) return state.activeGroupId
@@ -224,46 +185,25 @@ export function targetGroup(state: InstanceState): string {
   return firstCenterGroupId(centerOf(tree)) ?? ''
 }
 
-/** The active tab instance id of the group `groupId` ('' when empty/absent). */
 function activeTabOf(tree: LayoutNode, groupId: string): string {
   return findGroup(tree, groupId)?.activeTab ?? ''
 }
 
-/** The selection API's active editor tab: the ACTIVE GROUP's active tab, iff it is
- *  an editor tab — null for an EMPTY active group, a terminal-active group, or no
- *  editor open (design: §"the replacement selection API" — "NULLABLE — empty group
- *  / no editor open"). Deliberately the active GROUP's tab, NOT the global-MRU
- *  editor, so splitting to an empty focused group reports null rather than the
- *  previous group's file. */
+/** The tab of the active GROUP, not the last editor of the MRU: an empty group gives null. */
 export function activeEditorTabOf(state: InstanceState): EditorGroupTab | null {
   const tree = state.panelLayout.desktop
   const active = activeTabOf(tree, targetGroup(state))
   return active ? editorTabByInstance(tree, active) : null
 }
 
-// --- Open routing (design: separateKinds) -----------------------------------
-
-/** The kind of a group's ACTIVE tab for OPEN ROUTING — a diff tab counts as
- *  editor-kind; '' for an empty/absent group OR a tasks-active group. Tasks is
- *  routing-neutral (neither editor nor terminal): an open from a tasks-active group
- *  has no kind to separate from, so it lands in/around that group. Kind is ALWAYS
- *  derived from the live tab, never stored. */
 export function activeTabKind(group: TabsNode | null): 'editor' | 'terminal' | '' {
   if (!group) return ''
   const t = group.tabs.find((x) => x.instanceId === group.activeTab)
   return t && (t.kind === 'editor' || t.kind === 'terminal') ? t.kind : ''
 }
 
-/** Where a kind-`K` open should land. `{ new: true }` asks the caller to spawn a
- *  fresh group (via `splitCenterGroup`). */
 export type OpenTarget = { groupId: string } | { new: true }
 
-/** The routing rule (design: "The rule — derived, no stored kind"). With
- *  `separateKinds` off, every open targets the resolved focus group. With it on, an
- *  open lands in the focused group when that group's active-tab kind matches `K`
- *  (or the group is empty); otherwise it seeks the most-recent OTHER group of kind
- *  `K` via the K-MRU (stale ids — no longer in the tree — are skipped), and asks for
- *  a NEW group when none exists. Pure: kind is derived from live tabs. */
 export function resolveOpenTarget(kind: 'editor' | 'terminal', state: InstanceState): OpenTarget {
   if (!state.panelLayout.panelState.separateKinds) return { groupId: targetGroup(state) }
   const tree = state.panelLayout.desktop
@@ -275,11 +215,7 @@ export function resolveOpenTarget(kind: 'editor' | 'terminal', state: InstanceSt
     const g = groupOf(tree, id)
     if (g && g !== focused) return { groupId: g }
   }
-  // No other K-group. Before spawning a fresh split, prefer an EXISTING empty center
-  // group — the natural working-area home. Without this, a terminal focused in the
-  // right sidebar (focused = that terminal group) over an empty center would route to
-  // `{new}` and split a thin editor sliver beside the empty center, instead of just
-  // filling it. (When focus IS the empty center, `fk === ''` already returned it above.)
+  // Fill an empty center group before a split: a terminal in the sidebar can have the focus.
   const centerFirstId = firstCenterGroupId(centerOf(tree))
   if (centerFirstId && centerFirstId !== focused && activeTabKind(findGroup(tree, centerFirstId)) === '') {
     return { groupId: centerFirstId }
@@ -287,17 +223,10 @@ export function resolveOpenTarget(kind: 'editor' | 'terminal', state: InstanceSt
   return { new: true }
 }
 
-/** The lowest free `group:${n}` not in the LIVE tree — minted inside the reducer so
- *  back-to-back routed opens that each need a new group still coalesce into one. */
 function mintGroupId(tree: LayoutNode): string {
   return freshId(collectIds(tree), 'group')
 }
 
-/** Split a fresh empty group beside the center's first group (seed:false), the id
- *  minted from the live tree. `basis` (half the source group's measured size, from
- *  the command wrapper) seeds a ~50-50 split — a routed `{new}` editor group fills
- *  half the working area like a normal split, not a thin sliver. Returns the grown
- *  layout + the new group id. */
 type NewGroupPlacement = { target: string; side: SplitSide }
 
 export function splitCenterGroup(
@@ -312,19 +241,12 @@ export function splitCenterGroup(
   return [splitBeside(state.panelLayout, target, side, newGroupId, basis), newGroupId]
 }
 
-// --- GC + structural helpers ------------------------------------------------
-
-/** A most-recent-first list with `id` moved to the head (deduped). */
 function pushMru(mru: string[], id: string): string[] {
   if (!id) return mru
   if (mru[0] === id) return mru
   return [id, ...mru.filter((x) => x !== id)]
 }
 
-/** The focus kind of a group tab — the tab's `kind` IS the FocusTarget (editor /
- *  terminal / tasks); 'editor' when there is no tab. The MRU writes at each call
- *  site are gated on `kind === 'editor'`/`'terminal'`, so a tasks tab pushes
- *  neither list. */
 function focusKind(tab: GroupTab | null | undefined): FocusTarget {
   return tab ? tab.kind : 'editor'
 }
@@ -365,8 +287,6 @@ function filterLive(list: string[], live: ReadonlySet<string>): string[] {
   return next.length === list.length ? list : next
 }
 
-/** Repoint the focused pane onto a live instance when its editor/terminal target
- *  died (next live in MRU, else nearest). Non-instance kinds always stay valid. */
 function reconcileFocus(
   focused: FocusedPane, layout: WorkspacePanelLayout,
   editorIds: ReadonlySet<string>, terminalIds: ReadonlySet<string>,
@@ -381,17 +301,12 @@ function reconcileFocus(
       ? { kind: 'terminal', instanceId: next }
       : { kind: 'editor', instanceId: resolveActiveEditor(layout.desktop, editorMru) ?? '' }
   }
-  // The tasks tab is a singleton; when it is gone (its group closed, or the tab
-  // closed), repoint focus to the active editor — mirrors the terminal-died path.
   if (focused.kind === 'tasks' && !groupOf(layout.desktop, focused.instanceId)) {
     return { kind: 'editor', instanceId: resolveActiveEditor(layout.desktop, editorMru) ?? '' }
   }
   return focused
 }
 
-/** Drop every map/MRU entry whose id the tree no longer has, keep the focused pane
- *  valid, and clamp `activeGroupId` to a live group (that of the focused pane, else the first). Run after
- *  every transition that changes the tree. */
 function gcMaps(state: InstanceState): InstanceState {
   const tree = state.panelLayout.desktop
   const editorIds = new Set(editorInstancesInOrder(tree))
@@ -410,17 +325,11 @@ function gcMaps(state: InstanceState): InstanceState {
   return { ...state, terminalBindings, editorMru, terminalMru, focusedPane, activeGroupId }
 }
 
-/** Re-normalize an edited desktop tree, keeping >=1 center group. The fast path
- *  leaves a mobile-only update (same desktop ref) untouched. */
 function withDesktop(layout: WorkspacePanelLayout, raw: WorkspacePanelLayout): WorkspacePanelLayout {
   if (raw.desktop === layout.desktop) return raw
   return ensureCenterGroup({ ...raw, desktop: normalizeDesktopTree(raw.desktop) })
 }
 
-// --- Reducer ----------------------------------------------------------------
-
-/** Resolve a routed open's target group, spawning a center split when the rule
- *  asks for a NEW group. Returns the (possibly grown) layout + the target id. */
 function routeOpen(
   state: InstanceState, kind: 'editor' | 'terminal', newGroupBasis?: number,
 ): { layout: WorkspacePanelLayout; groupId: string } {
@@ -430,9 +339,6 @@ function routeOpen(
   return { layout, groupId }
 }
 
-/** Open `tabId` in the group with `open` and focus it: the tab of the group that shows
- *  it already, else a new tab `newId`. Dedup is by exact tab id, so `a.ts` and
- *  `diff:a.ts` coexist. */
 function showEditorTab(
   state: InstanceState, layout: WorkspacePanelLayout, groupId: string, tabId: string, newId: string,
   open: (group: TabsNode, tabId: string, newId: string) => TabsNode,
@@ -448,7 +354,6 @@ function showEditorTab(
   })
 }
 
-/** Add a terminal tab `newId` that is bound to the session, and focus it. */
 function showNewTerminalTab(
   state: InstanceState, layout: WorkspacePanelLayout, groupId: string, newId: string,
   { session, preview, protectedPaths }: { session: string; preview: boolean; protectedPaths: ReadonlySet<string> },
@@ -482,9 +387,6 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
       return showEditorTab(state, state.panelLayout, groupId, tab.tabId, tab.instanceId, openEditorTab)
     }
     case 'OPEN_TASKS_TAB': {
-      // The tasks tab is a SINGLETON — no-op if one already exists anywhere. Else
-      // append it to the target group, make it active + focused. No MRU writes
-      // (tasks is neither editor nor terminal).
       if (groupOf(state.panelLayout.desktop, TASKS_INSTANCE_ID)) return state
       if (!findGroup(state.panelLayout.desktop, action.groupId)) return state
       const tab: GroupTab = { instanceId: TASKS_INSTANCE_ID, kind: 'tasks' }
@@ -523,12 +425,8 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
       return gcMaps({ ...state, panelLayout })
     }
     case 'SET_TAB_VIEW': {
-      // Patch the per-tab md/html view onto the editor tab `instanceId`. Guard on an
-      // editor tab first so a terminal/tasks id (or an absent one) is a true no-op —
-      // `mapGroup` rebuilds the tree unconditionally, so skipping it here avoids a
-      // spurious re-render + persist. Spreading the patch is enough for the editor
-      // case: `normalizeTab` strips any field back to absent when it equals the
-      // default (or is out of range), so omit-on-default + validation live there.
+      // A true no-op for other tabs, because `mapGroup` always makes a new tree, which renders and
+      // saves.
       const target = tabByInstance(state.panelLayout.desktop, action.instanceId)
       if (target?.kind !== 'editor') return state
       const groupId = groupOf(state.panelLayout.desktop, action.instanceId)
@@ -548,10 +446,7 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
       if (emptied && groupCount(panelLayout.desktop) > 1) {
         panelLayout = closeGroupNode(panelLayout, action.groupId)
       }
-      // When the FOCUSED tab closed, focus the in-group successor (the tab the group
-      // now shows) BEFORE gcMaps, so group.activeTab, focusedPane, and the resolved
-      // selection all agree. If the group emptied/closed (no successor), gcMaps'
-      // reconcileFocus picks the next live instance via MRU.
+      // Focus the successor BEFORE gcMaps, or `activeTab`, the focus and the selection disagree.
       const successor = activeTabOf(panelLayout.desktop, action.groupId)
       let next: InstanceState = { ...state, panelLayout }
       if (wasFocused && successor) {
@@ -590,10 +485,7 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
     case 'SPLIT_GROUP': {
       let panelLayout = splitBeside(state.panelLayout, action.fromGroupId, action.side, action.newGroupId, action.basis)
       if (panelLayout === state.panelLayout) return state
-      // Seed the new group from the SOURCE's active tab (VSCode-like): an editor tab
-      // is DUPLICATED (fresh instanceId, SAME tabId → shares the per-path buffer); a
-      // terminal tab is MOVED (same instanceId + binding → no new PTY; the source's
-      // active falls to its neighbour). An empty source / `seed: false` → empty group.
+      // An editor tab is copied. A terminal tab moves, because a copy would need a new PTY.
       if (action.seed) {
         const activeId = activeTabOf(state.panelLayout.desktop, action.fromGroupId)
         const activeTab = activeId ? tabByInstance(state.panelLayout.desktop, activeId) : null
@@ -609,10 +501,6 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
       return gcMaps({ ...state, panelLayout, activeGroupId: action.newGroupId })
     }
     case 'MOVE_TAB': {
-      // The universal tab mover. The structural move + preview-travel is the pure
-      // transform (identity-preserving — the same instanceId travels, so the terminal
-      // binding + per-path editor buffer move for free); here we focus the moved tab +
-      // its group + MRU atomically.
       const moved = tabByInstance(state.panelLayout.desktop, action.instanceId)
       if (!moved || groupOf(state.panelLayout.desktop, action.instanceId) !== action.fromGroupId) return state
       const panelLayout = moveTabBetweenGroups(
@@ -639,9 +527,7 @@ export function instanceReducer(state: InstanceState, action: Action): InstanceS
       if (groupId === placement.targetGroupId) return state
       const panelLayout = mergeGroups(state.panelLayout, groupId, placement.targetGroupId)
       if (panelLayout === state.panelLayout) return state
-      // Focus moves to the survivor (dst) ONLY when the merge touched the active group
-      // (src or dst was active); an unrelated merge preserves activeGroupId/focus/MRU.
-      // The moved tabs survive in dst, so a focusedPane pointing into src stays valid.
+      // A merge that does not touch the active group must not move the focus.
       const wasActive = state.activeGroupId === groupId || state.activeGroupId === placement.targetGroupId
       if (!wasActive) return gcMaps({ ...state, panelLayout })
       const active = activeTabOf(panelLayout.desktop, placement.targetGroupId)
@@ -707,13 +593,6 @@ export function buildInstanceState(initial: PersistedState): InstanceState {
   })
 }
 
-// --- Hook -------------------------------------------------------------------
-
-/** Half the source node's current size along the split axis, read from the live
- *  DOM so a working-area split STARTS ~50-50 (VSCode-like) instead of a fixed
- *  strip. The model stays geometry-free — `splitGroup` is the call site that
- *  supplies the size. Returns `undefined` when the container is unmeasured
- *  (jsdom / pre-render), so `splitBeside` falls back to DEFAULT_SPLIT_BASIS. */
 function halfNodeBasis(nodeId: string, side: SplitSide): number | undefined {
   if (typeof document === 'undefined') return undefined
   const el = document.querySelector<HTMLElement>(`[data-group-id="${nodeId}"], [data-node-id="${nodeId}"]`)
@@ -733,10 +612,6 @@ export function useLayoutState(
 
   const tree = state.panelLayout.desktop
 
-  // Derived active instances + the selection API over the active editor / group.
-  // `activeEditorId` is the global-MRU editor instance (mobile projection, focus
-  // markers, voice default). `activeEditorTab*` reflect the ACTIVE GROUP's tab and
-  // are null when that group is empty / terminal-active (see activeEditorTabOf).
   const activeEditorId = resolveActiveEditor(tree, state.editorMru) ?? ''
   const activeTerminalId = resolveActiveTerminal(tree, state.terminalMru)
   const activeSession = activeTerminalId ? (state.terminalBindings[activeTerminalId] ?? '') : ''
@@ -744,8 +619,6 @@ export function useLayoutState(
   const activeEditorTab = activeEditorTabOf(state)
   const activeEditorTabId = activeEditorTab?.tabId ?? null
 
-  // Mirror live state into a ref (in an effect — the codebase keeps refs out of
-  // render) so stable callbacks resolve the target group / active instance.
   const stateRef = useRef(state)
   useEffect(() => { stateRef.current = state })
 
@@ -753,20 +626,12 @@ export function useLayoutState(
   const newTerminalId = () => newInstanceId(stateRef.current.panelLayout.desktop, 'terminal')
   const freshGroupId = (): string => mintGroupId(stateRef.current.panelLayout.desktop)
 
-  /** The resolved target group at call time (reads latest state). */
   const resolveTarget = useCallback(() => targetGroup(stateRef.current), [])
-  /** The group a tab instance lives in, else the resolved target group. */
   const groupForInstance = useCallback((instanceId: string): string =>
     groupOf(stateRef.current.panelLayout.desktop, instanceId) ?? targetGroup(stateRef.current), [])
 
-  /** The live kind-aware editor open target (pure resolver over current state). The
-   *  single-shot go-to-line path reads this to pre-mint its instanceId without the
-   *  reducer round-trip (design: Synchronous results). */
   const resolveEditorTarget = useCallback((): OpenTarget => resolveOpenTarget('editor', stateRef.current), [])
 
-  /** Split a fresh EMPTY group beside the center's first group (the routed "new
-   *  group" home) and return its id — the dispatching twin of `splitCenterGroup`, so
-   *  go-to-line into a {new} target lands in the same place a routed action would. */
   const newCenterGroup = useCallback((): string => {
     const tree = stateRef.current.panelLayout.desktop
     const placement = newGroupPlacement('editor', tree)
@@ -786,8 +651,6 @@ export function useLayoutState(
     dispatch({ type: 'SET_PANEL_LAYOUT', update })
   }, [])
 
-  /** Flip the kind-routing flag on `panelLayout.panelState` (off ≡ key omitted,
-   *  like a tab's preview/pinned). The panelState write path — not the flat layout. */
   const toggleSeparateKinds = useCallback(() => {
     setPanelLayout((prev) => {
       const { separateKinds, ...rest } = prev.panelState
@@ -795,9 +658,6 @@ export function useLayoutState(
     })
   }, [setPanelLayout])
 
-  // --- Group-targeted tab dispatchers ---
-
-  /** Returns the instanceId the open activated (existing tab) or created. */
   const openTab = useCallback((groupId: string, tabId: string): string => {
     const newId = newEditorId()
     const existing = tabsInGroup(stateRef.current.panelLayout.desktop, groupId)
@@ -806,8 +666,6 @@ export function useLayoutState(
     return existing?.instanceId ?? newId
   }, [])
 
-  /** Insert the singleton tasks tab into `groupId` (no-op if one already exists),
-   *  making it active + focused. */
   const openTasksTab = useCallback((groupId: string) => {
     dispatch({ type: 'OPEN_TASKS_TAB', groupId })
   }, [])
@@ -822,13 +680,6 @@ export function useLayoutState(
     return newId
   }, [dirtyPathsRef])
 
-  // --- Routed open dispatchers (design: separateKinds) ---
-  // No group/instance ids: the reducer resolves the kind-`K` target group from LIVE
-  // state and spawns a center split when the rule asks for a new group — all in one
-  // transition, so rapid dispatches coalesce. The thin command wrapper supplies only
-  // the tabId/session, its path-keyed effects, and — read from the live DOM here, since
-  // the pure reducer cannot — `newGroupBasis` (half the center group's width) so a
-  // `{new}` split starts ~50-50 instead of a thin sliver.
   const routedSplitBasis = (kind: 'editor' | 'terminal'): number | undefined => {
     const placement = newGroupPlacement(kind, stateRef.current.panelLayout.desktop)
     return placement.target ? halfNodeBasis(placement.target, placement.side) : undefined
@@ -873,13 +724,10 @@ export function useLayoutState(
     return newGroupId
   }, [])
 
-  /** The universal tab mover (cross-group move OR from===to within-group reorder). */
   const moveTab = useCallback((fromGroupId: string, instanceId: string, toGroupId: string, toIndex: number) => {
     dispatch({ type: 'MOVE_TAB', fromGroupId, instanceId, toGroupId, toIndex, protectedPaths: dirtyPathsRef.current })
   }, [dirtyPathsRef])
 
-  /** Split a fresh group beside `targetGroupId`, then move the tab into it — the
-   *  editor-grid split-drop, two batched dispatches (no flicker). */
   const moveTabToSplit = useCallback((fromGroupId: string, instanceId: string, targetGroupId: string, side: SplitSide) => {
     const newGroupId = freshGroupId()
     dispatch({ type: 'SPLIT_GROUP', fromGroupId: targetGroupId, side, newGroupId, seed: false, basis: halfNodeBasis(targetGroupId, side) })
@@ -923,31 +771,26 @@ export function useLayoutState(
   }, [])
 
   return {
-    // reducer state
     panelLayout: state.panelLayout,
     terminalBindings: state.terminalBindings,
     editorMru: state.editorMru,
     terminalMru: state.terminalMru,
     focusedPane: state.focusedPane,
-    // selection API
     activeGroupId,
     activeEditorTab,
     activeEditorTabId,
     activeEditorId,
     activeTerminalId,
     activeSession,
-    // orthogonal
     mobilePane,
     layout,
     recentFiles,
     setPanelLayout,
     toggleSeparateKinds,
-    // group dispatchers
     openTab,
     openTasksTab,
     openPreviewTab,
     openBoundTerminalTab,
-    // routed opens (kind-aware; reducer resolves target + creates group atomically)
     openRoutedTab,
     openRoutedPreviewTab,
     openRoutedBoundTerminalTab,
@@ -969,7 +812,6 @@ export function useLayoutState(
     moveLeafToEdge,
     retargetPaths,
     closeTabsUnder,
-    // target resolution
     resolveTarget,
     groupForInstance,
     setMobilePane,

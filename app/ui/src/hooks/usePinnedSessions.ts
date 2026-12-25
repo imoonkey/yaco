@@ -26,9 +26,7 @@ export function usePinnedSessions(project: string): {
 
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const pendingSave = useRef<string[] | null>(null)
-  // Bumped on every local mutation; refetch responses with a stale version
-  // (or while a PUT is queued / in flight) are dropped to avoid clobbering
-  // optimistic edits that haven't reached the server yet.
+  // An answer from before a change here, or during its PUT, must not replace that change.
   const mutationVersion = useRef(0)
   const inFlightPuts = useRef(0)
 
@@ -45,7 +43,6 @@ export function usePinnedSessions(project: string): {
     fetchPinned(project, signal)
       .then(list => {
         if (signal.aborted) return
-        // Drop stale snapshots that would clobber an unflushed optimistic edit.
         if (mutationVersion.current !== versionAtStart) return
         if (hasPendingWrite()) return
         setLocal(list)
@@ -57,9 +54,7 @@ export function usePinnedSessions(project: string): {
       })
   }, [project, hasPendingWrite])
 
-  // Initial load + refetch when project changes
   useEffect(() => {
-    // refetch() sets state only after its await — no synchronous cascading render.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     refetch()
     return () => latestRead.current?.abort()
@@ -69,7 +64,6 @@ export function usePinnedSessions(project: string): {
   // The signal has no payload and is not sent again: read also at each `open` of the stream.
   useSSERefresh('ui-state:changed', refetch)
 
-  // Refetch when tab becomes visible (recover from sleep/wake)
   useEffect(() => {
     const onVis = () => { if (document.visibilityState === 'visible') refetch() }
     document.addEventListener('visibilitychange', onVis)
@@ -101,7 +95,6 @@ export function usePinnedSessions(project: string): {
     saveTimer.current = setTimeout(flushSave, SAVE_DEBOUNCE_MS)
   }, [project, flushSave])
 
-  // Flush pending save on unmount / project change
   useEffect(() => () => {
     clearTimeout(saveTimer.current)
     flushSave()

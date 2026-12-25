@@ -18,15 +18,12 @@ function useMediaQuery(query: string): boolean {
   return matches
 }
 
-/** A narrow window, or a phone in landscape. One query, because a phone that turns changes
- *  from one to the other: two queries would report a desktop in between. */
+/** One query, because a phone that turns changes from one part to the other: two would report a
+ * desktop in between. */
 export function useIsMobile(): boolean {
   return useMediaQuery('(max-width: 768px), (max-height: 500px) and (pointer: coarse)')
 }
 
-// Width-only check (ignores pointer/orientation): true when the viewport is wide
-// enough for layouts that need real horizontal room, e.g. the two-pane Gantt.
-// A landscape phone is wide enough; a portrait phone is not.
 export function useIsWideViewport(): boolean {
   return useMediaQuery('(min-width: 768px)')
 }

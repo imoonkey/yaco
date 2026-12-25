@@ -13,12 +13,10 @@ export interface ScheduleInput {
 
 export interface Schedule extends ScheduleInput {
   id: string
-  /** Null when it is off. */
   nextRun: string | null
   lastRun: {
     at: string
     project?: string
-    /** Absent when the session is closed. */
     session?: string
     error?: string
     skippedAt?: string

@@ -3,8 +3,6 @@ import { toast } from 'sonner'
 
 const TOAST_ID = 'version-notice'
 
-/** Say that the running app and the installed yaco are not of one release. It asks when the
- *  page opens and each time that it is visible again. A closed notice comes back with a reload. */
 export function useVersionNotice(): void {
   useEffect(() => {
     let shown: string | null = null

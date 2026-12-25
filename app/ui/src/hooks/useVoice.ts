@@ -14,7 +14,6 @@ import {
 } from './voiceCapture'
 import { createCodexVoiceStream, type CodexVoiceStream } from './codexVoiceStream'
 
-// Re-export shared types so consumers keep importing from './useVoice'
 export type { VoiceSurface, VoiceTargetContext, InteractionState, TakeFailure } from './voiceStateMachine'
 
 export type CapabilityState =
@@ -24,17 +23,12 @@ export type CapabilityState =
 
 export type VoiceProvider = 'codex' | 'groq'
 
-/** A finished take's text, ready to append to the compose draft. The tray
- *  appends whenever `key` changes (mirrors the editorInsert/terminalSend pattern). */
 export interface AppendText {
   text: string
   key: number
 }
 
-/** Outcome of a /voice/format call. `ok` is true only when the formatter
- *  actually polished the text (server `formattingStatus: 'formatted'`); a
- *  timeout / server-fallback / network failure is `ok: false` with `text` left
- *  as the best available (the input, or the server's raw fallback). */
+/** `ok` is false when the text was not polished; `text` is then the best that there is. */
 export interface FormatResult {
   text: string
   ok: boolean
@@ -54,26 +48,17 @@ export interface UseVoiceReturn {
   target: VoiceTargetContext | null
   errorMessage: string | null
   notice: string | null
-  /** Why the last chat take gave no text; `retry` and `discard` clear it. */
   failure: TakeFailure | null
-  /** Open the tray idle (type / paste) for a surface. */
   open: (ctx: VoiceTargetContext) => void
-  /** Start a take. From idle requires `ctx`; from composing/error reuses the
-   *  run's current target. Ignored while a take is already in flight. */
   record: (ctx?: VoiceTargetContext) => void
-  /** Re-point the open run at another instance (the tray's target selector). */
   retarget: (ctx: VoiceTargetContext) => void
-  /** End the current take → transcribe. */
   stop: () => void
-  /** Re-send the cached take after a transcription failure; without one, record again. */
+  /** Without a take to send again, it records again. */
   retry: () => void
-  /** Run the LLM formatter over arbitrary draft text (the Format button).
-   *  Resolves the polished text + whether formatting actually succeeded. */
   format: (text: string) => Promise<FormatResult>
   confirm: (text: string) => void
   copy: (text: string) => void
   discard: () => void
-  /** The tray goes away: end its run. A chat take has no tray and goes on. */
   closeTray: () => void
   markTargetLost: () => void
 }
@@ -113,7 +98,6 @@ function parseVoiceStatus(value: unknown): VoiceStatusResponse | null {
 }
 
 const STATUS_RETRY_MS = 30_000
-/** The longest time that a take waits by itself after a rate limit. */
 const MAX_RATE_LIMIT_WAIT_MS = 10_000
 const TRANSCRIBE_FAILED = 'Transcription failed. Try again.'
 const DEFAULT_MAX_UPLOAD_BYTES = 20_000_000
@@ -144,8 +128,7 @@ function persistPreference(key: string, value: string): void {
   try {
     localStorage.setItem(key, value)
   } catch {
-    // Storage may be unavailable in a restricted browser context; the live
-    // compose-session preference remains valid even when it cannot persist.
+    // Storage can be unavailable; the choice then lives with the page.
   }
 }
 
@@ -168,7 +151,6 @@ function delay(ms: number): Promise<void> {
 
 type TranscribeResult = { ok: true; text: string } | { ok: false; message: string }
 
-/** The reason that the server gives, as an expired login. */
 async function failureOf(res: Response): Promise<{ ok: false; message: string }> {
   const body: unknown = await res.json().catch(() => null)
   return { ok: false, message: isRecord(body) && typeof body.error === 'string' ? body.error : TRANSCRIBE_FAILED }
@@ -188,11 +170,9 @@ type ActiveTake = {
   readonly provider: VoiceProvider
   readonly stream: CodexVoiceStream | null
   readonly capture: AbortController
-  /** The recording ended by itself. */
   ended: boolean
 }
 
-/** `onChatText` gets the text of a finished chat take, once. */
 export function useVoice(onChatText: (sessionName: string, text: string) => void): UseVoiceReturn {
   const [capability, setCapability] = useState<CapabilityState>(() => {
     const browserCheck = checkBrowserCapability()
@@ -202,7 +182,6 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
   })
   const [voiceState, dispatch] = useReducer(voiceReducer, INITIAL_STATE)
   const [elapsedMs, setElapsedMs] = useState(0)
-  /** The last run whose recording ended by itself. */
   const [endedRun, setEndedRun] = useState<number | null>(null)
   const [appendText, setAppendText] = useState<AppendText | null>(null)
   const [availableProviders, setAvailableProviders] = useState<VoiceProvider[]>([])
@@ -212,10 +191,10 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
 
   const sessionRef = useRef<CaptureSession | null>(null)
   const takeRef = useRef<ActiveTake | null>(null)
-  const audioRef = useRef<Blob | null>(null) // cached take, kept for Retry until appended
+  const audioRef = useRef<Blob | null>(null)
   const runCounterRef = useRef(0)
-  /** The run that is being transcribed. Set at once and not after a render, because the
-   *  audio of a recording that ended by itself is there before one. */
+  /** Set at once and not after a render, because the audio of a recording that ended by itself is
+   * there before one. */
   const transcribingRef = useRef<number | null>(null)
   const phaseRef = useRef(voiceState.phase)
   useEffect(() => { phaseRef.current = voiceState.phase })
@@ -230,8 +209,7 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
     if (takeRef.current === take) takeRef.current = null
   }, [])
 
-  // Capability check: on mount, then again while the server cannot do voice, because it
-  // can restart and a login can come later.
+  // Again while the server cannot do voice, because it can restart and a login can come later.
   const serverUnavailable = capability.status === 'unavailable' && capability.reason === 'server'
   const [statusCheck, setStatusCheck] = useState(0)
   useEffect(() => {
@@ -282,7 +260,6 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
     return () => { cancelled = true }
   }, [statusCheck])
 
-  // Cleanup on unmount
   useEffect(() => {
     mountedRef.current = true
     return () => {
@@ -307,9 +284,6 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
     }
   }, [])
 
-  // One whole-take blob → raw transcript. ok:false means a failure (network /
-  // timeout / HTTP error) the caller can Retry from the cached blob; ok with
-  // empty text means the recording held no speech.
   const postTranscribe = useCallback(async (
     blob: Blob, provider: VoiceProvider, isCurrent: () => boolean,
   ): Promise<TranscribeResult> => {
@@ -340,9 +314,6 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
     return { ok: false, message: TRANSCRIBE_FAILED }
   }, [fetchWithTimeout])
 
-  // Whole transcript → polished text. Never throws: on any failure it returns
-  // the best available text (server raw fallback, or the input) with ok:false so
-  // callers can both keep the words AND report that formatting didn't run.
   const requestFormat = useCallback(async (text: string, target: VoiceTargetContext): Promise<FormatResult> => {
     try {
       const res = await fetchWithTimeout(`${API}/voice/format`, {
@@ -360,8 +331,6 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
     }
   }, [fetchWithTimeout])
 
-  // transcribe → (no-speech | fail | format → append). Shared by stop() and
-  // retry(); `transcribingRef` guards every async hop.
   const processTake = useCallback(async (
     blob: Blob,
     runId: number,
@@ -424,8 +393,7 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
     persistPreference(AUTO_FORMAT_STORAGE_KEY, enabled ? '1' : '0')
   }, [formatterAvailable])
 
-  /** A run from idle starts with nothing of an earlier one: no audio that Retry would
-   *  send, no text that a new tray would take for its own. */
+  /** No audio that Retry would send, no text that a new tray would take for its own. */
   const forgetLastRun = () => {
     audioRef.current = null
     setAppendText(null)
@@ -447,7 +415,7 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
     const target = phase.phase === 'idle'
       ? ctx
       : (phase.phase === 'composing' || phase.phase === 'error') ? phase.target : undefined
-    if (!target) return // a take is already in flight, or no target to record into
+    if (!target) return
 
     const selectedProvider = providerRef.current
     if (!selectedProvider) return
@@ -539,8 +507,7 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
         shouldAutoFormat,
         streamResult,
       )
-      // finish() already terminalized the client; only forget this take if it
-      // was not discarded or replaced while the transcript was pending.
+      // Another take can have started while the transcript was pending.
       if (takeRef.current === take) takeRef.current = null
     })()
   }, [endTake, processTake])
@@ -566,8 +533,6 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
     )
   }, [availableProviders, processTake, record])
 
-  // End the take at the session cap, or when its recording ended by itself, so that
-  // the audio up to then is transcribed.
   useEffect(() => {
     if (voiceState.phase.phase !== 'recording') return
     if (elapsedMs >= MAX_RECORDING_SECONDS * 1000 || endedRun === voiceState.phase.runId) stopRef.current()
@@ -592,8 +557,6 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
   }, [discard])
   const markTargetLost = useCallback(() => { dispatch({ type: 'TARGET_LOST' }) }, [])
 
-  // Format arbitrary draft text (the tray's Format button) using the run's
-  // frozen target for surface/file context.
   const format = useCallback(async (text: string): Promise<FormatResult> => {
     const p = phaseRef.current
     const target = 'target' in p ? p.target : null

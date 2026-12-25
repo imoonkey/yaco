@@ -18,9 +18,6 @@ const SEND_IMAGE_LIMIT_MS = 21_000
 const UPLOAD_LIMIT_MS = 300_000
 const ACCOUNTS_READ_LIMIT_MS = 30_000
 
-/** Append ?worktree=<abspath> (or &worktree=…) to a URL when a worktree is selected.
- *  The value is the worktree's absolute path (git-registered, realpath-validated
- *  server-side); url-encoded so the path separators survive the query string. */
 export function appendWorktree(url: string, worktree?: string | null): string {
   if (!worktree) return url
   const sep = url.includes('?') ? '&' : '?'
@@ -36,7 +33,6 @@ export async function fetchJson<T>(path: string, signal?: AbortSignal): Promise<
 const postJson = async <T>(path: string, body?: unknown, limitMs?: number): Promise<T> =>
   (await write<T>('POST', `${API}${path}`, body, limitMs)).data
 
-/** Run async fn over items in batches to limit concurrency */
 async function batchMap<T, R>(items: T[], fn: (item: T) => Promise<R>, limit = 6): Promise<R[]> {
   const results: R[] = []
   for (let i = 0; i < items.length; i += limit) {
@@ -48,10 +44,7 @@ async function batchMap<T, R>(items: T[], fn: (item: T) => Promise<R>, limit = 6
 
 export type AsyncData<T> = { data: T | null; error: Error | null; loading: boolean }
 
-/** Generic polling hook with optional SSE-triggered refresh. One request at a time
- *  (`coalesce`); none in a hidden document, because the SSE stream opens again when the
- *  document is shown and refreshes all. `scope` limits the signals of `sseChannel`. An
- *  answer with the same content keeps `data`; `onAnswer` gets each answer, also an equal one. */
+/** No request in a hidden document: the stream opens again when it is shown and refreshes all. */
 export function usePolling<T>(
   fetcher: (signal: AbortSignal) => Promise<T>, intervalMs: number, sseChannel?: string,
   { scope, onAnswer }: { scope?: RefreshScope; onAnswer?: (answer: T) => void } = {},
@@ -59,7 +52,6 @@ export function usePolling<T>(
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<Error | null>(null)
   const [loading, setLoading] = useState(true)
-  /** The fetcher that the mounted hook uses now; the answers of all others are dropped. */
   const activeRef = useRef<typeof fetcher | null>(null)
   // What is held belongs to the last fetcher, as the changes of another worktree.
   const [source, setSource] = useState(() => fetcher)
@@ -72,7 +64,6 @@ export function usePolling<T>(
   const onAnswerRef = useRef(onAnswer)
   useEffect(() => { onAnswerRef.current = onAnswer })
 
-  // `coalesce` calls nothing during render.
   // eslint-disable-next-line react-hooks/refs
   const refresh = useMemo(() => coalesce(async (signal) => {
     if (document.hidden || activeRef.current !== fetcher) return
@@ -97,7 +88,6 @@ export function usePolling<T>(
 
   useSSERefresh(sseChannel ?? '', () => { void refresh() }, scope)
 
-  // Initial fetch + polling interval — restarts when fetcher changes (e.g. project switch)
   useEffect(() => {
     activeRef.current = fetcher
     void refresh()
@@ -173,9 +163,6 @@ export function useUsage(): UsageState {
     void loadUsage()
   }, [loadUsage])
 
-  // Keep a compact 60s polling rhythm for header freshness, even while a manual
-  // refresh may be in flight. Keep data from the previous tick so percentages
-  // never disappear as a fresh request races.
   useEffect(() => {
     const load = () => { void loadUsage() }
     const id = setInterval(load, 60_000)
@@ -189,17 +176,11 @@ export function useUsage(): UsageState {
 export interface AccountsState {
   accounts: ProviderAccounts[] | null
   error: Error | null
-  /** Quota per `provider/name`: undefined while loading, null when there is none. A failed
-   *  read has no windows and the reason in `error`. */
   quotas: Record<string, ProviderUsage | null>
   use: (provider: string, name: string) => Promise<AccountUseResult>
   save: (provider: string) => Promise<void>
 }
 
-/** Saved provider logins and the quota of each, fetched by account name (the
- *  CLI answers the live one from the live login), one request per profile.
- *  Loads on mount — the usage popover mounts it on open. A newer load or an
- *  unmount makes the answers of an older one ignored. */
 export function useAccounts(): AccountsState {
   const [accounts, setAccounts] = useState<ProviderAccounts[] | null>(null)
   const [error, setError] = useState<Error | null>(null)
@@ -264,7 +245,6 @@ export function useAccounts(): AccountsState {
 
 export type SessionCounts = Record<string, { active: number; total: number }>
 
-/** The active and total sessions of each project. */
 export function useSessionCounts() {
   const fetcher = useCallback((signal: AbortSignal) => fetchJson<SessionCounts>('/sessions/counts', signal), [])
   return usePolling(fetcher, 30_000, 'sessions')
@@ -284,14 +264,9 @@ export function useFileTree(projectName: string | null, worktree?: string | null
   const loadedDirsRef = useRef(new Set<string>())
   /** Each optimistic change of the tree. A refresh that started before one is outdated. */
   const patchesRef = useRef(0)
-  /** The `loadRoot` of the project and worktree on screen; null after an unmount. */
   const activeRootRef = useRef<unknown>(null)
-  // Per-worktree-epoch abort: a worktree switch aborts every in-flight root + child
-  // load for the previous worktree. expandDir reads the live epoch signal at call
-  // time, so its child fetch is cancelled by the same switch that supersedes it.
   const wtAbortRef = useRef<AbortController | null>(null)
 
-  // Fetch root-level entries
   const loadRoot = useCallback(async (signal: AbortSignal) => {
     if (!projectName) { setData([]); return }
     try {
@@ -307,15 +282,8 @@ export function useFileTree(projectName: string | null, worktree?: string | null
     }
   }, [projectName, worktree])
 
-  // Initial load + project/worktree change. With the workspace no longer remounting
-  // per worktree (P3 drop-remount), the previous worktree's tree + loaded-dir tracking
-  // must be dropped BEFORE the next paint on a switch: otherwise the explorer commits a
-  // frame of the old worktree's rows while the new root loads, and a destructive op
-  // (delete / move / rename) armed on one of those rows would execute against the NEWLY
-  // selected worktree. useLayoutEffect clears synchronously pre-paint so no stale frame
-  // is ever shown or interactable. The cleanup aborts the previous worktree's in-flight
-  // loads (root + expandDir children sharing the epoch signal) so none resolve into the
-  // new tree. loadRoot() sets state only after its await — no synchronous cascade.
+  // Clear before the paint: a delete or a rename on a row of the old worktree would act on the new
+  // one.
   useLayoutEffect(() => {
     const ac = new AbortController()
     wtAbortRef.current = ac
@@ -329,7 +297,6 @@ export function useFileTree(projectName: string | null, worktree?: string | null
     return () => { ac.abort(); activeRootRef.current = null }
   }, [loadRoot])
 
-  // Helper: merge children into tree at a given dir path
   const mergeChildren = useCallback((dirPath: string, children: FileNode[]) => {
     setData(prev => {
       if (!prev) return prev
@@ -337,7 +304,6 @@ export function useFileTree(projectName: string | null, worktree?: string | null
     })
   }, [])
 
-  // Expand a directory: fetch its children and merge into tree
   const expandDir = useCallback(async (dirPath: string) => {
     const outdated = () => activeRootRef.current !== loadRoot
     if (!projectName || outdated() || loadedDirsRef.current.has(dirPath)) return
@@ -347,24 +313,16 @@ export function useFileTree(projectName: string | null, worktree?: string | null
         appendWorktree(`/files/${encodeURIComponent(projectName)}/children?dir=${encodeURIComponent(dirPath)}`, worktree),
         wtAbortRef.current?.signal,
       )
-      // Drop a child load that resolved after a worktree switch — never merge
-      // worktree A's children into worktree B's tree. Leave loadedDirs untouched:
-      // loadRoot already cleared it for the new worktree, and a re-expand there must
-      // be free to re-fetch.
+      // Leave `loadedDirs` alone: it belongs to the new worktree already.
       if (outdated()) return
       mergeChildren(dirPath, children)
     } catch (e) {
-      // A stale-worktree failure must not delete the CURRENT worktree's loadedDirs
-      // tracking (it was cleared/repopulated for the new worktree by loadRoot).
       if (outdated()) return
       console.warn(`useFileTree: failed to expand dir "${dirPath}"`, e)
       loadedDirsRef.current.delete(dirPath)
     }
   }, [projectName, worktree, loadRoot, mergeChildren])
 
-  // SSE refresh: reload root + all expanded dirs, one cycle at a time. A cycle is outdated,
-  // and changes nothing, after a project or worktree switch, an unmount, or an optimistic
-  // change of the tree: it can hold the rows from before that change.
   const reload = useCallback(async (signal: AbortSignal) => {
     if (!projectName || document.hidden || activeRootRef.current !== loadRoot) return
     const patches = patchesRef.current
@@ -372,7 +330,6 @@ export function useFileTree(projectName: string | null, worktree?: string | null
 
     try {
       const root = await fetchJson<FileNode[]>(appendWorktree(`/files/${encodeURIComponent(projectName)}`, worktree), signal)
-      // Re-fetch expanded dirs in batches of 6
       const known = new Set(loadedDirsRef.current)
       const results = await batchMap([...known], async (dirPath) => {
         if (outdated()) return null
@@ -387,7 +344,6 @@ export function useFileTree(projectName: string | null, worktree?: string | null
         }
       })
       if (outdated()) return
-      // Build the tree: start from root, merge in all expanded dirs
       let tree = root
       for (const r of results) {
         if (r) tree = updateNodeChildren(tree, r.dirPath, r.children)
@@ -401,13 +357,11 @@ export function useFileTree(projectName: string | null, worktree?: string | null
       if (!outdated()) setError(e instanceof Error ? e : new Error(String(e)))
     }
   }, [projectName, worktree, loadRoot])
-  // `coalesce` calls nothing during render.
   // eslint-disable-next-line react-hooks/refs
   const refreshExpanded = useMemo(() => coalesce(reload), [reload])
 
   useSSERefresh('filetree', refreshExpanded, { project: projectName, worktree: worktree ?? null })
 
-  // Foreground refresh
   useEffect(() => {
     const onForeground = () => { if (!document.hidden) void refreshExpanded() }
     window.addEventListener('focus', onForeground)
@@ -436,7 +390,6 @@ function childrenOf(nodes: FileNode[], dirPath: string): FileNode[] {
   return parent.path === dirPath ? parent.children ?? [] : childrenOf(parent.children ?? [], dirPath)
 }
 
-/** Recursively replace children of a dir node at the given path */
 function updateNodeChildren(nodes: FileNode[], dirPath: string, children: FileNode[]): FileNode[] {
   return nodes.map(node => {
     if (node.path === dirPath && node.type === 'dir') {
@@ -471,12 +424,10 @@ export async function startSession(provider: SessionProvider, projectPath: strin
   return result.name
 }
 
-/** Start a session of `provider` that goes on with the work of `name`. */
 export async function continueSession(name: string, provider: SessionProvider): Promise<string> {
   return (await postJson<{ name: string }>(`/sessions/${encodeURIComponent(name)}/continue`, { provider })).name
 }
 
-/** Settles when the provider of a session that was just started runs, or its start failed. */
 export async function sessionStarted(name: string): Promise<void> {
   await fetchJson(`/sessions/${encodeURIComponent(name)}/started`)
 }
@@ -484,8 +435,6 @@ export async function sessionStarted(name: string): Promise<void> {
 const chatPath = (name: string, agent?: string) =>
   `/sessions/${encodeURIComponent(name)}${agent === undefined ? '' : `/subagents/${encodeURIComponent(agent)}`}/chat`
 
-/** One page of a session's chat, or of the log of a subagent (`agent`), and what its agent does now. The cursor is a byte offset in its log; none asks
- *  for the newest page. */
 export function fetchChatPage(
   name: string, cursor: { before: number; large?: 1 } | { after: number } | null, signal: AbortSignal, agent?: string,
 ): Promise<ChatPage & { live: LiveTurn | null }> {
@@ -493,17 +442,14 @@ export function fetchChatPage(
   return fetchJson<ChatPage & { live: LiveTurn | null }>(`${chatPath(name, agent)}${query}`, signal)
 }
 
-/** The last step of each subagent that did something, by the id that was asked for. */
 export function fetchSubagentSteps(name: string, agents: string[], signal: AbortSignal): Promise<Record<string, string>> {
   return fetchJson<Record<string, string>>(`/sessions/${encodeURIComponent(name)}/subagent-steps?${new URLSearchParams(agents.map(agent => ['agent', agent]))}`, signal)
 }
 
-/** `images` are names that `uploadImage` gave. */
 export async function sendToSession(name: string, text: string, images: string[]): Promise<void> {
   await postJson(`/sessions/${encodeURIComponent(name)}/send`, { text, images }, WRITE_LIMIT_MS + images.length * SEND_IMAGE_LIMIT_MS)
 }
 
-/** Store an image for a message. The answer is its name on the server. */
 export async function uploadImage(image: Blob): Promise<string> {
   return (await write<{ name: string }>('POST', `${API}/uploads`, image, UPLOAD_LIMIT_MS)).data.name
 }
@@ -515,27 +461,23 @@ export function interruptSession(name: string): Promise<{ inputHeld: boolean }> 
   return postJson(`/sessions/${encodeURIComponent(name)}/interrupt`)
 }
 
-/** The skills and commands that a message to this agent can name. */
 export function fetchComposerCatalog(name: string, signal: AbortSignal): Promise<ComposerCatalog> {
   return fetchJson<ComposerCatalog>(`/sessions/${encodeURIComponent(name)}/composer`, signal)
 }
 
-/** The files and folders below the working directory of this agent. */
 export function fetchSessionFiles(name: string, signal: AbortSignal): Promise<SearchEntry[]> {
   return fetchJson<SearchEntry[]>(`/sessions/${encodeURIComponent(name)}/files`, signal)
 }
 
-/** The reply that the agent's TUI suggests now, or null. */
 export async function fetchSuggestion(name: string, signal: AbortSignal): Promise<string | null> {
   return (await fetchJson<{ text: string | null }>(`/sessions/${encodeURIComponent(name)}/suggestion`, signal)).text
 }
 
-/** What a `blocked` agent asks. Null: it is not blocked any more. */
 export async function fetchPrompt(name: string, signal: AbortSignal): Promise<ChatPrompt | null> {
   return (await fetchJson<{ prompt: ChatPrompt | null }>(`/sessions/${encodeURIComponent(name)}/prompt`, signal)).prompt
 }
 
-/** Answer that prompt. To send the same answer again is safe: it goes out once. */
+/** To send the same answer again is safe: it goes out once. */
 export async function answerPrompt(name: string, id: string, reply: PromptReply): Promise<void> {
   await postJson(`/sessions/${encodeURIComponent(name)}/answer`, { id, ...reply })
 }
@@ -590,8 +532,6 @@ export async function revealInFinder(projectName: string, path: string, worktree
   await postJson(appendWorktree(`/files/${encodeURIComponent(projectName)}/reveal`, worktree), { path })
 }
 
-// --- Browse ---
-
 export interface BrowseEntry {
   name: string
   path: string
@@ -603,12 +543,9 @@ export async function browseDirs(prefix: string): Promise<BrowseEntry[]> {
   return res.entries
 }
 
-// --- Git ---
-
 export interface GitStatusResponse {
   changes: GitChange[]
   stale: boolean
-  /** The project folder is in no git repository. */
   noRepo?: boolean
   stats?: { added: number; deleted: number }
 }

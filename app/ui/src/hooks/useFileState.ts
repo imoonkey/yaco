@@ -15,17 +15,11 @@ import { isBinaryPreviewFile } from '../lib/binaryFiles'
 import { coalesceEach } from '../lib/refresh'
 import { fileTransition, reconcileFile, type FileEvent } from './fileStateMachine'
 
-// The per-relpath file map for ONE worktree. The hook stores one of these per
-// worktree key; the active one is projected as the public `files`.
 type Files = Record<string, FileState>
 
-// Stable empty bucket so an unselected worktree projects the same reference every
-// render (no spurious editor re-render before its bytes hydrate).
 const EMPTY_FILES: Files = {}
 
 const OPEN_FILES_FALLBACK_MS = 60_000
-
-// --- Fetch helper ---
 
 async function fetchContent(
   project: string,
@@ -42,9 +36,6 @@ async function fetchContent(
   return res.json()
 }
 
-// --- Hook ---
-
-/** One for each file, so a repeated save does not pile them up. */
 const saveToast = (path: string) => `save:${path}`
 
 const UNDO_ACCEPT_MS = 8000
@@ -57,19 +48,10 @@ export function useFileState(
   initialOpenTabs: string[],
   openTabsRef: { readonly current: string[] },
 ) {
-  // The per-worktree dimension lives INSIDE the hook (design §P3 file-content
-  // keying): one bucket per `worktreeKey = worktree ?? projectPath` — the worktree's
-  // absolute path, with the primary checkout keyed by the project root path. This
-  // matches the persisted record's keys exactly, so buckets seed and flush with no
-  // remap. The public relpath contract is unchanged: consumers read the ACTIVE bucket.
+  // One bucket for each worktree, by absolute path; the primary has the project path.
   const worktreeKey = worktree ?? projectPath
 
-  // Seed EVERY persisted bucket up front (design §P3 — the no-remount flip): with the
-  // per-worktree remount gone, switching to a worktree must restore its drafts without
-  // a reload, so a partially-hydrated bucket can never serialize `{}` and prune an
-  // unopened-path base draft (#3b). Each bucket restores its drafts with serverContent
-  // unfetched — the hydration effect fetches the active worktree's bytes on mount and
-  // on every switch.
+  // Seed EVERY bucket: a save of a bucket that is not complete would delete its other drafts.
   const [filesByWorktree, setFilesByWorktree] = useState<Record<string, Files>>(() => {
     const out: Record<string, Files> = {}
     for (const [key, bucket] of Object.entries(initialDraftsByWorktree)) {
@@ -91,26 +73,15 @@ export function useFileState(
     return out
   })
 
-  // Active projection: the selected worktree's bucket. `files` AND `filesRef`
-  // expose it, so EditorPanel/WorkspaceEditorColumn/GroupTabBar/PanelGroup/
-  // MobilePanelProjection/useWorkspaceState see the active worktree transparently
-  // by plain relpath. A background bucket mutating gives `filesByWorktree` a new
-  // identity but the active bucket reference is unchanged → `files` keeps identity.
   const files = useMemo(() => filesByWorktree[worktreeKey] ?? EMPTY_FILES, [filesByWorktree, worktreeKey])
 
   const projectRef = useRef(projectName)
   const worktreeRef = useRef(worktree)
   const worktreeKeyRef = useRef(worktreeKey)
   const filesRef = useRef(files)
-  // The WHOLE per-worktree store, mirrored for the persistence flush: serializing it
-  // (not just the active projection) is the design §P3 "all-buckets surface", and it
-  // reflects background-bucket mutations too — a save/accept that completes into a
-  // now-background worktree after a switch lands here, so the flush never writes back
-  // a stale draft for it.
+  // The whole store, for the flush: a save can end in a worktree that is not on screen any more.
   const filesByWorktreeRef = useRef(filesByWorktree)
-  // Mirror latest values for async fetch/SSE callbacks that read without re-subscribing.
-  // useLayoutEffect (not passive) so a tab-bar Save handler reading `filesRef.current`
-  // sees the committed draft before the next user event, never one render stale.
+  // Not a passive effect: a Save handler must see the last draft.
   useLayoutEffect(() => {
     projectRef.current = projectName
     worktreeRef.current = worktree
@@ -119,8 +90,6 @@ export function useFileState(
     filesByWorktreeRef.current = filesByWorktree
   })
 
-  // Mutate one worktree's bucket; returns the prior whole map when the updater is
-  // a no-op so identity stays stable.
   const setFilesIn = useCallback((key: string, updater: (prev: Files) => Files) => {
     setFilesByWorktree(prev => {
       const bucket = prev[key] ?? EMPTY_FILES
@@ -128,27 +97,16 @@ export function useFileState(
       return next === bucket ? prev : { ...prev, [key]: next }
     })
   }, [])
-  // Mutate the CURRENTLY active bucket — synchronous user edits target the view.
   const setActiveFiles = useCallback((updater: (prev: Files) => Files) => {
     setFilesIn(worktreeKeyRef.current, updater)
   }, [setFilesIn])
 
-  // Per-worktree-epoch abort: a switch aborts every in-flight fetch issued for the
-  // previous worktree — hydration, per-tab open all carry its signal, so a superseded
-  // read is cancelled (and, if it resolved first, dropped by the captured-key check
-  // below).
   const wtAbortRef = useRef<AbortController | null>(null)
-  // Mount-lifetime abort for DETACHED operations that must outlive a worktree switch:
-  // accept-disk is an explicit action on a captured (worktree, path) and must complete
-  // into that bucket even after the user switches worktrees (#3a — no remount means no
-  // reload to recover a dropped accept). Aborted only on unmount; a project switch
-  // remounts the provider, so it is correctly torn down then.
+  // An accept must complete in its worktree also after a switch, so only an unmount aborts it.
   const lifeAbortRef = useRef<AbortController | null>(null)
   if (lifeAbortRef.current == null) lifeAbortRef.current = new AbortController()
   useEffect(() => () => lifeAbortRef.current?.abort(), [])
 
-  // Record a failed content fetch (e.g. 413 "file too large") onto the path's
-  // state so the editor pane can show why, instead of spinning forever.
   const recordLoadError = useCallback((path: string, err: unknown) => {
     const status = err instanceof ApiError ? err.status : 0
     const message = err instanceof ApiError ? err.message : 'Failed to load file'
@@ -158,7 +116,6 @@ export function useFileState(
     })
   }, [setActiveFiles])
 
-  /** Read a file of this worktree and show it. A switch cancels the read. */
   const loadFile = useCallback(async (path: string, limit: AbortSignal) => {
     const visit = wtAbortRef.current?.signal // Not the key alone: the user can switch away and back.
     const outdated = () => limit.aborted || visit?.aborted || worktreeKeyRef.current !== worktreeKey
@@ -181,24 +138,13 @@ export function useFileState(
   }, [projectName, worktree, worktreeKey, recordLoadError, setActiveFiles])
 
   // Each file has one read at a time, so that a late answer never replaces a newer one.
-  // `coalesceEach` calls nothing during render.
   // eslint-disable-next-line react-hooks/refs
   const readFile = useMemo(() => coalesceEach(loadFile), [loadFile])
   const readFileRef = useRef(readFile)
   useLayoutEffect(() => { readFileRef.current = readFile })
 
-  // --- Hydration: fetch the active worktree's bytes for open file tabs ---
-  // Runs on mount AND on every worktree switch (the editor must show the selected
-  // worktree's version of each open path — design §P3 "switching re-points open
-  // editors"). Captured-worktree key + AbortController guard: a fetch issued for
-  // worktree A that resolves after a switch to B is aborted on cleanup, and if it
-  // still resolved it is dropped — never reconciled into B's bucket (no cross-
-  // worktree leak). First run uses the mount snapshot; a later switch re-fetches
-  // the live open-tab set.
   const firstHydrate = useRef(true)
   useEffect(() => {
-    // The epoch controller for THIS worktree — stored so fetchForTab / acceptDisk
-    // ride the same abort, and cleanup cancels every read when the worktree changes.
     const ac = new AbortController()
     wtAbortRef.current = ac
     const source = firstHydrate.current ? initialOpenTabs : openTabsRef.current
@@ -209,7 +155,6 @@ export function useFileState(
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [worktree])
 
-  // --- SSE: refetch open file tabs ---
   const refetchOpenFiles = useCallback(() => {
     if (document.hidden) return
     openTabsRef.current.filter(t => isFileTab(t) && !isBinaryPreviewFile(t)).forEach(path => { void readFile(path) })
@@ -221,24 +166,16 @@ export function useFileState(
     return () => clearInterval(id)
   }, [refetchOpenFiles])
 
-  // Working-tree file content changes always arrive on the 'filetree' channel
-  // (the watcher emits 'git' in addition, but only for .git-internal writes that
-  // never alter open file contents). Subscribing to both double-fired a full
-  // refetch of every open tab per disk change; 'filetree' alone is sufficient.
+  // Not `git` too: each change on disk would then read every open tab two times.
   useSSERefresh('filetree', refetchOpenFiles, { project: projectName, worktree: worktree ?? null })
 
-  // --- Derived: dirty/conflict tab sets (for the ACTIVE worktree) ---
-  // Signatures are JSON of the sorted path list (not a char-join): a filename-legal
-  // separator can never split one path into two — the same collision-free encoding
-  // keepPathsSignature uses. Each Set's identity changes only when membership does
-  // (not on unrelated file-state updates like viewport scroll), keeping memoized
-  // consumers (tab bar, editor column) from re-rendering needlessly.
+  // The signature is JSON, because a path can hold each separator. The Sets keep their identity
+  // while the members are the same.
   const { dirtySig, conflictSig } = useMemo(() => {
     const dirty: string[] = []
     const conflict: string[] = []
     for (const [path, state] of Object.entries(files)) {
-      // draft != null also covers 'missing' (a dirty file deleted on disk) so an
-      // unsaved buffer is never dropped from the dirty set on its way to GC.
+      // A `draft` also covers a dirty file that was deleted on disk.
       if (state.draft != null || state.status === 'dirty' || state.status === 'saving' || state.status === 'conflict') dirty.push(path)
       if (state.status === 'conflict') conflict.push(path)
     }
@@ -250,24 +187,14 @@ export function useFileState(
   const dirtyTabs = useMemo(() => new Set<string>(JSON.parse(dirtySig) as string[]), [dirtySig])
   const conflictTabs = useMemo(() => new Set<string>(JSON.parse(conflictSig) as string[]), [conflictSig])
 
-  // --- File actions ---
-
-  /** Read the file of a newly opened tab, in the worktree on screen. A draft stays. */
   const fetchForTab = useCallback((path: string) => { void readFileRef.current(path) }, [])
 
-  /** Shared-buffer GC (design: §B). Keep a buffer iff some open editor view still
-   *  references its path OR it is dirty — so closing one view never drops a buffer
-   *  another shows, and no structural close (close tab / close pane / reset) ever
-   *  silently loses unsaved work. Run in an effect over the POST-mutation union.
-   *  GC the ACTIVE bucket only; background worktrees keep their drafts (switch away
-   *  and back never loses an edit). */
+  /** A buffer with unsaved work stays, also when no tab shows it. */
   const gcBuffers = useCallback((keepPaths: ReadonlySet<string>) => {
     setActiveFiles(prev => {
       let changed = false
       const next: Files = {}
       for (const [path, state] of Object.entries(prev)) {
-        // Retain anything still holding unsaved work — including a 'missing' file
-        // (deleted on disk) whose draft would otherwise be silently GC'd on close.
         const unsaved = state.draft != null || state.status === 'dirty' || state.status === 'saving' || state.status === 'conflict'
         if (keepPaths.has(path) || unsaved) next[path] = state
         else changed = true
@@ -276,8 +203,7 @@ export function useFileState(
     })
   }, [setActiveFiles])
 
-  /** Retarget file state from oldPath to newPath (rename/move) in the worktree of the
-   *  rename, which can be in the background when the answer comes. */
+  /** The worktree of the rename can be in the background when the answer comes. */
   const retargetFile = useCallback((oldPath: string, newPath: string, wt: string | null) => {
     setFilesIn(wt ?? projectPath, prev => {
       const next = { ...prev }
@@ -298,7 +224,6 @@ export function useFileState(
     })
   }, [setFilesIn, projectPath])
 
-  /** Remove file state for a path and all children (delete) in the worktree of the delete */
   const removeFilesUnder = useCallback((path: string, wt: string | null) => {
     setFilesIn(wt ?? projectPath, prev => {
       const next = { ...prev }
@@ -330,16 +255,13 @@ export function useFileState(
     })
   }, [setActiveFiles])
 
-  // The last write of each path that is still in flight, resolving to the revision it
-  // wrote, or to the one before it when it wrote nothing (null when there is none). The
-  // next write of that path waits for it and continues from that revision.
+  // The last write of each path in flight, with the revision that it leaves on disk. The next write
+  // of that path waits for it and continues from there.
   const writesRef = useRef(new Map<string, Promise<number | null>>())
 
   const write = useCallback(async (path: string, content: string, force: boolean): Promise<{ conflict: boolean }> => {
     const project = projectRef.current
-    // Capture the worktree once: the save targets THIS worktree's bytes, and every
-    // transition (start → success/conflict/error) lands in its bucket, so a switch
-    // mid-save never strands 'saving' state nor leaks the result into another view.
+    // Captured one time: the result belongs to this worktree, also after a switch.
     const wt = worktreeRef.current
     const key = wt ?? projectPath
     const dispatch = (event: FileEvent) => setFilesIn(key, prev => {
@@ -392,11 +314,6 @@ export function useFileState(
 
   const acceptDisk = useCallback((path: string, offerUndo = false) => {
     const project = projectRef.current
-    // Capture the worktree once: accept-disk targets THIS worktree's bytes and lands
-    // the ACCEPT_DISK transition in its bucket. It rides the mount-lifetime signal, NOT
-    // the per-worktree epoch — an explicit accept must complete into the captured bucket
-    // even after the user switches worktrees (#3a: no remount means no reload to recover
-    // a dropped accept; the keyed bucket is correct regardless of the current view).
     const wt = worktreeRef.current
     const key = wt ?? projectPath
     const signal = lifeAbortRef.current?.signal

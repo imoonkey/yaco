@@ -155,7 +155,7 @@ export function useSpeech(): UseSpeech {
   }, [preempt, speakViaBrowser, ensureAudio, revokeUrl])
 
   const setEnabled = useCallback((on: boolean) => {
-    enabledRef.current = on // synchronous: speak() sees the new value immediately
+    enabledRef.current = on // At once, for speak().
     setEnabledState(on)
     try { localStorage.setItem(STORAGE_KEY, on ? '1' : '0') } catch { /* ignore */ }
     if (!SUPPORTED) return
