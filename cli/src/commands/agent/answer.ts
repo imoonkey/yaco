@@ -119,9 +119,8 @@ export async function answer(name: string, request: AnswerRequest | ShowRequest)
     if (held) return repeat(held, request);
     try {
       new Answering(target, request).run();
-      // No hook tells the words of a refusal.
-      if (from === null && "text" in request && request.text !== undefined) updateState(target, (state) => ({ ...state, userAt: new Date().toISOString() }));
     } finally {
+      if (from === null) noteRefusal(target, request);
       logAnswer(target, request, from);
     }
     return true;
@@ -134,6 +133,12 @@ function showDialog({ handle, createdAt, provider }: InputTarget, id: string): t
   const isOnlyOne = complete && open.length === 1 && open[0]!.id === id;
   if (isOnlyOne && hiddenDialog(captureScreen(handle), provider) === "scrolledUp") sendRawKeys(handle, "C-End");
   return true;
+}
+
+/** No hook tells the words of a refusal. */
+function noteRefusal(target: InputTarget, request: AnswerRequest): void {
+  const isSent = readResultsSync(target.handle).some(({ id, state }) => id === request.id && state !== "partial");
+  if (isSent && "text" in request && request.text !== undefined) updateState(target, (state) => ({ ...state, userAt: new Date().toISOString() }));
 }
 
 /** An answer that reached the terminal must not fail because of its log. */

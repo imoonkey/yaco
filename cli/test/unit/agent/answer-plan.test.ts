@@ -110,6 +110,15 @@ it("a refusal with a text of the user is a message of the user", async () => {
   expect(readState("worker")!.userAt).toBeDefined();
 });
 
+it("a refusal with a text that nothing proves can have arrived, so it counts", async () => {
+  const [press, screen] = [m.press, m.screen];
+  let shown: string | null = null;
+  m.press = (key) => { if (key === "Enter") shown = tui.screen(); press(key); };
+  m.screen = () => shown ?? screen();
+  await expect(answer("worker", { id: id(), decision: "deny", text: "use Postgres" })).rejects.toMatchObject({ code: "INTERNAL" });
+  expect(readState("worker")!.userAt).toBeDefined();
+});
+
 it("a refusal with a text of the parent is no message of the user", async () => {
   const parent = { ...STATE, handle: "boss", sessionId: "boss-1" };
   writeState(parent);
