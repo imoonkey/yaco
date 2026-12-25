@@ -134,5 +134,6 @@ A permission takes one key: `1` (Claude) or `y` (Codex) allows once, and Escape 
 
 - Between the last look and the key are 10-25 ms, up to the 100 ms limit. When a person answers in the terminal in that time and another dialog opens, the key goes there. `1` and `y` then allow that request once.
 - The proof of a decision does not say who pressed the key: when somebody in the terminal decides in the same moment, Chat reports its own decision, and the log has the real one.
+- In a changed file, a space that is cut off before a wide character does not show: a request that differs only by that space looks equal.
 - A text with two spaces exactly where a row ends is not recognized: `partial` for a question, Terminal for a permission.
 - Two requests that differ only in a space or a line break where a full row ends look equal. It matters only when the hook of the shown one was lost: with both records there is no key.

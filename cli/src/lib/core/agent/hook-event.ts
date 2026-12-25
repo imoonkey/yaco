@@ -162,7 +162,7 @@ export function applyHookEvent(
     case "PreCompact":
       if (trigger !== "manual") return null;
       setStatus(next, "processing");
-      delete next.turn;
+      endTurn(next);
       return next;
     case "PostCompact":
       if (trigger !== "manual" || next.turn) return null;

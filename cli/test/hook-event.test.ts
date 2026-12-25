@@ -228,6 +228,12 @@ describe("applyHookEvent", () => {
     }
   });
 
+  it("a `/compact` leaves a turn that was interrupted: its late events change nothing", () => {
+    const interrupted = applyHookEvent(makeState({ status: "idle" }), "UserPromptSubmit", "s1", true, undefined, undefined, undefined, "t1")!;
+    const done = compact(compact(interrupted, "PreCompact"), "PostCompact");
+    expect(applyHookEvent(done, "PostToolUse", "s1", true, undefined, "Bash", undefined, "t1")).toBeNull();
+  });
+
   it("a late end of a `/compact` does not end the turn after it", () => {
     const next = applyHookEvent(compact(makeState({ status: "idle" }), "PreCompact"), "UserPromptSubmit", "s1", true, undefined, undefined, undefined, "t2")!;
     expect(compact(next, "PostCompact").status).toBe("processing");
