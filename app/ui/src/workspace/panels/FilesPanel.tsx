@@ -13,7 +13,7 @@ import { WorktreePicker, currentWorktreeEntry } from '../../components/WorktreeP
 import { SectionRefreshButton } from '../SectionHeader'
 import { useWorkspaceNavigation } from '../useWorkspaceNavigation'
 import {
-  useWorkspaceEnv, useWorkspaceDataContext, useWorkspaceSelection,
+  useWorkspaceEnv, useWorkspaceDataContext, useWorkspaceSelection, useWorkspaceEditorTabs,
   useWorkspaceLayout, useWorkspaceCommands, useWorkspaceControllers,
   useOptionalWorkspacePanelResources,
 } from '../context'
@@ -84,6 +84,7 @@ export function FilesPanel() {
   const env = useWorkspaceEnv()
   const data = useWorkspaceDataContext()
   const { selectedFilePath } = useWorkspaceSelection()
+  const { dirtyTabs } = useWorkspaceEditorTabs()
   const { layout } = useWorkspaceLayout()
   const commands = useWorkspaceCommands()
   const { controllers: controllersRef, revealBuffer: revealBufferRef } = useWorkspaceControllers()
@@ -191,8 +192,9 @@ export function FilesPanel() {
           tree={fileTree}
           gitMap={gitMap}
           gitFolders={gitFolders}
+          dirtyPaths={dirtyTabs}
           selectedFile={selectedFilePath}
-          onSelectFile={nav.openFileFromExplorer}
+          onSelectFile={commands.openFile}
           onPreviewFile={nav.openPreviewFromExplorer}
           onExpandDir={expandDir}
           onFocusExplorer={() => commands.setFocusTarget('explorer')}

@@ -1,26 +1,38 @@
 // @vitest-environment jsdom
-import { act, cleanup, render } from '@testing-library/react'
+import { createRef } from 'react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createFile, moveFile, renameFile } from '../../hooks/useApi'
+import { createFile, deleteFile, moveFile, renameFile } from '../../hooks/useApi'
 import type { FileNode } from '../../types'
 
 type TreeCallbacks = {
-  onCreate: (args: { parentId: string | null; type: 'internal' | 'leaf' }) => { path: string }
+  data: FileNode[]
   onRename: (args: { id: string; name: string }) => Promise<void>
   onMove: (args: { dragIds: string[]; parentId: string | null; index: number }) => Promise<void>
 }
-const { tree, toastError } = vi.hoisted(() => ({ tree: {} as TreeCallbacks, toastError: vi.fn() }))
+const { tree, api, toastError } = vi.hoisted(() => ({ tree: {} as TreeCallbacks, api: {} as Record<string, unknown>, toastError: vi.fn() }))
 
-vi.mock('react-arborist', () => ({ Tree: (props: TreeCallbacks) => { Object.assign(tree, props); return null } }))
+vi.mock('react-arborist', async () => {
+  const { useImperativeHandle } = await import('react')
+  return {
+    Tree: (props: TreeCallbacks & { ref: React.Ref<unknown> }) => {
+      Object.assign(tree, props)
+      useImperativeHandle(props.ref, () => Object.assign(api, { get: () => ({ isOpen: true, edit: () => {} }), open: () => {}, edit: () => {} }))
+      return null
+    },
+  }
+})
 vi.mock('sonner', () => ({ toast: { error: toastError } }))
 vi.mock('../../hooks/useApi', async (actual) => ({
   ...await actual<typeof import('../../hooks/useApi')>(),
   renameFile: vi.fn(),
   moveFile: vi.fn(),
   createFile: vi.fn(),
+  deleteFile: vi.fn(),
 }))
 
 const { FileExplorer } = await import('../FileExplorer')
+const handle = createRef<import('../FileExplorer').FileExplorerHandle>()
 
 const nodes: FileNode[] = [
   { name: 'dir', path: 'dir', type: 'dir', children: [] },
@@ -29,10 +41,20 @@ const nodes: FileNode[] = [
 ]
 const onFileRenamed = vi.fn()
 const onSelectFile = vi.fn()
+const onFileDeleted = vi.fn()
+const onExpandDir = vi.fn()
+const patchTree = vi.fn()
+const paths = (list: FileNode[]): string[] => list.flatMap(n => [n.path, ...paths(n.children ?? [])])
+/** Opens the input for a new file, and gives the id of its row. */
+const startFile = (parent?: string): string => {
+  act(() => handle.current!.createFile(parent))
+  return paths(tree.data).find(path => path.includes('\0'))!
+}
 let view: ReturnType<typeof render>
 const explorer = (worktree: string) => (
-  <FileExplorer projectName="p" projectPath="/p" worktree={worktree} tree={nodes} gitMap={new Map()} gitFolders={new Set()}
-    selectedFile={null} onSelectFile={onSelectFile} onFocusExplorer={() => {}} onFileRenamed={onFileRenamed} />
+  <FileExplorer ref={handle} projectName="p" projectPath="/p" worktree={worktree} tree={nodes} gitMap={new Map()} gitFolders={new Set()}
+    selectedFile={null} onSelectFile={onSelectFile} onFocusExplorer={() => {}} onFileRenamed={onFileRenamed} onFileDeleted={onFileDeleted}
+    dirtyPaths={new Set(['dir/c.txt'])} onExpandDir={onExpandDir} patchTree={patchTree} />
 )
 
 beforeEach(() => {
@@ -70,14 +92,14 @@ it('takes a name with two dots, and says why it refuses another', async () => {
   await act(() => tree.onRename({ id: 'a.txt', name: '[...slug].txt' }))
   expect(renameFile).toHaveBeenLastCalledWith('p', 'a.txt', '[...slug].txt', '/wt/a')
   let id = ''
-  act(() => { id = tree.onCreate({ parentId: 'dir', type: 'leaf' }).path })
+  id = startFile('dir')
   await act(() => tree.onRename({ id, name: '[...slug]' }))
   expect(createFile).toHaveBeenLastCalledWith('p', 'dir/[...slug]', '/wt/a')
 
   for (const name of ['..', 'x/y']) {
     vi.clearAllMocks()
     await act(() => tree.onRename({ id: 'a.txt', name }))
-    act(() => { id = tree.onCreate({ parentId: null, type: 'leaf' }).path })
+    id = startFile()
     await act(() => tree.onRename({ id, name }))
     expect(toastError).toHaveBeenCalledTimes(2)
     expect(renameFile).not.toHaveBeenCalled()
@@ -92,8 +114,7 @@ it('a new file opens only while its worktree is on screen', async () => {
   const create = async (name: string, during: () => void) => {
     let answer = () => {}
     vi.mocked(createFile).mockReturnValue(new Promise(resolve => { answer = () => resolve() }))
-    let id = ''
-    act(() => { id = tree.onCreate({ parentId: null, type: 'leaf' }).path })
+    const id = startFile()
     let done: Promise<void>
     act(() => { done = tree.onRename({ id, name }) })
     during()
@@ -103,4 +124,41 @@ it('a new file opens only while its worktree is on screen', async () => {
   expect(onSelectFile).toHaveBeenLastCalledWith('here.txt')
   await create('there.txt', () => view.rerender(explorer('/wt/b')))
   expect(onSelectFile).toHaveBeenCalledTimes(1)
+})
+
+it('a new file has its row in the right place before the disk is read again', async () => {
+  const id = startFile()
+  await act(() => tree.onRename({ id, name: 'aa.txt' }))
+  const after = patchTree.mock.lastCall![0](nodes) as FileNode[]
+  expect(paths(after)).toEqual(['dir', 'a.txt', 'aa.txt', 'b.txt'])
+})
+
+it('moves a file to the root, and what is in a moved folder only with that folder', async () => {
+  await act(() => tree.onMove({ dragIds: ['dir', 'dir/c.txt', 'b.txt'], parentId: 'other', index: 0 }))
+  expect(vi.mocked(moveFile).mock.calls.map(([, source]) => source)).toEqual(['dir', 'b.txt'])
+  vi.mocked(moveFile).mockClear()
+  await act(() => tree.onMove({ dragIds: ['dir/c.txt', 'b.txt'], parentId: null, index: 0 }))
+  expect(vi.mocked(moveFile).mock.calls).toEqual([['p', 'dir/c.txt', '', '/wt/a']])
+  expect(onFileRenamed).toHaveBeenLastCalledWith('dir/c.txt', 'c.txt', '/wt/a')
+})
+
+it('a folder that opens with the keyboard loads its files', () => {
+  act(() => (tree as unknown as { onToggle: (id: string) => void }).onToggle('dir'))
+  expect(onExpandDir).toHaveBeenCalledWith('dir')
+})
+
+it('Delete asks one time for a folder and what is in it, and names the unsaved text', async () => {
+  Object.assign(api, { focusedNode: { id: 'dir' }, selectedIds: new Set(['dir', 'dir/c.txt']) })
+  fireEvent.keyDown(view.container.firstElementChild!, { key: 'Delete' })
+  expect(screen.getByText('Delete "dir"?')).toBeTruthy()
+  expect(screen.getByText('Your unsaved changes of dir/c.txt go too.')).toBeTruthy()
+  await act(async () => { fireEvent.click(screen.getByText('Delete')) })
+  expect(vi.mocked(deleteFile).mock.calls).toEqual([['p', 'dir', '/wt/a']])
+})
+
+it('F2 renames the row that has the focus', () => {
+  const edit = vi.fn()
+  Object.assign(api, { focusedNode: { id: 'a.txt', edit } })
+  fireEvent.keyDown(view.container.firstElementChild!, { key: 'F2' })
+  expect(edit).toHaveBeenCalled()
 })

@@ -9,7 +9,6 @@ export const ExplorerContext = createContext<{
   reportContextFolder: (path: string, type: 'file' | 'dir') => void
   onPreviewFile?: (path: string) => void
   onPinFile?: (path: string) => void
-  onExpandDir?: (path: string) => void
   pendingNewId: string | null
   cancelCreate: () => void
 }>({

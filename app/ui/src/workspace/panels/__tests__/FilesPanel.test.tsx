@@ -18,7 +18,7 @@ import { resolvePanelTitle } from '../../panelMeta'
 import { defaultWorkspacePanelLayout } from '../../panelLayoutModel'
 import { filesPanelDef, resetWorktreePickerForTests } from '../FilesPanel'
 import {
-  WorkspaceEnvContext, WorkspaceDataContext, WorkspaceSelectionContext,
+  WorkspaceEnvContext, WorkspaceDataContext, WorkspaceSelectionContext, WorkspaceEditorTabsContext,
   WorkspaceLayoutContext, WorkspaceCommandsContext, WorkspaceControllersContext,
 } from '../../context'
 import type {
@@ -125,6 +125,7 @@ function renderFilesPanel(opts: RenderOpts = {}) {
     setFilesMode,
     showQuickOpen,
     setFocusTarget: vi.fn(),
+    openFile: vi.fn(),
     setExplorerFocusedPath: vi.fn(),
     retargetPaths: vi.fn(),
     deletePath: vi.fn(),
@@ -132,7 +133,6 @@ function renderFilesPanel(opts: RenderOpts = {}) {
     actions: {
       updateLayout,
       setJumpRequest: vi.fn(),
-      openFileTab: vi.fn(),
       openPreviewTab: vi.fn(),
       setMobilePane: vi.fn(),
       setActiveTab: vi.fn(),
@@ -153,7 +153,7 @@ function renderFilesPanel(opts: RenderOpts = {}) {
         <WorkspaceControllersContext.Provider value={registry}>
           <WorkspaceCommandsContext.Provider value={commands}>
             <WorkspaceLayoutContext.Provider value={layout}>
-              <WorkspaceSelectionContext.Provider value={selection}>
+              <WorkspaceSelectionContext.Provider value={selection}><WorkspaceEditorTabsContext.Provider value={{ dirtyTabs: new Set(), conflictTabs: new Set() }}>
                 <PanelFrame
                   chrome={filesPanelDef.chrome}
                   title={resolvePanelTitle(filesPanelDef.title, env)}
@@ -161,7 +161,7 @@ function renderFilesPanel(opts: RenderOpts = {}) {
                 >
                   <Body />
                 </PanelFrame>
-              </WorkspaceSelectionContext.Provider>
+              </WorkspaceEditorTabsContext.Provider></WorkspaceSelectionContext.Provider>
             </WorkspaceLayoutContext.Provider>
           </WorkspaceCommandsContext.Provider>
         </WorkspaceControllersContext.Provider>
