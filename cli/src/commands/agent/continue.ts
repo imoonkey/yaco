@@ -31,8 +31,10 @@ function readSame(state: SessionState): SessionState {
 
 function closeMenu(state: SessionState): Promise<void> {
   return withSendLock(state.handle, "yaco agent continue", () => {
-    if (!isStopped(readSame(state))) throw new CliError(ErrCode.CONFLICT, "it is not stopped at its usage limit");
-    if ( limitMenuOpen(captureScreen(state.handle))) sendRawKeys(state.handle, "Escape");
+    const now = readSame(state);
+    if (now.status === "processing") return;
+    if (!isStopped(now)) throw new CliError(ErrCode.CONFLICT, "it is not stopped at its usage limit");
+    if (limitMenuOpen(captureScreen(state.handle))) sendRawKeys(state.handle, "Escape");
   });
 }
 

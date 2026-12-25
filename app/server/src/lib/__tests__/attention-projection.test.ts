@@ -610,14 +610,14 @@ describe('REVIEW — session_idle owner routing', () => {
     expect(snap.badgesByProject).toEqual({})
   })
 
-  it.each([
-    ['resets Dec 26, 4pm', 'session_limit:resets Dec 26, 4pm'],
-    ['resets 4pm', 'session_limit:2026-06-11:resets 4pm'],
-  ])('the row of a limit stays the same one when the first session goes on: %s', (notice, generation) => {
-    const late = stopped('late', '2026-06-11T00:20:00.000Z', { notice })
-    const ids = (sessions: LiveSession[]) => projectAttention(input({ sessions })).needsYou.map((item) => item.generation)
-    expect(ids([late])).toEqual([generation])
-    if (notice.includes('Dec')) expect(ids([stopped('early', '2026-06-10T23:50:00.000Z', { notice }), late])).toEqual([generation])
+  it.each(['resets Dec 26, 4pm', 'resets 6pm', 'resets 1:30am'])('the row of a limit stays the same one when the first session goes on: %s', (notice) => {
+    const ids = (...sessions: LiveSession[]) => projectAttention(input({ sessions })).needsYou.map((item) => item.generation)
+    const at = (day: number, hour: number, minute: number) => new Date(2026, 5, day, hour, minute).toISOString()
+    const early = stopped('early', at(10, 23, 50), { notice })
+    const late = stopped('late', at(11, 0, 20), { notice })
+    expect(ids(early, late)).toHaveLength(1)
+    expect(ids(late)).toEqual(ids(early, late))
+    if (!notice.includes('Dec')) expect(ids(stopped('next', at(12, 0, 20), { notice }))).not.toEqual(ids(late))
   })
 
   it('a parent whose agent stopped at the limit is not finished, but its own last turn shows', () => {

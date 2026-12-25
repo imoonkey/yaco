@@ -294,9 +294,20 @@ function buildOpenAct(input: ProjectionInput): AttentionItem[] {
 const sinceMs = (s: LiveSession): number => Date.parse(s.statusEnteredAt ?? '') || 0
 
 const HAS_DATE = /[A-Z][a-z]{2} \d/
+const CLOCK = /\b(\d{1,2})(?::(\d\d))?(am|pm)\b/
 
-/** One item for each limit: its text names the limit and the reset. Without a date in it, the day
- * tells it from the same text of another day. */
+/** The day of the reset, the same for all that one limit stops: "resets 6pm" is the next 6 pm. */
+function resetDay(text: string, stoppedMs: number): string {
+  const day = new Date(stoppedMs)
+  const [, hour, minute, half] = CLOCK.exec(text) ?? []
+  if (hour) {
+    day.setHours((Number(hour) % 12) + (half === 'pm' ? 12 : 0), Number(minute ?? 0), 0, 0)
+    if (day.getTime() <= stoppedMs) day.setDate(day.getDate() + 1)
+  }
+  return day.toDateString()
+}
+
+/** One item for each limit: its text names the limit and the reset. */
 function limitItems(sessions: LiveSession[]): AttentionItem[] {
   const stopped = sessions.filter((s) => s.status === 'idle' && s.idleReason === 'limit').sort((a, b) => sinceMs(a) - sinceMs(b))
   const byText = new Map<string, LiveSession[]>()
@@ -307,7 +318,7 @@ function limitItems(sessions: LiveSession[]): AttentionItem[] {
   return [...byText].map(([message, group]) => {
     const tsMs = sinceMs(group[0]!)
     return {
-      generation: ['session_limit', ...(HAS_DATE.test(message) ? [] : [new Date(tsMs).toISOString().slice(0, 10)]), message].join(':'),
+      generation: ['session_limit', ...(HAS_DATE.test(message) ? [] : [resetDay(message, tsMs)]), message].join(':'),
       type: 'session_limit',
       tier: TIER_BY_TYPE.session_limit,
       group: 'needs-you',

@@ -90,6 +90,12 @@ it("a name that is not stopped or is gone does not hold back the others", async 
   expect(m.sent).toEqual(["menu Escape", `menu: ${MESSAGE}`]);
 });
 
+it("a session that works already needs nothing", async () => {
+  session("works", BOX, { status: "processing", idleReason: undefined });
+  expect(await continueStopped(["works"])).toEqual({ continued: ["works"], failed: [] });
+  expect(m.sent).toEqual([]);
+});
+
 it("a session that ends after its menu was closed did not continue", async () => {
   session("menu", MENU);
   m.onEscape = () => session("menu", BOX, { createdAt: "2026-12-24T01:00:00.000Z" });

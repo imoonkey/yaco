@@ -92,7 +92,7 @@ Recompute triggers: session fs-watch, task fs-watch, pin change
 |---|---|---|---|---|
 | `session_crashed` | →crashed | `session_crashed:<proj>::<s>:<statusEnteredAt>` | critical | immediate |
 | `session_blocked` | →blocked | `session_blocked:…:<statusEnteredAt>` | action | debounced session edge (`EDGE_DEBOUNCE_MS` = 1.5s held since `statusEnteredAt`) |
-| `session_limit` | the first session that a usage limit stops | `session_limit:<text of the provider>`, with the day before the text when it has no date | action | immediate |
+| `session_limit` | the first session that a usage limit stops | `session_limit:<text of the provider>`, with the day of the reset before a text that has only the hour | action | immediate |
 | `task_blocked` | task→blocked | `task_blocked:<proj>::<id>:<stateEnteredAt>` | action | immediate |
 | `session_idle` | active→idle | `session_idle:…:<statusEnteredAt>` | handoff(owned)/fyi(deleg); payload has `userAt` | debounced session edge (`EDGE_DEBOUNCE_MS` = 1.5s) + fixed ≥`MIN_PROCESSING_MS` (1.5s) work span (`idleAt − activeSince`) |
 | `task_done` | task→done | `task_done:…:<stateEnteredAt>` | handoff | immediate |
