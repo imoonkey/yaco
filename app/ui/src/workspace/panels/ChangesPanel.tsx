@@ -13,13 +13,13 @@ import {
   useWorkspaceEnv, useWorkspaceDataContext, useWorkspaceSelection, useWorkspaceCommands,
 } from '../context'
 import { diffTabId } from '../../hooks/workspaceTypes'
-import { baseOf, compareKey, setCompare, useCompareState } from '../compareState'
+import { baseOf, compareKey, isComparing, setCompare, useCompareState } from '../compareState'
 import { PANEL_META } from '../panelMeta'
 import type { PanelDefinition, PanelHeaderSlots } from '../panelRegistry'
 
 async function loadCompare(
   key: string, projectName: string, base: string | null, head: string,
-  worktree: string | null | undefined, isCurrent = () => true,
+  worktree: string | null | undefined, isCurrent: () => boolean,
 ): Promise<void> {
   if (!projectName) return
   const resultKey = `${base}:${head}`
@@ -136,7 +136,7 @@ function useChangesHeader(): PanelHeaderSlots {
   ) : undefined
 
   const handleRefresh = () => (
-    mode ? loadCompare(key, projectName, base, head, worktree) : git.refresh()
+    mode ? loadCompare(key, projectName, base, head, worktree, () => isComparing(key, base, head)) : git.refresh()
   )
 
   const actions = (

@@ -30,6 +30,10 @@ function readCompare(key: string): CompareState {
   return compareSlot && compareSlot.key === key ? compareSlot : DEFAULT_COMPARE
 }
 
+/** An answer for other refs or another checkout must not replace theirs. */
+export const isComparing = (key: string, base: string | null, head: string): boolean =>
+  compareSlot?.key === key && compareSlot.base === base && compareSlot.head === head
+
 export const baseOf = ({ base, result }: CompareState): string => base ?? result?.base ?? 'main'
 
 export function setCompare(key: string, patch: Partial<CompareState>): void {

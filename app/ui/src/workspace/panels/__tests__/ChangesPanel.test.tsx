@@ -20,6 +20,7 @@ import {
   type WorkspaceEnv, type WorkspaceData,
   type WorkspaceSelection, type WorkspaceCommands,
 } from '../../context'
+import { compareKey, setCompare } from '../../compareState'
 import type { GitChange } from '../../../types'
 
 // Only the compare fetch is stubbed; the rest of useApi (e.g. RefSearchDropdown's
@@ -217,6 +218,21 @@ describe('ChangesPanel — compare mode (self-contained refs + fetch + diff-by-t
     mockedFetchGitCompare.mockResolvedValue({ base: 'master', files: [{ path: 'merged.ts', status: 'A' }], stats: { added: 1, deleted: 0 } })
     act(() => signalGit())
     fireEvent.click(await screen.findByText('merged.ts'))
+  })
+
+  it('drops the answer of a Refresh for refs that are no longer selected', async () => {
+    const none = { base: 'main', files: [], stats: { added: 0, deleted: 0 } }
+    mockedFetchGitCompare.mockResolvedValue(none)
+    renderChangesPanel({ projectName: 'late' })
+    fireEvent.click(screen.getByRole('button', { name: 'Compare refs' }))
+    await screen.findByText('Working Tree changed nothing since main')
+    let answer = (_: typeof none) => {}
+    mockedFetchGitCompare.mockReturnValueOnce(new Promise(resolve => { answer = resolve }))
+    fireEvent.click(screen.getByRole('button', { name: /^Refresh/ }))
+    act(() => setCompare(compareKey('late', null), { head: 'v2' }))
+    await screen.findByText('v2 changed nothing since main')
+    await act(async () => answer(none))
+    expect(screen.getByText('v2 changed nothing since main')).toBeTruthy()
   })
 
   it('shows "No differences" when nothing changed', async () => {
