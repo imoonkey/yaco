@@ -272,3 +272,23 @@ describe("what a merge says", () => {
     expect(again).not.toHaveProperty("switchedFrom");
   });
 });
+
+describe("cleanup after a squash merge", () => {
+  const squash = () => { git(repo, "merge", "-q", "--squash", "task/one"); git(repo, "commit", "-qm", "one (#1)"); };
+  const cleanup = () => cleanupWorktree("one", { cwd: repo });
+
+  it("needs no --force when the base has all changes of the branch", () => {
+    commit(worktree, "b", "more");
+    squash();
+    commit(repo, "other", "later");
+    expect(cleanup().removed).toEqual({ worktree: true, branch: true });
+  });
+
+  it("keeps a branch with a commit after it, and changed files", () => {
+    squash();
+    writeFileSync(join(worktree, "new"), "x");
+    expect(cleanup).toThrow(expect.objectContaining({ code: "CONFLICT", message: expect.stringContaining("untracked") }));
+    commit(worktree, "new", "x");
+    expect(cleanup).toThrow(expect.objectContaining({ code: "CONFLICT", message: expect.stringContaining("not merged") }));
+  });
+});

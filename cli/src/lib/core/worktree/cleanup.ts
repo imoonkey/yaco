@@ -44,10 +44,12 @@ export function cleanupWorktree(slug: string, opts: CleanupOptions = {}): Cleanu
   const began = rememberedBase(worktreeDir);
   // A milestone that is merged and deleted went into the default branch.
   const base = opts.base ?? (began && hasRef(repoRoot, `refs/heads/${began}`) ? began : defaultBase(repoRoot));
+  const tipOf = (): string => runGit(["rev-parse", `refs/heads/${branch}`], repoRoot).stdout;
+  const tip = tipOf();
   const assertMerged = (prefix = ""): void => {
     if (force) return;
     try {
-      assertMergedInto(repoRoot, branch, base, prefix);
+      assertMergedInto(repoRoot, branch, base, prefix, tipOf() === tip);
     } catch (error) {
       if (opts.base !== undefined || !(error instanceof CliError) || error.code !== ErrCode.CONFLICT) throw error;
       throw new CliError(error.code, `${error.message}. If a pull request merged it, update ${base} first (\`git pull\` in its checkout); ` +
@@ -93,7 +95,7 @@ export function cleanupWorktree(slug: string, opts: CleanupOptions = {}): Cleanu
   return result;
 }
 
-function assertMergedInto(repoRoot: string, branch: string, base: string, prefix = ""): void {
+function assertMergedInto(repoRoot: string, branch: string, base: string, prefix: string, isSquashFine: boolean): void {
   if (!branchExists(repoRoot, branch)) return;
   assertLocalBase(repoRoot, base);
   const target = runGit(["symbolic-ref", "--quiet", `refs/heads/${base}`], repoRoot).stdout.trim();
@@ -101,9 +103,16 @@ function assertMergedInto(repoRoot: string, branch: string, base: string, prefix
     throw new CliError(ErrCode.USAGE, `--base ${base} is the branch itself`);
   }
   const r = runGit(["merge-base", "--is-ancestor", `refs/heads/${branch}`, `refs/heads/${base}`], repoRoot);
-  if (r.status !== 0) {
+  if (r.status !== 0 && !(isSquashFine && hasAllChanges(repoRoot, base, branch))) {
     throw new CliError(ErrCode.CONFLICT, `${prefix}${branch} is not merged into ${base}`);
   }
+}
+
+/** After a squash or rebase merge on GitHub: a merge of the branch would change nothing in the base.
+ * Git before 2.38 has no `--write-tree`, thus the answer is no. */
+function hasAllChanges(repoRoot: string, base: string, branch: string): boolean {
+  const merged = runGit(["merge-tree", "--write-tree", `refs/heads/${base}`, `refs/heads/${branch}`], repoRoot);
+  return merged.status === 0 && merged.stdout.trim() === runGit(["rev-parse", `refs/heads/${base}^{tree}`], repoRoot).stdout.trim();
 }
 
 /** Git deletes no branch with another checkout, also with `-D`. The entry of a folder that is gone counts
