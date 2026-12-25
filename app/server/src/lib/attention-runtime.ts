@@ -76,6 +76,7 @@ async function readSessions(): Promise<LiveSession[]> {
   return rows.map((r) => ({
     project: r.project,
     name: r.name,
+    createdAt: r.createdAt,
     sessionId: r.sessionId,
     status: r.status,
     statusEnteredAt: r.statusEnteredAt,

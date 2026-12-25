@@ -114,7 +114,7 @@ acked / boot-discovered condition, so a restart never re-toasts.
 **Renamed session.** A generation id holds the session name. A session that appears with the
 `sessionId`, status and entry time of a known one is that one under a new name: the engine
 appends the edge under the new name with no interrupt, copies its first and last news since `userAt`, its `sessionReadAt` and its
-dismissal, and a push that waits goes on under the new name. A push whose delivery runs is not sent again. The old name stays in Recent. Its pin moves by the id alone, when the old name is gone.
+dismissal, and a push that waits goes on under the new name. A push whose delivery runs is not sent again. The old name stays in Recent. Its pin moves when the old name is gone: the `createdAt` of the session decides, and a pin that is stored under an earlier name after the rename moves too.
 
 **One interrupt.** An answer and a question in the text interrupt in the pass that finds the
 edge. "Finished" can come later, while the session stays in that idle (`markNews`). If the last

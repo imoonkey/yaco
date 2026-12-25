@@ -126,32 +126,44 @@ describe('a renamed session', () => {
   })
 
   it('takes its pin, also when its status changes with the name, and a new one with the old name gets none', async () => {
-    const { state, engine } = harness({ pins: { proj: new Set(['old', 'other']) }, sessions: [
-      sess({ name: 'old', sessionId: 's1', status: 'processing', statusEnteredAt: ISO(900_000) }),
-      sess({ name: 'other', sessionId: 's2', status: 'idle', statusEnteredAt: ISO(900_000) }),
-    ] })
+    const other = sess({ name: 'other', createdAt: ISO(2), status: 'idle', statusEnteredAt: ISO(900_000) })
+    const old = sess({ name: 'old', createdAt: ISO(1), status: 'processing', statusEnteredAt: ISO(900_000) })
+    const { state, engine } = harness({ pins: { proj: new Set(['old', 'other']) }, sessions: [old, other] })
     await engine.start()
-    const other = state.sessions[1]!
-    const renamed = sess({ name: 'new', sessionId: 's1', status: 'idle', statusEnteredAt: ISO(990_000) })
-    state.sessions = [state.sessions[0]!, renamed, other]
+    const renamed = sess({ name: 'new', createdAt: ISO(1), status: 'idle', statusEnteredAt: ISO(990_000) })
+    state.sessions = [old, renamed, other]
     await engine.recompute()
     expect(state.renamedPins, 'both state files are there for a moment').toEqual([])
-    state.sessions = [sess({ name: 'old', sessionId: 's3', status: 'idle', statusEnteredAt: ISO(995_000) }), renamed, other]
+    state.sessions = [sess({ name: 'old', createdAt: ISO(3), status: 'idle', statusEnteredAt: ISO(995_000) }), renamed, other]
     await engine.recompute()
     expect(state.renamedPins).toEqual([['proj', { old: 'new' }]])
     expect([...state.pins.proj!]).toEqual(['new', 'other'])
+    state.pins = { proj: new Set(['old', 'new', 'other']) }
     await engine.recompute()
-    expect(state.renamedPins).toHaveLength(1)
+    expect(state.renamedPins, 'now "old" is the new session').toHaveLength(1)
     engine.stop()
   })
 
-  it('before its first prompt is known by its start: many share the id that they have then', async () => {
-    const waiting = (name: string, at: number) => sess({ name, sessionId: 'pending:awaiting-first-prompt', status: 'idle', statusEnteredAt: ISO(at) })
-    const { state, engine } = harness({ pins: { proj: new Set(['a', 'b']) }, sessions: [waiting('a', 900_000), waiting('b', 910_000)] })
+  it('takes a pin that is stored under an earlier name after the rename', async () => {
+    const named = (name: string) => sess({ name, createdAt: ISO(1), status: 'idle', statusEnteredAt: ISO(900_000) })
+    const { state, engine } = harness({ sessions: [named('a')] })
     await engine.start()
-    state.sessions = [waiting('c', 920_000), waiting('b2', 910_000)]
+    for (const name of ['b', 'c']) {
+      state.sessions = [named(name)]
+      await engine.recompute()
+    }
+    state.pins = { proj: new Set(['a']) }
     await engine.recompute()
-    expect([...state.pins.proj!]).toEqual(['a', 'b2'])
+    expect([...state.pins.proj!]).toEqual(['c'])
+    engine.stop()
+  })
+
+  it('is known by its start: a new session that continues the conversation does not take the pin', async () => {
+    const { state, engine } = harness({ pins: { proj: new Set(['a']) }, sessions: [sess({ name: 'a', createdAt: ISO(1), sessionId: 's1', status: 'idle', statusEnteredAt: ISO(900_000) })] })
+    await engine.start()
+    state.sessions = [sess({ name: 'b', createdAt: ISO(2), sessionId: 's1', status: 'idle', statusEnteredAt: ISO(990_000) })]
+    await engine.recompute()
+    expect([...state.pins.proj!]).toEqual(['a'])
     engine.stop()
   })
 
