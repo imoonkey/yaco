@@ -111,7 +111,7 @@ All file routes support a `?worktree=<abspath>` query param — when present, `w
 | POST | `/api/files/:project/create-file` | Create empty file (`{ path }`) — mkdir -p parents |
 | POST | `/api/files/:project/create-dir` | Create directory (`{ path }`) |
 | POST | `/api/files/:project/rename` | Rename file/folder (`{ oldPath, newPath }`). 409 when `newPath` exists |
-| POST | `/api/files/:project/move` | Move to directory (`{ sourcePath, destDir }`) |
+| POST | `/api/files/:project/move` | Move to directory (`{ sourcePath, destDir }`; `''` is the root) |
 | POST | `/api/files/:project/delete` | Delete file/folder recursively (`{ path }`) |
 | POST | `/api/files/:project/reveal` | Reveal file in OS file manager (`{ path }`) — `open -R` on macOS, `xdg-open` on Linux |
 

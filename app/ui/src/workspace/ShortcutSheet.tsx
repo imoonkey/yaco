@@ -45,6 +45,7 @@ const GROUPS: readonly Group[] = [
       { keys: KEYS.copyPath, label: 'Copy selected path' },
       { keys: KEYS.rename, label: 'Rename selected file' },
       { keys: KEYS.open, label: 'Open selected file' },
+      { keys: KEYS.remove, label: 'Delete selected files' },
     ],
   },
   {

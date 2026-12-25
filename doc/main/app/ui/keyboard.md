@@ -48,7 +48,7 @@ The page reads its key names from one list, `KEYS` in `lib/keys.ts`: the shortcu
 | `Cmd+W` | Workspace (another focus, such as the explorer) | Close the active editor tab; with none, no-op (does not close browser tab) |
 | `Cmd+Shift+V` | Workspace (previewable tab active) | Cycle the **active tab's own** view: edit → split → preview → edit (per-tab, via `setTabView`) |
 | `Cmd+C` | Workspace (explorer focused, not in a text field) | Copy selected file path |
-| `Cmd+S` | Editor | Save file |
+| `Cmd+S` / `Ctrl+S` | Editor, preview, explorer | Save the file of the active tab. In a terminal `Ctrl+S` goes to the terminal |
 | `Cmd+F` | Editor | Find in the file |
 
 ## Diff Shortcuts
@@ -73,9 +73,11 @@ The page reads its key names from one list, `KEYS` in `lib/keys.ts`: the shortcu
 
 | Shortcut | Context | Action |
 |----------|---------|--------|
-| `F2` | Explorer (file selected) | Inline rename |
-| Arrow keys | Explorer | Navigate tree |
-| `Enter` | Explorer | Open selected file |
+| Arrow keys, Home, End | Explorer | Navigate; `→` opens a folder, `←` closes it |
+| Letters | Explorer | Go to the next name that starts with them |
+| `Space` | Explorer | Open the file, or open / close the folder |
+| `F2` / `Enter` | Explorer | Inline rename |
+| `Delete` / `Cmd+Backspace` | Explorer | Delete the selected files, after a question |
 
 ## Terminal Shortcuts
 
