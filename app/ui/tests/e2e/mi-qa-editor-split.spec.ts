@@ -2,7 +2,6 @@ import { test, expect, type Page, type APIRequestContext } from '@playwright/tes
 import {
   provisionWorkspace,
   createTestFile,
-  deleteTestFile,
   openFileViaSearch,
   openPinnedFile,
   waitForSSERefresh,
@@ -139,8 +138,6 @@ test.describe('USER-QA: editor group split (button + right-click) → seeded adj
     await expect(editorBody(page, 'group:1').locator('.cm-content')).toContainText('ORIGINAL')
 
     await page.screenshot({ path: 'test-results/mi-qa-editor-split-flow1.png' })
-    await deleteTestFile(page, project.name, fileA)
-    await deleteTestFile(page, project.name, fileB)
   })
 
   test('flow 2: the Split menu STAYS OPEN until a choice; Split Down stacks the groups (col)', async ({ page, request }) => {
@@ -177,8 +174,6 @@ test.describe('USER-QA: editor group split (button + right-click) → seeded adj
 
     // The vertical split also STARTS ~50-50 — each group is half the source height.
     await expectEvenSplit(page, 'group:1', 'group:2', 'col')
-
-    await deleteTestFile(page, project.name, file)
   })
 
   test('flow 2a: the split-down icon directly stacks the duplicated file below', async ({ page, request }) => {
@@ -194,8 +189,6 @@ test.describe('USER-QA: editor group split (button + right-click) → seeded adj
     await expect(group(page, 'group:2')).toBeVisible({ timeout: 10_000 })
     await expect(tabInGroup(page, 'group:2', file)).toBeVisible()
     expect(await groupSplitAxis(page), 'split-down icon stacks the groups (col)').toBe('col')
-
-    await deleteTestFile(page, project.name, file)
   })
 
   test('flow 2b: a RIGHT-CLICK on the tab bar opens the same Split menu (stays open) and spawns a seeded group', async ({ page, request }) => {
@@ -222,8 +215,6 @@ test.describe('USER-QA: editor group split (button + right-click) → seeded adj
     await expect(tabInGroup(page, 'group:2', file)).toBeVisible()
     await expect(tabInGroup(page, 'group:1', file)).toBeVisible()
     expect(await groupSplitAxis(page)).toBe('row')
-
-    await deleteTestFile(page, project.name, file)
   })
 
   test('new: two files open as TWO editor tabs in ONE strip (flat), both selectable', async ({ page, request }) => {
@@ -251,9 +242,6 @@ test.describe('USER-QA: editor group split (button + right-click) → seeded adj
     await expect(editorBody(page, 'group:1').locator('.cm-content')).toContainText('export const A')
     await tabInGroup(page, 'group:1', fileB).click()
     await expect(editorBody(page, 'group:1').locator('.cm-content')).toContainText('export const B')
-
-    await deleteTestFile(page, project.name, fileA)
-    await deleteTestFile(page, project.name, fileB)
   })
 
   test('new: the SAME file open in two groups stays in sync via the shared per-path buffer', async ({ page, request }) => {
@@ -276,8 +264,6 @@ test.describe('USER-QA: editor group split (button + right-click) → seeded adj
     await page.keyboard.type('SHAREDEDIT ')
     await expect(editorBody(page, 'group:1').locator('.cm-content')).toContainText('SHAREDEDIT', { timeout: 10_000 })
     await expect(editorBody(page, 'group:2').locator('.cm-content')).toContainText('SHAREDEDIT', { timeout: 10_000 })
-
-    await deleteTestFile(page, project.name, file)
   })
 
   test('new: a within-group drag reorders the tab strip', async ({ page, request }) => {
@@ -305,9 +291,6 @@ test.describe('USER-QA: editor group split (button + right-click) → seeded adj
     await tabInGroup(page, 'group:1', fileA).dispatchEvent('drop', { dataTransfer: dt })
     await tabInGroup(page, 'group:1', fileB).dispatchEvent('dragend', { dataTransfer: dt })
     await expect.poll(order).toEqual([fileB, fileA])
-
-    await deleteTestFile(page, project.name, fileA)
-    await deleteTestFile(page, project.name, fileB)
   })
 
   test('new: an EMPTY split group is closable (Close Group menu + Cmd+W)', async ({ page, request }) => {

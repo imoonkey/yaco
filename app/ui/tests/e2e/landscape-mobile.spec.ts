@@ -6,7 +6,6 @@ import {
   waitForAppReady,
   getWorkspaceState,
   createTestFile,
-  deleteTestFile,
   openFileViaSearch,
   waitForSSERefresh,
   uniqueFileName,
@@ -147,8 +146,6 @@ test.describe('Landscape mobile pane flow characterization', () => {
     await openNav(page)
     await expect(paneNav(page).locator('button[aria-current="page"]')).toHaveCount(1)
     await expect(paneButton(page, 'Editor')).toHaveAttribute('aria-current', 'page')
-
-    await deleteTestFile(page, project.name, testFile)
   })
 
   test('LandscapeNav pane selection persists per project', async ({ page, request }) => {

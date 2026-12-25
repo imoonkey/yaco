@@ -3,7 +3,6 @@ import {
   provisionWorkspace,
   createFixtureProject,
   createTestFile,
-  deleteTestFile,
   uniqueFileName,
   sidebar,
   activityPanel,
@@ -97,7 +96,5 @@ test.describe('Working group sizing (geometry)', () => {
     await expect(mainPane(page)).toBeVisible()
     expectApproxSize(await widthOf(activityPanel(page)), DOCKED_ACTIVITY)
     expectApproxSize(await widthOf(mainPane(page)), emptyMain, 14)
-
-    await deleteTestFile(page, project.name, testFile)
   })
 })

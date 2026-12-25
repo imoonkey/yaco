@@ -5,7 +5,6 @@ import {
   waitForAppReady,
   activityPanel,
   createTestFile,
-  deleteTestFile,
   openFileViaSearch,
   openPinnedFile,
   waitForSSERefresh,
@@ -195,7 +194,5 @@ test.describe('Multi-instance terminals (open-beside / 1-per-session / session e
     await expect(termBody).toHaveAttribute('data-focused', 'true')
     await expect(editorBody(page, 'group:3')).toHaveAttribute('data-active', 'true')
     await expect(editorBody(page, 'group:3')).not.toHaveAttribute('data-focused', 'true')
-
-    await deleteTestFile(page, project.name, file)
   })
 })
