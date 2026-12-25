@@ -306,6 +306,13 @@ describe('a project that is a folder of a repository', () => {
     expect((await diff.json()).diff).toContain('+two')
   })
 
+  it('has its files also when all of it is new', async () => {
+    testProjectPath = join(root, 'fresh')
+    await mkdir(join(testProjectPath, 'sub'), { recursive: true })
+    await writeFile(join(testProjectPath, 'sub', 'a.txt'), 'a\n')
+    expect((await fetchStatus()).changes).toEqual([{ path: 'sub/a.txt', status: 'U' }])
+  })
+
   it('compares only its own files', async () => {
     commitAll(root, 'next')
     const res = await gitRoutes.request('/test-project/compare?base=HEAD~1&compare=HEAD')

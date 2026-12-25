@@ -160,11 +160,15 @@ async function resolveRepoStatus(projectPath: string, prefix: string): Promise<R
   const cwd = prefix === '' ? projectPath : join(projectPath, prefix.slice(0, -1))
   const key = `${projectPath}\0${prefix}`
 
-  const [result, statResult, folder] = await Promise.all([
+  const [status, statResult, folder] = await Promise.all([
     git(cwd, ['status', '--porcelain', '-z', '--', '.']),
     git(cwd, ['diff', '--shortstat', '--', '.']),
     folderInRepo(cwd),
   ])
+
+  // A folder that is new as a whole is one entry.
+  const isNew = folder !== '' && status.stdout === `?? ${folder}\0`
+  const result = isNew ? await git(cwd, ['status', '--porcelain', '-z', '--untracked-files=all', '--', '.']) : status
 
   if (!result.ok) {
     return { prefix, changes: gitSnapshots.get(key) ?? [], fresh: false }
@@ -176,7 +180,7 @@ async function resolveRepoStatus(projectPath: string, prefix: string): Promise<R
     const entry = entries[i]
     const xy = entry.substring(0, 2)
     const path = prefix + entry.substring(3 + folder.length)
-    if (path !== prefix) changes.push({ path, status: parseStatus(xy) }) // Else the complete folder is untracked.
+    changes.push({ path, status: parseStatus(xy) })
     if (/[RC]/.test(xy)) i++
   }
 
