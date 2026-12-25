@@ -1,3 +1,8 @@
+## 2026-12-25: Closer rows on a phone
+
+- On a phone each list has the row height of the session list, 26 px (`--touch-row`): projects, files, menus, commits, worktrees, search and the prompts of a chat. A red menu item keeps its height and its distance, because a wrong tap costs there.
+- -> See: [mobile.md](main/app/ui/mobile.md), [design-system.md](main/app/ui/design-system.md)
+
 ## 2026-12-25: Chat is easier to read
 
 - A table breaks at words only and scrolls. Before, `overflow-wrap: anywhere` made a column as narrow as one letter.
