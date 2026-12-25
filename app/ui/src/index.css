@@ -1634,7 +1634,7 @@ button, input, textarea, select { text-rendering: inherit; }
 /* A tap must not hit what it cannot see: a touch has pin and kill in the menu of a long press. */
 @media (hover: none) { .session-actions { pointer-events: none; } }
 @media (pointer: coarse) {
-  .session-row { padding-block: 4px; }
+  .session-row { padding-block: 4px; overflow: hidden; }
   .session-row[data-lines] { height: 26px; }
   .session-row[data-lines="2"] { height: 40px; }
   .session-row[data-lines="3"] { height: 54px; }
