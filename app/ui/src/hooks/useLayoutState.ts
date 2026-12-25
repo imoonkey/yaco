@@ -46,6 +46,7 @@ import {
   moveGroupBeside,
   type LeafPlacement,
   editorInstancesInOrder,
+  shownGroups,
   terminalInstancesInOrder,
   resolveActiveEditor,
   resolveActiveTerminal,
@@ -231,9 +232,11 @@ export function linkGroup(state: InstanceState): string | null {
   const tree = state.panelLayout.desktop
   const focused = targetGroup(state)
   if (activeTabKind(findGroup(tree, focused)) !== 'terminal') return null
+  const groups = shownGroups(tree).filter((group) => group.id !== focused)
   // A document that never had the focus is not in the MRU.
-  const others = [...state.editorMru, ...editorInstancesInOrder(tree)].map((id) => groupOf(tree, id)).filter((id) => id !== null && id !== focused)
-  return others.find((id) => activeTabKind(findGroup(tree, id!)) === 'editor') ?? others[0] ?? null
+  const others = [...state.editorMru, ...editorInstancesInOrder(tree)]
+    .flatMap((id) => groups.find((group) => group.tabs.some((t) => t.instanceId === id)) ?? [])
+  return (others.find((group) => activeTabKind(group) === 'editor') ?? others[0])?.id ?? null
 }
 
 function mintGroupId(tree: LayoutNode): string {
