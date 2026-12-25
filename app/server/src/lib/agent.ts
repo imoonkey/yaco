@@ -5,6 +5,7 @@ import { basename, join } from 'path'
 import { setTimeout as sleep } from 'timers/promises'
 import {
   buildDefaultSessionName,
+  isParentOf,
   isPathDescendantOrEqual,
   normalizeProjectPath,
   providerCatalog,
@@ -41,6 +42,7 @@ export type AgentSessionState = Omit<AgentSessionRow, 'name' | 'project' | 'proj
   handle: string
   createdAt: string
   parentCreatedAt?: string
+  parentSessionId?: string
   pane?: string
 }
 
@@ -77,11 +79,10 @@ export async function readStateFiles(looks = 3): Promise<AgentSessionState[]> {
   }))
   if (gone && looks > 1) return readStateFiles(looks - 1)
   const states = reads.filter((s): s is AgentSessionState => s !== null)
-  const createdAt = new Map(states.map((s) => [s.handle, s.createdAt]))
+  const byHandle = new Map(states.map((s) => [s.handle, s]))
   return states.map((state) => {
-    const { parentSession, parentCreatedAt } = state
-    const current = parentSession && createdAt.get(parentSession)
-    return parentCreatedAt && current && current !== parentCreatedAt ? { ...state, parentSession: undefined } : state
+    const parent = state.parentSession && byHandle.get(state.parentSession)
+    return state.parentCreatedAt && parent && !isParentOf(parent, state) ? { ...state, parentSession: undefined } : state
   })
 }
 

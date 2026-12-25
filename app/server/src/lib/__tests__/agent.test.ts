@@ -148,15 +148,16 @@ describe('readSessionsFromStateFiles', () => {
   })
 
   it('names a parent only while it is the one that started the session', async () => {
-    writeStateFile(mockedSessionsDir, 'main', { status: 'idle', sessionPath: tmpDir, createdAt: '2026-12-02T00:00:00.000Z' })
+    writeStateFile(mockedSessionsDir, 'main', { status: 'idle', sessionPath: tmpDir, createdAt: '2026-12-02T00:00:00.000Z', sessionId: 'talk' })
     const child = { status: 'idle', sessionPath: tmpDir, spawnedBy: 'agent' } as const
     writeStateFile(mockedSessionsDir, 'old', { ...child, parentSession: 'main', parentCreatedAt: '2026-12-01T00:00:00.000Z' })
     writeStateFile(mockedSessionsDir, 'new', { ...child, parentSession: 'main', parentCreatedAt: '2026-12-02T00:00:00.000Z' })
+    writeStateFile(mockedSessionsDir, 'resumed', { ...child, parentSession: 'main', parentCreatedAt: '2026-12-01T00:00:00.000Z', parentSessionId: 'talk' })
     writeStateFile(mockedSessionsDir, 'unknown', { ...child, parentSession: 'main' })
     writeStateFile(mockedSessionsDir, 'orphan', { ...child, parentSession: 'gone', parentCreatedAt: '2026-12-01T00:00:00.000Z' })
     const all = await readAllSessionsFromStateFiles([project()])
     expect(Object.fromEntries(all.map(({ name, parentSession }) => [name, parentSession]))).toEqual({
-      main: undefined, old: undefined, new: 'main', unknown: 'main', orphan: 'gone',
+      main: undefined, old: undefined, new: 'main', resumed: 'main', unknown: 'main', orphan: 'gone',
     })
   })
 

@@ -71,6 +71,13 @@ describe("a hook of the job", () => {
     expect(readState("other")?.sessionId).toBe("own-other");
   });
 
+  it("takes the children of the session along", async () => {
+    writeState({ ...STATE, handle: "child", sessionId: "c", pid: PID - 2, parentSession: "worker", parentCreatedAt: "earlier", parentSessionId: OLD });
+    park(JOB);
+    await hook("UserPromptSubmit", JOB, { prompt: "go on" });
+    expect(readState("child")).toMatchObject({ parentCreatedAt: STATE.createdAt, parentSessionId: JOB });
+  });
+
   it("keeps who started the session for the history of the new id", async () => {
     writeState({ ...STATE, spawnedBy: "user:web" });
     park(JOB);

@@ -285,7 +285,7 @@ describe.skipIf(!TMUX)("a tmux session that yaco did not start", () => {
     tmux("send-keys", "-t", pane, "Enter");
     await until("the start ran", () => existsSync(join(root, "lineage")) && readFileSync(join(root, "lineage"), "utf-8").includes("end"));
     expect(JSON.parse(readFileSync(join(root, "lineage"), "utf-8").split("\n")[0]!)).toEqual({
-      spawnedBy: "agent", parentSession: "mine", parentCreatedAt: createdAt,
+      spawnedBy: "agent", parentSession: "mine", parentCreatedAt: createdAt, parentSessionId: stateOf("mine")!.sessionId,
     });
   });
 

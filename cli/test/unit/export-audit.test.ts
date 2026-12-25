@@ -261,6 +261,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
         "AgentSessionRow",
         "ProjectRef",
         "ProjectableSessionState",
+        "isParentOf",
         "isPathDescendantOrEqual",
         "normalizeProjectPath",
         "resolveProjectForPath",

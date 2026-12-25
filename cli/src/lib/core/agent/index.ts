@@ -3,6 +3,7 @@
  * See: `doc/main/cli/exports.md` */
 
 export {
+  isParentOf,
   isPathDescendantOrEqual,
   normalizeProjectPath,
   resolveProjectForPath,

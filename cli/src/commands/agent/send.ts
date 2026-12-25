@@ -2,6 +2,7 @@ import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { isSlashCommand, markAgentMessage } from "../../lib/core/agent/agent-message.ts";
 import { assertInputOpen, inputTarget, takesText, withSendLock, type InputCheck, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
 import { closePopup, imageMarks } from "../../lib/core/agent/providers/input-box.ts";
+import { isParentOf } from "../../lib/core/agent/projection.ts";
 import { sendKeys, hasSession } from "../../lib/core/agent/tmux.ts";
 import { readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
 import { readState, updateState } from "../../lib/core/agent/session-state.ts";
@@ -23,13 +24,9 @@ export interface SendOptions {
 export const sender = (): CallingAgent | null =>
   process.env["YACO_AGENT_SPAWNED_BY"] === "user:web" ? null : callingAgent();
 
-/** The very session that started the child, not a later one of that name. */
-const isParent = (caller: CallingAgent, child: SessionState): boolean =>
-  caller !== "unknown" && caller.handle === child.parentSession && caller.createdAt === child.parentCreatedAt;
-
 /** The dialog of another agent waits for its user, or for the agent that started it. */
 export function assertMayAnswer(from: CallingAgent | null, session: SessionState, refusal = "the session waits for an answer, and only its user or its parent can give one"): void {
-  if (from !== null && !isParent(from, session)) throw new CliError(ErrCode.CONFLICT, refusal);
+  if (from !== null && (from === "unknown" || !isParentOf(from, session))) throw new CliError(ErrCode.CONFLICT, refusal);
 }
 
 const isReady = ({ status }: SessionState) => status === "idle" || status === "processing";

@@ -33,7 +33,7 @@ const PARENT: SessionState = {
   handle: "lead", provider: "claude", sessionPath: "/tmp/ask", pid: 0, sessionId: "p", status: "idle", createdAt: at(22),
 };
 const CHILD: SessionState = {
-  ...PARENT, handle: "worker", sessionId: "c", status: "processing", createdAt: at(23), spawnedBy: "agent", parentSession: "lead", parentCreatedAt: at(22),
+  ...PARENT, handle: "worker", sessionId: "c", status: "processing", createdAt: at(23), spawnedBy: "agent", parentSession: "lead", parentCreatedAt: at(22), parentSessionId: "p",
 };
 const EMPTY_BOX = `${"─".repeat(120)}\n❯ \n${"─".repeat(120)}\n  status`;
 let dir: string;
@@ -79,6 +79,20 @@ describe("yaco agent ask-parent", () => {
     expect(readState("worker")!.status).toBe("blocked");
   });
 
+  it("reaches a parent that was started again in the same conversation", async () => {
+    writeState({ ...PARENT, createdAt: at(24) });
+    await block("echo one");
+    expect(await askParent("worker")).toBe("lead");
+  });
+
+  it("reaches a parent that had a `/clear` before it was started again", async () => {
+    await runHookEventForSession(readState("lead")!, "SessionStart", { session_id: "p2" });
+    expect(readState("worker")).toMatchObject({ parentCreatedAt: at(22), parentSessionId: "p2" });
+    writeState({ ...PARENT, sessionId: "p2", createdAt: at(24) });
+    await block("echo one");
+    expect(await askParent("worker")).toBe("lead");
+  });
+
   it("passes on what Claude warns about", async () => {
     const tui = await block("echo one");
     const warning = "A variable in this command can't be checked before it runs";
@@ -119,8 +133,9 @@ describe("yaco agent ask-parent", () => {
 
   it.each<[string, () => void]>([
     ["the parent is gone", () => writeState({ ...CHILD, ...readState("worker")!, parentSession: "nobody" })],
-    ["another session has the name of the parent", () => writeState({ ...PARENT, createdAt: at(24) })],
-    ["the user started the session", () => { const { parentSession: _, parentCreatedAt: __, ...own } = readState("worker")!; writeState(own); }],
+    ["another session has the name of the parent", () => writeState({ ...PARENT, sessionId: "other", createdAt: at(24) })],
+    ["the parent is started again, and its conversation is not known", () => { const { parentSessionId: _, ...old } = readState("worker")!; writeState(old); writeState({ ...PARENT, createdAt: at(24) }); }],
+    ["the user started the session", () => { const { parentSession: _, parentCreatedAt: __, parentSessionId: ___, ...own } = readState("worker")!; writeState(own); }],
     ["the parent is blocked itself", () => writeState({ ...PARENT, status: "blocked", blockReason: "permission" })],
     ["the parent has unsent text", () => { m.screens["lead"] = () => EMPTY_BOX.replace("❯ ", "❯ half a thought"); }],
     ["the dialog is gone", () => { m.screens["worker"] = () => EMPTY_BOX; }],

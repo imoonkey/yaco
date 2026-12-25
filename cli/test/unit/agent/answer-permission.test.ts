@@ -397,6 +397,13 @@ describe("who may answer", () => {
     expect(log()).toEqual([{ at: expect.any(String), session: "worker", createdAt: STATE.createdAt, id, by: "w-1", decision, state: "confirmed" }]);
   });
 
+  it("its parent, started again in the same conversation", async () => {
+    writeState({ ...readState("worker")!, parentSession: "w-1", parentCreatedAt: PARENT_CREATED, parentSessionId: "w-1" });
+    callFrom("2026-12-24T00:00:00.000Z");
+    await decide("allow");
+    expect(tui.keys).toEqual(["1"]);
+  });
+
   it.each([
     ["an agent that is not its parent", () => { childOf("w-2"); callFrom(); }],
     ["an agent, when the user started the session", () => callFrom()],
