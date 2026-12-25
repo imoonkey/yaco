@@ -84,6 +84,7 @@ export function WorkspaceEditorArea({
   insertRequestKey,
   autocompleteEnabled,
   isMobile,
+  onFindFile,
   compareContext,
   projectName,
   worktree,
@@ -121,6 +122,7 @@ export function WorkspaceEditorArea({
   insertRequestKey?: number
   autocompleteEnabled?: boolean
   isMobile?: boolean
+  onFindFile: () => void
   compareContext?: CompareContext
   projectName: string
   worktree?: string | null
@@ -340,9 +342,9 @@ export function WorkspaceEditorArea({
         : <div className="flex items-center justify-center h-full" style={{ color: 'var(--sol-text)' }}>Unable to load file</div>
       ) : <div className="flex flex-col items-center justify-center h-full gap-2" style={{ color: 'var(--sol-text)' }}>
           <span className="text-ui-md">No file open</span>
-          <span className="text-ui-sm">
-            {isMobile ? 'Choose one in Browse' : <>Press <kbd className="kbd">{KEYS.quickOpen}</kbd> to open a file</>}
-          </span>
+          {isMobile
+            ? <button type="button" onClick={onFindFile} className="chat-plain-button h-11 px-4 text-ui-md cursor-pointer">Find a file</button>
+            : <span className="text-ui-sm">Press <kbd className="kbd">{KEYS.quickOpen}</kbd> to open a file</span>}
         </div>}
       </div>
     </div>
