@@ -59,9 +59,12 @@ export function setCompare(key: string, patch: Partial<CompareState>): void {
   compareListeners.forEach((listener) => listener())
 }
 
-/** Only while the user still looks at that commit. */
+/** Only while the user still looks at that commit. Its files do not change, so a late failure does
+ * not replace them. */
 export function setOfCommit(key: string, ofCommit: CompareResult): void {
-  if (readCompare(key).commit === ofCommit.key) setCompare(key, { ofCommit })
+  const { commit, ofCommit: last } = readCompare(key)
+  if (commit !== ofCommit.key || (ofCommit.error && last?.key === commit && !last.error)) return
+  setCompare(key, { ofCommit })
 }
 
 function discardStaleCompare(key: string): void {

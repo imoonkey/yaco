@@ -287,6 +287,24 @@ describe('ChangesPanel — compare mode (self-contained refs + fetch + diff-by-t
     expect(await screen.findByText('one.ts')).toBeTruthy()
   })
 
+  it('a request for a commit that fails late leaves the files of a later one', async () => {
+    const answer = (path: string) => ({ base: 'main', files: [{ path, status: 'A' as const }], stats: { added: 1, deleted: 0 }, commits: [{ hash: 'bbb', subject: 'second' }, { hash: 'aaa', subject: 'first' }] })
+    mockedFetchGitCompare.mockImplementation(async (_, _base, head) => answer(`${head}.ts`))
+    renderChangesPanel({ projectName: 'late-failure' })
+    fireEvent.click(screen.getByRole('button', { name: 'Compare refs' }))
+    let fail = () => {}
+    const first = await screen.findByRole('button', { name: 'first' })
+    mockedFetchGitCompare.mockImplementationOnce(() => new Promise((_, reject) => { fail = () => reject(new Error('gone')) }))
+    fireEvent.click(first)
+    fireEvent.click(screen.getByRole('button', { name: 'second' }))
+    expect(await screen.findByText('bbb.ts')).toBeTruthy()
+    fireEvent.click(first)
+    expect(await screen.findByText('aaa.ts')).toBeTruthy()
+    await act(async () => fail())
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText('aaa.ts')).toBeTruthy()
+  })
+
   it('a late Refresh of one commit leaves the next one on the screen', async () => {
     const answer = (path: string) => ({ base: 'main', files: [{ path, status: 'A' as const }], stats: { added: 1, deleted: 0 }, commits: [{ hash: 'bbb', subject: 'second' }, { hash: 'aaa', subject: 'first' }] })
     mockedFetchGitCompare.mockImplementation(async (_, _base, head) => answer(`${head}.ts`))
