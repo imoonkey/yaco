@@ -86,15 +86,7 @@ function parseVoiceStatus(value: unknown): VoiceStatusResponse | null {
     typeof value.maxUploadBytes !== 'number' ||
     !Number.isFinite(value.maxUploadBytes) || value.maxUploadBytes <= 0
   ) return null
-  return {
-    enabled: value.enabled,
-    providers: {
-      codex: { available: codex.available },
-      groq: { available: groq.available },
-    },
-    formatter: { available: value.formatter.available },
-    maxUploadBytes: value.maxUploadBytes,
-  }
+  return value as VoiceStatusResponse
 }
 
 const STATUS_RETRY_MS = 30_000
@@ -154,6 +146,67 @@ type TranscribeResult = { ok: true; text: string } | { ok: false; message: strin
 async function failureOf(res: Response): Promise<{ ok: false; message: string }> {
   const body: unknown = await res.json().catch(() => null)
   return { ok: false, message: isRecord(body) && typeof body.error === 'string' ? body.error : TRANSCRIBE_FAILED }
+}
+
+async function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init: RequestInit,
+  timeoutMs: number,
+): Promise<Response> {
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    return await fetch(input, { ...init, signal: controller.signal })
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
+async function postTranscribe(
+  blob: Blob, provider: VoiceProvider, isCurrent: () => boolean,
+): Promise<TranscribeResult> {
+  const formData = new FormData()
+  formData.append('audio', blob, filenameForMime(blob.type))
+  formData.append('provider', provider)
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetchWithTimeout(`${API}/voice/transcribe`, {
+        method: 'POST',
+        body: formData,
+      }, TRANSCRIBE_TIMEOUT_MS)
+
+      const waitMs = res.status === 429 && attempt === 0 ? parseRetryAfterMs(res.headers.get('retry-after')) : Infinity
+      if (waitMs <= MAX_RATE_LIMIT_WAIT_MS) {
+        await delay(waitMs)
+        if (!isCurrent()) break // Canceled: do not send the audio again.
+        continue
+      }
+      if (!res.ok) return await failureOf(res)
+      const data = await res.json() as { text?: string }
+      return { ok: true, text: data.text ?? '' }
+    } catch {
+      break
+    }
+  }
+  return { ok: false, message: TRANSCRIBE_FAILED }
+}
+
+async function requestFormat(text: string, target: VoiceTargetContext): Promise<FormatResult> {
+  try {
+    const res = await fetchWithTimeout(`${API}/voice/format`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, surface: target.surface === 'chat' ? 'terminal' : target.surface, filePath: target.filePath }),
+    }, FORMAT_TIMEOUT_MS)
+    if (!res.ok) return { text, ok: false }
+    const data = await res.json() as { displayText?: string; formattingStatus?: string }
+    const out = (data.displayText ?? '').trim()
+    if (!out) return { text, ok: false }
+    return { text: out, ok: data.formattingStatus === 'formatted' }
+  } catch {
+    return { text, ok: false }
+  }
 }
 
 function micFailure(error: unknown): string {
@@ -270,67 +323,6 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
     }
   }, [endTake])
 
-  const fetchWithTimeout = useCallback(async (
-    input: RequestInfo | URL,
-    init: RequestInit,
-    timeoutMs: number,
-  ): Promise<Response> => {
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), timeoutMs)
-    try {
-      return await fetch(input, { ...init, signal: controller.signal })
-    } finally {
-      clearTimeout(timeout)
-    }
-  }, [])
-
-  const postTranscribe = useCallback(async (
-    blob: Blob, provider: VoiceProvider, isCurrent: () => boolean,
-  ): Promise<TranscribeResult> => {
-    const formData = new FormData()
-    formData.append('audio', blob, filenameForMime(blob.type))
-    formData.append('provider', provider)
-
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const res = await fetchWithTimeout(`${API}/voice/transcribe`, {
-          method: 'POST',
-          body: formData,
-        }, TRANSCRIBE_TIMEOUT_MS)
-
-        const waitMs = res.status === 429 && attempt === 0 ? parseRetryAfterMs(res.headers.get('retry-after')) : Infinity
-        if (waitMs <= MAX_RATE_LIMIT_WAIT_MS) {
-          await delay(waitMs)
-          if (!isCurrent()) break // Canceled: do not send the audio again.
-          continue
-        }
-        if (!res.ok) return await failureOf(res)
-        const data = await res.json() as { text?: string }
-        return { ok: true, text: data.text ?? '' }
-      } catch {
-        break
-      }
-    }
-    return { ok: false, message: TRANSCRIBE_FAILED }
-  }, [fetchWithTimeout])
-
-  const requestFormat = useCallback(async (text: string, target: VoiceTargetContext): Promise<FormatResult> => {
-    try {
-      const res = await fetchWithTimeout(`${API}/voice/format`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, surface: target.surface === 'chat' ? 'terminal' : target.surface, filePath: target.filePath }),
-      }, FORMAT_TIMEOUT_MS)
-      if (!res.ok) return { text, ok: false }
-      const data = await res.json() as { displayText?: string; formattingStatus?: string }
-      const out = (data.displayText ?? '').trim()
-      if (!out) return { text, ok: false }
-      return { text: out, ok: data.formattingStatus === 'formatted' }
-    } catch {
-      return { text, ok: false }
-    }
-  }, [fetchWithTimeout])
-
   const processTake = useCallback(async (
     blob: Blob,
     runId: number,
@@ -340,15 +332,8 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
     streamResult: Promise<string | null> | null = null,
   ) => {
     const isCurrent = () => transcribingRef.current === runId
-    let streamedText: string | null = null
-    if (streamResult) {
-      try {
-        streamedText = await streamResult
-      } catch {
-        streamedText = null
-      }
-      if (!isCurrent()) return
-    }
+    const streamedText = await streamResult
+    if (!isCurrent()) return
     const result: TranscribeResult = streamedText?.trim()
       ? { ok: true, text: streamedText }
       : await postTranscribe(blob, provider, isCurrent)
@@ -375,7 +360,7 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
     dispatch({ type: 'TRANSCRIBED', runId })
     if (target.surface === 'chat') onChatText(target.owner!.name, output)
     else setAppendText({ text: output, key: runId })
-  }, [postTranscribe, requestFormat, onChatText])
+  }, [onChatText])
 
   const setProvider = useCallback((nextProvider: VoiceProvider) => {
     if (preferencesLocked(selectInteractionState(phaseRef.current))) return
@@ -562,7 +547,7 @@ export function useVoice(onChatText: (sessionName: string, text: string) => void
     const target = 'target' in p ? p.target : null
     if (!formatterAvailable || !target || !text.trim()) return { text, ok: false }
     return requestFormat(text, target)
-  }, [formatterAvailable, requestFormat])
+  }, [formatterAvailable])
 
   const { phase } = voiceState
   return {
