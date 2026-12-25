@@ -176,6 +176,7 @@ export function applyHookEvent(
     case "PostCompact":
       if (trigger !== "manual" || next.turn) return null;
       setStatus(next, "idle");
+      next.idleReason = "compacted";
       return next;
     case "PermissionRequest":
       // Claude fires PermissionRequest for a question tool too.

@@ -224,7 +224,7 @@ describe("applyHookEvent", () => {
     for (const start of [makeState({ status: "idle" }), makeState({ status: "processing" }), interrupted]) {
       const working = compact(compact(start, "PreCompact"), "SessionStart");
       expect(working.status).toBe("processing");
-      expect(compact(working, "PostCompact").status).toBe("idle");
+      expect(compact(working, "PostCompact")).toMatchObject({ status: "idle", idleReason: "compacted" });
     }
   });
 

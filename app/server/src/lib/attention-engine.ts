@@ -538,7 +538,7 @@ export class AttentionEngine {
 
   private async detectFinished(snapshot: ProjectionInput): Promise<void> {
     for (const s of snapshot.sessions) {
-      if (s.status !== 'idle' || !idleNotifiable(s) || !s.statusEnteredAt || !s.userAt) continue
+      if (s.status !== 'idle' || !(idleNotifiable(s) || s.idleReason === 'compacted') || !s.statusEnteredAt || !s.userAt) continue
       const id = sessionKeyOf(s)
       if (this.finishedFor.get(id) === s.userAt) continue
       if (ownerClass(s, snapshot.pins[s.project]?.has(s.name) ?? false) !== 'OWNED') continue

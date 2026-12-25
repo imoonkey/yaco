@@ -25,7 +25,7 @@ interface StateFile {
   statusEnteredAt?: string                    // ISO time the current status was entered (stamped on every transition)
   exitCode?: number                           // agent process exit code; present iff status === "crashed"
   blockReason?: "permission" | "question" | "trust"  // only when status === "blocked"; absent there: an unknown startup screen
-  idleReason?: "interrupted" | "limit"        // only when status === "idle": the user stopped the turn, or the usage limit of the provider did; no "Your turn"
+  idleReason?: "interrupted" | "limit" | "compacted"  // only when status === "idle": the user stopped the turn, the usage limit of the provider did, or only a `/compact` ended; no "Your turn"
   createdAt: string                           // ISO 8601; `start` adds three random digits after the milliseconds, so it is an id
   spawnedBy?: "user:web" | "user:terminal" | "agent" | "schedule"  // spawn source, captured once at start
   parentSession?: string                      // parent handle; present only when spawnedBy === "agent"

@@ -977,6 +977,37 @@ describe('engine — which idles interrupt', () => {
     engine.stop()
   })
 
+  it('a `/compact` gives no row, keeps an unread answer, and does not hold back the end of all work', async () => {
+    const { engine, state, news, set, turn, works, rests } = await orchestrator()
+    await engine.start()
+    const userAt = ISO(state.nowMs)
+    const worker = works()
+    const compact = async () => {
+      const at = ISO(state.nowMs)
+      await set(sess({ name: 'o', spawnedBy: 'user:web', status: 'processing', statusEnteredAt: at, userAt }), worker)
+      state.nowMs += MIN
+      const o = sess({ name: 'o', spawnedBy: 'user:web', status: 'idle', idleReason: 'compacted', statusEnteredAt: ISO(state.nowMs), userAt })
+      state.nowMs += EDGE_DEBOUNCE_MS
+      await set(o, worker)
+      return o
+    }
+    const messages = () => state.lastSnapshot!.ready.map(({ title, message }) => [title, message])
+    await turn('the answer', userAt, worker)
+    await compact()
+    expect(messages()).toEqual([['Replied', 'the answer']])
+    state.watermarks = { ...state.watermarks, sessionReadAt: { 'proj::o': state.nowMs } }
+    const o = await compact()
+    expect(messages()).toEqual([])
+
+    state.nowMs += MIN
+    const done = rests()
+    state.nowMs += FINISHED_HOLD_MS
+    await set(o, done)
+    expect(messages()).toEqual([['Agents finished', '']])
+    expect(news).toEqual(['the answer', ''])
+    engine.stop()
+  })
+
   it('the answer that a usage limit held back interrupts when the session goes on', async () => {
     const { engine, state, news, set, turn, works } = await orchestrator()
     await engine.start()

@@ -56,7 +56,7 @@ export interface AgentSession {
   provider: string
   status: SessionStatus
   blockReason?: BlockReason
-  idleReason?: 'interrupted' | 'limit'
+  idleReason?: 'interrupted' | 'limit' | 'compacted'
   exitCode?: number
   notice?: string
   statusEnteredAt?: string

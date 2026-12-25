@@ -5,8 +5,8 @@ export type SessionStatus = "starting" | "idle" | "processing" | "blocked" | "cr
 
 export type BlockReason = "permission" | "question" | "trust";
 
-/** `limit`: the usage limit of the provider ended the turn. */
-export type IdleReason = "interrupted" | "limit";
+/** `limit`: the usage limit of the provider ended the turn. `compacted`: no turn ended, only a `/compact`. */
+export type IdleReason = "interrupted" | "limit" | "compacted";
 
 /** Claude reports a short overload with the same error, and says so in the text. */
 export const isUsageLimit = (text: string): boolean => !text.includes("not your usage limit");
