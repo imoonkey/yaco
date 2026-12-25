@@ -525,12 +525,27 @@ function codexMcpCall(item: Json): ChatContent[] {
   return [call, toolResult(item.id, blockText(item.result?.content), item.status === "failed" || item.result?.isError === true)];
 }
 
+/** Claude has the first two names for the same work. */
+const WEB_ACTIONS = new Map<string, string>([["openPage", "WebFetch"], ["open_page", "WebFetch"], ["findInPage", "Find in page"], ["find_in_page", "Find in page"]]);
+
+function codexWebCall({ id, query, action, results }: Json): ChatContent {
+  const { type, url, pattern, queries } = action ?? {};
+  const fields = { query: pattern || url ? undefined : query || undefined, queries: queries ?? undefined, pattern, url };
+  const found = blocksOf(results)[0];
+  const summary = [pattern, url].filter(Boolean).join(" · ") || query || found?.title || found?.url || "";
+  return toolCall(id, "other", WEB_ACTIONS.get(type) ?? "WebSearch", summary, fieldLines(fields));
+}
+
+function codexExtensionCall({ type: _type, id, kind, results: _results, result: _result, ...input }: Json): ChatContent {
+  return toolCall(id, "other", kind, kind === "clock.sleep" ? `${Number(input.durationMs) / 1000} s` : fieldSummary(input), fieldLines(input));
+}
+
 function codexExtension(item: Json): ChatContent[] {
-  const { type: _type, id, kind, results, result: _result, ...input } = item;
-  const call = toolCall(id, "other", kind, kind === "clock.sleep" ? `${Number(input.durationMs) / 1000} s` : fieldSummary({ ...input, query: input.query || undefined }), fieldLines(input));
-  const text = (Array.isArray(results) ? results : [])
-    .map((r) => [r.title, r.url, r.snippet].filter(Boolean).join("\n")).join("\n\n");
-  return [call, toolResult(id, text, input.status === "failed")];
+  const text = blocksOf(item.results).map((r) => [r.title, r.url, r.snippet].filter(Boolean).join("\n")).join("\n\n");
+  return [
+    item.kind === "web.search" ? codexWebCall(item) : codexExtensionCall(item),
+    toolResult(item.id, text, item.status === "failed"),
+  ];
 }
 
 function codexCollabCall(item: Json): ChatContent[] {

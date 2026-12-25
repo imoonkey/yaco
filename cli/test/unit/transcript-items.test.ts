@@ -571,10 +571,7 @@ describe("codex records", () => {
       action: { type: "search", query: "tmux paste", queries: null },
       results: [{ type: "text_result", domain: "example.com", ref_id: "r0", title: "T", url: "https://example.com", snippet: "S" }],
     })).toEqual([
-      {
-        kind: "tool", callId: "ws_1", action: "other", name: "web.search", summary: "tmux paste",
-        input: 'query: tmux paste\naction: {"type":"search","query":"tmux paste","queries":null}',
-      },
+{ kind: "tool", callId: "ws_1", action: "other", name: "WebSearch", summary: "tmux paste", input: "query: tmux paste" },
       { kind: "tool_result", callId: "ws_1", text: "T\nhttps://example.com\nS", isError: false },
     ]);
     expect(codexItem({ type: "Extension", kind: "clock.sleep", id: "s_1", durationMs: 5000 }))
@@ -706,7 +703,7 @@ describe("codex records", () => {
       { kind: "tool_result", callId: "call_2", isError: false, diff: { added: 1, removed: 0 } },
     ]);
     expect(codexEvent({ type: "web_search_end", call_id: "ws_1", query: "tmux paste", action: { type: "search" } })).toEqual([
-      { kind: "tool", callId: "ws_1", action: "other", name: "web.search", summary: "tmux paste", input: 'query: tmux paste\naction: {"type":"search"}' },
+      { kind: "tool", callId: "ws_1", action: "other", name: "WebSearch", summary: "tmux paste", input: "query: tmux paste" },
       { kind: "tool_result", callId: "ws_1", text: "", isError: false },
     ]);
   });
@@ -720,9 +717,15 @@ describe("codex records", () => {
     expect(parseCodexLine(JSON.stringify(repeated))).not.toHaveProperty("cwd");
   });
 
-  it("a web search without a query says what it did", () => {
-    expect(codexEvent({ type: "web_search_end", call_id: "w", query: "", action: { type: "open_page", url: "https://example.com" } })[0])
-      .toMatchObject({ summary: 'action: {"type":"open_page","url":"https://example.com"}' });
+  it.each([
+    [{ query: "", action: { type: "open_page", url: "https://example.com" } }, "WebFetch", "https://example.com", "url: https://example.com"],
+    [{ query: "https://example.com/a", action: { type: "openPage", url: "https://example.com/a" } }, "WebFetch", "https://example.com/a", "url: https://example.com/a"],
+    [{ query: "'x' in https://example.com", action: { type: "findInPage", url: "https://example.com", pattern: "x" } }, "Find in page", "x · https://example.com", "pattern: x\nurl: https://example.com"],
+    [{ query: "a ...", action: { type: "search", query: null, queries: ["a", "b"] } }, "WebSearch", "a ...", 'query: a ...\nqueries: ["a","b"]'],
+    [{ query: "", action: { type: "other" }, results: [{ title: "Releases", url: "https://example.com/r" }] }, "WebSearch", "Releases", ""],
+    [{ query: "", action: { type: "other" } }, "WebSearch", "", ""],
+  ])("a web call says what it did: %#", (fields, name, summary, input) => {
+    expect(codexItem({ type: "Extension", kind: "web.search", id: "w", ...fields })[0]).toMatchObject({ name, summary, input });
   });
 
   it("nothing from bookkeeping and response items", () => {
