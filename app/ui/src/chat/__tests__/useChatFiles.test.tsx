@@ -77,6 +77,16 @@ it('opens nothing when the checkout changes before the answer', async () => {
   expect(mocks.followLink).not.toHaveBeenCalled()
 })
 
+it('opens nothing after the end of its view', async () => {
+  let answer = (_: boolean) => {}
+  mocks.fileExists.mockReturnValue(new Promise<boolean>((resolve) => { answer = resolve }))
+  const { result, unmount } = mount('/r')
+  act(() => result.current.open({ name: 'a.ts', folder: '/r' }))
+  unmount()
+  await act(async () => answer(true))
+  expect(mocks.followLink).not.toHaveBeenCalled()
+})
+
 describe('a name that is relative to where the agent worked', () => {
   const disk = (...paths: string[]) => mocks.fileExists.mockImplementation(async (_p: string, path: string) => paths.includes(path))
   const index = (...paths: string[]) => mocks.fetchSessionFiles.mockResolvedValue(paths.map(path => ({ path, name: path, type: 'file' })))

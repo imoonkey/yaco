@@ -12,6 +12,9 @@ import {
   useWorkspaceEditorBuffers, useWorkspaceEditorTabs,
   useWorkspaceLayout, useWorkspaceCommands, useWorkspaceVoiceSurface,
 } from '../context'
+import { filesIn } from '../../chat/filePaths'
+import { useFileRefs } from '../../chat/useFileRefs'
+import { fetchIndex } from '../quickOpenIndex'
 import { usePanelInstance } from '../panelInstance'
 import { useWorkspaceDiff } from '../useWorkspaceDiff'
 import { WorkspaceEditorColumn } from '../WorkspaceEditorColumn'
@@ -93,6 +96,10 @@ export function EditorPanel() {
     commands.expandFolderInFiles(dir)
   }, [commands])
 
+  const place = useMemo(() => (activeFilePath
+    ? { root: effectivePath, folder: `${effectivePath}/${activeFilePath}`.replace(/\/[^/]*$/, '') } : undefined), [effectivePath, activeFilePath])
+  const fileRefs = useFileRefs(place, async ({ root }) => filesIn(root, await fetchIndex(projectName, false, undefined, worktree)))
+
   // The same file can be open in two panes, and only the one that the request names may take it.
   const myJump = jumpRequest && jumpRequest.path === activeFilePath
     && (jumpRequest.line === undefined && !jumpRequest.anchor ? selection.activeEditorId : jumpRequest.instanceId) === instanceId ? jumpRequest : null
@@ -122,6 +129,7 @@ export function EditorPanel() {
       onUpdateViewport={commands.updateViewport}
       onSetJumpRequest={actions.setJumpRequest}
       onQuote={voice.quote}
+      fileRefs={fileRefs}
       onNavigateToFile={commands.followLink}
       onNavigateDir={handleNavigateDir}
       onFocusEditor={handleFocusEditor}

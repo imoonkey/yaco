@@ -72,3 +72,16 @@ it('follows a link to a file and a line, also one that looks like a scheme', () 
   for (const link of el.querySelectorAll('a')) fireEvent.click(link)
   expect(onNavigateToFile.mock.calls).toEqual([[{ path: 'docs/a.ts', line: 60 }], [{ path: 'b.md', anchor: 'x--y' }]])
 })
+
+it('makes a file in backticks a control, but not in a link, in a code block or outside of the project', () => {
+  const open = vi.fn()
+  const follow = vi.fn()
+  const text = '<a class="chat-path" href="guide.md">other.ts:4</a> See `src/a.ts:4`, [`b.ts:5`](b.ts:5), `/etc/x.conf:1` and `npm test`.\n\n```\nc.ts:6\n```'
+  const el = render(<MarkdownPreview content={text} filePath="docs/a.md" projectName="p" viewportLine={1} fileRefs={{ place: { root: '/r', folder: '/r/docs' }, open }} onNavigateToFile={follow} />).container
+  const controls = [...el.querySelectorAll('[role="button"]')]
+  expect(controls.map(control => control.textContent)).toEqual(['src/a.ts:4'])
+  fireEvent.click(el.querySelector('[href="guide.md"]')!)
+  expect(follow).toHaveBeenCalledWith({ path: 'docs/guide.md' })
+  fireEvent.click(controls[0]!.firstChild!)
+  expect(open.mock.calls).toEqual([[{ name: 'src/a.ts', folder: '/r/docs', line: 4 }]])
+})
