@@ -44,8 +44,8 @@ function toRel(projectPath: string, absPath: string): string | null {
 }
 
 /** `undefined` leaves it to .gitignore. Each git command of an agent writes `index.lock`,
- * so it gives no signal. A worktree directory is watched but not its contents:
- * `ensureWorktreeWatched` does that for the open ones. */
+ * so it gives no signal. The tasks do, also in a project that ignores `.yaco/`. The contents of a
+ * worktree are only watched when it is open (`ensureWorktreeWatched`). */
 export function hardVerdict(rel: string): boolean | undefined {
   const segs = rel.split('/')
   if (segs.includes('node_modules')) return true
@@ -61,6 +61,7 @@ export function hardVerdict(rel: string): boolean | undefined {
   }
   if (rel === WORKTREES_DIR || WORKTREE_SLUG_RE.test(rel)) return false
   if (rel.startsWith(`${WORKTREES_DIR}/`)) return true
+  if (holds(rel, TASKS_DIR) || rel.startsWith(`${TASKS_DIR}/`)) return false
   return undefined
 }
 
@@ -232,7 +233,7 @@ export async function watchProject(project: Project): Promise<void> {
       }
 
       const currentIg = projectIgnores.get(path)
-      if (currentIg && channel === 'filetree' && currentIg.ignores(filename)) return
+      if (currentIg && channel === 'filetree' && hardVerdict(filename) !== false && currentIg.ignores(filename)) return
 
       debouncedEmit(channel, path)
       if (channel === 'filetree') debouncedEmit('git', path)
