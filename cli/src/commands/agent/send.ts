@@ -1,6 +1,6 @@
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { isSlashCommand, markAgentMessage } from "../../lib/core/agent/agent-message.ts";
-import { assertInputOpen, inputTarget, takesText, withSendLock, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
+import { assertInputOpen, inputTarget, takesText, withSendLock, type InputCheck, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
 import { closePopup, imageMarks } from "../../lib/core/agent/providers/input-box.ts";
 import { sendKeys, hasSession } from "../../lib/core/agent/tmux.ts";
 import { readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
@@ -46,18 +46,17 @@ export async function sendExclusive(name: string, message: string, opts: SendOpt
 /** Send under the lock that the caller holds. */
 export function send(target: InputTarget, message: string, { ifReady = false, images = [], from = null }: SendOptions = {}): void {
   const name = target.handle;
-  if (!hasSession(name)) {
-    throw new CliError(ErrCode.NOT_FOUND, `Session "${name}" not found`);
-  }
-
   // Only a plain send to a `blocked` session goes to a dialog: that is its purpose. An
   // unknown startup screen gets nothing.
   const now = readState(name);
   const mustBeReady = ifReady || images.length > 0;
   const answers = !mustBeReady && now !== null && !takesText(now) && now.createdAt === target.createdAt;
-  if (answers) assertMayAnswer(from, now);
+  if (answers) {
+    assertSession(name);
+    assertMayAnswer(from, now);
+  }
   const accepts = mustBeReady ? isReady : takesText;
-  const before = answers ? now : assertInputOpen(target, { accepts, empty: true });
+  const before = answers ? now : firstLook(target, accepts);
 
   const marked = from === null || answers || isSlashCommand(message) ? message : markAgentMessage({ from: from === "unknown" ? "unknown-agent" : from.handle, text: message });
   // A space keeps the first path from the last word, and closes a popup too.
@@ -65,10 +64,10 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
   const typedMarks = imageMarks(message);
   const hint = writeProcessingHint(before);
   try {
-    sendKeys(name, text, (pasted, attached) => {
+    sendKeys(name, text, (pasted, attached, screen) => {
       if (answers) return;
       try {
-        assertInputOpen(target, { accepts, empty: !pasted, marks: attached > 0 ? typedMarks + attached : 0 });
+        assertInputOpen(target, { accepts, empty: !pasted, marks: attached > 0 ? typedMarks + attached : 0, screen });
       } catch (error) {
         if (!pasted || !(error instanceof CliError)) throw error;
         throw new CliError(error.code, `${error.message}. Not sent: the text can be in the terminal`);
@@ -76,6 +75,19 @@ export function send(target: InputTarget, message: string, { ifReady = false, im
     }, images);
   } catch (error) {
     if (hint) revertHint(before, hint);
+    throw error;
+  }
+}
+
+function assertSession(name: string): void {
+  if (!hasSession(name)) throw new CliError(ErrCode.NOT_FOUND, `Session "${name}" not found`);
+}
+
+function firstLook(target: InputTarget, accepts: InputCheck["accepts"]): SessionState {
+  try {
+    return assertInputOpen(target, { accepts, empty: true });
+  } catch (error) {
+    if (!(error instanceof CliError)) assertSession(target.handle);
     throw error;
   }
 }

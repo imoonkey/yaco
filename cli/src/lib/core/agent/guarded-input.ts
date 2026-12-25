@@ -61,14 +61,16 @@ export interface InputCheck {
    * again. */
   marks?: number;
   waitMs?: number;
+  /** The first look, when the caller has it already. */
+  screen?: string;
 }
 
 export function assertInputOpen(target: InputTarget, {
-  accepts, empty = false, marks = 0, waitMs = marks > 0 ? IMAGE_WAIT_MS : INPUT_WAIT_MS,
+  accepts, empty = false, marks = 0, waitMs = marks > 0 ? IMAGE_WAIT_MS : INPUT_WAIT_MS, screen: firstLook,
 }: InputCheck): SessionState {
   const deadline = Date.now() + waitMs;
+  let screen = firstLook ?? captureScreen(target.handle);
   while (true) {
-    const screen = captureScreen(target.handle);
     // After the screen: the hook of a dialog can come before its first paint.
     const state = readState(target.handle);
     if (state?.createdAt !== target.createdAt) {
@@ -90,6 +92,7 @@ export function assertInputOpen(target: InputTarget, {
           : "the agent did not take an image");
     }
     sleepSync(INPUT_POLL_MS);
+    screen = captureScreen(target.handle);
   }
 }
 
@@ -102,7 +105,7 @@ function trySlashCommand(target: InputTarget, text: string): boolean {
   try {
     withLockSync(sendLockPath(target.handle), () => {
       assertInputOpen(target, { accepts: takesText, empty: true, waitMs: 0 });
-      sendKeys(target.handle, text, (pasted) => { assertInputOpen(target, { accepts: takesText, empty: !pasted }); });
+      sendKeys(target.handle, text, (pasted, _images, screen) => { assertInputOpen(target, { accepts: takesText, empty: !pasted, screen }); });
     }, { timeoutMs: 0, command: "yaco agent slash command" });
     return true;
   } catch (error) {

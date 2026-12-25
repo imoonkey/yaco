@@ -2,6 +2,7 @@ import { execFileSync, execSync } from "child_process";
 import { readFileSync } from "fs";
 import { cgroupEscapePrefix, cgroupLeaf, LIST_SESSIONS, needsCgroupEscape, paneTarget, parseSessions, tmuxFolder, type TmuxSession } from "./tmux-escape.ts";
 import { hasEnded, readState } from "./session-state.ts";
+import { readProcesses, type ProcessInfo } from "./processes.ts";
 import { listProviders } from "./providers/index.ts";
 import { shellEscape } from "./providers/shell-escape.ts";
 import { isPidAlive } from "../task/lock.ts";
@@ -36,12 +37,6 @@ function keyTarget(handle: string): string {
   return paneTarget(handle, state.pane);
 }
 const quotedTarget = (handle: string) => `"${agentTarget(handle)}"`;
-
-export interface ProcessInfo {
-  pid: number;
-  ppid: number;
-  command: string;
-}
 
 function exec(cmd: string): string {
   return execSync(cmd, {
@@ -284,30 +279,6 @@ export function getPanePid(handle: string): number | null {
   return readPanes(target)?.get(target)?.pid ?? null;
 }
 
-function listProcesses(): ProcessInfo[] {
-  try {
-    const output = execSync("ps -eo pid=,ppid=,comm=", {
-      encoding: "utf-8",
-      timeout: EXEC_TIMEOUT_MS,
-    });
-    const processes: ProcessInfo[] = [];
-    for (const line of output.split("\n")) {
-      const trimmed = line.trim();
-      if (!trimmed) continue;
-      const match = trimmed.match(/^(\d+)\s+(\d+)\s+(.+)$/);
-      if (!match) continue;
-      processes.push({
-        pid: parseInt(match[1]!, 10),
-        ppid: parseInt(match[2]!, 10),
-        command: match[3]!.trim(),
-      });
-    }
-    return processes;
-  } catch {
-    return [];
-  }
-}
-
 export function resolveAgentPidFromProcesses(
   processes: readonly ProcessInfo[],
   rootPid: number,
@@ -349,7 +320,7 @@ export function getAgentPid(handle: string, preferredCommand?: string): number |
   const panePid = getPanePid(handle);
   if (panePid === null) return null;
 
-  return agentPidUnderPane(listProcesses(), panePid, preferredCommand);
+  return agentPidUnderPane(readProcesses(), panePid, preferredCommand);
 }
 
 function agentPidUnderPane(
@@ -427,7 +398,7 @@ export function snapshotTmuxProbe(): TmuxProbe {
     agentPid: (handle, preferredCommand) => {
       const panePid = panes?.get(agentTarget(handle))?.pid;
       if (panePid === undefined) return null;
-      processes ??= listProcesses();
+      processes ??= readProcesses();
       return agentPidUnderPane(processes, panePid, preferredCommand);
     },
     mayAsk: (handle) => paneMayAsk(panes?.get(agentTarget(handle))),
@@ -449,19 +420,30 @@ export function pasteChunks(text: string): string[] {
   });
 }
 
-export function pasteText(handle: string, chunks: readonly string[], beforeKey: (pasted: number) => void): void {
+/** In one start of tmux: the look comes after the load. */
+function loadAndLook(handle: string, bufferName: string, chunk: string): string {
+  return execFileSync("tmux", ["load-buffer", "-b", bufferName, "-", ";", ...captureArgs(handle)], {
+    input: chunk,
+    encoding: "utf-8",
+    stdio: ["pipe", "pipe", "pipe"],
+    timeout: EXEC_TIMEOUT_MS,
+  });
+}
+
+/** `beforeKey` gets the screen as it is just before the paste. */
+export function pasteText(handle: string, chunks: readonly string[], beforeKey: (pasted: number, screen: string) => void): void {
   const bufferName = `multmux-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   try {
     // Without bracketed paste (-p), the autocomplete of Codex takes part of a slash command.
     for (const [i, chunk] of chunks.entries()) {
-      execTmux(["load-buffer", "-b", bufferName, "-"], chunk);
-      beforeKey(i); // Last: the look must be fresh.
-      execTmux(["paste-buffer", "-p", "-t", keyTarget(handle), "-b", bufferName]);
+      beforeKey(i, loadAndLook(handle, bufferName, chunk));
+      execTmux(["paste-buffer", "-d", "-p", "-t", keyTarget(handle), "-b", bufferName]);
     }
-  } finally {
+  } catch (error) {
     try {
       execTmux(["delete-buffer", "-b", bufferName]);
     } catch { /* best-effort cleanup */ }
+    throw error;
   }
 }
 
@@ -470,12 +452,12 @@ export function pasteText(handle: string, chunks: readonly string[], beforeKey: 
 export function sendKeys(
   handle: string,
   text: string,
-  beforeKey: (pasted: boolean, images: number) => void = () => {},
+  beforeKey: (pasted: boolean, images: number, screen: string) => void = () => {},
   images: readonly string[] = [],
 ): void {
   const chunks = pasteChunks(text);
-  pasteText(handle, [...chunks, ...images], (count) => beforeKey(count > 0, Math.max(count - chunks.length, 0)));
-  beforeKey(true, images.length);
+  pasteText(handle, [...chunks, ...images], (count, screen) => beforeKey(count > 0, Math.max(count - chunks.length, 0), screen));
+  beforeKey(true, images.length, captureScreen(handle));
   execTmux(["send-keys", "-t", keyTarget(handle), "Enter"]);
 }
 
@@ -509,8 +491,10 @@ export function capturePane(
   return allLines.slice(-lines).join("\n");
 }
 
+const captureArgs = (handle: string): string[] => ["capture-pane", "-p", "-e", "-t", agentTarget(handle)];
+
 export function captureScreen(handle: string): string {
-  return execFileSync("tmux", ["capture-pane", "-p", "-e", "-t", agentTarget(handle)], {
+  return execFileSync("tmux", captureArgs(handle), {
     encoding: "utf-8",
     stdio: ["ignore", "pipe", "pipe"],
     timeout: EXEC_TIMEOUT_MS,
