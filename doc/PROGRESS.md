@@ -1,3 +1,16 @@
+## 2026-12-25: Take a message back, choose the model
+
+- A prompt of Claude that is stopped before its first output is in the draft again. "Edit" on a message that waits brings all that wait back (`yaco agent take-back`). When the terminal keeps the text, Chat says so and the message stays.
+- "Quote" on a selection of the chat. A file that is dropped or pasted is in the draft as a path. A patch of Codex can be allowed or denied in Chat.
+- A click on the model below the chat changes model and effort for this session only (`yaco agent model`), and never the default of new ones. The mode is the one that the terminal shows. A click on "1 shell" lists the background work. `/resume` opens History, `/rename x` renames the session.
+- -> See: [chat-view.md](main/app/ui/chat-view.md), [state-contract.md](main/cli/state-contract.md#yaco-agent-take-back)
+
+## 2026-12-25: Small repairs in Chat, documents and diffs
+
+- **Fix:** in Safari one jump from the end of a long chat to its top could stop at "Loading earlier messages…".
+- **Fix:** the text of a diff could not be selected on a desktop. A copy has the code with its empty lines, without line numbers.
+- **Fix:** after a reload the line "Worked for" could be taken for the reading place.
+
 ## 2026-12-25: Moving in a chat, second part
 
 - After a click in the text the composer has the focus, so that a Chinese input method gets the first key. Until the user types, the keys scroll, and Enter and Escape do nothing.
