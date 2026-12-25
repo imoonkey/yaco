@@ -348,6 +348,7 @@ Rich diff rendering for git-changed files. Uses `DiffTab` component (`ui/src/wor
 - **Navigation**: `j`/`k` or ↑/↓ for the changes of the file, `[`/`]` or ‹/› for the files of the list that the diff is in (Changes or a comparison), and a click on `2 / 6` shows that list
 - **Number of a line** of the new file: a click is for a [comment](explorer-and-changes.md#comments-on-lines) to an agent. With no agent to get it, the click copies `path:line`, and a Shift click `path:from-to`
 - **Open file**: opens the file at the active change
+- **Selection**: a drag selects the code only, without line numbers and headers
 - **Context collapse**: long in-hunk context runs collapse with expand-on-click; inter-hunk gaps show non-expandable "N unchanged lines omitted"
 - **Single line number column**: a new file shows only new line numbers, a deleted one only old ones
 - **No text to compare**: an image shows as it is now, the old one does not show. Another binary file, an empty file and a rename without a change have a line that says so. The toolbar stays, so the way to the next file does too

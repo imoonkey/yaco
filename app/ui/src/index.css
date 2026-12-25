@@ -1568,6 +1568,7 @@ button, input, textarea, select { text-rendering: inherit; }
   gap: 6px;
   padding: 1px 0;
   cursor: pointer;
+  -webkit-user-select: none;
   user-select: none;
   font-size: var(--text-ui-sm);
   color: var(--sol-base1);
