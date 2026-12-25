@@ -855,6 +855,7 @@ test.describe('Task workspace (more rows than the view)', () => {
       await page.goto('/')
       await selectProject(page, fixture.name)
       await page.keyboard.press('Meta+Shift+t')
+      await page.getByRole('button', { name: 'Stacked' }).tap()
       await page.getByRole('button', { name: 'Filter', exact: true }).tap()
       const chips = page.getByRole('group', { name: 'State filter' }).getByRole('button')
       await expect(chips).toHaveCount(5)
@@ -873,6 +874,7 @@ test.describe('Task workspace (more rows than the view)', () => {
       await page.goto('/')
       await selectProject(page, fixture.name)
       await page.keyboard.press('Meta+Shift+t')
+      await page.getByRole('button', { name: 'Stacked' }).tap()
       await expect(taskNodes(page).first()).toBeVisible({ timeout: 15_000 })
       const cdp = await context.newCDPSession(page)
       const touch = (type: string, y?: number) =>
@@ -915,4 +917,35 @@ test('a task shows the state of its agent, and its details open the worktree', a
   await details.getByRole('button', { name: 'Show Files' }).click()
   await expect(page.getByText('task/eta').first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'Tasks', exact: true }).or(page.locator('[data-tab-kind="tasks"]')).first()).toBeVisible()
+})
+
+test('a phone starts with Now: a tap opens the details, and back comes home from the files', async ({ browser }) => {
+  execFileSync('git', ['worktree', 'add', '-q', '-b', 'task/zeta', '.yaco/worktrees/zeta'], { cwd: fixture.path })
+  writeFileSync(join(fixture.path, '.yaco/plan/tasks/tasks.json'), JSON.stringify({
+    ...TASK_GRAPH, 'zeta-task': { ...TASK_GRAPH['zeta-task'], state: 'running', worktree: 'zeta' },
+  }))
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  const page = await context.newPage()
+  try {
+    await page.goto('/')
+    await selectProject(page, fixture.name)
+    await page.getByRole('button', { name: 'Tasks', exact: true }).tap()
+    const row = page.getByRole('region', { name: 'Nobody works on it' }).getByRole('button', { name: 'Zeta Task' })
+    await expect(row).toBeVisible({ timeout: 15_000 })
+    expect((await row.boundingBox())!.height).toBe(26)
+    await row.tap()
+    const details = page.getByRole('complementary', { name: 'Task details' })
+    await details.getByRole('button', { name: 'Show Files' }).tap()
+    await expect(page.getByText('task/zeta').first()).toBeVisible()
+    await expect(details).toHaveCount(0)
+    await page.goBack()
+    await expect(details).toBeVisible()
+    await page.goBack()
+    await expect(details).toHaveCount(0)
+    await expect(row).toBeVisible()
+
+    await page.getByRole('button', { name: 'Stacked' }).tap()
+    await page.reload()
+    await expect(nodeById(page, 'zeta-task')).toBeVisible({ timeout: 15_000 })
+  } finally { await context.close() }
 })

@@ -158,6 +158,29 @@ describe('keys', () => {
   })
 })
 
+describe('the layout Now', () => {
+  const now = () => screen.getByTestId('tasks-now')
+
+  it('opens the details with one click, searches in its rows, and is kept', async () => {
+    tasks['a-2']!.state = 'running'
+    await open('kept')
+    fireEvent.click(screen.getByRole('button', { name: 'Now' }))
+    expect(within(now()).getByRole('region', { name: 'Working' }).textContent).toContain('Alpha two')
+    expect(now().textContent).not.toContain('Alpha one')
+    fireEvent.click(within(now()).getByText('Alpha two'))
+    expect(inPanel().getByText('a-2')).toBeTruthy()
+
+    fireEvent.change(screen.getByPlaceholderText('Search tasks...'), { target: { value: 'solo' } })
+    expect(now().textContent).not.toContain('Alpha two')
+    fireEvent.keyDown(screen.getByPlaceholderText('Search tasks...'), { key: 'Enter' })
+    expect(inPanel().getByText('s')).toBeTruthy()
+
+    cleanup()
+    await open('kept')
+    expect(now()).toBeTruthy()
+  })
+})
+
 describe('links to a task that the graph hides', () => {
   const collapse = (id: string) => fireEvent.click(row(id)!.querySelector('rect[fill="transparent"]')!)
   const search = (text: string) => {

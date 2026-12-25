@@ -6,6 +6,7 @@ import { ProviderIcon } from '../components/SessionIcons'
 import { store } from '../lib/storage'
 import { getProviderUi, startableProviders } from '../lib/providerUi'
 import { waitLabel } from '../lib/sessionLook'
+import { SessionGroupLabel } from './SessionGroupLabel'
 import { SessionItem } from './WorkspaceSessionList'
 import { SessionSearchBox } from './SessionSearchBox'
 import { collectSubtree, filterCollapsedRows } from './sessionLineage'
@@ -322,18 +323,9 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
     // The numbers of the waiting sessions add up to the badge of the project. A child of another
     // project counts there.
     const waits = present
-      .flatMap(row => (row.session.project === opts.projectName && sessionsMgr.getSessionWait(row.session.name)) || [])
-      .filter(wait => wait.kind !== 'with-parent')
-    const tone = waits.some(wait => wait.kind === 'needs-you') ? 'var(--sol-orange)' : 'var(--sol-yellow)'
+      .flatMap(row => (row.session.project === opts.projectName && sessionsMgr.getSessionWait(row.session.name)?.kind) || [])
     const folded = group === 'Quiet' && quietFolded && !searchActive
-    const label = (
-      <>
-        {group}
-        {waits.length > 0
-          ? <span className="tabular-nums" style={{ color: tone }} aria-label={`${waits.length} waiting`}>{waits.length}</span>
-          : <span className="tabular-nums font-normal">{present.length}</span>}
-      </>
-    )
+    const label = <SessionGroupLabel name={group} waits={waits} total={present.length} />
     liveSessionChildren.push(group === 'Quiet' ? (
       <button key={`group:${group}`} type="button" className="session-group cursor-pointer" aria-expanded={!folded} aria-label="Quiet sessions" onClick={() => setQuietFolded(!quietFolded)}>
         <ChevronRight size={12} aria-hidden="true" style={{ transform: folded ? undefined : 'rotate(90deg)' }} />

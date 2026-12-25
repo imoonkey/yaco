@@ -120,12 +120,9 @@ test.describe('Landscape mobile pane flow characterization', () => {
 
     await selectPane(page, 'Tasks')
 
-    // The mobile Tasks pane renders the real task graph (nodes layer + at least
+    // The mobile Tasks pane renders the real tasks (at least
     // one task node from the fixture's tasks.json).
-    await expect(page.locator('[data-layer="nodes"]')).toBeVisible({ timeout: 15_000 })
-    await expect(
-      page.locator('[data-layer="nodes"] g[role="button"][aria-label^="Task:"]').first(),
-    ).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByTestId('tasks-now').locator('[data-task-id]').first()).toBeVisible({ timeout: 15_000 })
 
     // The nav now marks Tasks as the active pane (and only Tasks).
     await openNav(page)

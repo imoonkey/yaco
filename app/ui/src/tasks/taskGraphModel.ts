@@ -36,6 +36,7 @@ export type TaskGraphTask = {
   state: TaskState
   hasChildren: boolean
   worktree: string | null
+  blockReason: string | null
   estimate: string | null
   workset: Workset
   priority: Priority
@@ -190,6 +191,7 @@ export function normalizeTasks(raw: RawTaskMap): { tasks: Map<string, TaskGraphT
       state: entry.state,
       hasChildren: childrenOf.has(id),
       worktree: entry.worktree ?? null,
+      blockReason: entry.blockReason ?? null,
       estimate: entry.estimate ?? null,
       workset: entry.workset ?? 'active',
       priority: entry.priority ?? 'normal',

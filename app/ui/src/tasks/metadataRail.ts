@@ -1,7 +1,7 @@
 import type { TaskGraphTask, Priority } from './taskGraphModel'
 import { RAIL_CHAR_W } from './graphType'
 import type { StateKind } from '../components/StateMark'
-import { lookOf, looksForTask, mostUrgent, type AgentLooks } from './agentLook'
+import { lookOf, looksForTask, mostUrgentAgent, type AgentLooks } from './agentLook'
 
 export const RAIL_GAP = 5
 export const RAIL_PADX = 5
@@ -40,7 +40,7 @@ export function buildRail(task: TaskGraphTask, leftBound: number, rightBound: nu
     return chip(`agent:${name}`, name, mark === 'gone' ? 'var(--sol-base1)' : 'var(--sol-cyan)', mark)
   }))
   if (looks && task.agents.length > 0 && agents.length === 0) {
-    agents = takeAll([{ key: 'agents', text: '', color: '', mark: mostUrgent(looks, task.agents), width: AGENT_MARK_W }])
+    agents = takeAll([{ key: 'agents', text: '', color: '', mark: lookOf(looks, mostUrgentAgent(looks, task.agents)).kind, width: AGENT_MARK_W }])
   }
   const priority = task.priority === 'normal' ? [] : takeAll([chip('priority', task.priority, PRIORITY_COLOR[task.priority])])
   const id = takeAll([chip('id', task.id, 'var(--sol-base1)')])
