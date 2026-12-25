@@ -5,7 +5,7 @@ import { useState } from 'react'
 import type { PromptPermission as AnyPermission } from '../types'
 import { FromSubagent, OpenTerminal, Reason, ScrollDown, type OpenAgent } from './promptParts'
 import { showHidden } from './showHidden'
-import { chatOwner, joinDraft, updateChatSession, useChatSession, type ChatOwner } from './sessionStore'
+import { chatOwner, useChatSession, type ChatOwner } from './sessionStore'
 import { useReply, type ReplyTarget } from './useReply'
 
 type PromptPermission = Exclude<AnyPermission, { kind: 'plan' }>
@@ -34,14 +34,10 @@ export function PermissionCard({ permission, onOpenAgent, onSendWords, ...target
   const { draft, images, uploading } = useChatSession(target.handle)
   // Another draft is for later, also when the user goes on with it here.
   const [startsEmpty] = useState(draft.trim() === '' && images.length + uploading === 0)
-  const words = startsEmpty ? draft.trim() : ''
+  const words = startsEmpty && draft.trim() !== '' ? draft : null
   const deny = async () => {
     const owner = chatOwner(target.handle)
-    updateChatSession(owner.name, () => (words ? { draft: '' } : {}))
-    const isDenied = await send({ decision: 'deny' })
-    if (!words) return
-    if (isDenied) onSendWords(words, owner)
-    else updateChatSession(owner.name, s => ({ draft: joinDraft(words, s.draft) }))
+    if (await send({ decision: 'deny' }) && words !== null) onSendWords(words, owner)
   }
   // The buttons come after the text, so a long command is passed before they are reached.
   return (
@@ -70,7 +66,7 @@ export function PermissionCard({ permission, onOpenAgent, onSendWords, ...target
               type="button" onClick={() => void deny()} disabled={disabled}
               className="chat-plain-button chat-question-button shrink-0 px-3 text-ui-md font-medium cursor-pointer"
             >
-              {words ? 'Deny and send' : 'Deny'}
+              {words !== null ? 'Deny and send' : 'Deny'}
             </button>
             <button
               type="button" onClick={() => void send({ decision: 'allow' })} disabled={disabled}

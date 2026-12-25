@@ -145,11 +145,11 @@ describe('words that are typed while the card is open', () => {
     finish()
     await tick()
     expect(api.answerPrompt.mock.calls).toEqual([['a-1', 'p1', { decision: 'deny' }]])
-    expect(onSendWords.mock.calls).toEqual([['use python', { name: 'a-1' }]])
+    expect(onSendWords.mock.calls).toEqual([[' use python ', { name: 'a-1' }]])
     expect(draft()).toBe('private note')
   })
 
-  it('come back when the denial did not arrive, and stay with Allow', async () => {
+  it('stay when the denial did not arrive, and with Allow', async () => {
     api.answerPrompt.mockRejectedValueOnce(new ApiError(409, { error: 'busy' }))
     await mount()
     await tick(600)

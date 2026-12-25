@@ -234,6 +234,23 @@ describe('session status', () => {
       expect(input().value).toBe('private note')
     })
 
+    it('are in the storage until they go out, and what follows them stays', async () => {
+      const { finish } = await deny()
+      expect(localStorage.getItem('yaco-chat-draft:a-1')).toBe('use python')
+      type('use python\nand later that')
+      await finish()
+      expect(api.sendToSession.mock.calls).toEqual([['a-1', 'use python', []]])
+      expect(input().value).toBe('and later that')
+    })
+
+    it('stay a draft when another message is still on its way', async () => {
+      const { finish } = await deny()
+      act(() => updateChatSession('a-1', () => ({ sent: [{ id: 1, text: 'x', state: 'sending', queued: false, logId: 'log', after: 10 }] })))
+      await finish()
+      expect(api.sendToSession).not.toHaveBeenCalled()
+      expect(input().value).toBe('use python')
+    })
+
     it('come back into the draft when the terminal refuses them', async () => {
       const { finish } = await deny()
       api.sendToSession.mockRejectedValue(new ApiError(409, { error: 'busy' }))

@@ -28,6 +28,8 @@ const NO_ITEMS: ChatItem[] = []
  * Enter approves the request. */
 const ACCEPTS_TEXT = new Set<SessionStatus>(['starting', 'processing', 'idle'])
 
+const withoutStart = (draft: string, start: string): string => (draft.startsWith(start) ? draft.slice(start.length).trimStart() : draft)
+
 /** Unique over reloads too, because sent messages outlive them. */
 let nextId = Date.now()
 
@@ -109,7 +111,8 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
     // After the effect: the jump draws the list at once.
     queueMicrotask(() => listRef.current?.jumpToEnd())
   }, [endRequests])
-  /** `words`: what goes out with a denial. As a draft it comes back when it is refused. */
+  /** `words`: the draft at the time of a denial. They stay in it until they go out, and what the user
+   * wrote since stays after that. */
   const send = async (answer?: string, words?: { text: string; owner: ChatOwner }) => {
     if (!page || sending || stopping) return
     const [text, files] = words ? [words.text, []] : answer === undefined ? [draft, images] : [answer, []]
@@ -117,7 +120,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
     const owner = words?.owner ?? chatOwner(name)
     setError(null)
     updateChatSession(owner.name, s => ({
-      held: null, unsureAnswer: null, ...(answer === undefined && !words && { draft: '', images: [], imageError: null }), sent: [...s.sent, { id, text, images: files, state: 'sending', queued: working, logId: page.logId, after: page.end }],
+      held: null, unsureAnswer: null, ...(words ? { draft: withoutStart(s.draft, text) } : answer === undefined && { draft: '', images: [], imageError: null }), sent: [...s.sent, { id, text, images: files, state: 'sending', queued: working, logId: page.logId, after: page.end }],
     }))
     if (answer === undefined) listRef.current?.jumpToEnd()
     const answered = (s: ChatSession) => {
@@ -149,11 +152,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
   const latestSend = useRef(send)
   useEffect(() => { latestSend.current = send })
   const answer = useCallback((text: string) => void latestSend.current(text), [])
-  const sendWords = useCallback((text: string, owner: ChatOwner) => {
-    const { sent, stopping } = getChatSession(owner.name)
-    if (stopping || sent.some(m => m.state === 'sending')) updateChatSession(owner.name, s => ({ draft: joinDraft(text, s.draft) }))
-    else void latestSend.current(undefined, { text, owner })
-  }, [])
+  const sendWords = useCallback((text: string, owner: ChatOwner) => void latestSend.current(undefined, { text, owner }), [])
   const dismiss = useCallback((id: number) => {
     updateChatSession(name, s => ({ sent: s.sent.filter(m => m.id !== id) }))
   }, [name])

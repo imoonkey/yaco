@@ -280,13 +280,21 @@ describe('Escape', () => {
   })
 })
 
-it.each(['ab', '/c'])('Alt+Enter is a new line at the caret, also with an open list: %s', async (text) => {
+it('Alt+Enter is a new line at the caret', async () => {
   await mount()
-  await type(text)
+  await type('ab')
   input().setSelectionRange(1, 1)
   fireEvent.select(input())
   expect(key('Enter', { altKey: true })).toBe(false)
   expect(onSend).not.toHaveBeenCalled()
-  expect(input().value).toBe(`${text[0]}\n${text[1]}`)
+  expect(input().value).toBe('a\nb')
   expect(input().selectionStart).toBe(2)
+})
+
+it('Alt+Enter is a new line also with an open list', async () => {
+  await mount()
+  await type('/c')
+  expect(active()).toBe('compact')
+  key('Enter', { altKey: true })
+  expect(input().value).toBe('/c\n')
 })
