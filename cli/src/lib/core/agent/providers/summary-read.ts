@@ -3,8 +3,8 @@
 import { open } from "node:fs/promises";
 import { toErr } from "../../errors.ts";
 import { ok, type Result } from "../../result.ts";
-import { claudeChatLog } from "../claude-job.ts";
 import { isResolvedSessionId } from "../model.ts";
+import { claudeChatLog } from "./claude-chat-log.ts";
 import { NEWLINE, resolveCodexLogPaths } from "./output.ts";
 import { extractUserText, firstMeaningfulMessage } from "./prompt-label.ts";
 import { codexThreadRow } from "./codex-thread.ts";

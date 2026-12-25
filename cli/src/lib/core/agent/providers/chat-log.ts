@@ -1,7 +1,7 @@
 import { open, type FileHandle } from "node:fs/promises";
 import { CliError, ErrCode } from "../../errors.ts";
-import { claudeChatLog } from "../claude-job.ts";
 import type { SessionState } from "../model.ts";
+import { claudeChatLog } from "./claude-chat-log.ts";
 import { NEWLINE, resolveCodexLogPath } from "./output.ts";
 import { resolveClaudeContext, type SessionContext } from "./session-context.ts";
 import { parseClaudeLine, parseCodexLine, type LineParser } from "./transcript-items.ts";
