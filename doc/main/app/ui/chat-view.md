@@ -64,6 +64,7 @@ A pane in Chat waits for the session list before it mounts a view: it does not k
 
 - The pages that are held keep every item. A left record still settles the message that it is of, ends the note after a Stop, and is the last event until a new one comes. The prompt history has the left prompts too, as that of the terminal does.
 - A branch goes away when the next prompt is in the log, not at the rewind: until then the log does not say it.
+- `liveItems` also drops `/model` and `/rename` when their notice follows: yaco types them itself, and the notice says what they did. One that changed nothing ("Kept model as …") goes too.
 - `liveItems` runs after the cut of the frozen tail. So a branch that is left while the user reads it stays until the user goes to the end of the list.
 - Codex goes on in a new log after a rewind, and the merge rule replaces the page.
 
@@ -270,7 +271,7 @@ One line above the messages (`PromptBar`) has the prompt of the user that the vi
 `PromptCard` takes the place of the reason card while the session is `blocked`. `usePrompt` asks the server what is open: at once, then each 2 s, and only while the pane is visible, because each look is a tmux process.
 
 - **One question at a time**, with radio buttons or checkboxes, and "Something else" with a text field. In a single select, own words take the place of an option. With several questions the card says "2 of 3" and has Back and Next. A tap on the option of a single select goes on by itself, but nothing sends by itself: "Send answer" comes with the last question. For 400 ms after a tap went on, the next one does nothing, so that a double tap answers one question only.
-- **Keys**, while the card has the focus or nothing has it: a digit chooses that row, as in the terminal, and Cmd+Enter or Ctrl+Enter goes on or sends. In a field a digit is text.
+- **Keys**, while the card has the focus or nothing has it: a digit chooses that row, as in the terminal, and Cmd+Enter or Ctrl+Enter goes on or sends. In a field a digit is text, but the empty message field of the chat counts as no focus: it gets the focus when the chat opens, and it cannot send while the agent asks.
 - **The question stands on the page once.** While the card is open, the transcript hides the same words (`isOpenQuestion`). A call that Claude itself refused (`<tool_use_error>`) is never shown.
 - Characters that do not show or that change the direction of text are written as `\u202e`.
 - **An answer is for one prompt id.** The choices are held by that id (`sessionStore.ts`), so they outlive a change of view. A new id starts empty, and its button does nothing for 600 ms: a double tap must not answer the next question.

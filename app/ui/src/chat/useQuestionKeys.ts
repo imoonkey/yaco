@@ -8,7 +8,11 @@ interface QuestionKeys {
   onGoOn(): void
 }
 
-/** Only while the card has the focus, or nothing has it: a digit in a field is text. */
+/** A chat that opens gives the focus to this field, and it cannot send while the agent asks. */
+const isEmptyComposer = (at: Element, card: HTMLElement): boolean =>
+  at.matches('.chat-composer textarea') && (at as HTMLTextAreaElement).value === '' && at.closest('.chat-view') === card.closest('.chat-view')
+
+/** Only while the card, an empty composer or nothing has the focus: a digit in a field is text. */
 export function useQuestionKeys(cardRef: RefObject<HTMLElement | null>, enabled: boolean, keys: QuestionKeys): void {
   const latest = useRef(keys)
   useEffect(() => { latest.current = keys })
@@ -17,10 +21,11 @@ export function useQuestionKeys(cardRef: RefObject<HTMLElement | null>, enabled:
     const onKeyDown = (e: KeyboardEvent) => {
       const at = document.activeElement!
       if (e.defaultPrevented || e.repeat || e.isComposing || e.altKey || e.shiftKey) return
-      if (at !== document.body && !cardRef.current!.contains(at)) return
+      const isEmpty = isEmptyComposer(at, cardRef.current!)
+      if (at !== document.body && !isEmpty && !cardRef.current!.contains(at)) return
       const isMod = e.metaKey || e.ctrlKey
       if (e.key === 'Enter' && isMod) latest.current.onGoOn()
-      else if (/^[1-9]$/.test(e.key) && !isMod && !at.matches(TEXT_FIELD)) latest.current.onDigit(Number(e.key) - 1)
+      else if (/^[1-9]$/.test(e.key) && !isMod && (isEmpty || !at.matches(TEXT_FIELD))) latest.current.onDigit(Number(e.key) - 1)
       else return
       e.preventDefault()
     }
