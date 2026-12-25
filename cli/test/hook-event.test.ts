@@ -426,6 +426,12 @@ describe("applyHookEvent — notice capture (line-2 content)", () => {
     expect(next?.notice).toBe("exec_command: rm -rf build");
   });
 
+  it("a patch of Codex is named by its files", () => {
+    const command = "*** Begin Patch\n*** Update File: a.md\n@@\n+hello\n*** Add File: b.md\n+x\n*** End Patch";
+    const next = applyHookEvent(makeState({ status: "processing" }), "PermissionRequest", "", true, undefined, "apply_patch", { command });
+    expect(next?.notice).toBe("apply_patch: a.md, b.md");
+  });
+
   it("PermissionRequest(Edit) keys on file_path", () => {
     const next = applyHookEvent(
       makeState({ status: "processing" }), "PermissionRequest", "", true, undefined, "Edit",

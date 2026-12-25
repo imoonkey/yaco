@@ -6,7 +6,7 @@ import { deleteSession, followSession, hasEnded, readStates, sessionOwners, upda
 import { applyBackgroundEvent, backgroundMoment, type BackgroundEvent, type BackgroundMoment } from "./background-store.ts";
 import { claudeJobOf } from "./claude-job.ts";
 import { applyToolEvent } from "./live-store.ts";
-import { keyArgument } from "./tool-input.ts";
+import { keyArgument, toolSubject } from "./tool-input.ts";
 import { sleepSync } from "../sleep.ts";
 import { clampClosing, clampNotice, endTurn, isResolvedSessionId, openTurn, setStatus, type HookEvent, type SessionState } from "./model.ts";
 
@@ -45,7 +45,7 @@ function questionNotice(toolInput: unknown): string | undefined {
 }
 
 function permissionNotice(toolName: string | undefined, toolInput: unknown): string | undefined {
-  const keyArg = keyArgument(toolInput);
+  const keyArg = toolSubject(toolInput) || keyArgument(toolInput);
   if (!keyArg) return undefined;
   return toolName ? `${toolName}: ${keyArg}` : keyArg;
 }
