@@ -8,7 +8,7 @@ import {
 } from '@codemirror/view'
 import type { DecorationSet } from '@codemirror/view'
 import { StateField, StateEffect, RangeSetBuilder } from '@codemirror/state'
-import type { DiffHunk, ChangeType, DiffRow } from './parseDiff'
+import type { DiffHunk, ChangeType, DiffRow, DiffSegment } from './parseDiff'
 
 export const setDiffData = StateEffect.define<DiffHunk[]>()
 const toggleHunkPopup = StateEffect.define<{ id: string; anchorLine: number }>()
@@ -46,42 +46,21 @@ const diffState = StateField.define<DiffGutterState>({
   },
 })
 
-class AddedMarker extends GutterMarker {
+class DiffMarker extends GutterMarker {
+  readonly type: ChangeType
+  constructor(type: ChangeType) { super(); this.type = type }
+
   toDOM() {
     const el = document.createElement('div')
-    el.className = 'cm-diff-added'
+    el.className = `cm-diff-${this.type}`
     return el
   }
 }
 
-class ModifiedMarker extends GutterMarker {
-  toDOM() {
-    const el = document.createElement('div')
-    el.className = 'cm-diff-modified'
-    return el
-  }
-}
-
-class DeletedMarker extends GutterMarker {
-  toDOM() {
-    const el = document.createElement('div')
-    el.className = 'cm-diff-deleted'
-    return el
-  }
-}
-
-const addedMarker = new AddedMarker()
-const modifiedMarker = new ModifiedMarker()
-const deletedMarker = new DeletedMarker()
-
-function markerForType(type: ChangeType): GutterMarker {
-  if (type === 'added') return addedMarker
-  if (type === 'modified') return modifiedMarker
-  return deletedMarker
-}
-
-function primaryLineForHunk(hunk: DiffHunk): number {
-  return hunk.type === 'deleted' ? hunk.anchorLine : hunk.markedLines[0] ?? hunk.anchorLine
+const MARKERS: Record<ChangeType, GutterMarker> = {
+  added: new DiffMarker('added'),
+  modified: new DiffMarker('modified'),
+  deleted: new DiffMarker('deleted'),
 }
 
 function clampedLine(view: EditorView, lineNumber: number) {
@@ -89,8 +68,7 @@ function clampedLine(view: EditorView, lineNumber: number) {
 }
 
 function openHunkAndScroll(view: EditorView, hunk: DiffHunk) {
-  const anchorLine = primaryLineForHunk(hunk)
-  const line = clampedLine(view, anchorLine)
+  const line = clampedLine(view, hunk.anchorLine)
   view.dispatch({
     effects: [
       toggleHunkPopup.of({ id: hunk.id, anchorLine: line.number }),
@@ -112,9 +90,9 @@ const diffGutter = gutter({
     for (const hunk of hunks) {
       if (hunk.type === 'deleted') {
         const line = Math.min(hunk.anchorLine, doc.lines)
-        markers.push({ from: doc.line(Math.max(1, line)).from, marker: deletedMarker })
+        markers.push({ from: doc.line(Math.max(1, line)).from, marker: MARKERS.deleted })
       } else {
-        const marker = markerForType(hunk.type)
+        const marker = MARKERS[hunk.type]
         for (const ln of hunk.markedLines) {
           if (ln >= 1 && ln <= doc.lines) {
             markers.push({ from: doc.line(ln).from, marker })
@@ -190,7 +168,7 @@ const BADGE_COLORS: Record<ChangeType, string> = {
   deleted: 'var(--sol-red)',
 }
 
-function renderWordSegments(parent: HTMLElement, segments: { text: string; kind: string }[], highlight: string) {
+function renderWordSegments(parent: HTMLElement, segments: DiffSegment[], highlight: string) {
   for (const seg of segments) {
     const span = document.createElement('span')
     span.textContent = seg.text
@@ -199,49 +177,24 @@ function renderWordSegments(parent: HTMLElement, segments: { text: string; kind:
   }
 }
 
-function renderRow(row: DiffRow, body: HTMLElement) {
-  if (row.kind === 'modified') {
-    const delEl = document.createElement('div')
-    delEl.className = 'cm-diff-popup-line cm-diff-popup-del'
-    const delNum = document.createElement('span')
-    delNum.className = 'cm-diff-popup-linenum'
-    delNum.textContent = String(row.oldLine)
-    delEl.appendChild(delNum)
-    renderWordSegments(delEl, row.oldSegments, 'color-mix(in srgb, var(--sol-tint-red) 25%, transparent)')
-    body.appendChild(delEl)
-
-    const addEl = document.createElement('div')
-    addEl.className = 'cm-diff-popup-line cm-diff-popup-add'
-    const addNum = document.createElement('span')
-    addNum.className = 'cm-diff-popup-linenum'
-    addNum.textContent = String(row.newLine)
-    addEl.appendChild(addNum)
-    renderWordSegments(addEl, row.newSegments, 'color-mix(in srgb, var(--sol-tint-green) 25%, transparent)')
-    body.appendChild(addEl)
-    return
-  }
-
+function renderLine(body: HTMLElement, kind: 'add' | 'del' | 'normal', line: number, text: string | DiffSegment[]) {
   const el = document.createElement('div')
+  el.className = `cm-diff-popup-line cm-diff-popup-${kind}`
   const num = document.createElement('span')
   num.className = 'cm-diff-popup-linenum'
+  num.textContent = String(line)
+  el.append(num)
+  if (typeof text === 'string') el.append(text)
+  else renderWordSegments(el, text, `color-mix(in srgb, var(--sol-tint-${kind === 'del' ? 'red' : 'green'}) 25%, transparent)`)
+  body.append(el)
+}
 
-  if (row.kind === 'added') {
-    el.className = 'cm-diff-popup-line cm-diff-popup-add'
-    num.textContent = String(row.newLine)
-    el.appendChild(num)
-    el.appendChild(document.createTextNode(row.text))
-  } else if (row.kind === 'deleted') {
-    el.className = 'cm-diff-popup-line cm-diff-popup-del'
-    num.textContent = String(row.oldLine)
-    el.appendChild(num)
-    el.appendChild(document.createTextNode(row.text))
-  } else {
-    el.className = 'cm-diff-popup-line cm-diff-popup-normal'
-    num.textContent = String(row.newLine)
-    el.appendChild(num)
-    el.appendChild(document.createTextNode(row.text))
-  }
-  body.appendChild(el)
+function renderRow(row: DiffRow, body: HTMLElement) {
+  if (row.kind === 'modified') {
+    renderLine(body, 'del', row.oldLine, row.oldSegments)
+    renderLine(body, 'add', row.newLine, row.newSegments)
+  } else if (row.kind === 'deleted') renderLine(body, 'del', row.oldLine, row.text)
+  else renderLine(body, row.kind === 'added' ? 'add' : 'normal', row.newLine, row.text)
 }
 
 class DiffPopupWidget extends WidgetType {
@@ -270,8 +223,6 @@ class DiffPopupWidget extends WidgetType {
     badge.className = 'cm-diff-popup-badge'
     badge.textContent = BADGE_LABELS[this.hunk.type]
     badge.style.color = accentColor
-    badge.style.fontWeight = '600'
-    badge.style.fontSize = 'var(--text-ui-sm)'
     header.appendChild(badge)
 
     const headerText = document.createElement('span')
@@ -291,33 +242,22 @@ class DiffPopupWidget extends WidgetType {
     controls.style.alignItems = 'center'
 
     if (this.totalHunks > 1) {
-      const prevBtn = document.createElement('button')
-      prevBtn.className = 'cm-diff-popup-nav'
-      prevBtn.textContent = '\u2191'
-      prevBtn.title = 'Previous change'
-      prevBtn.disabled = this.hunkIndex === 0
-      prevBtn.onclick = (e) => {
-        e.preventDefault()
-        e.stopPropagation()
-        const { hunks } = view.state.field(diffState)
-        const prevHunk = hunks[this.hunkIndex - 1]
-        if (prevHunk) openHunkAndScroll(view, prevHunk)
+      const navButton = (text: string, title: string, to: number) => {
+        const button = document.createElement('button')
+        button.className = 'cm-diff-popup-nav'
+        button.textContent = text
+        button.title = title
+        button.disabled = to < 0 || to >= this.totalHunks
+        button.onclick = (e) => {
+          e.preventDefault()
+          e.stopPropagation()
+          const hunk = view.state.field(diffState).hunks[to]
+          if (hunk) openHunkAndScroll(view, hunk)
+        }
+        controls.append(button)
       }
-      controls.appendChild(prevBtn)
-
-      const nextBtn = document.createElement('button')
-      nextBtn.className = 'cm-diff-popup-nav'
-      nextBtn.textContent = '\u2193'
-      nextBtn.title = 'Next change'
-      nextBtn.disabled = this.hunkIndex === this.totalHunks - 1
-      nextBtn.onclick = (e) => {
-        e.preventDefault()
-        e.stopPropagation()
-        const { hunks } = view.state.field(diffState)
-        const nextHunk = hunks[this.hunkIndex + 1]
-        if (nextHunk) openHunkAndScroll(view, nextHunk)
-      }
-      controls.appendChild(nextBtn)
+      navButton('\u2191', 'Previous change', this.hunkIndex - 1)
+      navButton('\u2193', 'Next change', this.hunkIndex + 1)
 
       const counter = document.createElement('span')
       counter.style.fontSize = 'var(--text-ui-xs)'
