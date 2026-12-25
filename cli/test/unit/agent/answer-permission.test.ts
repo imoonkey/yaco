@@ -11,7 +11,7 @@ import { interrupt } from "../../../src/commands/agent/interrupt.ts";
 import { markCrashed } from "../../../src/commands/agent/mark-crashed.ts";
 import { runHookEventForSession } from "../../../src/lib/core/agent/hook-event.ts";
 import { applyPromptEvent, readOpenPromptsSync, readResultsSync } from "../../../src/lib/core/agent/prompt-store.ts";
-import { viewPrompt } from "../../../src/lib/core/agent/prompt-view.ts";
+import { REASONS, viewPrompt } from "../../../src/lib/core/agent/prompt-view.ts";
 import { readState, writeState, type SessionState } from "../../../src/lib/core/agent/session-state.ts";
 import { FakePermission, type CallPermission } from "../../helpers/fake-permission.ts";
 
@@ -493,4 +493,14 @@ describe("the next call after a request that Claude refused itself", () => {
     await fire("PreToolUse", next, "call-2");
     expect(readState("worker")!.status).toBe("blocked");
   });
+});
+
+it("a user who reads further up hides the dialog, and the reason says so", async () => {
+  await start("claude");
+  m.screen = () => readFileSync(new URL("../../fixtures/screens/dialog/claude-scrolled-up-narrow.ansi", import.meta.url), "utf-8");
+  expect(view()).toMatchObject({ answerable: false, reason: REASONS.scrolledUp });
+  await expect(decide("allow")).rejects.toThrow(REASONS.scrolledUp);
+  expect(tui.keys).toEqual([]);
+  show(tui);
+  expect(view()).toMatchObject({ answerable: true });
 });
