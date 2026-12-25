@@ -195,7 +195,7 @@ function fieldLines(fields: Json): string {
 }
 
 const SUMMARY_FIELDS = [
-  "command", "file_path", "notebook_path", "pattern", "query", "url", "description", "skill", "prompt",
+  "command", "pattern", "query", "url", "description", "skill", "prompt",
 ];
 
 function fieldSummary(fields: Json): string {
@@ -287,7 +287,8 @@ function claudeToolUse(block: Json): ChatContent[] {
     const call = toolCall(id, "run", name, description || commandSummary(String(command)), String(command));
     return [description ? { ...call, isDescribed: true } as ChatContent : call];
   }
-  return [toolCall(id, CLAUDE_ACTIONS.get(name) ?? "other", name, fieldSummary(input), fieldLines(input), input?.file_path ?? input?.notebook_path)];
+  const { file_path: file, notebook_path: path = file, ...rest } = input ?? {};
+  return [toolCall(id, CLAUDE_ACTIONS.get(name) ?? "other", name, path ?? fieldSummary(input), fieldLines(rest), path)];
 }
 
 const REFUSAL = /^The user doesn't want to proceed[^\n]* the user said:\n([\s\S]*?)(?:\n\nNote: |$)/;

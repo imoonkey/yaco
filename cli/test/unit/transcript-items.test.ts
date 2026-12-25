@@ -238,6 +238,8 @@ describe("claude records", () => {
     const [result] = edited({ type: "create", filePath: "/r/n.md", content: "x", structuredPatch: [], originalFile: null });
     expect(result).toEqual({ kind: "tool_result", callId: "toolu_1", text: "updated", isError: false });
   });
+    expect(created("")).not.toHaveProperty("diff");
+  });
 
   const system = (subtype: string, fields: object) => claude({ type: "system", subtype, isMeta: false, ...fields });
 
@@ -293,9 +295,9 @@ describe("claude records", () => {
     }]);
     expect(use("Edit", { file_path: "/r/a.ts", old_string: "a\nb", new_string: "c", replace_all: false })).toEqual([{
       kind: "tool", callId: "toolu_1", action: "edit", name: "Edit", summary: "/r/a.ts",
-      input: "file_path: /r/a.ts\nold_string: a\nb\nnew_string: c\nreplace_all: false", path: "/r/a.ts",
+      input: "old_string: a\nb\nnew_string: c\nreplace_all: false", path: "/r/a.ts",
     }]);
-    expect(use("Read", { file_path: "/r/a.ts" })).toMatchObject([{ action: "read", summary: "/r/a.ts", path: "/r/a.ts" }]);
+    expect(use("Read", { file_path: "/r/a.ts" })).toMatchObject([{ action: "read", summary: "/r/a.ts", input: "", path: "/r/a.ts" }]);
     expect(use("NotebookEdit", { notebook_path: "/r/a.ipynb", new_source: "x" })).toMatchObject([{ path: "/r/a.ipynb" }]);
     expect(use("Grep", { pattern: "x", path: "/r" })[0]).not.toHaveProperty("path");
     expect(use("mcp__app__wait", { seconds: 5 })).toMatchObject([{ action: "other", summary: "seconds: 5" }]);

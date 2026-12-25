@@ -166,6 +166,11 @@ describe('tool calls', () => {
     expect(button('Ran 1 command, requested 2 commands')).toBeTruthy()
     expect(screen.queryByText('running')).toBeNull()
   })
+  it('a group without edits ends with the file of its last call', () => {
+    const read = item(3, { kind: 'tool', callId: 'd', action: 'read', name: 'Read', summary: '/r/docs/a.md', input: '', path: '/r/docs/a.md' })
+    mount([bash(1), result(2), read, result(4, {}, 'd')])
+    expect(screen.getByTestId('chat-tool-group').textContent).toBe('Ran 1 command, looked up 1 itema.md docs/')
+  })
   it('a call of a turn that was interrupted does not wait in the next one', () => {
     mount([bash(1), item(2, { kind: 'interrupted' }), item(3, { kind: 'user', text: 'again' })], { turnOpen: true })
     click('Requested 1 command')
@@ -185,7 +190,7 @@ describe('tool calls', () => {
     mount([edit(1, 'a', '/r/src/notes.md'), result(2, { diff }, 'a'), bash(3), result(4)])
     click('Made 1 edit, ran 1 command')
     const row = button(/^Edit/)
-    expect(row.textContent).toBe('Editnotes.md /r/src/+1 −2')
+    expect(row.textContent).toBe('Editnotes.md src/+1 −2')
     fireEvent.click(row)
     const lines = [...screen.getByLabelText('Diff').children].map(line => [line.getAttribute('data-line'), line.textContent])
     expect(lines).toEqual([['hunk', '@@ -1 +1 @@'], ['context', ' x'], ['removed', '-a'], ['added', '+b']])
@@ -194,7 +199,7 @@ describe('tool calls', () => {
   })
   it('an edit alone has them in its closed row', () => {
     mount([edit(1, 'a', '/r/src/notes.md'), result(2, { diff }, 'a')])
-    expect(screen.getByRole('button').textContent).toBe('Made 1 editnotes.md /r/src/+1 −2')
+    expect(screen.getByRole('button').textContent).toBe('Made 1 editnotes.md src/+1 −2')
   })
   it('a relative path opens the file in the folder of the session', () => {
     mount([edit(1, 'a', 'src/a.ts'), result(2, {}, 'a')], { place: { root: '/r', folder: '/r/sub' } })
@@ -215,7 +220,7 @@ describe('tool calls', () => {
   it('opens the file of a call, unless it is outside of the checkout', () => {
     mount([edit(1, 'a', '/r/src/a.ts'), result(2, {}, 'a')])
     click(/^Made 1 edit/)
-    click('/r/src/a.ts')
+    click('src/a.ts')
     expect(onOpenFile).toHaveBeenCalledWith({ name: '/r/src/a.ts', folder: '/r' })
     cleanup()
     mount([edit(1, 'a', '/tmp/a.ts'), result(2, {}, 'a')])
