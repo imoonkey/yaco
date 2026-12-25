@@ -489,6 +489,23 @@ describe('the scope of a signal', () => {
     expect(new Set(vi.mocked(forgetDirty).mock.calls.flat())).toEqual(new Set([join(root, 'a'), join(root, 'b')]))
   })
 
+  it('is also about the worktrees when a branch moves, also of a worktree that nobody watches', async () => {
+    mkdirSync(join(root, 'a/.git/worktrees/idle'))
+    mkdirSync(join(root, 'a/.git/refs/heads/task'), { recursive: true })
+    writeFileSync(join(root, 'a/.git/worktrees/idle/gitdir'), `${join(root, 'idle/.git')}\n`)
+    await startProjectWatchers([mock.projects[0]])
+    if (process.platform === 'darwin') await sleep(400)
+    mock.signals = []
+    vi.mocked(forgetDirty).mockClear()
+    await scopesAfter('git', 'a/.git/worktrees/idle/index')
+    await vi.waitFor(() => expect(vi.mocked(forgetDirty).mock.calls.flat()).toContain(join(root, 'idle')), { timeout: 2000 })
+    expect(mock.signals.map(s => s.channel)).not.toContain('worktrees')
+    for (const file of ['refs/heads/task/idle', 'worktrees/idle/HEAD']) {
+      expect(await scopesAfter('worktrees', `a/.git/${file}`)).toEqual([{ project: 'a' }])
+      await vi.waitFor(() => expect(mock.signals.map(s => s.channel)).toContain('tasks'), { timeout: 2000 })
+    }
+  })
+
   it('names the worktree as the page sent it, and the project of the same folder', async () => {
     await startProjectWatchers(mock.projects)
     await ensureWorktreeWatched(join(root, 'c'), { project: 'a', worktree: '/link/c' })

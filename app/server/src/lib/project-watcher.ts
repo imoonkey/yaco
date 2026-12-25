@@ -34,6 +34,10 @@ const WT = escapeRe(WORKTREES_DIR)
 const WORKTREE_SLUG_RE = new RegExp(`^${WT}/[^/]+$`)
 const TASK_PATH_RE = new RegExp(`(^|/)${escapeRe(TASKS_DIR)}/(?!.*\\.lock\\.d(/|$))`)
 
+const LINKED_GIT_RE = /^\.git\/worktrees\/([^/]+)\//
+/** What a commit, a merge or a rebase moves, in each checkout of the repository. */
+const BRANCH_RE = /^\.git\/(HEAD|packed-refs|refs\/heads\/.+|worktrees\/[^/]+\/HEAD)(?<!\.lock)$/
+
 /** A folder that moves away is one change, with no change of its own for what is in it. */
 function holds(rel: string, dir: string): boolean {
   return `${dir}/`.startsWith(`${rel}/`)
@@ -120,6 +124,12 @@ async function gitHomeOf(path: string): Promise<string | null> {
   const link = await readFile(join(path, '.git'), 'utf-8').catch(() => '') // a folder, or no repo
   const gitDir = /^gitdir: (.+)$/m.exec(link)?.[1]
   return gitDir ? /^(.+?)\/\.git\//.exec(resolve(path, gitDir))?.[1] ?? null : null
+}
+
+/** A page can show the flags of a worktree that nobody watches. */
+async function forgetLinkedDirty(root: string, id: string): Promise<void> {
+  const link = await readFile(join(root, '.git/worktrees', id, 'gitdir'), 'utf-8').catch(() => '') // it was removed
+  if (link) forgetDirty(dirname(resolve(root, '.git/worktrees', id, link.trim())))
 }
 
 const sessionTexts = new Map<string, string>()
@@ -241,6 +251,9 @@ export async function watchProject(project: Project): Promise<void> {
       debouncedEmit(channel, path)
       if (channel === 'filetree') debouncedEmit('git', path)
       if (holds(filename, WORKTREES_DIR)) debouncedEmit('worktrees', path)
+      const linked = LINKED_GIT_RE.exec(filename)
+      if (linked) void forgetLinkedDirty(path, linked[1])
+      if (BRANCH_RE.test(filename)) for (const flags of ['worktrees', 'tasks']) debouncedEmit(flags, path)
 
       if (TASK_PATH_RE.test(filename) || holds(filename, TASKS_DIR)) {
         debouncedEmit('tasks', path)
