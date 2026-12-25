@@ -49,8 +49,8 @@ Options:
 The YACO server starts the runs. When it was down or the computer slept, one run starts late,
 up to 12 hours after its time. A run whose time comes while the last one works is skipped.
 The sessions of the last 3 runs stay open. An older one is closed when it is done, unless you
-wrote to it, pinned it, have it open in a terminal or read it in the last day. Its conversation
-stays in the history.
+wrote to it, pinned it or have it open in a terminal. One that you read stays for a day after
+its end. The conversation stays in the history.
 `;
 
 const FLAG = { type: "boolean" } as const;

@@ -74,7 +74,7 @@ function ScheduleRow({ schedule, timeZone, onEdit, onChanged, onOpenSession }: {
           <span className="text-ui-md font-semibold text-[var(--sol-text-dark)]">{name}</span>
           {' '}{project} · {getProviderUi(provider).label}
         </button>
-        <div>{nextRun ? `Next ${formatTime(nextRun, timeZone)}` : !enabled ? 'Off' : lastRun ? 'No next time' : 'Missed'}</div>
+        <div>{nextRun ? `Next ${formatTime(nextRun, timeZone)}` : enabled ? 'Its time is over' : 'Off'}</div>
         <div><LastRun run={lastRun} timeZone={timeZone} onOpenSession={onOpenSession} /></div>
       </div>
       <button

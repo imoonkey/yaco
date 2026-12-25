@@ -28,8 +28,9 @@ async function isPinned(handle: string): Promise<boolean> {
   return Object.values(pinned).some((handles) => handles.includes(handle));
 }
 
-/** It can be open in Chat, which tmux does not know. */
-async function isReadToday({ handle, statusEnteredAt = "" }: SessionState): Promise<boolean> {
+/** It can be open in Chat, which tmux does not know. The mark has the time of the message, not of
+ * the read. */
+async function isReadAndNew({ handle, statusEnteredAt = "" }: SessionState): Promise<boolean> {
   const { sessionReadAt = {} } = await readUiState("unread-watermarks.json") as { sessionReadAt?: Record<string, number> };
   const isRead = Object.keys(sessionReadAt).some((key) => key.endsWith(`::${handle}`));
   return isRead && Date.now() - Date.parse(statusEnteredAt) < READ_STAYS_MS;
@@ -47,7 +48,7 @@ export async function isInUse(session: SessionState): Promise<boolean> {
   return isAttached(session.handle)
     || readStates().some(({ parentSession }) => parentSession === session.handle)
     || await isPinned(session.handle)
-    || await isReadToday(session)
+    || await isReadAndNew(session)
     || await hasBackgroundWork(session);
 }
 
