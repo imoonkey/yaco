@@ -62,6 +62,8 @@ Claude does not wait for its hooks. In 2 of 10 recorded permissions the `Permiss
 
 Text is compared row by row, in display columns: a Chinese character or an emoji takes two. Only at the end of a row that has no room can the TUI have dropped one space, moved it to the next row, or cut a word. The comparison covers the question, all labels and descriptions, the headers and single or multi select.
 
+**The pane beside a dialog.** On a wide terminal Claude 2.1.358 shows the changed files in a pane on the right. While a dialog is open, its edge `│` is in the same column of each row, from the first to the last. `withoutSidePane` (`screen-text.ts`) cuts the capture there, in `captureScreen` and in the capture of the server. Without a dialog the input box has the whole width, so nothing is cut. A wrong cut can only make a text not match.
+
 ## Permissions
 
 `readPermission(screen, provider)` reads the permission dialogs, as strictly, and `showsPermission` compares one with the request of a record. A key here lets a command run, so each doubt goes to Terminal.

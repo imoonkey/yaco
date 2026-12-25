@@ -145,6 +145,13 @@ describe.skipIf(spawnSync('tmux', ['-V']).status !== 0)('the target of a command
     await vi.waitFor(() => expect(tmux('capture-pane', '-p', '-t', pane)).toBe('^['))
   })
 
+  it('has a screen without the pane of changed files beside the conversation', async () => {
+    const pane = open('beside', project.path, `stty -echo; for i in $(seq 23); do echo 'agent│file'; done; printf 'agent│file'; exec cat`)
+    agent('beside', { pane })
+    await vi.waitFor(() => expect(tmux('capture-pane', '-p', '-t', pane).split('\n')).toEqual(Array(24).fill('agent│file')))
+    expect((await captureSessionScreen('beside')).trimEnd().split('\n')).toEqual(Array(24).fill('agent'))
+  })
+
   it('is the pane of the agent, not the one on the screen', async () => {
     const pane = open('mine', project.path, 'printf agent; exec cat -v')
     tmux('split-window', '-t', '=mine:', 'printf other; exec cat -v')

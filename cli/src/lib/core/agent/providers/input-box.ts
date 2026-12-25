@@ -4,6 +4,8 @@
 import { stripAnsi } from "../model.ts";
 import { displayWidth, showsText, WRAP_SLACK } from "./screen-text.ts";
 
+export { withoutSidePane } from "./screen-text.ts";
+
 export interface InputBox {
   text: string;
   placeholder: boolean;

@@ -15,6 +15,29 @@ export function displayWidth(text: string): number {
   return width;
 }
 
+const CELLS = /\x1b\][\s\S]*?(?:\x07|\x1b\\)|\x1b\[[\d;:?]*[A-Za-z]|[\s\S]/gu;
+const PANE_EDGE = "│";
+
+/** Claude shows the changed files in a pane beside a dialog, with an edge in the same column of
+ * each row. The colors of the pane stay: tmux writes only what changes from cell to cell. */
+export function withoutSidePane(rawScreen: string): string {
+  const rows = rawScreen.replace(/\n$/, "").split("\n");
+  if (!rows.every((row) => row.includes(PANE_EDGE))) return rawScreen;
+  const cells = rows.map((row) => {
+    let column = 0;
+    return row.match(CELLS)!.map((text) => {
+      const cell = { text, column, isShown: !text.startsWith("\x1b") };
+      if (cell.isShown) column += displayWidth(text);
+      return cell;
+    });
+  });
+  const edge = cells[0]!.find(({ text, column }) => text === PANE_EDGE
+    && cells.every((row) => row.some((cell) => cell.text === PANE_EDGE && cell.column === column)))?.column;
+  if (edge === undefined) return rawScreen;
+  const left = cells.map((row) => row.filter(({ column, isShown }) => !isShown || column < edge).map(({ text }) => text).join(""));
+  return `${left.join("\n")}\n`;
+}
+
 /** At the end of a row the TUI can have dropped one space or moved it to the next row, but only
  * where the next word did not fit. It cuts a word only where the row was full, or after a
  * hyphen. */
