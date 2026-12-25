@@ -272,8 +272,12 @@ function claudeToolUse(block: Json): ChatContent[] {
   )];
 }
 
-/** What the user decided. A refusal is another record. */
-function claudeAnswers(result: Json): ChatContent[] {
+const REFUSAL = /^The user doesn't want to proceed[^\n]* the user said:\n([\s\S]*?)(?:\n\nNote: |$)/;
+
+/** What the user decided in a dialog. */
+function claudeAnswers(block: Json, result: Json): ChatContent[] {
+  const reason = block.is_error === true && REFUSAL.exec(blockText(block.content))?.[1];
+  if (reason) return message("info", `Refused: ${reason}`);
   if (typeof result?.plan === "string") return message("info", "Plan approved");
   if (!Array.isArray(result?.questions) || typeof result.answers !== "object") return [];
   return Object.entries(result.answers ?? {}).flatMap(([question, answer]) => message("info", `${question} → ${String(answer)}`));
@@ -362,7 +366,7 @@ function claudeContents(e: Json): ChatContent[] {
       const results = Array.isArray(content) ? content.filter((b) => b?.type === "tool_result") : [];
       const typed = Array.isArray(content) ? content.filter((b) => b?.type !== "tool_result") : content;
       return [
-        ...results.flatMap((b) => [claudeToolResult(b, e.toolUseResult), ...claudeAnswers(e.toolUseResult), ...claudeSubagentState(b.tool_use_id, e.toolUseResult)]),
+        ...results.flatMap((b) => [claudeToolResult(b, e.toolUseResult), ...claudeAnswers(b, e.toolUseResult), ...claudeSubagentState(b.tool_use_id, e.toolUseResult)]),
         ...claudeUserText(userText(typed)),
       ];
     }

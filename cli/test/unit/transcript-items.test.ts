@@ -321,6 +321,14 @@ describe("claude records", () => {
     expect(result("User rejected tool use")).toMatchObject([{ kind: "tool_result" }]);
   });
 
+  it("a refusal: the words of the user", () => {
+    const refuse = (content: string) => claudeUser([{ type: "tool_result", tool_use_id: "toolu_1", content, is_error: true }], { toolUseResult: `Error: ${content}` });
+    const REJECTED = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. …).";
+    expect(refuse(`${REJECTED} To tell you how to proceed, the user said:\nuse Postgres,\nnot files\n\nNote: The user's next message may contain a correction.`))
+      .toMatchObject([{ kind: "tool_result" }, { kind: "info", text: "Refused: use Postgres,\nnot files" }]);
+    expect(refuse(`${REJECTED} STOP what you are doing.\n\nNote: x`)).toMatchObject([{ kind: "tool_result" }]);
+  });
+
   it("queued command: same as the user record with that text", () => {
     expect(queued({ prompt: "also run lint", commandMode: "prompt", origin: { kind: "human" } }))
       .toEqual([{ kind: "user", text: "also run lint" }]);
