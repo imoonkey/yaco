@@ -501,7 +501,7 @@ export class AttentionEngine {
       item.interrupt = this.liveEdgeGenerations.has(item.generation)
       surfaced.add(item.generation)
     }
-    const waiting = this.markNews(snapshot, projected.ready, alertGenerations(events))
+    const waiting = this.markNews(snapshot, projected.ready, alertGenerations({ events, sessions: snapshot.sessions }))
     for (const [generation, type] of this.liveEdgeGenerations) {
       if (waiting.has(generation) || (!surfaced.has(generation) && ACT_TYPES.has(type))) continue
       this.liveEdgeGenerations.delete(generation)
