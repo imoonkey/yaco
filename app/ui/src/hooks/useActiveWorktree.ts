@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { store } from '../lib/storage'
 import { useProjectWorktrees, type WorktreeInfo } from './useProjectWorktrees'
@@ -40,7 +40,8 @@ export function useActiveWorktree(project: string): {
     if (!project) return
     saveWorktree(project, activeWorktree)
   }, [project, activeWorktree])
-  useEffect(() => {
+  // Before the other effects: an offer of a draft (`useGoneDrafts`) must come on top of it.
+  useLayoutEffect(() => {
     if (gone) toast(`The worktree ${gone.split('/').pop()} is gone. This is the main folder`, { id: `gone:${gone}` })
   }, [gone])
   // An old list without the active one would show the primary as the active one.

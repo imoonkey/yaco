@@ -51,6 +51,8 @@ for (const device of ['desktop', 'phone'] as Device[]) {
       await expect(current).toContainText('rebasing', { timeout: 5_000 })
       const change = page.locator('[data-testid="git-change-item"][data-change-path="math.js"]')
       await expect(change.getByTitle('Conflict: both sides changed it')).toHaveText('C')
+      const name = current.getByText('task/docs')
+      expect((await name.boundingBox())!.width).toBeGreaterThan(45)
       await shot(page, 'conflict')
 
       writeFileSync(join(tree, 'math.js'), 'both\n')
@@ -78,6 +80,7 @@ for (const device of ['desktop', 'phone'] as Device[]) {
       const offer = page.locator('[data-sonner-toast]').filter({ hasText: 'Your edits of README.md were not saved' })
       await expect(offer).toBeVisible()
       await expect(text).toContainText('fixture')
+      await offer.getByRole('button', { name: 'Copy' }).click({ trial: true }) // On top of the other one.
       await shot(page, 'gone')
       await page.reload()
       await offer.getByRole('button', { name: 'Copy' }).click()
