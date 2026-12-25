@@ -127,7 +127,7 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
         await page.waitForTimeout(2500) // Longer than the debounce of the attention engine.
         expect(events()).toEqual([])
         session.hook('Stop', 'A')
-        expect(readdirSync(join(requireEphemeralHome(), 'running', session.name))).toEqual([])
+        expect(readdirSync(join(requireEphemeralHome(), 'running', session.name)).filter(file => file !== 'background.json')).toEqual([])
         await expect.poll(() => events().length).toBe(1) // The turn that ended, so the look above can see one.
       })
     })

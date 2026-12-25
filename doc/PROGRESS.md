@@ -1,3 +1,10 @@
+## 2026-12-25: Codex in Chat
+
+- "1 shell" in the status bar for a command of Codex that goes on after its turn. A Stop ends the turn of Codex and not its command, and nothing in Chat said so.
+- A command row starts with what the command does: `cd`, variables and `set -e` before it are left out, also in the working row. 4 of 10 commands of Codex began with one that was shown.
+- A web call of Codex is "WebSearch", "WebFetch" or "Find in page" with its words, in place of JSON. A wait for subagents has no row.
+- -> See: [state-contract.md](main/cli/state-contract.md#shells-of-codex), [providers.md](main/cli/providers.md#chat-transcript)
+
 ## 2026-12-25: Take a message back, choose the model
 
 - A prompt of Claude that is stopped before its first output is in the draft again. "Edit" on a message that waits brings all that wait back (`yaco agent take-back`). When the terminal keeps the text, Chat says so and the message stays.

@@ -579,7 +579,7 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 | `user` starting `<task-notification>` | `notice` with its `<summary>`; of a subagent also a `subagent_state`, and `finished` with the `callId` when it is done |
 | `user` starting `[Request interrupted by user` | `interrupted` |
 | `user` `tool_result` block | `tool_result`; with `diff` when `toolUseResult.structuredPatch` has hunks. A new file (`type` `create`) has its content as added lines. `exitCode` when the first line of an error is "Exit code N". With `toolUseResult.agentId`, `.resumedAgentId`, or `.task_type` `local_agent` (a `TaskStop`) also a `subagent_state` |
-| `assistant` `tool_use` block of `Bash` | `tool` with the `description` as `summary` and `isDescribed`, else with the command without a `cd` before it |
+| `assistant` `tool_use` block of `Bash` | `tool` with the `description` as `summary` and `isDescribed`, else with the command without the `cd`, variables and `set` before it (`command-summary.ts`) |
 | `assistant` `tool_use` block of `Agent` (old name `Task`) | `subagent` in place of `tool` |
 | `assistant` `text` / `tool_use` / `thinking` block | `assistant` / `tool` / `assistant` when the record has `thinkingDisplay: "updates"` (the text that the terminal shows between tool calls), else `thought`; none without text, which is most of it. With `isApiErrorMessage`, text is a `notice` with `isError`. `AskUserQuestion` gives only the formatted question as `assistant`, and its result an `info` "question → answer" for each question. `ExitPlanMode` gives the plan as `assistant`, and its result an `info` "Plan approved". A result with the words of a user who refused a call also gives an `info` "Refused: …" |
 | `attachment` / `queued_command` | as a `user` record with that text; an `origin` of kind `peer` gives `agent`, another one with `isMeta` none. A message taken up mid-turn is logged **only** here; one that waits for the end of the turn is logged only as `user` |
@@ -600,7 +600,7 @@ A call is logged when it is complete, so each `tool` has a `tool_result`, if onl
 | `item_completed` / `Reasoning` | `thought` with its summary; none without one |
 | `item_completed` / `CommandExecution` | `tool` (run, without the `bash -lc` wrapper) + `tool_result` with `exitCode` and `durationMs`; error if the exit code is not 0. A declined one has no output or code: its text is the status |
 | `item_completed` / `FileChange` | `tool` (edit; file names) + `tool_result` with one `diff` of all files, each under a heading; for several files, `files` has the counts of each. An added or deleted file counts all its lines |
-| `item_completed` / `McpToolCall`, `Extension`, `ImageView`, `CollabAgentToolCall` | `tool` + `tool_result`. The data of a generated picture is left out; its path is an argument |
+| `item_completed` / `McpToolCall`, `Extension`, `ImageView`, `CollabAgentToolCall` | `tool` + `tool_result`. The data of a generated picture is left out; its path is an argument. A `web.search` is `WebSearch`, `WebFetch` or `Find in page` by its action; one that does not say what it did has the title of its first result. A completed `wait` gives nothing: the rows of the subagents say it |
 | `item_completed` / `ContextCompaction` | `notice` "Conversation compacted" |
 | `item_completed` / `SubAgentActivity` | `started`: `subagent` and `subagent_state`; `completed`, `interrupted`, `interacted`: `subagent_state` |
 | `item_completed` / another type | `info` "Not shown: <type>" |
