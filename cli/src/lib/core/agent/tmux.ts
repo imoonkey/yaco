@@ -1,7 +1,9 @@
-import { execFileSync, execSync } from "child_process";
+import { execFileSync, execSync, spawnSync } from "child_process";
 import { readFileSync } from "fs";
+import { basename } from "path";
 import { cgroupEscapePrefix, cgroupLeaf, LIST_SESSIONS, needsCgroupEscape, paneTarget, parseSessions, tmuxFolder, type TmuxSession } from "./tmux-escape.ts";
 import { hasEnded, readState } from "./session-state.ts";
+import type { SessionState } from "./model.ts";
 import { readProcesses, type ProcessInfo } from "./processes.ts";
 import { listProviders } from "./providers/index.ts";
 import { shellEscape } from "./providers/shell-escape.ts";
@@ -118,6 +120,20 @@ export function checkSessionAlive(handle: string): boolean | null {
  * as dead. The process table is global: a live PID forbids the delete of a state file. */
 export function isProcessAlive(pid: number | undefined | null): boolean {
   return Boolean(pid && pid > 0 && isPidAlive(pid));
+}
+
+const AGENT_START_MAX_MS = 60_000;
+
+/** As `isProcessAlive`, but without a zombie, and without a later process that has the same PID. */
+export function isAgentRunning({ pid, provider, createdAt }: Pick<SessionState, "pid" | "provider" | "createdAt">): boolean {
+  if (!isProcessAlive(pid)) return false;
+  const { stdout } = spawnSync("ps", ["-o", "stat=,lstart=,comm=", "-p", String(pid)], {
+    encoding: "utf-8", timeout: EXEC_TIMEOUT_MS, env: { ...process.env, LC_ALL: "C" },
+  });
+  const [, stat, startedAt, command] = /^\s*(\S+)\s+(\S+\s+\S+\s+\d+\s+\S+\s+\d+)\s+(.+?)\s*$/.exec(stdout ?? "") ?? [];
+  if (!stat || stat.startsWith("Z")) return false;
+  const executable = listProviders().find(({ id }) => id === provider)?.executable;
+  return basename(command!) === executable && Date.parse(startedAt!) <= Date.parse(createdAt) + AGENT_START_MAX_MS;
 }
 
 export function ensureTrueColorSupport(): void {

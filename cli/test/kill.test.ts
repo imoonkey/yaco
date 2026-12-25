@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -9,6 +11,7 @@ import {
 } from "../src/lib/core/agent/session-state.ts";
 import { handleAgent } from "../src/commands/agent/index.ts";
 import { kill, killAll } from "../src/commands/agent/kill.ts";
+import { reclaimRequestedHandleIfDead } from "../src/commands/agent/start.ts";
 
 // ---------------------------------------------------------------------------
 // Mock state
@@ -55,6 +58,48 @@ describe("kill", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     rmSync(home, { recursive: true, force: true });
+  });
+
+  it("keeps an agent that runs where this tmux cannot see it, and so does a start with its name", async () => {
+    symlinkSync("/bin/bash", join(home, "claude"));
+    const agent = spawn(join(home, "claude"), ["-c", "echo ready; read"], { stdio: ["pipe", "pipe", "ignore"] });
+    try {
+      await once(agent.stdout!, "data");
+      const handle = `${testPrefix}-other-server`;
+      const state = makeState(handle, { pid: agent.pid!, createdAt: new Date().toISOString() });
+      writeState(state);
+      tmux.aliveResult = () => false;
+
+      expect(() => kill(handle)).toThrow(expect.objectContaining({ code: "CONFLICT", message: expect.stringContaining(String(agent.pid)) }));
+      reclaimRequestedHandleIfDead(handle);
+      expect(readState(handle)).toEqual(state);
+
+      // After a restart of the computer the pid can belong to another program, or to another agent.
+      for (const other of [{ provider: "codex" }, { createdAt: "2026-01-01T00:00:00.000Z" }]) {
+        writeState({ ...state, ...other });
+        kill(handle);
+        expect(readState(handle)).toBeNull();
+      }
+    } finally {
+      agent.kill("SIGKILL");
+    }
+  });
+
+  it("a zombie is no running agent", async () => {
+    symlinkSync("/bin/bash", join(home, "claude"));
+    // The shell becomes a program that does not reap its child.
+    const parent = spawn("bash", ["-c", `"${home}/claude" -c exit & echo $!; exec sleep 30`], { stdio: ["ignore", "pipe", "ignore"] });
+    try {
+      const [pid] = await once(parent.stdout!, "data");
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      const handle = `${testPrefix}-zombie`;
+      writeState(makeState(handle, { pid: Number(pid), createdAt: new Date().toISOString() }));
+      tmux.aliveResult = () => false;
+      kill(handle);
+      expect(readState(handle)).toBeNull();
+    } finally {
+      parent.kill("SIGKILL");
+    }
   });
 
   it("kills live tmux session and deletes state", () => {

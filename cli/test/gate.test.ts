@@ -199,6 +199,13 @@ describe("runGate (stubbed gate.sh)", () => {
     expect(git(repo, "status", "--porcelain").stdout).toBe("");
   });
 
+  it.each([true, false])("a base that is no commit is NOT_FOUND, gate.sh there: %s", (hasScript) => {
+    if (hasScript) writeStubGate(repo, { json: ALL_SKIP, exit: 0 });
+    for (const base of ["nope", "--help"]) {
+      expect(() => runGate(repo, { base })).toThrow(expect.objectContaining({ code: "NOT_FOUND", message: expect.stringContaining(base) }));
+    }
+  });
+
   it("defaults base to merge-base(HEAD, main) when --base omitted", () => {
     // Diverge onto a branch so merge-base != HEAD.
     const forkPoint = git(repo, "rev-parse", "HEAD").stdout.trim();

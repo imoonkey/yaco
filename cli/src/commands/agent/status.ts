@@ -287,7 +287,7 @@ const asks = ({ status, blockReason, notice }: Pick<RuntimeSessionState, "blockR
   status !== "blocked" ? "" : clampNotice([blockReason, notice].filter(Boolean).join(": ") || "see `yaco agent capture`", ASKS_MAX);
 
 export function renderStatus(resolved: WithContext<RuntimeSessionState>): string {
-  const project = resolveProjectForPath(resolved.sessionPath, readProjects());
+  const project = resolveProjectForPath(resolved.sessionPath, knownProjects());
   const rows: [string, string | number | undefined][] = [
     ["handle", resolved.handle],
     ["status", resolved.status],
@@ -325,6 +325,15 @@ interface ListOptions {
   reconcile?: boolean;
 }
 
+/** The project is only a label here: a damaged list of them must not hide the sessions. */
+function knownProjects(): ProjectRef[] {
+  try {
+    return readProjects();
+  } catch {
+    return [];
+  }
+}
+
 /** A live session outside of all projects still gets a row. */
 function deriveProject(sessionPath: string, projects: ProjectRef[]): ProjectRef {
   return resolveProjectForPath(sessionPath, projects)
@@ -353,7 +362,7 @@ export async function list(options: ListOptions = {}): Promise<WithContext<Agent
     s => s.status === "crashed" || !confirmedDead(probe.alive(s.handle), s),
   );
 
-  const projects = readProjects();
+  const projects = knownProjects();
   const rows: Promise<WithContext<AgentSessionRow>>[] = [];
   for (const session of liveSessions) {
     const resolved = options.reconcile
@@ -370,7 +379,7 @@ export async function list(options: ListOptions = {}): Promise<WithContext<Agent
 /** Only for a person: the rows of `--json` are all agents. */
 export function listUnmanaged(rows: AgentSessionRow[]): UnmanagedRow[] {
   const agents = new Set(rows.map(({ name }) => name));
-  const projects = readProjects();
+  const projects = knownProjects();
   return listTmuxSessions()
     .filter(({ name, hidden }) => !hidden && !agents.has(name) && !existsSync(join(shellSessionsDir(), `${name}.json`)))
     .map(({ name, path }) => ({ name, project: deriveProject(path, projects).name }));

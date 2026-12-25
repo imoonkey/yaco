@@ -16,7 +16,7 @@ import { withLockSync } from "../task/lock.ts";
 
 const LOCK_TIMEOUT_MS = 5000;
 
-export function readProjectsToChange(): Project[] {
+export function readRegistry(): Project[] {
   try {
     return readProjects();
   } catch (e) {
@@ -31,7 +31,7 @@ export function readProjectsToChange(): Project[] {
 export function updateProjects(change: (projects: Project[]) => Project[] | null): Project[] | null {
   const file = registryTarget();
   return withLockSync(file, () => {
-    const projects = change(readProjectsToChange());
+    const projects = change(readRegistry());
     if (projects) writeProjects(file, projects);
     return projects;
   }, { timeoutMs: LOCK_TIMEOUT_MS, command: "yaco project" });

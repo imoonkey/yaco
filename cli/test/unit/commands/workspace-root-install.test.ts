@@ -34,6 +34,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { runCli } from "../../helpers/cli-process.ts";
 import { runInstall } from "../../../src/commands/install.ts";
 
 const ORIG = {
@@ -153,6 +154,12 @@ describe("the workspace-root install links packages/*", () => {
 
     expect(r.actions).toContain(`npm install in ${repoRoot}`);
     expect(sidecarLink(repoRoot)).toBe(realpathSync(join(repoRoot, "packages", "sidecar")));
+  }, 120_000);
+
+  it("--json leaves the words of npm out of stdout", () => {
+    const flags = ["--skip-hooks", "--no-registry", "--skip-links", "--skip-doctor", "--repo", repoRoot, "--json"];
+    const r = runCli(["install", ...flags], { cwd: repoRoot, env: { ...process.env } });
+    expect(JSON.parse(r.stdout).data.actions).toContain(`npm install in ${repoRoot}`);
   }, 120_000);
 
   it("installing in the app member alone does NOT link it — the regression this replaced", async () => {

@@ -38,7 +38,8 @@ Flags for 'move':
   --dry-run     Compute the plan and report what would change without
                 touching any file. Recommended on first run.
   --force       Skip the pre-flight refusals (<new-path> must exist,
-                <old-path> must not exist). Use only when the operator
+                <old-path> must not exist, no live Codex session
+                writes to a log of the move). Use only when the operator
                 knows the on-disk state.
   --json        Emit the {ok,data}/{ok,error} envelope
 

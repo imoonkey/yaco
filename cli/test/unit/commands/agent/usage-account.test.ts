@@ -452,6 +452,34 @@ describe("autosave of the live login", () => {
     utimesSync(live(w), then, then);
   }
 
+  it("a switch during a refresh of the live login does not lose the new token", async () => {
+    const w = makeWorld();
+    w.env["YACO_ACCOUNT_LOCK_TIMEOUT_MS"] = "20000";
+    const live = join(w.root, "codex", "auth.json");
+    put(live, codexAuth("a"));
+    put(profile(w, "codex", "a@example.com"), codexAuth("a"));
+    put(profile(w, "codex", "b@example.com"), codexAuth("b"));
+    put(join(w.root, "rotated.json"), codexAuth("a", 2));
+    // As the real one: it stores a new token only over the login that it refreshed.
+    fake(w, "codex", "#!/bin/bash\n" + `cd "${w.root}"; touch began; sleep 1.5\n` +
+      "grep -q cx-refresh-a-1 codex/auth.json && cp rotated.json codex/new && mv codex/new codex/auth.json\n" +
+      `echo '${RATE_LIMITS}'\ncat > /dev/null\n`);
+    const read = spawn(process.execPath, [CLI_ENTRY, "agent", "usage", "codex", "--fresh", "--json"], { env: w.env, stdio: "ignore" });
+    const ended = new Promise((resolve) => read.once("exit", resolve));
+    while (!existsSync(join(w.root, "began"))) await new Promise((r) => setTimeout(r, 20));
+
+    const use = () => runCli(["agent", "account", "use", "codex", "b@example.com", "--json"], { env: w.env });
+    const first = use();
+    await ended;
+    if (first.status !== 0) {
+      expect(JSON.parse(first.stderr).error.message).toContain("retry");
+      expect(use().status).toBe(0);
+    }
+
+    expect(readJson(live).tokens.refresh_token).toBe("cx-refresh-b-1");
+    expect(readJson(profile(w, "codex", "a@example.com")).tokens.refresh_token).toBe("cx-refresh-a-2");
+  });
+
   it("creates a profile for a new login", () => {
     const w = codexWorld();
     login(w, codexAuth("new"));

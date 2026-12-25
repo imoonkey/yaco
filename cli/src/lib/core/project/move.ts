@@ -1,8 +1,7 @@
 /** -> See: `doc/main/cli/providers.md#project-move` */
 
-import { readProjects, type Project } from "../paths/index.ts";
 import { normalizePath } from "../paths/project-registry.ts";
-import { updateProjects } from "./registry.ts";
+import { readRegistry, updateProjects } from "./registry.ts";
 import { listStateHandles, readState, statePath, updateState } from "../agent/session-state.ts";
 import { getProvider, listProviders } from "../agent/providers/index.ts";
 import type {
@@ -95,14 +94,8 @@ function planSessions(inputs: ProjectMoveInputs): SessionPlanItem[] {
 }
 
 function planRegistry(inputs: ProjectMoveInputs): RegistryPlanItem[] {
-  let projects: Project[];
-  try {
-    projects = readProjects();
-  } catch {
-    return [];
-  }
   const items: RegistryPlanItem[] = [];
-  for (const p of projects) {
+  for (const p of readRegistry()) {
     const next = translatePath(p.path, inputs.oldPath, inputs.newPath, inputs.mode);
     if (next === null || next === p.path) continue;
     items.push({ id: p.name, oldPath: p.path, newPath: next });
@@ -159,6 +152,9 @@ export function applyPlan(plan: MovePlan): MoveCounts {
   }
   return counts;
 }
+
+export const liveWriters = (plan: MovePlan): string[] =>
+  plan.providers.flatMap((item) => getProvider(item.provider).projectMove?.liveWriters?.(item) ?? []);
 
 export function renderProviderSections(plan: MovePlan): string[] {
   const lines: string[] = [];

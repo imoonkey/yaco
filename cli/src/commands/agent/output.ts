@@ -9,7 +9,7 @@ import {
   type FollowFrame,
 } from "../../lib/core/agent/providers/follow.ts";
 import { hasPrompt, wentOn } from "../../lib/core/agent/providers/last-turn.ts";
-import { isTurnRecord, turnErrorOf, type TurnError } from "../../lib/core/agent/providers/turn-error.ts";
+import { isTurnRecord, turnEndOf, type TurnEnd } from "../../lib/core/agent/providers/turn-end.ts";
 import type { AgentOutputEvent, OutputCursor, ProviderOutput } from "../../lib/core/agent/providers/types.ts";
 import { validateName, type SessionState } from "../../lib/core/agent/model.ts";
 import { assertStarted } from "../../lib/core/agent/startup-screen.ts";
@@ -177,8 +177,8 @@ const WAIT_POLL_MS = 250;
 const STARTUP_CHECK_MS = 2000;
 /** The last line of a session that ended can still be on its way to the log. */
 const DRAIN_POLLS = 4;
-/** The user, or a message that waited, can go on after a failed turn. */
-const TURN_ERROR_SETTLE_MS = 5000;
+/** The user, or a message that waited, can go on after a turn without an answer. */
+const TURN_END_SETTLE_MS = 5000;
 
 /** Call it BEFORE the send, or a fast reply is lost. Without a log the wait reads from the start
  * and takes only an answer from now on: a resumed Codex session names its old log at its first
@@ -281,7 +281,7 @@ export async function waitForAgentCompletion(
 
   let firstEvent: AgentOutputEvent | undefined;
   let eventEnd = 0;
-  let turnError: (TurnError & { seenAt: number }) | undefined;
+  let turnEnd: (TurnEnd & { seenAt: number }) | undefined;
   let endReason: FollowEndReason | undefined;
   let drainedNoFinal = false;
   let drainLeft = DRAIN_POLLS;
@@ -290,7 +290,7 @@ export async function waitForAgentCompletion(
   // `followOutput` sleeps only at the end of the log.
   const onCaughtUp = async (ms: number) => {
     movedTo = await newLog();
-    if (firstEvent || movedTo || (turnError && now() - turnError.seenAt >= TURN_ERROR_SETTLE_MS)) {
+    if (firstEvent || movedTo || (turnEnd && now() - turnEnd.seenAt >= TURN_END_SETTLE_MS)) {
       signal.aborted = true;
       return;
     }
@@ -341,12 +341,12 @@ export async function waitForAgentCompletion(
     sourcePath: path,
     startOffset: from,
     classify: (line) => {
-      const error = turnErrorOf(line);
-      if (error) {
-        if (!isOldRecord(line) && !isOfRunBefore(line)) turnError = { ...error, seenAt: now() };
+      const end = turnEndOf(line);
+      if (end) {
+        if (!isOldRecord(line) && !isOfRunBefore(line)) turnEnd = { ...end, seenAt: now() };
         return null;
       }
-      if (turnError && isTurnRecord(line)) turnError = undefined;
+      if (turnEnd && isTurnRecord(line)) turnEnd = undefined;
       const event = output.classifyLine(line);
       return event && !isOldRecord(line) ? event : null;
     },
@@ -394,10 +394,17 @@ export async function waitForAgentCompletion(
       text: firstEvent.text,
     };
   }
-  if (turnError) {
+  if (turnEnd?.kind === "interrupted") {
     throw new CliError(
-      turnError.isRateLimit ? ErrCode.RATE_LIMIT : ErrCode.IO,
-      `the turn of "${handle}" failed: ${turnError.text}`,
+      ErrCode.CONFLICT,
+      `the turn of "${handle}" was interrupted, and gives no answer. For the next one: yaco agent wait ${handle} --idle`,
+      { reason: "TURN_INTERRUPTED" },
+    );
+  }
+  if (turnEnd) {
+    throw new CliError(
+      turnEnd.isRateLimit ? ErrCode.RATE_LIMIT : ErrCode.IO,
+      `the turn of "${handle}" failed: ${turnEnd.text}`,
       { reason: "TURN_FAILED" },
     );
   }

@@ -216,7 +216,7 @@ export async function promptSourceOf(path: string, promptId: string): Promise<st
   return null;
 }
 
-function claudeUserInterrupt(content: unknown): boolean {
+export function claudeUserInterrupt(content: unknown): boolean {
   if (typeof content === "string") return content.startsWith("[Request interrupted by user");
   if (!Array.isArray(content)) return false;
   return content.some((block) => {

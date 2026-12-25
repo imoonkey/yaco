@@ -62,6 +62,7 @@ emits the result on stdout, exit code carrying the verdict:
 | some check `fail` | `{"ok":false,"data":{…}}` | (gate.sh progress, streamed) | `1` |
 | no `scripts/gate.sh` | `{"ok":true,"data":{…all skip}}` | empty | `0` |
 | couldn't run (not a repo / unborn HEAD with a script) | empty | `{"ok":false,"error":{code:"ENV"…}}` | `3` |
+| `--base` is no commit | empty | `{"ok":false,"error":{code:"NOT_FOUND"…}}` | `1` |
 | no merge base with `main`, or `gate.sh` gave no valid JSON | empty | `{"ok":false,"error":{code:"IO" or "INTERNAL"…}}` | not `0` |
 
 `ok` mirrors the verdict in BOTH the green and red cases so a caller reads `ok`

@@ -548,6 +548,38 @@ export async function useAccount(provider: string, query: string): Promise<UseRe
   }
 }
 
+/** The profile lock of the live login, for a read in which the provider can refresh it: a switch
+ * waits for that lock before it saves the login. Without a lock when it cannot be had, because the
+ * numbers must still come. Only the profile lock, or this and a switch could wait for each other. */
+export async function withLiveProfile<T>(provider: string, fn: () => Promise<T>): Promise<T> {
+  const nameOfLive = (): string | undefined => {
+    try {
+      const live = readLive(provider);
+      return live && nameFor(provider, live);
+    } catch {
+      return undefined;
+    }
+  };
+  const deadline = lockDeadline();
+  for (let name = nameOfLive(); name !== undefined;) {
+    let unlock: () => void;
+    try {
+      unlock = await lock(provider, [name], deadline);
+    } catch {
+      if (stopRequested()) throw new CliError(ErrCode.LOCK, "stopped by a signal");
+      break;
+    }
+    try {
+      const now = nameOfLive(); // A switch can end during the wait.
+      if (now === name) return await fn();
+      name = now;
+    } finally {
+      unlock();
+    }
+  }
+  return fn();
+}
+
 /** Never copies the live login: a refresh of the copy takes the token away from the sessions that run.
  * When a new token cannot be written back, the temporary home is its only copy and stays. The profile
  * lock is held to the end, so that no switch comes between. */

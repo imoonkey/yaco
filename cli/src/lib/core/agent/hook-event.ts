@@ -332,10 +332,12 @@ async function idleFinalMessage(state: SessionState, input: HookInput, isFailure
   if (state.provider === "claude" && input.transcript_path) {
     if (!isFailure) return lastFinalFromTranscript(input.transcript_path, claudeOutput().classifyLine);
     // An answer or an error before the last prompt is of an older turn.
-    const { isTurnRecord, turnErrorOf } = await import("./providers/turn-error.ts");
+    const { isTurnRecord, turnEndOf } = await import("./providers/turn-end.ts");
     let failure: string | null = null;
     await lastFinalFromTranscript(input.transcript_path, (line) => {
-      failure = turnErrorOf(line)?.text ?? (isTurnRecord(line) ? null : failure);
+      const end = turnEndOf(line);
+      if (end?.kind === "failed") failure = end.text;
+      else if (isTurnRecord(line)) failure = null;
       return null;
     });
     return failure;

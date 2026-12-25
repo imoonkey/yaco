@@ -6,7 +6,7 @@ import type { Readable } from "node:stream";
 import { CliError, ErrCode } from "../../errors.ts";
 import { usageCacheFile } from "../../paths/yaco-home.ts";
 import { writePrivateJson } from "../../replace-file.ts";
-import { autosaveAccount, credentialFile, liveHome, profileFile, stopRequested, withProfile } from "../accounts.ts";
+import { autosaveAccount, credentialFile, liveHome, profileFile, stopRequested, withLiveProfile, withProfile } from "../accounts.ts";
 import { refreshCommand } from "./refresh-command.ts";
 
 export interface UsageWindow {
@@ -670,10 +670,17 @@ function byWindowOrder(a: UsageWindow, b: UsageWindow): number {
   return (a.scope ?? "").localeCompare(b.scope ?? "");
 }
 
+interface ReadOptions {
+  fresh: boolean;
+  account?: string;
+  /** The caller has the lock of the live profile. */
+  isLocked?: boolean;
+}
+
 async function quotaOf(
   provider: string,
   probeHome: (home: string, live: boolean) => Promise<Quota>,
-  opts: { fresh: boolean; account?: string },
+  opts: ReadOptions,
 ): Promise<ProviderUsage> {
   const { account } = opts;
   // Before the probe: after a new login during it, the numbers of the old account would get the
@@ -699,12 +706,15 @@ async function quotaOf(
     }
   };
   if (account === undefined) {
-    const usage: ProviderUsage = { provider, ...(await probe(liveHome(provider), true)), checkedAt: new Date().toISOString() };
+    const read = () => probe(liveHome(provider), true);
+    // Claude is only asked, and never refreshes the live login here.
+    const quota = provider === "codex" && !opts.isLocked ? await withLiveProfile(provider, read) : await read();
+    const usage: ProviderUsage = { provider, ...quota, checkedAt: new Date().toISOString() };
     if (generation !== undefined) writeCache(usage, undefined, generation);
     return usage;
   }
   const { value, generation: written } = await withProfile(provider, account, async (home, live) => {
-    if (live) return readOne(provider, { fresh: opts.fresh });
+    if (live) return readOne(provider, { fresh: opts.fresh, isLocked: true });
     const current = opts.fresh ? undefined : credentialGeneration(profileFile(provider, account));
     if (current !== undefined) {
       const hit = cachedUsage(provider, account, current);
@@ -721,7 +731,7 @@ async function quotaOf(
   return usage;
 }
 
-async function readOne(provider: string, opts: { fresh: boolean; account?: string }): Promise<ProviderUsage> {
+async function readOne(provider: string, opts: ReadOptions): Promise<ProviderUsage> {
   const probe = PROBES[provider];
   if (!probe) {
     throw new CliError(ErrCode.INVALID, `provider does not report usage: ${provider}`);

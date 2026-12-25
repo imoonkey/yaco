@@ -105,6 +105,15 @@ describe("runInitLinks (pure)", () => {
     expect(() => runInitLinks(dir)).not.toThrow();
   });
 
+  it("changes nothing when CLAUDE.md goes through a link that it would replace", () => {
+    const dir = tempDir();
+    writeFileSync(join(dir, "rules.md"), "# rules\n");
+    symlinkSync("rules.md", join(dir, "AGENTS.md"));
+    symlinkSync("AGENTS.md", join(dir, "CLAUDE.md"));
+    expect(() => runInitLinks(dir)).toThrow(expect.objectContaining({ code: "CONFLICT", message: expect.stringContaining("AGENTS.md") }));
+    expect(readlinkSync(join(dir, "AGENTS.md"))).toBe("rules.md");
+  });
+
   it("refuses to overwrite a regular file at a target path", () => {
     const dir = withClaudeMd(tempDir());
     writeFileSync(join(dir, "AGENTS.md"), "real content\n", "utf-8");

@@ -4,7 +4,7 @@ import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { agentWrapperPath } from "../../lib/core/paths/yaco-home.ts";
 import { sleepSync } from "../../lib/core/sleep.ts";
 import { claudeJobOf } from "../../lib/core/agent/claude-job.ts";
-import { checkSessionAlive, getPanePid, hasSession, isProcessAlive, killSession } from "../../lib/core/agent/tmux.ts";
+import { checkSessionAlive, getPanePid, hasSession, isAgentRunning, isProcessAlive, killSession } from "../../lib/core/agent/tmux.ts";
 import { withSendLockSync } from "../../lib/core/agent/guarded-input.ts";
 import { deleteSession, hasEnded, listByPath, readState, readStates, sessionOwners } from "../../lib/core/agent/session-state.ts";
 import { validateName, type SessionState } from "../../lib/core/agent/model.ts";
@@ -53,6 +53,10 @@ function killOne(name: string, state: SessionState): void {
     const alive = hasEnded(state) || state.status === "crashed" ? false : checkSessionAlive(name);
     if (alive === null) {
       throw new Error(`Cannot determine tmux status for "${name}" — state preserved`);
+    }
+
+    if (!alive && state.status !== "crashed" && !hasEnded(state) && isAgentRunning(state)) {
+      throw new CliError(ErrCode.CONFLICT, `the agent of "${name}" runs (pid ${state.pid}), but this tmux server does not have it. Run the command without TMUX and TMUX_TMPDIR, or end that process first`);
     }
 
     const oldWrapper = alive ? oldWrapperPid(name, state) : null;

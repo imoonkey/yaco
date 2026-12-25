@@ -4,23 +4,27 @@ import { DatabaseSync } from "node:sqlite";
 import {
   closeSync,
   existsSync,
-  mkdirSync,
   openSync,
   readFileSync,
   readSync,
   readdirSync,
   renameSync,
+  rmdirSync,
   rmSync,
   statSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 
+import { CliError, ErrCode } from "../../errors.ts";
 import { encodeClaudeCwd } from "../../project/encode.ts";
 import { normalizePath } from "../../paths/project-registry.ts";
 import { translatePath } from "../../project/match.ts";
+import { isPidAlive } from "../../task/lock.ts";
+import { isResolvedSessionId } from "../model.ts";
+import { readStates } from "../session-state.ts";
 import { replaceFile } from "../../replace-file.ts";
 import { userHome } from "./provider-home.ts";
 import type {
@@ -148,6 +152,9 @@ function* lineBlocks(file: string): Generator<string> {
   }
 }
 
+const stopped = (what: string, e: unknown) =>
+  new CliError(ErrCode.IO, `${what}: ${(e as Error).message}. Correct this and run the same command again: it goes on with the rest`);
+
 /** The agent can work in more than one folder, and history finds a log by the last one that it
  * names. The mtime stays, because it gives the order of the logs of one session; an older last
  * `timestamp` wins, because `cp` and `rsync` change the mtime. */
@@ -174,6 +181,8 @@ function rewriteCwdInJsonl(file: string, { oldPath, newPath }: MovedPath): void 
       closeSync(out);
     }
     if (changed) renameSync(tmp, file);
+  } catch (e) {
+    throw stopped(`cannot rewrite ${file}`, e);
   } finally {
     rmSync(tmp, { force: true });
   }
@@ -231,6 +240,26 @@ function firstCwd(dir: string, files: string[]): string | null {
   return null;
 }
 
+function movedCwd(dir: string, entry: string, files: string[], inputs: ProjectMoveInputs): { oldCwd: string; newCwd: string } | null {
+  const { oldPath, newPath, mode } = inputs;
+  const next = (cwd: string) => {
+    const moved = translatePath(cwd, oldPath, newPath, mode);
+    return moved === cwd ? null : moved;
+  };
+  const cwd = firstCwd(dir, files);
+  if (cwd === null) return null;
+  const newCwd = next(cwd);
+  if (newCwd !== null) return { oldCwd: cwd, newCwd };
+  // A move that stopped in the middle: the first log has the new folder, and the name is the old one.
+  const oldCwd = translatePath(cwd, newPath, oldPath, mode);
+  if (oldCwd === null || oldCwd === cwd || encodeClaudeCwd(oldCwd) !== entry) return null;
+  const isLeft = (file: string) => {
+    const other = readFirstCwd(join(dir, file));
+    return other !== null && next(other) !== null;
+  };
+  return encodeClaudeCwd(cwd) !== entry || files.some(isLeft) ? { oldCwd, newCwd: cwd } : null;
+}
+
 function planClaudeProjects(inputs: ProjectMoveInputs): ClaudeProjectPlanItem[] {
   const root = join(providerHome(inputs, "claude", ".claude"), "projects");
   if (!existsSync(root)) return [];
@@ -251,38 +280,46 @@ function planClaudeProjects(inputs: ProjectMoveInputs): ClaudeProjectPlanItem[] 
     // The encoding of a folder name loses information, so only the `cwd` in a log tells the folder.
     const files = safeReaddir(dir).filter((f) => f.endsWith(".jsonl"));
     if (files.length === 0) continue;
-    const cwd = firstCwd(dir, files);
-    if (cwd === null) continue;
+    const cwds = movedCwd(dir, entry, files, inputs);
+    if (cwds === null) continue;
 
-    const nextCwd = translatePath(cwd, inputs.oldPath, inputs.newPath, inputs.mode);
-    if (nextCwd === null || nextCwd === cwd) continue;
-
-    const newDirName = encodeClaudeCwd(nextCwd);
-    const newDir = join(root, newDirName);
-    const merge = existsSync(newDir);
-
-    items.push({ oldDir: dir, newDir, oldCwd: cwd, newCwd: nextCwd, files, merge });
+    const newDir = join(root, encodeClaudeCwd(cwds.newCwd));
+    items.push({ oldDir: dir, newDir, ...cwds, files, merge: newDir !== dir && existsSync(newDir) });
   }
   return items;
 }
 
-function moveClaudeProjectDir(item: ClaudeProjectPlanItem, moved: MovedPath): void {
-  if (!item.merge) {
-    if (!existsSync(dirname(item.newDir))) mkdirSync(dirname(item.newDir), { recursive: true });
-    renameSync(item.oldDir, item.newDir);
-    for (const f of item.files) {
-      const abs = join(item.newDir, f);
-      rewriteCwdInJsonl(abs, moved);
+/** The logs first and the folder last, so that a second run finds what is left. Two paths can give
+ * the same folder name (`my_app`, `my-app`). */
+function moveClaudeProjectDir({ oldDir, newDir, files }: ClaudeProjectPlanItem, moved: MovedPath): void {
+  const isSame = oldDir === newDir;
+  for (const file of files) {
+    if (isSame || !existsSync(join(newDir, file))) rewriteCwdInJsonl(join(oldDir, file), moved);
+  }
+  if (isSame) return;
+  if (!existsSync(newDir)) return renameSync(oldDir, newDir);
+  const kept = moveEntries(oldDir, newDir);
+  if (kept.length > 0) console.error(`Warning: the new folder has these already, so the old ones stay: ${kept.join(", ")}`);
+}
+
+/** Gives the files that stay, because the target has one with that name. */
+function moveEntries(from: string, to: string): string[] {
+  // The logs last: without one, a second run does not find the folder.
+  const isLog = (entry: string) => Number(entry.endsWith(".jsonl"));
+  const kept = readdirSync(from).sort((a, b) => isLog(a) - isLog(b) || (a < b ? -1 : 1)).flatMap((entry) => {
+    const [src, dst] = [join(from, entry), join(to, entry)];
+    if (!existsSync(dst)) {
+      try {
+        renameSync(src, dst);
+      } catch (e) {
+        throw stopped(`cannot move ${src}`, e);
+      }
+      return [];
     }
-    return;
-  }
-  for (const f of item.files) {
-    const src = join(item.oldDir, f);
-    const dst = join(item.newDir, f);
-    if (existsSync(dst)) continue;
-    renameSync(src, dst);
-    rewriteCwdInJsonl(dst, moved);
-  }
+    return statSync(src).isDirectory() && statSync(dst).isDirectory() ? moveEntries(src, dst) : [src];
+  });
+  if (kept.length === 0) rmdirSync(from);
+  return kept;
 }
 
 export function claudeProjectMove(): ProviderProjectMove {
@@ -440,10 +477,26 @@ function hasColumn(db: DatabaseSync, table: string, column: string): boolean {
   }
 }
 
+function withoutTable(lines: string[], header: string): string[] {
+  const start = lines.findIndex((line) => line.startsWith(header));
+  if (start === -1) return lines;
+  const next = lines.findIndex((line, i) => i > start && /^\s*\[/.test(line));
+  const end = next === -1 ? lines.length : next;
+  const text = lines.slice(start + 1, end);
+  // A comment above the next table belongs to that one.
+  const note = text.slice(text.findLastIndex((line) => !/^\s*(#|$)/.test(line)) + 1);
+  const firstNote = note.findIndex((line) => line.trim() !== "");
+  return [...lines.slice(0, start), ...(firstNote === -1 ? [] : note.slice(firstNote)), ...lines.slice(end)];
+}
+
 function rewriteCodexConfig(file: string, items: CodexConfigPlanItem[]): void {
   let raw = readFileSync(file, "utf-8");
-  for (const item of items) {
-    raw = raw.split(item.oldHeader).join(item.newHeader);
+  for (const { oldHeader, newHeader } of items) {
+    // Codex refuses a file with the same table twice. The one of the new folder is newer.
+    const lines = raw.split("\n");
+    raw = lines.some((line) => line.startsWith(newHeader))
+      ? withoutTable(lines, oldHeader).join("\n")
+      : raw.split(oldHeader).join(newHeader);
   }
   replaceFile(file, raw);
 }
@@ -492,6 +545,17 @@ function applyCodexThreads(
   return updated;
 }
 
+/** Codex holds its log open, and the move replaces that file: what the session writes after it
+ * would be lost. */
+function liveWriters(plan: ProviderMovePlan): string[] {
+  const { sessions } = plan.payload as CodexMovePayload;
+  return readStates()
+    .filter(({ provider, status, pid, sessionId }) =>
+      provider === "codex" && status !== "crashed" && pid > 0 && isPidAlive(pid) !== false
+      && isResolvedSessionId(sessionId) && sessions.some(({ file }) => file.includes(sessionId)))
+    .map(({ handle }) => handle);
+}
+
 export function codexProjectMove(): ProviderProjectMove {
   return {
     countRows: [
@@ -518,6 +582,8 @@ export function codexProjectMove(): ProviderProjectMove {
         payload: { ...movedPath(inputs), sessions, config, threads } satisfies CodexMovePayload,
       };
     },
+
+    liveWriters,
 
     apply(plan: ProviderMovePlan): ProviderMoveCounts {
       const { sessions, config, threads, ...moved } = plan.payload as CodexMovePayload;

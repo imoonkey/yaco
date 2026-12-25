@@ -3,10 +3,11 @@
 import {
   lstatSync,
   mkdirSync,
+  readlinkSync,
   symlinkSync,
   unlinkSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 import { CliError, ErrCode } from "../lib/core/errors.ts";
 import { ok, type Result } from "../lib/core/result.ts";
@@ -62,6 +63,12 @@ function inspectPath(path: string): PathKind {
   }
 }
 
+/** Each link of the chain that begins at `path`. */
+function linksOf(path: string, seen: string[] = []): string[] {
+  if (seen.includes(path) || inspectPath(path) !== "symlink") return seen;
+  return linksOf(resolve(dirname(path), readlinkSync(path)), [...seen, path]);
+}
+
 export function runInitLinks(cwd: string): InitLinksResult {
   const root = resolve(cwd);
 
@@ -70,6 +77,11 @@ export function runInitLinks(cwd: string): InitLinksResult {
       ErrCode.ENV,
       `no CLAUDE.md found in ${root} — create it before running 'yaco init links'`,
     );
+  }
+
+  const inChain = LINKS.find(({ name }) => linksOf(join(root, "CLAUDE.md")).includes(join(root, name)));
+  if (inChain) {
+    throw new CliError(ErrCode.CONFLICT, `CLAUDE.md is a link to ${inChain.name}, which this command makes a link to CLAUDE.md — put the text into CLAUDE.md first`);
   }
 
   try {

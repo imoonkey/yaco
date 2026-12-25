@@ -965,6 +965,40 @@ describe("waitForAgentCompletion", () => {
     }
   });
 
+  const codexEvent = (payload: object): string => JSON.stringify({ type: "event_msg", payload });
+  const started = codexEvent({ type: "task_started" });
+  const codexFailed = (codex_error_info: string) =>
+    codexEvent({ type: "task_complete", last_agent_message: null, error: { message: "the reason", codex_error_info } });
+  const interrupted = codexEvent({ type: "turn_aborted", reason: "interrupted" });
+  const claudeInterrupted = JSON.stringify({ type: "user", message: { content: [{ type: "text", text: "[Request interrupted by user]" }] } });
+
+  it.each([
+    ["a usage limit of Codex", "codex", codexFailed("usage_limit_exceeded"), "RATE_LIMIT", "TURN_FAILED", "the reason"],
+    ["another error of Codex", "codex", codexFailed("server_overloaded"), "IO", "TURN_FAILED", "the reason"],
+    ["an interrupt of Codex", "codex", interrupted, "CONFLICT", "TURN_INTERRUPTED", "--idle"],
+    ["an interrupt of Claude", "claude", claudeInterrupted, "CONFLICT", "TURN_INTERRUPTED", "--idle"],
+  ] as const)("ends after %s", async (_, provider, end, code, reason, text) => {
+    const { handle, cleanup } = waitSandbox({ provider, logLines: [started, end] });
+    try {
+      const error = await expectWaitError(handle, { kind: "from-start" }, { step: 500 });
+      expect(error).toMatchObject({ code, message: expect.stringContaining(text), details: { reason } });
+    } finally {
+      cleanup();
+    }
+  });
+
+  it.each([[codexFailed("usage_limit_exceeded")], [interrupted]])("goes on when Codex starts another turn after %s", async (end) => {
+    const { handle, logPath, cleanup } = waitSandbox({ provider: "codex", logLines: [started, end, started] });
+    let polls = 0;
+    const timer = fakeTimer(500, () => { if (++polls === 30) appendFileSync(logPath, `${codexLine("done", "final_answer")}\n`); });
+    try {
+      const wait = waitForAgentCompletion(handle, { kind: "from-start" }, { isAlive: () => true, timeoutMs: 100_000, pollMs: 1, ...timer });
+      expect((await wait).text).toBe("done");
+    } finally {
+      cleanup();
+    }
+  });
+
   it("does not give the error of the run before a resume", async () => {
     const { handle, logPath, cleanup } = waitSandbox({ logLines: [apiError({ timestamp: "2025-01-01T00:00:00.000Z" })] });
     const file = join(process.env["YACO_AGENT_SESSIONS_DIR"]!, `${handle}.json`);

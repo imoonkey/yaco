@@ -88,6 +88,9 @@ export function headSha(root: string): string {
 
 export function runGate(cwd: string, opts: RunGateOptions = {}): GateResult {
   const root = worktreeRoot(cwd);
+  if (opts.base !== undefined && runGit(["rev-parse", "--verify", "--quiet", "--end-of-options", `${opts.base}^{commit}`], root).status !== 0) {
+    throw new CliError(ErrCode.NOT_FOUND, `--base ${opts.base} is no commit of this repository`);
+  }
 
   const script = join(root, "scripts", "gate.sh");
   const sha = headSha(root);

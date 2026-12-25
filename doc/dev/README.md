@@ -168,7 +168,7 @@ and `~/.yaco`.
 `gate.sh` derives the check set from the diff, not from which task is in flight —
 the work can't dodge a gate by misclassifying itself. v1 is stateless; `review`/`qa`
 are existence + **freshness** checks — a `.yaco/plan/` artifact whose own `reviewed_sha`
-is an ancestor of HEAD with no code (`review`: `^(src|cli|app|tools)/`) / no `app/ui`
+is an ancestor of HEAD with no code (`review`: `^(src|cli|app|tools|packages)/`) / no `app/ui`
 (`qa`) touched since, so a docs/plan-only tail keeps a review valid while a later
 code commit correctly stales it. A diff that touches only `doc/` and `.yaco/plan/`
 is doc-only (`^(doc|\.yaco/plan)/`). The thin `yaco gate` verb wraps these scripts
