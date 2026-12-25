@@ -35,7 +35,7 @@ describe('untrusted text', () => {
     `[a](https://a.test/"onmouseover="alert\\(1\\))`,
   ])('makes no element or handler from %j', (text) => {
     const root = render(text)
-    root.querySelector('[data-copy] > svg')?.remove() // Our own.
+    for (const own of root.querySelectorAll(':is([data-copy], [data-wrap]) > svg')) own.remove()
     expect(root.querySelector('img, script, iframe, svg, style')).toBeNull()
     for (const element of root.querySelectorAll('*')) {
       expect(element.getAttributeNames().filter(name => name.startsWith('on'))).toEqual([])

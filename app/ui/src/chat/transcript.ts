@@ -28,8 +28,9 @@ export type ChatItem = { key: string; ts: string | null; leaves?: number; folder
   | { kind: 'subagent_state'; agentId: string; callId?: string; state: 'running' | 'done' | 'failed' | 'stopped'; durationMs?: number }
   /** `isPlain`: it has no line. */
   | { kind: 'turn_end'; durationMs: number; isPlain?: true }
-  | { kind: 'tool'; callId: string; action: ToolAction; name: string; summary: string; isDescribed?: true; input: string; path?: string }
-  | { kind: 'tool_result'; callId: string; text: string; isError: boolean; diff?: Diff; exitCode?: number; durationMs?: number }
+  | { kind: 'tool'; callId: string; action: ToolAction; name: string; summary: string; isDescribed?: true; isBackground?: true; input: string; isCut?: true; path?: string }
+  /** `images`: how many pictures of it the server has. */
+  | { kind: 'tool_result'; callId: string; text: string; isCut?: true; images?: number; isError: boolean; diff?: Diff; exitCode?: number; durationMs?: number }
 )
 export interface AskedQuestion {
   title: string
@@ -38,6 +39,7 @@ export interface AskedQuestion {
 /** The counts are of the whole change; the text can miss its middle. */
 export interface Diff {
   text: string
+  isCut?: true
   added: number
   removed: number
   /** Only of a change of several files. */
@@ -193,7 +195,8 @@ export type ToolStep = ToolCall | { thought: ThoughtItem }
 export const callsOf = (steps: ToolStep[]): ToolCall[] => steps.filter(step => 'tool' in step)
 
 export type ChatBlock =
-  | { kind: 'message'; key: string; item: MessageItem; isOpenQuestion?: true }
+  /** `isAnswer`: the last text before an end of the work. */
+  | { kind: 'message'; key: string; item: MessageItem; isOpenQuestion?: true; isAnswer?: true }
   | { kind: 'tools'; key: string; steps: ToolStep[] }
   | { kind: 'subagents'; key: string; items: SubagentItem[] }
 
@@ -210,13 +213,20 @@ const COMPACTED = 'Conversation compacted'
 const isWork = (block: ChatBlock): boolean =>
   block.kind === 'subagents' || (block.kind === 'tools' && callsOf(block.steps).length > 0)
 
+export const isText = (block: ChatBlock): boolean => block.kind === 'message' && block.item.kind === 'assistant'
+
+/** The agent waits for the user here. */
+export const asks = (block: ChatBlock): boolean =>
+  block.kind === 'message' && block.item.kind === 'assistant' && (block.item.callId ?? block.item.asks ?? block.item.isPlan) !== undefined
+
 /** Where the answer of the turn that starts at `from` begins. Null when the turn did no work, so
  * that nothing parts the two. */
 function answerStart(blocks: ChatBlock[], from: number): number | null {
   const turn = blocks.slice(from)
   const work = turn.findLastIndex(isWork)
   if (work === -1) return null
-  const answer = turn.findIndex((block, i) => i > work && block.kind === 'message' && block.item.kind === 'assistant')
+  const asked = turn.findLastIndex((block, i) => asks(block) && turn.slice(i + 1).some(isText))
+  const answer = turn.findIndex((block, i) => i > Math.max(work, asked) && isText(block))
   return from + (answer === -1 ? turn.length : answer)
 }
 
@@ -233,6 +243,8 @@ export function toBlocks(items: ChatItem[], logged: ChatItem[] = items): ChatBlo
     if (item.kind === 'compact_sizes') sizes = ` · ${formatTokens(item.before)} → ${formatTokens(item.after)} tokens`
     if (item.kind === 'tool_result' || isHidden(item)) continue
     if (item.kind === 'turn_end') {
+      const answer = blocks.findLastIndex((block, i) => i >= turnFrom && isText(block))
+      if (answer !== -1) blocks[answer] = { ...blocks[answer]!, isAnswer: true } as ChatBlock
       const at = item.isPlain || item.durationMs < TURN_END_MIN_MS ? null : answerStart(blocks, turnFrom)
       if (at !== null) blocks.splice(at, 0, { kind: 'message', key: item.key, item })
       turnFrom = blocks.length
@@ -268,8 +280,13 @@ export function toBlocks(items: ChatItem[], logged: ChatItem[] = items): ChatBlo
   return blocks
 }
 
-const ACTION_TEXT: Record<ToolAction, { done: string; running: string; noun: string }> = {
+type Doing = ToolAction | 'start'
+
+const doingOf = ({ tool }: ToolCall): Doing => (tool.isBackground ? 'start' : tool.action)
+
+const ACTION_TEXT: Record<Doing, { done: string; running: string; noun: string }> = {
   run: { done: 'ran', running: 'running', noun: 'command' },
+  start: { done: 'started', running: 'starting', noun: 'command' },
   edit: { done: 'made', running: 'making', noun: 'edit' },
   read: { done: 'looked up', running: 'looking up', noun: 'item' },
   other: { done: 'used', running: 'using', noun: 'tool' },
@@ -288,10 +305,11 @@ function stateOf(call: ToolCall, running: ReadonlySet<string>): 'done' | 'runnin
 /** Empty when the description says it all. */
 function callLabel(call: ToolCall, running: ReadonlySet<string>): string {
   const { action, isDescribed, name } = call.tool
+  const doing = doingOf(call)
   const state = stateOf(call, running)
   if (!isDescribed && action !== 'other') return countLabel([call], running)
-  const verb = state === 'requested' ? state : ACTION_TEXT[action][state]
-  if (isDescribed) return state === 'done' ? '' : verb
+  const verb = state === 'requested' ? state : ACTION_TEXT[doing][state]
+  if (isDescribed) return state === 'done' && doing === 'run' ? '' : verb
   return `${verb} ${name}`
 }
 
@@ -304,9 +322,9 @@ export function toolGroupLabel(steps: ToolStep[], running: ReadonlySet<string>):
 
 function countLabel(calls: ToolCall[], running: ReadonlySet<string>): string {
   // The row ends with what the last call did, so its count comes last.
-  const actions = [...new Set(calls.toReversed().map(({ tool }) => tool.action))].toReversed()
+  const actions = [...new Set(calls.toReversed().map(doingOf))].toReversed()
   const parts = (['done', 'running', 'requested'] as const).flatMap(state => actions.flatMap((action) => {
-    const n = calls.filter(call => call.tool.action === action && stateOf(call, running) === state).length
+    const n = calls.filter(call => doingOf(call) === action && stateOf(call, running) === state).length
     return n > 0 ? [{ state, action, n }] : []
   })).map(({ state, action, n }, i, all) => {
     const { noun, ...verbs } = ACTION_TEXT[action]
@@ -432,6 +450,8 @@ export interface FrozenTail {
   /** From this offset on all rows have their real height: one that a jump passed would get it
    * later and move the text. */
   laidFrom?: number
+  /** The calls of the subagents that ran at that time. Their turns are not folded further. */
+  working?: ReadonlySet<string>
   /** Absent: `NEWEST`. */
   span?: Span
 }
@@ -441,17 +461,21 @@ export interface FrozenTail {
 export interface Span { from: number; to: number }
 
 export const SPAN_STEP = 200
-const BLOCKS_ABOVE = 100
+/** A jump waits for all of them. */
+const AROUND = { above: 50, below: 100 }
 export const NEWEST: Span = { from: SPAN_STEP, to: 0 }
 
-export const blocksIn = (blocks: ChatBlock[], { from, to }: Span): ChatBlock[] =>
+export const blocksIn = <Row>(blocks: Row[], { from, to }: Span): Row[] =>
   blocks.slice(Math.max(0, blocks.length - from), Math.max(0, blocks.length - to))
 
-/** Null when no block has the key. */
-export function spanAround(blocks: ChatBlock[], key: string): Span | null {
-  const at = blocks.findIndex(block => block.key === key)
-  const below = blocks.length - at
-  return at === -1 ? null : { from: below + BLOCKS_ABOVE, to: Math.max(0, below - SPAN_STEP) }
+/** Null when no block has the key, also not inside a fold. A fold that is gone is where the row
+ * below it is. */
+export function spanAround(rows: { key: string; blocks?: ChatBlock[] }[], place: string): Span | null {
+  const find = (key: string) => rows.findIndex(row => row.key === key || row.blocks?.some(block => block.key === key))
+  const own = find(place)
+  const at = own === -1 ? find(place.replace(/ fold$/, '')) : own
+  const below = rows.length - at
+  return at === -1 ? null : { from: below + AROUND.above, to: Math.max(0, below - AROUND.below) }
 }
 
 export function visibleItems(items: ChatItem[], end: number | undefined): ChatItem[] {

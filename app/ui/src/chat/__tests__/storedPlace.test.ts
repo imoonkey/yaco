@@ -12,7 +12,7 @@ beforeEach(() => sessionStorage.clear())
 it('comes back in a new page, with what came later behind the arrow, and stores no text', () => {
   storePlace('a', 'l', place)
   expect(JSON.stringify({ ...sessionStorage })).not.toContain('secret')
-  expect(placeIn(page(0), storedPlace('a')!)).toEqual({ ...place, epoch: 7, frozen: { end: 90, sent: [], preview: null } })
+  expect(placeIn(page(0), storedPlace('a')!)).toEqual({ ...place, epoch: 7, frozen: { end: 90, sent: [], preview: null, working: new Set() } })
 })
 it('waits for the older page that has it', () => {
   storePlace('a', 'l', place)
@@ -42,6 +42,22 @@ it('is the block with its own key, when one record has several', () => {
   storePlace('a', 'l', place)
   const items = [{ key: '20:0', ts: null, kind: 'assistant', text: 'x' }, { key: '20:1', ts: null, kind: 'tool', callId: 'c', action: 'run', name: 'Bash' }]
   expect(placeIn(page(0, { items: items as never }), storedPlace('a')!)).toMatchObject({ key: '20:0' })
+})
+it('is the line of a folded turn, or a row of an open one', () => {
+  const items = [['user', 10], ['assistant', 20], ['tool', 30], ['assistant', 40], ['user', 50]].map(([kind, at]) => ({ key: `${at}:0`, ts: null, kind, text: 'x', callId: `${at}`, action: 'run', name: 'Bash' }))
+    .map(({ callId, ...item }) => (item.kind === 'tool' ? { ...item, callId } : item))
+  const found = (key: string, openRows: string[]) => {
+    storePlace('a', 'l', { ...place, key, openRows: new Set(openRows) })
+    return placeIn(page(0, { items: items as never }), storedPlace('a')!)
+  }
+  expect(found('40:0 fold', [])).toMatchObject({ key: '40:0 fold' })
+  expect(found('30:0', ['fold 50:0'])).toMatchObject({ key: '30:0' })
+})
+it('keeps which agents ran, so that the same turns are folded', () => {
+  storePlace('a', 'l', { ...place, frozen: { ...place.frozen, working: new Set(['s']) } })
+  expect(placeIn(page(0), storedPlace('a')!)).toMatchObject({ frozen: { working: new Set(['s']) } })
+  storePlace('a', 'l', place)
+  expect(placeIn(page(0), storedPlace('a')!)).toMatchObject({ frozen: { working: new Set() } })
 })
 it('follows a rename, also when two names change places', () => {
   storePlace('a', 'la', place)

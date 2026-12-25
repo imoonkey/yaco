@@ -1,11 +1,9 @@
 // The scroller is a reversed column, so the browser itself holds the bottom. No scroll or touch
 // handler writes `scrollTop`: that would end the momentum of a touch scroll on iOS.
-import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type Ref } from 'react'
+import { Fragment, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowDown, Copy, X } from 'lucide-react'
-import { toast } from 'sonner'
-import { chatImageUrl, uploadUrl } from '../hooks/useApi'
-import { writeTextToClipboard } from '../lib/clipboard'
+import { chatImageUrl, uploadUrl, type ChatLogRef } from '../hooks/useApi'
 import { AgentText } from './AgentText'
 import { AsyncQuestion } from './AsyncQuestion'
 import { chatMarkdown } from './chatMarkdown'
@@ -24,6 +22,9 @@ import { SubagentView } from './SubagentView'
 import { ToolGroup, type Disclosures } from './ToolGroup'
 import { blocksIn, isCommand, lastFolder, liveItems, NEWEST, openQuestion, openTurnStart, SPAN_STEP, spanAround, textAboveChoices, toBlocks, visibleItems, visibleTail, withoutLastMarks, type ChatBlock, type FrozenTail, type MessageItem, type SentMessage, type Span, type Transcript } from './transcript'
 import { clockTime, fullTime, shortTime } from './time'
+import { foldTurns, turnFoldId, type ChatRow } from './turnFold'
+import { TurnFoldRow } from './TurnFoldRow'
+import { copy, holdDisclosure, runTextControl } from './textControls'
 import { LIVE_ANSWER, usePromptNav } from './usePromptNav'
 import { useReadingPlace } from './useReadingPlace'
 import { UserText } from './UserText'
@@ -42,6 +43,9 @@ export interface MessageListProps {
   ref?: Ref<MessageListHandle>
   handle: string
   placeKey?: string
+  /** The subagent whose transcript this is. */
+  agent?: string
+  promptsTitle?: string
   page: Transcript
   sent: SentMessage[]
   preview: LiveText | null
@@ -65,7 +69,7 @@ export interface MessageListProps {
 }
 
 /** Key it by the epoch of the transcript: scroll, freeze and open rows are those of one content. */
-export function MessageList({ ref, handle, placeKey = handle, page, sent, preview, busy, turnOpen, work, running, process, visible, openAgent, onOpenAgent, place, onOpenFile, peers, onNearStart, onWantAll, onDismiss, onAnswer }: MessageListProps) {
+export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitle = 'Your prompts', page, sent, preview, busy, turnOpen, work, running, process, visible, openAgent, onOpenAgent, place, onOpenFile, peers, onNearStart, onWantAll, onDismiss, onAnswer }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const olderRef = useRef<HTMLDivElement>(null)
   const { place: kept, leaveAt } = useReadingPlace(placeKey, page, scrollerRef)
@@ -77,24 +81,27 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
   const setSpan = useCallback((next: (span: Span) => Span) => setFrozen(held => held && { ...held, span: next(held.span ?? NEWEST) }), [])
   const items = useMemo(() => visibleItems(page.items, frozen?.end), [page.items, frozen?.end])
   const tail = useMemo(() => visibleTail(page, sent, preview, frozen), [page, sent, preview, frozen])
-  const blocks = useMemo(() => toBlocks(items, page.items), [items, page.items])
-  const drawn = useMemo(() => blocksIn(blocks, span), [blocks, span])
-  const hasUndrawn = blocks.length > span.from
   // It stays in what the user reads, but an answer that is not shown yet closes it.
   const asked = useMemo(() => openQuestion(items), [items])
   const stillOpen = useMemo(() => asked !== null && openQuestion(page.items)?.key === asked.key, [asked, page.items])
   const hasOlder = page.start > 0
   const renderIn = useMemo(() => rendererByFolder(place), [place])
+  const log = useMemo(() => (page.logId === null ? null : { handle, logId: page.logId, agent }), [handle, page.logId, agent])
   const pendingFrom = turnOpen ? openTurnStart(page.items) : Infinity
 
   // From all that is loaded: a row changes also while the user reads above.
   const agents = useMemo(() => foldSubagents(page.items, { process, running, pendingFrom }), [page.items, process, running, pendingFrom])
+  const workingNow = useMemo(() => new Set([...agents.values()].filter(({ state }) => state === 'running').map(({ callId }) => callId)), [agents])
+  const working = frozen?.working ?? workingNow
+  const rows = useMemo(() => foldTurns(toBlocks(items, page.items), working, hasOlder), [items, page.items, working, hasOlder])
+  const drawn = useMemo(() => blocksIn(rows, span), [rows, span])
+  const hasUndrawn = rows.length > span.from
   const subagents: SubagentRows = useMemo(
     () => ({ handle, agents, active: visible && openAgent === null, onOpen: onOpenAgent }), [handle, agents, visible, openAgent, onOpenAgent],
   )
 
-  const setRows = useCallback((ids: string[], open: boolean) => setOpenRows((rows) => {
-    const next = new Set(rows)
+  const setRows = useCallback((ids: string[], open: boolean) => setOpenRows((held) => {
+    const next = new Set(held)
     for (const id of ids) {
       if (open) next.add(id)
       else next.delete(id)
@@ -106,13 +113,18 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
   const prompts = useMemo(() => liveItems(page.items).filter(isUserPrompt), [page.items])
   const nav = usePromptNav({
     scrollerRef, prompts, drawn: tail, showsEnd, hasOlder, onWantAll,
-    freezeAt: (key) => {
-      if (key === LIVE_ANSWER) return flushSync(() => setFrozen(held => held ?? { end: page.end, sent, preview }))
-      const around = spanAround(toBlocks(visibleItems(page.items, page.end), page.items), key)
+    freezeAt: (key, opensTurn) => {
+      if (key === LIVE_ANSWER) return flushSync(() => setFrozen(held => held ?? { end: page.end, sent, preview, working }))
+      const all = foldTurns(toBlocks(visibleItems(page.items, page.end), page.items), workingNow, hasOlder)
+      const opened = opensTurn && turnFoldId(all, key)
+      const around = spanAround(all, key)
       if (!around) return
-      flushSync(() => setFrozen(held => (
-        { end: page.end, sent, preview, laidFrom: Math.min(Number.parseInt(key, 10), held?.laidFrom ?? Infinity), span: around }
-      )))
+      flushSync(() => {
+        if (opened) setRows([opened], true)
+        setFrozen(held => (
+          { end: page.end, sent, preview, working: workingNow, laidFrom: Math.min(Number.parseInt(key, 10), held?.laidFrom ?? Infinity), span: around }
+        ))
+      })
     },
   })
 
@@ -145,7 +157,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
       return
     }
     if (atBottom === !frozen) return
-    setFrozen(atBottom ? null : { end: page.end, sent, preview })
+    setFrozen(atBottom ? null : { end: page.end, sent, preview, working })
   }
 
   const jumpToEnd = () => {
@@ -190,8 +202,8 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
     <div inert={openAgent !== null} className="isolate flex-1 min-h-0 flex flex-col">
     {(prompts.length > 0 || hasOlder) && (
       <PromptBar
-        prompts={prompts} current={nav.current} hasOlder={hasOlder} open={nav.listOpen} onOpenChange={nav.setListOpen} onChoose={nav.jumpTo}
-        onPrevious={nav.canGoPrevious ? nav.goPrevious : null} onNext={frozen ? goNext : null} waiting={nav.waiting}
+        prompts={prompts} current={nav.current} hasOlder={hasOlder} open={nav.listOpen} onOpenChange={nav.setListOpen} onChoose={key => nav.jumpTo(key, true)}
+        onPrevious={nav.canGoPrevious ? nav.goPrevious : null} onNext={frozen ? goNext : null} waiting={nav.waiting} title={promptsTitle}
       />
     )}
     <div className="relative flex-1 min-h-0">
@@ -204,7 +216,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
         onScroll={onScroll}
         onClick={(e) => {
           holdDisclosure(e, scrollerRef.current!)
-          runTextControl(e, onOpenFile)
+          runTextControl(e, scrollerRef.current!, onOpenFile)
         }}
       >
         <div className="chat-column flex flex-col gap-3 px-3 pt-3 mb-auto">
@@ -214,7 +226,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
             </div>
           )}
           <Blocks
-            handle={handle} logId={page.logId} blocks={drawn} laidFrom={frozen?.laidFrom} asked={asked} questionId={`${page.logId} ${asked?.key}`} onAnswer={stillOpen ? onAnswer : null}
+            handle={handle} log={log} rows={drawn} laidFrom={frozen?.laidFrom} asked={asked} questionId={`${page.logId} ${asked?.key}`} onAnswer={stillOpen ? onAnswer : null}
             disclosures={disclosures} running={running} pendingFrom={pendingFrom} place={place} renderIn={renderIn}
             subagents={subagents} peers={peers}
           />
@@ -230,7 +242,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
               open={openRows.has(sentRow(message))} onToggle={setRows}
             />
           ))}
-          {blocks.length === 0 && tail.sent.length === 0 && !tail.preview && !hasOlder && (
+          {rows.length === 0 && tail.sent.length === 0 && !tail.preview && !hasOlder && (
             <p className="py-8 text-center text-ui-lg" style={{ color: 'var(--sol-text)' }}>No messages yet</p>
           )}
           {/* Always there, so that no message moves when the work starts or ends. */}
@@ -263,8 +275,8 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
 }
 
 interface BlocksProps extends Pick<MessageListProps, 'handle' | 'running' | 'place' | 'peers' | 'onAnswer'> {
-  logId: string | null
-  blocks: ChatBlock[]
+  log: ChatLogRef | null
+  rows: ChatRow[]
   laidFrom: number | undefined
   asked: ReturnType<typeof openQuestion>
   questionId: string
@@ -274,27 +286,34 @@ interface BlocksProps extends Pick<MessageListProps, 'handle' | 'running' | 'pla
   renderIn: (folder?: string | null) => (text: string) => string
 }
 
-const Blocks = memo(function Blocks({ handle, logId, blocks, laidFrom, asked, questionId, onAnswer, disclosures, subagents, running, pendingFrom, place, peers, renderIn }: BlocksProps) {
+const Blocks = memo(function Blocks({ handle, log, rows, laidFrom, asked, questionId, onAnswer, disclosures, subagents, running, pendingFrom, place, peers, renderIn }: BlocksProps) {
   const askedItem = useMemo(() => asked && { ...asked, text: textAboveChoices(asked) }, [asked])
-  return blocks.map(block => (
+  const drawBlock = (block: ChatBlock, isLaid: boolean) => (
     <div
       key={block.key} className="chat-block" data-block={block.key}
       data-prompt={block.kind === 'message' && isUserPrompt(block.item) ? block.key : undefined}
-      data-laid={(laidFrom !== undefined && Number.parseInt(block.key, 10) >= laidFrom) || undefined}
+      data-laid={isLaid || (laidFrom !== undefined && Number.parseInt(block.key, 10) >= laidFrom) || undefined}
       data-copyable={(block.kind === 'message' && block.item.kind === 'assistant' && !block.isOpenQuestion) || undefined}
       data-turn-end={(block.kind === 'message' && block.item.kind === 'turn_end') || undefined}
       data-open-question={(block.kind === 'message' && block.isOpenQuestion) || undefined}
     >
       {block.kind === 'tools'
-        ? <ToolGroup steps={block.steps} running={running} disclosures={disclosures} pendingFrom={pendingFrom} place={place} renderIn={renderIn} />
+        ? <ToolGroup steps={block.steps} log={log} running={running} disclosures={disclosures} pendingFrom={pendingFrom} place={place} renderIn={renderIn} />
         : block.kind === 'subagents'
         ? <SubagentGroup items={block.items} rows={subagents} />
         : (asked?.key !== block.key || asked.questions.length === 1)
-          && <Message handle={handle} logId={logId} item={askedItem?.key === block.key ? askedItem : block.item} render={renderIn(block.item.folder)} peers={peers} open={disclosures.open.has(block.key)} onToggle={disclosures.set} />}
+          && <Message log={log} item={askedItem?.key === block.key ? askedItem : block.item} render={renderIn(block.item.folder)} peers={peers} open={disclosures.open.has(block.key)} onToggle={disclosures.set} />}
       {asked?.key === block.key && (
         <AsyncQuestion handle={handle} id={questionId} questions={asked.questions} onAnswer={onAnswer} />
       )}
     </div>
+  )
+  // An opened turn has its real height at once: it would get it later and move the text.
+  return rows.map(row => row.kind !== 'fold' ? drawBlock(row, false) : (
+    <Fragment key={row.key}>
+      <div className="chat-block" data-block={row.key} data-laid><TurnFoldRow fold={row} disclosures={disclosures} /></div>
+      {disclosures.open.has(row.id) && row.blocks.map(block => drawBlock(block, true))}
+    </Fragment>
   ))
 })
 
@@ -308,35 +327,8 @@ function rendererByFolder(place: ChatPlace | undefined): (folder?: string | null
   }
 }
 
-async function copy(text: string): Promise<void> {
-  if (await writeTextToClipboard(text)) toast.success('Copied')
-  else toast.error('Copy failed')
-}
-
-/** A tap on a control in the text: that is HTML of `chatMarkdown`, with no handlers. */
-function runTextControl(e: MouseEvent, onOpenFile: (file: FileRef) => void): void {
-  const control = (e.target as Element).closest<HTMLElement>('[data-copy], [data-path]')
-  if (!control) return
-  e.preventDefault()
-  const { path, folder, line } = control.dataset
-  if (path === undefined) void copy(control.parentElement!.querySelector('code')!.textContent)
-  else onOpenFile({ name: path, folder, ...(line !== undefined && { line: Number(line) }) })
-}
-
-/** A disclosure opens downward, but the scroller holds the bottom, so everything from
- *  its top up would jump by the height of what it opened. Hold the top. */
-function holdDisclosure(e: MouseEvent, scroller: HTMLElement): void {
-  const row = (e.target as Element).closest('[aria-expanded]')?.closest('[data-disclosure]')
-  if (!row) return
-  const before = row.getBoundingClientRect().top
-  // The click handler of the row has run; draw its result now, to measure it.
-  flushSync(() => {})
-  scroller.scrollTop += row.getBoundingClientRect().top - before
-}
-
-const Message = memo(function Message({ handle, logId, item, render, peers, open, onToggle }: {
-  handle: string
-  logId: string | null
+const Message = memo(function Message({ log, item, render, peers, open, onToggle }: {
+  log: ChatLogRef | null
   item: MessageItem
   render: (text: string) => string
   peers?: ChatPeers
@@ -345,7 +337,7 @@ const Message = memo(function Message({ handle, logId, item, render, peers, open
 }) {
   switch (item.kind) {
     case 'user':
-      return <UserMessage handle={handle} logId={logId} item={item} open={open} onToggle={onToggle} />
+      return <UserMessage log={log} item={item} open={open} onToggle={onToggle} />
     case 'agent':
       return <AgentText id={item.key} from={item.from} onOpenPeer={peers?.opens(item.from, item.ts) ? () => peers.open(item.from, item.ts) : undefined} text={item.text} open={open} onToggle={onToggle} />
     case 'assistant':
@@ -362,19 +354,18 @@ const Message = memo(function Message({ handle, logId, item, render, peers, open
   }
 })
 
-function UserMessage({ handle, logId, item: { key, ts, text, images = 0 }, open, onToggle }: {
-  handle: string
-  logId: string | null
+function UserMessage({ log, item: { key, ts, text, images = 0 }, open, onToggle }: {
+  log: ChatLogRef | null
   item: MessageItem & { kind: 'user' }
   open: boolean
   onToggle: (ids: string[], open: boolean) => void
 }) {
-  if (images === 0 || logId === null) return <UserText id={key} text={text} ts={ts} open={open} onToggle={onToggle} />
+  if (images === 0 || log === null) return <UserText id={key} text={text} ts={ts} open={open} onToggle={onToggle} />
   const words = withoutLastMarks(text)
   // As `SentBubble`, so that the change to the record moves nothing.
   return (
     <div className="flex flex-col items-end gap-1">
-      <ImageStrip urls={Array.from({ length: images }, (_, i) => chatImageUrl(handle, logId, key, i))} />
+      <ImageStrip urls={Array.from({ length: images }, (_, i) => chatImageUrl(log, key, i))} />
       {words && <UserText id={key} text={words} ts={ts} open={open} onToggle={onToggle} />}
     </div>
   )

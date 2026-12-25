@@ -12,7 +12,7 @@ export interface PromptNavOptions {
   hasOlder: boolean
   /** Draw the rows around `key`, now, and hold the end of the list. All rows from `key` on must have their real
    * height. */
-  freezeAt: (key: string) => void
+  freezeAt: (key: string, opensTurn: boolean) => void
   /** Must be stable. */
   onWantAll: (want: boolean) => void
 }
@@ -68,10 +68,10 @@ export function usePromptNav({ scrollerRef, prompts, drawn, showsEnd, hasOlder, 
     return () => cancelAnimationFrame(frame.current)
   }, [drawn, track])
 
-  const jumpTo = (key: string) => {
+  const jumpTo = (key: string, opensTurn = false) => {
     setListOpen(false)
     setWaiting(false)
-    freezeAt(key)
+    freezeAt(key, opensTurn)
     const scroller = scrollerRef.current!
     const row = rowOf(scroller, key)
     if (!row) return // The branch was left since.

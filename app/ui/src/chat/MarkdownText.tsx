@@ -1,5 +1,6 @@
-import { memo, useMemo } from 'react'
+import { memo, useLayoutEffect, useMemo, useRef } from 'react'
 import { sanitizeHtml } from '../lib/sanitizeHtml'
+import { offerWraps } from './wrapOffer'
 
 export const MarkdownText = memo(function MarkdownText({ text, render, kind }: {
   text: string
@@ -8,5 +9,7 @@ export const MarkdownText = memo(function MarkdownText({ text, render, kind }: {
   kind?: 'assistant'
 }) {
   const html = useMemo(() => sanitizeHtml(render(text)), [render, text])
-  return <div className="markdown-preview chat-markdown" data-chat-kind={kind} dangerouslySetInnerHTML={{ __html: html }} />
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => offerWraps(ref.current!), [html])
+  return <div ref={ref} className="markdown-preview chat-markdown" data-chat-kind={kind} dangerouslySetInnerHTML={{ __html: html }} />
 })

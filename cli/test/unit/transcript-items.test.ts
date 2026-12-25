@@ -292,6 +292,7 @@ describe("claude records", () => {
     expect(use("Bash", { command: "make\nmake test", description: "Build" })).toEqual([{
       kind: "tool", callId: "toolu_1", action: "run", name: "Bash", summary: "Build", isDescribed: true, input: "make\nmake test",
     }]);
+    expect(use("Bash", { command: "make", run_in_background: true })).toMatchObject([{ action: "run", isBackground: true }]);
     expect(use("Bash", { command: "make\nmake test" })).toEqual([{
       kind: "tool", callId: "toolu_1", action: "run", name: "Bash", summary: "make make test", input: "make\nmake test",
     }]);
@@ -317,8 +318,8 @@ describe("claude records", () => {
     const questions = [{ question: "Which one?" }, { question: "Which days?" }];
     expect(claudeUser(result, { toolUseResult: { questions, answers: { "Which one?": "A", "Which days?": "Mon, Tue" } } })).toEqual([
       expect.objectContaining({ kind: "tool_result" }),
-      { kind: "info", text: "Which one? → A" },
-      { kind: "info", text: "Which days? → Mon, Tue" },
+      { kind: "info", text: "Which one? → A", answers: ["toolu_1"] },
+      { kind: "info", text: "Which days? → Mon, Tue", answers: ["toolu_1"] },
     ]);
     expect(claudeUser(result, { toolUseResult: "Error: The user doesn't want to proceed" }).map(({ kind }) => kind)).toEqual(["tool_result"]);
   });
@@ -327,7 +328,7 @@ describe("claude records", () => {
     expect(claudeAssistant({ type: "tool_use", id: "toolu_1", name: "ExitPlanMode", input: { plan: "# Plan\n1. Go\n", planFilePath: "/p.md" } }))
       .toEqual([{ kind: "assistant", text: "# Plan\n1. Go", isPlan: true }]);
     const result = (toolUseResult: unknown) => claudeUser([{ type: "tool_result", tool_use_id: "toolu_1", content: "…" }], { toolUseResult });
-    expect(result({ plan: "# Plan\n1. Go", isAgent: false, filePath: "/p.md" })).toMatchObject([{ kind: "tool_result" }, { kind: "info", text: "Plan approved" }]);
+    expect(result({ plan: "# Plan\n1. Go", isAgent: false, filePath: "/p.md" })).toMatchObject([{ kind: "tool_result" }, { kind: "info", text: "Plan approved", answers: ["toolu_1"] }]);
     expect(result("User rejected tool use")).toMatchObject([{ kind: "tool_result" }]);
   });
 
@@ -335,7 +336,7 @@ describe("claude records", () => {
     const refuse = (content: string) => claudeUser([{ type: "tool_result", tool_use_id: "toolu_1", content, is_error: true }], { toolUseResult: `Error: ${content}` });
     const REJECTED = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. …).";
     expect(refuse(`${REJECTED} To tell you how to proceed, the user said:\nuse Postgres,\nnot files\n\nNote: The user's next message may contain a correction.`))
-      .toMatchObject([{ kind: "tool_result" }, { kind: "info", text: "Refused: use Postgres,\nnot files" }]);
+      .toMatchObject([{ kind: "tool_result" }, { kind: "info", text: "Refused: use Postgres,\nnot files", answers: ["toolu_1"] }]);
     expect(refuse(`${REJECTED} STOP what you are doing.\n\nNote: x`)).toMatchObject([{ kind: "tool_result" }]);
   });
 
@@ -584,7 +585,7 @@ describe("codex records", () => {
   it("image view", () => {
     expect(codexItem({ type: "ImageView", id: "call_4", path: "/r/shot.png" })).toEqual([
       { kind: "tool", callId: "call_4", action: "read", name: "View image", summary: "/r/shot.png", input: "/r/shot.png", path: "/r/shot.png" },
-      { kind: "tool_result", callId: "call_4", text: "", isError: false },
+      { kind: "tool_result", callId: "call_4", text: "", isError: false, images: 1 },
     ]);
     expect(codexItem({ type: "ImageView", id: "call_4", path: "file:///r/my%20shot.png" })[0]).toMatchObject({ path: "/r/my shot.png" });
   });
@@ -742,9 +743,9 @@ describe("limits", () => {
   it("keeps the start and the end of a long tool text, with the count of what is missing", () => {
     const text = `${"a".repeat(2500)}${"b".repeat(1000)}${"c".repeat(1494)}ERROR!`;
     const kept = `${"a".repeat(2500)}\n… [1000 characters not shown]\n${"c".repeat(1494)}ERROR!`;
-    expect(claudeUser([{ type: "tool_result", tool_use_id: "t", content: text }])[0]).toMatchObject({ text: kept });
-    expect(bash(text)).toMatchObject({ input: kept });
-    expect(bash("y".repeat(4000))).toMatchObject({ input: "y".repeat(4000) });
+    expect(claudeUser([{ type: "tool_result", tool_use_id: "t", content: text }])[0]).toMatchObject({ text: kept, isCut: true });
+    expect(bash(text)).toMatchObject({ input: kept, isCut: true });
+    expect(bash("y".repeat(4000))).not.toHaveProperty("isCut");
   });
 
   it("does not split a surrogate pair at a cut", () => {
@@ -774,7 +775,7 @@ describe("limits", () => {
 
   it("keeps the sign and both ends of one huge line of a diff", () => {
     expect(added(`${"z".repeat(90_000)}END`)).toEqual({
-      text: `add /r/a\n+${"z".repeat(259)}… [89644 characters not shown]${"z".repeat(97)}END`, added: 1, removed: 0,
+      text: `add /r/a\n+${"z".repeat(259)}… [89644 characters not shown]${"z".repeat(97)}END`, isCut: true, added: 1, removed: 0,
     });
   });
 
