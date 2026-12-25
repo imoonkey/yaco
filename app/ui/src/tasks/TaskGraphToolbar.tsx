@@ -59,7 +59,7 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
         aria-pressed={layout === 'stacked'}
         style={{
           backgroundColor: layout === 'stacked' ? 'color-mix(in srgb, var(--sol-accent) 15%, transparent)' : 'transparent',
-          color: layout === 'stacked' ? 'var(--sol-text-dark)' : 'var(--sol-text)',
+          color: layout === 'stacked' ? 'var(--sol-accent)' : 'var(--sol-text)',
           border: `1px solid ${layout === 'stacked' ? 'color-mix(in srgb, var(--sol-accent) 40%, transparent)' : 'var(--sol-border)'}`,
         }}
       >
@@ -71,7 +71,7 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
         aria-pressed={layout === 'gantt'}
         style={{
           backgroundColor: layout === 'gantt' ? 'color-mix(in srgb, var(--sol-accent) 15%, transparent)' : 'transparent',
-          color: layout === 'gantt' ? 'var(--sol-text-dark)' : 'var(--sol-text)',
+          color: layout === 'gantt' ? 'var(--sol-accent)' : 'var(--sol-text)',
           border: `1px solid ${layout === 'gantt' ? 'color-mix(in srgb, var(--sol-accent) 40%, transparent)' : 'var(--sol-border)'}`,
         }}
       >
@@ -93,7 +93,7 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
             aria-pressed={active}
             style={{
               backgroundColor: active ? 'color-mix(in srgb, var(--sol-accent) 15%, transparent)' : 'transparent',
-              color: active ? 'var(--sol-text-dark)' : 'var(--sol-text)',
+              color: active ? 'var(--sol-accent)' : 'var(--sol-text)',
               border: `1px solid ${active ? 'color-mix(in srgb, var(--sol-accent) 40%, transparent)' : 'var(--sol-border)'}`,
             }}
           >
@@ -219,7 +219,7 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
           }}
         />
         {searchQuery.trim() && (
-          <span className="text-ui-sm tabular-nums whitespace-nowrap" style={{ color: searchMatchCount > 0 ? 'var(--sol-blue)' : 'var(--sol-text-faint)' }}>
+          <span className="text-ui-sm tabular-nums whitespace-nowrap" style={{ color: searchMatchCount > 0 ? 'var(--sol-accent)' : 'var(--sol-text-faint)' }}>
             {searchMatchCount} match{searchMatchCount !== 1 ? 'es' : ''}
           </span>
         )}

@@ -54,7 +54,7 @@ export function TargetSelector({ target, instances, onSelect }: TargetSelectorPr
       >
         {target
           ? <><InstanceIcon kind={target.kind} /><span className="truncate">{target.label}</span></>
-          : <span className="truncate" style={{ color: 'var(--sol-text-faint)' }}>No target</span>}
+          : <span className="truncate" style={{ color: 'var(--sol-muted)' }}>No target</span>}
         <ChevronDown size={12} aria-hidden="true" style={{ flexShrink: 0 }} />
       </button>
 

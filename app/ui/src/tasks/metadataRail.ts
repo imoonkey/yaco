@@ -26,8 +26,8 @@ export const RAIL_PADX = 5           // symmetric horizontal padding inside each
 export const PRIORITY_COLOR: Record<Priority, string> = {
   critical: 'var(--sol-red)',
   high: 'var(--sol-orange)',
-  normal: 'var(--sol-text-faint)',
-  low: 'var(--sol-text-faint)',
+  normal: 'var(--sol-muted)',
+  low: 'var(--sol-base1)',
 }
 
 function railItemWidth(text: string): number {
@@ -42,7 +42,7 @@ export function buildRail(task: TaskGraphTask, leftBound: number, rightBound: nu
 
   // Full-text candidates in display order; widths come from the full text.
   const candidates: Omit<RailItem, 'x'>[] = []
-  candidates.push({ key: 'id', text: task.id, color: 'var(--sol-text-faint)', width: railItemWidth(task.id) })
+  candidates.push({ key: 'id', text: task.id, color: 'var(--sol-base1)', width: railItemWidth(task.id) })
   if (task.agents.length > 0) {
     const text = task.agents.join(' ')
     candidates.push({ key: 'agent', text, color: 'var(--sol-cyan)', width: railItemWidth(text) })
