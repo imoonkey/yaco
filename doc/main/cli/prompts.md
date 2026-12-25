@@ -143,6 +143,8 @@ One answer for each question: option indexes, and up to 500 characters of text w
 
 **The proof of a decision** is another one: the hook after Allow comes only when the command ends, and a denial has no hook. The dialog must be gone for 300 ms, with something that is known in its place: the open input box, or the dialog of another record. Then the command itself makes the result `confirmed`, removes the record and sets the status: `idle` after a denial without a text for the main agent, because that ends the turn, else `processing`. That idle has `idleReason: "interrupted"`: the user ended the turn, so there is no "Your turn". A `PostToolUse` that comes first confirms an Allow, but never a Deny.
 
+`show` is no answer: it gives `{}` with a scroll or without one, writes no result, and the rules below are not for it.
+
 | Result | Exit |
 |---|---|
 | answered now | `{}` |

@@ -128,8 +128,9 @@ export async function answer(name: string, request: AnswerRequest | ShowRequest)
 
 /** Ctrl+End moves no row and no text of a dialog, so it is safe also when the user is faster. */
 function showDialog({ handle, createdAt, provider }: InputTarget, id: string): true {
-  const isOpen = readOpenPromptsSync(handle, createdAt).open.some((record) => record.id === id);
-  if (isOpen && hiddenDialog(captureScreen(handle), provider) === "scrolledUp") sendRawKeys(handle, "C-End");
+  const { open, complete } = readOpenPromptsSync(handle, createdAt);
+  const isOnlyOne = complete && open.length === 1 && open[0]!.id === id;
+  if (isOnlyOne && hiddenDialog(captureScreen(handle), provider) === "scrolledUp") sendRawKeys(handle, "C-End");
   return true;
 }
 

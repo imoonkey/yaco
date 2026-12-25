@@ -539,6 +539,15 @@ describe("show", () => {
     expect(keys).toEqual([]);
   });
 
+  it("sends no key while two requests are open", async () => {
+    await start("claude");
+    await ask(new FakePermission("claude", command("echo two"), { agentType: "general-purpose" }), "call-2");
+    expect(open()).toHaveLength(2);
+    scroll();
+    await showIt();
+    expect(keys).toEqual([]);
+  });
+
   it("has no answer beside it", () => {
     expect(parseAnswerRequest('{"id":"p","show":true}')).toEqual({ id: "p", show: true });
     for (const extra of ['"show":false', '"show":true,"decision":"allow"', '"show":true,"answers":[]', '"show":true,"text":"x"', '"show":true,"row":"x"']) {

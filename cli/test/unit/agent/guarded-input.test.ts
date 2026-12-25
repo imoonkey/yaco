@@ -604,6 +604,16 @@ describe("a dialog that Claude hides", () => {
     expect(recorded("keys")).toEqual(["paste"]);
   });
 
+  it("is not an answer with the same words, above the help of its question", async () => {
+    const question = screen("dialog/claude-three-1-text-wide");
+    expect(question).toContain("second line");
+    block("claude", "question");
+    show(question);
+    showAfter("paste", question.replace("second line", "Waiting for your answer ↓"));
+    await sendExclusive("worker", "Waiting for your answer ↓");
+    expect(recorded("keys")).toEqual(["paste", "Enter"]);
+  });
+
   it("is one of Claude only", async () => {
     block("codex", "question");
     show(HIDDEN[0][1]);

@@ -3,7 +3,7 @@
 
 import { stripAnsi } from "../model.ts";
 
-const SCROLLED_UP = /Waiting for your answer(?: \(ctrl\+end\))? ↓\s*(?:\n[^\n]*\s*)?$/;
+const SCROLLED_UP = /Waiting for your answer(?: \(ctrl\+end\))? ↓\s*(?:\n─[^\n]*\s*)?$/;
 const TRANSCRIPT = /\n {2}dialog waiting · Showing detailed[^\n]*\s*$/;
 
 export function hiddenDialog(rawScreen: string, providerId: string): "scrolledUp" | "transcript" | null {
