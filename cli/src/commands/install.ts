@@ -387,8 +387,8 @@ function plantSkillLink(
   actions.push(`relink skill ${name}`);
 }
 
-/** Only `self` can run npm. The packages of a linked worktree are links into the main checkout,
- * so `npm install` there would change that one. A `.git` file is no proof (a submodule has one
+/** Only `self` can run npm. The packages of a linked worktree can be links into the main checkout,
+ * and `npm install` there would then change that one. A `.git` file is no proof (a submodule has one
  * too), and a git that fails gives `unknown`. */
 type NodeModulesOwner = "self" | "linked-worktree" | "unknown";
 function nodeModulesOwner(repoRoot: string): NodeModulesOwner {
@@ -425,7 +425,7 @@ function installWorkspaceDeps(repoRoot: string, actions: string[], dryRun: boole
   if (owner === "unknown") {
     actions.push(
       `skipped npm install: cannot read the git topology of ${repoRoot}, ` +
-        `so whether its node_modules is a worktree mirror is unknown ` +
+        `so whether its node_modules is its own is unknown ` +
         `(\`git -C ${repoRoot} rev-parse --git-dir --git-common-dir\` says why)`,
     );
     return;

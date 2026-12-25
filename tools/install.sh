@@ -149,7 +149,9 @@ install_cli_dependencies() {
   # did not put there. The `.bin` entries and the workspace self-links npm writes
   # are relative, so they resolve correctly against the real tree once moved.
   mkdir -p "$REPO_ROOT/node_modules"
-  cp -R "$deps/node_modules/." "$REPO_ROOT/node_modules/"
+  # Not cp: it writes into a file that is there, which in a worktree is a hard link
+  # to the file of the main checkout. GNU tar removes the file first.
+  tar -C "$deps/node_modules" -cf - . | tar -C "$REPO_ROOT/node_modules" -xf - || return 1
   # Neither record describes the merged tree — the staged one omits whatever was
   # already in the destination, and the destination's predates the copy — so
   # both go. An absent hidden lock makes the next npm operation verify the tree

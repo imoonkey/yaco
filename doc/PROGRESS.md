@@ -1,3 +1,10 @@
+## 2026-12-25: An npm install in a worktree does not reach the main tree
+
+- `scripts/worktree-provision.sh` makes real folders with hard links to the files (macOS: clones), not links to the folders of the main checkout. npm deleted packages of the main checkout through those links.
+- An install in the main checkout no longer changes a worktree that is in use.
+- A worktree that exists keeps its old links until the script runs there again.
+- -> See: [dev/README.md](dev/README.md#worktrees-share-the-dependencies-never-the-workspace-links)
+
 ## 2026-12-25: Plans and pictures in the chat, an editor that keeps its place, and an easier first hour
 
 - A plan of Claude is approved or refused in Chat, also with a text or with the other row of the dialog. The menu of Codex after a plan is answered there too. Only the user can take the other row, never a parent agent. A request that the user refused gives no "Your turn".

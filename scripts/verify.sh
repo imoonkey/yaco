@@ -101,14 +101,13 @@ trap 'exit 129' HUP
 # files are not the tree: a change, an untracked file, a file that git skips, an
 # ignored file in a source folder.
 content_key() {
-  local LC_ALL=C changes skipped ignored main facts
+  local LC_ALL=C changes skipped ignored facts
   shopt -s nullglob
   changes="$(git status --porcelain --untracked-files=normal)" && [ -z "$changes" ] || return
   skipped="$(git ls-files -v | sed '/^H /d')" && [ -z "$skipped" ] || return
   ignored="$(git ls-files --others --ignored --exclude-standard --directory |
     sed -En -e '/(^|\/)\.DS_Store$/d' -e '/^"?(tools|agent-config|(.*\/)?(src|tests?|scripts))\//p')" &&
     [ -z "$ignored" ] || return
-  main="$(cd "$git_dir/.." && pwd -P)" || return
   facts="$(
     git rev-parse --verify --quiet HEAD:./ &&
       git hash-object node_modules/.package-lock.json &&
@@ -117,10 +116,9 @@ content_key() {
       # Its text is sufficient only when its folder is not a link too.
       linked="$(find {,*/,*/*/}node_modules/.bin -maxdepth 0 -type l)" && [ -z "$linked" ] &&
       readlink {,*/,*/*/}node_modules/.bin/* &&
-      # Where each package is. A worktree links to the packages of the main
-      # checkout, but must have its own workspace packages.
+      # Where each package is: a worktree must have its own.
       realpath {,*/,*/*/}node_modules/{,@*/}* |
-      sed -e "s|^$main\(.*/node_modules/\)|main\1|" -e "s|^$(pwd -P)/|own/|" &&
+      sed "s|^$(pwd -P)/|own/|" &&
       # Some tests look for the agent CLIs on PATH.
       { type -P node npm git tmux claude codex || true; } &&
       uname -sm && node -v && npm -v && git --version && tmux -V

@@ -73,7 +73,8 @@ test with it.
 A git worktree does not carry the gitignored `node_modules`, so
 [`scripts/worktree-provision.sh`](../../scripts/worktree-provision.sh) — run by
 `yaco worktree create`, cwd = the new worktree — gives it the main checkout's
-dependencies. **The third-party tree is shared; the workspace links must not be.**
+dependencies. **The content of the files is shared; the folders and the workspace
+links are not.**
 
 npm writes the workspace self-links inside `node_modules` **relative**
 (`yaco-cli -> ../cli`), and a relative symlink resolves against its *physical*
@@ -84,18 +85,28 @@ Nothing in a test run reveals it. The suite goes green against code the branch d
 not contain, a CLI change made on the branch is invisible to the branch's own
 `app/server` tests, and an `app/server` change is validated against a stale CLI.
 
-**Do not go back to sharing the tree whole.** The script mirrors it instead: a real
-`node_modules` directory whose entries are links into main's tree, with `.bin` rebuilt
-one level down. A symlink is copied verbatim, so the relative ones re-anchor inside the
-worktree and the rest stay on main — `.bin/vitest` runs main's vitest, `.bin/yaco` runs
-the worktree's CLI. Cost: ~550 symlinks, no copied bytes. The script refuses
-a `@scope/name` workspace package: its scope directory would need the same treatment
-as `.bin`.
+The script makes real folders, with a hard link for each file (`cp -al`; on macOS an
+APFS clone). A symlink is copied verbatim, so a relative one points into the worktree.
+Cost on Linux: about 0.6 s and 14 MB for each worktree; a real `npm ci` takes 15 s and
+608 MB.
+
+**Never link a folder of the main tree into a worktree.** npm goes through such a link
+and deletes packages of the main checkout, also when only the scope folders are real and
+the links are one level down. With hard links, an install in a worktree changes only that
+worktree: npm deletes and renames, and does not write into a file. What tools do write in
+place is not shared: `.package-lock.json` is a copy, and caches (`.vite`, `.tmp`) are left
+out.
+
+Limits on Linux: the worktree must be on the file system of the main checkout, as
+`.yaco/worktrees` is. A write in place into a package file (`echo >> node_modules/x/y.js`) still
+changes that file everywhere. `npm rebuild` does this to four generated makefiles of
+`node-pty`, with the same content.
 
 | Situation | What to do |
 |---|---|
-| Audit a worktree without changing it | `bash scripts/worktree-provision.sh --check` — exits non-zero naming each package and where it wrongly resolved |
-| A worktree provisioned before this change, or `Cannot find module` after main installed a new dependency | `bash scripts/worktree-provision.sh` from the worktree root — repairs in place and converges on main's current install (links to entries main no longer has are dropped). It deletes symlinks only |
+| Audit a worktree without changing it | `bash scripts/worktree-provision.sh --check` — exits non-zero when a workspace package resolves to another checkout, or when links lead into the main tree |
+| A worktree provisioned before this change, or `Cannot find module` after main installed a new dependency | `bash scripts/worktree-provision.sh` from the worktree root, while nothing runs there. It replaces each `node_modules` of the worktree with main's current one; packages that only the worktree had are gone |
+| The branch needs another dependency | `npm install` in the worktree |
 | `yaco worktree create` still produced the old layout | The hook runs from the **main checkout's** copy of the script, so a change to it only reaches new worktrees once it lands on `main`. Repair the worktree by hand as above |
 
 Two guards keep it honest, both wired into `scripts/verify.sh`: the script's own
@@ -103,7 +114,7 @@ self-check fails if `node_modules/<name>` of a workspace package is not that pac
 directory in the worktree; and
 `app/server/test/workspace-resolution.test.ts` asks vite's
 resolver for every workspace specifier `app/server` imports.
-`scripts/worktree-provision.test.sh` is a hermetic test of the mirror itself.
+`scripts/worktree-provision.test.sh` is a hermetic test of the script.
 
 The plan store follows a different rule: yaco's `.yaco/plan` is a private repo
 (it has a `.git`), so it is repo-global mutable state and is shared whole.

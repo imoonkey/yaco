@@ -141,8 +141,9 @@ its peers.
   (`ln -s <main>/node_modules`). **Not in an npm, pnpm or yarn workspaces
   monorepo**: the tree holds relative links to the workspace packages, so one link
   to the whole tree resolves each workspace import to the main checkout, on another
-  branch, and the tests stay green. Share the third-party tree, but give the
-  worktree its own copy of the workspace links.
+  branch, and the tests stay green. An install in the worktree also goes through a
+  link to a folder and changes the main tree. Use real folders with hard links to the
+  files (`cp -al`, macOS `cp -Rpc`), and copy what a tool writes in place.
 - **`.venv`**: a link shares one venv, and a `pip install` leaks to all worktrees. A
   venv is not relocatable, so never copy it. Isolate a dependency change with
   `resources`, not with a copy.
@@ -239,7 +240,7 @@ A worktree is kept when one of these applies. The first one is the reason:
    session needs the folder to resume.
 5. It has uncommitted or untracked files, also if `status.showUntrackedFiles`
    hides them, or it has a `skip-worktree` or `assume-unchanged` file.
-6. It has an ignored `.env*` file or an ignored `.yaco/plan` folder (a symlink
+6. It has an ignored `.env*` file outside `node_modules` or an ignored `.yaco/plan` folder (a symlink
    does not count), or an ignored folder that can be a git
    repository (a nested one, or a `HEAD` file).
 7. It is not merged into the base.

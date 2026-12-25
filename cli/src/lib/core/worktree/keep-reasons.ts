@@ -58,7 +58,9 @@ export function localFilesReason(dir: string): string | null {
     ignored.some((file) => file.startsWith(`${PLAN_DIR}/`)) || !inspect(["ls-files", "--", PLAN_DIR], dir)
   )) return "has a local plan folder";
   if (ignored.some((file) => file.endsWith("/") || basename(file) === "HEAD")) return "an ignored folder can be a git repository";
-  const env = ignored.find((file) => file !== PLAN_DIR && !lstatSync(join(dir, file)).isSymbolicLink());
+  // A package can ship a `.env.example`.
+  const own = ignored.filter((file) => file !== PLAN_DIR && !file.split("/").includes("node_modules"));
+  const env = own.find((file) => !lstatSync(join(dir, file)).isSymbolicLink());
   return env === undefined ? null : `has a local .env file: ${env}`;
 }
 
