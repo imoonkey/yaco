@@ -52,6 +52,14 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
   const ganttCapable = useIsWideViewport()
   const [filtersOpen, setFiltersOpen] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
+  const filtersRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!filtersOpen) return
+    const close = (e: PointerEvent) => { if (!filtersRef.current?.contains(e.target as Node)) setFiltersOpen(false) }
+    document.addEventListener('pointerdown', close)
+    return () => document.removeEventListener('pointerdown', close)
+  }, [filtersOpen])
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -126,7 +134,7 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
       {!isMobile && <div style={{ width: 1, height: 16, backgroundColor: 'var(--sol-border)' }} />}
 
       {isMobile ? (
-        <div className="relative">
+        <div ref={filtersRef} className="relative">
           <button
             onClick={() => setFiltersOpen(!filtersOpen)}
             className="px-2 py-1 rounded text-ui-sm cursor-pointer"
