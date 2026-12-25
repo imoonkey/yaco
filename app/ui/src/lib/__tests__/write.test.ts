@@ -71,16 +71,39 @@ describe.each([
   })
 
   it('is a refusal when it never arrived', async () => {
-    serve(lost, gives({ upMs: 60_000 }))
+    serve(lost, gives({ knownMs: 60_000 }))
     await expect(call()).rejects.toEqual(new ApiError(408, { error: 'The connection was lost.' }))
   })
 
   it('is not known after a restart of the server', async () => {
-    serve(() => new Promise((_, reject) => { setTimeout(() => reject(new TypeError('Failed to fetch')), 5000) }), gives({ upMs: 3000 }))
+    serve(() => new Promise((_, reject) => { setTimeout(() => reject(new TypeError('Failed to fetch')), 5000) }), gives({ knownMs: 3000 }))
     const end = vi.fn()
     void call().catch(end)
     await vi.advanceTimersByTimeAsync(5000)
     expect(end.mock.calls[0]![0]).toBeInstanceOf(NoAnswerError)
+  })
+
+  it('is the first one when it comes while the page asks', async () => {
+    let arrive = (_: Response) => {}
+    serve(() => new Promise((resolve) => { arrive = resolve }), hang)
+    const end = vi.fn()
+    void call().then(end)
+    await vi.advanceTimersByTimeAsync(11_000)
+    arrive(Response.json({}))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(end).toHaveBeenCalled()
+  })
+
+  it('is waited for when the server is too old to be asked', async () => {
+    let arrive = (_: Response) => {}
+    serve(() => new Promise((resolve) => { arrive = resolve }), () => Promise.resolve(Response.json({ error: 'no API route' }, { status: 404 })))
+    const [end, fail] = [vi.fn(), vi.fn()]
+    void call().then(end, fail)
+    await vi.advanceTimersByTimeAsync(12_000)
+    expect(fail).not.toHaveBeenCalled()
+    arrive(Response.json({}))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(end).toHaveBeenCalled()
   })
 
   it('is asked for after 10 s on a connection that is dead without an error', async () => {

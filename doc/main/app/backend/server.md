@@ -140,7 +140,7 @@ does not disable MediaRecorder capture.
 
 `middleware/once.ts` does each write that has an `X-Request-Id` once, and gives its answer to each copy. The reason is the browser: when a connection dies, it sends the request again by itself, also a POST that already typed a message into the terminal. The answers are in memory for one hour, so that a phone can sleep in between.
 
-`DELETE /api/requests/:id` gives the answer to a page that lost it. An id that the server does not know is refused from then on: the network can still bring the request later, and the user has the text back already. `upMs` lets the page see if the server started after the write; only then nobody knows.
+`DELETE /api/requests/:id` gives the answer to a page that lost it. An id that the server does not know is refused from then on: the network can still bring the request later, and the user has the text back already. `knownMs` is how far back this server knows all writes: since its start, one hour at most. For an older write nobody knows, and the page says so.
 
 ## Environment Variables
 

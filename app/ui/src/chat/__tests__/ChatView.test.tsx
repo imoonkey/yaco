@@ -250,6 +250,15 @@ describe('session status', () => {
       expect(input().value).toBe('user notes')
     })
 
+    it('come back when the network was away for longer than a send may take', async () => {
+      const { finish } = await deny()
+      await tick(71_000)
+      await finish()
+      expect(api.sendToSession).not.toHaveBeenCalled()
+      expect(input().value).toBe('use python')
+      expect(screen.getByText('Not sent: The connection was lost.')).toBeTruthy()
+    })
+
     it('are a message in doubt after a reload in between, which locks nothing', async () => {
       await deny()
       type('and more')

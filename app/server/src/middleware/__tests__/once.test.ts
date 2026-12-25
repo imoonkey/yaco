@@ -4,8 +4,9 @@ import { once, requestRoutes } from '../once'
 
 const work = vi.fn<() => Promise<{ status: 200 | 409; body: object }>>()
 const app = new Hono()
-app.use('*', once)
 app.route('/requests', requestRoutes)
+app.use('*', once)
+app.get('/read', async c => c.json(await work()))
 app.post('/send', async (c) => {
   const { status, body } = await work()
   return c.json(body, status)
@@ -47,8 +48,13 @@ it('tells the answer of a write that arrived, each time', async () => {
 })
 
 it('refuses a write that comes after the page asked for it', async () => {
-  expect(await ask()).toEqual({ upMs: expect.any(Number) })
+  expect(await ask()).toEqual({ knownMs: expect.any(Number) })
   expect((await send()).status).toBe(409)
   expect(work).not.toHaveBeenCalled()
-  expect(await ask()).toEqual({ upMs: expect.any(Number) })
+  expect(await ask()).toEqual({ knownMs: expect.any(Number) })
+})
+
+it('keeps no read, which can be a stream', async () => {
+  for (let i = 0; i < 2; i++) await app.request('/read', { headers: { 'X-Request-Id': id } })
+  expect(work).toHaveBeenCalledTimes(2)
 })

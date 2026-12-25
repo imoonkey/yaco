@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { CornerDownLeft } from 'lucide-react'
 import { ApiError, errorText } from '../lib/apiError'
 import { interruptSession, sendToSession } from '../hooks/useApi'
+import { SESSION_LIMIT_MS } from '../lib/write'
 import type { AgentSession, SessionStatus } from '../types'
 import { ContinueButton } from '../components/ContinueButton'
 import { giveBack } from './addToDraft'
@@ -161,6 +162,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     setError(null)
     setRefusal(null)
     const heldBefore = getChatSession(name).held
+    const startedAt = Date.now()
     updateChatSession(name, s => ({
       held: null, unsureAnswer: null, ...(answer === undefined && { draft: '', images: [], imageError: null }), sent: [...s.sent, { id, text, images: files, state: 'sending', queued: working, ...(first && { waits: true as const }), logId: page.logId, after: page.end }],
     }))
@@ -173,7 +175,9 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
       return page ? unsettled(open, page) : open
     }
     try {
-      if (first && !await first()) {
+      const isDenied = !first || await first()
+      if (!isDenied || Date.now() - startedAt > SESSION_LIMIT_MS) {
+        if (isDenied) setError('Not sent: The connection was lost.') // Nothing goes out later by itself.
         updateChatSession(owner.name, s => ({ held: heldBefore, sent: s.sent.filter(m => m.id !== id), draft: giveBack(text, s.draft), images: [...files, ...s.images] }))
         return
       }

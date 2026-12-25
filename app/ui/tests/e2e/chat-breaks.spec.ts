@@ -13,6 +13,8 @@ test.skip(!ephemeralYacoHome(), 'needs the isolated server: it writes provider l
 class Network {
   private readonly pairs = new Set<Socket[]>()
   private isDown = false
+  /** The server gets a message. */
+  readonly arrived = Promise.withResolvers<void>()
   private readonly server: Server
 
   constructor(target: string) {
@@ -21,6 +23,7 @@ class Network {
       const pair = [page, connect(Number(new URL(target).port), '127.0.0.1')]
       this.pairs.add(pair)
       const end = () => { for (const socket of pair) socket.destroy(); this.pairs.delete(pair) }
+      page.on('data', (data: Buffer) => { if (data.includes('/send HTTP')) this.arrived.resolve() })
       for (const [i, socket] of pair.entries()) socket.on('error', end).on('close', end).pipe(pair[1 - i]!)
     })
   }
@@ -61,10 +64,9 @@ for (const device of Object.keys(DEVICES) as Device[]) {
           await openChat(page, project, session, device)
           const composer = page.getByRole('textbox', { name: 'Message' })
           await composer.fill('List the files')
-          const out = page.waitForRequest(request => request.url().endsWith('/send'))
           await page.getByRole('button', { name: 'Send' }).click()
-          await out
-          await expect.poll(() => session.screen(), { intervals: [20] }).toContain('List the files')
+          await network.arrived.promise
+          await page.waitForTimeout(50)
           network.drop({ stays })
           if (stays) {
             await expect(page.getByText('Reconnecting…')).toBeVisible()

@@ -201,9 +201,9 @@ app.use('*', cors({
 }))
 app.use('/api/*', requireAllowedOrigin(isAllowedOrigin))
 app.use('/api/*', gzipJson)
+app.route('/api/requests', requestRoutes)
 app.use('/api/*', once)
 
-app.route('/api/requests', requestRoutes)
 app.route('/api/projects', projectRoutes)
 app.route('/api/sessions', sessionRoutes)
 app.route('/api/uploads', uploadRoutes)

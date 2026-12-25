@@ -20,7 +20,7 @@ export class NoAnswerError extends Error {
 
 /** Then the page asks the server, because a dead connection gives no error. */
 const ASK_AFTER_MS = 10_000
-const ASK_LIMIT_MS = 5000
+const ASK_LIMIT_MS = 10_000
 const ASK_PAUSE_MS = 2000
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
@@ -54,35 +54,42 @@ export async function write<T>(
   }
 }
 
-type Outcome = { answer: { status: number; body: unknown } } | { upMs: number }
+type Outcome = { answer: { status: number; body: unknown } } | { knownMs: number }
 
 /** What became of a write whose answer is lost. Without a network it waits for one. */
 async function askFor<T>(id: string, sentAt: number): Promise<T> {
-  const ask = () => write<Outcome>('DELETE', `/api/requests/${id}`, undefined, ASK_LIMIT_MS).then(({ data }) => data, (e: unknown) => {
-    if (e instanceof NoAnswerError) return null
-    throw e
-  })
-  let outcome = await ask()
+  let outcome: Outcome | null = null
   while (outcome === null) {
-    await sleep(ASK_PAUSE_MS)
-    outcome = await ask()
+    outcome = await write<Outcome>('DELETE', `/api/requests/${id}`, undefined, ASK_LIMIT_MS).then(({ data }) => data, async (e: unknown) => {
+      if (e instanceof ApiError) throw new NoAnswerError() // The server is older than this page.
+      await sleep(ASK_PAUSE_MS)
+      return null
+    })
   }
   if ('answer' in outcome) {
     const { status, body } = outcome.answer
     if (status >= 400) throw new ApiError(status, body as Record<string, unknown> ?? {})
     return body as T
   }
-  const wasUp = Date.now() - sentAt < outcome.upMs
-  throw wasUp ? new ApiError(408, { error: 'The connection was lost.' }) : new NoAnswerError()
+  const age = Math.abs(Date.now() - sentAt)
+  throw age < outcome.knownMs ? new ApiError(408, { error: 'The connection was lost.' }) : new NoAnswerError()
 }
+
+const isNoAnswer = (e: unknown) => e instanceof NoAnswerError
 
 /** A POST that the user must not do twice by mistake: it ends when it is known what became of it. */
 export async function sureWrite<T>(url: string, body: unknown, limitMs: number): Promise<T> {
   const id = newId()
   const sentAt = Date.now()
-  const sent = write<T>('POST', url, body, limitMs, id)
-  const hasAnswer = await Promise.race([sent.then(() => true, e => !(e instanceof NoAnswerError)), sleep(ASK_AFTER_MS)])
-  return hasAnswer ? (await sent).data : askFor(id, sentAt)
+  const sent = write<T>('POST', url, body, limitMs, id).then(({ data }) => data)
+  const hasAnswer = await Promise.race([sent.then(() => true, e => !isNoAnswer(e)), sleep(ASK_AFTER_MS)])
+  if (hasAnswer) return sent
+  const asked = askFor<T>(id, sentAt)
+  // Either one can know it, and the other one can fail to tell.
+  return Promise.race([
+    sent.catch((e: unknown) => (isNoAnswer(e) ? asked : Promise.reject(e))),
+    asked.catch((e: unknown) => (isNoAnswer(e) ? sent : Promise.reject(e))),
+  ])
 }
 
 /** The user can be busy with something else when the limit ends, so that toast stays until it is
