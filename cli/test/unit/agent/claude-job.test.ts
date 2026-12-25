@@ -8,6 +8,7 @@ import { resolveSendWaitOrigin, waitForAgentCompletion, type WaitOrigin } from "
 import { reconcileSession, resolveSession } from "../../../src/commands/agent/status.ts";
 import { runHookEvent } from "../../../src/lib/core/agent/hook-event.ts";
 import { encodeCursorToken } from "../../../src/lib/core/agent/providers/output.ts";
+import { readSessionSummaries } from "../../../src/lib/core/agent/providers/summary-read.ts";
 import { readChatPage } from "../../../src/lib/core/agent/providers/transcript.ts";
 import { readState, writeState, type SessionState } from "../../../src/lib/core/agent/session-state.ts";
 import { encodeClaudeCwd } from "../../../src/lib/core/project/encode.ts";
@@ -141,6 +142,28 @@ describe("the chat", () => {
     park(CLEARED);
     writeState({ ...STATE, sessionId: CLEARED });
     expect(await texts()).toEqual([]);
+  });
+});
+
+describe("the summary", () => {
+  const prompt = (text: string) => JSON.stringify({ type: "user", message: { content: text } });
+  const label = async (sessionId: string) => {
+    const read = await readSessionSummaries([{ ...STATE, sessionId }]);
+    return read.ok ? read.value[0]?.label : read;
+  };
+
+  it("comes from the old log until the new one is there", async () => {
+    writeLog(OLD, prompt("Fix the build"));
+    park(JOB);
+    expect(await label(JOB)).toBe("Fix the build");
+    writeLog(JOB, prompt("Now the docs"));
+    expect(await label(JOB)).toBe("Now the docs");
+  });
+
+  it("is empty after a /clear in the job", async () => {
+    writeLog(OLD, prompt("Fix the build"));
+    park(CLEARED);
+    expect(await label(CLEARED)).toBeUndefined();
   });
 });
 

@@ -1,9 +1,8 @@
-import { existsSync } from "node:fs";
 import { open, type FileHandle } from "node:fs/promises";
 import { CliError, ErrCode } from "../../errors.ts";
-import { claudeJobOf, isMovedConversation } from "../claude-job.ts";
+import { claudeChatLog } from "../claude-job.ts";
 import type { SessionState } from "../model.ts";
-import { NEWLINE, resolveClaudeLogPath, resolveCodexLogPath } from "./output.ts";
+import { NEWLINE, resolveCodexLogPath } from "./output.ts";
 import { resolveClaudeContext, type SessionContext } from "./session-context.ts";
 import { parseClaudeLine, parseCodexLine, type LineParser } from "./transcript-items.ts";
 
@@ -15,16 +14,6 @@ export interface ChatProvider {
   parseLine: LineParser;
   cwdMark: string;
   resolveContext?(context: SessionContext): Promise<SessionContext>;
-}
-
-/** Claude makes the log of a conversation that it moved to its daemon with the first prompt
- *  there. Until then the one before the move shows the same conversation. */
-function claudeChatLog(session: SessionState): string | null {
-  const path = resolveClaudeLogPath(session);
-  if (!path || existsSync(path)) return path;
-  const job = claudeJobOf(session);
-  if (!job?.movedFrom || job.sessionId !== session.sessionId || !isMovedConversation(job)) return path;
-  return resolveClaudeLogPath({ ...session, sessionId: job.movedFrom });
 }
 
 /** A Map, because an object also has the keys `toString` and `constructor`. */

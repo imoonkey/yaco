@@ -341,7 +341,7 @@ Per provider, in order, stopping at the first label:
 
 | Provider | Source |
 |---|---|
-| claude | the session's project JSONL |
+| claude | the session's project JSONL; for a conversation that Claude moved to its daemon, the one before the move until the new one is there, as in Chat |
 | codex | `state_5.sqlite` `first_user_message` → one rollout per day, newest day back → the `title` column |
 
 Codex auto-renames the thread `title` to the YACO handle on start, so the title

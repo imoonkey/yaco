@@ -1,8 +1,9 @@
 /** -> See: `doc/main/cli/state-contract.md#a-conversation-in-the-background` */
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SessionState } from "./model.ts";
+import { resolveClaudeLogPath } from "./providers/output.ts";
 import { userHome } from "./providers/provider-home.ts";
 
 export interface ClaudeJob {
@@ -39,3 +40,15 @@ export function claudeJobOf({ provider, pid }: Pick<SessionState, "provider" | "
 
 /** The user can open another conversation in the job, which keeps the id of the first. */
 export const isMovedConversation = ({ id, sessionId }: ClaudeJob): boolean => sessionId.startsWith(id);
+
+/** Claude makes the log of a conversation that it moved to its daemon with the first prompt
+ *  there. Until then the one before the move shows the same conversation. */
+export function claudeChatLog(
+  session: Pick<SessionState, "provider" | "pid" | "sessionId" | "sessionPath">,
+): string | null {
+  const path = resolveClaudeLogPath(session);
+  if (!path || existsSync(path)) return path;
+  const job = claudeJobOf(session);
+  if (!job?.movedFrom || job.sessionId !== session.sessionId || !isMovedConversation(job)) return path;
+  return resolveClaudeLogPath({ ...session, sessionId: job.movedFrom });
+}

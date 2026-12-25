@@ -351,6 +351,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
   "./core/agent/summaries": {
     files: [
       "src/lib/core/agent/agent-message.ts",
+      "src/lib/core/agent/claude-job.ts",
       "src/lib/core/agent/model.ts",
       "src/lib/core/agent/providers/codex-thread.ts",
       "src/lib/core/agent/providers/output.ts",
