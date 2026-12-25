@@ -166,7 +166,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
     else nav.jumpTo(next)
   }
 
-  const isHeld = frozen !== null
+  const isHeld = hasUndrawn && frozen !== null
   useEffect(() => {
     if (!hasOlder && !hasUndrawn) return
     const observer = new IntersectionObserver(
