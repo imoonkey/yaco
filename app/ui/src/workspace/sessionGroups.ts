@@ -28,12 +28,13 @@ export const namesWorktree = ({ name, worktree }: AgentSession): boolean => !!wo
 /** A longer notice gets a second line. */
 const NOTICE_LINE_CHARS = 40
 
+/** Name and summary are on one line. Only what is for the user gets more: a question, a
+ *  permission, a crash, an unread answer. */
 function linesOf(session: AgentSession, wait: SessionWait | undefined): 1 | 2 | 3 {
   if (session.status === 'blocked' || session.status === 'crashed') {
     return (session.notice?.length ?? 0) > NOTICE_LINE_CHARS ? 3 : 2
   }
-  if (wait) return session.notice || session.summary ? 2 : 1
-  return session.status !== 'idle' && (session.summary || (session.worktree && !namesWorktree(session))) ? 2 : 1
+  return wait && session.notice ? 2 : 1
 }
 
 /**

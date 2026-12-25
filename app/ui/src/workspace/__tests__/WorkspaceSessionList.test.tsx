@@ -38,7 +38,7 @@ describe('SessionItem — attention surfaces', () => {
   })
 
   it('says which hidden child asks for what', () => {
-    render(<SessionItem {...baseProps()} session={makeSession({ name: 'parent' })} hasChildren collapsed hiddenAsk="child: Needs approval" />)
+    render(<SessionItem {...baseProps()} session={makeSession({ name: 'parent' })} hasChildren collapsed ask="child: Needs approval" />)
     expect(screen.getByText('child: Needs approval')).toBeTruthy()
   })
 

@@ -28,6 +28,19 @@ describe('placeSessions', () => {
       .toEqual(['Working: lead', 'Working: worker'])
   })
 
+  it('gives a second line only to what is for the user', () => {
+    const lines = (over: Partial<AgentSession>, wait?: SessionWait['kind']) =>
+      place([make('s', { summary: 'Do the work', worktree: 'other', ...over })], wait ? { s: { kind: wait, since: 1 } } : {})[0].lines
+    expect(lines({})).toBe(1)
+    expect(lines({ status: 'processing' })).toBe(1)
+    expect(lines({ status: 'idle', notice: 'Seen before.' })).toBe(1)
+    expect(lines({ status: 'idle', notice: 'Done.' }, 'ready')).toBe(2)
+    expect(lines({ status: 'idle' }, 'ready')).toBe(1)
+    expect(lines({ status: 'blocked' }, 'needs-you')).toBe(2)
+    expect(lines({ status: 'crashed' })).toBe(2)
+    expect(lines({ status: 'blocked', notice: 'a long question '.repeat(5) }, 'needs-you')).toBe(3)
+  })
+
   it('does not ask for the user when the bell does not: a dismissed or delegated question', () => {
     expect(shape(place([make('asks', { status: 'blocked' })]))).toEqual(['Working: asks'])
   })
