@@ -200,22 +200,11 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
     if (query.trim()) executeSearch(query, options)
   }, [query, options, executeSearch])
 
-  const toggleOption = useCallback((key: keyof Omit<SearchOptions, 'glob'>) => {
-    setOptions(prev => {
-      const next = { ...prev, [key]: !prev[key] }
-      scheduleSearch(query, next)
-      return next
-    })
-  }, [query, scheduleSearch])
-
-  const handleGlobChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const g = e.target.value
-    setOptions(prev => {
-      const next = { ...prev, glob: g }
-      scheduleSearch(query, next)
-      return next
-    })
-  }, [query, scheduleSearch])
+  const changeOptions = (patch: Partial<SearchOptions>) => {
+    const next = { ...options, ...patch }
+    setOptions(next)
+    scheduleSearch(query, next)
+  }
 
   const toggleFileExpand = useCallback((file: string) => {
     setExpandedFiles(prev => {
@@ -295,13 +284,13 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
       />
 
       <div className="flex items-center gap-1 px-2 pb-1">
-        <ToggleBtn label="Aa" active={options.caseSensitive} title="Case Sensitive" onClick={() => toggleOption('caseSensitive')} />
-        <ToggleBtn label=".*" active={options.regex} title="Regular Expression" onClick={() => toggleOption('regex')} />
-        <ToggleBtn label="W" active={options.wholeWord} title="Whole Word" onClick={() => toggleOption('wholeWord')} />
+        <ToggleBtn label="Aa" active={options.caseSensitive} title="Case Sensitive" onClick={() => changeOptions({ caseSensitive: !options.caseSensitive })} />
+        <ToggleBtn label=".*" active={options.regex} title="Regular Expression" onClick={() => changeOptions({ regex: !options.regex })} />
+        <ToggleBtn label="W" active={options.wholeWord} title="Whole Word" onClick={() => changeOptions({ wholeWord: !options.wholeWord })} />
         <input
           type="text"
           value={options.glob}
-          onChange={handleGlobChange}
+          onChange={e => changeOptions({ glob: e.target.value })}
           placeholder="*.ts"
           className="flex-1 min-w-0 rounded px-1 py-0 text-ui-xs bg-transparent border outline-none"
           style={{ color: 'var(--sol-input-fg)', borderColor: 'var(--sol-border)' }}

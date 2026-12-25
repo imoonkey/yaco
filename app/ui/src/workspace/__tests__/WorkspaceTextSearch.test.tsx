@@ -93,3 +93,17 @@ it('a key for an IME neither searches nor clears the text', () => {
   expect(urls).toEqual([])
   expect(input.value).toBe('nihao')
 })
+
+it('an option searches again with all options that are set', async () => {
+  const urls = stubSearch()
+  render(search(null))
+  fireEvent.change(screen.getByPlaceholderText('Search in files...'), { target: { value: 'needle' } })
+  fireEvent.click(screen.getByTitle('Case Sensitive'))
+  fireEvent.click(screen.getByTitle('Whole Word'))
+  fireEvent.click(screen.getByTitle('Regular Expression'))
+  fireEvent.click(screen.getByTitle('Regular Expression'))
+  fireEvent.change(screen.getByPlaceholderText('*.ts'), { target: { value: '*.md' } })
+  await screen.findByText('in-primary.ts')
+  expect(urls).toHaveLength(1)
+  expect(Object.fromEntries(new URL(urls[0], 'http://localhost').searchParams)).toEqual({ q: 'needle', caseSensitive: 'true', wholeWord: 'true', glob: '*.md', context: '0' })
+})
