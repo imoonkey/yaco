@@ -1,7 +1,7 @@
 // Agent text can quote web pages, so it is untrusted: the HTML tokenizers are off, and an image,
 // which would load a URL that the text chose, is drawn as a link.
 import { Marked, Renderer, type TokenizerAndRendererExtension, type Tokens } from 'marked'
-import { escapeHtml, renderCodeBlock } from '../workspace/markdown'
+import { decodeHref, escapeHtml, renderCodeBlock } from '../workspace/markdown'
 import { fileRef, folderIn, type ChatPlace } from './filePaths'
 
 const ALLOWED_LINK = /^(https?:\/\/|mailto:)/i
@@ -24,14 +24,6 @@ const cjkStrong: TokenizerAndRendererExtension = {
   },
 }
 
-function decoded(href: string): string {
-  try {
-    return decodeURIComponent(href)
-  } catch {
-    return href // A `%` of the path itself.
-  }
-}
-
 export function chatMarkdown(place: ChatPlace | undefined, folder?: string | null): (text: string) => string {
   /** Inside the label of a link, where another control cannot be. */
   let inLabel = false
@@ -46,7 +38,7 @@ export function chatMarkdown(place: ChatPlace | undefined, folder?: string | nul
 
   function linkTo(href: string, label: string): string {
     if (ALLOWED_LINK.test(href)) return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`
-    const target = decoded(href)
+    const target = decodeHref(href)
     const shown = escapeHtml(target)
     return fileControl(target, label) ?? (label === shown ? label : `${label} (${shown})`)
   }
