@@ -16,8 +16,9 @@ Usage:
   yaco worktree cleanup --merged [--base <branch>] [--yes]        [--json]
 
 Flags:
-  --base <branch>     Base branch (default: main, else master). cleanup: the branch
-                      that must have the commits
+  --base <branch>     Base branch (default: the one that the worktree began at,
+                      else main or master). cleanup: the branch that must have
+                      the commits
   --mode <pr|local>   Merge strategy (default: pr)
   --force             cleanup: delete also a dirty worktree, an unmerged branch,
                       ignored .env files, and the folder of a session
@@ -198,8 +199,11 @@ export function handleWorktree(
       const result = mergeWorktree(slug, { mode, base: parsed.flags.base });
       return dual(json, result, () =>
         result.mode === "pr"
-          ? `opened PR for '${result.slug}': ${result.url}\n`
-          : `merged ${result.branch} into ${result.base}\n`,
+          ? `${result.existed ? "pushed to the open PR of" : "opened PR for"} '${result.slug}': ${result.url}\n`
+          : (result.commits > 0
+              ? `merged ${result.branch} into ${result.base} (commits: ${result.commits})\n`
+              : `${result.base} already has all commits of ${result.branch}\n`) +
+            (result.switchedFrom ? `The primary checkout was on ${result.switchedFrom} and is on ${result.base} now\n` : ""),
       );
     }
     default: // cleanup: ALLOWED_FLAGS has no other name.

@@ -204,6 +204,7 @@ describe("yaco worktree merge --mode local", () => {
       branch: "task/ff",
       base: "main",
       merged: true,
+      commits: 1,
     });
     const after = git(repo, "rev-parse", "main").stdout.trim();
     expect(after).not.toBe(before);
@@ -238,6 +239,7 @@ describe("yaco worktree merge --mode local", () => {
       branch: "task/advanced",
       base: "main",
       merged: true,
+      commits: 1,
     });
     const after = git(repo, "rev-parse", "main").stdout.trim();
     expect(after).not.toBe(before);
@@ -370,6 +372,47 @@ describe("yaco worktree merge --mode pr", () => {
     expect(env.error!.code).toBe("IO");
 
     rmSync(origin, { recursive: true, force: true });
+  });
+});
+
+describe("yaco worktree merge --mode pr, a second time", () => {
+  it("gives the URL of the open PR", () => {
+    const repo = mkRepo();
+    const origin = mkdtempSync(join(tmpdir(), "yaco-wt-origin-"));
+    const url = "https://git.example.com/acme/widgets/pull/42";
+    const fake = installFakeGh();
+    writeFileSync(join(fake.pathPrefix, "gh"), `#!/bin/sh
+echo 'a pull request for branch "task/again" into branch "main" already exists:' >&2
+echo '${url}' >&2
+exit 1
+`);
+    try {
+      git(origin, "init", "--bare", "--initial-branch=main");
+      git(repo, "remote", "add", "origin", origin);
+      expect(runYaco(repo, ["worktree", "create", "again"]).status).toBe(0);
+      const r = runYaco(repo, ["worktree", "merge", "again", "--json"], { PATH: `${fake.pathPrefix}:${process.env.PATH}` });
+      expect(parseJson(r.stdout).data).toMatchObject({ url, existed: true });
+    } finally {
+      fake.cleanup();
+      rmSync(repo, { recursive: true, force: true });
+      rmSync(origin, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("a shell in a folder that was deleted", () => {
+  it("is told to leave it", () => {
+    const repo = mkRepo();
+    try {
+      expect(runYaco(repo, ["worktree", "create", "gone"]).status).toBe(0);
+      const script = `cd .yaco/worktrees/gone && node "${CLI_ENTRY}" worktree cleanup gone; node "${CLI_ENTRY}" worktree cleanup gone`;
+      const r = spawnSync("bash", ["-c", script], { cwd: repo, encoding: "utf-8" });
+      expect(r.stdout).toContain(`cd ${repo}`);
+      expect(r.stderr).toContain("the current folder was deleted");
+      expect(r.status).toBe(3);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
   });
 });
 

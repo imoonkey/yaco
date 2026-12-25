@@ -4,6 +4,8 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { cleanupWorktree } from "../../../../src/lib/core/worktree/cleanup.ts";
+import { createWorktree } from "../../../../src/lib/core/worktree/create.ts";
 import { mergeWorktree } from "../../../../src/lib/core/worktree/merge.ts";
 
 let root: string;
@@ -210,5 +212,63 @@ describe("merge --mode local", () => {
     git(repo, "tag", "v1");
     expect(() => merge(base)).toThrow(expect.objectContaining({ code: "NOT_FOUND" }));
     expect(git(repo, "symbolic-ref", "--short", "HEAD")).toBe("main");
+  });
+});
+
+describe("the base of a worktree", () => {
+  const made = (slug: string, base?: string) => {
+    const { path } = createWorktree(slug, { base, cwd: repo });
+    commit(path, slug, "work");
+    return path;
+  };
+
+  it("is where it began: a leaf of a milestone does not go to main", () => {
+    const milestone = made("milestone");
+    made("leaf", "task/milestone");
+    const main = git(repo, "rev-parse", "main");
+    expect(mergeWorktree("leaf", { mode: "local", cwd: repo })).toMatchObject({ base: "task/milestone", commits: 1 });
+    expect(git(repo, "rev-parse", "main")).toBe(main);
+    // In the checkout that has the base, thus the primary one stays on its branch.
+    expect(readFileSync(join(milestone, "leaf"), "utf-8")).toBe("work");
+    expect(git(repo, "branch", "--show-current")).toBe("main");
+    expect(cleanupWorktree("leaf", { cwd: repo }).removed).toEqual({ worktree: true, branch: true });
+  });
+
+  it("refuses when the checkout of the base has changes", () => {
+    const milestone = made("milestone");
+    made("leaf", "task/milestone");
+    writeFileSync(join(milestone, "draft"), "x");
+    expect(() => mergeWorktree("leaf", { mode: "local", cwd: repo })).toThrow(expect.objectContaining({ code: "CONFLICT", message: expect.stringContaining(milestone) }));
+  });
+
+  it("gone: a merge refuses, a cleanup takes main", () => {
+    const milestone = made("milestone");
+    made("leaf", "task/milestone");
+    git(repo, "merge", "-q", "--ff-only", "task/leaf");
+    git(repo, "worktree", "remove", milestone);
+    git(repo, "branch", "-qD", "task/milestone");
+    expect(() => mergeWorktree("leaf", { mode: "local", cwd: repo })).toThrow(expect.objectContaining({ code: "NOT_FOUND" }));
+    expect(cleanupWorktree("leaf", { cwd: repo }).removed.branch).toBe(true);
+  });
+});
+
+describe("what a merge says", () => {
+  it("names the files in conflict and what to do, and not the hints of a rebase that is taken back", () => {
+    commit(worktree, "a", "mine");
+    commit(repo, "a", "theirs");
+    let message = "";
+    try { merge(); } catch (error) { message = (error as Error).message; }
+    expect(message).toContain("conflicts with main in a.");
+    expect(message).toContain(worktree);
+    expect(message).not.toContain("--continue");
+    expect(git(worktree, "branch", "--show-current")).toBe("task/one");
+  });
+
+  it("tells the branch that the primary checkout left, and a merge of nothing", () => {
+    git(repo, "checkout", "-q", "-b", "side");
+    expect(merge()).toMatchObject({ commits: 1, switchedFrom: "side" });
+    const again = merge();
+    expect(again).toMatchObject({ commits: 0 });
+    expect(again).not.toHaveProperty("switchedFrom");
   });
 });

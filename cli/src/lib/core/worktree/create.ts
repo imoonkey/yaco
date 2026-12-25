@@ -19,6 +19,7 @@ import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { CliError, ErrCode } from "../errors.ts";
 import { PLAN_DIR, WORKTREES_DIR } from "../paths/index.ts";
 import { isPidAlive } from "../task/lock.ts";
+import { rememberBase } from "./base.ts";
 import {
   baseRef,
   branchExists,
@@ -27,6 +28,7 @@ import {
   isWorktreeRegistered,
   resolveRepoRoot,
   runGit,
+  worktreeGitDir,
 } from "./git.ts";
 import { validateSlug } from "./slug.ts";
 import { worktreeBranch, worktreePath } from "./convention.ts";
@@ -104,6 +106,8 @@ export function createWorktree(slug: string, opts: CreateOptions = {}): CreateRe
     );
   }
 
+  // A branch that was there before can have begun at another one.
+  if (start.startsWith("refs/") && (!hadBranch || opts.base !== undefined)) rememberBase(worktreeDir, base);
   provision(repoRoot, worktreeDir);
 
   return { slug, branch, path: worktreeDir, base, reused: false, hadBranch, remoteBase };
@@ -191,13 +195,7 @@ function provisionStopped(worktreeDir: string): boolean {
   return existsSync(marker) && isPidAlive(Number(readFileSync(marker, "utf-8"))) === false;
 }
 
-function provisionMarker(worktreeDir: string): string {
-  const r = runGit(["rev-parse", "--absolute-git-dir"], worktreeDir);
-  if (r.status !== 0) {
-    throw new CliError(ErrCode.IO, `could not find the git folder of ${worktreeDir}: ${r.stderr.trim()}`);
-  }
-  return join(r.stdout.trim(), "yaco-provision-pending");
-}
+const provisionMarker = (worktreeDir: string): string => join(worktreeGitDir(worktreeDir), "yaco-provision-pending");
 
 /** -> See: `doc/main/cli/worktree.md` */
 function runProvisionHook(repoRoot: string, worktreeDir: string): void {
