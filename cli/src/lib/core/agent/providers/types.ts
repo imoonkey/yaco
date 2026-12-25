@@ -80,7 +80,6 @@ export interface HistorySession {
   gitBranch: string | null;
   /** Where the last turn ran. That folder can be gone. */
   cwd: string;
-  archived?: boolean;
   live?: boolean;
   liveSessionName?: string | null;
   spawnedBy?: SpawnedBy | null;

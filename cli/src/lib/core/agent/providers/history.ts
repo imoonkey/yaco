@@ -450,22 +450,15 @@ export async function finalizeHistory(
     if (isResolvedSessionId(s.sessionId)) liveBySessionId.set(s.sessionId, s);
   }
 
-  const durable = await readOrigins(
-    windowRows
-      .filter((row) => {
-        const live = liveBySessionId.get(row.sessionId);
-        return !(live && !live.resumedFrom && live.spawnedBy);
-      })
-      .map((row) => row.sessionId),
-  );
+  const liveOrigin = ({ sessionId }: HistorySession) => {
+    const live = liveBySessionId.get(sessionId);
+    return live && !live.resumedFrom && live.spawnedBy ? { spawnedBy: live.spawnedBy, parentSession: live.parentSession ?? null } : null;
+  };
+  const durable = await readOrigins(windowRows.filter((row) => !liveOrigin(row)).map((row) => row.sessionId));
 
   const enriched = windowRows.map((row) => {
-    const live = liveBySessionId.get(row.sessionId);
-    const handle = live?.handle ?? null;
-    const liveOrigin = live && !live.resumedFrom && live.spawnedBy
-      ? { spawnedBy: live.spawnedBy, parentSession: live.parentSession ?? null }
-      : null;
-    const origin = liveOrigin ?? durable.get(row.sessionId) ?? null;
+    const handle = liveBySessionId.get(row.sessionId)?.handle ?? null;
+    const origin = liveOrigin(row) ?? durable.get(row.sessionId);
     return {
       ...row,
       live: handle !== null,
