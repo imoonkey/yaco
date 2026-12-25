@@ -38,6 +38,9 @@ vi.mock('@xterm/xterm', () => {
     _core = {
       _renderService: {
         clear: clearSpy,
+        _handleIntersectionChange: () => undefined,
+        handleBlur: () => undefined,
+        handleFocus: () => undefined,
         dimensions: {
           css: {
             cell: { width: 10, height: 20 },
@@ -104,6 +107,7 @@ vi.mock('@xterm/xterm', () => {
       return { dispose: () => undefined }
     }
     onSelectionChange() { return { dispose: () => undefined } }
+    onWriteParsed() { return { dispose: () => undefined } }
     onBell() { return { dispose: () => undefined } }
     hasSelection() { return false }
     getSelection() { return '' }

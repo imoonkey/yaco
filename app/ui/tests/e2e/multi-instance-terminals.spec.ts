@@ -13,6 +13,7 @@ import {
   group,
   runTag,
   type FixtureProject,
+  terminalText,
 } from './helpers/workspace'
 
 // Multi-instance terminal flows under the VSCode tab-group model (design:
@@ -133,7 +134,7 @@ test.describe('Multi-instance terminals (open-beside / 1-per-session / session e
     await xterm(page).click()
     await page.keyboard.type('echo TERMREADY')
     await page.keyboard.press('Enter')
-    await expect(xterm(page).locator('.xterm-rows')).toContainText('TERMREADY', { timeout: 15_000 })
+    await expect.poll(() => terminalText(xterm(page)), { timeout: 15_000 }).toContain('TERMREADY')
 
     // End the session from inside its shell → the PTY closes, the socket disconnects,
     // and the tab tears itself down (closePane on disconnect).

@@ -169,6 +169,8 @@ recently visited terminal tabs mounted (MRU, capped at 6 bodies per group) and r
 inactive ones `invisible` + `inert`; only the active one carries `data-instance-id` /
 `data-panel-leaf` / the focus markers, so exactly one leaf per group stays resolvable.
 A hidden one is moved out of the viewport: xterm still parses its output, but draws nothing.
+
+WebGL (`lib/terminalWebgl.ts`) draws the terminal on screen. A hidden one gives its context back. When WebGL does not start, or the browser takes the context away, xterm draws with the DOM until the terminal is shown again. A touch device always uses the DOM. WebGL makes a cell a whole number of device pixels wide, so the number of columns differs a little between the two. e2e tests read the text with `terminalText` (the buffer), because WebGL leaves no text in the page.
 Editors still mount only when active — their content lives in the shared per-path buffer,
 so remounting one is free, while remounting a terminal means a fresh wss handshake plus a
 tmux attach (~1s on a remote browser). Desktop only by construction: mobile renders through

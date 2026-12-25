@@ -1,3 +1,4 @@
+import type { Terminal } from '@xterm/xterm'
 import { writeFileSync } from 'node:fs'
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test'
 import { DEVICES, FakeSession, openChat } from './helpers/chat'
@@ -124,28 +125,32 @@ test('the terminal takes a composition one time, and an address ends before a Ch
     await page.keyboard.press('Enter')
     await expect.poll(async () => (await text()).match(/^看 https:\/\/a\.test\/b，然后（测试）。$/gm)?.length).toBe(2)
 
-    const row = page.locator('.xterm-rows > div').filter({ hasText: 'a.test' }).last()
-    const linkPlace = () => row.evaluate(el => {
-      const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
-      while (texts.nextNode()) {
-        const at = texts.currentNode.textContent!.indexOf('https')
-        if (at === -1) continue
-        const range = document.createRange()
-        range.setStart(texts.currentNode, at)
-        range.setEnd(texts.currentNode, at + 5)
-        const { x, y, width, height } = range.getBoundingClientRect()
-        return { x: x + width / 2, y: y + height / 2 }
+    const terminal = page.locator('.yaco-terminal-xterm')
+    const linkPlace = () => terminal.evaluate(element => {
+      const { terminal } = element as HTMLElement & { terminal: Terminal }
+      const { x, y, width, height } = element.querySelector('.xterm-screen')!.getBoundingClientRect()
+      for (let row = terminal.rows - 1; row >= 0; row--) {
+        // "看 " before the address is three cells wide.
+        if (terminal.buffer.active.getLine(row)?.translateToString().includes('a.test')) return { x: x + 5 * width / terminal.cols, y: y + (row + 0.5) * height / terminal.rows }
       }
-      throw new Error('no link in the row')
+      throw new Error('no link on the screen')
     })
-    const underlined = () => row.locator('span').evaluateAll(spans => spans.filter(s => getComputedStyle(s).textDecorationLine === 'underline').map(s => s.textContent).join(''))
+    // The layer that WebGL has for the line below a link: the first cell and the number of cells with a line.
+    const underlined = () => terminal.evaluate(element => {
+      const { terminal } = element as HTMLElement & { terminal: Terminal }
+      const layer = element.querySelector<HTMLCanvasElement>('canvas.xterm-link-layer')!
+      const { data } = layer.getContext('2d')!.getImageData(0, 0, layer.width, layer.height)
+      const cells = new Set<number>()
+      for (let i = 3; i < data.length; i += 4) if (data[i]) cells.add(Math.floor((i >> 2) % layer.width * terminal.cols / layer.width))
+      return [Math.min(...cells), cells.size]
+    })
     // The terminal draws the row again after the output, and a mark needs a move after that.
     await expect.poll(async () => {
       const link = await linkPlace()
       await page.mouse.move(link.x, link.y - 60)
       await page.mouse.move(link.x, link.y, { steps: 3 })
       return underlined()
-    }).toBe('https://a.test/b')
+    }).toEqual(['看 '.length + 1, 'https://a.test/b'.length])
   } finally {
     await request.post(`/api/sessions/${encodeURIComponent(name)}/close`)
   }

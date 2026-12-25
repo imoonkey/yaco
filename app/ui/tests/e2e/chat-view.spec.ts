@@ -3,6 +3,7 @@ import { ephemeralYacoHome } from './helpers/cleanup'
 import { FakeSession, type Provider } from './helpers/chat'
 import {
   activityPanel, createFixtureProject, groupTab, runTag, selectProject, sectionHeader, seedSession, waitForAppReady, type FixtureProject,
+  terminalText,
 } from './helpers/workspace'
 
 // The chat view of an agent session, end to end: the real server reads a provider
@@ -409,7 +410,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
 
         await chat(page).getByRole('button', { name: 'Open Terminal' }).click()
         await expect(xterm(page)).toBeVisible()
-        await expect(xterm(page)).toContainText('FAKE AGENT READY')
+        await expect.poll(() => terminalText(xterm(page))).toContain('FAKE AGENT READY')
         await expect(chat(page)).toHaveCount(0)
 
         session.setStatus('idle')
