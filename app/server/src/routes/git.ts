@@ -12,6 +12,8 @@ import { withProject, type ProjectEnv } from '../middleware/project'
 export interface GitChange {
   path: string
   status: 'M' | 'A' | 'D' | 'U'
+  /** The old path of a renamed file. */
+  from?: string
 }
 
 interface GitOutput { stdout: string; ok: boolean; code?: number | string; timedOut?: boolean }
@@ -189,8 +191,9 @@ async function resolveRepoStatus(projectPath: string, prefix: string): Promise<R
     const entry = entries[i]
     const xy = entry.substring(0, 2)
     const path = prefix + entry.substring(3 + folder.length)
-    changes.push({ path, status: parseStatus(xy) })
-    if (/[RC]/.test(xy)) i++
+    const old = /[RC]/.test(xy) ? entries[++i] : undefined
+    const from = xy.includes('R') && old?.startsWith(folder) ? prefix + old.substring(folder.length) : undefined
+    changes.push({ path, status: parseStatus(xy), ...(from && { from }) })
   }
 
   gitSnapshots.set(key, changes)
@@ -262,6 +265,16 @@ app.get('/:project/baseline', withProject, async (c) => {
   return c.json({ content: editorText(result.stdout), exists: true })
 })
 
+/** With only its new path, git shows a renamed file as new as a whole. */
+async function withOldPath(cwd: string, range: string[], path: string, diff: string): Promise<string> {
+  if (!/^new file mode /m.test(diff)) return diff
+  const renames = (await git(cwd, ['diff', '--relative', '--name-status', '-z', '--diff-filter=R', ...range, '--'])).stdout.split('\0')
+  for (let i = 0; i + 2 < renames.length; i += 3) {
+    if (renames[i + 2] === path) return (await git(cwd, ['diff', ...range, '--', renames[i + 1], path])).stdout
+  }
+  return diff
+}
+
 const newFileDiff = async (cwd: string, path: string): Promise<string> =>
   (await git(cwd, ['diff', '--no-index', '--', '/dev/null', path])).stdout
 
@@ -282,17 +295,18 @@ app.get('/:project/diff', withProject, async (c) => {
 
   if (base && compare) {
     if (unsafeRef(base) || unsafeRef(compare)) return fail(c, 400, 'invalid ref')
-    const result = await git(proj.path, ['diff', ...await compareRange(proj.path, base, compare), '--', filePath])
+    const range = await compareRange(proj.path, base, compare)
+    const result = await git(proj.path, ['diff', ...range, '--', filePath])
     if (!result.ok) return compareFailed(c, result, base, compare)
     const isNew = !result.stdout && compare === WORKING_TREE && (await untrackedFiles(proj.path, [filePath])).includes(filePath)
-    return c.json({ diff: isNew ? await newFileDiff(proj.path, filePath) : result.stdout })
+    return c.json({ diff: isNew ? await newFileDiff(proj.path, filePath) : await withOldPath(proj.path, range, filePath, result.stdout) })
   }
 
   // Only a colocated repo gets its own root: git never runs in the target of a symlink.
   const colocated = await colocatedFileRepo(proj.path, filePath)
   const { cwd, relPath } = colocated ?? { cwd: proj.path, relPath: filePath }
 
-  let diff = (await git(cwd, ['diff', 'HEAD', '--', relPath])).stdout
+  let diff = await withOldPath(cwd, ['HEAD'], relPath, (await git(cwd, ['diff', 'HEAD', '--', relPath])).stdout)
 
   if (!diff) {
     diff = (await git(cwd, ['diff', '--cached', 'HEAD', '--', relPath])).stdout
@@ -327,7 +341,7 @@ app.get('/:project/compare', withProject, async (c) => {
   for (let i = 0; i + 1 < fields.length; i += 2) {
     const letter = fields[i][0]
     if (letter === 'R' || letter === 'C') i++ // The old path comes first.
-    files.push({ path: fields[i + 1], status: statusMap[letter] ?? 'M' })
+    files.push({ path: fields[i + 1], status: statusMap[letter] ?? 'M', ...(letter === 'R' && { from: fields[i] }) })
   }
 
   if (compare === WORKING_TREE && base !== WORKING_TREE) {

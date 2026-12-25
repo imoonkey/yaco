@@ -99,7 +99,7 @@ describe('names that git writes in a special way', () => {
 
   it('compares refs with such names, a rename, and a branch with the name of a folder', async () => {
     const { files, stats } = await answer('compare?base=docs&compare=next')
-    expect(files).toEqual([{ path: 'docs/new.txt', status: 'M' }, { path: '设计 a.md', status: 'A' }])
+    expect(files).toEqual([{ path: 'docs/new.txt', status: 'M', from: 'docs/old.txt' }, { path: '设计 a.md', status: 'A' }])
     expect(stats).toEqual({ added: 1, deleted: 0 })
   })
 
@@ -122,6 +122,6 @@ describe('names that git writes in a special way', () => {
   it('counts a rename that is not staged as one change', async () => {
     renameSync(join(repo, 'docs/new.txt'), join(repo, 'docs/newer.txt'))
     git(repo, 'add', '-N', 'docs/newer.txt')
-    expect((await answer('status')).changes).toEqual([{ path: 'docs/newer.txt', status: 'M' }])
+    expect((await answer('status')).changes).toEqual([{ path: 'docs/newer.txt', status: 'M', from: 'docs/new.txt' }])
   })
 })
