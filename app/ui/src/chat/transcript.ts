@@ -13,7 +13,7 @@ export type ChatItem = { key: string; ts: string | null; leaves?: number; folder
   | { kind: 'notice'; text: string; isError?: true }
   | { kind: 'agent'; from: string; text: string }
   /** `asks`: the call of a dialog with these questions. */
-  | { kind: 'assistant'; text: string; questions?: AskedQuestion[]; callId?: string; asks?: string }
+  | { kind: 'assistant'; text: string; questions?: AskedQuestion[]; callId?: string; asks?: string; isPlan?: true }
   /** `answers`: the `callId` of the questions that this reply in the terminal ends. */
   | { kind: 'info'; text: string; answers?: string[] }
   | { kind: 'thought'; text: string }
