@@ -4,6 +4,7 @@ import { realpath } from 'fs/promises'
 import { join, dirname, basename, relative, sep } from 'path'
 import { readGit, type GitRead } from '../lib/read-git'
 import { editorText } from '../lib/line-ends'
+import { diskName, indexName } from '../lib/disk-names'
 import { fail } from '../lib/response'
 import { shareNext, type Runs } from '../lib/share-running'
 import { getColocatedRepos } from '../lib/colocatedRepos'
@@ -93,6 +94,14 @@ async function resolveBaseline(projectPath: string, filePath: string): Promise<F
   return { cwd: dirname(real), relPath: basename(real) }
 }
 
+/** For a file that git knows under another case than the disk has. */
+async function indexedFileRepo({ cwd, relPath }: FileRepo): Promise<FileRepo | null> {
+  const real = await realpath(cwd).catch(() => cwd)
+  const root = repoRoot(real)
+  const name = root && await indexName(root, join(relative(root, real), relPath))
+  return name ? { cwd: root, relPath: name } : null
+}
+
 function parseShortstat(output: string): { added: number; deleted: number } {
   const added = output.match(/(\d+) insertion/)
   const deleted = output.match(/(\d+) deletion/)
@@ -167,7 +176,7 @@ async function resolveRepoStatus(projectPath: string, prefix: string): Promise<R
   ])
 
   // A folder that is new as a whole is one entry.
-  const isNew = folder !== '' && status.stdout === `?? ${folder}\0`
+  const isNew = folder !== '' && status.stdout.normalize('NFC') === `?? ${folder}\0`.normalize('NFC')
   const result = isNew ? await git(cwd, ['status', '--porcelain', '-z', '--untracked-files=all', '--', '.']) : status
 
   if (!result.ok) {
@@ -175,14 +184,17 @@ async function resolveRepoStatus(projectPath: string, prefix: string): Promise<R
   }
 
   const entries = result.stdout.split('\0').filter(Boolean)
-  const changes: GitChange[] = []
+  // By count and not by length: git can give the folder in another Unicode form than the disk.
+  const depth = folder.split('/').length - 1
+  const found: GitChange[] = []
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i]
     const xy = entry.substring(0, 2)
-    const path = prefix + entry.substring(3 + folder.length)
-    changes.push({ path, status: parseStatus(xy) })
+    const path = prefix + entry.substring(3).split('/').slice(depth).join('/')
+    found.push({ path, status: parseStatus(xy) })
     if (/[RC]/.test(xy)) i++
   }
+  const changes = await Promise.all(found.map(async (change) => ({ ...change, path: await diskName(projectPath, change.path) })))
 
   gitSnapshots.set(key, changes)
   const stats = statResult.ok ? parseShortstat(statResult.stdout) : { added: 0, deleted: 0 }
@@ -244,8 +256,13 @@ app.get('/:project/baseline', withProject, async (c) => {
     return c.json({ error: 'invalid path' }, 400)
   }
 
-  const { cwd, relPath } = await resolveBaseline(proj.path, filePath)
-  const result = await git(cwd, ['show', `HEAD:./${relPath}`])
+  const file = await resolveBaseline(proj.path, filePath)
+  const show = ({ cwd, relPath }: FileRepo) => git(cwd, ['show', `HEAD:./${relPath}`])
+  let result = await show(file)
+  if (result.code === 128) {
+    const indexed = await indexedFileRepo(file)
+    if (indexed) result = await show(indexed)
+  }
   if (!result.ok) {
     if (result.code === 128) return c.json({ content: '', exists: false })
     return fail(c, 500, 'git baseline failed')
@@ -277,12 +294,19 @@ app.get('/:project/diff', withProject, async (c) => {
 
   // Only a colocated repo gets its own root: git never runs in the target of a symlink.
   const colocated = await colocatedFileRepo(proj.path, filePath)
-  const { cwd, relPath } = colocated ?? { cwd: proj.path, relPath: filePath }
+  const file = colocated ?? { cwd: proj.path, relPath: filePath }
+  const { cwd, relPath } = file
+  const diffHead = async (repo: FileRepo) => (await git(repo.cwd, ['diff', 'HEAD', '--', repo.relPath])).stdout
 
-  let diff = (await git(cwd, ['diff', 'HEAD', '--', relPath])).stdout
+  let diff = await diffHead(file)
 
   if (!diff) {
     diff = (await git(cwd, ['diff', '--cached', 'HEAD', '--', relPath])).stdout
+  }
+
+  if (!diff) {
+    const indexed = await indexedFileRepo(file)
+    if (indexed) return c.json({ diff: await diffHead(indexed) })
   }
 
   // Not for a path outside the project (a symlink): git would show its content.
