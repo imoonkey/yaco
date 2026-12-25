@@ -92,10 +92,10 @@ TaskScreen — workspace shell: loads task data, owns selectedTaskId/openTaskId
     ├── InlineEdit — click-to-edit with custom dropdown popover
     ├── State/Priority/Estimate/Workset row (workset is display-only, and so is the
     │   state of a group, which follows its tasks; a blocked task has its `blockReason` there)
-    ├── Agents section: every linked session handle; a live handle shows a pulsing
-    │   green dot + Open/Show Terminal action (opens/reveals the existing terminal
-    │   surface for that session), the attached one is badged; dead handles stay
-    │   visible but inactive and are never auto-removed
+    ├── Agents section: every linked session handle with its state and what it asks or said
+    │   last; one with a session has the Open/Show Terminal action (opens/reveals the
+    │   existing terminal surface for that session), the attached one is badged; handles
+    │   without a session stay visible as "No session" and are never auto-removed
     ├── Worktree section: branch name, dirty/clean status, ahead/behind counts, and Show
     │   Files, which selects the worktree in the explorer
     ├── Children progress bar (for parent tasks)
@@ -148,7 +148,7 @@ even when an unrelated selection dims the graph, and a dead handle never highlig
 calls `onOpenTerminal(handle)`, which `TaskGraphPanel` binds to the `clickSession`
 command: focus the terminal tab of the session, or open one, and show the terminal
 surface. `TaskGraphPanel` also gives `TaskScreen` `activeSession` and
-`liveSessionHandles`, on desktop and mobile. No app-server route is added; the UI only
+`agentLooks`, on desktop and mobile. No app-server route is added; the UI only
 displays links, opens terminals, and highlights.
 
 Navigation is native vertical scroll (no horizontal infinite canvas, no zoom).
@@ -167,10 +167,12 @@ teardown.
 
 The node metadata rail (`metadataRail.ts` `buildRail`, rendered by
 `TaskGraphNode.tsx`) is width-driven, not
-CSS breakpoints: badges are kept in priority order `id > agent > priority` and
-dropped from the right as the row narrows (priority first, then agent, then id),
+CSS breakpoints: badges are kept in the order `agents > priority > id` as the row narrows,
 so the rail collapses before overlapping the title or the right `depends`
-gutter. A title that is wider than its row ends with an ellipsis (`fitTitle`). Workset is not rendered as a per-row badge because the row ordering and
+gutter. An open task shows the state of each agent (`agentLook.ts`) with the mark and
+the words of the Sessions list. Where the names have no room, one mark of the most
+urgent agent stays, and the title gives way to it. While the sessions are not known,
+and for a `done` or `cancelled` task, there is no mark. A title that is wider than its row ends with an ellipsis (`fitTitle`). Workset is not rendered as a per-row badge because the row ordering and
 section dividers carry that grouping; full metadata still lives in the tooltip
 chips and `TaskDetailPanel`.
 
