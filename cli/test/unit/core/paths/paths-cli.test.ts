@@ -108,3 +108,17 @@ describe("yaco paths project --repo (missing value)", () => {
     expect(r.stderr).toMatch(/--repo/);
   });
 });
+
+describe("yaco paths project, and arguments that it does not know", () => {
+  it.each([[["--cwd", "/etc"]], [["/etc"]], [["--repo", "/etc", "x"]]])("refuses %j and gives no paths of another folder", (args) => {
+    const r = runYaco(["paths", "project", ...args, "--json"]);
+    expect(r.status).toBe(2);
+    expect(r.stdout).toBe("");
+    expect(JSON.parse(r.stderr).error).toMatchObject({ code: "USAGE", message: expect.stringContaining("--repo") });
+  });
+
+  it("takes --json before the area", () => {
+    const r = runYaco(["--json", "paths", "project", "--repo", "/etc"]);
+    expect(JSON.parse(r.stdout).data.plan).toBe("/etc/.yaco/plan");
+  });
+});

@@ -33,6 +33,10 @@ describe("parseArgs", () => {
     expect(r.flags).toEqual({ wait: true, json: true });
   });
 
+  it("never takes the word after --json as its value", () => {
+    expect(parseArgs(["--json", "task", "list"])).toMatchObject({ positional: ["task", "list"], flags: { json: true } });
+  });
+
   it("treats single-dash tokens as boolean flags", () => {
     const r = parseArgs(["-h"]);
     expect(r.flags).toEqual({ h: true });

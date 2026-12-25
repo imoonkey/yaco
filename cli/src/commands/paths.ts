@@ -80,6 +80,11 @@ export async function handlePaths(
         return ok({ help: HELP });
       }
       const parsed = parseArgs(rest);
+      const unknown = Object.keys(parsed.flags).find((flag) => flag !== "json" && flag !== "repo");
+      if (unknown !== undefined || parsed.positional.length > 0) {
+        const what = unknown === undefined ? `argument: ${parsed.positional[0]}` : `flag: ${unknown}`;
+        throw new CliError(ErrCode.USAGE, `unknown ${what}. For another folder: yaco paths project --repo <path>`);
+      }
       const repo = resolveRepoRoot(parsed.flags["repo"]);
       const data = {
         plan: join(repo, PLAN_DIR),
