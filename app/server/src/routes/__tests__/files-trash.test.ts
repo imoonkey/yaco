@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { chmod, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rename, rm, symlink, writeFile } from 'fs/promises'
+import { chmod, link, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rename, rm, symlink, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
@@ -102,12 +102,12 @@ describe('a delete on Linux', () => {
     await mkdir(join(project, 'dir/deep'), { recursive: true })
     await writeFile(join(project, 'dir/deep/x'), 'x')
     await symlink(join(project, 'dir'), join(project, 'link'))
-    const link = await remove('link')
+    const linkAnswer = await remove('link')
     expect(await text(project, 'dir/deep/x')).toBe('x')
     const dir = await remove('dir')
     expect(await text(trash, 'files/dir/deep/x')).toBe('x')
     await undo(dir)
-    await undo(link)
+    await undo(linkAnswer)
     expect(await text(project, 'link/deep/x')).toBe('x')
     expect(await readlink(join(project, 'link'))).toBe(join(project, 'dir'))
   })
@@ -189,6 +189,13 @@ describe('undo', () => {
     expect((await undo(first)).status).toBe(404)
     expect((await undo(second)).status).toBe(200)
     expect(await text(project, 'dir/a b%.txt')).toBe('A')
+  })
+
+  it('brings back both names of one file', async () => {
+    await link(join(project, 'a b%.txt'), join(project, 'b.txt'))
+    const answers = [await remove('a b%.txt'), await remove('b.txt')]
+    for (const answer of answers) expect((await undo(answer)).status).toBe(200)
+    expect((await readdir(project)).sort()).toEqual(['a b%.txt', 'b.txt'])
   })
 
   it('does not follow a link that has the place of the folder now', async () => {

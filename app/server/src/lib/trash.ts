@@ -3,7 +3,7 @@ import type { Stats } from 'fs'
 import { lstat, mkdir, open, realpath, rename, rm, stat } from 'fs/promises'
 import { homedir } from 'os'
 import { basename, dirname, isAbsolute, join, parse, relative } from 'path'
-import { diskOf } from './disk-names'
+import { differOnlyInForm, diskOf } from './disk-names'
 
 export interface Trashed {
   from: string
@@ -113,8 +113,9 @@ export async function moveToTrash(path: string): Promise<string> {
     }
     if (!isMoved) continue
     const id = randomUUID()
-    // What an older delete put in this place is gone, and an entry has one Undo. Not by the name alone: on a Mac `x` is also `X`.
-    for (const [old, item] of undoable) if (item.to === to || item.entry === entry) undoable.delete(old)
+    // The place was free, so what an older delete put there is gone. On a Mac `x` is also `X`.
+    const isHere = (other: string) => other === to || (process.platform === 'darwin' && differOnlyInForm(other, to))
+    for (const [old, item] of undoable) if (isHere(item.to)) undoable.delete(old)
     undoable.set(id, { from, to, info, entry })
     if (undoable.size > MAX_UNDOABLE) undoable.delete(undoable.keys().next().value!)
     return id
