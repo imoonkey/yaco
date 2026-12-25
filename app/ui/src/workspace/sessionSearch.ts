@@ -25,12 +25,11 @@ type NormalizedSearchField = {
   start: number
   end: number
 }
-type SearchableItem<T> = { item: T; text: string; fields: NormalizedSearchField[] }
+type SearchableItem = { text: string; fields: NormalizedSearchField[] }
 type SearchTerm =
   | { kind: 'literal'; value: string }
   | { kind: 'pattern'; regex: RegExp | null }
 type ParsedSearchQuery =
-  | { kind: 'empty' }
   | { kind: 'regex'; regex: RegExp | null }
   | { kind: 'terms'; terms: SearchTerm[] }
 
@@ -41,16 +40,9 @@ export type SearchFieldMatch = {
   positions: Set<number>
 }
 
-export type SearchSnippet = {
-  key: SearchFieldKey
-  label: string
-  text: string
-  positions: Set<number>
-}
-
 export type SearchMatch = {
   fields: SearchFieldMatch[]
-  snippet: SearchSnippet | null
+  snippet: SearchFieldMatch | null
 }
 
 export type SearchResult<T> = {
@@ -60,7 +52,7 @@ export type SearchResult<T> = {
 
 const SNIPPET_RADIUS = 28
 
-function normalizeFields(fields: SearchFieldInput[]): Pick<SearchableItem<unknown>, 'text' | 'fields'> {
+function normalizeFields(fields: SearchFieldInput[]): SearchableItem {
   let text = ''
   const normalized: NormalizedSearchField[] = []
 
@@ -85,11 +77,7 @@ function normalizeFields(fields: SearchFieldInput[]): Pick<SearchableItem<unknow
   return { text, fields: normalized }
 }
 
-function toSearchableItem<T>(item: T, fields: SearchFieldInput[]): SearchableItem<T> {
-  return { item, ...normalizeFields(fields) }
-}
-
-function buildSnippet(field: SearchFieldMatch): SearchSnippet {
+function buildSnippet(field: SearchFieldMatch): SearchFieldMatch {
   const positions = [...field.positions].sort((a, b) => a - b)
   const first = positions[0] ?? 0
   const last = positions[positions.length - 1] ?? first
@@ -109,7 +97,7 @@ function buildSnippet(field: SearchFieldMatch): SearchSnippet {
 }
 
 function buildMatch(
-  entry: SearchableItem<unknown>,
+  entry: SearchableItem,
   positions: Set<number>,
   snippetKeys: Set<SearchFieldKey>,
 ): SearchMatch {
@@ -200,9 +188,9 @@ function parseRegexQuery(query: string): { regex: RegExp | null } | null {
   }
 }
 
-function parseSearchQuery(query: string): ParsedSearchQuery {
+function parseSearchQuery(query: string): ParsedSearchQuery | null {
   const trimmed = query.trim()
-  if (!trimmed) return { kind: 'empty' }
+  if (!trimmed) return null
 
   const regexQuery = parseRegexQuery(trimmed)
   if (regexQuery) return { kind: 'regex', regex: regexQuery.regex }
@@ -256,7 +244,6 @@ function termMatchPositions(text: string, term: SearchTerm): Set<number> | null 
 
 function queryMatchPositions(text: string, query: ParsedSearchQuery): Set<number> | null {
   if (query.kind === 'regex') return query.regex ? regexPositions(text, query.regex) : null
-  if (query.kind === 'empty') return new Set()
 
   const positions = new Set<number>()
   const folded = foldWidth(text)
@@ -277,19 +264,16 @@ function matchByFields<T extends object>(
   snippetKeys: SearchFieldKey[],
 ): SearchResult<T>[] {
   const parsedQuery = parseSearchQuery(query)
-  if (parsedQuery.kind === 'empty') return items.map(item => ({ item, match: null }))
+  if (!parsedQuery) return items.map(item => ({ item, match: null }))
 
-  const searchable = items.map(item => toSearchableItem(item, fieldsFor(item)))
   const snippetKeySet = new Set(snippetKeys)
   const results: SearchResult<T>[] = []
 
-  for (const entry of searchable) {
+  for (const item of items) {
+    const entry = normalizeFields(fieldsFor(item))
     const positions = queryMatchPositions(entry.text, parsedQuery)
     if (!positions) continue
-    results.push({
-      item: entry.item,
-      match: buildMatch(entry, positions, snippetKeySet),
-    })
+    results.push({ item, match: buildMatch(entry, positions, snippetKeySet) })
   }
 
   return results
