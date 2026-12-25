@@ -197,7 +197,7 @@ export function NotificationPanel({
       onClose={onClose}
       overlay={false}
       animation="panel"
-      className="absolute right-0 top-8 z-50 rounded-xl w-[340px] max-w-[calc(100vw-24px)] max-h-[min(440px,calc(100dvh-100px))] flex flex-col overflow-hidden"
+      className="absolute right-0 top-8 max-[500px]:fixed max-[500px]:right-3 max-[500px]:top-12 z-50 rounded-xl w-[340px] max-w-[calc(100vw-24px)] max-h-[min(440px,calc(100dvh-100px))] flex flex-col overflow-hidden"
       style={{ backgroundColor: 'var(--sol-float-bg)' }}
     >
       <div className="flex items-center justify-between px-3 h-10 shrink-0" style={{ borderBottom: '1px solid var(--sol-border)' }}>
