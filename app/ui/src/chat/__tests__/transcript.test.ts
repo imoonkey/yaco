@@ -212,6 +212,17 @@ describe('sent messages', () => {
   it('settles a message on a newer user item with the same text, whitespace aside', () => {
     expect(ids(unsettled([sent(1, ' run\n the  tests ')], page(0, 200, [user(100, 'run the tests')])))).toEqual([])
   })
+  it('settles a shell command on its record, or on its call in Codex', () => {
+    const run = { key: '100:0', ts: null, kind: 'tool', callId: 'c', action: 'run', name: 'exec', summary: 'ls -la', input: 'ls -la' } as ChatItem
+    expect(unsettled([sent(1, '!ls -la')], page(0, 200, [user(100, '! ls -la')]))).toEqual([])
+    expect(unsettled([sent(1, '!ls -la')], page(0, 200, [run]))).toEqual([])
+    expect(ids(unsettled([sent(1, '!pwd'), sent(2, 'ls -la')], page(0, 200, [run])))).toEqual([1, 2])
+  })
+  it('settles a command that Claude does not know on what it says', () => {
+    const info = { key: '100:0', ts: null, kind: 'info', text: 'Unknown command: /nosuch. Did you mean /side?' } as ChatItem
+    expect(unsettled([sent(1, '/nosuch now')], page(0, 200, [info]))).toEqual([])
+    expect(ids(unsettled([sent(1, '/other')], page(0, 200, [info])))).toEqual([1])
+  })
   it('does not settle on an item that was there before the send, or on other text', () => {
     const waiting = [sent(1, 'go')]
     expect(unsettled(waiting, page(0, 200, [user(50, 'go'), user(120, 'stop')]))).toBe(waiting)

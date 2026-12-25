@@ -262,8 +262,16 @@ export const IMAGE_MARK = /(\[Image #\d+\])/
 export const withoutLastMarks = (text: string) => text.replace(/(\s*\[(Image #\d+|image)\])+\s*$/, '')
 export const withoutImages = (text: string) => text.replace(new RegExp(IMAGE_MARK, 'g'), '').trim()
 
+/** The log of Claude has `! ls` for `!ls`. */
 const contentKey = (text: string): string =>
-  `${text.split(IMAGE_MARK).length} ${withoutImages(text).replace(/\s+/g, ' ')}`
+  `${text.split(IMAGE_MARK).length} ${withoutImages(text).replace(/\s+/g, ' ').replace(/^! /, '!')}`
+
+/** The answers to a command that have no record of the command itself: a name that Claude does not
+ * know, and a shell command in Codex. */
+function answersCommand(item: ChatItem, text: string): boolean {
+  if (item.kind === 'info') return /^Unknown command: (\/[^\s.]+)/.exec(item.text)?.[1] === text.split(/\s/)[0]
+  return item.kind === 'tool' && item.action === 'run' && text.startsWith('!') && item.input.includes(text.slice(1).trim())
+}
 
 /** The user can paste marks of agents into the composer, and each mark of a record is an item. */
 function typedRecords(items: ChatItem[]): { offset: number; text: string }[] {
@@ -318,6 +326,7 @@ export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
       return []
     }
     const waits = message.queued && message.state === 'pending'
+    if (!sending && isCommandText(message.text) && page.items.some(item => offsetOf(item) >= after && answersCommand(item, message.text))) return []
     if (isCommand(message) && !sending && !waits && page.items.some(item => isEvent(item) && offsetOf(item) >= after)) return []
     return [after === message.after && message.logId === page.logId ? message : { ...message, after, logId: page.logId }]
   })
