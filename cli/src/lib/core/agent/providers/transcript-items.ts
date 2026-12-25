@@ -34,6 +34,8 @@ export type ChatContent =
   /** In tokens. The notice of the compaction comes after it, for a `/compact` in a later record. */
   | { kind: "compact_sizes"; before: number; after: number }
   | { kind: "turn_end"; durationMs: number }
+  /** What the calls before it showed the agent of Codex, in one: no record says which is of which file. */
+  | { kind: "pictures"; images: number }
   | {
       kind: "tool";
       callId: string;
@@ -584,7 +586,7 @@ function codexItem(item: Json): ChatContent[] {
       return codexExtension(item);
     case "ImageView": {
       const path = localPath(item.path);
-      return [toolCall(item.id, "read", "View image", path, path, path), toolResult(item.id, "", false, { images: 1 })];
+      return [toolCall(item.id, "read", "View image", path, path, path), toolResult(item.id, "", false)];
     }
     case "SubAgentActivity":
       return codexSubAgent(item);
@@ -616,7 +618,13 @@ function codexItemOf({ type, payload }: Json): Json {
   return { ...fields, content, ...old, id };
 }
 
+function codexPictures(e: Json): ChatContent[] {
+  const images = /_call_output$/.test(e.payload?.type) ? codexImages(e).length : 0;
+  return images > 0 ? [{ kind: "pictures", images }] : [];
+}
+
 function codexContents(e: Json): ChatContent[] {
+  if (e.type === "response_item") return codexPictures(e);
   if (e.type !== "event_msg") return [];
   const payload = e.payload;
   const item = codexItemOf(e);

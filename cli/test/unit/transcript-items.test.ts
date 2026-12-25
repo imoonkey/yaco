@@ -585,7 +585,7 @@ describe("codex records", () => {
   it("image view", () => {
     expect(codexItem({ type: "ImageView", id: "call_4", path: "/r/shot.png" })).toEqual([
       { kind: "tool", callId: "call_4", action: "read", name: "View image", summary: "/r/shot.png", input: "/r/shot.png", path: "/r/shot.png" },
-      { kind: "tool_result", callId: "call_4", text: "", isError: false, images: 1 },
+      { kind: "tool_result", callId: "call_4", text: "", isError: false },
     ]);
     expect(codexItem({ type: "ImageView", id: "call_4", path: "file:///r/my%20shot.png" })[0]).toMatchObject({ path: "/r/my shot.png" });
   });

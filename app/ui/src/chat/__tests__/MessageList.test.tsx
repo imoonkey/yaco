@@ -250,6 +250,23 @@ describe('tool calls', () => {
     expect([...document.querySelectorAll('img')].map(img => img.getAttribute('src'))).toEqual([0, 1].map(i => `/api/sessions/a/chat-images/l/2/${i}?agent=x1`))
     expect(screen.queryByLabelText('Result')).toBeNull()
   })
+  it('shows what Codex looked at in one script below its calls, without a tap on each', () => {
+    const view = (offset: number, name: string) => item(offset, { kind: 'tool', callId: name, action: 'read', name: 'View image', summary: name, input: name, path: name })
+    mount([view(1, '/r/a.png'), result(1, { text: '' }, '/r/a.png'), view(3, '/r/b.png'), result(3, { text: '' }, '/r/b.png'), item(5, { kind: 'pictures', images: 2 }), view(6, '/r/c.png'), result(6, { text: '' }, '/r/c.png'), item(8, { kind: 'pictures', images: 1 })])
+    expect(document.querySelectorAll('img')).toHaveLength(0)
+    click(/^Looked up 3 items/)
+    const order = [...document.querySelectorAll('[data-testid=chat-tool-call], img')].map(el => el.getAttribute('src')?.split('/').slice(-2).join('/') ?? el.textContent!.trim().split(' ').at(-1))
+    expect(order).toHaveLength(6)
+    expect(order.filter(text => /^\d+\/\d$/.test(text!))).toEqual(['5/0', '5/1', '8/0'])
+    expect(order.slice(2, 4)).toEqual(['5/0', '5/1'])
+    click(/a\.png/)
+    expect(screen.queryByLabelText('Result')).toBeNull()
+  })
+  it('shows the pictures of each output, also after a text of the agent', () => {
+    mount([bash(1), result(2), item(3, { kind: 'pictures', images: 1 }), item(4, { kind: 'assistant', text: 'And the next.' }), item(5, { kind: 'pictures', images: 1 })])
+    click(/Ran 1 command/)
+    expect([...document.querySelectorAll('img')].map(img => img.getAttribute('src')!.split('/').at(-2))).toEqual(['3', '5'])
+  })
   it('shows the exit code and the duration when the log has them', () => {
     mount([bash(1), result(2, { isError: true, exitCode: 3, durationMs: 7939 })])
     click(/Ran 1 command/)

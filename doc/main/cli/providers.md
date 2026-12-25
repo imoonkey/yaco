@@ -468,12 +468,12 @@ Both logs have the marks in the text of the message.
 `transcript-record.ts` reads one record of the log of a session, or of one of its subagents (`agent`), by the offset in the key of an item. It gives null when that log has no record there, and reads no other file. A record above 32 MB is refused: to parse it holds the event loop.
 
 - `readChatText` gives all of an input, an output or a diff that a page has cut (`isCut`). `whole` in `transcript-diff.ts` parses the record without the limits.
-- `readChatImage` (`transcript-image.ts`) gives a picture. `images` of a `user` or a `tool_result` item is their count.
+- `readChatImage` (`transcript-image.ts`) gives a picture. `images` of a `user`, a `tool_result` or a `pictures` item is their count.
 
 | Log | Picture of a prompt | Picture that the agent read |
 |---|---|---|
 | Claude | in the record of the prompt, or of the queued prompt, as base64. The TUI can have made it smaller | in the record of the result, when it has only one result |
-| Codex | in the message to the model (`input_image`), the record before the `UserMessage` item. That item has only the path of a temporary file, which is not read | in the output of the call, after its `ImageView` item. Of a call that looked at several it gives none: Codex logs the items as the reads end, so nothing says which picture is whose |
+| Codex | in the message to the model (`input_image`), the record before the `UserMessage` item. That item has only the path of a temporary file, which is not read | in the output of the call: a `pictures` item with all of them, after the `ImageView` items. Codex logs those as the reads end, so nothing says which picture is of which file, and the item does not say it either |
 
 Each search for Codex reads 32 MB at most.
 
@@ -574,7 +574,7 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 | `system` / `turn_duration` | `turn_end` |
 | `attachment` / `read_truncation_notice` | `info` with the lines that were read |
 
-**Codex records** (`event_msg` only; `response_item` repeats them with injected context).
+**Codex records** (`event_msg`; `response_item` repeats them with injected context, and only its pictures are read).
 A call is logged when it is complete, so each `tool` has a `tool_result`, if only an empty one.
 
 | Record | Items |
@@ -590,6 +590,7 @@ A call is logged when it is complete, so each `tool` has a `tool_result`, if onl
 | `task_complete` | of a failed turn a `notice` with `error.message` and `isError`; `turn_end` when it has `duration_ms` |
 | `turn_aborted` | `interrupted` when that is the reason, else `notice` |
 | `error` | `notice` with the message and `isError` |
+| `response_item` / `custom_tool_call_output`, `function_call_output` with `input_image` | `pictures` with their number |
 | `user_message`, `agent_message`, `context_compacted`, `exec_command_end`, `patch_apply_end`, `web_search_end` | up to the first builds of Codex 0.147, as the item of today. No record is logged in both forms. From 0.129 on, a command of that time is only in a `response_item` and is not shown. A turn that was taken back (`thread_rolled_back`) stays |
 
 A path can be a `file:` URL; items have the plain path. Every other record gives none:

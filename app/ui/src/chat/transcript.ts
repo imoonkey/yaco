@@ -19,6 +19,8 @@ export type ChatItem = { key: string; ts: string | null; leaves?: number; folder
   /** `answers`: the `callId` of the questions that this reply in the terminal ends. */
   | { kind: 'info'; text: string; answers?: string[] }
   | { kind: 'thought'; text: string }
+  /** What the calls before it showed the agent. */
+  | { kind: 'pictures'; images: number }
   | { kind: 'interrupted' }
   | { kind: 'branch' }
   /** In tokens, for the notice of the compaction that comes after it. */
@@ -50,7 +52,7 @@ type ToolItem = ItemOf<'tool'>
 type ToolResultItem = ItemOf<'tool_result'>
 export type ThoughtItem = ItemOf<'thought'>
 export type SubagentItem = ItemOf<'subagent'>
-type HiddenKind = 'branch' | 'subagent_state' | 'compact_sizes'
+type HiddenKind = 'branch' | 'subagent_state' | 'compact_sizes' | 'pictures'
 export type MessageItem = Exclude<ChatItem, ToolItem | ToolResultItem | ThoughtItem | SubagentItem | ItemOf<HiddenKind>>
 
 /** A byte range of one log; offsets of two logs do not compare. `logId` is null while the session
@@ -84,7 +86,7 @@ export interface SessionContext {
 export const offsetOf = (item: ChatItem): number => Number.parseInt(item.key, 10)
 
 const isHidden = (item: ChatItem): item is ItemOf<HiddenKind> =>
-  item.kind === 'branch' || item.kind === 'subagent_state' || item.kind === 'compact_sizes'
+  item.kind === 'branch' || item.kind === 'subagent_state' || item.kind === 'compact_sizes' || item.kind === 'pictures'
 
 /** It says no more than the rows around it. */
 const isAside = (item: ChatItem): boolean => item.kind === 'turn_end' || (item.kind === 'notice' && item.finished !== undefined)
@@ -188,6 +190,8 @@ export interface ToolCall {
   tool: ToolItem
   /** Absent while the call runs, and for good when the log has none. */
   result?: ToolResultItem
+  /** What the agent saw up to this call, since the pictures before. */
+  pictures?: ItemOf<'pictures'>[]
 }
 
 export type ToolStep = ToolCall | { thought: ThoughtItem }
@@ -241,6 +245,11 @@ export function toBlocks(items: ChatItem[], logged: ChatItem[] = items): ChatBlo
   let sizes = ''
   for (const item of items) {
     if (item.kind === 'compact_sizes') sizes = ` · ${formatTokens(item.before)} → ${formatTokens(item.after)} tokens`
+    if (item.kind === 'pictures') {
+      // The agent can write while the script goes on.
+      const call = blocks.slice(turnFrom).flatMap(block => (block.kind === 'tools' ? callsOf(block.steps) : [])).at(-1)
+      if (call) call.pictures = [...call.pictures ?? [], item]
+    }
     if (item.kind === 'tool_result' || isHidden(item)) continue
     if (item.kind === 'turn_end') {
       const answer = blocks.findLastIndex((block, i) => i >= turnFrom && isText(block))
