@@ -1,3 +1,8 @@
+## 2026-12-25: A plan is answered in Chat in the fullscreen renderer of Claude too
+
+- **Fix:** Chat gave only "Open Terminal" for a plan when Claude ran with `tui: fullscreen`. The dialog is read in both renderers now, also when the plan is scrolled in its window.
+- -> See: [prompts.md](main/cli/prompts.md#plans)
+
 ## 2026-12-25: A message to an agent arrives whole or not at all
 
 - `yaco agent send` waits after each paste until the input box shows the whole text so far, and only then pastes the next part or presses Enter. Before, the Enter could come before the text, or the send stopped halfway in a short pane. It says "sent" only when the text left the box (an answer to a dialog has no such check). A second sender waits up to 30 s for the first, before 5 s.

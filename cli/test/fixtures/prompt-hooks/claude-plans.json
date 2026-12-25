@@ -38,5 +38,29 @@
  "bypass-narrow": {
   "plan": "**Context:** `README.md` needs a title.\n**Change:** Add `# demo-plan` as the first line of `README.md`.\n**Verify:** `head -1 README.md` prints `# demo-plan`.\n",
   "planFilePath": "/home/user/.claude/plans/make-a-plan-of-indexed-rain-of-da1121be-0de2-42a6-b8e1-b2cbb84fb94e.md"
+ },
+ "full-marks": {
+  "plan": "# Shop **v2** — plan 🛒\n\n## Context & goal\n\nThe shop has `3` pages; it needs *five*. See [the guide](https://example.com/a/b?c=1) and <https://example.org/x>, or https://example.net/y.\nA second line of the same paragraph with a_snake_name, 2 * 3 = 6, `code with | pipe` and ~~old words~~.\n\n---\n\n1. First step, with a long text that has to wrap on each narrow pane because it goes on and on, etc. and then ends\n   1. nested one\n   2. nested two\n      1. deep one\n      2. deep two\n2. Second step\n   - bullet in a number\n     - [ ] open task\n     - [x] done task\n3. Third step\n\n| File | Change | Why |\n|---|---|---|\n| `src/app.ts` | Add the route for the cart and the checkout page | The user asked for it, and the old one does not work |\n| `src/db.ts` | Use Postgres | Files are slow |\n\n> A quote with **bold** text\n> on two lines\n\n```bash\nnpm run build && npm test   # 12 tests\n1. not a list\n```\n\n### 下一步：验证\n\n运行 `npm test`，然后打开页面。**完成。**下一步是部署。\n\n* star bullet\n+ plus bullet\n\nPort 8080 stays & A &amp; B, x < y, \\*escaped\\*, \"quotes\" -- done.\n\n",
+  "planFilePath": "/home/user/.claude/plans/read-marks-md-your-plan-sparkling-fox-of-0b597038-c997-47dd-847a-83d155afe558.md"
+ },
+ "full-short": {
+  "plan": "# Add hello.txt\n\n**Context**: You asked for a new file, `hello.txt`, with the text `hi`.\n\n- Create `hello.txt` in the project root.\n- Write the text `hi` into it.\n\n## Verify\n\n1. Run `cat hello.txt` and expect `hi`.\n",
+  "planFilePath": "/home/user/.claude/plans/read-short-md-your-plan-foamy-nest-of-15374aaf-ca17-4a5f-9801-7deb2a16eded.md"
+ },
+ "full-ruled": {
+  "plan": "## Context\nA plan mode test that `somebody` asked for.\n\n## Plan\n1. Answer with the one word FIR. Use no tool and change no file.\n\n## Verification\nThe answer is the one word FIR, and no file changed.\n",
+  "planFilePath": "/home/user/.claude/plans/answer-with-the-one-joyful-engelbart-of-2361c397-93be-4686-9b8d-698c4a209431.md"
+ },
+ "full-mix": {
+  "plan": "# Move the shop to Postgres\n\nThe shop keeps its orders in **JSON files** today, and with more than `10000` orders each page needs several seconds; this plan moves them to Postgres, step by step, with no time in which the shop is closed.\n\n1. Add the table `orders` with the columns id, customer, total and state, and a migration that can run twice without harm, because the deploy starts it on each machine.\n   - Write the old file and the new table at the same time for one week, and compare both each night with the script `scripts/compare-orders.ts`.\n   - Read from the table only after seven nights without a difference.\n2. Remove the old files.\n\n把商店的订单从文件迁移到数据库，每天晚上比较两边的数据，连续七天没有差别之后才从数据库读取，然后删除旧文件，最后更新文档和测试，确保没有遗漏任何步骤。\n\n- See [the guide](https://example.com/guide) and https://example.org/a/very/long/path/that/does/not/fit/in/a/narrow/pane/at/all/index.html for the details.\n",
+  "planFilePath": "/home/user/.claude/plans/read-mix-md-your-plan-misty-alpaca-of-d13f8ea8-35e1-4976-8186-7ccc0680f379.md"
+ },
+ "full-soft": {
+  "plan": "# Clean the build\n\nThis paragraph has a line break\ninside it, and it goes on here\nwith a third line, which is longer than the two before it so that it wraps on a narrow pane.\n\n1. Remove the folder `dist` before\n   each build, and say so in the log.\n2. Keep `node_modules`, etc. and then run the tests again on both machines, one after the other.\n> A quote that starts right below a list\n> and has a **second** line.\n\n- [ ] Ask *before* the next release: is the self-hosted, long-lived end-to-end-tested runner needed?\n* Another mark\n\nThen stop.\n",
+  "planFilePath": "/home/user/.claude/plans/read-soft-md-your-plan-cuddly-umbrella-of-273f5b1e-a137-4072-9ce1-506e8478ffec.md"
+ },
+ "full-text": {
+  "plan": "# Move the shop to Postgres\n\nThe shop keeps its orders in **JSON files** today, and with more than `10000` orders each page needs several seconds; this plan moves them to Postgres, step by step, with no time in which the shop is closed.\n\n1. Add the table `orders` with the columns id, customer, total and state, and a migration that can run twice without harm, because the deploy starts it on each machine.\n   - Write the old file and the new table at the same time for one week, and compare both each night with the script `scripts/compare-orders.ts`.\n   - Read from the table only after seven nights without a difference.\n2. Remove the old files.\n\n把商店的订单从文件迁移到数据库，每天晚上比较两边的数据，连续七天没有差别之后才从数据库读取，然后删除旧文件，最后更新文档和测试，确保没有遗漏任何步骤。\n\n- See [the guide](https://example.com/guide) and https://example.org/a/very/long/path/that/does/not/fit/in/a/narrow/pane/at/all/index.html for the details.\n",
+  "planFilePath": "/home/user/.claude/plans/read-mix-md-your-plan-lexical-hoare-of-80178d3d-5a0d-4292-bf5f-a79d937b09f7.md"
  }
 }
