@@ -1,4 +1,5 @@
 import { spawn } from 'child_process'
+import { platform } from 'os'
 import { discoverClipboardEnv } from './clipboard-env'
 
 const SUPPORTED_IMAGE_MIMES = new Set([
@@ -21,6 +22,7 @@ export type ClipboardWriteErrorCode =
   | 'no-display'
   | 'tool-failed'
 
+/** The page shows the message to the user. */
 export class ClipboardWriteError extends Error {
   code: ClipboardWriteErrorCode
   constructor(code: ClipboardWriteErrorCode, message: string) {
@@ -67,16 +69,18 @@ async function verifyClipboardImage(mime: string, expected: number, env: NodeJS.
 // image can be read.
 export function writeImageToClipboard(mime: string, bytes: Buffer): Promise<void> {
   if (!SUPPORTED_IMAGE_MIMES.has(mime)) {
-    return Promise.reject(new ClipboardWriteError('unsupported-mime', `Unsupported clipboard image MIME: ${mime}`))
+    return Promise.reject(new ClipboardWriteError('unsupported-mime', `A terminal takes only PNG images, and this one is ${mime}. Paste a screenshot, or attach the image in Chat.`))
   }
   if (bytes.length > MAX_CLIPBOARD_IMAGE_BYTES) {
-    return Promise.reject(new ClipboardWriteError('too-large', `Clipboard image exceeds ${MAX_CLIPBOARD_IMAGE_BYTES} bytes (got ${bytes.length})`))
+    return Promise.reject(new ClipboardWriteError('too-large', 'The image has more than 10 MB. Paste a smaller one.'))
   }
 
   const clipboardEnv = discoverClipboardEnv()
   const env = { ...process.env, ...clipboardEnv }
   if (!env.DISPLAY || !env.XAUTHORITY) {
-    return Promise.reject(new ClipboardWriteError('no-display', 'No graphical session detected for clipboard write'))
+    return Promise.reject(new ClipboardWriteError('no-display', platform() === 'linux'
+      ? 'A terminal gets images through the desktop of the computer that runs YACO, and nobody is logged in there. Log in to it, or attach the image in Chat.'
+      : 'A terminal gets images only when YACO runs on Linux. Attach the image in Chat.'))
   }
 
   return new Promise((resolve, reject) => {
@@ -90,9 +94,11 @@ export function writeImageToClipboard(mime: string, bytes: Buffer): Promise<void
       proc.kill('SIGKILL')
       reject(new ClipboardWriteError('tool-failed', `xclip: no answer in ${WRITE_TIMEOUT_MS} ms`))
     }, WRITE_TIMEOUT_MS)
-    proc.on('error', err => {
+    proc.on('error', (err: NodeJS.ErrnoException) => {
       clearTimeout(timer)
-      reject(new ClipboardWriteError('tool-failed', `xclip spawn failed: ${err.message}`))
+      reject(new ClipboardWriteError('tool-failed', err.code === 'ENOENT'
+        ? 'xclip is not installed on the computer that runs YACO. Install it, or attach the image in Chat.'
+        : `xclip spawn failed: ${err.message}`))
     })
     // `close` has all of stderr, but it does not come while the daemon of a good xclip runs.
     proc.on('close', code => {
@@ -104,7 +110,7 @@ export function writeImageToClipboard(mime: string, bytes: Buffer): Promise<void
       clearTimeout(timer)
       verifyClipboardImage(mime, bytes.length, env).then(resolve, reject)
     })
-    proc.stdin?.on('error', () => { /* `exit` tells why */ })
+    proc.stdin?.on('error', () => { /* `close` tells why */ })
     proc.stdin?.end(bytes)
   })
 }

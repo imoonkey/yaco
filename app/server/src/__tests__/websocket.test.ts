@@ -240,6 +240,21 @@ describe('terminal input', () => {
   }, 15_000)
 })
 
+it('tells the page in a binary message why an image was not pasted', async () => {
+  const name = `image-paste-${process.pid}`
+  tmux('new-session', '-d', '-s', name, 'cat')
+  try {
+    const ws = await connect(`/ws/terminal/${name}`)
+    const reports: unknown[] = []
+    ws.on('message', (data, isBinary) => { if (isBinary) reports.push(JSON.parse(String(data))) })
+    ws.send(JSON.stringify({ type: 'image-paste', mime: 'image/jpeg', base64: 'AAAA' }))
+    await vi.waitFor(() => expect(reports).toEqual([{ type: 'image-paste-failed', reason: expect.stringContaining('image/jpeg') }]), { timeout: 4_000 })
+    ws.close()
+  } finally {
+    tmux('kill-session', '-t', name)
+  }
+}, 15_000)
+
 describe('terminal theme', () => {
   // tmux 3.6 is the first one that listens to a theme report.
   const [major, minor] = execFileSync('tmux', ['-V'], { encoding: 'utf8' }).match(/\d+/g)!.map(Number)

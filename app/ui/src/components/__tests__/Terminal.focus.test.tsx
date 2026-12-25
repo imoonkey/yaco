@@ -5,16 +5,18 @@ import { act, render, cleanup, fireEvent, screen, waitFor } from '@testing-libra
 // Shared spy across all fake XTerm instances. Must be declared before the
 // vi.mock factory uses it (vi.mock is hoisted, so reference inside factory
 // is fine as long as the binding exists at call time — vitest allows this).
-const { toastSpy, writeTextToClipboard } = vi.hoisted(() => ({
+const { toastSpy, toastError, writeTextToClipboard } = vi.hoisted(() => ({
+  toastError: vi.fn(),
   toastSpy: vi.fn<(message: string, options: { action: { onClick: () => void } }) => void>(),
   writeTextToClipboard: vi.fn(),
 }))
-vi.mock('sonner', () => ({ toast: toastSpy }))
+vi.mock('sonner', () => ({ toast: Object.assign(toastSpy, { error: toastError }) }))
 vi.mock('../../lib/clipboard', () => ({ writeTextToClipboard }))
 const focusSpy = vi.fn()
 const blurSpy = vi.fn()
 const resizeSpy = vi.fn()
 const clearSpy = vi.fn()
+const writeSpy = vi.fn()
 type OscHandler = (data: string) => boolean | Promise<boolean>
 const oscHandlers = new Map<number, OscHandler[]>()
 const wsSends: string[] = []
@@ -92,7 +94,7 @@ vi.mock('@xterm/xterm', () => {
     }
     refresh() { /* no-op */ }
     dispose() { /* no-op */ }
-    write() { /* no-op */ }
+    write = writeSpy
     writeln() { /* no-op */ }
     clear() { /* no-op */ }
     attachCustomKeyEventHandler() { /* no-op */ }
@@ -520,6 +522,17 @@ describe('Terminal visibility', () => {
     read()
     await new Promise(r => setTimeout(r, 20))
     expect(pasted()).toBe(1)
+  })
+
+  it('shows why the server did not paste an image, and writes nothing of it to the terminal', async () => {
+    const Terminal = await loadTerminal()
+    render(<Terminal sessionName="session-a" />)
+    await waitFor(() => expect(wsSends).toHaveLength(1))
+    writeSpy.mockClear()
+    const report = new TextEncoder().encode(JSON.stringify({ type: 'image-paste-failed', reason: 'only PNG' }))
+    act(() => wsInstances[0].onmessage?.({ data: report.buffer } as MessageEvent))
+    expect(toastError).toHaveBeenCalledWith('The image was not pasted', expect.objectContaining({ description: 'only PNG' }))
+    expect(writeSpy).not.toHaveBeenCalled()
   })
 
   it('an image that is pasted during the check stays behind the text before it, and survives a dead socket', async () => {

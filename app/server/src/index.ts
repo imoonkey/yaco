@@ -500,6 +500,9 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, requestedName:
             } catch (err: unknown) {
               const message = err instanceof ClipboardWriteError ? `${err.code}: ${err.message}` : String(err)
               console.warn(`[ws] image-paste failed for ${sessionName}: ${message}`)
+              // Binary, because each text message is output of the terminal.
+              const reason = err instanceof ClipboardWriteError ? err.message : 'The server log has the reason.'
+              if (ws.readyState === WebSocket.OPEN) ws.send(Buffer.from(JSON.stringify({ type: 'image-paste-failed', reason })))
             }
           })
           return
