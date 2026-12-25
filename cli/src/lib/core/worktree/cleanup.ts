@@ -111,7 +111,9 @@ interface Checkout {
 }
 
 function listCheckouts(repoRoot: string, branch: string): Checkout[] {
-  return runGit(["worktree", "list", "--porcelain"], repoRoot).stdout
+  const r = runGit(["worktree", "list", "--porcelain"], repoRoot);
+  if (r.status !== 0) throw new CliError(ErrCode.IO, `git worktree list failed: ${r.stderr.trim()}`);
+  return r.stdout
     .split("\n\n")
     .map((block) => block.split("\n"))
     .map((lines) => ({
