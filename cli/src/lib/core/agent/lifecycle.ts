@@ -1,7 +1,7 @@
 /** -> See: `doc/main/cli/lifecycle.md` */
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, chmodSync, unlinkSync, rmdirSync } from "fs";
 import { dirname, join } from "path";
-import { randomUUID } from "crypto";
+import { uniqueName } from "../unique-name.ts";
 import { parse as parseToml } from "smol-toml";
 import { packagedAssetPath, yacoExecutable } from "../../../package-root.ts";
 import { ensureYacoHome } from "../paths/project-registry.ts";
@@ -41,7 +41,7 @@ export function ensureAgentWrapperScript(): boolean {
   const content = readAgentWrapperScript();
   if (existsSync(path) && readFileSync(path, "utf-8") === content) return false;
   ensureYacoHome();
-  const tmp = `${path}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`;
+  const tmp = `${path}.${uniqueName()}.tmp`;
   try {
     writeFileSync(tmp, content, { flag: "wx" });
   } catch (e) {

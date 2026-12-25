@@ -322,11 +322,10 @@ const EXPECTED: Record<string, ExpectedExport> = {
   // Where the tmux server must live, and how to put it there. Policy only: the
   // escape command line and two pure predicates, no I/O at all — each consumer probes its
   // own cgroup on the terms its runtime allows, so nothing here can block a
-  // request. That is why the closure is one file and reaches only the unit-name
-  // randomness.
+  // request. The unit name is unique, not secret, so the closure reaches no module of Node.
   "./core/agent/tmux-escape": {
-    files: ["src/lib/core/agent/tmux-escape.ts"],
-    externals: ["node:crypto"],
+    files: ["src/lib/core/agent/tmux-escape.ts", "src/lib/core/unique-name.ts"],
+    externals: [],
     names: {
       "src/lib/core/agent/tmux-escape.ts": [
         "ESCAPE_UNIT_PREFIX",
