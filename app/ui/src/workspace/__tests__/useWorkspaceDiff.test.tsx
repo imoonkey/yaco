@@ -15,6 +15,9 @@ vi.mock('../../hooks/useApi', () => ({
   fetchGitBaseline: (_project: string, path: string) => deferred(baselines, path),
 }))
 
+let signalGit = () => {}
+vi.mock('../../hooks/useSSE', () => ({ useSSERefresh: (_channel: string, callback: () => void) => { signalGit = callback } }))
+
 const { useWorkspaceDiff } = await import('../useWorkspaceDiff')
 
 const RAW = (word: string) => `diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1 +1 @@\n-old\n+${word}\n`
@@ -50,6 +53,14 @@ describe('useWorkspaceDiff — the diff of the tab', () => {
     expect(result.current.activeDiff).toBe(shown)
     await settle(() => diffs[1].resolve(RAW('new')))
     expect(result.current.activeDiff).toBe(shown)
+  })
+
+  it('loads again at a git signal, also when the git status stays equal', async () => {
+    const { result } = mount({ diffPath: 'a.ts' })
+    await settle(() => diffs[0].resolve(RAW('new')))
+    await settle(() => signalGit())
+    await settle(() => diffs[1].resolve(RAW('newer')))
+    expect(result.current.activeDiff?.raw).toBe(RAW('newer'))
   })
 
   it('keeps the diff when a refresh fails', async () => {

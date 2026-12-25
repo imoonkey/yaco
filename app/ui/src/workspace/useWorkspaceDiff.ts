@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { fetchGitBaseline, fetchGitDiff } from '../hooks/useApi'
 import { buildEditorBufferDiff } from '../lib/editorBufferDiff'
 import { parseDiff, type DiffHunk, type ParsedFileDiff } from '../lib/parseDiff'
+import { useSSERefresh } from '../hooks/useSSE'
 import { useThrottledValue } from '../hooks/useThrottledValue'
 
 // Or a large document is compared again at each keystroke.
@@ -29,6 +30,10 @@ export function useWorkspaceDiff(opts: UseWorkspaceDiffOpts) {
     activeDiffPath, activeFilePath, activeFileContent,
     projectName, worktree, gitData, compareBase, compareHead,
   } = opts
+
+  // A second edit of the same lines leaves the git status, and so `gitData`, as it was.
+  const [signal, setSignal] = useState(0)
+  useSSERefresh('git', () => setSignal(n => n + 1), { project: projectName, worktree: worktree ?? null })
 
   // One diff and one baseline, each with the key that it belongs to.
   const [diff, setDiff] = useState<(DiffState & { key: string }) | null>(null)
@@ -68,7 +73,7 @@ export function useWorkspaceDiff(opts: UseWorkspaceDiffOpts) {
 
     return () => controller.abort()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeDiffCacheKey, projectName, worktree, gitData, compareBase, compareHead])
+  }, [activeDiffCacheKey, projectName, worktree, gitData, signal, compareBase, compareHead])
 
   // Against HEAD and from the buffer, so that saved and unsaved edits use the same lines.
   useEffect(() => {
