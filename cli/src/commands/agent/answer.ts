@@ -12,6 +12,7 @@ import { isDialogUntouched, matchPrompt, mayTakeKey, REASONS, type PermissionMat
 import { isPlaceholderText, isUntouched, type Dialog } from "../../lib/core/agent/providers/dialog.ts";
 import { nextKey, otherApprovalKey, permissionKey, refusePlanKey, type DialogStep } from "../../lib/core/agent/providers/dialog-keys.ts";
 import { showsBusy } from "../../lib/core/agent/providers/idle.ts";
+import { hiddenDialog } from "../../lib/core/agent/providers/hidden-dialog.ts";
 import { inputBoxOpen } from "../../lib/core/agent/providers/input-box.ts";
 import { readState, withStateLock, writeState } from "../../lib/core/agent/session-state.ts";
 import { captureScreen, pasteText, sendRawKeys } from "../../lib/core/agent/tmux.ts";
@@ -21,6 +22,8 @@ import { answersLog } from "../../lib/core/paths/yaco-home.ts";
 import { sleepSync } from "../../lib/core/sleep.ts";
 
 export type AnswerRequest = PromptReply & { id: string };
+/** Scroll Claude down to its dialog: no answer. */
+export type ShowRequest = { id: string; show: true };
 
 const MAX_TEXT_CHARS = 500;
 /** A hook can be later than the paint of its dialog. */
@@ -42,15 +45,19 @@ const TOO_SLOW = "the terminal is too slow to answer safely";
 
 const invalid = (message: string) => new CliError(ErrCode.USAGE, `invalid answer: ${message}`);
 
-export function parseAnswerRequest(raw: string): AnswerRequest {
+export function parseAnswerRequest(raw: string): AnswerRequest | ShowRequest {
   let value: unknown;
   try {
     value = JSON.parse(raw);
   } catch {
     throw invalid("not JSON");
   }
-  const { id, answers, decision, text, row } = (value ?? {}) as Record<string, unknown>;
+  const { id, answers, decision, text, row, show } = (value ?? {}) as Record<string, unknown>;
   if (typeof id !== "string" || !id) throw invalid("id required");
+  if (show !== undefined) {
+    if (show !== true || [answers, decision, text, row].some((field) => field !== undefined)) throw invalid("show must be true, with no answer");
+    return { id, show };
+  }
   if (decision !== undefined) {
     if (answers !== undefined || (decision !== "allow" && decision !== "deny")) throw invalid("decision must be allow or deny, with no answers");
     if (row !== undefined) {
@@ -99,13 +106,14 @@ function checkAnswers(questions: PromptQuestion[], answers: QuestionAnswer[]): v
 }
 
 /** True when the answer went out now, false when it already had. */
-export async function answer(name: string, request: AnswerRequest): Promise<boolean> {
+export async function answer(name: string, request: AnswerRequest | ShowRequest): Promise<boolean> {
   validateName(name);
   const target = inputTarget(name);
   const from = sender();
   return withSendLock(name, "yaco agent answer", () => {
     const now = readState(name);
     if (now?.createdAt === target.createdAt) assertMayAnswer(from, now);
+    if ("show" in request) return showDialog(target, request.id);
     if (from !== null && "row" in request) throw new CliError(ErrCode.CONFLICT, "only the user can choose this row");
     const held = readResultsSync(name).find((result) => result.id === request.id);
     if (held) return repeat(held, request);
@@ -116,6 +124,14 @@ export async function answer(name: string, request: AnswerRequest): Promise<bool
     }
     return true;
   });
+}
+
+/** Ctrl+End moves no row and no text of a dialog, so it is safe also when the user is faster. */
+function showDialog({ handle, createdAt, provider }: InputTarget, id: string): true {
+  const { open, complete } = readOpenPromptsSync(handle, createdAt);
+  const isOnlyOne = complete && open.length === 1 && open[0]!.id === id;
+  if (isOnlyOne && hiddenDialog(captureScreen(handle), provider) === "scrolledUp") sendRawKeys(handle, "C-End");
+  return true;
 }
 
 /** An answer that reached the terminal must not fail because of its log. */

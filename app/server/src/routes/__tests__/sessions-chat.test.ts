@@ -499,6 +499,8 @@ describe('GET /:handle/prompt and POST /:handle/answer', () => {
     expect(JSON.parse(recorded('yaco.stdin')!)).toEqual({ id: 'p2', decision: 'deny', text: 'why' })
     await post('/worker/answer', { id: 'p3', decision: 'allow', row: 'Yes' })
     expect(JSON.parse(recorded('yaco.stdin')!)).toEqual({ id: 'p3', decision: 'allow', row: 'Yes' })
+    await post('/worker/answer', { id: 'p4', show: true })
+    expect(JSON.parse(recorded('yaco.stdin')!)).toEqual({ id: 'p4', show: true })
   })
 
   it.each([

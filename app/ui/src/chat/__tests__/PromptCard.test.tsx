@@ -200,3 +200,20 @@ it('shows the patch of Codex with its lines, in place of the notice', async () =
   await tick()
   expect(screen.getByRole('alert').textContent).toBe(`Needs approval${patch}Answer it in Terminal. Open Terminal`)
 })
+
+it('a request that only a scroll hides has a button that scrolls down, and the card stays', async () => {
+  api.fetchPrompt.mockResolvedValue(prompt({ answerable: false, reason: 'The terminal is scrolled up.', isScrolledUp: true }))
+  await mount()
+  api.fetchPrompt.mockResolvedValue(prompt())
+  fireEvent.click(screen.getByRole('button', { name: 'Scroll terminal down' }))
+  await tick()
+  expect(api.answerPrompt.mock.calls).toEqual([['a-1', 'p1', { show: true }]])
+  expect(screen.queryByRole('button', { name: 'Scroll terminal down' })).toBeNull()
+  expect(send()).toBeTruthy()
+})
+
+it('another request that Chat cannot check has no such button', async () => {
+  api.fetchPrompt.mockResolvedValue(prompt({ answerable: false, reason: 'Finish it there.' }))
+  await mount()
+  expect(screen.queryByRole('button', { name: 'Scroll terminal down' })).toBeNull()
+})

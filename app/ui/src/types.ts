@@ -41,6 +41,8 @@ export interface ChatPrompt {
   agentId?: string
   answerable: boolean
   reason?: string
+  /** Only a scroll in the terminal hides it. */
+  isScrolledUp?: true
   note?: string
 }
 

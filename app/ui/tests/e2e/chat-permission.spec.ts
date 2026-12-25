@@ -56,6 +56,23 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await expect(page.getByTestId('chat-view').getByRole('textbox', { name: 'Message' })).toBeEnabled()
       })
 
+      test('a request that a scroll hides comes back with one button', async ({ page }) => {
+        test.skip(provider === 'codex', 'Codex does not hide its dialog')
+        await openChat(page, project, session, device)
+        session.request(command('echo one >> a.txt'))
+        await expect(button(page, 'Allow once')).toBeEnabled()
+        session.press('PageUp')
+        const scroll = button(page, 'Scroll terminal down')
+        await expect(scroll).toBeVisible()
+        await expect(button(page, 'Allow once')).toHaveCount(0)
+        const box = (await scroll.boundingBox())!
+        expect(box.y + box.height).toBeLessThanOrEqual(DEVICES[device].viewport.height)
+        await page.screenshot({ path: test.info().outputPath('scrolled-up.png') })
+        await scroll.click()
+        await button(page, 'Allow once').click()
+        await expect(lastUser(page)).toHaveText('TOOK once')
+      })
+
       test('a long command is passed before Allow once, inside the card', async ({ page }) => {
         await openChat(page, project, session, device)
         // It fits the terminal of 30 rows, but not the card.

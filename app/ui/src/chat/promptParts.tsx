@@ -1,4 +1,5 @@
 import { SquareTerminal } from 'lucide-react'
+import { answerPrompt } from '../hooks/useApi'
 import type { ChatPrompt } from '../types'
 import { setAgentView } from './agentView'
 
@@ -27,6 +28,15 @@ export function OpenTerminal({ primary }: { primary: boolean }) {
       className={`${primary ? 'chat-primary-button' : 'chat-plain-button'} chat-question-button shrink-0 inline-flex items-center gap-1.5 px-3 text-ui-md font-medium cursor-pointer`}
     >
       <SquareTerminal size={14} aria-hidden="true" /> Open Terminal
+    </button>
+  )
+}
+
+export function ScrollDown({ handle, id, reload }: { handle: string; id: string; reload(): Promise<void> }) {
+  const scroll = () => answerPrompt(handle, id, { show: true }).then(reload, e => console.warn('[chat] cannot scroll the terminal down:', e))
+  return (
+    <button type="button" onClick={() => void scroll()} className="chat-primary-button chat-question-button shrink-0 px-3 text-ui-md font-medium cursor-pointer">
+      Scroll terminal down
     </button>
   )
 }

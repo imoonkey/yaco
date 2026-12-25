@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import type { AgentSession, BlockReason, PromptAnswer, PromptQuestion } from '../types'
 import { PermissionCard } from './PermissionCard'
 import { PlanCard } from './PlanCard'
-import { FromSubagent, OpenTerminal, Reason, type OpenAgent } from './promptParts'
+import { FromSubagent, OpenTerminal, Reason, ScrollDown, type OpenAgent } from './promptParts'
 import { QuestionFields } from './QuestionFields'
 import { isComplete, NO_CHOICE, updateChatSession, useChatSession, type PromptChoice } from './sessionStore'
 import { usePrompt } from './usePrompt'
@@ -119,7 +119,8 @@ function QuestionCard({ handle, id, questions, prompt, onAnswered, reload, onOpe
             {list.filter(isComplete).length}/{questions.length} answered
           </p>
         )}
-        <OpenTerminal primary={!answerable} />
+        <OpenTerminal primary={!answerable && !prompt.isScrolledUp} />
+        {prompt.isScrolledUp && <ScrollDown handle={handle} id={id} reload={reload} />}
         {answerable && (
           <button
             type="button"

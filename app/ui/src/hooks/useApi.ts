@@ -550,7 +550,7 @@ export async function fetchPrompt(name: string, signal: AbortSignal): Promise<Ch
 }
 
 /** To send the same answer again is safe: it goes out once. */
-export async function answerPrompt(name: string, id: string, reply: PromptReply): Promise<void> {
+export async function answerPrompt(name: string, id: string, reply: PromptReply | { show: true }): Promise<void> {
   await postJson(`/sessions/${encodeURIComponent(name)}/answer`, { id, ...reply }, SESSION_LIMIT_MS)
 }
 

@@ -1,7 +1,7 @@
 // No button takes the focus, and no key is bound to one. -> See:
 // doc/main/app/ui/chat-view.md#permissions
 import type { PromptPermission as AnyPermission } from '../types'
-import { FromSubagent, OpenTerminal, Reason, type OpenAgent } from './promptParts'
+import { FromSubagent, OpenTerminal, Reason, ScrollDown, type OpenAgent } from './promptParts'
 import { showHidden } from './showHidden'
 import { useReply, type ReplyTarget } from './useReply'
 
@@ -41,7 +41,8 @@ export function PermissionCard({ permission, onOpenAgent, ...target }: Permissio
       <div role="status" className="empty:hidden">{problem && <Reason text={problem} />}</div>
       {answerable && !agentType && <p className="text-ui-md" style={{ color: 'var(--sol-text)' }}>Deny stops the current turn.</p>}
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <OpenTerminal primary={!answerable} />
+        <OpenTerminal primary={!answerable && !target.prompt.isScrolledUp} />
+        {target.prompt.isScrolledUp && <ScrollDown {...target} />}
         {answerable && (
           <>
             <button

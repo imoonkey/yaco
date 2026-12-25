@@ -600,3 +600,43 @@ it.each(["processing", "blocked"] as const)("a session that is gone while its st
   await expect(sendExclusive("worker", "one")).rejects.toMatchObject({ code: "NOT_FOUND", message: 'Session "worker" not found' });
   expect(readState("worker")?.status).toBe(status);
 });
+
+describe("a dialog that Claude hides", () => {
+  const HIDDEN = [["scrolled up", screen("dialog/claude-scrolled-up-narrow")], ["behind the transcript", screen("dialog/claude-transcript-view-narrow")]] as const;
+  const block = (provider: string, blockReason: "question" | "permission") => writeState({ ...STATE, provider, status: "blocked", blockReason });
+
+  it.each(HIDDEN)("%s takes no text, and no send is reported", async (_, hidden) => {
+    for (const reason of ["question", "permission"] as const) {
+      block("claude", reason);
+      show(hidden);
+      await expect(sendExclusive("worker", "hi")).rejects.toThrow("Nothing was sent");
+      expect(recorded("keys")).toEqual([]);
+      expect(readState("worker")).toMatchObject({ status: "blocked", blockReason: reason });
+    }
+  });
+
+  it("gets no Enter when it hides after the text", async () => {
+    block("claude", "question");
+    show(screen("dialog/claude-single-open"));
+    showAfter("paste", HIDDEN[0][1]);
+    await expect(sendExclusive("worker", "hi")).rejects.toThrow("can be in the terminal");
+    expect(recorded("keys")).toEqual(["paste"]);
+  });
+
+  it("is not an answer with the same words, above the help of its question", async () => {
+    const question = screen("dialog/claude-three-1-text-wide");
+    expect(question).toContain("second line");
+    block("claude", "question");
+    show(question);
+    showAfter("paste", question.replace("second line", "Waiting for your answer ↓"));
+    await sendExclusive("worker", "Waiting for your answer ↓");
+    expect(recorded("keys")).toEqual(["paste", "Enter"]);
+  });
+
+  it("is one of Claude only", async () => {
+    block("codex", "question");
+    show(HIDDEN[0][1]);
+    await sendExclusive("worker", "hi");
+    expect(recorded("keys")).toEqual(["paste", "Enter"]);
+  });
+});
