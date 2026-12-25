@@ -47,6 +47,7 @@ const USAGE = `  yaco agent start <provider> ["prompt"] [-n|--name <handle>] [--
                           [--image <path>]     (attach an image file; can repeat)
   yaco agent answer <name> --stdin              (answer the question on its screen: {"id","answers":[{"options":[0],"text"}]},
                                                  or the permission request: {"id","decision":"allow"|"deny"};
+                                                 a refused plan can have a "text": what to change;
                                                  \`status --json\` has the id and the options in \`prompt\`)
   yaco agent ask-parent <name>                  (the app: tell the parent of a session about its permission request)
   yaco agent interrupt <name>                   (stop the current turn; refuses while a dialog is open)

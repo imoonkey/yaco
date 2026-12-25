@@ -6,7 +6,9 @@ export type ToolAction = 'run' | 'edit' | 'read' | 'other'
  * `leaves` up to the item is a branch that was left. `folder` is relative to the folder of the
  * session: absent for that one, null when nobody knows. */
 export type ChatItem = { key: string; ts: string | null; leaves?: number; folder?: string | null } & (
-  | { kind: 'user' | 'recap'; text: string }
+  /** `images`: how many pictures of it the server has. */
+  | { kind: 'user'; text: string; images?: number }
+  | { kind: 'recap'; text: string }
   /** `isError`: the provider stopped the turn. */
   | { kind: 'notice'; text: string; isError?: true }
   | { kind: 'agent'; from: string; text: string }
@@ -248,6 +250,8 @@ export const isCovered = (message: SentMessage, page: ChatPage): boolean =>
 export const isCommand = ({ text, images }: SentMessage): boolean => text.startsWith('/') && !images?.length
 
 export const IMAGE_MARK = /(\[Image #\d+\])/
+/** The marks at the end say no more than the pictures beside them. */
+export const withoutLastMarks = (text: string) => text.replace(/(\s*\[(Image #\d+|image)\])+\s*$/, '')
 export const withoutImages = (text: string) => text.replace(new RegExp(IMAGE_MARK, 'g'), '').trim()
 
 const contentKey = (text: string): string =>

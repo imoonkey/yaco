@@ -17,8 +17,16 @@ const NAME_RE = /^[0-9a-f-]{36}\.(png|jpg|gif|webp)$/
 
 export const mimeOf = (name: string): string => TYPES[name.slice(name.lastIndexOf('.') + 1) as Extension].mime
 
+const extensionOf = (bytes: Buffer) => EXTENSIONS.find(type => TYPES[type].test(bytes))
+
+/** By its content. Null for all that is no picture of these types. */
+export function imageMime(bytes: Buffer): string | null {
+  const extension = extensionOf(bytes)
+  return extension ? TYPES[extension].mime : null
+}
+
 export async function saveUpload(bytes: Buffer): Promise<string | null> {
-  const extension = EXTENSIONS.find(type => TYPES[type].test(bytes))
+  const extension = extensionOf(bytes)
   if (!extension) return null
   const dir = uploadsDir()
   await mkdir(dir, { recursive: true, mode: 0o700 })

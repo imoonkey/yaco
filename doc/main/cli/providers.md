@@ -453,6 +453,17 @@ So `send` pastes the text and one space, then one path at a time, and waits for 
 
 Both logs have the marks in the text of the message.
 
+### Pictures of a prompt
+
+A `user` item has `images`, the count of its pictures. `readChatImage(session, {logId, offset, index})` in `transcript-image.ts` gives one, by the offset in the key of the item, and null when the log of this session has none there. It reads no other file.
+
+| Log | Where the picture is |
+|---|---|
+| Claude | in the record of the prompt, or of the queued prompt, as base64. The TUI can have made it smaller |
+| Codex | in the message to the model (`input_image`), the record before the `UserMessage` item. That item has only the path of a temporary file, which is not read |
+
+The search for Codex goes back to the `UserMessage` before it, 32 MB at most. A record of Claude above 32 MB is refused: to parse it holds the event loop.
+
 ## Chat Transcript
 
 `readChatPage(session, cursor?, onLog?)` in `providers/transcript.ts` reads the chat of a
@@ -528,7 +539,7 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 
 | Record | Items |
 |---|---|
-| `user` string / text blocks | `user`; image blocks → `[image]`, or nothing when the text has a mark `[Image #n]`; `<pasted_content>` tags removed |
+| `user` string / text blocks | `user`, with the count of its image blocks as `images`; these blocks → `[image]`, or nothing when the text has a mark `[Image #n]`; `<pasted_content>` tags removed |
 | `user` with `origin.kind` `peer` | `agent`: a message of the `SendMessage` tool of another Claude session. `from` is `origin.name` and the text is `origin.body` |
 | another `user` with `isMeta`, or with `isCompactSummary` | none |
 | `user` starting `<command-name>` or `<command-message>` | `user` `/x <args>` |
@@ -554,7 +565,7 @@ A call is logged when it is complete, so each `tool` has a `tool_result`, if onl
 
 | Record | Items |
 |---|---|
-| `item_completed` / `UserMessage`, `AgentMessage`, `Plan` | `user`, `assistant`, `assistant`; `skill` blocks give nothing. An `AgentMessage` of `request_user_input_async` also has `questions` (`title`, `options`; none for free text only) and its `callId`. The reply to it in the terminal, `<send_user_message_question_reply>`, is `info` "Answered: …" with the `callId` of the questions in `answers` |
+| `item_completed` / `UserMessage`, `AgentMessage`, `Plan` | `user` (with the count of its images), `assistant`, `assistant`; `skill` blocks give nothing. An `AgentMessage` of `request_user_input_async` also has `questions` (`title`, `options`; none for free text only) and its `callId`. The reply to it in the terminal, `<send_user_message_question_reply>`, is `info` "Answered: …" with the `callId` of the questions in `answers` |
 | `item_completed` / `Reasoning` | `thought` with its summary; none without one |
 | `item_completed` / `CommandExecution` | `tool` (run, without the `bash -lc` wrapper) + `tool_result` with `exitCode` and `durationMs`; error if the exit code is not 0. A declined one has no output or code: its text is the status |
 | `item_completed` / `FileChange` | `tool` (edit; file names) + `tool_result` with one `diff` of all files, each under a heading. An added or deleted file counts all its lines |

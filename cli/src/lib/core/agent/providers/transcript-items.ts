@@ -18,7 +18,9 @@ export interface AsyncQuestion {
 }
 
 export type ChatContent =
-  | { kind: Exclude<TextKind, "assistant" | "info" | "notice">; text: string }
+  | { kind: Exclude<TextKind, "user" | "assistant" | "info" | "notice">; text: string }
+  /** `images`: how many pictures of it `readChatImage` can give. */
+  | { kind: "user"; text: string; images?: number }
   /** `isError`: the provider stopped the turn, for example at a usage limit. */
   | { kind: "notice"; text: string; isError?: true }
   | { kind: "assistant"; text: string; questions?: AsyncQuestion[]; callId?: string }
@@ -169,6 +171,23 @@ function userText(content: Json): string {
   return blockText(content.filter((block) => !/image/.test(block?.type ?? "")));
 }
 
+function withImages(items: ChatContent[], images: number): ChatContent[] {
+  const first = items.findIndex(({ kind }) => kind === "user");
+  return images === 0 ? items : items.map((item, i) => (i === first ? { ...item, images } as ChatContent : item));
+}
+
+const blocksOf = (content: Json): Json[] => (Array.isArray(content) ? content : []);
+
+export const claudeImages = (e: Json): string[] =>
+  blocksOf(e?.type === "attachment" ? e.attachment?.prompt : e?.message?.content)
+    .flatMap((block) => (block?.type === "image" && typeof block.source?.data === "string" ? [block.source.data] : []));
+
+const DATA_URL = /^data:image\/[\w.+-]+;base64,/;
+
+export const codexImages = (e: Json): string[] =>
+  blocksOf(e?.type === "response_item" && e.payload?.role === "user" ? e.payload.content : null)
+    .flatMap((block) => (block?.type === "input_image" && DATA_URL.test(block.image_url) ? [block.image_url.replace(DATA_URL, "")] : []));
+
 function fieldLines(fields: Json): string {
   return present(fields).map(([name, value]) => `${name}: ${fieldText(value)}`).join("\n");
 }
@@ -311,7 +330,8 @@ function claudePeerMessage(origin: Json): ChatContent[] | null {
 function claudeAttachment(attachment: Json): ChatContent[] {
   switch (attachment?.type) {
     case "queued_command":
-      return claudePeerMessage(attachment.origin) ?? (attachment.isMeta ? [] : claudeUserText(userText(attachment.prompt)));
+      return claudePeerMessage(attachment.origin)
+        ?? (attachment.isMeta ? [] : withImages(claudeUserText(userText(attachment.prompt)), claudeImages({ type: "attachment", attachment }).length));
     case "read_truncation_notice":
       return truncatedRead(required(attachment.banner));
     default:
@@ -367,7 +387,7 @@ function claudeContents(e: Json): ChatContent[] {
       const typed = Array.isArray(content) ? content.filter((b) => b?.type !== "tool_result") : content;
       return [
         ...results.flatMap((b) => [claudeToolResult(b, e.toolUseResult), ...claudeAnswers(b, e.toolUseResult), ...claudeSubagentState(b.tool_use_id, e.toolUseResult)]),
-        ...claudeUserText(userText(typed)),
+        ...withImages(claudeUserText(userText(typed)), claudeImages(e).length),
       ];
     }
     case "assistant":
@@ -495,7 +515,7 @@ function codexCollabCall(item: Json): ChatContent[] {
 function codexItem(item: Json): ChatContent[] {
   switch (item?.type) {
     case "UserMessage":
-      return codexUserText(userText(item.content));
+      return withImages(codexUserText(userText(item.content)), blocksOf(item.content).filter((block) => /image/.test(block?.type ?? "")).length);
     case "AgentMessage":
       return codexAgentText(item);
     case "Plan":

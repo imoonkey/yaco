@@ -1,5 +1,8 @@
 // Session log records of both providers, in the shape of real logs with invented
 // text. Plain JS: the specs and the fake agent process both write them.
+import { readFileSync } from 'node:fs'
+
+const base64 = (path) => readFileSync(path).toString('base64')
 
 const claudeRecord = (n, type, content) => ({
   parentUuid: n ? `uuid-${n - 1}` : null, isSidechain: false, type,
@@ -21,7 +24,7 @@ export const RECORDS = {
   claude: {
     /** `text` has a mark for each image. */
     userWithImages: (n, text, paths) => [claudeRecord(n, 'user', [
-      { type: 'text', text }, ...paths.map(() => ({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } })),
+      { type: 'text', text }, ...paths.map(path => ({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: base64(path) } })),
     ])],
     user: (n, text) => [claudeRecord(n, 'user', text)],
     /** A message of the `SendMessage` tool of another session. */
@@ -75,7 +78,10 @@ export const RECORDS = {
     ].join('\n'))],
   },
   codex: {
-    userWithImages: (n, text, paths) => [codexItem(n, { type: 'UserMessage', client_id: `c-${n}`, content: [
+    userWithImages: (n, text, paths) => [{
+      ...codexEvent(n, { type: 'message', role: 'user', content: paths.map(path => ({ type: 'input_image', image_url: `data:image/png;base64,${base64(path)}` })) }),
+      type: 'response_item',
+    }, codexItem(n, { type: 'UserMessage', client_id: `c-${n}`, content: [
       ...paths.map(path => ({ type: 'local_image', path })), { type: 'text', text, text_elements: [] },
     ] })],
     user: (n, text) => [codexItem(n, { type: 'UserMessage', client_id: `c-${n}`, content: [{ type: 'text', text, text_elements: [] }] })],

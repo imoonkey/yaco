@@ -4,7 +4,7 @@ import type { SessionState } from "../model.ts";
 import { claudeChatLog } from "./claude-chat-log.ts";
 import { NEWLINE, resolveCodexLogPath } from "./output.ts";
 import { resolveClaudeContext, type SessionContext } from "./session-context.ts";
-import { parseClaudeLine, parseCodexLine, type LineParser } from "./transcript-items.ts";
+import { claudeImages, codexImages, parseClaudeLine, parseCodexLine, type LineParser } from "./transcript-items.ts";
 
 export const CHUNK_BYTES = 256 * 1024;
 export const SCAN_BYTES = 8 * 1024 * 1024;
@@ -13,13 +13,17 @@ export interface ChatProvider {
   resolveLogPath(session: SessionState): string | null | Promise<string | null>;
   parseLine: LineParser;
   cwdMark: string;
+  /** The pictures of a prompt in a log record, as base64. */
+  imagesOf(record: unknown): string[];
+  /** Set when they are in an earlier record than the prompt: a text of that one. */
+  imageMark?: string;
   resolveContext?(context: SessionContext): Promise<SessionContext>;
 }
 
 /** A Map, because an object also has the keys `toString` and `constructor`. */
 export const CHAT_PROVIDERS = new Map<string, ChatProvider>([
-  ["claude", { resolveLogPath: claudeChatLog, parseLine: parseClaudeLine, cwdMark: '"cwd":', resolveContext: resolveClaudeContext }],
-  ["codex", { resolveLogPath: resolveCodexLogPath, parseLine: parseCodexLine, cwdMark: '"turn_context"' }],
+  ["claude", { resolveLogPath: claudeChatLog, parseLine: parseClaudeLine, imagesOf: claudeImages, cwdMark: '"cwd":', resolveContext: resolveClaudeContext }],
+  ["codex", { resolveLogPath: resolveCodexLogPath, parseLine: parseCodexLine, imagesOf: codexImages, imageMark: '"input_image"', cwdMark: '"turn_context"' }],
 ]);
 
 export async function openLog(path: string | null): Promise<FileHandle | null> {

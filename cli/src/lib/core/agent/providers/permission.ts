@@ -5,16 +5,19 @@
 import { basename, resolve } from "node:path";
 import { stripAnsi } from "../model.ts";
 import type { PromptPermission, PromptRecord } from "../prompts.ts";
-import { displayWidth, isBlank, items, showsText, trimBlank, WRAP_SLACK, type Wrapped } from "./screen-text.ts";
+import { readPlan, showsPlan, type PlanDialog } from "./plan.ts";
+import { CLAUDE_FRAME, CLAUDE_HIDDEN_PART, CLAUDE_ROW, CLAUDE_RULE, displayWidth, isBlank, items, showsText, trimBlank, WRAP_SLACK, type Wrapped } from "./screen-text.ts";
 
 interface ShownText extends Wrapped {
   isBarred?: boolean;
 }
 
-type Shown =
+type ShownCall =
   | { kind: "command"; command: ShownText; description: ShownText | null }
   | { kind: "write"; path: string; content: string }
   | { kind: "edit"; path: string; before: string; after: string };
+
+type Shown = ShownCall | ({ kind: "plan" } & PlanDialog);
 
 export interface PermissionDialog {
   shown: Shown;
@@ -22,7 +25,7 @@ export interface PermissionDialog {
   warning?: string;
   compact: string;
   /** Yes, once, with any current row. Enter would take the current row. */
-  allowKey: "1" | "y";
+  allowKey: `${number}` | "y";
 }
 
 /** All but the line break that does not show, or that looks like a plain space, and a space at
@@ -32,6 +35,7 @@ const HIDDEN = /(?!\n)[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]
 /** The fields of each tool that Chat knows. Another one could change what the call does. */
 const COMMAND_FIELDS = ["command", "description", "timeout", "run_in_background", "sandbox_permissions"];
 const WRITE_FIELDS = ["file_path", "content"];
+const PLAN_FIELDS = ["plan", "planFilePath"];
 const EDIT_FIELDS = ["file_path", "old_string", "new_string", "replace_all"];
 
 export function permissionOf(tool: string, input: unknown): PromptPermission | null {
@@ -53,6 +57,10 @@ export function permissionOf(tool: string, input: unknown): PromptPermission | n
   if (tool === "Write" && has(WRITE_FIELDS, WRITE_FIELDS)) return { kind: "write", path: path!, content: content! };
   if (tool === "Edit" && has(EDIT_FIELDS, EDIT_FIELDS.slice(0, 3)) && !fields["replace_all"] && before) {
     return { kind: "edit", path: path!, before, after: after! };
+  }
+  // A letter that does not show is no danger here: each step of the plan asks for itself.
+  if (tool === "ExitPlanMode" && Object.keys(fields).every((field) => PLAN_FIELDS.includes(field)) && PLAN_FIELDS.every((field) => typeof fields[field] === "string")) {
+    return { kind: "plan", plan: fields["plan"] as string, path: fields["planFilePath"] as string };
   }
   return null;
 }
@@ -87,14 +95,10 @@ const isKnown = (rows: string[] | null, yes: string, no: string) =>
   rows !== null && rows.length >= 2 && rows[0] === yes && rows.at(-1) === no
   && rows.slice(1, -1).every((row) => row.startsWith("Yes, and ") && !/\((y|esc)\)/.test(row));
 
-const CLAUDE_RULE = /^───.*─$/;
-const CLAUDE_FRAME = /^╌+$/;
-const CLAUDE_ROW = /^ ([❯ ]) (\d)\. (.*)$/;
 const CLAUDE_TITLE = /^(Bash command|Create file|Edit file)(?: · from the (.+) agent)?$/;
 const CLAUDE_HINTS = [
   "tab to amend", "ctrl+x r to report unwanted prompt", "ctrl+x ctrl+k twice to stop background agents", "esc to cancel",
 ];
-const CLAUDE_HIDDEN_PART = /^ ↑ \d+ more lines$/;
 const CLAUDE_NO_DESCRIPTION = "Run shell command";
 
 const isClaudeHint = (hint: string) =>
@@ -148,6 +152,11 @@ function readClaude(lines: string[]): PermissionDialog | null {
   };
 }
 
+function readClaudePlan(lines: string[]): PermissionDialog | null {
+  const plan = readPlan(lines);
+  return plan && { shown: { kind: "plan", ...plan }, asker: null, compact: compact(plan.rows.join("\n")), allowKey: plan.approveKey };
+}
+
 interface ClaudeTitle {
   name: string;
   agent?: string;
@@ -170,7 +179,7 @@ function claudeText(lines: string[], width: number): ShownText | null {
   return { rows: lines.map((line) => line.slice(indent)), limit: width - indent - WRAP_SLACK, isBarred };
 }
 
-function readClaudeShown({ name, below }: ClaudeTitle, content: string[], width: number): Shown | null {
+function readClaudeShown({ name, below }: ClaudeTitle, content: string[], width: number): ShownCall | null {
   if (name === "Bash command") {
     const [command, description] = [claudeText(content, width), claudeText(below, width)];
     return command && description && { kind: "command", command, description };
@@ -225,7 +234,7 @@ function cutSpace(row: string, next: string, width: number): string | null {
   return free === 1 && displayWidth([...next][0]!) === 1 ? " " : "";
 }
 
-function claudeQuestion(shown: Shown): string {
+function claudeQuestion(shown: ShownCall): string {
   if (shown.kind === "command") return "Do you want to proceed?";
   const name = basename(shown.path);
   return shown.kind === "write" ? `Do you want to create ${name}?` : `Do you want to make this edit to ${name}?`;
@@ -295,7 +304,7 @@ export function asksPermission(rawScreen: string, providerId: string): boolean {
 
 export function readPermission(rawScreen: string, providerId: string): PermissionDialog | null {
   const { lines, rawLines } = linesOf(rawScreen);
-  if (providerId === "claude") return readClaude(lines);
+  if (providerId === "claude") return readClaude(lines) ?? readClaudePlan(lines);
   return providerId === "codex" ? readCodex(lines, rawLines) : null;
 }
 
@@ -303,6 +312,7 @@ export function showsPermission(
   { shown, asker, allowKey }: PermissionDialog, permission: PromptPermission, { cwd, agentType }: Pick<PromptRecord, "cwd" | "agentType">,
 ): boolean {
   if ((asker !== null) !== (agentType !== undefined) || (asker?.type !== undefined && asker.type !== agentType)) return false;
+  if (shown.kind === "plan" || permission.kind === "plan") return shown.kind === "plan" && permission.kind === "plan" && showsPlan(shown, permission);
   if (shown.kind === "command" && permission.kind === "command") {
     const { command, description } = permission;
     if (allowKey === "1") {

@@ -89,6 +89,24 @@ describe('GET /:handle/chat', () => {
     writeFileSync(join(dir, 'id-reader.jsonl'), line('one') + line('two'))
   })
 
+  it('gives a picture of a prompt, and only a picture', async () => {
+    writeState('album', 'idle')
+    const png = Buffer.from('\x89PNG\r\n\x1a\nrest', 'latin1')
+    const block = (data: Buffer) => ({ type: 'image', source: { type: 'base64', media_type: 'text/html', data: data.toString('base64') } })
+    const line = (...content: object[]) => `${JSON.stringify({ type: 'user', message: { content } })}\n`
+    const log = join(home, '.claude', 'projects', CWD.replace(/[^a-zA-Z0-9-]/g, '-'), 'id-album.jsonl')
+    writeFileSync(log, line(block(png), block(Buffer.from('<script>')), block(Buffer.concat([png, Buffer.alloc(10 * 1024 * 1024)]))))
+    const get = (path: string) => sessionRoutes.request(`/${path}`)
+
+    const res = await get('album/chat-images/id-album/0/0')
+    expect(res.status).toBe(200)
+    expect(Object.fromEntries(res.headers)).toMatchObject({ 'content-type': 'image/png', 'x-content-type-options': 'nosniff', 'cache-control': expect.stringContaining('private') })
+    expect(Buffer.from(await res.arrayBuffer()).equals(png)).toBe(true)
+    const statuses = ['album/chat-images/id-album/0/1', 'album/chat-images/id-album/0/2', 'album/chat-images/id-album/0/3', 'album/chat-images/id-other/0/0',
+      'album/chat-images/..%2Fid-album/0/0', 'album/chat-images/id-album/-1/0', 'ghost/chat-images/id-album/0/0'].map(async path => (await get(path)).status)
+    expect(await Promise.all(statuses)).toEqual([404, 413, 404, 404, 404, 404, 404])
+  })
+
   it('returns the newest page, an older page and an empty poll', async () => {
     const res = await sessionRoutes.request('/reader/chat')
     expect(res.status).toBe(200)
@@ -452,6 +470,16 @@ describe('GET /:handle/prompt and POST /:handle/answer', () => {
     expect((await get()).body).toEqual({ prompt: expect.objectContaining({ answerable: false, reason: expect.stringContaining('hides a part') }) })
   })
 
+  it('returns the plan that the screen shows', async () => {
+    const input = (JSON.parse(readFileSync(join(fixtures, 'prompt-hooks/claude-plans.json'), 'utf-8')) as Record<string, { plan: string; planFilePath: string }>).long!
+    writeFiles({ tool: 'ExitPlanMode', input })
+    show('claude-plan-long-narrow')
+    const permission = { kind: 'plan', plan: input.plan, path: input.planFilePath }
+    expect((await get()).body).toEqual({ prompt: { id: 'p1', permission, cwd: CWD, answerable: true } })
+    show('claude-plan-text-narrow')
+    expect((await get()).body).toEqual({ prompt: expect.objectContaining({ permission, answerable: false, reason: expect.stringContaining('began to answer') }) })
+  })
+
   it('is null and spawns nothing when the session is not blocked; 404 and 500 as for the others', async () => {
     writeState('worker', 'processing')
     expect(await get()).toEqual({ status: 200, body: { prompt: null } })
@@ -467,8 +495,8 @@ describe('GET /:handle/prompt and POST /:handle/answer', () => {
     expect(res.status).toBe(200)
     expect(recorded('yaco.argv')).toBe('agent\nanswer\nworker\n--stdin\n--json\n')
     expect(JSON.parse(recorded('yaco.stdin')!)).toEqual({ id: 'p1', answers })
-    await post('/worker/answer', { id: 'p2', decision: 'deny' })
-    expect(JSON.parse(recorded('yaco.stdin')!)).toEqual({ id: 'p2', decision: 'deny' })
+    await post('/worker/answer', { id: 'p2', decision: 'deny', text: 'why' })
+    expect(JSON.parse(recorded('yaco.stdin')!)).toEqual({ id: 'p2', decision: 'deny', text: 'why' })
   })
 
   it.each([

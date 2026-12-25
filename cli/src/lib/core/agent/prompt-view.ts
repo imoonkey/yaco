@@ -5,6 +5,7 @@ import { questionsOf, QUESTION_TOOLS } from "./prompts.ts";
 import { patchOf } from "./tool-input.ts";
 import { isUntouched, readDialog, showsQuestions, type Dialog } from "./providers/dialog.ts";
 import { couldShow, permissionOf, readPermission, showsPermission, type PermissionDialog } from "./providers/permission.ts";
+import { isPlanUntouched } from "./providers/plan.ts";
 import { responseKeys } from "./providers/question-response.ts";
 
 export interface QuestionMatch {
@@ -37,6 +38,9 @@ export interface PromptView {
 
 /** At its end Codex closes the dialog itself, and a key would go to what comes next. */
 const MIN_SECONDS_LEFT = 3;
+
+export const isDialogUntouched = (dialog: Dialog | PermissionDialog): boolean =>
+  ("kind" in dialog ? isUntouched(dialog) : dialog.shown.kind !== "plan" || isPlanUntouched(dialog.shown));
 
 const secondsLeft = (dialog: Dialog | PermissionDialog) => ("kind" in dialog && dialog.kind === "question" ? dialog.secondsLeft : null);
 
@@ -96,13 +100,18 @@ export function matchPrompt({ open, complete }: OpenPrompts, rawScreen: string, 
   return isExpiring(match.dialog) ? REASONS.expiring : match;
 }
 
+/** The key of a plan is the row "always allow" of a dialog that can open next. */
+export const mayTakeKey = (match: PromptMatch, { open }: OpenPrompts): boolean =>
+  !("permission" in match && match.permission.kind === "plan" && open.length > 1);
+
 export function viewPrompt(prompts: OpenPrompts, results: PromptResult[], rawScreen: string, providerId: string): PromptView {
   const match = matchPrompt(prompts, rawScreen, providerId);
   const record = typeof match !== "string" ? match.record : prompts.open.length === 1 && prompts.complete ? prompts.open[0]! : null;
   const result = results.find((held) => held.id === record?.id);
   const reason = result ? REASONS[result.state]
     : typeof match === "string" ? match
-    : "permission" in match || isUntouched(match.dialog) ? undefined : REASONS.begun;
+    : !mayTakeKey(match, prompts) ? REASONS.uncertain
+    : isDialogUntouched(match.dialog) ? undefined : REASONS.begun;
   const questions = record && recordQuestions(record);
   const permission = record && recordPermission(record);
   const patch = record && patchOf(record.input);

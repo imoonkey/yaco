@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono'
 import { createMiddleware } from 'hono/factory'
-import { UPLOAD_MAX_PER_MESSAGE } from '../lib/constants'
+import { UPLOAD_MAX_BYTES, UPLOAD_MAX_PER_MESSAGE } from '../lib/constants'
 import { getHistory } from '../lib/history'
 import { answerAgentSession, closeAgentSession, continueStoppedSessions, interruptAgentSession, readSessionsFromStateFiles, readSessionTree, readAllSessionsFromStateFiles, readStateFiles, renameAgentSession, sendToSession, openAgentSession, takesInputNow, type AgentSessionState } from '../lib/agent'
 import { YacoCommandError, failFromCliError } from '../lib/yaco-cli'
@@ -8,7 +8,7 @@ import { loadProjects } from '../lib/projects'
 import { computeProjectSessionCounts } from '../lib/session-counts'
 import { invalidateSummaryCache, resolveSessionSummaries, summaryEpoch } from '../lib/session-summary'
 import { captureSessionScreen, captureSessionText, closeShellSession, listShellSessions, startShellSession } from '../lib/terminal'
-import { findUpload } from '../lib/uploads'
+import { findUpload, imageMime } from '../lib/uploads'
 import { buildSearchIndex } from '../lib/search-index'
 import { SESSION_NAME_RE } from '../lib/session-names'
 import { readSessionState } from '../lib/session-state'
@@ -27,7 +27,7 @@ import { hasTypedInput, suggestedReply, suggestsReplies } from 'yaco-cli/core/ag
 import type { LiveText } from 'yaco-cli/core/agent/live-text'
 import { readLiveTurn, runningToolsDir, type LiveTurn } from 'yaco-cli/core/agent/live'
 import { readPromptView } from 'yaco-cli/core/agent/prompts'
-import { readChatPage, readSubagentSteps, type ChatCursor } from 'yaco-cli/core/agent/transcript'
+import { readChatImage, readChatPage, readSubagentSteps, type ChatCursor } from 'yaco-cli/core/agent/transcript'
 import { WORKTREES_DIR } from 'yaco-cli/core/paths'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -269,6 +269,21 @@ app.get('/:handle/chat', async (c) => {
   return page.ok ? c.json({ ...page.value, live }) : fail(c, 500, page.message)
 })
 
+/** The name of the log is in the URL, so the answer never changes. */
+app.get('/:handle/chat-images/:log/:offset{[0-9]{1,15}}/:index{[0-9]{1,3}}', withState, async (c) => {
+  const { log, offset, index } = c.req.param()
+  const image = await readChatImage(c.var.state, { logId: log, offset: Number(offset), index: Number(index) })
+  if (!image.ok) return fail(c, image.code === 'INVALID' ? 413 : 500, image.message)
+  const mime = image.value && imageMime(image.value)
+  if (!image.value || !mime) return fail(c, 404, 'no such image')
+  if (image.value.length > UPLOAD_MAX_BYTES) return fail(c, 413, `the image is larger than ${UPLOAD_MAX_BYTES / 1024 / 1024} MB`)
+  return c.body(new Uint8Array(image.value), 200, {
+    'Content-Type': mime,
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'private, max-age=86400, immutable',
+  })
+})
+
 app.get('/:handle/subagents/:agent/chat', withState, async (c) => {
   const cursor = parseChatCursor(c.req.queries())
   if (cursor === null) return fail(c, 400, BAD_CURSOR)
@@ -351,11 +366,11 @@ app.get('/:handle/prompt', withState, async (c) => {
 app.post('/:handle/answer', async (c) => {
   const handle = c.req.param('handle')
   if (!SESSION_NAME_RE.test(handle)) return fail(c, 400, 'invalid session name')
-  const body = await c.req.json<{ id?: unknown; answers?: unknown; decision?: unknown } | null>().catch(() => null)
+  const body = await c.req.json<{ id?: unknown; answers?: unknown; decision?: unknown; text?: unknown } | null>().catch(() => null)
   if (!body) return fail(c, 400, 'id, and answers or a decision required')
   if (!await readSessionState(handle)) return fail(c, 404, `no agent session named "${handle}"`)
   try {
-    const already = await answerAgentSession(handle, { id: body.id, answers: body.answers, decision: body.decision })
+    const already = await answerAgentSession(handle, { id: body.id, answers: body.answers, decision: body.decision, text: body.text })
     return c.json(already ? { already } : {})
   } catch (e) {
     if (e instanceof YacoCommandError && e.code === 'USAGE') return fail(c, 400, e.reason)

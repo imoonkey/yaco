@@ -482,6 +482,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/agent/prompts.ts",
       "src/lib/core/agent/providers/dialog.ts",
       "src/lib/core/agent/providers/permission.ts",
+      "src/lib/core/agent/providers/plan.ts",
       "src/lib/core/agent/providers/question-response.ts",
       "src/lib/core/agent/providers/screen-text.ts",
       "src/lib/core/agent/tool-input.ts",
@@ -517,6 +518,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/agent/providers/subagent-steps.ts",
       "src/lib/core/agent/providers/transcript-context.ts",
       "src/lib/core/agent/providers/transcript-diff.ts",
+      "src/lib/core/agent/providers/transcript-image.ts",
       "src/lib/core/agent/providers/transcript-items.ts",
       "src/lib/core/agent/providers/transcript.ts",
       "src/lib/core/agent/providers/turn-end.ts",
@@ -529,6 +531,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
     externals: ["node:fs", "node:fs/promises", "node:os", "node:path"],
     names: {
       "src/lib/core/agent/providers/subagent-steps.ts": ["readSubagentSteps"],
+      "src/lib/core/agent/providers/transcript-image.ts": ["readChatImage"],
       "src/lib/core/agent/providers/transcript-items.ts": [
         "ChatContent",
         "ToolAction",

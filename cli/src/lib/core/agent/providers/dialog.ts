@@ -4,7 +4,8 @@
 
 import { stripAnsi } from "../model.ts";
 import type { PromptQuestion } from "../prompts.ts";
-import { displayWidth, isBlank, items, showsText, trimBlank, WRAP_SLACK, wrapped, type Wrapped } from "./screen-text.ts";
+import { PLAN_TEXT_ROW } from "./plan.ts";
+import { CLAUDE_RULE, displayWidth, isBlank, items, showsText, trimBlank, WRAP_SLACK, wrapped, type Wrapped } from "./screen-text.ts";
 
 interface DialogBase {
   total: number;
@@ -51,7 +52,6 @@ function readHints(lines: string[], separator: string, lineBreak: string, known:
   return lines.every((line) => /^ {2}\S/.test(line)) && hints.every((hint) => known.test(hint)) ? hints : null;
 }
 
-const CLAUDE_RULE = /^───.*─$/;
 const CLAUDE_HINT = /^(↑\/↓ to navigate|←\/→ to switch|enter to (select|submit|confirm)|space to toggle|ctrl\+g to edit in [\w .-]+|esc to cancel)$/;
 const CLAUDE_ROW = /^ {2}([❯ ]) (\d)\. (.*)$/;
 const CLAUDE_CHECKBOX = /^\[([ ✔])\] (.*)$/;
@@ -260,4 +260,4 @@ export function isUntouched(dialog: Dialog): boolean {
     && dialog.text === null && !dialog.textChecked && !dialog.notesOpen && !dialog.options.some((option) => option.checked);
 }
 
-export const isPlaceholderText = (text: string): boolean => [CLAUDE_TEXT_ROW, CODEX_EMPTY_NOTE].includes(text);
+export const isPlaceholderText = (text: string): boolean => [CLAUDE_TEXT_ROW, CODEX_EMPTY_NOTE, PLAN_TEXT_ROW].includes(text);

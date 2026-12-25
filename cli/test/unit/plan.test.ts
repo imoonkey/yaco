@@ -1,0 +1,92 @@
+/** The plan dialog of Claude 2.1.358, on recorded screens. */
+
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { permissionOf, readPermission, showsPermission } from "../../src/lib/core/agent/providers/permission.ts";
+
+const fixture = (path: string) => readFileSync(new URL(`../fixtures/${path}`, import.meta.url), "utf-8");
+const screen = (name: string) => fixture(`screens/dialog/claude-plan-${name}.ansi`);
+const PLANS = JSON.parse(fixture("prompt-hooks/claude-plans.json")) as Record<string, { plan: string; planFilePath: string }>;
+const SHOWN: Record<string, string> = {
+  "short-wide": "short", "bypass-wide": "bypass", "long-narrow": "long", "row-narrow": "long", "text-narrow": "long",
+  "named-full": "named", "marks-wide": "marks-wide", "marks-narrow": "marks-narrow", "marks-low": "marks-low", "lines-low": "marks-low",
+};
+
+function shows(raw: string, input: Record<string, unknown>, agentType?: string): boolean {
+  const [dialog, permission] = [readPermission(raw, "claude"), permissionOf("ExitPlanMode", input)];
+  return dialog !== null && permission !== null && showsPermission(dialog, permission, { cwd: "/tmp", agentType });
+}
+const read = (raw: string) => {
+  const shown = readPermission(raw, "claude")?.shown;
+  return shown?.kind === "plan" ? shown : null;
+};
+
+describe("a recorded plan", () => {
+  it.each(Object.entries(SHOWN))("%s shows the plan %s and no other", (name, own) => {
+    for (const [other, input] of Object.entries(PLANS)) expect(shows(screen(name), input), other).toBe(other === own);
+  });
+
+  it("is approved by the row that asks for each edit", () => {
+    for (const name of Object.keys(SHOWN)) expect(readPermission(screen(name), "claude")!.allowKey, name).toBe("2");
+  });
+
+  it("has the text of the last row, and its placeholder is none", () => {
+    expect(read(screen("long-narrow"))).toMatchObject({ text: null, cursor: 0, textRow: 2 });
+    expect(read(screen("row-narrow"))).toMatchObject({ text: null, cursor: 2 });
+    expect(read(screen("text-narrow"))!.text!.rows).toEqual(["use Postgres, not files. And a second sentence that", "is long enough to wrap on this pane"]);
+    expect(read(screen("lines-low"))!.text!.rows).toEqual(["first line", "second line 中文"]);
+  });
+
+  it("knows if the pane has the whole plan", () => {
+    expect(read(screen("marks-narrow"))!.isWhole).toBe(true);
+    expect(read(screen("marks-low"))!.isWhole).toBe(false);
+  });
+});
+
+describe("a plan that is not the shown one", () => {
+  const { plan, planFilePath } = PLANS["marks-wide"]!;
+  const raw = screen("marks-wide");
+
+  it.each<[string, string]>([
+    ["another word", plan.replace("two lines", "three lines")],
+    ["another number", plan.replace("8080", "8081")],
+    ["a line more at the start", `Remove all.\n${plan}`],
+    ["a line more at the end", `${plan}\nRemove all.`],
+    ["a line less", plan.replace("3. Third step\n", "")],
+    ["no text", ""],
+  ])("%s", (_, other) => {
+    expect(shows(raw, { plan, planFilePath })).toBe(true);
+    expect(shows(raw, { plan: other, planFilePath })).toBe(false);
+  });
+
+  it("another file, and the plan of a subagent", () => {
+    expect(shows(raw, { plan, planFilePath: "/home/user/.claude/plans/other.md" })).toBe(false);
+    expect(shows(raw, { plan, planFilePath }, "Plan")).toBe(false);
+  });
+});
+
+describe("a dialog in another form needs Terminal", () => {
+  const raw = screen("short-wide");
+
+  it.each<[string, string, string]>([
+    ["another question", "Would you like to proceed?", "Would you like to go on?"],
+    ["another row that approves", "Yes, manually approve edits", "Yes, approve edits"],
+    ["a row that is not known", "Yes, and use auto mode", "No, keep planning"],
+    ["another row for a text", "shift+tab to approve with this feedback", "enter to approve"],
+    ["another footer", "esc to cancel", "esc to approve"],
+    ["another title", "Ready to code?", "Ready?"],
+  ])("%s", (_, from, to) => {
+    expect(raw).toContain(from);
+    expect(read(raw)).not.toBeNull();
+    expect(read(raw.replace(from, to))).toBeNull();
+  });
+
+  it("when something is below it", () => {
+    expect(read(`${raw.trimEnd()}\n\n❯ next`)).toBeNull();
+  });
+});
+
+it("a call with a field that is not known has no request", () => {
+  expect(permissionOf("ExitPlanMode", { ...PLANS["short"], allowedPrompts: [] })).toBeNull();
+  expect(permissionOf("ExitPlanMode", { plan: "x" })).toBeNull();
+});

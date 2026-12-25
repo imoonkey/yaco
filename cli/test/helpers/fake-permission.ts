@@ -4,6 +4,8 @@
 import type { PromptPermission } from "../../src/lib/core/agent/prompts.ts";
 import { wrap } from "./fake-dialog.ts";
 
+export type CallPermission = Exclude<PromptPermission, { kind: "plan" }>;
+
 export type Taken = "once" | "always" | "denied";
 
 export class FakePermission {
@@ -12,12 +14,12 @@ export class FakePermission {
   taken: Taken | null = null;
   cursor = 0;
   readonly provider: "claude" | "codex";
-  readonly permission: PromptPermission;
+  readonly permission: CallPermission;
   readonly agentType?: string;
   /** A real TUI draws again when its terminal changes its size. */
   width: number;
 
-  constructor(provider: "claude" | "codex", permission: PromptPermission, { agentType, width = 120 }: { agentType?: string; width?: number } = {}) {
+  constructor(provider: "claude" | "codex", permission: CallPermission, { agentType, width = 120 }: { agentType?: string; width?: number } = {}) {
     this.provider = provider;
     this.permission = permission;
     this.agentType = agentType;

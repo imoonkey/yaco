@@ -1,0 +1,40 @@
+    - Add the cart and the checkout form.
+    - Show the order number after checkout.
+ 5. [1mTest and document[0m
+    - Write tests for valid and invalid orders.
+    - Add the run commands to [38;5;27mREADME.md[39m.
+
+ [1mVerification[0m
+
+ uv [36msync[39m
+ uv run pytest -q
+ uv run uvicorn app:app --reload --port 8000
+ [32m# in a second terminal[39m
+ curl -s http://localhost:8000/api/products
+
+ Then open [38;5;27m]8;id=uretqp;http://localhost:8000\http://localhost:8000[39m]8;;\ and do these checks:
+
+ - Add two products to the cart.
+ - Reload the page. The cart must stay.
+ - Place an order. The order number must show.
+
+ [1mNot in Scope[0m
+
+ - Online payment
+ - User accounts
+ - Admin pages
+
+ The [34m]8;id=xkesm9;https://fastapi.tiangolo.com/tutorial/\FastAPI tutorial[39m]8;;\ covers the server patterns that
+ this plan uses.
+[38;5;248m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+[38;5;27m──────────────────────────────────────────────────────────
+[39m Would you like to proceed?
+
+ [38;5;27m❯ [38;5;240m1. [38;5;27mYes, and use auto mode[39m
+   [38;5;240m2. [39mYes, manually approve edits
+   [38;5;240m3. Tell Claude what to change[39m
+      [38;5;240mshift+tab to approve with this feedback[39m
+ [38;5;130m↑ 84 more lines[39m
+ [38;5;240mctrl+g to edit in Vim · …e132830424d9.md · esc to cancel[39m
+

@@ -18,6 +18,7 @@ import type { ChatContent, LineParser } from "./transcript-items.ts";
 
 export type { ChatContent, ToolAction } from "./transcript-items.ts";
 export { readSubagentSteps } from "./subagent-steps.ts";
+export { readChatImage } from "./transcript-image.ts";
 
 export type ChatItem = {
   key: string;

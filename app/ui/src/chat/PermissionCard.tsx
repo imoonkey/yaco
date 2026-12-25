@@ -1,9 +1,11 @@
 // No button takes the focus, and no key is bound to one. -> See:
 // doc/main/app/ui/chat-view.md#permissions
-import type { PromptPermission } from '../types'
+import type { PromptPermission as AnyPermission } from '../types'
 import { FromSubagent, OpenTerminal, Reason, type OpenAgent } from './promptParts'
 import { showHidden } from './showHidden'
 import { useReply, type ReplyTarget } from './useReply'
+
+type PromptPermission = Exclude<AnyPermission, { kind: 'plan' }>
 
 const TITLE: Record<PromptPermission['kind'], string> = {
   command: 'Run this command?',
