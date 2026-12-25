@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { act, render, cleanup } from '@testing-library/react'
+import { act, render, cleanup, fireEvent } from '@testing-library/react'
 import { undo } from '@codemirror/commands'
 import { EditorView } from '@codemirror/view'
 import { Editor } from '../Editor'
@@ -35,9 +35,11 @@ describe('Editor voice insert', () => {
   })
 
   it('inserts a request that arrives while mounted', () => {
-    const view = render(<Editor content="hello world" filePath="a.md" />)
-    view.rerender(<Editor content="hello world" filePath="a.md" insertText="X" insertRequestKey={222} />)
+    const onChange = vi.fn()
+    const view = render(<Editor content="hello world" filePath="a.md" onChange={onChange} />)
+    view.rerender(<Editor content="hello world" filePath="a.md" onChange={onChange} insertText="X" insertRequestKey={222} />)
     expect(docText()).toBe('Xhello world')
+    expect(onChange.mock.calls).toEqual([['Xhello world']])
   })
 
   it('offers a copy of the text in place of an insert into a read-only file', () => {
@@ -122,4 +124,44 @@ it('reports its scroll again after its file changed during a scroll sync', () =>
   editor.rerender(<Editor {...props} filePath="b.ts" />)
   view().scrollDOM.dispatchEvent(new Event('scroll'))
   expect(onViewportLine).toHaveBeenCalled()
+})
+
+describe('suggestions', () => {
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
+  const asksFor = async (props: Partial<Parameters<typeof Editor>[0]>, worktree?: string) => {
+    vi.useFakeTimers()
+    const fetch = vi.fn(async (_url: string) => ({ ok: true, json: async () => ({ enabled: true, prediction: '' }) }))
+    vi.stubGlobal('fetch', fetch)
+    const all = { content: 'some words here', filePath: 'suggest.md', autocompleteEnabled: true, ...props }
+    const editor = render(<Editor {...all} />)
+    if (worktree) editor.rerender(<Editor {...all} worktree={worktree} />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) }) // The plugin asks first if the server has it.
+    act(() => { view().dispatch({ changes: { from: 15, insert: ' a' }, selection: { anchor: 17 }, userEvent: 'input.type' }) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    return fetch.mock.calls.some(([url]) => url === '/api/autocomplete/complete')
+  }
+  it.each([
+    ['a Markdown file', {}, true],
+    ['another file', { filePath: 'suggest.ts' }, false],
+    ['a read-only file', { readOnly: true }, false],
+    ['the setting off', { autocompleteEnabled: false }, false],
+  ])('for %s', async (_, props, asked) => expect(await asksFor(props)).toBe(asked))
+
+  it('stay after a change of the worktree', async () => expect(await asksFor({}, '/w')).toBe(true))
+})
+
+it('calls the handlers of the last render', () => {
+  const handlers = () => ({ onChange: vi.fn(), onSave: vi.fn(), onFocus: vi.fn(), onCloseRequest: vi.fn(), onViewportLine: vi.fn(), onRegisterSync: vi.fn() })
+  const [first, last] = [handlers(), handlers()]
+  const editor = render(<Editor content="text" filePath="h.ts" {...first} />)
+  Object.values(first).forEach(handler => handler.mockClear())
+  editor.rerender(<Editor content="text" filePath="h.ts" {...last} />)
+  act(() => { view().dispatch({ changes: { from: 0, insert: 'x' } }) })
+  fireEvent.mouseDown(view().contentDOM)
+  fireEvent.keyDown(view().contentDOM, { key: 's', ctrlKey: true })
+  fireEvent.keyDown(view().contentDOM, { key: 'w', metaKey: true })
+  view().scrollDOM.dispatchEvent(new Event('scroll'))
+  editor.rerender(<Editor content="text" filePath="h2.ts" {...last} />)
+  for (const handler of Object.values(first)) expect(handler).not.toHaveBeenCalled()
+  for (const [name, handler] of Object.entries(last)) expect(handler, name).toHaveBeenCalled()
 })

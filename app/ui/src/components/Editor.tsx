@@ -25,13 +25,8 @@ import { takeRequest } from '../lib/takeRequest'
 import { indentOf } from '../lib/editor/indent'
 import { keepState, restoreState } from '../lib/editor/keptStates'
 
-function suggestionsEligible(filePath: string, readOnly: boolean, enabled: boolean): boolean {
-  return enabled && !readOnly && isMarkdownFile(filePath)
-}
-
 // Marks changes that come from the server, or the listener would report them as edits of the user.
 const ProgrammaticChange = Annotation.define<boolean>()
-
 
 const autocompleteProvider: CompletionProvider = async (prefix, suffix, fp, signal) => {
   const res = await fetch('/api/autocomplete/complete', {
@@ -124,10 +119,14 @@ function lineAt(state: EditorState, viewportLine: number) {
   return state.doc.line(Math.max(1, Math.min(Math.floor(viewportLine), state.doc.lines)))
 }
 
+/** The part after the point is how far into the line. */
+function topOfLine(view: EditorView, line: number): number {
+  const block = view.lineBlockAt(lineAt(view.state, line).from)
+  return block.top + (line - Math.floor(line)) * (block.bottom - block.top)
+}
+
 function applyViewportLine(view: EditorView, target: number): boolean {
-  const fraction = target - Math.floor(target)
-  const block = view.lineBlockAt(lineAt(view.state, target).from)
-  const targetTop = block.top + fraction * (block.bottom - block.top)
+  const targetTop = topOfLine(view, target)
   if (Math.abs(view.scrollDOM.scrollTop - targetTop) < 1) return false
   view.scrollDOM.scrollTop = targetTop
   return true
@@ -177,31 +176,17 @@ export function Editor({
 
   useEffect(() => {
     onSaveRef.current = onSave
-  }, [onSave])
-
-  useEffect(() => {
     onChangeRef.current = onChange
-  }, [onChange])
-
-  useEffect(() => {
     onViewportLineRef.current = onViewportLine
-  }, [onViewportLine])
-
-  useEffect(() => {
     onRegisterSyncRef.current = onRegisterSync
-  }, [onRegisterSync])
-
-  useEffect(() => {
     onFocusRef.current = onFocus
-  }, [onFocus])
-
-  useEffect(() => {
     onCloseRequestRef.current = onCloseRequest
-  }, [onCloseRequest])
-
-  useEffect(() => {
     metricsCtxRef.current = { project: projectName, worktree }
-  }, [projectName, worktree])
+  })
+
+  const suggestions = () => autocompleteEnabled && !readOnly && isMarkdownFile(filePath)
+    ? inlineAutocomplete(autocompleteProvider, filePath, recordSuggestionRef.current)
+    : []
 
   /** The document has `\n` only; the file keeps its own line ends. */
   const textOf = (state: EditorState) => state.doc.toString().replaceAll('\n', lineEndRef.current)
@@ -246,9 +231,7 @@ export function Editor({
       langCompartment.of(staticLang ?? []),
       EditorView.lineWrapping,
       EditorState.readOnly.of(readOnly),
-      suggestionsEligible(filePath, readOnly, autocompleteEnabled)
-        ? autocompleteCompartment.of(inlineAutocomplete(autocompleteProvider, filePath, recordSuggestionRef.current))
-        : autocompleteCompartment.of([]),
+      autocompleteCompartment.of(suggestions()),
       EditorView.domEventHandlers({
         focus: () => {
           onFocusRef.current?.()
@@ -303,10 +286,7 @@ export function Editor({
     }
 
     onRegisterSyncRef.current?.((line: number) => {
-      const fraction = line - Math.floor(line)
-      const block = view.lineBlockAt(lineAt(view.state, line).from)
-      syncTarget = block.top + fraction * (block.bottom - block.top)
-
+      syncTarget = topOfLine(view, line)
       lastSelfReportedLineRef.current = line
       syncActiveRef.current = true
       if (!syncRaf) syncRaf = requestAnimationFrame(lerpSync)
@@ -365,7 +345,7 @@ export function Editor({
     const line = view.state.doc.line(lineNumber)
     view.dispatch({
       selection: EditorSelection.cursor(line.from),
-      ...(jumpScroll !== false ? { effects: EditorView.scrollIntoView(line.from, { y: 'center' }) } : {}),
+      ...(jumpScroll ? { effects: EditorView.scrollIntoView(line.from, { y: 'center' }) } : {}),
     })
     view.focus()
     onViewportLineRef.current?.(readViewportLine(view))
@@ -384,9 +364,6 @@ export function Editor({
       selection: EditorSelection.cursor(from + toLf(insertText).length),
     })
     view.focus()
-    const nextContent = textOf(view.state)
-    contentRef.current = nextContent
-    onChangeRef.current?.(nextContent)
   }, [insertRequestKey, insertText])
 
   useEffect(() => {
@@ -402,10 +379,8 @@ export function Editor({
       recordSuggestionRef.current('disabled_after_shown')
     }
     prevAutocompleteRef.current = autocompleteEnabled
-    const ext = suggestionsEligible(filePath, readOnly, autocompleteEnabled)
-      ? inlineAutocomplete(autocompleteProvider, filePath, recordSuggestionRef.current)
-      : []
-    view.dispatch({ effects: autocompleteCompartment.reconfigure(ext) })
+    view.dispatch({ effects: autocompleteCompartment.reconfigure(suggestions()) })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autocompleteEnabled, readOnly, filePath])
 
   return <div ref={containerRef} className="h-full overflow-hidden" />
