@@ -8,7 +8,7 @@
 // another instance. The GROUP owns the tab strip, so the body renders no `tab`
 // elements. These describes assert the single-tab body + per-instance gating + the
 // shared per-path buffer.
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { EditorPanel, editorPanelDef } from '../EditorPanel'
@@ -35,9 +35,22 @@ import {
 // + the shared per-path buffer are observable without mounting CM. Only a
 // content-bearing file tab renders <Editor>; the diff/loading/empty tests use other
 // branches, so this mock leaves them untouched.
+type EditorStubProps = {
+  insertText?: string | null; content?: string; filePath?: string; jumpToLine?: number | null
+  onChange: (content: string) => void; onSave: (content: string) => Promise<void>; onViewportLine: (line: number) => void
+}
+const editor = vi.hoisted(() => ({ props: null as unknown }))
+const editorProps = () => editor.props as EditorStubProps
+const drawBreadcrumbs = vi.hoisted(() => vi.fn())
+vi.mock('../../WorkspaceBreadcrumbs', async (importOriginal) => {
+  const { WorkspaceBreadcrumbs } = await importOriginal<typeof import('../../WorkspaceBreadcrumbs')>()
+  return { WorkspaceBreadcrumbs: (props: Parameters<typeof WorkspaceBreadcrumbs>[0]) => { drawBreadcrumbs(); return <WorkspaceBreadcrumbs {...props} /> } }
+})
 vi.mock('../../../components/Editor', () => ({
-  Editor: ({ insertText, content, filePath, jumpToLine }: { insertText?: string | null; content?: string; filePath?: string; jumpToLine?: number | null }) =>
-    <div data-testid="cm-editor" data-insert-text={insertText ?? ''} data-content={content ?? ''} data-file-path={filePath ?? ''} data-jump-line={jumpToLine ?? ''} />,
+  Editor: ({ insertText, content, filePath, jumpToLine, ...rest }: EditorStubProps) => {
+    editor.props = rest
+    return <div data-testid="cm-editor" data-insert-text={insertText ?? ''} data-content={content ?? ''} data-file-path={filePath ?? ''} data-jump-line={jumpToLine ?? ''} />
+  },
 }))
 
 // Stub the network reads the panel drives: editor baseline, diff content, and the
@@ -539,5 +552,62 @@ describe('EditorPanel — shared per-path buffer', () => {
     // not on instance.
     rerender(twoPanels({ 'src/shared.ts': { serverContent: 'ORIGINAL', draft: 'EDITED' } }))
     expect(bodies().every(e => e.getAttribute('data-content') === 'EDITED')).toBe(true)
+  })
+})
+
+describe('EditorPanel — what the editor reports goes to the file of the tab', () => {
+  const open = (state: Partial<FileState>, input: EditorPanelHarnessInput = {}) =>
+    renderEditorPanel({ instanceId: 'editor:2', tabId: 'src/foo.ts', files: { 'src/foo.ts': state }, ...input })
+
+  it('an edit and a save', async () => {
+    const { commands } = open({ serverContent: 'old' })
+    editorProps().onChange('new')
+    expect(commands.updateDraft).toHaveBeenCalledWith('src/foo.ts', 'new')
+    await editorProps().onSave('new')
+    expect(commands.saveFile).toHaveBeenCalledWith('src/foo.ts', 'new')
+  })
+
+  it('the line on the screen, after the scroll, and only the editor area draws again', () => {
+    vi.useFakeTimers()
+    try {
+      const { commands } = open({ serverContent: 'old' })
+      drawBreadcrumbs.mockClear()
+      act(() => { editorProps().onViewportLine(7); vi.advanceTimersByTime(149) })
+      expect(commands.updateViewport).not.toHaveBeenCalled()
+      act(() => { vi.advanceTimersByTime(1) })
+      expect(commands.updateViewport).toHaveBeenCalledWith('src/foo.ts', 7)
+      expect(drawBreadcrumbs).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('the answer to a conflict', () => {
+    const { commands } = open({ serverContent: 'disk', draft: 'mine' }, { conflictTabs: ['src/foo.ts'] })
+    fireEvent.click(screen.getByRole('button', { name: 'Accept Disk Version' }))
+    expect(commands.acceptDisk).toHaveBeenCalledWith('src/foo.ts', true)
+    fireEvent.click(screen.getByRole('button', { name: 'Keep Mine & Save' }))
+    expect(commands.forceSave).toHaveBeenCalledWith('src/foo.ts', 'mine')
+  })
+
+  it('a file that is gone does not load forever', () => {
+    const { container } = open({ serverContent: null, status: 'missing' })
+    expect(screen.getByText(/does not exist/)).toBeTruthy()
+    expect(container.querySelector('.loading-spinner')).toBeNull()
+  })
+
+  it('a drag of the split keeps 20 % for each side', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1000)
+    const { commands, container } = renderEditorPanel({
+      instanceId: 'editor:2', files: { 'notes.md': { serverContent: '# hi' } },
+      tabs: [{ instanceId: 'editor:2', tabId: 'notes.md', previewMode: 'split' }],
+    })
+    fireEvent.mouseDown(container.querySelector('.resize-handle')!, { clientX: 500 })
+    fireEvent.mouseMove(document, { clientX: 600 })
+    expect(commands.setTabView).toHaveBeenLastCalledWith('editor:2', { splitSize: 60 })
+    fireEvent.mouseMove(document, { clientX: 990 })
+    expect(commands.setTabView).toHaveBeenLastCalledWith('editor:2', { splitSize: 80 })
+    fireEvent.mouseUp(document)
+    vi.restoreAllMocks()
   })
 })

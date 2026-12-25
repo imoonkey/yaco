@@ -41,7 +41,7 @@ Panels (`workspace/panels/`):
 ├── FilesPanel → WorktreePicker, FileExplorer | WorkspaceTextSearch
 ├── ChangesPanel → CompareRefPicker, GitChangeItem
 ├── SessionsPanel → WorkspaceSessionList, WorkspaceHistoryList
-├── EditorPanel → WorkspaceEditorColumn → WorkspaceEditorArea
+├── EditorPanel → WorkspaceBreadcrumbs, WorkspaceEditorArea
 │   ├── ImagePreview — toolbar with zoom (+/−), fit-width (W), fit-height (H); auto-focused, scrollable canvas
 │   ├── PdfPreview — `<iframe>` to raw URL; browser-native viewer (scroll, keyboard nav, zoom, search)
 │   ├── VideoPreview — `<video controls>` on the raw URL (`.mp4/.m4v/.mov/.webm`); seeking uses range requests
@@ -256,7 +256,6 @@ Multi-pane workspace with file explorer, code editor, terminal, and git integrat
 | `panelRegistry.tsx`, `PanelHost.tsx` | The panel definitions and the bridge that renders one |
 | `PanelGroup.tsx` | One tab group: tab bar + the body of the active tab |
 | `usePanelResize.ts` | Drag-to-resize of a tree split |
-| `WorkspaceEditorColumn.tsx` | Editor pane: tab bar + breadcrumbs + editor area |
 | `WorkspaceEditorArea.tsx` | Editor, split view, preview, diff, conflict banner, skeleton loaders |
 | `EmptyGroup.tsx` | A group without a tab: the first steps, each with its key |
 | `MarkdownPreview.tsx` | The Markdown preview: sanitized HTML, diagrams, links, scroll sync. Loads with the first preview |

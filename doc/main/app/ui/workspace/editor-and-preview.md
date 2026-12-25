@@ -255,7 +255,7 @@ Clicking links in the preview intercepts navigation to keep the SPA intact:
 
 Markdown-only ghost-text suggestions of at most two lines that continue the sentence, list item, or table row the user is writing. **Off by default** — the user opts in per project.
 
--> See: `ui/src/lib/editor/inlineAutocomplete.ts`, `ui/src/components/Editor.tsx`, `ui/src/workspace/WorkspaceEditorColumn.tsx`
+-> See: `ui/src/lib/editor/inlineAutocomplete.ts`, `ui/src/components/Editor.tsx`, `ui/src/workspace/WorkspaceEditorArea.tsx`
 
 ### Eligibility
 

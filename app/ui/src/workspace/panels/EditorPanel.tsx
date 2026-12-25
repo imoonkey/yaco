@@ -14,7 +14,8 @@ import {
 } from '../context'
 import { usePanelInstance } from '../panelInstance'
 import { useWorkspaceDiff } from '../useWorkspaceDiff'
-import { WorkspaceEditorColumn } from '../WorkspaceEditorColumn'
+import { WorkspaceBreadcrumbs } from '../WorkspaceBreadcrumbs'
+import { WorkspaceEditorArea } from '../WorkspaceEditorArea'
 import { PANEL_META } from '../panelMeta'
 import type { PanelDefinition } from '../panelRegistry'
 
@@ -100,35 +101,37 @@ export function EditorPanel() {
   const myInsert = insert && insert.instanceId === instanceId && insert.filePath === activeTab ? insert : null
 
   return (
-    <WorkspaceEditorColumn
-      activeTab={activeTab}
-      conflictTabs={conflictTabs}
-      files={files}
-      layout={{ previewMode, splitDirection, splitSize, autocompleteEnabled }}
-      isMobile={isMobile}
-      activeDiff={activeDiff}
-      editorDiffHunks={editorDiffHunks}
-      jumpRequest={myJump}
-      editorInsert={myInsert}
-      projectName={projectName}
-      worktree={worktree}
-      rootPath={effectivePath}
-      instanceId={instanceId}
-      onSetView={(patch) => commands.setTabView(instanceId, patch)}
-      onSaveFile={commands.saveFile}
-      onForceSave={commands.forceSave}
-      onAcceptDisk={(path) => commands.acceptDisk(path, true)}
-      onUpdateDraft={commands.updateDraft}
-      onUpdateViewport={commands.updateViewport}
-      onSetJumpRequest={actions.setJumpRequest}
-      onNavigateToFile={commands.openFile}
-      onNavigateDir={handleNavigateDir}
-      onFocusEditor={handleFocusEditor}
-      onCloseTab={handleCloseTab}
-      onFindFile={commands.showQuickOpen}
-      onOpenDiffFile={handleOpenDiffFile}
-      diffFiles={diffFiles}
-    />
+    <div className="flex-1 flex flex-col overflow-hidden min-w-0" style={{ backgroundColor: 'var(--sol-editor-bg)' }} onMouseDown={handleFocusEditor}>
+      <WorkspaceBreadcrumbs activeTab={activeTab} rootPath={effectivePath} onNavigateDir={handleNavigateDir} />
+      <WorkspaceEditorArea
+        activeTab={activeTab}
+        conflictTabs={conflictTabs}
+        files={files}
+        layout={{ previewMode, splitDirection, splitSize, autocompleteEnabled }}
+        isMobile={isMobile}
+        activeDiff={activeDiff}
+        editorDiffHunks={editorDiffHunks}
+        jumpRequest={myJump}
+        editorInsert={myInsert}
+        projectName={projectName}
+        worktree={worktree}
+        instanceId={instanceId}
+        onSetView={(patch) => commands.setTabView(instanceId, patch)}
+        onSaveFile={commands.saveFile}
+        onForceSave={commands.forceSave}
+        onAcceptDisk={(path) => commands.acceptDisk(path, true)}
+        onUpdateDraft={commands.updateDraft}
+        onUpdateViewport={commands.updateViewport}
+        onSetJumpRequest={actions.setJumpRequest}
+        onNavigateToFile={commands.openFile}
+        onNavigateDir={handleNavigateDir}
+        onFocusEditor={handleFocusEditor}
+        onCloseTab={handleCloseTab}
+        onFindFile={commands.showQuickOpen}
+        onOpenDiffFile={handleOpenDiffFile}
+        diffFiles={diffFiles}
+      />
+    </div>
   )
 }
 
