@@ -124,6 +124,24 @@ describe('a name that is taken by another path to it, or by a new entry', () => 
   })
 })
 
+describe('a save while another file takes the place of its file', () => {
+  it('does not write over the other file', async () => {
+    for (const dir of ['b', 'old']) await mkdir(join(project, dir))
+    for (let i = 0; i < 60; i++) {
+      await writeFile(join(project, 'x.txt'), 'x'.repeat(200_000))
+      await writeFile(join(project, 'b/x.txt'), 'other')
+      const { mtimeMs } = await stat(join(project, 'x.txt'))
+      const save = fileRoutes.request('/p/content?path=x.txt', { method: 'PUT', body: JSON.stringify({ content: 'saved', baseRevision: mtimeMs }) })
+      await new Promise(resolve => setTimeout(resolve, i % 4 / 4))
+      await post('move', { sourcePath: 'x.txt', destDir: 'old' })
+      await post('move', { sourcePath: 'b/x.txt', destDir: '' })
+      await Promise.resolve(save).catch(() => null)
+      expect(await readFile(join(project, 'x.txt'), 'utf-8')).toBe('other')
+      await rm(join(project, 'old/x.txt'))
+    }
+  })
+})
+
 describe('a new file at a dead link', () => {
   it('answers 409 and writes nothing at the target', async () => {
     await symlink(join(outside, 'new.txt'), join(project, 'dead'))

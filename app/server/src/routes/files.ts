@@ -253,8 +253,8 @@ app.put('/:project/content', withProject, async (c) => {
     return c.json({ revision: (await stat(absPath)).mtimeMs }, 201)
   }
 
-  // The check of the revision and the write are one step for each file.
-  return withKeyedLock(result.path, async () => {
+  // The check of the revision and the write are one step, and no move puts another file there between.
+  return takeName(async () => {
     const info = await stat(result.path)
     if (!info.isFile()) return fail(c, 400, NOT_A_FILE)
     if (baseRevision != null && info.mtimeMs !== baseRevision) {
