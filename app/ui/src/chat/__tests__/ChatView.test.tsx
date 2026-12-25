@@ -13,6 +13,7 @@ import { getChatSession, renameChatSessions, showChatEnd, updateChatSession } fr
 import type { LiveTurn } from '../live'
 import type { ChatItem, ChatPage } from '../transcript'
 
+const onCommand = vi.fn()
 const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn(), fetchSuggestion: vi.fn(), fetchPrompt: vi.fn(), answerPrompt: vi.fn(), fetchMenu: vi.fn(), fetchMode: vi.fn(async () => undefined), closeMenu: vi.fn(), fetchComposerCatalog: vi.fn(), fetchSessionFiles: vi.fn(), uploadImage: vi.fn(), uploadUrl: (name: string) => `/u/${name}` }))
 vi.mock('../../hooks/useApi', () => api)
 
@@ -53,7 +54,7 @@ const session = (fields: Partial<AgentSession> = {}): AgentSession =>
 
 function mount(fields: Partial<AgentSession> = {}, props: Partial<ChatViewProps> = {}) {
   const view = (f: Partial<AgentSession>, p: Partial<ChatViewProps>) =>
-    <ChatView session={session(f)} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} files={{ open: () => {}, showChanges: () => {} }} {...p} />
+    <ChatView session={session(f)} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} files={{ open: () => {}, showChanges: () => {} }} onCommand={onCommand} {...p} />
   const utils = render(view(fields, props))
   return { ...utils, update: (f: Partial<AgentSession>, p: Partial<ChatViewProps> = props) => utils.rerender(view(f, p)) }
 }
@@ -95,6 +96,18 @@ beforeEach(() => {
   api.fetchSessionFiles.mockReset().mockResolvedValue([])
 })
 afterEach(() => { vi.resetModules(); localStorage.clear(); cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
+
+it('`/resume` and `/rename x` are work of yaco: they do not go to the agent', async () => {
+  mount()
+  await tick()
+  for (const text of ['/resume', '/rename fix-login']) {
+    type(text)
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    expect(input().value).toBe('')
+  }
+  expect(onCommand.mock.calls).toEqual([[{ kind: 'history' }], [{ kind: 'rename', name: 'fix-login' }]])
+  expect(api.sendToSession).not.toHaveBeenCalled()
+})
 
 it('a send shows its message also when the user has scrolled up', async () => {
   mount()
@@ -577,7 +590,7 @@ describe('a message that waits its turn', () => {
 
     vi.resetModules() // A reload: the memory is gone, localStorage stays.
     const reloaded = await import('../ChatView')
-    const view = render(<reloaded.ChatView session={session({ status: 'processing' })} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} files={{ open: () => {}, showChanges: () => {} }} />)
+    const view = render(<reloaded.ChatView session={session({ status: 'processing' })} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} files={{ open: () => {}, showChanges: () => {} }} onCommand={onCommand} />)
     await tick()
     expect(sentText()).toBe('then run itQueued')
     view.unmount()
@@ -585,7 +598,7 @@ describe('a message that waits its turn', () => {
     vi.resetModules()
     const later = await import('../ChatView')
     log = { ...log, items: [user(10, 'then run it'), user(500, 'newest')], start: 500, end: 600 }
-    render(<later.ChatView session={session()} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} files={{ open: () => {}, showChanges: () => {} }} />)
+    render(<later.ChatView session={session()} isMobile={false} visible focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} files={{ open: () => {}, showChanges: () => {} }} onCommand={onCommand} />)
     await tick()
     expect(screen.queryByTestId('chat-sent')).toBeNull()
     expect(messages().getByText('newest')).toBeTruthy()

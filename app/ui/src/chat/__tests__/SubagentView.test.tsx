@@ -10,7 +10,7 @@ import { updateChatSession } from '../sessionStore'
 import type { ChatItem } from '../transcript'
 
 const api = vi.hoisted(() => ({
-  fetchChatPage: vi.fn(), fetchSubagentSteps: vi.fn(), fetchPrompt: vi.fn(), fetchSuggestion: vi.fn(), fetchComposerCatalog: vi.fn(), fetchSessionFiles: vi.fn(),
+  fetchChatPage: vi.fn(), fetchMode: vi.fn(async () => undefined), fetchSubagentSteps: vi.fn(), fetchPrompt: vi.fn(), fetchSuggestion: vi.fn(), fetchComposerCatalog: vi.fn(), fetchSessionFiles: vi.fn(),
 }))
 vi.mock('../../hooks/useApi', () => api)
 vi.mock('../../hooks/useSSE', () => ({ readFailed: () => {}, addSSEListener: () => () => {} }))
@@ -26,7 +26,7 @@ let logs: Record<string, ChatItem[]>
 let onScreen: (seen: boolean) => void
 const session: AgentSession = { name: 'a-1', provider: 'claude', status: 'processing', statusEnteredAt: 't0', project: 'p', summary: '' }
 const view = (visible = true, status: AgentSession['status'] = 'processing') =>
-  <ChatView session={{ ...session, status }} isMobile={false} visible={visible} focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} files={{ open: () => {}, showChanges: () => {} }} />
+  <ChatView session={{ ...session, status }} isMobile={false} visible={visible} focused={false} voice={DEFAULT_WORKSPACE_VOICE.chat} files={{ open: () => {}, showChanges: () => {} }} onCommand={() => {}} />
 const tick = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms))
 const row = (name: string | RegExp) => screen.getByRole('button', { name })
 const agentPolls = () => api.fetchChatPage.mock.calls.filter(call => call[3] !== undefined).length

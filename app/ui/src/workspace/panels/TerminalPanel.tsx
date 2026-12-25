@@ -147,6 +147,10 @@ export function TerminalPanel() {
               passive={focusedPane.passive}
               voice={voice.chat}
               files={chatFiles}
+              onCommand={(command) => {
+                if (command.kind === 'history') commands.showHistory()
+                else void data.sessions.renameSession(sessionInfo, command.name)
+              }}
             />
           </Suspense>
         ) : <Placeholder>Loading session…</Placeholder>)}

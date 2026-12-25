@@ -168,6 +168,8 @@ export type WorkspaceCommands = {
   /** What was done in the checkout of this folder: a worktree against its base, else the files that
    * are not committed. */
   showChangesOf: (folder: string) => void
+  /** The old sessions in the Sessions panel. */
+  showHistory: () => void
   setFilesMode: (mode: 'tree' | 'search') => void
   showQuickOpen: () => void
   closeFocusedSurface: () => boolean

@@ -4,6 +4,7 @@ import { ApiError, errorText } from '../lib/apiError'
 import { interruptSession, sendToSession } from '../hooks/useApi'
 import type { AgentSession, SessionStatus } from '../types'
 import { Composer } from './Composer'
+import { ownCommand, type OwnCommand } from './ownCommands'
 import { StatusBar } from './StatusBar'
 import { isTypingEarly, onTypingGiven, takeTyping } from '../lib/earlyTyping'
 import { dictate, focusComposer } from './dictation'
@@ -43,9 +44,10 @@ export interface ChatViewProps {
   passive?: boolean
   voice: ChatVoice
   files: ChatFiles
+  onCommand: (command: OwnCommand) => void
 }
 
-export function ChatView({ session, isMobile, visible, focused, passive, voice, files }: ChatViewProps) {
+export function ChatView({ session, isMobile, visible, focused, passive, voice, files, onCommand }: ChatViewProps) {
   const { name, status } = session
   const { draft, images, uploading, imageError, imagesUnsaved, sent, page: lastRead, stoppedAt, stopping, held, menu, unsureAnswer, endRequests } = useChatSession(name)
   const [error, setError] = useState<string | null>(null)
@@ -164,6 +166,12 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
       trimClosedPages()
     }
   }
+  const submit = () => {
+    const own = images.length + uploading === 0 ? ownCommand(draft) : null
+    if (own === null) return void send()
+    updateChatSession(name, () => ({ draft: '' }))
+    onCommand(own)
+  }
   const latestSend = useRef(send)
   useEffect(() => { latestSend.current = send })
   const answer = useCallback((text: string) => void latestSend.current(text), [])
@@ -253,7 +261,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
           images={images}
           uploading={uploading}
           items={page?.items ?? NO_ITEMS}
-          onSend={() => void send()}
+          onSend={submit}
           onStop={working ? () => void stop() : null}
           onTab={takeSuggestion}
           stopDisabled={!current || sending || stopping || stoppedAt === stateKey}

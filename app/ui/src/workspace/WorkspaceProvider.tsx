@@ -30,6 +30,7 @@ import { isTyping } from '../lib/typing'
 import { getChatSession, renameChatSessions, showChatEnd } from '../chat/sessionStore'
 import type { AgentSession, Project } from '../types'
 import type { SessionWait } from './sessionGroups'
+import { setSessionTab } from './sessionTab'
 import { checkoutOf } from '../chat/filePaths'
 import { compareKey, setCompare, WORKING_TREE } from './compareState'
 import type { WorktreeInfo } from '../hooks/useProjectWorktrees'
@@ -713,6 +714,12 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   const collapsePanel = useCallback((panel: PanelId, collapsed: boolean) => {
     setPanelLayout((prev) => modelCollapsePanel(prev, panel, collapsed))
   }, [setPanelLayout])
+  const showHistory = useCallback(() => {
+    setSessionTab('history')
+    collapsePanel('sessions', false)
+    if (latestRef.current.isMobile) setMobilePane('files', latestRef.current.mobilePane)
+    else updateLayout({ showRightPanel: true })
+  }, [collapsePanel, setMobilePane, updateLayout])
   const resizeSplitChild = useCallback((splitId: string, childId: string, basis: number, options?: ResizeSplitOptions) => {
     setPanelLayout((prev) => modelResizeSplitChild(prev, splitId, childId, basis, options))
   }, [setPanelLayout])
@@ -733,7 +740,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     moveTab, moveTabToSplit, moveGroup,
     clickSession, openRow,
     setSelectedFilePath, setExplorerFocusedPath, setFocusTarget,
-    expandFolderInFiles, showChangesOf, setFilesMode, showQuickOpen, closeFocusedSurface,
+    expandFolderInFiles, showChangesOf, showHistory, setFilesMode, showQuickOpen, closeFocusedSurface,
     toggleTasks, showTasks,
     collapsePanel, resizeSplitChild, toggleDock, toggleActivity,
     resetLayout, setTabView, setAutocomplete, toggleSeparateKinds,
@@ -745,7 +752,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     splitGroup, closeGroup, setActiveGroup, pinFocusedTab,
     moveTab, moveTabToSplit, moveGroup,
     clickSession, openRow, setFocusTarget,
-    expandFolderInFiles, showChangesOf, setFilesMode, showQuickOpen, closeFocusedSurface,
+    expandFolderInFiles, showChangesOf, showHistory, setFilesMode, showQuickOpen, closeFocusedSurface,
     toggleTasks, showTasks,
     collapsePanel, resizeSplitChild, toggleDock, toggleActivity,
     resetLayout, setTabView, setAutocomplete, toggleSeparateKinds, rawActions,
