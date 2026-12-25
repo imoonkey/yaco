@@ -2,11 +2,9 @@
 
 What a user of YACO notices. All changes, with links to the docs, are in [doc/PROGRESS.md](doc/PROGRESS.md).
 
-## 0.2.0
+## 0.2.0 (2026-12-24)
 
-**Security release: please update.** In 0.1.0, a repository or a website of somebody else can run
-code on your computer. Until you have updated, do not use the app or `yaco` in a repository that you
-do not trust, and stop the app when you do not use it.
+**Please update: 0.2.0 has security fixes.**
 
 ### Update
 
@@ -49,23 +47,21 @@ The commands for each: [Update from 0.1.0](doc/main/upgrade-0.2.md).
 
 - **Your files.** A save does not replace what an agent wrote at the same time, and it keeps the
   line ends. Delete, rename and move do not touch the target of a link.
-- **Your keys** go only to the terminal that you chose.
+- **Your keys** go only to the terminal that you chose. What you type while a new agent starts is
+  kept, and a terminal attaches again after a lost connection or a detach.
 - **Your sessions.** One process that runs out of memory no longer ends all agents (Linux with
-  systemd). A session that waits at a sign-in, or whose turn failed, says so.
+  systemd). A session that waits at a sign-in, or whose turn failed, says so. `yaco project move`
+  takes all logs along.
 - **Your notifications.** Fewer: for an answer, a question, a crash, and the end of the work.
+- **Git.** A project that is a folder of a larger repository shows only its own changes.
+- **Images.** A paste into a terminal that fails says why.
 - **macOS.** Terminals start after an install from npm, and closed ones leave nothing behind.
 
-### Security
-
-- Text of a file or an agent cannot run code in the page of the app.
-- A folder in a repository, or its name, cannot start a program.
-- Other websites cannot read from the app, write to it, or show it in a frame.
-- Codex hooks of somebody else always need your approval.
-- `~/.yaco`, with your session data, is private to your user.
+### Good to know
 
 The app still has no login: each device that can reach its port can use it.
 `YACO_LISTEN_ADDRESS=127.0.0.1` opens the port only on this computer.
 
-## 0.1.0
+## 0.1.0 (2026-08-12)
 
 The first release.
