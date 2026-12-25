@@ -153,7 +153,7 @@ function wildcardToRegex(term: string): RegExp | null {
     } else if (char === '?') {
       pattern += '\\S'
     } else {
-      pattern += foldWidth(char).replace(/[\\^$+?.()|[\]{}]/g, '\\$&')
+      pattern += foldWidth(char).replace(/[\\^$*+?.()|[\]{}]/g, '\\$&')
     }
   }
   return compileSearchRegex(pattern)

@@ -198,4 +198,5 @@ it('finds full-width and half-width signs with each other', () => {
   expect(names('修复（桌面）')).toEqual(['b'])
   expect(names('修复（*')).toEqual(['a', 'b'])
   expect(names('re:修复（')).toEqual(['a'])
+  expect(names('修复＊桌?')).toEqual([])
 })
