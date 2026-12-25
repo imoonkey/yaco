@@ -536,63 +536,24 @@ export function computeDisplayLayout(
     containerWidth - GRAPH_PADDING - DEPENDS_GUTTER,
   )
 
-  const { sections, nodes, groups, visibleOrder, visibleChildrenByTask, totalHeight } = layoutRows(model, viewState, rightEdge)
-
-  if (nodes.size === 0) {
-    return { sections: [], groups: [], nodes: new Map(), edges: [], visibleOrder: [], visibleChildrenByTask: new Map(), bounds: { width: 0, height: 0 } }
-  }
+  const { totalHeight, maxVisibleDepth: _, ...rows } = layoutRows(model, viewState, rightEdge)
+  const { nodes } = rows
+  if (nodes.size === 0) return { ...rows, edges: [], bounds: { width: 0, height: 0 } }
 
   let globalRight = rightEdge
   for (const node of nodes.values()) {
     globalRight = Math.max(globalRight, node.x + node.width)
   }
 
-  const edges: LayoutEdge[] = []
-  const edgeGroups = new Map<string, { edges: { id: string; isCycle: boolean }[]; sourceId: string; targetId: string }>()
-
-  for (const [tid, task] of tasks) {
-    for (const dep of task.depends) {
-      const sourceAnchor = resolveVisibleAnchor(dep, nodes, tasks)
-      const targetAnchor = resolveVisibleAnchor(tid, nodes, tasks)
-      if (!sourceAnchor || !targetAnchor || sourceAnchor === targetAnchor) continue
-
-      const key = `${sourceAnchor}->${targetAnchor}`
-      const edgeId = `${dep}->${tid}`
-      const isCycle = cycleEdgeIds.has(edgeId)
-
-      if (!edgeGroups.has(key)) {
-        edgeGroups.set(key, { edges: [], sourceId: sourceAnchor, targetId: targetAnchor })
-      }
-      edgeGroups.get(key)!.edges.push({ id: edgeId, isCycle })
-    }
-  }
-
-  for (const [edgeKey, group] of edgeGroups) {
-    const sourceNode = nodes.get(group.sourceId)
-    const targetNode = nodes.get(group.targetId)
-    if (!sourceNode || !targetNode) continue
-
-    const path = computeEdgePath(sourceNode, targetNode, globalRight, DEPENDS_GUTTER)
-    const hasCycle = group.edges.some(e => e.isCycle)
-
-    edges.push({
-      id: edgeKey,
-      sourceId: group.sourceId,
-      targetId: group.targetId,
-      path,
-      isCycle: hasCycle,
-      count: group.edges.length,
-      originalEdgeIds: group.edges.length > 1 ? group.edges.map(e => e.id) : undefined,
-    })
-  }
+  const edges = groupEdges(tasks, nodes, cycleEdgeIds).map(({ originalEdgeIds, ...edge }) => ({
+    ...edge,
+    path: computeEdgePath(nodes.get(edge.sourceId)!, nodes.get(edge.targetId)!, globalRight, DEPENDS_GUTTER),
+    originalEdgeIds: edge.count > 1 ? originalEdgeIds : undefined,
+  }))
 
   return {
-    sections,
-    groups,
-    nodes,
+    ...rows,
     edges,
-    visibleOrder,
-    visibleChildrenByTask,
     bounds: { width: Math.max(containerWidth, globalRight + DEPENDS_GUTTER + GRAPH_PADDING), height: totalHeight },
   }
 }
@@ -611,14 +572,10 @@ export function computeGanttLayout(
   const autoLeftWidth = GRAPH_PADDING + probe.maxVisibleDepth * INDENT + NODE_WIDTH + LEFT_COL_PAD
   const leftWidth = leftWidthOverride != null ? Math.max(autoLeftWidth, leftWidthOverride) : autoLeftWidth
 
-  const { sections, nodes, groups, visibleOrder, visibleChildrenByTask, totalHeight } = layoutRows(model, viewState, leftWidth)
-
+  const { totalHeight, maxVisibleDepth: _, ...rows } = layoutRows(model, viewState, leftWidth)
+  const { nodes } = rows
   if (nodes.size === 0) {
-    return {
-      sections: [], groups: [], nodes: new Map(), edges: [], visibleOrder: [], visibleChildrenByTask: new Map(),
-      bounds: { width: 0, height: 0 },
-      bars: new Map(), ruler: { ticks: [] }, leftWidth, timeWidth: 0,
-    }
+    return { ...rows, edges: [], bounds: { width: 0, height: 0 }, bars: new Map(), ruler: { ticks: [] }, leftWidth, timeWidth: 0 }
   }
 
   // Collapse does not change the scheduled set, so the bar of a collapsed group keeps its meaning.
@@ -626,14 +583,13 @@ export function computeGanttLayout(
   const schedule = computeGanttSchedule({ tasks, subtreeIdsByTask }, scheduleVisible)
 
   const bars = new Map<string, GanttBar>()
-  for (const id of visibleOrder) {
+  for (const { id, y } of nodes.values()) {
     const entry = schedule.entries.get(id)
-    const node = nodes.get(id)
-    if (!entry || !node) continue
+    if (!entry) continue
     bars.set(id, {
       x: entry.start * PX_PER_UNIT,
       width: Math.max(MIN_BAR, entry.duration * PX_PER_UNIT),
-      y: node.y,
+      y,
       state: aggregateStateByTask.get(id) ?? 'ready',
       assumed: entry.assumed,
       critical: entry.critical,
@@ -644,35 +600,12 @@ export function computeGanttLayout(
 
   // A predecessor that the state filter hides must not come back as an edge of a visible ancestor,
   // whose bar is of its other leaves.
-  const scheduledLeaves = new Set([...scheduleVisible].filter(id => tasks.get(id)?.hasChildren === false))
-  const hasScheduledLeaf = (id: string): boolean => {
-    const task = tasks.get(id)
-    if (!task) return false
-    if (!task.hasChildren) return scheduledLeaves.has(id)
-    return (subtreeIdsByTask.get(id) ?? []).some(x => scheduledLeaves.has(x))
-  }
-
-  const edgeGroups = new Map<string, { ids: { id: string; isCycle: boolean }[]; sourceId: string; targetId: string }>()
-  for (const [tid, task] of tasks) {
-    if (!hasScheduledLeaf(tid)) continue
-    for (const dep of task.depends) {
-      if (!hasScheduledLeaf(dep)) continue
-      const sourceAnchor = resolveVisibleAnchor(dep, nodes, tasks)
-      const targetAnchor = resolveVisibleAnchor(tid, nodes, tasks)
-      if (!sourceAnchor || !targetAnchor || sourceAnchor === targetAnchor) continue
-      if (!bars.has(sourceAnchor) || !bars.has(targetAnchor)) continue
-
-      const key = `${sourceAnchor}->${targetAnchor}`
-      const edgeId = `${dep}->${tid}`
-      if (!edgeGroups.has(key)) edgeGroups.set(key, { ids: [], sourceId: sourceAnchor, targetId: targetAnchor })
-      edgeGroups.get(key)!.ids.push({ id: edgeId, isCycle: cycleEdgeIds.has(edgeId) })
-    }
-  }
+  const hasScheduledLeaf = (id: string) => schedule.entries.has(id)
 
   const edges: LayoutEdge[] = []
-  for (const [key, group] of edgeGroups) {
-    const src = bars.get(group.sourceId)!
-    const tgt = bars.get(group.targetId)!
+  for (const edge of groupEdges(tasks, nodes, cycleEdgeIds, hasScheduledLeaf)) {
+    const src = bars.get(edge.sourceId)!
+    const tgt = bars.get(edge.targetId)!
     const sx = src.x + src.width
     const sy = src.y + NODE_HEIGHT / 2
     const tx = tgt.x
@@ -680,15 +613,7 @@ export function computeGanttLayout(
     // From a cycle, or a group that ends after its target: the curve would run backwards.
     if (sx > tx) continue
     const k = Math.max(MIN_BAR, (tx - sx) / 2)
-    edges.push({
-      id: key,
-      sourceId: group.sourceId,
-      targetId: group.targetId,
-      path: `M ${sx},${sy} C ${sx + k},${sy} ${tx - k},${ty} ${tx},${ty}`,
-      isCycle: group.ids.some(e => e.isCycle),
-      count: group.ids.length,
-      originalEdgeIds: group.ids.map(e => e.id),
-    })
+    edges.push({ ...edge, path: `M ${sx},${sy} C ${sx + k},${sy} ${tx - k},${ty} ${tx},${ty}` })
   }
 
   const ticks: { x: number; label: string }[] = []
@@ -697,18 +622,40 @@ export function computeGanttLayout(
   }
 
   return {
-    sections,
-    groups,
-    nodes,
+    ...rows,
     edges,
-    visibleOrder,
-    visibleChildrenByTask,
     bounds: { width: leftWidth, height: totalHeight },
     bars,
     ruler: { ticks },
     leftWidth,
     timeWidth: schedule.makespan * PX_PER_UNIT + LEFT_COL_PAD,
   }
+}
+
+/** One edge for all dependencies between the same two visible rows. */
+function groupEdges(
+  tasks: Map<string, TaskGraphTask>,
+  nodes: Map<string, LayoutNode>,
+  cycleEdgeIds: Set<string>,
+  isShown: (id: string) => boolean = () => true,
+): (Omit<LayoutEdge, 'path'> & { originalEdgeIds: string[] })[] {
+  const edges = new Map<string, Omit<LayoutEdge, 'path'> & { originalEdgeIds: string[] }>()
+  for (const [tid, task] of tasks) {
+    if (!isShown(tid)) continue
+    const targetId = resolveVisibleAnchor(tid, nodes, tasks)
+    for (const dep of task.depends) {
+      if (!isShown(dep)) continue
+      const sourceId = resolveVisibleAnchor(dep, nodes, tasks)
+      if (!sourceId || !targetId || sourceId === targetId) continue
+      const id = `${sourceId}->${targetId}`
+      const edge = edges.get(id) ?? { id, sourceId, targetId, isCycle: false, count: 0, originalEdgeIds: [] }
+      edge.originalEdgeIds.push(`${dep}->${tid}`)
+      edge.isCycle ||= cycleEdgeIds.has(`${dep}->${tid}`)
+      edge.count++
+      edges.set(id, edge)
+    }
+  }
+  return [...edges.values()]
 }
 
 function resolveVisibleAnchor(
