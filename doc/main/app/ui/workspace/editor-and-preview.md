@@ -139,7 +139,7 @@ HTML over the cap **still previews**: `HtmlPreview` fetches `/raw` (20 MB) as **
 
 ### Markdown rendering
 
-- Uses `marked` library for markdown → HTML
+- Uses `marked` library for markdown → HTML, with the rules of `lib/cjk.ts` for bold text and addresses beside CJK punctuation
 - Renders inside a `.markdown-preview` styled container
 - Renders the draft content (not refetched from disk)
 - Syntax highlighting on code blocks via `@lezer/highlight` (classHighlighter + language parsers). Code blocks use horizontal-only overflow with `overscroll-behavior-x: contain` so vertical wheel events propagate to parent.

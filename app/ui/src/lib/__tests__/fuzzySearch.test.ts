@@ -110,3 +110,10 @@ describe('the score of a path', () => {
     expect(plainTerms('a'.repeat(101))).toBeNull()
   })
 })
+
+it('finds full-width and half-width signs with each other', () => {
+  const files = ['文档/设计（草稿）.md', 'src/api(1).ts'].map((path): SearchEntry => ({ name: path.split('/').pop()!, path, type: 'file' }))
+  const paths = (query: string) => fuzzySearch(files, query, []).map(r => r.entry.path)
+  expect(paths('设计(草稿')).toEqual(['文档/设计（草稿）.md'])
+  expect(paths('ａｐｉ（1')).toEqual(['src/api(1).ts'])
+})

@@ -9,6 +9,7 @@ import '@xterm/xterm/css/xterm.css'
 import { writeTextToClipboard } from '../lib/clipboard'
 import { offerCopy } from '../lib/offerCopy'
 import { takeRequest } from '../lib/takeRequest'
+import { CJK_MARKS } from '../lib/cjk'
 import { isTyping } from '../lib/typing'
 import { getProviderUi } from '../lib/providerUi'
 import { getSkin, subscribeSkin } from '../lib/skin'
@@ -100,6 +101,10 @@ const TYPING_LIMIT_MS = 5000
 /** How long a socket has to answer after the return to the page: some times its first answer,
  * which includes the attach, between these limits. */
 const SOCKET_ANSWER_TIMES = 4
+/** The one of the addon, and it also ends at a CJK mark. */
+const TERMINAL_URL = new RegExp(`(https?|HTTPS?)://[^\\s"'!*(){}|\\\\^<>\`${CJK_MARKS}]*[^\\s"':,.!?{}|\\\\^~[\\]\`()<>${CJK_MARKS}]`)
+/** That of xterm and the CJK marks: a double click takes the word between them. */
+const WORD_SEPARATOR = ` ()[]{}',"\`，。、；：？！（）《》〈〉【】「」『』“”‘’…—\u3000`
 const SOCKET_ANSWER_MIN_MS = 1000
 const SOCKET_ANSWER_MAX_MS = 5000
 /** The server refuses a larger text paste (`MAX_TERMINAL_TEXT_PASTE_BYTES`). */
@@ -422,12 +427,13 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       scrollback: TERMINAL_SCROLLBACK_ROWS,
       minimumContrastRatio: 1,
       cursorBlink: true,
+      wordSeparator: WORD_SEPARATOR,
     })
     termRef.current = term
 
     const fitAddon = new FitAddon()
     term.loadAddon(fitAddon)
-    term.loadAddon(new WebLinksAddon())
+    term.loadAddon(new WebLinksAddon(undefined, { urlRegex: TERMINAL_URL }))
     term.open(container)
     if (term.element) {
       term.element.classList.add('yaco-terminal-xterm')

@@ -190,3 +190,12 @@ describe('matchHistorySessions', () => {
     expect(result?.match?.snippet?.text).toBe('task/branch-polish')
   })
 })
+
+it('finds full-width and half-width signs with each other', () => {
+  const sessions = [liveSession({ name: 'a', summary: '修复（移动端）：ＡＰＩ' }), liveSession({ name: 'b', summary: '修复(桌面)' })]
+  const names = (query: string) => matchAgentSessions(sessions, query).map(r => r.item.name)
+  expect(names('(移动端):api')).toEqual(['a'])
+  expect(names('修复（桌面）')).toEqual(['b'])
+  expect(names('修复（*')).toEqual(['a', 'b'])
+  expect(names('re:修复（')).toEqual(['a'])
+})
