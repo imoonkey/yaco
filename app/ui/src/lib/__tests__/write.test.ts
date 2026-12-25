@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
+import { answerPrompt, closeSession, interruptSession, renameSession, sendToSession } from '../../hooks/useApi'
 import { ApiError } from '../apiError'
 import { NoAnswerError, toastFailure, write, WRITE_LIMIT_MS } from '../write'
 
@@ -21,6 +22,22 @@ it('gives up a write that gets no answer, and sends it once', async () => {
   await vi.advanceTimersByTimeAsync(1)
   expect(end.mock.calls[0]![0]).toBeInstanceOf(NoAnswerError)
   expect(fetch).toHaveBeenCalledTimes(1)
+})
+
+it.each([
+  ['send', () => sendToSession('a', 'hello', [])],
+  ['answer', () => answerPrompt('a', 'id', { decision: 'allow' })],
+  ['Stop', () => interruptSession('a')],
+  ['Close', () => closeSession('a', 'claude')],
+  ['rename', () => renameSession('a', 'b')],
+])('a %s waits for the 60 s of the server', async (_what, call) => {
+  vi.stubGlobal('fetch', vi.fn(hang))
+  const end = vi.fn()
+  void call().catch(end)
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(end).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(end.mock.calls[0]![0]).toBeInstanceOf(NoAnswerError)
 })
 
 it('has the same error for a connection that is lost', async () => {

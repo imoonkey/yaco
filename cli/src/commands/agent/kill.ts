@@ -20,7 +20,6 @@ function safeKillSession(state: SessionState): void {
   }
 }
 
-/** With the wait for an old wrapper, less than the 5 s that the app server gives to a kill. */
 const STOP_JOB_TIMEOUT_MS = 1500;
 
 /** The daemon of Claude goes on with a job when its pane is gone. */

@@ -87,7 +87,7 @@ The back button and the back swipe go one step and do not leave the app: first t
 
 ### Touch Targets
 
-With `pointer: coarse`, section headers are 36 px high with icons of 30 px pitch, and the rows of the explorer (30 px) and the changes (32 px) are higher than with a mouse. A small control with `.touch-reach` keeps its look and takes taps 8 px above and below it.
+With `pointer: coarse`, section headers are 36 px high with icons of 30 px pitch, and the rows of the explorer and the changes (26 px) are higher than with a mouse. A small control with `.touch-reach` keeps its look and takes taps 8 px above and below it.
 
 
 ### Touch Detection

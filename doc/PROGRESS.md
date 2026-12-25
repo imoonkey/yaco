@@ -10,6 +10,11 @@
 - **Fix:** a scrolled draft of Codex was read as an empty box, so a message could join the text of the user.
 - -> See: [providers.md](main/cli/providers.md), [state-contract.md](main/cli/state-contract.md)
 
+## 2026-12-25: The lists on a phone show more rows
+
+- On a touch screen the rows of the sessions, the explorer and the changes are less high.
+- -> See: [mobile.md](main/app/ui/mobile.md#touch-targets)
+
 ## 2026-12-25: WhatsApp is not in the install
 
 - `whatsapp-web.js` is an optional peer: one command adds it, for npm and for a clone, and a running server finds it. Without it, the WhatsApp dialog shows the command and the log has no error.

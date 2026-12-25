@@ -9,7 +9,7 @@ import { assertOk, errorText } from '../lib/apiError'
 import { lastAnswers, type LastAnswers } from '../lib/lastAnswers'
 import { coalesce, keepEqual } from '../lib/refresh'
 import { liveFetch } from '../lib/liveFetch'
-import { write, WRITE_LIMIT_MS } from '../lib/write'
+import { write } from '../lib/write'
 
 declare global {
   /** Requests that index.html sent, by path. */
@@ -20,6 +20,8 @@ export const API = '/api'
 const FILE_TREE_FALLBACK_MS = 60_000
 /** These are longer than what the server allows itself (`lib/constants.ts` there). */
 const USAGE_LIMIT_MS = 150_000
+/** The server gives 60 s to what waits for a send of the same session. */
+const SESSION_LIMIT_MS = 70_000
 const SEND_IMAGE_LIMIT_MS = 21_000
 /** An image of 10 MB from a phone. */
 const UPLOAD_LIMIT_MS = 300_000
@@ -510,7 +512,7 @@ export function fetchSubagentSteps(name: string, agents: string[], signal: Abort
 }
 
 export async function sendToSession(name: string, text: string, images: string[]): Promise<void> {
-  await postJson(`/sessions/${encodeURIComponent(name)}/send`, { text, images }, WRITE_LIMIT_MS + images.length * SEND_IMAGE_LIMIT_MS)
+  await postJson(`/sessions/${encodeURIComponent(name)}/send`, { text, images }, SESSION_LIMIT_MS + images.length * SEND_IMAGE_LIMIT_MS)
 }
 
 export async function uploadImage(image: Blob): Promise<string> {
@@ -530,7 +532,7 @@ export const continueStopped = (sessions: string[]): Promise<void> =>
 
 /** `inputHeld`: the input box of the terminal holds text after the stop. */
 export function interruptSession(name: string): Promise<{ inputHeld: boolean }> {
-  return postJson(`/sessions/${encodeURIComponent(name)}/interrupt`)
+  return postJson(`/sessions/${encodeURIComponent(name)}/interrupt`, undefined, SESSION_LIMIT_MS)
 }
 
 export function fetchComposerCatalog(name: string, signal: AbortSignal): Promise<ComposerCatalog> {
@@ -551,16 +553,16 @@ export async function fetchPrompt(name: string, signal: AbortSignal): Promise<Ch
 
 /** To send the same answer again is safe: it goes out once. */
 export async function answerPrompt(name: string, id: string, reply: PromptReply): Promise<void> {
-  await postJson(`/sessions/${encodeURIComponent(name)}/answer`, { id, ...reply })
+  await postJson(`/sessions/${encodeURIComponent(name)}/answer`, { id, ...reply }, SESSION_LIMIT_MS)
 }
 
 /** `provider` is that of the row: a shell is closed complete, and of an agent only the agent. */
 export async function closeSession(name: string, provider: string): Promise<void> {
-  await postJson(`/sessions/${encodeURIComponent(name)}/close`, { provider })
+  await postJson(`/sessions/${encodeURIComponent(name)}/close`, { provider }, SESSION_LIMIT_MS)
 }
 
 export async function renameSession(name: string, newName: string): Promise<void> {
-  await postJson(`/sessions/${encodeURIComponent(name)}/rename`, { name: newName })
+  await postJson(`/sessions/${encodeURIComponent(name)}/rename`, { name: newName }, SESSION_LIMIT_MS)
 }
 
 export async function fetchSessionText(name: string, signal?: AbortSignal): Promise<string> {
