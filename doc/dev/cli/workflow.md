@@ -208,18 +208,18 @@ the three fixtures in `read-path.md`'s cutover 5 are exactly those three forms o
 the first command.
 
 `history-stall.ts` builds its fixture in a child process, so no spawn baseline
-carries the heap of writing it. Its own routes still grow one, and the `retired`
-control most of all — **and that bias runs one way**: a forked route inherits the
+carries the heap of writing it. Its own routes still grow one, `uncapped`
+most of all — **and that bias runs one way**: a forked route inherits the
 parent's native high-water mark while an in-process call pays no fork, so the
-controls raise the `subprocess` side of the comparison and barely move the other.
-On the 10x fixture, full run against narrowed on the same fixture and machine:
+control raises the `subprocess` side of the comparison and barely moves the other.
+On the 10x fixture, full run (then with the previous reader as a second control)
+against narrowed on the same fixture and machine:
 `subprocess` p95 91.7 → 29.8 ms, `spawn-noop` 100.9 → 33.2 ms, `in-process`
 31.7 → 18.4 ms.
 
-So **the gate is the narrowed command**, and a full run is the qualitative
-control-separation table — it shows the retired reader failing the bound the
-shipped one clears, which is a different question from whether the shipped one
-clears it. The harness prints `NOT THE GATE` on any run that included a control,
+So **the gate is the narrowed command**, and a full run is a qualitative table:
+it shows what the per-provider cap alone is worth. The harness prints
+`NOT THE GATE` on any run that included a control,
 so a figure quoted from the wrong one is visible in its own output.
 
 ```bash
@@ -227,7 +227,7 @@ node cli/test/bench/summary-stall.ts [--scale 1|10] [--home ~ --project /abs/rep
 node cli/test/bench/summary-stall.ts --sqlite-probe --home ~   # the admitted query's own cost
 # the gate: the narrowed run every figure in read-path.md's cutover 5 comes from
 node cli/test/bench/history-stall.ts --routes spawn-noop,subprocess,in-process --scale 1
-# the control-separation table — qualitative; prints NOT THE GATE
+# all routes — qualitative; prints NOT THE GATE
 node cli/test/bench/history-stall.ts --scale 1
 node cli/test/bench/history-stall.ts --sqlite-probe --home ~   # the windowed query's own cost + plan
 node cli/test/bench/transcript-bench.ts claude <log.jsonl>   # chat page on a real log (or: codex)
@@ -421,11 +421,6 @@ have held with every production `.sort()` deleted. Forcing the worst order at
 the read makes them statements about the reader. The mock applies to the whole
 file, which is deliberate: the rest of those files then also runs against the
 worst order.
-
-`test/unit/module-mock-scope.test.ts` fails the suite if any test file calls
-`mock.module(`. The registry it guarded is gone with the runner; the guard stays
-because the call is still writable, and it names the real problem where an
-unresolvable `bun:test` import would not.
 
 ### Verifying provider adapter changes
 

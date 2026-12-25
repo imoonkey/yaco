@@ -225,7 +225,7 @@ Diff gutter indicators in the CodeMirror editor. Styles defined in `diffGutter.t
 
 ### Inline Popup
 
-- Background: `editorWidgetBackground` (`#EEE8D5`)
+- Background: `--sol-editor-widget-bg`
 - Border: `1px solid` `border` (`#DDD6C1`)
 - Left accent border: 3px in hunk type color
 - Max height: ~300px with overflow scroll

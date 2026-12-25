@@ -2,7 +2,6 @@ import { createReadStream, existsSync } from 'fs'
 import { Readable } from 'stream'
 import { readdir, lstat, stat, readFile, writeFile, mkdir, realpath, rename as fsRename, rm } from 'fs/promises'
 import { execFile } from 'child_process'
-import { promisify } from 'util'
 import { isUtf8 } from 'buffer'
 import { join, relative, resolve, dirname, normalize, basename, extname } from 'path'
 import { Hono } from 'hono'
@@ -14,8 +13,6 @@ import { editorText, isCrlf, withCrlf } from '../lib/line-ends'
 import { withKeyedLock } from '../lib/keyed-lock'
 import { fail } from '../lib/response'
 import { withProject, type ProjectEnv } from '../middleware/project'
-
-const execFileAsync = promisify(execFile)
 
 export interface FileNode {
   name: string

@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'fs'
 import { readFile } from 'fs/promises'
-import { homedir } from 'os'
 import { setTimeout as sleep } from 'timers/promises'
 import { join } from 'path'
 import { AGENT_SESSIONS_DIR, TMUX_NEW_SESSION_TIMEOUT_MS } from './constants'

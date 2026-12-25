@@ -144,15 +144,12 @@ export interface LockStatus {
   notes?: string[];
 }
 
-export function describeLock(
-  tasksPath: string,
-  hostOverride?: string,
-): LockStatus {
+export function describeLock(tasksPath: string): LockStatus {
   const lockPath = lockPathFor(tasksPath);
   const held = readOwnerFile(lockPath);
   if (!held) return { held: false };
 
-  const host = hostOverride ?? hostname();
+  const host = hostname();
   const owner = held.owner;
   let ageMs: number | undefined;
   try {

@@ -2,12 +2,11 @@
 // that stays after a drag makes the next `dragover` look like a pane drag: clear it in every end.
 import { useSyncExternalStore } from 'react'
 import type { PanelId } from './context'
-import type { GroupTabKind } from '../hooks/workspaceTypes'
 
 export const PANE_MIME = 'application/yaco-pane'
 
 export type DragPayload =
-  | { kind: 'tab'; fromGroupId: string; instanceId: string; tabKind: GroupTabKind }
+  | { kind: 'tab'; fromGroupId: string; instanceId: string }
   | { kind: 'group'; groupId: string }
   | { kind: 'dock'; instanceId: string; panel: PanelId }
 

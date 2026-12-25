@@ -55,7 +55,7 @@ ${YACO_HOME:-~/.yaco}/
       session/               # browser profile (WhatsApp)
 ```
 
-There is no boot-time legacy migration. The server expects this layout to already exist; the one-time operator migration from `~/.workflow` and `~/.multmux` is `app/scripts/migrate-to-yaco.sh`.
+There is no boot-time legacy migration. The server expects this layout to already exist.
 
 ### `${YACO_HOME}/projects.json`
 
@@ -246,8 +246,6 @@ State is split between server files (shared across devices via REST + SSE) and `
 | `POST`   | `/api/attention/dismiss` | `{ project, kind: 'session'\|'task', key, generation }` — tombstone one ACT generation; exact live `needsYou` match required (204 match, 409 stale). Writes no watermark |
 | `GET`    | `/api/ui-state/pinned-sessions?project=<p>` | Read pinned sessions for a project |
 | `PUT`    | `/api/ui-state/pinned-sessions?project=<p>` | Replace pinned sessions for a project |
-| `GET`    | `/api/ui-state/unread-watermarks` | Read all attention watermark maps |
-| `PUT`    | `/api/ui-state/unread-watermarks` | Monotonic-max merge of the watermarks map (never lowers a stored value) |
 
 ### SSE events
 

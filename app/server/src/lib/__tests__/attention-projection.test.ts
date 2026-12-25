@@ -8,7 +8,6 @@ import {
   type ProjectionInput,
   type LiveSession,
   type LiveTask,
-  type Watermarks,
   workBelowEndedAt,
 } from '../attention-projection'
 import type { YacoEvent } from '../eventsLog'
@@ -51,8 +50,6 @@ function input(partial: Partial<ProjectionInput>): ProjectionInput {
     ...partial,
   }
 }
-
-const NO_WM: Watermarks = { projectReadAt: {}, sessionReadAt: {} }
 
 // ── Generation ids ─────────────────────────────────────────────────────────
 

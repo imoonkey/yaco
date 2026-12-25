@@ -386,28 +386,6 @@ app.post('/:handle/interrupt', withState, async (c) => {
   }
 })
 
-app.post('/:handle/pause', async (c) => {
-  const handle = c.req.param('handle')
-  try {
-    await sendToSession(handle, '/stop', { ifReady: true })
-    return c.json({})
-  } catch (e) {
-    return failKeys(c, e)
-  }
-})
-
-app.post('/:handle/resume', async (c) => {
-  const handle = c.req.param('handle')
-  const { prompt } = await c.req.json<{ prompt?: unknown }>()
-  if (prompt !== undefined && typeof prompt !== 'string') return fail(c, 400, 'prompt must be a string')
-  try {
-    await sendToSession(handle, prompt || 'continue', { ifReady: true })
-    return c.json({})
-  } catch (e) {
-    return failKeys(c, e)
-  }
-})
-
 app.post('/:handle/rename', async (c) => {
   const handle = c.req.param('handle')
   const { name } = await c.req.json<{ name: string }>()

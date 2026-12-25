@@ -76,7 +76,6 @@ function makeEnv(isMobile = false, path = '/test', effectivePath = path): Worksp
 const commands = {
   clickSession: vi.fn(),
   openRow: vi.fn(),
-  detachSession: vi.fn(() => false),
   setFocusTarget: vi.fn(),
   actions: { setMobilePane: vi.fn() },
 } as unknown as WorkspaceCommands

@@ -1,4 +1,4 @@
-import { Hono, type Context } from 'hono'
+import { Hono } from 'hono'
 import { readTaskList } from 'yaco-cli/core/task'
 import { isErr } from 'yaco-cli/core/result'
 import { fail } from '../lib/response'
@@ -10,9 +10,6 @@ import { getWorktreeStatuses } from '../lib/worktree'
 import { YACO_TASK_COMMAND_TIMEOUT_MS, YACO_TASK_DONE_TIMEOUT_MS } from '../lib/constants'
 import { runYacoJson, statusOf, YacoCommandError } from '../lib/yaco-cli'
 import { readJsonObject } from '../middleware/json'
-
-const runYacoTask = (args: string[], cwd: string): Promise<unknown> =>
-  runYacoJson(['task', ...args, '--json'], YACO_TASK_COMMAND_TIMEOUT_MS, { cwd })
 
 const runTaskSet = (id: string, patch: Record<string, unknown>, cwd: string): Promise<unknown> =>
   runYacoJson(
@@ -63,66 +60,13 @@ app.get('/:project', withProject, async (c) => {
   return c.json(await shareNext(taskRuns, proj.path, () => buildTasksResponse(proj.path)))
 })
 
-async function setTask(c: Context<ProjectEnv>, body: Record<string, unknown>): Promise<Response> {
-  const proj = c.var.project
-  const data = await runTaskSet(c.req.param('taskId')!, body, proj.path)
-  signalTasksChange(proj)
-  return c.json((data as { task?: object }).task ?? {})
-}
-
 app.patch('/:project/:taskId', withProject, async (c) => {
   const body = await readJsonObject(c)
-  return body instanceof Response ? body : setTask(c, body)
-})
-
-app.put('/:project/:taskId', withProject, async (c) => {
-  const body = await readJsonObject(c)
   if (body instanceof Response) return body
-  if (!body.title || !body.description || !body.acceptCriteria) {
-    return fail(c, 400, 'title, description, and acceptCriteria are required')
-  }
-  return setTask(c, body)
-})
-
-app.delete('/:project/:taskId', withProject, async (c) => {
   const proj = c.var.project
-  await runYacoTask(['rm', c.req.param('taskId')], proj.path)
+  const data = await runTaskSet(c.req.param('taskId'), body, proj.path)
   signalTasksChange(proj)
-  return c.json({ deleted: true })
-})
-
-app.post('/:project/:taskId/archive', withProject, async (c) => {
-  const proj = c.var.project
-  await runYacoTask(['archive', c.req.param('taskId')], proj.path)
-  signalTasksChange(proj)
-  return c.json({ archived: true })
-})
-
-app.post('/:project/bulk', withProject, async (c) => {
-  const proj = c.var.project
-
-  const body = await readJsonObject(c)
-  if (body instanceof Response) return body
-
-  const ids = body.ids as string[] | undefined
-  const patch = body.patch as Record<string, unknown> | undefined
-  if (!Array.isArray(ids) || !ids.length || !patch || typeof patch !== 'object') {
-    return fail(c, 400, 'ids and patch are required')
-  }
-
-  const updated: string[] = []
-  for (const id of ids) {
-    try {
-      await runTaskSet(id, patch, proj.path)
-    } catch (e) {
-      if (e instanceof YacoCommandError && statusOf(e) === 400) return fail(c, 400, `failed on ${id}: ${e.reason}`)
-      throw e
-    }
-    updated.push(id)
-  }
-
-  signalTasksChange(proj)
-  return c.json({ updated })
+  return c.json((data as { task?: object }).task ?? {})
 })
 
 export const taskRoutes = app
