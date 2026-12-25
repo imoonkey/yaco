@@ -60,31 +60,6 @@ export function ensureAgentWrapperScript(): boolean {
   return true;
 }
 
-function makeHookEntry(event: string, async_: boolean, timeout?: number): Record<string, unknown> {
-  const entry: Record<string, unknown> = {
-    type: "command",
-    command: hookCommand(event),
-    async: async_,
-  };
-  if (timeout !== undefined) entry.timeout = timeout;
-  return entry;
-}
-
-/** No `matcher`: SessionStart compares it with the source of the start
- * (`startup|resume|clear|compact`), so a label there turns the hook off. */
-function yacoHookGroup(event: string, async_ = true): Record<string, unknown> {
-  return {
-    hooks: [makeHookEntry(event, async_)],
-  };
-}
-
-function yacoToolHookGroup(event: string, async_ = true): Record<string, unknown> {
-  return {
-    matcher: "*",
-    hooks: [makeHookEntry(event, async_)],
-  };
-}
-
 const TOOL_SCOPED_EVENTS = new Set([
   "PreToolUse",
   "PostToolUse",
@@ -95,15 +70,14 @@ const TOOL_SCOPED_EVENTS = new Set([
   "PostCompact",
 ]);
 
-function yacoSessionEndHookGroup(event: string): Record<string, unknown> {
+/** `matcher` only for these: SessionStart compares it with the source of the start
+ * (`startup|resume|clear|compact`), so a label there turns the hook off. */
+function hookGroup(event: string, isAsync: boolean): Record<string, unknown> {
+  if (event === "MessageDisplay") return { hooks: [{ type: "command", command: LIVE_TEXT_COMMAND, async: false, timeout: 1 }] };
   return {
-    hooks: [makeHookEntry(event, true, 1)],
+    ...(TOOL_SCOPED_EVENTS.has(event) && { matcher: "*" }),
+    hooks: [{ type: "command", command: hookCommand(event), async: isAsync, ...(event === "SessionEnd" && { timeout: 1 }) }],
   };
-}
-
-const LIVE_TEXT_TIMEOUT = 1;
-function liveTextHookGroup(): Record<string, unknown> {
-  return { hooks: [{ type: "command", command: LIVE_TEXT_COMMAND, async: false, timeout: LIVE_TEXT_TIMEOUT }] };
 }
 
 const CLAUDE_HOOK_EVENTS = [
@@ -329,30 +303,19 @@ export function readHookConfig(path: string): Record<string, any> | null {
   return Object.values(config.hooks ?? {}).every(isEvent) ? config : null;
 }
 
-export function ensureClaudeHooks(): boolean {
-  const claudeDir = join(userHome(), ".claude");
-  const settingsPath = join(claudeDir, "settings.json");
-
-  if (!existsSync(claudeDir)) mkdirSync(claudeDir, { recursive: true });
-
-  const settings = readHookConfig(settingsPath);
-  if (!settings) return false;
-
-  if (!settings.hooks || typeof settings.hooks !== "object" || Array.isArray(settings.hooks)) {
-    settings.hooks = {};
-  }
-  const changed = mergeYacoGroups(settings.hooks, Object.fromEntries(CLAUDE_HOOK_EVENTS.map((event) => [
-    event,
-    event === "SessionEnd" ? yacoSessionEndHookGroup(event)
-      : event === "MessageDisplay" ? liveTextHookGroup()
-      : TOOL_SCOPED_EVENTS.has(event) ? yacoToolHookGroup(event)
-      : yacoHookGroup(event),
-  ])));
-
-  if (changed) {
-    writeProviderConfig(settingsPath, JSON.stringify(settings, null, 2) + "\n");
+function installHooks(path: string, events: readonly string[], isAsync: boolean): boolean {
+  const config = readHookConfig(path);
+  if (!config) return false;
+  if (!config.hooks || typeof config.hooks !== "object" || Array.isArray(config.hooks)) config.hooks = {};
+  if (mergeYacoGroups(config.hooks, Object.fromEntries(events.map((event) => [event, hookGroup(event, isAsync)])))) {
+    mkdirSync(dirname(path), { recursive: true });
+    writeProviderConfig(path, JSON.stringify(config, null, 2) + "\n");
   }
   return true;
+}
+
+export function ensureClaudeHooks(): boolean {
+  return installHooks(join(userHome(), ".claude", "settings.json"), CLAUDE_HOOK_EVENTS, true);
 }
 
 export function removeYacoHooks(path: string, dryRun: boolean): boolean {
@@ -376,35 +339,13 @@ export function removeCodexWarningSetting(path: string, dryRun: boolean): boolea
 }
 
 export function ensureCodexHooks(): boolean {
-  const hooksDir = join(userHome(), ".codex");
-  const hooksPath = join(hooksDir, "hooks.json");
-  const configPath = join(hooksDir, "config.toml");
-
-  const hooks = readHookConfig(hooksPath);
-  if (!hooks) return false;
-
-  if (!hooks.hooks || typeof hooks.hooks !== "object" || Array.isArray(hooks.hooks)) {
-    hooks.hooks = {};
-  }
-  const changed = mergeYacoGroups(hooks.hooks, Object.fromEntries(CODEX_HOOK_EVENTS.map((event) => [
-    event,
-    TOOL_SCOPED_EVENTS.has(event) ? yacoToolHookGroup(event, false) : yacoHookGroup(event, false),
-  ])));
-
-  if (changed) {
-    if (!existsSync(hooksDir)) mkdirSync(hooksDir, { recursive: true });
-    writeProviderConfig(hooksPath, JSON.stringify(hooks, null, 2) + "\n");
-  }
-
-  if (existsSync(configPath)) {
-    const config = readFileSync(configPath, "utf-8");
-    if (!config.includes("suppress_unstable_features_warning")) {
-      writeProviderConfig(configPath, CODEX_WARNING_SETTING + config);
-    }
-  } else {
-    if (!existsSync(hooksDir)) mkdirSync(hooksDir, { recursive: true });
-    writeFileSync(configPath, CODEX_WARNING_SETTING);
-  }
+  if (!installHooks(join(userHome(), ".codex", "hooks.json"), CODEX_HOOK_EVENTS, false)) return false;
+  const configPath = join(userHome(), ".codex", "config.toml");
+  const exists = existsSync(configPath);
+  const config = exists ? readFileSync(configPath, "utf-8") : "";
+  if (config.includes("suppress_unstable_features_warning")) return true;
+  // A rename would replace a link to a file that is not there yet.
+  (exists ? writeProviderConfig : writeFileSync)(configPath, CODEX_WARNING_SETTING + config);
   return true;
 }
 

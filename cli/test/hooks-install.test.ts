@@ -109,6 +109,20 @@ describe("ensureClaudeHooks — merge semantics", () => {
     expect(groups()).toEqual([user, ours]);
   });
 
+  it("gives each event its matcher and its time limit, and never lets Claude wait", () => {
+    mkdirSync(join(sandbox, ".claude"));
+    const path = join(sandbox, ".claude", "settings.json");
+    writeFileSync(path, '{"hooks":[]}'); // Not an object: replaced.
+    ensureClaudeHooks();
+    const { hooks } = JSON.parse(readFileSync(path, "utf-8"));
+    const withMatcher = ["PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "Notification", "PreCompact", "PostCompact"];
+    for (const event of CLAUDE_HOOK_EVENTS.filter((name) => name !== "MessageDisplay")) {
+      const [group] = hooks[event];
+      expect([event, group.matcher]).toEqual([event, withMatcher.includes(event) ? "*" : undefined]);
+      expect(group.hooks).toEqual([{ type: "command", command: expect.any(String), async: true, ...(event === "SessionEnd" && { timeout: 1 }) }]);
+    }
+  });
+
   it("installs a SessionStart hook that actually fires on every start source", () => {
     // Regression: a label matcher ("yaco-agent-hook") is compiled by Claude Code
     // as a regex that matches none of startup|resume|clear|compact, silently
@@ -282,6 +296,26 @@ describe("ensureCodexHooks — merge semantics", () => {
     const hooks = JSON.parse(readFileSync(join(codexDir, "hooks.json"), "utf-8"));
     const preserved = hooks.hooks.Stop.find((g: any) => g.matcher === "user-tag");
     expect(preserved).toBeDefined();
+  });
+
+  it("adds its setting to a config.toml by rename", () => {
+    const codexDir = join(sandbox, ".codex");
+    mkdirSync(codexDir, { recursive: true });
+    writeFileSync(join(codexDir, "config.toml"), 'model = "x"\n');
+    const reader = openSync(join(codexDir, "config.toml"), "r");
+    ensureCodexHooks();
+    expect(readFileSync(reader, "utf-8")).toBe('model = "x"\n');
+    closeSync(reader);
+    expect(readFileSync(join(codexDir, "config.toml"), "utf-8")).toBe('suppress_unstable_features_warning = true\nmodel = "x"\n');
+  });
+
+  it("writes through a config.toml that is a link to a file that is not there", () => {
+    const codexDir = join(sandbox, ".codex");
+    mkdirSync(codexDir, { recursive: true });
+    symlinkSync(join(sandbox, "dotfile.toml"), join(codexDir, "config.toml"));
+    ensureCodexHooks();
+    expect(lstatSync(join(codexDir, "config.toml")).isSymbolicLink()).toBe(true);
+    expect(readFileSync(join(sandbox, "dotfile.toml"), "utf-8")).toBe("suppress_unstable_features_warning = true\n");
   });
 });
 
