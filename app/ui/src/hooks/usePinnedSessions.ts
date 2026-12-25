@@ -35,10 +35,6 @@ export function usePinnedSessions(project: string): {
   const mutationVersion = useRef(0)
   const inFlightPuts = useRef(0)
 
-  const hasPendingWrite = useCallback(() => (
-    pendingSave.current != null || inFlightPuts.current > 0
-  ), [])
-
   /** The project whose list is known. A PUT replaces the complete list. */
   const knownProject = useRef<string | null>(null)
   const latestRead = useRef<AbortController | null>(null)
@@ -52,20 +48,18 @@ export function usePinnedSessions(project: string): {
         if (signal.aborted) return
         knownProject.current = project
         if (mutationVersion.current !== versionAtStart) return
-        if (hasPendingWrite()) return
+        if (pendingSave.current != null || inFlightPuts.current > 0) return
         keptPins.set(project, list)
         setLocal(prev => keepEqual(prev, list))
       })
       .catch(err => {
         if (signal.aborted) return
-        if (err instanceof DOMException && err.name === 'AbortError') return
         console.warn('[usePinnedSessions] fetch failed:', err)
         setTimeout(() => { if (!signal.aborted) read() }, READ_RETRY_MS)
       })
-  }, [project, hasPendingWrite])
+  }, [project])
 
   useEffect(() => {
-     
     refetch()
     return () => latestRead.current?.abort()
   }, [refetch])
