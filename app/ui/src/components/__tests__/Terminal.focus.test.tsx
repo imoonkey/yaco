@@ -657,7 +657,7 @@ describe('Terminal in a page that was in the background', () => {
     setHidden(true)
     setHidden(false)
     rerender(<Terminal sessionName="session-a" sendTextKey={1} sendText="paste" />)
-    vi.advanceTimersByTime(4_999)
+    vi.advanceTimersByTime(999)
     expect(wsInstances).toHaveLength(1)
     expect(wsSends.some(s => s.includes('paste'))).toBe(false)
     vi.advanceTimersByTime(1)
@@ -684,7 +684,7 @@ describe('Terminal in a page that was in the background', () => {
     setHidden(true)
     setHidden(false)
     for (let i = 0; i < 5; i++) {
-      vi.advanceTimersByTime(4_000)
+      vi.advanceTimersByTime(900)
       wsInstances[0].onmessage?.({ data: 'output' } as MessageEvent)
     }
     expect(wsInstances).toHaveLength(1)
@@ -707,6 +707,26 @@ describe('Terminal in a page that was in the background', () => {
     expect(wsInstances).toHaveLength(2)
     vi.advanceTimersByTime(1)
     expect(wsSends.filter(s => s.includes('paste'))).toHaveLength(1)
+  })
+
+  it.each([
+    ['four times its first answer', 600, 2_400],
+    ['five seconds at most', 3_000, 5_000],
+  ])('a slow connection gets more time: %s', async (_, first, limit) => {
+    const Terminal = await loadTerminal()
+    render(<Terminal sessionName="session-a" />)
+    const [ws] = wsInstances
+    ws.onopen!(new Event('open'))
+    ws.onopen = null
+    vi.setSystemTime(Date.now() + first)
+    ws.onmessage!({ data: '' } as MessageEvent)
+    vi.advanceTimersByTime(0)
+    setHidden(true)
+    setHidden(false)
+    vi.advanceTimersByTime(limit - 1)
+    expect(wsInstances).toHaveLength(1)
+    vi.advanceTimersByTime(1)
+    expect(wsInstances).toHaveLength(2)
   })
 
   it('keeps a socket that answers', async () => {
@@ -886,6 +906,9 @@ describe('Input while the socket is not open', () => {
   it('keys that wait for the check of a good socket all arrive, also after a slow answer', async () => {
     const Terminal = await loadTerminal()
     const { rerender } = render(<Terminal sessionName="session-a" />)
+    open()
+    vi.setSystemTime(Date.now() + 1_500) // A slow connection.
+    message('')
     vi.advanceTimersByTime(0)
     rerender(<Terminal sessionName="session-a" visible={false} />)
     rerender(<Terminal sessionName="session-a" visible />)
