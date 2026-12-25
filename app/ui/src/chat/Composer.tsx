@@ -39,12 +39,14 @@ export interface ComposerProps {
   /** Off for a phone keyboard, where Enter is a new line. */
   enterSends: boolean
   focused: boolean
+  /** A new number asks for the focus again. */
+  focusAgain?: number
   /** The pane got its focus with no act of the user: leave the keyboard in an input. */
   passive?: boolean
 }
 
 export function Composer({
-  handle, voice, draft, onDraftChange, images, uploading, items, onSend, onStop, onTab, stopDisabled, disabled, typeAhead, sending, placeholder, status, enterSends, focused, passive,
+  handle, voice, draft, onDraftChange, images, uploading, items, onSend, onStop, onTab, stopDisabled, disabled, typeAhead, sending, placeholder, status, enterSends, focused, focusAgain, passive,
 }: ComposerProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const footRef = useRef<HTMLDivElement>(null)
@@ -77,7 +79,7 @@ export function Composer({
     wasFocused.current = focused
     if (focused && !disabled && !elsewhere && !isTypingEarly() && !(passive && isTyping())) focusInput()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a new `focusInput` or `passive` is no reason to take the focus
-  }, [focused, disabled])
+  }, [focused, disabled, focusAgain])
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     const composing = isImeKey(e.nativeEvent)

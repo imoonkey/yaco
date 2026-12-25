@@ -299,8 +299,9 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   const heldInputRef = useRef<{ input: TerminalInput; at: number }[]>([])
   const holdsInputRef = useRef(startInput === 'held')
   const earlyInputRef = useRef<TerminalInput | null>(null)
+  const [composed, setComposed] = useState(0)
   const takeOver = useCallback((term: XTerm) => {
-    const typed = takeTyping(shownSessionRef.current)
+    const typed = takeTyping(shownSessionRef.current, () => setComposed(n => n + 1))
     if (typed) earlyInputRef.current = typed.isPaste ? { type: 'text-paste', data: typed.text } : { type: 'input', data: typed.text.replaceAll('\n', '\r') }
     claimFocus(term, takesFocusRef.current)
   }, [])
@@ -886,6 +887,9 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     if (!focused || !visibleRef.current || !termRef.current || matchMedia('(pointer: coarse)').matches) return
     takeOver(termRef.current)
   }, [focused, takeOver])
+  useLayoutEffect(() => {
+    if (composed > 0 && visibleRef.current && termRef.current) takeOver(termRef.current)
+  }, [composed, takeOver])
 
   useEffect(() => {
     const term = termRef.current

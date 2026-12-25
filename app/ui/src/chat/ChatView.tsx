@@ -91,10 +91,11 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
 
   // A layout effect: the composer looks for the focus after it.
   const isLoaded = page !== null
+  const [composed, setComposed] = useState(0)
   useLayoutEffect(() => {
-    const typed = isLoaded && takeTyping(name)
+    const typed = isLoaded && takeTyping(name, () => setComposed(n => n + 1))
     if (typed) dictate(name, typed.text.replace(/\n+$/, ''))
-  }, [name, isLoaded])
+  }, [name, isLoaded, composed])
 
   const listRef = useRef<MessageListHandle>(null)
   const seenEndRequests = useRef(endRequests)
@@ -236,7 +237,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
             ? <SuggestedReply text={suggestion} onTake={takeSuggestion} tabKey={!isMobile} />
             : <StatusLine session={session} reconnecting={failed && page !== null} />}
           enterSends={!isMobile}
-          focused={visible && focused && !isMobile && page !== null && openAgent === null}
+          focused={visible && focused && !isMobile && page !== null && openAgent === null} focusAgain={composed}
           passive={passive}
         />
         <StatusBar context={page?.context} onShowChanges={files.showChanges} />

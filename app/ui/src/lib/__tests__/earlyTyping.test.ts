@@ -7,6 +7,7 @@ import { catchTyping, takeTyping } from '../earlyTyping'
 
 const type = (text: string) => { (document.activeElement as HTMLTextAreaElement).value += text }
 let coarse = false
+const retry = vi.fn()
 
 beforeEach(() => {
   coarse = false
@@ -22,9 +23,9 @@ it('gives what is typed after the click to the input of the new session, one tim
   type('fix ')
   typing.giveTo('a')
   type('the bug')
-  expect(takeTyping('b')).toBeNull()
-  expect(takeTyping('a')).toEqual({ text: 'fix the bug', isPaste: false })
-  expect(takeTyping('a')).toBeNull()
+  expect(takeTyping('b', retry)).toBeNull()
+  expect(takeTyping('a', retry)).toEqual({ text: 'fix the bug', isPaste: false })
+  expect(takeTyping('a', retry)).toBeNull()
   expect(document.querySelector('textarea')).toBeNull()
   vi.runAllTimers()
   expect(offerCopy).not.toHaveBeenCalled()
@@ -45,7 +46,7 @@ it('offers the text when no input of the session comes', () => {
   typing.giveTo('a')
   vi.runAllTimers()
   expect(offerCopy).toHaveBeenCalledWith(expect.any(String), 'fix it')
-  expect(takeTyping('a')).toBeNull()
+  expect(takeTyping('a', retry)).toBeNull()
 })
 
 it('leaves the focus on a touch screen', () => {
@@ -57,4 +58,22 @@ it('leaves the focus on a touch screen', () => {
 it('Tab does not leave the field', () => {
   catchTyping()
   expect(document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', cancelable: true }))).toBe(false)
+})
+
+it('waits for the end of a composition, also after the time limit', () => {
+  const typing = catchTyping()
+  const field = document.activeElement!
+  type("修复ni'hao")
+  field.dispatchEvent(new Event('compositionstart'))
+  typing.giveTo('a')
+  expect(takeTyping('a', retry)).toBeNull()
+  vi.runAllTimers()
+  expect(document.activeElement).toBe(field)
+  expect(offerCopy).not.toHaveBeenCalled()
+  ;(field as HTMLTextAreaElement).value = '修复你好'
+  field.dispatchEvent(new Event('compositionend'))
+  expect(retry).toHaveBeenCalledOnce()
+  expect(takeTyping('a', retry)).toEqual({ text: '修复你好', isPaste: false })
+  vi.runAllTimers()
+  expect(offerCopy).not.toHaveBeenCalled()
 })

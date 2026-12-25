@@ -1193,6 +1193,22 @@ describe('Input while the socket is not open', () => {
       expect(sent()).toEqual([])
       expect(toastSpy).toHaveBeenCalledOnce()
     })
+    it('wait for the end of a composition, and the terminal then takes the focus', async () => {
+      const Terminal = await loadTerminal()
+      await typeEarly("ni'hao")
+      const field = document.querySelector<HTMLTextAreaElement>('[data-early-typing]')!
+      field.dispatchEvent(new Event('compositionstart'))
+      focusSpy.mockClear()
+      const { rerender } = render(<Terminal sessionName="session-a" startInput="held" />)
+      open()
+      repaint()
+      expect(focusSpy).not.toHaveBeenCalled()
+      field.value = '你好'
+      act(() => { field.dispatchEvent(new Event('compositionend')) })
+      expect(focusSpy).toHaveBeenCalled()
+      rerender(<Terminal sessionName="session-a" />)
+      expect(sent()).toEqual(['input:你好'])
+    })
     it('of another start keep the focus', async () => {
       const Terminal = await loadTerminal()
       const { catchTyping } = await import('../../lib/earlyTyping')
