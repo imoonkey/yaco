@@ -365,6 +365,32 @@ describe('voiceCapture', () => {
     await session.release()
   })
 
+  it.each([
+    ['a processor error', (node: FakeAudioWorkletNode) => node.onprocessorerror?.(new Event('processorerror'))],
+    ['a message of another type', (node: FakeAudioWorkletNode) => node.port.emit({ type: 'surprise', pcm16: frame(1) })],
+  ])('%s ends the wait for the last frames at once, also after the drain', async (_, breakNode) => {
+    installPcmFakes()
+    const start = async () => {
+      const sink: PcmCaptureSink = { start: vi.fn(), append: vi.fn(), fail: vi.fn() }
+      const session = await startCaptureSession({}, sink)
+      return { sink, session, node: FakeAudioWorkletNode.instances.at(-1)! }
+    }
+    vi.useFakeTimers()
+    const waiting = await start()
+    const stopped = waiting.session.stop()
+    breakNode(waiting.node)
+    expect(await (await stopped)!.text()).toBe('audio-bytes')
+    expect(waiting.sink.fail).toHaveBeenCalledTimes(1)
+
+    const drained = await start()
+    const done = drained.session.stop()
+    drained.node.port.emit({ type: 'drained' })
+    breakNode(drained.node)
+    await done
+    expect(drained.sink.fail).toHaveBeenCalledTimes(1)
+    expect(drained.sink.append).not.toHaveBeenCalled()
+  })
+
   it('signals PCM failure when the sink rejects a frame', async () => {
     installPcmFakes()
     const sink: PcmCaptureSink = {

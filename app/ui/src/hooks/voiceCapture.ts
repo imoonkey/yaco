@@ -263,6 +263,11 @@ async function startPcmCapture(
     await context.close().catch(() => undefined)
   }
 
+  const fail = (): void => {
+    failSink()
+    void close()
+  }
+
   try {
     await context.audioWorklet.addModule(codexPcmProcessorUrl)
     source = context.createMediaStreamSource(stream)
@@ -273,44 +278,19 @@ async function startPcmCapture(
       channelCount: 1,
       channelCountMode: 'explicit',
     })
-    node.port.onmessage = (event: MessageEvent<unknown>) => {
-      const message = event.data
-      if (
-        typeof message === 'object'
-        && message !== null
-        && 'type' in message
-        && message.type === 'frame'
-        && 'pcm16' in message
-        && message.pcm16 instanceof Int16Array
-      ) {
-        try {
-          sink.append(message.pcm16)
-        } catch {
-          failSink()
-          settleDrain()
-          void close()
-        }
-        return
-      }
-      if (
-        typeof message === 'object'
-        && message !== null
-        && 'type' in message
-        && message.type === 'drained'
-      ) {
+    node.port.onmessage = ({ data }: MessageEvent<{ type?: unknown; pcm16?: unknown } | null>) => {
+      if (data?.type === 'drained') {
         drained = true
         settleDrain()
-        return
-      }
-      failSink()
-      settleDrain()
-      void close()
+      } else if (data?.type === 'frame' && data.pcm16 instanceof Int16Array) {
+        try {
+          sink.append(data.pcm16)
+        } catch {
+          fail()
+        }
+      } else fail()
     }
-    node.onprocessorerror = () => {
-      failSink()
-      settleDrain()
-      void close()
-    }
+    node.onprocessorerror = fail
     await context.resume()
     sink.start(context.sampleRate)
   } catch {
@@ -326,8 +306,7 @@ async function startPcmCapture(
       source!.connect(node!)
       node!.connect(context.destination)
     } catch {
-      failSink()
-      void close()
+      fail()
     }
   }
 
