@@ -3,7 +3,8 @@ import type { LayoutNode, TaskGraphTask, LayoutGroup } from './taskGraphModel'
 import { NODE_HEIGHT } from './taskGraphModel'
 import type { HighlightModel } from './taskGraphSelection'
 import type { TooltipTarget } from './TaskGraphTooltip'
-import { STATE_COLORS, getWorktreeColor } from './taskGraphConstants'
+import { getWorktreeColor } from './taskGraphConstants'
+import { StateShape } from './shared/StateDot'
 import { AGENT_MARK_W, buildRail, RAIL_GAP, RAIL_PADX } from './metadataRail'
 import { lookOf, looksForTask, type AgentLooks } from './agentLook'
 import { StateGlyph } from '../components/StateMark'
@@ -33,40 +34,6 @@ function fitTitle(title: string, width: number): string {
     else high = middle - 1
   }
   return `${chars.slice(0, fits).join('').trimEnd()}…`
-}
-
-function StateDot({ state, cx, cy }: { state: string; cx: number; cy: number }) {
-  const color = STATE_COLORS[state] ?? 'var(--sol-base1)'
-  const r = 3.5
-
-  if (state === 'done') {
-    return <circle cx={cx} cy={cy} r={r} fill={color} />
-  }
-  if (state === 'running') {
-    return (
-      <>
-        <circle cx={cx} cy={cy} r={r} fill="none" stroke={color} strokeWidth={1.5} />
-        <path d={`M ${cx} ${cy - r} A ${r} ${r} 0 0 1 ${cx} ${cy + r} Z`} fill={color} />
-      </>
-    )
-  }
-  if (state === 'blocked') {
-    return (
-      <>
-        <circle cx={cx} cy={cy} r={r} fill="none" stroke={color} strokeWidth={1.5} />
-        <line x1={cx - r * 0.6} y1={cy - r * 0.6} x2={cx + r * 0.6} y2={cy + r * 0.6} stroke={color} strokeWidth={1.5} strokeLinecap="round" />
-      </>
-    )
-  }
-  if (state === 'cancelled') {
-    return (
-      <>
-        <circle cx={cx} cy={cy} r={r} fill="none" stroke={color} strokeWidth={1.5} />
-        <line x1={cx - r * 0.6} y1={cy} x2={cx + r * 0.6} y2={cy} stroke={color} strokeWidth={1.5} strokeLinecap="round" />
-      </>
-    )
-  }
-  return <circle cx={cx} cy={cy} r={r} fill="none" stroke={color} strokeWidth={1.5} />
 }
 
 function getNodeOpacity(node: LayoutNode, highlight: HighlightModel): number {
@@ -272,7 +239,7 @@ export const TaskGraphNode = memo(function TaskGraphNode({ node, task, group, hi
         </g>
       )}
 
-      <StateDot state={task.state} cx={node.x + chevronWidth + 12} cy={node.y + NODE_HEIGHT / 2} />
+      <StateShape state={task.state} cx={node.x + chevronWidth + 12} cy={node.y + NODE_HEIGHT / 2} r={3.5} slash={2.1} />
 
       {task.estimate && (
         <text

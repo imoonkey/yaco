@@ -1,58 +1,24 @@
 import { STATE_COLORS } from '../taskGraphConstants'
 import type { TaskState } from '../model/taskModel'
 
-export function StateDot({ state }: { state: TaskState }) {
-  const color = STATE_COLORS[state] ?? 'var(--sol-base1)'
-  const size = 8
-  const r = size / 2
-  const cx = r
-  const cy = r
+const DONE_RADIUS = 3.5
 
+/** `slash` is half the length of the line in it. */
+export function StateShape({ state, cx, cy, r, slash }: { state: TaskState; cx: number; cy: number; r: number; slash: number }) {
+  const color = STATE_COLORS[state] ?? 'var(--sol-base1)'
+  if (state === 'done') return <circle cx={cx} cy={cy} r={DONE_RADIUS} fill={color} />
+  const dy = state === 'blocked' ? slash : 0
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="shrink-0">
-      {state === 'ready' && (
-        <circle cx={cx} cy={cy} r={r - 1} fill="none" stroke={color} strokeWidth={1.5} />
+    <>
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke={color} strokeWidth={1.5} />
+      {state === 'running' && <path d={`M ${cx} ${cy - r} A ${r} ${r} 0 0 1 ${cx} ${cy + r} Z`} fill={color} />}
+      {(state === 'blocked' || state === 'cancelled') && (
+        <line x1={cx - slash} y1={cy - dy} x2={cx + slash} y2={cy + dy} stroke={color} strokeWidth={1.5} strokeLinecap="round" />
       )}
-      {state === 'running' && (
-        <>
-          <circle cx={cx} cy={cy} r={r - 1} fill="none" stroke={color} strokeWidth={1.5} />
-          <path
-            d={`M ${cx} ${cy - r + 1} A ${r - 1} ${r - 1} 0 0 1 ${cx} ${cy + r - 1} Z`}
-            fill={color}
-          />
-        </>
-      )}
-      {state === 'done' && (
-        <circle cx={cx} cy={cy} r={r - 0.5} fill={color} />
-      )}
-      {state === 'blocked' && (
-        <>
-          <circle cx={cx} cy={cy} r={r - 1} fill="none" stroke={color} strokeWidth={1.5} />
-          <line
-            x1={cx - r * 0.5}
-            y1={cy - r * 0.5}
-            x2={cx + r * 0.5}
-            y2={cy + r * 0.5}
-            stroke={color}
-            strokeWidth={1.5}
-            strokeLinecap="round"
-          />
-        </>
-      )}
-      {state === 'cancelled' && (
-        <>
-          <circle cx={cx} cy={cy} r={r - 1} fill="none" stroke={color} strokeWidth={1.5} />
-          <line
-            x1={cx - r * 0.5}
-            y1={cy}
-            x2={cx + r * 0.5}
-            y2={cy}
-            stroke={color}
-            strokeWidth={1.5}
-            strokeLinecap="round"
-          />
-        </>
-      )}
-    </svg>
+    </>
   )
+}
+
+export function StateDot({ state }: { state: TaskState }) {
+  return <svg width={8} height={8} viewBox="0 0 8 8" className="shrink-0">{state in STATE_COLORS && <StateShape state={state} cx={4} cy={4} r={3} slash={2} />}</svg>
 }
