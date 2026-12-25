@@ -96,9 +96,10 @@ findings belong with the rule itself:
   `ssh-add` discovery removed: `fork` with a loaded heap. "Keep the subprocess"
   is not automatically the safe side of a starvation comparison.
 - **A measuring instrument needs a control**, and the control has to be the
-  *previous reader*. Both stall harnesses carry one — `summary-stall.ts` its
-  `whole-file` route, `history-stall.ts` a checked-in copy of the reader it
-  replaced — and each separates from its bounded successor by 5–11×. Without
+  *previous reader*. Both stall harnesses had one — `summary-stall.ts` its
+  `whole-file` route, `history-stall.ts` a copy of
+  the reader it replaced, until the cutover was measured — and each separates
+  from its bounded successor by 5–11×. Without
   that separation, no figure either harness printed would have meant anything.
   **But a control is not free to run beside the thing it validates**: it grows
   the parent heap that every forked route then inherits, which moves the
@@ -292,7 +293,7 @@ was not about the database: the `threads` query is **3.0 ms** at the p50, and
 what failed the bound was the unbounded per-provider fan-out around it — every
 row a provider holds read before the window is applied. The reader that ships
 caps each provider at the window and reads in chunked instalments, and the
-harness measures it against the one it replaced:
+harness measures it against the subprocess route that it replaced:
 
 | Route (real provider home: 11.2 MB `state_5.sqlite`, 2 322 Codex threads, 115 Claude logs across 37 directories) | p95 starvation | wall p50 |
 |---|---:|---:|
@@ -318,14 +319,14 @@ without, while `in-process` moved 31.7 → 18.4 ms. So the bound is taken from
 `--routes spawn-noop,subprocess,in-process`, and the harness prints
 `NOT THE GATE` on any run that included a control.
 
-The control is `cli/test/bench/history-retired-control.ts`, the previous module
-checked in verbatim, and its job is separation rather than a bound: run beside
-the shipped reader it is **over** the bound on all three fixtures (64.5 · 66.7 ·
-345.1 ms) where the shipped reader is within (11.4 · 13.9 · 31.7 ms). That
-separation is what makes the table above mean anything. Since the subtree
-widening it is no longer like-for-like — the control still reads the single
-directory it was written against while the shipped reader reads the project's
-whole subtree — so it now reads as a *lower* bound on the gap.
+The control was the previous module, verbatim, and its job was separation rather
+than a bound: run beside the shipped reader it was **over** the bound on all
+three fixtures (64.5 · 66.7 · 345.1 ms) where the shipped reader was within
+(11.4 · 13.9 · 31.7 ms). That separation is what makes the table above mean
+anything. The control read one directory, not the whole subtree that the shipped
+reader reads now. It is not in the tree any more:
+`cli/test/bench/history-retired-control.ts` and its route in `history-stall.ts`
+are in commit `835fd1ac3`.
 
 Two decisions the benchmark could not answer:
 

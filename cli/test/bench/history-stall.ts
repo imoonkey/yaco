@@ -24,8 +24,6 @@
  *    spawn-noop        a child that prints an empty envelope — the spawn alone
  *    subprocess        the retired route — spawn `yaco agent history --json`
  *    in-process        the shipped reader called directly — the cutover
- *    retired           the reader this cutover replaced, verbatim — the control,
- *                      and the reason any figure below means something
  *    uncapped          the shipped reader with only its per-provider cap
  *                      removed, isolating what the cap alone is worth
  *    in-process-child  the shipped reader spawned — separates "bounded scan"
@@ -49,21 +47,22 @@
  *  debugging, and says so in its report).
  *
  *  The second is this harness's own routes, and it does not go away: the
- *  in-process routes allocate, `retired` most of all, and they are interleaved
- *  with the spawns by design.
+ *  in-process routes allocate, and they are interleaved with the spawns by
+ *  design.
  *
  *  **That bias is not symmetric, so the acceptance figure must come from a
  *  narrowed run.** A forked route inherits the parent's native high-water mark;
  *  a route called in process does not pay a fork at all. So growing the parent's
  *  heap raises the right-hand side of `in-process <= subprocess` and barely
- *  touches the left — on the 10x fixture, full run against
+ *  touches the left — on the 10x fixture, full run (then with the previous
+ *  reader as a second control) against
  *  `--routes spawn-noop,subprocess,in-process` on the same fixture and machine:
  *  `spawn-noop` 100.9 → 33.2 ms, `subprocess` 111.4 → 31.2 ms, `in-process`
  *  21.6 → 19.8 ms. Reading the bound off the full run would have credited the
  *  cutover with ~80 ms of headroom the controls manufactured.
  *
  *  So: **the gate is a narrowed run**, and a full run is a qualitative route
- *  table — it is what shows the control separating, which is a different
+ *  table — it is what shows the worth of the cap, which is a different
  *  question from whether the shipped route clears the bound. The verdict line
  *  says which kind of run printed it.
  *
@@ -94,11 +93,6 @@ import {
   historyReaderForProvider,
   readProjectHistory,
 } from "../../src/lib/core/agent/providers/history.ts";
-import {
-  claudeHistory as retiredClaudeHistory,
-  codexHistory as retiredCodexHistory,
-  retiredFinalizeHistory,
-} from "./history-retired-control.ts";
 import { isOk } from "../../src/lib/core/result.ts";
 
 const CLI_ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -131,8 +125,7 @@ interface Options {
   /** Build the fixture and exit — how the child half of a clean build runs. */
   buildOnly: boolean;
   /** Run only these routes. The spawn baselines are the reason it exists: the
-   *  in-process routes allocate, and at `--scale 10` the `retired` control
-   *  allocates a great deal, so a `spawn-noop` interleaved with them is read
+   *  in-process routes allocate, so a `spawn-noop` interleaved with them is read
    *  against a heap they grew. Narrowing to the routes a question needs is how
    *  that is checked rather than assumed. Empty means every route. */
   routes: string[];
@@ -282,31 +275,9 @@ function inProcessRoute(projectPath: string): Route {
   };
 }
 
-/** The control: the reader this cutover replaced, run through the same call
- *  mechanism. See `history-retired-control.ts`.
- *
- *  This is what makes the harness falsifiable. Had it measured like the shipped
- *  route, no figure printed here about the in-process route would mean anything.
- *
- *  `uncapped` beside it isolates one of the three changes — the per-provider cap
- *  — by running the *shipped* code with the cap removed and nothing else
- *  altered. The two together are what say which change bought what, and they do
- *  not answer the same question: the cap buys wall time, the chunked yield buys
- *  the starvation bound, and reading only `uncapped` would credit the cap with
- *  a stall improvement it does not produce. */
-function retiredRoute(projectPath: string): Route {
-  return async () => {
-    const started = now();
-    // Through the factories, because that is how the retired route called them.
-    const perProvider = await Promise.all([
-      retiredClaudeHistory().list(projectPath),
-      retiredCodexHistory().list(projectPath),
-    ]);
-    const window = retiredFinalizeHistory(perProvider.flat(), []);
-    return { rows: window.returned, wallMs: now() - started };
-  };
-}
-
+/** The control: the *shipped* code with the per-provider cap removed and nothing
+ *  else altered. The cap buys wall time; the chunked yield buys the starvation
+ *  bound, so this route can starve less than what ships. */
 function uncappedRoute(projectPath: string): Route {
   // Larger than any provider can hold for one project, which is what "no cap"
   // means to a reader whose only knob is the cap.
@@ -610,7 +581,6 @@ async function main(): Promise<void> {
         !options.bareSpawn,
       )],
       ["in-process", inProcessRoute(options.project)],
-      ["retired", retiredRoute(options.project)],
       ["uncapped", uncappedRoute(options.project)],
       // The same shipped reader, spawned: what separates it from `in-process` is
       // the call mechanism alone, so a win can be attributed to whichever change
@@ -690,10 +660,10 @@ fixture built${options.home ? "  n/a — real home" : options.buildInline
 
     const sub = results.find((r) => r.name === "subprocess");
     // A forked route inherits the parent's heap and an in-process one does not,
-    // so a heavy control interleaved with the spawns inflates the subprocess
+    // so a control interleaved with the spawns inflates the subprocess
     // side of the comparison and only that side. Naming it on the verdict line
     // and in the artifact is what stops the wrong run being quoted as the gate.
-    const contaminated = results.some((r) => r.name === "retired" || r.name === "uncapped");
+    const contaminated = results.some((r) => r.name === "uncapped");
     const writeJson = (extra: Record<string, unknown>): void => {
       if (!options.json) return;
       writeFileSync(options.json, JSON.stringify({
@@ -725,7 +695,7 @@ fixture built${options.home ? "  n/a — real home" : options.buildInline
     // whenever *any* of them cleared the bound — including a run where a control
     // passed and the route being shipped did not.
     const inProcess = results.filter((r) =>
-      r.name === "in-process" || r.name === "retired" || r.name === "uncapped");
+      r.name === "in-process" || r.name === "uncapped");
     const shipped = results.find((r) => r.name === "in-process");
     const shippedWithin = shipped === undefined ? null : shipped.timer.p95 <= sub.timer.p95;
     const within = inProcess.filter((c) => c.timer.p95 <= sub.timer.p95);

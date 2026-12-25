@@ -370,9 +370,9 @@ Four things follow, and they are what a future rule-5 candidate should copy:
   what.** A control that removed *only* the cap starves less than what ships —
   a bigger scan yields more often — so the chunked yield is what bought the
   bound and the cap bought wall time, until ten times scale, where the cap buys
-  both. The harness therefore carries the *previous reader* as its control
-  (`history-retired-control.ts`, checked in verbatim) and keeps the cap-removed
-  route beside it as a second, narrower question.
+  both. The cutover was therefore measured against the *previous reader* as its
+  control, and the harness keeps the cap-removed route as a second, narrower
+  question. -> See: [read-path.md](read-path.md#5--history-tab--readprojecthistory)
 
 The session-summary read repeated the lesson from the other side.
 `summary-stall.ts` carries a `whole-file` control route — the previous reader's
