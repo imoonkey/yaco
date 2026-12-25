@@ -160,9 +160,13 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       session.write('assistant', 'the last words')
       await openChat(page, project, session, device)
       await expect(chat(page).getByText('the last words')).toBeVisible()
+      // Each frame: with the signals of parallel tests, the pane closes less than a second later.
+      const ended = page.waitForFunction(() => {
+        const text = document.querySelector('[data-testid=chat-view]')?.textContent ?? ''
+        return text.includes('Ended') && text.includes('the last words')
+      }, null, { timeout: 10_000 })
       session.end()
-      await expect(chat(page).getByText('Ended', { exact: true })).toBeVisible()
-      await expect(chat(page).getByText('the last words')).toBeVisible()
+      await ended
       await expect(chat(page)).toHaveCount(0, { timeout: 15_000 })
     })
 
