@@ -1,3 +1,13 @@
+## 2026-12-25: Chinese, Japanese and full-width text
+
+- **Fix:** an address took the text after it: `https://a.com/b，然后` was one link. It ends before a CJK mark now, in the chat, the preview and the terminal. A Chinese letter in a path stays in the link.
+- **Fix:** the preview showed the stars of `**重要（注意）**后面`. Chat and preview share one rule (`app/ui/src/lib/cjk.ts`), which also takes code or ASCII quotes at the edge of bold text, and `~~`.
+- **Fix:** an Enter for the input method opened a file in quick open, started the text search and selected a ref. An Escape cleared the text search.
+- The searches of files, sessions and tasks find full-width and half-width signs with each other. The text search in files and `agent history --grep` stay exact.
+- A folder whose name cannot be the name of a project gets a Name field in Add Project.
+- A double click in the terminal takes the word between two CJK marks. `agent messages --preview` and `agent history --grep` cut no emoji in half.
+- -> See: [editor-and-preview.md](main/app/ui/workspace/editor-and-preview.md)
+
 ## 2026-12-25: An agent asks in the bell and works on, and the tasks show their agents
 
 - `yaco agent ask` files a question with up to 3 options. It is a row with buttons in the bell, with no toast and no push, and the agent works on. Only a tap of the user answers it.

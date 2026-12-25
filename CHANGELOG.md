@@ -48,6 +48,9 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - Diagrams in a preview are readable in the dark themes.
 - **Safari** no longer says "The app stopped" after an update of the app, and the two sides of a split
   preview scroll to the same place.
+- **Chinese and Japanese text:** an address ends before a mark such as `，` or `。` (chat, preview and
+  terminal), bold text beside such a mark is bold in the preview too, an Enter that ends a composition
+  opens nothing in the searches, and `（` finds `(`. A folder with a Chinese name can be added as a project.
 
 ### Changed
 
