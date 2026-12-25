@@ -174,14 +174,10 @@ describe('project-watcher agent session refreshes', () => {
     }, { timeout: 2000 })
   })
 
-  it('arms the sessions watcher even when the dir is absent at startup (R3 re-arm)', async () => {
-    // Start with NO sessions dir — the watcher must poll-until-exists then arm,
-    // otherwise the change-driven engine has a cold-start blind spot.
+  it('arms the sessions watcher also when the dir is absent at startup', async () => {
     rmSync(mock.sessionsDir, { recursive: true, force: true })
     await startProjectWatchers(mock.projects)
 
-    // Dir created late (as the agent runtime would on first session).
-    mkdirSync(mock.sessionsDir, { recursive: true })
     writeSession('late-session', projectDir)
 
     await vi.waitFor(() => {

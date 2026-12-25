@@ -14,12 +14,10 @@ import { asksDir, ensureYacoHome, projectsFile as yacoProjectsFile, schedulesFil
 const DEBOUNCE_MS = 200
 const MAX_DEBOUNCE_MS = 1_000
 const LATE_SIGNAL_GAP_MS = 5_000
-const SESSIONS_DIR_REARM_MS = 1_000
 const WATCHER_READY_TIMEOUT_MS = 10_000
 export const NO_WATCH_SIGNAL_MS = 30_000
 
 const globalWatchers: FSWatcher[] = []
-let sessionsDirRearmTimer: ReturnType<typeof setTimeout> | null = null
 const projectWatchers = new Map<string, TreeWatcher>()
 const armGeneration = new Map<string, number>()
 let armSeq = 0
@@ -173,14 +171,9 @@ function watchAsks(): void {
   } catch (e) { console.warn('[project-watcher] failed to watch the open questions:', e) }
 }
 
-async function watchAgentSessionsDir(): Promise<void> {
-  if (!existsSync(AGENT_SESSIONS_DIR)) {
-    sessionsDirRearmTimer = setTimeout(() => { void watchAgentSessionsDir() }, SESSIONS_DIR_REARM_MS)
-    sessionsDirRearmTimer.unref?.()
-    return
-  }
-
+function watchAgentSessionsDir(): void {
   try {
+    mkdirSync(AGENT_SESSIONS_DIR, { recursive: true })
     const watcher = watch(AGENT_SESSIONS_DIR, (_event, filename) => {
       // macOS can leave the name out on a delete.
       const file = filename && String(filename)
@@ -389,7 +382,7 @@ export async function startProjectWatchers(projects: Project[]): Promise<void> {
   })
   watchHomeFile(schedulesFile(), () => debouncedEmit('sessions'))
   watchAsks()
-  await watchAgentSessionsDir()
+  watchAgentSessionsDir()
 
   for (const project of projects) {
     await watchProject(project)
@@ -397,7 +390,6 @@ export async function startProjectWatchers(projects: Project[]): Promise<void> {
 }
 
 export function stopProjectWatchers(): void {
-  if (sessionsDirRearmTimer) { clearTimeout(sessionsDirRearmTimer); sessionsDirRearmTimer = null }
   for (const w of globalWatchers) w.close()
   globalWatchers.length = 0
   sessionTexts.clear()
