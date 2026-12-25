@@ -56,8 +56,10 @@ export type PromptReply = { answers: PromptAnswer[] } | { decision: 'allow' | 'd
 
 export interface AgentSession {
   name: string
-  /** The id of the provider. `PENDING_SESSION_ID` until the agent reports it; a shell has none. */
+  /** The id of the conversation. It can change while the session goes on. */
   sessionId?: string
+  /** ISO time of the start. A rename keeps it, so it tells one session from another. */
+  createdAt?: string
   provider: string
   status: SessionStatus
   // Present only when `status === 'blocked'`; identifies what the session is
