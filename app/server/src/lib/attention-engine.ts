@@ -130,6 +130,7 @@ export class AttentionEngine {
   private askedUntil = new Map<string, number>()
   private finishedFor = new Map<string, string>()
   private booted = false
+  private lastFailure = ''
   private recomputeInFlight = false
   private recomputeQueued = false
   private safetyTimer: ReturnType<typeof setInterval> | null = null
@@ -140,7 +141,7 @@ export class AttentionEngine {
   }
 
   async start(): Promise<void> {
-    this.safetyTimer = setInterval(() => void this.recompute(), SAFETY_TICK_MS)
+    this.safetyTimer = setInterval(() => void this.wake(), SAFETY_TICK_MS)
     this.safetyTimer.unref?.()
     await this.recompute()
   }
@@ -420,9 +421,20 @@ export class AttentionEngine {
     }
   }
 
+  /** An error that stays comes back every few seconds: one line in the log. */
+  private async wake(): Promise<void> {
+    try {
+      await this.recompute()
+      this.lastFailure = ''
+    } catch (err) {
+      if (String(err) !== this.lastFailure) console.error('[attention] pass failed, tried again soon:', err)
+      this.lastFailure = String(err)
+    }
+  }
+
   private ensureWakeTimer(key: string, ms: number): void {
     if (this.wakeTimers.has(key)) return
-    const timer = setTimeout(() => { this.wakeTimers.delete(key); void this.recompute() }, Math.max(0, ms))
+    const timer = setTimeout(() => { this.wakeTimers.delete(key); void this.wake() }, Math.max(0, ms))
     timer.unref?.()
     this.wakeTimers.set(key, timer)
   }

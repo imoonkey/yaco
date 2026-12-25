@@ -238,6 +238,18 @@ it('a pass that fails is tried again soon, without a signal', async () => {
   engine.stop()
 })
 
+it('an error that stays gives one line in the log', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const { state, engine } = harness()
+  await engine.start()
+  Object.defineProperty(state, 'tasks', { get: () => { throw new Error('disk (test)') } })
+  await expect(engine.recompute()).rejects.toThrow('disk')
+  await vi.advanceTimersByTimeAsync(4 * RETRY_MS)
+  expect(log).toHaveBeenCalledOnce()
+  log.mockRestore()
+  engine.stop()
+})
+
 it('a trigger that comes during a failed pass still gets its pass', async () => {
   const { state, engine } = harness()
   await engine.start()
