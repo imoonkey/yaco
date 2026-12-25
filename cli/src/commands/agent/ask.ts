@@ -1,10 +1,13 @@
 /** An agent asks the user and works on. There is no command that answers: only the page does. */
 
+import { readdir, rm, stat } from "node:fs/promises";
+import { join } from "node:path";
+import { asksDir } from "../../lib/core/paths/yaco-home.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { ASK_ID, askFile, closeAsk, readAsks, type Ask, type AskOption } from "../../lib/core/agent/asks.ts";
 import { PENDING_SESSION_ID } from "../../lib/core/agent/model.ts";
 import { writePrivateJson } from "../../lib/core/replace-file.ts";
-import { readState } from "../../lib/core/agent/session-state.ts";
+import { readState, readStates } from "../../lib/core/agent/session-state.ts";
 import { callingAgent, type CallingAgent } from "../../lib/core/agent/whoami.ts";
 
 export const ASK_USAGE = `yaco agent ask <id> "<question>" --option "<your advice>" --option "<other>" --else "<what you do with no answer>"
@@ -70,6 +73,22 @@ function ownConversation(from: CallingAgent | null): string {
   return state.sessionId;
 }
 
+const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** By the age of the file, so that a damaged one goes too. A conversation that runs keeps its own. */
+async function deleteOld(): Promise<void> {
+  const running = new Set(readStates().map(({ sessionId }) => sessionId));
+  for (const file of await readdir(asksDir())) {
+    const path = join(asksDir(), file);
+    try {
+      if (running.has(file.split(".")[0]!) || Date.now() - (await stat(path)).mtimeMs < KEPT_MS) continue;
+      await rm(path, { force: true });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.warn(`[asks] cannot delete ${path}:`, error);
+    }
+  }
+}
+
 /** Each call gives the open questions back, so an agent sees one that it forgot. */
 export async function ask(argv: readonly string[], from: CallingAgent | null = callingAgent()): Promise<Ask[]> {
   const request = parseAsk(argv);
@@ -81,8 +100,9 @@ export async function ask(argv: readonly string[], from: CallingAgent | null = c
     }
     const filed: Ask = { ...request, sessionId, at: new Date().toISOString() };
     writePrivateJson(askFile(sessionId, request.id), filed);
+    await deleteOld();
   }
-  return readAsks(sessionId);
+  return readAsks(sessionId, (path, reason) => console.warn(`[asks] skipped ${path}: ${reason}`));
 }
 
 export const renderAsks = (open: readonly Ask[]): string =>
