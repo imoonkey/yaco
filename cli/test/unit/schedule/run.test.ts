@@ -390,6 +390,7 @@ describe('a schedule that goes on in one session', () => {
     writeFileSync(join(origins, 'b.json'), JSON.stringify({ sessionId: `id-${FIRST}`, spawnedBy: 'schedule', createdAt: 'first' }))
     await runSchedule(id, hour(2))
     expect(fake.start.mock.calls[1]![4]).toBe(`id-${FIRST}`)
+    expect((await view()).earlierRuns[0]!.session).toBe(FIRST)
   })
 
   it.each([
@@ -405,7 +406,7 @@ describe('a schedule that goes on in one session', () => {
     const id = await same()
     await change(id)
     await runSchedule(id, hour(2))
-    expect(fake.start.mock.calls.at(-1)!.slice(1, 5)).toEqual(['triage-1224-0200', expect.any(String), 'look'])
+    expect(fake.start.mock.calls.at(-1)!.slice(1, 5)).toEqual(['triage-1224-0200', expect.any(String), 'marked look'])
     expect((await view()).lastRun).toMatchObject({ session: 'triage-1224-0200', newBecause: expect.stringContaining(reason) })
   })
 

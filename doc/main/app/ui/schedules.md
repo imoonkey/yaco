@@ -36,9 +36,9 @@ The form has presets (once, hourly, daily, weekdays, weekly) and a cron text for
 
 ## New Session or the Same One
 
-`session` says where a run works. `new` (the default, also for a schedule from before the setting): each run is a new session. `same`: all runs are in one conversation. Then a run does the first of these that is possible:
+`session` says where a run works. `new` (the default, also for a schedule from before the setting): each run is a new session. `same`: all runs are in one conversation. Each prompt is then marked as a message of `yaco-schedule`, also the first one: Chat does not show it as text of the user, and it does not count as an answer of the user. A slash command has no mark, so Chat shows it as any command, but it does not count as the user either. A run does the first of these that is possible:
 
-1. The session of the last run is idle: the prompt goes to it as a message of `yaco-schedule`. Chat does not show it as text of the user, and it does not count as an answer of the user. A prompt that is a slash command has no mark, so Chat shows it as any command; it does not count as the user either. A session that the user renamed or wrote to stays the session of the schedule, and so does one in which the user opened the conversation.
+1. The session of the last run is idle: the prompt goes to it as a message. A session that the user renamed or wrote to stays the session of the schedule, and so does one in which the user opened the conversation.
 2. The session is closed or crashed, or the computer started again: the conversation is opened again by its id, under the same name, with the prompt as its next message. A crashed row keeps its name until it is closed, so the new one then gets a number.
 3. A new session, and the run says why: the agent or the project of the schedule changed, or the conversation is gone or does not open.
 

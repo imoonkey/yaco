@@ -13,6 +13,7 @@ import { readProjects } from "../paths/index.ts";
 import { closeSession, isInUse } from "./close.ts";
 import { goOn, lastConversation } from "./conversation.ts";
 import { dueTime, readSchedules, type Schedule } from "./model.ts";
+import { scheduledText } from "./send.ts";
 import { startSession } from "./start.ts";
 import { exclusive, writeRun } from "./store.ts";
 import {
@@ -69,11 +70,12 @@ async function start(schedule: Schedule, now: Date): Promise<RunResult> {
     const project = readProjects().find((p) => p.name === schedule.project);
     if (!project) throw new Error(`project "${schedule.project}" not found`);
     if (!existsSync(project.path)) throw new Error(`the folder of project "${project.name}" is gone: ${project.path}`);
-    const last = schedule.session === "same" ? await goOn(schedule, project) : {};
+    const isSame = schedule.session === "same";
+    const last = isSame ? await goOn(schedule, project) : {};
     if ("refusal" in last) throw new RunRefused(last.refusal, true);
     const { handle, createdAt, sessionId } = "session" in last
       ? last.session
-      : await startSession(schedule.provider, `${schedule.name}-${stamp}`, project.path, schedule.prompt);
+      : await startSession(schedule.provider, `${schedule.name}-${stamp}`, project.path, isSame ? scheduledText(schedule.prompt) : schedule.prompt);
     return {
       project: project.name, provider: schedule.provider, session: handle, createdAt,
       ...(isResolvedSessionId(sessionId) && { sessionId }),
