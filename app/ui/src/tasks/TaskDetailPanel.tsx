@@ -98,32 +98,6 @@ function DepRow({ task, onSelect }: { task: TaskV2; onSelect: (id: string) => vo
   )
 }
 
-function AcceptCriteriaItem({ text, checked, onToggle }: {
-  text: string
-  checked: boolean
-  onToggle: () => void
-}) {
-  return (
-    <label className="flex items-start gap-2 py-0.5 cursor-pointer group">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={onToggle}
-        className="mt-0.5 accent-[var(--sol-green)]"
-      />
-      <span
-        className="text-ui-md"
-        style={{
-          color: checked ? 'var(--sol-base1)' : 'var(--sol-base01)',
-          textDecoration: checked ? 'line-through' : 'none',
-        }}
-      >
-        {text}
-      </span>
-    </label>
-  )
-}
-
 function getLeafDescendants(taskId: string, allTasks: Map<string, TaskV2>): TaskV2[] {
   const children = Array.from(allTasks.values()).filter(t => t.parent === taskId)
   if (children.length === 0) return []
@@ -432,17 +406,9 @@ export function TaskDetailPanel({
       {task.acceptCriteria.length > 0 && (
         <div className="flex flex-col gap-1">
           <SectionHeader>Acceptance Criteria</SectionHeader>
-          {task.acceptCriteria.map((ac, i) => (
-            <AcceptCriteriaItem
-              key={i}
-              text={ac}
-              checked={task.state === 'done'}
-              onToggle={() => {
-                // The schema has no state for one criterion, so this sets the state of the task.
-                patch('state', task.state === 'done' ? 'ready' : 'done')
-              }}
-            />
-          ))}
+          <ul className="list-disc pl-5 flex flex-col gap-1">
+            {task.acceptCriteria.map((criterion, i) => <li key={i}>{criterion}</li>)}
+          </ul>
         </div>
       )}
 

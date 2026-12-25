@@ -114,11 +114,14 @@ describe('keys', () => {
     expect(patches).toEqual([])
   })
 
-  it('Escape closes the panel also after a click on a check box', async () => {
-    tasks['a-1']!.acceptCriteria = ['ships']
+  it('a click on a criterion does not change the task, and Escape still closes the panel', async () => {
+    tasks['a-1']!.acceptCriteria = ['ships', 'has a test']
     await open()
     fireEvent.doubleClick(row('a-1')!)
-    inPanel().getByRole('checkbox').focus()
+    expect(inPanel().queryByRole('checkbox')).toBeNull()
+    fireEvent.click(inPanel().getByText('ships'))
+    await settle()
+    expect(patches).toEqual([])
     press('Escape')
     expect(panel()).toBeNull()
   })
