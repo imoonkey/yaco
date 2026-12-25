@@ -5,6 +5,7 @@ import { DialogShell } from '../components/DialogShell'
 import { fuzzySearch, namePositions, type FuzzyResult } from '../lib/fuzzySearch'
 import { isImeKey } from '../lib/typing'
 import { getCached, fetchIndex } from './quickOpenIndex'
+import { SearchHighlightedText } from './SearchHighlightedText'
 
 export type { SearchEntry } from '../lib/fuzzySearch'
 
@@ -30,18 +31,11 @@ export function FileSearch({ projectName, worktree, recentFiles, onSelect, onOpe
     const controller = new AbortController()
     const cached = getCached(projectName, includeIgnored, worktree)
 
-    if (cached) {
-      setFiles(cached)
-      setLoading(false)
-      fetchIndex(projectName, includeIgnored, controller.signal, worktree)
-        .then(data => setFiles(data))
-        .catch(() => {})
-    } else {
-      setLoading(true)
-      fetchIndex(projectName, includeIgnored, controller.signal, worktree)
-        .then(data => { setFiles(data); setLoading(false) })
-        .catch(() => { if (!controller.signal.aborted) setLoading(false) })
-    }
+    if (cached) setFiles(cached)
+    setLoading(!cached)
+    fetchIndex(projectName, includeIgnored, controller.signal, worktree)
+      .then(data => { setFiles(data); setLoading(false) })
+      .catch(() => { if (!controller.signal.aborted) setLoading(false) })
 
     return () => controller.abort()
   }, [projectName, worktree, includeIgnored])
@@ -81,14 +75,8 @@ export function FileSearch({ projectName, worktree, recentFiles, onSelect, onOpe
       // The close gives the focus back to the editor in the middle of this keydown, and Enter would
       // insert a newline there.
       e.preventDefault()
-      const entry = displayItems[selectedIdx].entry
-      // Only a file: a folder has no editor.
-      if (e.metaKey && entry.type === 'file' && onOpenToSide) {
-        onOpenToSide(entry)
-        onClose()
-        return
-      }
-      onSelect(entry)
+      const open = e.metaKey && onOpenToSide ? onOpenToSide : onSelect
+      open(displayItems[selectedIdx].entry)
       onClose()
       return
     }
@@ -147,7 +135,6 @@ export function FileSearch({ projectName, worktree, recentFiles, onSelect, onOpe
             result={r}
             selected={i === selectedIdx}
             index={i}
-            hasQuery={query.trim().length > 0}
             onClick={() => { onSelect(r.entry); onClose() }}
             onHover={() => setSelectedIdx(i)}
           />
@@ -158,45 +145,10 @@ export function FileSearch({ projectName, worktree, recentFiles, onSelect, onOpe
   )
 }
 
-function HighlightedText({ text, positions, color, highlightColor }: {
-  text: string
-  positions: Set<number>
-  color: string
-  highlightColor: string
-}) {
-  if (positions.size === 0) return <span style={{ color }}>{text}</span>
-
-  const chars: React.ReactNode[] = []
-  let inMatch = false
-  let run = ''
-  let runStart = 0
-
-  for (let i = 0; i <= text.length; i++) {
-    const isMatch = i < text.length && positions.has(i)
-    if (isMatch !== inMatch || i === text.length) {
-      if (run) {
-        chars.push(
-          inMatch
-            ? <span key={runStart} className="font-semibold" style={{ color: highlightColor }}>{run}</span>
-            : <span key={runStart}>{run}</span>
-        )
-      }
-      run = i < text.length ? text[i] : ''
-      runStart = i
-      inMatch = isMatch
-    } else {
-      run += text[i]
-    }
-  }
-
-  return <span style={{ color }}>{chars}</span>
-}
-
-function SearchResultRow({ result, selected, index, hasQuery, onClick, onHover }: {
+function SearchResultRow({ result, selected, index, onClick, onHover }: {
   result: FuzzyResult
   selected: boolean
   index: number
-  hasQuery: boolean
   onClick: () => void
   onHover: () => void
 }) {
@@ -210,29 +162,8 @@ function SearchResultRow({ result, selected, index, hasQuery, onClick, onHover }
       // Not mouseenter: that also fires when a row appears under a pointer at rest.
       onMouseMove={onHover}>
       <FileTypeIcon name={entry.name} />
-      {hasQuery ? (
-        <>
-          <HighlightedText
-            text={entry.name}
-            positions={namePositions(entry, positions)}
-            color={selected ? '' : 'var(--sol-text-dark)'}
-            highlightColor={'var(--sol-blue)'}
-          />
-          <span className="text-ui-xs">
-            <HighlightedText
-              text={entry.path}
-              positions={positions}
-              color={'var(--sol-text-faint)'}
-              highlightColor={'var(--sol-blue)'}
-            />
-          </span>
-        </>
-      ) : (
-        <>
-          <span style={{ color: selected ? undefined : 'var(--sol-text-dark)' }}>{entry.name}</span>
-          <span className="text-ui-xs" style={{ color: 'var(--sol-text-faint)' }}>{entry.path}</span>
-        </>
-      )}
+      <SearchHighlightedText text={entry.name} positions={namePositions(entry, positions)} style={{ color: selected ? undefined : 'var(--sol-text-dark)' }} />
+      <SearchHighlightedText text={entry.path} positions={positions} className="text-ui-xs" style={{ color: 'var(--sol-text-faint)' }} />
     </div>
   )
 }

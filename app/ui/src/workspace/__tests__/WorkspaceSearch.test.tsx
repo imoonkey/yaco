@@ -11,7 +11,7 @@ import type { SearchEntry } from '../../lib/fuzzySearch'
 const FILE: SearchEntry = { name: 'a.ts', path: 'src/a.ts', type: 'file' }
 
 // Serve the index synchronously from cache so no async fetch races the keydown.
-const index = vi.hoisted(() => ({ cached: [] as SearchEntry[], fetched: Promise.resolve([] as SearchEntry[]) }))
+const index = vi.hoisted(() => ({ cached: [] as SearchEntry[] | null, fetched: Promise.resolve([] as SearchEntry[]) }))
 vi.mock('../quickOpenIndex', () => ({
   getCached: () => index.cached,
   fetchIndex: () => index.fetched,
@@ -84,6 +84,29 @@ describe('FileSearch — selected row', () => {
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(onSelect).toHaveBeenCalledWith(FILE)
   })
+})
+
+it('shows the kept list of the other index at once, and loads only without one', async () => {
+  const { input } = renderSearch()
+  await act(async () => {}) // The fetch of the first index ends here.
+  fireEvent.change(input, { target: { value: 'ts' } })
+  const toggle = screen.getByRole('button', { name: '.gitignore' })
+
+  index.cached = null
+  let fail!: () => void
+  index.fetched = new Promise((_, reject) => { fail = () => reject(new Error('down')) })
+  fireEvent.click(toggle)
+  expect(input.placeholder).toBe('Loading files...')
+  await act(async () => { fail() })
+  expect(input.placeholder).toBe('Search files...')
+
+  index.fetched = new Promise(() => {})
+  fireEvent.click(toggle)
+  expect(input.placeholder).toBe('Loading files...')
+  index.cached = [{ name: 'kept.ts', path: 'kept.ts', type: 'file' }]
+  fireEvent.click(toggle)
+  expect(input.placeholder).toBe('Search files...')
+  expect(document.querySelector('[data-search-result-idx="0"]')!.textContent).toContain('kept.ts')
 })
 
 it.each([{ isComposing: true }, { keyCode: 229 }])('an Enter or an arrow for an IME (%j) opens nothing and keeps the list', (ime) => {
