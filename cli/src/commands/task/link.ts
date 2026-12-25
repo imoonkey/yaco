@@ -5,18 +5,13 @@ import {
   type TaskAgentLinkOp,
 } from "../../lib/core/task/link.ts";
 import { taskLockTimeoutMs } from "./lock-timeout.ts";
-import { existingTasksPath } from "./paths.ts";
-
-interface LinkOpts {
-  json: boolean;
-  repo?: string | boolean;
-}
+import { existingTasksPath, type TaskOpts } from "./paths.ts";
 
 export async function runLink(
   op: TaskAgentLinkOp,
   id: string,
   handle: string,
-  opts: LinkOpts,
+  opts: TaskOpts,
 ): Promise<Result<unknown>> {
   const tasksPath = existingTasksPath(opts.repo);
   const result = await mutateTaskAgentLink({

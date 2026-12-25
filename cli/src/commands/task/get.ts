@@ -2,14 +2,9 @@ import { type Result } from "../../lib/core/result.ts";
 import { dual } from "../../lib/core/render.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { loadTaskStore, type Task } from "../../lib/core/task/index.ts";
-import { readTasksPath } from "./paths.ts";
+import { readTasksPath, type TaskOpts } from "./paths.ts";
 
-interface GetOpts {
-  json: boolean;
-  repo?: string | boolean;
-}
-
-export async function runGet(id: string, opts: GetOpts): Promise<Result<unknown>> {
+export async function runGet(id: string, opts: TaskOpts): Promise<Result<unknown>> {
   const tasksPath = readTasksPath(opts.repo);
   const store = await loadTaskStore(tasksPath);
   const task = store.tasks[id];

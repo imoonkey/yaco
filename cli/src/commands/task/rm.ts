@@ -5,14 +5,9 @@ import { deriveMilestoneStates, loadTaskStore } from "../../lib/core/task/index.
 import { withLock } from "../../lib/core/task/lock.ts";
 import { saveTaskStore } from "../../lib/core/task/store.ts";
 import { taskLockTimeoutMs } from "./lock-timeout.ts";
-import { existingTasksPath } from "./paths.ts";
+import { existingTasksPath, type TaskOpts } from "./paths.ts";
 
-interface RmOpts {
-  json: boolean;
-  repo?: string | boolean;
-}
-
-export async function runRm(id: string, opts: RmOpts): Promise<Result<unknown>> {
+export async function runRm(id: string, opts: TaskOpts): Promise<Result<unknown>> {
   const tasksPath = existingTasksPath(opts.repo);
 
   await withLock(

@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { type Result } from "../../lib/core/result.ts";
@@ -19,23 +20,22 @@ import {
   type TaskGraph,
   type TaskStore,
 } from "../../lib/core/task/index.ts";
+import { TASKS_DIR } from "../../lib/core/paths/index.ts";
 import { canonicalPath } from "../../lib/core/project/match.ts";
 import { readRegistry } from "../../lib/core/project/registry.ts";
 import { runGit } from "../../lib/core/worktree/git.ts";
 import { withLock } from "../../lib/core/task/lock.ts";
 import { saveTaskStore } from "../../lib/core/task/store.ts";
 import { taskLockTimeoutMs } from "./lock-timeout.ts";
-import { projectAround, resolveRepoRoot, resolveTaskPaths } from "./paths.ts";
+import { projectAround, resolveRepoRoot, type TaskOpts } from "./paths.ts";
 
 /** A new top-level task gets a folder with this name, and the id is a URL segment. */
 const TASK_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
-interface SetOpts {
-  json: boolean;
+interface SetOpts extends TaskOpts {
   data?: string;
   stdin?: boolean;
   file?: string;
-  repo?: string | boolean;
 }
 
 export async function runSet(id: string, opts: SetOpts): Promise<Result<unknown>> {
@@ -48,23 +48,24 @@ export async function runSet(id: string, opts: SetOpts): Promise<Result<unknown>
   }
   validateTypes(data);
 
-  const paths = resolveTaskPaths(opts.repo);
-  if (!existsSync(paths.tasksPath)) {
+  const root = resolveRepoRoot(opts.repo);
+  const tasksPath = join(root, TASKS_DIR);
+  if (!existsSync(tasksPath)) {
     if (opts.repo === undefined) assertNotInPlan(process.cwd());
-    assertProjectRoot(resolveRepoRoot(opts.repo), paths.tasksPath);
-    await applySet(paths.tasksPath, id, data); // A refusal comes before the lock makes the folders.
+    assertProjectRoot(root, tasksPath);
+    await applySet(tasksPath, id, data); // A refusal comes before the lock makes the folders.
   }
 
   // The gate can run for minutes, so it runs before the lock, on a first application of the payload
   // that nobody saves. The second one, under the lock, is on a new read.
-  const preview = data["state"] === "done" ? await applySet(paths.tasksPath, id, data) : null;
+  const preview = data["state"] === "done" ? await applySet(tasksPath, id, data) : null;
   const gatedSha =
     preview && needsGate(preview.store.tasks, id, preview.oldState) ? assertGateGreen(id, opts.json) : null;
 
   const { action, task, tasksFile, warnings } = await withLock(
-    paths.tasksPath,
+    tasksPath,
     async () => {
-      const { store, oldState, action } = await applySet(paths.tasksPath, id, data);
+      const { store, oldState, action } = await applySet(tasksPath, id, data);
       if (preview && preview.oldState !== oldState) {
         throw new CliError(
           ErrCode.CONFLICT,
@@ -100,7 +101,7 @@ export async function runSet(id: string, opts: SetOpts): Promise<Result<unknown>
       task,
       warnings,
       tasksFile,
-      tasksPath: paths.tasksPath,
+      tasksPath,
     },
     () => `${action === "create" ? "created" : "updated"} task '${id}' (${tasksFile})\n`,
   );
