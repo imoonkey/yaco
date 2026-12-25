@@ -79,33 +79,11 @@ const ROLLOUT_RE = /^rollout-\d{4}-\d{2}-\d{2}T[\w-]+-([0-9a-f-]{36})\.jsonl$/;
 const MAX_ROLLOUT_DELAY_MS = 60_000;
 const MAX_ROLLOUT_CLOCK_SKEW_MS = 1_000;
 
-export interface RolloutMatch {
-  threadId: string;
-  summary: string;
-}
-
-function readRolloutSummary(path: string): string {
-  try {
-    const content = readFileSync(path, "utf-8");
-    for (const line of content.split("\n").slice(0, 30)) {
-      if (!line) continue;
-      try {
-        const entry = JSON.parse(line);
-        if (entry.type === "event_msg" && entry.payload?.type === "user_message") {
-          const msg = entry.payload.message;
-          if (typeof msg === "string" && msg.trim()) return msg.replace(/\s+/g, " ").trim();
-        }
-      } catch { continue; }
-    }
-  } catch { /* ignore */ }
-  return "";
-}
-
 /** For a thread that the DB does not have. The path decides between two files of the same
  * birthtime, so that the result does not depend on the order of the directory. */
-function scanCodexRollouts(sessionCreatedMs: number): RolloutMatch | null {
+function scanCodexRollouts(sessionCreatedMs: number): string {
   const sessionsRoot = join(homedir(), ".codex", "sessions");
-  if (!existsSync(sessionsRoot)) return null;
+  if (!existsSync(sessionsRoot)) return "";
 
   const isDir = (p: string): boolean => { try { return statSync(p).isDirectory(); } catch { return false; } };
 
@@ -142,13 +120,11 @@ function scanCodexRollouts(sessionCreatedMs: number): RolloutMatch | null {
     }
   } catch { /* ignore */ }
 
-  if (!bestId) return null;
-  return { threadId: bestId, summary: readRolloutSummary(bestPath) };
+  return bestId;
 }
 
 export interface SessionIdResult {
   sessionId: string;
-  summary?: string;
 }
 
 export function resolveSessionId(pid: number, provider: string, sessionCreatedMs?: number, sessionPath?: string): SessionIdResult | null {
@@ -161,8 +137,8 @@ export function resolveSessionId(pid: number, provider: string, sessionCreatedMs
     // The birthtime has milliseconds, so sessions that start together stay apart. The DB below has
     // seconds.
     if (sessionCreatedMs) {
-      const match = scanCodexRollouts(sessionCreatedMs);
-      if (match) return { sessionId: match.threadId, summary: match.summary };
+      const id = scanCodexRollouts(sessionCreatedMs);
+      if (id) return { sessionId: id };
     }
     if (sessionPath) {
       const id = queryCodexThreadId(sessionPath, sessionCreatedMs);

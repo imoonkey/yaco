@@ -216,7 +216,7 @@ describe("codex rollout selection", () => {
     // Both creation orders, because a directory read reflects creation order:
     // whichever way the filesystem leans, one of these two would answer with a
     // different session id if the winner were "whoever was reached first".
-    const winner = { sessionId: IDS[0], summary: "hello" };
+    const winner = { sessionId: IDS[0] };
     expect(resolveTie("ascending", IDS)).toEqual(winner);
     expect(resolveTie("descending", [...IDS].reverse())).toEqual(winner);
   });
