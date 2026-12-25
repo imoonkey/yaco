@@ -60,24 +60,9 @@ export type RuntimeSessionState = Omit<SessionState, "status"> & {
 /** A `/compact` is no turn: at its end the session is idle as it was before. */
 export type IdleEdge = Pick<SessionState, "statusEnteredAt" | "idleReason" | "notice">;
 
-type StatusWritable = {
-  status: string;
-  blockReason?: BlockReason;
-  idleReason?: IdleReason;
-  statusEnteredAt?: string;
-  notice?: string;
-  turn?: SessionTurn;
-  pastTurns?: string[];
-  beforeCompact?: IdleEdge;
-};
-
 /** A new `statusEnteredAt` only for a real change, also from one `blockReason` to another: the id
  * of a notification comes from it, and the same state seen again must not notify again. */
-export function setStatus<T extends StatusWritable>(
-  state: T,
-  status: T["status"],
-  reason?: BlockReason,
-): void {
+export function setStatus(state: SessionState, status: SessionStatus, reason?: BlockReason): void {
   const reasonChanged = status === "blocked" && state.blockReason !== reason;
   if (state.status !== status || reasonChanged) {
     state.statusEnteredAt = new Date().toISOString();
@@ -107,7 +92,7 @@ export function startCompact(state: SessionState): void {
 
 const PAST_TURNS = 8;
 
-export function endTurn(state: StatusWritable, id = state.turn?.id): void {
+export function endTurn(state: SessionState, id = state.turn?.id): void {
   if (state.turn?.id === id) delete state.turn;
   if (id) state.pastTurns = [...(state.pastTurns ?? []).filter((past) => past !== id), id].slice(-PAST_TURNS);
 }

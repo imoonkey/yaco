@@ -2,14 +2,15 @@
  *  on a real transition, and leaves it untouched when the same status is
  *  re-affirmed — so re-seeing the same edge never mints a new generation. */
 import { describe, it, expect } from "vitest";
-import { setStatus, type BlockReason } from "../../../src/lib/core/agent/model.ts";
+import { setStatus, type SessionState } from "../../../src/lib/core/agent/model.ts";
 
-type TestStatus = "starting" | "idle" | "blocked";
-type TestState = { status: TestStatus; statusEnteredAt?: string; blockReason?: BlockReason };
+const SESSION: SessionState = {
+  handle: "w", provider: "claude", sessionPath: "/w", pid: 0, sessionId: "s", status: "starting", createdAt: "2026-01-01T00:00:00.000Z",
+};
 
 describe("setStatus — statusEnteredAt", () => {
   it("stamps statusEnteredAt on a real transition", () => {
-    const s: TestState = { status: "starting" };
+    const s: SessionState = { ...SESSION };
     setStatus(s, "idle");
     expect(s.status).toBe("idle");
     expect(typeof s.statusEnteredAt).toBe("string");
@@ -19,13 +20,14 @@ describe("setStatus — statusEnteredAt", () => {
 
   it("does not re-stamp when the same status is re-affirmed (stable generation)", () => {
     const fixed = "2026-01-01T00:00:00.000Z";
-    const s: TestState = { status: "idle", statusEnteredAt: fixed };
+    const s: SessionState = { ...SESSION, status: "idle", statusEnteredAt: fixed };
     setStatus(s, "idle");
     expect(s.statusEnteredAt).toBe(fixed);
   });
 
   it("re-stamps and clears blockReason across distinct transitions", () => {
-    const s: TestState = {
+    const s: SessionState = {
+      ...SESSION,
       status: "idle",
       statusEnteredAt: "2020-01-01T00:00:00.000Z",
     };
