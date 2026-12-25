@@ -116,7 +116,8 @@ test.describe('Attention surfaces', () => {
     const panel = page.locator('.rounded-xl.w-\\[340px\\]')
     await expect(panel).toBeVisible()
 
-    // Match the LEAF row container (NotificationPanel `Row`: `cursor-pointer`), never a bare `div`. The feed is GLOBAL, so a sibling
+    // Match the LEAF row container (NotificationPanel `Row`: `cursor-pointer`),
+    // never a bare `div`. The feed is GLOBAL, so a sibling
     // spec's Recent item ("Your turn", different location) coexists in the
     // panel; filtering on a bare `div` resolves to an ancestor that wraps BOTH
     // rows and the title assertion then matches 2 "Your turn" spans. The row
@@ -171,6 +172,36 @@ test.describe('Attention surfaces', () => {
     await expect(row.getByText('Has a question', { exact: true })).toBeVisible()
     await expect(row).toContainText(`Has a question ${question}`)
     await expect(row).not.toContainText(`${project.name} / ${handle} ${question}`)
+  })
+
+  test('on a touch screen the dismiss button of the bell is large and does not open the row', async ({ browser, baseURL, request }) => {
+    const project = await fixture(request)
+    const handle = `touch-${Date.now()}`
+    seedSession({
+      handle, sessionPath: project.path, status: 'blocked', blockReason: 'question',
+      statusEnteredAt: new Date().toISOString(), spawnedBy: 'user:web', notice: 'Ship it now? '.repeat(12), pid: process.pid,
+    })
+    const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+    try {
+      // The bell shows the sessions of all tests: without live updates its rows stay in place.
+      await context.routeWebSocket(/\/ws\/notifications/, () => {})
+      const page = await context.newPage()
+      await page.goto('/')
+      await waitForAppReady(page)
+      await page.addStyleTag({ content: '[data-sonner-toaster] { display: none }' })
+      await page.getByRole('button', { name: 'Notifications', exact: true }).first().tap()
+      const row = page.locator('div.notif-row').filter({ hasText: handle })
+      const dismiss = row.getByRole('button', { name: 'Dismiss' })
+      await expect(dismiss).toBeVisible({ timeout: 10_000 })
+      const box = (await dismiss.boundingBox())!
+      expect(Math.min(box.width, box.height)).toBeGreaterThan(35)
+      // The text of the row is below the button; its lower edge must work too.
+      await dismiss.tap({ position: { x: 18, y: 33 } })
+      await expect(dismiss).toHaveCount(0)
+      await expect(page.locator('.rounded-xl.w-\\[340px\\]')).toBeVisible()
+    } finally {
+      await context.close()
+    }
   })
 
   test('an unread answer stays while the session works, and the text of an idle session waits for its agents', async ({ page, request }) => {

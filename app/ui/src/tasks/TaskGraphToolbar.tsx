@@ -22,7 +22,7 @@ function ToggleChip({ on, label, dot, onClick, children }: {
   return (
     <button
       onClick={onClick}
-      className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-ui-sm font-medium cursor-pointer transition-colors ${on ? '' : 'hover:bg-sol-hover-bg'}`}
+      className={`flex items-center gap-1.5 px-2 py-0.5 pointer-coarse:py-1.5 rounded text-ui-sm font-medium cursor-pointer transition-colors ${on ? '' : 'hover:bg-sol-hover-bg'}`}
       aria-label={label}
       aria-pressed={on}
       style={{ backgroundColor: on ? 'var(--sol-subtle-bg-active)' : undefined, color: on ? 'var(--sol-text-dark)' : 'var(--sol-text)' }}
@@ -75,7 +75,7 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
   )
 
   const worksetChips = (
-    <div className="flex items-center gap-0.5" role="group" aria-label="Workset filter">
+    <div className="flex items-center gap-0.5 pointer-coarse:gap-1" role="group" aria-label="Workset filter">
       {ALL_WORKSETS.map(ws => (
         <ToggleChip key={ws} on={worksets.has(ws)} label={`Workset: ${ws}`} onClick={() => onToggleWorkset(ws)}>{ws}</ToggleChip>
       ))}
@@ -83,7 +83,7 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
   )
 
   const filterChips = (
-    <div className="flex items-center gap-0.5" role="group" aria-label="State filter">
+    <div className="flex flex-wrap items-center gap-0.5 pointer-coarse:gap-1" role="group" aria-label="State filter">
       {ALL_STATES.map(state => (
         <ToggleChip key={state} on={stateFilters.has(state)} label={`Filter: ${state}`} dot={STATE_COLORS[state]} onClick={() => onToggleState(state)}>{state}</ToggleChip>
       ))}
@@ -143,7 +143,7 @@ export function TaskGraphToolbar({ layout, stateFilters, worksets, searchQuery, 
           </button>
           {filtersOpen && (
             <div
-              className="absolute top-full left-0 mt-1 p-2.5 rounded-md shadow-md z-10 flex flex-col gap-1.5"
+              className="absolute top-full left-0 mt-1 w-max max-w-[calc(100vw-16px)] p-2.5 rounded-md shadow-md z-10 flex flex-col gap-1.5"
               style={{ backgroundColor: 'var(--sol-bg)', border: '1px solid var(--sol-border)' }}
             >
               <span className="text-ui-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--sol-text)' }}>Workset</span>

@@ -5,7 +5,7 @@ import type { HighlightModel } from './taskGraphSelection'
 import type { TooltipTarget } from './TaskGraphTooltip'
 import { STATE_COLORS, getWorktreeColor } from './taskGraphConstants'
 import { buildRail, RAIL_GAP } from './metadataRail'
-import { TITLE_FONT_SIZE, ESTIMATE_FONT_SIZE, COUNT_FONT_SIZE, RAIL_FONT_SIZE } from './graphType'
+import { TITLE_FONT_SIZE, ESTIMATE_FONT_SIZE, COUNT_FONT_SIZE, COUNT_CHAR_W, RAIL_FONT_SIZE } from './graphType'
 
 // Measure a title's rendered width so we can decide whether the FULL title fits
 // before the metadata rail is allowed to claim any space. A clipped title beats a
@@ -131,8 +131,8 @@ export const TaskGraphNode = memo(function TaskGraphNode({ node, task, group, hi
   const estimateWidth = task.estimate ? 4 + 7 * task.estimate.length : 0
   const progressText = group ? `${group.progress.done}/${group.progress.total}` : ''
   // Always reserve the right-number column (even when this row has no count) so the
-  // metadata rails right-align to the same edge across every row.
-  const rightLabelWidth = 32
+  // metadata rails right-align to the same edge; only a count above `99/99` needs more.
+  const rightLabelWidth = Math.max(32, progressText.length * COUNT_CHAR_W + 5)
 
   // Single-line: vertically centered
   const titleY = node.y + NODE_HEIGHT / 2 + 4.5

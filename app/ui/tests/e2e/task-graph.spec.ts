@@ -831,6 +831,24 @@ test.describe('Task workspace (more rows than the view)', () => {
     expect(Math.abs(await y() - before)).toBeLessThan(2)
   })
 
+  test('the filter menu fits on a narrow phone', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true })
+    const page = await context.newPage()
+    try {
+      await page.goto('/')
+      await page.locator('button', { hasText: fixture.name }).first().tap()
+      await page.keyboard.press('Meta+Shift+t')
+      await page.getByRole('button', { name: 'Filter', exact: true }).tap()
+      const chips = page.getByRole('group', { name: 'State filter' }).getByRole('button')
+      await expect(chips).toHaveCount(5)
+      for (const chip of await chips.all()) {
+        const box = (await chip.boundingBox())!
+        expect(box.x + box.width).toBeLessThanOrEqual(350)
+        expect(box.height).toBeGreaterThanOrEqual(26)
+      }
+    } finally { await context.close() }
+  })
+
   test('a finger scrolls past the rows that were in the DOM', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
     const page = await context.newPage()

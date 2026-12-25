@@ -67,7 +67,7 @@ function Row({ item, muted, onClick, onDismiss }: {
                 type="button"
                 aria-label="Dismiss"
                 onClick={(e) => { e.stopPropagation(); onDismiss(item) }}
-                className="session-action hover:bg-[var(--sol-subtle-bg-active)] pointer-coarse:w-9 pointer-coarse:h-9 pointer-coarse:-my-2"
+                className="session-action relative hover:bg-[var(--sol-subtle-bg-active)] pointer-coarse:w-9! pointer-coarse:h-9! pointer-coarse:-my-2"
               >
                 <X size={12} />
               </button>
