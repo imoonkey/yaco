@@ -81,4 +81,25 @@ describe('a branch against its base', () => {
     expect(await diff('moved.txt', 'main', 'HEAD')).toMatch(/^-line 7\n\+line seven$/m)
     expect(await diff('moved.txt', 'main', 'HEAD')).not.toContain('+line 1\n')
   })
+
+  it('lists the files of a new folder, but a very large one as a folder', async () => {
+    const paths = async (route: string, query = {}) => {
+      const { changes, files } = await get(route, query) as unknown as Record<string, { path: string }[] | undefined>
+      return (changes ?? files)!.map(({ path }) => path)
+    }
+    await mkdir(join(root, 'new/[deep]'), { recursive: true })
+    await write('new/a.txt', 'a\n')
+    await write('new/[deep]/图 b.txt', 'b\n')
+    expect(await paths('status')).toEqual(['new/[deep]/图 b.txt', 'new/a.txt'])
+    await mkdir(join(root, 'cache'))
+    await Promise.all(Array.from({ length: 501 }, (_, i) => write(`cache/${i}`, '')))
+    expect(await paths('status')).toEqual(['cache/', 'new/'])
+    expect(await paths('compare', { base: 'main', compare: 'Working Tree' })).toEqual(['task.txt', 'cache/', 'new/'])
+  })
+
+  it('counts staged lines too', async () => {
+    await write('kept.txt', `${lines(20)}staged\n`)
+    git('add', '-A')
+    expect((await get('status', {})).stats).toEqual({ added: 1, deleted: 0 })
+  })
 })

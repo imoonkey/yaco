@@ -57,10 +57,17 @@ async function compareRange(cwd: string, base: string, compare: string): Promise
   return compare === WORKING_TREE ? [from] : [from, compare]
 }
 
-/** `git diff` does not know them. */
-async function untrackedFiles(cwd: string, paths: string[] = []): Promise<string[]> {
-  const { stdout } = await git(cwd, ['ls-files', '-z', '--others', '--exclude-standard', '--', ...paths])
-  return stdout.split('\0').filter(Boolean)
+/** Above it, as for a cache that `.gitignore` does not have, a new folder is one entry. */
+const MAX_UNTRACKED = 500
+
+/** `git diff` does not know them, and `git status` gives a new folder as one entry. */
+async function untrackedFiles(cwd: string, path = '.'): Promise<string[] | null> {
+  const list = async (...flags: string[]) => {
+    const { stdout, ok } = await git(cwd, ['ls-files', '-z', '--others', '--exclude-standard', ...flags, '--', path])
+    return ok ? stdout.split('\0').filter(Boolean) : null
+  }
+  const files = await list()
+  return files && files.length > MAX_UNTRACKED ? list('--directory', '--no-empty-directory') : files
 }
 
 function compareFailed(c: Context, { code }: GitOutput, base: string, compare: string) {
@@ -171,21 +178,19 @@ async function resolveRepoStatus(projectPath: string, prefix: string): Promise<R
   const cwd = prefix === '' ? projectPath : join(projectPath, prefix.slice(0, -1))
   const key = `${projectPath}\0${prefix}`
 
-  const [status, statResult, folder] = await Promise.all([
+  const [result, statResult, folder] = await Promise.all([
     git(cwd, ['status', '--porcelain', '-z', '--', '.']),
-    git(cwd, ['diff', '--shortstat', '--', '.']),
+    git(cwd, ['diff', 'HEAD', '--shortstat', '--', '.']),
     folderInRepo(cwd),
   ])
-
-  // A folder that is new as a whole is one entry.
-  const isNew = folder !== '' && status.stdout === `?? ${folder}\0`
-  const result = isNew ? await git(cwd, ['status', '--porcelain', '-z', '--untracked-files=all', '--', '.']) : status
 
   if (!result.ok) {
     return { prefix, changes: gitSnapshots.get(key) ?? [], fresh: false }
   }
 
-  const entries = result.stdout.split('\0').filter(Boolean)
+  const all = result.stdout.split('\0').filter(Boolean)
+  const newFiles = all.some(entry => entry.startsWith('?? ') && entry.endsWith('/')) ? await untrackedFiles(cwd) : null
+  const entries = newFiles ? all.filter(entry => !entry.startsWith('?? ')) : all
   const changes: GitChange[] = []
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i]
@@ -195,6 +200,7 @@ async function resolveRepoStatus(projectPath: string, prefix: string): Promise<R
     const from = xy.includes('R') && old?.startsWith(folder) ? prefix + old.substring(folder.length) : undefined
     changes.push({ path, status: parseStatus(xy), ...(from && { from }) })
   }
+  for (const path of newFiles ?? []) changes.push({ path: prefix + path, status: 'U' })
 
   gitSnapshots.set(key, changes)
   const stats = statResult.ok ? parseShortstat(statResult.stdout) : { added: 0, deleted: 0 }
@@ -298,7 +304,7 @@ app.get('/:project/diff', withProject, async (c) => {
     const range = await compareRange(proj.path, base, compare)
     const result = await git(proj.path, ['diff', ...range, '--', filePath])
     if (!result.ok) return compareFailed(c, result, base, compare)
-    const isNew = !result.stdout && compare === WORKING_TREE && (await untrackedFiles(proj.path, [filePath])).includes(filePath)
+    const isNew = !result.stdout && compare === WORKING_TREE && (await untrackedFiles(proj.path, filePath))?.includes(filePath)
     return c.json({ diff: isNew ? await newFileDiff(proj.path, filePath) : await withOldPath(proj.path, range, filePath, result.stdout) })
   }
 
@@ -345,7 +351,7 @@ app.get('/:project/compare', withProject, async (c) => {
   }
 
   if (compare === WORKING_TREE && base !== WORKING_TREE) {
-    for (const path of await untrackedFiles(proj.path)) files.push({ path, status: 'U' })
+    for (const path of await untrackedFiles(proj.path) ?? []) files.push({ path, status: 'U' })
   }
 
   const statResult = await git(proj.path, ['diff', '--relative', '--shortstat', ...range, '--'])
