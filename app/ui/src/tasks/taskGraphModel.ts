@@ -1,5 +1,5 @@
 import { PX_PER_UNIT, LEFT_COL_PAD, MIN_BAR } from './taskGraphConstants'
-import { computeGanttSchedule } from './ganttSchedule'
+import { computeGanttSchedule, topoSort } from './ganttSchedule'
 
 export type TaskState = 'ready' | 'running' | 'done' | 'blocked' | 'cancelled'
 
@@ -241,7 +241,7 @@ function computeSubtreeMetadata(
 
     for (const childId of children) {
       visit(childId)
-      subtreeIds.push(...(subtreeIdsByTask.get(childId) ?? [childId]))
+      subtreeIds.push(...subtreeIdsByTask.get(childId)!)
     }
     subtreeIdsByTask.set(id, subtreeIds)
 
@@ -274,43 +274,6 @@ function computeAggregateState(states: TaskState[]): TaskState {
   if (states.some(s => s === 'blocked')) return 'blocked'
   if (states.some(s => s === 'ready')) return 'ready'
   return 'cancelled'
-}
-
-function topoSort(
-  nodeIds: string[],
-  edges: [string, string][],
-  tieBreak: (a: string, b: string) => number,
-): string[] {
-  const inDegree = new Map<string, number>()
-  const adjacency = new Map<string, string[]>()
-  for (const id of nodeIds) {
-    inDegree.set(id, 0)
-    adjacency.set(id, [])
-  }
-  for (const [from, to] of edges) {
-    if (!inDegree.has(from) || !inDegree.has(to)) continue
-    adjacency.get(from)!.push(to)
-    inDegree.set(to, (inDegree.get(to) ?? 0) + 1)
-  }
-
-  const queue = nodeIds.filter(id => inDegree.get(id) === 0).sort(tieBreak)
-  const sorted: string[] = []
-
-  while (queue.length) {
-    const node = queue.shift()!
-    sorted.push(node)
-    for (const neighbor of adjacency.get(node) ?? []) {
-      const deg = (inDegree.get(neighbor) ?? 1) - 1
-      inDegree.set(neighbor, deg)
-      if (deg === 0) {
-        const idx = queue.findIndex(q => tieBreak(neighbor, q) < 0)
-        queue.splice(idx === -1 ? queue.length : idx, 0, neighbor)
-      }
-    }
-  }
-
-  const sortedSet = new Set(sorted)
-  return [...sorted, ...nodeIds.filter(id => !sortedSet.has(id)).sort(tieBreak)]
 }
 
 function orderSiblings(
@@ -346,7 +309,7 @@ function orderSiblings(
     }
   }
 
-  return topoSort(siblingIds, edges, (a, b) => {
+  const { order } = topoSort(siblingIds, edges, (a, b) => {
     const aw = WORKSET_PRIORITY[tasks.get(a)?.workset ?? 'active']
     const bw = WORKSET_PRIORITY[tasks.get(b)?.workset ?? 'active']
     if (aw !== bw) return aw - bw
@@ -361,6 +324,7 @@ function orderSiblings(
     if (tp !== 0) return tp
     return a.localeCompare(b)
   })
+  return order
 }
 
 function findSCCCycleEdges(
@@ -371,7 +335,8 @@ function findSCCCycleEdges(
   const onStack = new Set<string>()
   const stack: string[] = []
   let idx = 0
-  const sccs: string[][] = []
+  /** The first member of the cycle that a task is in. */
+  const component = new Map<string, string>()
 
   function strongConnect(v: string) {
     index.set(v, idx)
@@ -380,28 +345,22 @@ function findSCCCycleEdges(
     stack.push(v)
     onStack.add(v)
 
-    const task = tasks.get(v)
-    if (task) {
-      for (const w of task.depends) {
-        if (!tasks.has(w)) continue
-        if (!index.has(w)) {
-          strongConnect(w)
-          lowlink.set(v, Math.min(lowlink.get(v)!, lowlink.get(w)!))
-        } else if (onStack.has(w)) {
-          lowlink.set(v, Math.min(lowlink.get(v)!, index.get(w)!))
-        }
+    for (const w of tasks.get(v)!.depends) {
+      if (!index.has(w)) {
+        strongConnect(w)
+        lowlink.set(v, Math.min(lowlink.get(v)!, lowlink.get(w)!))
+      } else if (onStack.has(w)) {
+        lowlink.set(v, Math.min(lowlink.get(v)!, index.get(w)!))
       }
     }
 
     if (lowlink.get(v) === index.get(v)) {
-      const scc: string[] = []
       let w: string
       do {
         w = stack.pop()!
         onStack.delete(w)
-        scc.push(w)
+        component.set(w, v)
       } while (w !== v)
-      if (scc.length > 1) sccs.push(scc)
     }
   }
 
@@ -409,19 +368,10 @@ function findSCCCycleEdges(
     if (!index.has(id)) strongConnect(id)
   }
 
-  const taskToSCC = new Map<string, number>()
-  for (let i = 0; i < sccs.length; i++) {
-    for (const id of sccs[i]) taskToSCC.set(id, i)
-  }
-
   const cycleEdgeIds = new Set<string>()
   for (const [tid, task] of tasks) {
     for (const dep of task.depends) {
-      const tidSCC = taskToSCC.get(tid)
-      const depSCC = taskToSCC.get(dep)
-      if (tidSCC !== undefined && tidSCC === depSCC) {
-        cycleEdgeIds.add(`${dep}->${tid}`)
-      }
+      if (dep !== tid && component.get(dep) === component.get(tid)) cycleEdgeIds.add(`${dep}->${tid}`)
     }
   }
 

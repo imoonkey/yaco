@@ -40,19 +40,7 @@ function buildEffPreds(
 ): Map<string, Set<string>> {
   const isLeaf = (id: string) => tasks.get(id)?.hasChildren === false
 
-  const leavesCache = new Map<string, string[]>()
-  function leavesOf(d: string): string[] {
-    const cached = leavesCache.get(d)
-    if (cached) return cached
-    const task = tasks.get(d)
-    const leaves = !task
-      ? []
-      : !task.hasChildren
-        ? [d]
-        : (subtreeIdsByTask.get(d) ?? [d]).filter(isLeaf)
-    leavesCache.set(d, leaves)
-    return leaves
-  }
+  const leavesOf = (id: string) => (subtreeIdsByTask.get(id) ?? []).filter(isLeaf)
 
   function ancestors(id: string): string[] {
     const out: string[] = []
@@ -84,42 +72,37 @@ function buildEffPreds(
   return effPreds
 }
 
-function topoOverE(
-  S: string[],
-  effPreds: Map<string, Set<string>>,
-): { order: string[]; cycleNodes: Set<string> } {
-  const inDegree = new Map<string, number>()
-  const successors = new Map<string, string[]>()
-  for (const id of S) {
-    inDegree.set(id, 0)
-    successors.set(id, [])
-  }
-  for (const L of S) {
-    for (const p of effPreds.get(L)!) {
-      successors.get(p)!.push(L)
-      inDegree.set(L, inDegree.get(L)! + 1)
-    }
+/** What is in a cycle goes last, so that every id has a place. */
+export function topoSort(
+  ids: string[],
+  edges: [from: string, to: string][],
+  compare: (a: string, b: string) => number,
+): { order: string[]; cycleNodes: Set<string>; successors: Map<string, string[]> } {
+  const inDegree = new Map(ids.map(id => [id, 0]))
+  const successors = new Map<string, string[]>(ids.map(id => [id, []]))
+  for (const [from, to] of edges) {
+    successors.get(from)!.push(to)
+    inDegree.set(to, inDegree.get(to)! + 1)
   }
 
-  const queue = S.filter(id => inDegree.get(id) === 0).sort(byId)
+  const queue = ids.filter(id => inDegree.get(id) === 0).sort(compare)
   const order: string[] = []
   while (queue.length) {
     const node = queue.shift()!
     order.push(node)
     for (const next of successors.get(node)!) {
-      const deg = inDegree.get(next)! - 1
-      inDegree.set(next, deg)
-      if (deg === 0) {
-        const idx = queue.findIndex(q => byId(next, q) < 0)
-        queue.splice(idx === -1 ? queue.length : idx, 0, next)
+      const degree = inDegree.get(next)! - 1
+      inDegree.set(next, degree)
+      if (degree === 0) {
+        const at = queue.findIndex(q => compare(next, q) < 0)
+        queue.splice(at === -1 ? queue.length : at, 0, next)
       }
     }
   }
 
   const emitted = new Set(order)
-  const cycleNodes = new Set(S.filter(id => !emitted.has(id)))
-  // The nodes of a cycle go last, so that every node has a place.
-  return { order: [...order, ...[...cycleNodes].sort(byId)], cycleNodes }
+  const cycleNodes = new Set(ids.filter(id => !emitted.has(id)))
+  return { order: [...order, ...[...cycleNodes].sort(compare)], cycleNodes, successors }
 }
 
 export function computeGanttSchedule(
@@ -134,67 +117,26 @@ export function computeGanttSchedule(
   const sSet = new Set(S)
 
   const effPreds = buildEffPreds(S, sSet, tasks, subtreeIdsByTask)
-  const { order, cycleNodes } = topoOverE(S, effPreds)
+  const edges = S.flatMap(L => [...effPreds.get(L)!].map((p): [string, string] => [p, L]))
+  const { order, cycleNodes, successors } = topoSort(S, edges, byId)
 
-  const duration = new Map<string, number>()
-  const assumed = new Map<string, boolean>()
-  for (const L of S) {
-    const d = durationOf(tasks.get(L)!)
-    duration.set(L, d.duration)
-    assumed.set(L, d.assumed)
-  }
-
-  const start = new Map<string, number>()
-  const finish = new Map<string, number>()
   let makespan = 0
-  for (const L of order) {
-    let s = 0
-    for (const p of effPreds.get(L)!) {
-      const pf = finish.get(p)
-      if (pf !== undefined) s = Math.max(s, pf)
-    }
-    const f = s + duration.get(L)!
-    start.set(L, s)
-    finish.set(L, f)
-    makespan = Math.max(makespan, f)
+  for (const id of order) {
+    const { duration, assumed } = durationOf(tasks.get(id)!)
+    const start = Math.max(0, ...[...effPreds.get(id)!].map(p => entries.get(p)?.finish ?? 0))
+    const finish = start + duration
+    makespan = Math.max(makespan, finish)
+    entries.set(id, { start, finish, duration, assumed, slack: 0, critical: false, cycle: cycleNodes.has(id), isSummary: false })
   }
 
-  const effSuccs = new Map<string, Set<string>>()
-  for (const L of S) effSuccs.set(L, new Set())
-  for (const L of S) {
-    for (const p of effPreds.get(L)!) effSuccs.get(p)!.add(L)
-  }
-
-  const slack = new Map<string, number>()
   const latestStart = new Map<string, number>()
-  for (let i = order.length - 1; i >= 0; i--) {
-    const L = order[i]
-    let lf = makespan
-    let hasSucc = false
-    for (const t of effSuccs.get(L)!) {
-      const ls = latestStart.get(t)
-      if (ls === undefined) continue // back-edge into a not-yet-processed cycle node
-      lf = hasSucc ? Math.min(lf, ls) : ls
-      hasSucc = true
-    }
-    const ls = lf - duration.get(L)!
-    latestStart.set(L, ls)
-    slack.set(L, ls - start.get(L)!)
-  }
-
-  for (const L of S) {
-    const isCycle = cycleNodes.has(L)
-    const sl = slack.get(L)!
-    entries.set(L, {
-      start: start.get(L)!,
-      finish: finish.get(L)!,
-      duration: duration.get(L)!,
-      assumed: assumed.get(L)!,
-      slack: sl,
-      critical: !isCycle && sl === 0,
-      cycle: isCycle,
-      isSummary: false,
-    })
+  for (const id of order.toReversed()) {
+    const entry = entries.get(id)!
+    // Without the successors in a cycle that have no value yet.
+    const latestFinish = Math.min(makespan, ...successors.get(id)!.map(next => latestStart.get(next) ?? makespan))
+    latestStart.set(id, latestFinish - entry.duration)
+    entry.slack = latestFinish - entry.finish
+    entry.critical = !entry.cycle && entry.slack === 0
   }
 
   for (const id of visibleSet) {
@@ -203,27 +145,17 @@ export function computeGanttSchedule(
     const leaves = (subtreeIdsByTask.get(id) ?? []).filter(x => sSet.has(x))
     if (leaves.length === 0) continue
 
-    let gStart = Infinity
-    let gFinish = 0
-    let gSlack = Infinity
-    let gCritical = false
-    let gCycle = false
-    for (const leaf of leaves) {
-      const e = entries.get(leaf)!
-      gStart = Math.min(gStart, e.start)
-      gFinish = Math.max(gFinish, e.finish)
-      gSlack = Math.min(gSlack, e.slack)
-      gCritical = gCritical || e.critical
-      gCycle = gCycle || e.cycle
-    }
+    const parts = leaves.map(leaf => entries.get(leaf)!)
+    const start = Math.min(...parts.map(e => e.start))
+    const finish = Math.max(...parts.map(e => e.finish))
     entries.set(id, {
-      start: gStart,
-      finish: gFinish,
-      duration: gFinish - gStart,
+      start,
+      finish,
+      duration: finish - start,
       assumed: false,
-      slack: gSlack,
-      critical: gCritical,
-      cycle: gCycle,
+      slack: Math.min(...parts.map(e => e.slack)),
+      critical: parts.some(e => e.critical),
+      cycle: parts.some(e => e.cycle),
       isSummary: true,
     })
   }
