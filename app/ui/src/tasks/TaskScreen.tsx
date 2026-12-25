@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTaskData } from './hooks/useTaskData'
 import { TaskGraphScreen, type TaskGraphHandle } from './TaskGraphScreen'
 import { TaskDetailPanel, type StartAgent } from './TaskDetailPanel'
+import type { TaskV2 } from './model/taskModel'
 import { keepTaskPlace, taskPlace } from './taskPlaces'
 import { useResize } from '../workspace/useResize'
 import type { AttentionTaskIds } from '../hooks/useAttention'
@@ -28,6 +29,12 @@ export function TaskScreen({ projectName, onOpenTasksFile, onOpenFile, onOpenWor
   useEffect(() => {
     keepTaskPlace(projectName, { selected: selectedTaskId, open: openTaskId })
   }, [projectName, selectedTaskId, openTaskId])
+  // Here and not in the panel, which can close and open again during a start.
+  const [starting, setStarting] = useState<string[]>([])
+  const startAgent = onStartAgent && (async (provider: string, task: TaskV2) => {
+    setStarting(ids => [...ids, task.id])
+    try { await onStartAgent(provider, task) } finally { setStarting(ids => ids.filter(id => id !== task.id)) }
+  })
   const detailPane = useResize(380, 300, () => {
     const containerWidth = rootRef.current?.clientWidth ?? (typeof window === 'undefined' ? 1200 : window.innerWidth)
     return Math.max(300, containerWidth - 48)
@@ -76,7 +83,8 @@ export function TaskScreen({ projectName, onOpenTasksFile, onOpenFile, onOpenWor
           onOpenFile={onOpenFile}
           onOpenWorktree={onOpenWorktree}
           onOpenTerminal={onOpenTerminal}
-          onStartAgent={onStartAgent}
+          onStartAgent={startAgent}
+          isStarting={starting.includes(openTask.id)}
           agentLooks={agentLooks}
           activeSession={activeSession}
           updateTask={updateTask}

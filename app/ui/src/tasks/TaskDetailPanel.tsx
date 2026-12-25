@@ -1,4 +1,4 @@
-import { useMemo, useCallback, useEffect, useRef, useState } from 'react'
+import { useMemo, useCallback, useEffect, useRef } from 'react'
 import { X, ExternalLink, Terminal, Tag, FileCode, Link2, ChevronRight, FileText, FolderGit2, FolderOpen, GitBranch } from 'lucide-react'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useBackLayer } from '../hooks/useBackLayer'
@@ -153,6 +153,7 @@ export type StartAgent = (provider: string, task: TaskV2) => Promise<void>
 
 export type TaskDetailPanelProps = {
   onStartAgent?: StartAgent
+  isStarting?: boolean
   task: TaskV2
   allTasks: Map<string, TaskV2>
   onClose: () => void
@@ -175,6 +176,7 @@ export function TaskDetailPanel({
   onSelectTask,
   onOpenTerminal,
   onStartAgent,
+  isStarting = false,
   onOpenFile,
   onOpenWorktree,
   agentLooks,
@@ -186,7 +188,6 @@ export function TaskDetailPanel({
 }: TaskDetailPanelProps) {
   const isMobile = useIsMobile()
   const panelRef = useRef<HTMLDivElement>(null)
-  const [startingId, setStartingId] = useState<string | null>(null)
   useBackLayer(isMobile, onClose)
 
   useEffect(() => {
@@ -312,11 +313,8 @@ export function TaskDetailPanel({
             <button
               key={provider}
               type="button"
-              disabled={startingId === task.id}
-              onClick={() => {
-                setStartingId(task.id)
-                void onStartAgent(provider, task).finally(() => setStartingId(null))
-              }}
+              disabled={isStarting}
+              onClick={() => { void onStartAgent(provider, task) }}
               title={`Start ${getProviderUi(provider).label} on this task in ${task.worktreeStatus?.active ? `the worktree ${task.worktree}` : 'the main folder'}`}
               className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-ui-sm cursor-pointer disabled:cursor-default disabled:opacity-60 transition-colors hover:bg-sol-hover-bg"
               style={{ border: '1px solid var(--sol-border)' }}
