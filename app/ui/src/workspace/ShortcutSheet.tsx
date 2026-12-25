@@ -41,6 +41,12 @@ const GROUPS: readonly Group[] = [
     ],
   },
   {
+    title: 'Chat',
+    shortcuts: [
+      { keys: KEYS.find, label: 'Find in this chat, twice for that of the browser' },
+    ],
+  },
+  {
     title: 'Explorer',
     shortcuts: [
       { keys: KEYS.openToSide, label: 'Open selected file to side' },

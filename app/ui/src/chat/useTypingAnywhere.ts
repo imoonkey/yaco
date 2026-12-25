@@ -60,7 +60,7 @@ export function useTypingAnywhere(rootRef: RefObject<HTMLElement | null>, handle
       const at = document.activeElement
       if (e.defaultPrevented || !isInside.current || MODIFIERS.has(e.key)) return
       if (isForMessage(e)) reading.current = null
-      else if (reading.current && at !== document.body) {
+      else if (reading.current && at!.closest('.chat-composer')) {
         const scroller = root.querySelector('.chat-scroller')!
         const distance = distanceOf(e, scroller)
         if (distance === null && !IDLE_KEYS.has(e.key)) return

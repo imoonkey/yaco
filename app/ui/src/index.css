@@ -681,6 +681,25 @@
     .chat-prompt-bar { display: none; }
   }
 }
+.chat-find {
+  position: absolute;
+  z-index: 9;
+  top: 6px;
+  right: 14px;
+  width: min(340px, calc(100% - 28px));
+  height: 32px;
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  border: 1px solid var(--sol-border);
+  border-radius: calc(8px * var(--round));
+  background: var(--sol-float-bg);
+  color: var(--sol-text);
+  box-shadow: var(--elevation-2);
+}
+.chat-find:focus-within { border-color: color-mix(in srgb, var(--sol-blue) 58%, var(--sol-border)); }
+::highlight(chat-find) { background-color: color-mix(in srgb, var(--sol-yellow) 32%, transparent); }
+::highlight(chat-find-now) { background-color: color-mix(in srgb, var(--sol-orange) 55%, transparent); }
 .chat-pill {
   height: 32px;
   min-width: 32px;

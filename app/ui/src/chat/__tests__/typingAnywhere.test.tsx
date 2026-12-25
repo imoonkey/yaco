@@ -19,7 +19,7 @@ function Chat({ enabled = true }: { enabled?: boolean }) {
           <a href="#x">a link</a>
           <button type="button">Copy</button>
         </div>
-        <textarea ref={input} aria-label="Message" />
+        <div className="chat-composer"><textarea ref={input} aria-label="Message" /></div>
       </div>
       <p>another pane</p>
       <input aria-label="Search" />

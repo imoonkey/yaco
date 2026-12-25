@@ -24,6 +24,9 @@ import { SubagentView } from './SubagentView'
 import { ToolGroup, type Disclosures } from './ToolGroup'
 import { blocksIn, isCommand, lastFolder, liveItems, NEWEST, openQuestion, openTurnStart, SPAN_STEP, spanAround, textAboveChoices, toBlocks, visibleItems, visibleTail, withoutLastMarks, type ChatBlock, type FrozenTail, type MessageItem, type SentMessage, type Span, type Transcript } from './transcript'
 import { LIVE_ANSWER, usePromptNav } from './usePromptNav'
+import { FindBar } from './FindBar'
+import { useFindKey } from './useFindKey'
+import { focusComposer } from './dictation'
 import { useAnswerHold } from './useAnswerHold'
 import { firstNew, useNewRows } from './useNewRows'
 import { useReadingPlace } from './useReadingPlace'
@@ -50,6 +53,8 @@ export interface MessageListProps {
   turnOpen: boolean
   /** On a phone: a long answer stops at its start. */
   stopsAtAnswer?: boolean
+  /** Cmd+F is for this list. */
+  findable?: boolean
   work: Work | null
   running: ReadonlySet<string>
   process?: string
@@ -68,7 +73,7 @@ export interface MessageListProps {
 }
 
 /** Key it by the epoch of the transcript: scroll, freeze and open rows are those of one content. */
-export function MessageList({ ref, handle, placeKey = handle, page, sent, preview, busy, turnOpen, stopsAtAnswer = false, work, running, process, visible, openAgent, onOpenAgent, place, onOpenFile, peers, onNearStart, onWantAll, onDismiss, onAnswer }: MessageListProps) {
+export function MessageList({ ref, handle, placeKey = handle, page, sent, preview, busy, turnOpen, stopsAtAnswer = false, findable = false, work, running, process, visible, openAgent, onOpenAgent, place, onOpenFile, peers, onNearStart, onWantAll, onDismiss, onAnswer }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const olderRef = useRef<HTMLDivElement>(null)
   const { place: kept, leaveAt } = useReadingPlace(placeKey, page, scrollerRef)
@@ -117,7 +122,15 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
       { end: page.end, sent, preview, laidFrom: Math.min(Number.parseInt(key, 10), held?.laidFrom ?? Infinity), span: around }
     )))
   }
-  const nav = usePromptNav({ scrollerRef, prompts, drawn: tail, showsEnd, hasOlder, onWantAll, freezeAt })
+  const [navWantsAll, setNavWantsAll] = useState(false)
+  const nav = usePromptNav({ scrollerRef, prompts, drawn: tail, showsEnd, hasOlder, onWantAll: setNavWantsAll, freezeAt })
+  const find = useFindKey(scrollerRef, findable)
+  const wantAll = navWantsAll || find.isOpen
+  useEffect(() => {
+    if (!wantAll) return
+    onWantAll(true)
+    return () => onWantAll(false)
+  }, [wantAll, onWantAll])
   /** From here on the list follows. What came while it was held is new. */
   const release = () => {
     if (!frozen) return null
@@ -234,6 +247,13 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
       />
     )}
     <div className="relative flex-1 min-h-0">
+      {find.isOpen && (
+        <FindBar
+          scrollerRef={scrollerRef} items={page.items} isWhole={!hasOlder} drawn={drawn}
+          show={(key) => { freezeAt(key); flushSync(() => setRows([key], true)) }}
+          onClose={() => { find.close(); focusComposer(handle) }}
+        />
+      )}
       <div
         ref={scrollerRef}
         role="region"
