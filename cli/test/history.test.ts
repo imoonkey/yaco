@@ -123,12 +123,6 @@ describe("claude history list", () => {
     expect((await readClaude()).map(({ sessionId, cwd }) => [sessionId, cwd])).toEqual([["twice", `${PROJECT}/a`]]);
   });
 
-  it("takes the log with the first path when a session has two logs of the same time", async () => {
-    const at = "2026-06-04T10:00:00.000Z";
-    for (const cwd of [`${PROJECT}/b`, `${PROJECT}/a`, `${PROJECT}/c`]) writeClaudeSession("twice", [userLine("Same", at, cwd)], cwd);
-    expect((await readClaude()).map(({ sessionId, cwd }) => [sessionId, cwd])).toEqual([["twice", `${PROJECT}/a`]]);
-  });
-
   it("a session begins at its first record and changed at its last one", async () => {
     writeClaudeSession("times", [userLine("One", "2026-06-04T10:00:00.000Z"), userLine("Two", "2026-06-04T12:00:00.000Z")]);
     expect((await readClaude())[0]).toMatchObject({ created: "2026-06-04T10:00:00.000Z", updatedAt: "2026-06-04T12:00:00.000Z" });

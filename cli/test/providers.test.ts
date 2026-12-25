@@ -262,9 +262,6 @@ describe("command — name and rename inputs", () => {
     expect(getProvider("codex").command.postStartInputs({ handle: "w", args: [] })).toEqual(["/rename w"]);
   });
 
-  it("both providers rename live sessions via /rename", () => {
-  });
-
   it("declares startup interstitials", () => {
     expect(getProvider("claude").command.startupInterstitials?.length).toBeGreaterThan(0);
     const codexPatterns = getProvider("codex").command.startupInterstitials ?? [];
