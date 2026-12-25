@@ -525,13 +525,24 @@ describe("runInstall — global-link safety", () => {
     expect(r.actions.some((a) => a.includes(`keep ${SKILL_A}`))).toBe(true);
   });
 
-  it("replaces a dangling same-name skill link", async () => {
+  it("replaces a same-name link into an install of yaco that is gone", async () => {
     const home = process.env["HOME"]!;
     const container = join(home, ".claude", "skills");
     mkdirSync(container, { recursive: true });
-    symlinkSync(join(sandbox, "gone", SKILL_A), join(container, SKILL_A));
+    symlinkSync(join(sandbox, "gone", "agent-config", "global", "skills", SKILL_A), join(container, SKILL_A));
     await runInstall(baseOpts());
     expect(readlinkSync(join(container, SKILL_A))).toBe(shippedSkill(SKILL_A));
+  });
+
+  it.each(["the skills folder", "one skill"])("keeps a link of the user to a disk that is not mounted: %s", async (which) => {
+    const container = join(process.env["HOME"]!, ".claude", "skills");
+    const link = which === "one skill" ? join(container, SKILL_A) : container;
+    const target = join(sandbox, "unmounted", "mine");
+    mkdirSync(join(link, ".."), { recursive: true });
+    symlinkSync(target, link);
+    if (which === "one skill") expect((await runInstall(baseOpts())).actions).toContain(`skip ${SKILL_A}: links to ${target} (user-managed; --force to retarget)`);
+    else await expect(runInstall(baseOpts())).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(readlinkSync(link)).toBe(target);
   });
 
   it("removes its own link to a skill that is not shipped any more, and no other link", async () => {

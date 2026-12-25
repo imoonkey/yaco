@@ -285,6 +285,11 @@ export function isYacoSkillsDir(path: string): boolean {
   return isYacoCheckout(path.slice(0, -(SKILLS_DIR_SHAPE.length + 1)));
 }
 
+/** Of an install of yaco, also of one that is gone. Any other link that leads nowhere can be one of
+ * the user, to a disk that is not mounted. */
+const isYacoLink = (link: string, skillsDir: string): boolean =>
+  isYacoSkillsDir(skillsDir) || (!existsSync(link) && skillsDir.endsWith(sep + SKILLS_DIR_SHAPE));
+
 export function resolveLinkTarget(linkPath: string, current: string): string {
   return current.startsWith("/") ? current : join(dirname(linkPath), current);
 }
@@ -309,8 +314,7 @@ function ensureSkillsContainer(
   }
   if (st.isSymbolicLink()) {
     const current = readlinkSync(path);
-    const dangling = !existsSync(path);
-    if (!dangling && !isYacoSkillsDir(resolveLinkTarget(path, current)) && !force) {
+    if (!isYacoLink(path, resolveLinkTarget(path, current)) && !force) {
       throw new CliError(
         ErrCode.CONFLICT,
         `${path} already points at ${current}; refusing to retarget to a per-skill directory (re-run with --force, or --skip-links to leave it alone)`,
@@ -357,8 +361,7 @@ function plantSkillLink(
   const current = readlinkSync(linkPath);
   const resolved = resolveLinkTarget(linkPath, current);
   if (realpathOr(resolved) === realpathOr(target)) return;
-  const dangling = !existsSync(linkPath);
-  if (!dangling && !isYacoSkillsDir(dirname(resolved)) && !force) {
+  if (!isYacoLink(linkPath, dirname(resolved)) && !force) {
     actions.push(`skip ${name}: links to ${current} (user-managed; --force to retarget)`);
     return;
   }
