@@ -54,22 +54,18 @@ export type VoiceEvent =
 
 export interface VoiceReducerState {
   phase: VoicePhase
-  runCounter: number
 }
 
 const IDLE: VoicePhase = { phase: 'idle', failure: null }
 
-export const INITIAL_STATE: VoiceReducerState = {
-  phase: IDLE,
-  runCounter: 0,
-}
+export const INITIAL_STATE: VoiceReducerState = { phase: IDLE }
 
 function beginRun(
   target: VoiceTargetContext,
   targetLost: boolean,
   runId: number,
 ): VoiceReducerState {
-  return { runCounter: runId, phase: { phase: 'requesting_permission', target, runId, targetLost } }
+  return { phase: { phase: 'requesting_permission', target, runId, targetLost } }
 }
 
 function failed(
@@ -87,7 +83,7 @@ export function voiceReducer(state: VoiceReducerState, event: VoiceEvent): Voice
   switch (event.type) {
     case 'OPEN':
       if (phase.phase !== 'idle') return state
-      return { ...state, phase: { phase: 'composing', target: event.target, targetLost: false, notice: null } }
+      return { phase: { phase: 'composing', target: event.target, targetLost: false, notice: null } }
 
     case 'START_RECORD':
       if (phase.phase === 'idle') return beginRun(event.target, false, event.runId)
@@ -98,37 +94,29 @@ export function voiceReducer(state: VoiceReducerState, event: VoiceEvent): Voice
 
     case 'RETARGET':
       if (phase.phase === 'idle') return state
-      return { ...state, phase: { ...phase, target: event.target, targetLost: false } }
+      return { phase: { ...phase, target: event.target, targetLost: false } }
 
     case 'PERMISSION_GRANTED':
       if (phase.phase !== 'requesting_permission' || event.runId !== phase.runId) return state
-      return {
-        ...state,
-        phase: {
-          phase: 'recording',
-          target: phase.target,
-          runId: phase.runId,
-          targetLost: phase.targetLost,
-        },
-      }
+      return { phase: { ...phase, phase: 'recording' } }
 
     case 'PERMISSION_DENIED':
       if (phase.phase !== 'requesting_permission' || event.runId !== phase.runId) return state
-      return { ...state, phase: failed(phase, event.message, false) }
+      return { phase: failed(phase, event.message, false) }
 
     case 'STOP':
       if (phase.phase !== 'recording' || event.runId !== phase.runId) return state
-      return { ...state, phase: { phase: 'transcribing', target: phase.target, runId: phase.runId, targetLost: phase.targetLost } }
+      return { phase: { ...phase, phase: 'transcribing' } }
 
     case 'TRANSCRIBED':
       if (phase.phase !== 'transcribing' || event.runId !== phase.runId) return state
-      if (phase.target.surface === 'chat') return { ...state, phase: IDLE }
-      return { ...state, phase: { phase: 'composing', target: phase.target, targetLost: phase.targetLost, notice: null } }
+      if (phase.target.surface === 'chat') return { phase: IDLE }
+      return { phase: { phase: 'composing', target: phase.target, targetLost: phase.targetLost, notice: null } }
 
     case 'NO_SPEECH':
       if (phase.phase !== 'transcribing' || event.runId !== phase.runId) return state
-      if (phase.target.surface === 'chat') return { ...state, phase: failed(phase, event.message, false) }
-      return { ...state, phase: { phase: 'composing', target: phase.target, targetLost: phase.targetLost, notice: event.message } }
+      if (phase.target.surface === 'chat') return { phase: failed(phase, event.message, false) }
+      return { phase: { phase: 'composing', target: phase.target, targetLost: phase.targetLost, notice: event.message } }
 
     case 'FAIL':
       if (
@@ -137,43 +125,34 @@ export function voiceReducer(state: VoiceReducerState, event: VoiceEvent): Voice
         phase.phase !== 'transcribing'
       ) return state
       if (event.runId !== phase.runId) return state
-      return { ...state, phase: failed(phase, event.message, event.retryable ?? false) }
+      return { phase: failed(phase, event.message, event.retryable ?? false) }
 
     case 'RETRY':
       if (phase.phase === 'idle' && phase.failure?.retryable) {
-        return {
-          runCounter: event.runId,
-          phase: { phase: 'transcribing', target: phase.failure.target, runId: event.runId, targetLost: false },
-        }
+        return { phase: { phase: 'transcribing', target: phase.failure.target, runId: event.runId, targetLost: false } }
       }
       if (phase.phase !== 'error') return state
-      return {
-        runCounter: event.runId,
-        phase: { phase: 'transcribing', target: phase.target, runId: event.runId, targetLost: phase.targetLost },
-      }
+      return { phase: { phase: 'transcribing', target: phase.target, runId: event.runId, targetLost: phase.targetLost } }
 
     case 'TARGET_LOST':
       // The SAME state, or the effect that flags this runs forever.
       if (phase.phase === 'idle') return state
       if (phase.targetLost) return state
-      return { ...state, phase: { ...phase, targetLost: true } }
+      return { phase: { ...phase, targetLost: true } }
 
     case 'CONFIRM':
       if (phase.phase !== 'composing' && phase.phase !== 'error') return state
-      return { ...state, phase: IDLE }
+      return { phase: IDLE }
 
     case 'COPY':
       if (phase.phase === 'composing' && phase.targetLost) {
-        return { ...state, phase: IDLE }
+        return { phase: IDLE }
       }
       return state
 
     case 'DISCARD':
       if (phase.phase === 'idle' && !phase.failure) return state
-      return { ...state, phase: IDLE }
-
-    default:
-      return state
+      return { phase: IDLE }
   }
 }
 

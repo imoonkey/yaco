@@ -58,10 +58,10 @@ describe('voiceReducer — single-take lifecycle', () => {
     expect(errored.phase.phase).toBe('error')
     expect(selectErrorMessage(errored.phase)).toBe('Transcription failed. Try again.')
 
-    const retryRunId = errored.runCounter + 1
+    const retryRunId = runId + 1
     const retrying = voiceReducer(errored, { type: 'RETRY', runId: retryRunId })
     expect(retrying.phase.phase).toBe('transcribing')
-    expect(retrying.runCounter).toBe(retryRunId)
+    expect(retrying.phase).toMatchObject({ runId: retryRunId })
   })
 
   it('appends another take from composing, keeping the frozen target', () => {
@@ -70,7 +70,7 @@ describe('voiceReducer — single-take lifecycle', () => {
     const again = voiceReducer(composed, { type: 'START_RECORD', target: TERM /* ignored */, runId: 2 })
     expect(again.phase.phase).toBe('requesting_permission')
     expect(selectTarget(again.phase)).toEqual(TARGET)
-    expect(again.runCounter).toBe(2)
+    expect(again.phase).toMatchObject({ runId: 2 })
   })
 
   it('TARGET_LOST is idempotent — re-flagging an already-lost run is a no-op', () => {
@@ -86,6 +86,12 @@ describe('voiceReducer — single-take lifecycle', () => {
     const lost = voiceReducer(state, { type: 'TARGET_LOST' })
     const composed = voiceReducer(voiceReducer(lost, { type: 'STOP', runId: 1 }), { type: 'TRANSCRIBED', runId: 1 })
     expect(selectInteractionState(composed.phase)).toBe('recoverable')
+  })
+
+  it('a target that is lost while the microphone starts stays lost', () => {
+    let state = voiceReducer(INITIAL_STATE, { type: 'START_RECORD', target: TARGET, runId: 1 })
+    state = voiceReducer(voiceReducer(state, { type: 'TARGET_LOST' }), { type: 'PERMISSION_GRANTED', runId: 1 })
+    expect(state.phase).toEqual({ phase: 'recording', target: TARGET, runId: 1, targetLost: true })
   })
 
   it('CONFIRM closes from composing or error', () => {
