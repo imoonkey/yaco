@@ -284,8 +284,9 @@ describe('session status', () => {
     })
 
     it('come back into the draft when the terminal refuses them', async () => {
-      const { finish } = await deny()
+      const { finish, update } = await deny()
       api.sendToSession.mockRejectedValue(new ApiError(409, { error: 'busy' }))
+      update({ status: 'idle' })
       await finish()
       expect(input().value).toBe('use python')
       expect(screen.getByText('Not sent: busy')).toBeTruthy()
