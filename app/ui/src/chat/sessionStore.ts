@@ -1,6 +1,7 @@
 // Outside the pane, so that a switch of view or tab keeps it. Draft, images, half-made answers and sent
 // messages are also in localStorage: a message that waits in the TUI may be in no log.
 import { useCallback, useSyncExternalStore } from 'react'
+import { storePlace } from './storedPlace'
 import type { FrozenTail, HeldInput, SentMessage, Transcript } from './transcript'
 
 export interface ChatSession {
@@ -123,6 +124,7 @@ export function updateChatSession(handle: string, change: (session: ChatSession)
   write(sentKey(handle), next.sent !== session.sent, toJson(next.sent))
   write(imagesKey(handle), next.images !== session.images, toJson(next.images))
   write(choicesKey(handle), next.choices !== session.choices, choicesJson(next.choices))
+  if (next.place !== session.place) storePlace(handle, next.page?.logId ?? null, next.place)
   next.imagesUnsaved = (next.images.length > 0 && unsaved.has(imagesKey(handle)))
     || (next.sent.some(m => m.images?.length) && unsaved.has(sentKey(handle)))
   sessions.set(handle, next)
@@ -201,8 +203,10 @@ export function renameChatSessions(renames: ReadonlyMap<string, string>, stored:
   for (const listener of listeners) listener()
 }
 
-export const showChatEnd = (handle: string): void =>
+export function showChatEnd(handle: string): void {
+  storePlace(handle, null, null) // A chat that was not open since the reload has it only there.
   updateChatSession(handle, ({ endRequests }) => ({ place: null, endRequests: endRequests + 1 }))
+}
 
 export function useChatSession(handle: string): ChatSession {
   return useSyncExternalStore(subscribe, useCallback(() => getChatSession(handle), [handle]))

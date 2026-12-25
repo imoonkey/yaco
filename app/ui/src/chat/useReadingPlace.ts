@@ -47,11 +47,19 @@ export function useReadingPlace(handle: string, { epoch, items }: Transcript, sc
       height = scroller.getBoundingClientRect().height
     })
     observer.observe(scroller)
-    return () => {
-      observer.disconnect()
+    const save = () => {
       const { frozen, openRows } = shown.current
       const at = frozen && blockAtTop(scroller, height)
       updateChatSession(owner.name, () => ({ place: at && { epoch, frozen, openRows, ...at } }))
+    }
+    // A page that the system ends runs no cleanup, and on a phone it can get no `pagehide`.
+    window.addEventListener('pagehide', save)
+    document.addEventListener('visibilitychange', save)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('pagehide', save)
+      document.removeEventListener('visibilitychange', save)
+      save()
     }
   }, [handle, epoch, place, scrollerRef])
 

@@ -1,0 +1,35 @@
+// @vitest-environment jsdom
+import { beforeEach, expect, it } from 'vitest'
+import { placeIn, storedPlace, storePlace } from '../storedPlace'
+import type { Transcript } from '../transcript'
+
+const place = { epoch: 1, frozen: { end: 90, sent: [{ id: 1, text: 'secret' }] as never, preview: null }, openRows: new Set(['group 20:0']), key: '20:0', top: -12 }
+const page = (start: number, more: Partial<Transcript> = {}): Transcript => ({
+  epoch: 7, logId: 'l', start, end: 200, context: {}, items: [10, 20, 100].filter(at => at >= start).map(at => ({ key: `${at}:0`, ts: null, kind: 'assistant', text: 'x' })), ...more,
+}) as Transcript
+beforeEach(() => sessionStorage.clear())
+
+it('comes back in a new page, with what came later behind the arrow, and stores no text', () => {
+  storePlace('a', 'l', place)
+  expect(JSON.stringify({ ...sessionStorage })).not.toContain('secret')
+  expect(placeIn(page(0), storedPlace('a')!)).toEqual({ ...place, epoch: 7, frozen: { end: 90, sent: [], preview: null } })
+})
+it('waits for the older page that has it', () => {
+  storePlace('a', 'l', place)
+  expect(placeIn(page(50), storedPlace('a')!)).toBe('wait')
+})
+it('is the block that has it now, when more of the log is read', () => {
+  storePlace('a', 'l', place)
+  const tool = (at: number) => ({ key: `${at}:0`, ts: null, kind: 'tool', callId: `${at}`, action: 'run', name: 'Bash' })
+  expect(placeIn(page(0, { items: [tool(10), tool(20)] as never }), storedPlace('a')!)).toMatchObject({ key: '10:0' })
+})
+it('is no place in another log, or in one with nothing left there', () => {
+  storePlace('a', 'l', place)
+  expect(placeIn(page(0, { logId: 'other' }), storedPlace('a')!)).toBeNull()
+  expect(placeIn(page(0, { items: [] }), storedPlace('a')!)).toBeNull()
+})
+it('goes when the user is at the end', () => {
+  storePlace('a', 'l', place)
+  storePlace('a', 'l', null)
+  expect(storedPlace('a')).toBeNull()
+})

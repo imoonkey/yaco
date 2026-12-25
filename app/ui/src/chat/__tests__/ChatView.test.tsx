@@ -11,6 +11,7 @@ import { DEFAULT_WORKSPACE_VOICE } from '../../workspace/context'
 import { dictate } from '../dictation'
 import { getChatSession, renameChatSessions, showChatEnd, updateChatSession } from '../sessionStore'
 import type { LiveTurn } from '../live'
+import { storedPlace, storePlace } from '../storedPlace'
 import type { ChatItem, ChatPage } from '../transcript'
 
 const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn(), fetchSuggestion: vi.fn(), fetchPrompt: vi.fn(), answerPrompt: vi.fn(), fetchComposerCatalog: vi.fn(), fetchSessionFiles: vi.fn(), uploadImage: vi.fn(), uploadUrl: (name: string) => `/u/${name}` }))
@@ -1607,4 +1608,43 @@ it('a session that has ended keeps its last text, says so, and asks the server n
   expect(button('Send').disabled).toBe(true)
   expect(api.fetchChatPage).not.toHaveBeenCalled()
   expect(api.fetchPrompt).not.toHaveBeenCalled()
+})
+
+describe('the reading place after a reload', () => {
+  const items = Array.from({ length: 30 }, (_, n) => item(n * 10, { kind: 'assistant', text: `t${n}` }))
+  const place = { epoch: 0, frozen: { end: 250, sent: [], preview: null }, openRows: new Set<string>(), key: '50:0', top: 0 }
+  const texts = () => messages().queryAllByText(/^t\d+$/).map(row => row.textContent)
+  beforeEach(() => { log = { items, start: 200, end: 300, logId: 'log' } })
+  beforeEach(() => { vi.spyOn(Element.prototype, 'scrollTop', 'get').mockReturnValue(-500) }) // There is no layout here.
+  afterEach(() => { sessionStorage.clear(); vi.restoreAllMocks() })
+
+  it('reads back to it, draws no other place before, and holds what came later', async () => {
+    storePlace('a-1', 'log', place)
+    let answer = () => {}
+    api.fetchChatPage.mockImplementation(async (name: string, cursor: Cursor) => {
+      if (cursor && 'before' in cursor) await new Promise<void>((resolve) => { answer = resolve })
+      return servePage(name, cursor)
+    })
+    mount()
+    await tick(200)
+    expect(screen.queryByTestId('chat-scroller')).toBeNull()
+    await act(async () => answer())
+    await tick(100)
+    expect(texts()).toContain('t5')
+    expect(texts().at(-1)).toBe('t24')
+    expect(button('New messages')).toBeTruthy()
+  })
+  it('opens at the end when that takes too long, or when the user asks for the end', async () => {
+    storePlace('a-1', 'log', place)
+    api.fetchChatPage.mockImplementation(async (name: string, cursor: Cursor) => (cursor && 'before' in cursor ? new Promise(() => {}) : servePage(name, cursor)))
+    mount()
+    await tick(200)
+    expect(screen.queryByTestId('chat-scroller')).toBeNull()
+    await tick(3000)
+    expect(texts().at(-1)).toBe('t29')
+    cleanup()
+    storePlace('a-1', 'log', place)
+    showChatEnd('a-1')
+    expect(storedPlace('a-1')).toBeNull()
+  })
 })

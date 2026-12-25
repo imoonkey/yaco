@@ -16,6 +16,7 @@ import { previewOf } from './preview'
 import { PromptCard, UnsureAnswer } from './PromptCard'
 import { chatOwner, getChatSession, joinDraft, updateChatSession, useChatSession, type ChatSession } from './sessionStore'
 import { hasFailed, isAnswered, isCovered, isPrompt, lastEvent, unsettled, type ChatItem, type Transcript } from './transcript'
+import { placeIn, storedPlace } from './storedPlace'
 import { useChatTranscript } from './useChatTranscript'
 import { useSuggestion } from './useSuggestion'
 import { useTypingAnywhere } from './useTypingAnywhere'
@@ -25,6 +26,8 @@ import type { ChatVoice } from './VoiceTake'
 
 const CONFIRM_MS = 15_000
 const STOP_LOCK_MS = 3000
+/** For the older pages that have the place where the user read before a reload. */
+const RETURN_MS = 2000
 const NO_ITEMS: ChatItem[] = []
 
 /** A `blocked` session must not get any text: a send ends with Enter, and in a permission dialog
@@ -58,11 +61,22 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
   const [nearStart, setNearStart] = useState(false)
   const [wantAll, setWantAll] = useState(false)
   const [opened, setOpened] = useState<{ epoch: number; id: string } | null>(null)
+  const [stored] = useState(() => (lastRead === null ? storedPlace(name) : null))
+  const lost = useRef(stored)
+  const [returning, setReturning] = useState(stored !== null)
+  const readsBack = returning && lastRead !== null
+  const stopReturning = useCallback(() => {
+    lost.current = null
+    setReturning(false)
+  }, [])
   const settle = useCallback((page: Transcript) => {
+    const found = lost.current && placeIn(page, lost.current)
+    if (found !== 'wait') stopReturning()
     updateChatSession(name, s => ({
+      ...(found !== null && found !== 'wait' && { place: found }),
       sent: unsettled(s.sent, page), page, held: s.held && isAnswered(page, s.held) ? null : s.held,
     }))
-  }, [name])
+  }, [name, stopReturning])
   useEffect(() => holdPage(name), [name])
   const { page, live, current, failed } = useChatTranscript(name, {
     cached: lastRead,
@@ -70,11 +84,16 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     busy: status === 'processing' || sent.some(m => m.state !== 'unconfirmed'),
     // What settles a message or the note after a Stop can be logged while the page is
     // away, further back than the newest page.
-    wantOlder: nearStart || (lastRead !== null
+    wantOlder: nearStart || readsBack || (lastRead !== null
       && (sent.some(m => !isCovered(m, lastRead)) || (held !== null && lastRead.start > held.end))),
-    wantAll,
+    wantAll: wantAll || readsBack,
     onRead: settle,
   })
+  useEffect(() => {
+    if (!readsBack) return
+    const timer = setTimeout(stopReturning, RETURN_MS)
+    return () => clearTimeout(timer)
+  }, [readsBack, stopReturning])
 
   const epoch = page?.epoch ?? 0
   const openAgent = opened?.epoch === epoch ? opened.id : null
@@ -115,9 +134,10 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
   useEffect(() => {
     if (seenEndRequests.current === endRequests) return
     seenEndRequests.current = endRequests
+    stopReturning()
     // After the effect: the jump draws the list at once.
     queueMicrotask(() => listRef.current?.jumpToEnd())
-  }, [endRequests])
+  }, [endRequests, stopReturning])
   const send = async (answer?: string) => {
     if (!page || sending || stopping) return
     const [text, files] = answer === undefined ? [draft, images] : [answer, []]
@@ -199,7 +219,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
 
   return (
     <div ref={rootRef} {...drop} data-terminal-surface data-testid="chat-view" className="chat-view h-full w-full flex flex-col" style={{ backgroundColor: 'var(--sol-editor-bg)' }}>
-      {page
+      {page && !returning
         ? (
           <MessageList
             ref={listRef} key={page.epoch} handle={name} page={page} sent={sent} preview={preview} busy={status === 'processing'} turnOpen={working || status === 'blocked'}
