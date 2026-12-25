@@ -262,7 +262,7 @@ Codex by default asks with a tool that does not stop it (`request_user_input_asy
 
 - **All of the text is there, and the buttons come after it** in the same scroll area, so a long command is passed before "Allow once". The card has at most 60% of the height.
 - The buttons are "Allow once" and "Deny", never "always". No button takes the focus and no key is bound. They do nothing for 600 ms after the request appears or becomes answerable.
-- **Words with a denial.** Text that the user types into the empty composer while the card is open changes "Deny" into "Deny and send": when the denial has arrived, that text goes out as a message. A draft or an image from before the card stays, also when the user goes on with it.
+- **Words with a denial.** Text that the user types into the empty composer while the card is open changes "Deny" into "Deny and send": the text becomes a sent message at the tap, its request goes out when the denial has arrived, and it returns to the draft when one of them fails. A draft or an image from before the card stays, also when the user goes on with it.
 - "Deny stops the current turn" is not there for a subagent: only its one call is denied.
 - Without `answerable` the card has the text, the reason and "Open Terminal": for example, a small terminal hides a part of the command. A kind that Chat does not know has the notice of the session and the reason; all file edits of Codex are of that kind.
 - Sending, refusals and doubts are as for a question (`useReply.ts`). -> See: [prompts.md](../../cli/prompts.md#permissions)

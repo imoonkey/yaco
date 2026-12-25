@@ -13,7 +13,7 @@ import { MessageList, type MessageListHandle } from './MessageList'
 import { holdPage, trimClosedPages } from './pageCache'
 import { previewOf } from './preview'
 import { PromptCard, UnsureAnswer } from './PromptCard'
-import { chatOwner, getChatSession, joinDraft, updateChatSession, useChatSession, type ChatOwner, type ChatSession } from './sessionStore'
+import { chatOwner, getChatSession, joinDraft, updateChatSession, useChatSession, type ChatSession } from './sessionStore'
 import { hasFailed, isAnswered, isCovered, isPrompt, lastEvent, unsettled, type ChatItem, type Transcript } from './transcript'
 import { useChatTranscript } from './useChatTranscript'
 import { useSuggestion } from './useSuggestion'
@@ -27,8 +27,6 @@ const NO_ITEMS: ChatItem[] = []
 /** A `blocked` session must not get any text: a send ends with Enter, and in a permission dialog
  * Enter approves the request. */
 const ACCEPTS_TEXT = new Set<SessionStatus>(['starting', 'processing', 'idle'])
-
-const withoutStart = (draft: string, start: string): string => (draft.startsWith(start) ? draft.slice(start.length).trimStart() : draft)
 
 /** Unique over reloads too, because sent messages outlive them. */
 let nextId = Date.now()
@@ -111,16 +109,15 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
     // After the effect: the jump draws the list at once.
     queueMicrotask(() => listRef.current?.jumpToEnd())
   }, [endRequests])
-  /** `words`: the draft at the time of a denial. They stay in it until they go out, and what the user
-   * wrote since stays after that. */
-  const send = async (answer?: string, words?: { text: string; owner: ChatOwner }) => {
+  /** `first`: the message waits for it, as one that is on its way, and comes back when it fails. */
+  const send = async (answer?: string, first?: () => Promise<boolean>) => {
     if (!page || sending || stopping) return
-    const [text, files] = words ? [words.text, []] : answer === undefined ? [draft, images] : [answer, []]
+    const [text, files] = answer === undefined ? [draft, images] : [answer, []]
     const id = nextId++
-    const owner = words?.owner ?? chatOwner(name)
+    const owner = chatOwner(name)
     setError(null)
-    updateChatSession(owner.name, s => ({
-      held: null, unsureAnswer: null, ...(words ? { draft: withoutStart(s.draft, text) } : answer === undefined && { draft: '', images: [], imageError: null }), sent: [...s.sent, { id, text, images: files, state: 'sending', queued: working, logId: page.logId, after: page.end }],
+    updateChatSession(name, s => ({
+      held: null, unsureAnswer: null, ...(answer === undefined && { draft: '', images: [], imageError: null }), sent: [...s.sent, { id, text, images: files, state: 'sending', queued: working, logId: page.logId, after: page.end }],
     }))
     if (answer === undefined) listRef.current?.jumpToEnd()
     const answered = (s: ChatSession) => {
@@ -128,6 +125,10 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
       return s.page ? unsettled(open, s.page) : open
     }
     try {
+      if (first && !await first()) {
+        updateChatSession(owner.name, s => ({ sent: s.sent.filter(m => m.id !== id), draft: joinDraft(text, s.draft) }))
+        return
+      }
       await sendToSession(owner.name, text, files)
       updateChatSession(owner.name, s => ({ sent: answered(s) }))
     } catch (e) {
@@ -152,7 +153,6 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
   const latestSend = useRef(send)
   useEffect(() => { latestSend.current = send })
   const answer = useCallback((text: string) => void latestSend.current(text), [])
-  const sendWords = useCallback((text: string, owner: ChatOwner) => void latestSend.current(undefined, { text, owner }), [])
   const dismiss = useCallback((id: number) => {
     updateChatSession(name, s => ({ sent: s.sent.filter(m => m.id !== id) }))
   }, [name])
@@ -209,7 +209,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
         )}
       {status === 'idle' && page && current && sent.every(m => isCovered(m, page)) && sent.map(m => m.state === 'pending' && <ConfirmTimer key={m.id} handle={name} id={m.id} />)}
       <div className="chat-column w-full shrink-0 flex flex-col gap-2 px-2 pt-1 chat-foot">
-        {status === 'blocked' && <PromptCard session={session} visible={visible} focused={visible && focused} onOpenAgent={setOpenAgent} onSendWords={sendWords} />}
+        {status === 'blocked' && <PromptCard session={session} visible={visible} focused={visible && focused} onOpenAgent={setOpenAgent} onSendAfter={page && !sending && !stopping ? first => void send(undefined, first) : null} />}
         {unsureAnswer !== null && status !== 'blocked' && <UnsureAnswer />}
         {alert && (
           <p role="alert" className="px-1 text-ui-md" style={{ color: 'var(--sol-status-error)' }}>{alert}</p>

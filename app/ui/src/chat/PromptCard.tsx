@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import type { AgentSession, BlockReason } from '../types'
-import { PermissionCard, type SendWords } from './PermissionCard'
+import { PermissionCard, type SendAfter } from './PermissionCard'
 import { PlanCard } from './PlanCard'
 import { OpenTerminal, Reason, type OpenAgent } from './promptParts'
 import { QuestionCard } from './QuestionCard'
@@ -28,10 +28,10 @@ interface PromptCardProps {
   visible: boolean
   focused: boolean
   onOpenAgent: OpenAgent
-  onSendWords: SendWords
+  onSendAfter: SendAfter
 }
 
-export function PromptCard({ session, visible, focused, onOpenAgent, onSendWords }: PromptCardProps) {
+export function PromptCard({ session, visible, focused, onOpenAgent, onSendAfter }: PromptCardProps) {
   const { prompt, reload } = usePrompt(session.name, visible)
   const [answeredId, setAnsweredId] = useState<string | null>(null)
   const { unsureAnswer } = useChatSession(session.name)
@@ -54,7 +54,7 @@ export function PromptCard({ session, visible, focused, onOpenAgent, onSendWords
         : (
           <PermissionCard
             key={prompt.id} handle={session.name} id={prompt.id} permission={permission} prompt={prompt}
-            onAnswered={setAnsweredId} reload={reload} onOpenAgent={onOpenAgent} onSendWords={onSendWords}
+            onAnswered={setAnsweredId} reload={reload} onOpenAgent={onOpenAgent} onSendAfter={onSendAfter}
           />
         )}
     </>

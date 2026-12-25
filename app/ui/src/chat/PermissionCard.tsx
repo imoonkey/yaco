@@ -5,7 +5,7 @@ import { useState } from 'react'
 import type { PromptPermission as AnyPermission } from '../types'
 import { FromSubagent, OpenTerminal, Reason, ScrollDown, type OpenAgent } from './promptParts'
 import { showHidden } from './showHidden'
-import { chatOwner, useChatSession, type ChatOwner } from './sessionStore'
+import { useChatSession } from './sessionStore'
 import { useReply, type ReplyTarget } from './useReply'
 
 type PromptPermission = Exclude<AnyPermission, { kind: 'plan' }>
@@ -18,27 +18,24 @@ const TITLE: Record<PromptPermission['kind'], string> = {
 
 const SIGN: Record<string, string> = { added: '+', removed: '-', context: ' ' }
 
-/** The session can have another name by then. */
-export type SendWords = (text: string, owner: ChatOwner) => void
+/** Sends the draft when `first` gives true. Null while nothing can be sent. */
+export type SendAfter = ((first: () => Promise<boolean>) => void) | null
 
 interface PermissionCardProps extends ReplyTarget {
   permission: PromptPermission
   onOpenAgent: OpenAgent
-  onSendWords: SendWords
+  onSendAfter: SendAfter
 }
 
-export function PermissionCard({ permission, onOpenAgent, onSendWords, ...target }: PermissionCardProps) {
+export function PermissionCard({ permission, onOpenAgent, onSendAfter, ...target }: PermissionCardProps) {
   const { answerable, armed, sending, problem, send } = useReply(target)
   const { agentType, cwd, note } = target.prompt
   const disabled = !armed || sending
   const { draft, images, uploading } = useChatSession(target.handle)
   // Another draft is for later, also when the user goes on with it here.
   const [startsEmpty] = useState(draft.trim() === '' && images.length + uploading === 0)
-  const words = startsEmpty && draft.trim() !== '' ? draft : null
-  const deny = async () => {
-    const owner = chatOwner(target.handle)
-    if (await send({ decision: 'deny' }) && words !== null) onSendWords(words, owner)
-  }
+  const hasWords = startsEmpty && draft.trim() !== '' && onSendAfter !== null
+  const deny = () => send({ decision: 'deny' })
   // The buttons come after the text, so a long command is passed before they are reached.
   return (
     <div role="group" aria-label="Permission request" data-testid="chat-permission" className="chat-blocked chat-question overflow-y-auto overscroll-contain px-3 py-2.5 flex flex-col gap-2">
@@ -63,10 +60,10 @@ export function PermissionCard({ permission, onOpenAgent, onSendWords, ...target
         {answerable && (
           <>
             <button
-              type="button" onClick={() => void deny()} disabled={disabled}
+              type="button" onClick={() => (hasWords ? onSendAfter(deny) : void deny())} disabled={disabled}
               className="chat-plain-button chat-question-button shrink-0 px-3 text-ui-md font-medium cursor-pointer"
             >
-              {words !== null ? 'Deny and send' : 'Deny'}
+              {hasWords ? 'Deny and send' : 'Deny'}
             </button>
             <button
               type="button" onClick={() => void send({ decision: 'allow' })} disabled={disabled}

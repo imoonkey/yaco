@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSession, ChatPrompt } from '../../types'
 import { ApiError } from '../../lib/apiError'
 import { PromptCard } from '../PromptCard'
-import { getChatSession, updateChatSession } from '../sessionStore'
+import { updateChatSession } from '../sessionStore'
 
 const api = vi.hoisted(() => ({ fetchPrompt: vi.fn(), answerPrompt: vi.fn() }))
 vi.mock('../../hooks/useApi', () => api)
@@ -15,7 +15,7 @@ const session: AgentSession = {
   name: 'a-1', provider: 'claude', status: 'blocked', blockReason: 'permission', notice: 'Bash: ls', statusEnteredAt: 't0', project: 'p', summary: '',
 }
 const onOpenAgent = vi.fn()
-const onSendWords = vi.fn()
+const onSendAfter = vi.fn()
 const COMMAND = 'cat > a <<EOF\nrow\nEOF'
 const prompt = (extra: Partial<ChatPrompt> = {}): ChatPrompt => ({
   id: 'p1', permission: { kind: 'command', command: COMMAND, description: 'Write a' }, cwd: '/work', answerable: true, ...extra,
@@ -33,7 +33,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); localStorage.clear() })
 
 async function mount() {
-  render(<PromptCard onSendWords={onSendWords} session={session} onOpenAgent={onOpenAgent} focused visible />)
+  render(<PromptCard onSendAfter={onSendAfter} session={session} onOpenAgent={onOpenAgent} focused visible />)
   await tick()
 }
 
@@ -129,38 +129,31 @@ it.each([
 
 describe('words that are typed while the card is open', () => {
   const type = (draft: string) => act(async () => updateChatSession('a-1', () => ({ draft })))
-  const draft = () => getChatSession('a-1').draft
-  beforeEach(() => { updateChatSession('a-1', () => ({ draft: '', images: [] })); onSendWords.mockReset() })
+  beforeEach(() => { updateChatSession('a-1', () => ({ draft: '', images: [] })); onSendAfter.mockReset() })
 
-  it('go out after the denial, as they were at the tap, and the button says so', async () => {
-    let finish = () => {}
-    api.answerPrompt.mockReturnValue(new Promise<void>(resolve => { finish = resolve }))
+  it('go out after the denial, and the button says so', async () => {
     await mount()
     await tick(600)
-    await type(' use python ')
+    await type('use python')
     expect(buttons()).toEqual(['Open Terminal', 'Deny and send', 'Allow once'])
     fireEvent.click(button('Deny and send'))
-    await type('private note')
-    expect(onSendWords).not.toHaveBeenCalled()
-    finish()
-    await tick()
+    expect(api.answerPrompt).not.toHaveBeenCalled()
+    const first = onSendAfter.mock.calls[0]![0] as () => Promise<boolean>
+    await act(async () => { expect(await first()).toBe(true) })
     expect(api.answerPrompt.mock.calls).toEqual([['a-1', 'p1', { decision: 'deny' }]])
-    expect(onSendWords.mock.calls).toEqual([[' use python ', { name: 'a-1' }]])
-    expect(draft()).toBe('private note')
   })
 
-  it('stay when the denial did not arrive, and with Allow', async () => {
+  it('do not go out with a denial that failed, or with Allow', async () => {
     api.answerPrompt.mockRejectedValueOnce(new ApiError(409, { error: 'busy' }))
     await mount()
     await tick(600)
     await type('use python')
     fireEvent.click(button('Deny and send'))
-    await tick()
-    expect(draft()).toBe('use python')
+    const first = onSendAfter.mock.calls[0]![0] as () => Promise<boolean>
+    await act(async () => { expect(await first()).toBe(false) })
     fireEvent.click(button('Allow once'))
     await tick()
-    expect(onSendWords).not.toHaveBeenCalled()
-    expect(draft()).toBe('use python')
+    expect(onSendAfter).toHaveBeenCalledTimes(1)
   })
 
   it.each([{ draft: 'for later' }, { images: ['a.png'] }])('a draft from before the card stays, also when the user goes on with it: %j', async (before) => {
@@ -170,8 +163,8 @@ describe('words that are typed while the card is open', () => {
     await type('for later, and more')
     fireEvent.click(button('Deny'))
     await tick()
-    expect(onSendWords).not.toHaveBeenCalled()
-    expect(draft()).toBe('for later, and more')
+    expect(api.answerPrompt).toHaveBeenCalledTimes(1)
+    expect(onSendAfter).not.toHaveBeenCalled()
   })
 })
 

@@ -217,38 +217,49 @@ describe('session status', () => {
     const PERMISSION = { id: 'p1', answerable: true, cwd: '/w', permission: { kind: 'command', command: 'ls' } }
     const deny = async () => {
       let finish = () => {}
-      api.answerPrompt.mockReset().mockReturnValue(new Promise<void>(resolve => { finish = resolve }))
+      let fail = (_: unknown) => {}
+      api.answerPrompt.mockReset().mockReturnValue(new Promise<void>((resolve, reject) => { finish = resolve; fail = reject }))
       api.fetchPrompt.mockResolvedValue(PERMISSION)
       const view = mount({ status: 'blocked', blockReason: 'permission' })
       await tick(700)
       type('use python')
       fireEvent.click(button('Deny and send'))
-      return { ...view, finish: async () => { finish(); await tick() } }
+      return { ...view, finish: async () => { finish(); await tick() }, fail: async () => { fail(new ApiError(409, { error: 'busy' })); await tick() } }
     }
 
-    it('go out alone, and what is typed meanwhile stays', async () => {
-      const { finish } = await deny()
-      type('private note')
-      await finish()
-      expect(api.sendToSession.mock.calls).toEqual([['a-1', 'use python', []]])
-      expect(input().value).toBe('private note')
-    })
-
-    it('are in the storage until they go out, and what follows them stays', async () => {
-      const { finish } = await deny()
-      expect(localStorage.getItem('yaco-chat-draft:a-1')).toBe('use python')
-      type('use python\nand later that')
-      await finish()
-      expect(api.sendToSession.mock.calls).toEqual([['a-1', 'use python', []]])
-      expect(input().value).toBe('and later that')
-    })
-
-    it('stay a draft when another message is still on its way', async () => {
-      const { finish } = await deny()
-      act(() => updateChatSession('a-1', () => ({ sent: [{ id: 1, text: 'x', state: 'sending', queued: false, logId: 'log', after: 10 }] })))
-      await finish()
+    it('leave the draft at the tap, and go out one time', async () => {
+      const { finish, update } = await deny()
+      expect(input().value).toBe('')
+      expect(screen.getByTestId('chat-sent').textContent).toContain('use python')
+      expect(localStorage.getItem('yaco-chat-sent:a-1')).toContain('use python') // A reload keeps them.
+      type('user notes')
+      update({ status: 'idle' }) // The state can come before the answer to the denial.
+      enter()
+      await tick()
       expect(api.sendToSession).not.toHaveBeenCalled()
-      expect(input().value).toBe('use python')
+      await finish()
+      expect(api.sendToSession.mock.calls).toEqual([['a-1', 'use python', []]])
+      expect(input().value).toBe('user notes')
+    })
+
+    it('go out one time also when the view was left and opened again', async () => {
+      const { finish, unmount } = await deny()
+      unmount()
+      mount({ status: 'idle' })
+      await tick()
+      type('another')
+      enter()
+      await finish()
+      expect(api.sendToSession.mock.calls).toEqual([['a-1', 'use python', []]])
+    })
+
+    it('come back into the draft when the denial fails', async () => {
+      const { fail } = await deny()
+      type('and more')
+      await fail()
+      expect(api.sendToSession).not.toHaveBeenCalled()
+      expect(screen.queryByTestId('chat-sent')).toBeNull()
+      expect(input().value).toBe('use python\nand more')
     })
 
     it('come back into the draft when the terminal refuses them', async () => {
