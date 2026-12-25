@@ -294,7 +294,7 @@ let registryRun = Promise.resolve()
 async function followRegistry(): Promise<void> {
   const paths = new Set((await loadProjects()).map(p => p.path))
   for (const path of projectWatchers.keys()) {
-    if (!paths.has(path) && !watchedWorktrees.includes(path)) unwatchProject(path)
+    if (!paths.has(path)) unwatchProject(path)
   }
   for (const path of paths) await watchLate(path)
 }
@@ -367,7 +367,9 @@ function closeWatcher(path: string): void {
   gitHomes.delete(path)
 }
 
+/** Not when the folder is also an open worktree of another project. */
 export function unwatchProject(path: string): void {
+  if (watchedWorktrees.includes(path)) return
   closeWatcher(path)
   worktreeScopes.delete(path)
 }

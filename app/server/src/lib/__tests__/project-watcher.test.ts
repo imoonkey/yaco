@@ -67,6 +67,7 @@ import {
   showWorktrees,
   startProjectWatchers,
   stopProjectWatchers,
+  unwatchProject,
   hardVerdict,
   __watchedWorktreesForTests,
 } from '../project-watcher'
@@ -383,6 +384,15 @@ describe('ensureWorktreeWatched', () => {
     await vi.waitFor(() => expect(__watchedWorktreesForTests()).toEqual([a, ...paths.slice(3)]))
     showWorktrees(other, [])
     await vi.waitFor(() => expect(__watchedWorktreesForTests()).toEqual(paths.slice(3)))
+  })
+
+  it('keeps the watch of a worktree when the project of the same folder is removed', async () => {
+    const a = await makeWorktree('a')
+    showWorktrees({}, [{ project: 'p', worktree: a }])
+    unwatchProject(a)
+    mock.signals = []
+    writeFileSync(join(a, 'src', 'app.ts'), 'export const x = 1')
+    await vi.waitFor(() => expect(mock.signals).toContainEqual({ channel: 'filetree', scopes: [{ project: 'p', worktree: a }] }), { timeout: 2000 })
   })
 
   it('leaves no watch of a checkout that later requests closed before it was set', async () => {

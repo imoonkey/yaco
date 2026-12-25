@@ -142,6 +142,7 @@ describe.runIf(process.platform === 'linux')('watchTreeByDirectory', () => {
     kernel.watches = 0
     await start(watchTreeByDirectory)
     expect(watcher!.isCurrent()).toBe(false)
+    expect(watcher!.isComplete()).toBe(false)
   })
 
   it('does not follow a folder that becomes a symlink during the scan', async () => {
@@ -193,6 +194,7 @@ describe.runIf(process.platform === 'linux')('watchTreeByDirectory', () => {
     kernel.watches = 2
     await start(watchTreeByDirectory)
     expect(errors.map(err => err.message)).toEqual([expect.stringContaining('max_user_watches')])
+    expect(watcher!.isComplete()).toBe(false)
     await reports(at('file'), () => write(at('file')))
   })
 })
