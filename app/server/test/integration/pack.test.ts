@@ -215,6 +215,19 @@ describe('the installed server', () => {
     expect((await asset.text()).length).toBeGreaterThan(1000)
   })
 
+  it('serves the fonts that the page and its style name', async () => {
+    const html = await (await fetch(`${baseUrl}/`)).text()
+    const preload = html.match(/<link rel="preload" as="font"[^>]*href="([^"]+)"/)?.[1]
+    const sheets = [...html.matchAll(/\/assets\/[^"']+\.css/g)].map(async ([path]) => (await fetch(`${baseUrl}${path}`)).text())
+    const fonts = [...(await Promise.all(sheets)).join().matchAll(/url\(([^)]+\.woff2)\)/g)].map((m) => m[1]!)
+    expect(fonts).toContain(preload)
+    for (const font of fonts) {
+      const res = await fetch(new URL(font, `${baseUrl}/assets/`))
+      expect([res.status, res.headers.get('content-type')], font).toEqual([200, 'font/woff2'])
+      expect(Buffer.from(await res.arrayBuffer()).toString('latin1', 0, 4), font).toBe('wOF2')
+    }
+  })
+
   it('serves a deep route from the SPA shell', async () => {
     const res = await fetch(`${baseUrl}/some/deep/route`)
     expect(res.status).toBe(200)

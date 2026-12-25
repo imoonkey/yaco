@@ -1,6 +1,5 @@
 /** -> See: doc/main/app/ui/notifications.md */
 
-import { PENDING_SESSION_ID } from './constants'
 import type { YacoEvent, EventInput } from './eventsLog'
 import {
   ACT_TYPES,
@@ -107,6 +106,8 @@ export async function collectEvents(
 export class AttentionEngine {
   private deps: AttentionEngineDeps
   private sessionCache = new Map<string, SessionCacheEntry>()
+  /** The start (`createdAt`) of each live session, under each name that it has or had. */
+  private startByName = new Map<string, string>()
   private taskCache = new Map<string, TaskCacheEntry>()
   private knownGenerations = new Set<string>()
   private liveEdgeGenerations = new Map<string, AttentionType>()
@@ -208,24 +209,24 @@ export class AttentionEngine {
     return pruned
   }
 
-  /** Only when the old state file is gone. The id decides, so a new session with the old name
-   * gets no pin. */
+  /** Only when the old state file is gone. Earlier names count too: a pin can be stored after the
+   * rename. */
   private async movePins(sessions: LiveSession[], pins: Record<string, Set<string>>): Promise<Record<string, Set<string>>> {
     const moved = { ...pins }
     for (const [project, names] of Object.entries(pins)) {
-      const live = sessions.filter(s => s.project === project)
       const renames = new Map<string, string>()
       for (const name of names) {
-        const before = this.sessionCache.get(sKey(project, name))
-        if (!before?.sessionId) continue
-        const same = live.filter(s => s.sessionId === before.sessionId
-          && (s.sessionId !== PENDING_SESSION_ID || s.statusEnteredAt === before.statusEnteredAt))
+        const start = this.startByName.get(sKey(project, name))
+        const same = sessions.filter(s => start && s.project === project && s.createdAt === start)
         if (same.length > 0 && !same.some(s => s.name === name)) renames.set(name, same[0]!.name)
       }
       if (renames.size === 0) continue
       await this.deps.renamePins(project, renames)
       moved[project] = new Set([...names].map(name => renames.get(name) ?? name))
     }
+    const live = new Set(sessions.map(s => s.createdAt))
+    for (const [key, start] of this.startByName) if (!live.has(start)) this.startByName.delete(key)
+    for (const s of sessions) if (s.createdAt) this.startByName.set(sKey(s.project, s.name), s.createdAt)
     return moved
   }
 

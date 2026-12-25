@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useCallback, useEffect } from 'react'
 import { Bell, Volume2, VolumeX } from 'lucide-react'
 import { BadgeCount } from './BadgeCount'
 import { NotificationPanel } from './NotificationPanel'
@@ -14,6 +14,8 @@ export function NotificationBell({
   clear,
   requestPermission,
   voiceReadback,
+  open,
+  onOpenChange,
   size = 15,
 }: {
   snapshot: AttentionSnapshot
@@ -26,9 +28,13 @@ export function NotificationBell({
   requestPermission: () => void
   /** Voice read-back toggle (hidden when the browser has no speechSynthesis). */
   voiceReadback: VoiceReadback
+  open: boolean
+  onOpenChange: (open: boolean) => void
   size?: number
 }) {
-  const [open, setOpen] = useState(false)
+  // The panel tells of a close only at the end of its animation, and a change of project can
+  // unmount the bell before that.
+  useEffect(() => () => onOpenChange(false), [onOpenChange])
 
   // Open/click a Ready (handoff) item acks it — it's a REVIEW the user has now
   // seen. needs-you items self-resolve from live status, so they are not acked.
@@ -42,8 +48,8 @@ export function NotificationBell({
   const handleItemClick = useCallback((item: AttentionItem) => {
     ackReady(item)
     onItemClick(item)
-    setOpen(false)
-  }, [ackReady, onItemClick])
+    onOpenChange(false)
+  }, [ackReady, onItemClick, onOpenChange])
 
   // Mark all read clears both actionable sections in one action: dismiss every
   // currently-surfaced Needs-you (ACT) row by its own generation, and ack every
@@ -63,8 +69,8 @@ export function NotificationBell({
   const toggleOpen = useCallback(() => {
     // First bell interaction is the user gesture that may request OS permission.
     requestPermission()
-    setOpen(v => !v)
-  }, [requestPermission])
+    onOpenChange(!open)
+  }, [requestPermission, onOpenChange, open])
 
   // No box of its own: the two buttons go side by side or below each other, as the host lays out.
   return (
@@ -103,7 +109,7 @@ export function NotificationBell({
             onDismissNeedsYou={dismissNeedsYou}
             onClear={clear}
             onMarkAllRead={handleMarkAllRead}
-            onClose={() => setOpen(false)}
+            onClose={() => onOpenChange(false)}
           />
         )}
       </span>

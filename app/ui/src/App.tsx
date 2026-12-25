@@ -222,6 +222,7 @@ function App() {
   const attention = useAttention(activeTarget, handleNotificationClick, speakItems)
   const { snapshot, ackSession, ackTask, clear, dismissNeedsYou, requestPermission } = attention
 
+  const [bellOpen, setBellOpen] = useState(false)
   const notificationBellProps = {
     snapshot,
     onItemClick: handleNotificationClick,
@@ -231,6 +232,8 @@ function App() {
     clear,
     requestPermission,
     voiceReadback: { supported: speechSupported, enabled: speechEnabled, setEnabled: setSpeechEnabled },
+    open: bellOpen,
+    onOpenChange: setBellOpen,
   }
 
   // Project-list "Mark All Read" (per project, from the sidebar menu). Same contract
@@ -473,8 +476,8 @@ function App() {
       )}
 
       <Toaster
-        // The bottom of a phone has the chat composer and the newest messages.
-        position={isMobile ? 'top-center' : 'bottom-right'}
+        // The bottom of a phone has the chat composer and the newest messages, the top has the open bell.
+        position={!isMobile ? 'bottom-right' : bellOpen ? 'bottom-left' : 'top-center'}
         offset={isMobile ? MOBILE_TOAST_OFFSET : 4}
         mobileOffset={MOBILE_TOAST_OFFSET}
         // As wide as the session list: on a desktop the composer and its Send button stay free.

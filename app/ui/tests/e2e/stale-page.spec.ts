@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
 import { DEVICES, FakeSession, openChat } from './helpers/chat'
 import { createFixtureProject, type FixtureProject } from './helpers/workspace'
@@ -20,7 +20,11 @@ test.afterEach(async () => {
   try { session?.dispose() } finally { await project.dispose() }
 })
 
+/** The page is never idle, so that no part is there before its first use. */
+const loadNothingAhead = (page: Page) => page.addInitScript(() => { window.requestIdleCallback = () => 0 })
+
 test('the switch to Terminal gets the new build and keeps the draft', async ({ page }) => {
+  await loadNothingAhead(page)
   await openChat(page, project, session, 'phone')
   let missing = 0
   await page.route('**/assets/Terminal-*.js', route => (missing++ === 0 ? route.fulfill({ status: 404, body: 'Not found' }) : route.continue()))
@@ -32,19 +36,20 @@ test('the switch to Terminal gets the new build and keeps the draft', async ({ p
   await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue('my draft')
 })
 
-test('the switch to Terminal gets the new build also while another part loads ahead', async ({ page }) => {
-  await page.route('**/assets/MarkdownPreview-*.js', () => new Promise(() => {})) // Never answered.
-  const ahead = page.waitForRequest('**/assets/MarkdownPreview-*.js')
+test('the switch to Tasks gets the new build also while another part loads ahead', async ({ page }) => {
+  await page.route('**/assets/Terminal-*.js', () => new Promise(() => {})) // The first one ahead. Never answered.
+  const ahead = page.waitForRequest('**/assets/Terminal-*.js')
   await openChat(page, project, session, 'phone')
   await ahead
   let missing = 0
-  await page.route('**/assets/Terminal-*.js', route => (missing++ === 0 ? route.fulfill({ status: 404, body: 'Not found' }) : route.continue()))
-  await page.getByRole('button', { name: 'Show terminal' }).tap()
-  await expect(page.locator('.xterm')).toBeVisible()
+  await page.route('**/assets/TaskScreen-*.js', route => (missing++ === 0 ? route.fulfill({ status: 404, body: 'Not found' }) : route.continue()))
+  await page.getByRole('button', { name: 'Tasks', exact: true }).tap()
+  await expect(page.locator('[data-task-screen]')).toBeVisible()
   expect(missing).toBe(2)
 })
 
 test('a file that never loads gives a message and no blank page', async ({ page }) => {
+  await loadNothingAhead(page)
   await openChat(page, project, session, 'phone')
   let missing = 0
   await page.route('**/assets/Terminal-*.js', route => { missing++; return route.fulfill({ status: 404, body: 'Not found' }) })
@@ -55,7 +60,7 @@ test('a file that never loads gives a message and no blank page', async ({ page 
 })
 
 test.describe('the parts that load ahead', () => {
-  const PARTS = ['ChatView', 'MarkdownPreview']
+  const PARTS = ['ChatView', 'DiffTab', 'MarkdownPreview', 'TaskScreen', 'Terminal']
   const partOf = (url: string) => PARTS.find(part => url.includes(`/assets/${part}-`))
 
   test('are there before the first use', async ({ page }) => {
@@ -71,7 +76,7 @@ test.describe('the parts that load ahead', () => {
     page.on('request', request => { if (request.isNavigationRequest()) documents++ })
     await page.route(url => partOf(url.href) !== undefined, route => { failed.push(partOf(route.request().url())!); return route.abort() })
     await page.goto('/')
-    await expect.poll(() => new Set(failed).size, { timeout: 15_000 }).toBe(2)
+    await expect.poll(() => new Set(failed).size, { timeout: 15_000 }).toBe(PARTS.length)
     await page.waitForTimeout(1000)
     expect(documents).toBe(1)
   })

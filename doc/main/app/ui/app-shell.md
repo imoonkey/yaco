@@ -86,7 +86,7 @@ CSS animation (`rhythm-pulse` keyframe in `index.css`) animates opacity for smoo
 ### State
 
 - `yaco-ui-state` stores `{ project }`
-- App-level bridge state: `visibilityReport` and `attachIntent`. The workspace's visibility report (the focused terminal's session + whether that terminal is on screen) derives the `activeTarget` whose Ready items `useAttention` acks (the toast still shows); `attachIntent` routes a clicked attention item to its project + session. `voiceSlot` is the top-bar element the workspace portals `GlobalVoiceControl` into.
+- App-level bridge state: `visibilityReport` and `attachIntent`. The workspace's visibility report (the focused terminal's session + whether that terminal is on screen) derives the `activeTarget` whose "Your turn" items `useAttention` acks (the toast still shows); `attachIntent` routes a clicked attention item to its project + session. `voiceSlot` is the top-bar element the workspace portals `GlobalVoiceControl` into.
 
 ## PWA Shell
 

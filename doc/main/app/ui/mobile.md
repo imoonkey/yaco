@@ -175,7 +175,7 @@ iOS Safari auto-zooms the viewport when an editable element receives focus if it
 
 ## Toasts
 
-In the mobile layouts, toasts come in at the top, below the tab bar and the pane header (`MOBILE_TOAST_OFFSET` in `ui/src/App.tsx`). At the bottom they would cover the newest messages, the "New messages" pill, and Stop and Send of the chat composer. On a desktop they stay at the bottom right, 272 px wide: with the default layout they are over the session list and Send stays free.
+In the mobile layouts, toasts come in at the top, below the tab bar and the pane header (`MOBILE_TOAST_OFFSET` in `ui/src/App.tsx`). At the bottom they would cover the newest messages, the "New messages" pill, and Stop and Send of the chat composer. While the bell is open they come in at the bottom left, so they do not cover its panel. On a desktop they stay at the bottom right, 272 px wide: with the default layout they are over the session list and Send stays free.
 
 ## Overscroll
 

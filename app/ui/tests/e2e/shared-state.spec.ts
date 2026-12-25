@@ -134,7 +134,7 @@ async function readSessionListNames(page: Page, names: string[]): Promise<string
 // the equivalent in the new model: a Ready ("Your turn") item projected from a
 // seeded owned-idle session + its durable `session_idle` event renders in two
 // independent tabs (shared projection); acking the project advances a durable
-// watermark, so after a reload the item has LEFT the Ready section and moved to
+// watermark, so after a reload the item has LEFT the "Your turn" section and moved to
 // Recent (history) in BOTH tabs — and stays there.
 //
 // Ack semantics (server projector, app/server/src/lib/attention-projection.ts):
@@ -183,7 +183,7 @@ test.describe('Shared state: attention', () => {
       // The 340px bell dropdown card. Each section renders a sticky header
       // (`div.sticky`) carrying the exact label, with its rows as following
       // siblings inside the same wrapper. Scope a row lookup to ONE section so we
-      // can tell "in Ready" from "in Recent" — both render the same "Your turn"
+      // can tell "in Your turn" from "in Recent" — both render the same "Your turn"
       // title and the same project. Anchor on the section's header, then take the
       // sibling rows (`div.list-row`) filtered to the unique per-run
       // project name.
@@ -195,8 +195,8 @@ test.describe('Shared state: attention', () => {
           .locator('xpath=following-sibling::div[contains(@class,"list-row")]')
           .filter({ hasText: location })
 
-      // Both tabs project the SAME server state → both show the Ready item in the
-      // Ready section. Assert on THIS run's unique row — anchored on the per-run
+      // Both tabs project the SAME server state → both show the item in the
+      // "Your turn" section. Assert on THIS run's unique row — anchored on the per-run
       // project name (rendered as the row's faint meta), never a global "Your
       // turn" count (parallel specs seed their own Ready items).
       const location = project.name
@@ -204,10 +204,8 @@ test.describe('Shared state: attention', () => {
       await gotoApp(b.page)
       await openBell(a.page)
       await openBell(b.page)
-      await expect(a.page.getByText('Ready', { exact: true })).toBeVisible({ timeout: 5_000 })
-      await expect(b.page.getByText('Ready', { exact: true })).toBeVisible({ timeout: 5_000 })
-      await expect(sectionRow(a.page, 'Ready', location)).toBeVisible()
-      await expect(sectionRow(b.page, 'Ready', location)).toBeVisible()
+      await expect(sectionRow(a.page, 'Your turn', location)).toBeVisible()
+      await expect(sectionRow(b.page, 'Your turn', location)).toBeVisible()
 
       // Tab A acks the project (server stamps a monotonic watermark, durable).
       const status = await a.page.evaluate(async (proj) => {
@@ -221,13 +219,13 @@ test.describe('Shared state: attention', () => {
       expect(status).toBe(204)
 
       // The watermark is durable + shared: a fresh cold feed (reload) in BOTH
-      // tabs surfaces THIS item NOT in Ready but in Recent — and persists there.
+      // tabs surfaces THIS item NOT in "Your turn" but in Recent — and persists there.
       for (const page of [a.page, b.page]) {
         await page.reload()
         await expect(page.locator('button[aria-label="Notifications"]')).toBeVisible({ timeout: 10_000 })
         await page.locator('button[aria-label="Notifications"]').click()
-        // No longer an unacked Ready row…
-        await expect(sectionRow(page, 'Ready', location)).toHaveCount(0)
+        // No longer an unacked "Your turn" row…
+        await expect(sectionRow(page, 'Your turn', location)).toHaveCount(0)
         // …it now lives in Recent (history), durably.
         await expect(sectionRow(page, 'Recent', location)).toBeVisible()
       }

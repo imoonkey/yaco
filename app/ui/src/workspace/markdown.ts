@@ -16,7 +16,7 @@ export function loadMermaid(): Promise<typeof import('mermaid').default> {
   if (!mermaidReady) {
     mermaidReady = import('mermaid').then(
       m => {
-        m.default.initialize({ startOnLoad: false, theme: 'neutral' })
+        m.default.initialize({ startOnLoad: false, theme: 'neutral', fontFamily: '"trebuchet ms", verdana, arial, sans-serif, var(--font-cjk)' })
         return m.default
       },
       (err: unknown) => {

@@ -258,13 +258,17 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
 
   const sessionsByName = new Map(filteredLiveSessions.map(session => [session.name, session]))
 
+  /** An agent can ask and go on with its work: only the bell knows of that question. */
+  const besideWork = (session: AgentSession): string | null =>
+    session.status === 'processing' && sessionsMgr.getSessionWait(session.name)?.kind === 'needs-you' ? 'Has a question' : null
+
   /** The session below a folded parent that asks, and what: one in the bell first, then the
    *  oldest. One that the bell leaves to the parent counts too, because it is hidden here. */
   const hiddenAskOf = (parent: AgentSession): string | null => {
     const [asking] = collectSubtree(filteredLiveSessions, parent.name).slice(1)
       .flatMap((name) => {
         const session = sessionsByName.get(name)
-        const label = session && waitLabel(session)
+        const label = session && (waitLabel(session) ?? besideWork(session))
         if (!label) return []
         const wait = sessionsMgr.getSessionWait(name)
         return [{ text: `${name}: ${label}`, inBell: wait ? 0 : 1, since: wait?.since ?? Date.parse(session.statusEnteredAt ?? '') }]
@@ -272,11 +276,9 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
       .sort((a, b) => a.inBell - b.inBell || a.since - b.since)
     return asking?.text ?? null
   }
-  /** What a row asks besides its own state. An agent can ask and go on with its work. */
-  const askOf = ({ session, hasChildren }: PlacedRow): string | null => {
-    if (session.status === 'processing' && sessionsMgr.getSessionWait(session.name)?.kind === 'needs-you') return 'Has a question'
-    return hasChildren && collapsedSessions.has(session.name) ? hiddenAskOf(session) : null
-  }
+  /** What a row asks besides its own state. */
+  const askOf = ({ session, hasChildren }: PlacedRow): string | null =>
+    besideWork(session) ?? (hasChildren && collapsedSessions.has(session.name) ? hiddenAskOf(session) : null)
 
   // Lineage is built over the visible list (after search), so a parent is always followed
   // by its visible descendants, in the group of its subtree.

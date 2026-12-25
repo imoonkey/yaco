@@ -56,6 +56,7 @@ export interface AttentionSnapshot {
 export interface LiveSession {
   project: string
   name: string
+  createdAt?: string
   sessionId?: string
   status: 'starting' | 'idle' | 'processing' | 'blocked' | 'crashed'
   statusEnteredAt?: string

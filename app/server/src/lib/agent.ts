@@ -46,7 +46,9 @@ function getStateSessionPath(state: AgentSessionState): string | null {
   return normalizeProjectPath(state.sessionPath)
 }
 
-export async function readStateFiles(): Promise<AgentSessionState[]> {
+/** A rename writes the new file and then deletes the old one. So when a listed file is gone, the
+ * list can be too old for the new one, and only a new list has it. */
+export async function readStateFiles(looks = 3): Promise<AgentSessionState[]> {
   let files: string[]
   try {
     files = (await readdir(AGENT_SESSIONS_DIR)).filter(f => f.endsWith('.json'))
@@ -57,15 +59,18 @@ export async function readStateFiles(): Promise<AgentSessionState[]> {
     return []
   }
 
+  let gone = false
   const reads = await Promise.all(files.map(async (file) => {
     try {
       const raw = await readFile(join(AGENT_SESSIONS_DIR, file), 'utf-8')
       return JSON.parse(raw) as AgentSessionState
     } catch (e) {
-      console.warn(`[agent] failed to parse state file ${file}:`, e)
+      if ((e as NodeJS.ErrnoException)?.code === 'ENOENT') gone = true
+      else console.warn(`[agent] failed to parse state file ${file}:`, e)
       return null
     }
   }))
+  if (gone && looks > 1) return readStateFiles(looks - 1)
   const states = reads.filter((s): s is AgentSessionState => s !== null)
   const createdAt = new Map(states.map((s) => [s.handle, s.createdAt]))
   return states.map((state) => {
