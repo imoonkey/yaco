@@ -71,6 +71,13 @@ const buildCompress = (): PluginOption => {
   }
 }
 
+// The files of a worktree are hard links to these: each link made or deleted looks like a change.
+const watchWithoutDependencies = (): PluginOption => ({
+  name: 'watch-without-dependencies',
+  apply: 'build',
+  config: ({ build }) => build?.watch ? { build: { watch: { exclude: /[\\/]node_modules[\\/]/ } } } : undefined,
+})
+
 export default defineConfig({
   // The built UI ships inside `yaco-app` and the server resolves it from that
   // package's root (`app/server/src/package-root.ts`), so vite writes it there
@@ -98,6 +105,7 @@ export default defineConfig({
     tailwindcss(),
     devGzip(),
     buildCompress(),
+    watchWithoutDependencies(),
   ],
   server: {
     host: LISTEN_ADDRESS,
