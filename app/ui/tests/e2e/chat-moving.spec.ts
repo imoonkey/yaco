@@ -324,7 +324,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
 
       test('Cmd+F finds in the whole chat, also what is not drawn, and a second one is that of the browser', async ({ page }) => {
         session.write('user', `the needle of the start\n${Array.from({ length: 12 }, (_, n) => `more ${n}`).join('\n')}`)
-        for (let n = 0; n < 260; n++) session.write(n % 2 ? 'assistant' : 'user', n === 130 ? 'a **nee**dle in the middle' : `message ${n}`)
+        for (let n = 0; n < 260; n++) session.write(n % 2 ? 'assistant' : 'user', n === 131 ? 'a **nee**dle in the middle' : `message ${n}`)
         session.write('assistant', 'the needle of the end')
         await openChat(page, project, session, device)
         await expect(scroller(page).getByText('the needle of the end')).toBeInViewport()
