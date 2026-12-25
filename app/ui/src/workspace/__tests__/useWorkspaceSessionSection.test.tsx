@@ -155,6 +155,27 @@ describe('useWorkspaceSessionSection', () => {
     expect(screen.getByLabelText('1 waiting')).toBeTruthy()
   })
 
+  it('moves the rows below a pointer that rests, until it moves again', () => {
+    vi.useFakeTimers()
+    try {
+      const names = () => screen.getAllByTitle(/^(a|b)$/).map(row => row.textContent)
+      const [a, b] = [makeSession('a', 'idle'), makeSession('b', 'idle')]
+      const { rerender } = render(<Harness sessions={[a, b]} />)
+      const list = screen.getByText('a').closest('.session-row')!.parentElement!
+      fireEvent.pointerEnter(list, { pointerType: 'mouse' })
+      rerender(<Harness sessions={[a, { ...b, status: 'processing' }]} />)
+      act(() => { vi.advanceTimersByTime(2900) })
+      fireEvent.pointerMove(list, { pointerType: 'mouse' })
+      act(() => { vi.advanceTimersByTime(2900) })
+      expect(names()).toEqual(['a', 'b'])
+      act(() => { vi.advanceTimersByTime(200) })
+      expect(names()).toEqual(['b', 'a'])
+      fireEvent.pointerMove(list, { pointerType: 'mouse' })
+      rerender(<Harness sessions={[a, b]} />)
+      expect(names()).toEqual(['b', 'a'])
+    } finally { vi.useRealTimers() }
+  })
+
   it('names the project of a child from elsewhere, below its parent, and does not count its wait', () => {
     const child = { ...makeSession('child', 'blocked', 'lead'), project: 'other' }
     render(<Harness sessions={[child, makeSession('lead', 'processing'), makeSession('asks', 'blocked')]}

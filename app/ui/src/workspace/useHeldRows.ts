@@ -3,10 +3,12 @@ import { holdPlaces, type PlacedRow } from './sessionGroups'
 
 /** The click of a touch comes after the finger has left. */
 const TOUCH_RELEASE_MS = 350
+/** A pointer that rests aims at nothing: the user reads or types elsewhere. */
+const REST_MS = 3000
 const TOUCH_ENDS = ['touchend', 'touchcancel']
 
 /**
- * Keep the places of the rows while a pointer or a finger is on the list, so that a click
+ * Keep the places of the rows while a pointer moves or a finger is on the list, so that a click
  * lands on the session that the user aimed at. `settle` shows a change at once that the user
  * made in the list, and so does a change of `searchText`.
  */
@@ -33,12 +35,19 @@ export function useHeldRows(fresh: PlacedRow[], searchText: string) {
   }, [])
   const settle = useCallback(() => setHeld(current => current && { ...current, rows: [] }), [])
 
+  const holdForMouse = useCallback((event: PointerEvent) => {
+    if (event.pointerType === 'touch') return
+    hold()
+    timer.current = setTimeout(release, REST_MS)
+  }, [hold, release])
+
   // A list that goes away gets no leave event.
   const ref = useCallback(() => release, [release])
   // A scroll ends the pointer of a touch while the finger is still down, so a touch has its own events.
   const holdProps = useMemo(() => ({
     ref,
-    onPointerEnter: (event: PointerEvent) => { if (event.pointerType !== 'touch') hold() },
+    onPointerEnter: holdForMouse,
+    onPointerMove: holdForMouse,
     onPointerLeave: (event: PointerEvent) => { if (event.pointerType !== 'touch') release() },
     onTouchStart: ({ target }: TouchEvent) => {
       hold()
@@ -55,7 +64,7 @@ export function useHeldRows(fresh: PlacedRow[], searchText: string) {
       }
       for (const type of TOUCH_ENDS) target.addEventListener(type, end)
     },
-  }), [ref, hold, release])
+  }), [ref, hold, holdForMouse, release])
 
   return { rows, holdProps, settle }
 }
