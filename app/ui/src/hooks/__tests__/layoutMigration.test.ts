@@ -236,6 +236,21 @@ describe('migration: corrupt or empty input', () => {
     expect(state.panelLayout).toEqual(defaultWorkspacePanelLayout())
     expect(state.layout).toEqual(DEFAULT_LAYOUT)
   })
+
+  it('replaces each broken value of the layout alone, and gives a good one back as the same text', () => {
+    const good = { ...DEFAULT_LAYOUT, showChanges: false, leftSize: 333.5 }
+    seedLayout({ layout: good })
+    expect(JSON.stringify(loadPersistedState(PROJECT).layout)).toBe(JSON.stringify(good))
+    seedLayout({ layout: { ...good, showProjects: 1, showExplorer: 'x', rightSize: 0, searchSize: -5, changesSize: '90', sessionSize: null, unknown: 1 } })
+    expect(JSON.stringify(loadPersistedState(PROJECT).layout)).toBe(JSON.stringify(good))
+  })
+
+  it('takes each tab and each last instance one time, and only what is there', () => {
+    seedLayout({ openTabs: ['a.ts', '', 'a.ts', 3, '\0tasks', 'b.ts'], activeSession: 's', terminalMru: ['gone', 'terminal', 'terminal', 4] })
+    const state = loadPersistedState(PROJECT)
+    expect(allEditorTabs(state.panelLayout.desktop).map((t) => (t.kind === 'editor' ? t.tabId : ''))).toEqual(['a.ts', 'b.ts'])
+    expect(state.terminalMru).toEqual(['terminal'])
+  })
 })
 
 // --- per-key isolation: never disturb sibling keys --------------------------

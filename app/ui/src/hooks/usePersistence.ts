@@ -6,14 +6,11 @@ import {
   type PersistedDraftsByWorktree,
   type PersistedDraftEntry,
   type WorkspaceLayout,
-  type WorkspacePanelLayout,
   type EditorView,
   DEFAULT_LAYOUT,
   isFileTab,
   layoutKey,
   draftsKey,
-  loadStoredSize,
-  dedupeTabs,
 } from './workspaceTypes'
 import {
   defaultWorkspacePanelLayout, normalizeLayout,
@@ -48,30 +45,18 @@ function isGroupShapeTree(node: unknown): boolean {
 }
 
 function parseFlatLayout(pl: Record<string, unknown>): WorkspaceLayout {
-  return {
-    showSidebar: typeof pl.showSidebar === 'boolean' ? pl.showSidebar : DEFAULT_LAYOUT.showSidebar,
-    showRightPanel: typeof pl.showRightPanel === 'boolean' ? pl.showRightPanel : DEFAULT_LAYOUT.showRightPanel,
-    showProjects: typeof pl.showProjects === 'boolean' ? pl.showProjects : DEFAULT_LAYOUT.showProjects,
-    showExplorer: typeof pl.showExplorer === 'boolean' ? pl.showExplorer : DEFAULT_LAYOUT.showExplorer,
-    showSessions: typeof pl.showSessions === 'boolean' ? pl.showSessions : DEFAULT_LAYOUT.showSessions,
-    showChanges: typeof pl.showChanges === 'boolean' ? pl.showChanges : DEFAULT_LAYOUT.showChanges,
-    showTextSearch: typeof pl.showTextSearch === 'boolean' ? pl.showTextSearch : DEFAULT_LAYOUT.showTextSearch,
-    autocompleteEnabled: typeof pl.autocompleteEnabled === 'boolean' ? pl.autocompleteEnabled : DEFAULT_LAYOUT.autocompleteEnabled,
-    leftSize: loadStoredSize(pl.leftSize, DEFAULT_LAYOUT.leftSize),
-    rightSize: loadStoredSize(pl.rightSize, DEFAULT_LAYOUT.rightSize),
-    explorerSize: loadStoredSize(pl.explorerSize, DEFAULT_LAYOUT.explorerSize),
-    searchSize: loadStoredSize(pl.searchSize, DEFAULT_LAYOUT.searchSize),
-    changesSize: loadStoredSize(pl.changesSize, DEFAULT_LAYOUT.changesSize),
-    sessionSize: loadStoredSize(pl.sessionSize, DEFAULT_LAYOUT.sessionSize),
-    projectSize: loadStoredSize(pl.projectSize, DEFAULT_LAYOUT.projectSize),
-  }
+  return Object.fromEntries(Object.entries(DEFAULT_LAYOUT).map(([key, fallback]) => {
+    const value = pl[key]
+    const isValid = typeof value === typeof fallback && (typeof value !== 'number' || (Number.isFinite(value) && value > 0))
+    return [key, isValid ? value : fallback]
+  })) as WorkspaceLayout
 }
 
 function parseEditorView(raw: unknown): EditorView {
   const r = asRecord(raw)
-  const openTabs = dedupeTabs(Array.isArray(r.openTabs)
-    ? (r.openTabs as unknown[]).filter((t): t is string => typeof t === 'string' && !t.startsWith('\0'))
-    : [])
+  const openTabs = Array.isArray(r.openTabs)
+    ? [...new Set(r.openTabs)].filter((t): t is string => typeof t === 'string' && !t.startsWith('\0'))
+    : []
   const activeTab = typeof r.activeTab === 'string' && openTabs.includes(r.activeTab) ? r.activeTab : (openTabs[0] ?? null)
   const previewTab = typeof r.previewTab === 'string' && openTabs.includes(r.previewTab) ? r.previewTab : null
   return { openTabs, activeTab, previewTab }
@@ -87,13 +72,7 @@ function parseOldViews(parsed: Record<string, unknown>): Record<string, EditorVi
 }
 
 function parseMru(raw: unknown, liveIds: ReadonlySet<string>): string[] {
-  if (!Array.isArray(raw)) return []
-  const seen = new Set<string>()
-  const out: string[] = []
-  for (const id of raw) {
-    if (typeof id === 'string' && liveIds.has(id) && !seen.has(id)) { seen.add(id); out.push(id) }
-  }
-  return out
+  return Array.isArray(raw) ? [...new Set(raw)].filter((id): id is string => liveIds.has(id)) : []
 }
 
 function parseTerminalBindings(raw: unknown, orderedTerminalIds: string[]): Record<string, string> {
@@ -124,13 +103,7 @@ function syntheticOldTree(hasTerminal: boolean): Record<string, unknown> {
   return { kind: 'split', id: 'root', axis: 'row', children }
 }
 
-type LoadedTree = {
-  panelLayout: WorkspacePanelLayout
-  terminalBindings: Record<string, string>
-  editorMru: string[]
-  terminalMru: string[]
-  activeGroupId: string
-}
+type LoadedTree = Pick<PersistedState, 'panelLayout' | 'terminalBindings' | 'editorMru' | 'terminalMru' | 'activeGroupId'>
 
 function loadGroupBlob(parsed: Record<string, unknown>, stored: Record<string, unknown>): LoadedTree {
   const panelLayout = normalizeLayout(stored)
@@ -210,17 +183,13 @@ export function loadPersistedState(project: string): PersistedState {
     layout.showRightPanel = sidebars.right
 
     return {
-      terminalBindings: loaded.terminalBindings,
-      editorMru: loaded.editorMru,
-      terminalMru: loaded.terminalMru,
-      activeGroupId: loaded.activeGroupId,
+      ...loaded,
       mobilePane: parsed.mobilePane === 'files' || parsed.mobilePane === 'editor' || parsed.mobilePane === 'tasks' || parsed.mobilePane === 'terminal'
         ? parsed.mobilePane as PersistedState['mobilePane'] : 'files',
       layout,
       recentFiles: Array.isArray(parsed.recentFiles)
         ? (parsed.recentFiles as unknown[]).filter((s): s is string => typeof s === 'string').slice(0, 50)
         : [],
-      panelLayout: loaded.panelLayout,
     }
   } catch {
     return defaultPersistedState()
@@ -481,14 +450,10 @@ export function usePersistence(projectName: string, projectPath: string) {
     return () => {
       window.removeEventListener('pagehide', flush)
       document.removeEventListener('visibilitychange', onVisibility)
+      flush()
+      clearTimeout(layoutTimer.current)
+      clearTimeout(draftsTimer.current)
     }
-  }, [flushLayout, flushDrafts])
-
-  useEffect(() => () => {
-    flushLayout()
-    flushDrafts()
-    clearTimeout(layoutTimer.current)
-    clearTimeout(draftsTimer.current)
   }, [flushLayout, flushDrafts])
 
   const bindSnapshots = useCallback((snapshots: {

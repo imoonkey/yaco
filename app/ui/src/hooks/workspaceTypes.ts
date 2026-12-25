@@ -142,21 +142,6 @@ export function draftsKey(project: string): string {
   return `yaco-drafts:${project}`
 }
 
-export function loadStoredSize(value: unknown, fallback: number): number {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : fallback
-}
-
-export function dedupeTabs(tabs: string[]): string[] {
-  const seen = new Set<string>()
-  const next: string[] = []
-  for (const tab of tabs) {
-    if (!tab || seen.has(tab)) continue
-    seen.add(tab)
-    next.push(tab)
-  }
-  return next
-}
-
 export type LeafNode = {
   kind: 'leaf'
   id: string
