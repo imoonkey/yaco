@@ -1,6 +1,5 @@
-/** One of `--idle`, `--from-start` and `--cursor` is necessary. A default of "from now" could
- * miss a fast answer, and one of "from the start" would replay the old answer of a resumed
- * session. */
+/** The default is `--idle`: "from now" could miss a fast answer, and "from the start" would replay
+ * the old answer of a resumed session. */
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import {
@@ -11,7 +10,7 @@ import {
 } from "./output.ts";
 
 export const WAIT_USAGE =
-  "yaco agent wait <name> (--idle | --from-start | --cursor <token> --offset <bytes>) [--timeout-ms <ms>] [--json]";
+  "yaco agent wait <name> [--idle | --from-start | --cursor <token> --offset <bytes>] [--timeout-ms <ms>] [--json]";
 
 export interface WaitArgs {
   handle: string;
@@ -53,15 +52,12 @@ export function parseWaitArgs(args: string[]): WaitArgs {
   if ([idle, fromStart, hasCursor].filter(Boolean).length > 1) {
     throw new CliError(ErrCode.USAGE, `--idle, --from-start and --cursor are mutually exclusive\nUsage: ${WAIT_USAGE}`);
   }
-  if (idle) return { handle, origin: { kind: "idle" }, timeoutMs };
   if (fromStart) {
     return { handle, origin: { kind: "from-start" }, timeoutMs };
   }
+  if (!hasCursor) return { handle, origin: { kind: "idle" }, timeoutMs };
   if (cursor === undefined || offset === undefined) {
-    throw new CliError(
-      ErrCode.USAGE,
-      `one of these is required: --idle, --from-start, or --cursor <token> --offset <bytes>\nUsage: ${WAIT_USAGE}`,
-    );
+    throw new CliError(ErrCode.USAGE, `--cursor and --offset go together\nUsage: ${WAIT_USAGE}`);
   }
   return { handle, origin: { kind: "cursor", token: cursor, offset }, timeoutMs };
 }

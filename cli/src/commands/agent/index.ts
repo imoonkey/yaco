@@ -57,12 +57,12 @@ const USAGE = `  yaco agent start <provider> ["prompt"] [-n|--name <handle>] [--
   yaco agent interrupt <name>                   (stop the current turn; refuses while a dialog is open)
   yaco agent continue <name>... | --all         (go on after the usage limit: closes its menu, then sends one message;
                                                  --all: each session that stopped there, only for the user)
-  yaco agent wait <name> (--idle | --from-start | --cursor <token> --offset <bytes>) [--timeout-ms <ms>] [--json]
-                                                (--idle: until it does not work any more; prints its last answer)
+  yaco agent wait <name> [--idle | --from-start | --cursor <token> --offset <bytes>] [--timeout-ms <ms>] [--json]
+                                                (until it does not work any more; prints its last answer)
   yaco agent capture <name> [--lines <n>] [--strip-ansi true|false]
   yaco agent list [--all] [--path <p>] [--reconcile] [--json]
                                                 (live sessions only; \`history\` has those that ended too)
-  yaco agent status <name> [--reconcile] [--json]
+  yaco agent status [<name> [--reconcile]] [--json]   (without a name: as list)
   yaco agent whoami [--json]
   yaco agent history [--path <project-path>|--all] [--since <when>] [--grep <text>] [--limit <n>] [--json]
                                                 (old and live sessions; --grep: with this text in a message)
@@ -239,6 +239,11 @@ function parseSubArgs(sub: keyof typeof SUB_FLAGS, argv: string[]): ParsedSubArg
   return parsed;
 }
 
+async function runList({ json, all, path, reconcile }: ParsedSubArgs["options"], opts: { json: boolean }): Promise<Result<unknown>> {
+  const rows = await list({ all, path, reconcile });
+  return dual(json || opts.json, rows, () => renderList(rows, all ? listUnmanaged(rows) : []));
+}
+
 /** Before `--` yaco takes only its own flags; all others also go to the provider. */
 export function parseStartArgs(argv: string[]): {
   provider: string | undefined;
@@ -373,7 +378,7 @@ export async function handleAgent(
     return ok({ help: HELP });
   }
 
-  const sub = argv[0]!;
+  const sub = argv[0] === "ls" ? "list" : argv[0]!;
   const rest = argv.slice(1);
   if (asksForHelp(sub, rest)) return ok({ help: helpOf(sub) });
 
@@ -586,20 +591,14 @@ export async function handleAgent(
           "yaco agent list: --all and --path are mutually exclusive",
         );
       }
-      const { json, all, path, reconcile } = parsed.options;
-      const rows = await list({ all, path, reconcile });
-      return dual(json || opts.json, rows, () => renderList(rows, all ? listUnmanaged(rows) : []));
+      return runList(parsed.options, opts);
     }
 
     case "status": {
       const parsed = parseSubArgs("status", rest);
       const name = parsed.positional[0];
-      if (!name) {
-        throw new CliError(
-          ErrCode.USAGE,
-          "yaco agent status <name> [--reconcile] [--json]. Use `yaco agent list` to enumerate sessions.",
-        );
-      }
+      if (name === undefined && !parsed.options.reconcile) return runList(parsed.options, opts);
+      if (!name) throw new CliError(ErrCode.USAGE, "yaco agent status needs a name here. For all sessions: `yaco agent list --all`");
       const state = await status(name, { reconcile: parsed.options.reconcile });
       return dual(parsed.options.json || opts.json, state, () => renderStatus(state));
     }

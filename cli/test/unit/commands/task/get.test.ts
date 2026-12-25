@@ -34,6 +34,62 @@ function repoWith(tasks: Record<string, unknown>): string {
   return root;
 }
 
+describe("in a folder of the plan", () => {
+  const T1 = { title: "One", state: "ready", workset: "active" };
+
+  it("the task is that of the project, also below a second, empty plan folder", async () => {
+    const repo = realpathSync(repoWith({ t1: T1 }));
+    const bundle = join(repo, ".yaco", "plan", "bundle");
+    mkdirSync(join(bundle, ".yaco", "plan"), { recursive: true });
+    const cwd = vi.spyOn(process, "cwd").mockReturnValue(bundle);
+    try {
+      for (const sub of ["get", "show"]) {
+        const result = await handleTask([sub, "t1"], { json: true });
+        expect(isOk(result) && result.value).toMatchObject({ id: "t1", tasksPath: join(repo, ".yaco/plan/tasks") });
+      }
+    } finally {
+      cwd.mockRestore();
+    }
+  });
+});
+
+describe("with a second project", () => {
+  const at = async (cwd: string, ...args: string[]) => {
+    const spy = vi.spyOn(process, "cwd").mockReturnValue(cwd);
+    try {
+      const result = await handleTask(args, { json: true });
+      return isOk(result) ? (result.value as { tasksPath: string }).tasksPath : null;
+    } finally {
+      spy.mockRestore();
+    }
+  };
+  const nested = (outer: string, inner: string) => {
+    mkdirSync(join(outer, inner, ".yaco/plan/tasks"), { recursive: true });
+    writeFileSync(join(outer, inner, ".yaco/plan/tasks/tasks.json"), JSON.stringify({ t1: { title: "Inner" } }));
+    return join(outer, inner);
+  };
+
+  it.each(["", "src", ".yaco/plan/bundle"])("inside the plan of the first, its folder '%s' reads its own tasks", async (below) => {
+    const inner = nested(realpathSync(repoWith({ t1: { title: "Outer" } })), ".yaco/plan/inner");
+    expect(await at(join(inner, below), "get", "t1")).toBe(join(inner, ".yaco/plan/tasks"));
+  });
+
+  it("without tasks, beside the plan of the first, its plan does not read those of the first", async () => {
+    const outer = realpathSync(repoWith({ t1: { title: "Outer" } }));
+    await expect(at(join(outer, "b/.yaco/plan"), "get", "t1")).rejects.toMatchObject({ message: expect.stringContaining(join(outer, "b/.yaco/plan/tasks")) });
+  });
+
+  it.each(["", "bundle"])("a change from the plan folder '%s' is refused, and makes no second task graph", async (below) => {
+    const repo = realpathSync(repoWith({ t1: { title: "One" } }));
+    const plan = join(repo, ".yaco/plan");
+    execFileSync("git", ["init", "-q", plan]);
+    await expect(at(join(plan, below), "set", "t1", "--data", '{"state":"done"}')).rejects.toMatchObject({
+      code: ErrCode.NOT_FOUND, message: expect.stringContaining(`the plan of ${repo}.`),
+    });
+    expect(existsSync(join(plan, ".yaco"))).toBe(false);
+  });
+});
+
 describe("a task store that is not there", () => {
   it.each([["rm", "t1"], ["attach", "t1", "w-1"], ["detach", "t1", "w-1"], ["archive", "t1"]])("%s makes no plan folder and names --repo", async (...args) => {
     const repo = mkdtempSync(join(tmpdir(), "yaco-task-get-"));

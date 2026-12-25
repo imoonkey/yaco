@@ -39,6 +39,8 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Faster:** the worktree list of a large repository, also of one with the branch `master`, and the history after
   its first opening. The server needs less of the processor while many agents work.
 - The app has the name YACO in the tab and on a phone.
+- **Less guessing for agents.** `yaco agent wait <name>` needs no flag: it waits until the session is idle.
+  `yaco agent status` without a name lists the sessions.
 - **Tasks** show the state of their agent: works, waits for you, crashed, at its limit, or no session, also
   in Gantt and on the phone. The filter counts the tasks of each state, the search finds an agent, a
   worktree or a tag, and the details open the worktree. Running tasks come before ready ones.
@@ -56,6 +58,7 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - `yaco worktree create` works in a clone that has `main` only at `origin`, and beside a tag named `main`.
 - **On a Mac,** a file that was renamed only in its case, or has a name with an accent in the form of the Mac,
   shows its changes. One folder is no longer two projects because of its case.
+- `yaco task get` and `list` in a folder of the plan did not find the tasks of the project.
 - A tick on one acceptance criterion no longer sets the whole task to done.
 - **Your unsaved text.** A save in one window no longer deletes the unsaved text of another window.
 - **Your files stay.** Two files with the same name that you move into one folder together stay two

@@ -1446,10 +1446,12 @@ describe("parseWaitArgs", () => {
     });
   });
 
-  it("requires a handle and an explicit origin", () => {
-    expect(() => parseWaitArgs(["--from-start"])).toThrow(); // no handle
-    expect(() => parseWaitArgs(["h"])).toThrow(); // no origin
-    expect(() => parseWaitArgs(["h", "--json"])).toThrow(); // no origin
+  it("requires a handle", () => {
+    expect(() => parseWaitArgs(["--from-start"])).toThrow();
+  });
+
+  it.each([[["h"]], [["h", "--idle"]], [["h", "--json"]]])("%j waits until the session is idle", (args) => {
+    expect(parseWaitArgs(args)).toEqual({ handle: "h", origin: { kind: "idle" }, timeoutMs: undefined });
   });
 
   it("rejects mixing --from-start with --cursor/--offset", () => {

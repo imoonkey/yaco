@@ -58,14 +58,6 @@ describe("agent list/status surface split", () => {
     expect(Array.isArray(envelope.data)).toBe(true);
   });
 
-  it("`agent status` without a handle exits non-zero with a USAGE error", () => {
-    const r = runCli(["agent", "status", "--json"], { env: { ...process.env, NO_COLOR: "1", ...hermetic() } });
-    expect(r.status).not.toBe(0);
-    const err = JSON.parse((r.stderr ?? "").trim()) as { ok: boolean; error: { code: string } };
-    expect(err.ok).toBe(false);
-    expect(err.error.code).toBe("USAGE");
-  });
-
   it("`agent status <missing> --json` exits non-zero with NOT_FOUND (no ok:true envelope)", () => {
     // Isolate only the sessions dir (no state file for the handle) and keep the
     // real $HOME so tmux can authoritatively confirm the session is dead. The

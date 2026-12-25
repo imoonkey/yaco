@@ -149,7 +149,7 @@ describe("yaco agent <subcommand> --help", () => {
     expect(r.status).toBe(2);
     expect(r.stderr).toMatch(/unknown subcommand: agent inspect\. Use one of: start, send, .*status/);
     expect(r.stderr).not.toContain("hook-event");
-    expect(runCli(["task", "show", "x"]).stderr).toMatch(/Use one of: set, attach, .*get, list/);
+    expect(runCli(["task", "inspect", "x"]).stderr).toMatch(/Use one of: set, attach, .*get, list/);
     expect(runCli(["worktree", "list"]).stderr).toContain("git worktree list");
   });
 
@@ -157,6 +157,16 @@ describe("yaco agent <subcommand> --help", () => {
     const r = run([sub, "nobody", ...(sub === "send" ? ["hi"] : []), "--json"]);
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('"code":"NOT_FOUND"');
+  });
+
+  it.each([["status"], ["ls"]])("%s without a name gives the same rows as list", (sub) => {
+    const r = run([sub, "--json"]);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe(run(["list", "--json"]).stdout);
+  });
+
+  it.each([[["", "--json"]], [["--reconcile", "--json"]]])("status %j is a usage error, not a list", (args) => {
+    expect(run(["status", ...args]).status).toBe(2);
   });
 
   it("keeps the help text that a subcommand has of its own", () => {
@@ -207,13 +217,6 @@ describe("yaco agent <subcommand> --help", () => {
 });
 
 describe("yaco agent wait — origin contract", () => {
-  it("requires an explicit origin (no flags → USAGE)", () => {
-    const r = runCli(["agent", "wait", "some-handle", "--json"], { env: { ...process.env, NO_COLOR: "1" } });
-    expect(r.status).toBe(2);
-    const err = JSON.parse((r.stderr ?? "").trim());
-    expect(err.error.code).toBe("USAGE");
-  });
-
   it("rejects mixing --from-start with --cursor as USAGE", () => {
     const r = runCli(
       ["agent", "wait", "h", "--from-start", "--cursor", "oc1_x", "--offset", "0", "--json"],

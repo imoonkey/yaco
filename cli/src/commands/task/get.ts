@@ -2,7 +2,7 @@ import { type Result } from "../../lib/core/result.ts";
 import { dual } from "../../lib/core/render.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { loadTaskStore, type Task } from "../../lib/core/task/index.ts";
-import { resolveTaskPaths } from "./paths.ts";
+import { readTasksPath } from "./paths.ts";
 
 interface GetOpts {
   json: boolean;
@@ -10,16 +10,16 @@ interface GetOpts {
 }
 
 export async function runGet(id: string, opts: GetOpts): Promise<Result<unknown>> {
-  const paths = resolveTaskPaths(opts.repo);
-  const store = await loadTaskStore(paths.tasksPath);
+  const tasksPath = readTasksPath(opts.repo);
+  const store = await loadTaskStore(tasksPath);
   const task = store.tasks[id];
   if (!task) {
-    throw new CliError(ErrCode.NOT_FOUND, `no task '${id}' in ${paths.tasksPath}`);
+    throw new CliError(ErrCode.NOT_FOUND, `no task '${id}' in ${tasksPath}`);
   }
   const data = {
     id,
     task,
-    tasksPath: paths.tasksPath,
+    tasksPath,
     tasksFile: store.sources.get(id) ?? store.defaultFile,
   };
   return dual(opts.json, data, () => renderTask(id, task));

@@ -26,7 +26,7 @@ import { runGit } from "../../lib/core/worktree/git.ts";
 import { withLock } from "../../lib/core/task/lock.ts";
 import { saveTaskStore } from "../../lib/core/task/store.ts";
 import { taskLockTimeoutMs } from "./lock-timeout.ts";
-import { resolveRepoRoot, resolveTaskPaths } from "./paths.ts";
+import { projectAround, resolveRepoRoot, resolveTaskPaths } from "./paths.ts";
 
 /** A new top-level task gets a folder with this name, and the id is a URL segment. */
 const TASK_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -51,6 +51,7 @@ export async function runSet(id: string, opts: SetOpts): Promise<Result<unknown>
 
   const paths = resolveTaskPaths(opts.repo);
   if (!existsSync(paths.tasksPath)) {
+    if (opts.repo === undefined) assertNotInPlan(process.cwd());
     assertProjectRoot(resolveRepoRoot(opts.repo), paths.tasksPath);
     await applySet(paths.tasksPath, id, data); // A refusal comes before the lock makes the folders.
   }
@@ -104,6 +105,12 @@ export async function runSet(id: string, opts: SetOpts): Promise<Result<unknown>
     },
     () => `${action === "create" ? "created" : "updated"} task '${id}' (${tasksFile})\n`,
   );
+}
+
+function assertNotInPlan(cwd: string): void {
+  const project = projectAround(cwd);
+  if (project === cwd) return;
+  throw new CliError(ErrCode.NOT_FOUND, `${cwd} is in the plan of ${project}. Change its tasks from there, or from the worktree of the task`);
 }
 
 /** The first task of a subfolder would begin a second task graph. */

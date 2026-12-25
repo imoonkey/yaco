@@ -1,5 +1,5 @@
 {
-  "casesDigest": "43c7f10f59d06f0f",
+  "casesDigest": "5e12c5c8828589c8",
   "cases": [
     {
       "id": "help",
@@ -494,13 +494,13 @@
       "id": "err-usage-json",
       "argv": [
         "agent",
-        "status",
+        "capture",
         "--json"
       ],
       "cwd": "root",
       "exitCode": 2,
       "stdout": "",
-      "stderr": "{\"error\":{\"code\":\"USAGE\",\"message\":\"yaco agent status <name> [--reconcile] [--json]. Use `yaco agent list` to enumerate sessions.\"},\"ok\":false}\n",
+      "stderr": "{\"error\":{\"code\":\"USAGE\",\"message\":\"yaco agent capture <name> [--lines <n>]\"},\"ok\":false}\n",
       "durable": {
         "projects.json": "984aafeb8dbc9370",
         "sessions/alpha-1.json": "86d2e30746ac3795",

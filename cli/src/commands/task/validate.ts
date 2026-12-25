@@ -6,7 +6,7 @@ import { err, type Result } from "../../lib/core/result.ts";
 import { dual } from "../../lib/core/render.ts";
 import { loadTaskStore, validateGraph } from "../../lib/core/task/index.ts";
 import { describeLock, type LockStatus } from "../../lib/core/task/lock.ts";
-import { resolveTaskPaths } from "./paths.ts";
+import { readTasksPath } from "./paths.ts";
 
 interface ValidateOpts {
   json: boolean;
@@ -15,8 +15,8 @@ interface ValidateOpts {
 }
 
 export async function runValidate(opts: ValidateOpts): Promise<Result<unknown>> {
-  const paths = resolveTaskPaths(opts.repo);
-  const store = await loadTaskStore(paths.tasksPath);
+  const tasksPath = readTasksPath(opts.repo);
+  const store = await loadTaskStore(tasksPath);
   const tasks = store.tasks;
 
   if (opts.id !== undefined && !(opts.id in tasks)) {
@@ -24,7 +24,7 @@ export async function runValidate(opts: ValidateOpts): Promise<Result<unknown>> 
   }
   const report = validateGraph(tasks, opts.id ? { id: opts.id } : undefined);
 
-  const lock = describeLock(paths.tasksPath);
+  const lock = describeLock(tasksPath);
   const staleLocks = lock.held && lock.sameHost === false ? [lock] : [];
   const localAdvisoryNotes = lock.held && lock.sameHost !== false ? lock.notes ?? [] : [];
 
@@ -50,7 +50,7 @@ export async function runValidate(opts: ValidateOpts): Promise<Result<unknown>> 
     {
       ok: true,
       scope: opts.id ?? "all",
-      tasksPath: paths.tasksPath,
+      tasksPath,
       tasksFile: store.defaultFile,
       lock: lock.held ? (lock as LockStatus) : undefined,
     },
