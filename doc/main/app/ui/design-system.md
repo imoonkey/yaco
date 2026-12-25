@@ -180,7 +180,7 @@ Each px radius is `calc(Npx * var(--round))`, and the `rounded-*` classes follow
 `.markdown-preview` class in `index.css`:
 - Heading hierarchy with bottom borders (h1, h2)
 - Ordered/unordered list markers restored (global reset removes them)
-- Inline code: red foreground (`--sol-code-fg`, `#a31515` in light), light background
+- Inline code: red foreground (`--sol-code-fg`, `#a31515` in light), light background, 0.93em in the preview and in the chat: the x-height of the text beside it
 - Code blocks: `#EEE8D5` background with border, horizontal-only overflow (`overflow-x: auto; overflow-y: hidden`) with `overscroll-behavior-x: contain` so vertical wheel events propagate to the parent
 - Syntax tokens colored to match Solarized scheme
 - Tables wrapped in `.table-scroll` div (`overflow-x: auto`) for horizontal scrolling when content exceeds container width
