@@ -128,7 +128,7 @@ function makeEditorPanelCommands() {
   const actions = {
     setActiveTab: vi.fn(), setMobilePane: vi.fn(),
     updateLayout: vi.fn(),
-    openFileTab: vi.fn(), openPreviewTab: vi.fn(), openPreviewDiffTabByIdIn: vi.fn(),
+    openPreviewTab: vi.fn(), openPreviewDiffTabByIdIn: vi.fn(),
     setJumpRequest: vi.fn(), setShowSearch: vi.fn(),
   } as unknown as WorkspaceRawActions
 

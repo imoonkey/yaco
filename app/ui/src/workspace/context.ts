@@ -16,7 +16,8 @@ export type { WorkspaceData, WorkspaceGitResource, WorkspaceSessionsResource } f
 export type FocusTarget = 'editor' | 'explorer' | 'terminal' | 'tasks'
 
 // `instanceId`: only the matching editor pane takes the jump.
-export type JumpRequest = { key: number; path: string; line: number; scroll?: boolean; instanceId?: string }
+/** Without a line it only gives the focus to the active editor. */
+export type JumpRequest = { key: number; path: string; line?: number; scroll?: boolean; instanceId?: string }
 export type InsertRequest = { text: string; key: number }
 
 export type PanePlacement = { targetId: string; side: SplitSide }
@@ -106,7 +107,6 @@ export type WorkspaceRawActions = {
   setActiveTab: (tab: string) => void
   setMobilePane: (pane: MobilePane) => void
   updateLayout: (patch: Partial<WorkspaceLayout>) => void
-  openFileTab: (path: string) => void
   openPreviewTab: (path: string) => void
   // Opens in the group of a SPECIFIC editor instance, not of the active one.
   openPreviewDiffTabByIdIn: (instanceId: string, tabId: string) => void

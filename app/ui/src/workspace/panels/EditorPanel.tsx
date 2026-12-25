@@ -96,7 +96,7 @@ export function EditorPanel() {
 
   // The same file can be open in two panes, and only the one that the request names may take it.
   const myJump = jumpRequest && jumpRequest.path === activeFilePath
-    && jumpRequest.instanceId === instanceId ? jumpRequest : null
+    && (jumpRequest.line === undefined ? selection.activeEditorId : jumpRequest.instanceId) === instanceId ? jumpRequest : null
   const insert = voice.editorInsert as TargetedInsert | null
   const myInsert = insert && insert.instanceId === instanceId && insert.filePath === activeTab ? insert : null
 
