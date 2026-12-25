@@ -1,7 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { toast } from 'sonner'
-import { errorText } from '../lib/apiError'
-import { toastFailure } from '../lib/write'
+import { useNewWorktree } from '../hooks/useNewWorktree'
 import { ProviderIcon } from './SessionIcons'
 import { agentProviders, getProviderUi } from '../lib/providerUi'
 import { Bot, GitBranch, Check, ChevronDown, Plus, X } from 'lucide-react'
@@ -9,6 +6,7 @@ import type { AgentSession } from '../types'
 import type { WorktreeInfo } from '../hooks/useProjectWorktrees'
 
 interface WorktreePickerProps {
+  projectName: string
   worktrees: WorktreeInfo[]
   activeWorktree: string | null
   sessions: AgentSession[] | null
@@ -17,7 +15,6 @@ interface WorktreePickerProps {
   onOpenChange: (open: boolean) => void
   /** Starts an agent in the selected worktree. */
   onStart: (provider: string) => void
-  onCreate: (name: string) => Promise<{ id: string; reused: boolean }>
 }
 
 const ACCENT_BOX = 'mx-1 mt-1 rounded-md min-h-0 flex flex-col'
@@ -83,44 +80,11 @@ function WorktreeMeta({ wt, sessions }: { wt: WorktreeInfo; sessions: AgentSessi
   )
 }
 
-export function WorktreePicker({ worktrees, activeWorktree, sessions, onSelect, open, onOpenChange, onStart, onCreate }: WorktreePickerProps) {
-  const [newName, setNewName] = useState('')
-  const [creating, setCreating] = useState<{ id?: string } | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const isShownRef = useRef(open)
-  useEffect(() => {
-    isShownRef.current = open
-    return () => { isShownRef.current = false }
-  }, [open])
-  const isListed = worktrees.some(wt => wt.id === creating?.id)
-
-  // Only when the list has it: a selection that is not in the list is taken back.
-  useEffect(() => {
-    if (!isListed) return
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setCreating(null)
-    setNewName('')
-    if (!open) return
-    onSelect(creating!.id!)
-    onOpenChange(false)
-  }, [isListed, creating, open, onSelect, onOpenChange])
-
-  const create = async (e: FormEvent) => {
-    e.preventDefault()
-    const name = newName.trim().toLowerCase().replace(/[\s_]+/g, '-')
-    if (!name || creating) return
-    setCreating({})
-    setError(null)
-    try {
-      const { id, reused } = await onCreate(name)
-      if (reused) toast(`The worktree "${name}" was there already`)
-      setCreating({ id })
-    } catch (e) {
-      setError(errorText(e))
-      if (!isShownRef.current) toastFailure(`make the worktree "${name}"`, e)
-      setCreating(null)
-    }
-  }
+export function WorktreePicker({ projectName, worktrees, activeWorktree, sessions, onSelect, open, onOpenChange, onStart }: WorktreePickerProps) {
+  const { name, error, isCreating, setName, create } = useNewWorktree({
+    project: projectName, worktrees, activeWorktree, open,
+    onMade: (id) => { onSelect(id); onOpenChange(false) },
+  })
 
   if (worktrees.length === 0) return null
 
@@ -189,14 +153,14 @@ export function WorktreePicker({ worktrees, activeWorktree, sessions, onSelect, 
       )}
 
       {open && (
-        <form onSubmit={create} className="flex shrink-0 items-center gap-1.5 h-[24px] pointer-coarse:h-[36px] mx-1 mt-1 px-1.5 text-ui-md">
+        <form onSubmit={e => { e.preventDefault(); create() }} className="flex shrink-0 items-center gap-1.5 h-[24px] pointer-coarse:h-[36px] mx-1 mt-1 px-1.5 text-ui-md">
           <Plus size={11} className="shrink-0 opacity-60" />
           <input
             aria-label="Name of the new worktree"
             placeholder="New worktree: name"
-            value={newName}
-            readOnly={creating !== null}
-            onChange={e => { setNewName(e.target.value); setError(null) }}
+            value={name}
+            readOnly={isCreating}
+            onChange={e => setName(e.target.value)}
             autoCapitalize="none"
             autoComplete="off"
             spellCheck={false}
@@ -204,14 +168,14 @@ export function WorktreePicker({ worktrees, activeWorktree, sessions, onSelect, 
             className="flex-1 min-w-0 bg-transparent outline-none"
             style={{ color: 'var(--sol-text-dark)', fontFamily: 'var(--font-mono)', letterSpacing: '-0.01em' }}
           />
-          {newName.trim() && (
+          {name.trim() && (
             <button
               type="submit"
-              disabled={creating !== null}
+              disabled={isCreating}
               className="shrink-0 px-1.5 pointer-coarse:h-[28px] pointer-coarse:px-3 rounded-sm text-ui-sm cursor-pointer disabled:cursor-default disabled:opacity-60 hover:bg-sol-hover-bg"
               style={{ border: '1px solid var(--sol-border)', color: 'var(--sol-text)' }}
             >
-              {creating ? 'Creating…' : 'Create'}
+              {isCreating ? 'Creating…' : 'Create'}
             </button>
           )}
         </form>

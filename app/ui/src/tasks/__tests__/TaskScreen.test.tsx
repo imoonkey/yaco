@@ -481,4 +481,20 @@ describe('start an agent on a task', () => {
     fireEvent.doubleClick(row('s')!)
     expect(inPanel().getByRole<HTMLButtonElement>('button', { name: 'Start Claude' }).disabled).toBe(true)
   })
+
+it('locks Start for each task until its own start ends', async () => {
+  tasks = { a: task(null, 'A'), b: task(null, 'B') }
+  const ends: Record<string, () => void> = {}
+  const onStartAgent = vi.fn((_provider: string, { id }: { id: string }) => new Promise<void>((resolve) => { ends[id] = resolve }))
+  await open(undefined, { agentLooks: new Map(), onStartAgent })
+  const start = (id: string) => {
+    fireEvent.doubleClick(row(id)!)
+    return inPanel().getByRole<HTMLButtonElement>('button', { name: 'Start Claude' })
+  }
+  fireEvent.click(start('a'))
+  fireEvent.click(start('b'))
+  await act(async () => ends.b())
+  expect(start('b').disabled).toBe(false)
+  expect(start('a').disabled).toBe(true)
+})
 })
