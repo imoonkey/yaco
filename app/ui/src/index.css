@@ -845,8 +845,6 @@
   font-family: var(--font-mono); font-size: var(--text-ui-md); line-height: var(--lh-normal); color: var(--sol-text-dark);
   white-space: pre-wrap; overflow-wrap: anywhere; padding-left: 8px; border-left: 2px solid var(--sol-text-dim);
 }
-.chat-permission-old { border-color: var(--sol-red); }
-.chat-permission-new { border-color: var(--sol-diff-add); }
 .chat-question-button { height: 32px; }
 @media (pointer: coarse) { .chat-question-button { height: 44px; } }
 .chat-choice { min-height: 32px; padding-block: 5px; line-height: var(--lh-tight); overflow-wrap: anywhere; white-space: pre-wrap; background: var(--sol-editor-bg); }

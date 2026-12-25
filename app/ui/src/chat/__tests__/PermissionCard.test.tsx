@@ -115,12 +115,16 @@ it('says that a command runs in the background, and its time limit', async () =>
   expect(card().textContent).toContain('Time limit: 600 s')
 })
 
-it('shows both sides of an edit, and that one is empty', async () => {
-  api.fetchPrompt.mockResolvedValue(prompt({ permission: { kind: 'edit', path: '/work/a.txt', before: 'one\ntwo', after: '' } }))
+it.each([
+  ['a line between others', 'one\ntwo', 'one\nnew\ntwo', [' one', '+new', ' two']],
+  ['all of it', 'one\ntwo', '', ['-one', '-two']],
+  ['a first text', '', 'one', ['+one']],
+  ['only the end of the last line', 'one', 'one\n', [' one', '+']],
+])('shows each line of an edit with its sign: %s', async (_name, before, after, lines) => {
+  api.fetchPrompt.mockResolvedValue(prompt({ permission: { kind: 'edit', path: '/work/a.txt', before, after } }))
   await mount()
   expect(card().textContent).toContain('/work/a.txt')
-  expect(card().textContent).toContain('Old textone\ntwo')
-  expect(card().textContent).toContain('New text: nothing')
+  expect([...card().querySelectorAll('[data-line]')].map(line => line.textContent)).toEqual(lines)
 })
 
 describe('words that are typed while the card is open', () => {
