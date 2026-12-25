@@ -13,7 +13,7 @@ import { getChatSession, renameChatSessions, showChatEnd, updateChatSession } fr
 import type { LiveTurn } from '../live'
 import type { ChatItem, ChatPage } from '../transcript'
 
-const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn(), fetchSuggestion: vi.fn(), fetchPrompt: vi.fn(), answerPrompt: vi.fn(), fetchComposerCatalog: vi.fn(), fetchSessionFiles: vi.fn(), uploadImage: vi.fn(), uploadUrl: (name: string) => `/u/${name}` }))
+const api = vi.hoisted(() => ({ fetchChatPage: vi.fn(), sendToSession: vi.fn(), interruptSession: vi.fn(), fetchSuggestion: vi.fn(), fetchPrompt: vi.fn(), answerPrompt: vi.fn(), fetchMenu: vi.fn(), closeMenu: vi.fn(), fetchComposerCatalog: vi.fn(), fetchSessionFiles: vi.fn(), uploadImage: vi.fn(), uploadUrl: (name: string) => `/u/${name}` }))
 vi.mock('../../hooks/useApi', () => api)
 
 const signals = vi.hoisted(() => new Set<(event: { data: string }) => void>())
@@ -89,6 +89,8 @@ beforeEach(() => {
   api.interruptSession.mockReset().mockResolvedValue({ inputHeld: false })
   api.fetchSuggestion.mockReset().mockResolvedValue(null)
   api.fetchPrompt.mockReset().mockResolvedValue(null)
+  api.fetchMenu.mockReset().mockResolvedValue(null)
+  api.closeMenu.mockReset().mockResolvedValue(undefined)
   api.fetchComposerCatalog.mockReset().mockResolvedValue({ skillPrefix: '/', filePrefix: '@', commands: [], skills: [], builtins: [] })
   api.fetchSessionFiles.mockReset().mockResolvedValue([])
 })
@@ -306,6 +308,44 @@ describe('session status', () => {
     await tick()
     expect(screen.getByRole('alert').textContent).toBe('Could not stop: no pane')
   })
+  it('a menu of the terminal can be closed, or opened there', async () => {
+    api.fetchMenu.mockResolvedValue({ closes: true })
+    mount()
+    await tick()
+    type('/usage')
+    enter()
+    await tick()
+    expect(screen.getByTestId('chat-terminal-note').textContent).toMatch(/^A menu is open in Terminal/)
+    expect(button('Open Terminal')).toBeTruthy()
+    api.fetchMenu.mockResolvedValue(null)
+    fireEvent.click(button('Close it'))
+    await tick()
+    expect(api.closeMenu).toHaveBeenCalledWith('a-1')
+    expect(screen.queryByTestId('chat-terminal-note')).toBeNull()
+  })
+  it('offers no Close when Escape does not surely close the menu, and says that a message was refused', async () => {
+    api.sendToSession.mockRejectedValue(new ApiError(409, { error: 'a dialog can be open there' }))
+    api.fetchMenu.mockResolvedValue({ closes: false })
+    mount()
+    await tick()
+    type('go on')
+    enter()
+    await tick()
+    expect(screen.getByRole('alert').textContent).toBe('A menu is open in TerminalNot sent: a dialog can be open there')
+    expect(screen.queryByRole('button', { name: 'Close it' })).toBeNull()
+    expect(input().value).toBe('go on')
+    api.fetchMenu.mockResolvedValue(null)
+    await tick(2100)
+    expect(screen.queryByTestId('chat-terminal-note')).toBeNull()
+  })
+  it('looks for a menu after a command and a refusal, not after a message', async () => {
+    mount()
+    await tick()
+    type('go on')
+    enter()
+    await tick(10_000)
+    expect(api.fetchMenu).not.toHaveBeenCalled()
+  })
   it('says why a Stop was refused', async () => {
     api.interruptSession.mockRejectedValue(new ApiError(409, { error: 'a dialog can be open there' }))
     mount({ status: 'processing' })
@@ -449,7 +489,7 @@ describe('sending', () => {
   })
   it.each([
     ['run the tests', 'Queued', 'Not confirmed. Check Terminal.'],
-    ['/model', 'Queued · Menus open in Terminal', 'Sent. See Terminal for the result.'],
+    ['/model', 'Queued', 'Sent. See Terminal for the result.'],
   ])('%j is unconfirmed after 15 s of idle, not while the agent works, and can be dismissed', async (text, waiting, given) => {
     const { update } = mount({ status: 'processing' })
     await tick()
@@ -583,6 +623,7 @@ describe('a message that waits its turn', () => {
     fireEvent.click(button('Stop'))
     await tick()
     expect(screen.getByRole('alert').textContent).toMatch(/input box in Terminal holds unsent text/)
+    expect(button('Open Terminal')).toBeTruthy()
     expect(screen.queryByText(/^Working/)).toBeNull()
     log = { ...log, items: [...log.items, user(10, 'write a poem'), item(12, INFO), item(14, TURN_END)], end: 20 } // Logged after the Stop.
     await tick(4000)
@@ -594,6 +635,24 @@ describe('a message that waits its turn', () => {
     enter()
     await tick()
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('a message that is refused after such a Stop does not show Working again', async () => {
+    api.interruptSession.mockResolvedValue({ inputHeld: true })
+    api.sendToSession.mockRejectedValue(new ApiError(409, { error: 'the input box holds unsent text' }))
+    const prompt = user(10, 'write a poem')
+    log = { ...log, items: [prompt], end: 20 }
+    mount({ status: 'processing' })
+    await tick()
+    fireEvent.click(button('Stop'))
+    await tick()
+    type('go on')
+    enter()
+    await tick()
+    expect(screen.getByRole('alert').textContent).toBe('Not sent: the input box holds unsent text')
+    expect(button('Open Terminal')).toBeTruthy()
+    expect(screen.queryByText(/^Working/)).toBeNull()
+    expect(input().value).toBe('go on')
   })
 })
 

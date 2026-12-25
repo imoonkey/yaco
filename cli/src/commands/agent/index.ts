@@ -15,6 +15,7 @@ import { answer, parseAnswerRequest } from "./answer.ts";
 import { ask, ASK_USAGE, renderAsks } from "./ask.ts";
 import { askParent } from "./ask-parent.ts";
 import { interrupt } from "./interrupt.ts";
+import { closeMenu } from "./close-menu.ts";
 import { continueStopped } from "./continue.ts";
 import { capture } from "./capture.ts";
 import { kill, killAll } from "./kill.ts";
@@ -57,6 +58,7 @@ const USAGE = `  yaco agent start <provider> ["prompt"] [-n|--name <handle>] [--
   ${ASK_USAGE}
   yaco agent ask-parent <name>                  (the app: tell the parent of a session about its permission request)
   yaco agent interrupt <name>                   (stop the current turn; refuses while a dialog is open)
+  yaco agent close-menu <name>                  (one Escape to a menu that says that Escape closes it)
   yaco agent continue <name>... | --all         (go on after the usage limit: closes its menu, then sends one message;
                                                  --all: each session that stopped there, only for the user)
   yaco agent wait <name> [--idle | --from-start | --cursor <token> --offset <bytes>] [--timeout-ms <ms>] [--json]
@@ -121,7 +123,7 @@ function helpOf(sub: string): string {
 
 /** Subcommands without a help text of their own, where `--help` is a flag at any place. */
 const HELP_ANYWHERE = new Set([
-  "answer", "ask", "ask-parent", "capture", "continue", "interrupt", "kill", "list", "mark-crashed", "rename", "status", "whoami",
+  "answer", "ask", "ask-parent", "capture", "close-menu", "continue", "interrupt", "kill", "list", "mark-crashed", "rename", "status", "whoami",
 ]);
 
 /** `send` passes text on: after its first argument, `--help` is a part of the message. `start`
@@ -195,6 +197,7 @@ const SUB_FLAGS = {
   answer: ["--stdin"],
   "ask-parent": [],
   interrupt: [],
+  "close-menu": [],
   continue: ["--all"],
   capture: ["--lines", "--strip-ansi", "--wait"],
   kill: ["--all", "--if-unused"],
@@ -511,6 +514,18 @@ export async function handleAgent(
         parsed.options.json || opts.json,
         { interrupted },
         () => (interrupted ? `interrupted ${name}\n` : `${name} is not processing; nothing to interrupt\n`),
+      );
+    }
+
+    case "close-menu": {
+      const parsed = parseSubArgs("close-menu", rest);
+      const name = parsed.positional[0];
+      if (!name || parsed.positional.length !== 1) throw new CliError(ErrCode.USAGE, "yaco agent close-menu <name>");
+      const closed = await closeMenu(name);
+      return dual(
+        parsed.options.json || opts.json,
+        { closed },
+        () => (closed ? `${name} shows its input box\n` : `${name} still shows a menu\n`),
       );
     }
 

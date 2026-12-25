@@ -152,3 +152,8 @@ export interface HistorySession {
   cwd: string
   liveSessionName: string | null
 }
+
+/** A menu of the TUI that Chat does not show. `closes`: Escape closes it. */
+export interface OpenMenu {
+  closes: boolean
+}

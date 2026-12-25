@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { UPLOAD_MAX_BYTES, UPLOAD_MAX_PER_MESSAGE } from '../lib/constants'
 import { getHistory } from '../lib/history'
-import { answerAgentSession, closeAgentSession, continueStoppedSessions, interruptAgentSession, readSessionsFromStateFiles, readSessionTree, readAllSessionsFromStateFiles, readStateFiles, renameAgentSession, sendToSession, openAgentSession, takesInputNow, type AgentSessionState } from '../lib/agent'
+import { answerAgentSession, closeAgentSession, continueStoppedSessions, closeAgentMenu, interruptAgentSession, readSessionsFromStateFiles, readSessionTree, readAllSessionsFromStateFiles, readStateFiles, renameAgentSession, sendToSession, openAgentSession, takesInputNow, type AgentSessionState } from '../lib/agent'
 import { YacoCommandError, failFromCliError } from '../lib/yaco-cli'
 import { loadProjects } from '../lib/projects'
 import { computeProjectSessionCounts } from '../lib/session-counts'
@@ -24,6 +24,7 @@ import { leaseLiveText, liveTextOf } from '../lib/live-text-lease'
 import { isPathDescendantOrEqual, resolveProjectForPath } from 'yaco-cli/core/agent'
 import { readComposer } from 'yaco-cli/core/agent/composer'
 import { hasTypedInput, suggestedReply, suggestsReplies } from 'yaco-cli/core/agent/input-box'
+import { readMenu } from 'yaco-cli/core/agent/menu'
 import type { LiveText } from 'yaco-cli/core/agent/live-text'
 import { readLiveTurn, runningToolsDir, type LiveTurn } from 'yaco-cli/core/agent/live'
 import { readPromptView } from 'yaco-cli/core/agent/prompts'
@@ -360,6 +361,25 @@ app.get('/:handle/suggestion', withState, async (c) => {
     return c.json({ text: suggestedReply(await captureSessionScreen(c.req.param('handle')), state.provider) })
   } catch (e) {
     return fail(c, 500, e instanceof Error ? e.message : String(e))
+  }
+})
+
+app.get('/:handle/menu', withState, async (c) => {
+  const { state } = c.var
+  if (state.status !== 'idle' && state.status !== 'processing') return c.json({ menu: null })
+  try {
+    return c.json({ menu: readMenu(await captureSessionScreen(c.req.param('handle')), state.provider) })
+  } catch (e) {
+    return fail(c, 500, e instanceof Error ? e.message : String(e))
+  }
+})
+
+app.post('/:handle/close-menu', withState, async (c) => {
+  try {
+    await closeAgentMenu(c.req.param('handle'))
+    return c.json({})
+  } catch (e) {
+    return failKeys(c, e)
   }
 })
 

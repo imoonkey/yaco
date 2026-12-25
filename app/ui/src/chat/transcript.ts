@@ -254,6 +254,8 @@ export const isCovered = (message: SentMessage, page: ChatPage): boolean =>
 
 /** With an image it is a message, maybe about a path: only its own record settles it. */
 export const isCommand = ({ text, images }: SentMessage): boolean => text.startsWith('/') && !images?.length
+/** Of the TUI, or of its shell. */
+export const isCommandText = (text: string): boolean => /^[/!]/.test(text)
 
 export const IMAGE_MARK = /(\[Image #\d+\])/
 /** The marks at the end say no more than the pictures beside them. */

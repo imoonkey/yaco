@@ -7,6 +7,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleAgent } from "../../../src/commands/agent/index.ts";
+import { closeMenu } from "../../../src/commands/agent/close-menu.ts";
 import { interrupt } from "../../../src/commands/agent/interrupt.ts";
 import { rename } from "../../../src/commands/agent/rename.ts";
 import { sendExclusive } from "../../../src/commands/agent/send.ts";
@@ -37,7 +38,7 @@ const recorded = (name: string) => (existsSync(at(name)) ? readFileSync(at(name)
 const show = (text: string) => writeFileSync(at("screen"), text);
 /** The screen after the next `paste-buffer`, or after the n-th, or with `capture` after the
  *  next look. */
-const showAfter = (event: "paste" | "enter" | "clear" | `paste-${number}` | "capture", text: string) => writeFileSync(at(`screen-after-${event}`), text);
+const showAfter = (event: "paste" | "enter" | "clear" | "escape" | `paste-${number}` | "capture", text: string) => writeFileSync(at(`screen-after-${event}`), text);
 
 const STATE: SessionState = {
   handle: "worker", provider: "claude", sessionPath: "/tmp/guarded-input", pid: 0, sessionId: "s",
@@ -66,7 +67,7 @@ while [ $# -gt 0 ] && [ "$1" != ";" ]; do last=$1; shift; done
 case "$name" in
   capture-pane) look ;;
   paste-buffer) cat buffer >> pasted; echo >> pasted; echo paste >> keys; draft; next paste; next "paste-$(grep -c paste keys)" ;;
-  send-keys) echo "$last" >> keys; [ "$last" != Enter ] || { enter; next enter; }; [ "$last" != C-u ] || { enter; next clear; } ;;
+  send-keys) echo "$last" >> keys; [ "$last" != Enter ] || { enter; next enter; }; [ "$last" != C-u ] || { enter; next clear; }; [ "$last" != Escape ] || next escape ;;
   load-buffer) cat > buffer ;;
   rename-session) touch "live-$last" ;;
   has-session) [ "$last" = "=worker:" ] || { name=\${last#=}; [ -e "live-\${name%:}" ] || exit 1; } ;;
@@ -136,6 +137,38 @@ it.each([["claude", "btw-wide"], ["claude", "btw-answer-narrow"], ["codex", "sid
     expect(recorded("keys")).toEqual([]);
     expect(readState("worker")!.status).toBe("idle");
   });
+
+describe("close-menu", () => {
+  beforeEach(() => writeState({ ...STATE, status: "idle" }));
+
+  it("sends one Escape, and says if the box is back", async () => {
+    show(screen("dialog/claude-menu-usage"));
+    showAfter("escape", screen("box/claude-empty-wide"));
+    expect(await closeMenu("worker")).toBe(true);
+    expect(recorded("keys")).toEqual(["Escape"]);
+    show(screen("dialog/claude-menu-usage"));
+    expect(await closeMenu("worker")).toBe(false);
+  });
+
+  it("sends nothing when the box is open", async () => {
+    show(screen("box/claude-empty-wide"));
+    expect(await closeMenu("worker")).toBe(true);
+    expect(recorded("keys")).toEqual([]);
+  });
+
+  it.each(["claude-menu-login", "claude-perm-bash", "claude-btw-wide", "claude-menu-config"])("sends nothing to %s", async (name) => {
+    show(screen(`dialog/${name}`));
+    await expect(closeMenu("worker")).rejects.toEqual(CONFLICT);
+    expect(recorded("keys")).toEqual([]);
+  });
+
+  it("sends nothing to a session that waits for an answer", async () => {
+    writeState({ ...STATE, status: "blocked", blockReason: "permission" });
+    show(screen("dialog/claude-menu-usage"));
+    await expect(closeMenu("worker")).rejects.toEqual(CONFLICT);
+    expect(recorded("keys")).toEqual([]);
+  });
+});
 
 describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
   const state = { ...STATE, provider };

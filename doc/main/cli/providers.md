@@ -419,6 +419,14 @@ typed text has an explicit colour. Shell mode counts as typed text.
 A screen with no box is neither empty nor typed. A Codex draft that starts with two
 blank lines reads as empty.
 
+## Menus
+
+`providers/menu.ts` (`readMenu`) reads a menu or panel of the TUI that no hook reports, such as `/usage`: the input box is away and the screen is not empty. Null means that the box is open. `closes` is true only when the last rows of the menu itself say `esc to close`, `esc to cancel` or the same words of Codex. "esc back" is not enough, because it can lead to another menu. It is never true for a permission, a plan, a question or a login, also not when only their words are known and their shape is not.
+
+`yaco agent close-menu <name>` sends one Escape to such a menu after a fresh look under the send lock, and waits up to 2 s for the input box. Anything else gets no key and a CONFLICT.
+
+The side question of Claude (`/btw`) leaves the box of the main chat on the screen. Its last row, "esc to go back · …", tells that it has the keys: the box then counts as away.
+
 ## Composer
 
 `providers/composer.ts` tells what a message can name: `readComposer(provider, cwd)` gives `{skillPrefix, filePrefix, commands, skills, builtins}`, or null for a provider without rules. A test fails if a registered provider has none.
