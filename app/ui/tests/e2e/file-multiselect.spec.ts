@@ -98,6 +98,7 @@ test.describe('File Explorer: multi-select', () => {
     expect(existsSync(join(fixture.path, gone, 'x.txt'))).toBe(false)
     expect(readFileSync(join(fixture.path, kept, 'x.txt'), 'utf-8')).toBe(`from ${kept}`)
     // The tree shows the same: it opens the folder of the drop.
-    await expect(page.getByRole('treeitem').filter({ hasText: /^(a|b|dest|x\.txt)$/ })).toHaveText(gone === 'a' ? ['a', 'b', 'x.txt', 'dest', 'x.txt'] : ['a', 'x.txt', 'b', 'dest', 'x.txt'])
+    const names = page.getByRole('treeitem').getByText(/^(a|b|dest|x\.txt)$/)
+    await expect(names).toHaveText(gone === 'a' ? ['a', 'b', 'x.txt', 'dest', 'x.txt'] : ['a', 'x.txt', 'b', 'dest', 'x.txt'])
   })
 })

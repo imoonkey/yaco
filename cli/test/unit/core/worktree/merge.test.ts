@@ -10,7 +10,7 @@ let root: string;
 let repo: string;
 let worktree: string;
 const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  execFileSync("git", args, { cwd, encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const commit = (cwd: string, file: string, text: string) => {
   writeFileSync(join(cwd, file), text);
   git(cwd, "add", file);
@@ -22,6 +22,8 @@ beforeEach(() => {
   repo = join(root, "repo");
   worktree = join(repo, ".yaco", "worktrees", "one");
   git(root, "init", "-q", "-b", "main", repo);
+  git(repo, "config", "user.name", "t"); // For the rebase of the merge too.
+  git(repo, "config", "user.email", "t@example.com");
   writeFileSync(join(repo, ".git", "info", "exclude"), ".yaco/\n");
   commit(repo, "a", "base");
   git(repo, "worktree", "add", "-q", "-b", "task/one", worktree);
