@@ -72,7 +72,7 @@ it.each([
 })
 
 it('GET / gives the last words of an idle agent without Markdown, and a command as it is', async () => {
-  const row = { provider: 'claude', project: 'my-project', sessionPath: '/home/user/my-project' }
+  const row = { provider: 'claude', project: 'my-project', projectPath: '/home/user/my-project', sessionPath: '/home/user/my-project' }
   mockReadAll.mockReturnValue([
     { ...row, name: 'a', status: 'idle', notice: '## Done **All** tests pass in `a.ts`' },
     { ...row, name: 'b', status: 'blocked', notice: 'Bash: ls **/*.ts | wc' },
