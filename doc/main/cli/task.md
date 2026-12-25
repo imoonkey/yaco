@@ -83,6 +83,8 @@ A task with children — a **milestone** — owns no work of its own, so its
 computed from them, never authored: `set` refuses to write it (`INVALID`, and
 the message names this rule). The `state` in `tasks.json` is a *projection*,
 rebuilt by `loadTaskStore` on every load and written back out by the next save.
+A save writes only the files that differ from what it read, so a change that git or an
+editor makes in another file at the same time stays.
 
 | children | derived state |
 |---|---|
