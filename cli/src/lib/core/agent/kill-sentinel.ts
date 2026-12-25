@@ -1,5 +1,5 @@
 /** -> See: `doc/main/cli/state-contract.md` */
-import { existsSync, readFileSync, unlinkSync, writeFileSync } from "fs";
+import { readFileSync, unlinkSync, writeFileSync } from "fs";
 import { join } from "path";
 import { ensureStateDir, stateDir } from "./session-state.ts";
 
@@ -13,22 +13,18 @@ export function writeKillSentinel(handle: string, createdAt: string): void {
 }
 
 export function removeKillSentinel(handle: string): void {
-  const path = sentinelPath(handle);
-  if (!existsSync(path)) return;
   try {
-    unlinkSync(path);
+    unlinkSync(sentinelPath(handle));
   } catch {
-    /* best effort */
+    /* absent, or best effort */
   }
 }
 
 /** Only for that `createdAt`: an old sentinel must not hide the crash of a later session with the
  * same handle. */
 export function killSentinelMatches(handle: string, createdAt: string): boolean {
-  const path = sentinelPath(handle);
-  if (!existsSync(path)) return false;
   try {
-    return readFileSync(path, "utf-8").trim() === createdAt;
+    return readFileSync(sentinelPath(handle), "utf-8").trim() === createdAt;
   } catch {
     return false;
   }
