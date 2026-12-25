@@ -8,7 +8,8 @@ import { CliError, ErrCode } from "../lib/core/errors.ts";
 import { getYacoHome } from "../lib/core/paths/index.ts";
 import { dual } from "../lib/core/render.ts";
 import { ok, type Result } from "../lib/core/result.ts";
-import { CLI_PACKAGE_NAME, isYacoSkillsDir, pathKind, realpathOr, resolveLinkTarget, SKILLS_DIR_SHAPE } from "./install.ts";
+import { CLI_PACKAGE_NAME, isYacoSkillsDir, pathKind, realpathOr, resolveLinkTarget } from "./install.ts";
+import { SKILLS_DIR_SHAPE } from "../package-root.ts";
 
 const HELP = `yaco uninstall — remove what \`yaco install\` put into ~/.claude, ~/.codex and ~/.agents
 

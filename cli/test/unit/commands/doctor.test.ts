@@ -665,6 +665,18 @@ describe("runAllChecks — individual failure modes", () => {
     expect(skills?.status).toBe("pass");
   });
 
+  it("skills-link passes with a link to a disk that is not mounted, which install keeps, but not with one into a yaco that is gone", async () => {
+    await installPrereqs();
+    const link = join(process.env["HOME"]!, ".claude", "skills", SHIPPED_SKILL);
+    const status = async (target: string) => {
+      rmSync(link, { force: true });
+      symlinkSync(target, link);
+      return (await runAllChecks()).checks.find((c) => c.name === "skills-link")?.status;
+    };
+    expect(await status(`/mnt/not-mounted/skills/${SHIPPED_SKILL}`)).toBe("pass");
+    expect(await status(`/gone/yaco/agent-config/global/skills/${SHIPPED_SKILL}`)).toBe("fail");
+  });
+
   it("skills-link answers from the package, with no checkout in sight", async () => {
     // The manifest is a package asset, so removing the checkout marker changes
     // nothing — the check that used to resolve it through the registry's `yaco`

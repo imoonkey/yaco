@@ -25,7 +25,7 @@ import {
   type Project,
 } from "../lib/core/paths/index.ts";
 import { readRegistry, updateProjects } from "../lib/core/project/registry.ts";
-import { listSkillNames, PACKAGED_SKILLS_DIR } from "../package-root.ts";
+import { listSkillNames, PACKAGED_SKILLS_DIR, SKILLS_DIR_SHAPE } from "../package-root.ts";
 import { ensureAgentWrapperScript, readAgentWrapperScript } from "../lib/core/agent/lifecycle.ts";
 import { listProviders } from "../lib/core/agent/providers/index.ts";
 import { userHome } from "../lib/core/agent/providers/provider-home.ts";
@@ -289,7 +289,6 @@ function removeDeadSkillLinks(claudeSkills: string, actions: string[], dryRun: b
   }
 }
 
-export const SKILLS_DIR_SHAPE = join("agent-config", "global", "skills");
 export function isYacoSkillsDir(path: string): boolean {
   if (path === PACKAGED_SKILLS_DIR) return true;
   if (!path.endsWith(sep + SKILLS_DIR_SHAPE)) return false;
