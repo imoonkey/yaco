@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page, type Route } from '@playwright/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
 import { DEVICES, FakeSession, openChat } from './helpers/chat'
 import { createFixtureProject, type FixtureProject } from './helpers/workspace'
@@ -23,11 +23,14 @@ test.afterEach(async () => {
 /** The page is never idle, so that no part is there before its first use. */
 const loadNothingAhead = (page: Page) => page.addInitScript(() => { window.requestIdleCallback = () => 0 })
 
+/** The answer of the server for a file that it does not have. */
+const answerMissing = (route: Route) => route.continue({ url: new URL('/assets/gone.js', route.request().url()).href })
+
 test('the switch to Terminal gets the new build and keeps the draft', async ({ page }) => {
   await loadNothingAhead(page)
   await openChat(page, project, session, 'phone')
   let missing = 0
-  await page.route('**/assets/Terminal-*.js', route => (missing++ === 0 ? route.fulfill({ status: 404, body: 'Not found' }) : route.continue()))
+  await page.route('**/assets/Terminal-*.js', route => (missing++ === 0 ? answerMissing(route) : route.continue()))
   await page.getByRole('textbox', { name: 'Message' }).fill('my draft')
   await page.getByRole('button', { name: 'Show terminal' }).tap()
   await expect(page.locator('.xterm')).toBeVisible()
@@ -42,7 +45,7 @@ test('the switch to Tasks gets the new build also while another part loads ahead
   await openChat(page, project, session, 'phone')
   await ahead
   let missing = 0
-  await page.route('**/assets/TaskScreen-*.js', route => (missing++ === 0 ? route.fulfill({ status: 404, body: 'Not found' }) : route.continue()))
+  await page.route('**/assets/TaskScreen-*.js', route => (missing++ === 0 ? answerMissing(route) : route.continue()))
   await page.getByRole('button', { name: 'Tasks', exact: true }).tap()
   await expect(page.locator('[data-task-screen]')).toBeVisible()
   expect(missing).toBe(2)
@@ -51,12 +54,13 @@ test('the switch to Tasks gets the new build also while another part loads ahead
 test('a file that never loads gives a message and no blank page', async ({ page }) => {
   await loadNothingAhead(page)
   await openChat(page, project, session, 'phone')
-  let missing = 0
-  await page.route('**/assets/Terminal-*.js', route => { missing++; return route.fulfill({ status: 404, body: 'Not found' }) })
+  let reloads = 0
+  page.on('request', request => { if (request.isNavigationRequest()) reloads++ })
+  await page.route('**/assets/Terminal-*.js', answerMissing)
   await page.getByRole('button', { name: 'Show terminal' }).tap()
   await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible()
   await page.waitForTimeout(1500)
-  expect(missing).toBe(2) // One reload, and no loop.
+  expect(reloads).toBe(1) // And no loop.
 })
 
 test.describe('the parts that load ahead', () => {

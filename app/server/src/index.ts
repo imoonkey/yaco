@@ -114,16 +114,20 @@ function getContentType(filePath: string): string {
   return MIME_TYPES.get(extname(filePath)) ?? 'application/octet-stream'
 }
 
+/** Safari keeps the 404 of a preloaded script in memory, also after a reload, when a new build has
+ * that file again. With this `Vary` it asks again. */
+const notFound = (): Response => new Response('Not found', { status: 404, headers: { Vary: '*' } })
+
 async function serveUiFile(
   pathname: string,
   acceptEncoding?: string | null,
 ): Promise<Response | null> {
   const filePath = resolveUiPath(pathname)
-  if (!filePath) return new Response('Not found', { status: 404 })
+  if (!filePath) return notFound()
 
   // The RESOLVED path, not the URL: `/assets/foo.js%2ebr` decodes to `foo.js.br`.
   if (filePath.endsWith('.br') || filePath.endsWith('.gz')) {
-    return new Response('Not found', { status: 404 })
+    return notFound()
   }
 
   const [brExists, gzExists] = await Promise.all([
@@ -172,7 +176,7 @@ async function serveUiApp(
   if (direct) return direct
 
   if (pathname !== '/' && extname(pathname)) {
-    return new Response('Not found', { status: 404 })
+    return notFound()
   }
 
   const indexFile = await serveUiFile('/', acceptEncoding)
