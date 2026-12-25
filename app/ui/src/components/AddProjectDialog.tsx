@@ -70,7 +70,6 @@ export function AddProjectDialog({
       const result = await browseDirs(prefix)
       if (id !== fetchId.current) return
       setAllEntries(result)
-      setHighlighted(-1)
     } catch {
       if (id !== fetchId.current) return
       setAllEntries([])
@@ -96,12 +95,15 @@ export function AddProjectDialog({
   }, [highlighted])
 
   const selectEntry = (entry: BrowseEntry) => {
-    const next = entry.path + '/'
-    setPath(next)
+    setPath(entry.path + '/')
     setOwnName('')
     inputRef.current?.focus()
   }
 
+  const hint = loading ? 'Loading…'
+    : entries.length > 0 ? null
+      : suffix && allEntries.length > 0 ? 'No matches'
+        : path.endsWith('/') && path.length > 1 ? 'No subdirectories' : null
   const trimmed = path.replace(/\/+$/, '')
   const folderName = projectName(trimmed.split('/').pop()!)
   const needsName = /[^\w.-]/.test(folderName)
@@ -125,13 +127,7 @@ export function AddProjectDialog({
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (isImeKey(e.nativeEvent)) return
-    if (entries.length === 0) {
-      if (e.key === 'Enter') {
-        e.preventDefault()
-        handleSubmit()
-      }
-      return
-    }
+    if (entries.length === 0 && e.key !== 'Enter') return
 
     if (e.key === 'ArrowDown') {
       e.preventDefault()
@@ -217,22 +213,7 @@ export function AddProjectDialog({
           </div>
         )}
 
-        {!loading && entries.length === 0 && path.endsWith('/') && path.length > 1 && (
-          <div className="mt-1 text-ui-sm px-1" style={{ color: 'var(--sol-text)' }}>
-            No subdirectories
-          </div>
-        )}
-        {!loading && entries.length === 0 && suffix && allEntries.length > 0 && (
-          <div className="mt-1 text-ui-sm px-1" style={{ color: 'var(--sol-text)' }}>
-            No matches
-          </div>
-        )}
-
-        {loading && (
-          <div className="mt-1 text-ui-sm px-1" style={{ color: 'var(--sol-text)' }}>
-            Loading…
-          </div>
-        )}
+        {hint && <div className="mt-1 text-ui-sm px-1" style={{ color: 'var(--sol-text)' }}>{hint}</div>}
 
         {needsName && (
           <label className="mt-3 block text-ui-sm font-medium" style={{ color: 'var(--sol-text)' }}>
@@ -270,12 +251,12 @@ export function AddProjectDialog({
         </button>
         <button
           onClick={handleSubmit}
-          disabled={submitting || !path.replace(/\/+$/, '')}
+          disabled={submitting || !trimmed}
           className="px-3 h-7 rounded-md text-ui-md font-medium cursor-pointer transition-colors"
           style={{
             backgroundColor: 'var(--sol-accent)',
             color: 'var(--sol-base3)',
-            opacity: submitting || !path.replace(/\/+$/, '') ? 0.5 : 1,
+            opacity: submitting || !trimmed ? 0.5 : 1,
           }}
         >
           {submitting ? 'Adding…' : 'Add'}

@@ -3,12 +3,12 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ApiError } from '../../lib/apiError'
 
-const api = vi.hoisted(() => ({ addProject: vi.fn(), browseDirs: vi.fn(async () => []) }))
+const api = vi.hoisted(() => ({ addProject: vi.fn(), browseDirs: vi.fn(async (): Promise<{ name: string; path: string }[]> => []) }))
 vi.mock('../../hooks/useApi', () => api)
 
 import { AddProjectDialog } from '../AddProjectDialog'
 
-beforeEach(() => { localStorage.clear(); api.addProject.mockReset() })
+beforeEach(() => { localStorage.clear(); api.addProject.mockReset(); api.browseDirs.mockResolvedValue([]) })
 afterEach(cleanup)
 
 function add(path: string) {
@@ -58,4 +58,42 @@ it('asks for a name when the name of the folder is not possible', async () => {
   fireEvent.keyDown(name, { key: 'Enter' })
   await waitFor(() => expect(onAdded).toHaveBeenCalledWith('xiangmu'))
   expect(api.addProject).toHaveBeenCalledWith('xiangmu', '~/项目')
+})
+
+it.each([
+  ['~/', 'No subdirectories'],
+  ['/', null],
+  ['~/zz', null],
+])('without a folder to show, %s has the hint %s', async (path, hint) => {
+  render(<AddProjectDialog onAdded={vi.fn()} onClose={vi.fn()} />)
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: path } })
+  await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull())
+  expect(screen.queryByText(/^No /)?.textContent ?? null).toBe(hint)
+})
+
+it('says that it loads or that nothing matches, and the arrow keys and Enter choose a folder', async () => {
+  Element.prototype.scrollIntoView = vi.fn()
+  api.browseDirs.mockResolvedValue([{ name: 'abc', path: '~/abc' }, { name: 'abd', path: '~/abd' }])
+  render(<AddProjectDialog onAdded={vi.fn()} onClose={vi.fn()} />)
+  expect(screen.getByText('Loading…')).toBeTruthy()
+  await screen.findByText('abc')
+  const input = screen.getByRole<HTMLInputElement>('textbox')
+  fireEvent.change(input, { target: { value: '~/q' } })
+  expect(screen.getByText('No matches')).toBeTruthy()
+  expect(fireEvent.keyDown(input, { key: 'ArrowUp' })).toBe(true) // The cursor of the text moves.
+  fireEvent.change(input, { target: { value: '~/ab' } })
+  expect(screen.queryByText('No matches')).toBeNull()
+  expect(fireEvent.keyDown(input, { key: 'ArrowDown' })).toBe(false)
+  fireEvent.keyDown(input, { key: 'ArrowDown' })
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(input.value).toBe('~/abd/')
+  expect(api.addProject).not.toHaveBeenCalled()
+})
+
+it('Enter without a list adds the project', async () => {
+  const onAdded = vi.fn()
+  render(<AddProjectDialog onAdded={onAdded} onClose={vi.fn()} />)
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '/srv/p' } })
+  fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
+  await waitFor(() => expect(onAdded).toHaveBeenCalledWith('p'))
 })
