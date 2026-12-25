@@ -26,7 +26,7 @@ interface StateFile {
   exitCode?: number                           // agent process exit code; present iff status === "crashed"
   blockReason?: "permission" | "question" | "trust"  // only when status === "blocked"; absent there: an unknown startup screen
   idleReason?: "interrupted"                  // present iff status === "idle" from a user interrupt; silent attention edge
-  createdAt: string                           // ISO 8601
+  createdAt: string                           // ISO 8601; `start` adds three random digits after the milliseconds, so it is an id
   spawnedBy?: "user:web" | "user:terminal" | "agent"  // spawn source, captured once at start
   parentSession?: string                      // parent handle; present only when spawnedBy === "agent"
   parentCreatedAt?: string                    // `createdAt` of the parent: tells it from a later session of that name

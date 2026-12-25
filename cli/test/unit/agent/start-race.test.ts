@@ -90,3 +90,15 @@ it.each([
   expect(looks).toBeGreaterThan(0);
   expect(m.keys).toEqual([]);
 });
+
+it("sessions that start in the same millisecond have different start times", () => {
+  vi.spyOn(Date.prototype, "toISOString").mockReturnValue("2026-12-24T10:00:00.123Z");
+  try {
+    const times = ["a", "b", "c", "d"].map((name) => start("claude", ["--name", name]).createdAt);
+    // Two of the four can be equal by chance, once in about 170 runs.
+    expect(new Set(times).size).toBeGreaterThan(2);
+    for (const time of times) expect(Date.parse(time)).toBe(Date.parse("2026-12-24T10:00:00.123Z"));
+  } finally {
+    vi.restoreAllMocks();
+  }
+});

@@ -338,10 +338,17 @@ function reserveSession(request: StartRequest): StartedSession {
   }
 }
 
+/** The page knows a session by its start time, and an orchestrator starts several in one millisecond:
+ * the three digits after it are random. */
+function startTime(): string {
+  const digits = String(Math.floor(Math.random() * 1000)).padStart(3, "0");
+  return new Date().toISOString().replace("Z", `${digits}Z`);
+}
+
 function createReserved(handle: string, { prov, effectiveArgs, resumeId, cwd }: StartRequest): StartedSession {
   if (hasSession(handle)) throw new Error(`tmux session "${handle}" already exists (not managed by multmux)`);
 
-  const createdAt = new Date().toISOString();
+  const createdAt = startTime();
   const state: SessionState = {
     handle,
     provider: prov.id,
