@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, LoaderCircle } from 'lucide-react'
+import { useBackLayer } from '../hooks/useBackLayer'
 import { promptLabel, type Prompt } from './promptNav'
 
 export interface PromptBarProps {
@@ -17,6 +18,7 @@ export interface PromptBarProps {
 export function PromptBar({ prompts, current, hasOlder, open, onOpenChange, onChoose, onPrevious, onNext, waiting }: PromptBarProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const toggleRef = useRef<HTMLButtonElement>(null)
+  useBackLayer(open, () => onOpenChange(false))
   const shown = prompts.find(({ key }) => key === current)
 
   useEffect(() => {

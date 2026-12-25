@@ -203,3 +203,17 @@ it('shows a file that was put back with an older time', () => {
   const missing = reconcileFile(shown, null)
   expect(reconcileFile(missing, { content: 'before', revision: 100 })).toMatchObject({ serverContent: 'before', status: 'clean' })
 })
+
+it('a deleted file stays missing while the user types, until the same text is back', () => {
+  const dirty = fileTransition(reconcileFile(undefined, { content: 'disk', revision: 10 }), { type: 'EDIT', draft: 'mine', editedAt: 1 })
+  const gone = fileTransition(reconcileFile(dirty, null), { type: 'EDIT', draft: 'mine too', editedAt: 2 })
+  expect(gone).toMatchObject({ status: 'missing', draft: 'mine too' })
+  expect(reconcileFile(gone, { content: 'disk', revision: 11 })).toMatchObject({ status: 'dirty', draft: 'mine too', baseRevision: 11 })
+})
+
+it('a conflict is still one after its file was deleted and is back', () => {
+  const dirty = fileTransition(reconcileFile(undefined, { content: 'disk', revision: 10 }), { type: 'EDIT', draft: 'mine', editedAt: 1 })
+  const conflict = reconcileFile(dirty, { content: 'theirs', revision: 11 })
+  expect(reconcileFile(reconcileFile(conflict, null), { content: 'theirs', revision: 12 }))
+    .toMatchObject({ status: 'conflict', baseRevision: 10, serverRevision: 12, draft: 'mine' })
+})

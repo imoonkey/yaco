@@ -23,13 +23,6 @@ export function useWorkspaceNavigation(opts: UseWorkspaceNavigationOpts) {
   }, [actions, setSelectedFilePath, setFocusTarget])
 
   /** The parents must load first, or the node is not in the tree. */
-  const revealInExplorer = useCallback(async (filePath: string) => {
-    const parts = filePath.split('/')
-    for (let i = 1; i < parts.length; i++) {
-      await expandDir(parts.slice(0, i).join('/'))
-    }
-  }, [expandDir])
-
   const handleExpandFolder = useCallback(async (folderPath: string) => {
     const parts = folderPath.split('/')
     for (let i = 1; i <= parts.length; i++) {
@@ -46,6 +39,5 @@ export function useWorkspaceNavigation(opts: UseWorkspaceNavigationOpts) {
   return {
     openPreviewFromExplorer,
     handleExpandFolder,
-    revealInExplorer,
   }
 }

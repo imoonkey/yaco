@@ -3,6 +3,7 @@ import { basename } from "node:path";
 import { unknownSubcommand } from "../unknown-subcommand.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { ok, type Result } from "../../lib/core/result.ts";
+import { isUrlSafeName } from "../../lib/core/project/registry.ts";
 import { runGit } from "../../lib/core/worktree/git.ts";
 import { runList } from "./list.ts";
 import { runCurrent } from "./current.ts";
@@ -118,6 +119,9 @@ export async function handleProject(
       }
       const here = runGit(["rev-parse", "--show-toplevel"]).stdout.trim() || process.cwd();
       const [name = basename(here), path = here] = parsed.positional;
+      if (parsed.positional.length === 0 && !isUrlSafeName(name)) {
+        throw new CliError(ErrCode.INVALID, `the folder name "${name}" cannot be a project name, give one: yaco project add <name>  (letters, digits and . _ -)`);
+      }
       return runAdd(name, path, { json });
     }
 

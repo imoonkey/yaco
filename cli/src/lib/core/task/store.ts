@@ -62,7 +62,7 @@ function parseTasks(path: string, raw: string): TaskGraph {
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new CliError(
       ErrCode.INVALID,
-      `tasks file ${path} must contain a JSON object`,
+      `tasks file ${path} must contain a JSON object${lastGoodHint(path)}`,
     );
   }
   return parsed as TaskGraph;
@@ -153,10 +153,10 @@ export async function loadTaskStore(tasksPath: string): Promise<TaskStore> {
         );
       }
       if (task === null || typeof task !== "object" || Array.isArray(task)) {
-        throw new CliError(ErrCode.INVALID, `task '${id}' in ${file} must be a JSON object`);
+        throw new CliError(ErrCode.INVALID, `task '${id}' in ${file} must be a JSON object${lastGoodHint(file)}`);
       }
       if (!Array.isArray(task.depends ?? [])) {
-        throw new CliError(ErrCode.INVALID, `'depends' of task '${id}' in ${file} must be a list`);
+        throw new CliError(ErrCode.INVALID, `'depends' of task '${id}' in ${file} must be a list${lastGoodHint(file)}`);
       }
       tasks[id] = normalizeLoadedTask(task);
       sources.set(id, file);

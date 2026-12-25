@@ -145,7 +145,7 @@ function makeEditorPanelCommands() {
     closePane: vi.fn(), focusPane: vi.fn(), movePane: vi.fn(),
     clickSession: vi.fn(), openRow: vi.fn(),
     setSelectedFilePath: vi.fn(), setExplorerFocusedPath: vi.fn(), setFocusTarget: vi.fn(),
-    revealPathInFiles: vi.fn(), expandFolderInFiles: vi.fn(), setFilesMode: vi.fn(),
+    expandFolderInFiles: vi.fn(), setFilesMode: vi.fn(),
     showQuickOpen: vi.fn(), closeFocusedSurface: vi.fn(), toggleTasks: vi.fn(), showTasks: vi.fn(),
     collapsePanel: vi.fn(), resizeSplitChild: vi.fn(), toggleDock: vi.fn(), toggleActivity: vi.fn(),
     resetLayout: vi.fn(),
@@ -489,7 +489,7 @@ describe('EditorPanel — compare diff tabs', () => {
     mockFetchGitDiff.mockResolvedValue(FOO_DIFF)
     const { commands, container } = renderEditorPanel({ instanceId: 'editor:2', tabId: 'diff:src/foo.ts' })
     await screen.findByTestId('diff-scroller')
-    const line = (n: number) => container.querySelector(`[data-line="${n}"]`)!
+    const line = (n: number) => container.querySelector(`[data-copy-line="${n}"]`)!
     fireEvent.click(line(2))
     fireEvent.click(line(1), { shiftKey: true })
     expect(writeText.mock.calls).toEqual([['src/foo.ts:2'], ['src/foo.ts:1-2']])

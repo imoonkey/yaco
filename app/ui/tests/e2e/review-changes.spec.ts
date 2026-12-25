@@ -56,7 +56,7 @@ for (const device of ['desktop', 'phone'] as Device[]) {
       writeFileSync(join(tree, 'app.txt'), lines(60).replace('line 40\n', 'line 4T\n'))
       await expect(diff(page)).toContainText('line 4T')
 
-      await diff(page).locator('[data-line="40"]').last().click()
+      await diff(page).locator('[data-copy-line="40"]').last().click()
       expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('app.txt:40')
 
       await page.getByRole('button', { name: 'Next file' }).click()

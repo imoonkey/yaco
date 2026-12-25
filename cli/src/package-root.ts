@@ -14,7 +14,8 @@ export function packageVersion(): string {
   return (JSON.parse(readFileSync(packagedAssetPath("package.json"), "utf-8")) as { version: string }).version;
 }
 
-export const PACKAGED_SKILLS_DIR = packagedAssetPath("agent-config", "global", "skills");
+export const SKILLS_DIR_SHAPE = join("agent-config", "global", "skills");
+export const PACKAGED_SKILLS_DIR = packagedAssetPath(SKILLS_DIR_SHAPE);
 
 export function listSkillNames(skillsDir: string): string[] {
   return readdirSync(skillsDir, { withFileTypes: true })

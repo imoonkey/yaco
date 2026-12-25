@@ -121,4 +121,12 @@ describe('useWorkspaceDiff — the gutter of the editor', () => {
     await settle(() => baselines[2].resolve(baseline))
     expect(result.current.editorDiffHunks).toHaveLength(1)
   })
+
+  it('reads HEAD again at a git signal: a commit can leave the status equal', async () => {
+    const { result } = mount({ filePath: 'a.ts', content: 'new\n' })
+    await settle(() => baselines[0].resolve(baseline))
+    await settle(() => signalGit())
+    await settle(() => baselines[1].resolve({ content: 'new\n', exists: true }))
+    expect(result.current.editorDiffHunks).toEqual([])
+  })
 })

@@ -123,8 +123,9 @@ yaco claude "add a search field to the list page"   # works there; your checkout
 ```
 
 When its work is committed, `yaco worktree merge add-search` opens a pull request with `gh` (`--mode local`
-merges on this computer). Then end the agent (`yaco agent kill <handle>`), and
-`yaco worktree cleanup add-search` removes the worktree.
+merges on this computer). When it is merged, end the agent (`yaco agent kill <handle>`), run `git pull` in
+your checkout, and `yaco worktree cleanup add-search` removes the worktree and its branch
+(after a squash or rebase merge with `--force`).
 
 ### From your phone
 

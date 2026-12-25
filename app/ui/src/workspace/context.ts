@@ -163,7 +163,6 @@ export type WorkspaceCommands = {
   setExplorerFocusedPath: (path: string | null) => void
   setFocusTarget: (target: FocusTarget) => void
 
-  revealPathInFiles: (path: string) => void
   expandFolderInFiles: (path: string) => void
   /** What was done in the checkout of this folder: a worktree against its base, else the files that
    * are not committed. */
@@ -248,9 +247,7 @@ export type WorkspacePanelResources = {
 }
 
 /** Buffered in the provider, so that a reveal before the Files panel mounts is not lost. */
-export type FileRevealIntent =
-  | { kind: 'file'; path: string; key: number }
-  | { kind: 'folder'; path: string; key: number }
+export type FolderRevealIntent = { path: string; key: number }
 
 export type WorkspaceControllers = {
   drainReveal: () => void
@@ -258,7 +255,7 @@ export type WorkspaceControllers = {
 
 export type WorkspaceControllerRegistry = {
   controllers: MutableRefObject<WorkspaceControllers>
-  revealBuffer: MutableRefObject<FileRevealIntent | null>
+  revealBuffer: MutableRefObject<FolderRevealIntent | null>
 }
 
 export const WorkspaceEnvContext = createContext<WorkspaceEnv | null>(null)

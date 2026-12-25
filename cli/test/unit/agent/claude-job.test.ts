@@ -226,9 +226,11 @@ describe("reconcile", () => {
     expect((await resolveSession("worker", probe))?.sessionId).toBe(JOB);
     expect(readState("worker")?.sessionId).toBe(OLD);
     fileAsk();
+    writeState({ ...STATE, handle: "child", sessionId: "c", pid: PID - 2, parentSession: "worker", parentSessionId: OLD });
     await reconcileSession("worker", probe);
     expect(readState("worker")?.sessionId).toBe(JOB);
     expect(await readAsks()).toEqual([{ ...ASK, sessionId: JOB }]);
+    expect(readState("child")?.parentSessionId).toBe(JOB);
   });
 
   it("keeps the old id while the new log is missing", async () => {

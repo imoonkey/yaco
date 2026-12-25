@@ -84,7 +84,7 @@ export function useWorkspaceDiff(opts: UseWorkspaceDiffOpts) {
       const { content, exists } = await fetchGitBaseline(projectName, activeFilePath!, worktree)
       if (isCurrent()) setBaseline({ key: editorBaselineKey!, content, exists })
     } catch { /* The last baseline stays until the next git signal. */ }
-  }, gitData)
+  }, gitData, signal)
 
   const activeDiff = diff?.key === activeDiffCacheKey ? diff : null
 

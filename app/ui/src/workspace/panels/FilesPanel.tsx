@@ -93,7 +93,6 @@ export function FilesPanel() {
   const showTextSearch = layout.showTextSearch
   const pickerOpen = useWorktreePickerOpen(projectName)
   const changes = data.git.changes
-  const actions = commands.actions
 
   const explorerRef = useRef<FileExplorerHandle>(null)
   const [contextFolder, setContextFolder] = useState('')
@@ -134,20 +133,14 @@ export function FilesPanel() {
     return () => { if (toolbarRef.current === toolbar) toolbarRef.current = NOOP_TOOLBAR }
   }, [contextFolder, clearLoadedDirs, refreshTree])
 
-  const { revealInExplorer, handleExpandFolder } = nav
+  const { handleExpandFolder } = nav
   const drainedRevealKeyRef = useRef(0)
   const drainReveal = useCallback(() => {
     const intent = revealBufferRef.current
     if (!intent || intent.key === drainedRevealKeyRef.current) return
     drainedRevealKeyRef.current = intent.key
-    if (intent.kind === 'folder') {
-      void handleExpandFolder(intent.path)
-    } else {
-      void revealInExplorer(intent.path)
-      actions.updateLayout({ showSidebar: true, showExplorer: true })
-      requestAnimationFrame(() => explorerRef.current?.expandToPath(intent.path))
-    }
-  }, [revealBufferRef, revealInExplorer, handleExpandFolder, actions])
+    void handleExpandFolder(intent.path)
+  }, [revealBufferRef, handleExpandFolder])
 
   // Also at each change of the tree, so that a reveal from before the panel could act is not lost.
   useEffect(() => {

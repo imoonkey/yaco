@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { PromptBar } from '../../chat/PromptBar'
 import { useBackLayer } from '../useBackLayer'
 
 function Layer({ open = true, close }: { open?: boolean; close: () => void | false }) {
@@ -74,4 +75,13 @@ it('does nothing without a touch screen', async () => {
   render(<Layer close={() => {}} />)
   await settle()
   expect(layers()).toBe(0)
+})
+
+it('closes the open prompt list of a chat', async () => {
+  const onOpenChange = vi.fn()
+  Element.prototype.scrollIntoView = () => {}
+  render(<PromptBar prompts={[]} current={null} hasOlder={false} open onOpenChange={onOpenChange} onChoose={vi.fn()} onPrevious={null} onNext={null} waiting={false} />)
+  await settle()
+  await back()
+  expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false)
 })

@@ -68,6 +68,13 @@ it("says when the branch was there before", () => {
   expect(createWorktree("new", { cwd: repo })).toMatchObject({ reused: false, hadBranch: false });
 });
 
+it("that only the remote has needs no origin/", () => {
+  git("init", "-q", "-b", "main");
+  commit();
+  git("update-ref", "refs/remotes/origin/release", "HEAD");
+  expect(createWorktree("one", { cwd: repo, base: "release" })).toMatchObject({ base: "release", reused: false });
+});
+
 it("without a commit says what to do", () => {
   git("init", "-q", "-b", "main");
   expect(() => createWorktree("one", { cwd: repo })).toThrow(/"main" has no commit.*first commit.*--base/);
