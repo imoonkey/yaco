@@ -1,3 +1,10 @@
+## 2026-12-25: A message to an agent arrives whole or not at all
+
+- `yaco agent send` waits after each paste until the input box shows the whole text so far, and only then pastes the next part or presses Enter. Before, the Enter could come before the text, or the send stopped halfway in a short pane. It says "sent" only when the text left the box.
+- The chat shows a message of an agent that arrived with its first line only as an incomplete one of that agent, not of the user.
+- **Fix:** a scrolled draft of Codex was read as an empty box, so a message could join the text of the user.
+- -> See: [providers.md](main/cli/providers.md), [state-contract.md](main/cli/state-contract.md)
+
 ## 2026-12-25: WhatsApp is not in the install
 
 - `whatsapp-web.js` is an optional peer: one command adds it, for npm and for a clone, and a running server finds it. Without it, the WhatsApp dialog shows the command and the log has no error.
