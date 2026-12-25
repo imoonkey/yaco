@@ -45,6 +45,11 @@ describe("createSession", () => {
     expect(args.slice(-4)).toEqual(["fix foo()\\;", "find . -exec ls {} \\\\;", "a; b", "--last"]);
   });
 
+  it("leaves a session that ended at once to its exit report", () => {
+    fakeTmux('case "$1" in set-option|has-session) echo "no such window: =h:" >&2; exit 1;; esac');
+    expect(() => createSession("h", "cmd", root)).not.toThrow();
+  });
+
   it("names the limit of tmux, and not the whole prompt, when the command is too long", () => {
     fakeTmux('if [ "$1" = new-session ]; then echo "command too long" >&2; exit 1; fi');
     expect(() => createSession("h", "secret-prompt", root)).toThrow(/^tmux takes a command of at most 16 KB/);
