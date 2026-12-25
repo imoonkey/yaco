@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type ComponentType } from 'react'
+import { useState, useEffect, type ComponentType } from 'react'
 import { X, MessagesSquare, Power, RefreshCw } from 'lucide-react'
 import { DialogShell } from './DialogShell'
 import { WeChatIcon, WhatsAppIcon } from './BrandIcons'
@@ -50,57 +50,44 @@ async function fetchStatus(channel: string): Promise<StatusResponse> {
   return r.json()
 }
 
-async function postLogin(channel: string): Promise<void> {
-  await fetch(`/api/${channel}/login`, { method: 'POST' })
-}
-
-async function postLogout(channel: string): Promise<void> {
-  await fetch(`/api/${channel}/logout`, { method: 'POST' })
-}
-
-async function postEnabled(channel: string, enabled: boolean): Promise<void> {
-  const r = await fetch(`/api/${channel}/enabled`, {
+async function post(path: string, body?: object): Promise<Response> {
+  return fetch(`/api/${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ enabled }),
+    ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
   })
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? `HTTP ${r.status}`)
 }
 
 function ChannelLoginDialog({ channel, onClose }: { channel: ChannelConfig, onClose: () => void }) {
   const [status, setStatus] = useState<StatusResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const cancelled = useRef(false)
-  const timer = useRef<number | null>(null)
 
   useEffect(() => {
-    cancelled.current = false
+    let cancelled = false
+    let timer: number
     const tick = async () => {
-      if (cancelled.current) return
+      let wait = POLL_MS
       try {
         const data = await fetchStatus(channel.id)
         setStatus(data)
         setError(null)
-        const fast = channel.livePhases.includes(data.login.phase)
-        timer.current = window.setTimeout(tick, fast ? POLL_MS : 5000)
-        return
+        if (!channel.livePhases.includes(data.login.phase)) wait = 5000
       } catch (e) {
         setError((e as Error).message)
       }
-      timer.current = window.setTimeout(tick, POLL_MS)
+      if (!cancelled) timer = window.setTimeout(tick, wait)
     }
     tick()
     return () => {
-      cancelled.current = true
-      if (timer.current) window.clearTimeout(timer.current)
+      cancelled = true
+      window.clearTimeout(timer)
     }
   }, [channel])
 
-  const handleStart = async () => {
+  const act = async (action: () => Promise<unknown>) => {
     setBusy(true)
     try {
-      await postLogin(channel.id)
+      await action()
       setStatus(await fetchStatus(channel.id))
     } catch (e) {
       setError((e as Error).message)
@@ -109,29 +96,10 @@ function ChannelLoginDialog({ channel, onClose }: { channel: ChannelConfig, onCl
     }
   }
 
-  const handleToggle = async (enabled: boolean) => {
-    setBusy(true)
-    try {
-      await postEnabled(channel.id, enabled)
-      setStatus(await fetchStatus(channel.id))
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const handleLogout = async () => {
-    setBusy(true)
-    try {
-      await postLogout(channel.id)
-      setStatus(await fetchStatus(channel.id))
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
+  const setEnabled = (enabled: boolean) => act(async () => {
+    const r = await post(`${channel.id}/enabled`, { enabled })
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? `HTTP ${r.status}`)
+  })
 
   const phase = status?.login.phase
   const isQrLive = channel.livePhases.includes(phase ?? '')
@@ -166,7 +134,7 @@ function ChannelLoginDialog({ channel, onClose }: { channel: ChannelConfig, onCl
               unless you unlinked it.
             </div>
             <button
-              onClick={() => handleToggle(true)}
+              onClick={() => setEnabled(true)}
               disabled={busy}
               className="text-ui-md px-3 h-8 rounded border cursor-pointer disabled:opacity-50"
               style={{ borderColor: 'var(--sol-border)', color: 'var(--sol-text)' }}
@@ -245,7 +213,7 @@ function ChannelLoginDialog({ channel, onClose }: { channel: ChannelConfig, onCl
           style={{ borderTop: '1px solid var(--sol-tab-bg)' }}
         >
           <button
-            onClick={() => handleToggle(false)}
+            onClick={() => setEnabled(false)}
             disabled={busy}
             title="Stop the channel and free its memory. The pairing is kept, so turning it back on needs no QR scan."
             className="text-ui-md px-3 h-8 rounded border cursor-pointer disabled:opacity-50 mr-auto"
@@ -255,7 +223,7 @@ function ChannelLoginDialog({ channel, onClose }: { channel: ChannelConfig, onCl
           </button>
           {status.loggedIn && (
             <button
-              onClick={handleLogout}
+              onClick={() => act(() => post(`${channel.id}/logout`))}
               disabled={busy}
               title="Drop the pairing entirely. The next login needs a fresh QR scan."
               className="text-ui-md px-3 h-8 rounded border cursor-pointer disabled:opacity-50"
@@ -265,7 +233,7 @@ function ChannelLoginDialog({ channel, onClose }: { channel: ChannelConfig, onCl
             </button>
           )}
           <button
-            onClick={handleStart}
+            onClick={() => act(() => post(`${channel.id}/login`))}
             disabled={busy || isQrLive}
             className="text-ui-md px-3 h-8 rounded border cursor-pointer flex items-center gap-1 disabled:opacity-50"
             style={{ borderColor: 'var(--sol-border)', color: 'var(--sol-text)' }}

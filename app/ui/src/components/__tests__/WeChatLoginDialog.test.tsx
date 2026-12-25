@@ -71,7 +71,19 @@ it('asks more often while a login goes on or the server does not answer, and not
   expect(screen.getByText('offline')).toBeTruthy()
   await settle(1500)
   expect(polls()).toBe(++before)
+  expect(screen.queryByText('offline')).toBeNull()
   cleanup()
+  await settle(10_000)
+  expect(polls()).toBe(before)
+})
+
+it('asks no more after a close during a question', async () => {
+  let answer = (_: unknown) => {}
+  vi.mocked(fetch).mockReturnValueOnce(new Promise(resolve => { answer = resolve }) as never)
+  await settle(5000)
+  const before = polls()
+  cleanup()
+  answer({ json: async () => status })
   await settle(10_000)
   expect(polls()).toBe(before)
 })
