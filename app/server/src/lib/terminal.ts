@@ -249,7 +249,6 @@ export async function pasteTextToSession(sessionName: string, text: string): Pro
       }
     }
   } catch (e) {
-    if (e instanceof TerminalTextPasteError) throw e
     const message = e instanceof Error ? e.message : String(e)
     throw new TerminalTextPasteError('tmux-failed', message)
   }
