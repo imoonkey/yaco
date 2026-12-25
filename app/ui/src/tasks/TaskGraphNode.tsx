@@ -297,7 +297,8 @@ export const TaskGraphNode = memo(function TaskGraphNode({ node, task, group, hi
           y={titleY}
           fontSize={ESTIMATE_FONT_SIZE}
           fontWeight={600}
-          fill={'var(--sol-text-faint)'}
+          fill={'var(--sol-muted)'}
+          opacity={0.7}
           letterSpacing="0.03em"
           style={{ textTransform: 'uppercase' }}
         >
@@ -336,7 +337,8 @@ export const TaskGraphNode = memo(function TaskGraphNode({ node, task, group, hi
           fontSize={COUNT_FONT_SIZE}
           fontWeight={400}
           textAnchor="end"
-          fill={'var(--sol-text-faint)'}
+          fill={'var(--sol-muted)'}
+          opacity={0.85}
         >
           {progressText}
         </text>
@@ -349,7 +351,8 @@ export const TaskGraphNode = memo(function TaskGraphNode({ node, task, group, hi
           fontSize={COUNT_FONT_SIZE}
           fontWeight={400}
           textAnchor="end"
-          fill={'var(--sol-text-faint)'}
+          fill={'var(--sol-muted)'}
+          opacity={0.75}
         >
           {depCount}
         </text>

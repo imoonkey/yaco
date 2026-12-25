@@ -38,7 +38,7 @@
   --sol-status-warning: var(--sol-yellow);
 
   /* Warning/conflict accent (git modified, conflict banners) */
-  --sol-warning: var(--sol-yellow);
+  --sol-warning: #C4A241;
   /* Overlay & subtle surface (light) */
   --sol-overlay-bg: rgba(0,0,0,0.25);
   --sol-subtle-bg: rgba(0,0,0,0.06);
@@ -70,54 +70,54 @@
   --sol-base1:   #93a1a1;
   --sol-base2:   #eee8d5;
   --sol-base3:   #fdf6e3;
-  --sol-yellow:  #735600;
-  --sol-orange:  #a33608;
-  --sol-red:     #ae211e;
-  --sol-magenta: #b8296d;
-  --sol-violet:  #565bb0;
-  --sol-blue:    #1a6aa8;
-  --sol-cyan:    #19746c;
-  --sol-green:   #586700;
-  --sol-focus-border: #1f74b5;
-  --sol-input-bg: #efe7d2;
-  --sol-border: #ddd4bc;
-  --sol-tabs-bg: #ebe3ce;
-  --sol-tab-bg: #ddd4bc;
-  --sol-sidebar-bg: #f4eddb;
+  --sol-yellow:  #b58900;
+  --sol-orange:  #cb4b16;
+  --sol-red:     #dc322f;
+  --sol-magenta: #d33682;
+  --sol-violet:  #6c71c4;
+  --sol-blue:    #268bd2;
+  --sol-cyan:    #2aa198;
+  --sol-green:   #859900;
+  --sol-focus-border: #b49471;
+  --sol-input-bg: #ddd6c1;
+  --sol-border: #ddd6c1;
+  --sol-tabs-bg: #d9d2c2;
+  --sol-tab-bg: #d3cbb7;
+  --sol-sidebar-bg: #eee8d5;
   --sol-editor-bg: #fdf6e3;
   --sol-list-active-bg: #dfca88;
   /* Semantic workspace vars (light) */
-  --sol-bg: #f4eddb;
-  --sol-text: #3a5660;
-  --sol-header-bg: #f4eddb;
-  --sol-text-dim: #52666b;
+  --sol-bg: #eee8d5;
+  --sol-text: #586e75;
+  --sol-header-bg: #d9d2c2;
+  --sol-text-dim: #657b83;
   --sol-text-disabled: #93a1a1;
-  --sol-text-faint: #52666b;
+  --sol-text-faint: #889392;
   --sol-text-dark: #073642;
-  --sol-text-brown: #3a5660;
+  --sol-text-brown: #584c27;
   --sol-muted: #93a1a1;
-  --sol-accent: #1f74b5;
-  --sol-hover-bg: #07364212;
-  --sol-editor-fg: #3f5a64;
-  --sol-input-fg: #264854;
+  --sol-accent: #268bd2;
+  --sol-hover-bg: #dfca8844;
+  --sol-editor-fg: #657b83;
+  --sol-input-fg: #586e75;
   --sol-editor-cursor: #657b83;
   --sol-editor-selection-bg: #d5ccb5;
-  --sol-editor-line-highlight-bg: #f6eed9;
-  --sol-editor-widget-bg: #f4eddb;
-  --sol-editor-linenum-active: #264854;
+  --sol-editor-line-highlight-bg: #eee8d5;
+  --sol-editor-widget-bg: #eee8d5;
+  --sol-editor-linenum-active: #567983;
   --sol-search-match-bg: #dfca8866;
-  /* Syntax highlighting semantic vars (light) */
-  --sol-syntax-comment: #52666b;
+  /* Syntax highlighting semantic vars (light: base1=comment, base01=emphasis) */
+  --sol-syntax-comment: #93a1a1;
   --sol-syntax-modifier: #586e75;
   /* Markdown preview semantic vars (light) */
-  --sol-code-bg: #f3ebd6;
-  --sol-code-fg: #264854;
-  --sol-preview-text: #264854;
-  --sol-preview-heading: #073642;
+  --sol-code-bg: #eee8d5;
+  --sol-code-fg: #a31515;
+  --sol-preview-text: #657b83;
+  --sol-preview-heading: #586e75;
   --sol-preview-heading-border: rgba(0, 0, 0, 0.18);
   /* Git diff status tints */
-  --sol-diff-add: #2d603d;
-  --sol-diff-del: #a33608;
+  --sol-diff-add: #73C991;
+  --sol-diff-del: #C74E39;
 }
 
 /* Solarized Dark — VS Code Solarized Dark values */
@@ -131,55 +131,55 @@
   --sol-base1:   #93a1a1;
   --sol-base2:   #eee8d5;
   --sol-base3:   #fdf6e3;
-  --sol-yellow:  #d3a52a;
-  --sol-orange:  #f0854f;
-  --sol-red:     #f2706b;
-  --sol-magenta: #ea7fb0;
-  --sol-violet:  #9ca0e6;
-  --sol-blue:    #5fb0ea;
-  --sol-cyan:    #45bdb3;
-  --sol-green:   #a3b82a;
+  --sol-yellow:  #b58900;
+  --sol-orange:  #cb4b16;
+  --sol-red:     #dc322f;
+  --sol-magenta: #d33682;
+  --sol-violet:  #6c71c4;
+  --sol-blue:    #268bd2;
+  --sol-cyan:    #2aa198;
+  --sol-green:   #859900;
   /* VS Code Solarized Dark semantic overrides */
   --sol-focus-border: #2aa19899;
   --sol-input-bg: #003847;
-  --sol-border: #124552;
-  --sol-tabs-bg: #00212b;
-  --sol-tab-bg: #124552;
+  --sol-border: #00212b;
+  --sol-tabs-bg: #004052;
+  --sol-tab-bg: #004052;
   --sol-sidebar-bg: #00212b;
   --sol-editor-bg: #002b36;
   --sol-list-active-bg: #005a6f;
   /* Semantic workspace vars (dark) */
   --sol-bg: #00212b;
-  --sol-text: #adbbba;
-  --sol-header-bg: #00212b;
-  --sol-text-dim: #8aa0a7;
+  --sol-text: #839496;
+  --sol-header-bg: #004052;
+  --sol-text-dim: #657b83;
   --sol-text-disabled: #506872;
-  --sol-text-faint: #8aa0a7;
-  --sol-text-dark: #e4e0d0;
-  --sol-text-brown: #adbbba;
+  --sol-text-faint: #6a8088;
+  --sol-text-dark: #93a1a1;
+  --sol-text-brown: #93a1a1;
   --sol-muted: #586e75;
-  --sol-accent: #1f74b5;
-  --sol-hover-bg: #ffffff0f;
-  --sol-editor-fg: #a9b7b5;
-  --sol-input-fg: #d5d6ca;
+  --sol-accent: #268bd2;
+  --sol-hover-bg: #004454aa;
+  --sol-editor-fg: #839496;
+  --sol-input-fg: #93a1a1;
   --sol-editor-cursor: #d30102;
   --sol-editor-selection-bg: #274642;
   --sol-editor-line-highlight-bg: #073642;
   --sol-editor-widget-bg: #00212b;
-  --sol-editor-linenum-active: #d5d6ca;
+  --sol-editor-linenum-active: #949494;
   --sol-search-match-bg: #005a6f;
-  /* Syntax highlighting semantic vars (dark) */
-  --sol-syntax-comment: #8aa0a7;
+  /* Syntax highlighting semantic vars (dark: base01=comment, base1=emphasis) */
+  --sol-syntax-comment: #586e75;
   --sol-syntax-modifier: #93a1a1;
   /* Markdown preview semantic vars (dark) */
   --sol-code-bg: #073642;
-  --sol-code-fg: #d5d6ca;
-  --sol-preview-text: #b9c5c2;
-  --sol-preview-heading: #e4e0d0;
+  --sol-code-fg: #ce9178;
+  --sol-preview-text: #839496;
+  --sol-preview-heading: #93a1a1;
   --sol-preview-heading-border: rgba(238, 232, 213, 0.15);
   /* Git diff status tints */
   --sol-diff-add: #73C991;
-  --sol-diff-del: #f0854f;
+  --sol-diff-del: #C74E39;
 }
 
 /* Register all Solarized vars as Tailwind color tokens */
@@ -454,7 +454,7 @@
   margin-left: auto;
   padding: 7px 12px;
   border-radius: 14px 14px 4px 14px;
-  background: color-mix(in srgb, var(--sol-text-dark) 9%, var(--sol-editor-bg));
+  background: var(--sol-code-bg);
   color: var(--sol-text-dark);
   font-size: var(--text-ui-xl);
   line-height: var(--lh-normal);
@@ -530,10 +530,6 @@
 .markdown-preview.chat-markdown pre { border-radius: 6px; }
 .markdown-preview.chat-markdown code { font-size: 0.93em; }
 .markdown-preview.chat-markdown pre code { padding: 10px 12px; font-size: var(--text-ui-md); line-height: var(--lh-normal); }
-/* Prose of an agent: emphasis is weight, so that a color always says a state. */
-.markdown-preview.chat-markdown :is(strong, em) { color: var(--sol-text-dark); }
-.markdown-preview.chat-markdown li::marker { color: var(--sol-text-faint); }
-.markdown-preview.chat-markdown blockquote { color: var(--sol-text); border-left: 2px solid var(--sol-border); }
 .markdown-preview.chat-markdown > :first-child { margin-top: 0; }
 .markdown-preview.chat-markdown > :last-child { margin-bottom: 0; }
 .chat-disclosure {
@@ -660,10 +656,13 @@
 .chat-status-bar [data-part] { flex-shrink: 0; }
 /* A name in a script with wider letters is longer than its number of characters. */
 .chat-status-place { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.chat-status-bar :is([data-part='branch'], [data-part='model'], [data-part='context']) { color: var(--sol-text-faint); }
+.chat-status-place [data-part='folder'] { color: var(--sol-green); }
+.chat-status-place [data-part='branch'] { color: var(--sol-yellow); }
 .chat-status-bar [data-part='context'] { order: 1; }
 .chat-status-bar::after { content: ''; order: 2; flex: 1; margin-right: -2ch; }
 .chat-status-bar :is([data-part='mode'], [data-part='background']) { order: 3; }
+.chat-status-bar [data-part='model'] { color: var(--sol-cyan); }
+.chat-status-bar [data-part='context'] { color: var(--sol-magenta); }
 .chat-status-bar [data-level='low'] { color: var(--sol-status-warning); }
 .chat-status-bar [data-level='urgent'] { color: var(--sol-status-error); }
 .chat-status-bar [data-part='background'] { color: var(--sol-blue); }
@@ -805,7 +804,7 @@ html, body {
 body {
   margin: 0;
   background: var(--sol-editor-bg);
-  color: var(--sol-text);
+  color: var(--sol-base00);
   font-family: var(--font-ui);
   font-size: var(--text-ui-lg);
 }
@@ -1196,7 +1195,7 @@ body {
 
 /* Focus ring */
 :focus-visible {
-  outline: 2px solid var(--sol-blue);
+  outline: 2px solid color-mix(in srgb, var(--sol-accent) 50%, transparent);
   outline-offset: 1px;
 }
 
@@ -1263,11 +1262,11 @@ body {
   height: var(--section-icon-size);
 }
 .section-header-icon-btn:hover {
-  color: var(--sol-text-dark);
+  color: var(--sol-text);
   background: var(--sol-subtle-bg);
 }
 .section-header-icon-btn[aria-pressed="true"] {
-  color: var(--sol-text-dark);
+  color: var(--sol-text-brown);
   background: var(--sol-subtle-bg-active);
 }
 .section-header-icon-btn:disabled {
@@ -1292,7 +1291,7 @@ body {
   background: var(--sol-subtle-bg);
 }
 .session-tab-seg[data-active="true"] {
-  color: var(--sol-text-dark);
+  color: var(--sol-text-brown);
   background: var(--sol-subtle-bg-active);
 }
 .session-search-row {
@@ -1301,14 +1300,17 @@ body {
 }
 
 /* Top-bar / app-chrome icon buttons (notifications, channels). The top bar sits
-   on --sol-bg. */
+   on --sol-bg (= base2 in light), so the hover lifts brighter to base3. */
 .chrome-icon-btn {
   color: var(--sol-text-dim);
   transition: color 120ms cubic-bezier(0.2, 0, 0, 1), background-color 120ms;
 }
 .chrome-icon-btn:hover {
   color: var(--sol-text);
-  background: var(--sol-subtle-bg);
+  background: var(--sol-base3);
+}
+[data-theme="dark"] .chrome-icon-btn:hover {
+  background: color-mix(in srgb, #fff 12%, transparent);
 }
 
 /* Projects on a phone: one row to swipe, so that the sessions come first. */
@@ -1479,7 +1481,7 @@ body {
   cursor: pointer;
   user-select: none;
   font-size: var(--text-ui-sm);
-  color: var(--sol-text-faint);
+  color: var(--sol-base1);
   border-top: 1px dashed color-mix(in srgb, var(--sol-border) 60%, transparent);
   border-bottom: 1px dashed color-mix(in srgb, var(--sol-border) 60%, transparent);
   transition: background-color 120ms cubic-bezier(0.2, 0, 0, 1), color 120ms;
