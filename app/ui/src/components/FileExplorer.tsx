@@ -1,5 +1,6 @@
 import { useRef, useEffect, useLayoutEffect, useState, useCallback, useMemo, forwardRef, useImperativeHandle, memo } from 'react'
 import { Tree } from 'react-arborist'
+import { toast } from 'sonner'
 import { moveFile, renameFile, deleteFile, createFile, createDir, revealInFinder } from '../hooks/useApi'
 import { writeTextToClipboard } from '../lib/clipboard'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -339,7 +340,7 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
     if (pending && id === pending.path) {
       pendingRef.current = null
       setPendingCreate(null)
-      if (!name.trim() || name.includes('..') || name.includes('/')) return
+      if (!isUsableName(name)) return
       const parentPath = parentOf(id)
       const fullPath = parentPath ? `${parentPath}/${name}` : name
       try {
@@ -355,7 +356,7 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
       }
       return
     }
-    if (!name.trim() || name.includes('..') || name.includes('/')) return
+    if (!isUsableName(name)) return
     const oldPath = id
     const parent = parentOf(oldPath)
     const newPath = parent ? `${parent}/${name}` : name
@@ -480,5 +481,13 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
     </ExplorerContext.Provider>
   )
 })
+
+/** An empty name is how the user cancels. */
+function isUsableName(name: string): boolean {
+  if (!name.trim()) return false
+  if (!name.includes('/') && name !== '.' && name !== '..') return true
+  toast.error(`“${name}” cannot be a name`, { description: 'Use a name without “/” that is not “.” or “..”.' })
+  return false
+}
 
 export const FileExplorer = memo(FileExplorerInner) as typeof FileExplorerInner

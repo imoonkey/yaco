@@ -65,6 +65,28 @@ describe('open tabs after a rename or a move', () => {
   })
 })
 
+it('takes a name with two dots, and says why it refuses another', async () => {
+  await act(() => tree.onRename({ id: 'a.txt', name: '[...slug].txt' }))
+  expect(renameFile).toHaveBeenLastCalledWith('p', 'a.txt', '[...slug].txt', '/wt/a')
+  let id = ''
+  act(() => { id = tree.onCreate({ parentId: 'dir', type: 'leaf' }).path })
+  await act(() => tree.onRename({ id, name: '[...slug]' }))
+  expect(createFile).toHaveBeenLastCalledWith('p', 'dir/[...slug]', '/wt/a')
+
+  for (const name of ['..', 'x/y']) {
+    vi.clearAllMocks()
+    await act(() => tree.onRename({ id: 'a.txt', name }))
+    act(() => { id = tree.onCreate({ parentId: null, type: 'leaf' }).path })
+    await act(() => tree.onRename({ id, name }))
+    expect(toastError).toHaveBeenCalledTimes(2)
+    expect(renameFile).not.toHaveBeenCalled()
+    expect(createFile).not.toHaveBeenCalled()
+  }
+  vi.clearAllMocks()
+  await act(() => tree.onRename({ id: 'a.txt', name: ' ' }))
+  expect(toastError).not.toHaveBeenCalled()
+})
+
 it('a new file opens only while its worktree is on screen', async () => {
   const create = async (name: string, during: () => void) => {
     let answer = () => {}
