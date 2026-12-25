@@ -17,20 +17,15 @@ function hookState(configPath: string): HookState {
   return { kind: "installed" };
 }
 
+function hooksIn(dir: string, file: string, install: () => boolean): ProviderHooks {
+  const configPath = (): string => join(userHome(), dir, file);
+  return { configPath, install, state: () => hookState(configPath()) };
+}
+
 export function claudeHooks(): ProviderHooks {
-  const configPath = (): string => join(userHome(), ".claude", "settings.json");
-  return {
-    configPath,
-    install: ensureClaudeHooks,
-    state: () => hookState(configPath()),
-  };
+  return hooksIn(".claude", "settings.json", ensureClaudeHooks);
 }
 
 export function codexHooks(): ProviderHooks {
-  const configPath = (): string => join(userHome(), ".codex", "hooks.json");
-  return {
-    configPath,
-    install: ensureCodexHooks,
-    state: () => hookState(configPath()),
-  };
+  return hooksIn(".codex", "hooks.json", ensureCodexHooks);
 }
