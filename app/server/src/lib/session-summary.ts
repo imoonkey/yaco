@@ -3,10 +3,6 @@ import { isErr } from 'yaco-cli/core/result'
 import type { AgentSession } from './agent'
 import { PENDING_SESSION_ID } from './constants'
 
-function isResolvableSessionId(id: string): boolean {
-  return !!id && id !== PENDING_SESSION_ID
-}
-
 const summaryCache = new Map<string, string>()
 const lastStatus = new Map<string, AgentSession['status']>()
 
@@ -33,7 +29,7 @@ export async function resolveSessionSummaries(
   const misses: AgentSession[] = []
 
   for (const s of sessions) {
-    if (!isResolvableSessionId(s.sessionId)) continue
+    if (!s.sessionId || s.sessionId === PENDING_SESSION_ID) continue
     const key = cacheKey(s)
 
     const prevStatus = lastStatus.get(key)
