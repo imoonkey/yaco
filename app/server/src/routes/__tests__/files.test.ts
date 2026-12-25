@@ -501,6 +501,11 @@ describe('entries and bytes that are no text file', () => {
     expect((await save(path, 'x')).status).toBe(400)
   })
 
+  it('takes a name with two dots in it', async () => {
+    const res = await fileRoutes.request('/test-project/create-file', { method: 'POST', body: JSON.stringify({ path: 'app/[...slug]/page.tsx' }) })
+    expect(res.status).toBe(200)
+  })
+
   it('keeps the bytes of a file that is not UTF-8', async () => {
     const path = join(testProjectPath, 'latin1.txt')
     const bytes = Buffer.from('caf\xe9', 'latin1')

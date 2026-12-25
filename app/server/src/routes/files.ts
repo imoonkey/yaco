@@ -86,7 +86,7 @@ async function resolveEntry(projectPath: string, filePath: string): Promise<Reso
 }
 
 function validateNewPath(projectPath: string, filePath: string): string | null {
-  if (!filePath || filePath.includes('..') || normalize(filePath) !== filePath.replace(/\\/g, '/')) return null
+  if (!filePath || filePath.split('/').includes('..') || normalize(filePath) !== filePath.replace(/\\/g, '/')) return null
   const normalizedProject = normalize(projectPath).replace(/\/+$/, '')
   const absPath = join(normalizedProject, filePath)
   if (!absPath.startsWith(normalizedProject + '/')) return null

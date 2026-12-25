@@ -34,7 +34,7 @@ function parseStatus(xy: string): GitChange['status'] {
 }
 
 function unsafeFilePath(filePath: string): boolean {
-  return filePath.includes('..') || filePath.startsWith('/')
+  return filePath.split('/').includes('..') || filePath.startsWith('/')
 }
 
 /** Git reads an argument with a leading dash as an option (`--output=<file>` writes a file). No
@@ -162,7 +162,7 @@ async function resolveRepoStatus(projectPath: string, prefix: string): Promise<R
     const xy = entry.substring(0, 2)
     const path = prefix + entry.substring(3)
     changes.push({ path, status: parseStatus(xy) })
-    if (xy[0] === 'R' || xy[0] === 'C') i++
+    if (/[RC]/.test(xy)) i++
   }
 
   gitSnapshots.set(key, changes)
@@ -275,24 +275,20 @@ app.get('/:project/compare', withProject, async (c) => {
   }
   if (unsafeRef(base) || unsafeRef(compare)) return fail(c, 400, 'invalid ref')
 
-  const result = await git(proj.path, ['diff', '--name-status', base, compare])
+  const result = await git(proj.path, ['diff', '--name-status', '-z', base, compare, '--'])
   if (!result.ok) return fail(c, 500, 'git diff failed')
 
   const statusMap: Record<string, GitChange['status']> = { M: 'M', A: 'A', D: 'D', R: 'M' }
 
-  const files: GitChange[] = result.stdout
-    .split('\n')
-    .filter(Boolean)
-    .map(line => {
-      const [rawStatus, ...pathParts] = line.split('\t')
-      const letter = rawStatus[0]
-      return {
-        path: pathParts[pathParts.length - 1],
-        status: statusMap[letter] ?? 'M',
-      }
-    })
+  const files: GitChange[] = []
+  const fields = result.stdout.split('\0').filter(Boolean)
+  for (let i = 0; i < fields.length; i += 2) {
+    const letter = fields[i][0]
+    if (letter === 'R' || letter === 'C') i++ // The old name comes first.
+    files.push({ path: fields[i + 1], status: statusMap[letter] ?? 'M' })
+  }
 
-  const statResult = await git(proj.path, ['diff', '--shortstat', base, compare])
+  const statResult = await git(proj.path, ['diff', '--shortstat', base, compare, '--'])
   const stats = parseShortstat(statResult.stdout)
 
   return c.json({ files, stats })

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { execFileSync } from 'child_process'
-import { existsSync, mkdtempSync, realpathSync, rmSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
@@ -43,5 +43,44 @@ describe('git refs of a request', () => {
       (await (await gitRoutes.request(`/p/refs${query}`)).json()).recentCommits[0].subject
     expect(await newest()).toBe('on main')
     expect(await newest(`?worktree=${encodeURIComponent(worktree)}`)).toBe('on topic')
+  })
+})
+
+describe('names that git writes in a special way', () => {
+  const answer = async (route: string) => (await gitRoutes.request(`/p/${route}`)).json()
+
+  beforeAll(() => {
+    git(repo, 'checkout', '-q', '-b', 'docs')
+    mkdirSync(join(repo, 'docs'))
+    mkdirSync(join(repo, '[...slug]'))
+    writeFileSync(join(repo, 'docs', 'old.txt'), 'the same text\n'.repeat(20))
+    writeFileSync(join(repo, '[...slug]', 'page.tsx'), 'one\r\n')
+    git(repo, 'add', '.')
+    git(repo, 'commit', '-q', '-m', 'files')
+    git(repo, 'checkout', '-q', '-b', 'next')
+    git(repo, 'mv', 'docs/old.txt', 'docs/new.txt')
+    writeFileSync(join(repo, '设计 a.md'), 'x\n')
+    git(repo, 'add', '.')
+    git(repo, 'commit', '-q', '-m', 'more files')
+  })
+
+  it('compares refs with such names, a rename, and a branch with the name of a folder', async () => {
+    const { files, stats } = await answer('compare?base=docs&compare=next')
+    expect(files).toEqual([{ path: 'docs/new.txt', status: 'M' }, { path: '设计 a.md', status: 'A' }])
+    expect(stats).toEqual({ added: 1, deleted: 0 })
+  })
+
+  it('shows the diff and the baseline of a file with two dots in its path', async () => {
+    writeFileSync(join(repo, '[...slug]', 'page.tsx'), 'two\r\n')
+    const path = encodeURIComponent('[...slug]/page.tsx')
+    expect((await answer(`diff?path=${path}`)).diff).toContain('+two')
+    expect(await answer(`baseline?path=${path}`)).toEqual({ content: 'one\r\n', exists: true })
+    git(repo, 'checkout', '.')
+  })
+
+  it('counts a rename that is not staged as one change', async () => {
+    renameSync(join(repo, 'docs/new.txt'), join(repo, 'docs/newer.txt'))
+    git(repo, 'add', '-N', 'docs/newer.txt')
+    expect((await answer('status')).changes).toEqual([{ path: 'docs/newer.txt', status: 'M' }])
   })
 })
