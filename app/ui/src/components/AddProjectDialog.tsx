@@ -39,6 +39,7 @@ export function AddProjectDialog({
   onClose: () => void
 }) {
   const [path, setPath] = useState(getInitialPath)
+  const [ownName, setOwnName] = useState('')
   const [allEntries, setAllEntries] = useState<BrowseEntry[]>([])
   const [loading, setLoading] = useState(false)
   const [highlighted, setHighlighted] = useState(-1)
@@ -97,13 +98,17 @@ export function AddProjectDialog({
   const selectEntry = (entry: BrowseEntry) => {
     const next = entry.path + '/'
     setPath(next)
+    setOwnName('')
     inputRef.current?.focus()
   }
 
+  const trimmed = path.replace(/\/+$/, '')
+  const folderName = projectName(trimmed.split('/').pop()!)
+  const needsName = /[^\w.-]/.test(folderName)
+
   const handleSubmit = async () => {
-    const trimmed = path.replace(/\/+$/, '')
     if (!trimmed) return
-    const name = projectName(trimmed.split('/').pop()!)
+    const name = ownName.trim() || folderName
 
     setSubmitting(true)
     setError(null)
@@ -171,7 +176,7 @@ export function AddProjectDialog({
           ref={inputRef}
           type="text"
           value={path}
-          onChange={(e) => { setPath(e.target.value); setError(null) }}
+          onChange={(e) => { setPath(e.target.value); setOwnName(''); setError(null) }}
           onKeyDown={handleKeyDown}
           className="w-full h-9 px-2 rounded-md text-ui-md outline-none"
           style={{
@@ -242,6 +247,23 @@ export function AddProjectDialog({
           <div className="mt-1 text-ui-sm px-1" style={{ color: 'var(--sol-text)' }}>
             Loading…
           </div>
+        )}
+
+        {needsName && (
+          <label className="mt-3 block text-ui-sm font-medium" style={{ color: 'var(--sol-text)' }}>
+            Name
+            <input
+              type="text"
+              value={ownName}
+              onChange={(e) => { setOwnName(e.target.value); setError(null) }}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !isImeKey(e.nativeEvent)) handleSubmit() }}
+              placeholder={'Letters, digits, ".", "_" and "-"'}
+              className="mt-1 w-full h-9 px-2 rounded-md text-ui-md font-normal outline-none"
+              style={{ backgroundColor: 'var(--sol-bg)', border: '1px solid var(--sol-tab-bg)', color: 'var(--sol-text-dark)' }}
+              spellCheck={false}
+              autoComplete="off"
+            />
+          </label>
         )}
 
         {error && (
