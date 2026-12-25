@@ -417,7 +417,7 @@ export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
     if (message.waits || message.returns) return [message]
     const sending = message.state === 'sending'
     if (message.logId !== null && message.logId !== page.logId) return sending ? [message] : []
-    if (!sending && page.items.some(item => item.kind === 'taken_back' && offsetOf(item) >= message.after && contentKey(item.text) === contentKey(message.text))) return []
+    if (!sending && wentBack(message, page)) return []
     if (message.seen || (uncovered !== -1 && i >= uncovered)) return [message]
     const after = Math.max(message.after, floor)
     const text = asLogged(message)
@@ -445,6 +445,9 @@ export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
   })
   return open.length === sent.length && open.every((message, i) => message === sent[i]) ? sent : open
 }
+
+const wentBack = (message: SentMessage, page: ChatPage): boolean =>
+  page.items.some(item => item.kind === 'taken_back' && offsetOf(item) >= message.after && contentKey(item.text) === contentKey(message.text))
 
 /** The scroller is anchored at the bottom, so anything added there would move the text that the
  * user reads. */
@@ -495,5 +498,6 @@ export function visibleTail(page: ChatPage, sent: SentMessage[], preview: LiveTe
   const logged = page.items.some(item => !isHidden(item) && !isAside(item) && offsetOf(item) >= frozen.end)
   const written = preview !== null && preview.text !== frozen.preview?.text
   const sentSince = sent.some(({ id }) => !frozen.sent.some(held => held.id === id))
-  return { sent: frozen.sent, preview: frozen.preview, hasNew: logged || written || sentSince }
+  const kept = frozen.sent.filter(held => sent.some(({ id }) => id === held.id) || !wentBack(held, page))
+  return { sent: kept, preview: frozen.preview, hasNew: logged || written || sentSince }
 }

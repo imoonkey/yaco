@@ -266,6 +266,30 @@ describe("take-back", () => {
       expect(recorded("keys")).toEqual(["Up", "C-e C-u"]);
     });
 
+    const UNKNOWN = expect.objectContaining({ code: "TIMEOUT", details: { unknown: true }, message: expect.stringContaining("input box of the terminal") });
+
+    it.each([["a dialog", PROVIDERS[0]!.dialog], ["other text", holding("mine")]])("does not refuse when the messages left the queue and %s is on the screen", async (_name, after) => {
+      log(enqueue("one"), enqueue("two"));
+      logAfterUp(popAll("one"), popAll("two"));
+      showAfter("up", after);
+      await expect(takeBack("worker", "one\ntwo", { waiting: true })).rejects.toEqual(UNKNOWN);
+      expect(recorded("keys")).toEqual(["Up"]);
+    });
+
+    const tall = Array.from({ length: 40 }, (_, i) => `line ${i}`);
+    const endOfTall = `─── ↑ 30 more ─\n${tall.slice(30).map((line) => `  ${line}`).join("\n")}\n────\n`;
+    it.each([
+      ["a short one came back", "two", holding("two"), [popAll("two")]],
+      ["a tall one came back", tall.join("\n"), endOfTall, [popAll(tall.join("\n"))]],
+      ["the log does not name the other one yet", "two", holding("two"), []],
+    ])("presses no more keys when the agent took one message and %s", async (_name, second, after, back) => {
+      log(enqueue("one"), enqueue(second));
+      logAfterUp({ operation: "dequeue" }, ...back);
+      showAfter("up", after);
+      await expect(takeBack("worker", `one\n${second}`, { waiting: true })).rejects.toMatchObject({ code: "TIMEOUT", details: { unknown: true } });
+      expect(recorded("keys")).toEqual(["Up"]);
+    });
+
     it("leaves the text in the box when the log does not say where it came from", async () => {
       log(enqueue("one"), enqueue("two"));
       await expect(takeBack("worker", "one\ntwo", { waiting: true })).rejects.toMatchObject({ code: "TIMEOUT", details: { unknown: true } });

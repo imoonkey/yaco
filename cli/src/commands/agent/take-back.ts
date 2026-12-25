@@ -14,6 +14,8 @@ const LOG_MS = 3000;
 const LOG_POLL_MS = 50;
 
 const conflict = (reason: string) => new CliError(ErrCode.CONFLICT, reason);
+/** The key went out, so a refusal would be wrong: it says that nothing was done. */
+const unknown = (reason: string) => new CliError(ErrCode.TIMEOUT, reason, { unknown: true });
 const withoutEnds = (text: string) => text.replace(/[ \t]+$/gm, "").trimEnd();
 
 /** Empty the input box of a text that the caller has. `waiting`: first bring the messages that wait
@@ -25,9 +27,13 @@ export async function takeBack(name: string, text: string, { waiting = false }: 
   // A blank line ends the box of Codex, so its text is never surely known.
   if (target.provider !== "claude") throw conflict("only Claude has messages that can come back");
   await withSendLock(name, "yaco agent take-back", async () => {
-    if (waiting) await pullWaiting(target, text);
-    emptyBox(target, text);
-    if (!waiting) endTurn(target);
+    if (waiting) {
+      await pullWaiting(target, text);
+      emptyPulled(target, text);
+    } else {
+      emptyBox(target, text);
+      endTurn(target);
+    }
   });
 }
 
@@ -35,6 +41,15 @@ function emptyBox(target: InputTarget, text: string): void {
   assertInputOpen(target, { accepts: takesText, typed: text, waitMs: RETURN_MS });
   if (!holdsExactly(captureScreen(target.handle), target.provider, text)) throw conflict("the input box of the terminal holds other text");
   if (!withdraw(target, text, true)) throw conflict("the input box of the terminal still holds text; send or delete it there");
+}
+
+/** The messages are out of the queue: when they stay in the box, the agent never gets them. */
+function emptyPulled(target: InputTarget, text: string): void {
+  try {
+    emptyBox(target, text);
+  } catch (error) {
+    throw unknown(`the message is in the input box of the terminal: ${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 /** The key takes all that waits, also what another device or an agent sent. */
@@ -56,7 +71,7 @@ async function pullWaiting(target: InputTarget, text: string): Promise<void> {
     wentTo = await leftQueue(log, end, all);
   }
   if (wentTo === "box") return;
-  if (wentTo === null) throw new CliError(ErrCode.TIMEOUT, "the log does not say if the message came back; look in the terminal", { unknown: true });
+  if (wentTo === null) throw unknown("the log does not say if the message came back; look in the input box of the terminal");
   dropCopy(target, queue.at(-1)!);
   throw conflict("the agent has the message already");
 }
