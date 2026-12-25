@@ -204,6 +204,8 @@ function join(present: ChatSession, moved: ChatSession): ChatSession {
     unsureAnswer: present.unsureAnswer ?? moved.unsureAnswer,
     page: present.page ?? moved.page,
     place: present.place ?? moved.place,
+    leftAt: present.leftAt ?? moved.leftAt,
+    news: present.news ?? moved.news,
   }
 }
 
@@ -222,7 +224,7 @@ export function renameChatSessions(renames: ReadonlyMap<string, string>, stored:
     if (!session) continue
     const present = withStored(to, getChatSession(to))
     sessions.set(to, present)
-    if (!hasWork(session)) updateChatSession(to, () => ({ page: present.page ?? session.page, place: present.place ?? session.place }))
+    if (!hasWork(session)) updateChatSession(to, () => ({ page: present.page ?? session.page, place: present.place ?? session.place, leftAt: present.leftAt ?? session.leftAt, news: present.news ?? session.news }))
     else if (isStored) updateChatSession(to, () => (hasWork(present) ? join(present, session) : session))
     else sessions.set(to, { ...join(present, session), draft: present.draft, images: present.images })
   }

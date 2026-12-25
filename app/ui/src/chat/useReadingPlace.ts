@@ -72,7 +72,7 @@ export function useReadingPlace(handle: string, { epoch, items }: Transcript, sc
       // lower. That alone does not change `scrollTop`; a jump to the end does.
       if (scroller.scrollTop === restored) goBack()
       restored = null
-      const isOtherWidth = box.width !== width
+      const isOtherWidth = box.width !== width || height === 0
       ;({ width, height } = box)
       if (!isOtherWidth) return
       // The rows below have other heights, and the scroller holds the bottom. Again in the next

@@ -108,6 +108,27 @@ it('the pill goes to the line when the new rows do not fit, and the arrow then t
   expect(screen.queryByRole('button', { name: /Newest|New messages/ })).toBeNull()
   rects.mockRestore()
 })
+it('the pill does not go back to an older line when only a live text is new', () => {
+  updateChatSession('a', () => ({ news: { logId: 'l', end: 0, until: 0, before: '2:0' } }))
+  mount(OLD)
+  scrollTo(-500)
+  update(OLD, { preview: { id: 'p', text: 'goes on', startedAt: at(1), final: false } })
+  const rects = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    return { top: this.matches('.chat-new') ? -900 : 0, bottom: 0, height: 400, width: 400 } as DOMRect
+  })
+  act(() => screen.getByRole('button', { name: 'New messages' }).click())
+  rects.mockRestore()
+  expect(screen.getByTestId('chat-scroller').scrollTop).toBe(0)
+  expect(marked()).toBe('2:0')
+})
+it('what came while the text of a subagent covered the chat is new', () => {
+  mount(OLD)
+  update(OLD, { openAgent: 'x' })
+  update([...OLD, text(3, 5)], { openAgent: 'x' })
+  vi.setSystemTime(NOW + 20_000)
+  update([...OLD, text(3, 5)])
+  expect(marked()).toBe('3:0')
+})
 it('the end of a turn is not new: its answer was read already', () => {
   const work = [{ key: '2:1', ts: at(-15), kind: 'tool', callId: 'c', action: 'run', name: 'Bash', summary: 'make', input: 'make' }, text(3, -10)] as ChatItem[]
   mount([OLD[0]!, ...work])

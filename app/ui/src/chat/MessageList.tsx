@@ -89,7 +89,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
   const tail = useMemo(() => visibleTail(page, sent, preview, frozen), [page, sent, preview, frozen])
   const blocks = useMemo(() => toBlocks(items, page.items), [items, page.items])
   const drawn = useMemo(() => blocksIn(blocks, span), [blocks, span])
-  const news = useNewRows(placeKey, page, blocks, frozen?.end, visible)
+  const news = useNewRows(placeKey, page, blocks, frozen?.end, visible && openAgent === null)
   const hasUndrawn = blocks.length > span.from
   // It stays in what the user reads, but an answer that is not shown yet closes it.
   const asked = useMemo(() => openQuestion(items), [items])
@@ -138,7 +138,8 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
     if (!frozen) return null
     setFrozen(null)
     if (frozen.atAnswer) return null
-    return firstNew(allBlocks(), page.start, news.mark(frozen.end))
+    // Without the line from before: the user has been there.
+    return firstNew(allBlocks(), page.start, { ...news.mark(frozen.end), before: null })
   }
 
   /** The scroller holds the bottom, so what comes in there would move the text up. */
@@ -154,9 +155,18 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
   const readOn = () => {
     const scroller = scrollerRef.current!
     if (scroller.scrollTop <= -BOTTOM_PX) return
-    const before = scroller.scrollHeight
+    // By the answer and not by the height of the list: rows can go at its top, and a line can come in.
+    const answers = () => [...scroller.querySelectorAll<HTMLElement>('[data-copyable]')]
+    const answer = answers().at(-1)
+    if (!answer) return release()
+    const { block } = answer.dataset
+    const above = answers().at(-2)?.dataset.block
+    const { top } = answer.getBoundingClientRect()
     flushSync(() => setFrozen(held => held && { ...held, end: page.end, sent, preview }))
-    scroller.scrollTop -= scroller.scrollHeight - before
+    const now = answers()
+    // The log can have taken over the live text: it is the next answer after the one above.
+    const same = now.find(row => block !== undefined && row.dataset.block === block) ?? now[now.findIndex(row => above !== undefined && row.dataset.block === above) + 1]
+    if (same) scroller.scrollTop += same.getBoundingClientRect().top - top
     if (scroller.scrollTop > -BOTTOM_PX) release()
   }
   const stoppedAt = useAnswerHold(scrollerRef, stopsAtAnswer && turnOpen && visible && !frozen ? () => setFrozen({ end: page.end, sent, preview, atAnswer: true }) : null)

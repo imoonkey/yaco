@@ -5,11 +5,11 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { useDictationField } from '../dictation'
 import { useTypingAnywhere } from '../useTypingAnywhere'
 
-function Chat({ enabled = true }: { enabled?: boolean }) {
+function Chat({ enabled = true, asks = false }: { enabled?: boolean; asks?: boolean }) {
   const root = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   useDictationField('a', input, '')
-  useTypingAnywhere(root, 'a', enabled)
+  useTypingAnywhere(root, 'a', enabled, asks)
   useEffect(() => { document.body.tabIndex = -1 }, [])
   return (
     <>
@@ -138,4 +138,17 @@ it('Shift and a press take the caret back to the text, so that a selection can g
   fireEvent.pointerDown(screen.getByText('the text'), { shiftKey: true })
   expect(has()).toBe(false)
   expect([getSelection()!.anchorNode, getSelection()!.anchorOffset]).toEqual([text, 3])
+})
+
+it('a question that comes while the user reads leaves the keys those of a reader, and takes no new focus', () => {
+  const { rerender } = render(<Chat />)
+  click('the text')
+  rerender(<Chat asks />)
+  expect(press('Enter')).toBe(false)
+  expect(press('Escape')).toBe(false)
+  expect(has()).toBe(true)
+  screen.getByLabelText('Message').blur()
+  click('the text')
+  press('a')
+  expect(has()).toBe(false)
 })

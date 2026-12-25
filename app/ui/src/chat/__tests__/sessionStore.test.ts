@@ -32,6 +32,14 @@ describe('a renamed session', () => {
     expect(Object.keys(localStorage).sort()).toEqual([`yaco-chat-draft:${b}`, `yaco-chat-images:${b}`, `yaco-chat-sent:${b}`])
   })
 
+  it('takes the marks of what is new, also when nothing else is there', () => {
+    const [a, b] = names('a', 'b')
+    const marks = { leftAt: { logId: 'l', end: 5 }, news: { logId: 'l', end: 2, until: 9, before: null } }
+    updateChatSession(a, () => marks)
+    rename([[a, b]])
+    expect(getChatSession(b)).toMatchObject(marks)
+  })
+
   it('takes its half-made answers, and the storage holds those of the newest five prompts', () => {
     const [a, b] = names('a', 'b')
     const choice = (text: string) => [{ options: [], other: true, text }]

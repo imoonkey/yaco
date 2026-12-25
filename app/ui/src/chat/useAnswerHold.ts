@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { LINE } from './promptNav'
 import { lastAnswerIn, LIVE_ANSWER } from './usePromptNav'
 
+const LONG_PART = 0.75
+
 /** The list follows the end until the start of the last answer reaches the top of the view: then it
  * stops there, so that the user can read from the start. Null `hold`: it does not follow, or never stops. */
 export function useAnswerHold(scrollerRef: RefObject<HTMLElement | null>, hold: (() => void) | null): RefObject<number | null> {
@@ -16,11 +18,13 @@ export function useAnswerHold(scrollerRef: RefObject<HTMLElement | null>, hold: 
       before.current = null
       return
     }
-    const answer = lastAnswerIn(scroller) ?? { key: null, top: Infinity }
+    const answer = lastAnswerIn(scroller) ?? { key: null, top: Infinity, height: 0 }
     before.current = answer
     // The log takes over the text that was live: that is no new answer.
     const isOther = last !== null && answer.key !== last.key && last.key !== LIVE_ANSWER
     if (last === null || answer.top >= LINE || (last.top < LINE && !isOther)) return
+    // Other rows can push a short text out of the view.
+    if (answer.height < scroller.clientHeight * LONG_PART) return
     hold()
     scroller.scrollTop += answer.top - LINE
     stoppedAt.current = scroller.scrollTop

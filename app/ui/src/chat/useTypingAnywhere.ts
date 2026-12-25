@@ -30,8 +30,11 @@ function isForMessage(e: KeyboardEvent): boolean {
 
 /** After a click in the text the composer has the focus, because a browser asks the input method only
  * while an input has it. Until the user types, the keys are still those of a reader. A selection stays:
- * the user can still want to copy it. */
-export function useTypingAnywhere(rootRef: RefObject<HTMLElement | null>, handle: string, enabled: boolean): void {
+ * the user can still want to copy it. `asks`: a question of the agent is open, so nothing takes the
+ * focus, but one who reads already stays a reader. */
+export function useTypingAnywhere(rootRef: RefObject<HTMLElement | null>, handle: string, enabled: boolean, asks: boolean): void {
+  const latestAsks = useRef(asks)
+  useEffect(() => { latestAsks.current = asks })
   const isInside = useRef(false)
   /** Where the click put the caret in the text, until the user types. */
   const reading = useRef<{ node: Node; offset: number } | null>(null)
@@ -51,7 +54,7 @@ export function useTypingAnywhere(rootRef: RefObject<HTMLElement | null>, handle
     const onClick = (e: MouseEvent) => {
       const at = e.target as Element
       const selection = getSelection()!
-      if (e.shiftKey || !selection.isCollapsed || !rootRef.current!.contains(at) || !at.closest('.chat-scroller') || at.closest(CONTROL)) return
+      if (latestAsks.current || e.shiftKey || !selection.isCollapsed || !rootRef.current!.contains(at) || !at.closest('.chat-scroller') || at.closest(CONTROL)) return
       reading.current = { node: selection.anchorNode ?? at, offset: selection.anchorOffset }
       focusComposer(handle)
     }
@@ -68,7 +71,7 @@ export function useTypingAnywhere(rootRef: RefObject<HTMLElement | null>, handle
         if (distance !== null) scroller.scrollBy({ top: distance, behavior: e.repeat || Math.abs(distance) === LINE_PX ? 'instant' : 'smooth' })
         return
       }
-      if (!isForMessage(e) || !getSelection()!.isCollapsed) return
+      if (latestAsks.current || !isForMessage(e) || !getSelection()!.isCollapsed) return
       if (at === document.body || (root.contains(at) && at!.matches('button, a'))) focusComposer(handle)
     }
     document.addEventListener('click', onClick)

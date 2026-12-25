@@ -6,6 +6,15 @@ import type { ChatItem } from './transcript'
 
 const rowOf = (scroller: Element, key: string) => scroller.querySelector(`[data-block="${key}"]`)
 
+interface Marks { all: Range[]; now: Range[] }
+/** The names of the highlights are those of the page, and two chats can have their bar open. */
+const bars = new Set<Marks>()
+function paint(): void {
+  const open = [...bars]
+  CSS.highlights.set('chat-find', new Highlight(...open.flatMap(({ all }) => all)))
+  CSS.highlights.set('chat-find-now', new Highlight(...open.flatMap(({ now }) => now)))
+}
+
 /** `drawn` changes with the rows. `show` draws the rows around a message, and opens it when it is folded. */
 export function FindBar({ scrollerRef, items, isWhole, drawn, show, onClose }: {
   scrollerRef: RefObject<HTMLElement | null>
@@ -46,18 +55,17 @@ export function FindBar({ scrollerRef, items, isWhole, drawn, show, onClose }: {
   useLayoutEffect(() => {
     if (!('highlights' in CSS)) return
     const scroller = scrollerRef.current!
-    const all = new Highlight()
-    const now = new Highlight()
+    const marks: Marks = { all: [], now: [] }
     const keys = new Set(found)
     for (const row of query.trim() ? scroller.querySelectorAll<HTMLElement>('[data-block]') : []) {
       const key = row.dataset.block!
-      if (keys.has(key)) for (const range of rangesIn(row, query)) (key === chosen ? now : all).add(range)
+      if (keys.has(key)) for (const range of rangesIn(row, query)) marks[key === chosen ? 'now' : 'all'].push(range)
     }
-    CSS.highlights.set('chat-find', all)
-    CSS.highlights.set('chat-find-now', now)
+    bars.add(marks)
+    paint()
     return () => {
-      if (CSS.highlights.get('chat-find') === all) CSS.highlights.delete('chat-find')
-      if (CSS.highlights.get('chat-find-now') === now) CSS.highlights.delete('chat-find-now')
+      bars.delete(marks)
+      paint()
     }
   }, [scrollerRef, query, found, chosen, drawn])
 

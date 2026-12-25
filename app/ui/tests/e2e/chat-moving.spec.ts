@@ -213,6 +213,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
     })
 
     test('a long live answer stops at its start on a phone, reads on without a jump, and the arrow follows again', async ({ page }) => {
+      for (let n = 0; n < 210; n++) session.write(n % 2 ? 'assistant' : 'user', `row ${n}`) // More than are drawn.
       session.write('user', 'ask')
       session.write('assistant', lines('before', 40))
       session.setStatus('processing')

@@ -255,7 +255,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
   const alert = error ?? imageError
   const rootRef = useRef<HTMLDivElement>(null)
   const hasQuestion = useMemo(() => page !== null && openQuestion(page.items) !== null, [page])
-  useTypingAnywhere(rootRef, name, visible && focused && !isMobile && !disabled && !hasQuestion && openAgent === null)
+  useTypingAnywhere(rootRef, name, visible && focused && !isMobile && !disabled && openAgent === null, hasQuestion)
 
   return (
     <div ref={rootRef} {...drop} data-terminal-surface data-testid="chat-view" className="chat-view h-full w-full flex flex-col" style={{ backgroundColor: 'var(--sol-editor-bg)' }}>

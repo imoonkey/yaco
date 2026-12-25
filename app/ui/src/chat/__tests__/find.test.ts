@@ -27,3 +27,12 @@ it('gives the place on the screen, also over the end of bold text', () => {
   expect(rangesIn(document.body, 'merge the branch').map(String)).toEqual(['merge the branch', 'Merge\nthe branch'])
   expect(rangesIn(document.body, 'a^b')).toEqual([])
 })
+it('goes by what is on the screen: the words of a link and not its address, and the marks that a prompt shows', () => {
+  const items = [item(1, { kind: 'assistant', text: 'read [the guide](https://example.org/unique-path) now' }), item(2, { kind: 'user', text: 'use **bold**' })]
+  expect(findMessages(items, 'unique-path')).toEqual([])
+  expect(findMessages(items, 'read the guide now')).toEqual(['1:0'])
+  expect(findMessages(items, 'use **bold')).toEqual(['2:0'])
+  expect(findMessages(items, 'use bold')).toEqual([])
+  document.body.innerHTML = '<p>use **bold**</p>'
+  expect(rangesIn(document.body, 'use **bold**').map(String)).toEqual(['use **bold**'])
+})

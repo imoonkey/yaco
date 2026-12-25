@@ -7,19 +7,24 @@ export function finder(query: string): RegExp | null {
   return new RegExp(words.map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+'), 'gi')
 }
 
-/** The keys of the messages that have it, oldest first. The marks of bold and code are not on the screen. */
+const withoutMarks = (text: string) => text.replace(/[*`]/g, '')
+
+/** About what the screen shows of Markdown: the words of a link, and no marks of bold and code. */
+const shownOf = (markdown: string) => withoutMarks(markdown.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1'))
+
+/** The keys of the messages that have it, oldest first. Only answers are drawn as Markdown. */
 export function findMessages(items: ChatItem[], query: string): string[] {
-  const plain = finder(query.replace(/[*`]/g, ''))
-  if (!plain) return []
+  const [asTyped, shown] = [finder(query), finder(withoutMarks(query))]
   return liveItems(items).flatMap((item) => {
-    const text = item.kind === 'user' || item.kind === 'assistant' || item.kind === 'agent' ? item.text : null
-    return text !== null && text.replace(/[*`]/g, '').search(plain) !== -1 ? item.key : []
+    const isFound = item.kind === 'assistant' ? shown && shownOf(item.text).search(shown) !== -1
+      : (item.kind === 'user' || item.kind === 'agent') && asTyped && item.text.search(asTyped) !== -1
+    return isFound ? item.key : []
   })
 }
 
 /** Where it is in what `root` shows, also over the ends of bold text and links. */
 export function rangesIn(root: Element, query: string): Range[] {
-  const pattern = finder(query.replace(/[*`]/g, ''))
+  const pattern = finder(root.querySelector('.chat-markdown') ? withoutMarks(query) : query)
   if (!pattern) return []
   const nodes: { node: Text; from: number }[] = []
   let text = ''
