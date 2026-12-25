@@ -53,7 +53,9 @@ Linux or macOS, with:
   [Codex](https://developers.openai.com/codex/cli) (`codex`) on your `PATH`** —
   one is enough. YACO ships no agent; you can install one later, but no
   session can run without it.
-- **Node.js ≥ 24.15 + npm**, **tmux**, **git**.
+- **Node.js ≥ 24.15 + npm**, **tmux**, **git**. The Node of a Linux distribution is often
+  older; [nvm](https://github.com/nvm-sh/nvm) installs a new one (`nvm install 24`), and
+  `npm install -g` then needs no `sudo`.
 - Linux only: `make`, `python3`, and a C/C++ compiler
   (`sudo apt install make python3 build-essential`) — `node-pty` compiles from
   source.
@@ -69,8 +71,10 @@ npm install -g yaco-cli yaco-app
 yaco install
 ```
 
-npm 12 runs no install script without permission. With it on Linux, use
-`npm install -g --allow-scripts=node-pty yaco-cli yaco-app`; else the app does not start.
+- npm 12 (`npm -v`) runs no install script without permission. With it on Linux, use
+  `npm install -g --allow-scripts=node-pty yaco-cli yaco-app`; else the app does not start.
+- npm 11 also downloads a Chrome of 626 MB, which only the optional WhatsApp channel needs. Put
+  `PUPPETEER_SKIP_DOWNLOAD=1` before the command to leave it out.
 
 **From a clone**, to change it — skills included:
 
@@ -94,12 +98,43 @@ cd <any-repo>
 yaco claude "give me a tour of this repo"
 ```
 
-That's it — a tmux-backed session that outlives your terminal, managed with
-`yaco agent list` / `capture` / `send` / `kill`.
+That's it — a tmux-backed session that outlives your terminal. The command prints its
+handle, such as `claude-calm-red-fox-1a2b3c`:
+
+```bash
+tmux attach -t <handle>          # open it; Ctrl+B, then D leaves it running
+yaco agent list                  # or look and answer from outside: capture, send, kill
+```
+
+If this is the first start of Claude Code or Codex on the computer, open the session one time:
+it waits for your sign-in.
 
 For the browser IDE, run `yaco-app` (from a clone: `npm run start:app`), open
 <http://localhost:3001>, and add your repo as a project — the session you just
-started is already there as a terminal tab.
+started is already in the list on the right.
+
+### A second agent, in its own worktree
+
+```bash
+yaco worktree create add-search                     # .yaco/worktrees/add-search, branch task/add-search
+cd .yaco/worktrees/add-search
+yaco claude "add a search field to the list page"   # works there; your checkout stays as it is
+```
+
+When its work is committed, `yaco worktree merge add-search` opens a pull request with `gh` (`--mode local`
+merges on this computer), and `yaco worktree cleanup add-search` removes the worktree.
+
+### From your phone
+
+With [Tailscale](https://tailscale.com) on the computer and the phone:
+
+```bash
+tailscale serve --bg 3001        # prints your address, https://<computer>.<tailnet>.ts.net
+YACO_LISTEN_ADDRESS=127.0.0.1 YACO_ALLOWED_HOSTNAMES=<computer>.<tailnet>.ts.net yaco-app
+```
+
+Open that address on the phone, and add it to the Home Screen. Voice input and push notifications
+need HTTPS, so they do not work at `http://<IP address>:3001`.
 
 ## Layer 1 — the agent CLI
 
@@ -109,6 +144,7 @@ yaco agent list [--all]               # sessions here — or everywhere
 yaco agent capture <handle>           # recent output
 yaco agent send <handle> "…" [--wait] # reply — --wait blocks for the response
 yaco agent kill <handle>              # end it
+tmux attach -t <handle>               # open it in this terminal
 ```
 
 And that is precisely how multi-agent works here: your agents run these same
@@ -179,7 +215,7 @@ real <code>depends</code> edges, and a Gantt view when you want dates.</td>
 
 The workflow's paper trail — the task graph, design docs, reviews, QA and
 implementation summaries — lives in `<repo>/.yaco/plan/`, next to the code.
-`yaco project add` makes it a separate, colocated git repo the host repo
+`yaco project add`, run in the repo, makes it a separate, colocated git repo the host repo
 ignores, so a repo you share with others carries no yaco footprint at all
 (`.yaco/worktrees/` is excluded the same way; the host needs no yaco config
 file). The design docs and task graph are the parts you co-author; the rest
