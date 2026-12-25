@@ -297,7 +297,7 @@ Voice **output** (TTS) — the read-aloud half paired with `useVoice`'s input.
 `<audio>`, falling back to the browser **Web Speech API** (`speechSynthesis`).
 
 **Export**: `useSpeech()` → `{ supported, enabled, setEnabled, speak }`.
-`speak(text)` no-ops unless `supported && enabled && text`.
+`speak(text, key)` no-ops unless `supported && enabled && text`.
 
 Hook-specific contract (subsystem wiring + the three degradation tiers are owned by
 [notifications.md](../ui/notifications.md#voice-read-back-tts)):

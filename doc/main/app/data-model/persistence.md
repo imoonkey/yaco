@@ -44,6 +44,7 @@ ${YACO_HOME:-~/.yaco}/
     pinned-sessions.json     # per-project ordered session pins
     unread-watermarks.json   # attention ack/clear watermarks (REVIEW + Recent-cleared)
     dismissed-act-generations.json  # per-generation ACT dismiss tombstones (pruned to live)
+  last-good/                 # projects, schedules and tasks files from before their last change
   schedules.json             # sessions to start at set times (mode 0600)
   schedule-runs/<id>/        # the last run of a schedule, <epoch minute>.json, 0700; file 0600
   web-push.json              # VAPID key pair + push subscriptions (mode 0600)
@@ -261,7 +262,8 @@ State is split between server files (shared across devices via REST + SSE) and `
 | `GET`    | `/api/attention/feed?limit=&before=` | Bounded/paginated Recent history + the full live snapshot (needsYou/ready/badges). `limit=0` gives the live part alone. Cursor is the opaque composite `nextBefore` |
 | `POST`   | `/api/attention/ack` | `{ scope: 'project'\|'session'\|'task', project, key? }` — server-stamped, monotonic-max ack |
 | `POST`   | `/api/attention/clear` | `{ project }` — set the project's monotonic `recentClearedAt` |
-| `POST`   | `/api/attention/dismiss` | `{ project, kind: 'session'\|'task', key, generation }` — tombstone one ACT generation; exact live `needsYou` match required (204 match, 409 stale). Writes no watermark |
+| `POST`   | `/api/attention/dismiss` | `{ project, kind: 'session'\|'task', key, generation }` — tombstone one ACT generation (a question of `yaco agent ask` is deleted in place of that); exact live `needsYou` match required (204 match, 409 stale). Writes no watermark |
+| `POST`   | `/api/attention/answer` | `{ generation, option }` — answer a question of `yaco agent ask` |
 | `GET`    | `/api/ui-state/pinned-sessions?project=<p>` | Read pinned sessions for a project |
 | `PUT`    | `/api/ui-state/pinned-sessions?project=<p>` | Replace pinned sessions for a project |
 

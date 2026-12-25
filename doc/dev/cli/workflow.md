@@ -141,8 +141,7 @@ workspace's dependencies first when the clone has none (see
 itself (`cli/src/commands/install.ts`) — it merges yaco hooks into
 `~/.claude/settings.json` + `~/.codex/hooks.json` (canonical command
 `<BIN>/yaco agent hook-event <Event>`), writes `${YACO_HOME}/agent-wrapper.sh`,
-links the global agent-config skills, removes legacy `$BIN_DIR/{mt,multmux}`
-symlinks, runs one `npm install` at the
+links the global agent-config skills, runs one `npm install` at the
 **workspace root** (the only place that links `packages/*`; skipped for
 `--cli-only`, for a non-checkout, and in a linked worktree — see
 [install.md](../../main/cli/install.md#the-app-install-runs-at-the-workspace-root)),

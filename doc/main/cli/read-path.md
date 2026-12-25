@@ -30,7 +30,7 @@ flowchart LR
     H["history tab"] --> RH["readProjectHistory"]
   end
   subgraph P["yaco subprocess"]
-    M["task set/rm/archive · agent start/send/kill · capture · output-follow · usage · reconcile"] --> MC["yaco …  --json"]
+    M["task set · agent start/send/kill · capture · output-follow · usage · reconcile"] --> MC["yaco …  --json"]
   end
 ```
 

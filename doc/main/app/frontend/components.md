@@ -192,7 +192,7 @@ chips and `TaskDetailPanel`.
 - `hooks/useTaskData.ts` — fetch + the optimistic edit of one task (PATCH). `done` is not optimistic: the exit gate of the project runs first, and a toast says so
 
 **Supporting modules (non-component):**
-- `workspace/markdown.ts` — escapeHtml, renderMarkdown, resolveRelativePath, code highlighting, heading slugification, plus `loadMermaid()` lazy-loader (memoized dynamic import + first-use `initialize`)
+- `workspace/markdown.ts` — escapeHtml, renderMarkdown, resolveRelativePath, code highlighting, heading slugification, plus `loadMermaid()` lazy-loader (memoized dynamic import; `MarkdownPreview` calls `initialize` before each drawing)
 - `workspace/useResize.ts` — drag-to-resize hook of the detail pane, with a dynamic max
 - `hooks/useWorkspaceState.ts` — composition root wiring useLayoutState + useFileState + usePersistence
 - `hooks/fileStateMachine.ts` — explicit file state transitions (clean→dirty→saving→clean, clean→conflict) via `fileTransition(state, event)` pure function
@@ -289,7 +289,7 @@ Virtualized file tree using react-arborist. Wrapped in `React.memo` to prevent r
 - Gitignored entries rendered dimmed (muted color + 50% icon opacity)
 - Drag-and-drop file/folder move
 - Context menu (right-click on desktop, long-press on mobile): New File, New Folder, Rename, Delete, Copy Relative Path, Copy Absolute Path, Reveal in Finder
-- Inline rename (F2) with stem-only selection (excludes file extension)
+- Inline rename (F2 or Enter) with stem-only selection (excludes file extension)
 - Optimistic mutations: tree is patched locally before server call completes, reverted on failure
 - Tab retargeting on rename/move: updates every editor tab's `tabId` (file + diff) across all groups, file state, selectedFilePath. An answer that comes after a worktree switch changes only the file state of its own worktree
 - Selection sync with active editor tab

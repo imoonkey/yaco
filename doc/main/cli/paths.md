@@ -11,9 +11,10 @@ exports map).
 
 | File | Surface | Notes |
 |------|---------|-------|
-| `yaco-home.ts` | `getYacoHome`, `projectsFile`, `sessionsDir`, `runningDir`, `liveTextDir`, `promptsDir`, `answersLog`, `originsDir`, `usageCacheFile`, `uiStateDir`, `shellSessionsDir`, `uploadsDir`, `schedulesFile`, `scheduleRunsDir`, `channelsDir`, `channelScopeDir`, `projectEventsFile`, `webPushFile`, `agentWrapperPath` | Runtime root + canonical helpers. `liveTextDir`, `promptsDir` and `usageCacheFile` are not in the barrel; CLI modules import them from this file |
+| `yaco-home.ts` | `getYacoHome`, `projectsFile`, `sessionsDir`, `runningDir`, `liveTextDir`, `promptsDir`, `asksDir`, `answersLog`, `originsDir`, `usageCacheFile`, `uiStateDir`, `shellSessionsDir`, `uploadsDir`, `schedulesFile`, `scheduleRunsDir`, `channelsDir`, `channelScopeDir`, `projectEventsFile`, `webPushFile`, `agentWrapperPath` | Runtime root + canonical helpers. `liveTextDir`, `promptsDir` and `usageCacheFile` are not in the barrel; CLI modules import them from this file |
 | `project.ts` | `PLAN_DIR`, `TASKS_DIR`, `WORKTREES_DIR`, `resolveDocsDir(repoRoot)` | The fixed project layout (repo-relative constants) + the doc-folder probe |
 | `project-registry.ts` | `readProjects`, `projectsRegistryPath`, `ensureYacoHome` | The read of `${YACO_HOME}/projects.json`. The writers are in `core/project/registry.ts` |
+| `last-good.ts` | `lastGoodPath`, `lastGoodHint` | Where the copy of a file from before its last change is. `core/last-good.ts` writes it |
 | `index.ts` | Re-exports the public surface | Import through this barrel. Published as `yaco-cli/core/paths`. It has no writer. -> See: [exports.md](exports.md) |
 
 ## Resolution rules
