@@ -62,9 +62,14 @@ export function createWorktree(slug: string, opts: CreateOptions = {}): CreateRe
   assertPhysicallyContained(repoRoot, worktreeDir, "worktree path");
   ensureExcluded(repoRoot, `/${WORKTREES_DIR}/`);
 
+  const keepBase = (): void => {
+    if (start.startsWith("refs/")) rememberBase(worktreeDir, base);
+  };
+
   if (existsSync(worktreeDir)) {
     const resolvedDir = realpathSync(worktreeDir);
     if (isWorktreeRegistered(repoRoot, resolvedDir)) {
+      if (opts.base !== undefined) keepBase();
       if (provisionStopped(worktreeDir)) provision(repoRoot, worktreeDir);
       else provisionPlanStore(repoRoot, worktreeDir);
       return { slug, branch, path: worktreeDir, base, reused: true, hadBranch: true, remoteBase };
@@ -99,6 +104,7 @@ export function createWorktree(slug: string, opts: CreateOptions = {}): CreateRe
       !existsSync(provisionMarker(worktreeDir))
     ) {
       markProvisioning(worktreeDir);
+      if (!hadBranch) keepBase();
     }
     throw new CliError(
       ErrCode.IO,
@@ -107,7 +113,7 @@ export function createWorktree(slug: string, opts: CreateOptions = {}): CreateRe
   }
 
   // A branch that was there before can have begun at another one.
-  if (start.startsWith("refs/") && (!hadBranch || opts.base !== undefined)) rememberBase(worktreeDir, base);
+  if (!hadBranch || opts.base !== undefined) keepBase();
   provision(repoRoot, worktreeDir);
 
   return { slug, branch, path: worktreeDir, base, reused: false, hadBranch, remoteBase };

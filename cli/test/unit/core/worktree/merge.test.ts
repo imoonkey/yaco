@@ -234,6 +234,19 @@ describe("the base of a worktree", () => {
     expect(cleanupWorktree("leaf", { cwd: repo }).removed).toEqual({ worktree: true, branch: true });
   });
 
+  it("stays after a git hook failed the first create, and a create with another --base changes it", () => {
+    made("milestone");
+    const hook = join(repo, ".git", "hooks", "post-checkout");
+    mkdirSync(join(repo, ".git", "hooks"), { recursive: true });
+    writeFileSync(hook, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    expect(() => made("leaf", "task/milestone")).toThrow(/worktree add failed/);
+    rmSync(hook);
+    made("leaf");
+    expect(mergeWorktree("leaf", { mode: "local", cwd: repo })).toMatchObject({ base: "task/milestone" });
+    createWorktree("leaf", { base: "main", cwd: repo });
+    expect(mergeWorktree("leaf", { mode: "local", cwd: repo })).toMatchObject({ base: "main" });
+  });
+
   it("refuses when the checkout of the base has changes", () => {
     const milestone = made("milestone");
     made("leaf", "task/milestone");
@@ -282,6 +295,13 @@ describe("cleanup after a squash merge", () => {
     squash();
     commit(repo, "other", "later");
     expect(cleanup().removed).toEqual({ worktree: true, branch: true });
+  });
+
+  it("keeps a change that a merge driver would drop", () => {
+    commit(repo, ".gitattributes", "b merge=ours");
+    git(repo, "config", "merge.ours.driver", "true");
+    commit(repo, "b", "different");
+    expect(cleanup).toThrow(expect.objectContaining({ code: "CONFLICT", message: expect.stringContaining("not merged") }));
   });
 
   it("keeps a branch with a commit after it, and changed files", () => {

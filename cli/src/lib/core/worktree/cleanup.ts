@@ -53,7 +53,7 @@ export function cleanupWorktree(slug: string, opts: CleanupOptions = {}): Cleanu
     } catch (error) {
       if (opts.base !== undefined || !(error instanceof CliError) || error.code !== ErrCode.CONFLICT) throw error;
       throw new CliError(error.code, `${error.message}. If a pull request merged it, update ${base} first (\`git pull\` in its checkout); ` +
-        `if another branch has its commits, use --base <branch>. --force deletes the branch with its commits: a squash merge needs it when ${base} changed the same lines later`);
+        `if another branch has its commits, use --base <branch>. --force deletes the branch with its commits: a squash merge needs it when ${base} changed the same files later`);
     }
   };
 
@@ -108,11 +108,21 @@ function assertMergedInto(repoRoot: string, branch: string, base: string, prefix
   }
 }
 
-/** After a squash or rebase merge on GitHub: a merge of the branch would change nothing in the base.
- * Git before 2.38 has no `--write-tree`, thus the answer is no. */
+/** After a squash or rebase merge on GitHub: each file that the branch changed is in the base as the
+ * branch has it. Not `git merge-tree`: a merge driver can drop a change without a word. */
 function hasAllChanges(repoRoot: string, base: string, branch: string): boolean {
-  const merged = runGit(["merge-tree", "--write-tree", `refs/heads/${base}`, `refs/heads/${branch}`], repoRoot);
-  return merged.status === 0 && merged.stdout.trim() === runGit(["rev-parse", `refs/heads/${base}^{tree}`], repoRoot).stdout.trim();
+  const [baseRef, branchRef] = [`refs/heads/${base}`, `refs/heads/${branch}`];
+  const began = runGit(["merge-base", "--all", baseRef, branchRef], repoRoot).stdout.trim();
+  if (!began || began.includes("\n")) return false;
+  const changed = (from: string): string[] | null => {
+    const r = runGit(["diff-tree", "-r", "-z", "--name-only", "--no-renames", from, branchRef], repoRoot);
+    return r.status === 0 ? r.stdout.split("\0").filter(Boolean) : null;
+  };
+  const own = changed(began);
+  const missing = changed(baseRef);
+  if (!own?.length || !missing) return false;
+  const isMissing = new Set(missing);
+  return !own.some((file) => isMissing.has(file));
 }
 
 /** Git deletes no branch with another checkout, also with `-D`. The entry of a folder that is gone counts
