@@ -2,8 +2,9 @@
 // when they are drawn again.
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { chatOwner, getChatSession, updateChatSession, type ReadingPlace } from './sessionStore'
-import { spanAround, toBlocks, visibleItems, type FrozenTail, type Transcript } from './transcript'
-import { foldTurns } from './turnFold'
+import { LIVE_ANSWER, spanAround, toBlocks, visibleItems, type FrozenTail, type Transcript } from './transcript'
+import { foldTurns, loggedPlace } from './turnFold'
+import { rowOf } from './usePromptNav'
 
 const SCROLL_REST_MS = 100
 
@@ -12,20 +13,24 @@ const SCROLL_REST_MS = 100
 function blockAtTop(scroller: HTMLElement, height: number): Pick<ReadingPlace, 'key' | 'top'> | null {
   const top = scroller.getBoundingClientRect().bottom - height
   // Not the line of a turn: it stands above the answer, but is the last one in the log.
-  for (const block of scroller.querySelectorAll<HTMLElement>('[data-block]:not([data-turn-end])')) {
+  for (const block of scroller.querySelectorAll<HTMLElement>('[data-block]:not([data-turn-end]), [data-copyable]:not([data-block])')) {
     const box = block.getBoundingClientRect()
-    if (box.bottom > top) return { key: block.dataset.block!, top: box.top - top }
+    if (box.bottom > top) return { key: block.dataset.block ?? LIVE_ANSWER, top: box.top - top }
   }
   return null
 }
 
-export function useReadingPlace(handle: string, { epoch, items, start }: Transcript, scrollerRef: RefObject<HTMLElement | null>, onLaidOut: RefObject<() => void>): {
+export function useReadingPlace(handle: string, page: Transcript, scrollerRef: RefObject<HTMLElement | null>, onLaidOut: RefObject<() => void>): {
   place: ReadingPlace | null
   leaveAt: (frozen: FrozenTail | null, openRows: ReadonlySet<string>) => void
 } {
+  const { epoch, items, start } = page
   const [place] = useState(() => {
-    const kept = getChatSession(handle).place
-    if (!kept || kept.epoch !== epoch) return null
+    const left = getChatSession(handle).place
+    if (!left || left.epoch !== epoch) return null
+    const logged = left.key === LIVE_ANSWER ? loggedPlace(page, left.frozen.end, left.openRows, left.frozen.working ?? new Set()) : null
+    if (left.key === LIVE_ANSWER && !logged) return left
+    const kept = logged ? { ...left, ...logged, frozen: { ...left.frozen, end: logged.end, sent: [], preview: null } } : left
     const span = spanAround(foldTurns(toBlocks(visibleItems(items, kept.frozen.end), items), kept.frozen.working ?? new Set(), start > 0), kept.key)
     // Null when the page does not reach back to the place.
     return span && { ...kept, frozen: { ...kept.frozen, span, laidFrom: Number.parseInt(kept.key, 10) } }
@@ -44,7 +49,7 @@ export function useReadingPlace(handle: string, { epoch, items, start }: Transcr
     const scroller = scrollerRef.current!
     const goBack = () => {
       const at = reading.current
-      const block = at && scroller.querySelector(`[data-block="${at.key}"]`)
+      const block = at && rowOf(scroller, at.key)
       if (block) scroller.scrollTop += block.getBoundingClientRect().top - scroller.getBoundingClientRect().top - at.top
     }
     goBack()

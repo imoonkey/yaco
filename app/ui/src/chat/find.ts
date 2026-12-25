@@ -15,15 +15,18 @@ const shownOf = (markdown: string) => markdown.replace(CODE_OR_MARK, (_, block?:
 /** As it is typed, for code, and without the marks, for a query that is copied from Markdown. */
 const findersOf = (query: string): RegExp[] => [query, query.replace(/[*`]/g, '')].flatMap(text => finder(text) ?? [])
 
-/** The keys of the messages that have it, oldest first. Only answers are drawn as Markdown. */
+/** The keys of the messages that have it, oldest first. Only answers are drawn as Markdown. The query
+ * without its marks counts only when no message has it as it is typed. */
 export function findMessages(items: ChatItem[], query: string): string[] {
   const [asTyped, plain] = findersOf(query)
   if (!asTyped) return []
-  return liveItems(items).flatMap((item) => {
-    if (item.kind !== 'assistant') return (item.kind === 'user' || item.kind === 'agent') && item.text.search(asTyped) !== -1 ? item.key : []
-    const shown = shownOf(item.text)
-    return shown.search(asTyped) !== -1 || (plain && shown.search(plain) !== -1) ? item.key : []
-  })
+  const texts = liveItems(items).flatMap(item => (
+    item.kind === 'assistant' ? { key: item.key, isDrawn: true, text: shownOf(item.text) }
+    : item.kind === 'user' || item.kind === 'agent' ? { key: item.key, isDrawn: false, text: item.text } : []
+  ))
+  const typed = texts.filter(({ text }) => text.search(asTyped) !== -1)
+  const found = typed.length > 0 || !plain ? typed : texts.filter(({ isDrawn, text }) => isDrawn && text.search(plain) !== -1)
+  return found.map(({ key }) => key)
 }
 
 /** Where it is in what `root` shows, also over the ends of bold text and links. */

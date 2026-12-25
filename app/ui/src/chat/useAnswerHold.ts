@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { LINE } from './promptNav'
-import { lastAnswerIn, LIVE_ANSWER } from './usePromptNav'
+import { LIVE_ANSWER } from './transcript'
+import { lastAnswerIn } from './usePromptNav'
 
 const LONG_PART = 0.75
 

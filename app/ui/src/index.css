@@ -709,10 +709,8 @@
   }
 }
 .chat-find {
-  position: absolute;
-  z-index: 9;
-  top: 6px;
-  right: 14px;
+  flex: none;
+  margin: 6px 14px 6px auto;
   width: min(340px, calc(100% - 28px));
   height: 32px;
   display: flex;
@@ -725,6 +723,7 @@
   box-shadow: var(--elevation-2);
 }
 .chat-find:focus-within { border-color: color-mix(in srgb, var(--sol-blue) 58%, var(--sol-border)); }
+.chat-find input:focus-visible { outline: none; box-shadow: none; }
 ::highlight(chat-find) { background-color: color-mix(in srgb, var(--sol-yellow) 32%, transparent); }
 ::highlight(chat-find-now) { background-color: color-mix(in srgb, var(--sol-orange) 55%, transparent); }
 .chat-pill {

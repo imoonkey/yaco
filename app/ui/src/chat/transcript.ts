@@ -464,6 +464,13 @@ export interface FrozenTail {
  * that come in change neither. */
 export interface Span { from: number; to: number }
 
+/** The answer that is written now is the last row, and has no block yet. */
+export const LIVE_ANSWER = 'live'
+
+/** The log has taken over a live text that was held at `end`: it is the first answer from there on. */
+export const loggedAnswer = (blocks: ChatBlock[], end: number): string | undefined =>
+  blocks.find(block => block.kind === 'message' && block.item.kind === 'assistant' && !block.isOpenQuestion && Number.parseInt(block.key, 10) >= end)?.key
+
 export const SPAN_STEP = 200
 const BLOCKS_ABOVE = 100
 export const NEWEST: Span = { from: SPAN_STEP, to: 0 }

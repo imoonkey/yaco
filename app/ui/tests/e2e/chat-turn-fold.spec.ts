@@ -183,7 +183,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
     }
 
     if (device === 'phone') {
-      for (const [name, goesOn] of [['is the answer', false], ['goes into the fold', true]] as const) {
+      for (const [name, goesOn, leaves] of [['is the answer', false, false], ['goes into the fold', true, false], ['goes into the fold behind another pane', true, true]] as const) {
         test(`the next prompt does not move a long text that the user reads on, when it ${name}`, async ({ page }) => {
           writeTurn(session, 1)
           session.write('user', 'prompt 2.')
@@ -201,6 +201,15 @@ for (const device of Object.keys(DEVICES) as Device[]) {
             await page.waitForTimeout(150)
           }
           await expect(chat(page).getByRole('button', { name: 'Newest messages' })).toBeVisible()
+          const lineTop = () => scroller(page).evaluate(el => [...el.querySelectorAll('p')].find(p => p.textContent === 'text line 5.')?.getBoundingClientRect().top ?? NaN)
+          let left = NaN
+          if (leaves) {
+            await scroller(page).evaluate((el) => { el.scrollTop += 60 }) // The live text fills the view.
+            await page.waitForTimeout(300)
+            left = await lineTop()
+            await page.getByRole('button', { name: 'Browse', exact: true }).click()
+            await expect(scroller(page)).toBeHidden()
+          }
           reply.piece('text line 40.', true)
           reply.log()
           if (goesOn) {
@@ -210,7 +219,13 @@ for (const device of Object.keys(DEVICES) as Device[]) {
           session.write('user', 'prompt 3.')
           session.write('assistant', tall('answer 3.'))
           await page.waitForTimeout(500)
-          // In one frame before and after: the reader is at the last line that was there.
+          if (leaves) {
+            await page.getByRole('button', { name: 'Terminal', exact: true }).click()
+            await expect(async () => expect(Math.abs(await lineTop() - left)).toBeLessThanOrEqual(2)).toPass()
+            await expect(scroller(page).getByText('plan 2.')).toHaveCount(1)
+            return
+          }
+          // The reader is at the last line that was there.
           const moved = await scroller(page).evaluate(async (el) => {
             const row = () => [...el.querySelectorAll('p')].find(p => p.textContent === 'text line 5.')?.getBoundingClientRect().top ?? NaN
             el.scrollTop = 0

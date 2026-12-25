@@ -20,12 +20,12 @@ import { SubagentGroup, type SubagentRows } from './SubagentGroup'
 import { foldSubagents } from './subagents'
 import { SubagentView } from './SubagentView'
 import { ToolGroup, type Disclosures } from './ToolGroup'
-import { blocksIn, isCommand, lastFolder, liveItems, NEWEST, openQuestion, openTurnStart, SPAN_STEP, spanAround, textAboveChoices, toBlocks, visibleItems, visibleTail, withoutLastMarks, type ChatBlock, type FrozenTail, type MessageItem, type SentMessage, type Span, type Transcript } from './transcript'
+import { blocksIn, isCommand, lastFolder, LIVE_ANSWER, liveItems, loggedAnswer, NEWEST, openQuestion, openTurnStart, SPAN_STEP, spanAround, textAboveChoices, toBlocks, visibleItems, visibleTail, withoutLastMarks, type ChatBlock, type FrozenTail, type MessageItem, type SentMessage, type Span, type Transcript } from './transcript'
 import { clockTime, fullTime, shortTime } from './time'
 import { foldTurns, foldWith, holds, turnFoldId, type ChatRow } from './turnFold'
 import { TurnFoldRow } from './TurnFoldRow'
 import { copy, holdDisclosure, runTextControl } from './textControls'
-import { LIVE_ANSWER, usePromptNav } from './usePromptNav'
+import { usePromptNav } from './usePromptNav'
 import { FindBar } from './FindBar'
 import { useFindKey } from './useFindKey'
 import { focusComposer } from './dictation'
@@ -172,10 +172,7 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
     const answers = () => [...scroller.querySelectorAll<HTMLElement>('[data-copyable]')]
     const answer = answers().at(-1)
     if (!answer) return release()
-    // The log can have taken over the live text: it is the first answer after what was held.
-    const key = answer.dataset.block ?? allBlocks().find(block => (
-      block.kind === 'message' && block.item.kind === 'assistant' && !block.isOpenQuestion && Number.parseInt(block.key, 10) >= frozen!.end
-    ))?.key
+    const key = answer.dataset.block ?? loggedAnswer(allBlocks(), frozen!.end)
     // Around the answer, as many rows can have come below it.
     const all = allRows()
     const span = key === undefined ? null : spanAround(all, key)
@@ -282,18 +279,18 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
         onPrevious={nav.canGoPrevious ? nav.goPrevious : null} onNext={frozen ? goNext : null} waiting={nav.waiting} title={promptsTitle}
       />
     )}
+    {find.isOpen && (
+      <FindBar
+        scrollerRef={scrollerRef} items={page.items} isWhole={!hasOlder} drawn={drawn} openRows={openRows}
+        show={(key) => {
+          freezeAt(key)
+          const fold = foldWith(allRows(), key)
+          flushSync(() => setRows(fold ? [fold.id, key] : [key], true))
+        }}
+        onClose={() => { find.close(); focusComposer(handle) }}
+      />
+    )}
     <div className="relative flex-1 min-h-0">
-      {find.isOpen && (
-        <FindBar
-          scrollerRef={scrollerRef} items={page.items} isWhole={!hasOlder} drawn={drawn} openRows={openRows}
-          show={(key) => {
-            freezeAt(key)
-            const fold = foldWith(allRows(), key)
-            flushSync(() => setRows(fold ? [fold.id, key] : [key], true))
-          }}
-          onClose={() => { find.close(); focusComposer(handle) }}
-        />
-      )}
       <div
         ref={scrollerRef}
         role="region"

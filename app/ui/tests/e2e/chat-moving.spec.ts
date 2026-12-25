@@ -345,6 +345,8 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await expect(bar.getByRole('status')).toHaveText('1 of 3')
         await expect(scroller(page).getByText('the needle of the start')).toBeInViewport()
         await expect(scroller(page).getByText('more 11')).toBeInViewport() // The long prompt is open.
+        const [under, match] = await Promise.all([bar, scroller(page).getByText('the needle of the start')].map(part => part.boundingBox()))
+        expect(match!.y).toBeGreaterThanOrEqual(under!.y + under!.height)
         expect(await page.evaluate(() => CSS.highlights.get('chat-find-now')!.size)).toBe(1)
         await page.keyboard.press('Backspace')
         await expect(input).toHaveValue('NEEDL')
