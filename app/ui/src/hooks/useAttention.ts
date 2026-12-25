@@ -287,7 +287,7 @@ export function useAttention(
     return () => ctrl.abort()
   }, [loadFeed])
 
-  // The stream was away: a snapshot that it missed can hold an interrupt.
+  // At a wake, and when the stream was away: a snapshot that it missed can hold an interrupt.
   useSSERefresh('attention', () => loadFeed())
 
   const dismissNeedsYou = useCallback((item: AttentionItem) => {
@@ -339,14 +339,6 @@ export function useAttention(
       else ackTask(s.project, s.taskId)
     }
   }, [activeTarget, snapshot.ready, ackSession, ackTask, engagementTick])
-
-  useEffect(() => {
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') loadFeed()
-    }
-    document.addEventListener('visibilitychange', onVisibility)
-    return () => document.removeEventListener('visibilitychange', onVisibility)
-  }, [loadFeed])
 
   const requestPermission = useCallback(() => {
     if (typeof Notification === 'undefined') return
