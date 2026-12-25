@@ -21,6 +21,9 @@ npm install -g yaco-cli yaco-app
 yaco install
 ```
 
+npm 12 runs no install script without permission. With it on Linux, use
+`npm install -g --allow-scripts=node-pty yaco-cli yaco-app`; else the app does not start.
+
 `yaco install` merges the provider hooks into `~/.claude` and `~/.codex`, writes
 the agent wrapper script, links the skills, and finishes with `yaco doctor`.
 Re-run it after every upgrade.

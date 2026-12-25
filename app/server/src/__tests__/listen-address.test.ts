@@ -25,7 +25,7 @@ afterEach(async () => {
     child.kill('SIGKILL')
     await new Promise((resolveExit) => child.once('exit', resolveExit))
   }
-  await rm(home, { recursive: true, force: true })
+  await rm(home, { recursive: true, force: true, maxRetries: 5 }) // A child of the server can still write there.
 })
 
 function start(address: string): void {

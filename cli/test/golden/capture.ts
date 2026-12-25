@@ -17,6 +17,7 @@ import { buildSandbox, type Sandbox } from "./fixture.ts";
 import { CASES, CASES_DIGEST, type GoldenCase } from "./cases.ts";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../..");
+const VERSION: string = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf-8")).version;
 
 export interface CaseResult {
   id: string;
@@ -34,7 +35,7 @@ export interface GoldenMatrix {
   cases: CaseResult[];
 }
 
-/** Strip every path that varies by machine or run. Longest-lived first: the
+/** Strip the version and every path that varies by machine or run. Longest-lived first: the
  *  sandbox root is nested under nothing else we redact. */
 function redactor(sandbox: Sandbox): (text: string) => string {
   const encodedRoot = encodeClaudeCwd(sandbox.root);
@@ -42,7 +43,8 @@ function redactor(sandbox: Sandbox): (text: string) => string {
     text
       .replaceAll(sandbox.root, "{SANDBOX}")
       .replaceAll(encodedRoot, "{SANDBOX_ENC}")
-      .replaceAll(REPO_ROOT, "{REPO}");
+      .replaceAll(REPO_ROOT, "{REPO}")
+      .replaceAll(VERSION, "{VERSION}");
 }
 
 /** Every file under `dir`, as repo-independent relative paths, sorted. */
