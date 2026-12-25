@@ -71,6 +71,8 @@ describe('StatusBar', () => {
     rerender(bar(true))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.getAllByRole<HTMLButtonElement>('button').map(b => [b.textContent, b.disabled])).toEqual([['Opus 5.6', true], ['1 shell', true]])
+    rerender(bar(false))
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
   it('counts the background work in the words of the CLI', () => {
     expect(textOf({ background: { shell: 1, monitor: 1, agent: 2 } }, 'background')).toBe('1 shell, 1 monitor, 2 agents')

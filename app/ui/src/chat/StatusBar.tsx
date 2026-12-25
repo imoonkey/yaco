@@ -49,11 +49,12 @@ interface StatusBarProps {
 
 export function StatusBar({ handle, context = {}, isIdle, ended = false, onShowChanges, onRefused }: StatusBarProps) {
   const [panel, setPanel] = useState<{ part: 'model' | 'background'; opener: HTMLElement } | null>(null)
+  if (ended && panel) setPanel(null)
   const close = useCallback(() => setPanel(null), [])
   const toggle = (part: 'model' | 'background') => ({
     'data-part': part,
     title: texts[part] === whole[part] ? undefined : whole[part],
-    'aria-expanded': !ended && panel?.part === part,
+    'aria-expanded': panel?.part === part,
     disabled: ended,
     onClick: (e: MouseEvent<HTMLButtonElement>) => setPanel(panel?.part === part ? null : { part, opener: e.currentTarget }),
   })
@@ -63,12 +64,12 @@ export function StatusBar({ handle, context = {}, isIdle, ended = false, onShowC
   const whole = fitStatusBar(context, Infinity, room.twoRows)
   return (
     <div className="relative">
-      {!ended && panel?.part === 'model' && (
+      {panel?.part === 'model' && (
         <StatusPanel label="Model and effort" opener={panel.opener} onClose={close}>
           <ModelPanel handle={handle} model={context.model} effort={context.effort} isIdle={isIdle} onDone={close} onRefused={onRefused} />
         </StatusPanel>
       )}
-      {!ended && panel?.part === 'background' && texts.background && (
+      {panel?.part === 'background' && texts.background && (
         <StatusPanel label="Background work" opener={panel.opener} onClose={close}>
           <BackgroundList running={context.running ?? []} />
         </StatusPanel>

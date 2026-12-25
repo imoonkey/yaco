@@ -71,8 +71,8 @@ const joined = (lines: string[]): string => lines.map((line) => line.trim()).fil
 
 const CLAUDE_TOP = /^▔+$/;
 const CLAUDE_ROW = /^( {2}([❯ ]) (\d+)\. +)(\S.*)$/;
-/** A narrow pane has the words about the chosen row below the list. */
-const CLAUDE_CHOSEN = /^ {2}[A-Z]/;
+/** A narrow pane has the words about the chosen row below the list, as one paragraph. */
+const CLAUDE_CHOSEN = /^ {2}\w/;
 const CLAUDE_MORE = /^ {4}▸ +More models$/;
 const CLAUDE_INTRO = "Your pick is the default for new sessions. For other models, use --model.";
 const CLAUDE_EFFORT = /^ {2}\S (\w+) effort(?: \(default\))? ←\/→ to adjust$/;
@@ -83,7 +83,7 @@ const CLAUDE_SWITCH = /^Your next response will be slower and use more tokens Th
 function claudeMenu(lines: string[]): ModelMenu | null {
   const top = lines.findLastIndex((line) => CLAUDE_TOP.test(line));
   const title = lines[top + 1];
-  const body = lines.slice(top + 2).filter((line) => line !== "");
+  const body = lines.slice(top + 2);
   if (top === -1) return null;
   if (title === "  Switch model?") {
     const [, model, answer] = CLAUDE_SWITCH.exec(joined(body)) ?? [];
@@ -92,10 +92,13 @@ function claudeMenu(lines: string[]): ModelMenu | null {
   const first = body.findIndex((line) => CLAUDE_ROW.test(line));
   const end = body.findIndex((line) => CLAUDE_MORE.test(line) || CLAUDE_EFFORT.test(line) || CLAUDE_FOOTER.test(joined([line])));
   if (title !== "  Select model" || first === -1 || end < first || joined(body.slice(0, first)) !== CLAUDE_INTRO) return null;
-  const rest = body.slice(end).filter((line) => !CLAUDE_MORE.test(line));
+  const rest = body.slice(end).filter((line) => line !== "" && !CLAUDE_MORE.test(line));
   const effort = CLAUDE_EFFORT.exec(rest[0] ?? "")?.[1];
   if (!CLAUDE_FOOTER.test(joined(effort ? rest.slice(1) : rest))) return null;
-  const list = readList(body.slice(first, end).filter((line) => !CLAUDE_CHOSEN.test(line)), CLAUDE_ROW);
+  const listed = body.slice(first, end);
+  const afterRows = listed.findLastIndex((line) => line !== "" && !CLAUDE_CHOSEN.test(line)) + 1;
+  if (listed.slice(afterRows).join("\n").trim().includes("\n\n")) return null;
+  const list = readList(listed.slice(0, afterRows).filter((line) => line !== ""), CLAUDE_ROW);
   return list && { kind: "models", ...list, rows: list.rows.map(withVersion), effort: effort ? effortId(effort) : null };
 }
 

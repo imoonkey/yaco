@@ -442,7 +442,7 @@ The side question of Claude (`/btw`) leaves the box of the main chat on the scre
 - Codex applies a model with a single effort at once, as the default. Its menu does not say which one that is, so yaco takes the number of efforts from `~/.codex/models_cache.json`, and refuses the choice when it has one or is not known.
 - "Switch model?" of Claude gets its Enter only when both of its texts name the chosen model and the cursor is on "Yes".
 - A model or effort that the menu does not have closes the menu with Escape. Not offered: "More models", "More reasoning…", "Persistent" and "Default (recommended)", which is another row too.
-- A look at the menu leaves "Kept model as …" in the log of Claude. So the rows are kept for 24 h in `<YACO_HOME>/cache/models-<provider>.json`, for all sessions. A model that is new after an update or a change of account can be missing for so long; one that is gone is refused.
+- A look at the menu leaves "Kept model as …" in the log of Claude. So the rows are kept for 24 h in `<YACO_HOME>/cache/models-<provider>.json`, for all sessions. A model that is new after an update or a change of account can be missing for so long, and a list that was read in a narrow pane can be without details; one that is gone is refused.
 
 ## Composer
 

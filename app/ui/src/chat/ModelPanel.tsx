@@ -22,15 +22,17 @@ export function ModelPanel({ handle, model, effort, isIdle, onDone, onRefused }:
   const [picked, setPicked] = useState<{ model?: string; effort?: string }>({})
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const isRead = choices !== null
   useEffect(() => {
+    if (isRead) return
     const request = new AbortController()
-    fetchModelChoices(handle, request.signal).then(setChoices, e => {
+    fetchModelChoices(handle, request.signal).then(read => { setChoices(read); setError(null) }, e => {
       if (request.signal.aborted) return
       setError(errorText(e))
       onRefused()
     })
     return () => request.abort()
-  }, [handle, onRefused])
+  }, [handle, isRead, isIdle, onRefused]) // A session at work can refuse the read.
 
   const now = { model: choices?.models.find(({ name }) => plain(name) === plain(model ?? ''))?.name, effort: choices?.efforts.find(id => id === effort) }
   const next = { ...now, ...picked }

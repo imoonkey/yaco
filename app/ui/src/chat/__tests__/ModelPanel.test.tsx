@@ -55,6 +55,19 @@ it('waits while the agent works', async () => {
   expect(screen.getByRole('dialog').textContent).toContain('when it is done')
 })
 
+it('reads the models again when the agent is done, if it was refused before', async () => {
+  api.fetchModelChoices.mockRejectedValueOnce(new ApiError(409, { error: 'the session is processing' }))
+  const bar = (isIdle: boolean) => <StatusBar handle="worker" context={{ tokens: null, model: 'gpt-6-luna', effort: 'high' }} isIdle={isIdle} onShowChanges={vi.fn()} onRefused={onRefused} />
+  const { rerender } = render(bar(false))
+  fireEvent.click(screen.getByRole('button', { name: /^Change the model/ }))
+  await screen.findByRole('alert')
+  rerender(bar(true))
+  await screen.findByRole('radiogroup', { name: 'Model' })
+  expect(screen.queryByRole('alert')).toBeNull()
+  rerender(bar(false))
+  expect(api.fetchModelChoices).toHaveBeenCalledTimes(2)
+})
+
 it('a refusal stays, and somebody looks at the terminal', async () => {
   api.setSessionModel.mockRejectedValue(new ApiError(409, { error: 'the menu does not offer GPT-6 Sol' }))
   await open({ model: 'gpt-6-luna', effort: 'high' })

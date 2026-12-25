@@ -36,6 +36,16 @@ describe("the reader", () => {
     const row = { number: 5, name: "Haiku 5.5", detail: "Fastest for quick answers" };
     expect(readModelMenu(read("dialog/claude-model-family-wide"), "claude")).toHaveProperty("rows.4", row);
   });
+  it("below the rows it knows one paragraph about the chosen row, of any length, and no other text", () => {
+    const words = "For complex work and everyday tasks";
+    const menu = (text: string) => readModelMenu(read("dialog/claude-model-family-narrow").replace(words, text), "claude");
+    expect(menu("For complex work and\n  everyday tasks")).toEqual(menu(words));
+    expect(menu(words)).toHaveProperty("kind", "models");
+    expect(menu(`${words}\n\n  Billed as extra usage.`)).toBeNull();
+    const between = read("dialog/claude-model-family-narrow").replace(/^.*4\. .*Sonnet/m, (row) => `  Billed as extra usage.\n${row}`);
+    expect(between).toContain("Billed");
+    expect(readModelMenu(between, "claude")).toBeNull();
+  });
   it("a detail over two rows is one text", () => {
     expect(readModelMenu(read("dialog/claude-model-narrow"), "claude")).toHaveProperty("rows.1.detail", "For complex work and everyday tasks");
   });
