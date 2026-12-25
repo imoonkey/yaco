@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { type Result } from "../../lib/core/result.ts";
@@ -20,10 +20,12 @@ import {
   type TaskGraph,
   type TaskStore,
 } from "../../lib/core/task/index.ts";
+import { canonicalPath } from "../../lib/core/project/match.ts";
+import { runGit } from "../../lib/core/worktree/git.ts";
 import { withLock } from "../../lib/core/task/lock.ts";
 import { saveTaskStore } from "../../lib/core/task/store.ts";
 import { taskLockTimeoutMs } from "./lock-timeout.ts";
-import { resolveTaskPaths } from "./paths.ts";
+import { resolveRepoRoot, resolveTaskPaths } from "./paths.ts";
 
 /** A new top-level task gets a folder with this name, and the id is a URL segment. */
 const TASK_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -47,6 +49,10 @@ export async function runSet(id: string, opts: SetOpts): Promise<Result<unknown>
   validateTypes(data);
 
   const paths = resolveTaskPaths(opts.repo);
+  if (!existsSync(paths.tasksPath)) {
+    assertProjectRoot(resolveRepoRoot(opts.repo), paths.tasksPath);
+    await applySet(paths.tasksPath, id, data); // A refusal comes before the lock makes the folders.
+  }
 
   // The gate can run for minutes, so it runs before the lock, on a first application of the payload
   // that nobody saves. The second one, under the lock, is on a new read.
@@ -99,6 +105,14 @@ export async function runSet(id: string, opts: SetOpts): Promise<Result<unknown>
   );
 }
 
+/** The first task of a subfolder would begin a second task graph. */
+function assertProjectRoot(root: string, tasksPath: string): void {
+  const { status, stdout } = runGit(["rev-parse", "--show-toplevel"], root);
+  const top = stdout.trim();
+  if (status !== 0 || top === canonicalPath(root)) return;
+  throw new CliError(ErrCode.NOT_FOUND, `no tasks at ${tasksPath}, a subfolder of ${top}. Run it there, or give --repo ${top}`);
+}
+
 async function applySet(
   tasksPath: string,
   id: string,
@@ -126,7 +140,7 @@ async function applySet(
     if (missing.length > 0) {
       throw new CliError(
         ErrCode.INVALID,
-        `new task requires: ${missing.sort().join(", ")}`,
+        `no task '${id}' in ${tasksPath}; a new task requires: ${missing.sort().join(", ")}`,
       );
     }
     const seed: Task = { parent: null, depends: [], state: "ready", workset: "active" };

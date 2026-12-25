@@ -8,7 +8,8 @@
  */
 
 import { afterAll, describe, expect, it } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -41,6 +42,37 @@ describe("a task store that is not there", () => {
       code: ErrCode.NOT_FOUND, message: expect.stringContaining("--repo"),
     });
     expect(existsSync(join(repo, ".yaco"))).toBe(false);
+  });
+});
+
+describe("task set in a wrong folder", () => {
+  const set = (repo: string, data: object) => handleTask(["set", "real", "--data", JSON.stringify(data), "--repo", repo], { json: true });
+  const full = { title: "t", description: "d", acceptCriteria: "ok" };
+
+  it("a task that is not there: names the place and makes no folder", async () => {
+    const repo = mkdtempSync(join(tmpdir(), "yaco-task-get-"));
+    TMP_ROOTS.push(repo);
+    await expect(set(repo, { state: "running" })).rejects.toMatchObject({
+      code: ErrCode.INVALID, message: expect.stringMatching(/no task 'real' in .*\.yaco\/plan\/tasks.*description, title/),
+    });
+    expect(existsSync(join(repo, ".yaco"))).toBe(false);
+  });
+
+  it("makes no second task graph in a subfolder of a repository", async () => {
+    const repo = repoWith({ real: { ...full, parent: null, depends: [], state: "ready" } });
+    execFileSync("git", ["init", "-q", repo]);
+    const sub = join(repo, "sub");
+    mkdirSync(sub);
+    await expect(set(sub, full)).rejects.toMatchObject({ code: ErrCode.NOT_FOUND, message: expect.stringContaining(`--repo ${realpathSync(repo)}`) });
+    expect(existsSync(join(sub, ".yaco"))).toBe(false);
+    await set(repo, { title: "new" });
+  });
+
+  it("makes the first task of a repository", async () => {
+    const repo = mkdtempSync(join(tmpdir(), "yaco-task-get-"));
+    TMP_ROOTS.push(repo);
+    execFileSync("git", ["init", "-q", repo]);
+    expect(await set(repo, full)).toMatchObject({ ok: true });
   });
 });
 
