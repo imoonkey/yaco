@@ -357,6 +357,17 @@ E2E env knobs: `E2E_WORKERS=N` tunes parallelism (default 6; lower on a busy box
 (`yaco.mjs`, `hook.cjs`) instead of rebuilding (fast iteration); `E2E_REUSE=1` runs against the **live dev server** (`5173/3001`, real
 `~/.yaco`) for interactive debugging. A worktree ignores it.
 
+`E2E_BROWSER=webkit` runs the specs in the engine of Safari. It is not in `verify` or CI.
+Run these before a release, with the WebKit of Playwright (`npx playwright install webkit`):
+
+```bash
+cd app/ui && E2E_BROWSER=webkit E2E_WORKERS=4 npx playwright test stale-page markdown-preview \
+  mobile-places mobile-reach session-list landscape-mobile terminal-lifecycle
+```
+
+The complete suite is not green there: some specs use CDP, the clipboard or a fake
+microphone, which the WebKit of Playwright does not have.
+
 ### E2E isolation (hermetic, static build)
 
 Every E2E run is hermetic: its own ports + an ephemeral `YACO_HOME`, and each spec

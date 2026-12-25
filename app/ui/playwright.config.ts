@@ -110,6 +110,9 @@ const webServer = isolated
       },
     ]
 
+const browserName = process.env.E2E_BROWSER ?? 'chromium'
+if (browserName !== 'chromium' && browserName !== 'webkit') throw new Error(`E2E_BROWSER is chromium or webkit, not "${browserName}"`)
+
 export default defineConfig({
   testDir: './tests/e2e',
   testMatch: '**/*.spec.ts',
@@ -130,12 +133,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     trace: 'on-first-retry',
   },
-  projects: [
-    {
-      name: 'chromium',
-      use: { browserName: 'chromium' },
-    },
-  ],
+  projects: [{ name: browserName, use: { browserName } }],
   webServer,
   outputDir: './test-results',
   reporter: [['list'], ['html', { open: 'never', outputFolder: './playwright-report' }]],
