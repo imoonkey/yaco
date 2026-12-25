@@ -162,6 +162,10 @@ describe('useWorkspaceSessionSection', () => {
     expect(rows[1]).toContain('child')
     expect(screen.getAllByLabelText(/^project /).map(el => el.getAttribute('aria-label'))).toEqual(['project other'])
     expect(screen.getByLabelText('1 waiting')).toBeTruthy()
+    // The new session would start at the home of the child, so not in this list.
+    fireEvent.contextMenu(document.querySelectorAll('.session-row')[1])
+    expect(screen.getByText('Rename')).toBeTruthy()
+    expect(screen.queryByText(/^Continue in/)).toBeNull()
   })
 
   it('folds the quiet sessions, also after a reload', () => {

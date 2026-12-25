@@ -122,9 +122,13 @@ export function loadSessionIds(project: string): Map<string, string> {
   return new Map(Object.entries(readStoredIds()[project] ?? {}))
 }
 
+/** A name is that of one session, so a new session with it ends the entry of the old one in each
+ * project. */
 export function saveSessionIds(project: string, ids: ReadonlyMap<string, string>): void {
   const stored = readStoredIds()
-  const text = JSON.stringify({ ...stored, [project]: Object.fromEntries(ids) })
+  const current = Object.entries(stored).map(([other, names]) =>
+    [other, Object.fromEntries(Object.entries(names).filter(([name, id]) => (ids.get(name) ?? id) === id))])
+  const text = JSON.stringify({ ...Object.fromEntries(current), [project]: Object.fromEntries(ids) })
   if (text !== JSON.stringify(stored)) store(SESSION_IDS_KEY, text)
 }
 

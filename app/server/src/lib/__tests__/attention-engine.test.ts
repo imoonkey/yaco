@@ -158,6 +158,16 @@ describe('a renamed session', () => {
     engine.stop()
   })
 
+  it('takes a pin of another project, where it is below its parent', async () => {
+    const child = sess({ name: 'old', project: 'home', createdAt: ISO(1), status: 'idle', statusEnteredAt: ISO(900_000) })
+    const { state, engine } = harness({ pins: { proj: new Set(['old']) }, sessions: [child] })
+    await engine.start()
+    state.sessions = [{ ...child, name: 'new' }]
+    await engine.recompute()
+    expect([...state.pins.proj!]).toEqual(['new'])
+    engine.stop()
+  })
+
   it('is known by its start: a new session that continues the conversation does not take the pin', async () => {
     const { state, engine } = harness({ pins: { proj: new Set(['a']) }, sessions: [sess({ name: 'a', createdAt: ISO(1), sessionId: 's1', status: 'idle', statusEnteredAt: ISO(900_000) })] })
     await engine.start()

@@ -298,7 +298,7 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
         onOpenBeside={isMobile ? undefined : () => openRow(s, true)}
         onPin={() => { settle(); sessionsMgr.togglePin(s.name) }}
         onRename={s.provider !== 'shell' && !newName ? (newName) => { void sessionsMgr.handleRenameSession(s, newName) } : undefined}
-        onContinue={s.provider !== 'shell' ? (provider) => { void sessionsMgr.handleContinueSession(s, provider) } : undefined}
+        onContinue={s.provider !== 'shell' && s.project === opts.projectName ? (provider) => { void sessionsMgr.handleContinueSession(s, provider) } : undefined}
         onMarkSubtreeRead={hasChildren ? () => { void sessionsMgr.markSubtreeRead(s) } : undefined}
         {...(isPinned ? {
           onDragStart: (e: React.DragEvent) => { e.dataTransfer.setData('text/plain', s.name); e.dataTransfer.effectAllowed = 'move'; setDraggedSession(s.name) },

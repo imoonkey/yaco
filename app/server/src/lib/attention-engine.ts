@@ -221,15 +221,15 @@ export class AttentionEngine {
     for (const [project, names] of Object.entries(pins)) {
       const renames = new Map<string, string>()
       for (const name of names) {
-        const start = this.startByName.get(sKey(project, name))
-        const same = sessions.filter(s => start && s.project === project && s.createdAt === start)
+        const start = this.startByName.get(name)
+        const same = sessions.filter(s => start && s.createdAt === start)
         if (same.length > 0 && !same.some(s => s.name === name)) renames.set(name, same[0]!.name)
       }
       if (renames.size === 0) continue
       await this.deps.renamePins(project, renames)
       moved[project] = new Set([...names].map(name => renames.get(name) ?? name))
     }
-    for (const s of sessions) if (s.createdAt) this.startByName.set(sKey(s.project, s.name), s.createdAt)
+    for (const s of sessions) if (s.createdAt) this.startByName.set(s.name, s.createdAt)
     return moved
   }
 

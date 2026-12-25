@@ -1,5 +1,5 @@
 import { watch, existsSync, realpathSync, type FSWatcher } from 'fs'
-import { readFile, readdir } from 'fs/promises'
+import { readFile } from 'fs/promises'
 import { basename, dirname, join, relative, resolve, sep } from 'path'
 import { loadProjects, type Project } from './projects'
 import { emitRefresh, type RefreshScope } from './notify'

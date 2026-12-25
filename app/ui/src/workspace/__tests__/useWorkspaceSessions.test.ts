@@ -101,7 +101,8 @@ describe('the stored session ids', () => {
     saveSessionIds('p', new Map([['x', '1'], ['z', '3']]))
     expect(findRenames(loadSessionIds('p'), new Map([['y', '1'], ['z', '3']]))).toEqual(new Map([['x', 'y']]))
     saveSessionIds('q', new Map([['x', '9']]))
-    expect(findRenames(loadSessionIds('q'), new Map([['y', '1'], ['z', '3']]))).toEqual(new Map())
+    expect(loadSessionIds('p')).toEqual(new Map([['z', '3']]))
+    expect(findRenames(loadSessionIds('p'), new Map([['y', '1'], ['z', '3']]))).toEqual(new Map())
   })
 
   it('each of two projects with the same session finds its rename', () => {
