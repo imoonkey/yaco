@@ -441,7 +441,7 @@ describe("a Stop", () => {
     writeState(STATE);
     show("");
     // The hook of the end of the turn runs between the first look and the second.
-    writeFileSync(at("tmux"), readFileSync(at("tmux"), "utf-8").replace("cat screen;", `sed -i s/processing/idle/ worker.json;`));
+    writeFileSync(at("tmux"), readFileSync(at("tmux"), "utf-8").replace("cat screen;", `sed -i.old s/processing/idle/ worker.json;`));
     expect(await interrupt("worker")).toBe(false);
     expect(recorded("keys")).toEqual([]);
   });

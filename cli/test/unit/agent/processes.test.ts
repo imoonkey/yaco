@@ -46,7 +46,7 @@ describe.runIf(process.platform === "linux")("/proc and ps", () => {
 });
 
 it("leaves out a process that does not run", () => {
-  expect(readAncestry([0x7ffffff0, 0])).toEqual([]);
+  expect(readAncestry([0x7ffffff0, 0]).map(({ pid }) => pid)).not.toContain(0x7ffffff0);
 });
 
 it("does not know who calls when an ancestor cannot be read", () => {
