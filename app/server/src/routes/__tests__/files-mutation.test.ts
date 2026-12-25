@@ -5,18 +5,19 @@ import { join } from 'path'
 
 let project: string
 let outside: string
-let otherDisk = ''
+let otherDisk = { path: '', dev: 0 }
 vi.mock('../../lib/projects', () => ({
   loadProjects: () => Promise.resolve([{ name: 'p', path: project }, { name: 'other', path: outside }, { name: 'inner', path: join(project, 'inner') }]),
 }))
 vi.mock('fs/promises', async (importOriginal) => {
   const fs = await importOriginal<typeof import('fs/promises')>()
+  const mkdir = (path: string, ...rest: unknown[]) => (path.endsWith('/hangs') ? new Promise(() => {}) : fs.mkdir(path, ...rest as [object]))
   const writeFile = (path: string, ...rest: unknown[]) => (path.endsWith('/hangs.txt') ? new Promise(() => {}) : fs.writeFile(path, ...rest as [string]))
   const stat = async (path: string) => {
     const info = await fs.stat(path)
-    return path === otherDisk ? Object.assign(info, { dev: -1 }) : info
+    return path === otherDisk.path ? Object.assign(info, { dev: otherDisk.dev }) : info
   }
-  return { ...fs, writeFile, stat }
+  return { ...fs, mkdir, writeFile, stat }
 })
 
 const { fileRoutes } = await import('../files')
@@ -199,8 +200,15 @@ describe('a project inside another one', () => {
   })
 })
 
+it('a new folder that hangs behind a link to another disk does not stop the saves of the project', async () => {
+  otherDisk = { path: join(project, 'link'), dev: -2 }
+  void post('create-dir', { path: 'link/new/hangs' })
+  await new Promise(resolve => setTimeout(resolve, 100))
+  expect((await post('create-file', { path: 'a.txt' })).status).toBe(200)
+}, 3_000)
+
 it('a write that hangs on one disk does not stop the saves on another', async () => {
-  otherDisk = outside
+  otherDisk = { path: outside, dev: -1 }
   void post('create-file', { path: 'hangs.txt' })
   await new Promise(resolve => setTimeout(resolve, 100))
   const save = fileRoutes.request('/other/content?path=keep.txt', { method: 'PUT', body: JSON.stringify({ content: 'new' }) })

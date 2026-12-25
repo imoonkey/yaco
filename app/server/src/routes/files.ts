@@ -94,10 +94,16 @@ function validateNewPath(projectPath: string, filePath: string): string | null {
 /** A read of a pipe or a device can wait forever, and it holds one of the few I/O threads. */
 const NOT_A_FILE = 'not a regular file'
 
+/** Of the nearest folder that is there. */
+const diskOf = (folder: string): Promise<number> => stat(folder).then(({ dev }) => dev, (err: NodeJS.ErrnoException) => {
+  if (err.code !== 'ENOENT') throw err
+  return diskOf(dirname(folder))
+})
+
 /** One at a time for all names of a disk: two paths, also of two projects, can lead to one entry.
  * Not for all disks: a write on a network disk that is away never ends. */
 const takeName = async <T>(folder: string, fn: () => Promise<T>): Promise<T> =>
-  withKeyedLock(`file names of disk ${(await stat(folder)).dev}`, fn)
+  withKeyedLock(`file names of disk ${await diskOf(folder)}`, fn)
 
 /** The page moves all selected files at once, and a rename writes over a file without a word. False
  * when the name is taken. */
@@ -302,7 +308,7 @@ app.post('/:project/create-dir', withProject, async (c) => {
   if (!absPath) return c.json({ error: 'invalid path' }, 400)
   if (existsSync(absPath)) return c.json({ error: 'already exists' }, 409)
 
-  await takeName(proj.path, () => mkdir(absPath, { recursive: true }))
+  await takeName(dirname(absPath), () => mkdir(absPath, { recursive: true }))
   return c.json({ path: dirPath })
 })
 
