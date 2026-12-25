@@ -1,5 +1,5 @@
 import { FileTypeIcon, FolderIcon } from '../components/fileExplorerIcons'
-import { GIT_COLORS } from '../components/fileGitColors'
+import { GIT_COLORS, GIT_STATUS_LABELS } from '../components/fileGitColors'
 import type { GitChange } from '../types'
 
 const STATUS_BG: Record<string, string> = {
@@ -7,6 +7,7 @@ const STATUS_BG: Record<string, string> = {
   U: 'color-mix(in srgb, var(--sol-diff-add) 14%, transparent)',
   A: 'color-mix(in srgb, var(--sol-diff-add) 14%, transparent)',
   D: 'color-mix(in srgb, var(--sol-diff-del) 14%, transparent)',
+  C: 'color-mix(in srgb, var(--sol-status-error) 14%, transparent)',
 }
 
 export function GitChangeItem({
@@ -39,6 +40,7 @@ export function GitChangeItem({
       {pathLabel && <span className="truncate text-ui-xs shrink min-w-0" style={{ color: 'var(--sol-text-faint)' }}>{pathLabel}</span>}
       <span
         className="ml-auto shrink-0 rounded text-ui-xs font-bold leading-none"
+        title={GIT_STATUS_LABELS[change.status]}
         style={{
           color: statusColor,
           backgroundColor: STATUS_BG[change.status],

@@ -59,6 +59,11 @@ function WorktreeMeta({ wt, sessions }: { wt: WorktreeInfo; sessions: AgentSessi
           <Bot size={11} />{names.length}
         </span>
       )}
+      {wt.rebasing && (
+        <span className="text-ui-2xs shrink-0" style={{ color: 'var(--sol-status-error)' }} title="A rebase is not complete here: solve its conflicts and continue it, or abort it">
+          rebasing
+        </span>
+      )}
       {merged && (
         <span
           className="text-ui-2xs shrink-0"

@@ -12,6 +12,8 @@ export interface WorktreeInfo {
   dirty: boolean
   ahead: number
   behind: number
+  /** A rebase of `branch` is not complete there. */
+  rebasing?: true
 }
 
 const NONE: WorktreeInfo[] = []

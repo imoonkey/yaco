@@ -53,6 +53,15 @@ describe('a branch against its base', () => {
     expect(await diff('later.txt', 'main', 'HEAD')).toBe('')
   })
 
+  it('is without a base against the branch where the worktree began, while there is one', async () => {
+    await writeFile(join(root, '.git/yaco-base'), 'milestone')
+    expect(await get('compare', { compare: 'Working Tree' })).toMatchObject({ base: 'main' })
+    git('branch', 'milestone')
+    await write('leaf.txt', 'leaf\n')
+    commit('leaf')
+    expect(await get('compare', { compare: 'Working Tree' })).toMatchObject({ base: 'milestone', files: [{ path: 'leaf.txt' }] })
+  })
+
   it('names the commits of the branch, newest first, without merges', async () => {
     await write('second.txt', 'second\n')
     commit('a\ttab: 图')

@@ -398,6 +398,7 @@ function FileListDropdown({
     U: 'color-mix(in srgb, var(--sol-diff-add) 14%, transparent)',
     A: 'color-mix(in srgb, var(--sol-diff-add) 14%, transparent)',
     D: 'color-mix(in srgb, var(--sol-diff-del) 14%, transparent)',
+    C: 'color-mix(in srgb, var(--sol-status-error) 14%, transparent)',
   }
 
   return (
