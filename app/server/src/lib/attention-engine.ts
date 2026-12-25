@@ -193,6 +193,7 @@ export class AttentionEngine {
         try {
           if (this.booted) await this.pass()
           else await this.boot()
+          this.lastFailure = ''
         } catch (err) {
           if (!this.recomputeQueued) {
             this.ensureWakeTimer('retry', RETRY_MS)
@@ -421,11 +422,10 @@ export class AttentionEngine {
     }
   }
 
-  /** An error that stays comes back every few seconds: one line in the log. */
-  private async wake(): Promise<void> {
+  /** A pass that nobody waits for. An error that stays comes back with each signal: one line in the log. */
+  async wake(): Promise<void> {
     try {
       await this.recompute()
-      this.lastFailure = ''
     } catch (err) {
       if (String(err) !== this.lastFailure) console.error('[attention] pass failed, tried again soon:', err)
       this.lastFailure = String(err)

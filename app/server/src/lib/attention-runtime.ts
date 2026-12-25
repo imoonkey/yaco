@@ -70,7 +70,7 @@ function readTasks(): Promise<LiveTask[]> {
 
 function rereadTasks(): void {
   tasksRead = null
-  void engine?.recompute()
+  void engine?.wake()
 }
 
 const skippedAsks = new Set<string>()
@@ -177,7 +177,7 @@ export function stopAttentionEngine(): void {
   pushQueue.stop()
 }
 
-export function notifyAttentionSessionChange(): void { void engine?.recompute() }
+export function notifyAttentionSessionChange(): void { void engine?.wake() }
 export function notifyAttentionTaskChange(): void {
   rereadTasks()
   clearTimeout(tasksReread)
@@ -187,7 +187,7 @@ export function notifyAttentionPinChange(): void { pushUiStateChange() }
 export function notifyAttentionWatermarkChange(): void { pushUiStateChange() }
 
 function pushUiStateChange(): void {
-  if (engine) void engine.recompute()
+  if (engine) void engine.wake()
   else void pushWithoutEngine().catch((err) => console.error('[attention] push failed:', err))
 }
 

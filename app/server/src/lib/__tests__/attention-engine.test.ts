@@ -244,7 +244,10 @@ it('an error that stays gives one line in the log', async () => {
   await engine.start()
   Object.defineProperty(state, 'tasks', { get: () => { throw new Error('disk (test)') } })
   await expect(engine.recompute()).rejects.toThrow('disk')
-  await vi.advanceTimersByTimeAsync(4 * RETRY_MS)
+  for (let i = 0; i < 4; i++) {
+    await engine.wake()
+    await vi.advanceTimersByTimeAsync(RETRY_MS)
+  }
   expect(log).toHaveBeenCalledOnce()
   log.mockRestore()
   engine.stop()
