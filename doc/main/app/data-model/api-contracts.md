@@ -99,7 +99,7 @@ On reconnect (`open` event of the WebSocket), all registered refresh callbacks f
 | `schedules.json` change | `sessions` | project-watcher.ts |
 | Provider log append, a tool call that starts or ends, or a piece of a reply, while a Chat reads the session | event `chat` | chat-watch.ts |
 
-All signals of the project watcher are debounced at 200ms, separately for each watched checkout. A `.yaco/plan/tasks/**` write emits both `filetree` (explorer) and the dedicated `tasks` channel; the Task Graph / Gantt / detail views subscribe to `tasks` only, so unrelated file writes don't refetch the (large) task payload.
+All signals of the project watcher are debounced at 200ms, at most 1s after the first event, separately for each watched checkout. A `.yaco/plan/tasks/**` write emits both `filetree` (explorer) and the dedicated `tasks` channel; the Task Graph / Gantt / detail views subscribe to `tasks` only, so unrelated file writes don't refetch the (large) task payload.
 
 ## Polling Fallbacks
 

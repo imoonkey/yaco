@@ -9,8 +9,8 @@
 // to the log and to the hook of the call.
 // A path of an image that is a paste of its own becomes a mark a moment later. An Enter
 // before that is lost, as in Claude.
-import { spawn } from 'node:child_process'
-import { appendFileSync, existsSync } from 'node:fs'
+import { spawn, spawnSync } from 'node:child_process'
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { FakeDialog } from '../../../../../cli/test/helpers/fake-dialog.ts'
 import { FakePermission } from '../../../../../cli/test/helpers/fake-permission.ts'
 import { RECORDS, toLines } from './providerLog.mjs'
@@ -65,7 +65,17 @@ function answer(data) {
   }
   asked = null
 }
-const append = (made) => appendFileSync(log, toLines(made))
+function append(made) {
+  const moved = `${log}.moved`
+  if (!existsSync(moved)) return appendFileSync(log, toLines(made))
+  const { path, head, hook } = JSON.parse(readFileSync(moved, 'utf-8'))
+  if (!existsSync(path)) {
+    spawnSync(process.execPath, hook.args, { env: { ...process.env, ...hook.env }, input: JSON.stringify(hook.payload) })
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000)
+    writeFileSync(path, head)
+  }
+  appendFileSync(path, toLines(made))
+}
 
 process.stdin.setRawMode(true)
 process.stdin.setEncoding('utf-8')

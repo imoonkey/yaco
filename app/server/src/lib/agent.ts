@@ -40,6 +40,7 @@ export type AgentSession = Omit<AgentSessionRow, 'projectPath'> & Partial<Pick<A
 export type AgentSessionState = Omit<AgentSessionRow, 'name' | 'project' | 'projectPath' | 'question'> & {
   handle: string
   createdAt: string
+  parentCreatedAt?: string
   /** The pane of the agent, in a tmux session that yaco did not start. */
   pane?: string
 }
@@ -71,7 +72,14 @@ export async function readStateFiles(): Promise<AgentSessionState[]> {
       return null
     }
   }))
-  return reads.filter((s): s is AgentSessionState => s !== null)
+  const states = reads.filter((s): s is AgentSessionState => s !== null)
+  const createdAt = new Map(states.map((s) => [s.handle, s.createdAt]))
+  return states.map((state) => {
+    const { parentSession, parentCreatedAt } = state
+    const current = parentSession && createdAt.get(parentSession)
+    // Another session has the name of the parent now.
+    return parentCreatedAt && current && current !== parentCreatedAt ? { ...state, parentSession: undefined } : state
+  })
 }
 
 /** Read sessions from `<AGENT_SESSIONS_DIR>/*.json` state files

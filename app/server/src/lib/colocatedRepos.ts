@@ -21,17 +21,13 @@
  *  storm pays detection once. No watchers.
  */
 
-import { execFile, type ExecFileException } from 'child_process'
-import { promisify } from 'util'
+import type { ExecFileException } from 'child_process'
 import { existsSync } from 'fs'
 import { readdir, realpath, stat } from 'fs/promises'
 import { join } from 'path'
 import { PLAN_DIR } from 'yaco-cli/core/paths'
 import { getProjectGitignore } from './gitignore'
-import { GIT_COMMAND_TIMEOUT_MS, GIT_MAX_BUFFER } from './constants'
-import { gitReadOptions } from './gitReadOptions'
-
-const exec = promisify(execFile)
+import { readGit } from './read-git'
 
 /** Short TTL: detection is cheap but a status poll fires every couple seconds. */
 const CACHE_TTL_MS = 2_000
@@ -111,11 +107,8 @@ async function isRepoDir(projectPath: string, projectReal: string | null, rel: s
  *  Null when git does not answer in time. */
 async function trackedPaths(projectPath: string): Promise<string[] | null> {
   try {
-    const { stdout } = await exec('git', ['ls-files', '-z'], {
-      ...gitReadOptions(projectPath),
-      maxBuffer: GIT_MAX_BUFFER,
-      timeout: GIT_COMMAND_TIMEOUT_MS,
-    })
+    const { stdout, error } = await readGit(projectPath, ['ls-files', '-z'])
+    if (error) throw error
     return stdout.split('\0').filter(Boolean)
   } catch (e) {
     return (e as ExecFileException).killed ? null : []

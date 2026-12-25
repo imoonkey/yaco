@@ -142,6 +142,13 @@ The runaway guard for the JS heap is V8's own `--max-old-space-size=1536` in
 `app/server/package.json`: it exits with a clean OOM trace, pressures nothing, and
 `Restart=on-failure` brings the service back.
 
+A crash stays in the journal of the service, and the page reconnects without a notice:
+
+```bash
+journalctl --user -u yaco-server --since -1d -g 'FATAL ERROR|Failed with result'
+systemctl --user show yaco-server -p NRestarts       # restarts after a crash, since the last start by hand
+```
+
 ```bash
 # who is under pressure, and what oomd would kill (largest cgroup in the slice)
 CG=/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice
