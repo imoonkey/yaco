@@ -1,4 +1,4 @@
-import { realpathSync } from 'fs'
+import { existsSync, realpathSync } from 'fs'
 import type { ExecFileException } from 'child_process'
 import { worktreePath, worktreeBranch } from 'yaco-cli/core/worktree'
 import { readGit } from './read-git'
@@ -104,9 +104,11 @@ const runningLists = new Map<string, Promise<WorktreeEntry[]>>()
 
 const lastLists = new Map<string, WorktreeEntry[]>()
 
+/** Git also lists a worktree whose folder was deleted without `git worktree remove`. */
 async function readWorktreeList(primaryRoot: string): Promise<WorktreeEntry[]> {
   try {
-    const entries = parseWorktreeList(await git(ONCE, primaryRoot, ['worktree', 'list', '--porcelain']))
+    const listed = parseWorktreeList(await git(ONCE, primaryRoot, ['worktree', 'list', '--porcelain']))
+    const entries = listed.filter(({ path, isPrimary }) => isPrimary || existsSync(path))
     lastLists.set(primaryRoot, entries)
     return entries
   } catch (e) {

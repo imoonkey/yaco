@@ -55,12 +55,14 @@ import {
   attachSession,
   setSizeIgnored,
   currentSessionName,
+  hasSessionEnded,
   pasteTextToSession,
   reconcileShellSessionExit,
   setShellSessionChangeCallback,
   TerminalTextPasteError,
 } from './lib/terminal.js'
 import { writeImageToClipboard, ClipboardWriteError } from './lib/clipboard-write.js'
+import { outputWriter } from './lib/terminal-output.js'
 import { makeSpawnHelperExecutable } from './lib/spawn-helper.js'
 import { sweepUploads } from './lib/uploads.js'
 import { PtyCapacityError, sweep, PTY_SWEEP_INTERVAL_MS } from './lib/pty-capacity.js'
@@ -424,10 +426,11 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, requestedName:
     initialPalette,
   )
 
+  const write = outputWriter(proc, ws, () => connections.has(ws))
   const forward = (data: string) => {
     const result = oscResponder.handle(data)
     for (const response of result.responses) writePty(proc, response)
-    if (result.output && ws.readyState === WebSocket.OPEN) ws.send(result.output)
+    if (result.output) write(result.output)
   }
 
   // Nothing awaited before this: the first output is the repaint of tmux at the attach.
@@ -437,8 +440,14 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, requestedName:
     void reconcileShellSessionExit(sessionName).catch(err => {
       console.warn(`[ws] failed to reconcile shell exit for ${sessionName}:`, err)
     })
-    if (ws.readyState === WebSocket.OPEN) ws.close(4001, 'session_ended')
     cleanupConnection(ws)
+    void hasSessionEnded(sessionName).then(ended => {
+      if (ended) ws.close(4001, 'session_ended')
+      else ws.close(4004, 'detached')
+    }).catch(err => {
+      console.warn(`[ws] cannot tell if ${sessionName} ended:`, err)
+      ws.close(4004, 'detached')
+    })
   })
 
   const conn: TerminalConnection = {
@@ -519,6 +528,9 @@ wss.on('connection', async (ws: WebSocket, _req: IncomingMessage, requestedName:
             } catch (err: unknown) {
               const message = err instanceof ClipboardWriteError ? `${err.code}: ${err.message}` : String(err)
               console.warn(`[ws] image-paste failed for ${sessionName}: ${message}`)
+              // Binary, because each text message is output of the terminal.
+              const reason = err instanceof ClipboardWriteError ? err.message : 'The server log has the reason.'
+              if (ws.readyState === WebSocket.OPEN) ws.send(Buffer.from(JSON.stringify({ type: 'image-paste-failed', reason })))
             }
           })
           return

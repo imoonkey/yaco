@@ -173,3 +173,15 @@ describe('a start that fails', () => {
     expect(probe.login.phase).toBe('awaiting-qr')
   }, 60_000)
 })
+
+describe.concurrent('a lost connection', () => {
+  it('is made again, also after a try that fails', async () => {
+    const probe = await lifecycle('reconnect')
+    expect(probe.constructed).toBe(3)
+    expect(probe.isInitialized).toBe(true)
+  }, 60_000)
+
+  it.each(['logged-out-by-phone', 'unpaired-by-phone', 'stop-before-reconnect'])('is not made again: %s', async (mode) => {
+    expect((await lifecycle(mode)).constructed).toBe(1)
+  }, 60_000)
+})

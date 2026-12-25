@@ -204,6 +204,22 @@ describe('server WebSocket upgrade routing', () => {
   }, 15_000)
 })
 
+it('says that the session ended only when it did, not for a detach', async () => {
+  const name = `detach-${process.pid}`
+  tmux('new-session', '-d', '-s', name, 'cat')
+  const attach = async () => {
+    const ws = await connect(`/ws/terminal/${name}`)
+    await new Promise(resolveOutput => ws.once('message', resolveOutput))
+    return { ended: new Promise<number>(resolveClosed => ws.once('close', resolveClosed)) }
+  }
+  const detached = await attach()
+  tmux('detach-client', '-s', name)
+  expect(await detached.ended).toBe(4004)
+  const killed = await attach()
+  tmux('kill-session', '-t', name)
+  expect(await killed.ended).toBe(4001)
+}, 15_000)
+
 describe('an attach with the old name of a session', () => {
   const statePath = (name: string) => join(home, 'sessions', `${name}.json`)
   const crumbPath = (name: string) => join(home, 'sessions', `.renamed-${name}`)
@@ -271,6 +287,21 @@ describe('terminal input', () => {
     }
   }, 15_000)
 })
+
+it('tells the page in a binary message why an image was not pasted', async () => {
+  const name = `image-paste-${process.pid}`
+  tmux('new-session', '-d', '-s', name, 'cat')
+  try {
+    const ws = await connect(`/ws/terminal/${name}`)
+    const reports: unknown[] = []
+    ws.on('message', (data, isBinary) => { if (isBinary) reports.push(JSON.parse(String(data))) })
+    ws.send(JSON.stringify({ type: 'image-paste', mime: 'image/jpeg', base64: 'AAAA' }))
+    await vi.waitFor(() => expect(reports).toEqual([{ type: 'image-paste-failed', reason: expect.stringContaining('image/jpeg') }]), { timeout: 4_000 })
+    ws.close()
+  } finally {
+    tmux('kill-session', '-t', name)
+  }
+}, 15_000)
 
 describe('terminal theme', () => {
   // tmux 3.6 is the first one that listens to a theme report.

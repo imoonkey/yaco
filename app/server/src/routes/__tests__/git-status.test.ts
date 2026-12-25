@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { chmod, mkdtemp, rm, mkdir, writeFile, readFile, utimes } from 'fs/promises'
-import { existsSync, realpathSync } from 'fs'
+import { existsSync, realpathSync, symlinkSync } from 'fs'
 import { execFileSync } from 'child_process'
 import { join } from 'path'
 import { tmpdir } from 'os'
@@ -281,5 +281,52 @@ cat '${bin}/answer'
     expect((await early).changes).toEqual([])
     for (const { changes } of await Promise.all(later)) expect(changes).toEqual([{ path: 'late.txt', status: 'U' }])
     expect(await readFile(join(bin, 'runs'), 'utf-8')).toBe('run\nrun\n')
+  })
+})
+
+describe('a project that is a folder of a repository', () => {
+  let root: string
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'git-status-test-'))
+    gitInit(root)
+    testProjectPath = join(root, 'pkg')
+    await mkdir(join(testProjectPath, 'sub'), { recursive: true })
+    await writeFile(join(root, 'top.txt'), 'top\n')
+    await writeFile(join(testProjectPath, 'sub', 'f.txt'), 'one\n')
+    commitAll(root)
+    await writeFile(join(root, 'top.txt'), 'other\n')
+    await writeFile(join(testProjectPath, 'sub', 'f.txt'), 'one\ntwo\n')
+    clearColocatedReposCache()
+  })
+  afterEach(() => rm(root, { recursive: true, force: true }))
+
+  it('has only its own changes, by its own paths, and their diff', async () => {
+    expect(await fetchStatus()).toEqual({ changes: [{ path: 'sub/f.txt', status: 'M' }], stale: false, stats: { added: 1, deleted: 0 } })
+    const diff = await gitRoutes.request('/test-project/diff?path=sub/f.txt')
+    expect((await diff.json()).diff).toContain('+two')
+  })
+
+  it('has its files also when all of it is new', async () => {
+    testProjectPath = join(root, 'fresh')
+    await mkdir(join(testProjectPath, 'sub'), { recursive: true })
+    await writeFile(join(testProjectPath, 'sub', 'a.txt'), 'a\n')
+    expect((await fetchStatus()).changes).toEqual([{ path: 'sub/a.txt', status: 'U' }])
+  })
+
+  it('compares only its own files', async () => {
+    commitAll(root, 'next')
+    const res = await gitRoutes.request('/test-project/compare?base=HEAD~1&compare=HEAD')
+    expect(await res.json()).toEqual({ files: [{ path: 'sub/f.txt', status: 'M' }], stats: { added: 1, deleted: 0 } })
+  })
+
+  it('is the same through a link', async () => {
+    const link = `${root}-link`
+    symlinkSync(testProjectPath, link)
+    testProjectPath = link
+    try {
+      expect((await fetchStatus()).changes).toEqual([{ path: 'sub/f.txt', status: 'M' }])
+    } finally {
+      await rm(link)
+    }
   })
 })

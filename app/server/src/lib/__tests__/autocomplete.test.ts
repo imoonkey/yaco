@@ -170,6 +170,12 @@ describe('extractHeadingPath', () => {
 // --- buildProseContext ---
 
 describe('buildProseContext', () => {
+  it('keeps the part of one long line that is next to the cursor', () => {
+    const ctx = buildProseContext(`${'汉'.repeat(3_000)}前`, `后${'字'.repeat(3_000)}`)
+    expect(ctx.currentBlock).toMatch(/^汉{500,}前<CURSOR>后字{100,}$/)
+    expect(Buffer.byteLength(ctx.currentBlock)).toBeLessThan(6_000)
+  })
+
   it('includes the heading path, current block, and byte-budgeted context', () => {
     const prefix = '# Heading\n\nFirst para.\n\nThe quick brown '
     const suffix = ' over the dog.\n\nLater para.'

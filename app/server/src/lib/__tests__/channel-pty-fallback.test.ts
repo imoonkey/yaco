@@ -113,3 +113,50 @@ describe('channel PTY fallback', () => {
     expect(await store.listSessions('chat')).toHaveLength(kept)
   })
 })
+
+describe('a session that got another name, or whose name has another session', () => {
+  const start = '2026-08-13T20:39:47.221Z'
+  const say = async (store: ReturnType<typeof createBindingStore>) => new Promise<string>((resolve) => {
+    void createRouter(store).handleMessage({ conversationId: 'chat' }, 'hi', async (message) => {
+      if (message.kind === 'text') resolve(message.text)
+    })
+  })
+
+  it('follows a rename', async () => {
+    sendToSession.mockClear()
+    captureSession.mockResolvedValue('› hi\n\n• Hello\n\n› x')
+    const store = createBindingStore('renamed')
+    await store.addSession('chat', { project: 'quant', session: 'before', boundAt: start, startedAt: start })
+    expect(await say(store)).toMatch(/^\[flight\]/)
+    expect(sendToSession).toHaveBeenCalledWith('flight', 'hi')
+    expect((await store.getActive('chat'))?.session).toBe('flight')
+  })
+
+  it('stays with a conversation that runs again under its name', async () => {
+    const store = createBindingStore('resumed')
+    await store.addSession('chat', { project: 'quant', session: 'flight', boundAt: start, startedAt: '2026-08-01T00:00:00.000Z', sessionId: 'unresolvable-id' })
+    expect(await say(store)).toMatch(/^\[flight\]/)
+    expect((await store.getActive('chat'))?.startedAt).toBe(start)
+  })
+
+  it('/file and /exit know the new name', async () => {
+    await writeFile(join(projectPath, 'note.txt'), 'text of the session')
+    for (const command of ['/file -t note.txt', '/exit flight']) {
+      const store = createBindingStore(`renamed ${command.slice(1, 5)}`)
+      await store.addSession('chat', { project: 'quant', session: 'before', boundAt: start, startedAt: start })
+      const replies: string[] = []
+      await createRouter(store).handleMessage({ conversationId: 'chat' }, command, async (m) => { if (m.kind === 'text') replies.push(m.text) })
+      expect(replies.join()).toContain(command.startsWith('/file') ? 'text of the session' : 'unsubscribed quant/flight')
+      expect((await store.getActive('chat'))?.session).toBe(command.startsWith('/file') ? 'flight' : undefined)
+    }
+  })
+
+  it('sends nothing to another session with the old name', async () => {
+    sendToSession.mockClear()
+    const store = createBindingStore('replaced')
+    await store.addSession('chat', { project: 'quant', session: 'flight', boundAt: start, startedAt: '2026-08-01T00:00:00.000Z' })
+    expect(await say(store)).toMatch(/no longer running/)
+    expect(sendToSession).not.toHaveBeenCalled()
+    expect(await store.listSessions('chat')).toEqual([])
+  })
+})

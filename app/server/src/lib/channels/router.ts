@@ -10,7 +10,9 @@ import {
   type AgentSession,
 } from '../agent'
 import { lastAssistantMessages } from './agent-messages'
-import type { BindingStore } from './state'
+import { PENDING_SESSION_ID } from '../constants'
+import type { Binding, BindingStore } from './state'
+import { readSessionState } from '../session-state'
 import { acquireTap, releaseTap, recordOffset, sliceFromOffset, waitForQuiet, hasTap } from './pty-tap'
 import { startTurn, streamAgentReply, queueHandleStream } from './agent-output'
 import { sendEscape } from './keys'
@@ -137,6 +139,23 @@ async function pickSessionByArg(project: Project, arg: string): Promise<AgentSes
   return sessions.find(s => s.name === arg)
 }
 
+/** A binding from before `startedAt` has only the name. */
+async function sessionOf({ project: name, session, startedAt, sessionId }: Binding): Promise<AgentSession | undefined> {
+  const project = await projectByName(name)
+  const sessions = project ? await listSessions(project) : []
+  const named = sessions.find(s => s.name === session)
+  if (named && (!startedAt || named.createdAt === startedAt)) return named
+  return sessions.find(s => startedAt && s.createdAt === startedAt)
+    ?? (sessionId && named?.sessionId === sessionId ? named : undefined)
+}
+
+const identityOf = ({ name, createdAt, sessionId }: AgentSession) => ({
+  session: name, startedAt: createdAt, sessionId: sessionId === PENDING_SESSION_ID ? undefined : sessionId || undefined,
+})
+
+const notRunning = (session: string): string =>
+  `session '${session}' is no longer running — run /sessions to choose another`
+
 export function createRouter(store: BindingStore) {
   const currentProjectByConversation = new Map<string, string>()
 
@@ -164,6 +183,18 @@ export function createRouter(store: BindingStore) {
       .join('\n')
   }
 
+  /** The active binding, with what its session has now. */
+  async function activeBinding(conversationId: string): Promise<Binding | undefined> {
+    const active = await store.getActive(conversationId)
+    const session = active && await sessionOf(active)
+    if (!session) return active
+    const now = identityOf(session)
+    if (now.session === active.session && now.startedAt === active.startedAt && now.sessionId === active.sessionId) return active
+    if (now.session !== active.session) await releaseTap(active.session)
+    await store.updateSession(conversationId, active.session, now)
+    return { ...active, ...now }
+  }
+
   async function handleUseSession(ctx: CommandContext, args: string[]): Promise<string> {
     if (args.length === 0) return 'usage: /use s <n|name>'
     const project = await resolveCurrentProject(ctx.conversationId)
@@ -172,7 +203,8 @@ export function createRouter(store: BindingStore) {
     const session = await pickSessionByArg(project, args[0])
     if (!session) return `session not found: ${args[0]}`
 
-    if (await store.setActive(ctx.conversationId, session.name)) {
+    const known = (await store.listSessions(ctx.conversationId)).find(b => b.session === session.name)
+    if (known?.startedAt === session.createdAt && await store.setActive(ctx.conversationId, session.name)) {
       return `active: ${project.name}/${session.name} [${session.status}]`
     }
 
@@ -184,8 +216,8 @@ export function createRouter(store: BindingStore) {
 
     await store.addSession(ctx.conversationId, {
       project: project.name,
-      session: session.name,
       boundAt: new Date().toISOString(),
+      ...identityOf(session),
     })
     return `subscribed + active: ${project.name}/${session.name} [${session.status}]`
   }
@@ -221,8 +253,7 @@ export function createRouter(store: BindingStore) {
     }
     const active = await store.getActive(ctx.conversationId)
     const lines = await Promise.all(subs.map(async (b, i) => {
-      const project = await projectByName(b.project)
-      const session = project ? (await listSessions(project)).find(s => s.name === b.session) : undefined
+      const session = await sessionOf(b)
       const mark = b.session === active?.session ? '*' : '+'
       const status = session ? session.status : 'not running'
       return `${i + 1}. ${mark} ${b.project}/${b.session} [${status}]`
@@ -231,6 +262,7 @@ export function createRouter(store: BindingStore) {
   }
 
   async function handleExit(ctx: CommandContext, args: string[]): Promise<string> {
+    await activeBinding(ctx.conversationId)
     const subs = await store.listSessions(ctx.conversationId)
     if (subs.length === 0) return 'no sessions subscribed'
 
@@ -259,8 +291,9 @@ export function createRouter(store: BindingStore) {
   }
 
   async function handleLast(ctx: CommandContext, args: string[]): Promise<string> {
-    const active = await store.getActive(ctx.conversationId)
+    const active = await activeBinding(ctx.conversationId)
     if (!active) return 'no active session — run /sessions and /use s <n>'
+    if (!await sessionOf(active)) return notRunning(active.session)
 
     const requested = Number(args[0])
     const n = Number.isFinite(requested) && requested > 0
@@ -286,8 +319,9 @@ export function createRouter(store: BindingStore) {
   }
 
   async function handleMessages(ctx: CommandContext, args: string[]): Promise<string> {
-    const active = await store.getActive(ctx.conversationId)
+    const active = await activeBinding(ctx.conversationId)
     if (!active) return 'no active session — run /sessions and /use s <n>'
+    if (!await sessionOf(active)) return notRunning(active.session)
     let text: string
     try {
       text = await inspectSessionMessages(active.session, args)
@@ -302,8 +336,9 @@ export function createRouter(store: BindingStore) {
   }
 
   async function handleCapture(ctx: CommandContext, args: string[]): Promise<string> {
-    const active = await store.getActive(ctx.conversationId)
+    const active = await activeBinding(ctx.conversationId)
     if (!active) return 'no active session — run /sessions and /use s <n>'
+    if (!await sessionOf(active)) return notRunning(active.session)
 
     const requested = Number(args[0])
     const lines = Number.isFinite(requested) && requested > 0
@@ -343,6 +378,7 @@ export function createRouter(store: BindingStore) {
       project: project.name,
       session: handle,
       boundAt: new Date().toISOString(),
+      startedAt: (await readSessionState(handle))?.createdAt,
     })
     return `started + active: ${project.name}/${handle} [${provider}]`
   }
@@ -356,11 +392,8 @@ export function createRouter(store: BindingStore) {
     if (!project) return textReply('no current project — run /use <name> first or bind a session')
 
     let root = project.path
-    const active = await store.getActive(ctx.conversationId)
-    if (active) {
-      const session = (await listSessions(project)).find(s => s.name === active.session)
-      if (session) root = session.sessionPath
-    }
+    const active = await activeBinding(ctx.conversationId)
+    if (active?.project === project.name) root = (await sessionOf(active))?.sessionPath ?? root
 
     const rel = pathArgs.join(' ')
     const resolved = resolvePath(root, rel)
@@ -400,15 +433,14 @@ export function createRouter(store: BindingStore) {
     text: string,
     onReply: ReplyCallback,
   ): Promise<void> {
-    const active = await store.getActive(ctx.conversationId)
+    const active = await activeBinding(ctx.conversationId)
     if (!active) { await onReply(textReply('no active session — run /help to see commands')); return }
 
-    const project = await projectByName(active.project)
-    const sessions = project ? await listSessions(project) : []
-    const session = sessions.find(s => s.name === active.session)
+    const session = await sessionOf(active)
     if (!session) {
+      await releaseTap(active.session)
       await store.removeSession(ctx.conversationId, active.session)
-      await onReply(textReply(`session '${active.session}' is no longer running — run /sessions to choose another`))
+      await onReply(textReply(notRunning(active.session)))
       return
     }
 
@@ -471,7 +503,7 @@ export function createRouter(store: BindingStore) {
           return
         }
         await store.removeSession(ctx.conversationId, handle)
-        await onReply(textReply(`session '${handle}' is no longer running — run /sessions to choose another`))
+        await onReply(textReply(notRunning(handle)))
         return
       }
     }

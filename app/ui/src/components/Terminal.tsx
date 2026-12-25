@@ -1,4 +1,5 @@
 import { useRef, useEffect, useLayoutEffect, useCallback, useState, useSyncExternalStore } from 'react'
+import { toast } from 'sonner'
 import { createPortal } from 'react-dom'
 import { isCloseShortcut, isCopyShortcut } from '../lib/shortcuts'
 import { Terminal as XTerm } from '@xterm/xterm'
@@ -220,6 +221,12 @@ function applyModifiers(data: string, mods: Modifiers): string | null {
 function claimFocus(term: XTerm, takesFocus: boolean | 'unless-typing'): void {
   if (document.activeElement?.closest('[role="dialog"]')) return
   if (takesFocus === true || (takesFocus && !isTyping())) term.focus()
+}
+
+/** The server sends output as text, and only a report as bytes. */
+function showReport(data: ArrayBuffer): void {
+  const { type, reason } = JSON.parse(new TextDecoder().decode(data)) as { type: string; reason: string }
+  if (type === 'image-paste-failed') toast.error('The image was not pasted', { description: reason, duration: 10_000 })
 }
 
 function buildWsUrl(sessionName: string, cols: number, rows: number, palette: TerminalPalettePayload, projectName?: string): string {
@@ -661,6 +668,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
 
       ws.onmessage = (event) => {
         if (disposed) return
+        if (typeof event.data !== 'string') { showReport(event.data); return }
         // Only the answer to a `resize` is empty. Output and the answer to an earlier `resize`
         // can be from before a sleep, or they can hold the last answer back on a slow link:
         // the wait starts again.
@@ -682,7 +690,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
           // After a check of this socket the screen is still the one that the keys were meant for.
           releaseInput(ws, wasAttached)
         }
-        term!.write(typeof event.data === 'string' ? event.data : new Uint8Array(event.data))
+        term!.write(event.data)
       }
 
       ws.onerror = () => {

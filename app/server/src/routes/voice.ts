@@ -53,7 +53,7 @@ function isAllowedAudio(audio: File): boolean {
 function getGroqClient(): Groq | null {
   const apiKey = process.env.GROQ_API_KEY
   if (!apiKey) return null
-  return new Groq({ apiKey })
+  return new Groq({ apiKey, maxRetries: 0 }) // A wait here outlasts the page. The take stays there for a retry.
 }
 
 function getSttModel(): string {
@@ -193,7 +193,7 @@ app.post('/transcribe', async (c) => {
       file,
       prompt: buildWhisperPrompt(context ?? undefined),
       ...(language ? { language } : {}),
-    })
+    }, { signal: c.req.raw.signal })
     return c.json({ text: transcription.text ?? '' })
   } catch (err) {
     const mapped = mapUpstreamError(err)

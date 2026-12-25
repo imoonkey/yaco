@@ -25,16 +25,17 @@ export async function initWeChat(): Promise<void> {
 
   abortController = new AbortController()
   try {
-    bot = start(wechatAgent, {
+    const started = start(wechatAgent, {
       abortSignal: abortController.signal,
       log: (msg) => console.log(`[wechat] ${msg}`),
     })
+    bot = started
     const auth = getAuthSnapshot()
     console.log(`[wechat] bot started (auth mode: ${auth.mode}${auth.tofuBound ? `, tofuBound: ${auth.tofuBound}` : ''})`)
 
-    bot.wait()
+    started.wait()
       .catch((err) => { console.error('[wechat] bot monitor error:', err) })
-      .finally(() => { bot = null })
+      .finally(() => { if (bot === started) bot = null })
   } catch (err) {
     console.error('[wechat] failed to start bot:', err)
     bot = null

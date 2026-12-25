@@ -121,6 +121,14 @@ describe('GET /:project — worktrees', () => {
     expect(ext.behind).toBe(0)
   })
 
+  it('leaves out a worktree whose folder is gone, also a locked one', async () => {
+    for (const name of ['gone', 'locked']) git(['worktree', 'add', '-q', '-b', name, join(externalParent, name)], testProjectPath)
+    git(['worktree', 'lock', join(externalParent, 'locked')], testProjectPath)
+    expect(await fetchWorktrees()).toHaveLength(3)
+    await rm(externalParent, { recursive: true })
+    expect((await fetchWorktrees()).map(w => w.branch)).toEqual(['main'])
+  })
+
   it('does not write the index, so it never holds index.lock against a commit', async () => {
     const file = join(testProjectPath, 'base.md')
     await utimes(file, 1_000_000, 1_000_000) // stat differs, content does not: git wants to refresh

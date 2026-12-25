@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono'
 import { existsSync } from 'fs'
 import { realpath } from 'fs/promises'
-import { join, dirname, basename, sep } from 'path'
+import { join, dirname, basename, relative, sep } from 'path'
 import { readGit, type GitRead } from '../lib/read-git'
 import { editorText } from '../lib/line-ends'
 import { fail } from '../lib/response'
@@ -160,10 +160,15 @@ async function resolveRepoStatus(projectPath: string, prefix: string): Promise<R
   const cwd = prefix === '' ? projectPath : join(projectPath, prefix.slice(0, -1))
   const key = `${projectPath}\0${prefix}`
 
-  const [result, statResult] = await Promise.all([
-    git(cwd, ['status', '--porcelain', '-z']),
-    git(cwd, ['diff', '--shortstat']),
+  const [status, statResult, folder] = await Promise.all([
+    git(cwd, ['status', '--porcelain', '-z', '--', '.']),
+    git(cwd, ['diff', '--shortstat', '--', '.']),
+    folderInRepo(cwd),
   ])
+
+  // A folder that is new as a whole is one entry.
+  const isNew = folder !== '' && status.stdout === `?? ${folder}\0`
+  const result = isNew ? await git(cwd, ['status', '--porcelain', '-z', '--untracked-files=all', '--', '.']) : status
 
   if (!result.ok) {
     return { prefix, changes: gitSnapshots.get(key) ?? [], fresh: false }
@@ -174,7 +179,7 @@ async function resolveRepoStatus(projectPath: string, prefix: string): Promise<R
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i]
     const xy = entry.substring(0, 2)
-    const path = prefix + entry.substring(3)
+    const path = prefix + entry.substring(3 + folder.length)
     changes.push({ path, status: parseStatus(xy) })
     if (/[RC]/.test(xy)) i++
   }
@@ -184,10 +189,18 @@ async function resolveRepoStatus(projectPath: string, prefix: string): Promise<R
   return { prefix, changes, fresh: true, stats }
 }
 
-function isInRepo(dir: string): boolean {
-  if (existsSync(join(dir, '.git'))) return true
+function repoRoot(dir: string): string | null {
+  if (existsSync(join(dir, '.git'))) return dir
   const parent = dirname(dir)
-  return parent !== dir && isInRepo(parent)
+  return parent === dir ? null : repoRoot(parent)
+}
+
+/** `git status` gives paths from the root of the repository. Empty at the root, else with `/` at
+ * the end. */
+async function folderInRepo(cwd: string): Promise<string> {
+  const real = await realpath(cwd).catch(() => cwd)
+  const root = repoRoot(real)
+  return root === null || root === real ? '' : `${relative(root, real)}/`
 }
 
 async function resolveStatus(projectPath: string) {
@@ -195,7 +208,7 @@ async function resolveStatus(projectPath: string) {
   const prefixes = ['', ...repos.map((r) => `${r}/`)]
   const [host, ...colocated] = await Promise.all(prefixes.map((p) => resolveRepoStatus(projectPath, p)))
   // A folder that is gone, for example not mounted, says nothing about its repository.
-  const isPlainFolder = !host.fresh && existsSync(projectPath) && !isInRepo(projectPath)
+  const isPlainFolder = !host.fresh && existsSync(projectPath) && repoRoot(projectPath) === null
   const results = isPlainFolder ? colocated : [host, ...colocated]
   if (results.length === 0) return { changes: [], stale: false, noRepo: true }
 
@@ -290,7 +303,7 @@ app.get('/:project/compare', withProject, async (c) => {
   }
   if (unsafeRef(base) || unsafeRef(compare)) return fail(c, 400, 'invalid ref')
 
-  const result = await git(proj.path, ['diff', '--name-status', '-z', ...compareRange(base, compare), '--'])
+  const result = await git(proj.path, ['diff', '--relative', '--name-status', '-z', ...compareRange(base, compare), '--'])
   if (!result.ok) return compareFailed(c, result, base, compare)
 
   const statusMap: Record<string, GitChange['status']> = { M: 'M', A: 'A', D: 'D', R: 'M' }
@@ -303,7 +316,7 @@ app.get('/:project/compare', withProject, async (c) => {
     files.push({ path: fields[i + 1], status: statusMap[letter] ?? 'M' })
   }
 
-  const statResult = await git(proj.path, ['diff', '--shortstat', ...compareRange(base, compare), '--'])
+  const statResult = await git(proj.path, ['diff', '--relative', '--shortstat', ...compareRange(base, compare), '--'])
   const stats = parseShortstat(statResult.stdout)
 
   return c.json({ files, stats })

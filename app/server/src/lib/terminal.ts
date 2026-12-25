@@ -399,6 +399,11 @@ export async function currentSessionName(name: string): Promise<string> {
   return await checkTmuxSession(name) === 'missing' ? await renamedTo(name) ?? name : name
 }
 
+/** Else only its client ended: a detach, or a rename during the attach. */
+export async function hasSessionEnded(name: string): Promise<boolean> {
+  return await checkTmuxSession(name) === 'missing' && await renamedTo(name) === null
+}
+
 export async function attachSession(sessionName: string, cols: number, rows: number): Promise<Pty> {
   validateSessionName(sessionName)
   assertCanSpawn()

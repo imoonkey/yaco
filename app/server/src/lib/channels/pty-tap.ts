@@ -30,6 +30,8 @@ interface TapState {
   buffer: Buffer
   totalWritten: number
   refCount: number
+  /** The session ended. Its output can still be read. */
+  ended: boolean
 }
 
 const taps = new Map<string, TapState>()
@@ -44,12 +46,13 @@ export function sweepStaleTaps(): void {
   try { entries = readdirSync(tmpdir()) } catch { return }
   for (const name of entries) {
     if (!name.startsWith(FIFO_PREFIX) || !name.endsWith('.fifo')) continue
+    const handle = name.slice(FIFO_PREFIX.length, -'.fifo'.length)
+    if (hasTap(handle)) continue
     const path = join(tmpdir(), name)
     try {
       const stat = statSync(path)
       if (!stat.isFIFO()) continue
     } catch { continue }
-    const handle = name.slice(FIFO_PREFIX.length, -'.fifo'.length)
     try { spawnSync('tmux', ['pipe-pane', '-t', paneTarget(handle)], { ...SYNC_COMMAND_LIMIT, stdio: 'ignore' }) } catch { /* noop */ }
     try { unlinkSync(path) } catch { /* noop */ }
   }
@@ -61,7 +64,7 @@ export async function acquireTap(handle: string): Promise<void> {
   // The only await: from here to `taps.set`, a second acquire must not come in between.
   const target = await agentTarget(handle)
   const existing = taps.get(handle)
-  if (existing) {
+  if (existing && !existing.ended) {
     existing.refCount += 1
     return
   }
@@ -97,6 +100,7 @@ export async function acquireTap(handle: string): Promise<void> {
     buffer: Buffer.alloc(0),
     totalWritten: 0,
     refCount: 1,
+    ended: false,
   }
 
   reader.stdout!.on('data', (chunk: Buffer) => {
@@ -108,6 +112,7 @@ export async function acquireTap(handle: string): Promise<void> {
       state.buffer = combined.subarray(combined.length - RING_MAX_BYTES)
     }
   })
+  reader.on('close', () => { state.ended = true })
   reader.on('error', (err) => {
     console.error(`[wechat-tap] reader error for ${handle}:`, err)
   })
@@ -183,7 +188,7 @@ export async function waitForQuiet(
 }
 
 export function hasTap(handle: string): boolean {
-  return taps.has(handle)
+  return taps.get(handle)?.ended === false
 }
 
 export async function shutdownAllTaps(): Promise<void> {

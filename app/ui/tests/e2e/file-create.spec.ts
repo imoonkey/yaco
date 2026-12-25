@@ -139,4 +139,22 @@ test.describe('File Explorer: create file and folder', () => {
     // Folder should appear in tree (same regression as file case)
     expect(await waitForTreeItem(page, dirName)).toBe(true)
   })
+
+  test('a name with two dots is a name, and a refused one says why', async ({ page }) => {
+    await expect(page.locator('[role="treeitem"]', { hasText: 'doc' }).first()).toBeVisible({ timeout: 10_000 })
+    const input = page.locator('input.bg-transparent')
+    const create = async (name: string) => {
+      await page.locator('button[title="New Folder"]').click()
+      await input.fill(name)
+      await input.press('Enter')
+      await expect(input).toHaveCount(0)
+    }
+    await create('[...slug]')
+    await expect.poll(() => dirExistsOnServer(page, fixture.name, '[...slug]')).toBe(true)
+    expect(await waitForTreeItem(page, '[...slug]')).toBe(true)
+
+    await create('a/b')
+    await expect(page.getByText('“a/b” cannot be a name')).toBeVisible()
+    expect(await dirExistsOnServer(page, fixture.name, 'a')).toBe(false)
+  })
 })
