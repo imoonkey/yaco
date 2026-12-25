@@ -311,7 +311,7 @@ describe.skipIf(!TMUX)("a tmux session that yaco did not start", () => {
   });
 
   it("is not adopted on another tmux server", async () => {
-    const other = (...args: string[]) => execFileSync("tmux", ["-L", "work", ...args], { env, encoding: "utf-8" }).trim();
+    const other = (...args: string[]) => execFileSync("tmux", ["-S", join(root, "work"), ...args], { env, encoding: "utf-8" }).trim();
     other("-f", "/dev/null", "new-session", "-d", "-s", "mine", "-x", "200", "-y", "50", "-c", project, `claude ${join(root, "agent.sh")}`);
     try {
       await until("the agent is up", () => other("capture-pane", "-p", "-t", "=mine:").includes("❯"));

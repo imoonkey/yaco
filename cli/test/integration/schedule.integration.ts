@@ -1,7 +1,7 @@
 /** `yaco schedule` and the app server on one YACO_HOME: the real CLI, the real server of
  *  this checkout and a real tmux, with a stub `codex`. HOME, the provider folders, the
  *  tmux server and the port are those of the test. */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -78,9 +78,14 @@ beforeAll(() => {
   };
 });
 
-afterAll(() => {
+afterAll(async () => {
   server?.kill();
-  spawnSync("tmux", ["-S", join(sandbox, "tmux", `tmux-${process.getuid!()}`, "default"), "kill-server"]);
+  const tmux = (...args: string[]) =>
+    spawnSync("tmux", ["-S", join(sandbox, "tmux", `tmux-${process.getuid!()}`, "default"), ...args], { encoding: "utf-8" }).stdout ?? "";
+  const agents = tmux("list-panes", "-a", "-F", "#{pane_pid}").split("\n").filter(Boolean).map(Number);
+  tmux("kill-server");
+  // An agent that ends writes its state, and makes the folder again.
+  await vi.waitFor(() => { for (const pid of agents) expect(() => process.kill(pid, 0)).toThrow(); }, { timeout: 10_000 });
   rmSync(sandbox, { recursive: true, force: true });
 });
 
