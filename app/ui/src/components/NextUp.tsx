@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { badgeColorVar, tierColor } from '../lib/attentionColors'
 import { identityKey, noticeDisplay, stateLabel } from '../lib/attentionContent'
+import { isDialogOpen } from '../lib/typing'
 import { KEYS, withKeys } from '../lib/keys'
 import { isAbout, type AttentionItem, type AttentionTarget } from '../hooks/useAttention'
 
@@ -41,7 +42,7 @@ export function NextUp({ waiting, viewed, onOpen }: {
       if (!event.metaKey || !event.ctrlKey || event.shiftKey || event.altKey || event.code !== 'Digit0') return
       event.preventDefault()
       event.stopPropagation()
-      if (event.repeat || document.activeElement?.closest('[role="dialog"]')) return
+      if (event.repeat || isDialogOpen()) return
       setHeld(null)
       onOpen(named)
     }

@@ -64,15 +64,15 @@ describe('NextUp', () => {
 
   it('opens with its key the session that it names, but not from a dialog', () => {
     const onOpen = vi.fn()
-    const strip = (waiting: AttentionItem[]) => <><NextUp waiting={waiting} viewed={null} onOpen={onOpen} /><div role="dialog"><input /></div></>
+    const strip = (waiting: AttentionItem[], asks = true) => <><NextUp waiting={waiting} viewed={null} onOpen={onOpen} />{asks && <div role="dialog" aria-modal="true" />}</>
     const { rerender } = render(strip([FIRST]))
     fireEvent.pointerEnter(screen.getByRole('button'))
     rerender(strip([item('other', 3), FIRST]))
     fireEvent.keyDown(window, { code: 'Digit0', metaKey: true })
-    screen.getByRole('textbox').focus()
     fireEvent.keyDown(window, { code: 'Digit0', metaKey: true, ctrlKey: true })
     expect(onOpen).not.toHaveBeenCalled()
-    screen.getByRole('textbox').blur()
+    rerender(strip([item('other', 3), FIRST], false))
+    fireEvent.keyDown(window, { code: 'Digit0', metaKey: true })
     fireEvent.keyDown(window, { code: 'Digit0', metaKey: true, ctrlKey: true })
     expect(onOpen.mock.calls).toEqual([[FIRST]])
   })

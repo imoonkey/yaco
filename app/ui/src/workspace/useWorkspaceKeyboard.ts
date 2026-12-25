@@ -2,7 +2,7 @@ import { useEffect, useCallback, useRef } from 'react'
 import type { UseVoiceReturn } from '../hooks/useVoice'
 import type { FileNode } from '../types'
 import { writeTextToClipboard } from '../lib/clipboard'
-import { isTyping } from '../lib/typing'
+import { isDialogOpen, isTyping } from '../lib/typing'
 import { hasChat, toggleAgentView } from '../chat/agentView'
 import { splitSideFromGeometry, orthogonalSide } from './panelInstance'
 import { centerOf, eachGroup, editorTabsInGroup, tabsInGroup, editorTabView } from './panelLayoutModel'
@@ -142,7 +142,7 @@ export function useWorkspaceKeyboard(opts: UseWorkspaceKeyboardOpts) {
         if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
           e.preventDefault()
           e.stopPropagation()
-          focusNextGroup(e.key === 'ArrowRight' ? 1 : -1)
+          if (!isDialogOpen()) focusNextGroup(e.key === 'ArrowRight' ? 1 : -1)
           return
         }
       }
