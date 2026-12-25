@@ -224,6 +224,18 @@ export function resolveOpenTarget(kind: 'editor' | 'terminal', state: InstanceSt
   return { new: true }
 }
 
+/** A link in a session opens in another group where documents are open, or it would cover the
+ * session: one that shows a document before one that has it behind another tab. Null: as each other
+ * file. */
+export function linkGroup(state: InstanceState): string | null {
+  const tree = state.panelLayout.desktop
+  const focused = targetGroup(state)
+  if (activeTabKind(findGroup(tree, focused)) !== 'terminal') return null
+  // A document that never had the focus is not in the MRU.
+  const others = [...state.editorMru, ...editorInstancesInOrder(tree)].map((id) => groupOf(tree, id)).filter((id) => id !== null && id !== focused)
+  return others.find((id) => activeTabKind(findGroup(tree, id!)) === 'editor') ?? others[0] ?? null
+}
+
 function mintGroupId(tree: LayoutNode): string {
   return freshId(collectIds(tree), 'group')
 }
@@ -635,6 +647,8 @@ export function useLayoutState(
 
   const resolveEditorTarget = useCallback((): OpenTarget => resolveOpenTarget('editor', stateRef.current), [])
 
+  const resolveLinkGroup = useCallback((): string | null => linkGroup(stateRef.current), [])
+
   const newCenterGroup = useCallback((): string => {
     const tree = stateRef.current.panelLayout.desktop
     const placement = newGroupPlacement('editor', tree)
@@ -798,6 +812,7 @@ export function useLayoutState(
     openRoutedTab,
     openRoutedPreviewTab,
     openRoutedBoundTerminalTab,
+    resolveLinkGroup,
     resolveEditorTarget,
     newCenterGroup,
     pinTab,

@@ -59,6 +59,7 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     openRoutedTab,
     openRoutedPreviewTab,
     resolveEditorTarget,
+    resolveLinkGroup,
     newCenterGroup,
     panelLayout,
     pinTab,
@@ -143,6 +144,11 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     const groupId = 'groupId' in target ? target.groupId : newCenterGroup()
     return openFileInGroup(groupId, path)
   }, [resolveEditorTarget, newCenterGroup, openFileInGroup])
+
+  const openLinkRouted = useCallback((path: string): string | null => {
+    const groupId = resolveLinkGroup()
+    return groupId ? openFileInGroup(groupId, path) : openFileAtLineRouted(path)
+  }, [resolveLinkGroup, openFileInGroup, openFileAtLineRouted])
 
   const pinPreviewsOnPath = useCallback((path: string) => {
     const tree: LayoutNode = panelLayout.desktop
@@ -237,6 +243,7 @@ export function useWorkspaceState(projectName: string, projectPath: string, work
     previewDiffRouted: ls.openRoutedPreviewTab,
     openBoundTerminalRouted: ls.openRoutedBoundTerminalTab,
     openFileAtLineRouted,
+    openLinkRouted,
     toggleSeparateKinds: ls.toggleSeparateKinds,
     openTasksTab: ls.openTasksTab,
     openBoundTerminalTab: ls.openBoundTerminalTab,

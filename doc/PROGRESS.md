@@ -1,3 +1,8 @@
+## 2026-12-25: A file from a chat does not cover the chat
+
+- **Fix:** a file name in a chat opened over that chat, also when another group showed documents. It opens in that group now, the last used one if there are several. With one group it opens there, as before.
+- -> See: [state.md](main/app/frontend/state.md)
+
 ## 2026-12-25: A long chat draws only the part around the reader
 
 Measured with a generated log of 157 MB, about twice the items of the largest real one; the phone has a processor 4 times slower.

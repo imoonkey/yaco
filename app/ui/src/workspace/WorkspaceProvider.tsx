@@ -126,7 +126,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     setTabView,
     openFileInGroup, previewDiffInGroup,
     openFileRouted, previewFileRouted, openDiffRouted, previewDiffRouted,
-    openBoundTerminalRouted, openFileAtLineRouted, toggleSeparateKinds,
+    openBoundTerminalRouted, openFileAtLineRouted, openLinkRouted, toggleSeparateKinds,
     resolveTarget, groupForInstance,
     setMobilePane, updateLayout,
     saveFile, forceSave, acceptDisk, updateFileDraft, updateFileViewport,
@@ -523,6 +523,18 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     if (instanceId) setJumpRequest({ key: newRequestKey(), path, line, instanceId })
   }, [openFileAtLineRouted, revealParents, setMobilePane])
 
+  const followLink = useCallback(({ path, line }: { path: string; line?: number }) => {
+    const instanceId = openLinkRouted(path)
+    setSelectedFilePath(path)
+    setMobilePane('editor')
+    if (line === undefined) {
+      if (!isTyping()) focusEditor(path)
+      return
+    }
+    void revealParents(path)
+    if (instanceId) setJumpRequest({ key: newRequestKey(), path, line, instanceId })
+  }, [openLinkRouted, revealParents, setMobilePane, focusEditor])
+
   // Does not reveal the file in the Explorer.
   const openDiff = useCallback((path: string, opts?: { preview?: boolean; base?: string; compare?: string }) => {
     const tabId = diffTabId(path, opts?.base, opts?.compare)
@@ -723,7 +735,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   }, [updateLayout])
 
   const commands = useMemo<WorkspaceCommands>(() => ({
-    openFile, previewFile, openFileAtLine, openDiff, openDiffTabId, selectTab,
+    openFile, previewFile, openFileAtLine, followLink, openDiff, openDiffTabId, selectTab,
     saveFile, forceSave, acceptDisk,
     updateDraft: updateFileDraft, updateViewport: updateFileViewport,
     retargetPaths, deletePath,
@@ -738,7 +750,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     resetLayout, setTabView, setAutocomplete, toggleSeparateKinds,
     actions: rawActions,
   }), [
-    openFile, previewFile, openFileAtLine, openDiff, openDiffTabId, selectTab,
+    openFile, previewFile, openFileAtLine, followLink, openDiff, openDiffTabId, selectTab,
     saveFile, forceSave, acceptDisk, updateFileDraft, updateFileViewport, retargetPaths, deletePath,
     openToSide, closePane, focusPane, movePane, moveLeafToEdge,
     splitGroup, closeGroup, setActiveGroup, pinFocusedTab,
