@@ -1,7 +1,3 @@
-// EditorActions — editor view controls: the inline-suggestion sparkle (non-diff
-// tabs) plus the md/html preview-mode segmented control and its split-direction
-// toggle (previewable files only). Rendered right-aligned in the desktop group tab
-// bar and in the mobile projection's editor tab row.
 import { Sparkles, Columns2, Rows2, Pencil, Eye } from 'lucide-react'
 import { isDiffTab, isFileTab, type PreviewMode, type SplitDirection, type EditorTabView } from '../hooks/workspaceTypes'
 import { isBinaryPreviewFile, isPreviewableFile } from '../lib/binaryFiles'
@@ -12,8 +8,6 @@ const SUGGESTIONS_BTN: React.CSSProperties = {
   fontSize: 'var(--text-ui-sm)', border: 'none', borderRadius: 'calc(3px * var(--round))', cursor: 'pointer',
 }
 
-// The markdown/html preview-mode segmented control. The split button owns the
-// direction toggle when split mode is already active.
 function PreviewModeToggle({ mode, splitDirection, onChange, onDirectionChange, isTouch }: {
   mode: PreviewMode; splitDirection: SplitDirection
   onChange: (m: PreviewMode) => void; onDirectionChange: (d: SplitDirection) => void; isTouch: boolean
@@ -74,15 +68,12 @@ function PreviewModeToggle({ mode, splitDirection, onChange, onDirectionChange, 
 }
 
 export interface EditorActionsProps {
-  /** The active editor tab's `tabId` (a file path or `diff:` id). */
   tabId: string
   previewMode: PreviewMode
   splitDirection: SplitDirection
   autocompleteEnabled: boolean
   isTouch: boolean
-  /** Patch the active tab's PER-TAB view (previewMode/splitDirection). */
   onSetView: (patch: Partial<EditorTabView>) => void
-  /** Toggle the GLOBAL inline-suggestion preference. */
   onSetAutocomplete: (enabled: boolean) => void
 }
 

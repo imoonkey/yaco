@@ -4,9 +4,7 @@ import { buildEditorBufferDiff } from '../lib/editorBufferDiff'
 import { parseDiff, type DiffHunk, type ParsedFileDiff } from '../lib/parseDiff'
 import { useThrottledValue } from '../hooks/useThrottledValue'
 
-// The editor gutter recomputes from the live buffer; throttle that input so a large
-// document isn't re-diffed on every keystroke (the diff-TAB path is unaffected — it
-// keys off the diff tab id + git state, not the live buffer). Matches the preview.
+// Or a large document is compared again at each keystroke.
 const EDITOR_DIFF_THROTTLE_MS = 120
 
 export type DiffState = {
@@ -21,7 +19,7 @@ interface UseWorkspaceDiffOpts {
   activeFileContent: string | null
   projectName: string
   worktree?: string | null
-  gitData: unknown // used as dependency trigger for re-fetch
+  gitData: unknown
   compareBase?: string | null
   compareHead?: string | null
 }
@@ -36,9 +34,7 @@ export function useWorkspaceDiff(opts: UseWorkspaceDiffOpts) {
   const [diff, setDiff] = useState<(DiffState & { key: string }) | null>(null)
   const [baseline, setBaseline] = useState<{ key: string; content: string; exists: boolean } | null>(null)
 
-  // The key includes the worktree (so a switch re-points to that worktree's diff
-  // instead of showing the previous one — and never collides across worktrees on the
-  // same path) and the refs when present (so switching refs triggers a re-fetch).
+  // With the worktree and the refs: the same path has another diff in each of them.
   const activeDiffCacheKey = activeDiffPath
     ? `${worktree ?? ''}:${compareBase && compareHead ? `${compareBase}:${compareHead}:` : ''}${activeDiffPath}`
     : null
@@ -48,9 +44,7 @@ export function useWorkspaceDiff(opts: UseWorkspaceDiffOpts) {
     : null
   const activeFileContentReady = activeFileContent != null
 
-  // Fetch the diff of the active path. Re-runs on gitData change to pick up new git
-  // state, but keeps stale data visible until the fetch completes (no flash to
-  // "Loading...").
+  // The old diff stays until the new one is here, so that "Loading..." does not flash.
   useEffect(() => {
     if (!activeDiffCacheKey || !activeDiffPath) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -76,9 +70,7 @@ export function useWorkspaceDiff(opts: UseWorkspaceDiffOpts) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeDiffCacheKey, projectName, worktree, gitData, compareBase, compareHead])
 
-  // Fetch the HEAD baseline for the active editor file. The editor gutter is
-  // computed from current buffer content vs this baseline, so unsaved edits and
-  // saved working-tree edits use the same visible coordinate system.
+  // Against HEAD and from the buffer, so that saved and unsaved edits use the same lines.
   useEffect(() => {
     if (!activeFilePath || !editorBaselineKey || !activeFileContentReady) return
     const controller = new AbortController()
@@ -94,10 +86,6 @@ export function useWorkspaceDiff(opts: UseWorkspaceDiffOpts) {
 
   const activeDiff = diff?.key === activeDiffCacheKey ? diff : null
 
-  // Editor gutter consumes this. The buffer content is throttled so a large file is
-  // re-diffed at most ~8/s while typing, not per keystroke; the live `draft` (and
-  // every save/sync path) is unchanged. A null buffer is passed through untouched so
-  // the "no content yet" guard still fires immediately.
   const throttledContent = useThrottledValue(activeFileContent, EDITOR_DIFF_THROTTLE_MS, activeFilePath)
   const editorDiffHunks = useMemo<DiffHunk[]>(() => {
     if (!activeFilePath || throttledContent == null || baseline?.key !== editorBaselineKey) return []

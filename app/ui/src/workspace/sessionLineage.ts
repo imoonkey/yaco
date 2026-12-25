@@ -6,20 +6,7 @@ export interface SessionLineageRow {
   hasChildren: boolean
 }
 
-/**
- * Flatten an ordered session list into a depth-annotated lineage list.
- *
- * Rules (see design § Terminal Session Cascade):
- * - A session is a root when it has no `parentSession`, or its parent is not
- *   present in this list (e.g. filtered out, or in another render bucket).
- * - Each parent is immediately followed by its visible descendants, depth-first.
- * - Input order is preserved: roots in input order, and children under a parent
- *   in their input order within the sibling set.
- * - Cycles are broken with a visited set; any session not reachable from a root
- *   (a pure cycle) is rendered as a root so nothing is dropped or loops forever.
- *
- * Pure and order-stable so it can be applied per render bucket and unit-tested.
- */
+/** Depth first, in the order of the input. A session whose parent is not in the list is a root. */
 export function buildSessionLineage(sessions: AgentSession[]): SessionLineageRow[] {
   const present = new Set(sessions.map(s => s.name))
   const childrenByParent = new Map<string, AgentSession[]>()
@@ -52,7 +39,7 @@ export function buildSessionLineage(sessions: AgentSession[]): SessionLineageRow
   for (const s of sessions) {
     if (isRoot(s)) walk(s, 0)
   }
-  // Cycle fallback: sessions only reachable through a cycle never matched a root.
+  // Sessions in a cycle have no root: show them too.
   for (const s of sessions) {
     walk(s, 0)
   }
@@ -60,15 +47,7 @@ export function buildSessionLineage(sessions: AgentSession[]): SessionLineageRow
   return rows
 }
 
-/**
- * Collect a session and every descendant by name, walking the `parentSession`
- * links of the given list. Returns `[]` when the name is not present.
- *
- * Used by the "Mark subtree read" action to fan an ack out over a parent plus
- * its whole subtree. Cycle-guarded with a visited set so a malformed
- * parent loop terminates. Pure and order-stable (parent first, then children
- * in input order) so it can be unit-tested independently of the manager.
- */
+/** With a visited set: a wrong parent link can make a cycle. */
 export function collectSubtree(sessions: AgentSession[], rootName: string): string[] {
   const childrenByParent = new Map<string, AgentSession[]>()
   for (const s of sessions) {
@@ -94,18 +73,13 @@ export function collectSubtree(sessions: AgentSession[], rootName: string): stri
   return collected
 }
 
-/**
- * Drop the descendants of any collapsed session, keeping the collapsed parent
- * itself visible. Relies on lineage order: rows are depth-first and a subtree is
- * contiguous, so a single depth threshold tracks "inside a collapsed ancestor".
- * Pure and bucket-safe — apply per render bucket (each holds whole subtrees).
- */
+/** The rows must be in lineage order, with each subtree in one piece. */
 export function filterCollapsedRows<Row extends SessionLineageRow>(
   rows: Row[],
   collapsed: Set<string>,
 ): Row[] {
   const out: Row[] = []
-  let hiddenBelow = Infinity // hide rows deeper than the nearest collapsed ancestor
+  let hiddenBelow = Infinity
   for (const row of rows) {
     if (row.depth > hiddenBelow) continue
     hiddenBelow = collapsed.has(row.session.name) ? row.depth : Infinity

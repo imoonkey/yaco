@@ -7,11 +7,8 @@ import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { VResizeHandle, HResizeHandle } from './ResizeHandle'
 import { KEYS } from '../lib/keys'
 
-// The preview is a derived view rendered by re-parsing + re-laying-out the WHOLE
-// document, so on a large file even a throttled (mid-typing) render blocks input.
-// Debounce it instead: the preview updates only when typing pauses, so there is zero
-// preview work during a burst. The live `draft` still feeds the CodeMirror editor and
-// every correctness path unchanged. (Tuned so it feels immediate on a pause.)
+// The preview parses and lays out the WHOLE document, so in a large file even a throttled render
+// blocks the typing. Only a pause renders it.
 const PREVIEW_DEBOUNCE_MS = 180
 import type { PreviewMode, SplitDirection } from '../hooks/workspaceTypes'
 import { isImageFile, isPdfFile, isVideoFile, rawFileUrl } from '../lib/binaryFiles'
@@ -25,7 +22,7 @@ const LazyDelimitedPreview = lazy(() => import('./DelimitedPreview').then((m) =>
 
 const Loading = <div className="flex items-center justify-center h-full"><div className="loading-spinner" /></div>
 
-// --- Error boundary for binary previews (isolates react-pdf/image errors from the app) ---
+// An error of a binary preview must not take the app down.
 class PreviewErrorBoundary extends Component<{ children: ReactNode; fileName: string }, { error: Error | null }> {
   state: { error: Error | null } = { error: null }
   static getDerivedStateFromError(error: Error) { return { error } }
@@ -42,7 +39,6 @@ class PreviewErrorBoundary extends Component<{ children: ReactNode; fileName: st
   }
 }
 
-// --- Too-large notice (shown when a file exceeds the editor's 1 MB content cap) ---
 function FileTooLarge({ canPreview }: { canPreview?: boolean }) {
   return (
     <div className="flex flex-col items-center justify-center h-full gap-2 px-6 text-center" style={{ color: 'var(--sol-text)' }}>
@@ -54,7 +50,6 @@ function FileTooLarge({ canPreview }: { canPreview?: boolean }) {
   )
 }
 
-// --- Editor Area (conflict banner + content switching) ---
 export function WorkspaceEditorArea({
   activeTab,
   activeFilePath,
@@ -133,15 +128,9 @@ export function WorkspaceEditorArea({
   const splitContainerRef = useRef<HTMLDivElement>(null)
   const [isDragging, setIsDragging] = useState(false)
 
-  // Debounced mirror of the live buffer, fed to the preview only. The CM editor keeps
-  // the live `activeFileContent`; the preview re-renders only after typing pauses
-  // (~180ms), so a large document is never re-parsed/re-laid-out mid-keystroke. Keyed
-  // on the file path so a tab switch adopts the new file's content immediately.
   const previewContent = useDebouncedValue(activeFileContent ?? '', PREVIEW_DEBOUNCE_MS, activeFilePath)
 
-  // --- Scroll sync channel ---
-  // Editor and Preview register LERP scroll functions here; each side calls
-  // the other's function directly from its scroll handler — bypasses React.
+  // Each side calls the scroll function of the other one directly, not through React.
   const syncRef = useRef<{
     scrollEditor: ((line: number) => void) | null
     scrollPreview: ((line: number) => void) | null
@@ -154,20 +143,15 @@ export function WorkspaceEditorArea({
     syncRef.current.scrollPreview = fn
   }, [])
 
-  // Viewport line state — only for initial positioning on tab/mode switch.
-  // Real-time sync goes through the imperative channel above.
+  // Only for the first position after a switch of the tab or the mode.
   const [localViewportLine, setLocalViewportLine] = useState(activeViewportLine)
   const latestLineRef = useRef(activeViewportLine)
   const persistTimerRef = useRef(0)
   const onViewportLineRef = useRef(onViewportLine)
   useEffect(() => { onViewportLineRef.current = onViewportLine })
 
-  // Flush latest viewport line on tab or mode change so newly mounted
-  // components get the current position, not a debounce-stale value.
-  // This is React's "adjust state during render on prop change" pattern; it reads
-  // mutable refs (latestLineRef updated on every scroll, persistTimerRef) during
-  // render to seed the child position without a wasted extra render — so the
-  // refs rule is scoped off for just this guarded block.
+  // During the render: a component that mounts now needs the current line, not the debounced one.
+  // So the refs rule is off for this block.
   const prevTabRef = useRef(activeTab)
   const prevPreviewModeRef = useRef(previewMode)
   /* eslint-disable react-hooks/refs */
@@ -185,7 +169,6 @@ export function WorkspaceEditorArea({
 
   useEffect(() => () => clearTimeout(persistTimerRef.current), [])
 
-  // Editor scroll → sync Preview imperatively, debounce persist
   const handleEditorViewportLine = useCallback((line: number) => {
     syncRef.current.scrollPreview?.(line)
     latestLineRef.current = line
@@ -196,7 +179,6 @@ export function WorkspaceEditorArea({
     }, 150)
   }, [])
 
-  // Preview scroll → sync Editor imperatively, debounce persist
   const handlePreviewViewportLine = useCallback((line: number) => {
     syncRef.current.scrollEditor?.(line)
     latestLineRef.current = line
@@ -234,8 +216,8 @@ export function WorkspaceEditorArea({
   const isPreviewable = isMd || isHtml || isDelimited
   const showSplit = isPreviewable && previewMode === 'split'
   const showPreviewOnly = isPreviewable && previewMode === 'preview'
-  // Over the editor's 1 MB content cap: the buffer never loaded. HTML can still
-  // preview from the higher-limit /raw endpoint; the editor pane shows a notice.
+  // The buffer of a file above 1 MB never loads. HTML can still show from /raw, which has a higher
+  // limit.
   const tooLarge = activeFileError?.status === 413
 
   const editorElement = (

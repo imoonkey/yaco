@@ -14,10 +14,8 @@ export function getCached(project: string, includeIgnored: boolean, worktree?: s
   return cache.get(key(project, includeIgnored, worktree)) ?? null
 }
 
-/** Fetch the search index from the server and update the cache. Every Cmd+P open
- *  calls this; the cached entries (returned by getCached) paint instantly while
- *  this refresh runs. No in-flight dedup — each open owns its own AbortController,
- *  so a rapid close/reopen always gets a live request, never a stale early-return. */
+/** No dedup of requests: each open has its own AbortController, and a shared request would die
+ * with the first one. */
 export async function fetchIndex(
   project: string,
   includeIgnored: boolean,

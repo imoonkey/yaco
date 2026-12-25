@@ -3,7 +3,6 @@ import { rawFileUrl } from '../lib/binaryFiles'
 import { sanitizeHtml } from '../lib/sanitizeHtml'
 import { escapeHtml, clampLine, renderMarkdown, resolveRelativePath, loadMermaid } from './markdown'
 
-// --- Markdown Preview scroll helpers (cached positions — zero DOM reads during scroll) ---
 type CachedAnchor = {
   lineStart: number
   lineEnd: number
@@ -20,8 +19,8 @@ function buildAnchorCache(container: HTMLDivElement): CachedAnchor[] {
   }))
 }
 
-// Lines a block covers. A long paragraph is often one source line, so the fraction
-// of a line carries the position inside it (same convention as the editor).
+// A long paragraph is often one source line: the fraction of a line is the position inside it, as
+// in the editor.
 function lineCount(block: CachedAnchor): number {
   return Math.max(1, block.lineEnd - block.lineStart + 1)
 }
@@ -51,7 +50,6 @@ function scrollToLine(container: HTMLDivElement, anchors: CachedAnchor[], viewpo
   return true
 }
 
-// --- Markdown Preview ---
 export function MarkdownPreview({
   content,
   filePath,
@@ -92,16 +90,12 @@ export function MarkdownPreview({
   const rawHtml = useMemo(() => sanitizeHtml(renderMarkdown(content)), [content])
   const [html, setHtml] = useState(rawHtml)
 
-  // When content changes, process mermaid async then update HTML.
-  // Key: don't setHtml(rawHtml) eagerly when mermaid is present — that
-  // briefly shows raw mermaid source text, causing a visible flash.
+  // Do not set the raw HTML when there is mermaid: its source text would flash.
   useEffect(() => {
     const parser = new DOMParser()
     const doc = parser.parseFromString(rawHtml, 'text/html')
     const mermaidDivs = doc.querySelectorAll<HTMLElement>('.mermaid')
     if (mermaidDivs.length === 0) {
-      // Plain HTML (no mermaid) — sync to rawHtml. The mermaid path below updates
-      // html after async rendering; this fast path avoids a flash for the common case.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setHtml(rawHtml)
       return
@@ -110,19 +104,15 @@ export function MarkdownPreview({
     let cancelled = false
     let counter = 0
     const renderAll = async () => {
-      // mermaid.render() appends its error diagram (id `d<id>`) as a direct child
-      // of document.body on a parse failure and never removes it, so a transient
-      // broken edit leaves a "Syntax error" bomb floating over the preview that
-      // survives later valid renders. Sweep orphans left by a prior pass, and drop
-      // each one on failure.
+      // On a parse error mermaid leaves its error diagram (`d<id>`) in document.body and never
+      // removes it.
       document.querySelectorAll('body > [id^="dmermaid-"]').forEach((node) => node.remove())
       for (const div of mermaidDivs) {
         if (cancelled) return
         const source = div.textContent?.trim()
         if (!source) continue
         const id = `mermaid-${Date.now()}-${counter++}`
-        // Loading mermaid shares the per-diagram failure path: a failed chunk load
-        // must still publish the rest of the document, not freeze the preview.
+        // Inside the try: a chunk that fails to load must not stop the rest of the document.
         try {
           const mermaid = await loadMermaid()
           if (cancelled) return
@@ -143,15 +133,13 @@ export function MarkdownPreview({
     return () => { cancelled = true }
   }, [rawHtml])
 
-  // Manual innerHTML management — only set when html actually changes,
-  // and preserve <pre> scroll positions across DOM recreation.
-  // Rebuild anchor cache after DOM update.
+  // Only when the HTML changes, because it makes the DOM new. The <pre> elements keep their scroll
+  // position.
   useLayoutEffect(() => {
     const el = containerRef.current
     const domKey = JSON.stringify([html, filePath ?? null, projectName ?? null, worktree ?? null])
     if (!el || domKey === appliedDomKeyRef.current) return
 
-    // Save <pre> horizontal scroll positions
     const pres = el.querySelectorAll('pre')
     const scrollPositions: number[] = []
     pres.forEach((pre, i) => { scrollPositions[i] = pre.scrollLeft })
@@ -159,10 +147,6 @@ export function MarkdownPreview({
     el.innerHTML = html
     appliedDomKeyRef.current = domKey
 
-    // Rewrite relative <img src> to the server's raw-file route so images
-    // embedded in markdown resolve relative to the markdown file, not the
-    // dev server origin. Absolute URLs (http:, https:, data:, blob:, //…)
-    // pass through unchanged.
     if (filePath && projectName) {
       el.querySelectorAll<HTMLImageElement>('img[src]').forEach((img) => {
         const src = img.getAttribute('src')
@@ -174,13 +158,11 @@ export function MarkdownPreview({
 
     anchorsRef.current = buildAnchorCache(el)
 
-    // Restore scroll positions on the new <pre> nodes
     el.querySelectorAll('pre').forEach((pre, i) => {
       if (scrollPositions[i] > 0) pre.scrollLeft = scrollPositions[i]
     })
   }, [html, filePath, projectName, worktree])
 
-  // Rebuild anchor cache on container resize (block positions change on reflow)
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
@@ -189,8 +171,7 @@ export function MarkdownPreview({
     return () => ro.disconnect()
   }, [])
 
-  // LERP-based scroll sync from Editor — smooth interpolation eliminates
-  // micro-jitter on the passive side during momentum deceleration.
+  // LERP takes away the jitter of the passive side while a scroll slows down.
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
@@ -220,7 +201,7 @@ export function MarkdownPreview({
       if (!raf) raf = requestAnimationFrame(lerpStep)
     })
 
-    // Cancel LERP on direct user interaction (wheel/touch never fire from programmatic scrollTop)
+    // Only the user causes wheel and touch, never a programmatic scrollTop.
     el.addEventListener('wheel', cancelLerp, { passive: true })
     el.addEventListener('touchstart', cancelLerp, { passive: true })
     return () => {
@@ -230,12 +211,11 @@ export function MarkdownPreview({
     }
   }, [])
 
-  // Initial scroll positioning — useLayoutEffect runs before paint to prevent flash.
+  // Before the paint, or the old position flashes.
   useLayoutEffect(() => {
     const element = containerRef.current
     if (!element) return
-    // The debounced content is still empty on first mount: keep the line pending
-    // until there are blocks to scroll to.
+    // The debounced content is empty at the first mount: keep the line until there are blocks.
     if (anchorsRef.current.length === 0) return
     if (viewportLine === lastReportedLineRef.current) return
     if (scrollToLine(element, anchorsRef.current, viewportLine)) {
@@ -244,7 +224,6 @@ export function MarkdownPreview({
     lastReportedLineRef.current = viewportLine
   }, [html, viewportLine])
 
-  // Scroll listener — native passive, synchronous on desktop, debounced on touch.
   // In the commit of the positioning above: that causes a scroll event, which must find it.
   useLayoutEffect(() => {
     const element = containerRef.current
@@ -282,7 +261,6 @@ export function MarkdownPreview({
       ref={containerRef}
       className="markdown-preview h-full"
       onClick={(event) => {
-        // --- Link navigation (single click) ---
         const anchor = (event.target as HTMLElement).closest('a, math[href], math [href]')
         if (!anchor) return
         event.preventDefault()
@@ -303,7 +281,7 @@ export function MarkdownPreview({
               onViewportLineRef.current?.(line)
             }
             el.addEventListener('scrollend', done, { once: true })
-            // Fallback if scrollend doesn't fire (e.g. already at target)
+            // `scrollend` does not fire when the target is already in place.
             setTimeout(() => { if (anchorScrollRef.current) done() }, 800)
           }
           return
@@ -320,7 +298,6 @@ export function MarkdownPreview({
         }
       }}
       onDoubleClick={(event) => {
-        // --- Double-click-to-edit line sync (skip when on a link) ---
         if ((event.target as HTMLElement).closest('a')) return
         if (!onActivateLine) return
         const element = containerRef.current

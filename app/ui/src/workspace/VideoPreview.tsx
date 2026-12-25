@@ -1,5 +1,4 @@
-// Native browser player — play/pause, seek, volume, fullscreen, picture-in-picture.
-// The raw endpoint answers range requests, so seeking fetches only what it plays.
+// The raw endpoint answers range requests, so a seek loads only what it plays.
 export function VideoPreview({ src }: { src: string }) {
   return (
     <div

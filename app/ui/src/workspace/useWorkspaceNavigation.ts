@@ -3,7 +3,6 @@ import type { FileExplorerHandle } from '../components/FileExplorer'
 import { useWorkspaceCommands, useWorkspaceLayout } from './context'
 
 interface UseWorkspaceNavigationOpts {
-  // File-tree primitives stay screen-owned until FilesPanel takes them (phase 3).
   expandDir: (path: string) => Promise<void>
   explorerRef: React.RefObject<FileExplorerHandle | null>
 }
@@ -30,7 +29,7 @@ export function useWorkspaceNavigation(opts: UseWorkspaceNavigationOpts) {
     actions.setMobilePane('editor')
   }, [actions, setSelectedFilePath, setFocusTarget])
 
-  /** Load all parent directories from the server so their children are available in the tree */
+  /** The parents must load first, or the node is not in the tree. */
   const revealInExplorer = useCallback(async (filePath: string) => {
     const parts = filePath.split('/')
     for (let i = 1; i < parts.length; i++) {
@@ -39,7 +38,6 @@ export function useWorkspaceNavigation(opts: UseWorkspaceNavigationOpts) {
   }, [expandDir])
 
   const handleExpandFolder = useCallback(async (folderPath: string) => {
-    // Load parent dirs + target dir from server so children are in the tree
     const parts = folderPath.split('/')
     for (let i = 1; i <= parts.length; i++) {
       await expandDir(parts.slice(0, i).join('/'))

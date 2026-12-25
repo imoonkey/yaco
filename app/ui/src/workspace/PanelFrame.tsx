@@ -1,18 +1,3 @@
-// PanelFrame — the framed/unframed wrapper chrome a panel renders inside.
-//
-// Design: framed panels (projects/files/changes/sessions) share a panel header
-// derived from `SectionHeader`; unframed panels (editor/terminal/tasks) already
-// own their chrome, so the frame is a passthrough. A framed panel publishes its
-// dynamic title/actions/badge/stats through a panel-local `useHeader` hook (see
-// panelRegistry) that this frame lays out.
-//
-// Collapse + body sizing come from a renderer-supplied `PanelChromeSlot` (see
-// panelChrome): the framed header IS a `SectionHeader` (role="button",
-// aria-expanded, "<title> section" label, chevron, actions hidden while
-// collapsed) wired to the slot's collapse state, and the body hides when
-// collapsed and adopts the slot's height/flex so it measures like the old
-// per-section body wrapper. No slot ⇒ expanded, default fill (isolation tests
-// and renderers that do not size sections both rely on this).
 import { useContext, type ReactNode } from 'react'
 import { GripVertical } from 'lucide-react'
 import type { PanelHeaderHook } from './panelRegistry'
@@ -29,20 +14,13 @@ import { useContextMenu } from '../components/useContextMenu'
 export type PanelFrameProps = {
   chrome: PanelChrome
   title: string
-  /** Panel-local hook publishing the header's dynamic title/actions/badge/stats.
-   *  Omitted for headers with none, and ignored for unframed chrome. */
   useHeader?: PanelHeaderHook
-  /** Renderer-supplied collapse + body sizing. Omitted ⇒ expanded, default fill. */
   slot?: PanelChromeSlot
-  /** The hosted panel's id. Supplied by `PanelHost` so the framed header can
-   *  expose the dock drag grip; omitted by isolation tests that mount a frame
-   *  directly, which then render no grip. */
   panelId?: PanelId
   children: ReactNode
 }
 
-// A header that publishes nothing. Stable module constant so a framed panel
-// without a `useHeader` always calls one consistent hook in `FramedHeader`.
+// A constant, so that `FramedHeader` always calls the same hook.
 const EMPTY_HEADER: PanelHeaderHook = () => ({})
 
 const NOOP = () => {}
@@ -78,9 +56,6 @@ function FramedHeader({ title, useHeader, collapsed, onToggle, panelId }: {
   const isMobile = useContext(WorkspaceEnvContext)?.viewport?.isMobile ?? false
   const commands = useContext(WorkspaceCommandsContext)
   const resetMenu = useContextMenu()
-  // The dock grab handle is the rightmost header affordance and the drag SOURCE for
-  // framed docks. Right-click/long-press on the same grip exposes the one recovery
-  // action that DnD does not replace: Reset layout.
   const grab = panelId && !isMobile ? (
     <>
       <button type="button" draggable={!collapsed}

@@ -6,32 +6,21 @@ import type { LayoutNode, PreviewMode } from '../hooks/workspaceTypes'
 import type { FocusTarget, InsertRequest } from './context'
 import { isEditorVoiceEligible, editorVoiceTab } from '../components/GlobalVoiceControl'
 
-/** A confirmed transcript routed to one editor/terminal instance. `instanceId`
- *  rides the existing `editorInsert`/`terminalSend` key-bump channel so only the
- *  matching pane consumes it; the editor insert also carries `filePath` so the
- *  pane can reject a take whose file is no longer active (design: §B/§E — same
- *  treatment as `jumpRequest`). Terminal sends stay `{ text, key, instanceId }`. */
+/** Only the pane with this `instanceId` takes the text, and an editor only while it shows
+ * `filePath`. */
 export type VoiceInsert = InsertRequest & { instanceId: string; filePath?: string }
 
 interface UseWorkspaceVoiceOpts {
   voice: UseVoiceReturn
-  // The active editor/terminal instance — the mobile per-pane mic and the F5
-  // quick-record path dictate into whichever instance is active.
   activeEditorId: string
   activeTerminalId: string | null
-  // Active-editor/terminal surface state, for the (active-pane) eligibility the
-  // mobile mic + keyboard read.
   activeFilePath: string | null
   attachedSession: string | null
   activeDiffTab: boolean
   isPreviewable: boolean
-  // The active-group editor tab's per-tab preview mode — paired with `isPreviewable`
-  // above so the active-editor voice gate reads ONE tab (resolved by the caller).
   activePreviewMode: PreviewMode
-  // The home editor is hidden behind the tasks panel — its take is lost.
+  // The editor is behind the tasks, so its take is lost.
   showingTasks: boolean
-  // The group tree, for instanceId-checked confirm + target-loss: the frozen run
-  // target must still be presented, editably, by the exact tab it was bound to.
   tree: LayoutNode
   terminalBindings: Record<string, string>
   /** The pane of this session shows Chat, not a terminal. */
@@ -41,10 +30,7 @@ interface UseWorkspaceVoiceOpts {
   focusPane: (kind: FocusTarget, instanceId: string) => void
 }
 
-/** Is editor instance `id` still presenting `filePath` in an *editable* Editor?
- *  Reuses the shared eligibility predicate (no diff, no preview render, not hidden
- *  by tasks — the preview mode read from the tab's own view) so a take never lands
- *  where no Editor is mounted, then pins the active tab to the exact target file. */
+/** Never where no Editor is mounted: not in a diff, a preview or behind the tasks. */
 function editorTargetValid(
   tree: LayoutNode, id: string, filePath: string | undefined, showingTasks: boolean,
 ): boolean {
@@ -62,13 +48,9 @@ export function useWorkspaceVoice(opts: UseWorkspaceVoiceOpts) {
     setEditorInsert, setTerminalSend, focusPane,
   } = opts
 
-  // The active editor's OWN view mode gates its eligibility (per-tab): a previewable
-  // file rendered in `preview` shows no editable Editor to dictate into.
   const editorVoiceEligible = !!activeFilePath && !activeDiffTab && !(isPreviewable && activePreviewMode === 'preview')
   const terminalVoiceEligible = !!attachedSession
 
-  // Open the compose tray (idle: type / paste, with the in-tray Record button),
-  // bound to the active instance.
   const openEditorCompose = useCallback(() => {
     if (!activeFilePath) return
     voice.open({ surface: 'editor', filePath: activeFilePath, instanceId: activeEditorId })
@@ -79,15 +61,13 @@ export function useWorkspaceVoice(opts: UseWorkspaceVoiceOpts) {
     voice.open({ surface: 'terminal', owner: chatOwner(attachedSession), instanceId: activeTerminalId })
   }, [voice, attachedSession, activeTerminalId])
 
-  // Every mic starts here. A terminal pane in Chat has a composer of its own, so its
-  // take goes there and not through the tray.
+  // Every mic starts here. A terminal pane in Chat has a composer of its own, so its take goes
+  // there and not through the tray.
   const record = useCallback((ctx: VoiceTargetContext) => {
     const { owner } = ctx
     voice.record(ctx.surface === 'terminal' && owner && inChat(owner.name) ? { surface: 'chat', owner } : ctx)
   }, [voice, inChat])
 
-  // Start a take directly into the active instance (the F5 / Ctrl+Shift+V quick-
-  // record path from idle, and the mobile per-pane mic).
   const recordEditor = useCallback(() => {
     if (!activeFilePath) return
     record({ surface: 'editor', filePath: activeFilePath, instanceId: activeEditorId })
@@ -98,9 +78,8 @@ export function useWorkspaceVoice(opts: UseWorkspaceVoiceOpts) {
     record({ surface: 'terminal', owner: chatOwner(attachedSession), instanceId: activeTerminalId })
   }, [record, attachedSession, activeTerminalId])
 
-  // Route Insert by the run's FROZEN target instance, not the active pane, and
-  // only when that pane still presents the target file editably — text captured
-  // for one editor/terminal can never land in another pane or a different file.
+  // To the FROZEN target of the run, not the active pane: the text must never land in another pane
+  // or file.
   const handleVoiceConfirm = useCallback((text: string) => {
     const target = voice.target
     const id = target?.instanceId
@@ -118,8 +97,6 @@ export function useWorkspaceVoice(opts: UseWorkspaceVoiceOpts) {
     voice.confirm(text)
   }, [voice, tree, terminalBindings, showingTasks, inChat, setEditorInsert, setTerminalSend, focusPane])
 
-  // Detect target loss while the tray is open: the bound instance stopped
-  // presenting the target file editably / stopped being bound to the target session.
   // A rename changes the name of the owner in an effect, before the render with the new binding.
   const targetSession = voice.target?.owner?.name
   useEffect(() => {

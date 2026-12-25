@@ -2,7 +2,6 @@ import { FileSearch, ListTree, Search } from 'lucide-react'
 import { useWorkspaceCommands } from './context'
 import { KEYS } from '../lib/keys'
 
-/** What to do in a group without a tab. */
 export function EmptyGroup({ groupId }: { groupId: string }) {
   const { actions, setActiveGroup, showTasks } = useWorkspaceCommands()
   const starts = [

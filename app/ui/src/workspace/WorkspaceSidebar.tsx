@@ -2,7 +2,6 @@ import { FileTypeIcon, FolderIcon } from '../components/fileExplorerIcons'
 import { GIT_COLORS } from '../components/fileGitColors'
 import type { GitChange } from '../types'
 
-/** Status badge background at low opacity, derived from the status color */
 const STATUS_BG: Record<string, string> = {
   M: 'color-mix(in srgb, var(--sol-warning) 14%, transparent)',
   U: 'color-mix(in srgb, var(--sol-diff-add) 14%, transparent)',

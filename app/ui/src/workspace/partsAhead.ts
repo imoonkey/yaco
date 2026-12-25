@@ -1,4 +1,3 @@
-// Parts of the workspace that load when the page is idle (`lib/loadAhead.ts`).
 import { lazyAhead } from '../lib/lazyAhead'
 
 const terminal = lazyAhead(() => import('../components/Terminal').then(m => m.Terminal))

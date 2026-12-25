@@ -39,23 +39,18 @@ interface SessionsMgr {
 
 interface UseWorkspaceSessionSectionOpts {
   sessionsMgr: SessionsMgr
-  /** Session names currently bound to a terminal tab → these rows read as live. */
   shownSessions: Set<string>
-  /** Session bound to the FOCUSED terminal → that row gets the focused tier. */
   focusedSession: string
   isMobile: boolean
   isTouch: boolean
   history: { data: HistorySession[] | null; loading: boolean; refresh: () => Promise<void> }
   projectPath: string
   projectName: string
-  /** Primary gesture: focus the shown terminal tab, else create a bound tab in the target group. */
   clickSession: (name: string) => void
-  /** "Open beside": focus if already shown, else split an empty group + a new bound tab (1-per-session). */
   openBeside: (name: string) => void
   refreshSessions: () => Promise<void>
 }
 
-/** What is folded in the list of a project: parent sessions by name, and the group "Quiet". */
 function loadFolds(project: string): { collapsedSessions: Set<string>; quietFolded: boolean } {
   try {
     const parsed = JSON.parse(localStorage.getItem(`yaco-sessions:${project}`) ?? '{}')
@@ -117,8 +112,7 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
     })
   }, [])
 
-  // Persist collapse state per project, pruning names of sessions that are gone.
-  // The empty-list guard avoids clobbering state during a transient empty refresh.
+  // Not for an empty list: a refresh can give one for a moment, and the folds would be lost.
   useEffect(() => {
     const present = new Set(sessionsMgr.orderedSessions.map(s => s.name))
     if (present.size === 0) return
@@ -141,7 +135,6 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
     }
   }, [])
 
-  // Auto-fetch history when History tab first opens
   const historyFetchedRef = useRef(false)
   useEffect(() => {
     if (sessionTab === 'history' && !historyFetchedRef.current) {
@@ -150,8 +143,6 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
     }
   }, [sessionTab, history])
 
-  // Primary click → clickSession owns focus-or-create + the mobile reveal, so the
-  // panel never sets active session or switches groups itself.
   const handleRefresh = useCallback(() => {
     if (sessionTab === 'history') {
       return history.refresh()
@@ -169,7 +160,6 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
     sessionSearchRef.current?.focus()
   }, [sessionSearchOpen])
 
-  // --- Actions bar ---
   const sessionsActions: ReactNode = (
     <div className="flex items-center gap-1">
       {sessionTab === 'live' && (
@@ -208,7 +198,6 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
     </div>
   )
 
-  // --- Body ---
   const effectiveSessionSearchQuery = sessionSearchOpen ? sessionSearchQuery : ''
   const searchActive = effectiveSessionSearchQuery.trim().length > 0
   const liveSearchResults = useMemo(
@@ -276,12 +265,11 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
       .sort((a, b) => a.inBell - b.inBell || a.since - b.since)
     return asking?.text ?? null
   }
-  /** What a row asks besides its own state. */
   const askOf = ({ session, hasChildren }: PlacedRow): string | null =>
     besideWork(session) ?? (hasChildren && collapsedSessions.has(session.name) ? hiddenAskOf(session) : null)
 
-  // Lineage is built over the visible list (after search), so a parent is always followed
-  // by its visible descendants, in the group of its subtree.
+  // From the visible list, after the search, so that a parent is always followed by its visible
+  // descendants.
   const placedRows = placeSessions(filteredLiveSessions, name => sessionsMgr.pinnedSet.has(name), sessionsMgr.getSessionWait)
     .map((row): PlacedRow => row.lines === 1 && askOf(row) ? { ...row, lines: 2 } : row)
   const { rows: placed, holdProps, settle } = useHeldRows(placedRows, effectiveSessionSearchQuery)
@@ -298,8 +286,6 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
         hasChildren={hasChildren}
         collapsed={isCollapsed}
         onToggleCollapse={() => toggleCollapse(s.name)}
-        // Rollup badge only on a COLLAPSED parent (subtree attention, hidden
-        // children); separate from the self-only status dot.
         rollupBadge={hasChildren && isCollapsed ? sessionsMgr.getSessionBadge(s.name) : null}
         ask={askOf(row)}
         yourTurn={sessionsMgr.getSessionWait(s.name)?.kind === 'ready'}
@@ -313,8 +299,6 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
         onPin={() => { settle(); sessionsMgr.togglePin(s.name) }}
         onRename={s.provider !== 'shell' ? (newName) => { void sessionsMgr.handleRenameSession(s.name, newName) } : undefined}
         onContinue={s.provider !== 'shell' ? (provider) => { void sessionsMgr.handleContinueSession(s.name, provider) } : undefined}
-        // Parent-only: mark this session + its whole subtree read (acks each member's
-        // REVIEW). Leaves get no handler so the MenuItem never renders for them.
         onMarkSubtreeRead={hasChildren ? () => sessionsMgr.markSubtreeRead(s.name) : undefined}
         {...(isPinned ? {
           onDragStart: (e: React.DragEvent) => { e.dataTransfer.setData('text/plain', s.name); e.dataTransfer.effectAllowed = 'move'; setDraggedSession(s.name) },
@@ -327,8 +311,7 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
     )
   }
 
-  // Keep all rows in one keyed sibling array so React preserves SessionItem state
-  // when a session moves to another group.
+  // One keyed array, so that React keeps the state of a row that goes to another group.
   const liveSessionChildren: ReactNode[] = []
   for (const group of SESSION_GROUPS) {
     const members = placed.filter(row => row.group === group && !row.late)

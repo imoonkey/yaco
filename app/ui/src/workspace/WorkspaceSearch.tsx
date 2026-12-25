@@ -23,10 +23,7 @@ export function FileSearch({ projectName, worktree, recentFiles, onSelect, onOpe
   const [loading, setLoading] = useState(() => !getCached(projectName, false, worktree))
   const [includeIgnored, setIncludeIgnored] = useState(false)
 
-  // Fetch or background-refresh index. The synchronous setState calls load cached
-  // data and drive the loading flag; fresh results arrive via the async fetchIndex.
-  // Every open re-fetches (the index is a cheap `git ls-files`), so a file created
-  // since the last open is searchable immediately — no stale-flag bookkeeping.
+  // Each open fetches again, so that a new file is found at once.
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     const controller = new AbortController()
@@ -79,12 +76,11 @@ export function FileSearch({ projectName, worktree, recentFiles, onSelect, onOpe
     if (e.key === 'ArrowUp') { e.preventDefault(); setSelectedIdx(Math.max(selectedIdx - 1, 0)); return }
     const isInput = e.target === inputRef.current
     if (e.key === 'Enter' && isInput && displayItems[selectedIdx]) {
-      // Closing the dialog restores focus to the editor mid-keydown, so without
-      // preventDefault the browser performs Enter's default action against the
-      // freshly focused CodeMirror and inserts a newline there.
+      // The close gives the focus back to the editor in the middle of this keydown, and Enter would
+      // insert a newline there.
       e.preventDefault()
       const entry = displayItems[selectedIdx].entry
-      // Cmd+Enter opens a FILE to the side (design §F); dirs keep plain behavior.
+      // Only a file: a folder has no editor.
       if (e.metaKey && entry.type === 'file' && onOpenToSide) {
         onOpenToSide(entry)
         onClose()

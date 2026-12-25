@@ -8,7 +8,6 @@ import type { HistorySession } from '../types'
 
 let resumeCounter = 0
 
-/** Compact token count for the history row: "920", "44k", "1.3M". */
 function formatTokens(n: number): string {
   if (n < 1000) return String(n)
   if (n < 1_000_000) return `${Math.round(n / 1000)}k`

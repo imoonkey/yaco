@@ -1,18 +1,3 @@
-// FilesPanel — the framed Files/Explorer panel.
-//
-// Owns (design: FilesPanel): `useFileTree`, the `FileExplorer` ref, the
-// tree/search swap, lazy text search, create file/folder, collapse all, refresh,
-// the git change markers (`gitMap`/`gitFolders`), and the local file-reveal
-// controller (drains the provider's deferred reveal buffer).
-//
-// It is a pure consumer of the T1b contexts: it never imports `WorkspaceScreen`
-// or the registry object. Layout/tab/session mutations all go through the command
-// surface; only the file-tree-owned primitives (reveal + explorer create/refresh)
-// stay panel-local.
-//
-// Chrome is `framed`: the shared section header is drawn by `PanelFrame`, and the
-// dynamic title + explorer toolbar are published through `useFilesHeader` (the
-// `useHeader` contract from `panelRegistry`).
 import {
   lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState,
   useSyncExternalStore,
@@ -35,7 +20,6 @@ import {
 import { PANEL_META } from '../panelMeta'
 import type { PanelDefinition, PanelHeaderSlots } from '../panelRegistry'
 
-// Text search pulls the ripgrep stream UI; it stays lazy inside the panel.
 const LazyWorkspaceTextSearch = lazy(() =>
   import('../WorkspaceTextSearch').then(m => ({ default: m.WorkspaceTextSearch })),
 )
@@ -46,11 +30,8 @@ const TextSearchFallback = (
   </div>
 )
 
-// Panel-local seam between the framed header and the body. `PanelFrame` renders
-// the header (`useFilesHeader`) as a SIBLING of the body, so the two share no
-// provider; the header's create/collapse/refresh actions need the body's
-// imperative explorer handles. FilesPanel appears at most once in the layout
-// tree, so a module-scoped handle is the simplest correct channel.
+// PanelFrame draws the header beside the body, so the two share no React state. The panel is at
+// most once in the layout, so one handle in the module is enough.
 type FilesToolbar = {
   newFile: () => void
   newFolder: () => void
@@ -67,19 +48,10 @@ const NOOP_TOOLBAR: FilesToolbar = {
 
 const toolbarRef: { current: FilesToolbar } = { current: NOOP_TOOLBAR }
 
-// Reset target for the file-reveal callback on unmount (ownership-checked).
-// A hidden-dock / layout-move unmount must not leave provider commands calling
-// this instance's stale closure.
+// An unmounted panel must not leave its old closure behind.
 const NOOP_DRAIN = (): void => {}
 
-// --- Worktree-picker open store ------------------------------------------
-//
-// The worktree list is toggled from the framed HEADER (`useFilesHeader`) but renders
-// INLINE in the BODY (an accent box, like Changes' CompareRefPicker). PanelFrame draws
-// those two as SIBLINGS, so they share no React state — the open boolean lives in this
-// module store instead (mirroring ChangesPanel's `compareSlot`). KISS: one open flag per
-// project, keyed by name, read through `useSyncExternalStore`. A project with no slot
-// reads the default (closed).
+// In the module for the same reason as the toolbar above.
 const worktreePickerOpen = new Map<string, boolean>()
 const worktreePickerListeners = new Set<() => void>()
 
@@ -101,23 +73,13 @@ function useWorktreePickerOpen(project: string): boolean {
   )
 }
 
-// Test seam: the open store is module-scoped (it bridges the header/body split), so it
-// survives between tests in a file. Reset it so each unit test starts closed.
+// The store lives as long as the module, so it would stay open from one test to the next.
 // eslint-disable-next-line react-refresh/only-export-components
 export function resetWorktreePickerForTests(): void {
   worktreePickerOpen.clear()
   worktreePickerListeners.forEach((listener) => listener())
 }
 
-/** Resolve the currently-selected worktree: the one whose id matches the selection,
- *  else the primary, else the first listed. The primary fallback runs even when
- *  `activeWorktree` is a non-null id no longer registered (a stale selection App
- *  clears on its next pass), so the header tooltip never names a worktree that has
- *  gone away. Used only for the header toggle's title (the body picker owns the rest).
- *  Implemented in WorktreePicker.tsx so the indicator and the title agree. */
-
-// The panel body. Exported for direct mounting/tests; integration consumes the
-// `filesPanelDef` below.
 export function FilesPanel() {
   const env = useWorkspaceEnv()
   const data = useWorkspaceDataContext()
@@ -135,10 +97,8 @@ export function FilesPanel() {
   const explorerRef = useRef<FileExplorerHandle>(null)
   const [contextFolder, setContextFolder] = useState('')
 
-  // Consume the provider-owned, ALWAYS-ON file tree (it survives section collapse
-  // and dock hide, so loaded dirs + the quick-open staleness SSE never reset). The
-  // local hook is a fallback for rendering outside the provider (isolation tests);
-  // when the provider supplies the tree, it stays inert (null project → no fetch).
+  // The tree of the provider survives a collapse and a hidden dock. The own hook is for tests
+  // without the provider; else it is off.
   const resources = useOptionalWorkspacePanelResources()
   const ownTree = useFileTree(resources ? null : projectName, resources ? null : worktree)
   const { data: fileTree, expandDir, patchTree, refresh: refreshTree, clearLoadedDirs } =
@@ -146,7 +106,6 @@ export function FilesPanel() {
 
   const nav = useWorkspaceNavigation({ expandDir, explorerRef })
 
-  // Git status maps for the tree's change markers.
   const gitMap = useMemo(() => {
     const m = new Map<string, string>()
     for (const c of changes) m.set(c.path, c.status)
@@ -162,9 +121,7 @@ export function FilesPanel() {
     return s
   }, [changes])
 
-  // Publish the header's imperative actions through the module seam. Reset on
-  // unmount only if this instance still owns the handle (defensive against a
-  // transient double-mount during a layout move).
+  // Only while this instance owns the handle: a layout move can mount two for a moment.
   useEffect(() => {
     const toolbar: FilesToolbar = {
       newFile: () => explorerRef.current?.createFile(contextFolder || undefined),
@@ -176,9 +133,6 @@ export function FilesPanel() {
     return () => { if (toolbarRef.current === toolbar) toolbarRef.current = NOOP_TOOLBAR }
   }, [contextFolder, clearLoadedDirs, refreshTree])
 
-  // Local file-reveal controller (design: File Reveal Controller). The provider
-  // records the latest intent in `revealBuffer` and asks the registered
-  // controller to drain it; the panel drains the latest unconsumed intent.
   const { revealInExplorer, handleExpandFolder } = nav
   const drainedRevealKeyRef = useRef(0)
   const drainReveal = useCallback(() => {
@@ -194,10 +148,7 @@ export function FilesPanel() {
     }
   }, [revealBufferRef, revealInExplorer, handleExpandFolder, actions])
 
-  // Register the file-reveal callback. Drain on registration and on every tree
-  // change so a buffered intent recorded before the panel could act is never lost.
-  // On unmount, clear it (only if still the registered owner) so the provider stops
-  // calling it.
+  // Also at each change of the tree, so that a reveal from before the panel could act is not lost.
   useEffect(() => {
     const ctl = controllersRef.current
     ctl.drainReveal = drainReveal
@@ -206,27 +157,15 @@ export function FilesPanel() {
   }, [controllersRef, drainReveal])
   useEffect(() => { drainReveal() }, [drainReveal, fileTree])
 
-  // Text-search go-to-line: route through the provider's instance-scoped
-  // openFileAtLine, which captures the target editor id once, reveals, opens, and
-  // stamps jumpRequest with that SAME id — so a focus change during the reveal
-  // can't split the open and the jump across two editors (no bare setJumpRequest).
+  // Not a plain setJumpRequest: a change of the focus during the reveal would send the open and the
+  // jump to two editors.
   const handleOpenFileAtLine = useCallback((path: string, line: number, column: number) => {
     commands.openFileAtLine(path, line, column)
   }, [commands])
 
-  // The body is a flex column (min-h-0) so FileExplorer's flex-1 root fills and
-  // measures the pane, matching the old section-body wrapper
-  // (WorkspaceLayout.tsx). The framed header is supplied by PanelFrame.
   return (
     <div className="h-full min-h-0 flex flex-col">
-      {/* Worktree selector (design §P2e, mirroring Changes' "Compare ref"):
-          - PRIMARY active + closed → nothing persistent shows (the header GitBranch
-            toggle is the entry point that opens the inline list).
-          - A NON-PRIMARY worktree active → a persistent indicator box shows here AT ALL
-            TIMES (tree AND search mode — it scopes both views), reminding the user and
-            offering an X to remove (→ primary). The selector renders INLINE in the body
-            (an accent box that pushes the tree down), like CompareRefPicker — not a
-            floating dropdown; `WorktreePicker` self-guards when there are no worktrees. */}
+      {/* A selected worktree always shows here, also in the search, because it scopes both. */}
       <WorktreePicker
         worktrees={env.worktrees}
         activeWorktree={env.activeWorktree}
@@ -269,11 +208,6 @@ export function FilesPanel() {
   )
 }
 
-// Framed header: dynamic title (project name, or "Search" in text-search mode)
-// plus the explorer toolbar. Tree-mode actions that need the explorer's
-// imperative handle dispatch through the module seam; the search-mode swap and
-// quick-open route through the command surface (behavior-equivalent to today's
-// `showTextSearch` toggle).
 function useFilesHeader(): PanelHeaderSlots {
   const env = useWorkspaceEnv()
   const { layout } = useWorkspaceLayout()
@@ -282,12 +216,6 @@ function useFilesHeader(): PanelHeaderSlots {
   const projectName = env.project.name
   const pickerOpen = useWorktreePickerOpen(projectName)
 
-  // Worktree toggle (tree mode only). Renders only when the project has git worktrees —
-  // like Compare ref's header toggle: GitBranch flips the open store (aria-pressed) that
-  // reveals the INLINE worktree list in the body. The title carries the active branch so
-  // hover shows which worktree is selected. There is no header X: the toggle closes the
-  // list (re-toggle / select), and REMOVING a worktree (→ primary) is the body
-  // indicator's own X.
   const current = currentWorktreeEntry(env.worktrees, env.activeWorktree)
   const worktreeToggle = current && (
     <button

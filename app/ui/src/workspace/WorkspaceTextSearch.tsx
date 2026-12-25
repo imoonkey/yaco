@@ -3,8 +3,6 @@ import { ChevronRight, ChevronDown } from 'lucide-react'
 import { assertOk, errorText } from '../lib/apiError'
 import { PanelSearchBox } from './PanelSearchBox'
 
-// --- Types ---
-
 type SearchMatch = {
   line: number
   matchedText: string
@@ -30,14 +28,10 @@ type SearchOptions = {
   glob: string
 }
 
-// --- Constants ---
-
 const MAX_FILES = 30
 const MAX_MATCHES_PER_FILE = 10
 const DEBOUNCE_MS = 300
 const MIN_QUERY_LEN = 3
-
-// --- Component ---
 
 export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
   projectName,
@@ -62,7 +56,6 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
-  // Build flat list of focusable items for keyboard nav
   const flatItems = buildFlatItems(results, expandedFiles)
 
   const executeSearch = useCallback((q: string, opts: SearchOptions) => {
@@ -139,7 +132,7 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
                   })
                 }
               } else if (msg.type === 'done') {
-                // Don't overwrite an error state with a completion
+                // The end of the stream must not hide an error.
                 setStatus(prev => {
                   if (prev.state === 'error') return prev
                   const built = fileOrder.map(f => ({ file: f, matches: groups.get(f)! }))
@@ -164,7 +157,6 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
             }
           }
 
-          // Incremental render
           if (groups.size > 0) {
             const built = fileOrder.map(f => ({ file: f, matches: groups.get(f)! }))
             setResults(built)
@@ -182,7 +174,6 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
       })
   }, [projectName, worktree])
 
-  // Debounced search on query/options change
   const scheduleSearch = useCallback((q: string, opts: SearchOptions) => {
     clearTimeout(debounceRef.current)
     if (!q) { executeSearch(q, opts); return }
@@ -240,7 +231,6 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
     inputRef.current?.focus()
   }, [executeSearch, options])
 
-  // Keyboard navigation
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && document.activeElement === inputRef.current) {
       e.preventDefault()
@@ -276,14 +266,12 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
     }
   }, [handleSubmit, handleClear, query, flatItems, focusIndex, toggleFileExpand, onOpenFileAtLine])
 
-  // Scroll focused item into view
   useEffect(() => {
     if (focusIndex < 0 || !listRef.current) return
     const el = listRef.current.querySelector(`[data-focus-idx="${focusIndex}"]`)
     el?.scrollIntoView({ block: 'nearest' })
   }, [focusIndex])
 
-  // Cleanup on unmount
   useEffect(() => () => {
     abortRef.current?.abort()
     clearTimeout(debounceRef.current)
@@ -304,7 +292,6 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
         onClear={handleClear}
       />
 
-      {/* Option toggles */}
       <div className="flex items-center gap-1 px-2 pb-1">
         <ToggleBtn label="Aa" active={options.caseSensitive} title="Case Sensitive" onClick={() => toggleOption('caseSensitive')} />
         <ToggleBtn label=".*" active={options.regex} title="Regular Expression" onClick={() => toggleOption('regex')} />
@@ -320,7 +307,6 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
         />
       </div>
 
-      {/* Results list */}
       <div ref={listRef} className="flex-1 overflow-y-auto min-h-0">
         {results.map(group => (
           <FileGroupView
@@ -335,20 +321,16 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
         ))}
       </div>
 
-      {/* Cap banner */}
       {status.state === 'results' && status.capped && (
         <div className="shrink-0 px-2 py-1 text-ui-xs text-center" style={{ color: 'var(--sol-warning)', backgroundColor: 'color-mix(in srgb, var(--sol-warning) 8%, transparent)', borderTop: '1px solid var(--sol-border)' }}>
           Results capped at {MAX_FILES} files / {MAX_MATCHES_PER_FILE} matches per file
         </div>
       )}
 
-      {/* Status bar */}
       <StatusBar status={status} />
     </div>
   )
 })
-
-// --- Sub-components ---
 
 function ToggleBtn({ label, active, title, onClick }: { label: string; active: boolean; title: string; onClick: () => void }) {
   return (
@@ -470,8 +452,6 @@ function StatusBar({ status }: { status: SearchStatus }) {
     </div>
   )
 }
-
-// --- Helpers ---
 
 type FlatItem =
   | { kind: 'file'; file: string }

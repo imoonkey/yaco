@@ -9,11 +9,8 @@ type FilterTab = 'all' | 'branches' | 'tags' | 'commits'
 interface RefItem {
   label: string
   group: RefGroup
-  /** For commits: short hash displayed in mono */
   hash?: string
-  /** For commits: author name */
   author?: string
-  /** For commits: relative time string */
   relTime?: string
 }
 
@@ -24,7 +21,6 @@ const FILTER_TABS: { id: FilterTab; label: string }[] = [
   { id: 'commits', label: 'Commits' },
 ]
 
-/** Convert ISO date to short relative time */
 function relativeTime(dateStr: string): string {
   const d = new Date(dateStr)
   const now = Date.now()
@@ -50,7 +46,7 @@ export function RefSearchDropdown({ open, anchorRef, onSelect, onClose, projectN
   projectName: string
   worktree: string | null | undefined
 }) {
-  // Compute position from anchor in an effect (avoid ref access during render)
+  // In an effect: a ref must not be read during the render.
   const [posStyle, setPosStyle] = useState<React.CSSProperties>({ position: 'fixed', left: 0, top: 0, width: 200 })
   useEffect(() => {
     if (!open) return
@@ -74,7 +70,7 @@ export function RefSearchDropdown({ open, anchorRef, onSelect, onClose, projectN
   )
 }
 
-/** Inner component — mounts fresh each open so state resets naturally */
+/** Mounts at each open, so its state starts new. */
 function RefSearchDropdownInner({ onSelect, onClose, projectName, worktree, posStyle }: {
   anchorRef: React.RefObject<HTMLElement | null>
   onSelect: (ref: string) => void
@@ -90,7 +86,6 @@ function RefSearchDropdownInner({ onSelect, onClose, projectName, worktree, posS
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
-  // Fetch refs on mount
   useEffect(() => {
     const controller = new AbortController()
     fetchGitRefs(projectName, worktree)
@@ -99,7 +94,6 @@ function RefSearchDropdownInner({ onSelect, onClose, projectName, worktree, posS
     return () => controller.abort()
   }, [projectName, worktree])
 
-  // Build flat item list
   const allItems = useMemo((): RefItem[] => {
     const items: RefItem[] = [
       { label: 'Working Tree', group: 'special' },
@@ -119,17 +113,14 @@ function RefSearchDropdownInner({ onSelect, onClose, projectName, worktree, posS
     return items
   }, [refs])
 
-  // Filter by active tab
   const tabFiltered = useMemo(() => {
     if (activeTab === 'all') return allItems
-    // In specific tabs, keep special items only in 'branches' tab
     return allItems.filter(item => {
       if (item.group === 'special') return activeTab === 'branches'
       return item.group === activeTab
     })
   }, [allItems, activeTab])
 
-  // Fuzzy filter on top of tab filter
   const filtered = useMemo(() => {
     const trimmed = query.trim()
     if (!trimmed) return tabFiltered
@@ -137,10 +128,8 @@ function RefSearchDropdownInner({ onSelect, onClose, projectName, worktree, posS
     return fzf.find(trimmed).map(r => r.item)
   }, [tabFiltered, query])
 
-  // Derive clamped focus index (no effect needed)
   const clampedIdx = Math.min(focusIdx, Math.max(0, filtered.length - 1))
 
-  // Scroll focused item into view
   useEffect(() => {
     const list = listRef.current
     if (!list) return
@@ -162,7 +151,6 @@ function RefSearchDropdownInner({ onSelect, onClose, projectName, worktree, posS
       if (filtered[idx]) selectItem(filtered[idx])
     }
     else if (e.key === 'Tab') {
-      // Tab cycles through filter tabs
       e.preventDefault()
       const tabIds = FILTER_TABS.map(t => t.id)
       const currentIdx = tabIds.indexOf(activeTab)
@@ -176,7 +164,6 @@ function RefSearchDropdownInner({ onSelect, onClose, projectName, worktree, posS
 
   const groups = groupItems(filtered)
 
-  // Compute tab counts for badges
   const tabCounts = useMemo(() => {
     if (!refs) return { branches: 0, tags: 0, commits: 0 }
     return {
@@ -195,7 +182,6 @@ function RefSearchDropdownInner({ onSelect, onClose, projectName, worktree, posS
       className="rounded-lg overflow-hidden z-50"
       style={posStyle}
     >
-      {/* Search input */}
       <input
         ref={inputRef}
         value={query}
@@ -206,7 +192,6 @@ function RefSearchDropdownInner({ onSelect, onClose, projectName, worktree, posS
         style={{ color: 'var(--sol-text-dark)', borderBottom: '1px solid var(--sol-border)' }}
       />
 
-      {/* Filter tabs */}
       <div
         className="flex px-1 py-0.5 gap-0.5"
         style={{ borderBottom: '1px solid var(--sol-border)', backgroundColor: 'color-mix(in srgb, var(--sol-bg) 60%, var(--sol-header-bg))' }}
@@ -237,11 +222,9 @@ function RefSearchDropdownInner({ onSelect, onClose, projectName, worktree, posS
         })}
       </div>
 
-      {/* Item list */}
       <div ref={listRef} className="overflow-y-auto" style={{ maxHeight: 'min(300px, 50vh)' }}>
         {groups.map(group => (
           <div key={group.label}>
-            {/* Only show group headers in "all" tab */}
             {activeTab === 'all' && (
               <div
                 className="sticky top-0 px-2 py-0.5 text-ui-2xs uppercase tracking-wider font-semibold"
@@ -286,7 +269,6 @@ function RefSearchDropdownInner({ onSelect, onClose, projectName, worktree, posS
   )
 }
 
-/** Commit row with hash, message, author, and relative time */
 function CommitRow({ item }: { item: RefItem }) {
   return (
     <div className="flex items-center gap-1.5 w-full min-w-0">

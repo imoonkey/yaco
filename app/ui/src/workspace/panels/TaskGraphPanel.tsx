@@ -1,20 +1,3 @@
-// TaskGraphPanel — the task graph as a self-contained, unframed panel.
-//
-// Design (TaskGraphPanel): wraps the existing lazy `TaskScreen`/`TaskGraphScreen`
-// model. Task graph data, viewport, interaction state, keyboard handling, and
-// filtering stay task-module local. The panel is a pure consumer of the
-// workspace contexts and consumes:
-//   - project name              (env)
-//   - active session            (selection)
-//   - live session handles      (data → sessions)
-//   - openFile                  (commands)        → onOpenFile + onOpenTasksFile
-//   - clickSession              (commands)        → onOpenTerminal (focus-or-bind)
-//   - setFocusTarget            (commands)        → onMouseDown task-surface focus
-//
-// Chrome is `unframed`: the task graph owns its own toolbar/detail chrome, so
-// there is no shared section header. It renders as the body of a singleton tasks
-// group tab (Cmd+Shift+T opens/focuses it); an editor-bg flex column focused on
-// mouse-down (`setFocusTarget('tasks')`), holding the suspended task screen.
 import { Suspense, useCallback } from 'react'
 import { TASKS_FILE_PATH } from '../../hooks/useTaskGraph'
 import {
@@ -45,11 +28,9 @@ export function TaskGraphPanel() {
   const openFile = commands.openFile
   const { setFocusTarget } = commands
 
-  // Tasks → file: opening the task file is just `openFile` of the fixed path.
   const handleOpenTasksFile = useCallback(() => openFile(TASKS_FILE_PATH), [openFile])
-  // Mouse-down focuses the tasks surface, so `focusedPane.kind === 'tasks'` agrees
-  // with the tab's focus kind — keeping `showingTasks` (voice gating) and Cmd+W
-  // routing correct (a stale `'editor'` focus would break both).
+  // Voice and Cmd+W go by the focused kind: an old 'editor' focus would send both to the wrong
+  // place.
   const handleFocus = useCallback(() => setFocusTarget('tasks'), [setFocusTarget])
   return (
     <div
@@ -72,8 +53,6 @@ export function TaskGraphPanel() {
   )
 }
 
-// A panel file co-exports its component and its registry def by design (see
-// panelRegistry); the def is the panel's single registration point.
 // eslint-disable-next-line react-refresh/only-export-components
 export const taskGraphPanelDef: PanelDefinition = {
   ...PANEL_META.tasks,

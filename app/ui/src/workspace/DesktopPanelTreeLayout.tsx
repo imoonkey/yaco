@@ -1,20 +1,3 @@
-// DesktopPanelTreeLayout — the desktop flexible-tree renderer (engine: 'tree').
-//
-// Design (phase 5 / desktop-tree-renderer): recursively render the panel-layout
-// tree (`panelLayout.desktop`) — split / tabs / leaf — mounting each leaf through
-// `<PanelHost/>`. Splits lay out with flex (one absorbing child) and a resize
-// handle between adjacent visible children driven by `usePanelResize`; the size
-// lives on the split child in the tree, so a drag commits through the
-// `resizeSplitChild` command and persists. Framed panels (projects/files/
-// changes/sessions) collapse + size through the same `PanelChromeContext` seam
-// the legacy renderer used, so their `SectionHeader` chrome is identical.
-//
-// The pure sizing math (absorber selection, flex sizing, empty-editor exclusion)
-// lives in `desktopTreeSizing` so it is unit-testable without React; this file
-// is the component layer. The empty-editor exclusion + absorber promotion are
-// applied to a render-only derived tree, so the persisted `panelLayout` is never
-// mutated by rendering and every resize/collapse commits to the real tree
-// through the commands.
 import {
   useCallback, useMemo, useRef, useState,
   type CSSProperties, type ReactNode, type RefObject,
@@ -43,13 +26,8 @@ import type { LayoutNode, LeafNode, SplitNode } from '../hooks/workspaceTypes'
 import type { ResizeSplitOptions } from './panelLayoutModel'
 
 type ResizeSplitChild = (splitId: string, childId: string, basis: number, options?: ResizeSplitOptions) => void
-/** Compute the focus/active marker for a pane (editor/terminal only). */
 type MarkerFor = (type: PanelId, instanceId: string) => PaneMarker
 
-// The sidebar/edge drop wiring: the region ids (so a rendered region node knows
-// which sidebar it is), the center id (edge reveal target), and the four movers
-// the drops dispatch. Computed once from `regionsOf` + the commands and threaded
-// down so only the leaf drop layers re-render on a drag (they call `useDrag`).
 type SidebarWiring = {
   leftId: string | null
   rightId: string | null
@@ -61,8 +39,6 @@ type SidebarWiring = {
   moveTabToSplit: (fromGroupId: string, instanceId: string, targetGroupId: string, side: SplitSide) => void
 }
 
-/** The first dock leaf id in document order — the splitBeside/moveLeaf anchor for
- *  creating the right sidebar's one group when it holds only docks. */
 function firstDockLeafId(node: LayoutNode): string | null {
   if (node.kind === 'leaf') return node.id
   if (node.kind === 'split') {
@@ -73,14 +49,8 @@ function firstDockLeafId(node: LayoutNode): string | null {
 
 const ROOT_SIZING: CSSProperties = { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, minHeight: 0 }
 
-// Structural ARIA landmark for a split column / activity leaf.
 type Landmark = { role: string; label: string }
 
-// The left/right sidebars expose the SAME landmarks the legacy skeleton did,
-// assigned by REGION around the center: the child before the center is the
-// "Sidebar", the one after it the "Activity panel". Region identity (not a fixed
-// node id) keeps the landmark on the real column after panels move. The
-// working-area `role="main"` lives on the first center group (PanelGroup).
 function computeLandmarks(root: LayoutNode): Record<string, Landmark> {
   const landmarks: Record<string, Landmark> = {}
   if (root.kind !== 'split') return landmarks
@@ -97,9 +67,8 @@ export type DesktopPanelTreeLayoutProps = {
   onInteractionCapture: () => void
 }
 
-// Keep a pane drag's events from reaching react-arborist's react-dnd window handlers
-// (which would force dropEffect='none' and reject the drop). Only our drags carry the
-// pane mime, so foreign / react-arborist tree drags are left to propagate normally.
+// react-dnd of the file tree sets dropEffect 'none' on the window for each drag that is not its
+// own, and the drop is rejected.
 const shieldPaneDrag = (e: React.DragEvent) => { if (isPaneDrag(e)) e.stopPropagation() }
 
 export function DesktopPanelTreeLayout({ rootRef, searchOverlay, onInteractionCapture }: DesktopPanelTreeLayoutProps) {
@@ -112,9 +81,6 @@ export function DesktopPanelTreeLayout({ rootRef, searchOverlay, onInteractionCa
 
   const effectiveRoot = panelLayout.desktop
 
-  // Region identity (left? · center · right?) read in O(1) from the canonical
-  // region row — the sidebars wrap their rendered node in a drop layer, the edge
-  // strips reveal/extend a sidebar by `moveLeaf` beside the center.
   const regions = useMemo(() => regionsOf(effectiveRoot), [effectiveRoot])
   const visibleSidebars = useMemo(() => sidebarVisibility(effectiveRoot), [effectiveRoot])
   const drop = useMemo<SidebarWiring>(() => ({
@@ -128,8 +94,6 @@ export function DesktopPanelTreeLayout({ rootRef, searchOverlay, onInteractionCa
     moveTabToSplit: commands.moveTabToSplit,
   }), [regions, commands])
 
-  // Focus/active markers: the focused editor/terminal pane is bright, the
-  // active-but-unfocused one dim (suppressed when its type has a single instance).
   const editorCount = useMemo(() => editorInstancesInOrder(panelLayout.desktop).length, [panelLayout.desktop])
   const terminalCount = useMemo(() => terminalInstancesInOrder(panelLayout.desktop).length, [panelLayout.desktop])
   const markerFor = useCallback<MarkerFor>(
@@ -137,25 +101,18 @@ export function DesktopPanelTreeLayout({ rootRef, searchOverlay, onInteractionCa
     [focusedPane, activeEditorId, activeTerminalId, editorCount, terminalCount],
   )
 
-  // The first center group carries the `role="main"` landmark.
   const mainGroupId = useMemo(() => firstCenterGroupId(centerOf(panelLayout.desktop)), [panelLayout.desktop])
 
-  // Positional Sidebar/Activity landmarks.
   const landmarks = useMemo(() => computeLandmarks(effectiveRoot), [effectiveRoot])
 
-  // Renderer-published collapse + body sizing for the framed panels, read by each
-  // framed PanelHost through PanelChromeContext (same seam the legacy renderer used).
   const chromeSlots = useMemo(() => {
     const slots: Record<string, PanelChromeSlot> = {}
     for (const leaf of collectFramedLeaves(effectiveRoot)) {
       slots[leaf.panel] = {
         collapsed: leaf.collapsed,
         onToggle: () => collapsePanel(leaf.panel, !leaf.collapsed),
-        // A collapsed section is header-only, so its container must be content-
-        // sized: `h-full` (height:100%) against the leaf's auto flex-basis would
-        // resolve to 0 and collapse the row, overlapping the next section (the
-        // legacy renderer uses `shrink-0` here for the same reason). Expanded
-        // sections fill their fixed/grow leaf so the body measures correctly.
+        // Collapsed: `h-full` against an auto flex-basis gives 0, and the next section covers the
+        // row.
         containerClassName: leaf.collapsed ? 'flex flex-col shrink-0' : 'flex flex-col h-full min-h-0',
         bodyClassName: FRAMED_BODY_CLASS[leaf.panel] ?? 'flex-1 min-h-0 overflow-auto',
       }
@@ -171,11 +128,8 @@ export function DesktopPanelTreeLayout({ rootRef, searchOverlay, onInteractionCa
         onMouseDownCapture={onInteractionCapture}
         onTouchStartCapture={onInteractionCapture}
         onKeyDownCapture={onInteractionCapture}
-        // Shield our hand-rolled pane drags from react-arborist's react-dnd HTML5Backend,
-        // whose window-level handlers force dropEffect='none' (rejecting the drop) on any
-        // drag it doesn't own. Our inner drop targets run first (deeper in the bubble);
-        // stopping here keeps the event from reaching react-dnd's window listeners. Only
-        // OUR pane drags carry the mime, so react-arborist's own tree drags pass through.
+        // Stops the bubble before the window listeners of react-dnd. The drop targets below ran
+        // already.
         onDragEnter={shieldPaneDrag}
         onDragOver={shieldPaneDrag}
         onDragLeave={shieldPaneDrag}
@@ -202,9 +156,6 @@ export function DesktopPanelTreeLayout({ rootRef, searchOverlay, onInteractionCa
   )
 }
 
-// A tabs node renders a <PanelGroup> (tab bar + active tab body); a leaf renders a
-// dock panel through <PanelHost>; a split recurses. `mainGroupId` carries the
-// first-group id down so PanelGroup can claim `role="main"`.
 type TreeNodeProps = {
   node: LayoutNode
   sizing: CSSProperties
@@ -217,8 +168,6 @@ type TreeNodeProps = {
 
 function TreeNode(props: TreeNodeProps) {
   const { node, sizing, drop } = props
-  // A rendered sidebar region (the root child before/after the center) wraps its
-  // content in the drop layer for dock reorder / cross-sidebar / right-group drops.
   const region: Region | null = node.id === drop.leftId ? 'left' : node.id === drop.rightId ? 'right' : null
   if (region) {
     return (
@@ -230,8 +179,6 @@ function TreeNode(props: TreeNodeProps) {
   return renderNode(props)
 }
 
-// The split/tabs/leaf switch, factored out of `TreeNode` so the sidebar drop
-// layer can render the region's content without re-triggering the region wrap.
 function renderNode(props: TreeNodeProps): ReactNode {
   const { node, sizing, resizeSplitChild, markerFor, mainGroupId, landmarks, drop } = props
   const landmark = landmarks[node.id]
@@ -244,9 +191,6 @@ function renderNode(props: TreeNodeProps): ReactNode {
   return <LeafView node={node} sizing={sizing} landmark={landmark} />
 }
 
-// A dock leaf (projects/files/changes/sessions). Editor/terminal never live as
-// leaves under the group model, so a leaf is never a markable pane. A `landmark`
-// is set when this leaf is the lone activity column (sessions).
 function LeafView({ node, sizing, landmark }: { node: LeafNode; sizing: CSSProperties; landmark?: Landmark }) {
   return (
     <div
@@ -272,9 +216,7 @@ function SplitView({ node, sizing, resizeSplitChild, markerFor, mainGroupId, lan
   const items = planSplitChildren(canonical)
   const flexDir = node.axis === 'row' ? 'flex-row' : 'flex-col'
 
-  // Max basis for a fixed child: keep every OTHER visible child at or above its
-  // min along the axis given the live container size, mirroring the legacy
-  // container-relative clamps (rightMax / changesMax).
+  // Each other visible child keeps its minimum size.
   const maxBasis = useCallback<BasisResolver>((child, axis) => {
     const el = containerRef.current
     if (!el) return Infinity
@@ -340,28 +282,18 @@ function SplitResizeHandle({ split, handleIndex, resizeSplitChild, maxBasis, con
   split: SplitNode; handleIndex: number; resizeSplitChild: ResizeSplitChild; maxBasis: BasisResolver; containerBasis: () => number
 }) {
   const handle = usePanelResize({ split, handleIndex, resizeSplitChild, maxBasis, containerBasis })
-  // No fixed child to drag at this gap (e.g. both sides flex) → no handle.
   if (!handle.target) return null
   return split.axis === 'row'
     ? <VResizeHandle onMouseDown={handle.onMouseDown} isDragging={handle.isDragging} />
     : <HResizeHandle onMouseDown={handle.onMouseDown} isDragging={handle.isDragging} />
 }
 
-// --- Drop layers -------------------------------------------------------------
-//
-// A pane drop is accepted only with BOTH a live payload AND our pane mime (a
-// foreign/text-plain list drag is ignored). `legalZones` is the first gate — an
-// illegal target renders no overlay so the drop falls through and is rejected; the
-// normalize funnel behind the movers is the authoritative second gate.
+// An illegal target has no overlay, so the drop falls through. Behind it the normalization checks
+// again.
 
 type SidebarFeedback = { kind: 'line'; top: number } | { kind: 'merge' } | null
 const SIDEBAR_INSERT_LINE_PX = 2
 
-// A sidebar column drop target. A DOCK reorders/inserts among the column's dock
-// rows (`moveLeaf` beside a sibling, index via `sidebarInsertIndex`); on the RIGHT
-// a tab/group merges into the one allowed group, or — when the column holds only
-// docks — creates it (`moveTabToSplit` / `moveGroup` beside the first dock). The
-// LEFT rejects tab/group (legalZones is empty → no overlay).
 function SidebarDropLayer({ region, node, sizing, wiring, children }: {
   region: Region; node: LayoutNode; sizing: CSSProperties; wiring: SidebarWiring; children: ReactNode
 }) {
@@ -371,11 +303,7 @@ function SidebarDropLayer({ region, node, sizing, wiring, children }: {
   const payload = drag.payload
   const active = !!payload && legalZones({ kind: payload.kind }, { region, kind: 'sidebar' }).size > 0
 
-  // The column's positional rows in document order (viewport rects + node ids): the
-  // dock leaves AND — when the right sidebar holds one — the group, so a dragged dock
-  // can land ABOVE or BELOW the group, not only among the docks. Each dock carries its
-  // id on `data-node-id`; the group container carries it on `data-group-id`. Ordered
-  // by their on-screen top so the insertion index matches what the user sees.
+  // Also the group, so that a dock can land above or below it. In the order on the screen.
   const columnRows = (): { ids: string[]; rects: DOMRect[] } => {
     const el = ref.current
     const rows = el ? Array.from(el.querySelectorAll<HTMLElement>('[data-dock-leaf], [data-group-id]')) : []
@@ -405,7 +333,6 @@ function SidebarDropLayer({ region, node, sizing, wiring, children }: {
   const dropDock = (p: Extract<DragPayload, { kind: 'dock' }>, clientY: number) => {
     const { ids, rects } = columnRows()
     if (ids.length === 0) {
-      // A docks-less column (right sidebar holding only a group): insert beside it.
       const anchor = firstGroupId(node) ?? node.id
       wiring.movePane(p.instanceId, { targetId: anchor, side: 'above' })
       return
@@ -417,8 +344,7 @@ function SidebarDropLayer({ region, node, sizing, wiring, children }: {
     wiring.movePane(p.instanceId, placement)
   }
 
-  // Right sidebar only (legalZones gates tab/group off the left). Merge into the
-  // one group if present, else create it beside the first dock — never a 2nd group.
+  // Never a second group in the right sidebar.
   const dropGroupOrTab = (p: Exclude<DragPayload, { kind: 'dock' }>) => {
     const groupId = firstGroupId(node)
     if (groupId) {
@@ -471,13 +397,7 @@ function SidebarDropLayer({ region, node, sizing, wiring, children }: {
   )
 }
 
-// Two thin far-edge strips that reveal/extend a sidebar by `moveLeaf` beside the
-// center (the normalize funnel relocates the dock into the sidebar). Rendered only
-// during a dock drag, layered above the sidebars so the very edge wins.
-// Two thin far-edge strips that reveal/extend a sidebar by `moveLeafToEdge` — a
-// ROOT-edge placement (NOT beside the center, which the funnel would evict back to
-// the left). Rendered only during a dock drag, layered above the sidebars so the
-// very edge wins.
+// Not beside the center: the normalization would move the dock to the left sidebar.
 function EdgeStrips({ centerId, leftVisible, rightVisible, moveLeafToEdge }: {
   centerId: string | null
   leftVisible: boolean

@@ -1,6 +1,5 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
 
-/** The width of a pane at the right edge, dragged by its left border. */
 export function useResize(initial: number, min: number, max: () => number) {
   const [size, setSize] = useState(initial)
   const [isDragging, setIsDragging] = useState(false)

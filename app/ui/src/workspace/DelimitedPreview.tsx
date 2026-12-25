@@ -1,11 +1,5 @@
-// Spreadsheet-style preview for CSV/TSV files. Rows are windowed with
-// @tanstack/react-virtual so a 1 MB file (tens of thousands of rows) scrolls at
-// the same cost as a small one; sorting comes from @tanstack/react-table, which
-// is headless — the markup and Solarized styling below stay ours.
-//
-// The table elements carry `display: grid` — the layout the virtualizer needs,
-// since absolutely-positioned rows can't take part in native table layout. That
-// drops the implicit table semantics, so every element restates its ARIA role.
+// `display: grid` for the virtualizer drops the table semantics, so each element has its ARIA role.
+// The costs and reasons are in doc/main/app/ui/workspace/editor-and-preview.md.
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer, type Range } from '@tanstack/react-virtual'
 import {
@@ -23,14 +17,8 @@ const OVERSCAN = 6
 const MIN_COL_PX = 40
 const BLOCK = 8
 
-// Snap the rendered window to blocks of rows. The virtualizer's own range moves
-// every time the viewport crosses a row, so the DOM mutated on every scroll
-// frame, forcing main-thread scrolling. Quantised, the rendered set is identical
-// for BLOCK rows at a time and those frames composite with no style/layout/paint.
-//
-// OVERSCAN still has to be non-zero: snapping alone leaves NO rows past the
-// viewport edge when it lands on a block boundary, so a fast scroll outruns the
-// render and flashes a blank strip. The overscan is the floor on that lookahead.
+// In blocks of rows, so that most scroll frames change no DOM. The overscan must not be 0: at a
+// block boundary a fast scroll would show an empty strip.
 function blockRange(range: Range): number[] {
   const first = Math.max(0, Math.floor((range.startIndex - range.overscan) / BLOCK) * BLOCK)
   const last = Math.min(range.count - 1, Math.ceil((range.endIndex + range.overscan) / BLOCK) * BLOCK)
@@ -39,19 +27,13 @@ function blockRange(range: Range): number[] {
   return indexes
 }
 
-// Banding is mixed INTO the editor background rather than washed over it with the
-// translucent `--sol-subtle-bg`, so the two row colours are opaque and predictable.
 const ROW_BG = 'var(--sol-editor-bg)'
 const ROW_BG_BANDED = 'color-mix(in srgb, var(--sol-muted) 9%, var(--sol-editor-bg))'
 
 const SORT_ICON = { asc: ArrowUp, desc: ArrowDown } as const
 
-// Scroll cost lives here. The virtualizer re-renders the whole window on every
-// scroll frame, and React Compiler skips this component (both TanStack hooks
-// return unmemoizable functions), so without an explicit memo every rendered row
-// and cell is reconciled ~60 times a second. Every prop below is stable for a
-// given row — `start` and `banded` derive from an index that does not move — so
-// scrolling reconciles only the rows genuinely entering the window.
+// The virtualizer renders at each scroll frame, and React Compiler skips this component. Each prop
+// must stay equal for a row, or the memo does nothing.
 const DelimitedRow = memo(function DelimitedRow({
   values, sourceRow, start, height, gridTemplateColumns, banded, wrap, rowBorder, measureRef, index,
 }: {
@@ -75,8 +57,7 @@ const DelimitedRow = memo(function DelimitedRow({
   return (
     <tr
       role="row"
-      // Wrapped rows have no knowable height until laid out, so the virtualizer
-      // measures each live row instead of assuming one.
+      // The height of a wrapped row is known only after its layout.
       ref={measureRef}
       data-index={index}
       className="grid absolute w-full"
@@ -90,10 +71,8 @@ const DelimitedRow = memo(function DelimitedRow({
         contain: 'layout style paint',
       }}
     >
-      {/* The row's position in the FILE, so a sorted view still points back at the
-          source. Deliberately NOT sticky: freezing it means a sticky element and a
-          stacking context on every rendered row, which measured as double the p95
-          scroll frame time (see editor-and-preview.md). It scrolls with the data. */}
+      {/* The row in the FILE, also in a sorted view. Not sticky: that doubles the time of a
+          scroll frame. */}
       <th
         scope="row"
         role="rowheader"
@@ -111,9 +90,8 @@ const DelimitedRow = memo(function DelimitedRow({
   )
 })
 
-// Memoised for the same reason as the row: the header re-rendered on every scroll
-// frame, and each column carries a button plus a lucide SVG. It takes the sorting
-// STATE rather than the table instance, whose handlers are new objects each render.
+// Takes the sorting STATE: the handlers of the table are new objects at each render and would break
+// the memo.
 const DelimitedHeader = memo(function DelimitedHeader({
   labels, sorting, gridTemplateColumns, rowBorder, onSort, onResize, onResetWidth,
 }: {
@@ -157,7 +135,6 @@ const DelimitedHeader = memo(function DelimitedHeader({
                   aria-hidden
                 />
               </button>
-              {/* Drag to resize, double-click to hand the column back to auto-width. */}
               <span
                 aria-hidden
                 data-resize-col={col}
@@ -179,15 +156,12 @@ export function DelimitedPreview({ content, filePath }: { content: string; fileP
   const scrollRef = useRef<HTMLDivElement>(null)
   const [sorting, setSorting] = useState<SortingState>([])
   const [wrap, setWrap] = useState(false)
-  // Per-column px overrides from the drag handles; absent columns keep their
-  // content-derived `ch` width.
   const [columnPx, setColumnPx] = useState<Record<number, number>>({})
   const [resizing, setResizing] = useState(false)
 
   useEffect(() => { setColumnPx({}) }, [filePath])
 
-  // Every value is a string, so `alphanumeric` does the work a plain string sort
-  // gets wrong: it compares embedded numbers numerically ("100" after "99").
+  // Compares numbers inside a string as numbers ("100" after "99").
   const columns = useMemo<ColumnDef<string[]>[]>(
     () => parsed.headers.map((header, col) => ({
       id: String(col),
@@ -217,15 +191,12 @@ export function DelimitedPreview({ content, filePath }: { content: string; fileP
     rangeExtractor: blockRange,
   })
 
-  // A new order under the old scroll offset would strand the reader mid-file.
   const { scrollToOffset, measure } = virtualizer
   useEffect(() => { scrollToOffset(0) }, [sorting, scrollToOffset])
-  // Wrapping changes every row's height, so the cached measurements are void.
-  // Re-measurement of the live rows is automatic (see `measureElement` below).
   useEffect(() => { measure() }, [wrap, measure])
 
   const startResize = useCallback((col: number, event: React.PointerEvent<HTMLElement>) => {
-    // Suppresses the text selection a drag would otherwise paint across cells.
+    // Or the drag selects the text of the cells.
     event.preventDefault()
     const handle = event.currentTarget
     const startX = event.clientX
@@ -250,9 +221,8 @@ export function DelimitedPreview({ content, filePath }: { content: string; fileP
     setColumnPx(({ [col]: _dropped, ...rest }) => rest)
   }, [])
 
-  // react-table's own toggle handler is a new function every render, which would
-  // defeat the header memo. The cycle it implements is asc -> desc -> unsorted,
-  // shift-click adding a level; the library still owns the sort itself.
+  // The handler of react-table is a new function at each render, which breaks the memo of the
+  // header.
   const toggleSort = useCallback((col: number, additive: boolean) => {
     const id = String(col)
     setSorting(prev => {
@@ -264,7 +234,6 @@ export function DelimitedPreview({ content, filePath }: { content: string; fileP
     })
   }, [])
 
-  // The gutter holds the largest row number, so its width follows the digit count.
   const gridTemplateColumns = useMemo(() => {
     const cols = parsed.widths.map((ch, col) => columnPx[col] ? `${columnPx[col]}px` : `${ch}ch`)
     return `${String(parsed.rows.length).length + 3}ch ${cols.join(' ')}`
@@ -281,9 +250,8 @@ export function DelimitedPreview({ content, filePath }: { content: string; fileP
   const rowBorder = '1px solid var(--sol-border)'
 
   return (
-    // The panel tree sets `select-none` app-wide so its pane drags don't paint a
-    // selection (DesktopPanelTreeLayout); a data surface has to opt back in, the
-    // same way TerminalPanel does. Suspended mid-drag so resizing stays clean.
+    // The panel tree has `select-none` for its drags, so a reading surface must allow the selection
+    // again. Not during a resize.
     <div
       className="flex flex-col h-full text-ui-xl"
       style={{
@@ -293,8 +261,7 @@ export function DelimitedPreview({ content, filePath }: { content: string; fileP
         WebkitUserSelect: resizing ? 'none' : 'text',
       }}
     >
-      {/* The base font size sits on the scroller so the `ch` column widths
-          resolve against the same font the cells render in. */}
+      {/* Here, so that the `ch` widths use the font of the cells. */}
       <div ref={scrollRef} className="flex-1 min-h-0 overflow-auto">
         <table role="table" className="grid" style={{ width: 'max-content', minWidth: '100%' }}>
 
@@ -319,7 +286,6 @@ export function DelimitedPreview({ content, filePath }: { content: string; fileP
                   start={item.start}
                   height={wrap ? undefined : item.size}
                   gridTemplateColumns={gridTemplateColumns}
-                  // Banded by display position, so the stripes stay aligned after a sort.
                   banded={item.index % 2 === 1}
                   wrap={wrap}
                   rowBorder={rowBorder}
@@ -336,8 +302,6 @@ export function DelimitedPreview({ content, filePath }: { content: string; fileP
         style={{ borderTop: rowBorder, color: 'var(--sol-text-dim)', backgroundColor: 'var(--sol-code-bg)' }}
       >
         <span>{parsed.rows.length.toLocaleString()} rows &times; {parsed.headers.length} columns</span>
-        {/* Reads as a control, not as status text — at the muted status-bar color
-            it was there but invisible. */}
         <button
           type="button"
           onClick={() => setWrap(value => !value)}

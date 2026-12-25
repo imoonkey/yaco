@@ -1,7 +1,3 @@
-// InsertionMarker — the thin vertical insertion line shown in a tab strip during a
-// pane drag to mark where the dragged tab will land. Purely presentational: a full-
-// height accent bar laid out inline between tabs, so the strip's flexbox positions it
-// (no measuring at render time). Reusable anywhere an insertion point is shown.
 import type { CSSProperties } from 'react'
 
 const MARKER_STYLE: CSSProperties = {

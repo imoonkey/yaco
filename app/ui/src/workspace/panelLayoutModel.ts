@@ -1,36 +1,4 @@
-// Panel layout model — the default desktop tree, mobile projection state, and
-// the normalization that repairs any loaded or edited layout to the invariants
-// the renderer relies on. Pure data/logic: no React, no rendering.
-//
-// The working area is a grid of GROUPS (tabs nodes). A group holds an ordered,
-// mixed strip of editor/terminal/tasks tabs, each carrying its own `instanceId`;
-// an editor tab also carries its `tabId` (a file path or a `diff:` id); the tasks
-// tab is a SINGLETON (one tree-wide, fixed instanceId, no payload). The four dock
-// panels (projects/files/changes/sessions) stay singleton leaves.
-//
-// Invariants enforced:
-//   - unique ids — every group id, tab instanceId, and dock leaf id is unique
-//     across the tree. A collision is re-id'd to a fresh id of its own kind; the
-//     node/tab (and an editor tab's payload) survives.
-//   - dock leaves only — a `leaf.panel` is one of the five dock panels; editor
-//     and terminal exist ONLY as group tabs, never as leaves.
-//   - singleton docks — each dock panel appears at most once.
-//   - editor-tab payload preserved — normalization keeps every valid editor tab
-//     (its `tabId`/`preview`/`pinned`); only a malformed tab (bad kind, or an
-//     editor tab missing a string `tabId`) is dropped.
-//   - one preview per group — at most one tab (editor OR terminal) carries
-//     `preview`; the first in document order wins.
-//   - empty groups are valid — an empty group (`tabs: []`, `activeTab: ''`) is a
-//     first-class, persisted node. Normalization NEVER collapses it; `closeGroup`
-//     is the only group remover and `ensureCenterGroup` keeps >=1 in the center.
-//   - region row — the desktop root is always a `row` split whose sole VISIBLE grow
-//     child is the center (working-area grid, groups only); the child before it is
-//     the left sidebar (docks only), the one after it the right sidebar (docks +
-//     <=1 group). `normalizeRegions` enforces this; `regionsOf` reads it.
-//   - one grow child / last-child-absorbs-slack / min-size clamp / hidden
-//     preservation — unchanged split rules.
-//
-// `normalizeDesktopTree` and `normalizeLayout` are idempotent.
+// Pure and idempotent. The regions and their rules are in doc/main/app/frontend/state.md.
 import { getPanelMeta } from './panelMeta'
 import type { PanelId, SplitSide } from './context'
 import type { MobileDock } from './panelMeta'
@@ -39,8 +7,6 @@ import type {
   SplitAxis, PanelState, WorkspacePanelLayout, PreviewMode, EditorTabView,
 } from '../hooks/workspaceTypes'
 import { parseDiffTab, isFileTab, TASKS_INSTANCE_ID } from '../hooks/workspaceTypes'
-
-// --- Canonical sets ---------------------------------------------------------
 
 /** Every registered panel id. Existence + the per-panel min size (read from
  *  `panelMeta`) are validated against this set. `editor`/`terminal`/`tasks` are
@@ -55,8 +21,6 @@ export function isPanelId(value: unknown): value is PanelId {
   return typeof value === 'string' && PANEL_ID_SET.has(value)
 }
 
-/** The panels that live as singleton dock leaves. `editor`/`terminal`/`tasks` are
- *  not here — they are group tabs; the dock-leaf guard drops any leaf claiming one. */
 export const DOCK_PANELS: ReadonlySet<PanelId> = new Set<PanelId>([
   'projects', 'files', 'changes', 'sessions',
 ])
@@ -71,32 +35,20 @@ export function isMobileDock(value: unknown): value is MobileDock {
   return typeof value === 'string' && MOBILE_DOCK_SET.has(value)
 }
 
-/** Min size for a panel the registry does not (yet) resolve. */
 export const DEFAULT_MIN_SIZE: { width: number; height: number } = { width: 120, height: 80 }
 
-/** Valid range (percent) for the editor split, matching the resize drag clamp in
- *  WorkspaceEditorArea. Stored values outside it are salvaged to the default. */
 export const EDITOR_SPLIT_RANGE: { min: number; max: number } = { min: 20, max: 80 }
 
-/** Default mobile dock — the browse pane (projects/files/changes/sessions). */
 export const DEFAULT_MOBILE_DOCK: MobileDock = 'browse'
-
-// --- Defaults ---------------------------------------------------------------
 
 function leaf(panel: PanelId): LeafNode {
   return { kind: 'leaf', id: panel, panel }
 }
 
-/** An empty group node (`tabs: []`, `activeTab: ''`). */
 function emptyGroup(id: string): TabsNode {
   return { kind: 'tabs', id, tabs: [], activeTab: '' }
 }
 
-/** The default desktop tree: a left dock column (projects/files/changes), one
- *  empty working group in the middle (grows; opening a file creates the first
- *  tab here), and a right activity column (sessions). Tasks is a singleton group
- *  tab, opened on demand (Cmd+Shift+T), not seeded here. Mirrors VSCode's empty
- *  editor area. */
 export function defaultDesktopTree(): LayoutNode {
   return {
     kind: 'split',
@@ -128,16 +80,12 @@ export function defaultPanelState(): PanelState {
   }
 }
 
-/** The default md/html view: plain editor, horizontal split, 50% divider. A tab
- *  carrying none of the per-tab view fields reads as this. */
 export const DEFAULT_TAB_VIEW: EditorTabView = {
   previewMode: 'edit',
   splitDirection: 'horizontal',
   splitSize: 50,
 }
 
-/** The per-tab md/html view of an editor tab, defaulting each omitted field. Null
- *  (no such tab / a terminal tab) reads as the default view. */
 export function editorTabView(tab: GroupTab | null): EditorTabView {
   if (!tab || tab.kind !== 'editor') return DEFAULT_TAB_VIEW
   return {
@@ -156,15 +104,11 @@ export function defaultWorkspacePanelLayout(): WorkspacePanelLayout {
   }
 }
 
-// --- Tree walks (group + tab helpers) ---------------------------------------
-
-/** Visit every group (tabs) node in document order. */
 export function eachGroup(node: LayoutNode, cb: (group: TabsNode) => void): void {
   if (node.kind === 'tabs') cb(node)
   else if (node.kind === 'split') for (const c of node.children) eachGroup(c.node, cb)
 }
 
-/** Every group id + every tab instanceId + every dock leaf id in the tree. */
 export function collectIds(node: LayoutNode, out: Set<string> = new Set()): Set<string> {
   if (node.kind === 'leaf') out.add(node.id)
   else if (node.kind === 'tabs') {
@@ -174,22 +118,18 @@ export function collectIds(node: LayoutNode, out: Set<string> = new Set()): Set<
   return out
 }
 
-/** Lowest free `${kind}:${n}` (n >= start) not already used. Deterministic. */
 export function freshId(used: ReadonlySet<string>, kind: string, start = 1): string {
   let n = start
   while (used.has(`${kind}:${n}`)) n++
   return `${kind}:${n}`
 }
 
-/** A fresh instance id for a new editor/terminal tab, unique within `tree`. The
- *  bare type id is used first when free, else `${panel}:${n}` (n >= 2). */
 export function newInstanceId(tree: LayoutNode, panel: 'editor' | 'terminal'): string {
   const ids = collectIds(tree)
   if (!ids.has(panel)) return panel
   return freshId(ids, panel, 2)
 }
 
-/** The id of the first group in document order, or null if the tree has none. */
 export function firstGroupId(node: LayoutNode): string | null {
   if (node.kind === 'tabs') return node.id
   if (node.kind === 'split') {
@@ -201,14 +141,12 @@ export function firstGroupId(node: LayoutNode): string | null {
   return null
 }
 
-/** How many working groups (tabs nodes) the tree holds. */
 export function groupCount(node: LayoutNode): number {
   let n = 0
   eachGroup(node, () => { n++ })
   return n
 }
 
-/** The group id whose tabs contain `instanceId`, or null. */
 export function groupOf(tree: LayoutNode, instanceId: string): string | null {
   let found: string | null = null
   eachGroup(tree, (g) => {
@@ -217,7 +155,6 @@ export function groupOf(tree: LayoutNode, instanceId: string): string | null {
   return found
 }
 
-/** The tabs of the group `groupId` in order (empty when absent). */
 export function tabsInGroup(tree: LayoutNode, groupId: string): GroupTab[] {
   let tabs: GroupTab[] = []
   eachGroup(tree, (g) => { if (g.id === groupId) tabs = g.tabs })
@@ -230,13 +167,13 @@ export const editorTabsInGroup = (tree: LayoutNode, groupId: string): EditorGrou
 export const terminalTabsInGroup = (tree: LayoutNode, groupId: string): TerminalGroupTab[] =>
   tabsInGroup(tree, groupId).filter((t): t is TerminalGroupTab => t.kind === 'terminal')
 
-/** A body of a group: a new tab for its session takes over the `key`. `tab` is null for a parked
- *  terminal, whose tab went and whose instance id another tab can have now. */
+/** A new tab for the session of a body takes over its `key`. `tab` is null for a parked terminal,
+ * whose tab went and whose instance id another tab can have now. */
 export type GroupBody = { key: string; instanceId: string; kind: GroupTab['kind']; session: string; tab: GroupTab | null }
 
-/** The bodies that stay mounted, given those of the last render, the most recently active first:
- *  the active tab, and the last terminals, because a new one needs a WebSocket and a tmux attach.
- *  A terminal whose tab went stays too, unless its session has a tab again. */
+/** The most recently active first: the active tab, and the last terminals, because a new one
+ * needs a WebSocket and a tmux attach. A terminal whose tab went stays too, unless its session
+ * has a tab again. */
 export function groupBodies(
   tabs: GroupTab[], activeTab: string, bindings: Record<string, string>, last: GroupBody[], cap: number,
 ): GroupBody[] {
@@ -263,7 +200,6 @@ export function groupBodies(
   return [...(active ? [active] : []), ...others].slice(0, cap)
 }
 
-/** The tab with `instanceId` anywhere in the tree, or null. */
 export function tabByInstance(tree: LayoutNode, instanceId: string): GroupTab | null {
   let hit: GroupTab | null = null
   eachGroup(tree, (g) => {
@@ -274,14 +210,10 @@ export function tabByInstance(tree: LayoutNode, instanceId: string): GroupTab | 
   return hit
 }
 
-/** The underlying file path of an editor tab's `tabId` (a diff tab's path, else
- *  the path itself). */
 export function tabIdToPath(tabId: string): string {
   return parseDiffTab(tabId)?.path ?? tabId
 }
 
-/** Every editor tab's underlying file path across all groups, de-duplicated, in
- *  document order — the buffer GC keep-set + the hydration feed. */
 export function editorTabPaths(tree: LayoutNode): string[] {
   const seen = new Set<string>()
   const paths: string[] = []
@@ -295,7 +227,6 @@ export function editorTabPaths(tree: LayoutNode): string[] {
   return paths
 }
 
-/** Editor/terminal tab instanceIds of a kind in (group order, tab order). */
 function instancesOfKind(tree: LayoutNode, kind: 'editor' | 'terminal'): string[] {
   const out: string[] = []
   eachGroup(tree, (g) => {
@@ -307,22 +238,10 @@ function instancesOfKind(tree: LayoutNode, kind: 'editor' | 'terminal'): string[
 export const editorInstancesInOrder = (tree: LayoutNode): string[] => instancesOfKind(tree, 'editor')
 export const terminalInstancesInOrder = (tree: LayoutNode): string[] => instancesOfKind(tree, 'terminal')
 
-// --- Regions (left / center / right) ----------------------------------------
-//
-// The desktop root is a `row` split holding three logical regions: the CENTER is
-// its sole VISIBLE `grow` child (the working-area grid, groups only); the child
-// before it is the LEFT sidebar, the one after it the RIGHT sidebar (docks, plus
-// at most one group on the right). `normalizeRegions` (the last pass of
-// `normalizeDesktopTree`) actively enforces this shape, so `regionsOf` reads it in
-// O(1). An auto-hidden / absent sidebar is `null`.
-
 export type Regions = { left: LayoutNode | null; center: LayoutNode | null; right: LayoutNode | null }
 
-/** Index of the center child among a row's children: the sole visible `grow` child
- *  that holds a group; else the group-bearing child with the most groups (tie → the
- *  middle of the tied set); else -1 (no group anywhere). Shared by `regionsOf` and
- *  `normalizeRegions` so the reader and the canonicalizer always pick the same
- *  center. */
+/** The sole visible `grow` child with a group, else the child with the most groups (a tie: the
+ * middle one), else -1. `regionsOf` and `normalizeRegions` must pick the same center. */
 function centerChildIndex(children: SplitChild[]): number {
   const grown = children.filter((c) => c.grow === true && c.hidden !== true)
   if (grown.length === 1) {
@@ -338,9 +257,6 @@ function centerChildIndex(children: SplitChild[]): number {
   return tied[Math.floor((tied.length - 1) / 2)].i
 }
 
-/** The three regions of a desktop root. Center = the sole visible grow child of the
- *  root row; the child before it is `left`, the one after it `right`; an absent
- *  region is `null`. A non-row root is treated as a bare center. */
 export function regionsOf(root: LayoutNode): Regions {
   if (root.kind !== 'split' || root.axis !== 'row') return { left: null, center: root, right: null }
   const idx = centerChildIndex(root.children)
@@ -352,27 +268,18 @@ export function regionsOf(root: LayoutNode): Regions {
   }
 }
 
-/** The center region (working-area grid) of a desktop root, or null. */
 export const centerOf = (root: LayoutNode): LayoutNode | null => regionsOf(root).center
 
-/** The first group of the center region in document order, or null — the
- *  center-scoped analogue of `firstGroupId` (the working area's default group). */
 export const firstCenterGroupId = (center: LayoutNode | null): string | null =>
   center ? firstGroupId(center) : null
 
-// --- Normalization ----------------------------------------------------------
-
 type NormCtx = {
-  // Every group id / tab instanceId / dock leaf id must be unique tree-wide.
   seenIds: Set<string>
-  // A dock panel may appear at most once.
   seenDockTypes: Set<PanelId>
-  // The tasks tab is a singleton — a second one anywhere in the tree is dropped.
   seenTasks: boolean
   nextId: (kind: string) => string
 }
 
-/** Mutable scratch for one child while a split is being repaired. */
 type ChildDraft = {
   node: LayoutNode
   basis: number | undefined
@@ -384,12 +291,10 @@ export function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
 }
 
-/** Keep a stable id when present; synthesize a deterministic one otherwise. */
 function idOf(raw: unknown, ctx: NormCtx, kind: string): string {
   return typeof raw === 'string' && raw.length > 0 ? raw : ctx.nextId(kind)
 }
 
-/** The min size of a panel along the axis, or DEFAULT_MIN_SIZE for a node without one. */
 export function minForChild(node: LayoutNode, axis: SplitAxis): number {
   const fallback = axis === 'row' ? DEFAULT_MIN_SIZE.width : DEFAULT_MIN_SIZE.height
   if (node.kind !== 'leaf') return fallback
@@ -475,14 +380,7 @@ function scaleNodeAlongAxis(node: LayoutNode, axis: SplitAxis, fromBasis: number
   }
 }
 
-/** Multiply every fixed `basis` on `axis` by `ratio` — visible OR hidden —
- *  recursing into all children. The viewport-relayout primitive: a viewport size
- *  change scales every container on an axis by the same factor, so a flat
- *  per-axis multiply preserves each fixed child's share exactly (the grow child
- *  absorbs the constant handle term). Distinct from `scaleNodeAlongAxis`, which
- *  skips hidden children and redistributes within one resized container (the
- *  sidebar-toggle case) — a hidden sidebar must scale here so it is proportional
- *  when revealed. */
+/** Also the hidden children: a hidden sidebar must have its share when it is shown again. */
 function scaleFixedBases(node: LayoutNode, axis: SplitAxis, ratio: number): LayoutNode {
   if (node.kind !== 'split') return node
   return {
@@ -498,10 +396,7 @@ function scaleFixedBases(node: LayoutNode, axis: SplitAxis, ratio: number): Layo
   }
 }
 
-/** Rescale the layout so its bases match viewport `(w, h)`, preserving every
- *  region's relative share. `refSize` records the viewport the current bases were
- *  sized for; the first call with no `refSize` adopts `(w, h)` without scaling.
- *  Identity no-op when the size is unchanged or invalid. */
+/** The first call without `refSize` adopts `(w, h)` and scales nothing. */
 export function relayoutToViewport(layout: WorkspacePanelLayout, w: number, h: number): WorkspacePanelLayout {
   if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return layout
   const ref = layout.refSize
@@ -518,9 +413,6 @@ function clampBasis(raw: unknown, node: LayoutNode, axis: SplitAxis): number | u
   return Math.max(raw, minForChild(node, axis))
 }
 
-/** Normalize a dock leaf. Drops a non-dock panel (the dock-leaf guard: editor/
- *  terminal can never be a leaf), an unknown panel, or a duplicate dock type;
- *  re-ids an id collision (the panel survives). */
 function normalizeLeaf(raw: Record<string, unknown>, ctx: NormCtx): LeafNode | null {
   const panel = raw.panel
   if (!isPanelId(panel) || !isDockPanel(panel)) return null
@@ -538,11 +430,6 @@ function isGroupTabKind(value: unknown): value is GroupTab['kind'] {
   return value === 'editor' || value === 'terminal' || value === 'tasks'
 }
 
-/** Normalize one group tab, re-id'ing an instanceId collision (payload kept) and
- *  synthesizing a missing instanceId. The tasks tab is a SINGLETON: a second one
- *  anywhere is dropped, and its id is forced to the reserved `TASKS_INSTANCE_ID`
- *  (no payload). Returns null for a malformed tab (bad kind, a duplicate tasks tab,
- *  or an editor tab missing a string `tabId`). */
 function normalizeTab(raw: unknown, ctx: NormCtx): GroupTab | null {
   const r = asRecord(raw)
   if (!isGroupTabKind(r.kind)) return null
@@ -565,9 +452,6 @@ function normalizeTab(raw: unknown, ctx: NormCtx): GroupTab | null {
   const tab: GroupTab = { instanceId, kind: 'editor', tabId: r.tabId }
   if (r.preview === true) tab.preview = true
   if (r.pinned === true) tab.pinned = true
-  // Per-tab md/html view — carried only when non-default (omit-on-default, like
-  // preview/pinned): a bad or default value is simply dropped so the tab reads as
-  // DEFAULT_TAB_VIEW. `splitSize` is clamped to the editor split range.
   if (isPreviewMode(r.previewMode) && r.previewMode !== 'edit') tab.previewMode = r.previewMode
   if (r.splitDirection === 'vertical') tab.splitDirection = 'vertical'
   if (
@@ -578,11 +462,7 @@ function normalizeTab(raw: unknown, ctx: NormCtx): GroupTab | null {
   return tab
 }
 
-/** Normalize a group: preserve every valid tab (re-id collisions keeping
- *  payload), keep exactly one preview tab per group across editor+terminal (first
- *  wins), clamp `activeTab` to a surviving tab (following re-ids) or '', and NEVER
- *  collapse an empty group. The group id itself is uniqued + reserved before its
- *  tabs. */
+/** Never collapse an empty group: it is a valid, persisted node. */
 function normalizeGroup(raw: Record<string, unknown>, ctx: NormCtx): TabsNode {
   let id = idOf(raw.id, ctx, 'group')
   if (ctx.seenIds.has(id)) id = freshId(ctx.seenIds, 'group')
@@ -643,8 +523,6 @@ function normalizeSplit(raw: Record<string, unknown>, ctx: NormCtx): LayoutNode 
     if (hasGrow) d.grow = false
     else hasGrow = true
   }
-  // A single-child split is redundant nesting: collapse into the child (this is
-  // how a removed group heals the grid — the group itself is never collapsed).
   if (drafts.length === 1) return drafts[0].node
   return {
     kind: 'split',
@@ -664,34 +542,18 @@ function normalizeNode(input: unknown, ctx: NormCtx): LayoutNode | null {
   }
 }
 
-// --- Region canonicalizer ---------------------------------------------------
-//
-// `normalizeRegions` is the LAST pass of `normalizeDesktopTree`, so it runs through
-// the single `withDesktop` funnel every tree edit passes through. It repairs an
-// (already node-normalized) tree into the canonical region row — left? · center ·
-// right? — so `regionsOf` is always valid. Deterministic + idempotent: it NEVER
-// collapses the region row (even with one child), forces the center to be the sole
-// visible grow child, relocates docks out of the center, relocates groups out of
-// the left, and merges any 2nd+ group in the right into the first.
-
-/** Every node id (leaf / tabs / split) in the tree — seeds collision-free minting
- *  of the region row / sidebar columns / a grafted center group. */
 function collectNodeIds(node: LayoutNode, out: Set<string>): Set<string> {
   out.add(node.id)
   if (node.kind === 'split') for (const c of node.children) collectNodeIds(c.node, out)
   return out
 }
 
-/** Every group (tabs) node under `node`, in document order. */
 function groupNodesOf(node: LayoutNode): TabsNode[] {
   const out: TabsNode[] = []
   eachGroup(node, (g) => out.push(g))
   return out
 }
 
-/** Remove every leaf/tabs node `take` selects, collecting them; collapse a split
- *  left with a single child; null when nothing survives. A sidebar/center subtree
- *  (not the region row), so collapsing single-child splits is correct here. */
 function pruneNodes(
   node: LayoutNode, take: (n: LayoutNode) => boolean,
 ): { kept: LayoutNode | null; taken: LayoutNode[] } {
@@ -710,8 +572,6 @@ function pruneNodes(
   return take(node) ? { kept: null, taken: [node] } : { kept: node, taken: [] }
 }
 
-/** Keep at most one preview tab across a strip — the first in document order wins;
- *  any later preview flag is dropped. */
 function enforceSinglePreview(tabs: GroupTab[]): GroupTab[] {
   let seen = false
   return tabs.map((t) => {
@@ -722,8 +582,6 @@ function enforceSinglePreview(tabs: GroupTab[]): GroupTab[] {
   })
 }
 
-/** Merge `groups[1..]`'s tabs onto `groups[0]` (document order), re-enforcing one
- *  preview across the strip and keeping the first group's id + active tab. */
 function mergeTabsIntoFirst(groups: TabsNode[]): TabsNode {
   const tabs = enforceSinglePreview(groups.flatMap((g) => g.tabs))
   const first = groups[0]
@@ -733,7 +591,6 @@ function mergeTabsIntoFirst(groups: TabsNode[]): TabsNode {
   return { kind: 'tabs', id: first.id, tabs, activeTab }
 }
 
-/** Replace the group node `id` with `replacement`, anywhere under `node`. */
 function replaceGroupNode(node: LayoutNode, id: string, replacement: TabsNode): LayoutNode {
   if (node.kind === 'tabs') return node.id === id ? replacement : node
   if (node.kind === 'split') {
@@ -742,8 +599,6 @@ function replaceGroupNode(node: LayoutNode, id: string, replacement: TabsNode): 
   return node
 }
 
-/** A sidebar child carrying only its size metadata (basis/hidden) — never `grow`
- *  (a sidebar is fixed-basis; only the center grows). */
 function sidebarChild(node: LayoutNode, meta: SplitChild): SplitChild {
   const child: SplitChild = { node }
   if (meta.basis !== undefined) child.basis = meta.basis
@@ -751,10 +606,8 @@ function sidebarChild(node: LayoutNode, meta: SplitChild): SplitChild {
   return child
 }
 
-/** Fold sidebar material into one region child: a single item stays as-is; many
- *  stack in a fresh single-axis `col` split. Null when empty. An all-hidden stack
- *  gets its last child un-hidden — mirroring `normalizeSplit` so the folded col is
- *  a true fixed point (else the next normalize pass would un-hide it and diverge). */
+/** The last child of an all-hidden stack is shown, as in `normalizeSplit`. Else the next pass
+ * changes the tree again. */
 function foldSidebar(items: SplitChild[], mint: (kind: string) => string): SplitChild | null {
   if (items.length === 0) return null
   if (items.length === 1) return items[0]
@@ -764,15 +617,11 @@ function foldSidebar(items: SplitChild[], mint: (kind: string) => string): Split
   return { node: { kind: 'split', id: mint('col'), axis: 'col', children } }
 }
 
-/** Repair any (node-normalized) tree into the canonical left? · center · right?
- *  region row. Deterministic + idempotent. */
 export function normalizeRegions(root: LayoutNode): LayoutNode {
   const used = collectNodeIds(root, new Set<string>())
   const mint = (kind: string): string => { const id = freshId(used, kind); used.add(id); return id }
 
-  // Root shape: a row split keeps its id; anything else is wrapped, the salvaged
-  // tree becoming the center child of a fresh region row (stable 'root' id so a
-  // bare-center row that re-collapses + re-wraps reproduces the same id).
+  // The fixed id 'root' gives the same id when a bare center is wrapped again.
   let rowId: string
   if (root.kind === 'split' && root.axis === 'row') rowId = root.id
   else if (used.has('root')) rowId = mint('split')
@@ -781,17 +630,13 @@ export function normalizeRegions(root: LayoutNode): LayoutNode {
     ? root.children
     : [{ grow: true, node: root }]
 
-  // Center selection (graft an empty center group when no group exists anywhere).
   const centerIdx = centerChildIndex(rowChildren)
   const centerNode = centerIdx === -1 ? emptyGroup(mint('group')) : rowChildren[centerIdx].node
   const preChildren = centerIdx === -1 ? rowChildren : rowChildren.slice(0, centerIdx)
   const postChildren = centerIdx === -1 ? [] : rowChildren.slice(centerIdx + 1)
 
-  // Content: docks never live in the center → evict them to the left.
   const { kept: centerCore, taken: centerDocks } = pruneNodes(centerNode, (n) => n.kind === 'leaf')
 
-  // Left = the pre children with their groups relocated to the center (groups never
-  // live in the left), plus the docks evicted from the center.
   const leftItems: SplitChild[] = []
   const relocated: TabsNode[] = []
   for (const c of preChildren) {
@@ -801,7 +646,6 @@ export function normalizeRegions(root: LayoutNode): LayoutNode {
   }
   for (const dock of centerDocks) leftItems.push({ node: dock })
 
-  // Center = the core grid + any groups relocated out of the left, forced to grow.
   const core = centerCore ?? emptyGroup(mint('group'))
   const centerFinal: LayoutNode = relocated.length === 0
     ? core
@@ -810,7 +654,6 @@ export function normalizeRegions(root: LayoutNode): LayoutNode {
       children: [{ grow: true, node: core }, ...relocated.map((g) => ({ node: g }))],
     }
 
-  // Right = the post children, with any 2nd+ group merged into the first (≤1 group).
   let rightItems: SplitChild[] = postChildren.map((c) => sidebarChild(c.node, c))
   const rightGroups = rightItems.flatMap((c) => groupNodesOf(c.node))
   if (rightGroups.length > 1) {
@@ -833,15 +676,10 @@ export function normalizeRegions(root: LayoutNode): LayoutNode {
   return { kind: 'split', id: rowId, axis: 'row', children }
 }
 
-/** Repair any value into a valid desktop tree, falling back to the default tree
- *  when nothing salvageable remains. The region canonicalizer runs last so every
- *  tree the funnel emits is a canonical left? · center · right? region row. */
 export function normalizeDesktopTree(input: unknown): LayoutNode {
   let counter = 0
   const ctx: NormCtx = {
-    // Reserve the singleton tasks id up front so a non-tasks node (editor/terminal
-    // tab, group, or dock leaf) claiming `'tasks'` in a crafted/corrupt blob is
-    // re-minted to a fresh id — the reserved id stays available for the tasks tab.
+    // Reserved first, so that no other node of a corrupt blob can take the id of the tasks tab.
     seenIds: new Set<string>([TASKS_INSTANCE_ID]),
     seenDockTypes: new Set<PanelId>(),
     seenTasks: false,
@@ -860,13 +698,10 @@ function normalizePanelState(input: unknown): PanelState {
   const state: PanelState = {
     files: { mode: files.mode === 'search' ? 'search' : 'tree' },
   }
-  // Off by default → only a stored `true` survives; a missing/invalid value coerces
-  // to off (the key omitted, like a tab's preview/pinned flag).
   if (raw.separateKinds === true) state.separateKinds = true
   return state
 }
 
-/** Validate a persisted `refSize` — both dimensions finite and positive. */
 function normalizeRefSize(raw: unknown): { w: number; h: number } | undefined {
   const r = asRecord(raw)
   const { w, h } = r
@@ -876,7 +711,6 @@ function normalizeRefSize(raw: unknown): { w: number; h: number } | undefined {
   return undefined
 }
 
-/** Repair a whole persisted layout. */
 export function normalizeLayout(input: unknown): WorkspacePanelLayout {
   const raw = asRecord(input)
   const mobile = asRecord(raw.mobile)
@@ -891,18 +725,10 @@ export function normalizeLayout(input: unknown): WorkspacePanelLayout {
   return layout
 }
 
-// --- Layout commands --------------------------------------------------------
-//
-// Pure tree edits: each takes the current layout and returns a new one with a
-// re-normalized desktop tree. An intermediate tree (a detached node, a
-// single-child split) is repaired by re-normalization.
-
-/** Re-attach an edited desktop tree, normalizing it. The single funnel. */
 function withDesktop(layout: WorkspacePanelLayout, desktop: LayoutNode): WorkspacePanelLayout {
   return { ...layout, desktop: normalizeDesktopTree(desktop) }
 }
 
-/** Apply `fn` to the leaf rendering `panel` (dock leaves only). */
 function mapLeafOf(
   node: LayoutNode, panel: PanelId, fn: (leaf: LeafNode) => LayoutNode,
 ): LayoutNode {
@@ -913,7 +739,6 @@ function mapLeafOf(
   return node
 }
 
-/** Rebuild the tree, transforming the children of the split whose id matches. */
 function mapSplitOf(
   node: LayoutNode, splitId: string,
   fn: (axis: SplitAxis, children: SplitChild[]) => SplitChild[],
@@ -923,7 +748,6 @@ function mapSplitOf(
   return { ...node, children: node.id === splitId ? fn(node.axis, children) : children }
 }
 
-/** Replace the group node `groupId` with `fn(group)`, anywhere in the tree. */
 function mapTabsNode(node: LayoutNode, groupId: string, fn: (group: TabsNode) => TabsNode): LayoutNode {
   if (node.kind === 'tabs') return node.id === groupId ? fn(node) : node
   if (node.kind === 'split') {
@@ -932,16 +756,13 @@ function mapTabsNode(node: LayoutNode, groupId: string, fn: (group: TabsNode) =>
   return node
 }
 
-/** Apply a pure edit to the group `groupId` and re-normalize. The reducer's
- *  tab mutations (open/activate/pin/reorder/close-tab) compose on this. No-op
- *  when the group id is absent. */
+/** No-op when the group id is absent. */
 export function mapGroup(
   layout: WorkspacePanelLayout, groupId: string, fn: (group: TabsNode) => TabsNode,
 ): WorkspacePanelLayout {
   return withDesktop(layout, mapTabsNode(layout.desktop, groupId, fn))
 }
 
-/** Collapse / expand a dock panel's section. */
 export function collapsePanel(
   layout: WorkspacePanelLayout, panel: PanelId, collapsed: boolean,
 ): WorkspacePanelLayout {
@@ -955,11 +776,9 @@ export function collapsePanel(
 
 export type ResizeSplitOptions = {
   counter?: { childId: string; basis: number }
-  /** The live pixel size of the split container along its axis, including handles. */
   containerBasis?: number
 }
 
-/** Set the pixel `basis` of a split child. Clamped up to the child's min size. */
 export function resizeSplitChild(
   layout: WorkspacePanelLayout, splitId: string, childId: string, basis: number, options: ResizeSplitOptions = {},
 ): WorkspacePanelLayout {
@@ -989,22 +808,14 @@ export function resizeSplitChild(
   return withDesktop(layout, desktop)
 }
 
-/** Does the subtree contain any working group (tabs node)? The center selector
- *  (`centerChildIndex`) anchors the region row on the child that holds the working
- *  area. */
 function containsGroup(node: LayoutNode): boolean {
   if (node.kind === 'tabs') return true
   if (node.kind === 'split') return node.children.some((c) => containsGroup(c.node))
   return false
 }
 
-/** Flip the sidebar `target` child's hidden flag, and — when a live root width is
- *  supplied — scale the center region's interior proportionally across the change,
- *  so the freed/consumed width is SHARED across the center's panes (matching a
- *  divider drag) instead of being absorbed by a single neighbour. The center is the
- *  root row's grow child, so `actualChildSizes` reads its rendered width before and
- *  after the flip from the same stable root width; `scaleNodeAlongAxis` then ratios
- *  every fixed pane inside it. Without `rootBasis` the bases are left untouched. */
+/** The center scales as a whole, or one neighbour takes all of the width. Without `rootBasis` the
+ * bases stay. */
 function withSidebarHidden(
   root: SplitNode, center: number, target: number, hidden: boolean, rootBasis?: number,
 ): SplitChild[] {
@@ -1017,10 +828,7 @@ function withSidebarHidden(
   return flipped.map((c, i) => (i === center ? { ...c, node: scaleNodeAlongAxis(c.node, 'row', fromW, toW) } : c))
 }
 
-/** Whether each sidebar is currently VISIBLE — present in the root row AND not
- *  hidden. The DnD-aware inverse of the flat `showSidebar`/`showRightPanel` mirror:
- *  an auto-emptied sidebar is absent → false; a toggled one is present+hidden →
- *  false; the reconcile in the provider writes the flags from this. */
+/** The inverse of the flat flags: an absent sidebar is false too. */
 export function sidebarVisibility(desktop: LayoutNode): { left: boolean; right: boolean } {
   if (desktop.kind !== 'split') return { left: false, right: false }
   const center = centerChildIndex(desktop.children)
@@ -1037,10 +845,7 @@ function withChildHidden(child: SplitChild, hidden: boolean): SplitChild {
   return rest
 }
 
-/** Drive the dock / activity column to an EXPLICIT visibility. Returns the SAME
- *  layout when already in the desired state or absent (the provider bails).
- *  `rootBasis` (live root width) opts the center interior into proportional
- *  rescaling across the change — see `withSidebarHidden`. */
+/** Returns the SAME layout when nothing changes, so that the provider can bail out. */
 function setRootEdgeVisible(
   layout: WorkspacePanelLayout, side: 'dock' | 'activity', visible: boolean, rootBasis?: number,
 ): WorkspacePanelLayout {
@@ -1061,15 +866,12 @@ export const setDockVisible = (layout: WorkspacePanelLayout, visible: boolean, r
 export const setActivityVisible = (layout: WorkspacePanelLayout, visible: boolean, rootBasis?: number): WorkspacePanelLayout =>
   setRootEdgeVisible(layout, 'activity', visible, rootBasis)
 
-/** Set the active mobile dock. Returns the SAME layout when already on it. */
+/** Returns the SAME layout when already on it. */
 export function setActiveDock(layout: WorkspacePanelLayout, dock: MobileDock): WorkspacePanelLayout {
   if (layout.mobile.activeDock === dock) return layout
   return { ...layout, mobile: { activeDock: dock } }
 }
 
-// --- Dock leaves ------------------------------------------------------------
-
-/** Visible standalone leaf panels in left-to-right document order. */
 export function leafPanelsInOrder(node: LayoutNode, out: PanelId[] = []): PanelId[] {
   if (node.kind === 'leaf') out.push(node.panel)
   else if (node.kind === 'split') {
@@ -1098,15 +900,11 @@ function replaceLeaf(
 
 export const DEFAULT_SPLIT_BASIS: { row: number; col: number } = { row: 240, col: 180 }
 
-/** Reset the arrangement to defaults, preserving panel-local state. */
 export function resetLayout(layout?: WorkspacePanelLayout): WorkspacePanelLayout {
   const base = defaultWorkspacePanelLayout()
   return layout ? { ...base, panelState: layout.panelState } : base
 }
 
-// --- Id-addressed group ops -------------------------------------------------
-
-/** Where to drop a moved leaf: beside the node `targetId`, on `side`. */
 export type LeafPlacement = { targetId: string; side: SplitSide }
 
 function replaceNodeById(
@@ -1125,7 +923,6 @@ function hasNodeId(node: LayoutNode, id: string): boolean {
   return false
 }
 
-/** Wrap the node `targetNodeId` in a new split, placing `inserted` on `side`. */
 function insertBesideNodeById(
   tree: LayoutNode, targetNodeId: string, inserted: SplitChild, side: SplitSide, splitId: string,
 ): LayoutNode {
@@ -1139,12 +936,8 @@ function insertBesideNodeById(
   }))
 }
 
-/** Splice `inserted` as a FLAT sibling next to the target node inside the parent
- *  split that already lays out along `axis`, returning the new tree — else null when
- *  the target's parent is a different axis (the caller then wraps via
- *  `insertBesideNodeById`). A flat splice keeps EVERY sibling's own basis intact (no
- *  wrapper inherits the target's slot basis and clamps the pair), so a sidebar dock
- *  reorder changes order, never size. */
+/** Null when the parent has another axis. A flat splice keeps the basis of each sibling: a
+ * reorder in a sidebar changes the order, not the sizes. */
 function insertLeafAsSibling(
   node: LayoutNode, targetNodeId: string, inserted: SplitChild, axis: SplitAxis, before: boolean,
 ): LayoutNode | null {
@@ -1165,14 +958,8 @@ function insertLeafAsSibling(
   return null
 }
 
-/** Split an EMPTY new group (`newGroupId`) beside the group `targetGroupId`. The
- *  caller picks `side` from live geometry; the new group becomes the open target
- *  via the reducer's `activeGroupId`. No-op when the target id is absent.
- *
- *  `basis` is the new group's starting size along the split axis: the call site
- *  passes HALF the source group's measured size so the split begins ~50-50
- *  (VSCode-like), falling back to `DEFAULT_SPLIT_BASIS` when geometry is
- *  unavailable. The source keeps `grow`, so the divider stays drag-resizable. */
+/** `basis` is half of the measured source group. The source keeps `grow`, so that the divider can
+ * still move. */
 export function splitBeside(
   layout: WorkspacePanelLayout, targetGroupId: string, side: SplitSide, newGroupId: string,
   basis?: number,
@@ -1184,8 +971,6 @@ export function splitBeside(
   return withDesktop(layout, insertBesideNodeById(layout.desktop, targetGroupId, inserted, side, `split:${newGroupId}`))
 }
 
-/** Detach the node `id` (matching only a group/tabs node), returning the pruned
- *  tree. A leaf/split id is never torn out by this op. */
 function detachGroupById(node: LayoutNode, id: string): LayoutNode | null {
   if (node.kind === 'tabs') return node.id === id ? null : node
   if (node.kind === 'leaf') return node
@@ -1213,17 +998,12 @@ export type CloseGroupOptions = {
   preserveLastCenter?: boolean
 }
 
-/** Remove the group `groupId` — the ONLY group remover. Normalization collapses
- *  the surrounding single-child split; `ensureCenterGroup` backstops >=1 group in
- *  the center so removing the last group leaves one empty center group rather than
- *  no working area. No-op if the id is absent or names a non-group node. */
+/** The only group remover. The last center group stays, empty. */
 export function closeGroup(
   layout: WorkspacePanelLayout, groupId: string, options: CloseGroupOptions = {},
 ): WorkspacePanelLayout {
   if (!hasNodeId(layout.desktop, groupId)) return layout
-  // Closing the LAST center group while other (sidebar) groups exist must not let a
-  // sidebar group get promoted into the center: empty the center group in place so
-  // the center region keeps its (now empty) group, distinct from the sidebar.
+  // Else a sidebar group would be promoted into the center.
   const center = centerOf(layout.desktop)
   if (center && hasNodeId(center, groupId) && groupCount(center) === 1 && groupCount(layout.desktop) > 1) {
     const target = findGroup(layout.desktop, groupId)
@@ -1240,8 +1020,6 @@ export function closeGroup(
   return ensureCenterGroup({ ...layout, desktop: normalizeDesktopTree(pruned) })
 }
 
-/** Graft a working group back as a grow child of the root (before the last child,
- *  reproducing dock / main / activity order in the canonical case). */
 function graftGroup(tree: LayoutNode, group: TabsNode): LayoutNode {
   const main: SplitChild = { grow: true, node: group }
   if (tree.kind !== 'split') {
@@ -1251,18 +1029,12 @@ function graftGroup(tree: LayoutNode, group: TabsNode): LayoutNode {
   return { ...tree, children: [...tree.children.slice(0, at), main, ...tree.children.slice(at)] }
 }
 
-/** Guarantee the CENTER region holds >=1 working group; graft an empty group (which
- *  `normalizeRegions` then places as the center) when it has none. The center-scoped
- *  backstop for the empty-group invariant. */
 export function ensureCenterGroup(layout: WorkspacePanelLayout): WorkspacePanelLayout {
   if (firstCenterGroupId(centerOf(layout.desktop))) return layout
   const id = freshId(collectIds(layout.desktop), 'group')
   return withDesktop(layout, graftGroup(layout.desktop, emptyGroup(id)))
 }
 
-/** Detach the dock leaf `id`, returning the pruned tree, the leaf node, and the
- *  leaf's ORIGINAL split basis (so a reorder/move can carry the dock's own size
- *  rather than snapping it to a default — see `moveLeaf`). */
 function detachLeafById(
   node: LayoutNode, id: string,
 ): { tree: LayoutNode | null; leaf: LeafNode | null; basis: number | undefined } {
@@ -1283,11 +1055,6 @@ function detachLeafById(
   return { tree: node, leaf: null, basis: undefined }
 }
 
-/** Move the dock leaf `instanceId` beside another node, reusing the SAME leaf so
- *  its id + collapsed flag travel. The dock keeps its OWN basis (its size at the
- *  source), so reordering within a sidebar — or moving across sidebars — changes the
- *  order, not the sizes; only when the dock had no basis (a lone grow child) does it
- *  take the default. No-op if the leaf or target is absent. */
 export function moveLeaf(
   layout: WorkspacePanelLayout, instanceId: string, placement: LeafPlacement,
 ): WorkspacePanelLayout {
@@ -1298,18 +1065,12 @@ export function moveLeaf(
   const axis: SplitAxis = placement.side === 'left' || placement.side === 'right' ? 'row' : 'col'
   const inserted: SplitChild = { basis: basis ?? DEFAULT_SPLIT_BASIS[axis], node: leaf }
   const before = placement.side === 'left' || placement.side === 'above'
-  // Prefer a FLAT sibling splice (target already lives in a same-axis split) so every
-  // dock keeps its own basis; only wrap a fresh split when the axes differ.
   const flat = insertLeafAsSibling(base, placement.targetId, inserted, axis, before)
   return withDesktop(layout, flat ?? insertBesideNodeById(base, placement.targetId, inserted, placement.side, `split:${leaf.id}`))
 }
 
-/** Reveal/extend a sidebar by moving the dock leaf `instanceId` to the root row's
- *  pre-center (`left`) or post-center (`right`) edge — a ROOT-edge placement. This
- *  is NOT `moveLeaf` beside the center: that wraps the center node, and the funnel
- *  then evicts the dock from the center back to the LEFT, so a right edge could
- *  never recreate the RIGHT sidebar. Dropping at the root edge instead lets
- *  `normalizeRegions` fold the leaf into the matching sidebar. No-op if absent. */
+/** Not `moveLeaf` beside the center: `normalizeRegions` moves a dock out of the center to the
+ * LEFT, so the right sidebar could never come back. */
 export function moveLeafToEdge(
   layout: WorkspacePanelLayout, instanceId: string, side: 'left' | 'right',
 ): WorkspacePanelLayout {
@@ -1329,21 +1090,12 @@ export function moveLeafToEdge(
   return withDesktop(layout, { ...base, children })
 }
 
-// --- Tab / group movers (DnD mutations) -------------------------------------
-//
-// Pure, deterministic transforms over the desktop tree, composed by the reducer's
-// MOVE_TAB / MOVE_GROUP. Each re-normalizes through `withDesktop`, so an
-// intermediate empty/single-child shape is repaired and the region invariants hold.
-
-/** The group (tabs) node `id`, or null. */
 export function findGroup(tree: LayoutNode, id: string): TabsNode | null {
   let hit: TabsNode | null = null
   eachGroup(tree, (g) => { if (!hit && g.id === id) hit = g })
   return hit
 }
 
-/** Remove the tab `instanceId`; the active tab falls to the neighbour
- *  (`Math.min(idx, len-1)`). No-op when the tab is absent. */
 export function removeTab(group: TabsNode, instanceId: string): TabsNode {
   const idx = group.tabs.findIndex((t) => t.instanceId === instanceId)
   if (idx === -1) return group
@@ -1354,21 +1106,17 @@ export function removeTab(group: TabsNode, instanceId: string): TabsNode {
   return { ...group, tabs, activeTab }
 }
 
-/** Insert `tab` into `group` at `at` (clamped to the tab count) and make it the
- *  group's active tab — the moved tab lands focused in its destination. */
 function insertTab(group: TabsNode, tab: GroupTab, at: number): TabsNode {
   const i = Math.max(0, Math.min(at, group.tabs.length))
   return { ...group, tabs: [...group.tabs.slice(0, i), tab, ...group.tabs.slice(i)], activeTab: tab.instanceId }
 }
 
-/** Clear a tab's preview flag (pin it) — editor or terminal; tasks is never preview. */
 export function pinned(tab: GroupTab): GroupTab {
   return tab.kind !== 'tasks' && tab.preview ? { ...tab, preview: false } : tab
 }
 
-/** Drop the strip's current droppable preview tab (other than `keep`) so at most ONE
- *  preview exists per group across editor+terminal: a clean editor preview or any
- *  terminal preview is removed; a dirty (protected) editor preview is pinned. */
+/** One preview for each group: a clean or terminal preview goes, an editor with unsaved text is
+ * pinned. */
 export function dropOldPreview(
   tabs: GroupTab[], keep: string, protectedPaths: ReadonlySet<string>,
 ): GroupTab[] {
@@ -1378,15 +1126,7 @@ export function dropOldPreview(
   return protectedEditor ? tabs.map((t) => (t === old ? pinned(t) : t)) : tabs.filter((t) => t !== old)
 }
 
-/** Move the tab `instanceId` from `fromGroupId` into `toGroupId` at `toIndex`
- *  (clamped to the target tab count). The SAME tab object travels, so its kind,
- *  editor payload, and `preview` flag move intact; the moved tab becomes the
- *  destination group's active tab. When it carries a preview, the one-preview-per-
- *  group rule re-runs on the target (`dropOldPreview` — a clean/terminal preview is
- *  dropped, a dirty PROTECTED editor preview is pinned). The source's active falls to
- *  its neighbour; a source that empties is closed via `closeGroup` (center-scoped —
- *  the last center group stays empty, a right-sidebar group is removed). `from===to`
- *  is a within-group reorder. No-op when either group or the tab is absent. */
+/** The same tab object moves, so its binding and buffer stay. A source that is then empty closes. */
 export function moveTabBetweenGroups(
   layout: WorkspacePanelLayout, fromGroupId: string, instanceId: string, toGroupId: string, toIndex: number,
   protectedPaths: ReadonlySet<string> = new Set(),
@@ -1402,8 +1142,8 @@ export function moveTabBetweenGroups(
   let next = mapGroup(layout, fromGroupId, (g) => removeTab(g, instanceId))
   next = mapGroup(next, toGroupId, (g) => {
     const inserted = insertTab(g, moved, toIndex)
-    // Re-enforce one preview BEFORE normalization (which would otherwise just demote
-    // the old preview's flag, leaving a stray pinned tab instead of dropping it).
+    // Before the normalization, which only clears the flag of the old preview and leaves a stray
+    // pinned tab.
     return moved.kind !== 'tasks' && moved.preview ? { ...inserted, tabs: dropOldPreview(inserted.tabs, instanceId, protectedPaths) } : inserted
   })
   if (findGroup(next.desktop, fromGroupId)?.tabs.length === 0) {
@@ -1412,10 +1152,6 @@ export function moveTabBetweenGroups(
   return next
 }
 
-/** Merge the group `srcGroupId` into `dstGroupId`: append src's tabs (document
- *  order), keep one preview across the merged strip, make the merged group's active
- *  tab the src's moved-in active (else keep dst's), and remove src. No-op on a
- *  self-merge or an absent group. */
 export function mergeGroups(
   layout: WorkspacePanelLayout, srcGroupId: string, dstGroupId: string,
 ): WorkspacePanelLayout {
@@ -1432,9 +1168,6 @@ export function mergeGroups(
   return withDesktop(layout, pruned ?? layout.desktop)
 }
 
-/** Detach the group `groupId` and re-insert it beside the node `targetId` on `side`
- *  (wrapping the target in a new split). No-op on a self-drop or an absent
- *  group/target. */
 export function moveGroupBeside(
   layout: WorkspacePanelLayout, groupId: string, targetId: string, side: SplitSide,
 ): WorkspacePanelLayout {
@@ -1448,8 +1181,6 @@ export function moveGroupBeside(
   return withDesktop(layout, insertBesideNodeById(pruned, targetId, inserted, side, `split:${group.id}`))
 }
 
-/** The active instance of a type = the most-recently-focused live id in `mru`,
- *  else the first in document order. Nullable — a working area can be empty. */
 function resolveActive(order: string[], mru: readonly string[]): string | null {
   const live = new Set(order)
   for (const id of mru) if (live.has(id)) return id
@@ -1464,15 +1195,9 @@ export function resolveActiveTerminal(tree: LayoutNode, mru: readonly string[]):
   return resolveActive(terminalInstancesInOrder(tree), mru)
 }
 
-// --- Migration (persistence loader; pure + idempotent) ----------------------
-
-/** Result of migrating an old (pre-group) tree: the group tree + a map from each
- *  old editor instance id to the new instance id of its group's active tab (so
- *  the loader can re-point `editorMru`/focus). */
 export type MigrationResult = { tree: LayoutNode; idMap: Record<string, string> }
 
-/** Mint fresh, collision-free editor/group ids during migration so normalization
- *  (idempotent) never re-ids them — keeping `idMap` valid. */
+/** Fresh ids, or the normalization gives new ones and `idMap` is wrong. */
 type Minter = { used: Set<string>; editor: () => string; group: () => string }
 
 function makeMinter(seed: Iterable<string>): Minter {
@@ -1493,9 +1218,6 @@ function getEditorView(views: Record<string, EditorView> | undefined, id: string
   }
 }
 
-/** Expand one old editor instance's `EditorView` into a group: one editor tab per
- *  open tab (tabId verbatim), preview flag on the old previewTab, group activeTab
- *  on the old activeTab. Records `idMap[editorId] = activeTabInstanceId`. */
 function expandEditorView(
   editorId: string, views: Record<string, EditorView> | undefined, minter: Minter, idMap: Record<string, string>,
 ): TabsNode {
@@ -1515,13 +1237,10 @@ function expandEditorView(
   return { kind: 'tabs', id: minter.group(), tabs, activeTab }
 }
 
-/** Is `node` already in the new group shape (a tabs node carrying `tabs[]`)? */
 function isGroupShape(node: Record<string, unknown>): boolean {
   return node.kind === 'tabs' && Array.isArray(node.tabs)
 }
 
-/** Old editor/terminal instance ids in the tree — seeds the id minter so new ids
- *  never collide with preserved ones. */
 function collectOldInstanceIds(node: unknown, out: Set<string>): void {
   const raw = asRecord(node)
   if (raw.kind === 'leaf') {
@@ -1531,12 +1250,8 @@ function collectOldInstanceIds(node: unknown, out: Set<string>): void {
   }
 }
 
-/** Migrate an old (pre-group) desktop tree + the old per-editor `editorViews`
- *  into the group model. PURE + idempotent: a tree already in the group shape is
- *  returned unchanged. An old editor leaf / the old main-tabs `editor` entry
- *  expands into a group of per-file tabs; a terminal leaf becomes a group holding
- *  one terminal tab (its instanceId preserved); the old `tasks` tab is dropped
- *  (no migration of overlay open-state — the user reopens it with Cmd+Shift+T). */
+/** From the layout before the tab groups. A group tree comes back unchanged. The old `tasks` tab
+ * is dropped. */
 export function migrateTreeToGroups(
   oldNode: unknown, oldViews?: Record<string, EditorView>,
 ): MigrationResult {
@@ -1544,7 +1259,6 @@ export function migrateTreeToGroups(
   const seed = new Set<string>()
   collectOldInstanceIds(oldNode, seed)
   const minter = makeMinter(seed)
-  // Dock panels lifted out of an old tabs node (e.g. `tasks`) to graft into the dock.
   const dockGrafts: PanelId[] = []
 
   function transform(input: unknown): LayoutNode | null {
@@ -1558,23 +1272,15 @@ export function migrateTreeToGroups(
         const instanceId = typeof raw.id === 'string' && raw.id.length > 0 ? raw.id : minter.editor()
         return { kind: 'tabs', id: minter.group(), tabs: [{ instanceId, kind: 'terminal' }], activeTab: instanceId }
       }
-      // Dock leaf: keep verbatim. A non-dock panel (e.g. an old `tasks` leaf — tasks
-      // is a group tab now, reopened with Cmd+Shift+T) is dropped.
       if (!isDockPanel(raw.panel)) return null
       const node: LeafNode = { kind: 'leaf', id: typeof raw.id === 'string' ? raw.id : raw.panel, panel: raw.panel }
       if (raw.collapsed === true) node.collapsed = true
       return node
     }
     if (raw.kind === 'tabs') {
-      // Already a group → identity (idempotent). Re-run transform on tabs? No —
-      // a group's tabs are already in the new shape; return as a typed node.
       if (isGroupShape(raw)) {
         return { kind: 'tabs', id: String(raw.id ?? minter.group()), tabs: raw.tabs as GroupTab[], activeTab: typeof raw.activeTab === 'string' ? raw.activeTab : '' }
       }
-      // Old main-tabs node: the `editor` entry becomes this slot's group; other
-      // DOCK panels are lifted to the dock; a missing editor entry yields an
-      // empty group so the working-area slot is preserved. A `tasks` entry is
-      // dropped (tasks is a group tab now, reopened with Cmd+Shift+T).
       const panels = Array.isArray(raw.panels) ? raw.panels.filter(isPanelId) : []
       for (const p of panels) if (isDockPanel(p)) dockGrafts.push(p)
       if (panels.includes('editor')) return expandEditorView('editor', oldViews, minter, idMap)
@@ -1600,8 +1306,6 @@ export function migrateTreeToGroups(
   }
 
   let tree = transform(oldNode) ?? defaultDesktopTree()
-  // Graft any lifted dock panels (e.g. tasks) beside `files` in the dock; the
-  // normalizer drops a duplicate if one already exists.
   for (const panel of dockGrafts) {
     if (hasLeafPanel(tree, panel)) continue
     const target = hasLeafPanel(tree, 'files') ? 'files' : (leafPanelsInOrder(tree)[0] ?? null)
@@ -1616,8 +1320,6 @@ export function migrateTreeToGroups(
   return { tree, idMap }
 }
 
-/** Re-point an old `editorMru` through the migration `idMap`, dropping ids whose
- *  group had no surviving tab. */
 export function mapEditorMru(oldMru: readonly string[] | undefined, idMap: Record<string, string>): string[] {
   if (!Array.isArray(oldMru)) return []
   const out: string[] = []

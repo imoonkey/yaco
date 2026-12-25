@@ -8,8 +8,6 @@ import { FileTypeIcon } from '../../components/fileExplorerIcons'
 import { GIT_COLORS } from '../../components/fileGitColors'
 import { loadDiffHighlighter, mergeSyntaxAndWord, type LineTokenizer } from '../../lib/diffHighlight'
 
-// --- View mode persistence ---
-
 const VIEW_MODE_KEY = 'yaco-diff-viewmode'
 type ViewMode = 'unified' | 'split'
 
@@ -24,8 +22,6 @@ function saveViewMode(mode: ViewMode) {
   try { localStorage.setItem(VIEW_MODE_KEY, mode) } catch { /* noop */ }
 }
 
-// --- Colors ---
-
 const COLORS = {
   addBg: 'color-mix(in srgb, var(--sol-green) 10%, transparent)',
   delBg: 'color-mix(in srgb, var(--sol-red) 10%, transparent)',
@@ -35,15 +31,11 @@ const COLORS = {
   gapBorder: 'var(--sol-border)',
 } as const
 
-// --- Context collapse ---
-
-const CONTEXT_VISIBLE = 3 // show first/last N context lines before collapsing
+const CONTEXT_VISIBLE = 3
 
 function collapseContextRows(rows: DiffRow[]): Array<DiffRow | { kind: 'collapsed'; key: string; count: number; startIndex: number }> {
-  // Find leading and trailing context runs within the hunk
   const result: Array<DiffRow | { kind: 'collapsed'; key: string; count: number; startIndex: number }> = []
 
-  // Identify contiguous context runs
   let i = 0
   while (i < rows.length) {
     if (rows[i].kind !== 'context') {
@@ -52,16 +44,13 @@ function collapseContextRows(rows: DiffRow[]): Array<DiffRow | { kind: 'collapse
       continue
     }
 
-    // Collect contiguous context run
     const runStart = i
     while (i < rows.length && rows[i].kind === 'context') i++
     const runLength = i - runStart
 
     if (runLength <= CONTEXT_VISIBLE * 2 + 1) {
-      // Short run — show all
       for (let j = runStart; j < i; j++) result.push(rows[j])
     } else {
-      // Long run — show first N, collapse middle, show last N
       for (let j = runStart; j < runStart + CONTEXT_VISIBLE; j++) result.push(rows[j])
       const collapsedCount = runLength - CONTEXT_VISIBLE * 2
       result.push({ kind: 'collapsed', key: `collapse-${runStart}`, count: collapsedCount, startIndex: runStart + CONTEXT_VISIBLE })
@@ -72,10 +61,6 @@ function collapseContextRows(rows: DiffRow[]): Array<DiffRow | { kind: 'collapse
   return result
 }
 
-// --- Segment renderer ---
-
-// Plain (non-modified) line: syntax-highlight when a tokenizer is available,
-// otherwise render the raw text.
 function CodeText({ text, tokenize }: { text: string; tokenize: LineTokenizer | null }) {
   if (!tokenize) return <>{text}</>
   return (
@@ -87,7 +72,6 @@ function CodeText({ text, tokenize }: { text: string; tokenize: LineTokenizer | 
   )
 }
 
-// Modified line: layer the word-diff background (`highlight`) under syntax colors.
 function Segments({ segments, highlight, tokenize }: { segments: DiffSegment[]; highlight: string; tokenize: LineTokenizer | null }) {
   if (!tokenize) {
     return (
@@ -121,8 +105,6 @@ function Segments({ segments, highlight, tokenize }: { segments: DiffSegment[]; 
   )
 }
 
-// --- Line number cell ---
-
 function LineNum({ num, style }: { num: number | null; style?: React.CSSProperties }) {
   return (
     <span
@@ -143,8 +125,6 @@ function LineNum({ num, style }: { num: number | null; style?: React.CSSProperti
   )
 }
 
-// --- Unified row ---
-
 const UNIFIED_TEXT: React.CSSProperties = {
   flex: 1,
   minWidth: 0,
@@ -155,8 +135,7 @@ const UNIFIED_TEXT: React.CSSProperties = {
 
 function UnifiedRow({ row, singleCol, tokenize }: { row: DiffRow; singleCol?: 'old' | 'new'; tokenize: LineTokenizer | null }) {
   let bg = ''
-  // When highlighting is active, syntax classes drive the foreground; add/del are
-  // shown by background tint only (otherwise red/green text masks syntax colors).
+  // With syntax colors the text keeps them, and only the background shows added and deleted.
   let color = tokenize ? 'var(--sol-editor-fg)' : 'var(--sol-text-dim)'
   const delColor = tokenize ? 'var(--sol-editor-fg)' : 'var(--sol-red)'
   const addColor = tokenize ? 'var(--sol-editor-fg)' : 'var(--sol-green)'
@@ -164,7 +143,6 @@ function UnifiedRow({ row, singleCol, tokenize }: { row: DiffRow; singleCol?: 'o
   if (row.kind === 'added') { bg = COLORS.addBg; color = addColor }
   else if (row.kind === 'deleted') { bg = COLORS.delBg; color = delColor }
 
-  // Single-column mode: all-added or all-deleted files only need one line number
   if (singleCol) {
     const num = singleCol === 'new'
       ? (row.kind === 'deleted' ? null : row.kind === 'modified' ? row.newLine : row.newLine)
@@ -231,8 +209,6 @@ function UnifiedRow({ row, singleCol, tokenize }: { row: DiffRow; singleCol?: 'o
   )
 }
 
-// --- Split row ---
-
 const SPLIT_GRID: React.CSSProperties = {
   display: 'grid',
   gridTemplateColumns: '34px minmax(0, 1fr) 1px 34px minmax(0, 1fr)',
@@ -248,7 +224,6 @@ const SPLIT_TEXT: React.CSSProperties = {
 
 function SplitRow({ row, tokenize }: { row: DiffRow; tokenize: LineTokenizer | null }) {
   const placeholderBg = 'var(--sol-base2)'
-  // Syntax classes drive foreground when highlighting; fall back to add/del text colors.
   const ctxColor = tokenize ? 'var(--sol-editor-fg)' : 'var(--sol-text-dim)'
   const delColor = tokenize ? 'var(--sol-editor-fg)' : 'var(--sol-red)'
   const addColor = tokenize ? 'var(--sol-editor-fg)' : 'var(--sol-green)'
@@ -289,7 +264,6 @@ function SplitRow({ row, tokenize }: { row: DiffRow; tokenize: LineTokenizer | n
     )
   }
 
-  // modified
   return (
     <div style={SPLIT_GRID}>
       <LineNum num={row.oldLine} style={{ backgroundColor: COLORS.delBg }} />
@@ -304,8 +278,6 @@ function SplitRow({ row, tokenize }: { row: DiffRow; tokenize: LineTokenizer | n
     </div>
   )
 }
-
-// --- Hunk header ---
 
 function HunkHeader({ hunk, isActive }: { hunk: DiffHunk; isActive: boolean }) {
   return (
@@ -327,8 +299,6 @@ function HunkHeader({ hunk, isActive }: { hunk: DiffHunk; isActive: boolean }) {
   )
 }
 
-// --- Inter-hunk gap ---
-
 function InterHunkGap({ lineCount }: { lineCount: number }) {
   return (
     <div className="collapsed-context-fold" style={{ cursor: 'default' }}>
@@ -336,8 +306,6 @@ function InterHunkGap({ lineCount }: { lineCount: number }) {
     </div>
   )
 }
-
-// --- Collapsed context row ---
 
 function CollapsedContextRow({ count, onExpand }: { count: number; onExpand: () => void }) {
   return (
@@ -351,8 +319,6 @@ function CollapsedContextRow({ count, onExpand }: { count: number; onExpand: () 
   )
 }
 
-// --- Compare context type ---
-
 export interface CompareContext {
   base: string
   compare: string
@@ -360,8 +326,6 @@ export interface CompareContext {
   currentPath: string
   onNavigate: (path: string) => void
 }
-
-// --- File list dropdown ---
 
 function FileListDropdown({
   files,
@@ -379,7 +343,6 @@ function FileListDropdown({
   const dropdownRef = useRef<HTMLDivElement>(null)
   const [focusedIdx, setFocusedIdx] = useState(() => files.findIndex(f => f.path === currentPath))
 
-  // Click outside closes
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node) &&
@@ -391,7 +354,6 @@ function FileListDropdown({
     return () => document.removeEventListener('mousedown', handler)
   }, [onClose, anchorRef])
 
-  // Keyboard navigation
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.preventDefault(); onClose(); return }
@@ -407,13 +369,11 @@ function FileListDropdown({
     return () => window.removeEventListener('keydown', handler)
   }, [files, focusedIdx, onNavigate, onClose])
 
-  // Scroll focused item into view
   useEffect(() => {
     const el = dropdownRef.current?.querySelector(`[data-idx="${focusedIdx}"]`)
     el?.scrollIntoView({ block: 'nearest' })
   }, [focusedIdx])
 
-  // Position: below the anchor button
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
   useEffect(() => {
     const anchor = anchorRef.current
@@ -488,8 +448,6 @@ function FileListDropdown({
   )
 }
 
-// --- Toolbar ---
-
 function DiffToolbar({
   parsed,
   viewMode,
@@ -563,7 +521,6 @@ function DiffToolbar({
         flexShrink: 0,
       }}
     >
-      {/* Compare context */}
       {compareContext && (
         <>
           <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 'var(--text-ui-sm)', color: 'var(--sol-text-dim)', marginRight: 10 }}>
@@ -576,7 +533,6 @@ function DiffToolbar({
         </>
       )}
 
-      {/* Stats */}
       <span className="font-semibold" style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '0 10px', fontSize: 'var(--text-ui-sm)' }}>
         <span style={{ color: 'var(--sol-green)' }}>+{parsed.stats.added}</span>
         <span style={{ color: 'var(--sol-red)' }}>-{parsed.stats.deleted}</span>
@@ -584,7 +540,6 @@ function DiffToolbar({
 
       <div className="toolbar-sep" />
 
-      {/* View mode */}
       {!isMobile && (
         <>
           <span style={{ display: 'flex', margin: '0 10px' }}>
@@ -603,10 +558,8 @@ function DiffToolbar({
         </>
       )}
 
-      {/* Spacer */}
       <span style={{ flex: 1 }} />
 
-      {/* File navigation (compare mode) */}
       {compareContext && fileCount > 0 && (
         <>
           <span style={{ display: 'flex', alignItems: 'center', gap: 3, marginRight: 10 }}>
@@ -640,7 +593,6 @@ function DiffToolbar({
         </>
       )}
 
-      {/* Hunk navigation */}
       <span style={{ display: 'flex', alignItems: 'center', gap: 3, marginLeft: 10 }}>
         <button style={navBtnStyle} onClick={onPrev} disabled={hunkCount === 0} aria-label="Previous change">&#8593;</button>
         <button style={navBtnStyle} onClick={onNext} disabled={hunkCount === 0} aria-label="Next change">&#8595;</button>
@@ -664,11 +616,8 @@ function DiffToolbar({
   )
 }
 
-// --- Main DiffTab component ---
-
 interface DiffPlace { raw: string | null; scrollTop: number; hunk: number; contexts: Set<string> }
-/** Where the user left each diff. The pane of a phone, and a tab behind another, are not
- *  mounted. */
+/** Where the user left each diff. The pane of a phone, and a tab behind another, are not mounted. */
 const places = new Map<string, DiffPlace>()
 const KEPT_PLACES = 20
 
@@ -713,19 +662,15 @@ export function DiffTab({
   }, [placeKey, raw, activeHunkIndex, expandedContexts])
   useEffect(keepPlace, [keepPlace])
 
-  // Resolve a syntax-highlight tokenizer for this file; null until loaded or for
-  // unsupported languages, in which case rows render as plain text. The reset to
-  // null on file change happens in the render-time block below.
   useEffect(() => {
     let alive = true
     loadDiffHighlighter(parsed.path).then(fn => {
-      // Store the function via updater form so React doesn't call it as a reducer.
+      // Through an updater, or React calls the function itself as one.
       if (alive) setTokenize(() => fn)
     })
     return () => { alive = false }
   }, [parsed.path])
 
-  // Mobile always uses unified
   const effectiveMode = isMobile ? 'unified' : viewMode
 
   const handleViewMode = (mode: ViewMode) => {
@@ -733,20 +678,17 @@ export function DiffTab({
     saveViewMode(mode)
   }
 
-  // Reset hunk selection when the parsed diff changes (adjust state during render).
   const [prevParsed, setPrevParsed] = useState(parsed)
   if (parsed !== prevParsed) {
     setPrevParsed(parsed)
     setActiveHunkIndex(0)
     setExpandedContexts(new Set())
-    // Drop the previous file's tokenizer so a stale language can't highlight the
-    // new file before the effect reloads the right one.
+    // Or the old language colors the new file until the effect has loaded.
     if (parsed.path !== prevParsed.path) setTokenize(null)
   }
 
   const hunkCount = parsed.hunks.length
 
-  // All-added or all-deleted files only need one line number column
   const singleCol: 'old' | 'new' | undefined =
     parsed.status === 'added' ? 'new' : parsed.status === 'deleted' ? 'old' : undefined
 
@@ -771,7 +713,6 @@ export function DiffTab({
     })
   }, [hunkCount, scrollToHunk])
 
-  // File navigation (compare mode)
   const currentFileIdx = compareContext?.files.findIndex(f => f.path === compareContext.currentPath) ?? -1
 
   const navigatePrevFile = useCallback(() => {
@@ -784,11 +725,10 @@ export function DiffTab({
     compareContext.onNavigate(compareContext.files[currentFileIdx + 1].path)
   }, [compareContext, currentFileIdx])
 
-  // j/k keyboard navigation for hunks, [ / ] for files
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      // Only handle when focus is inside this diff tab (or nowhere), so a
-      // background diff never steals keys from editors in other panes
+      // Only with the focus in this diff or nowhere: a diff behind must not take keys from another
+      // pane.
       const root = rootRef.current
       const target = e.target as HTMLElement
       if (!root || !(target === document.body || root.contains(target))) return
@@ -820,7 +760,6 @@ export function DiffTab({
     })
   }, [])
 
-  // Binary placeholder
   if (parsed.mode === 'binary') {
     return (
       <div className="flex flex-col items-center justify-center h-full gap-2" style={{ color: 'var(--sol-text)' }}>
@@ -831,7 +770,6 @@ export function DiffTab({
     )
   }
 
-  // Empty diff
   if (hunkCount === 0) {
     return (
       <div className="flex flex-col items-center justify-center h-full gap-2" style={{ color: 'var(--sol-text)' }}>
@@ -873,7 +811,6 @@ export function DiffTab({
         {parsed.hunks.map((hunk, hunkIdx) => {
           const isActive = hunkIdx === activeHunkIndex
 
-          // Compute inter-hunk gap
           let gapLines = 0
           if (hunkIdx > 0) {
             const prev = parsed.hunks[hunkIdx - 1]
@@ -881,7 +818,6 @@ export function DiffTab({
             gapLines = hunk.newStart - prevEnd
           }
 
-          // Collapse long context runs within hunk
           const displayRows = collapseContextRows(hunk.rows)
 
           return (
@@ -894,7 +830,6 @@ export function DiffTab({
               {displayRows.map(item => {
                 if ('count' in item && item.kind === 'collapsed') {
                   if (expandedContexts.has(item.key)) {
-                    // Render the hidden rows
                     return hunk.rows
                       .slice(item.startIndex, item.startIndex + item.count)
                       .map(row => (

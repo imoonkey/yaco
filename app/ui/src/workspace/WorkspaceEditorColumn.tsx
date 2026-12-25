@@ -1,10 +1,3 @@
-// WorkspaceEditorColumn — the editor BODY (design: VSCode Tab Groups / vt-bodies).
-//
-// Under the flat tab-group model an editor instance IS a single tab; the GROUP
-// owns the tab strip (file/diff names, dirty dots, close ×, split). So this body
-// renders only: breadcrumbs and the editor area for the ONE active file/diff. It
-// holds no `openTabs` list and no per-editor tab bar; desktop group actions live in
-// `GroupTabBar`, while mobile actions live in `MobilePanelProjection`'s tab row.
 import { useCallback } from 'react'
 import { isDiffTab, isFileTab, type FileState, type PreviewMode, type SplitDirection, type EditorTabView } from '../hooks/workspaceTypes'
 import { WorkspaceBreadcrumbs } from './WorkspaceBreadcrumbs'
@@ -17,7 +10,6 @@ import type { CompareContext } from './diff/DiffTab'
 import type { JumpRequest } from './context'
 
 export interface WorkspaceEditorColumnProps {
-  // The single file/diff this editor instance shows (its tab's tabId), or null.
   activeTab: string | null
   conflictTabs: Set<string>
   files: Record<string, FileState>
@@ -32,8 +24,6 @@ export interface WorkspaceEditorColumnProps {
   // Absolute root the file paths are relative to (the worktree, else the project).
   rootPath: string
   compareContext?: CompareContext
-  // Per-instance identity (design: §B). Stamps the in-editor self-jump so only this
-  // pane consumes it.
   instanceId: string
   onSetView: (patch: Partial<EditorTabView>) => void
   onSaveFile: (path: string, content: string) => Promise<{ conflict: boolean }>
@@ -45,8 +35,6 @@ export interface WorkspaceEditorColumnProps {
   onNavigateToFile: (path: string) => void
   onNavigateDir: (dir: string) => Promise<void>
   onFocusEditor: () => void
-  // Closes THIS instance's tab (the editor's Cmd+W / close request); the group tab
-  // bar owns the strip-level close.
   onCloseTab: () => void
 }
 
@@ -63,7 +51,6 @@ export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
 
   const { previewMode, splitDirection, splitSize, autocompleteEnabled } = layout
 
-  // Derive from activeTab (the tab's tabId).
   const activeFilePath = isFileTab(activeTab) ? activeTab : null
   const activeDiffTab = isDiffTab(activeTab)
   const isMd = !!activeFilePath && isMarkdownFile(activeFilePath)
@@ -81,8 +68,7 @@ export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
 
   const handleActivateLine = useCallback((line: number) => {
     if (!activeFilePath) return
-    // Stamp this pane's instanceId so the go-to-line is consumed only here
-    // (design: §B — the last bare jumpRequest producer).
+    // Only this pane takes the jump: the file can be open in two.
     onSetJumpRequest({ key: Date.now(), path: activeFilePath, line: clampLine(line), scroll: false, instanceId })
     if (previewMode !== 'split') onSetView({ previewMode: 'edit' })
     onFocusEditor()

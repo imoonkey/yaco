@@ -1,29 +1,13 @@
-// DropOverlay — the editor-grid body drop surface. Wraps a group's body and, during a
-// live pane drag, resolves the pointer to a body zone (`bodyDropZone`) gated by the
-// legality matrix (`legalZones`), renders the half/full highlight for that zone, and on
-// drop performs the structural move:
-//   - an edge zone → a split-drop beside this group
-//       · a tab   → `moveTabToSplit` (a fresh group beside this one, the tab moved in)
-//       · a group → `moveGroup` beside (the whole group relocated into a new split)
-//   - the center  → a merge into this group (a dragged tab joins this group's strip)
-//
-// Region gating falls out of `legalZones`: a non-center body (a sidebar group) yields an
-// empty set for every zone, so the overlay never highlights and the drop is rejected
-// (no `preventDefault` → the browser refuses it). A dock payload is likewise illegal on a
-// body. The geometry only needs the payload KIND, so a tiny `{ kind }` adapter bridges
-// the real `DragPayload` to the pure `DropPayload` shape.
+// `legalZones` is empty outside the center. Without `preventDefault` the browser refuses the drop.
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useDrag, isPaneDrag } from './WorkspaceDragContext'
 import type { GroupPlacement, SplitSide } from './context'
 import { bodyDropZone, legalZones, type BodyZone, type Region, type Rect } from './dndGeometry'
 
-// Body-edge zone → the split side the reducer derives an axis from (up/down → column,
-// left/right → row).
 const SIDE_OF: Record<Exclude<BodyZone, 'center'>, SplitSide> = {
   left: 'left', right: 'right', up: 'above', down: 'below',
 }
 
-// The half (edge) / full (center) highlight rect for each zone, as CSS insets.
 const ZONE_BOX: Record<BodyZone, CSSProperties> = {
   center: { inset: 0 },
   left: { left: 0, top: 0, bottom: 0, width: '50%' },
@@ -35,16 +19,12 @@ const ZONE_BOX: Record<BodyZone, CSSProperties> = {
 const toRect = (r: DOMRect): Rect => ({ x: r.left, y: r.top, width: r.width, height: r.height })
 
 export type DropOverlayProps = {
-  /** The group whose body this overlays — the merge / split target. */
   groupId: string
-  /** This group's enforced region; the legality gate is empty outside `center`. */
   region: Region
-  /** Current tab count — a center merge appends the moved tab after the last. */
   tabCount: number
   onMoveTab: (fromGroupId: string, instanceId: string, toGroupId: string, toIndex: number) => void
   onMoveTabToSplit: (fromGroupId: string, instanceId: string, targetGroupId: string, side: SplitSide) => void
   onMoveGroup: (groupId: string, placement: GroupPlacement) => void
-  /** The group body this overlay sits over (absent for an empty group). */
   children?: ReactNode
 }
 
@@ -54,9 +34,7 @@ export function DropOverlay(props: DropOverlayProps) {
   const ref = useRef<HTMLDivElement>(null)
   const [zone, setZone] = useState<BodyZone | null>(null)
 
-  // Resolve the pointer to a LEGAL body zone, or null (no live payload / wrong mime /
-  // an illegal zone for this payload+region). A drop target needs BOTH a live payload
-  // AND our pane mime, so a stray foreign/text-plain drag never lights up.
+  // A foreign drag has no pane mime, so check it and the payload.
   const resolve = (e: React.DragEvent): BodyZone | null => {
     const payload = drag.peek()
     if (!payload || !isPaneDrag(e) || !ref.current) return null
@@ -67,7 +45,7 @@ export function DropOverlay(props: DropOverlayProps) {
   const onDragOver = (e: React.DragEvent) => {
     const z = resolve(e)
     if (!z) { setZone(null); return }
-    e.preventDefault() // accept the drop
+    e.preventDefault()
     setZone(z)
   }
 
@@ -83,7 +61,7 @@ export function DropOverlay(props: DropOverlayProps) {
     const payload = drag.peek()
     if (!payload) return
     if (z === 'center') {
-      // Center is legal only for a tab (a group merges via the tab bar's `group` target).
+      // A group merges through the tab bar, not here.
       if (payload.kind === 'tab') onMoveTab(payload.fromGroupId, payload.instanceId, groupId, tabCount)
     } else if (payload.kind === 'tab') {
       onMoveTabToSplit(payload.fromGroupId, payload.instanceId, groupId, SIDE_OF[z])

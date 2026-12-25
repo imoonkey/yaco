@@ -1,16 +1,3 @@
-// GroupTabBar — the working-area group's mixed editor+terminal tab strip.
-//
-// One flat, freely-orderable strip per group: each open file is its own editor
-// tab (file/diff name from its `tabId` + dirty/conflict markers + disambiguation),
-// each terminal its own tab (provider icon + bound session name, or "Terminal"
-// when unbound). Selecting a tab activates it; each tab carries a close ×.
-//
-// The split affordance has direct right/down icon buttons. The shared Split menu
-// stays available from right-click / long-press on those icons, plus the tab-bar
-// empty area and tab title context routes. Within-group drag reorders tabs.
-//
-// Group-native callbacks are wired by `PanelGroup`; session metadata + `isTouch`
-// are read from context here, and `useContextMenu` is instantiated internally.
 import { Fragment, useCallback, useContext, useMemo, useRef, useState } from 'react'
 import { X, AlertTriangle, Columns2, Rows2, FileDiff, ListTodo } from 'lucide-react'
 import { isDiffTab, isFileTab } from '../hooks/workspaceTypes'
@@ -32,60 +19,30 @@ import { tabInsertIndex, legalZones, type Rect, type Region } from './dndGeometr
 import { InsertionMarker } from './InsertionMarker'
 
 export type GroupTabBarProps = {
-  /** The group's structural node id — the target for select/close/split/move. */
   groupId: string
-  /** The group's enforced region. The split affordance is offered only in `center`
-   *  (a split on a sidebar group would just merge), and the tab-bar drop legality
-   *  (`legalZones` on the `group` target) is region-scoped. */
   region: Region
-  /** The group's ordered, mixed editor+terminal tabs (interleaved). */
   tabs: GroupTab[]
-  /** The active tab's instanceId, or '' for an empty group. */
   activeTab: string
-  /** True when this is the active/open-target group: its tab labels render in the
-   *  stronger foreground; inactive groups render dimmer (VSCode group emphasis). */
   isActiveGroup: boolean
-  /** instanceId → bound session name for terminal tabs (absent ⇒ unbound "Terminal"). */
   terminalBindings: Record<string, string>
-  /** Underlying file paths open in 2+ editor tabs tree-wide — dirty-close is loss-free for these. */
+  /** Files open in 2 or more tabs: a dirty one closes without a question. */
   pathsOpenElsewhere: ReadonlySet<string>
-  /** Activate a tab in this group (sets the group's active tab + focus). */
   onSelectTab: (instanceId: string) => void
-  /** Close a tab in this group (its file / its terminal pane; the session keeps running). */
   onCloseTab: (instanceId: string) => void
-  /** Split this group to a sibling on `side`; the new group becomes the open target. */
   onSplit: (side: SplitSide) => void
-  /** Move a tab into this group at `toIndex` (the universal tab mover — covers both a
-   *  cross-group move and the within-group reorder, the from===to case). */
   onMoveTab: (fromGroupId: string, instanceId: string, toGroupId: string, toIndex: number) => void
-  /** Pin this group's tab by instance id (clears preview). */
   onPinTab: (instanceId: string) => void
-  /** Relocate a whole dragged group (beside a node, or merged into a group). The tab
-   *  bar drops a group as a MERGE into this group. */
   onMoveGroup: (groupId: string, placement: GroupPlacement) => void
-  /** Close this (empty) group — the "Close Group" context item. */
   onCloseGroup: () => void
-  /** True when this group may be removed (more than one group exists) — gates the
-   *  visible Close Group button on an empty group. The last group is never closable
-   *  (it stays as the one empty working area). */
   canCloseGroup?: boolean
-  /** Focus this (possibly empty) group as the open/close target on a tab-bar click. */
   onActivateGroup: () => void
-  /** Discard a file's draft (→ clean) on an explicit dirty-close of its last view. */
   onDiscardDirty: (path: string) => void
-  /** Save an editor file tab by tab id. No-op for diff/terminal tabs. */
   onSaveTab?: (tabId: string) => void
-  /** The active editor tab's view prefs + setters — renders the right-aligned editor
-   *  actions (suggestions sparkle + preview-mode toggle) when an editor tab is active.
-   *  `previewMode`/`splitDirection` are the ACTIVE tab's per-tab view; `onSetView`
-   *  patches that tab. `autocompleteEnabled`/`onSetAutocomplete` are the GLOBAL
-   *  suggestion pref. Omitted in isolation tests (no editor actions render then). */
   editorPrefs?: { previewMode: PreviewMode; splitDirection: SplitDirection; autocompleteEnabled: boolean }
   onSetView?: (patch: Partial<EditorTabView>) => void
   onSetAutocomplete?: (enabled: boolean) => void
 }
 
-// 28px high bar, matching the editor tab strip the group replaces.
 const BAR_STYLE: React.CSSProperties = {
   height: 32, borderBottom: '1px solid var(--sol-border)',
 }
@@ -96,8 +53,6 @@ const SPLIT_BTN_STYLE: React.CSSProperties = {
   cursor: 'pointer', background: 'transparent', color: 'var(--sol-text-dim)',
 }
 
-// Split U/D/L/R — left/right become a row split, up/down a column split (the
-// reducer derives the axis from `side`).
 const SPLIT_ITEMS: { label: string; side: SplitSide }[] = [
   { label: 'Split Up', side: 'above' },
   { label: 'Split Down', side: 'below' },
@@ -112,60 +67,40 @@ export function GroupTabBar(props: GroupTabBarProps) {
     onCloseGroup, canCloseGroup, onActivateGroup, onDiscardDirty, onSaveTab, editorPrefs, onSetView, onSetAutocomplete,
   } = props
 
-  // Dirty/conflict membership is subscribed HERE (the tab-bar leaf), not passed by
-  // PanelGroup — so a clean→dirty flip re-renders only this strip, and a keystroke
-  // (which never touches membership) re-renders nothing in the group wrapper.
+  // Subscribed here and not in PanelGroup, so that only this strip renders again.
   const { dirtyTabs, conflictTabs } = useWorkspaceEditorTabs()
 
   const menu = useContextMenu()
-  // Source + drop handlers use the NON-subscribing controls so a tab/group dragstart
-  // never re-renders this bar synchronously (which would abort the native drag); the
-  // reactive `payload` (drag feedback: dimming, merge hint) is read separately and
-  // only re-renders AFTER the drag has committed.
+  // Without a subscription: a render of this bar inside `dragstart` aborts the drag
+  // (`WorkspaceDragContext`).
   const dragControls = useDragControls()
   const dragPayload = useDrag().payload
   const stripRef = useRef<HTMLDivElement>(null)
-  // Drag feedback over the strip: the insertion index for a tab drop (the marker), and
-  // a merge hint while a whole group hovers (its tabs would append here).
   const [dropIndex, setDropIndex] = useState<number | null>(null)
   const [mergeHint, setMergeHint] = useState(false)
-  // The split affordance is center-only; the right sidebar group can hold one group but
-  // a "split" there would just merge, so it is not offered. An empty group still needs
-  // its menu for Close Group, so bind/render the menu when there is something to show.
   const canSplit = region === 'center'
   const showMenu = canSplit || tabs.length === 0
-  // Session metadata (terminal provider/icon) and the touch flag are global, not
-  // group-scoped — read directly and optionally so the strip still renders in a
-  // structural isolation harness that omits the data/env providers.
+  // Optional: the strip also renders in tests without the providers.
   const sessions = useContext(WorkspaceDataContext)?.sessions.projectSessions ?? []
   const isTouch = useContext(WorkspaceEnvContext)?.viewport.isTouch ?? false
-  // Kind-routing toggle (design: separateKinds) — read the flag + command optionally so
-  // the strip still renders in a structural isolation harness that omits the providers.
   const separateKinds = useContext(WorkspaceLayoutContext)?.panelLayout?.panelState?.separateKinds ?? false
   const toggleSeparateKinds = useContext(WorkspaceCommandsContext)?.toggleSeparateKinds
 
   const [pendingClose, setPendingClose] = useState<{ instanceId: string; tabId: string } | null>(null)
   const [contextTab, setContextTab] = useState<GroupTab | null>(null)
 
-  // Disambiguate same-basename files by their shortest unique parent suffix.
   const disambig = useMemo(
     () => computeDisambigSuffixes(tabs.flatMap((t) => (t.kind === 'editor' ? [t.tabId] : []))),
     [tabs],
   )
 
-  // The active editor tab's tabId (null when a terminal tab / empty group is active) —
-  // gates the right-aligned editor view controls (FIX 4).
   const activeTabNode = tabs.find((t) => t.instanceId === activeTab)
   const activeEditorTabId = activeTabNode && activeTabNode.kind === 'editor' ? activeTabNode.tabId : null
 
-  // The active terminal tab shows an agent, which has a chat view to switch to.
   const activeSession = activeTabNode?.kind === 'terminal' ? terminalBindings[activeTabNode.instanceId] : undefined
   const showsAgent = hasChat(sessions.find((s) => s.name === activeSession)?.provider)
 
-  // Dirty-close confirm (design: §B): the LAST view of a dirty file prompts before
-  // discarding; a file still open in another tab closes immediately (the shared
-  // per-path buffer survives there), as does any terminal tab. Dirty/conflict are
-  // keyed by the underlying PATH, so a diff tab reflects its file's state too.
+  // Asks only for the last view of a dirty file. By path: a diff tab has the state of its file.
   const requestClose = useCallback((tab: GroupTab, e?: React.MouseEvent) => {
     e?.stopPropagation()
     if (tab.kind === 'editor') {
@@ -183,13 +118,7 @@ export function GroupTabBar(props: GroupTabBarProps) {
     onCloseTab(tab.instanceId)
   }, [onCloseTab, onDiscardDirty])
 
-  // The tab strip is ONE drop target (not per-tab): the insertion index comes from the
-  // pointer vs the live tab midpoints (`tabInsertIndex`), so a marker can show exactly
-  // where the tab lands. A drop is accepted only with BOTH a live payload AND our pane
-  // mime, and only when `legalZones` allows it on this region's `group` target (a tab →
-  // {tab}, a group → {center: merge}; both empty outside the center). A tab move is the
-  // universal mover (cross-group AND the from===to within-group reorder); a group is a
-  // merge into this group.
+  // A foreign drag has no pane mime, so check it and the payload.
   const measureTabs = useCallback((): Rect[] => {
     const root = stripRef.current
     if (!root) return []
@@ -214,7 +143,7 @@ export function GroupTabBar(props: GroupTabBarProps) {
       setMergeHint(payload.groupId !== groupId)
       setDropIndex(null)
     } else {
-      clearDropFeedback() // illegal — render no feedback, leave the drop rejected
+      clearDropFeedback()
     }
   }, [dragControls, region, groupId, measureTabs])
 
@@ -230,9 +159,8 @@ export function GroupTabBar(props: GroupTabBarProps) {
     if (payload.kind === 'tab' && zones.has('tab')) {
       e.preventDefault()
       const rawIndex = tabInsertIndex(measureTabs(), e.clientX)
-      // MOVE_TAB removes the source tab BEFORE inserting at toIndex, so a SAME-group
-      // rightward move (source sits left of the visual insertion point) must target one
-      // slot earlier or it lands one too far. Cross-group moves are unaffected.
+      // The tab is removed before the insert, so a move to the right in the same group must aim one
+      // slot earlier.
       const fromIndex = tabs.findIndex((t) => t.instanceId === payload.instanceId)
       const sameGroupRightward = payload.fromGroupId === groupId && fromIndex !== -1 && fromIndex < rawIndex
       onMoveTab(payload.fromGroupId, payload.instanceId, groupId, sameGroupRightward ? rawIndex - 1 : rawIndex)
@@ -245,9 +173,6 @@ export function GroupTabBar(props: GroupTabBarProps) {
 
   const chooseSplit = (side: SplitSide) => { onSplit(side); menu.close() }
 
-  // Feedback shows only while a drag is live; a drag that ends anywhere (drop/cancel)
-  // flips the reactive payload to null and re-renders, clearing the marker/hint without
-  // a cleanup effect.
   const dragging = !!dragPayload
   const showMarkerAt = (i: number) => dragging && dropIndex === i
   const splitMenuHandlers = menu.bind(() => setContextTab(null))
@@ -275,10 +200,6 @@ export function GroupTabBar(props: GroupTabBarProps) {
           const provider = session ? sessions.find((s) => s.name === session)?.provider : undefined
           const label = isEditor ? tabName(tab.tabId) : isTasks ? 'Tasks' : (session || 'Terminal')
           const closeLabel = isEditor ? tabCloseLabel(tab.tabId) : isTasks ? 'Close tasks' : 'Close terminal'
-          // VSCode group emphasis (FIX C): the ACTIVE group reads in a strong
-          // foreground at medium weight (its active tab strongest, the rest standard);
-          // INACTIVE groups are uniformly muted in a distinctly fainter token — so it
-          // is obvious at a glance which group is active.
           const labelColor = isActiveGroup
             ? (isActive ? 'var(--sol-text-dark)' : 'var(--sol-text)')
             : 'var(--sol-text-faint)'
@@ -335,10 +256,7 @@ export function GroupTabBar(props: GroupTabBarProps) {
           )
         })}
         {showMarkerAt(tabs.length) && <InsertionMarker />}
-        {/* The empty/background area is the WHOLE-GROUP drag source (mirrors VSCode
-            "drag the tabs container") — distinct from a tab drag because tabs are
-            sibling elements, so a tab dragstart never originates here. A left-click
-            still focuses this group; a right-click opens the same Split menu. */}
+        {/* Tabs are siblings of this area, so the drag of a tab never starts here. */}
         <div className="flex-1 self-stretch flex items-center" style={{ minWidth: 32 }}
           draggable={!isTouch}
           onDragStart={(e) => dragControls.start(e, { kind: 'group', groupId })}
@@ -375,9 +293,6 @@ export function GroupTabBar(props: GroupTabBarProps) {
             <Rows2 size={13} aria-hidden="true" />
           </button>
         )}
-        {/* An empty group offers a VISIBLE Close Group button (FIX B) so the source
-            group left behind by a terminal split-move is obviously closable — not
-            only via the right-click menu. The last group is never closable. */}
         {tabs.length === 0 && canCloseGroup && (
           <button type="button" onClick={onCloseGroup}
             data-testid="close-group" title={isActiveGroup ? withKeys('Close group', KEYS.close) : 'Close group'} aria-label="Close group"

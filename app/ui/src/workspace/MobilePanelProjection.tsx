@@ -1,23 +1,3 @@
-// MobilePanelProjection — the mobile flexible-panel renderer (engine: 'tree').
-//
-// Design (phase 6 / mobile-panel-projection): mobile keeps the current four-pane
-// interaction model — browse / editor / tasks / terminal — but projects it
-// through the SAME `PanelHost` + registry the desktop tree uses, instead of the
-// hardcoded slots of the legacy `WorkspaceLayout` mobile branch. The pane set and
-// the browse-dock membership come from the registry's mobile dock metadata
-// (`mobileDockPanels`), so adding/moving a mobile panel is a registry edit.
-//
-// What stays MOBILE-specific (and out of the desktop tree renderer): the
-// safe-area insets, the portrait `PaneSwitch` vs landscape `LandscapeNav`, and
-// the notification-bell + usage + theme-toggle placement. This file owns that chrome.
-//
-// Active-pane model: the projection reads the model field
-// `panelLayout.mobile.activeDock` (a `MobileDock`), mirroring how
-// `DesktopPanelTreeLayout` reads `panelLayout.desktop` rather than the flat
-// layout. Pane switches still flow through the app's single `setMobilePane`
-// write path (a `MobilePane`); the provider mirrors that onto `activeDock`. The
-// `MobileDock` ⇄ `MobilePane` conversion is the only place the two vocabularies
-// meet (`mobileDockToPane` for the switch UI, the provider's mirror for writes).
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Sun, Moon, X, AlertTriangle, FileDiff } from 'lucide-react'
 import { PaneSwitch } from '../components/PaneSwitch'
@@ -47,10 +27,8 @@ export type MobilePanelProjectionProps = {
   onInteractionCapture: () => void
 }
 
-// Portrait pane-switcher options, in mobile dock order. Ids are `MobilePane`
-// (the value `PaneSwitch`/`setMobilePane` speak); labels match `LandscapeNav` so
-// either chrome names the panes identically. Labels only — a phone header holds
-// four labelled segments OR labels plus glyphs, not both.
+// Labels only: a phone header has no room for four labels with icons. The same names as in
+// `LandscapeNav`.
 const PANE_OPTIONS: { id: MobilePane; label: string }[] = [
   { id: 'files', label: 'Browse' },
   { id: 'editor', label: 'Editor' },
@@ -58,10 +36,8 @@ const PANE_OPTIONS: { id: MobilePane; label: string }[] = [
   { id: 'terminal', label: 'Terminal' },
 ]
 
-// Per-browse-panel mobile section chrome: an expanded section shares the free height
-// (projects stays content-sized), but keeps its header and about five rows (more for the sessions),
-// and the pane scrolls when they do not all fit. A collapsed section is header-only (`shrink-0`). The collapse flag itself comes from the tree leaf, so
-// browse-dock collapse shares one source with the desktop tree.
+// An expanded section shares the free height but keeps its header and about five rows (more for the
+// sessions); the pane scrolls when they do not all fit.
 const SHARED_SECTION = 'flex-[1_0_160px] min-h-0 flex flex-col'
 const BROWSE_CHROME: Record<string, { expanded: string; body: string }> = {
   projects: { expanded: 'shrink-0 flex flex-col', body: 'shrink-0' },
@@ -72,9 +48,7 @@ const BROWSE_CHROME: Record<string, { expanded: string; body: string }> = {
 
 const COLLAPSED_CONTAINER = 'shrink-0 flex flex-col'
 
-// Landscape safe-area shell: pad the side margins to the inset floor (36px) so the
-// LandscapeNav toggle / right-margin chrome clear the device corners, matching the
-// legacy landscape container.
+// At least 36px, so that the chrome clears the corners of the device.
 const LANDSCAPE_PAD = {
   paddingLeft: 'max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px), 36px)',
   paddingRight: 'max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px), 36px)',
@@ -97,9 +71,7 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
 
   const activeDock = panelLayout.mobile.activeDock
   const activePane = mobileDockToPane(activeDock)
-  // Mobile shows the active editor/terminal instance across the full desktop tree.
-  // A desktop group may live in a sidebar, but session/file clicks on mobile still
-  // activate that instance and the mobile pane must follow it.
+  // From the whole desktop tree: the active instance can be in a group of a sidebar.
   const { activeEditorId, activeTerminalId } = useWorkspaceSelection()
   const tree = panelLayout.desktop
   const editorGroupId = activeEditorId ? groupOf(tree, activeEditorId) : null
@@ -109,7 +81,6 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
     ?? groupEditorTabs[0]?.instanceId
     ?? ''
   const activeEditorTabId = groupEditorTabs.find((t) => t.instanceId === editorInstanceId)?.tabId ?? ''
-  // The mobile editor-actions toggle reflects the active editor tab's PER-TAB view.
   const activeEditorView = editorTabView(groupEditorTabs.find((t) => t.instanceId === editorInstanceId) ?? null)
   const showMobileEditorActions = voice.editor.eligible
     || (!!activeEditorTabId && !isDiffTab(activeEditorTabId))
@@ -120,9 +91,6 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
     ?? groupTerminals[0]?.instanceId
     ?? null
 
-  // The mobile editor tab strip — the active group's editor tabs, switchable +
-  // closable (FIX D). Mobile renders a single instance body, so without this strip a
-  // multi-tab group shows only its active tab with no way to switch between them.
   const editorTabStrip = (
     <MobileEditorTabs
       tabs={groupEditorTabs}
@@ -164,9 +132,6 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
     />
   )
 
-  // Browse-dock section chrome: collapse + body sizing for each framed panel,
-  // read by its `PanelHost` through `PanelChromeContext`. Collapse comes from the
-  // tree leaf (shared with the desktop tree); body classes are the mobile ones.
   const chromeSlots = useMemo(() => {
     const slots: Record<string, PanelChromeSlot> = {}
     for (const leaf of collectFramedLeaves(panelLayout.desktop)) {
@@ -199,7 +164,6 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
           {isLandscape ? (
             <>
               <LandscapeNav activePane={activePane} onPaneChange={setMobilePane} />
-              {/* Notifications, usage and theme — right margin, mirroring the toggle position. */}
               <div className="absolute z-50 flex flex-col items-center gap-1.5" style={{ top: MARGIN_TOP, right: MARGIN_RIGHT, width: 32 }}>
                 {notificationBell}
                 {usageIndicator}
@@ -250,13 +214,6 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
   )
 }
 
-// Project the active dock's panels straight from the registry's mobile dock
-// metadata (`mobileDockPanels`). Only the genuinely dock-specific wrapper chrome
-// lives outside that map — the browse scroll surface + explorer-focus, the editor
-// tab strip + body, and the terminal flex column — so a metadata change to ANY dock
-// (membership or order) changes what projects here, not just the browse dock. The
-// editor/terminal panels render the ACTIVE GROUP's instance ('' editor ⇒ "No file
-// open"; no terminal ⇒ the idle 'terminal' placeholder).
 function ActiveDockPanes({ dock, browseTopRef, onBrowseFocus, editorInstanceId, terminalInstanceId, editorTabStrip }: {
   dock: MobileDock; browseTopRef: RefObject<number>; onBrowseFocus: () => void; editorInstanceId: string; terminalInstanceId: string | null
   editorTabStrip: ReactNode
@@ -276,11 +233,9 @@ function ActiveDockPanes({ dock, browseTopRef, onBrowseFocus, editorInstanceId, 
       </div>
     )
   }
-  // editor: the switchable editor tab strip (FIX D) over the active tab's body.
   if (dock === 'editor') {
     return <>{editorTabStrip}{panels}</>
   }
-  // tasks: unframed panel owns its chrome — no extra wrapper.
   return <>{panels}</>
 }
 
@@ -302,12 +257,7 @@ function BrowsePane({ topRef, onFocus, children }: { topRef: RefObject<number>; 
   )
 }
 
-// Mobile editor tab strip — the active group's editor tabs, switchable + closable.
-// Mobile renders a single instance body (no desktop group tab bar), so without this
-// strip a multi-tab group shows only its active tab with no way to switch (the FIX D
-// regression). Editor tabs only — terminals have their own mobile pane. On touch a
-// clean tab shows its close ×; a dirty tab shows only its dot (no destructive close
-// without a confirm), mirroring the desktop strip's touch behaviour.
+// On touch a dirty tab has only its dot: no close without a question.
 function MobileEditorTabs({ tabs, activeInstanceId, onSelect, onClose, onSave, onCloseWithoutSaving, actions }: {
   tabs: EditorGroupTab[]
   activeInstanceId: string
@@ -317,9 +267,7 @@ function MobileEditorTabs({ tabs, activeInstanceId, onSelect, onClose, onSave, o
   onCloseWithoutSaving: (tab: EditorGroupTab) => void
   actions?: ReactNode
 }) {
-  // Dirty/conflict membership is subscribed HERE (the tab-strip leaf), not passed by
-  // the projection wrapper — so a keystroke (which never flips membership) re-renders
-  // neither the wrapper nor this strip.
+  // Subscribed here, so that a keystroke does not render the strip.
   const { dirtyTabs, conflictTabs } = useWorkspaceEditorTabs()
   const disambig = useMemo(() => computeDisambigSuffixes(tabs.map((t) => t.tabId)), [tabs])
   const menu = useContextMenu()

@@ -17,15 +17,10 @@ import { namesWorktree } from './sessionGroups'
 import type { AgentSession, BlockReason, SessionStatus } from '../types'
 import type { AttentionBadge } from '../hooks/useAttention'
 
-// Indentation geometry for nested (parent → child) sessions. Each child level is
-// indented one step so the dashed guide columns read as a hierarchy. The first
-// column holds the collapse toggle of a parent, the second one the state mark.
 const INDENT_BASE = 0
 const INDENT_STEP = 14
-// Dashed guide column sits centred in the indent step, left of the child icon.
 const GUIDE_OFFSET = 7
 
-// Static style constants extracted from render
 const INACTIVE_COLOR: React.CSSProperties = { color: 'var(--sol-text)' }
 const RENAME_INPUT_STYLE: React.CSSProperties = { borderColor: 'var(--sol-accent)', color: 'inherit' }
 const PIN_ICON_STYLE: React.CSSProperties = { transform: 'rotate(45deg)', transformOrigin: 'center' }
@@ -39,14 +34,12 @@ function stateKind(status: SessionStatus, yourTurn: boolean): StateKind {
   return yourTurn ? 'your-turn' : 'quiet'
 }
 
-// Reason a blocked session is waiting → human-readable badge / a11y text.
 const BLOCK_REASON_LABEL: Record<BlockReason, string> = {
   permission: 'Needs approval',
   question: 'Has a question',
   trust: 'Needs trust review',
 }
 
-/** What a blocked or crashed session says about itself. */
 // eslint-disable-next-line react-refresh/only-export-components
 export function waitLabel(session: AgentSession): string | null {
   if (session.status === 'blocked') return session.blockReason ? BLOCK_REASON_LABEL[session.blockReason] : 'Needs you'
@@ -84,16 +77,12 @@ export function SessionItem({
 }: {
   session: AgentSession
   isActive: boolean
-  /** This session is bound to the FOCUSED terminal (the one you're driving).
-   *  A strict subset of isActive; drives the deeper wash + left accent bar. */
   focused?: boolean
   pinned?: boolean
   dragging?: boolean
   depth?: number
   hasChildren?: boolean
   collapsed?: boolean
-  // Subtree rollup badge (count + worst-tier color), shown only on a collapsed
-  // parent. Never recolors the self-only status dot.
   rollupBadge?: AttentionBadge | null
   /** What the row asks besides its own state: a question beside the work, or that of a child
    *  that a collapsed parent hides. */
@@ -111,14 +100,8 @@ export function SessionItem({
   onPin?: () => void
   onToggleCollapse?: () => void
   onRename?: (newName: string) => void
-  /** Open this session in a NEW terminal beside the active one (1-per-session
-   *  guarded in the command). Undefined → no affordance (e.g. mobile). */
   onOpenBeside?: () => void
-  /** Start a session of `provider` that goes on with the work of this one. */
   onContinue?: (provider: string) => void
-  // Parent-only: ack this session + its whole subtree (clears Ready/REVIEW for
-  // every descendant). Supplied only for sessions with children; the MenuItem
-  // renders only when present.
   onMarkSubtreeRead?: () => void
   onDragStart?: (e: React.DragEvent) => void
   onDragEnd?: () => void
@@ -134,7 +117,7 @@ export function SessionItem({
   useEffect(() => {
     if (renaming && inputRef.current) {
       inputRef.current.focus({ preventScroll: true })
-      // Delay scroll until after mobile keyboard animation (~400ms)
+      // After the animation of the phone keyboard (about 400 ms).
       setTimeout(() => inputRef.current?.scrollIntoView({ block: 'nearest' }), 400)
     }
   }, [renaming])
@@ -157,12 +140,8 @@ export function SessionItem({
     }
   }
 
-  // A placeholder row is the optimistic stand-in shown the instant the user clicks
-  // "new session": its name is still a synthetic `__starting__:<provider>:<n>` id
-  // (the server hasn't returned the real handle). The provider icon + pulsing dot
-  // already say which agent is spinning up, so the visible label is a friendly
-  // "Starting…" until the real session reconciles. (A real server session can also
-  // report 'starting' status with a proper name — that one renders normally.)
+  // The name is still the synthetic id. A real session with the status 'starting' shows its own
+  // name.
   const isPlaceholder = session.name.startsWith(STARTING_SESSION_PREFIX)
   const displayName = isPlaceholder ? 'Starting…' : session.name
   const summary = sanitizeSummary(session.summary, session.name)

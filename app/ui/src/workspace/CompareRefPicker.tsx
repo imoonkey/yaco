@@ -29,7 +29,6 @@ export function CompareRefPicker({ base, compare, onChange, projectName, worktre
         backgroundColor: 'color-mix(in srgb, var(--sol-accent) 3%, var(--sol-bg))',
       }}
     >
-      {/* Base row */}
       <div
         ref={baseRef}
         className="flex items-center h-[22px] cursor-pointer rounded-sm mx-1 mt-1"
@@ -57,7 +56,6 @@ export function CompareRefPicker({ base, compare, onChange, projectName, worktre
         />
       </div>
 
-      {/* Swap button */}
       <div className="flex justify-center h-[14px] items-center">
         <button
           key={swapKey}
@@ -76,7 +74,6 @@ export function CompareRefPicker({ base, compare, onChange, projectName, worktre
         </button>
       </div>
 
-      {/* Compare row */}
       <div
         ref={compareRef}
         className="flex items-center h-[22px] cursor-pointer rounded-sm mx-1 mb-1"
@@ -104,7 +101,6 @@ export function CompareRefPicker({ base, compare, onChange, projectName, worktre
         />
       </div>
 
-      {/* Dropdown for whichever row is open */}
       <RefSearchDropdown
         open={openRow === 'base'}
         anchorRef={baseRef}

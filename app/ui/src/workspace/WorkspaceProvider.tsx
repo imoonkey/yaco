@@ -1,12 +1,3 @@
-// WorkspaceProvider — owns the workspace model and the command surface, and
-// publishes the five workspace contexts (env / data / selection / layout /
-// commands) plus the internal controllers ref.
-//
-// It hosts the single-poller composition through `useWorkspaceData` (one git
-// poller, one sessions poller, one sessions manager) and the cross-cutting
-// commands that the panels consume as pure read-then-command clients. The diff
-// cache, voice, and compare state remain in the renderer; the reveal commands call
-// through the `controllers` ref that FilesPanel registers.
 import {
   useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode,
 } from 'react'
@@ -72,8 +63,6 @@ export type WorkspaceProviderProps = {
   onAddProject: () => void
   onOpenSchedules: () => void
   onMarkAllRead: (projectName: string) => void
-  /** Ack one session's REVIEW watermark (from useAttention) — threaded to the
-   *  sessions resource so a parent's "Mark subtree read" can fan acks out. */
   ackSession: (project: string, sessionName: string) => void
   onVisibilityReport?: (report: WorkspaceVisibilityReport) => void
   attachIntent?: AttachSessionIntent | null
@@ -90,8 +79,6 @@ const NOOP_CONTROLLERS: WorkspaceControllers = {
   drainReveal: () => {},
 }
 
-/** Terminal-tab instance ids actually visible in the layout (not under a hidden
- *  subtree) — the panes whose bound sessions count as visible for mark-read. */
 function visibleTerminalIds(node: LayoutNode, out: string[] = []): string[] {
   if (node.kind === 'tabs') {
     for (const t of node.tabs) if (t.kind === 'terminal') out.push(t.instanceId)
@@ -110,27 +97,19 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     ackSession, onVisibilityReport,
     attachIntent, clearAttachIntent, notificationBell, usageIndicator, children,
   } = props
-  // The attention active-viewing guard (App → useAttention) is fed by the
-  // visibility report below; `ackSession` lets a parent's "Mark subtree read" fan
-  // acks across its descendants (threaded to the sessions resource).
 
   const isMobile = useIsMobile()
   const isLandscape = useIsLandscape()
   const isTouch = useIsTouch()
-  // The worktree id IS its absolute path, so effectivePath is the selected
-  // worktree's path (null → the project root). It scopes only the file/git views.
+  // The id of a worktree IS its absolute path. It scopes only the file and git views.
   const effectivePath = activeWorktree ?? projectPath
 
-  // Centralized tab/layout/file state. projectPath (the project root abspath) keys
-  // the primary drafts bucket + the legacy-drafts migration; worktree selects the
-  // active bucket. Layout/open-tabs stay project-global.
   const ws = useWorkspaceState(projectName, projectPath, worktree)
   const {
     activeGroupId, activeEditorTab, activeEditorTabId, activeSession,
     mobilePane, layout, panelLayout, setPanelLayout, files, filesRef, dirtyTabs, conflictTabs, recentFiles,
     terminalBindings, focusedPane,
     activeEditorId, activeTerminalId,
-    // group dispatchers + resolution
     focusPane, bindTerminal, movePane, moveLeafToEdge,
     splitGroup, openBoundTerminalTab, closeGroupTab, closeGroup, setActiveGroupTab, setActiveGroup,
     openTasksTab,
@@ -140,15 +119,12 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     openFileRouted, previewFileRouted, openDiffRouted, previewDiffRouted,
     openBoundTerminalRouted, openFileAtLineRouted, toggleSeparateKinds,
     resolveTarget, groupForInstance,
-    // file + raw actions
     setMobilePane, updateLayout,
     saveFile, forceSave, acceptDisk, updateFileDraft, updateFileViewport,
     retargetPaths: retargetTabPaths, onDeletePath,
   } = ws
-  // focusTarget is now the focused pane's kind (the reducer owns focusedPane).
   const focusTarget = focusedPane.kind
 
-  // Hot selection state owned here (read everywhere, mutated through commands).
   const [selectedFilePath, setSelectedFilePath] = useState<string | null>(() => (
     isFileTab(activeEditorTabId) ? activeEditorTabId : null
   ))
@@ -156,15 +132,12 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   const [jumpRequest, setJumpRequest] = useState<JumpRequest | null>(null)
   const [showSearch, setShowSearch] = useState(false)
 
-  // Track the active editor tab as the selected explorer path (adjust during render).
   const [prevActiveTabId, setPrevActiveTabId] = useState(activeEditorTabId)
   if (activeEditorTabId !== prevActiveTabId) {
     setPrevActiveTabId(activeEditorTabId)
     if (isFileTab(activeEditorTabId)) setSelectedFilePath(activeEditorTabId)
   }
 
-  // The FilesPanel-registered reveal callback and the
-  // deferred reveal-intent buffer (drained by the Files renderer on registration).
   const controllersRef = useRef<WorkspaceControllers>(NOOP_CONTROLLERS)
   const revealBufferRef = useRef<FileRevealIntent | null>(null)
   const revealKeyRef = useRef(0)
@@ -172,22 +145,15 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     () => ({ controllers: controllersRef, revealBuffer: revealBufferRef }), [],
   )
 
-  // Always-on data owners (single instance; survive section collapse + dock hide,
-  // because the PROVIDER is always mounted — the panel bodies may unmount). The
-  // old screen kept these alive at screen level; the panels now CONSUME them via
-  // WorkspacePanelResourcesContext (with an own-hook fallback for isolation tests).
+  // Owned here because the provider is always mounted: the panel bodies unmount when a section
+  // collapses or the dock hides.
   const fileTreeHook = useFileTree(projectName, worktree)
   const history = useHistory(projectName)
 
-  // After a session kill/rename the sessions resource refreshes history. Stable
-  // callback over a ref so the sessions dep stays calm.
   const historyRefreshRef = useRef(history.refresh)
   useEffect(() => { historyRefreshRef.current = history.refresh })
   const onSessionChange = useCallback(() => { void historyRefreshRef.current() }, [])
 
-  // Latest active instance ids + bindings, mirrored in effects (refs stay out of
-  // render) so the stable command callbacks resolve the active editor/terminal
-  // and the bound terminals without re-subscribing.
   const activeIdsRef = useRef({ editor: activeEditorId, terminal: activeTerminalId })
   const bindingsRef = useRef(terminalBindings)
   useEffect(() => {
@@ -195,18 +161,14 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     bindingsRef.current = terminalBindings
   })
 
-  // Per-session miss-count for the reconcile (design: §C). Seeded once with the
-  // restored bindings at count 1 (a session dead between reloads drops on the
-  // first poll confirming it absent).
+  // Seeded at 1: a session that died between two reloads goes at the first poll without it.
   const missRef = useRef<Map<string, number>>(new Map())
   useEffect(() => {
     missRef.current = new Map(Object.values(terminalBindings).filter(Boolean).map((s) => [s, 1]))
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // setFocusTarget routes a type to the focused pane: editor/terminal resolve to
-  // the active instance; other kinds equal their type (design: §C focusPane). A
-  // terminal focus with no live terminal is refused — never write a dead id.
+  // With no live terminal the focus is refused: never write a dead id.
   const setFocusTarget = useCallback((kind: FocusTarget) => {
     const ids = activeIdsRef.current
     if (kind === 'terminal') {
@@ -217,10 +179,8 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     focusPane(kind, kind === 'editor' ? ids.editor : kind)
   }, [focusPane])
 
-  // Rename rebinds every terminal bound to the old name (the binding outlives the
-  // rename). Also drop the old name from the miss map, so a reconcile poll that
-  // races the rebind can never mistake the renamed-away session for a death.
-  // A name that a terminal shows already gets no second one. The chat draft moves too.
+  // The old name also leaves the miss map, or a poll that races the rebind takes the rename for a
+  // death. A name that a terminal shows already gets no second one.
   const followRenames = useCallback((renames: ReadonlyMap<string, string>, stored: ReadonlyMap<string, string>) => {
     const bindings = Object.entries(bindingsRef.current)
     const bound = new Set(bindings.map(([, session]) => session))
@@ -237,17 +197,13 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     followRenames(renames, renames)
   }, [followRenames])
 
-  // A new session is shown through the create-or-focus-or-bind path (clickSession,
-  // defined below) via a ref, so the sessions resource never no-op binds against
-  // zero terminal panes and then focuses a dead id.
+  // Through a ref to `clickSession`: a plain bind does nothing when there is no terminal pane, and
+  // then a dead id has the focus.
   const attachSessionRef = useRef<(name: string) => void>(() => {})
   const onAttachSession = useCallback((name: string) => { attachSessionRef.current(name) }, [])
 
-  // Session reconcile (design: §C). Per-session miss-count (seeded above): a bound
-  // session absent from the live handles for 2 polls closes its terminal pane(s) →
-  // the session goes to History. It counts answers, not changes of the session list:
-  // the second answer without the session is often equal to the first.
-  // A session that another window or the CLI renamed keeps its terminal and its chat draft.
+  // Two answers without a bound session close its terminal. Counts answers, not changes of the
+  // list: the second answer is often equal to the first.
   const sessionIdsRef = useRef<ReadonlyMap<string, string> | null>(null)
   const reconcileSessions = useCallback((sessions: AgentSession[]) => {
     const stored = loadSessionIds(projectName)
@@ -271,11 +227,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     }
   }, [projectName, closeGroupTab, groupForInstance, followRenames])
 
-  // Single shared resources: one git poller, one sessions poller + manager.
-  // Sessions take the BASE projectPath (new-session cwd), decoupled from the
-  // worktree (design §2: a new interactive session uses the project root, not
-  // the selected worktree). git follows the worktree via the separate `worktree`
-  // arg — effectivePath scopes only the file/git views, never session cwd.
+  // Sessions take the project root, never the worktree: a new session starts there.
   const data = useWorkspaceData({
     projectName, projectPath, worktree,
     onSessionsAnswer: reconcileSessions,
@@ -287,7 +239,6 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   const { liveSessionHandles } = data.sessions
   const sessionsLoaded = data.sessionsLoaded
 
-  // The always-on resources the Files/Sessions panels consume.
   const panelResources = useMemo<WorkspacePanelResources>(() => ({
     fileTree: {
       data: fileTreeHook.data,
@@ -303,10 +254,8 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     history.data, history.loading, history.refresh,
   ])
 
-  // Reveal a path's parent directories in the (provider-owned, always-on) file
-  // tree so an opened/previewed file appears in the explorer. Provider-owned —
-  // not the unmount-prone FilesPanel controller — so reveal works even when the
-  // Explorer is collapsed or the dock is hidden.
+  // Not through the controller of FilesPanel, which unmounts with a collapsed section or a hidden
+  // dock.
   const expandDir = fileTreeHook.expandDir
   const revealParents = useCallback(async (path: string) => {
     const parts = path.split('/')
@@ -315,8 +264,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     }
   }, [expandDir])
 
-  // Latest hot state, mirrored into a ref so command callbacks can read current
-  // values without listing them as deps — keeping the commands object stable.
+  // Read through a ref, so that the commands keep their identity.
   const latestRef = useRef({
     activeSession, activeEditorTabId, focusTarget, showSearch, isMobile,
     liveSessionHandles, layout, mobilePane, panelLayout,
@@ -330,21 +278,14 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     }
   })
 
-  // --- Multi-instance structural + session commands (design: §C table) ---
-  // All read latest state off latestRef so their identity stays stable.
-
   const revealTerminalColumn = useCallback(() => {
     if (latestRef.current.isMobile) setMobilePane('terminal')
     else updateLayout({ showRightPanel: true })
   }, [setMobilePane, updateLayout])
 
-  // clickSession: focus the terminal tab already showing the session — and PROMOTE
-  // it to pinned if it was the group's preview (a session tab behaves like a file
-  // tab: click once = preview, click again = pinned) — else create a NEW PREVIEW
-  // terminal tab bound on create in the target group (flat resolver — a session
-  // click is focus | create; it never rebinds an existing terminal).
+  // A second click pins a preview. It never rebinds an existing terminal.
   const clickSession = useCallback((name: string) => {
-    if (name.startsWith(STARTING_SESSION_PREFIX)) return // optimistic placeholder — no terminal to bind yet
+    if (name.startsWith(STARTING_SESSION_PREFIX)) return
     const action = resolveSessionClick(name, latestRef.current.terminalBindings)
     if (action.kind === 'focus') {
       const groupId = groupForInstance(action.terminalId)
@@ -356,10 +297,8 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     revealTerminalColumn()
   }, [setActiveGroupTab, pinTab, groupForInstance, openBoundTerminalRouted, revealTerminalColumn])
 
-  // openBeside: 1-per-session — focus if shown, else split an empty (non-seeding)
-  // group and create a bound, PINNED terminal tab in it.
   const openBeside = useCallback((name: string) => {
-    if (name.startsWith(STARTING_SESSION_PREFIX)) return // optimistic placeholder — no terminal to bind yet
+    if (name.startsWith(STARTING_SESSION_PREFIX)) return
     const { terminalBindings: bindings } = latestRef.current
     const action = resolveOpenBeside(name, bindings)
     if (action.kind === 'focus') {
@@ -378,22 +317,10 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     return true
   }, [bindTerminal])
 
-  // Point the stable onAttachSession delegate at clickSession (now defined), so the
-  // sessions resource's new-session attach routes through create-or-focus-or-bind.
   useEffect(() => { attachSessionRef.current = clickSession }, [clickSession])
 
-  // Mirror the legacy flat dock/activity visibility onto the panel-layout tree so
-  // the tree renderer (engine: 'tree') can never drift out of step with it. The
-  // flat store is the single source of truth, written by EVERY visibility path
-  // (toggle, file reveal, text-search reveal, terminal reveal, external attach
-  // intent); syncing the tree from that one source here means none of those paths
-  // has to know about the tree. useLayoutEffect applies the sync before paint, so
-  // the tree never shows a stale frame, and the setters return the same layout
-  // when already in the desired state, so an unchanged flag commits nothing.
-  // Measure the live root-row width (the workspace area, invariant to sidebar
-  // visibility) so the visibility mirror can scale the center interior
-  // proportionally across a show/hide — the toggle analogue of the drag path's
-  // `containerBasis`. Read from the committed DOM; 0 when unmounted → no scaling.
+  // The flat flags lead, and the tree follows here before the paint, so no path that shows a
+  // sidebar has to know the tree. 0 when unmounted: no scaling.
   const rootElement = useCallback((): HTMLElement | null => {
     if (typeof document === 'undefined') return null
     const id = latestRef.current.panelLayout.desktop.id
@@ -409,19 +336,9 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     setPanelLayout((prev) => modelSetActivityVisible(prev, layout.showRightPanel, measureRootWidth()))
   }, [layout.showRightPanel, setPanelLayout, measureRootWidth])
 
-  // Proportional viewport relayout: keep every region's share of the viewport
-  // constant when the window/display changes size (e.g. an external monitor is
-  // disconnected). The root split is flex-sized by the viewport, so the tree's
-  // fixed `basis` values must be rescaled to the live size — done from the layout's
-  // `refSize` (the size those bases were last sized for). The synchronous pre-paint
-  // `apply()` corrects a project switch before it can flash stale fixed px
-  // (Workspace remounts per project — not per worktree — so this effect re-runs then);
-  // the rAF-coalesced ResizeObserver handles subsequent live resizes. `isMobile` is a
-  // dep because the mobile/desktop breakpoint swaps the desktop root in place (no
-  // remount), so the effect must re-run to (re)attach the observer to the live
-  // root — and skip entirely on mobile, which has no sized desktop tree. Provider-
-  // private — only this observer drives it. No loop: relayout changes child bases,
-  // never the observed root's own (viewport-driven) size.
+  // Before the paint, or a project switch shows the old sizes. `isMobile` is a dep: the breakpoint
+  // swaps the root without a remount. No loop: the relayout never changes the size of the observed
+  // root.
   useLayoutEffect(() => {
     if (isMobile) return
     const el = rootElement()
@@ -438,16 +355,8 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     return () => { observer.disconnect(); if (raf != null) cancelAnimationFrame(raf) }
   }, [isMobile, rootElement, setPanelLayout])
 
-  // The reverse reconcile: sidebar/edge DnD mutates the TREE directly (an edge
-  // reveal adds a sidebar; dragging out the last dock empties one), so the flat
-  // flags must follow. It reconciles a side FROM the tree ONLY when that flag held
-  // STEADY since the last run. A side whose flag just changed is owned by the
-  // forward mirror (flag→tree) for this commit — the tree this effect sees is the
-  // pre-mirror frame, so writing it back would revert the flip and fight the
-  // forward mirror one render out of phase forever (React "Maximum update depth").
-  // This includes flag-only commits (the flags are deps), so `lastMirroredFlags`
-  // advances every render — a later DnD on a side the reverse itself last wrote is
-  // still recognized as a steady-flag tree move, not a stale mismatch.
+  // Only a side whose flag did not change since the last run: a changed flag belongs to the mirror
+  // above. Else the two effects revert each other forever ("Maximum update depth").
   const lastMirroredFlags = useRef({ left: layout.showSidebar, right: layout.showRightPanel })
   useLayoutEffect(() => {
     const vis = sidebarVisibility(panelLayout.desktop)
@@ -459,25 +368,12 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     lastMirroredFlags.current = { left: nextLeft, right: nextRight }
   }, [panelLayout.desktop, layout.showSidebar, layout.showRightPanel, updateLayout])
 
-  // Mirror the legacy mobile pane onto the panel-layout tree's `mobile.activeDock`
-  // (design: Persistence Shape). The flat `mobilePane` is the single source — every
-  // pane switch (PaneSwitch/LandscapeNav, open-file → editor, attach → terminal,
-  // reveal → browse) already writes it through `setMobilePane`, so syncing the dock
-  // from that one source here means `MobilePanelProjection` (engine: 'tree') and the
-  // persisted `activeDock` track it without touching any call site, exactly like the
-  // dock/activity visibility mirrors above. `setActiveDock` returns the same layout
-  // when already on that dock, so an unchanged pane commits nothing.
+  // `mobilePane` leads, and the tree follows here.
   useLayoutEffect(() => {
     setPanelLayout((prev) => modelSetActiveDock(prev, mobilePaneToDock(mobilePane)))
   }, [mobilePane, setPanelLayout])
 
-  // --- Cross-component effects ---
-  // Report the active-viewing target to App's attention guard (design §C): the
-  // session bound to the ACTIVE terminal, marked visible only when that terminal
-  // pane is actually on screen. A terminal can be moved out of the activity column
-  // (or shown while it is hidden), so visibility is read from the tree — not the
-  // legacy `showRightPanel` flag. `activeSession` is the derived single value
-  // (`terminalBindings[activeTerminalId]`), so it tracks the focused terminal.
+  // From the tree and not from `showRightPanel`: a terminal can be outside the right sidebar.
   const terminalVisible = useMemo(() => {
     if (!activeTerminalId) return false
     return isMobile
@@ -492,8 +388,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   useEffect(() => {
     if (!attachIntent || !clearAttachIntent) return
     if (attachIntent.projectName !== projectName) return
-    // Wait for the first sessions poll before deciding — clearing the intent
-    // against an unloaded poller would drop the attach request entirely.
+    // Before the first poll the list is empty, and the intent would be lost.
     if (!sessionsLoaded) return
     if (liveSessionHandles.has(attachIntent.sessionName)) {
       showChatEnd(attachIntent.sessionName) // What is new is at the end.
@@ -501,8 +396,8 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
       clearAttachIntent()
       return
     }
-    // A page that comes back from the background has an old list: the tapped session
-    // can be newer. The refresh on wake brings it, so give up only after a while.
+    // A page that comes back from the background has an old list: the tapped session can be newer.
+    // The refresh on wake brings it, so give up only after a while.
     const timer = setTimeout(() => {
       toast(`Cannot find the session ${attachIntent.sessionName}`)
       clearAttachIntent()
@@ -510,10 +405,6 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     return () => clearTimeout(timer)
   }, [attachIntent, clearAttachIntent, projectName, sessionsLoaded, liveSessionHandles, clickSession])
 
-  // --- Raw passthroughs (drive the unchanged renderer + keyboard) ---
-  // The active-resolving variants target the resolved group; the (*In) variant
-  // targets a specific tab instance's group. Tab id → instance is
-  // resolved against the live tree at call time.
   const activeGroupTabInstance = useCallback((tabId: string): { groupId: string; instanceId: string } | null => {
     const groupId = resolveTarget()
     const t = editorTabsInGroup(latestRef.current.panelLayout.desktop, groupId).find((x) => x.kind === 'editor' && x.tabId === tabId)
@@ -539,21 +430,12 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     groupForInstance, filesRef,
   ])
 
-  // --- Commands ---
-  // Implicit opens dispatch a reducer-owned routed action (the reducer resolves the
-  // kind-aware target group + creates one if needed, atomically); the thin wrappers
-  // here own only the PATH-keyed follow-ups — selection + mobile pane (the routed
-  // helpers in useWorkspaceState already ride the fetch + MRU). Tasks is a dock leaf
-  // now, so there is no main-region flip.
-
   const openFile = useCallback((path: string) => {
     openFileRouted(path)
     setSelectedFilePath(path)
     setMobilePane('editor')
   }, [openFileRouted, setMobilePane])
 
-  // previewFile is the quick-open select path: open it as a routed preview tab;
-  // the explorer loads the file's parents in the background.
   const previewFile = useCallback((path: string) => {
     previewFileRouted(path)
     setSelectedFilePath(path)
@@ -561,10 +443,8 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     void revealParents(path)
   }, [previewFileRouted, revealParents, setMobilePane])
 
-  // openFileAtLine stays command-resolved (design: Synchronous results): the routed
-  // helper resolves the editor home via the PURE resolver and RETURNS the opened
-  // instanceId, so the jump stamps exactly that tab — the same path can be two tabs
-  // sharing one buffer, and only the opened one must consume the go-to-line.
+  // The jump names the opened instance: two tabs can share the buffer of one path, and only this
+  // one may take the jump.
   const openFileAtLine = useCallback((path: string, line: number) => {
     const instanceId = openFileAtLineRouted(path)
     setSelectedFilePath(path)
@@ -573,9 +453,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     if (instanceId) setJumpRequest({ key: Date.now(), path, line, instanceId })
   }, [openFileAtLineRouted, revealParents, setMobilePane])
 
-  // openDiff follows preview-tab semantics only. It deliberately does not reveal
-  // or select the underlying file in Explorer; the Changes row path shortcut owns
-  // that separate navigation.
+  // Does not reveal the file in the Explorer.
   const openDiff = useCallback((path: string, opts?: { preview?: boolean; base?: string; compare?: string }) => {
     const tabId = diffTabId(path, opts?.base, opts?.compare)
     const pinned = opts?.preview === false
@@ -603,15 +481,12 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     if (hit) closeGroupTab(hit.groupId, hit.instanceId)
   }, [closeGroupTab, activeGroupTabInstance])
 
-  // selectTab acts on `id` when given (a pane's own tab), else the active editor tab.
   const selectTab = useCallback((tab: string, id?: string) => {
     if (id) { setActiveGroupTab(groupForInstance(id), id) }
     else { const hit = activeGroupTabInstance(tab); if (hit) setActiveGroupTab(hit.groupId, hit.instanceId) }
     if (isFileTab(tab)) setSelectedFilePath(tab)
   }, [setActiveGroupTab, groupForInstance, activeGroupTabInstance])
 
-  // openToSide: split the focused group to an empty (non-seeding) sibling and open
-  // `path` there.
   const openToSide = useCallback((path: string, side: SplitSide = 'right') => {
     if (!isFileTab(path)) return
     const newGroupId = splitGroup(resolveTarget(), side, false)
@@ -638,21 +513,16 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     })
   }, [onDeletePath])
 
-  // closePane closes a pane's tab (the tab IS the instance now); the session keeps
-  // running for a terminal tab. `passive`: it closes with no act of the user.
+  // The session keeps running. `passive`: it closes with no act of the user.
   const closePane = useCallback((id: string, passive?: boolean) => {
     closeGroupTab(groupForInstance(id), id, passive)
   }, [closeGroupTab, groupForInstance])
 
-  // Pin a pane's tab (clear preview) — the terminal body calls this on interaction
-  // so a previewed terminal becomes permanent, mirroring the editor's promote-on-edit.
   const pinFocusedTab = useCallback((id: string) => {
     pinTab(groupForInstance(id), id)
   }, [pinTab, groupForInstance])
 
-  // Deferred reveal: record the latest intent, reveal the Files surface, and ask
-  // the registered controller to drain it. A controller that mounts/becomes
-  // visible later drains the buffered intent on registration instead of losing it.
+  // Buffered: a Files panel that is not mounted yet drains it when it registers.
   const recordReveal = useCallback((kind: 'file' | 'folder', path: string) => {
     revealKeyRef.current += 1
     revealBufferRef.current = { kind, path, key: revealKeyRef.current }
@@ -672,10 +542,8 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
 
   const showQuickOpen = useCallback(() => { setShowSearch(true) }, [])
 
-  // Tasks is a singleton working-area tab now. `mainShowsTasks` means the tasks
-  // tab is the FOCUSED surface — NOT merely that one exists somewhere — so Cmd+W
-  // from an editor group never closes a tasks tab living elsewhere. Mobile keeps
-  // the 4-pane dock projection.
+  // The FOCUSED surface, not only an open tab: Cmd+W in an editor must not close the tasks tab of
+  // another group.
   const mainShowsTasks = useCallback((): boolean => {
     const { isMobile: mobile, mobilePane: pane, focusTarget: focus } = latestRef.current
     return mobile ? pane === 'tasks' : focus === 'tasks'
@@ -687,7 +555,6 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     if (g) closeGroupTab(g, TASKS_INSTANCE_ID)
   }, [setMobilePane, closeGroupTab])
 
-  /** Open the tasks in the group, or show them where they are. */
   const showTasks = useCallback((groupId: string) => {
     const tree = latestRef.current.panelLayout.desktop
     const g = groupOf(tree, TASKS_INSTANCE_ID)
@@ -699,10 +566,8 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     }
   }, [updateLayout, openTasksTab, setActiveGroupTab])
 
-  // Cmd+Shift+T — "无则建 / 有则聚焦或关闭": absent → create+focus; present &
-  // focused → close; present & unfocused → activate + focus (revealing a hidden
-  // right sidebar so focusing the tab never disables editor voice with no visible
-  // tasks surface — the same policy terminals follow).
+  // Absent: open. Focused: close. Else focus it, and show a hidden right sidebar, or a tab that
+  // nobody sees has the focus.
   const toggleTasks = useCallback(() => {
     if (latestRef.current.isMobile) {
       if (mainShowsTasks()) setMobilePane('editor'); else setMobilePane('tasks')
@@ -714,18 +579,13 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   const closeFocusedSurface = useCallback((): boolean => {
     const { showSearch: search, focusTarget: focus, activeEditorTabId: tab, activeTerminalId: tid, activeGroupId: gid, panelLayout: pl } = latestRef.current
     if (search) { setShowSearch(false); return true }
-    // An activated EMPTY group (e.g. the source left behind after a terminal split
-    // MOVED its only tab into the new group): Cmd+W closes that empty group itself,
-    // NOT the focused tab living in another group. ensureFirstGroup keeps the last
-    // group, so this never strands the working area.
+    // Cmd+W on an active EMPTY group closes that group, not the focused tab of another one.
     if (gid && groupCount(pl.desktop) > 1 && tabsInGroup(pl.desktop, gid).length === 0) {
       closeGroup(gid); return true
     }
-    // Terminal Cmd+W closes the pane (the session keeps running, design §3.7).
-    // Self-contained: never fall through to the editor-tab path even if a terminal
-    // closed between render and keypress (tid null), which would close a file tab.
+    // Never fall through to the editor path, also when the terminal closed before the key: it would
+    // close a file tab.
     if (focus === 'terminal') { if (tid) closePane(tid); return true }
-    // Tasks is the focused surface → close the tasks tab.
     if (focus === 'tasks') { closeTasks(); return true }
     if (focus === 'editor' && tab) { closeTab(tab); return true }
     if (tab) { closeTab(tab); return true }
@@ -733,15 +593,8 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     return true
   }, [detachSession, closeTab, closeTasks, closePane, closeGroup])
 
-  // Layout commands. These mutate the panel-layout tree through the pure
-  // `panelLayoutModel` edits (the tree renderer reads the result). Dock/activity
-  // VISIBILITY is special: the legacy flat `showSidebar`/`showRightPanel` stays
-  // the single source of truth, and a layout effect below mirrors it onto the
-  // tree — so `toggleDock`/`toggleActivity` only flip the flat store, and every
-  // reveal path (Cmd+Shift+F, file/terminal reveal, attach intent) that already
-  // writes the flat store keeps the tree in lockstep for free. Every other
-  // command is tree-only — the legacy renderer never calls it — so it is purely
-  // additive.
+  // `toggleDock` and `toggleActivity` change only the flat flags, and the effect above brings them
+  // to the tree.
   const toggleDock = useCallback(() => {
     updateLayout({ showSidebar: !latestRef.current.layout.showSidebar })
   }, [updateLayout])
@@ -789,7 +642,6 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     resetLayout, setTabView, setAutocomplete, toggleSeparateKinds, rawActions,
   ])
 
-  // --- Context values ---
   const env = useMemo<WorkspaceEnv>(() => ({
     project: { name: projectName, path: projectPath, worktree, effectivePath },
     viewport: { isMobile, isLandscape, isTouch },
@@ -823,13 +675,11 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     selectedFilePath, explorerFocusedPath, focusTarget, recentFiles, showSearch,
   ])
 
-  // Per-keystroke editor buffers — only the editor body subtree subscribes, so a
-  // keystroke never reconciles a sibling terminal or the cool selection consumers.
+  // Changes at each keystroke: only the editor body may subscribe.
   const editorBuffers = useMemo<WorkspaceEditorBuffers>(
     () => ({ files, jumpRequest }), [files, jumpRequest],
   )
-  // Tab membership state — flips only on a clean→dirty / conflict change, so the
-  // tab-bar leaves that subscribe re-render only then (not per keystroke).
+  // Changes only when a tab becomes dirty, clean or conflicted.
   const editorTabs = useMemo<WorkspaceEditorTabs>(
     () => ({ dirtyTabs, conflictTabs }), [dirtyTabs, conflictTabs],
   )

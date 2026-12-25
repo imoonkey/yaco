@@ -7,10 +7,8 @@ import { LanguageDescription } from '@codemirror/language'
 import { classHighlighter, highlightCode } from '@lezer/highlight'
 import { marked, type Tokens } from 'marked'
 
-// Lazy-load mermaid: top-level import would pull ~500KB into the main bundle.
-// First call dynamic-imports the module and runs initialize(); subsequent calls
-// reuse the cached promise. A failed import (e.g. the chunk vanished in a redeploy
-// under an open tab) is not cached, so the next call retries.
+// Mermaid is about 500 KB, so not in the main bundle. A failed import (a redeploy under an open
+// tab) is not kept, so that the next call tries again.
 let mermaidReady: Promise<typeof import('mermaid').default> | null = null
 export function loadMermaid(): Promise<typeof import('mermaid').default> {
   if (!mermaidReady) {
@@ -89,10 +87,7 @@ interface YamlLine {
   text: string
 }
 
-// Leading YAML frontmatter, GitHub-style: a `---` fence on line 1, closed by a
-// `---` or `...` line. Returns the matched block and how many source lines it
-// spans (1-based, inclusive of both fences) so scroll-sync line numbers stay
-// aligned with the body that follows.
+// `endLine` keeps the line numbers of the scroll sync correct for the text below.
 export function extractFrontmatter(content: string): { raw: string; yaml: string; endLine: number } | null {
   const match = /^---[ \t]*\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/.exec(content)
   if (!match) return null
@@ -134,9 +129,7 @@ function tokenizeYaml(yaml: string): YamlLine[] {
   return lines
 }
 
-// Minimal indentation-based YAML parser covering the shapes that appear in
-// frontmatter: scalar maps, one-or-more levels of nested maps, block lists, and
-// inline `[a, b]` flow lists. Anything it can't model degrades to a plain string.
+// Only the shapes of a frontmatter. Anything else stays a plain string.
 function parseYaml(lines: YamlLine[], cursor: { i: number }, indent: number): FrontmatterValue {
   const map: Record<string, FrontmatterValue> = {}
   const list: FrontmatterValue[] = []
@@ -221,10 +214,7 @@ function createMarkdownRenderer() {
     return `<div class="table-scroll">${original}</div>`
   }
 
-  // `/discuss` convention: a blockquote whose leading marker is **Q{n}** (the
-  // user's question) or **A{n}** (a nested reply). A <mark> on that marker flags
-  // the newest round — tag the whole box `discuss-new` so the preview can tint
-  // the entire region, not just the marker. Plain quotes match nothing.
+  // The `/discuss` convention: **Q{n}** or **A{n}**, with a <mark> in the newest round.
   renderer.blockquote = (token: Tokens.Blockquote) => {
     const html = marked.Renderer.prototype.blockquote.call(renderer, token)
     const marker = /^<blockquote>\s*<p>(<mark>)?<strong>(Q|A)\d/.exec(html)

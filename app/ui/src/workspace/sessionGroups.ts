@@ -4,7 +4,6 @@ import type { AgentSession } from '../types'
 /** What the attention feed says about a session: it is in "Needs you" or in "Your turn" of the bell. */
 export interface SessionWait {
   kind: 'needs-you' | 'ready'
-  /** When the wait began, in epoch ms. */
   since: number
 }
 
@@ -25,7 +24,6 @@ export interface PlacedRow extends SessionLineageRow {
 /** The name of a worker often has the worktree in it; an icon is then enough. */
 export const namesWorktree = ({ name, worktree }: AgentSession): boolean => !!worktree && name.includes(worktree)
 
-/** A longer notice gets a second line. */
 const NOTICE_LINE_CHARS = 40
 
 /** Name and summary are on one line. Only what is for the user gets more: a question, a
@@ -37,11 +35,9 @@ function linesOf(session: AgentSession, wait: SessionWait | undefined): 1 | 2 | 
   return wait && session.notice ? 2 : 1
 }
 
-/**
- * Put each subtree in the group of its most urgent member; a pinned root wins. The groups
- * follow the attention feed, so the list and the bell say the same. Subtrees that wait are
- * in the order of the bell: the oldest wait first. The others keep the input order.
- */
+/** Each subtree is in the group of its most urgent member; a pinned root wins. The groups follow
+ * the attention feed, so the list and the bell say the same. Those that wait are oldest first,
+ * as in the bell. */
 export function placeSessions(
   sessions: AgentSession[],
   isPinned: (name: string) => boolean,

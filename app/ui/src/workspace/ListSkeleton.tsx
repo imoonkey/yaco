@@ -1,4 +1,3 @@
-/** Stands in for the rows of a sidebar list that has no answer yet. */
 export function ListSkeleton() {
   return (
     <div className="changes-skeleton" role="status" aria-label="Loading">
