@@ -111,8 +111,8 @@ successful `npm pack` has also proved the build. `files` ships `dist`, `ui` and
    with exit 0, and `/api/health` of `yaco-app` with `{"ok":true}`. Only this shows that the
    app finds its CLI in the registry.
 8. Tag the release commit (`git tag -a v<v>`), push the tag, and make the GitHub release.
-9. For a security fix, publish the advisory on GitHub (Security, Advisories) after the
-   packages, and run `npm deprecate <package>@"<<v>" "<reason>"` for the old versions.
+9. For a security fix, name it in the release notes, without how the fault is used, and run
+   `npm deprecate <package>@"<<v>" "<reason>"` for the old versions.
 
 A version number cannot be used again: a bad release gets `npm deprecate` and a new patch
 version.

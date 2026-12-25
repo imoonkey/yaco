@@ -4,7 +4,8 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 
 ## 0.2.0 (2026-12-24)
 
-**Please update: 0.2.0 has security fixes.**
+**Please update: 0.2.0 has security fixes.** In 0.1.0, a website or a repository of somebody else can
+run code on your computer.
 
 ### Update
 
