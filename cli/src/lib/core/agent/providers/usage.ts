@@ -37,6 +37,9 @@ function failure(thrown: unknown): { code: ErrCode; message: string } {
     : { code: ErrCode.INTERNAL, message: thrown instanceof Error ? thrown.message : String(thrown) };
 }
 
+const cannotStart = (provider: string, { code, message }: NodeJS.ErrnoException): CliError =>
+  new CliError(ErrCode.ENV, code === "ENOENT" ? `${provider} CLI not found on PATH` : `could not start the ${provider} CLI: ${message}`);
+
 const UNSPECIFIED_WINDOW = "quota";
 
 /** The Claude endpoint soon limits the rate of repeated polls. */
@@ -342,12 +345,7 @@ async function probeCodex(home: string, live: boolean): Promise<Quota> {
       const detail = await diagnosis();
       const failedToStart = proc.spawnError();
       if (failedToStart) {
-        throw new CliError(
-          ErrCode.ENV,
-          failedToStart.code === "ENOENT"
-            ? "codex CLI not found on PATH"
-            : `could not start the codex CLI: ${failedToStart.message}`,
-        );
+        throw cannotStart("codex", failedToStart);
       }
       throw new CliError(
         ErrCode.ENV,
@@ -647,12 +645,7 @@ function refreshClaude(home: string): Promise<void> {
     }, REFRESH_TIMEOUT_MS);
     child.once("error", (error: NodeJS.ErrnoException) => {
       clearTimeout(timer);
-      reject(
-        new CliError(
-          ErrCode.ENV,
-          error.code === "ENOENT" ? "claude CLI not found on PATH" : `could not start the claude CLI: ${error.message}`,
-        ),
-      );
+      reject(cannotStart("claude", error));
     });
     child.once("exit", () => {
       clearTimeout(timer);
