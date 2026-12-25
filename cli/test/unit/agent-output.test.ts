@@ -135,6 +135,25 @@ describe("turnStateFromTranscript", () => {
     });
   });
 
+  it("a turn that failed is over, for Claude and for Codex", async () => {
+    await withTempHome(async (home) => {
+      const text = "You've hit your weekly limit · resets Dec 26, 4pm";
+      const claude = makeState({ provider: "claude", sessionId: "claude-session" });
+      writeClaudeTranscript(home, claude, [
+        JSON.stringify({ type: "user", message: { content: "continue the task" } }),
+        JSON.stringify({ type: "assistant", isApiErrorMessage: true, error: "rate_limit", message: { stop_reason: "stop_sequence", content: [{ type: "text", text }] } }),
+      ]);
+      const codex = makeState({ provider: "codex", sessionId: "codex-session" });
+      writeCodexTranscript(home, codex.sessionId, [
+        JSON.stringify({ type: "event_msg", payload: { type: "task_started" } }),
+        JSON.stringify({ type: "event_msg", payload: { type: "task_complete", error: { message: text, codex_error_info: "usage_limit_exceeded" } } }),
+      ]);
+
+      expect(await turnStateFromTranscript(claude)).toEqual({ status: "idle", notice: text });
+      expect(await turnStateFromTranscript(codex)).toEqual({ status: "idle", notice: text });
+    });
+  });
+
   it("does not treat Claude tool_result text as an interrupt marker", async () => {
     await withTempHome(async (home) => {
       const session = makeState({ provider: "claude", sessionId: "claude-session" });
