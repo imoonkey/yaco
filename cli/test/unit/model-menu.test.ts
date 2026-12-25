@@ -19,6 +19,8 @@ describe("the reader", () => {
   const CODEX = ["GPT-6.3 Astra", "GPT-6.2 Astra", "GPT-6.2 Sol", "GPT-6.1 Terra", "GPT-6.1 Sol", "GPT-6 Astra", "GPT-6 Sol", "GPT-6 Luna", "GPT-5.6 Luna"];
   it.each([
     ["claude-model-wide", { kind: "models", at: 3, more: false, effort: "medium" }, CLAUDE],
+    ["claude-model-family-wide", { kind: "models", at: 1, more: false, effort: "medium" }, CLAUDE],
+    ["claude-model-family-narrow", { kind: "models", at: 1, more: false, effort: "medium" }, CLAUDE],
     ["claude-model-max-wide", { kind: "models", at: 1, more: false, effort: "max" }, CLAUDE],
     ["claude-model-narrow", { kind: "models", at: 3, more: false, effort: "medium" }, CLAUDE],
     ["codex-model-wide", { kind: "models", at: 0, more: true, effort: null }, CODEX.slice(0, 8)],
@@ -29,6 +31,10 @@ describe("the reader", () => {
     const shown = readModelMenu(read(`dialog/${name}`), name.split("-")[0]!);
     expect(shown).toMatchObject(menu);
     expect(shown).toHaveProperty("rows", rows.map((row) => expect.objectContaining({ name: row })));
+  });
+  it("a row with the family only has its model in the detail", () => {
+    const row = { number: 5, name: "Haiku 5.5", detail: "Fastest for quick answers" };
+    expect(readModelMenu(read("dialog/claude-model-family-wide"), "claude")).toHaveProperty("rows.4", row);
   });
   it("a detail over two rows is one text", () => {
     expect(readModelMenu(read("dialog/claude-model-narrow"), "claude")).toHaveProperty("rows.1.detail", "For complex work and everyday tasks");

@@ -61,10 +61,18 @@ function readList(lines: string[], isRow: RegExp): MenuList | null {
   return at !== -1 && isWhole ? { rows: rows.map((row) => ({ ...row, name: row.name.replace(MARKS, "") })), at, more } : null;
 }
 
+/** Claude has two forms of its menu: "Haiku 5.5  Fastest…" and "Haiku  Haiku 5.5 · Fastest…". */
+function withVersion(row: MenuRow): MenuRow {
+  const [, model, detail = ""] = /^(\S+ [\d.]+)(?: · (.*))?$/.exec(row.detail) ?? [];
+  return model?.startsWith(`${row.name} `) ? { ...row, name: model, detail } : row;
+}
+
 const joined = (lines: string[]): string => lines.map((line) => line.trim()).filter(Boolean).join(" ");
 
 const CLAUDE_TOP = /^▔+$/;
 const CLAUDE_ROW = /^( {2}([❯ ]) (\d+)\. +)(\S.*)$/;
+/** A narrow pane has the words about the chosen row below the list. */
+const CLAUDE_CHOSEN = /^ {2}[A-Z]/;
 const CLAUDE_MORE = /^ {4}▸ +More models$/;
 const CLAUDE_INTRO = "Your pick is the default for new sessions. For other models, use --model.";
 const CLAUDE_EFFORT = /^ {2}\S (\w+) effort(?: \(default\))? ←\/→ to adjust$/;
@@ -87,8 +95,8 @@ function claudeMenu(lines: string[]): ModelMenu | null {
   const rest = body.slice(end).filter((line) => !CLAUDE_MORE.test(line));
   const effort = CLAUDE_EFFORT.exec(rest[0] ?? "")?.[1];
   if (!CLAUDE_FOOTER.test(joined(effort ? rest.slice(1) : rest))) return null;
-  const list = readList(body.slice(first, end), CLAUDE_ROW);
-  return list && { kind: "models", ...list, effort: effort ? effortId(effort) : null };
+  const list = readList(body.slice(first, end).filter((line) => !CLAUDE_CHOSEN.test(line)), CLAUDE_ROW);
+  return list && { kind: "models", ...list, rows: list.rows.map(withVersion), effort: effort ? effortId(effort) : null };
 }
 
 const CODEX_ROW = /^(([› ]) {1,2}(\d+)\. )(\S.*)$/;

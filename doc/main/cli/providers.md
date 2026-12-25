@@ -437,6 +437,7 @@ The side question of Claude (`/btw`) leaves the box of the main chat on the scre
 | Enter on an effort | | makes it the default: never sent. On the effort that the session has, the menu offers no `s`, and yaco closes it |
 | `s` | for this session | for this session, on an effort |
 
+- The menu of Claude has two forms, for the same version: a row names the model ("Haiku 5.5"), or only its family with the model in the detail ("Haiku  Haiku 5.5 · …"). yaco names the model in both.
 - Arrows go to the row and to the effort. After each key a new look must show the next known state of the menu, and the session must be idle. Else no key follows, and the answer is a CONFLICT.
 - Codex applies a model with a single effort at once, as the default. Its menu does not say which one that is, so yaco takes the number of efforts from `~/.codex/models_cache.json`, and refuses the choice when it has one or is not known.
 - "Switch model?" of Claude gets its Enter only when both of its texts name the chosen model and the cursor is on "Yes".
