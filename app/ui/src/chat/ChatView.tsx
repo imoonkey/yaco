@@ -261,7 +261,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
       {page && !returning
         ? (
           <MessageList
-            ref={listRef} key={page.epoch} handle={name} page={page} sent={sent} preview={preview} busy={status === 'processing'} turnOpen={working || status === 'blocked'}
+            ref={listRef} key={page.epoch} handle={name} page={page} sent={sent} preview={preview} busy={status === 'processing'} turnOpen={working || status === 'blocked'} stopsAtAnswer={isMobile}
             work={working ? { turnStart: turn?.startedAt ?? null, statusStart: current ? session.statusEnteredAt : undefined, tools } : null}
             running={running} process={page.context.process} visible={visible} openAgent={openAgent} onOpenAgent={setOpenAgent} place={files.place} onOpenFile={files.open} peers={peers} onNearStart={setNearStart} onWantAll={setWantAll} onDismiss={dismiss}
             onAnswer={disabled || sending || failed || !current || stopping || sent.length > 0 ? null : answer}

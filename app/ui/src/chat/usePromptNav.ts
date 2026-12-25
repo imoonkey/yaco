@@ -20,7 +20,7 @@ export interface PromptNavOptions {
 /** The answer that is written now is the last row, and has no block yet. */
 export const LIVE_ANSWER = 'live'
 
-function lastAnswerIn(scroller: HTMLElement): PromptPlace | null {
+export function lastAnswerIn(scroller: HTMLElement): PromptPlace | null {
   const row = [...scroller.querySelectorAll<HTMLElement>('[data-copyable]')].at(-1)
   return row ? { key: row.dataset.block ?? LIVE_ANSWER, top: row.getBoundingClientRect().top - scroller.getBoundingClientRect().top } : null
 }

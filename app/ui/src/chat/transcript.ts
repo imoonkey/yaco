@@ -360,6 +360,9 @@ export interface FrozenTail {
   /** From this offset on all rows have their real height: one that a jump passed would get it
    * later and move the text. */
   laidFrom?: number
+  /** The list stopped by itself at the start of a long answer. The rest comes in at the bottom as the
+   * user reads down to it. */
+  atAnswer?: true
   /** Absent: `NEWEST`. */
   span?: Span
 }

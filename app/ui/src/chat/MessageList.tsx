@@ -24,6 +24,7 @@ import { SubagentView } from './SubagentView'
 import { ToolGroup, type Disclosures } from './ToolGroup'
 import { blocksIn, isCommand, lastFolder, liveItems, NEWEST, openQuestion, openTurnStart, SPAN_STEP, spanAround, textAboveChoices, toBlocks, visibleItems, visibleTail, withoutLastMarks, type ChatBlock, type FrozenTail, type MessageItem, type SentMessage, type Span, type Transcript } from './transcript'
 import { LIVE_ANSWER, usePromptNav } from './usePromptNav'
+import { useAnswerHold } from './useAnswerHold'
 import { firstNew, useNewRows } from './useNewRows'
 import { useReadingPlace } from './useReadingPlace'
 import { UserText } from './UserText'
@@ -47,6 +48,8 @@ export interface MessageListProps {
   preview: LiveText | null
   busy: boolean
   turnOpen: boolean
+  /** On a phone: a long answer stops at its start. */
+  stopsAtAnswer?: boolean
   work: Work | null
   running: ReadonlySet<string>
   process?: string
@@ -65,7 +68,7 @@ export interface MessageListProps {
 }
 
 /** Key it by the epoch of the transcript: scroll, freeze and open rows are those of one content. */
-export function MessageList({ ref, handle, placeKey = handle, page, sent, preview, busy, turnOpen, work, running, process, visible, openAgent, onOpenAgent, place, onOpenFile, peers, onNearStart, onWantAll, onDismiss, onAnswer }: MessageListProps) {
+export function MessageList({ ref, handle, placeKey = handle, page, sent, preview, busy, turnOpen, stopsAtAnswer = false, work, running, process, visible, openAgent, onOpenAgent, place, onOpenFile, peers, onNearStart, onWantAll, onDismiss, onAnswer }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const olderRef = useRef<HTMLDivElement>(null)
   const { place: kept, leaveAt } = useReadingPlace(placeKey, page, scrollerRef)
@@ -119,6 +122,7 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
   const release = () => {
     if (!frozen) return null
     setFrozen(null)
+    if (frozen.atAnswer) return null
     return firstNew(allBlocks(), page.start, news.mark(frozen.end))
   }
 
@@ -131,6 +135,16 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
     flushSync(() => setSpan(({ from, to }) => ({ from, to: Math.max(0, to - SPAN_STEP) })))
     scroller.scrollTop += last.getBoundingClientRect().top - before
   }, [setSpan])
+  /** The rest of a long answer, below what the user has read of it. */
+  const readOn = () => {
+    const scroller = scrollerRef.current!
+    if (scroller.scrollTop <= -BOTTOM_PX) return
+    const before = scroller.scrollHeight
+    flushSync(() => setFrozen(held => held && { ...held, end: page.end, sent, preview }))
+    scroller.scrollTop -= scroller.scrollHeight - before
+    if (scroller.scrollTop > -BOTTOM_PX) release()
+  }
+  const stoppedAt = useAnswerHold(scrollerRef, stopsAtAnswer && turnOpen && visible && !frozen ? () => setFrozen({ end: page.end, sent, preview, atAnswer: true }) : null)
   const rest = useRef<ReturnType<typeof setTimeout>>(undefined)
   // The kept place can be at the end in a list that is higher now, and no scroll event says so.
   useLayoutEffect(() => {
@@ -148,6 +162,11 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
     const atBottom = scrollerRef.current!.scrollTop > -BOTTOM_PX
     if (atBottom && !showsEnd) {
       rest.current = setTimeout(drawLater, SCROLL_REST_MS)
+      return
+    }
+    if (frozen?.atAnswer && scrollerRef.current!.scrollTop === stoppedAt.current) return
+    if (atBottom && frozen?.atAnswer && tail.hasNew) {
+      rest.current = setTimeout(readOn, SCROLL_REST_MS)
       return
     }
     if (atBottom === !frozen) return
@@ -178,6 +197,9 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
     setFrozen(held => held && { ...held, sent: held.sent.filter(message => message.id !== id) })
     onDismiss(id)
   }
+
+  // That a long answer goes on is no news.
+  const isNews = tail.hasNew && !frozen?.atAnswer
 
   const goNext = () => {
     const next = nav.findNext()
@@ -259,12 +281,12 @@ export function MessageList({ ref, handle, placeKey = handle, page, sent, previe
       {frozen && (
         <button
           type="button"
-          aria-label={tail.hasNew ? undefined : 'Newest messages'}
+          aria-label={isNews ? undefined : 'Newest messages'}
           onMouseDown={e => e.preventDefault()}
-          onClick={tail.hasNew ? jumpToNews : jumpToEnd}
+          onClick={isNews ? jumpToNews : jumpToEnd}
           className="chat-pill absolute left-1/2 -translate-x-1/2 bottom-3 inline-flex items-center justify-center gap-1 rounded-full text-ui-md font-medium cursor-pointer"
         >
-          {tail.hasNew && 'New messages '}<ArrowDown size={tail.hasNew ? 12 : 16} aria-hidden="true" />
+          {isNews && 'New messages '}<ArrowDown size={isNews ? 12 : 16} aria-hidden="true" />
         </button>
       )}
     </div>

@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { test, expect, type Page } from '@playwright/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
 import { DEVICES, FakeSession, openChat, type Device } from './helpers/chat'
@@ -170,6 +171,52 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       session.end()
       expect(await (await atEnd).jsonValue()).toContain('the last words')
       await expect(chat(page)).toHaveCount(0, { timeout: 15_000 })
+    })
+
+    test('a long live answer stops at its start on a phone, reads on without a jump, and the arrow follows again', async ({ page }) => {
+      session.write('user', 'ask')
+      session.write('assistant', lines('before', 40))
+      session.setStatus('processing')
+      session.hook('UserPromptSubmit', 'A')
+      await openChat(page, project, session, device)
+      await expect(scroller(page).getByText('before line 39')).toBeInViewport()
+      await expect.poll(() => existsSync(session.liveText)).toBe(true)
+      const reply = session.reply('A')
+      const part = (from: number) => `${Array.from({ length: 10 }, (_, n) => `text line ${from + n}`).join('\n\n')}\n\n`
+      for (let from = 0; from < 60; from += 10) {
+        reply.piece(part(from))
+        await page.waitForTimeout(150)
+      }
+      if (device === 'desktop') {
+        await expect(scroller(page).getByText('text line 59')).toBeInViewport()
+        await expect(arrow(page)).toHaveCount(0)
+        return
+      }
+      await expect.poll(() => topOf(page, 'text line 0')).toBeCloseTo(8, 0)
+      await expect(arrow(page)).toBeVisible()
+      reply.piece('text line 60', true)
+      reply.log()
+      await page.waitForTimeout(500)
+      expect(await topOf(page, 'text line 0')).toBeCloseTo(8, 0)
+
+      const seen = () => scroller(page).evaluate((el) => {
+        const { top, bottom } = el.getBoundingClientRect()
+        const rows = [...el.querySelectorAll('.chat-block p')].filter(p => /^text line/.test(p.textContent!) && p.getBoundingClientRect().top < bottom && p.getBoundingClientRect().bottom > top)
+        return rows.map(p => Number(p.textContent!.split(' ')[2]))
+      })
+      let last = await seen()
+      for (let i = 0; i < 30 && !last.includes(60); i++) {
+        await scrollBy(page, 300)
+        await page.waitForTimeout(250)
+        const now = await seen()
+        expect(now[0]!).toBeLessThanOrEqual(last.at(-1)! + 1) // No line is jumped over.
+        last = now
+      }
+      expect(last).toContain(60)
+      await scrollBy(page, 2000)
+      await expect(arrow(page)).toHaveCount(0)
+      session.write('assistant', 'and then')
+      await expect(scroller(page).getByText('and then')).toBeInViewport()
     })
 
     if (device === 'phone') {
