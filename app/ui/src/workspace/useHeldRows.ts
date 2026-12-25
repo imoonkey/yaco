@@ -13,6 +13,8 @@ const TOUCH_ENDS = ['touchend', 'touchcancel']
 export function useHeldRows(fresh: PlacedRow[], searchText: string) {
   const [held, setHeld] = useState<{ searchText: string; rows: PlacedRow[] } | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  /** The nodes in the list that a finger is on. */
+  const touched = useRef(new Set<EventTarget>())
   useEffect(() => () => clearTimeout(timer.current), [])
 
   const settled = !held || held.searchText !== searchText || held.rows.length === 0
@@ -40,10 +42,14 @@ export function useHeldRows(fresh: PlacedRow[], searchText: string) {
     onPointerLeave: (event: PointerEvent) => { if (event.pointerType !== 'touch') release() },
     onTouchStart: ({ target }: TouchEvent) => {
       hold()
+      if (touched.current.has(target)) return
+      touched.current.add(target)
       // The end of a touch goes to the node where it began, also when its row is gone by then.
       const end = (event: Event) => {
+        if ((event as globalThis.TouchEvent).targetTouches.length > 0) return
         for (const type of TOUCH_ENDS) target.removeEventListener(type, end)
-        if ((event as globalThis.TouchEvent).touches.length > 0) return
+        touched.current.delete(target)
+        if (touched.current.size > 0) return
         clearTimeout(timer.current)
         timer.current = setTimeout(release, TOUCH_RELEASE_MS)
       }
