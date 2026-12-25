@@ -109,6 +109,12 @@ export function eachGroup(node: LayoutNode, cb: (group: TabsNode) => void): void
   else if (node.kind === 'split') for (const c of node.children) eachGroup(c.node, cb)
 }
 
+/** The groups on the desktop, without those of a hidden sidebar. */
+export function shownGroups(node: LayoutNode): TabsNode[] {
+  if (node.kind === 'tabs') return [node]
+  return node.kind === 'split' ? visibleChildren(node.children).flatMap((c) => shownGroups(c.node)) : []
+}
+
 export function collectIds(node: LayoutNode, out: Set<string> = new Set()): Set<string> {
   if (node.kind === 'leaf') out.add(node.id)
   else if (node.kind === 'tabs') {
