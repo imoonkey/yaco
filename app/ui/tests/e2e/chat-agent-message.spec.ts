@@ -27,7 +27,10 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         session.write('user', 'Start the workers.')
         session.write('assistant', 'Two workers run.')
         session.write('user', '<yaco-message from="w-login">\nLogin is done.\nReport: /repo/report-login.md\n</yaco-message>')
-        if (provider === 'claude') session.write('peer', 'w-theme', 'Theme is blocked.\nWhich colour?')
+        if (provider === 'claude') {
+          session.write('peer', 'w-theme', 'Theme is blocked.\nWhich colour?')
+          session.write('inbox', '<yaco-message from="w-inbox">\nThe inbox works.\nNo paste.\n</yaco-message>')
+        }
         await openChat(page, project, session, device)
 
         const scroller = page.getByTestId('chat-scroller')
@@ -38,7 +41,11 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await expect(scroller.getByText('report-login.md')).toHaveCount(0)
         await row.click()
         await expect(scroller.getByText('report-login.md')).toBeVisible()
-        if (provider === 'claude') await expect(scroller.getByRole('button', { name: 'w-theme Theme is blocked.' })).toBeVisible()
+        if (provider === 'claude') {
+          await expect(scroller.getByRole('button', { name: 'w-theme Theme is blocked.' })).toBeVisible()
+          await expect(scroller.getByRole('button', { name: 'w-inbox The inbox works.' })).toBeVisible()
+          await expect(scroller.getByText('Another Claude session')).toHaveCount(0)
+        }
 
         const draft = page.getByTestId('chat-view').locator('textarea')
         await draft.click()

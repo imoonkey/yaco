@@ -448,6 +448,8 @@ export function start(provider: string, args: string[]): SessionState {
   const pane: StartupPane = { handle: resolvedName, prov, sessionPath: cwd, args, createdAt, handled: new Map() };
   const typesOverPrompt = postStartInputs.length > 0 && hasPrompt(stripNameFlag(stripResume(args, prov.command.valueFlags)), prov.command.valueFlags ?? []);
   const ready = waitForReady(pane, typesOverPrompt ? PROMPT_IDLE_MS : STABLE_IDLE_MS) && submitPostStartInputs(pane, postStartInputs);
+  // On a busy machine the process came after the time above.
+  pid ??= getAgentPid((followSession(state) ?? state).handle, prov.executable);
 
   let sessionId = resumeId ?? "";
   if (!resumeId) {
