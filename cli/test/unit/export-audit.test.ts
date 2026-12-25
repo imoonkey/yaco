@@ -583,7 +583,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
         "Schedule",
         "ScheduleInput",
         "checkScheduleInput",
-        "isDue",
+        "dueTime",
         "isScheduleId",
         "readSchedules",
       ],
@@ -591,6 +591,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
         "RunSession",
         "ScheduleList",
         "ScheduleView",
+        "lookedUntil",
         "readScheduleList",
         "schedulerTickFile",
       ],
@@ -741,6 +742,7 @@ const FORBIDDEN_SUBSYSTEMS: Record<string, string[]> = {
     "src/lib/core/schedule/store.ts",
     "src/lib/core/schedule/run.ts",
     "src/lib/core/schedule/start.ts",
+    "src/lib/core/schedule/close.ts",
   ],
   // Not one of the design's five names, but the module's own header states the
   // same invariant: a blocked thread in an exported read is a stalled server.

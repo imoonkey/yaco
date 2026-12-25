@@ -90,7 +90,7 @@ to work.
   `node:path` (`resolveDocsDir` and `plantedRepositoryError` read the state of a few known
   paths — bounded reads under rule 5). -> See: [worktree.md](worktree.md#convention-export)
 - **`core/schedule`** publishes the validation and the reads. The writers, the claim and
-  the start (`store.ts`, `run.ts`, `start.ts`) hold a lock or start a process.
+  the start (`store.ts`, `run.ts`, `start.ts`, `close.ts`) hold a lock or start a process.
   -> See: [schedule.md](schedule.md#shared-code)
 - **`core/task`** publishes the model, the pure graph analysis and the read half
   of the store. The writers, the tasks-file lock, `archive.ts` and `link.ts` are

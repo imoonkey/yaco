@@ -1,4 +1,6 @@
-import { dueTime, lookedUntil, readSchedules, stopTick, writeTick } from 'yaco-cli/core/schedule'
+import { mkdirSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { dueTime, lookedUntil, readSchedules, schedulerTickFile } from 'yaco-cli/core/schedule'
 import { runYacoJson } from './yaco-cli'
 import { emitRefresh } from './notify'
 
@@ -8,6 +10,13 @@ const TICK_OFFSET_MS = 1_000
 const RUN_DUE_TIMEOUT_MS = 10 * MINUTE_MS
 
 let timer: NodeJS.Timeout | null = null
+
+function writeTick(lookedAt: Date, text = ''): void {
+  const file = schedulerTickFile()
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
+  writeFileSync(file, text)
+  utimesSync(file, lookedAt, lookedAt)
+}
 
 /** Each look takes all times since the one before it, so a pause of the server or of the computer
  * is only a longer minute. */
@@ -41,5 +50,6 @@ export function stopScheduler(): void {
   if (!timer) return
   clearTimeout(timer)
   timer = null
-  stopTick()
+  const tick = statSync(schedulerTickFile(), { throwIfNoEntry: false })
+  if (tick) writeTick(tick.mtime, 'stopped')
 }

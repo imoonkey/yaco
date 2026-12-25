@@ -1,13 +1,12 @@
 /** The timer, with a fake clock and a `yaco` that only records its arguments. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const yaco = vi.hoisted(() => vi.fn(async () => ({})))
 vi.mock('../yaco-cli', () => ({ runYacoJson: yaco }))
 
-import { isSchedulerRunning } from 'yaco-cli/core/schedule'
 import { startScheduler, stopScheduler } from '../scheduler'
 
 const originalHome = process.env.YACO_HOME
@@ -85,11 +84,15 @@ it('makes Node read the time zone again at each tick, unless TZ is set', async (
   }
 })
 
-it('runs until it stops', async () => {
+const tick = () => join(home, 'schedule-runs', '.tick')
+
+it('has an empty tick file while it runs, and keeps the time of its last look', async () => {
   startScheduler()
-  await vi.waitFor(async () => expect(await isSchedulerRunning(new Date())).toBe(true))
+  await vi.waitFor(() => expect(readFileSync(tick(), 'utf-8')).toBe(''))
+  vi.setSystemTime(new Date('2026-12-24T09:00:50'))
   stopScheduler()
-  expect(await isSchedulerRunning(new Date())).toBe(false)
+  expect(readFileSync(tick(), 'utf-8')).toBe('stopped')
+  expect(statSync(tick()).mtime).toEqual(new Date('2026-12-24T09:00:30'))
 })
 
 const LONG_AGO = new Date('2026-12-01T00:00')
@@ -97,7 +100,7 @@ const LONG_AGO = new Date('2026-12-01T00:00')
 async function runUntilHalfPastEight(): Promise<void> {
   vi.setSystemTime(new Date('2026-12-24T08:30:00'))
   startScheduler()
-  await vi.waitFor(async () => expect(await isSchedulerRunning(new Date())).toBe(true))
+  await vi.waitFor(() => expect(readFileSync(tick(), 'utf-8')).toBe(''))
   stopScheduler()
 }
 

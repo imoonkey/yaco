@@ -1,7 +1,6 @@
 /** A reader takes no lock: each run file appears in one step, and a new one is there before an
  * old one goes. */
 
-import { mkdirSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -136,19 +135,8 @@ export async function readScheduleList(
   };
 }
 
-const tickFile = (): string => join(scheduleRunsDir(), ".tick");
-
-/** Its time is that of the last look, and its text says that the scheduler stopped. */
-export function writeTick(lookedAt: Date, text: "" | "stopped" = ""): void {
-  mkdirSync(scheduleRunsDir(), { recursive: true, mode: 0o700 });
-  writeFileSync(tickFile(), text);
-  utimesSync(tickFile(), lookedAt, lookedAt);
-}
-
-export function stopTick(): void {
-  const tick = statSync(tickFile(), { throwIfNoEntry: false });
-  if (tick) writeTick(tick.mtime, "stopped");
-}
+/** Its time is that of the last look of the scheduler. It is empty while that one runs. */
+export const schedulerTickFile = (): string => join(scheduleRunsDir(), ".tick");
 
 async function changedAt(file: string): Promise<number | null> {
   try {
@@ -160,15 +148,15 @@ async function changedAt(file: string): Promise<number | null> {
 }
 
 export async function isSchedulerRunning(now: Date): Promise<boolean> {
-  const tick = await changedAt(tickFile());
-  return tick !== null && now.getTime() - tick < TICK_LIMIT_MS && (await readFile(tickFile(), "utf-8")) === "";
+  const tick = await changedAt(schedulerTickFile());
+  return tick !== null && now.getTime() - tick < TICK_LIMIT_MS && (await readFile(schedulerTickFile(), "utf-8")) === "";
 }
 
 /** The times after this one are new to the scheduler. A change of the schedules during a pause
  * ends the look back: a time from before it can be that of another cron text. */
 export async function lookedUntil(now: Date): Promise<Date> {
   const beforeMinute = (time: number) => Math.floor(time / MINUTE_MS) * MINUTE_MS - 1;
-  const [tick, change] = await Promise.all([changedAt(tickFile()), changedAt(schedulesFile())]);
+  const [tick, change] = await Promise.all([changedAt(schedulerTickFile()), changedAt(schedulesFile())]);
   const isPast = (time: number) => time <= now.getTime(); // The clock can go back.
   return new Date(Math.max(
     tick !== null && isPast(tick) ? tick : beforeMinute(now.getTime()),
