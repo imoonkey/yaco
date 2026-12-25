@@ -552,7 +552,9 @@ function DiffToolbar({
         </>
       )}
 
-      <span className="font-semibold" style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '0 10px', minWidth: 0, overflow: 'hidden', fontSize: 'var(--text-ui-sm)' }}>
+      {/* Without room a count goes as a whole: a part of a number would be a wrong one. */}
+      <span className="font-semibold" style={{ display: 'flex', flexWrap: 'wrap', columnGap: 6, height: 20, lineHeight: '20px', margin: isMobile ? '0 4px 0 -2px' : '0 10px 0 4px', minWidth: 0, overflow: 'hidden', fontSize: 'var(--text-ui-sm)' }}>
+        <span style={{ height: 20 }} />{/* The first of a row never wraps. */}
         <span style={{ color: 'var(--sol-green)' }}>+{parsed.stats.added}</span>
         <span style={{ color: 'var(--sol-red)' }}>-{parsed.stats.deleted}</span>
       </span>
@@ -600,6 +602,7 @@ function DiffToolbar({
                 borderRadius: 'calc(3px * var(--round))',
                 padding: '1px 6px',
                 height: 20,
+                whiteSpace: 'nowrap',
                 letterSpacing: '0.02em',
                 transition: 'background-color 80ms',
               }}
