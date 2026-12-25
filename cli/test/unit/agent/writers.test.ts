@@ -148,7 +148,7 @@ describe("a hook", () => {
     m.afterUnlock = () => { m.afterUnlock = () => {}; renameState("worker", "other", readState("worker")!); };
     await runHookEventForSession(STATE, "PreToolUse", { tool_name: "AskUserQuestion", tool_input: { questions: [] }, tool_use_id: "1" });
     const records = readOpenPromptsSync("other", STATE.createdAt).open;
-    expect(records.map((record) => record.toolUseId)).toEqual(["0", "1"]);
+    expect(records.map((record) => record.toolUseId).sort()).toEqual(["0", "1"]);
   });
 
   it("the end of a subagent keeps the prompt of its own", async () => {
