@@ -92,6 +92,14 @@ describe("runInitLinks (pure)", () => {
     expect(runYaco(["init", "links"], dir).stdout).not.toContain("it was");
   });
 
+  it("changes nothing when one of the paths is not a link", () => {
+    const dir = withClaudeMd(tempDir());
+    symlinkSync("../shared", join(dir, ".agents"));
+    mkdirSync(join(dir, ".codex"));
+    expect(() => runInitLinks(dir)).toThrow(/will not overwrite/);
+    expect(readlinkSync(join(dir, ".agents"))).toBe("../shared");
+  });
+
   it("throws ENV when CLAUDE.md is missing", () => {
     const dir = tempDir();
     expect(() => runInitLinks(dir)).toThrow(/no CLAUDE.md found/);

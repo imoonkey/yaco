@@ -86,6 +86,9 @@ export function runInitLinks(cwd: string): InitLinksResult {
     throw new CliError(ErrCode.CONFLICT, `CLAUDE.md is a link to ${inChain.name}, which this command makes a link to CLAUDE.md — put the text into CLAUDE.md first`);
   }
 
+  const taken = LINKS.map(({ name }) => join(root, name)).find((path) => inspectPath(path) === "other");
+  if (taken) throw new CliError(ErrCode.IO, `will not overwrite non-symlink at ${taken}`);
+
   try {
     mkdirSync(join(root, ".claude"), { recursive: true });
   } catch (e) {
@@ -99,12 +102,6 @@ export function runInitLinks(cwd: string): InitLinksResult {
   for (const { name, target } of LINKS) {
     const path = join(root, name);
     const kind = inspectPath(path);
-    if (kind === "other") {
-      throw new CliError(
-        ErrCode.IO,
-        `will not overwrite non-symlink at ${path}`,
-      );
-    }
     let action: LinkAction["action"] = "created";
     const previousTarget = kind === "symlink" ? readlinkSync(path) : target;
     if (kind === "symlink") {
