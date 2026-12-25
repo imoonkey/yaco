@@ -60,12 +60,14 @@ function shows(raw: string, id: string, call: Call): boolean {
  *  name that Codex gives a subagent (its hook has another one), a line of a file that stays, and the rows between the first and the last, which get no key. */
 function isFree(lines: string[]): boolean {
   const row = lines.findLast((line) => /^[ ›❯]*\d\. /.test(line));
+  const fileLine = lines.findLast((line) => /^ +\d+( |$)/.test(line)) ?? "";
+  if (/^ {4}\S/.test(lines.at(-1)!) && /^ \d {2}/.test(fileLine)) return true;
   return /^ (A variable in this|before it runs)|^ \d {2}|^ {2}Thread: /.test(lines.at(-1)!) || (row !== undefined && /\d\. Yes, (and|don)/.test(row) && !/^ (tab|Press)/.test(lines.at(-1)!));
 }
 
 describe("a recorded screen", () => {
   it("is there for each kind and size", () => {
-    expect(Object.keys(SHOWN)).toHaveLength(15 + 11 + 6);
+    expect(Object.keys(SHOWN)).toHaveLength(15 + 11 + 6 + 6);
   });
 
   it.each(Object.keys(SHOWN))("%s shows its own request and no other", (name) => {
@@ -207,6 +209,13 @@ describe("a file of Claude", () => {
     }
   });
 
+  it("the line break at the end of the file counts", () => {
+    const { tool, cwd, input } = SHOWN["claude-perm-edit-last-line-wide"]!;
+    const raw = screen("claude-perm-edit-last-line-wide");
+    expect(shows(raw, "claude", { tool, cwd, input: { ...input, old_string: "beta", new_string: "beta\ngamma" } })).toBe(true);
+    expect(shows(raw, "claude", { tool, cwd, input: { ...input, new_string: "beta\ngamma" } })).toBe(false);
+  });
+
   it("text that is there two times is not certain", () => {
     for (const after of ["b\na", "b\n"]) {
       const twice = new FakePermission("claude", { kind: "edit", path: "/tmp/w.txt", before: "a\na", after });
@@ -220,7 +229,7 @@ describe("a file of Claude", () => {
     expect(matches(tui, { input: { file_path: "/tmp/w.txt", old_string: "aa", new_string: "b" } })).toBe(false);
   });
 
-  it("a line that wraps needs Terminal", () => {
+  it("a row that was not full is no line that wraps", () => {
     const raw = screen("claude-perm-write").replace(/beta(?=\S*\n\S*╌)/, "be\n    ta");
     expect(raw).not.toBe(screen("claude-perm-write"));
     expect(readPermission(raw, "claude")).toBeNull();

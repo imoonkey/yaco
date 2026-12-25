@@ -96,8 +96,6 @@ const CLAUDE_HINTS = [
 ];
 const CLAUDE_HIDDEN_PART = /^ ↑ \d+ more lines$/;
 const CLAUDE_NO_DESCRIPTION = "Run shell command";
-const CLAUDE_FILE_LINE = /^ +\d+(?: (.*))?$/;
-const CLAUDE_DIFF_LINE = /^ +\d+(?: ([ +-])(.*))?$/;
 
 const isClaudeHint = (hint: string) =>
   CLAUDE_HINTS.includes(hint) || (hint.endsWith("…") && CLAUDE_HINTS.some((known) => known.startsWith(hint.slice(0, -1))));
@@ -180,13 +178,51 @@ function readClaudeShown({ name, below }: ClaudeTitle, content: string[], width:
   if (below.length !== 1 || !/^ \S/.test(below[0]!)) return null;
   const path = below[0]!.slice(1);
   if (name === "Create file") {
-    const rows = content.map((line) => CLAUDE_FILE_LINE.exec(line));
-    return rows.every((row) => row !== null) ? { kind: "write", path, content: rows.map((row) => row[1] ?? "").join("\n") } : null;
+    const lines = readFileLines(content, 0, width - 1);
+    return lines && { kind: "write", path, content: lines.map(({ text }) => text).join("") };
   }
-  const rows = content.map((line) => CLAUDE_DIFF_LINE.exec(line));
-  if (!rows.every((row) => row !== null)) return null;
-  const side = (other: string) => rows.filter(([, sign]) => sign !== other).map(([, , text]) => text ?? "").join("\n");
+  const lines = readFileLines(content, 1, width);
+  if (!lines) return null;
+  const side = (other: string) => lines.filter(({ sign }) => sign !== other).map(({ text }) => text).join("");
   return { kind: "edit", path, before: side("+"), after: side("-") };
+}
+
+interface FileLine {
+  sign: string;
+  text: string;
+}
+
+/** Each line has a number; a row without one goes on with the line above, which was cut where the
+ * pane ends. The text of a line has its line break, but for the last one of a file that has none. */
+function readFileLines(rows: string[], signs: 0 | 1, width: number): FileLine[] | null {
+  const numberEnd = /^ +\d+/.exec(rows[0] ?? "")?.[0].length ?? 0;
+  const lines: FileLine[] = [];
+  for (const [i, row] of rows.entries()) {
+    const [number, gap, sign, text] = [row.slice(0, numberEnd), row[numberEnd] ?? " ", row.slice(numberEnd + 1).slice(0, signs), row.slice(numberEnd + 1 + signs)];
+    if (gap !== " " || (signs === 1 && !["", " ", "+", "-", "\\"].includes(sign))) return null;
+    if (/^ +\d+$/.test(number) && sign !== "\\") {
+      lines.push({ sign, text: `${text}\n` });
+      continue;
+    }
+    const line = lines.at(-1);
+    if (!line || number.trim() !== "") return null;
+    if (sign === "\\" && text === " No newline at end of file") {
+      line.text = line.text.slice(0, -1);
+      continue;
+    }
+    const cut = cutSpace(rows[i - 1]!, text, width);
+    if (sign !== line.sign || cut === null || !line.text.endsWith("\n")) return null;
+    line.text = `${line.text.slice(0, -1)}${cut}${text}\n`;
+  }
+  return lines;
+}
+
+/** What the screen dropped at the end of a full row: one space, or nothing when a wide character
+ * did not fit there. */
+function cutSpace(row: string, next: string, width: number): string | null {
+  const free = width - displayWidth(row);
+  if (next === "" || (free !== 0 && free !== 1)) return null;
+  return free === 1 && displayWidth([...next][0]!) === 1 ? " " : "";
 }
 
 function claudeQuestion(shown: Shown): string {
@@ -277,7 +313,7 @@ export function showsPermission(
       && (shown.description ? description !== undefined && showsText(shown.description, `Reason: ${description}`) : description === undefined);
   }
   if (shown.kind === "command" || permission.kind === "command" || resolve(cwd, shown.path) !== permission.path) return false;
-  if (shown.kind === "write") return permission.kind === "write" && shown.content === permission.content.replace(/\n$/, "");
+  if (shown.kind === "write") return permission.kind === "write" && shown.content === `${permission.content.replace(/\n$/, "")}\n`;
   if (permission.kind !== "edit") return false;
   const { before, after } = shown;
   const at = before.indexOf(permission.before);

@@ -72,7 +72,7 @@ Text is compared row by row, in display columns: a Chinese character or an emoji
 | Row that allows once | exactly "Yes" | exactly "Yes, proceed (y)" |
 
 - The whole command and its description must be equal, space by space. When the pane is too small, the TUI hides a part and the dialog does not match.
-- An edit matches when the old text is at one place only in the shown old side, and that side with the new text in its place is the shown new side. A line of a file that wraps does not match.
+- An edit matches when the old text is at one place only in the shown old side, and that side with the new text in its place is the shown new side. A line that wraps is joined again: Claude cuts it where the pane ends. The line break at the end of a file counts, too.
 - Each row between the first and the last must start with "Yes, and", and in Codex must not name `(y)` or `(esc)`. Those rows get no key. The title of Codex must be there once: a command can have the words of a dialog in it.
 - Claude puts a bar before a text that has several rows when the dialog opens. A wrap without a bar, after the terminal became narrow, is not taken for a line break.
 - The view has `background` and `timeoutMs` of the call, and Chat shows them: the dialog does not.
