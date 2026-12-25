@@ -26,10 +26,10 @@ function buildCompareHistory(root: string): void {
   })
   git(['add', '-A'])
   git(['commit', '-q', '-m', 'compare-src: add files'])
-  // Changes also lists the plan repo, which the registration makes with one untracked file.
+  // Changes also lists the plan repo, which the registration makes. Its file has a commit only when git knows an author.
   const plan = ['-C', '.yaco/plan', '-c', 'user.name=e2e', '-c', 'user.email=e2e@example.com']
   git([...plan, 'add', '-A'])
-  git([...plan, 'commit', '-q', '-m', 'init plan'])
+  git([...plan, 'commit', '-q', '--allow-empty', '-m', 'init plan'])
 }
 
 /** The self-describing compare diff tab id the app builds for a compare file. */
