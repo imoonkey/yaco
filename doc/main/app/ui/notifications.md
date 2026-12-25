@@ -285,7 +285,11 @@ itself: the switch at the bottom of the bell panel (`PushToggle`). Setup:
 ("finished"), one time for each generation. The push queue reads the `interrupt`
 items of the projected snapshot, so owner routing, pins, dismissals and silent
 interrupted idles apply to it with no second set of rules. Crashes and tasks are not
-pushed.
+pushed. The title is `<session> · <project>`. The body is the state and its text
+(`Needs approval: Bash: npm install`), at most 120 characters. An answer stands alone,
+without "Your turn", and without its Markdown (`answer`, made by `withoutMarkdown` in the
+projection). The toast and the `Notification` of a hidden page follow the same rule
+(`alertParts`).
 
 **No double alert.** The page reports what it has shown, and the server sends to the
 devices that did not report:
@@ -348,8 +352,8 @@ panel opens, a device with push on gives its subscription to the server again.
 Mozilla, Microsoft). The content is encrypted for the device, so the vendor cannot read
 it, but the vendor sees the IP address of the server, the time, the size, and an opaque
 code (`Topic`) that is the same for all pushes of one session. The
-content is the session name, its state and one line of the notice (120 characters at
-most), and the project name and event id that route the tap. The contact in the
+content is the name of the session and of the project, the state, one line of the notice
+(120 characters at most), and the event id. The contact in the
 signature is a fixed neutral address, not the user.
 
 ## Notification Bell & Panel

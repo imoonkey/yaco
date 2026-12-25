@@ -4,7 +4,7 @@ import { SquareTerminal, ListChecks } from 'lucide-react'
 import { addSSEListener, useSSERefresh } from './useSSE'
 import { assertOk } from '../lib/apiError'
 import { badgeColorVar, tierColor } from '../lib/attentionColors'
-import { identityKey, stateLabel, noticeDisplay } from '../lib/attentionContent'
+import { alertParts, identityKey } from '../lib/attentionContent'
 import { reportShown } from '../lib/webPush'
 import { write } from '../lib/write'
 
@@ -37,6 +37,8 @@ export interface AttentionItem {
   subject: AttentionSubject
   title: string
   message: string
+  /** The start of an answer in Ready, without Markdown. */
+  answer?: string
   tsMs: number
   count: number
   interrupt: boolean
@@ -114,11 +116,9 @@ async function post(path: 'ack' | 'clear' | 'dismiss', body: Record<string, stri
 
 // ── Interrupt presentation ─────────────────────────────────────────────────────
 
-/** Concise OS-notification title: identity-led, state as the suffix
- *  (`worker · Needs approval`). The notice goes in the body, so the title stays
- *  short. */
+/** The session comes first, because a phone cuts the end. */
 function osTitle(item: AttentionItem): string {
-  return `${identityKey(item)} · ${stateLabel(item)}`
+  return `${identityKey(item)} · ${item.subject.project}`
 }
 
 /** Kind glyph for the toast meta line — an agent session vs a task-graph node. */
@@ -226,8 +226,7 @@ export function useAttention(
     if (items.length === 1) {
       const item = items[0]
       const key = identityKey(item)
-      const label = stateLabel(item)
-      const notice = noticeDisplay(item)
+      const { state, text } = alertParts(item)
       const labelColor = badgeColorVar(tierColor(item.tier))
       if (visible) {
         toast.custom((id) =>
@@ -247,8 +246,6 @@ export function useAttention(
                 style: { flexShrink: 0, color: 'var(--sol-text-faint)' },
               }, item.subject.project),
             ),
-            // Content (the hero): colored state lead-in + the captured notice. Clamp
-            // to 3 lines so a long notice (~200 chars) can't blow up the toast.
             createElement('div', {
               className: 'text-ui-lg',
               style: {
@@ -257,13 +254,14 @@ export function useAttention(
                 color: 'var(--sol-text-dark)',
               },
             },
-              createElement('span', { className: 'font-semibold', style: { color: labelColor } }, label),
-              notice ? ` — ${notice}` : '',
+              state && createElement('span', { className: 'font-semibold', style: { color: labelColor } }, state),
+              state && text && ' — ',
+              text,
             ),
           ),
         )
       } else if (hasPermission()) {
-        const n = new Notification(osTitle(item), { body: notice || undefined, tag: item.generation })
+        const n = new Notification(osTitle(item), { body: [state, text].filter(Boolean).join(': '), tag: item.generation })
         n.onclick = () => { window.focus(); onClickRef.current?.(item); n.close() }
         n.onshow = () => reportShown([item.generation])
       }
@@ -284,7 +282,7 @@ export function useAttention(
               style: { display: 'flex', alignItems: 'center', gap: 7 },
             },
               createElement(kindIcon(it), { size: 12, color: 'var(--sol-text-faint)', style: { flexShrink: 0 } }),
-              createElement('span', { className: 'font-semibold', style: { flexShrink: 0, color: badgeColorVar(tierColor(it.tier)) } }, stateLabel(it)),
+              createElement('span', { className: 'font-semibold', style: { flexShrink: 0, color: badgeColorVar(tierColor(it.tier)) } }, alertParts(it).state),
               createElement('span', {
                 style: { color: 'var(--sol-text-dark)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
               }, identityKey(it)),
@@ -293,7 +291,7 @@ export function useAttention(
         ),
       ))
     } else if (hasPermission()) {
-      const body = shown.map((it) => osTitle(it)).join('\n')
+      const body = shown.map((it) => [alertParts(it).state, osTitle(it)].filter(Boolean).join(': ')).join('\n')
       const n = new Notification(title, { body, tag: 'attention-burst' })
       n.onshow = () => reportShown(items.map((it) => it.generation))
     }

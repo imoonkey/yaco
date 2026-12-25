@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto'
 import { generateRequestDetails, type VapidKeys } from 'web-push'
 import type { AttentionItem } from '../attention-projection'
+import { clampText } from '../plain-text'
 import type { PushSubscription } from './subscription'
 
 /** A push service requires a contact. It is a fixed neutral value: the service must not learn who
@@ -22,10 +23,11 @@ export type PushItem = AttentionItem & { subject: { kind: 'session' } }
 
 export function messageFor(item: PushItem): PushMessage {
   const { project, sessionName } = item.subject
-  const text = [...item.message.replace(/\s+/g, ' ')]
+  const text = item.answer ?? item.message.replace(/\s+/g, ' ')
+  const isPlainTurn = item.title === 'Your turn' || item.title === 'Replied'
   return {
-    title: `${sessionName} · ${item.title}`,
-    body: text.length > BODY_MAX_CHARS ? `${text.slice(0, BODY_MAX_CHARS - 1).join('')}…` : text.join(''),
+    title: `${sessionName} · ${project}`,
+    body: clampText(isPlainTurn ? text || 'Your turn' : [item.title, text].filter(Boolean).join(': '), BODY_MAX_CHARS),
     tag: item.generation,
     project,
     session: sessionName,

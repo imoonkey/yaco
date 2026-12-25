@@ -41,6 +41,13 @@ export function noticeDisplay(item: AttentionItem): string {
   return `${cps.slice(0, NOTICE_DISPLAY_MAX).join('')}…`
 }
 
+/** The parts of an alert, a toast or a notification of the browser. An answer needs no "Your turn" before it. */
+export function alertParts(item: AttentionItem): { state: string; text: string } {
+  const text = item.answer ?? noticeDisplay(item)
+  const isPlainTurn = item.title === 'Your turn' || item.title === 'Replied'
+  return isPlainTurn ? { state: text ? '' : 'Your turn', text } : { state: stateLabel(item), text }
+}
+
 /** The spoken string for a batch of freshly-surfaced interrupts (voice read-back).
  *  Mirrors the toast's single-vs-burst split (`surfaceInterrupts`): one item reads
  *  its state then its notice (`"Your turn. Finished the parser refactor."`), an

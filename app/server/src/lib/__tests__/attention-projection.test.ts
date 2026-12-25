@@ -535,6 +535,18 @@ describe('REVIEW — session_idle owner routing', () => {
       payload: { sessionName: name, owner },
     })
 
+  it('gives the start of an answer without Markdown, and keeps the message', () => {
+    const event = idleEvent('T', '2026-06-10T00:00:05.000Z')
+    const notice = `## Result **All** green ${'修'.repeat(300)}`
+    const { ready: [item] } = projectAttention(input({
+      events: [{ ...event, payload: { ...event.payload, notice } }],
+      sessions: [sess({ name: 's', status: 'idle', statusEnteredAt: 'T', spawnedBy: 'user:web' })],
+    }))
+    expect(item!.message).toBe(notice)
+    expect(item!.answer).toMatch(/^Result All green 修+…$/)
+    expect([...item!.answer!]).toHaveLength(200)
+  })
+
   it('owned idle (live user:web session) → Ready, unread above watermark', () => {
     const snap = projectAttention(
       input({

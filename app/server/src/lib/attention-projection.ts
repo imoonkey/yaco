@@ -1,6 +1,7 @@
 /** Pure: no files, no clock, no push. Never import from `app/ui/src`. -> See:
  * doc/main/app/ui/notifications.md */
 
+import { clampText, withoutMarkdown } from './plain-text'
 import type { YacoEvent } from './eventsLog'
 
 export type AttentionTier = 'critical' | 'action' | 'handoff' | 'fyi'
@@ -28,6 +29,8 @@ export interface AttentionItem {
   subject: AttentionSubject
   title: string
   message: string
+  /** The start of an answer in Ready, without Markdown, for an alert. */
+  answer?: string
   tsMs: number
   count: number
   interrupt: boolean
@@ -238,6 +241,7 @@ interface ClassifiedAct {
 }
 
 const GRACE_MS = 10 * 60 * 1000
+const ANSWER_MAX_CHARS = 200
 
 function buildOpenAct(input: ProjectionInput): AttentionItem[] {
   const items: AttentionItem[] = []
@@ -410,6 +414,7 @@ function buildReview(input: ProjectionInput): AttentionItem[] {
       subject: { kind: 'session', project: s.project, sessionName: s.name },
       title: ev === finished ? 'Agents finished' : ev === current ? 'Your turn' : 'Replied',
       message: noticeText(metaOf(ev).notice),
+      answer: clampText(withoutMarkdown(noticeText(metaOf(ev).notice)), ANSWER_MAX_CHARS),
       tsMs,
       count: 1,
       interrupt: false,
