@@ -256,16 +256,21 @@ function subagent(callId: Json, name: Json, role: Json, agentId?: Json): ChatCon
 function claudeToolUse(block: Json): ChatContent[] {
   const { id, name, input } = block;
   if ((name === "Agent" || name === "Task") && typeof input?.prompt === "string") return [subagent(id, input.description ?? input.prompt, input.subagent_type)];
-  const call = toolCall(
+  if (name === "AskUserQuestion" && Array.isArray(input?.questions)) return message("assistant", formatQuestion(input.questions as ClaudeQuestion[]));
+  return [toolCall(
     id,
     CLAUDE_ACTIONS.get(name) ?? "other",
     name,
     fieldSummary(input),
     name === "Bash" ? String(input?.command ?? "") : fieldLines(input),
     input?.file_path ?? input?.notebook_path,
-  );
-  if (name !== "AskUserQuestion" || !Array.isArray(input?.questions)) return [call];
-  return [...message("assistant", formatQuestion(input.questions as ClaudeQuestion[])), call];
+  )];
+}
+
+/** One item for each question, in the words of the terminal. */
+function claudeAnswers(result: Json): ChatContent[] {
+  if (!Array.isArray(result?.questions) || typeof result.answers !== "object") return [];
+  return Object.entries(result.answers ?? {}).flatMap(([question, answer]) => message("info", `${question} → ${String(answer)}`));
 }
 
 function claudeDiff(patch: Json): ResultFacts {
@@ -349,7 +354,7 @@ function claudeContents(e: Json): ChatContent[] {
       const results = Array.isArray(content) ? content.filter((b) => b?.type === "tool_result") : [];
       const typed = Array.isArray(content) ? content.filter((b) => b?.type !== "tool_result") : content;
       return [
-        ...results.flatMap((b) => [claudeToolResult(b, e.toolUseResult), ...claudeSubagentState(b.tool_use_id, e.toolUseResult)]),
+        ...results.flatMap((b) => [claudeToolResult(b, e.toolUseResult), ...claudeAnswers(e.toolUseResult), ...claudeSubagentState(b.tool_use_id, e.toolUseResult)]),
         ...claudeUserText(userText(typed)),
       ];
     }

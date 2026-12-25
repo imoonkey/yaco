@@ -296,13 +296,21 @@ describe("claude records", () => {
     expect(use("mcp__app__tabs", {})).toMatchObject([{ action: "other", summary: "", input: "" }]);
   });
 
-  it("AskUserQuestion: the question as assistant text, then the call", () => {
+  it("AskUserQuestion: the question as assistant text, and each answer as a line", () => {
     const items = claudeAssistant({
       type: "tool_use", id: "toolu_1", name: "AskUserQuestion",
       input: { questions: [{ question: "Which one?", options: [{ label: "A", description: "first" }, { label: "B" }] }] },
     });
-    expect(items.map((i) => i.kind)).toEqual(["assistant", "tool"]);
-    expect(items[0]).toMatchObject({ text: expect.stringMatching(/Which one\?[\s\S]*1\) A — first\n2\) B/) });
+    expect(items).toEqual([{ kind: "assistant", text: expect.stringMatching(/Which one\?[\s\S]*1\) A — first\n2\) B/) }]);
+
+    const result = [{ type: "tool_result", tool_use_id: "toolu_1", content: "Your questions have been answered: …" }];
+    const questions = [{ question: "Which one?" }, { question: "Which days?" }];
+    expect(claudeUser(result, { toolUseResult: { questions, answers: { "Which one?": "A", "Which days?": "Mon, Tue" } } })).toEqual([
+      expect.objectContaining({ kind: "tool_result" }),
+      { kind: "info", text: "Which one? → A" },
+      { kind: "info", text: "Which days? → Mon, Tue" },
+    ]);
+    expect(claudeUser(result, { toolUseResult: "Error: The user doesn't want to proceed" }).map(({ kind }) => kind)).toEqual(["tool_result"]);
   });
 
   it("queued command: same as the user record with that text", () => {
