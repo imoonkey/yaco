@@ -1,6 +1,6 @@
 // The tree is the authority for group order, active tabs and editor tabs. -> See:
 // doc/main/app/frontend/state.md
-import { useReducer, useState, useCallback, useRef, useEffect, type MutableRefObject } from 'react'
+import { useReducer, useState, useCallback, useMemo, useRef, useEffect, type MutableRefObject } from 'react'
 import {
   type WorkspaceLayout,
   type WorkspacePanelLayout,
@@ -649,9 +649,24 @@ export function useLayoutState(
     return newGroupId
   }, [])
 
-  const setPanelLayout = useCallback((update: PanelLayoutUpdate) => {
-    dispatch({ type: 'SET_PANEL_LAYOUT', update })
-  }, [])
+  const commands = useMemo(() => ({
+    setPanelLayout: (update: PanelLayoutUpdate) => dispatch({ type: 'SET_PANEL_LAYOUT', update }),
+    openTasksTab: (groupId: string) => dispatch({ type: 'OPEN_TASKS_TAB', groupId }),
+    pinTab: (groupId: string, instanceId: string) => dispatch({ type: 'PIN_TAB', groupId, instanceId }),
+    setTabView: (instanceId: string, patch: Partial<EditorTabView>) => dispatch({ type: 'SET_TAB_VIEW', instanceId, patch }),
+    closeGroupTab: (groupId: string, instanceId: string, passive?: boolean) => dispatch({ type: 'CLOSE_GROUP_TAB', groupId, instanceId, passive }),
+    closeGroup: (groupId: string) => dispatch({ type: 'CLOSE_GROUP', groupId }),
+    setActiveGroupTab: (groupId: string, instanceId: string) => dispatch({ type: 'SET_ACTIVE_GROUP_TAB', groupId, instanceId }),
+    setActiveGroup: (groupId: string) => dispatch({ type: 'SET_ACTIVE_GROUP', groupId }),
+    moveGroup: (groupId: string, placement: GroupPlacement) => dispatch({ type: 'MOVE_GROUP', groupId, placement }),
+    retargetPaths: (oldPath: string, newPath: string) => dispatch({ type: 'RETARGET_PATHS', oldPath, newPath }),
+    closeTabsUnder: (path: string) => dispatch({ type: 'CLOSE_TABS_UNDER', path }),
+    focusPane: (kind: FocusTarget, instanceId: string) => dispatch({ type: 'FOCUS_PANE', kind, instanceId }),
+    bindTerminal: (id: string, session: string) => dispatch({ type: 'BIND_TERMINAL', id, session }),
+    movePane: (id: string, placement: LeafPlacement) => dispatch({ type: 'MOVE_PANE', id, placement }),
+    moveLeafToEdge: (id: string, side: 'left' | 'right') => dispatch({ type: 'MOVE_PANE_TO_EDGE', id, side }),
+  }), [])
+  const { setPanelLayout } = commands
 
   const toggleSeparateKinds = useCallback(() => {
     setPanelLayout((prev) => {
@@ -666,10 +681,6 @@ export function useLayoutState(
       .find((t) => t.kind === 'editor' && t.tabId === tabId)
     dispatch({ type: 'OPEN_TAB', groupId, tab: { instanceId: newId, kind: 'editor', tabId } })
     return existing?.instanceId ?? newId
-  }, [])
-
-  const openTasksTab = useCallback((groupId: string) => {
-    dispatch({ type: 'OPEN_TASKS_TAB', groupId })
   }, [])
 
   const openPreviewTab = useCallback((groupId: string, tabId: string) => {
@@ -696,30 +707,6 @@ export function useLayoutState(
     dispatch({ type: 'OPEN_ROUTED_BOUND_TERMINAL_TAB', session, preview, protectedPaths: dirtyPathsRef.current, newGroupBasis: routedSplitBasis('terminal') })
   }, [dirtyPathsRef])
 
-  const pinTab = useCallback((groupId: string, instanceId: string) => {
-    dispatch({ type: 'PIN_TAB', groupId, instanceId })
-  }, [])
-
-  const setTabView = useCallback((instanceId: string, patch: Partial<EditorTabView>) => {
-    dispatch({ type: 'SET_TAB_VIEW', instanceId, patch })
-  }, [])
-
-  const closeGroupTab = useCallback((groupId: string, instanceId: string, passive?: boolean) => {
-    dispatch({ type: 'CLOSE_GROUP_TAB', groupId, instanceId, passive })
-  }, [])
-
-  const closeGroup = useCallback((groupId: string) => {
-    dispatch({ type: 'CLOSE_GROUP', groupId })
-  }, [])
-
-  const setActiveGroupTab = useCallback((groupId: string, instanceId: string) => {
-    dispatch({ type: 'SET_ACTIVE_GROUP_TAB', groupId, instanceId })
-  }, [])
-
-  const setActiveGroup = useCallback((groupId: string) => {
-    dispatch({ type: 'SET_ACTIVE_GROUP', groupId })
-  }, [])
-
   const splitGroup = useCallback((fromGroupId: string, side: SplitSide, seed = true): string => {
     const newGroupId = freshGroupId()
     dispatch({ type: 'SPLIT_GROUP', fromGroupId, side, newGroupId, seed, basis: halfNodeBasis(fromGroupId, side) })
@@ -736,31 +723,6 @@ export function useLayoutState(
     dispatch({ type: 'MOVE_TAB', fromGroupId, instanceId, toGroupId: newGroupId, toIndex: 0, protectedPaths: dirtyPathsRef.current })
   }, [dirtyPathsRef])
 
-  const moveGroup = useCallback((groupId: string, placement: GroupPlacement) => {
-    dispatch({ type: 'MOVE_GROUP', groupId, placement })
-  }, [])
-
-  const retargetPaths = useCallback((oldPath: string, newPath: string) => {
-    dispatch({ type: 'RETARGET_PATHS', oldPath, newPath })
-  }, [])
-
-  const closeTabsUnder = useCallback((path: string) => {
-    dispatch({ type: 'CLOSE_TABS_UNDER', path })
-  }, [])
-
-  const focusPane = useCallback((kind: FocusTarget, instanceId: string) => {
-    dispatch({ type: 'FOCUS_PANE', kind, instanceId })
-  }, [])
-  const bindTerminal = useCallback((id: string, session: string) => {
-    dispatch({ type: 'BIND_TERMINAL', id, session })
-  }, [])
-  const movePane = useCallback((id: string, placement: LeafPlacement) => {
-    dispatch({ type: 'MOVE_PANE', id, placement })
-  }, [])
-  const moveLeafToEdge = useCallback((id: string, side: 'left' | 'right') => {
-    dispatch({ type: 'MOVE_PANE_TO_EDGE', id, side })
-  }, [])
-
   const updateLayout = useCallback((partial: Partial<WorkspaceLayout>) => {
     setLayout((prev) => ({ ...prev, ...partial }))
   }, [])
@@ -773,6 +735,7 @@ export function useLayoutState(
   }, [])
 
   return {
+    ...commands,
     panelLayout: state.panelLayout,
     terminalBindings: state.terminalBindings,
     editorMru: state.editorMru,
@@ -788,10 +751,8 @@ export function useLayoutState(
     mobileBack,
     layout,
     recentFiles,
-    setPanelLayout,
     toggleSeparateKinds,
     openTab,
-    openTasksTab,
     openPreviewTab,
     openBoundTerminalTab,
     openRoutedTab,
@@ -799,22 +760,9 @@ export function useLayoutState(
     openRoutedBoundTerminalTab,
     resolveEditorTarget,
     newCenterGroup,
-    pinTab,
-    setTabView,
-    closeGroupTab,
-    closeGroup,
-    setActiveGroupTab,
-    setActiveGroup,
     splitGroup,
     moveTab,
     moveTabToSplit,
-    moveGroup,
-    focusPane,
-    bindTerminal,
-    movePane,
-    moveLeafToEdge,
-    retargetPaths,
-    closeTabsUnder,
     resolveTarget,
     groupForInstance,
     setMobilePane,
