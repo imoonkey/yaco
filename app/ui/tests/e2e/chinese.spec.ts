@@ -98,8 +98,9 @@ function gap(page: Page, selector: string): Promise<number> {
 
 async function copied(page: Page, selector: string): Promise<string> {
   await page.locator(selector).first().evaluate(el => getSelection()!.selectAllChildren(el))
+  await page.evaluate(() => navigator.clipboard.writeText('nothing copied'))
   await page.keyboard.press('Control+c')
-  return (await page.evaluate(() => navigator.clipboard.readText())).trim()
+  return page.evaluate(() => navigator.clipboard.readText())
 }
 
 async function openShell(page: Page, request: APIRequestContext): Promise<{ name: string; text: () => Promise<string> }> {
