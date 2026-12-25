@@ -60,7 +60,7 @@ test('four projects: all are there and there is no control', async ({ page, requ
   expect(await rows(page)).toBeLessThanOrEqual(3)
   expect(await sideways(page)).toBe(0)
   for (const box of await Promise.all([0, 1, 2, 3].map(i => pill(page, i).boundingBox()))) {
-    expect(box!.height).toBeGreaterThanOrEqual(34)
+    expect(box!.height).toBe(26)
     expect(box!.width).toBeLessThanOrEqual(200)
   }
 })

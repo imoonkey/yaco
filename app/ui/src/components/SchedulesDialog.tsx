@@ -61,7 +61,7 @@ function ScheduleRow({ schedule, timeZone, onEdit, onChanged, onOpenSession }: {
   }
 
   return (
-    <li className="flex items-start gap-2 px-4 py-2.5 border-b border-[var(--sol-tab-bg)]">
+    <li className="flex items-start gap-2 px-4 py-2.5 pointer-coarse:py-1.5 border-b border-[var(--sol-tab-bg)]">
       <button
         type="button" role="switch" aria-checked={enabled} aria-label={`${name} on or off`} disabled={busy}
         onClick={() => { void act(() => updateSchedule(id, { enabled: !enabled })) }}
