@@ -483,10 +483,11 @@ export const offsetOfPlace = (key: string, end: number): number => (key === LIVE
 export const loggedAnswer = (blocks: ChatBlock[], end: number): string | undefined =>
   blocks.find(block => block.kind === 'message' && block.item.kind === 'assistant' && !block.isOpenQuestion && Number.parseInt(block.key, 10) >= end)?.key
 
-export const SPAN_STEP = 200
+/** Drawn in one frame while the user scrolls. */
+export const SPAN_STEP = 100
 /** A jump waits for all of them. */
 const AROUND = { above: 50, below: 100 }
-export const NEWEST: Span = { from: SPAN_STEP, to: 0 }
+export const NEWEST: Span = { from: 200, to: 0 }
 
 export const blocksIn = <Row>(blocks: Row[], { from, to }: Span): Row[] =>
   blocks.slice(Math.max(0, blocks.length - from), Math.max(0, blocks.length - to))
