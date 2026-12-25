@@ -3,7 +3,7 @@
 import { Fragment, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowDown, Copy, X } from 'lucide-react'
-import { chatImageUrl, uploadUrl } from '../hooks/useApi'
+import { chatImageUrl, uploadUrl, type ChatLogRef } from '../hooks/useApi'
 import { AgentText } from './AgentText'
 import { AsyncQuestion } from './AsyncQuestion'
 import { chatMarkdown } from './chatMarkdown'
@@ -42,6 +42,8 @@ export interface MessageListProps {
   ref?: Ref<MessageListHandle>
   handle: string
   placeKey?: string
+  /** The subagent whose transcript this is. */
+  agent?: string
   promptsTitle?: string
   page: Transcript
   sent: SentMessage[]
@@ -64,7 +66,7 @@ export interface MessageListProps {
 }
 
 /** Key it by the epoch of the transcript: scroll, freeze and open rows are those of one content. */
-export function MessageList({ ref, handle, placeKey = handle, promptsTitle = 'Your prompts', page, sent, preview, busy, turnOpen, work, running, process, visible, openAgent, onOpenAgent, place, onOpenFile, onNearStart, onWantAll, onDismiss, onAnswer }: MessageListProps) {
+export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitle = 'Your prompts', page, sent, preview, busy, turnOpen, work, running, process, visible, openAgent, onOpenAgent, place, onOpenFile, onNearStart, onWantAll, onDismiss, onAnswer }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const olderRef = useRef<HTMLDivElement>(null)
   const { place: kept, leaveAt } = useReadingPlace(placeKey, page, scrollerRef)
@@ -81,6 +83,7 @@ export function MessageList({ ref, handle, placeKey = handle, promptsTitle = 'Yo
   const stillOpen = useMemo(() => asked !== null && openQuestion(page.items)?.key === asked.key, [asked, page.items])
   const hasOlder = page.start > 0
   const renderIn = useMemo(() => rendererByFolder(place), [place])
+  const log = useMemo(() => (page.logId === null ? null : { handle, logId: page.logId, agent }), [handle, page.logId, agent])
   const pendingFrom = turnOpen ? openTurnStart(page.items) : Infinity
 
   // From all that is loaded: a row changes also while the user reads above.
@@ -215,7 +218,7 @@ export function MessageList({ ref, handle, placeKey = handle, promptsTitle = 'Yo
             </div>
           )}
           <Blocks
-            handle={handle} logId={page.logId} rows={drawn} laidFrom={frozen?.laidFrom} asked={asked} questionId={`${page.logId} ${asked?.key}`} onAnswer={stillOpen ? onAnswer : null}
+            handle={handle} log={log} rows={drawn} laidFrom={frozen?.laidFrom} asked={asked} questionId={`${page.logId} ${asked?.key}`} onAnswer={stillOpen ? onAnswer : null}
             disclosures={disclosures} running={running} pendingFrom={pendingFrom} place={place} renderIn={renderIn}
             subagents={subagents}
           />
@@ -262,7 +265,7 @@ export function MessageList({ ref, handle, placeKey = handle, promptsTitle = 'Yo
 }
 
 interface BlocksProps extends Pick<MessageListProps, 'handle' | 'running' | 'place' | 'onAnswer'> {
-  logId: string | null
+  log: ChatLogRef | null
   rows: ChatRow[]
   laidFrom: number | undefined
   asked: ReturnType<typeof openQuestion>
@@ -273,7 +276,7 @@ interface BlocksProps extends Pick<MessageListProps, 'handle' | 'running' | 'pla
   renderIn: (folder?: string | null) => (text: string) => string
 }
 
-const Blocks = memo(function Blocks({ handle, logId, rows, laidFrom, asked, questionId, onAnswer, disclosures, subagents, running, pendingFrom, place, renderIn }: BlocksProps) {
+const Blocks = memo(function Blocks({ handle, log, rows, laidFrom, asked, questionId, onAnswer, disclosures, subagents, running, pendingFrom, place, renderIn }: BlocksProps) {
   const askedItem = useMemo(() => asked && { ...asked, text: textAboveChoices(asked) }, [asked])
   const drawBlock = (block: ChatBlock, isLaid: boolean) => (
     <div
@@ -283,11 +286,11 @@ const Blocks = memo(function Blocks({ handle, logId, rows, laidFrom, asked, ques
       data-copyable={(block.kind === 'message' && block.item.kind === 'assistant') || undefined}
     >
       {block.kind === 'tools'
-        ? <ToolGroup steps={block.steps} running={running} disclosures={disclosures} pendingFrom={pendingFrom} place={place} renderIn={renderIn} />
+        ? <ToolGroup steps={block.steps} log={log} running={running} disclosures={disclosures} pendingFrom={pendingFrom} place={place} renderIn={renderIn} />
         : block.kind === 'subagents'
         ? <SubagentGroup items={block.items} rows={subagents} />
         : (asked?.key !== block.key || asked.questions.length === 1)
-          && <Message handle={handle} logId={logId} item={askedItem?.key === block.key ? askedItem : block.item} render={renderIn(block.item.folder)} open={disclosures.open.has(block.key)} onToggle={disclosures.set} />}
+          && <Message log={log} item={askedItem?.key === block.key ? askedItem : block.item} render={renderIn(block.item.folder)} open={disclosures.open.has(block.key)} onToggle={disclosures.set} />}
       {asked?.key === block.key && (
         <AsyncQuestion handle={handle} id={questionId} questions={asked.questions} onAnswer={onAnswer} />
       )}
@@ -312,9 +315,8 @@ function rendererByFolder(place: ChatPlace | undefined): (folder?: string | null
   }
 }
 
-const Message = memo(function Message({ handle, logId, item, render, open, onToggle }: {
-  handle: string
-  logId: string | null
+const Message = memo(function Message({ log, item, render, open, onToggle }: {
+  log: ChatLogRef | null
   item: MessageItem
   render: (text: string) => string
   open: boolean
@@ -322,7 +324,7 @@ const Message = memo(function Message({ handle, logId, item, render, open, onTog
 }) {
   switch (item.kind) {
     case 'user':
-      return <UserMessage handle={handle} logId={logId} item={item} open={open} onToggle={onToggle} />
+      return <UserMessage log={log} item={item} open={open} onToggle={onToggle} />
     case 'agent':
       return <AgentText id={item.key} from={item.from} text={item.text} open={open} onToggle={onToggle} />
     case 'assistant':
@@ -339,19 +341,18 @@ const Message = memo(function Message({ handle, logId, item, render, open, onTog
   }
 })
 
-function UserMessage({ handle, logId, item: { key, ts, text, images = 0 }, open, onToggle }: {
-  handle: string
-  logId: string | null
+function UserMessage({ log, item: { key, ts, text, images = 0 }, open, onToggle }: {
+  log: ChatLogRef | null
   item: MessageItem & { kind: 'user' }
   open: boolean
   onToggle: (ids: string[], open: boolean) => void
 }) {
-  if (images === 0 || logId === null) return <UserText id={key} text={text} ts={ts} open={open} onToggle={onToggle} />
+  if (images === 0 || log === null) return <UserText id={key} text={text} ts={ts} open={open} onToggle={onToggle} />
   const words = withoutLastMarks(text)
   // As `SentBubble`, so that the change to the record moves nothing.
   return (
     <div className="flex flex-col items-end gap-1">
-      <ImageStrip urls={Array.from({ length: images }, (_, i) => chatImageUrl(handle, logId, key, i))} />
+      <ImageStrip urls={Array.from({ length: images }, (_, i) => chatImageUrl(log, key, i))} />
       {words && <UserText id={key} text={words} ts={ts} open={open} onToggle={onToggle} />}
     </div>
   )

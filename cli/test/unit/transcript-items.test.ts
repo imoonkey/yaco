@@ -585,7 +585,7 @@ describe("codex records", () => {
   it("image view", () => {
     expect(codexItem({ type: "ImageView", id: "call_4", path: "/r/shot.png" })).toEqual([
       { kind: "tool", callId: "call_4", action: "read", name: "View image", summary: "/r/shot.png", input: "/r/shot.png", path: "/r/shot.png" },
-      { kind: "tool_result", callId: "call_4", text: "", isError: false },
+      { kind: "tool_result", callId: "call_4", text: "", isError: false, images: 1 },
     ]);
     expect(codexItem({ type: "ImageView", id: "call_4", path: "file:///r/my%20shot.png" })[0]).toMatchObject({ path: "/r/my shot.png" });
   });
@@ -743,9 +743,9 @@ describe("limits", () => {
   it("keeps the start and the end of a long tool text, with the count of what is missing", () => {
     const text = `${"a".repeat(2500)}${"b".repeat(1000)}${"c".repeat(1494)}ERROR!`;
     const kept = `${"a".repeat(2500)}\n… [1000 characters not shown]\n${"c".repeat(1494)}ERROR!`;
-    expect(claudeUser([{ type: "tool_result", tool_use_id: "t", content: text }])[0]).toMatchObject({ text: kept });
-    expect(bash(text)).toMatchObject({ input: kept });
-    expect(bash("y".repeat(4000))).toMatchObject({ input: "y".repeat(4000) });
+    expect(claudeUser([{ type: "tool_result", tool_use_id: "t", content: text }])[0]).toMatchObject({ text: kept, isCut: true });
+    expect(bash(text)).toMatchObject({ input: kept, isCut: true });
+    expect(bash("y".repeat(4000))).not.toHaveProperty("isCut");
   });
 
   it("does not split a surrogate pair at a cut", () => {
@@ -775,7 +775,7 @@ describe("limits", () => {
 
   it("keeps the sign and both ends of one huge line of a diff", () => {
     expect(added(`${"z".repeat(90_000)}END`)).toEqual({
-      text: `add /r/a\n+${"z".repeat(259)}… [89644 characters not shown]${"z".repeat(97)}END`, added: 1, removed: 0,
+      text: `add /r/a\n+${"z".repeat(259)}… [89644 characters not shown]${"z".repeat(97)}END`, isCut: true, added: 1, removed: 0,
     });
   });
 

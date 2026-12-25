@@ -35,6 +35,7 @@ describe('the fold of a turn', () => {
     ['an error', [says(2), tool(3), notice(4, { isError: true })], ['assistant 2', 'tools', 'notice 4']],
     ['a stop', [says(2), tool(3), says(4), at(5, { kind: 'interrupted' })], ['1+1', 'assistant 4', 'interrupted 5']],
     ['a file for the user', [says(2), tool(3, 'SendUserFile'), says(4)], ['assistant 2', 'tools', 'assistant 4']],
+    ['a picture for the user', [says(2), tool(3, 'image_gen.generation'), says(4)], ['assistant 2', 'tools', 'assistant 4']],
     ['a notice in the work is hidden', [says(2), tool(3), notice(4), tool(5), says(6)], ['2+1', 'assistant 6']],
   ])('%s', (_name, items, rows) => {
     expect(shown([user(1), ...items, user(90)])).toEqual(['user 1', ...rows, 'user 90'])

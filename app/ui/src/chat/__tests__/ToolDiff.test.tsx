@@ -4,7 +4,7 @@ import { afterEach, expect, it } from 'vitest'
 import { ToolDiff } from '../ToolDiff'
 
 afterEach(cleanup)
-const show = (text: string, path?: string) => render(<ToolDiff diff={{ text, added: 1, removed: 1 }} path={path} />)
+const show = (text: string, path?: string) => render(<ToolDiff diff={{ text, added: 1, removed: 1 }} path={path} log={null} itemKey="1:0" />)
 const lines = () => [...screen.getByLabelText('Diff').children] as HTMLElement[]
 const colours = (line: HTMLElement) => [...line.querySelectorAll('[class]')].map(span => span.textContent)
 

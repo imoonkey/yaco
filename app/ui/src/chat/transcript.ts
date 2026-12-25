@@ -28,8 +28,9 @@ export type ChatItem = { key: string; ts: string | null; leaves?: number; folder
   | { kind: 'subagent_state'; agentId: string; callId?: string; state: 'running' | 'done' | 'failed' | 'stopped'; durationMs?: number }
   /** `isPlain`: it has no line. */
   | { kind: 'turn_end'; durationMs: number; isPlain?: true }
-  | { kind: 'tool'; callId: string; action: ToolAction; name: string; summary: string; isDescribed?: true; isBackground?: true; input: string; path?: string }
-  | { kind: 'tool_result'; callId: string; text: string; isError: boolean; diff?: Diff; exitCode?: number; durationMs?: number }
+  | { kind: 'tool'; callId: string; action: ToolAction; name: string; summary: string; isDescribed?: true; isBackground?: true; input: string; isCut?: true; path?: string }
+  /** `images`: how many pictures of it the server has. */
+  | { kind: 'tool_result'; callId: string; text: string; isCut?: true; images?: number; isError: boolean; diff?: Diff; exitCode?: number; durationMs?: number }
 )
 export interface AskedQuestion {
   title: string
@@ -38,6 +39,7 @@ export interface AskedQuestion {
 /** The counts are of the whole change; the text can miss its middle. */
 export interface Diff {
   text: string
+  isCut?: true
   added: number
   removed: number
   /** Only of a change of several files. */

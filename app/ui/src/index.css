@@ -632,6 +632,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.chat-show-all { color: var(--sol-blue); cursor: pointer; font-family: var(--font-sans); }
 .chat-diff > span { display: block; }
 .chat-diff > [data-line='added'] { color: var(--sol-green); background: color-mix(in srgb, var(--sol-green) 10%, transparent); }
 .chat-diff > [data-line='removed'] { color: var(--sol-red); background: color-mix(in srgb, var(--sol-red) 10%, transparent); }

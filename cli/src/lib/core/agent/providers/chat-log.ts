@@ -13,9 +13,9 @@ export interface ChatProvider {
   resolveLogPath(session: SessionState): string | null | Promise<string | null>;
   parseLine: LineParser;
   cwdMark: string;
-  /** The pictures of a prompt in a log record, as base64. */
+  /** The pictures in a log record, as base64. */
   imagesOf(record: unknown): string[];
-  /** Set when they are in an earlier record than the prompt: a text of that one. */
+  /** Set when they are in another record than the item that has them: a text of that one. */
   imageMark?: string;
   resolveContext?(context: SessionContext): Promise<SessionContext>;
 }

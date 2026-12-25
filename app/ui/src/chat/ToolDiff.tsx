@@ -1,7 +1,10 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { loadDiffHighlighter, type LineTokenizer } from '../lib/diffHighlight'
 import { diffLineKind } from './diffLine'
+import type { CutText } from './ToolText'
 import type { Diff } from './transcript'
+import { ShowAll } from './ShowAll'
+import { cutAtGap, useWholeText } from './wholeText'
 
 const NO_TOKENIZERS: ReadonlyMap<string, LineTokenizer> = new Map()
 /** Each line is parsed at each draw. */
@@ -34,20 +37,24 @@ function useTokenizers(paths: string): ReadonlyMap<string, LineTokenizer> {
   return loaded
 }
 
-export function ToolDiff({ diff, path: only }: { diff: Diff; path?: string }) {
-  const lines = useMemo(() => withPaths(diff.text.split('\n'), only), [diff.text, only])
+export function ToolDiff({ diff, path: only, log, itemKey }: { diff: Diff; path?: string } & Pick<CutText, 'log' | 'itemKey'>) {
+  const whole = useWholeText({ text: diff.text, isCut: diff.isCut, log, itemKey }, 'diff')
+  const lines = useMemo(() => withPaths(whole.text.split('\n'), only), [whole.text, only])
+  const gap = whole.load ? lines.findIndex(({ line }) => cutAtGap(line)[0].endsWith(' characters not shown]')) : -1
   const paths = lines.length > MAX_COLOURED_LINES ? '' : [...new Set(lines.flatMap(({ path }) => path ?? []))].join('\n')
   const tokenizers = useTokenizers(paths)
   return (
     <pre className="chat-tool-text chat-diff" aria-label="Diff">
       {lines.map(({ line, path }, i) => {
         const kind = diffLineKind(line)
+        const showAll = i === gap && <ShowAll {...whole} />
         const tokenize = kind === 'hunk' || path === undefined ? undefined : tokenizers.get(path)
-        if (!tokenize) return <span key={i} data-line={kind}>{line || ' '}</span>
+        if (!tokenize) return <span key={i} data-line={kind}>{line || ' '}{showAll}</span>
         return (
           <span key={i} data-line={kind} data-code>
             <i>{line.charAt(0)}</i>
             {tokenize(line.slice(1)).map(({ text, cls }, n) => (cls ? <span key={n} className={cls}>{text}</span> : <Fragment key={n}>{text}</Fragment>))}
+            {showAll}
           </span>
         )
       })}

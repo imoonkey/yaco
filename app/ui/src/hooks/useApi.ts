@@ -529,9 +529,21 @@ export async function uploadImage(image: Blob): Promise<string> {
 
 export const uploadUrl = (name: string): string => `${API}/uploads/${encodeURIComponent(name)}`
 
+/** `agent` is the subagent whose log it is. */
+export interface ChatLogRef { handle: string; logId: string; agent?: string }
+
+const ofAgent = (agent: string | undefined): string => (agent === undefined ? '' : `?${new URLSearchParams({ agent })}`)
+
 /** `key` is that of the item in the transcript `logId`. */
-export const chatImageUrl = (name: string, logId: string, key: string, index: number): string =>
-  `${API}/sessions/${encodeURIComponent(name)}/chat-images/${encodeURIComponent(logId)}/${Number.parseInt(key, 10)}/${index}`
+export const chatImageUrl = ({ handle, logId, agent }: ChatLogRef, key: string, index: number): string =>
+  `${API}/sessions/${encodeURIComponent(handle)}/chat-images/${encodeURIComponent(logId)}/${Number.parseInt(key, 10)}/${index}${ofAgent(agent)}`
+
+/** All of a text that the page has cut. */
+export async function fetchChatText({ handle, logId, agent }: ChatLogRef, key: string, part: 'input' | 'text' | 'diff'): Promise<string> {
+  const res = await fetch(`${API}/sessions/${encodeURIComponent(handle)}/chat-texts/${encodeURIComponent(logId)}/${key.replace(':', '/')}/${part}${ofAgent(agent)}`, { signal: AbortSignal.timeout(SESSION_LIMIT_MS) })
+  if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `HTTP ${res.status}`)
+  return res.text()
+}
 
 const CONTINUE_LIMIT_MS = 5 * 60_000
 

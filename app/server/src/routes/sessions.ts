@@ -27,7 +27,7 @@ import { hasTypedInput, suggestedReply, suggestsReplies } from 'yaco-cli/core/ag
 import type { LiveText } from 'yaco-cli/core/agent/live-text'
 import { readLiveTurn, runningToolsDir, type LiveTurn } from 'yaco-cli/core/agent/live'
 import { readPromptView } from 'yaco-cli/core/agent/prompts'
-import { readChatImage, readChatPage, readSubagentSteps, type ChatCursor } from 'yaco-cli/core/agent/transcript'
+import { readChatImage, readChatPage, readChatText, type ChatTextPart, readSubagentSteps, type ChatCursor } from 'yaco-cli/core/agent/transcript'
 import { WORKTREES_DIR } from 'yaco-cli/core/paths'
 import { existsSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
@@ -284,7 +284,7 @@ app.get('/:handle/chat', async (c) => {
 /** The name of the log is in the URL, so the answer never changes. */
 app.get('/:handle/chat-images/:log/:offset{[0-9]{1,15}}/:index{[0-9]{1,3}}', withState, async (c) => {
   const { log, offset, index } = c.req.param()
-  const image = await readChatImage(c.var.state, { logId: log, offset: Number(offset), index: Number(index) })
+  const image = await readChatImage(c.var.state, { logId: log, offset: Number(offset), index: Number(index), agent: c.req.query('agent') })
   if (!image.ok) return fail(c, image.code === 'INVALID' ? 413 : 500, image.message)
   const mime = image.value && imageMime(image.value)
   if (!image.value || !mime) return fail(c, 404, 'no such image')
@@ -294,6 +294,17 @@ app.get('/:handle/chat-images/:log/:offset{[0-9]{1,15}}/:index{[0-9]{1,3}}', wit
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': 'private, max-age=86400, immutable',
   })
+})
+
+const CHAT_TEXT_MAX = 2_000_000
+
+app.get('/:handle/chat-texts/:log/:offset{[0-9]{1,15}}/:index{[0-9]{1,3}}/:part{input|text|diff}', withState, async (c) => {
+  const { log, offset, index, part } = c.req.param()
+  const text = await readChatText(c.var.state, { logId: log, offset: Number(offset), index: Number(index), part: part as ChatTextPart, agent: c.req.query('agent') })
+  if (!text.ok) return fail(c, text.code === 'INVALID' ? 413 : 500, text.message)
+  if (text.value === null) return fail(c, 404, 'no such text')
+  if (text.value.length > CHAT_TEXT_MAX) return fail(c, 413, `the text is longer than ${CHAT_TEXT_MAX / 1_000_000} million characters`)
+  return c.text(text.value, 200, { 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=86400, immutable' })
 })
 
 app.get('/:handle/subagents/:agent/chat', withState, async (c) => {

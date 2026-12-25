@@ -22,12 +22,12 @@ const asks = (block: ChatBlock | undefined) => {
   return item?.kind === 'assistant' && item.callId !== undefined
 }
 
-/** Gives files to the user. */
-const DELIVERS = 'SendUserFile'
+/** They give a file or a picture to the user. */
+const DELIVERS: ReadonlySet<string> = new Set(['SendUserFile', 'image_gen.generation'])
 
 function isKept(block: ChatBlock, next: ChatBlock | undefined, working: ReadonlySet<string>): boolean {
   if (block.kind === 'subagents') return block.items.some(({ callId }) => working.has(callId))
-  if (block.kind === 'tools') return callsOf(block.steps).some(({ tool }) => tool.name === DELIVERS)
+  if (block.kind === 'tools') return callsOf(block.steps).some(({ tool }) => DELIVERS.has(tool.name))
   const { item } = block
   switch (item.kind) {
     case 'assistant':
