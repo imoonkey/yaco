@@ -3,9 +3,21 @@ import { join } from 'path'
 import { mkdirSync, writeFileSync, rmSync, mkdtempSync } from 'fs'
 import { tmpdir } from 'os'
 
-const { mockedSessionsDir } = vi.hoisted(() => ({
+const { mockedSessionsDir, afterList } = vi.hoisted(() => ({
+  /** Each runs one time, after a list of the folder and before the read of its files. */
+  afterList: [] as (() => void)[],
   mockedSessionsDir: `${process.env.TMPDIR?.replace(/\/$/, '') || '/tmp'}/workflow-agent-test-sessions-${process.pid}`,
 }))
+
+vi.mock('fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('fs/promises')>()
+  const readdir = async (path: string) => {
+    const files = await actual.readdir(path)
+    afterList.shift()?.()
+    return files
+  }
+  return { ...actual, readdir }
+})
 
 // Must mock before importing the module under test
 vi.mock('../session-names', () => ({
@@ -57,6 +69,23 @@ describe('readSessionsFromStateFiles', () => {
   it('returns empty array when the global sessions dir does not exist', async () => {
     rmSync(mockedSessionsDir, { recursive: true })
     expect(await readSessionsFromStateFiles(project())).toEqual([])
+  })
+
+  it('finds a session that gets a new name between the list and the read', async () => {
+    writeStateFile(mockedSessionsDir, 'a', { sessionPath: tmpDir })
+    const rename = (from: string, to: string) => () => {
+      writeStateFile(mockedSessionsDir, to, { sessionPath: tmpDir })
+      rmSync(join(mockedSessionsDir, `${from}.json`))
+    }
+    afterList.push(rename('a', 'b'), rename('b', 'c'))
+    expect((await readSessionsFromStateFiles(project())).map(s => s.name)).toEqual(['c'])
+  })
+
+  it('leaves out a session that ends between the list and the read', async () => {
+    writeStateFile(mockedSessionsDir, 'a', { sessionPath: tmpDir })
+    writeStateFile(mockedSessionsDir, 'b', { sessionPath: tmpDir })
+    afterList.push(() => rmSync(join(mockedSessionsDir, 'a.json')))
+    expect((await readSessionsFromStateFiles(project())).map(s => s.name)).toEqual(['b'])
   })
 
   it('reads idle session correctly', async () => {
