@@ -151,9 +151,10 @@ export function mergeNewer(held: Transcript | null, page: ChatPage): Transcript 
   return { ...held, items: [...held.items, ...page.items], end: page.end, context }
 }
 
-export function mergeOlder(held: Transcript, page: ChatPage): Transcript | null {
+/** `isDrawn`: the user sees what is held. */
+export function mergeOlder(held: Transcript, page: ChatPage, isDrawn = true): Transcript | null {
   if (page.logId !== held.logId || page.end !== held.start) return null
-  return { ...held, items: [...page.items, ...asDrawn(held.items)], start: page.start }
+  return { ...held, items: [...page.items, ...(isDrawn ? asDrawn(held.items) : held.items)], start: page.start }
 }
 
 /** What is above decides if these two are drawn. The rows below the reader must stay the same when

@@ -101,6 +101,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     wantOlder: nearStart || readsBack || (lastRead !== null
       && (sent.some(m => !isCovered(m, lastRead)) || (held !== null && lastRead.start > held.end))),
     wantAll: wantAll || readsBack,
+    isDrawn: !returning,
     onRead: settle,
   })
   useEffect(() => {

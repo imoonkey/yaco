@@ -1848,6 +1848,16 @@ describe('the reading place after a reload', () => {
   beforeEach(() => { vi.spyOn(Element.prototype, 'scrollTop', 'get').mockReturnValue(-500) }) // There is no layout here.
   afterEach(() => { sessionStorage.clear(); vi.restoreAllMocks() })
 
+  it('a turn whose work is on an older page has its line, because nothing was drawn before', async () => {
+    const turn = items.map((each, n) => (n === 10 ? item(100, { kind: 'tool', callId: 'c', action: 'run', name: 'Bash', summary: 'make', input: 'make' })
+      : n === 24 ? item(240, { kind: 'turn_end', durationMs: 60_000 }) : each))
+    log = { ...log, items: turn }
+    storePlace('a-1', 'log', place)
+    mount()
+    await tick(200)
+    expect(texts()).toContain('t5')
+    expect(messages().getByText(/^Worked for/)).toBeTruthy()
+  })
   it('goes on with the way back when the pane is built again meanwhile', async () => {
     storePlace('a-1', 'log', place)
     api.fetchChatPage.mockImplementation(async (name: string, cursor: Cursor) => (cursor && 'before' in cursor ? new Promise(() => {}) : servePage(name, cursor)))
