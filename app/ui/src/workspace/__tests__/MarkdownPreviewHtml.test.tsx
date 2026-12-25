@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MarkdownText } from '../../chat/MarkdownText'
 import { MarkdownPreview } from '../MarkdownPreview'
 
@@ -76,12 +76,13 @@ it('follows a link to a file and a line, also one that looks like a scheme', () 
 it('makes a file in backticks a control, but not in a link, in a code block or outside of the project', () => {
   const open = vi.fn()
   const follow = vi.fn()
-  const text = '<a class="chat-path" href="guide.md">other.ts:4</a> See `src/a.ts:4`, [`b.ts:5`](b.ts:5), `/etc/x.conf:1` and `npm test`.\n\n```\nc.ts:6\n```'
+  const text = '<a class="chat-path" href="guide.md">other.ts:4</a> <a class="chat-path" href="#">made.ts:9</a> See `src/a.ts:4`, [`b.ts:5`](b.ts:5), `/etc/x.conf:1` and `npm test`.\n\n```\nc.ts:6\n```'
   const el = render(<MarkdownPreview content={text} filePath="docs/a.md" projectName="p" viewportLine={1} fileRefs={{ place: { root: '/r', folder: '/r/docs' }, open }} onNavigateToFile={follow} />).container
   const controls = [...el.querySelectorAll('[role="button"]')]
   expect(controls.map(control => control.textContent)).toEqual(['src/a.ts:4'])
   fireEvent.click(el.querySelector('[href="guide.md"]')!)
   expect(follow).toHaveBeenCalledWith({ path: 'docs/guide.md' })
+  fireEvent.click(screen.getByText('made.ts:9'))
   fireEvent.click(controls[0]!.firstChild!)
   expect(open.mock.calls).toEqual([[{ name: 'src/a.ts', folder: '/r/docs', line: 4 }]])
 })

@@ -78,6 +78,9 @@ function selectionIn(block: HTMLElement): Picked | null {
   return { text, before: before.toString() + all.slice(0, all.indexOf(text)) }
 }
 
+/** A document can have an anchor of its own that looks the same. */
+const fileControls = new WeakSet<Element>()
+
 /** A file in backticks is a control, as in a chat. */
 function markFiles(block: Element, place: ChatPlace): void {
   for (const code of block.querySelectorAll('code:not(a code, pre code)')) {
@@ -86,6 +89,7 @@ function markFiles(block: Element, place: ChatPlace): void {
     control.href = '#'
     control.role = 'button'
     control.className = 'chat-path'
+    fileControls.add(control)
     code.replaceWith(control)
     control.append(code)
   }
@@ -368,7 +372,7 @@ export function MarkdownPreview({
         event.preventDefault()
         const href = anchor.getAttribute('href') ?? anchor.getAttribute('xlink:href') // In an SVG.
         if (!href) return
-        const file = place && href === '#' && anchor.matches('.chat-path') && fileRef(place, place.folder, anchor.textContent)
+        const file = place && fileControls.has(anchor) && fileRef(place, place.folder, anchor.textContent)
         if (file) return fileRefs?.open(file)
         if (href.startsWith('#')) {
           const id = decodeHref(href.slice(1))
