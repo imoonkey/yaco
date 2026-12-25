@@ -197,7 +197,38 @@ describe('TerminalKeyBar', () => {
     })
   })
 
+  describe('the click that a browser sends after a touch', () => {
+    it('does not send the key again, but the next click does', () => {
+      renderBar()
+      const btn = touchButton('Tab')
+      fireEvent.touchEnd(btn)
+      fireEvent.click(btn)
+      expect(sendInput).toHaveBeenCalledTimes(1)
+      fireEvent.click(btn)
+      expect(sendInput).toHaveBeenCalledTimes(2)
+    })
+
+    it('is awaited for 500 ms only', () => {
+      renderBar()
+      const btn = touchButton('Tab')
+      fireEvent.touchEnd(btn)
+      vi.advanceTimersByTime(500)
+      fireEvent.click(btn)
+      expect(sendInput).toHaveBeenCalledTimes(2)
+    })
+  })
+
   describe('repeat cleanup', () => {
+    it('a bar that goes away sends no more', () => {
+      const { unmount } = renderBar()
+      touchButton('↑')
+      vi.advanceTimersByTime(500)
+      const sent = vi.mocked(sendInput).mock.calls.length
+      unmount()
+      vi.advanceTimersByTime(1000)
+      expect(sendInput).toHaveBeenCalledTimes(sent)
+    })
+
     it('touchEnd clears all timers', () => {
       renderBar()
       const btn = touchButton('↑')

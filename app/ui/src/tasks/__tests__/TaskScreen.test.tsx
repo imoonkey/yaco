@@ -210,6 +210,40 @@ describe('Now and the graph', () => {
   })
 })
 
+it.each(['Stacked', 'Gantt'])('%s: a click on a row selects it, and a click beside the rows clears that', async (layout) => {
+  await open()
+  fireEvent.click(screen.getByText(layout))
+  fireEvent.click(row('s')!)
+  expect(selected()).toBe('s')
+  await settle()
+  fireEvent.click(row('s')!.closest('svg')!)
+  expect(selected()).toBeNull()
+})
+
+it('a fold with the mouse keeps the selection, and gives that of a hidden task to its group', async () => {
+  await open()
+  const chevron = (id: string) => row(id)!.querySelector('rect[fill="transparent"]')!
+  fireEvent.click(row('s')!)
+  fireEvent.click(chevron('a'))
+  expect(row('a-1')).toBeNull()
+  expect(selected()).toBe('s')
+  fireEvent.click(chevron('a'))
+  fireEvent.click(row('a-1')!)
+  fireEvent.click(chevron('a'))
+  expect(selected()).toBe('a')
+})
+
+it('Collapse all gives the selection of a task to its group', async () => {
+  await open()
+  fireEvent.click(row('b-g-1')!)
+  fireEvent.click(screen.getByLabelText('Collapse all groups'))
+  expect(selected()).toBeNull() // Its group is in a closed one.
+  fireEvent.click(screen.getByLabelText('Expand all groups'))
+  fireEvent.click(row('a-1')!)
+  fireEvent.click(screen.getByLabelText('Collapse all groups'))
+  expect(selected()).toBe('a')
+})
+
 describe('links to a task that the graph hides', () => {
   const collapse = (id: string) => fireEvent.click(row(id)!.querySelector('rect[fill="transparent"]')!)
   const search = (text: string) => {

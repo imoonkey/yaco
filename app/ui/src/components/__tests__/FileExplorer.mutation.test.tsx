@@ -169,3 +169,29 @@ it('F2 renames the highlighted row', () => {
   fireEvent.keyDown(view.container.firstElementChild!, { key: 'F2' })
   expect(edit).toHaveBeenCalled()
 })
+
+it('the tree has the size of its pane, also when the pane gets it later or changes it', () => {
+  cleanup()
+  const observers: { report: () => void; disconnect: ReturnType<typeof vi.fn> }[] = []
+  vi.stubGlobal('ResizeObserver', class {
+    disconnect = vi.fn()
+    report: () => void
+    constructor(report: () => void) { this.report = report; observers.push(this) }
+    observe() {}
+  })
+  const size = (width: number, height: number) => vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockReturnValue(new DOMRect(0, 0, width, height))
+  const shown = () => { const { width, height } = tree as unknown as { width: number; height: number }; return { width, height } }
+
+  size(0, 0)
+  Object.assign(tree, { width: null, height: null })
+  view = render(explorer('/wt/a'))
+  expect(shown()).toEqual({ width: null, height: null })
+  size(300.4, 500)
+  act(() => observers.at(-1)!.report())
+  expect(shown()).toEqual({ width: 300, height: 500 })
+  size(250, 500)
+  act(() => observers.at(-1)!.report())
+  expect(shown()).toEqual({ width: 250, height: 500 })
+  view.unmount()
+  expect(observers.at(-1)!.disconnect).toHaveBeenCalled()
+})
