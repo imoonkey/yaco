@@ -85,9 +85,12 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         for (let i = 0; i < 15; i++) session.write('assistant', `Late ${i}\n\nmore\n\nmore`)
         await openChat(page, project, session, device)
         const target = row(page, 'Subagent parser, working')
-        await target.scrollIntoViewIfNeeded()
-        // The rows that came into view get their real height first.
-        await page.waitForTimeout(400)
+        // The rows that come into view get their real height only then, so one scroll can miss.
+        await expect(async () => {
+          await target.evaluate(element => element.scrollIntoView({ block: 'center' }))
+          await page.waitForTimeout(400)
+          await expect(target).toBeInViewport({ timeout: 100 })
+        }).toPass()
         const before = (await target.boundingBox())!.y
         await target.click()
         await expect(page.getByTestId('chat-subagent-view').getByText('Its own text.')).toBeVisible()
