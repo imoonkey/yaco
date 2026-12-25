@@ -1,17 +1,17 @@
 import { existsSync, statSync } from "node:fs";
-import { resolve } from "node:path";
 
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { ok, type Result } from "../../lib/core/result.ts";
 import {
   applyPlan,
   countsFor,
+  liveWriters,
   moveCountRows,
   planMove,
   renderProviderSections,
   type MovePlan,
 } from "../../lib/core/project/move.ts";
-import type { MatchMode } from "../../lib/core/project/match.ts";
+import { physicalPath, type MatchMode } from "../../lib/core/project/match.ts";
 
 export interface MoveHandlerOpts {
   json: boolean;
@@ -34,8 +34,9 @@ export function runMove(
   newArg: string,
   opts: MoveHandlerOpts,
 ): Result<unknown> {
-  const oldPath = resolve(oldArg);
-  const newPath = resolve(newArg);
+  // The providers and the list of projects have the physical paths.
+  const oldPath = physicalPath(oldArg);
+  const newPath = physicalPath(newArg);
 
   if (oldPath === newPath) {
     throw new CliError(
@@ -72,6 +73,14 @@ export function runMove(
     throw new CliError(
       ErrCode.NOT_FOUND,
       `no metadata references ${oldPath} (mode=${mode})`,
+    );
+  }
+
+  const live = opts.dryRun || opts.force ? [] : liveWriters(plan);
+  if (live.length > 0) {
+    throw new CliError(
+      ErrCode.CONFLICT,
+      `these sessions write to logs of this move, and it would cut them off. End them first: ${live.map((name) => `yaco agent kill ${name}`).join("; ")} (or pass --force)`,
     );
   }
 

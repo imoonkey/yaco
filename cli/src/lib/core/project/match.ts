@@ -1,8 +1,8 @@
 /** In a module of its own, because an import cycle between the mover and the provider adapters
  * would follow. */
 
-import { realpathSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 
 import { normalizePath } from "../paths/project-registry.ts";
 
@@ -15,6 +15,13 @@ export function canonicalPath(p: string): string {
   } catch {
     return abs;
   }
+}
+
+/** Also for a path that is gone: its nearest folder that is there decides. */
+export function physicalPath(path: string): string {
+  const abs = resolve(path);
+  const parent = dirname(abs);
+  return existsSync(abs) || parent === abs ? canonicalPath(abs) : join(physicalPath(parent), basename(abs));
 }
 
 /** Null when the path does not move. The slash after `oldPath` keeps `/foo/bar` from moving

@@ -183,6 +183,8 @@ export interface ProviderMoveCountRow {
 export interface ProviderProjectMove {
   countRows: readonly ProviderMoveCountRow[];
   plan(inputs: ProjectMoveInputs): ProviderMovePlan | null;
+  /** Handles of sessions that would lose what they write after `apply`. */
+  liveWriters?(plan: ProviderMovePlan): string[];
   apply(plan: ProviderMovePlan): ProviderMoveCounts;
   renderText(plan: ProviderMovePlan): readonly string[];
 }

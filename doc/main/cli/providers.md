@@ -676,10 +676,11 @@ its own private rewrites:
 - **Claude:** `~/.claude/projects/<encoded-cwd>/` directory rename + per-file
   JSONL `cwd` rewrite. In a log that moves, the records from the moved folder and from
   all folders below it change, in each mode. The rewrite preserves each file's mtime (it
-  gives the order of the logs of one session, and the history uses it for a log without a time), and handles encoded-name collisions by merging
-  file-by-file without clobbering.
+  gives the order of the logs of one session, and the history uses it for a log without a time). The logs
+  change first and the folder moves last, so a second run completes a move that stopped. Into a folder
+  that is there go all files that it does not have, also the memory; the command names those that stay.
 - **Codex:** `~/.codex/sessions/.../rollout-*.jsonl` `cwd`, `~/.codex/config.toml`
-  `[projects."<path>"]` section rename, and `~/.codex/state_5.sqlite`
+  `[projects."<path>"]` section rename (removal when the new one is there), and `~/.codex/state_5.sqlite`
   `threads.cwd` (+ `agent_path`) in one transaction.
 
 Contract (`ProviderProjectMove`):
@@ -692,6 +693,8 @@ Contract (`ProviderProjectMove`):
   because `--json` serializes the plan verbatim and the dry-run report prints it
   row by row. -> See:
   [architecture.md#read-ordering](architecture.md#read-ordering).
+- `liveWriters(plan) → handles` (optional) — sessions that hold a log of the plan open. Without `--force`
+  the command refuses with `CONFLICT` and names them.
 - `apply(plan) → counts` — performs the mutations and returns the real applied
   counts (e.g. codex threads = rows actually updated).
 - `renderText(plan) → lines` — the provider's dry-run/apply detail section.
