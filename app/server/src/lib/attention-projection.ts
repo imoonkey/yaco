@@ -247,8 +247,6 @@ function buildLiveIndex(input: ProjectionInput): LiveIndex {
 
 type ActDisposition = 'NEEDS_YOU' | 'SUPPRESSED' | 'ACKED'
 
-type OwnerVerdict = 'SURFACE' | 'SUPPRESS'
-
 interface ClassifiedAct {
   item: AttentionItem
   disposition: ActDisposition
@@ -378,56 +376,31 @@ function limitItems(sessions: LiveSession[]): AttentionItem[] {
 }
 
 /** A permission request stays hidden while its parent has it, and another fresh delegated block
- * while its parent works. Each doubt (no parent,
- * another project, a bad time) goes to the user. */
-function ownerDisposition(
-  item: AttentionItem,
-  input: ProjectionInput,
-  live: LiveIndex,
-): OwnerVerdict {
-  if (item.type === 'session_crashed') return 'SURFACE'
-  if (item.type === 'task_blocked') return 'SURFACE'
-  if (item.subject.kind !== 'session') return 'SURFACE'
-  const proj = item.subject.project
-  const name = item.subject.sessionName
-  const session = live.sessionByKey.get(liveKey(proj, name))
-  if (!session) return 'SURFACE'
-
-  const pinned = isPinned(input.pins, proj, name)
-  if (ownerClass(session, pinned) === 'OWNED') return 'SURFACE'
+ * while its parent works. Each doubt (no parent, another project, a bad time) goes to the user. */
+function isLeftToParent(item: AttentionItem, input: ProjectionInput, live: LiveIndex): boolean {
+  if (item.type === 'session_crashed' || item.subject.kind !== 'session') return false
+  const { project, sessionName } = item.subject
+  const session = live.sessionByKey.get(liveKey(project, sessionName))
+  if (!session) return false
+  if (ownerClass(session, isPinned(input.pins, project, sessionName)) === 'OWNED') return false
 
   if (session.blockReason === 'permission') {
-    const isAsked = input.askedParent?.has(item.generation) && canDecide(parentOf(session, input.sessions))
-    return isAsked ? 'SUPPRESS' : 'SURFACE'
+    return !!input.askedParent?.has(item.generation) && canDecide(parentOf(session, input.sessions))
   }
 
-  const parentName = session.parentSession
-  if (!parentName) return 'SURFACE'
-  const parent = live.sessionByKey.get(liveKey(proj, parentName))
-  if (!parent) return 'SURFACE'
+  const parent = session.parentSession && live.sessionByKey.get(liveKey(project, session.parentSession))
+  if (!parent) return false
 
   // Not item.tsMs, which is 0 for a bad time.
   const enteredMs = Date.parse(session.statusEnteredAt ?? '')
-  const fresh =
-    Number.isFinite(enteredMs) && enteredMs <= input.nowMs && input.nowMs - enteredMs < GRACE_MS
-  const works = parent.status === 'processing' || parent.workingSince !== undefined
-  if (works && fresh) return 'SUPPRESS'
-  return 'SURFACE'
+  const isFresh = Number.isFinite(enteredMs) && enteredMs <= input.nowMs && input.nowMs - enteredMs < GRACE_MS
+  return isFresh && (parent.status === 'processing' || parent.workingSince !== undefined)
 }
 
-function classifyAct(
-  input: ProjectionInput,
-  live: LiveIndex,
-): ClassifiedAct[] {
+function classifyAct(input: ProjectionInput, live: LiveIndex): ClassifiedAct[] {
   return buildOpenAct(input).map((item) => {
-    const acked = input.dismissedActGen?.has(item.generation) ?? false
-    const verdict = ownerDisposition(item, input, live)
-    const disposition: ActDisposition = acked
-      ? 'ACKED'
-      : verdict === 'SUPPRESS'
-        ? 'SUPPRESSED'
-        : 'NEEDS_YOU'
-    return { item, disposition }
+    const isAcked = input.dismissedActGen?.has(item.generation)
+    return { item, disposition: isAcked ? 'ACKED' : isLeftToParent(item, input, live) ? 'SUPPRESSED' : 'NEEDS_YOU' }
   })
 }
 
