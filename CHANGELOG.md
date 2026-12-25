@@ -2,6 +2,47 @@
 
 What a user of YACO notices. All changes, with links to the docs, are in [doc/PROGRESS.md](doc/PROGRESS.md).
 
+## Unreleased
+
+### New
+
+- **Plans in Chat.** Approve or refuse a plan of Claude there, or ask for changes with a text. A second
+  button has the other choice of the terminal, for example "Use auto mode". The menu of Codex after a
+  plan is in Chat too, and the session says that it waits for you.
+- **Pictures in Chat.** The pictures that you sent stay in the chat, also after a reload. A click shows
+  one large.
+- **Start with less guessing.** `yaco project add` without arguments takes the current repository, a new
+  session says how to open it, and `yaco-app` says what to do when it cannot start. A repository with
+  the branch `master` works. The README shows a second agent in a worktree, and the phone.
+
+### Better
+
+- **Fewer notices.** Only the first open question after your message interrupts you. A run of a schedule
+  is quiet, unless it asks or crashes. What you see on a page is not pushed to your devices, and there is
+  no "Your turn" after a `/compact` or after you refused a request.
+- **Chat** shows your answers to a question, the reason of a refusal, and the patch that Codex asks for.
+- **Phone.** Back goes one step and stays in the app, and small controls are easier to touch.
+- **Editor and explorer.** A tab keeps its undo history and its place, Tab uses the indentation of the
+  file, and text does not move when an agent writes above it. The explorer works with the keyboard, and a
+  file can be moved to the root of the project.
+- **Faster:** the worktree list of a large repository, and the history after its first opening.
+- The app has the name YACO in the tab and on a phone.
+
+### Fixed
+
+- **Your unsaved text.** A save in one window no longer deletes the unsaved text of another window.
+- **Read aloud** has its natural voice again. It reads no Markdown, only one window reads a notice, and
+  the app says once when the natural voice is away.
+- An agent whose parent was restored after a crash or a restart can ask that parent again.
+- A terminal that attaches while a menu is open does not take the keyboard from it, and one that is
+  hidden while it attaches gives up the window size.
+- Diagrams in a preview are readable in the dark themes.
+
+### Changed
+
+- Nine HTTP routes that no part of YACO used are gone, and so is the script that moved the data of
+  versions before 0.1.0.
+
 ## 0.2.1 (2026-12-25)
 
 **Please update: 0.2.1 has security fixes** for work with repositories of somebody else.

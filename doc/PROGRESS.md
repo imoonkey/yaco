@@ -1,3 +1,16 @@
+## 2026-12-25: Plans and pictures in the chat, an editor that keeps its place, and an easier first hour
+
+- A plan of Claude is approved or refused in Chat, also with a text or with the other row of the dialog. The menu of Codex after a plan is answered there too. Only the user can take the other row, never a parent agent. A request that the user refused gives no "Your turn".
+- The pictures of a sent message stay in the chat. They come from the log of that session only.
+- The editor keeps the undo history and the place of the last 20 files, and uses the indentation of the file. The explorer works with the keyboard. **Fix:** a save in one window deleted the unsaved text of another one.
+- `yaco project add` without arguments takes the repository of the current folder, `master` is the base when the repository has no `main`, and `yaco-app` has `--help`, `--version` and one clear text for each failed start.
+- The worktree list answers after 1 s at most, and slow dirty flags follow with a signal. The history reads only the logs that changed.
+- **Fix:** read aloud works again (`msedge-tts` 2.1.1, a new token), and one window reads a notice. `node_modules` must be installed again for it.
+- **Fix:** a parent that starts again in its conversation is still the parent (`parentSessionId`).
+- **Fix:** a terminal that attaches leaves an open menu the focus. One that is hidden while it attaches gives up the window size.
+- Nine routes without a caller, the migration script of before 0.1.0 and three packages are removed. Each test run has its own temporary folder, and each test file its own tmux server.
+- -> See: [chat-view.md](main/app/ui/chat-view.md), [prompts.md](main/cli/prompts.md), [state-contract.md](main/cli/state-contract.md), [CHANGELOG.md](../CHANGELOG.md)
+
 ## 2026-12-25: Quieter notices, a truer chat, and the phone
 
 - Only the first open question after a message of the user interrupts. The run of a schedule is a quiet row (`spawnedBy: "schedule"`), but its question, permission request or crash still interrupts. An answer that the user sees on a page is pushed to no device.
