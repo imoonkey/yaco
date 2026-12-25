@@ -49,6 +49,7 @@ vi.mock('../attention-runtime', () => ({
 }))
 
 import { notifyAttentionTaskChange } from '../attention-runtime'
+import { clearGitignoreCache } from '../gitignore'
 import {
   ensureWorktreeWatched,
   startProjectWatchers,
@@ -283,6 +284,16 @@ describe('ensureWorktreeWatched', () => {
     const d = await makeWorktree('d')
 
     expect(__watchedWorktreesForTests()).toEqual([c, a, d])
+  })
+
+  it('forgets the ignore results of a checkout that it evicts', async () => {
+    const [a, b] = [await makeWorktree('a'), await makeWorktree('b')]
+    await makeWorktree('c')
+    vi.mocked(clearGitignoreCache).mockClear()
+    await makeWorktree('d')
+
+    expect(clearGitignoreCache).toHaveBeenCalledWith(a)
+    expect(clearGitignoreCache).not.toHaveBeenCalledWith(b)
   })
 
   it('never evicts a registered project that shares the path', async () => {

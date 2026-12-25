@@ -358,6 +358,7 @@ function closeWatcher(path: string): void {
     projectWatchers.delete(path)
   }
   projectIgnores.delete(path)
+  clearGitignoreCache(path) // It keeps a result for each path that was tested.
   gitHomes.delete(path)
 }
 
