@@ -65,19 +65,9 @@ function buildXtermTheme() {
   }
 }
 
-interface TerminalPalettePayload {
-  foreground: string
-  background: string
-  cursor: string
-}
-
-function readTerminalPalette(): TerminalPalettePayload {
-  const theme = buildXtermTheme()
-  return {
-    foreground: theme.foreground,
-    background: theme.background,
-    cursor: theme.cursor,
-  }
+function readTerminalPalette() {
+  const { foreground, background, cursor } = buildXtermTheme()
+  return { foreground, background, cursor }
 }
 
 const ARROW_KEY_SUFFIX: Partial<Record<TerminalKeyBarKey, 'A' | 'B' | 'C' | 'D'>> = {
@@ -194,15 +184,7 @@ function decodeOsc52Payload(payload: string): string | null {
   }
 }
 
-function isOscColorReportQuery(data: string): boolean {
-  const parts = data.split(';').map(part => part.trim())
-  return parts.length > 0 && parts.every(part => part === '?')
-}
-
-function suppressOscColorReportQuery(data: string, provider?: string): boolean {
-  if (!isOscColorReportQuery(data)) return false
-  return getProviderUi(provider).terminal.suppressOscColorReportQuery
-}
+const isOscColorReportQuery = (data: string) => data.split(';').every(part => part.trim() === '?')
 
 /** What xterm answers to a question of tmux, which waits for it only some seconds. */
 const isTerminalReply = (data: string) => data[0] === '\x1b' && /^(\[[?>]|[P\]].)/s.test(data.slice(1))
@@ -259,7 +241,7 @@ function showReport(data: ArrayBuffer): void {
   if (type === 'image-paste-failed') toast.error('The image was not pasted', { description: reason, duration: 10_000 })
 }
 
-function buildWsUrl(sessionName: string, cols: number, rows: number, palette: TerminalPalettePayload, projectName?: string): string {
+function buildWsUrl(sessionName: string, cols: number, rows: number, palette: ReturnType<typeof readTerminalPalette>, projectName?: string): string {
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
   const host = window.location.host
   const params = new URLSearchParams({
@@ -294,11 +276,6 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   const [modifiers, setModifiers] = useState(NO_MODIFIERS)
   const [copyOpen, setCopyOpen] = useState(false)
   const modifiersRef = useRef(modifiers)
-  useEffect(() => { modifiersRef.current = modifiers }, [modifiers])
-
-  useEffect(() => {
-    providerRef.current = resolvedProvider
-  }, [resolvedProvider])
 
   // Input that waits for the attach. A paste waits as long as the session is shown; keys only a
   // short time, because after a longer outage the screen is not the one that they were meant for.
@@ -395,13 +372,16 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     termRef.current?.focus()
   }, [sendText, sendTextKey, pasteText])
 
-  // A layout effect, before the one that takes the focus: that calls `onFocus` of this render.
+  // Before the layout effect that takes the focus: that one calls `onFocus` of this render.
   useLayoutEffect(() => {
     onInteractRef.current = onInteract
     onFocusRef.current = onFocus
     onCloseRequestRef.current = onCloseRequest
     onDisconnectRef.current = onDisconnect
-  }, [onInteract, onFocus, onCloseRequest, onDisconnect])
+    providerRef.current = resolvedProvider
+    modifiersRef.current = modifiers
+    takesFocusRef.current = takesFocus
+  })
 
   // On a PWA cold start the layout may not have settled: xterm opened in a container without height
   // stays broken.
@@ -534,7 +514,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     })
 
     const oscColorDisposables = [10, 11, 12].map(id =>
-      term.parser.registerOscHandler(id, data => suppressOscColorReportQuery(data, providerRef.current))
+      term.parser.registerOscHandler(id, data => isOscColorReportQuery(data) && getProviderUi(providerRef.current).terminal.suppressOscColorReportQuery)
     )
 
     term.attachCustomKeyEventHandler((event) => {
@@ -757,10 +737,6 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
         term!.write(event.data)
       }
 
-      ws.onerror = () => {
-        // onclose handles everything
-      }
-
       ws.onclose = (event) => {
         // A pane that was hidden and shown again can have its next socket already.
         if (disposed || wsRef.current !== ws) return
@@ -859,7 +835,6 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       if (ws) {
         ws.onopen = null
         ws.onmessage = null
-        ws.onerror = null
         ws.onclose = null
         ws.close()
       }
@@ -886,7 +861,6 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
 
   // A layout effect: a ResizeObserver can run after the commit, and before a passive effect a
   // hidden pane would still look visible to its handler.
-  useLayoutEffect(() => { takesFocusRef.current = takesFocus }, [takesFocus])
   useLayoutEffect(() => {
     visibleRef.current = visible
     const term = termRef.current
