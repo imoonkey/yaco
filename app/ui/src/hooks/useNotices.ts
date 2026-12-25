@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { AttentionItem } from './useAttention'
 
 const SHOWN_MS = 5000
@@ -13,15 +13,11 @@ export function useNotices(enabled: boolean): {
 } {
   const [notices, setNotices] = useState<AttentionItem[]>([])
   const endNotices = useCallback(() => setNotices([]), [])
-  // Not the timer of a toast: that one stops while the last tap was at its place.
-  useEffect(() => {
-    if (notices.length === 0) return
-    const timer = setTimeout(endNotices, SHOWN_MS)
-    return () => clearTimeout(timer)
-  }, [notices, endNotices])
   const take = useCallback((items: AttentionItem[]) => {
     if (document.querySelector('[role="dialog"][aria-modal="true"]')) return false
     setNotices(shown => [...items, ...shown.filter(old => !items.some(item => sameSubject(item, old)))])
+    // Not the timer of a toast: that one stops while the last tap was at its place.
+    setTimeout(() => setNotices(shown => shown.filter(item => !items.includes(item))), SHOWN_MS)
     return true
   }, [])
   return { notices, takeNotices: enabled ? take : undefined, endNotices }

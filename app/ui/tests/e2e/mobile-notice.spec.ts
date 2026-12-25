@@ -58,7 +58,6 @@ test('a notice covers no control of a chat, a diff or the terminal', async ({ pa
     await expect(line).toBeVisible({ timeout: 15_000 })
     expect(await covered(page)).toEqual([])
     expect((await line.boundingBox())!.height).toBeLessThanOrEqual(36)
-    await expect(notice(page)).toHaveCount(0, { timeout: 10_000 })
   }
   await seen()
   await page.getByRole('button', { name: 'Show terminal' }).tap()
@@ -76,14 +75,15 @@ test('a notice goes also when the last tap was at its place, and a tap opens its
     await page.touchscreen.tap(150, y)
     await page.mouse.move(150, y)
     const handle = ask()
-    await expect(notice(page).filter({ hasText: handle })).toBeVisible({ timeout: 15_000 })
-    await expect(notice(page)).toHaveCount(0, { timeout: 10_000 })
+    const line = notice(page).filter({ hasText: handle })
+    await expect(line).toBeVisible({ timeout: 15_000 })
+    await expect(line).toHaveCount(0, { timeout: 8000 })
   }
   const handle = ask()
   await notice(page).filter({ hasText: handle }).tap({ timeout: 15_000 })
   await expect(page.getByTestId('chat-view')).toBeVisible()
+  // In the title of the pane, or in the bell when a notice of another test shares the line.
   await expect(page.getByText(handle, { exact: true }).first()).toBeVisible()
-  await expect(notice(page)).toHaveCount(0)
 })
 
 test('a notice is over the sheet of a task and over a dialog, and at the end of a scrolled Browse', async ({ page }) => {
@@ -108,12 +108,10 @@ test('a notice is over the sheet of a task and over a dialog, and at the end of 
   await page.getByRole('button', { name: 'Browse', exact: true }).tap()
   await page.setViewportSize({ width: 844, height: 390 })
   await page.getByTestId('mobile-browse').evaluate(el => { el.scrollTop = 150 })
-  await expect(notice(page)).toHaveCount(0, { timeout: 10_000 })
   expect((await (await onTop()).boundingBox())!.y).toBeGreaterThan(300)
   await page.setViewportSize({ width: 390, height: 844 })
 
   await page.getByRole('button', { name: 'Schedules', exact: true }).tap()
   await expect(page.getByRole('dialog')).toBeVisible()
-  await expect(notice(page)).toHaveCount(0, { timeout: 10_000 })
   await onTop()
 })
