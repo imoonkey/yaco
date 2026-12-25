@@ -51,13 +51,15 @@ export function cleanupWorktree(slug: string, opts: CleanupOptions = {}): Cleanu
     }
   };
 
+  const own = existsSync(worktreeDir) ? realpathSync(worktreeDir) : worktreeDir;
+  const checkouts = listCheckouts(repoRoot, branch);
   // First: the message names all that --force deletes.
-  if (!force && existsSync(worktreeDir)) {
-    assertNothingToKeep(realpathSync(worktreeDir));
-    assertCommitsHaveRef(worktreeDir);
+  if (!force) {
+    if (existsSync(own)) assertNothingToKeep(own);
+    assertCommitsHaveRef(repoRoot, checkouts.find(({ path }) => path === own));
   }
   assertMerged();
-  dropOtherCheckouts(repoRoot, branch, worktreeDir);
+  dropOtherCheckouts(repoRoot, branch, checkouts, own);
 
   if (existsSync(worktreeDir)) {
     const args = force
@@ -101,18 +103,28 @@ function assertMergedInto(repoRoot: string, branch: string, base: string, prefix
   if (r.status !== 0) throw new CliError(ErrCode.CONFLICT, `${prefix}${branch} is not merged into ${base}`);
 }
 
-/** Git deletes no branch with another checkout, also with `-D`. The entry of a folder that is gone counts
- * too. No `prune`: the entry of another worktree can be the only place of its commits. */
-function dropOtherCheckouts(repoRoot: string, branch: string, worktreeDir: string): void {
-  const own = existsSync(worktreeDir) ? realpathSync(worktreeDir) : worktreeDir;
-  const entries = runGit(["worktree", "list", "--porcelain"], repoRoot).stdout
+interface Checkout {
+  path: string;
+  head: string;
+  isOnBranch: boolean;
+  isGone: boolean;
+}
+
+function listCheckouts(repoRoot: string, branch: string): Checkout[] {
+  return runGit(["worktree", "list", "--porcelain"], repoRoot).stdout
     .split("\n\n")
     .map((block) => block.split("\n"))
     .map((lines) => ({
       path: lines[0]!.replace(/^worktree /, ""),
+      head: lines.find((line) => line.startsWith("HEAD "))?.slice("HEAD ".length) ?? "",
       isOnBranch: lines.includes(`branch refs/heads/${branch}`),
       isGone: lines.some((line) => line.startsWith("prunable")),
     }));
+}
+
+/** Git deletes no branch with another checkout, also with `-D`. The entry of a folder that is gone counts
+ * too. No `prune`: the entry of another worktree can be the only place of its commits. */
+function dropOtherCheckouts(repoRoot: string, branch: string, entries: Checkout[], own: string): void {
   const live = entries.find(({ path, isOnBranch, isGone }) => isOnBranch && !isGone && path !== own);
   if (live) throw new CliError(ErrCode.CONFLICT, `${branch} is also checked out in ${live.path}`);
   for (const { path } of entries.filter(({ path, isOnBranch, isGone }) => isGone && (isOnBranch || path === own))) {
@@ -137,14 +149,16 @@ function assertNothingToKeep(worktreeDir: string): void {
   );
 }
 
-/** Commits on a detached HEAD go with the worktree, because no branch has them. */
-function assertCommitsHaveRef(worktreeDir: string): void {
-  const r = runGit(["rev-list", "--count", "HEAD", "--not", "--branches", "--tags", "--remotes"], worktreeDir);
-  const count = Number(r.stdout);
-  if (r.status === 0 && count > 0) {
-    throw new CliError(
-      ErrCode.CONFLICT,
-      `${worktreeDir} has ${count} commits that are on no branch — make a branch there, or use --force to lose them`,
-    );
-  }
+/** Commits on a detached HEAD go with the worktree, because no branch has them. When its folder is
+ * gone, its entry in git is their only place. */
+function assertCommitsHaveRef(repoRoot: string, own: Checkout | undefined): void {
+  if (!own || /^0*$/.test(own.head)) return; // No commit yet, or its branch is gone.
+  const r = runGit(["rev-list", "--count", own.head, "--not", "--branches", "--tags", "--remotes"], repoRoot);
+  if (r.status === 0 && Number(r.stdout) === 0) return;
+  throw new CliError(
+    ErrCode.CONFLICT,
+    r.status === 0
+      ? `${own.path} has ${Number(r.stdout)} commits that are on no branch — keep them with \`git branch <name> ${own.head}\`, or use --force to lose them`
+      : `cannot read the commits of ${own.path}: ${r.stderr.trim()}. --force deletes them`,
+  );
 }
