@@ -26,13 +26,9 @@ export interface OpenTurn {
   baseHash: string;
 }
 
-export type WaitStatus = "YOUR_TURN" | "DONE" | "TIMEOUT" | "ERROR";
-
-export interface WaitOutcome {
-  status: WaitStatus;
-  parsed?: Status;
-  message?: string;
-}
+export type WaitOutcome =
+  | { status: "YOUR_TURN" | "DONE"; parsed: Status }
+  | { status: "TIMEOUT" | "ERROR"; message: string };
 
 export interface WaitOptions {
   bundle: string;
@@ -118,12 +114,10 @@ export function readStatus(bundle: string): Status {
 }
 
 export function writeStatus(bundle: string, status: Status): void {
-  const path = statusPath(bundle);
-  mkdirSync(dirname(path), { recursive: true });
-  replaceFile(path, formatStatus(status) + "\n");
+  replaceFile(statusPath(bundle), formatStatus(status) + "\n");
 }
 
-export function initBundle(dir: string, first: Role): Status {
+export function initBundle(dir: string, first: Role): void {
   if (existsSync(statusPath(dir))) {
     throw new CliError(
       ErrCode.CONFLICT,
@@ -133,9 +127,7 @@ export function initBundle(dir: string, first: Role): Status {
   mkdirSync(discussionDir(dir), { recursive: true });
   mkdirSync(finalDir(dir), { recursive: true });
   rmSync(turnPath(dir), { force: true });
-  const status: Status = { seq: 0, next: first, codex: "PENDING", claude: "PENDING" };
-  writeStatus(dir, status);
-  return status;
+  writeStatus(dir, { seq: 0, next: first, codex: "PENDING", claude: "PENDING" });
 }
 
 export function hashFinal(bundle: string): string {

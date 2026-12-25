@@ -22,14 +22,14 @@ export function isRole(value: string): value is Role {
 }
 
 export function parseStatus(line: string): Status | null {
-  const seq = matchInt(line, "SEQ");
-  const next = matchToken(line, "NEXT");
-  const codex = matchToken(line, "CODEX");
-  const claude = matchToken(line, "CLAUDE");
+  const seq = match(line, "SEQ", "[0-9]+");
+  const next = match(line, "NEXT");
+  const codex = match(line, "CODEX");
+  const claude = match(line, "CLAUDE");
   if (seq === null) return null;
   if (next !== "DONE" && !isRole(next ?? "")) return null;
   if (!isVote(codex) || !isVote(claude)) return null;
-  return { seq, next: next as Next, codex, claude };
+  return { seq: Number(seq), next: next as Next, codex, claude };
 }
 
 export function formatStatus(s: Status): string {
@@ -55,12 +55,6 @@ function isVote(value: string | null): value is Vote {
 }
 
 /** On a word boundary, so that `XNEXT=` is not `NEXT=`. */
-function matchToken(line: string, key: string): string | null {
-  const m = line.match(new RegExp(`(?:^|\\s)${key}=([A-Z]+)(?:\\s|$)`));
-  return m ? m[1]! : null;
-}
-
-function matchInt(line: string, key: string): number | null {
-  const m = line.match(new RegExp(`(?:^|\\s)${key}=([0-9]+)(?:\\s|$)`));
-  return m ? Number(m[1]) : null;
+function match(line: string, key: string, value = "[A-Z]+"): string | null {
+  return line.match(new RegExp(`(?:^|\\s)${key}=(${value})(?:\\s|$)`))?.[1] ?? null;
 }

@@ -1,5 +1,4 @@
 import { unknownSubcommand } from "../unknown-subcommand.ts";
-import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { ok, type Result } from "../../lib/core/result.ts";
 import { runHandoff, runInit, runStatus, tokenize } from "./verbs.ts";
 import { runWait, WAIT_HELP } from "./wait.ts";
@@ -39,9 +38,7 @@ export async function handleAlign(
     case "handoff":
       return args.help ? ok({ help: HELP }) : runHandoff(args);
     case "wait":
-      if (args.help) return ok({ help: WAIT_HELP });
-      await runWait(args);
-      throw new CliError(ErrCode.INTERNAL, "runWait returned unexpectedly");
+      return args.help ? ok({ help: WAIT_HELP }) : runWait(args);
     default:
       throw unknownSubcommand("align", sub, HELP);
   }

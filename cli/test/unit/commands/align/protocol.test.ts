@@ -36,6 +36,7 @@ describe("parseStatus / formatStatus", () => {
     ["bad vote", "SEQ=1 NEXT=CODEX CODEX=YES CLAUDE=PENDING"],
     ["non-numeric SEQ", "SEQ=x NEXT=CODEX CODEX=PENDING CLAUDE=PENDING"],
     ["missing a vote field", "SEQ=1 NEXT=CODEX CODEX=PENDING"],
+    ["another key that ends in NEXT", "SEQ=1 XNEXT=CODEX CODEX=PENDING CLAUDE=PENDING"],
     ["empty", ""],
   ])("rejects malformed: %s", (_label, line) => {
     expect(parseStatus(line)).toBeNull();

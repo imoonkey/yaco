@@ -169,8 +169,7 @@ describe("waitForTurn (stubbed clock)", () => {
     const dir = bundle();
     initBundle(dir, "CLAUDE");
     const out = await waitForTurn({ bundle: dir, role: "CLAUDE", intervalMs: 1000, timeoutMs: 5000 });
-    expect(out.status).toBe("YOUR_TURN");
-    expect(out.parsed?.seq).toBe(0);
+    expect(out).toMatchObject({ status: "YOUR_TURN", parsed: { seq: 0 } });
   });
 
   it("returns DONE regardless of role", async () => {
@@ -218,7 +217,6 @@ describe("waitForTurn (stubbed clock)", () => {
       }),
       now: d.now,
     });
-    expect(out.status).toBe("YOUR_TURN");
-    expect(out.parsed?.seq).toBe(1);
+    expect(out).toMatchObject({ status: "YOUR_TURN", parsed: { seq: 1 } });
   });
 });

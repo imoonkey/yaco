@@ -1,7 +1,7 @@
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { dual } from "../../lib/core/render.ts";
 import { type Result } from "../../lib/core/result.ts";
-import { isRole, transition, type Role } from "./protocol.ts";
+import { formatStatus, isRole, transition, type Role } from "./protocol.ts";
 import {
   hashFinal,
   initBundle,
@@ -78,8 +78,8 @@ export function runStatus(args: AlignArgs): Result<unknown> {
   const s = readStatus(bundle);
   return dual(
     args.json,
-    { seq: s.seq, next: s.next, codex: s.codex, claude: s.claude, done: s.next === "DONE" },
-    () => `SEQ=${s.seq} NEXT=${s.next} CODEX=${s.codex} CLAUDE=${s.claude}\n`,
+    { ...s, done: s.next === "DONE" },
+    () => `${formatStatus(s)}\n`,
   );
 }
 

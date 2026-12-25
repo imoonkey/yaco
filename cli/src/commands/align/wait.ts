@@ -44,7 +44,7 @@ export async function runWait(args: AlignArgs): Promise<never> {
 function emitWaitAndExit(outcome: WaitOutcome, bundle: string, role: Role, json: boolean): never {
   switch (outcome.status) {
     case "YOUR_TURN": {
-      const turnSeq = outcome.parsed!.seq + 1;
+      const turnSeq = outcome.parsed.seq + 1;
       openTurn(bundle, role, turnSeq);
       const turnFile = turnFilePath(bundle, turnSeq, role);
       const final = finalDir(bundle);
@@ -56,13 +56,13 @@ function emitWaitAndExit(outcome: WaitOutcome, bundle: string, role: Role, json:
       process.exit(0);
     }
     case "DONE":
-      if (json) emit({ ok: true, data: { status: "DONE", seq: outcome.parsed!.seq } });
+      if (json) emit({ ok: true, data: { status: "DONE", seq: outcome.parsed.seq } });
       else process.stdout.write("DONE\n");
       process.exit(0);
     case "TIMEOUT":
       if (json) {
         emit(
-          { ok: false, error: { code: "align.timeout", message: outcome.message ?? "alignment wait timed out" } },
+          { ok: false, error: { code: "align.timeout", message: outcome.message } },
           "stderr",
         );
       } else process.stdout.write("TIMEOUT\n");
@@ -70,7 +70,7 @@ function emitWaitAndExit(outcome: WaitOutcome, bundle: string, role: Role, json:
     case "ERROR":
       if (json) {
         emit(
-          { ok: false, error: { code: "align.error", message: outcome.message ?? "alignment bundle uninitialized or corrupt" } },
+          { ok: false, error: { code: "align.error", message: outcome.message } },
           "stderr",
         );
       } else process.stdout.write("ERROR\n");
