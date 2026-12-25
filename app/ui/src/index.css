@@ -1680,6 +1680,8 @@ button, input, textarea, select { text-rendering: inherit; }
 .list-row[data-selected] { background-color: color-mix(in srgb, var(--sol-blue) 15%, transparent); }
 .list-row[data-selected]::before { content: ''; position: absolute; left: 0; inset-block: 4px; width: 2px; border-radius: 1px; background: var(--sol-blue); }
 .project-strip .list-row::before { display: none; }
+.shortcut-number { position: absolute; left: -3px; top: 50%; translate: 0 -50%; width: 10px; height: 16px; display: flex; align-items: center; justify-content: center; border-radius: calc(4px * var(--round)); background: var(--sol-editor-bg); color: var(--sol-text); }
+.session-row .shortcut-number { left: 2px; }
 .list-row-icon { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 16px; }
 [role="treeitem"]:focus-visible { outline: none; }
 [role="treeitem"]:focus-visible .list-row { outline: 2px solid var(--sol-blue); outline-offset: -2px; }

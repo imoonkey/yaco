@@ -5,6 +5,7 @@ import { projectKeys } from '../lib/keys'
 import { Menu, MenuItem, MenuDivider } from './Menu'
 import { useContextMenu } from './useContextMenu'
 import { BadgeCount } from './BadgeCount'
+import { ShortcutNumber } from './ShortcutNumber'
 import { closedPills, STRIP_GAP, STRIP_TOGGLE_WIDTH, useStripSizes } from './projectStrip'
 import { sumBadges } from '../lib/attentionColors'
 import type { Project } from '../types'
@@ -111,20 +112,8 @@ export function ProjectList({
               }`}
               style={{ opacity: draggedProject === project.name ? 0.55 : 1 }}
             >
+              {metaHeld && !isMobile && shortcutIndex !== null && <ShortcutNumber index={shortcutIndex} title={projectKeys(shortcutIndex)} />}
               <span className="truncate flex-shrink min-w-0">{project.name}</span>
-              {metaHeld && !isMobile && shortcutIndex !== null && (
-                <span
-                  className="text-ui-xs tabular-nums px-1 rounded shrink-0"
-                  style={{
-                    color: 'var(--sol-text-faint)',
-                    border: '1px solid var(--sol-border)',
-                    background: 'var(--sol-subtle-bg)',
-                  }}
-                  title={projectKeys(shortcutIndex)}
-                >
-                  {shortcutIndex}
-                </span>
-              )}
               <span className="flex items-center gap-1 shrink-0 ml-auto">
                 {badge && <BadgeCount count={badge.count} color={badge.color} className={isMobile ? 'project-strip-badge' : ''} />}
                 {sc && sc.total > 0 && (

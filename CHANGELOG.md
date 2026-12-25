@@ -29,6 +29,9 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
   Undo brings it back. YACO asks only where there is no trash. A tab with unsaved text stays open.
 - **Commands in Chat.** `/usage`, `/login` and all others are sent as you type them. When one opens a menu in the terminal,
   Chat says so: "Close it", or "Open Terminal", which leads back to Chat by itself. A command no longer looks like work.
+- **Read a document of an agent, and answer it.** A Markdown file from a chat opens as a page and does not cover the
+  chat. "Contents" lists its headings, and it stays where you read while the agent writes. A comment on a paragraph
+  goes into the file, or into your message to the agent. On a phone, an edited file has a Save button.
 - **Your own answer to a question in the bell.** "Write an answer" opens the session with the question as a quote in
   its input. You finish and send it, and the question closes then.
 
@@ -76,6 +79,7 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **More than three worktrees open** at the same time, in windows or on devices: each page follows the disk now.
 - **The next one that needs you.** The strip in the top bar stayed on the session that you had answered, until
   the mouse left it. Now one click after the other goes through all that wait.
+- **The numbers of the held keys** in the lists of projects and sessions moved rows and names. Nothing moves now.
 - **Session keys** opened one more tab for each session on the way. The active tab is always in view, and a chat
   keeps your place when its pane gets another width.
 - **Words after New.** What you typed while a session started was lost, and each space started one more session.

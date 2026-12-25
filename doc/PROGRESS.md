@@ -1,3 +1,17 @@
+## 2026-12-25: Lists that hold still
+
+- **Fix:** with `Cmd` held, the numbers in the Projects list made each row higher, and in the session list they pushed the name (`Cmd+Ctrl`). They stand in the free space before the name now, and nothing moves.
+- **Fix:** each change of the bell locked the answer buttons of all questions for 0.6 s, so a list that changes all the time never opened them. Only a row that moved is locked.
+- **Fix:** a timer of Claude, or the prompt of a schedule, with the quote of an open question closed the question. Only a message of the user does.
+- -> See: [asks.md](main/cli/asks.md#an-answer-in-own-words)
+
+## 2026-12-25: Two trials: WebGL in the terminal, and comments on lines of a diff
+
+- WebGL draws a terminal while it is shown, not on a phone. A hidden terminal gives its context back, because a browser has only some for each page. Without WebGL, or after a lost context, the DOM draws it as before.
+- A click on a line number of a diff opens a box. The comments collect in the chat draft of the agent, each with `path:line` and the code, and the user sends them.
+- Each one is a merge of its own, so one revert takes it away.
+- -> See: [sessions-and-terminal.md](main/app/ui/workspace/sessions-and-terminal.md), [explorer-and-changes.md](main/app/ui/workspace/explorer-and-changes.md#comments-on-lines)
+
 ## 2026-12-25: A page from before a deploy loads the new build also on a slow network
 
 - **Fix:** on a touch screen the page cancelled its own reload when its document needed more than about 0.2 s, and stayed at "Loading the new version…". After 3 s there is a Reload button too.
