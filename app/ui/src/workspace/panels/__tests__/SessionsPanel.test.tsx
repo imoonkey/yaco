@@ -8,6 +8,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { SessionsPanel, sessionsPanelDef } from '../SessionsPanel'
+import { setSessionTab } from '../../sessionTab'
 import { PanelFrame } from '../../PanelFrame'
 import {
   WorkspaceEnvContext, WorkspaceDataContext,
@@ -140,6 +141,7 @@ function renderFramed(sessions: AgentSession[], terminalBindings: Record<string,
 
 describe('SessionsPanel', () => {
   beforeEach(() => {
+    setSessionTab('live')
     vi.clearAllMocks()
     localStorage.clear()
     // jsdom has no layout: a live (active) row scrolls itself into view on mount.

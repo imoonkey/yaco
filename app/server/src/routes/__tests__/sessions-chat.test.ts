@@ -120,7 +120,7 @@ describe('GET /:handle/chat', () => {
     expect(older).toMatchObject({ start: 0, end: second, items: [{ text: 'one' }] })
 
     const poll = await (await sessionRoutes.request(`/reader/chat?after=${page.end}`)).json()
-    expect(poll).toEqual({ logId: 'id-reader', items: [], start: page.end, end: page.end, context: { process: new Date(0).toISOString(), place: null, background: null }, live: null })
+    expect(poll).toEqual({ logId: 'id-reader', items: [], start: page.end, end: page.end, context: { process: new Date(0).toISOString(), place: null, background: null, running: null }, live: null })
   })
 
   it('gives a large page only before an offset', async () => {

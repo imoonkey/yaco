@@ -686,7 +686,7 @@
   min-height: 16px;
   margin-top: -3px;
   padding: 0 13px;
-  overflow: hidden;
+  overflow-x: clip;
   color: var(--sol-text);
   font-family: var(--font-mono);
   font-size: var(--text-ui-sm);
@@ -702,11 +702,11 @@
 .chat-status-place:hover { text-decoration: underline; }
 .chat-status-bar button[data-part] { cursor: pointer; }
 .chat-status-bar button[data-part]:hover { text-decoration: underline; }
-/* A finger reaches the first row also above it, and the last one below it. Its own overflow would cut an `::after`. */
+/* A finger reaches the first row also above it, and the last one below it. The own overflow of the place would cut an `::after`. */
 @media (pointer: coarse) {
-  .chat-status-bar { margin-block: -11px -12px; padding-block: 8px 12px; }
-  .chat-status-place { padding-top: 8px; margin-top: -8px; }
-  .chat-status-bar button[data-part] { padding-bottom: 12px; margin-bottom: -12px; }
+  .chat-status-place { padding-top: 5px; margin-top: -5px; }
+  .chat-status-bar button[data-part] { position: relative; }
+  .chat-status-bar button[data-part]::after { content: ''; position: absolute; inset: 0 -4px -12px; }
 }
 .chat-status-place [data-part='folder'] { color: var(--sol-green); }
 .chat-status-place [data-part='branch'] { color: var(--sol-yellow); }
