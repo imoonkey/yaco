@@ -8,8 +8,8 @@
  *  - an import the manifest does not declare is *inlined*, which works in this
  *    monorepo (npm hoists it there for some other package) and ships a copy of
  *    someone else's library inside our bundle. `qrcode-terminal` was exactly
- *    this: a real runtime import, present only because `whatsapp-web.js`'s tree
- *    happened to provide it;
+ *    this: a real runtime import, present only because the tree of another
+ *    package happened to provide it;
  *  - a declared dependency nothing imports is installed by every consumer for
  *    nothing. `better-sqlite3` was exactly this: 13 MB of native module,
  *    compiled from source on Linux, left behind when the CLI moved its SQLite
@@ -79,6 +79,7 @@ const MODULE_LOADER = new Set(['module', 'node:module'])
 const declared = new Set([
   ...Object.keys(MANIFEST.dependencies as Record<string, string>),
   ...Object.keys(MANIFEST.optionalDependencies as Record<string, string>),
+  ...Object.keys(MANIFEST.peerDependencies as Record<string, string>),
 ])
 
 const LOADERS: Record<string, 'ts' | 'js'> = {

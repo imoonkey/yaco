@@ -6,27 +6,25 @@
 - tmux (for Claude/Codex terminal attach)
 - yaco (the unified CLI; the `yaco agent` surface drives Claude/Codex session management — see `cli/`)
 
-### WhatsApp channel (optional, opt-in cost)
+### WhatsApp channel (not in the install)
 
-`whatsapp-web.js` is an `optionalDependency` of `app/server`, and the repo-root
-`.puppeteerrc.cjs` sets `skipDownload: true` so its puppeteer does **not** pull
-~626 MB of Chromium during `npm install`. Everyone who never turns the channel
-on pays nothing: the module is behind an `await import()` and never loads.
-
-To actually use the channel, fetch a browser once:
+`whatsapp-web.js` is an optional peer of `app/server`: npm does not install it, and it is not in the
+lockfile. Its puppeteer brings a Chrome of 626 MB. To add it to a clone, run this in its root:
 
 ```bash
-npx puppeteer browsers install chrome     # or: export PUPPETEER_EXECUTABLE_PATH=/usr/bin/google-chrome
+npm install --prefix app --no-save --install-strategy=shallow whatsapp-web.js@1
+npx --prefix app/node_modules/whatsapp-web.js puppeteer browsers install chrome
 ```
 
-`.puppeteerrc.cjs` has to live at the repo root: puppeteer v24 reads
-`PUPPETEER_SKIP_DOWNLOAD` from the environment and otherwise resolves config
-with cosmiconfig walking up from `node_modules/puppeteer`. It never reads npm
-config, so `.npmrc` does nothing, and a workspace `package.json` is not on that
-walk.
+- It goes to `app/node_modules`, because an `npm install` in the root, which `tools/install.sh` also
+  runs, removes each package that the lockfile does not have.
+- `shallow` keeps its dependencies inside its own folder, so that they do not hide those of the app.
+- The second line is for npm 12, which does not run the install script of puppeteer. To use a Chrome
+  that you have, set `PUPPETEER_EXECUTABLE_PATH` for the server in place of it.
+- A server that runs finds the package at the next **Start QR login**, with no restart.
 
-Installing with `--omit=optional` skips `whatsapp-web.js` entirely; switching the
-channel on then reports the install command instead of a stack trace.
+The typecheck uses `src/lib/whatsapp/whatsapp-web.d.ts`, not the types of the package. Extend it when
+the channel uses more of the package.
 
 ## Project Structure
 

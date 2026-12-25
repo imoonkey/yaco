@@ -21,9 +21,7 @@ npm install -g yaco-cli yaco-app
 yaco install
 ```
 
-The Node of a Linux distribution is often older than 24.15. npm 11 also downloads a Chrome of
-626 MB, which only the optional WhatsApp channel needs; `PUPPETEER_SKIP_DOWNLOAD=1` before the
-command leaves it out.
+The Node of a Linux distribution is often older than 24.15.
 
 npm 12 runs no install script without permission. With it on Linux, use
 `npm install -g --allow-scripts=node-pty yaco-cli yaco-app`; else the app does not start.
@@ -31,6 +29,12 @@ npm 12 runs no install script without permission. With it on Linux, use
 `yaco install` merges the provider hooks into `~/.claude` and `~/.codex`, writes
 the agent wrapper script, links the skills, and finishes with `yaco doctor`.
 Re-run it after every upgrade.
+
+The WhatsApp channel needs one more package, with a Chrome of 626 MB. An update of the app keeps it:
+
+```bash
+npm install -g --allow-scripts=puppeteer whatsapp-web.js@1
+```
 
 ## Prerequisites
 

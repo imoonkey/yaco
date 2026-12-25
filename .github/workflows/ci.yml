@@ -14,9 +14,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # whatsapp-web.js pulls puppeteer, which downloads Chromium on postinstall.
-  # No step here drives a browser.
-  PUPPETEER_SKIP_DOWNLOAD: "1"
   # The tests wait for child processes most of the time, so more workers than the
   # 4 CPUs of the runner are faster.
   VITEST_MAX_WORKERS: "6"

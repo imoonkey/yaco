@@ -2,6 +2,15 @@
 
 What a user of YACO notices. All changes, with links to the docs, are in [doc/PROGRESS.md](doc/PROGRESS.md).
 
+## Unreleased
+
+### Changed
+
+- **A smaller install.** `yaco-app` no longer installs WhatsApp and its Chrome of 626 MB: 106 MB in
+  place of 816 MB. If you use the WhatsApp channel, run this one time after the update; your login stays:
+  `npm install -g --allow-scripts=puppeteer whatsapp-web.js@1`. In a clone, the WhatsApp dialog shows
+  the command.
+
 ## 0.2.1 (2026-12-25)
 
 **Please update: 0.2.1 has security fixes** for work with repositories of somebody else.

@@ -7,7 +7,7 @@ import { createRouter, type ChannelReply } from '../channels/router'
 import { sweepStaleTaps, shutdownAllTaps } from '../channels/pty-tap'
 import { whatsappStore } from './state'
 import { authorize, getAuthSnapshot, ensureAuthLoaded } from './auth'
-import { loadWweb, type WwebModule } from './load'
+import { loadWweb, WHATSAPP_MISSING_DEPENDENCY, type WwebModule } from './load'
 import { channelScopeDir } from 'yaco-cli/core/paths'
 
 const SESSION_DIR = join(channelScopeDir('whatsapp'), 'session')
@@ -280,7 +280,8 @@ async function startClient(): Promise<void> {
     if (superseded()) return
     const message = (err as Error).message
     setState({ phase: 'failed', error: message, ready: false })
-    console.error(`[whatsapp] ${message}`)
+    const log = message === WHATSAPP_MISSING_DEPENDENCY ? console.log : console.error
+    log(`[whatsapp] ${message}`)
     return
   }
   // The browser before this one can still have the profile, and a logout deletes it there.

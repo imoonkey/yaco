@@ -1,12 +1,24 @@
-/** Optional: its puppeteer brings a Chromium of 626 MB. No other file may import
- * 'whatsapp-web.js' for its value, or each start loads it; `import type` is safe. */
+/** An optional peer that npm does not install: its puppeteer brings a Chrome of 626 MB. No other
+ * file may import 'whatsapp-web.js' for its value; `import type` is safe. */
+import { resolve, sep } from 'node:path'
+import { PACKAGE_ROOT } from '../../package-root'
 
 export type WwebModule = typeof import('whatsapp-web.js')
 
 export const WHATSAPP_MISSING_DEPENDENCY =
-  'whatsapp-web.js is not installed (it is an optional dependency). Install it with ' +
-  '`npm install --workspace app/server whatsapp-web.js`, then fetch the browser it needs ' +
-  'with `npx puppeteer browsers install chrome`.'
+  `WhatsApp is not installed. To get it, run: ${installCommand(PACKAGE_ROOT)}`
+
+/** npm 12 downloads the Chrome only with permission: a flag for a global install, a command of its
+ * own in a clone. There the package goes to `app/node_modules`, because each `npm install` in the
+ * root removes what the lockfile does not have. */
+export function installCommand(packageRoot: string): string {
+  if (packageRoot.includes(`${sep}node_modules${sep}`)) {
+    return 'npm install -g --allow-scripts=puppeteer whatsapp-web.js@1'
+  }
+  const app = resolve(packageRoot, '..')
+  return `npm install --prefix "${app}" --no-save --install-strategy=shallow whatsapp-web.js@1`
+    + ` && npx --prefix "${app}/node_modules/whatsapp-web.js" puppeteer browsers install chrome`
+}
 
 let cached: WwebModule | null = null
 
