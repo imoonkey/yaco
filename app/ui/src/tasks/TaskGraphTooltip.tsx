@@ -41,49 +41,21 @@ export function TaskGraphTooltip({ target, graph, agentLooks, containerRef }: {
     const container = containerRef.current
     if (!el || !container) return
 
-    const screenX = target.graphX - container.scrollLeft
-    const screenY = target.graphY - container.scrollTop
-    const screenBottom = target.graphY + target.graphH - container.scrollTop
-    const flipped = screenY - 8 < 40
-
-    const cw = container.clientWidth
-    const ch = container.clientHeight
-    const tw = el.offsetWidth
-    const th = el.offsetHeight
-
-    let left = screenX - tw / 2
-    left = Math.max(4, Math.min(left, cw - tw - 4))
-
-    let top: number
-    if (flipped) {
-      top = screenBottom + 8
-      top = Math.min(top, ch - th - 4)
-    } else {
-      top = screenY - 8 - th
-      top = Math.max(4, top)
-    }
-
-    el.style.left = `${left}px`
-    el.style.top = `${top}px`
+    const { clientWidth, clientHeight, scrollLeft, scrollTop } = container
+    const { offsetWidth, offsetHeight } = el
+    const above = target.graphY - scrollTop - 8
+    const below = target.graphY + target.graphH - scrollTop + 8
+    const left = target.graphX - scrollLeft - offsetWidth / 2
+    el.style.left = `${Math.max(4, Math.min(left, clientWidth - offsetWidth - 4))}px`
+    el.style.top = `${above < 40 ? Math.min(below, clientHeight - offsetHeight - 4) : Math.max(4, above - offsetHeight)}px`
   }, [target, containerRef])
 
   const task = graph.tasks.get(target.id)
   if (!task) return null
 
   const looks = looksForTask(agentLooks, task.state)
-  const title = task.title
-  const description = task.description
-  const progress = task.hasChildren
-    ? (() => {
-        const subtree = graph.subtreeIdsByTask.get(target.id) ?? []
-        const leaves = subtree.filter(id => {
-          const t = graph.tasks.get(id)
-          return t && !t.hasChildren
-        })
-        const done = leaves.filter(id => graph.tasks.get(id)?.state === 'done').length
-        return `${done}/${leaves.length} tasks done`
-      })()
-    : null
+  const { title, description } = task
+  const progress = task.hasChildren && graph.leafProgressByTask.get(target.id)
 
   return (
     <div
@@ -121,7 +93,7 @@ export function TaskGraphTooltip({ target, graph, agentLooks, containerRef }: {
       )}
       {progress && (
         <div className="font-medium" style={{ fontSize: 'var(--text-ui-xs)', color: 'var(--sol-text-faint)', marginTop: 3 }}>
-          {progress}
+          {progress.done}/{progress.total} tasks done
         </div>
       )}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 5 }}>
