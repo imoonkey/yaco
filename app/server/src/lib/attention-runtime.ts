@@ -5,7 +5,7 @@ import { clampNotice, readAsks, type Ask } from 'yaco-cli/core/agent'
 import { loadProjects, type Project } from './projects'
 import { askParentSession, readAllSessionsFromStateFiles } from './agent'
 import { getAllPinnedSessions, renamePinnedSessions, getUnreadWatermarks, mergeUnreadWatermarks, addDismissedActGeneration, getDismissedActGenerations, removeDismissedActGenerations } from './ui-state'
-import { broadcastAttention, broadcastChange } from './notify'
+import { broadcastAttention, broadcastUiStateChange } from './notify'
 import { deliverPush } from './web-push'
 import { PushQueue } from './web-push/queue'
 import { appendEvent, readEvents } from './eventsLog'
@@ -142,7 +142,7 @@ export async function startAttentionEngine(): Promise<void> {
     readTasks,
     readPins,
     renamePins: async (project, renames) => {
-      if (await renamePinnedSessions(project, renames)) broadcastChange('ui-state:changed')
+      if (await renamePinnedSessions(project, renames)) broadcastUiStateChange()
     },
     readWatermarks: getUnreadWatermarks,
     markSessionRead: async (key, readAt) => { await mergeUnreadWatermarks({ sessionReadAt: { [key]: readAt } }) },
@@ -177,10 +177,8 @@ export function notifyAttentionTaskChange(): void {
   clearTimeout(tasksReread)
   tasksReread = setTimeout(rereadTasks, TASKS_REREAD_MS)
 }
-export function notifyAttentionPinChange(): void { pushUiStateChange() }
-export function notifyAttentionWatermarkChange(): void { pushUiStateChange() }
 
-function pushUiStateChange(): void {
+export function notifyAttentionUiStateChange(): void {
   if (engine) void engine.wake()
   else void pushWithoutEngine().catch((err) => console.error('[attention] push failed:', err))
 }

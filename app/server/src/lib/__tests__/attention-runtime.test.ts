@@ -84,7 +84,7 @@ vi.mock('../eventsLog', () => ({
   },
 }))
 
-const { startAttentionEngine, stopAttentionEngine, currentAttentionSnapshot, notifyAttentionPinChange, notifyAttentionTaskChange, notifyAttentionWatermarkChange } = await import('../attention-runtime')
+const { startAttentionEngine, stopAttentionEngine, currentAttentionSnapshot, notifyAttentionTaskChange, notifyAttentionUiStateChange } = await import('../attention-runtime')
 
 describe('attention runtime task loading', () => {
   afterEach(() => {
@@ -130,16 +130,16 @@ describe('attention runtime task loading', () => {
       })
     } finally { state.sessions = [] }
   })
-  it.each([['an ack', notifyAttentionWatermarkChange], ['a pin', notifyAttentionPinChange]])('pushes the snapshot of %s also before the engine runs', async (_, notify) => {
-    notify()
+  it('pushes the snapshot of an ack or a pin also before the engine runs', async () => {
+    notifyAttentionUiStateChange()
     await vi.waitFor(() => expect(state.received).toEqual(['pages']))
   })
   it('sends only the snapshot of the newest change before the engine runs', async () => {
     let endFirst = () => {}
     state.eventReads = [new Promise<void>((resolve) => { endFirst = resolve })]
-    notifyAttentionWatermarkChange()
+    notifyAttentionUiStateChange()
     await vi.waitFor(() => expect(state.eventReads).toEqual([]))
-    notifyAttentionPinChange()
+    notifyAttentionUiStateChange()
     await vi.waitFor(() => expect(state.received).toEqual(['pages']))
     endFirst()
     await new Promise((resolve) => setTimeout(resolve, 20))

@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { getPinnedSessions, setPinnedSessions } from '../lib/ui-state'
-import { broadcastChange } from '../lib/notify'
-import { notifyAttentionPinChange } from '../lib/attention-runtime'
+import { broadcastUiStateChange } from '../lib/notify'
+import { notifyAttentionUiStateChange } from '../lib/attention-runtime'
 import { fail } from '../lib/response'
 import { readJsonObject } from '../middleware/json'
 
@@ -26,8 +26,8 @@ app.put('/pinned-sessions', async (c) => {
   }
 
   await setPinnedSessions(project, sessions)
-  notifyAttentionPinChange()
-  broadcastChange('ui-state:changed')
+  notifyAttentionUiStateChange()
+  broadcastUiStateChange()
   return c.body(null, 204)
 })
 

@@ -2,9 +2,9 @@
  * not bring a read row back. -> See: doc/main/app/ui/notifications.md */
 
 import { Hono, type Context } from 'hono'
-import { currentAttentionSnapshot, readAttentionAsk, notifyAttentionWatermarkChange } from '../lib/attention-runtime'
+import { currentAttentionSnapshot, readAttentionAsk, notifyAttentionUiStateChange } from '../lib/attention-runtime'
 import { addDismissedActGeneration, mergeUnreadWatermarks } from '../lib/ui-state'
-import { broadcastChange } from '../lib/notify'
+import { broadcastUiStateChange } from '../lib/notify'
 import { closeAsk } from 'yaco-cli/core/agent'
 import { sendToSession } from '../lib/agent'
 import { sendAnswer } from '../lib/asks'
@@ -29,8 +29,8 @@ const readSnapshot = (c: Context): Promise<AttentionSnapshot | Response> =>
   })
 
 function changed(c: Context): Response {
-  notifyAttentionWatermarkChange()
-  broadcastChange('ui-state:changed')
+  notifyAttentionUiStateChange()
+  broadcastUiStateChange()
   return c.body(null, 204)
 }
 

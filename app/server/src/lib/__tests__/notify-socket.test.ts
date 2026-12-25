@@ -5,7 +5,7 @@ const { openShownWorktrees, showWorktrees } = vi.hoisted(() => ({ openShownWorkt
 vi.mock('../open-worktree', () => ({ openShownWorktrees }))
 vi.mock('../project-watcher', () => ({ showWorktrees }))
 import { SSE_HEARTBEAT_MS } from '../constants'
-import { broadcastAttention, broadcastChange, emitRefresh, EVENT_BYTES, MAX_UNSENT_BYTES, REMEMBER_MS } from '../notify'
+import { broadcastAttention, broadcastUiStateChange, emitRefresh, EVENT_BYTES, MAX_UNSENT_BYTES, REMEMBER_MS } from '../notify'
 import { sendNotifications } from '../notify-socket'
 
 class FakeSocket extends EventEmitter {
@@ -28,7 +28,7 @@ afterEach(() => { vi.useRealTimers() })
 
 it('sends each event with its data, a scoped signal once, and a heartbeat', () => {
   const page = open()
-  broadcastChange('ui-state:changed')
+  broadcastUiStateChange()
   emitRefresh('git', [{ project: 'a' }])
   emitRefresh('sessions')
   vi.advanceTimersByTime(SSE_HEARTBEAT_MS)
@@ -66,7 +66,7 @@ it('ends the socket of a client that does not read, and keeps the others', async
   const page = open()
   const events = MAX_UNSENT_BYTES / EVENT_BYTES
   for (let i = 0; i < 3 * events; i++) {
-    broadcastChange('ui-state:changed')
+    broadcastUiStateChange()
     await Promise.resolve() // The sent event is counted off.
     await Promise.resolve()
   }

@@ -1,8 +1,6 @@
 import { feedPage } from './attention-feed'
 import type { AttentionSnapshot } from './attention-projection'
 
-export type ChangeChannel = 'ui-state:changed'
-
 export type SSEWriter = (event: string, data: string) => void
 
 /** A client that stops to read, as on a machine that sleeps, can stay connected. Above this
@@ -54,8 +52,8 @@ function send(event: string, data: string, only?: { scoped: boolean }): void {
   }
 }
 
-export function broadcastChange(channel: ChangeChannel): void {
-  send(channel, '')
+export function broadcastUiStateChange(): void {
+  send('ui-state:changed', '')
 }
 
 let lastAttention = ''

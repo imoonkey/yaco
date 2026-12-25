@@ -24,7 +24,7 @@ const input = (sessions: LiveSession[]): ProjectionInput => ({
 vi.mock('../../lib/attention-runtime', () => ({
   currentAttentionSnapshot: async () => projectAttention(input([await live()])),
   readAttentionAsk: async (generation: string) => findAsk([await live()], generation),
-  notifyAttentionWatermarkChange: () => {},
+  notifyAttentionUiStateChange: () => {},
 }))
 const sendToSession = vi.hoisted(() => vi.fn())
 vi.mock('../../lib/agent', () => ({ sendToSession }))

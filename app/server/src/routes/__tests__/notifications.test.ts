@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { broadcastChange, emitRefresh, EVENT_BYTES, MAX_UNSENT_BYTES } from '../../lib/notify'
+import { broadcastUiStateChange, emitRefresh, EVENT_BYTES, MAX_UNSENT_BYTES } from '../../lib/notify'
 import { SSE_HEARTBEAT_MS } from '../../lib/constants'
 import { notificationRoutes } from '../notifications'
 
@@ -43,7 +43,7 @@ it('ends the stream of a client that does not read, and keeps the others', async
 it('counts also the events without data', async () => {
   const stalled = await connect()
   const events = MAX_UNSENT_BYTES / EVENT_BYTES
-  for (let i = 0; i < 3 * events; i++) broadcastChange('ui-state:changed')
+  for (let i = 0; i < 3 * events; i++) broadcastUiStateChange()
 
   let held = 0
   for (let next = await stalled.read(); !next.done; next = await stalled.read()) held++

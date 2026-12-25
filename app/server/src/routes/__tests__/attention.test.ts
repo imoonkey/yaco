@@ -23,7 +23,7 @@ const { snapshot } = vi.hoisted(() => ({ snapshot: { value: null as AttentionSna
 const { notifyWatermark } = vi.hoisted(() => ({ notifyWatermark: vi.fn() }))
 vi.mock('../../lib/attention-runtime', () => ({
   currentAttentionSnapshot: async () => snapshot.value,
-  notifyAttentionWatermarkChange: () => notifyWatermark(),
+  notifyAttentionUiStateChange: () => notifyWatermark(),
 }))
 
 const { attentionRoutes } = await import('../attention')
@@ -198,7 +198,7 @@ describe('attention routes', () => {
   // ── POST /ack ────────────────────────────────────────────────────────────────
 
   it('POST /ack scope=project stamps server time and broadcasts', async () => {
-    const spy = vi.spyOn(notify, 'broadcastChange')
+    const spy = vi.spyOn(notify, 'broadcastUiStateChange')
     const before = Date.now()
     const res = await attentionRoutes.request('/ack', {
       method: 'POST',
@@ -206,7 +206,7 @@ describe('attention routes', () => {
       body: JSON.stringify({ scope: 'project', project: 'proj' }),
     })
     expect(res.status).toBe(204)
-    expect(spy).toHaveBeenCalledWith('ui-state:changed')
+    expect(spy).toHaveBeenCalled()
 
     const wm = await uiState.getUnreadWatermarks()
     expect(wm.projectReadAt.proj).toBeGreaterThanOrEqual(before)
@@ -333,7 +333,7 @@ describe('attention routes', () => {
   // ── POST /clear ────────────────────────────────────────────────────────────
 
   it('POST /clear sets a monotonic recentClearedAt and broadcasts', async () => {
-    const spy = vi.spyOn(notify, 'broadcastChange')
+    const spy = vi.spyOn(notify, 'broadcastUiStateChange')
     const before = Date.now()
     const res = await attentionRoutes.request('/clear', {
       method: 'POST',
@@ -341,7 +341,7 @@ describe('attention routes', () => {
       body: JSON.stringify({ project: 'proj' }),
     })
     expect(res.status).toBe(204)
-    expect(spy).toHaveBeenCalledWith('ui-state:changed')
+    expect(spy).toHaveBeenCalled()
     const wm = await uiState.getUnreadWatermarks()
     expect(wm.recentClearedAt.proj).toBeGreaterThanOrEqual(before)
     expect(wm.recentClearedAt.proj).toBeLessThanOrEqual(Date.now())
@@ -420,7 +420,7 @@ describe('attention routes', () => {
   })
 
   it('POST /dismiss recomputes + pushes a fresh attention snapshot on success', async () => {
-    const spy = vi.spyOn(notify, 'broadcastChange')
+    const spy = vi.spyOn(notify, 'broadcastUiStateChange')
     const gen = 'session_blocked:proj::s1:1000'
     snapshot.value = { ...emptySnapshot(), needsYou: [blockedSessionRow('s1', gen)] }
     const res = await attentionRoutes.request('/dismiss', {
@@ -430,7 +430,7 @@ describe('attention routes', () => {
     })
     expect(res.status).toBe(204)
     expect(notifyWatermark).toHaveBeenCalledTimes(1)
-    expect(spy).toHaveBeenCalledWith('ui-state:changed')
+    expect(spy).toHaveBeenCalled()
     spy.mockRestore()
   })
 

@@ -272,7 +272,7 @@ Exports:
   A push goes out only when the live part or the first Recent page changed, or a
   client joined since the last one. A push
   outranks the answer of each feed request that started before it.
-- `broadcastChange('ui-state:changed')` — typed re-fetch signal (ack/clear/pin
+- `broadcastUiStateChange()` — the event `ui-state:changed`, a re-fetch signal (ack/clear/pin
   mutations) for the pinned sessions of all clients. `useAttention` does not listen: each of
   these mutations also pushes the snapshot.
 - `emitRefresh(channel, scopes?)` — lightweight refresh signal without content; `scopes` names the projects that changed.

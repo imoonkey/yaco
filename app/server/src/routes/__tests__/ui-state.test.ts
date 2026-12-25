@@ -37,7 +37,7 @@ describe('ui-state routes', () => {
   })
 
   it('PUT /pinned-sessions writes and broadcasts', async () => {
-    const spy = vi.spyOn(notify, 'broadcastChange')
+    const spy = vi.spyOn(notify, 'broadcastUiStateChange')
 
     const res = await uiStateRoutes.request('/pinned-sessions?project=foo', {
       method: 'PUT',
@@ -45,7 +45,7 @@ describe('ui-state routes', () => {
       body: JSON.stringify({ sessions: ['a', 'b', 'c'] }),
     })
     expect(res.status).toBe(204)
-    expect(spy).toHaveBeenCalledWith('ui-state:changed')
+    expect(spy).toHaveBeenCalled()
 
     expect(await uiState.getPinnedSessions('foo')).toEqual(['a', 'b', 'c'])
     spy.mockRestore()
