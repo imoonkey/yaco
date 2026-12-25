@@ -1,4 +1,4 @@
-import { capturePane, captureScreen, isTmuxAvailable, checkSessionAlive, getAgentPid, isProcessAlive, mayAsk, listTmuxSessions, snapshotTmuxProbe, type TmuxProbe } from "../../lib/core/agent/tmux.ts";
+import { capturePane, captureScreen, isTmuxAvailable, isProcessAlive, listTmuxSessions, snapshotTmuxProbe, type TmuxProbe } from "../../lib/core/agent/tmux.ts";
 import { isIdle, showsBusy } from "../../lib/core/agent/providers/idle.ts";
 import { inputBoxOpen } from "../../lib/core/agent/providers/input-box.ts";
 import { deleteOpenRecords, readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
@@ -36,13 +36,6 @@ function readStateStamp(handle: string): StateStamp | null {
     return null;
   }
 }
-
-/** Probe tmux per call — for a command that resolves one session. */
-const liveTmuxProbe: TmuxProbe = {
-  alive: (handle) => checkSessionAlive(handle),
-  agentPid: (handle, preferredCommand) => getAgentPid(handle, preferredCommand),
-  mayAsk,
-};
 
 function sameStamp(a: StateStamp | null, b: StateStamp | null): boolean {
   return !!a && !!b && a.mtimeMs === b.mtimeMs && a.ino === b.ino;
@@ -268,7 +261,7 @@ function isPaneBusy(handle: string): boolean {
  *  dead/not found. Performs NO writes and NO deletes: it never persists status
  *  corrections nor GCs tombstones. A caller that resolves many sessions passes
  *  one `snapshotTmuxProbe()` so tmux and ps run once, not once per session. */
-export async function resolveSession(handle: string, probe: TmuxProbe = liveTmuxProbe): Promise<RuntimeSessionState | null> {
+export async function resolveSession(handle: string, probe: TmuxProbe = snapshotTmuxProbe()): Promise<RuntimeSessionState | null> {
   return (await resolveDetail(handle, probe)).state;
 }
 
@@ -277,7 +270,7 @@ export async function resolveSession(handle: string, probe: TmuxProbe = liveTmux
  *  `confirmedDead` inside resolveDetail), and persists any backfill / stale
  *  status correction the pure pass computed. Used by `list --reconcile` and the
  *  app server's 60s reconcile loop. */
-export async function reconcileSession(handle: string, probe: TmuxProbe = liveTmuxProbe): Promise<RuntimeSessionState | null> {
+export async function reconcileSession(handle: string, probe: TmuxProbe = snapshotTmuxProbe()): Promise<RuntimeSessionState | null> {
   const before = readState(handle);
   const detail = await resolveDetail(handle, probe);
   if (detail.dead) {

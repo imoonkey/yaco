@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleAgent } from "../../../src/commands/agent/index.ts";
-import { capturePane, createSession, mayAsk, snapshotTmuxProbe } from "../../../src/lib/core/agent/tmux.ts";
+import { capturePane, createSession, snapshotTmuxProbe } from "../../../src/lib/core/agent/tmux.ts";
 
 const ORIGINAL_PATH = process.env.PATH;
 let root: string;
@@ -53,7 +53,7 @@ describe("mayAsk", () => {
     ["a title with a line separator", 60, "a\u2028b", true],
   ])("%s", (_, quietS, title, expected) => {
     fakeTmux(`echo "h:%1:42:${Math.floor(Date.now() / 1000) - quietS}:${title}"`);
-    expect([mayAsk("h"), snapshotTmuxProbe().mayAsk("h"), snapshotTmuxProbe().mayAsk("other")]).toEqual([expected, expected, false]);
+    expect([snapshotTmuxProbe().mayAsk("h"), snapshotTmuxProbe().mayAsk("other")]).toEqual([expected, false]);
     expect(snapshotTmuxProbe().alive("h")).toBe(true);
   });
 });

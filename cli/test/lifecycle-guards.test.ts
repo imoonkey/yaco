@@ -176,7 +176,6 @@ vi.mock("../src/lib/core/agent/tmux.ts", async (importOriginal) => ({
   captureScreen: () => m.polled ?? m.config.captureOutput,
   createSession: () => {},
   getAgentPid: () => m.config.agentPid,
-  mayAsk: () => false,
   snapshotTmuxProbe: () => ({ alive: nextCheckSessionAlive, agentPid: () => m.config.agentPid, mayAsk: () => false }),
   sendRawKeys: (handle: string, key: string) => {
     m.rawKeyCaptures.push({ handle, key });

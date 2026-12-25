@@ -375,11 +375,6 @@ const ASKING_TITLE = /^\[ [.!] \] Action Required/;
 const paneMayAsk = (pane: Pane | undefined): boolean =>
   pane !== undefined && (Date.now() / 1000 - pane.lastOutput >= STILL_S || ASKING_TITLE.test(pane.title));
 
-export function mayAsk(handle: string): boolean {
-  const target = agentTarget(handle);
-  return paneMayAsk(readPanes(target)?.get(target));
-}
-
 export function listTmuxSessions(): TmuxSession[] {
   try {
     return parseSessions(execFileSync("tmux", LIST_SESSIONS, {
