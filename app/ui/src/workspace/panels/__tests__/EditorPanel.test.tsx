@@ -611,3 +611,9 @@ describe('EditorPanel — what the editor reports goes to the file of the tab', 
     vi.restoreAllMocks()
   })
 })
+
+it.each([['a.png', 'img'], ['a.pdf', 'iframe'], ['a.mp4', 'video']])('shows %s from its raw URL in <%s>', (tabId, element) => {
+  const { container } = renderEditorPanel({ instanceId: 'editor:2', tabId })
+  expect(container.querySelector(element)!.getAttribute('src')).toContain(tabId)
+  expect(screen.queryByTestId('cm-editor')).toBeNull()
+})

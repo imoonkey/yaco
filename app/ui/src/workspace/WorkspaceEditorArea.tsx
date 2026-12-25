@@ -170,25 +170,22 @@ export function WorkspaceEditorArea(props: WorkspaceEditorAreaProps) {
 
   useEffect(() => () => clearTimeout(persistTimerRef.current), [])
 
+  const keepLine = useCallback((line: number) => {
+    latestLineRef.current = line
+    clearTimeout(persistTimerRef.current)
+    persistTimerRef.current = window.setTimeout(() => {
+      setLocalViewportLine(line)
+      onViewportLineRef.current(line)
+    }, 150)
+  }, [])
   const handleEditorViewportLine = useCallback((line: number) => {
     syncRef.current.scrollPreview?.(line)
-    latestLineRef.current = line
-    clearTimeout(persistTimerRef.current)
-    persistTimerRef.current = window.setTimeout(() => {
-      setLocalViewportLine(line)
-      onViewportLineRef.current(line)
-    }, 150)
-  }, [])
-
+    keepLine(line)
+  }, [keepLine])
   const handlePreviewViewportLine = useCallback((line: number) => {
     syncRef.current.scrollEditor?.(line)
-    latestLineRef.current = line
-    clearTimeout(persistTimerRef.current)
-    persistTimerRef.current = window.setTimeout(() => {
-      setLocalViewportLine(line)
-      onViewportLineRef.current(line)
-    }, 150)
-  }, [])
+    keepLine(line)
+  }, [keepLine])
 
   const handleSplitMouseDown = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
@@ -221,6 +218,13 @@ export function WorkspaceEditorArea(props: WorkspaceEditorAreaProps) {
   // limit.
   const tooLarge = activeFileError?.status === 413
 
+  const fileUrl = activeFilePath ? rawFileUrl(projectName, activeFilePath, worktree) : ''
+  const binaryPreview = !activeFilePath ? null
+    : isImageFile(activeFilePath) ? <ImagePreview src={fileUrl} />
+    : isPdfFile(activeFilePath) ? <PdfPreview src={fileUrl} />
+    : isVideoFile(activeFilePath) ? <VideoPreview src={fileUrl} />
+    : null
+
   const editorElement = (
     <Editor content={activeFileContent!} filePath={activeTab!}
       viewportLine={localViewportLine}
@@ -250,7 +254,7 @@ export function WorkspaceEditorArea(props: WorkspaceEditorAreaProps) {
   const previewElement = isHtml ? (
     <HtmlPreview
       content={previewContent}
-      rawUrl={activeTab ? rawFileUrl(projectName, activeTab, worktree) : ''}
+      rawUrl={fileUrl}
       useRaw={tooLarge && activeFileContent === null}
     />
   ) : isDelimited ? (
@@ -309,18 +313,8 @@ export function WorkspaceEditorArea(props: WorkspaceEditorAreaProps) {
         : activeDiff?.parsed != null ? <Suspense fallback={Loading}><LazyDiffTab key={`${projectName}:${worktree ?? ''}:${activeTab}`} placeKey={`${projectName}:${worktree ?? ''}:${activeTab}`} raw={activeDiff.raw} parsed={activeDiff.parsed} isMobile={isMobile} diffFiles={diffFiles} imageUrl={isImageFile(activeDiff.parsed.path) ? rawFileUrl(projectName, activeDiff.parsed.path, worktree) : undefined} onOpenFile={onOpenDiffFile} /></Suspense>
         : <Notice>Unable to load diff</Notice>
       ) : activeTab ? (
-        activeFilePath && isImageFile(activeFilePath) ? (
-          <PreviewErrorBoundary key={activeFilePath} fileName={activeFilePath.split('/').pop() ?? ''}>
-            <ImagePreview src={rawFileUrl(projectName, activeFilePath, worktree)} />
-          </PreviewErrorBoundary>
-        ) : activeFilePath && isPdfFile(activeFilePath) ? (
-          <PreviewErrorBoundary key={activeFilePath} fileName={activeFilePath.split('/').pop() ?? ''}>
-            <PdfPreview src={rawFileUrl(projectName, activeFilePath, worktree)} />
-          </PreviewErrorBoundary>
-        ) : activeFilePath && isVideoFile(activeFilePath) ? (
-          <PreviewErrorBoundary key={activeFilePath} fileName={activeFilePath.split('/').pop() ?? ''}>
-            <VideoPreview src={rawFileUrl(projectName, activeFilePath, worktree)} />
-          </PreviewErrorBoundary>
+        binaryPreview ? (
+          <PreviewErrorBoundary key={activeTab} fileName={activeTab.split('/').pop() ?? ''}>{binaryPreview}</PreviewErrorBoundary>
         ) : activeFileLoading ? Loading
         : isBinary ? <Notice>This is a binary file, so there is no text to show.</Notice>
         : activeFileContent !== null || (isHtml && tooLarge) ? (
