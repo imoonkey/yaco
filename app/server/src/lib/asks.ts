@@ -8,7 +8,7 @@ const sending = new Set<string>()
 
 /** False: another tap sends it now or has sent it. The row goes only after the agent has the answer. */
 export async function sendAnswer(ask: Ask, option: number, send: (text: string) => Promise<void>): Promise<boolean> {
-  const key = `${ask.sessionId}.${ask.id}.${ask.at}` // Not the name: a rename can come between.
+  const key = `${ask.id}.${ask.at}` // Not the session: the answer can move the conversation to another id.
   if (sending.has(key)) return false
   sending.add(key)
   try {
@@ -18,7 +18,6 @@ export async function sendAnswer(ask: Ask, option: number, send: (text: string) 
     sending.delete(key)
   }
   sending.add(key) // Until its file is gone: a failed delete must not bring a second answer.
-  // By the version: the answer can be the first prompt after Claude moved the conversation to another id.
   for (const { sessionId, id, at } of await readAsks()) {
     if (id === ask.id && at === ask.at) await closeAsk(sessionId, id, at)
   }

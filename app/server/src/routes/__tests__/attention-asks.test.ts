@@ -134,6 +134,22 @@ describe('sendAnswer', () => {
     rmSync(join(home, 'asks', 's3.merge-12.json'))
   })
 
+  it('takes no second tap on the moved question while the first answer is on its way', async () => {
+    let done = () => {}
+    const moved = { ...ask, sessionId: 's2' }
+    const send = vi.fn(() => new Promise<void>((resolve) => { done = resolve }))
+    const first = sendAnswer(ask, 0, send)
+    await vi.waitFor(() => expect(send).toHaveBeenCalled())
+    writeFileSync(join(home, 'asks', 's2.merge-12.json'), JSON.stringify(moved))
+    rmSync(join(home, 'asks', 's1.merge-12.json'))
+    const second = vi.fn(async () => {})
+    expect(await sendAnswer(moved, 1, second)).toBe(false)
+    expect(second).not.toHaveBeenCalled()
+    done()
+    expect(await first).toBe(true)
+    expect(await readAsks()).toEqual([])
+  })
+
   it('keeps the question when the send is refused', async () => {
     await expect(sendAnswer(ask, 0, async () => { throw new Error('unsent text') })).rejects.toThrow('unsent text')
     expect(await closeAsk('s1', 'merge-12', AT)).toBe(true)
