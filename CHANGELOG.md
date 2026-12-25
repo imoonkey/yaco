@@ -52,6 +52,7 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Compare** listed what `main` got after the branch began as changes of the branch.
 - **Diffs.** A renamed file showed as new as a whole, an image had no picture, and an open diff could stay old while
   the agent changed the same lines again. The files of a new folder are in Changes, each with its diff.
+- **More than three worktrees open** at the same time, in windows or on devices: each page follows the disk now.
 - **Words after New.** What you typed while a session started was lost, and each space started one more session.
 - **History.** A session of a worktree went on in the main folder.
 - **Tasks** of a project that has `.yaco/` in its `.gitignore` update at once, not only once a minute.

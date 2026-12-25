@@ -1,6 +1,9 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { WebSocket } from 'ws'
+const { openShownWorktrees, showWorktrees } = vi.hoisted(() => ({ openShownWorktrees: vi.fn(async () => {}), showWorktrees: vi.fn() }))
+vi.mock('../open-worktree', () => ({ openShownWorktrees }))
+vi.mock('../project-watcher', () => ({ showWorktrees }))
 import { SSE_HEARTBEAT_MS } from '../constants'
 import { broadcastAttention, broadcastChange, emitRefresh, EVENT_BYTES, MAX_UNSENT_BYTES, REMEMBER_MS } from '../notify'
 import { sendNotifications } from '../notify-socket'
@@ -44,6 +47,18 @@ it('keeps no timer and no client of a page that is gone', () => {
   emitRefresh('git')
   expect(page.sent).toEqual([])
   expect(vi.getTimerCount()).toBe(0)
+})
+
+it('knows the worktrees that a page shows until the page is gone', () => {
+  const page = open()
+  const shown = [{ project: 'a', worktree: '/a/wt' }]
+  for (const bad of [{ shown: 'x' }, { shown: [null] }, { shown: [{ project: 'a' }] }]) page.emit('message', JSON.stringify(bad))
+  expect(openShownWorktrees).not.toHaveBeenCalled()
+  page.emit('message', JSON.stringify({ shown }))
+  expect(openShownWorktrees).toHaveBeenCalledExactlyOnceWith(expect.anything(), shown)
+  showWorktrees.mockClear()
+  page.emit('close')
+  expect(showWorktrees).toHaveBeenCalledExactlyOnceWith((openShownWorktrees.mock.calls as unknown[][])[0][0], [])
 })
 
 it('ends the socket of a client that does not read, and keeps the others', async () => {

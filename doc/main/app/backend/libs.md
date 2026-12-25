@@ -71,7 +71,14 @@ Hono middleware for project-scoped routes. Resolves `:project` param via `loadPr
 
 - Applied per-handler (not sub-app) to 15+ project-scoped routes across files.ts, git.ts, tasks.ts
 - Routes that scan ALL projects (GET /) keep their own `loadProjects()` call
-- `?worktree=` is an **absolute path**, not a slug. When present (gated on presence, so a bare/empty `?worktree` also validates), it must `realpath`-match a worktree that `git worktree list --porcelain` reports for the **configured project root** — git is the allowlist. Both the registered paths and the candidate are realpath-canonicalized; the candidate must exist and **exactly equal** an allowlisted realpath; git is never run inside the submitted path. Otherwise **404**. A passed-primary abspath collapses back to the base `project.path`, keeping the git-status/colocated caches on one identity per worktree. This closes the old prefix-check's traversal/symlink-escape hole and unlocks worktrees at arbitrary locations (outside `.yaco/worktrees/`).
+- `?worktree=` is an **absolute path**, not a slug: the real path of the worktree, or the path as git lists it. Another spelling, such as one through a link, gives a 404. When present (gated on presence, so a bare/empty `?worktree` also validates), it must `realpath`-match a worktree that `git worktree list --porcelain` reports for the **configured project root** — git is the allowlist. Both the registered paths and the candidate are realpath-canonicalized; the candidate must exist and **exactly equal** an allowlisted realpath; git is never run inside the submitted path. Otherwise **404**. A passed-primary abspath collapses back to the base `project.path`, keeping the git-status/colocated caches on one identity per worktree. This closes the old prefix-check's traversal/symlink-escape hole and unlocks worktrees at arbitrary locations (outside `.yaco/worktrees/`).
+
+### open-worktree.ts
+
+**Exports**: `openWorktree(project, worktree)`, `openShownWorktrees(page, shown)`
+
+- `openWorktree` checks a worktree that a client sent against `git worktree list`, starts its watch and gives its path, or null. `withProject` uses it
+- `openShownWorktrees` takes what a page names on `/ws/notifications`. The same check applies, and a watch that was closed before the message starts again
 
 ### projects.ts
 
@@ -202,7 +209,7 @@ The one-minute timer of the schedules. It reads them in process (`yaco-cli/core/
 
 Per-project filesystem watcher (`tree-watcher.ts`) + global session/projects watchers.
 
-**Exports**: `startProjectWatchers()`, `stopProjectWatchers()`, `watchProject()`, `unwatchProject()`, `ensureWorktreeWatched()`
+**Exports**: `startProjectWatchers()`, `stopProjectWatchers()`, `watchProject()`, `unwatchProject()`, `ensureWorktreeWatched()`, `showWorktrees()`
 
 - Registers lightweight global watchers first (`${YACO_HOME:-~/.yaco}/projects.json`, `${YACO_HOME:-~/.yaco}/sessions`), then installs per-project watchers.
 - Each project is watched with `watchTree()`. An `ignored` predicate prunes `node_modules`, `.git/{objects,logs}`, `.git/index.lock` (all by path segment, so nested copies are caught), high-volume runtime log subtrees (`logs/traffic`, `logs/usage`), and every gitignored tree (build output, data dumps) **during the walk** — so those dirs never get an inotify watch. Runtime traffic/usage logs are hard-pruned even when a parent project (for example `~/workspace`) watches a child repo whose own `.gitignore` would otherwise be out of scope. This prevents proxy logs from becoming global `filetree`/`git` SSE refresh storms without suppressing ordinary project files under a generic `logs/` directory.
@@ -217,7 +224,8 @@ Per-project filesystem watcher (`tree-watcher.ts`) + global session/projects wat
 - 200ms debounce on all events to batch rapid changes, at most 1s after the first one, so steady writes do not hold back a refresh; separate for each watched checkout
 - A signal of a project watcher names its scopes: each registered project at that path, each project around it, each project whose `.git` file points into that checkout (linked worktree, submodule; not through a symlink), and each `?worktree=` that shows it. With no scope, the signal goes to all
 - A checkout that gets its watch late (a worktree on demand, a project that the CLI adds) sends `filetree` and `git` once when the watch is ready. There are at least 5s between two of these for one checkout; a signal in between waits for the end. A checkout whose root gets no watch sends nothing, and each request for it tries again
-- **Worktree contents are watched on demand.** `ensureWorktreeWatched(absPath, scope)` is called from `withProject` whenever a request resolves a non-primary `?worktree=`; it arms a normal `watchProject()` on that checkout and evicts the least-recently-used one past `MAX_WATCHED_WORKTREES` (3). A checkout is a full copy of the repo, so watching all of them at once is what a project with dozens of worktrees costs in inotify watches and memory — capping it keeps that bounded regardless of how many exist on disk. Eviction never unwatches a path that is also a registered project. The middleware does **not** await the arm, so the initial scan never sits in front of a response. A checkout that was deleted and made again at the same path gets a new watcher at its next request; a registered project gets one at the next change of `projects.json` or restart.
+- **Worktree contents are watched on demand.** `ensureWorktreeWatched(absPath, scope)` (called through `open-worktree.ts`, which does not wait for it) arms a normal `watchProject()` on that checkout. A page names the worktrees that it shows (`showWorktrees()`), and these keep their watch until the page shows others or its socket closes. Of the worktrees that no page shows, the three that were asked for last stay watched (`MAX_UNSEEN_WORKTREES`). A path that is also a registered project always stays watched. Cost of one watch: 166 inotify watches and 24 ms for this repo, 1,114 and 150 ms for one of 14,000 files (8 MB), 5,557 and 420 ms for one of 100,000 files (7 to 19 MB). A checkout that was deleted and made again at the same path gets a new watcher at its next request; a registered project gets one at the next change of `projects.json` or restart.
+- **When the system has no inotify watch left**, a project or worktree with a folder that has none gets a `filetree` and a `git` signal each 30 s (`NO_WATCH_SIGNAL_MS`), so its pages read again.
 - Per-project `.gitignore` drives both OS-level watch pruning (above) and a defense-in-depth SSE filter via `gitignore.ts`. A pruned dir that a later `.gitignore` edit unignores is not retroactively watched until the next restart.
 - `.gitignore` changes trigger pattern reload + filetree refresh
 - `startProjectWatchers()` is async (primes the agent session path cache and loads gitignore patterns at startup)

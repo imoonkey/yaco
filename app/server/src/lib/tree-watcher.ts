@@ -10,6 +10,8 @@ const RECHECK_MS = 1_000
 export interface TreeWatcher {
   ready: Promise<void>
   isCurrent(): boolean
+  /** False when a folder has no watch because the limit of the system is reached. */
+  isComplete(): boolean
   close(): void
 }
 
@@ -172,6 +174,7 @@ export function watchTreeByDirectory(root: string, options: TreeWatchOptions): T
   return {
     ready,
     isCurrent: () => top !== null && identity(root) === rootIdentity,
+    isComplete: () => !limitReached,
     close: () => { if (top && !top.closed) closeDir(top) },
   }
 }
@@ -191,6 +194,7 @@ export function watchTreeByChokidar(root: string, options: TreeWatchOptions): Tr
   return {
     ready: new Promise(resolve => { watcher.once('ready', () => resolve()) }),
     isCurrent: () => identity(root) === rootIdentity,
+    isComplete: () => true,
     close: () => { void watcher.close() },
   }
 }

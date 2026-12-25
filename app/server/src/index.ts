@@ -304,7 +304,7 @@ const voiceWss = new WebSocketServer({
   maxPayload: CODEX_VOICE_MAX_PENDING_BYTES,
 })
 const voiceBridge = createCodexVoiceStreamBridge()
-const notifyWss = new WebSocketServer({ noServer: true, maxPayload: 1024 })
+const notifyWss = new WebSocketServer({ noServer: true, maxPayload: 65_536 })
 type PtySubscription = ReturnType<Pty['onData']>
 
 type TerminalConnection = {

@@ -39,6 +39,28 @@ function concerns(shown: RefreshScope, signal: SignalScope): boolean {
   return signal.worktree === undefined || shown.worktree === undefined || signal.worktree === shown.worktree
 }
 
+const shown = new Map<symbol, { project: string; worktree: string }>()
+let sentShown = '[]'
+
+/** The server keeps the watch of a worktree while a page shows it. */
+function sendShown(): void {
+  if (source?.readyState !== WebSocket.OPEN) return
+  const all = JSON.stringify([...new Map([...shown.values()].map(s => [JSON.stringify(s), s])).values()])
+  if (all === sentShown) return
+  sentShown = all
+  source.send(`{"shown":${all}}`)
+}
+
+function show(project: string, worktree: string): () => void {
+  const id = Symbol()
+  shown.set(id, { project, worktree })
+  queueMicrotask(sendShown) // Several hooks change in one commit.
+  return () => {
+    shown.delete(id)
+    queueMicrotask(sendShown)
+  }
+}
+
 function debouncedFireChannel(channel: string, scopes?: SignalScope[]): void {
   const key = JSON.stringify([channel, scopes])
   const existing = refreshTimers.get(key)
@@ -98,6 +120,8 @@ function getSource(): WebSocket {
     const missedMs = askedAt === null ? Infinity : performance.now() - askedAt
     if (missedMs < MISSED_LIMIT_MS) ws.send(JSON.stringify({ missedMs }))
     else refreshAll()
+    sentShown = '[]'
+    sendShown()
   })
 
   ws.addEventListener('message', ({ data: message }: MessageEvent<string>) => {
@@ -171,6 +195,9 @@ export function useSSERefresh(channel: string, callback: () => void, scope?: Ref
     set.add(wrapper)
     return () => { set!.delete(wrapper) }
   }, [channel])
+
+  const { project, worktree } = scope ?? {}
+  useEffect(() => (project && worktree ? show(project, worktree) : undefined), [project, worktree])
 }
 
 /** Changes at each signal of the channel, also when what it is about reads as before. */
