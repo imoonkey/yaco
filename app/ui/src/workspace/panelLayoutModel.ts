@@ -297,6 +297,18 @@ function actualChildSizes(children: SplitChild[], axis: SplitAxis, containerBasi
   return sizes
 }
 
+function withChildrenScaled(
+  children: SplitChild[], axis: SplitAxis, before: ReadonlyMap<string, number>, after: ReadonlyMap<string, number>,
+): SplitChild[] {
+  return children.map((child) => {
+    const from = before.get(child.node.id)
+    const to = after.get(child.node.id)
+    return from !== undefined && to !== undefined
+      ? { ...child, node: scaleNodeAlongAxis(child.node, axis, from, to) }
+      : child
+  })
+}
+
 function scaleNodeAlongAxis(node: LayoutNode, axis: SplitAxis, fromBasis: number, toBasis: number): LayoutNode {
   if (
     node.kind !== 'split'
@@ -333,13 +345,7 @@ function scaleNodeAlongAxis(node: LayoutNode, axis: SplitAxis, fromBasis: number
   const afterSizes = actualChildSizes(resized, node.axis, toBasis)
   return {
     ...node,
-    children: resized.map((child) => {
-      const from = beforeSizes.get(child.node.id)
-      const to = afterSizes.get(child.node.id)
-      return from !== undefined && to !== undefined
-        ? { ...child, node: scaleNodeAlongAxis(child.node, axis, from, to) }
-        : child
-    }),
+    children: withChildrenScaled(resized, axis, beforeSizes, afterSizes),
   }
 }
 
@@ -531,6 +537,10 @@ function pruneNodes(
   return take(node) ? { kept: null, taken: [node] } : { kept: node, taken: [] }
 }
 
+function withoutGroup(node: LayoutNode, id: string): LayoutNode | null {
+  return pruneNodes(node, (n) => n.kind === 'tabs' && n.id === id).kept
+}
+
 function enforceSinglePreview(tabs: GroupTab[]): GroupTab[] {
   let seen = false
   return tabs.map((t) => {
@@ -548,14 +558,6 @@ function mergeTabsIntoFirst(groups: TabsNode[]): TabsNode {
     ? first.activeTab
     : (tabs[0]?.instanceId ?? '')
   return { kind: 'tabs', id: first.id, tabs, activeTab }
-}
-
-function replaceGroupNode(node: LayoutNode, id: string, replacement: TabsNode): LayoutNode {
-  if (node.kind === 'tabs') return node.id === id ? replacement : node
-  if (node.kind === 'split') {
-    return { ...node, children: node.children.map((c) => ({ ...c, node: replaceGroupNode(c.node, id, replacement) })) }
-  }
-  return node
 }
 
 function sidebarChild(node: LayoutNode, meta: SplitChild): SplitChild {
@@ -621,7 +623,7 @@ export function normalizeRegions(root: LayoutNode): LayoutNode {
     const removeIds = new Set(rightGroups.slice(1).map((g) => g.id))
     rightItems = rightItems
       .map((c) => {
-        const node = pruneNodes(replaceGroupNode(c.node, merged.id, merged), (n) => n.kind === 'tabs' && removeIds.has(n.id)).kept
+        const node = pruneNodes(mapTabsNode(c.node, merged.id, () => merged), (n) => n.kind === 'tabs' && removeIds.has(n.id)).kept
         return node ? { ...c, node } : null
       })
       .filter((c): c is SplitChild => c !== null)
@@ -757,13 +759,7 @@ export function resizeSplitChild(
     }
     const beforeSizes = actualChildSizes(children, axis, containerBasis)
     const afterSizes = actualChildSizes(resized, axis, containerBasis)
-    return resized.map((child) => {
-      const from = beforeSizes.get(child.node.id)
-      const to = afterSizes.get(child.node.id)
-      return from !== undefined && to !== undefined
-        ? { ...child, node: scaleNodeAlongAxis(child.node, axis, from, to) }
-        : child
-    })
+    return withChildrenScaled(resized, axis, beforeSizes, afterSizes)
   })
   return withDesktop(layout, desktop)
 }
@@ -860,16 +856,6 @@ export function hasLeafPanel(node: LayoutNode, panel: PanelId): boolean {
   return false
 }
 
-function replaceLeaf(
-  node: LayoutNode, target: PanelId, fn: (leaf: LeafNode) => LayoutNode,
-): LayoutNode {
-  if (node.kind === 'leaf') return node.panel === target ? fn(node) : node
-  if (node.kind === 'split') {
-    return { ...node, children: node.children.map((c) => ({ ...c, node: replaceLeaf(c.node, target, fn) })) }
-  }
-  return node
-}
-
 export const DEFAULT_SPLIT_BASIS: { row: number; col: number } = { row: 240, col: 180 }
 
 export function resetLayout(layout?: WorkspacePanelLayout): WorkspacePanelLayout {
@@ -943,28 +929,6 @@ export function splitBeside(
   return withDesktop(layout, insertBesideNodeById(layout.desktop, targetGroupId, inserted, side, `split:${newGroupId}`))
 }
 
-function detachGroupById(node: LayoutNode, id: string): LayoutNode | null {
-  if (node.kind === 'tabs') return node.id === id ? null : node
-  if (node.kind === 'leaf') return node
-  const children: SplitChild[] = []
-  for (const c of node.children) {
-    const next = detachGroupById(c.node, id)
-    if (next) children.push({ ...c, node: next })
-  }
-  return children.length > 0 ? { ...node, children } : null
-}
-
-function firstGroupExcept(node: LayoutNode, excluded: ReadonlySet<string>): TabsNode | null {
-  if (node.kind === 'tabs') return excluded.has(node.id) ? null : node
-  if (node.kind === 'split') {
-    for (const c of node.children) {
-      const hit = firstGroupExcept(c.node, excluded)
-      if (hit) return hit
-    }
-  }
-  return null
-}
-
 export type CloseGroupOptions = {
   /** Automatic tab moves preserve an empty center so a right-sidebar group is not promoted by accident. */
   preserveLastCenter?: boolean
@@ -980,15 +944,15 @@ export function closeGroup(
   if (center && hasNodeId(center, groupId) && groupCount(center) === 1 && groupCount(layout.desktop) > 1) {
     const target = findGroup(layout.desktop, groupId)
     if (!options.preserveLastCenter && target?.tabs.length === 0) {
-      const replacement = firstGroupExcept(layout.desktop, new Set([groupId]))
+      const replacement = groupsOf(layout.desktop).find((g) => g.id !== groupId)
       if (replacement) {
-        const withoutReplacement = detachGroupById(layout.desktop, replacement.id) ?? layout.desktop
+        const withoutReplacement = withoutGroup(layout.desktop, replacement.id) ?? layout.desktop
         return withDesktop(layout, mapTabsNode(withoutReplacement, groupId, () => replacement))
       }
     }
     return withDesktop(layout, mapTabsNode(layout.desktop, groupId, (g) => ({ ...g, tabs: [], activeTab: '' })))
   }
-  const pruned = detachGroupById(layout.desktop, groupId)
+  const pruned = withoutGroup(layout.desktop, groupId)
   return ensureCenterGroup({ ...layout, desktop: normalizeDesktopTree(pruned) })
 }
 
@@ -1125,12 +1089,8 @@ export function mergeGroups(
   const src = findGroup(layout.desktop, srcGroupId)
   const dst = findGroup(layout.desktop, dstGroupId)
   if (!src || !dst) return layout
-  const tabs = enforceSinglePreview([...dst.tabs, ...src.tabs])
-  const has = (id: string): boolean => tabs.some((t) => t.instanceId === id)
-  const activeTab = (src.activeTab && has(src.activeTab) && src.activeTab)
-    || (has(dst.activeTab) && dst.activeTab) || (tabs[0]?.instanceId ?? '')
-  const merged: TabsNode = { ...dst, tabs, activeTab }
-  const pruned = detachGroupById(replaceGroupNode(layout.desktop, dstGroupId, merged), srcGroupId)
+  const merged: TabsNode = { ...dst, tabs: [...dst.tabs, ...src.tabs], activeTab: src.activeTab || dst.activeTab }
+  const pruned = withoutGroup(mapTabsNode(layout.desktop, dstGroupId, () => merged), srcGroupId)
   return withDesktop(layout, pruned ?? layout.desktop)
 }
 
@@ -1140,7 +1100,7 @@ export function moveGroupBeside(
   if (groupId === targetId) return layout
   const group = findGroup(layout.desktop, groupId)
   if (!group) return layout
-  const pruned = detachGroupById(layout.desktop, groupId)
+  const pruned = withoutGroup(layout.desktop, groupId)
   if (!pruned || !hasNodeId(pruned, targetId)) return layout
   const axis: SplitAxis = side === 'left' || side === 'right' ? 'row' : 'col'
   const inserted: SplitChild = { basis: DEFAULT_SPLIT_BASIS[axis], node: group }
@@ -1278,7 +1238,7 @@ export function migrateTreeToGroups(
     if (!target) continue
     const axis: SplitAxis = 'col'
     const inserted: SplitChild = { basis: DEFAULT_SPLIT_BASIS[axis], node: leaf(panel) }
-    tree = replaceLeaf(tree, target, (targetLeaf) => ({
+    tree = mapLeafOf(tree, target, (targetLeaf) => ({
       kind: 'split', id: `split:${panel}`, axis,
       children: [{ grow: true, node: targetLeaf }, inserted],
     }))

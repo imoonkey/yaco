@@ -5,6 +5,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   moveTabBetweenGroups,
+  mapGroup,
   mergeGroups,
   moveGroupBeside,
   normalizeDesktopTree,
@@ -156,6 +157,11 @@ describe('mergeGroups', () => {
     const l = twoCenterGroups([ed('e1', 'a.ts', { preview: true })], [ed('e2', 'b.ts', { preview: true })])
     const dst = findGroup(mergeGroups(l, 'group:1', 'group:2').desktop, 'group:2')!
     expect(dst.tabs.filter((t) => previewOf(t)).map((t) => t.instanceId)).toEqual(['e2'])
+  })
+
+  it('keeps the active tab of dst when src has no tab', () => {
+    const l = mapGroup(twoCenterGroups([], [ed('e2', 'b.ts'), ed('e3', 'c.ts')]), 'group:2', (g) => ({ ...g, activeTab: 'e3' }))
+    expect(findGroup(mergeGroups(l, 'group:1', 'group:2').desktop, 'group:2')!.activeTab).toBe('e3')
   })
 
   it('is a no-op on a self-merge or an absent group', () => {
