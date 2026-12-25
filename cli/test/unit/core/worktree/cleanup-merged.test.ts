@@ -478,6 +478,16 @@ esac
     expect(clean("leaf", "main").removed).toEqual({ worktree: true, branch: true });
   });
 
+  it("deletes nothing when git cannot remove another checkout of the branch", () => {
+    const dir = mergedWorktree("leaf");
+    git(dir, "switch", "-qc", "foo");
+    const other = inRoot(join(root, "other"));
+    git(repo, "worktree", "add", "-q", other, "task/leaf");
+    rmSync(inRoot(join(other, ".git")));
+    expect(() => clean("leaf", "main")).toThrow(/task\/leaf .*other/s);
+    expect(existsSync(dir)).toBe(true);
+  });
+
   it.each([false, true])("leaves the entry of another worktree whose folder is away, own folder gone: %s", (ownGone) => {
     const dir = mergedWorktree("leaf");
     const other = inRoot(join(root, "other"));

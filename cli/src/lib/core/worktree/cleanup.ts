@@ -116,7 +116,8 @@ function dropOtherCheckouts(repoRoot: string, branch: string, worktreeDir: strin
   const live = entries.find(({ path, isOnBranch, isGone }) => isOnBranch && !isGone && path !== own);
   if (live) throw new CliError(ErrCode.CONFLICT, `${branch} is also checked out in ${live.path}`);
   for (const { path } of entries.filter(({ path, isOnBranch, isGone }) => isGone && (isOnBranch || path === own))) {
-    runGit(["worktree", "remove", path], repoRoot);
+    const r = runGit(["worktree", "remove", path], repoRoot);
+    if (r.status !== 0) throw new CliError(ErrCode.CONFLICT, `${branch} stays: git cannot remove its worktree ${path}: ${r.stderr.trim()}`);
   }
 }
 
