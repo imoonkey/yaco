@@ -58,7 +58,7 @@ const WORKING_TREE = 'Working Tree'
 async function defaultBase(cwd: string): Promise<string> {
   const baseFile = (await git(cwd, ['rev-parse', '--git-path', BASE_FILE])).stdout.trim()
   const began = (await readFile(resolve(cwd, baseFile), 'utf-8').catch(() => '')).trim()
-  const known = [...(began ? [`refs/heads/${began}`] : []), 'refs/heads/main', 'refs/remotes/origin/main', 'refs/heads/master']
+  const known = [...(began ? [`refs/heads/${began}`, `refs/remotes/origin/${began}`] : []), 'refs/heads/main', 'refs/remotes/origin/main', 'refs/heads/master']
   const { stdout } = await git(cwd, ['for-each-ref', '--format=%(refname) %(refname:short)', ...known])
   const names = new Map(stdout.split('\n').map(line => line.split(' ') as [string, string]))
   return known.map(ref => names.get(ref)).find(Boolean) ?? 'main'

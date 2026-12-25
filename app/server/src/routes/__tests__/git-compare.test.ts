@@ -60,6 +60,9 @@ describe('a branch against its base', () => {
     await write('leaf.txt', 'leaf\n')
     commit('leaf')
     expect(await get('compare', { compare: 'Working Tree' })).toMatchObject({ base: 'milestone', files: [{ path: 'leaf.txt' }] })
+    git('update-ref', 'refs/remotes/origin/milestone', 'milestone')
+    git('branch', '-D', 'milestone')
+    expect(await get('compare', { compare: 'Working Tree' })).toMatchObject({ base: 'origin/milestone', files: [{ path: 'leaf.txt' }] })
   })
 
   it('names the commits of the branch, newest first, without merges', async () => {
