@@ -30,7 +30,8 @@ run_case() {
 
   [ "$actual_exit" -eq "$expected_exit" ]
 
-  mapfile -t args <"$tmp/calls"
+  local args=() arg # `mapfile` is not in the bash 3.2 of macOS.
+  while IFS= read -r arg; do args+=("$arg"); done <"$tmp/calls"
   [ "${args[0]}" = agent ]
   [ "${args[1]}" = start ]
   [ "${args[2]}" = claude ]
