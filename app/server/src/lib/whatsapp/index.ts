@@ -72,6 +72,23 @@ let stopGeneration = 0
  * it back. */
 let teardown: Promise<void> = Promise.resolve()
 let myJid: string | null = null
+
+const RECONNECT_MIN_MS = 60_000
+const RECONNECT_MAX_MS = 60 * 60_000
+/** After a lost connection. Null for a start that the user asked for: that one is not tried again. */
+let reconnect: { timer?: NodeJS.Timeout; delayMs: number } | null = null
+
+function reconnectLater(delayMs: number): void {
+  clearTimeout(reconnect?.timer)
+  reconnect = { delayMs, timer: setTimeout(() => { void startSession() }, delayMs).unref() }
+  console.warn(`[whatsapp] next try in ${Math.round(delayMs / 60_000)} min`)
+}
+
+function stopReconnect(): void {
+  clearTimeout(reconnect?.timer)
+  reconnect = null
+}
+
 const router = createRouter(whatsappStore)
 
 const BOUND_CHAT_JID = (process.env.WHATSAPP_CHAT_JID ?? '').trim() || null
@@ -218,6 +235,11 @@ async function handleMessage(msg: Message): Promise<void> {
 }
 
 export function initWhatsApp(): Promise<void> {
+  stopReconnect()
+  return startSession()
+}
+
+function startSession(): Promise<void> {
   if (initInflight) return initInflight
   if (client && (state.phase === 'failed' || state.phase === 'disconnected')) {
     const stale = endSession()
@@ -322,6 +344,7 @@ async function startClient(): Promise<void> {
     } catch (e) {
       console.warn('[whatsapp] could not read own JID:', e)
     }
+    stopReconnect()
     setState({ phase: 'ready', ready: true, qrAscii: undefined, qrRaw: undefined, error: undefined })
     console.log(`[whatsapp] client ready (jid=${myJid ?? 'unknown'})`)
   })
@@ -331,6 +354,7 @@ async function startClient(): Promise<void> {
     setState({ phase: 'disconnected', ready: false, error: `disconnected: ${reason}` })
     myJid = null
     console.warn('[whatsapp] disconnected:', reason)
+    if (String(reason) !== 'LOGOUT') reconnectLater(RECONNECT_MIN_MS)
   })
 
   wa.on('message_create', (msg) => {
@@ -346,6 +370,7 @@ async function startClient(): Promise<void> {
       endSession()
       setState({ phase: 'failed', error: (err as Error).message, ready: false, qrAscii: undefined, qrRaw: undefined })
       console.error('[whatsapp] initialize failed:', err)
+      if (reconnect) reconnectLater(Math.min(reconnect.delayMs * 2, RECONNECT_MAX_MS))
     }
   }
   // The browser can be up although the page did not load, or although a stop destroyed the client:
@@ -356,6 +381,7 @@ async function startClient(): Promise<void> {
 }
 
 export async function logoutWhatsApp(): Promise<void> {
+  stopReconnect()
   const stale = endSession()
   setState({ phase: 'idle', ready: false, qrAscii: undefined, qrRaw: undefined, error: undefined })
   await releaseSession(async () => {
@@ -391,6 +417,7 @@ function releaseSession(work: () => Promise<void>): Promise<void> {
 }
 
 export async function shutdownWhatsApp(): Promise<void> {
+  stopReconnect()
   const stale = endSession()
   setState({ phase: 'idle', ready: false })
   await releaseSession(async () => {

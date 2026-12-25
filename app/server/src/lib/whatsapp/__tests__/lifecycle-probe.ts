@@ -91,11 +91,18 @@ const MODES = [
   'failed-initialize',
   'shutdown-during-launch',
   'shutdown-during-failed-launch',
+  'reconnect',
+  'logged-out-by-phone',
+  'stop-before-reconnect',
 ] as const
 type Mode = typeof MODES[number]
 
 const mode = process.argv[2] as Mode
 if (!MODES.includes(mode)) throw new Error(`unknown mode: ${mode}`)
+
+// The wait before a new connection is minutes.
+const realSetTimeout = globalThis.setTimeout
+globalThis.setTimeout = ((run: () => void, ms = 0) => realSetTimeout(run, ms >= 30_000 ? 100 : ms)) as typeof setTimeout
 
 const { initWhatsApp, shutdownWhatsApp, logoutWhatsApp, getLoginState, isInitialized } =
   await import('../index.js')
@@ -106,6 +113,10 @@ const { getAuthSnapshot } = await import('../auth.js')
 mkdirSync(join(channelScopeDir('whatsapp'), 'session'), { recursive: true })
 
 const settle = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function until(done: () => boolean): Promise<void> {
+  for (const end = Date.now() + 10_000; !done() && Date.now() < end;) await settle(20)
+}
 
 /** Absent counters would read the same as "the stop worked", so a fake that
  *  never loaded is a probe failure rather than a pass. */
@@ -172,6 +183,25 @@ switch (mode) {
     await initWhatsApp()
     break
   }
+  // The first try after the lost connection fails too.
+  case 'reconnect': {
+    const flags = globalThis as { __failInitialize?: boolean }
+    await initWhatsApp()
+    fake().clients[0].emit('ready')
+    flags.__failInitialize = true
+    fake().clients[0].emit('disconnected', 'NAVIGATION')
+    await until(() => fake().constructed === 2 && getLoginState().phase === 'failed')
+    flags.__failInitialize = false
+    await until(() => fake().constructed === 3)
+    break
+  }
+  case 'logged-out-by-phone':
+  case 'stop-before-reconnect':
+    await initWhatsApp()
+    fake().clients[0].emit('ready')
+    fake().clients[0].emit('disconnected', mode === 'logged-out-by-phone' ? 'LOGOUT' : 'NAVIGATION')
+    if (mode === 'stop-before-reconnect') await shutdownWhatsApp()
+    break
   // The stop comes before the client has the browser, so its destroy() closes nothing.
   case 'shutdown-during-launch':
   case 'shutdown-during-failed-launch': {
