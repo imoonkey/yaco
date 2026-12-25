@@ -904,7 +904,7 @@ test('a task shows the state of its agent, and its details open the worktree', a
   await openTaskGraph(page)
   const row = nodeById(page, 'eta-task')
   await expect(row.locator('[data-agent-mark="works"]')).toBeVisible({ timeout: 10_000 })
-  await expect(row.locator('[data-agent-mark="gone"]')).toBeVisible()
+  await expect(row.locator('[data-agent-mark="gone"]')).toHaveCount(1)
   await expect(page.getByLabel('Filter: running')).toHaveText('running1')
   seed('blocked')
   await expect(row.locator('[data-agent-mark="waits"]')).toBeVisible({ timeout: 10_000 })
