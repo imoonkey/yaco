@@ -19,7 +19,7 @@ import { chatOwner, getChatSession, updateChatSession, useChatSession, type Chat
 import { hasFailed, isAnswered, isCommandText, isCovered, isPrompt, lastEvent, openQuestion, unsettled, type ChatItem, type Transcript } from './transcript'
 import { placeIn, storedPlace, storePlace } from './storedPlace'
 import { TerminalNote } from './TerminalNote'
-import { useChatTranscript, useDocumentVisible } from './useChatTranscript'
+import { readNewest, useChatTranscript, useDocumentVisible } from './useChatTranscript'
 import { useMenu } from './useMenu'
 import { useSuggestion } from './useSuggestion'
 import { useTypingAnywhere } from './useTypingAnywhere'
@@ -168,9 +168,9 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
       stopReturning()
       listRef.current?.jumpToEnd()
     }
-    const answered = (s: ChatSession) => {
+    const answered = (s: ChatSession, page = s.page) => {
       const open = s.sent.flatMap(m => (m.id !== id ? m : m.seen ? [] : { ...m, state: 'pending' as const }))
-      return s.page ? unsettled(open, s.page) : open
+      return page ? unsettled(open, page) : open
     }
     try {
       if (first && !await first()) {
@@ -188,11 +188,12 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     } catch (e) {
       // A request can fail after its text arrived, but a refusal comes before it. A new
       // log says nothing about it.
-      const now = getChatSession(owner.name)
       const refused = e instanceof ApiError && e.status < 500
+      const newest = refused ? null : await readNewest(owner.name)
+      const now = getChatSession(owner.name)
       const logId = now.sent.find(m => m.id === id)?.logId ?? null
-      const sameLog = logId === null || logId === now.page?.logId
-      const open = refused || !sameLog ? now.sent : answered(now)
+      const sameLog = logId === null || logId === newest?.logId
+      const open = refused || !sameLog ? now.sent : answered(now, newest)
       const delivered = !open.some(m => m.id === id)
       const unsure = answer !== undefined && !refused && sameLog
       updateChatSession(owner.name, s => ({

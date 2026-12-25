@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSession } from '../../types'
 import { ApiError } from '../../lib/apiError'
+import { NoAnswerError } from '../../lib/write'
 import { ChatView, type ChatViewProps } from '../ChatView'
 import { DEFAULT_WORKSPACE_VOICE } from '../../workspace/context'
 import { dictate } from '../dictation'
@@ -561,6 +562,21 @@ describe('sending', () => {
     expect(screen.queryByRole('alert')?.textContent).toBe(alert)
     expect(screen.queryByTestId('chat-sent')).toBeNull()
     expect(button('Send').disabled).toBe(false)
+  })
+  it('a message that arrived before a restart of the server does not come back', async () => {
+    let fail = () => {}
+    api.sendToSession.mockReturnValue(new Promise((_, reject) => { fail = () => reject(new NoAnswerError()) }))
+    mount()
+    await tick()
+    type('run it')
+    enter()
+    await tick()
+    log = { ...log, items: [...log.items, user(10, 'run it')], end: 20 } // No read has it yet.
+    fail()
+    await tick()
+    expect(input().value).toBe('')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByTestId('chat-sent')).toBeNull()
   })
   it('keeps waiting for the log over a switch of view', async () => {
     const { unmount } = mount()

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { fetchChatPage } from '../hooks/useApi'
 import { addSSEListener } from '../hooks/useSSE'
 import { needsOlder, type LiveTurn } from './live'
+import { getChatSession } from './sessionStore'
 import { mergeNewer, mergeOlder, type Transcript } from './transcript'
 
 const BUSY_POLL_MS = 1000
@@ -17,6 +18,17 @@ function subscribeVisibility(listener: () => void): () => void {
 
 export function useDocumentVisible(): boolean {
   return useSyncExternalStore(subscribeVisibility, () => !document.hidden)
+}
+
+/** The page that is held, with what the log has since then, if it can be read. */
+export async function readNewest(handle: string): Promise<Transcript | null> {
+  const { page } = getChatSession(handle)
+  try {
+    return mergeNewer(page, await fetchChatPage(handle, page && { after: page.end }, new AbortController().signal))
+  } catch (e) {
+    console.warn('[chat] cannot read the log after a failure:', e)
+    return page
+  }
 }
 
 export interface TranscriptOptions {
