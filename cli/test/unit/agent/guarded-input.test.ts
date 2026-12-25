@@ -68,7 +68,7 @@ while [ $# -gt 0 ] && [ "$1" != ";" ]; do last=$1; shift; done
 case "$name" in
   capture-pane) look ;;
   paste-buffer) cat buffer >> pasted; echo >> pasted; echo paste >> keys; draft; next paste; next "paste-$(grep -c paste keys)" ;;
-  send-keys) echo "$last" | sed 's/^C-u$/C-e C-u/' >> keys; [ "$last" != Enter ] || { enter; next enter; }; [ "$last" != C-u ] || { enter; next clear; }; [ "$last" != Escape ] || next escape; [ "$last" != Up ] || next up ;;
+  send-keys) echo "$last" | sed 's/^C-u$/C-e C-u/' >> keys; [ "$last" != Enter ] || { enter; next enter; }; [ "$last" != C-u ] || { enter; next clear; }; [ "$last" != Escape ] || next escape; [ "$last" != Up ] || { next up; [ ! -e log-after-up ] || cat log-after-up >> .claude/projects/-tmp-guarded-input/s.jsonl; } ;;
   load-buffer) cat > buffer ;;
   rename-session) touch "live-$last" ;;
   has-session) [ "$last" = "=worker:" ] || { name=\${last#=}; [ -e "live-\${name%:}" ] || exit 1; } ;;
@@ -230,12 +230,15 @@ describe("take-back", () => {
   });
 
   describe("--waiting", () => {
+    const lines = (records: object[]) => records.map((record) => `${JSON.stringify({ type: "queue-operation", ...record })}\n`).join("");
     const log = (...records: object[]) => {
       const folder = join(dir, ".claude", "projects", "-tmp-guarded-input");
       mkdirSync(folder, { recursive: true });
-      writeFileSync(join(folder, "s.jsonl"), records.map((record) => `${JSON.stringify({ type: "queue-operation", ...record })}\n`).join(""));
+      writeFileSync(join(folder, "s.jsonl"), lines(records));
     };
+    const logAfterUp = (...records: object[]) => writeFileSync(at("log-after-up"), lines(records));
     const enqueue = (content: string) => ({ operation: "enqueue", content });
+    const popAll = (content: string) => ({ operation: "popAll", content });
     beforeEach(() => {
       vi.stubEnv("HOME", dir);
       show(queue);
@@ -245,9 +248,28 @@ describe("take-back", () => {
 
     it("brings all that waits into the box and empties it, and the turn goes on", async () => {
       log(enqueue("old"), { operation: "dequeue" }, enqueue("one"), enqueue("<task-notification>\n<task-id>x</task-id>\n</task-notification>"), enqueue("two"));
+      logAfterUp({ operation: "dequeue" }, popAll("one"), popAll("two"));
       await takeBack("worker", "one\ntwo", { waiting: true });
       expect(recorded("keys")).toEqual(["Up", "C-e C-u"]);
       expect(readState("worker")?.status).toBe("processing");
+    });
+
+    // With nothing in the queue the key brings the newest prompt of the history.
+    it.each([
+      ["one", ["one"], [{ operation: "remove", content: "one" }]],
+      ["one\ntwo", ["one", "two"], [{ operation: "dequeue" }, { operation: "dequeue" }]],
+    ])("refuses %j when the agent took it before the key, and empties the box of its copy", async (text, queued, taken) => {
+      log(...queued.map(enqueue));
+      logAfterUp(...taken);
+      showAfter("up", holding(queued.at(-1)!));
+      await expect(takeBack("worker", text, { waiting: true })).rejects.toMatchObject({ code: "CONFLICT", message: "the agent has the message already" });
+      expect(recorded("keys")).toEqual(["Up", "C-e C-u"]);
+    });
+
+    it("leaves the text in the box when the log does not say where it came from", async () => {
+      log(enqueue("one"), enqueue("two"));
+      await expect(takeBack("worker", "one\ntwo", { waiting: true })).rejects.toMatchObject({ code: "TIMEOUT", details: { unknown: true } });
+      expect(recorded("keys")).toEqual(["Up"]);
     });
 
     it.each([
