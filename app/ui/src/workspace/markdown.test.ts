@@ -128,10 +128,14 @@ describe('renderMarkdown text', () => {
     expect(html.match(/markdown-block/g)).toHaveLength(1)
   })
 
+  it('counts the lines of a CRLF file', () => {
+    expect(renderMarkdown('a\r\nb\r\nc\r\n\r\nlast\r\n')).toContain('data-source-line-start="5"')
+  })
+
   it('keeps the keys beside a list with the indent of its key', () => {
-    const html = renderMarkdown('---\ntitle: T\ntags:\n- a\n- b\nowner: me\n---\n')
+    const html = renderMarkdown('---\ntitle: T\ntags:\n- a\n-\n- b\nowner: me\n---\n')
     expect(html).toContain('<td>title</td><td>T</td>')
-    expect(html).toContain('<td>tags</td><td>a, b</td>')
+    expect(html).toContain('<td>tags</td><td>a, , b</td>')
     expect(html).toContain('<td>owner</td><td>me</td>')
   })
 })

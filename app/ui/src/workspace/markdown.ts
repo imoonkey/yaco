@@ -6,6 +6,7 @@ import { languages } from '@codemirror/language-data'
 import { LanguageDescription } from '@codemirror/language'
 import { classHighlighter, highlightCode } from '@lezer/highlight'
 import { marked, type Tokens } from 'marked'
+import { toLf } from '../lib/lineEnds'
 
 // Mermaid is about 500 KB, so not in the main bundle. A failed import (a redeploy under an open
 // tab) is not kept, so that the next call tries again.
@@ -129,6 +130,8 @@ function tokenizeYaml(yaml: string): YamlLine[] {
   return lines
 }
 
+const isItem = ({ text }: YamlLine) => text === '-' || text.startsWith('- ')
+
 // Only the shapes of a frontmatter. Anything else stays a plain string.
 function parseYaml(lines: YamlLine[], cursor: { i: number }, indent: number): FrontmatterValue {
   const map: Record<string, FrontmatterValue> = {}
@@ -144,8 +147,8 @@ function parseYaml(lines: YamlLine[], cursor: { i: number }, indent: number): Fr
     }
 
     // A list can have the indent of its key, and then the next key ends it.
-    if (isList && !line.text.startsWith('- ')) break
-    if (line.text.startsWith('- ')) {
+    if (isList && !isItem(line)) break
+    if (isItem(line)) {
       isList = true
       list.push(parseScalar(line.text.slice(2)))
       cursor.i += 1
@@ -162,7 +165,7 @@ function parseYaml(lines: YamlLine[], cursor: { i: number }, indent: number): Fr
     cursor.i += 1
     if (valueText !== '') {
       map[key] = parseScalar(valueText)
-    } else if (cursor.i < lines.length && (lines[cursor.i].indent > indent || (lines[cursor.i].indent === indent && lines[cursor.i].text.startsWith('- ')))) {
+    } else if (cursor.i < lines.length && (lines[cursor.i].indent > indent || (lines[cursor.i].indent === indent && isItem(lines[cursor.i])))) {
       map[key] = parseYaml(lines, cursor, lines[cursor.i].indent)
     } else {
       map[key] = ''
@@ -269,7 +272,8 @@ export function resolveRelativePath(currentFile: string, href: string): string {
   return resolved.join('/')
 }
 
-export function renderMarkdown(content: string): string {
+export function renderMarkdown(source: string): string {
+  const content = toLf(source) // As the lexer reads it, so that the lines count right.
   const renderer = createMarkdownRenderer()
   let html = ''
   let body = content
