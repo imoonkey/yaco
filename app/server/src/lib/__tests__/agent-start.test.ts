@@ -13,7 +13,7 @@ vi.mock('../constants', async (original) => ({
 }))
 vi.mock('../ssh-auth', () => ({ buildChildProcessEnv: () => ({ PATH: `${paths.dir}:${process.env.PATH}` }) }))
 
-import { startAgentSession } from '../agent'
+import { openAgentSession, startAgentSession } from '../agent'
 
 const state = (handle: string) => JSON.stringify({
   handle, provider: 'claude', sessionPath: paths.dir, pid: 1, sessionId: `id-${handle}`, status: 'idle', createdAt: new Date().toISOString(),
@@ -71,6 +71,27 @@ echo '${state('back')}' | sed 's/id-back/sid/' > '${paths.dir}'/sessions/back.js
     const { handle } = await startAgentSession('codex', undefined, paths.dir, undefined, 'sid')
     expect(argv()).toEqual(['agent start claude --json --resume id-back -n back', `agent start codex --json --resume sid -n ${handle}`])
   })
+
+  it('opens the session when tmux has it, before the provider runs', async () => {
+    const pane = join(paths.dir, 'pane'), go = join(paths.dir, 'go')
+    script('tmux', `[ "$*" = "show-options -v -t =back: mouse" ] && [ -f '${pane}' ] && echo on`)
+    script('yaco', `echo '${state('back')}' | sed 's/"pid":1/"pid":0/' > '${paths.dir}'/sessions/back.json
+touch '${pane}'
+while [ ! -f '${go}' ]; do sleep 0.02; done
+echo "bad flag" >&2; exit 1`)
+    const { handle, started } = await openAgentSession('claude', 'back', paths.dir)
+    expect(handle).toBe('back')
+    const result = started.catch(String)
+    writeFileSync(go, '')
+    expect(await result).toContain('bad flag')
+  })
+
+  it('a start whose CLI ends well is no failure, also with no PID', async () => {
+    script('tmux', '[ "$1" = show-options ] && echo on')
+    script('yaco', `echo '${state('slow')}' | sed 's/"pid":1/"pid":0/' > '${paths.dir}'/sessions/slow.json; sleep 0.3`)
+    const { started } = await openAgentSession('claude', 'slow', paths.dir)
+    expect(await started).toEqual({ handle: 'slow', sessionId: 'id-slow' })
+  }, 3_000)
 
   it('gives the error of the CLI, and the name is free again', async () => {
     script('yaco', 'echo broken >&2; exit 1')

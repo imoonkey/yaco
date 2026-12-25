@@ -476,6 +476,11 @@ export async function continueSession(name: string, provider: SessionProvider): 
   return (await postJson<{ name: string }>(`/sessions/${encodeURIComponent(name)}/continue`, { provider })).name
 }
 
+/** Settles when the provider of a session that was just started runs, or its start failed. */
+export async function sessionStarted(name: string): Promise<void> {
+  await fetchJson(`/sessions/${encodeURIComponent(name)}/started`)
+}
+
 const chatPath = (name: string, agent?: string) =>
   `/sessions/${encodeURIComponent(name)}${agent === undefined ? '' : `/subagents/${encodeURIComponent(agent)}`}/chat`
 

@@ -109,6 +109,7 @@ export function TerminalPanel() {
                 visible={visible && !showChat}
                 takesFocus={takesFocus}
                 focused={focused}
+                holdsInput={data.sessions.launching.has(bound)}
                 onInteract={interactTerminal}
                 onFocus={focusTerminal}
                 onCloseRequest={() => commands.closePane(instanceId)}

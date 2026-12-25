@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { continueSession, startSession, closeSession as closeRemoteSession, renameSession } from '../hooks/useApi'
+import { continueSession, sessionStarted, startSession, closeSession as closeRemoteSession, renameSession } from '../hooks/useApi'
 import { usePinnedSessions } from '../hooks/usePinnedSessions'
 import { store } from '../lib/storage'
+import { ApiError } from '../lib/apiError'
 import { toastFailure } from '../lib/write'
 import { collectSubtree } from './sessionLineage'
 import type { AgentSession, SessionProvider } from '../types'
@@ -18,6 +19,9 @@ export const STARTING_SESSION_PREFIX = '__starting__:'
 /** Drop an optimistic pending start that never reconciled into a real session
  *  (e.g. the session was killed mid-bootstrap), so the placeholder can't linger. */
 const PENDING_START_TTL_MS = 60_000
+
+/** A login shell that takes longer can wait for an answer of the user. */
+const INPUT_HOLD_MS = 5_000
 
 /** Safety bound on an optimistic kill-hide: if a killed row hasn't left the server
  *  list within this window the kill silently failed or the name was reused, so stop
@@ -176,6 +180,8 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
   // that handle shows up in the server list (reconciled) or after a TTL (safety).
   const [pendingStarts, setPendingStarts] = useState<PendingStart[]>([])
   const pendingSeq = useRef(0)
+  /** The sessions that this page started and whose provider does not run yet. */
+  const [launching, setLaunching] = useState<ReadonlySet<string>>(new Set())
 
   // Sessions hidden optimistically while their kill is in flight (name → provider and click time),
   // so the row vanishes on click instead of waiting out the slow cold `yaco agent
@@ -298,6 +304,25 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
     return placeSessions(ordered, name => pinnedSet.has(name), getSessionWait).map(row => row.session)
   }, [projectSessions, pendingRows, pinnedSessions, pinnedSet, getSessionWait, closingNames])
 
+  /** Hold the input of a session that was just started until its provider runs. False when the start failed, which the user sees. */
+  const followStart = useCallback(async (name: string): Promise<boolean> => {
+    const release = () => setLaunching(prev => new Set([...prev].filter(other => other !== name)))
+    const limit = setTimeout(release, INPUT_HOLD_MS)
+    setLaunching(prev => new Set(prev).add(name))
+    try {
+      await sessionStarted(name)
+      return true
+    } catch (err) {
+      console.error('Failed to start session:', err)
+      if (!(err instanceof ApiError && err.status === 500)) return true // Only the connection was lost.
+      toastFailure('start the session', err)
+      return false
+    } finally {
+      clearTimeout(limit)
+      release()
+    }
+  }, [])
+
   const startWithPlaceholder = useCallback(async (provider: SessionProvider, start: () => Promise<string>) => {
     const id = `${STARTING_SESSION_PREFIX}${provider}:${pendingSeq.current++}`
     setPendingStarts(prev => [...prev, { id, provider, name: null, startedAt: Date.now() }])
@@ -307,14 +332,16 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
       // Show the new session through the create-or-focus-or-bind path so it always
       // lands in a live terminal pane (creating one if none exist), never a no-op
       // bind that would then focus a dead terminal id.
+      const started = followStart(name)
       onAttachSession(name)
       void refreshSessions()
+      if (!await started) setPendingStarts(prev => prev.filter(p => p.id !== id))
     } catch (err) {
       setPendingStarts(prev => prev.filter(p => p.id !== id))
       console.error('Failed to start session:', err)
       toastFailure('start the session', err)
     }
-  }, [onAttachSession, refreshSessions])
+  }, [followStart, onAttachSession, refreshSessions])
 
   // cwd = base project root (design §2/§6): a new interactive session spawns
   // at the project root, never the selected worktree — worktree-bound runs go
@@ -401,6 +428,8 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
 
   return {
     projectSessions,
+    launching,
+    followStart,
     pinnedSet,
     orderedSessions,
     getSessionBadge,

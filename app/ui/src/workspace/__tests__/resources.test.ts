@@ -43,6 +43,8 @@ export type _GitResourceIsExplicit = Expect<Equal<WorkspaceGitResource, {
 
 export type _SessionsResourceIsExplicit = Expect<Equal<WorkspaceSessionsResource, {
   projectSessions: AgentSession[]
+  launching: ReadonlySet<string>
+  followStart: (name: string) => Promise<boolean>
   orderedSessions: AgentSession[]
   pinnedSet: Set<string>
   liveSessionHandles: Set<string>
@@ -96,7 +98,7 @@ const postBodies = (re: RegExp) => fetchSpy.mock.calls
   .map((c) => JSON.parse(String((c[1] as RequestInit | undefined)?.body ?? '{}')))
 
 const SESSIONS_ROUTE = /\/api\/sessions\?project=/
-const SESSIONS_START_ROUTE = /\/api\/sessions\/start/
+const SESSIONS_START_ROUTE = /\/api\/sessions\/start$/
 const GIT_STATUS_ROUTE = /\/api\/git\/[^/]+\/status/
 const PINNED_ROUTE = /\/api\/ui-state\/pinned-sessions\?project=/
 

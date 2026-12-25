@@ -21,6 +21,7 @@ const wsSends: string[] = []
 const wsUrls: string[] = []
 /** Every fake socket built, so a test can drive a drop the way the network would. */
 const wsInstances: { readyState: number; onopen: ((e: Event) => void) | null; onmessage: ((e: MessageEvent) => void) | null; onclose: ((e: CloseEvent) => void) | null }[] = []
+const dataHandlers: ((data: string) => void)[] = []
 /** xterm resize listeners, so a test can fire one the way a refit would. */
 const resizeHandlers: ((size: { cols: number; rows: number }) => void)[] = []
 
@@ -93,7 +94,7 @@ vi.mock('@xterm/xterm', () => {
     writeln() { /* no-op */ }
     clear() { /* no-op */ }
     attachCustomKeyEventHandler() { /* no-op */ }
-    onData() { return { dispose: () => undefined } }
+    onData(handler: (data: string) => void) { dataHandlers.push(handler); return { dispose: () => undefined } }
     onResize(handler: (size: { cols: number; rows: number }) => void) {
       resizeHandlers.push(handler)
       return { dispose: () => undefined }
@@ -181,6 +182,7 @@ beforeEach(() => {
   wsSends.length = 0
   wsUrls.length = 0
   resizeHandlers.length = 0
+  dataHandlers.length = 0
   wsInstances.length = 0
   oscHandlers.clear()
   document.documentElement.style.setProperty('--sol-editor-bg', '#fdf6e3')
@@ -966,6 +968,22 @@ describe('Input while the socket is not open', () => {
     expect(sent()).toEqual(['text-paste:dictated'])
   })
 
+  it('keys and a paste wait for the start of the provider, however long it takes', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" holdsInput />)
+    open()
+    repaint()
+    pressLeft()
+    rerender(<Terminal sessionName="session-a" holdsInput sendText="dictated" sendTextKey={1} />)
+    vi.advanceTimersByTime(4_000)
+    repaint()
+    expect(sent()).toEqual([])
+    rerender(<Terminal sessionName="session-a" sendText="dictated" sendTextKey={1} />)
+    expect(sent()).toEqual(['input:\x1bOD', 'text-paste:dictated'])
+    pressLeft()
+    expect(sent()).toHaveLength(3)
+  })
+
   it('a paste for one session does not reach the next one', async () => {
     const Terminal = await loadTerminal()
     const { rerender } = render(<Terminal sessionName="session-a" />)
@@ -977,3 +995,15 @@ describe('Input while the socket is not open', () => {
     expect(sent()).toEqual([])
   })
 })
+  it('xterm answers tmux during the start, and the mouse is not kept', async () => {
+    const Terminal = await loadTerminal()
+    const { rerender } = render(<Terminal sessionName="session-a" holdsInput />)
+    open()
+    repaint()
+    const replies = ['\x1b[?1;2c', '\x1b[>0;276;0c', '\x1bP>|xterm.js(6.0)\x1b\\', '\x1b]11;rgb:fd/f6/e3\x1b\\']
+    for (const data of [...replies, '\x1b[<64;10;5M', '\x1bP', 'a', '\r']) dataHandlers[0](data)
+    expect(sent()).toEqual(replies.map(data => `input:${data}`))
+    rerender(<Terminal sessionName="session-a" />)
+    expect(sent().slice(replies.length)).toEqual(['input:\x1bP', 'input:a', 'input:\r'])
+  })
+

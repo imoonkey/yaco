@@ -161,6 +161,8 @@ interface TerminalProps {
   /** True while this pane has the workspace focus. To get it takes the keyboard focus
    *  too, as `takesFocus` allows. */
   focused?: boolean
+  /** The provider does not run yet: input waits, because the login shell before it would read it. */
+  holdsInput?: boolean
   onInteract?: () => void
   onFocus?: () => void
   onCloseRequest?: () => void
@@ -188,6 +190,10 @@ function suppressOscColorReportQuery(data: string, provider?: string): boolean {
   if (!isOscColorReportQuery(data)) return false
   return getProviderUi(provider).terminal.suppressOscColorReportQuery
 }
+
+/** What xterm answers to a question of tmux, which waits for it only some seconds. */
+const isTerminalReply = (data: string) => data[0] === '\x1b' && /^(\[[?>]|[P\]].)/s.test(data.slice(1))
+const isMouseReport = (data: string) => data[0] === '\x1b' && /^\[[<M]/.test(data.slice(1))
 
 const NO_MODIFIERS: Modifiers = { ctrl: false, shift: false, meta: false }
 
@@ -230,7 +236,7 @@ function buildWsUrl(sessionName: string, cols: number, rows: number, palette: Te
   return `${proto}//${host}/ws/terminal/${encodeURIComponent(sessionName)}?${params.toString()}`
 }
 
-export function Terminal({ sessionName, projectName, provider, visible = true, takesFocus = true, focused = false, onInteract, onFocus, onCloseRequest, onDisconnect, sendText, sendTextKey, onOpenCompose }: TerminalProps) {
+export function Terminal({ sessionName, projectName, provider, visible = true, takesFocus = true, focused = false, holdsInput = false, onInteract, onFocus, onCloseRequest, onDisconnect, sendText, sendTextKey, onOpenCompose }: TerminalProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<XTerm | null>(null)
   const wsRef = useRef<WebSocket | null>(null)
@@ -270,12 +276,28 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   // The server can still refuse an open socket, and until tmux draws, a key goes to the
   // attach itself. The first output proves the attach.
   const attachedRef = useRef(false)
+  const holdsInputRef = useRef(holdsInput)
   const transmit = useCallback((input: TerminalInput) => {
     const ws = wsRef.current
     const alive = ws !== null && ws.readyState <= WebSocket.OPEN
-    if (alive && attachedRef.current) ws.send(JSON.stringify(input))
+    const isKey = input.type === 'input'
+    if (holdsInputRef.current && isKey && isMouseReport(input.data)) return
+    const isHeld = holdsInputRef.current && !(isKey && isTerminalReply(input.data))
+    if (alive && attachedRef.current && !isHeld) ws.send(JSON.stringify(input))
     else if (alive || input.type !== 'input') heldInputRef.current.push({ input, at: Date.now() })
   }, [])
+
+  /** Send the held input, without the keys that are too old for this screen unless `keepsKeys`. */
+  const releaseInput = useCallback((ws: WebSocket, keepsKeys: boolean) => {
+    if (holdsInputRef.current) return
+    for (const { input, at } of heldInputRef.current.splice(0)) {
+      if (input.type !== 'input' || keepsKeys || Date.now() - at < HELD_KEY_MS) ws.send(JSON.stringify(input))
+    }
+  }, [])
+  useEffect(() => {
+    holdsInputRef.current = holdsInput
+    if (!holdsInput && attachedRef.current && wsRef.current?.readyState === WebSocket.OPEN) releaseInput(wsRef.current, true)
+  }, [holdsInput, releaseInput])
 
   /** The `resize` messages of this socket that the server did not answer yet. */
   const unansweredRef = useRef(0)
@@ -705,9 +727,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
         if (drawn && !isEarlierAnswer && !attachedRef.current && wsRef.current === ws && ws.readyState === WebSocket.OPEN) {
           attachedRef.current = true
           // After a check of this socket the screen is still the one that the keys were meant for.
-          for (const { input, at } of heldInputRef.current.splice(0)) {
-            if (input.type !== 'input' || wasAttached || Date.now() - at < HELD_KEY_MS) ws.send(JSON.stringify(input))
-          }
+          releaseInput(ws, wasAttached)
         }
         term!.write(typeof event.data === 'string' ? event.data : new Uint8Array(event.data))
       }
@@ -827,7 +847,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       wsRef.current = null
       heldInputRef.current = []
     }
-  }, [sessionName, containerReady, projectName, sendSize])
+  }, [sessionName, containerReady, projectName, sendSize, releaseInput])
 
   // Becoming the visible pane: take keyboard focus (a keep-alive pane is not
   // remounted on a tab switch, so nothing else would move focus into it), hand the
