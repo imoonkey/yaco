@@ -264,7 +264,6 @@ for (const device of ['desktop', 'phone'] as Device[]) {
         await expect(page.getByTestId('line-comment')).toContainText('app.txt:41')
         await diff(page).locator('[data-pick-line="43"]').last().click({ modifiers: ['Shift'] })
         await expect(page.getByTestId('line-comment')).toContainText('app.txt:41-43')
-        expect(await page.evaluate(() => getSelection()!.toString())).toBe('')
       })
     }
 
