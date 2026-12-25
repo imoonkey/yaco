@@ -325,7 +325,7 @@ function MobileEditorTabs({ tabs, activeInstanceId, onSelect, onClose, onSave, o
               {isDiff
                 ? <FileDiff size={13} aria-hidden="true" className="shrink-0" />
                 : <FileTypeIcon name={tab.tabId} />}
-              <span className="truncate max-w-[140px]">{tabName(tab.tabId)}</span>
+              <span className="truncate max-w-[140px] pr-0.5">{tabName(tab.tabId)}</span>
               {suffix && <span className="text-ui-xs ml-0.5 shrink-0" style={{ color: 'var(--sol-text-faint)' }}>{suffix}</span>}
               {isConflict ? (
                 <span className="w-3.5 h-3.5 flex items-center justify-center shrink-0" style={{ color: 'var(--sol-warning)' }} title="File changed on disk"><AlertTriangle size={11} /></span>

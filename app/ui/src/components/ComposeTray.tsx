@@ -174,7 +174,6 @@ export function ComposeTray({
         padding: 16,
         width: '90%',
         maxWidth: 520,
-        backgroundColor: 'color-mix(in srgb, var(--sol-editor-bg) 90%, transparent)',
       }}
     >
       <div>
