@@ -298,12 +298,23 @@ export function resolveRelativePath(currentFile: string, href: string): string {
 
 export type FileLink = { path: string; line?: number; anchor?: string }
 
-/** The file that a link of a document names, or null for a link out of the project. */
-export function fileLink(currentFile: string, href: string, root: string): FileLink | null {
+function isOutside(currentFile: string, path: string): boolean {
+  if (path.startsWith('/')) return false
+  let depth = currentFile.split('/').length - 1
+  return path.split('/').some((part) => {
+    if (part === '..') depth--
+    else if (part !== '.' && part !== '') depth++
+    return depth < 0
+  })
+}
+
+/** The file that a link of a document names, 'outside' of the project, or null for a link to the web. */
+export function fileLink(currentFile: string, href: string, root: string): FileLink | 'outside' | null {
   const at = /^([^?#]*\.\w+):(\d+)(?:[-:]\d+)?$/.exec(href)
   if (href.startsWith('//') || /^[a-z][a-z0-9+.-]*:\/\//i.test(href)) return null
   if (!at && /^[a-z][a-z0-9+.-]*:/i.test(href)) return null
   const [target, hash = ''] = at ? [at[1]!] : href.split('#')
+  if (isOutside(currentFile, decodeHref(target!.split('?')[0]!))) return 'outside'
   const line = at?.[2] ?? /^L(\d+)/.exec(hash)?.[1]
   return {
     path: resolveRelativePath(currentFile, target!.startsWith(`${root}/`) ? target!.slice(root.length) : target!),
@@ -311,14 +322,18 @@ export function fileLink(currentFile: string, href: string, root: string): FileL
   }
 }
 
-/** With the comment as a quote below line `line`, in a paragraph of its own. */
-export function withComment(content: string, line: number, comment: string): string {
-  const eol = lineEndOf(content)
-  const lines = toLf(content).split('\n')
-  const quote = toLf(comment).trim().split('\n').map(text => `> ${text}`.trimEnd())
-  const rest = lines.slice(line)
-  const isApart = rest.length === 0 || rest[0]!.trim() === ''
-  return [...lines.slice(0, line), '', ...quote, ...(isApart ? [] : ['']), ...rest].join(eol)
+/** With the comment as a quote below line `line`, in a paragraph of its own. Null in a code block that
+ * has no end yet. All other bytes stay. */
+export function withComment(content: string, line: number, comment: string): string | null {
+  const ends = [...content.matchAll(/\r\n|\r|\n/g)]
+  const end = ends[line - 1]
+  const at = end?.index ?? content.length
+  const eol = end?.[0] ?? lineEndOf(content)
+  const quote = toLf(comment).trim().split('\n').map(text => `> ${text}`.trimEnd()).join(eol)
+  const isApart = /^(?:\r\n|\r|\n)[ \t]*(?:[\r\n]|$)/.test(content.slice(at)) || at === content.length
+  const text = `${content.slice(0, at)}${eol}${eol}${quote}${isApart ? '' : eol}${content.slice(at)}`
+  const last = marked.lexer(toLf(content.slice(0, at))).at(-1)
+  return last?.type === 'code' && last.codeBlockStyle !== 'indented' && !/\n {0,3}(`{3,}|~{3,})[ \t]*$/.test(last.raw.trimEnd()) ? null : text
 }
 
 export const renderMarkdown = (source: string): string => readMarkdown(source).html
@@ -326,7 +341,13 @@ export const renderMarkdown = (source: string): string => readMarkdown(source).h
 export function readMarkdown(source: string): { html: string; headings: Heading[] } {
   const content = toLf(source) // As the lexer reads it, so that the lines count right.
   const headings: Heading[] = []
-  const renderer = createMarkdownRenderer(heading => headings.push({ ...heading, line: currentLine }))
+  let insideLines: string[] = [] // Of a quote or a list, which can have headings too.
+  const renderer = createMarkdownRenderer((heading) => {
+    const mark = new RegExp(`^[\\s>*+\\d.)-]*#{${heading.depth}}\\s`)
+    const from = headings.at(-1)?.line ?? 0
+    const inside = insideLines.findIndex((text, i) => currentLine + i > from && mark.test(text))
+    headings.push({ ...heading, line: currentLine + Math.max(0, inside) })
+  })
   let html = ''
   let body = content
   let currentLine = 1
@@ -360,6 +381,7 @@ export function readMarkdown(source: string): { html: string; headings: Heading[
     const lineStart = currentLine
     const trimmedRaw = raw.replace(/\n+$/, '')
     const lineEnd = trimmedRaw ? lineStart + countNewlines(trimmedRaw) : lineStart
+    insideLines = token.type === 'heading' ? [] : raw.split('\n')
     const blockHtml = marked.parser([token], options)
 
     if (blockHtml.trim()) {

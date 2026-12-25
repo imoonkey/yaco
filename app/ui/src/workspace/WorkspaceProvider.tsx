@@ -490,8 +490,8 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
 
   // The file can load late or never: after the next act of the user it must not take the focus.
   useEffect(() => {
-    if (!jumpRequest || jumpRequest.instanceId) return
-    const cancel = () => setJumpRequest(now => (now === jumpRequest ? null : now))
+    if (!jumpRequest || jumpRequest.keepFocus) return
+    const cancel = () => setJumpRequest(now => (now !== jumpRequest ? now : now.instanceId ? { ...now, keepFocus: true } : null))
     window.addEventListener('pointerdown', cancel, true)
     window.addEventListener('keydown', cancel, true)
     return () => {

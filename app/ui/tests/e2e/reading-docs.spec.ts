@@ -187,7 +187,7 @@ for (const { name, split, sessionFirst } of [
       await paragraph.hover()
       await button(page, 'Comment').click()
       await page.getByRole('textbox', { name: 'Comment' }).fill(remark)
-      await button(page, 'To session').click()
+      await button(page, `To ${session.name}`).click()
     }
     await button(page, 'Show chat').click()
     const input = withSession(page).getByPlaceholder('Message')
@@ -201,7 +201,40 @@ for (const { name, split, sessionFirst } of [
     await expect(page.locator('.xterm-screen')).toBeVisible()
     await quote('In the terminal')
     await expect(page.locator('.xterm-rows')).toContainText('In the terminal')
+    await button(page, 'Show chat').click()
+    await expect(withSession(page).getByTestId('chat-scroller').getByText('See docs/plan.md')).toBeVisible()
+    await expect(page.locator('.chat-bubble')).toHaveCount(0) // Nothing was sent.
     expect(readFileSync(file(), 'utf8')).toBe(DOC)
+  })
+
+  test('a quote goes to the session on screen, not to one behind the document', async ({ page }) => {
+    const hidden = new FakeSession(project, 'codex')
+    try {
+      await groupTab(withDocument(page), 'docs/report.md').dblclick()
+      await activityPanel(page).getByText(hidden.name, { exact: true }).click()
+      await groupTab(groups(page).filter({ has: groupTab(page, hidden.name) }), 'docs/report.md').click()
+      await preview(page).getByText('Part 1 starts here').hover()
+      await button(page, 'Comment').click()
+      await expect(button(page, `To ${session.name}`)).toBeVisible()
+      await expect(button(page, `To ${hidden.name}`)).toBeHidden()
+    } finally { hidden.dispose() }
+  })
+
+  test('a file that loads late does not take the keyboard', async ({ page }) => {
+    await button(page, 'Show chat').click()
+    let load = () => {}
+    let asked = 0 // First a look if the file is there, then its text.
+    const waits = new Promise<void>(resolve => { load = resolve })
+    await page.route(/\/content\?path=src%2Fcart\.ts/, async route => { if (asked++ > 0) await waits; await route.continue() })
+    await withSession(page).getByText('src/cart.ts:40', { exact: true }).click()
+    await expect(groupTab(withDocument(page), 'src/cart.ts')).toBeVisible()
+    const input = withSession(page).getByPlaceholder('Message')
+    await input.click()
+    await input.pressSequentially('one ')
+    load()
+    await expect(withDocument(page).locator('.cm-activeLine')).toHaveText('const v40 = 40')
+    await page.keyboard.type('two')
+    await expect(input).toHaveValue('one two')
   })
 
   const file = () => join(project.path, 'docs/report.md')

@@ -2,35 +2,41 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { writeTextToClipboard } from '../lib/clipboard'
 import { toLf } from '../lib/lineEnds'
+import type { Quote } from './context'
 
 const BUTTON = 'chat-plain-button h-8 px-3 text-ui-md cursor-pointer'
 
-/** Text that is not saved yet, for each file: the pane goes away with a look at another tab. */
+export interface Picked { text: string; before: string }
+
+const count = (text: string, part: string): number => text.split(part).length - 1
+
+/** Text that is not saved yet, for each pane and file: the pane goes away with a look at another tab. */
 const kept = new Map<string, string>()
 
 /** A comment on one block of the preview. The block stays the same element while others change. */
 export function PreviewComment({ block, picked, html, content, filePath, keepKey, onComment, onQuote, onClose }: {
   block: HTMLElement
   /** What the user selected in it, in place of the complete block. */
-  picked: string
+  picked: Picked | null
   html: string
   content: string
   filePath: string
   keepKey: string
-  onComment: (content: string, line: number, comment: string) => boolean
-  onQuote?: ((text: string) => void) | null
+  onComment: (content: string, line: number, comment: string) => string | null
+  onQuote?: Quote | null
   onClose: () => void
 }) {
   const [text, setText] = useState(() => kept.get(keepKey) ?? '')
-  const [isGone, setIsGone] = useState(false)
+  const [shown, setShown] = useState({ isGone: false, first: 0 })
+  const { isGone, first } = shown
   const boxRef = useRef<HTMLTextAreaElement>(null)
-  const first = Number(block.dataset.sourceLineStart)
-  const last = Number(block.dataset.sourceLineEnd)
+  // Only in an effect or an event: the preview moves the lines of a block after the render.
+  const linesOf = () => ({ first: Number(block.dataset.sourceLineStart), last: Number(block.dataset.sourceLineEnd) })
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setIsGone(!block.isConnected)
-  }, [block, html])
+    setShown({ isGone: !block.isConnected, first: Number(block.dataset.sourceLineStart) })
+  }, [block, html, content])
 
   useEffect(() => {
     boxRef.current?.focus({ preventScroll: true })
@@ -49,13 +55,16 @@ export function PreviewComment({ block, picked, html, content, filePath, keepKey
   }
   const save = () => {
     if (!text.trim() || isGone) return
-    if (onComment(content, last, text)) close()
-    else toast.error('The file changed just now. Save the comment again.')
+    const problem = onComment(content, linesOf().last, text)
+    if (problem) toast.error(problem)
+    else close()
   }
   const withSource = (mark: string): string => {
+    const { first, last } = linesOf()
     const lines = toLf(content).split('\n').slice(first - 1, last)
-    const quoted = picked ? picked.split('\n') : lines
-    const at = picked ? Math.max(0, lines.findIndex(line => line.includes(quoted[0]!))) : 0
+    const quoted = picked ? picked.text.split('\n') : lines
+    let nth = picked ? count(picked.before, quoted[0]!) : 0
+    const at = picked ? Math.max(0, lines.findIndex(line => (nth -= count(line, quoted[0]!)) < 0)) : 0
     return `${filePath}:${first + at}\n${quoted.map(line => `${mark}${line}`).join('\n')}`
   }
   const copy = async () => {
@@ -63,7 +72,7 @@ export function PreviewComment({ block, picked, html, content, filePath, keepKey
     else toast.error('Copy failed')
   }
   const toSession = () => {
-    onQuote?.(`${withSource('> ')}\n\n${text.trim()}`)
+    onQuote?.send(`${withSource('> ')}\n\n${text.trim()}`)
     close()
   }
 
@@ -73,7 +82,7 @@ export function PreviewComment({ block, picked, html, content, filePath, keepKey
       <textarea
         ref={boxRef}
         aria-label="Comment"
-        placeholder={`Comment on line ${first}${last > first ? `-${last}` : ''}`}
+        placeholder={`Comment on line ${first}`}
         rows={2}
         value={text}
         onChange={event => { setText(event.target.value); kept.set(keepKey, event.target.value) }}
@@ -88,7 +97,7 @@ export function PreviewComment({ block, picked, html, content, filePath, keepKey
         <button type="button" className={BUTTON} onClick={() => void copy()} disabled={isGone} title="Copy with the file name and the line">Copy</button>
         <span className="flex-1" />
         <button type="button" className={BUTTON} onClick={close}>Cancel</button>
-        {onQuote && <button type="button" className={BUTTON} onClick={toSession} disabled={isGone} title="Quote it in the input of the open session">To session</button>}
+        {onQuote && <button type="button" className={`${BUTTON} min-w-0 max-w-40 truncate`} onClick={toSession} disabled={isGone} title={`Quote it in the input of ${onQuote.session}`}>To {onQuote.session}</button>}
         <button type="button" className="chat-primary-button h-8 px-3 text-ui-md cursor-pointer" onClick={save} disabled={!text.trim() || isGone}>Save comment</button>
       </div>
     </div>

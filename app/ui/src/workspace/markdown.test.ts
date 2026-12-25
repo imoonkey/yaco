@@ -151,6 +151,10 @@ describe('headings', () => {
     ])
     expect(html).toContain('id="findings-1"')
   })
+  it('have their own line inside a quote', () => {
+    const { headings } = readMarkdown('a\n\n> text\n>\n> ## In\n>\n> ## In\n\n# Last\n')
+    expect(headings.map(({ line }) => line)).toEqual([5, 7, 9])
+  })
 })
 
 describe('fileLink', () => {
@@ -167,8 +171,10 @@ describe('fileLink', () => {
   it('leaves the web alone', () => {
     for (const href of ['https://x.com:8080', 'http://x.com/a.ts:5', '//x.com/a', 'mailto:a@b.co', 'localhost:3000']) expect(link(href)).toBeNull()
   })
-  it('keeps a file with a line through the sanitizer', () => {
-    expect(renderMarkdown('[x](a.ts:60)')).toContain('href="./a.ts:60"')
+  it('opens no other file for one outside of the project', () => {
+    expect(link('../../plan.md')).toBe('outside')
+    expect(link('../plan.md')).toEqual({ path: 'plan.md' })
+    expect(link('x/../../../plan.md')).toBe('outside')
   })
 })
 
@@ -178,5 +184,12 @@ describe('withComment', () => {
     expect(withComment('# a\ntext\n', 1, 'x')).toBe('# a\n\n> x\n\ntext\n')
     expect(withComment('a', 1, 'x')).toBe('a\n\n> x')
     expect(withComment('a\r\n\r\nb\r\n', 1, 'x\ny')).toBe('a\r\n\r\n> x\r\n> y\r\n\r\nb\r\n')
+  })
+  it('changes no other line end', () => {
+    expect(withComment('a\r\n\r\nb\n', 1, 'x')).toBe('a\r\n\r\n> x\r\n\r\nb\n')
+  })
+  it('puts nothing into a code block without an end', () => {
+    expect(withComment('a\n\n```ts\nconst a = 1\n', 4, 'x')).toBeNull()
+    expect(withComment('a\n\n```ts\nconst a = 1\n```\n', 5, 'x')).toBe('a\n\n```ts\nconst a = 1\n```\n\n> x\n')
   })
 })

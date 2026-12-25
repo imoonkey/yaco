@@ -5,29 +5,23 @@ export type Block = { key: string; node: ChildNode }
 
 const keyOf = (node: ChildNode): string => (node instanceof Element ? node.innerHTML : node.textContent ?? '')
 
-/** For each new block the old one with the same content, if that is certain. */
+/** For each new block the old one with the same content. With another number of equal blocks it is not
+ * certain which one is new, so none of them is kept. */
 function pairs(old: Block[], next: Block[]): (Block | undefined)[] {
-  const found = new Array<Block | undefined>(next.length)
-  let start = 0
-  while (start < old.length && start < next.length && old[start]!.key === next[start]!.key) {
-    found[start] = old[start]
-    start++
+  const byKey = (blocks: Block[]) => {
+    const groups = new Map<string, Block[]>()
+    for (const block of blocks) {
+      const group = groups.get(block.key)
+      if (group) group.push(block)
+      else groups.set(block.key, [block])
+    }
+    return groups
   }
-  let oldEnd = old.length
-  let end = next.length
-  while (oldEnd > start && end > start && old[oldEnd - 1]!.key === next[end - 1]!.key) found[--end] = old[--oldEnd]
-
-  const once = (blocks: Block[]) => {
-    const seen = new Map<string, Block | null>()
-    for (const block of blocks) seen.set(block.key, seen.has(block.key) ? null : block)
-    return seen
-  }
-  const [oldOnce, nextOnce] = [once(old.slice(start, oldEnd)), once(next.slice(start, end))]
-  for (let i = start; i < end; i++) {
-    const { key } = next[i]!
-    if (nextOnce.get(key)) found[i] = oldOnce.get(key) ?? undefined
-  }
-  return found
+  const [oldOf, nextOf] = [byKey(old), byKey(next)]
+  return next.map((block) => {
+    const [before, now] = [oldOf.get(block.key), nextOf.get(block.key)!]
+    return before?.length === now.length ? before[now.indexOf(block)] : undefined
+  })
 }
 
 /** Shows `html` in `body`. `prepare` gets each new element before it is in the page. */

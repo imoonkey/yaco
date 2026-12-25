@@ -6,8 +6,10 @@ import { takeRequest } from '../lib/takeRequest'
 import { escapeHtml, clampLine, decodeHref, fileLink, renderMarkdown, resolveRelativePath, loadMermaid, type FileLink } from './markdown'
 import { mermaidConfig, useThemeKey } from './mermaidTheme'
 import { keepingPlace, showBlocks, type Block } from './previewBlocks'
-import { PreviewComment } from './PreviewComment'
+import type { Quote } from './context'
+import { PreviewComment, type Picked } from './PreviewComment'
 import { MessageSquarePlus } from 'lucide-react'
+import { toast } from 'sonner'
 
 type CachedAnchor = {
   lineStart: number
@@ -62,9 +64,15 @@ function keepReadable(svg: SVGSVGElement | null): void {
   if (svg && width > 0) svg.style.minWidth = `${Math.round(width * 0.65)}px`
 }
 
-function selectionIn(block: HTMLElement): string {
+function selectionIn(block: HTMLElement): Picked | null {
   const selection = getSelection()
-  return selection && block.contains(selection.anchorNode) && block.contains(selection.focusNode) ? selection.toString().trim() : ''
+  const text = selection?.toString().trim()
+  if (!selection || !text || !block.contains(selection.anchorNode) || !block.contains(selection.focusNode)) return null
+  const before = document.createRange()
+  const { startContainer, startOffset } = selection.getRangeAt(0)
+  before.setStart(block, 0)
+  before.setEnd(startContainer, startOffset)
+  return { text, before: before.toString() }
 }
 
 function blockAt(body: HTMLElement | null, target: EventTarget): HTMLElement | null {
@@ -85,6 +93,7 @@ export function MarkdownPreview({
   onActivateLine,
   onComment,
   onQuote,
+  paneId,
   onNavigateToFile,
   onNavigateDir,
   onRegisterSync,
@@ -98,9 +107,10 @@ export function MarkdownPreview({
   jump?: { key: number; line: number } | null
   onViewportLine?: (line: number) => void
   onActivateLine?: (line: number) => void
-  /** Puts a comment under line `line` of `content`. False: the file has another text by now. */
-  onComment?: (content: string, line: number, comment: string) => boolean
-  onQuote?: ((text: string) => void) | null
+  /** Puts a comment under line `line` of `content`. Gives the reason if it cannot. */
+  onComment?: (content: string, line: number, comment: string) => string | null
+  onQuote?: Quote | null
+  paneId?: string
   onNavigateToFile?: (link: FileLink) => void
   onNavigateDir?: (path: string) => void
   onRegisterSync?: (scrollTo: ((line: number) => void) | null) => void
@@ -124,11 +134,12 @@ export function MarkdownPreview({
     onRegisterSyncRef.current = onRegisterSync
   })
   const rawHtml = useMemo(() => sanitizeHtml(renderMarkdown(content)), [content])
-  const [html, setHtml] = useState(rawHtml)
+  // With its source: a diagram draws later than the text changes, and the lines must fit.
+  const [{ html, source }, setShown] = useState({ html: rawHtml, source: content })
   const themeKey = useThemeKey()
   // The block under the pointer, or the one of the last tap.
   const [pointed, setPointed] = useState<{ el: HTMLElement; top: number } | null>(null)
-  const [commented, setCommented] = useState<{ block: HTMLElement; picked: string } | null>(null)
+  const [commented, setCommented] = useState<{ block: HTMLElement; picked: Picked | null } | null>(null)
 
   // Do not set the raw HTML when there is mermaid: its source text would flash.
   useEffect(() => {
@@ -137,7 +148,7 @@ export function MarkdownPreview({
     const mermaidDivs = doc.querySelectorAll<HTMLElement>('.mermaid')
     if (mermaidDivs.length === 0) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setHtml(rawHtml)
+      setShown({ html: rawHtml, source: content })
       return
     }
 
@@ -145,17 +156,19 @@ export function MarkdownPreview({
     let counter = 0
     if (drawnRef.current.theme !== themeKey) drawnRef.current = { theme: themeKey, diagrams: new Map() }
     const { diagrams } = drawnRef.current
+    const used = new Map<string, string>()
     const renderAll = async () => {
       // On a parse error mermaid leaves its error diagram (`d<id>`) in document.body and never
       // removes it.
       document.querySelectorAll('body > [id^="dmermaid-"]').forEach((node) => node.remove())
       for (const div of mermaidDivs) {
         if (cancelled) return
-        const source = div.textContent?.trim()
-        if (!source) continue
-        const drawn = diagrams.get(source)
+        const code = div.textContent?.trim()
+        if (!code) continue
+        const drawn = diagrams.get(code)
         if (drawn !== undefined) {
           div.innerHTML = drawn
+          used.set(code, drawn)
           div.setAttribute('data-processed', 'true')
           continue
         }
@@ -165,10 +178,10 @@ export function MarkdownPreview({
           const mermaid = await loadMermaid()
           if (cancelled) return
           mermaid.initialize(mermaidConfig())
-          const { svg } = await mermaid.render(id, source)
+          const { svg } = await mermaid.render(id, code)
           div.innerHTML = sanitizeHtml(svg, 'diagram')
           keepReadable(div.querySelector('svg'))
-          diagrams.set(source, div.innerHTML)
+          used.set(code, div.innerHTML)
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : 'Diagram render failed'
           div.innerHTML = `<pre style="color:var(--sol-red);font-size:var(--text-ui-md);white-space:pre-wrap">${escapeHtml(msg)}</pre>`
@@ -177,12 +190,13 @@ export function MarkdownPreview({
         div.setAttribute('data-processed', 'true')
       }
       if (!cancelled) {
-        setHtml(doc.body.innerHTML)
+        drawnRef.current.diagrams = used
+        setShown({ html: doc.body.innerHTML, source: content })
       }
     }
     renderAll()
     return () => { cancelled = true }
-  }, [rawHtml, themeKey])
+  }, [rawHtml, content, themeKey])
 
   useLayoutEffect(() => {
     const el = containerRef.current
@@ -355,7 +369,8 @@ export function MarkdownPreview({
           return
         }
         const link = fileLink(filePath ?? '', href, rootPath)
-        if (!link) window.open(href, '_blank', 'noopener')
+        if (link === 'outside') toast.error(`Outside of the project: ${href}`)
+        else if (!link) window.open(href, '_blank', 'noopener')
         else if (!filePath) return
         else if (/\/(?:[?#]|$)/.test(href)) onNavigateDir?.(link.path)
         else onNavigateToFile?.(link)
@@ -402,7 +417,7 @@ export function MarkdownPreview({
       )}
     </div>
     {commented && onComment && filePath && (
-      <PreviewComment keepKey={`${projectName}:${worktree ?? ''}:${filePath}`} block={commented.block} picked={commented.picked} html={html} content={content} filePath={filePath} onComment={onComment} onQuote={onQuote} onClose={() => setCommented(null)} />
+      <PreviewComment keepKey={`${paneId}:${projectName}:${worktree ?? ''}:${filePath}`} block={commented.block} picked={commented.picked} html={html} content={source} filePath={filePath} onComment={onComment} onQuote={onQuote} onClose={() => setCommented(null)} />
     )}
     </div>
   )

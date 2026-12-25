@@ -17,8 +17,9 @@ export type { WorkspaceData, WorkspaceGitResource, WorkspaceSessionsResource } f
 export type FocusTarget = 'editor' | 'explorer' | 'terminal' | 'tasks'
 
 // `instanceId`: only the matching editor pane takes the jump.
-/** Without an instance it only gives the focus to the active editor. `anchor` is the id of a heading. */
-export type JumpRequest = { key: number; path: string; line?: number; anchor?: string; scroll?: boolean; instanceId?: string }
+/** Without an instance it only gives the focus to the active editor. `anchor` is the id of a heading.
+ * `keepFocus`: the user did something else since then. */
+export type JumpRequest = { key: number; path: string; line?: number; anchor?: string; scroll?: boolean; instanceId?: string; keepFocus?: boolean }
 export type InsertRequest = { text: string; key: number }
 
 export type PanePlacement = { targetId: string; side: SplitSide }
@@ -199,6 +200,9 @@ export type VoiceControlState = {
   onOpen: () => void
 }
 
+/** Puts a text into the input of a session, sends nothing, and shows that session. */
+export type Quote = { session: string; send: (text: string) => void }
+
 /** One voice and one tray for the screen: panels never own a voice of their own. */
 export type WorkspaceVoiceSurface = {
   editor: VoiceControlState
@@ -207,8 +211,8 @@ export type WorkspaceVoiceSurface = {
   chat: ChatVoice
   editorInsert: InsertRequest | null
   terminalSend: InsertRequest | null
-  /** Puts a text into the input of the session that is open, and shows that. Null: none is. */
-  quote: ((text: string) => void) | null
+  /** Null: no agent is open. */
+  quote: Quote | null
 }
 
 const INERT_VOICE_CONTROL: VoiceControlState = {

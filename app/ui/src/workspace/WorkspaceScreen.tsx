@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { isDiffTab, isFileTab } from '../hooks/workspaceTypes'
 import type { UseVoiceReturn } from '../hooks/useVoice'
 import { isPreviewableFile } from '../lib/binaryFiles'
-import { showsChat, useAgentView } from '../chat/agentView'
+import { hasChat, showsChat, useAgentView } from '../chat/agentView'
 import { ComposeTray } from '../components/ComposeTray'
 import {
   GlobalVoiceControl, resolveVoiceTarget, instanceFromTarget, targetContextOf,
@@ -24,7 +24,8 @@ import { chatOwner } from '../chat/sessionStore'
 import { useWorkspaceVoice, type VoiceInsert } from './useWorkspaceVoice'
 import type { WorktreeInfo } from '../hooks/useProjectWorktrees'
 import { WorkspaceProvider } from './WorkspaceProvider'
-import { editorInstancesInOrder, terminalInstancesInOrder, editorTabView } from './panelLayoutModel'
+import { editorInstancesInOrder, findGroup, groupOf, terminalInstancesInOrder, editorTabView } from './panelLayoutModel'
+import type { Quote } from './context'
 import {
   useWorkspaceEnv, useWorkspaceSelection, useWorkspaceLayout, useWorkspaceCommands,
   useWorkspaceDataContext, WorkspaceVoiceContext, type WorkspaceVoiceSurface,
@@ -123,12 +124,23 @@ function WorkspaceScreen({ voice, voiceSlot }: Pick<WorkspaceProps, 'voice' | 'v
     showEditor,
   })
 
-  const { activeTerminalId } = selection
-  const quote = useMemo(() => (activeSession && activeTerminalId ? (text: string) => {
-    if (inChat(activeSession)) dictate(activeSession, text)
-    else setTerminalSend({ text, key: newRequestKey(), instanceId: activeTerminalId })
-    commands.clickSession(activeSession)
-  } : null), [activeSession, activeTerminalId, inChat, commands])
+  const quote = useMemo<Quote | null>(() => {
+    const tree = panelLayout.desktop
+    const isShown = (id: string) => !isMobile && findGroup(tree, groupOf(tree, id) ?? '')?.activeTab === id
+    const last = selection.activeTerminalId
+    const id = last && !isShown(last) ? terminalInstancesInOrder(tree).find(isShown) ?? last : last
+    const session = id ? selection.terminalBindings[id] : undefined
+    // A shell can run each line of a paste.
+    if (!id || !session || !hasChat(projectSessions.find(s => s.name === session)?.provider)) return null
+    return {
+      session,
+      send: (text) => {
+        if (inChat(session)) dictate(session, text)
+        else setTerminalSend({ text, key: newRequestKey(), instanceId: id })
+        commands.clickSession(session)
+      },
+    }
+  }, [panelLayout.desktop, isMobile, selection.activeTerminalId, selection.terminalBindings, projectSessions, inChat, commands])
 
   const [recentMultiKind, setRecentMultiKind] = useState<'editor' | 'terminal'>('editor')
   if ((focusedPane.kind === 'editor' || focusedPane.kind === 'terminal') && focusedPane.kind !== recentMultiKind) {

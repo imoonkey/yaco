@@ -100,6 +100,7 @@ interface EditorProps {
   jumpToLine?: number | null
   jumpRequestKey?: number
   jumpScroll?: boolean
+  jumpKeepsFocus?: boolean
   onFocus?: () => void
   onCloseRequest?: () => void
   readOnly?: boolean
@@ -144,6 +145,7 @@ export function Editor({
   jumpToLine = null,
   jumpRequestKey,
   jumpScroll = true,
+  jumpKeepsFocus = false,
   onFocus,
   onCloseRequest,
   readOnly = false,
@@ -367,9 +369,9 @@ export function Editor({
       selection: EditorSelection.cursor(line.from),
       ...(jumpScroll !== false ? { effects: EditorView.scrollIntoView(line.from, { y: 'center' }) } : {}),
     })
-    view.focus()
+    if (!jumpKeepsFocus) view.focus()
     onViewportLineRef.current?.(readViewportLine(view))
-  }, [jumpRequestKey, jumpToLine, jumpScroll])
+  }, [jumpRequestKey, jumpToLine, jumpScroll, jumpKeepsFocus])
 
   useEffect(() => {
     const view = viewRef.current

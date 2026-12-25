@@ -7,6 +7,7 @@ import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { VResizeHandle, HResizeHandle } from './ResizeHandle'
 import { KEYS } from '../lib/keys'
 import type { FileLink } from './markdown'
+import type { JumpRequest, Quote } from './context'
 
 // The preview parses and lays out the WHOLE document, so in a large file even a throttled render
 // blocks the typing. Only a pause renders it.
@@ -82,6 +83,7 @@ export function WorkspaceEditorArea({
   onActivateLine,
   onComment,
   onQuote,
+  instanceId,
   onNavigateToFile,
   onNavigateDir,
   onFocus,
@@ -119,13 +121,14 @@ export function WorkspaceEditorArea({
   isMissing: boolean
   isBinary: boolean
   readOnly?: boolean
-  jumpRequest: { key: number; path: string; line?: number; scroll?: boolean } | null
+  jumpRequest: JumpRequest | null
   onAcceptDisk: () => void
   onForceSave: () => void
   onViewportLine: (line: number) => void
   onActivateLine: (line: number) => void
-  onComment?: (content: string, line: number, comment: string) => boolean
-  onQuote?: ((text: string) => void) | null
+  onComment?: (content: string, line: number, comment: string) => string | null
+  onQuote?: Quote | null
+  instanceId: string
   onNavigateToFile?: (link: FileLink) => void
   onNavigateDir?: (path: string) => void
   onFocus: () => void
@@ -251,6 +254,7 @@ export function WorkspaceEditorArea({
       jumpToLine={jumpRequest?.path === activeTab ? jumpRequest.line : null}
       jumpRequestKey={jumpRequest?.path === activeTab ? jumpRequest.key : undefined}
       jumpScroll={jumpRequest?.path === activeTab ? jumpRequest.scroll : undefined}
+      jumpKeepsFocus={jumpRequest?.keepFocus}
       onFocus={onFocus}
       onCloseRequest={onCloseTab}
       onChange={onDraftChange}
@@ -289,6 +293,7 @@ export function WorkspaceEditorArea({
         jump={previewJump}
         onComment={onComment}
         onQuote={onQuote}
+        paneId={instanceId}
         onViewportLine={handlePreviewViewportLine}
         onActivateLine={onActivateLine}
         onNavigateToFile={onNavigateToFile}

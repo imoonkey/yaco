@@ -8,8 +8,8 @@ import { isDelimitedFile, isHtmlFile, isMarkdownFile } from '../lib/binaryFiles'
 import type { DiffState } from './useWorkspaceDiff'
 import type { DiffHunk } from '../lib/parseDiff'
 import type { DiffFiles } from './diff/DiffTab'
-import type { JumpRequest } from './context'
-import { newRequestKey } from '../lib/takeRequest'
+import type { JumpRequest, Quote } from './context'
+import { isTaken, newRequestKey } from '../lib/takeRequest'
 
 export interface WorkspaceEditorColumnProps {
   activeTab: string | null
@@ -34,7 +34,7 @@ export interface WorkspaceEditorColumnProps {
   onUpdateDraft: (path: string, content: string) => void
   onUpdateViewport: (path: string, line: number) => void
   onSetJumpRequest: (req: JumpRequest) => void
-  onQuote: ((text: string) => void) | null
+  onQuote: Quote | null
   onNavigateToFile: (link: FileLink) => void
   onNavigateDir: (dir: string) => Promise<void>
   onFocusEditor: () => void
@@ -82,7 +82,7 @@ export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
   }, [activeFilePath, previewMode, instanceId, onSetJumpRequest, onSetView, onFocusEditor])
 
   const jump = useMemo(() => {
-    if (!jumpRequest?.anchor || activeFileContent === null) return jumpRequest
+    if (!jumpRequest?.anchor || activeFileContent === null || isTaken(jumpRequest.key)) return jumpRequest
     return { ...jumpRequest, line: readMarkdown(activeFileContent).headings.find(({ id }) => id === jumpRequest.anchor)?.line }
   }, [jumpRequest, activeFileContent])
 
@@ -92,12 +92,13 @@ export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
 
   // Unsaved text of the user stays unsaved, with the comment in it.
   const canComment = !!activeFilePath && !hasConflict && !activeFileState?.readOnly && activeFileState?.status !== 'missing'
-  const addComment = (seen: string, line: number, comment: string): boolean => {
-    if (!activeFilePath || seen !== activeFileContent) return false
+  const addComment = (seen: string, line: number, comment: string): string | null => {
+    if (!activeFilePath || seen !== activeFileContent) return 'The file changed just now. Save the comment again.'
     const content = withComment(seen, line, comment)
+    if (content === null) return 'This code has no end yet. Save the comment again when the agent is done.'
     onUpdateDraft(activeFilePath, content)
     if (activeFileState?.draft == null) void onSaveFile(activeFilePath, content)
-    return true
+    return null
   }
 
   return (
@@ -128,6 +129,7 @@ export function WorkspaceEditorColumn(props: WorkspaceEditorColumnProps) {
         jumpRequest={jump}
         onComment={canComment ? addComment : undefined}
         onQuote={onQuote}
+        instanceId={instanceId}
         rootPath={rootPath}
         onAcceptDisk={() => activeFilePath && onAcceptDisk(activeFilePath)}
         onForceSave={() => activeFilePath && void onForceSave(activeFilePath, activeFileContent ?? '')}

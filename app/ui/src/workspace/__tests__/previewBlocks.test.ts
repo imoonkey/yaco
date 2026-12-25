@@ -34,6 +34,8 @@ describe('showBlocks', () => {
     expect(next[2]).toBe(first[0])
     expect(next[4]).toBe(first[2])
     expect(first).not.toContain(next[1])
+    const again = page('A', 'Pending', 'B')
+    expect(again.first).not.toContain(again.show('A', 'Pending', 'C', 'Pending', 'B')[1])
   })
 
   it('follows a move and a removal', () => {
