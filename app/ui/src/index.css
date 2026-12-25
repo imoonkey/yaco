@@ -443,6 +443,9 @@
   contain-intrinsic-size: auto 80px;
 }
 /* It takes the place of the space below the last message. */
+/* Most chats are there before: a text for a few frames is a flash. */
+.chat-late { animation: chat-late 0.01ms 250ms both; }
+@keyframes chat-late { from { visibility: hidden; } to { visibility: visible; } }
 .chat-working { height: 24px; margin-top: -6px; padding-bottom: 6px; }
 /* The copy button of a message is below its last line, in the gap to the next block, and so
    takes no height. The block reaches into the gap, because `content-visibility` clips it. */

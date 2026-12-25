@@ -198,7 +198,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, voice, 
           />
         )
         : (
-          <div className="flex-1 flex items-center justify-center text-ui-md" style={{ color: 'var(--sol-text)' }}>
+          <div className="chat-late flex-1 flex items-center justify-center text-ui-md" style={{ color: 'var(--sol-text)' }}>
             {failed ? 'Cannot load the chat. Trying again…' : 'Loading chat…'}
           </div>
         )}
