@@ -23,7 +23,7 @@ import {
   projectsRegistryPath,
   type Project,
 } from "../lib/core/paths/index.ts";
-import { readProjectsToChange, updateProjects } from "../lib/core/project/registry.ts";
+import { readRegistry, updateProjects } from "../lib/core/project/registry.ts";
 import { listSkillNames, PACKAGED_SKILLS_DIR } from "../package-root.ts";
 import { ensureAgentWrapperScript, readAgentWrapperScript } from "../lib/core/agent/lifecycle.ts";
 import { listProviders } from "../lib/core/agent/providers/index.ts";
@@ -239,7 +239,7 @@ function upsertRegistry(repoRoot: string, force: boolean, actions: string[], dry
   const file = projectsRegistryPath();
   const change = (existing: Project[]) => withYacoEntry(existing, repoRoot, force);
   if (dryRun) {
-    if (change(readProjectsToChange())) actions.push(`update registry ${file}`);
+    if (change(readRegistry())) actions.push(`update registry ${file}`);
   } else if (updateProjects(change)) {
     actions.push(`updated registry ${file}`);
   }
@@ -438,7 +438,8 @@ function installWorkspaceDeps(repoRoot: string, actions: string[], dryRun: boole
   }
   const r = spawnSync("npm", ["install"], {
     cwd: repoRoot,
-    stdio: "inherit",
+    // Its words go to stderr: stdout is the answer of this command.
+    stdio: ["inherit", 2, 2],
     env: { ...process.env },
   });
   if (r.status !== 0) {
