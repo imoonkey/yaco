@@ -1,10 +1,9 @@
-import type { TaskState, RawTaskEntry, Priority } from '../taskGraphModel'
+import type { TaskState, RawTaskEntry, Priority, Workset } from '../taskGraphModel'
 import { normalizeAgents } from '../taskGraphModel'
 
-export type { TaskState, Priority } from '../taskGraphModel'
+export type { TaskState, Priority, Workset } from '../taskGraphModel'
 
 export type Estimate = 'xs' | 's' | 'm' | 'l' | 'xl'
-export type Workset = 'active' | 'backlog' | 'archive'
 
 export type WorktreeStatus = {
   active: boolean
@@ -15,15 +14,9 @@ export type WorktreeStatus = {
 }
 
 export type RawTaskV2 = RawTaskEntry & {
-  worktree?: string | null
   worktreeStatus?: WorktreeStatus
-  priority?: Priority
-  agent?: string | null
-  agents?: string[]
-  tags?: string[]
   estimate?: Estimate
   design?: string | null
-  workset?: Workset
 }
 
 export type TaskV2 = {

@@ -6,6 +6,9 @@ export type TaskState = 'ready' | 'running' | 'done' | 'blocked' | 'cancelled'
 export type Priority = 'critical' | 'high' | 'normal' | 'low'
 export type Workset = 'active' | 'backlog' | 'archive'
 
+export const ALL_STATES: TaskState[] = ['ready', 'running', 'done', 'blocked', 'cancelled']
+export const ALL_WORKSETS: Workset[] = ['active', 'backlog', 'archive']
+
 export type RawTaskEntry = {
   title: string
   description?: string
@@ -701,9 +704,8 @@ export function buildTaskGraphModel(raw: RawTaskMap): { model: TaskGraphModel; w
 
   const cycleEdgeIds = findSCCCycleEdges(tasks)
 
-  const allStates = new Set<TaskState>(['ready', 'running', 'done', 'blocked', 'cancelled'])
   const maps = { tasks, childIdsByTask, rootIds, subtreeIdsByTask, aggregateStateByTask, leafProgressByTask, cycleEdgeIds }
-  const layout = computeDisplayLayout(maps, { collapsedTaskIds: new Set(), filters: allStates })
+  const layout = computeDisplayLayout(maps, { collapsedTaskIds: new Set(), filters: new Set(ALL_STATES) })
 
   return { model: { ...maps, layout, dependenciesByTask, dependentsByTask }, warnings }
 }

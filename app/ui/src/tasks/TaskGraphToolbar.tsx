@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { ChevronsRight, ChevronsDown } from 'lucide-react'
-import type { TaskState } from './taskGraphModel'
-import type { TaskWorkspaceLayout, Workset } from './useTaskGraphInteraction'
+import { ALL_STATES, ALL_WORKSETS, type TaskState, type Workset } from './taskGraphModel'
+import type { TaskWorkspaceLayout } from './useTaskGraphInteraction'
 import { KEYS, withKeys } from '../lib/keys'
 import { useIsMobile, useIsWideViewport } from '../hooks/useIsMobile'
 import { useBackLayer } from '../hooks/useBackLayer'
@@ -10,9 +10,7 @@ import { StateDot } from './shared/StateDot'
 import { isTaskScreenKey } from './taskKeys'
 import { isImeKey } from '../lib/typing'
 
-const ALL_STATES: TaskState[] = ['ready', 'running', 'done', 'blocked', 'cancelled']
 const PHONE_COUNTS: TaskState[] = ['running', 'blocked']
-const ALL_WORKSETS: Workset[] = ['active', 'backlog', 'archive']
 
 function ToggleChip({ on, label, dot, count, onClick, children }: {
   on: boolean

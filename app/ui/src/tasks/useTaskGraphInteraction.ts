@@ -1,11 +1,10 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react'
 import { store } from '../lib/storage'
-import type { TaskState, TaskGraphModel } from './taskGraphModel'
+import { ALL_STATES, ALL_WORKSETS, type TaskState, type TaskGraphModel, type Workset } from './taskGraphModel'
 import { type Selection, computeHighlight, searchTasks, EMPTY_HIGHLIGHT } from './taskGraphSelection'
 import type { TooltipTarget } from './TaskGraphTooltip'
 
 export type TaskWorkspaceLayout = 'now' | 'stacked' | 'gantt'
-export type Workset = 'active' | 'backlog' | 'archive'
 
 const ALL_LAYOUTS: TaskWorkspaceLayout[] = ['now', 'stacked', 'gantt']
 
@@ -14,8 +13,6 @@ export type TaskGraphFilters = {
   worksets: Set<Workset>
 }
 
-const ALL_STATES: TaskState[] = ['ready', 'running', 'done', 'blocked', 'cancelled']
-const ALL_WORKSETS: Workset[] = ['active', 'backlog', 'archive']
 const DEFAULT_WORKSETS: Workset[] = ['active', 'backlog']
 
 export type TaskGraphInteraction = ReturnType<typeof useTaskGraphInteraction>
