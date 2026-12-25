@@ -475,7 +475,7 @@ describe('Terminal visibility', () => {
         Object.assign(socket, { readyState: 3, onopen: null })
         socket.onclose?.({ code: 1006 } as CloseEvent)
         // Up to the next socket, before its own open event.
-        for (let ms = 0; ms < 30_000 && wsInstances.at(-1) === socket; ms++) vi.advanceTimersByTime(1)
+        while (wsInstances.at(-1) === socket && vi.getTimerCount() > 0) vi.advanceTimersToNextTimer()
       }
       expect(onDisconnect.mock.calls.length > 0).toBe(answers)
     } finally {
@@ -609,6 +609,32 @@ describe('Terminal in a page that was in the background', () => {
     expect(onDisconnect).not.toHaveBeenCalled()
     vi.advanceTimersByTime(30_000)
     expect(wsInstances, 'the canceled backoff makes no second socket').toHaveLength(8)
+  })
+
+  it('attaches again at once after a lost connection, and then waits longer each time', async () => {
+    const Terminal = await loadTerminal()
+    render(<Terminal sessionName="session-a" />)
+    vi.advanceTimersByTime(0)
+    drop()
+    vi.advanceTimersByTime(0)
+    expect(wsInstances).toHaveLength(2)
+
+    Object.assign(wsInstances[1], { onopen: null }) // No server answers.
+    drop()
+    vi.advanceTimersByTime(499)
+    expect(wsInstances, 'the pages do not all come back at the same time').toHaveLength(2)
+    vi.advanceTimersByTime(1_001)
+    expect(wsInstances).toHaveLength(3)
+  })
+
+  it('does not attach at once to a server that is overloaded', async () => {
+    const Terminal = await loadTerminal()
+    render(<Terminal sessionName="session-a" />)
+    vi.advanceTimersByTime(0)
+    wsInstances[0].readyState = 3
+    wsInstances[0].onclose?.({ code: 4002 } as CloseEvent)
+    vi.advanceTimersByTime(2_499)
+    expect(wsInstances).toHaveLength(1)
   })
 
   it('writes to a socket that looks open, so that a dead one closes', async () => {

@@ -741,13 +741,13 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
       }
       const base = pressureMode ? WS_PRESSURE_INITIAL_MS : WS_RECONNECT_INITIAL_MS
       const cap = pressureMode ? WS_PRESSURE_MAX_MS : WS_RECONNECT_MAX_MS
-      const delay = Math.min(base * Math.pow(2, attempt - 1), cap)
-      const jitter = delay * (0.5 + Math.random())
+      const backoff = Math.min(base * Math.pow(2, attempt - 1), cap) * (0.5 + Math.random())
+      const atOnce = answered && attempt === 1 && !pressureMode
       reconnectTimer = setTimeout(() => {
         reconnectTimer = null
         if (disposed) return
         createWs()
-      }, jitter)
+      }, atOnce ? 0 : backoff)
     }
 
     function awaitAnswer(ws: WebSocket) {
