@@ -34,6 +34,8 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Your unsaved text.** A save in one window no longer deletes the unsaved text of another window.
 - **Messages to agents.** A message from the app or from another agent arrives whole, or is refused with a
   reason, also when a phone makes the terminal small.
+- **Codex.** Chat shows why a turn failed, for example the usage limit, and no longer "Working". A request
+  that Codex reviews itself does not call you. `yaco agent send --wait` ends when Codex asks about its plan.
 - **Read aloud** has its natural voice again. It reads no Markdown, only one window reads a notice, and
   the app says once when the natural voice is away.
 - An agent whose parent was restored after a crash or a restart can ask that parent again.

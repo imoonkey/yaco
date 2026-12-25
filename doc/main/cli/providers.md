@@ -99,7 +99,7 @@ Hook is the **primary** status signal; screen scraping is fallback only (trust d
 | PreToolUse | Yes | Yes | → blocked(question) for a question tool, else → processing |
 | PostToolUse | Yes | Yes (Bash only) | → processing (error correction + mtime refresh) |
 | PostToolUseFailure | Yes | No | → processing |
-| PermissionRequest | Yes | Yes | → blocked(permission), or blocked(question) for a question tool |
+| PermissionRequest | Yes | Yes | → blocked(permission), or blocked(question) for a question tool. Nothing when Codex [reviews the request itself](prompts.md#requests-that-codex-reviews-itself) |
 | PreCompact | Yes | Yes | `processing` when `trigger` is `manual`, else no change |
 | PostCompact | Yes | Yes | when `trigger` is `manual` and no turn is open: the `idle` from before the compact, with its time, reason and notice. A compact that began before the end of its turn was written ends that turn with the last answer of the log. Else no change |
 | Notification (`idle_prompt`/`permission_prompt`) | Yes | No | `idle_prompt` → idle; `permission_prompt` → blocked(permission), unless blocked(question) |
@@ -574,7 +574,7 @@ A call is logged when it is complete, so each `tool` has a `tool_result`, if onl
 | `item_completed` / `ContextCompaction` | `notice` "Conversation compacted" |
 | `item_completed` / `SubAgentActivity` | `started`: `subagent` and `subagent_state`; `completed`, `interrupted`, `interacted`: `subagent_state` |
 | `item_completed` / another type | `info` "Not shown: <type>" |
-| `task_complete` | `turn_end` when it has `duration_ms` |
+| `task_complete` | of a failed turn a `notice` with `error.message` and `isError`; `turn_end` when it has `duration_ms` |
 | `turn_aborted` | `interrupted` when that is the reason, else `notice` |
 | `error` | `notice` with the message and `isError` |
 | `user_message`, `agent_message`, `context_compacted`, `exec_command_end`, `patch_apply_end`, `web_search_end` | up to the first builds of Codex 0.147, as the item of today. No record is logged in both forms. From 0.129 on, a command of that time is only in a `response_item` and is not shown. A turn that was taken back (`thread_rolled_back`) stays |

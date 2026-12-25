@@ -103,6 +103,10 @@ Codex asks after the turn: "Implement this plan?" is a menu of its TUI, with no 
 - A plain `yaco agent send` is refused, from anybody: the menu ignores the text, and the Enter would start the work.
 - The hook looks for the plan in the last 256 KB of the log. A turn that logs more than that after its plan is `idle`, as is one whose hook was lost. Then Chat refuses a message, because the input box is not open.
 
+### Requests that Codex reviews itself
+
+With `approvals_reviewer: "auto_review"`, the default of 0.180.0, a second model decides the requests of Codex, and no dialog opens. Codex runs the `PermissionRequest` hook before that, too. So the hook looks for the `turn_context` of the turn in the last 8 MB of the log: with that reviewer the session stays `processing`, and there is no record and no notification. A turn that is not found there counts as one for the user. If a dialog opens in spite of the setting, it is one [without a hook](#a-dialog-without-a-hook).
+
 ### A dialog without a hook
 
 A hook can be lost: `yaco` was missing in an install, or the process was killed. So a stale `processing` session (no write for 15 s) whose screen shows a dialog becomes `blocked`, with the reason and, when a reader above knows it, the text (`asking-screen.ts`). It has no record: the answer is for Terminal.

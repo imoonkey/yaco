@@ -296,7 +296,8 @@ A command of the TUI (`/compact`, `/rename`) is no turn, so the answer before it
 `--from-start` and `--cursor` follow the log to the next final answer or question, and see no permission.
 A turn without an answer, which no other turn follows for 5 s, ends the wait too: after an error of
 the provider with `RATE_LIMIT` or `IO`, its text and `details.reason` `TURN_FAILED`; after an
-interrupt with `CONFLICT` and `TURN_INTERRUPTED`.
+interrupt with `CONFLICT` and `TURN_INTERRUPTED`; after a turn of Codex without a text with `CONFLICT`,
+which has the plan when Codex waits for its approval, else `TURN_SILENT`.
 `--from-start` gives the first answer of a new session. It refuses with `CONFLICT` when that answer was old
 already as the wait began: a turn or the result of a call came after it, or the session was resumed.
 When Claude [moves the conversation](#a-conversation-in-the-background) during a wait, the wait goes on
