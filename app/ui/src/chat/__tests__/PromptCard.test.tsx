@@ -35,7 +35,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); localStorage.clear() })
 
 async function mount(visible = true) {
-  const utils = render(<PromptCard session={session} onOpenAgent={onOpenAgent} focused visible={visible} />)
+  const utils = render(<PromptCard onSendDraft={() => {}} session={session} onOpenAgent={onOpenAgent} focused visible={visible} />)
   await tick()
   return utils
 }
@@ -155,7 +155,7 @@ it('looks each 2 s, but not while the pane is hidden', async () => {
   const { rerender } = await mount()
   await tick(4000)
   expect(api.fetchPrompt).toHaveBeenCalledTimes(3)
-  rerender(<PromptCard session={session} onOpenAgent={onOpenAgent} focused visible={false} />)
+  rerender(<PromptCard onSendDraft={() => {}} session={session} onOpenAgent={onOpenAgent} focused visible={false} />)
   await tick(4000)
   expect(api.fetchPrompt).toHaveBeenCalledTimes(3)
 })
@@ -238,7 +238,7 @@ describe('several questions', () => {
     const { rerender } = await mount()
     expect(key('1')).toBe(true)
     field.remove()
-    rerender(<PromptCard session={session} onOpenAgent={onOpenAgent} visible focused={false} />)
+    rerender(<PromptCard onSendDraft={() => {}} session={session} onOpenAgent={onOpenAgent} visible focused={false} />)
     expect(key('1')).toBe(true)
     expect(shown()).toContain('Front')
   })
@@ -262,7 +262,7 @@ it('says so when an own answer is as long as it can be', async () => {
 
 it('does not repeat the plan, which the chat has', async () => {
   api.fetchPrompt.mockResolvedValue({ id: 'p1', answerable: false, reason: 'Chat cannot check this request. Answer it in Terminal.' })
-  render(<PromptCard session={{ ...session, blockReason: 'permission', notice: 'ExitPlanMode: # Plan' }} onOpenAgent={onOpenAgent} focused visible />)
+  render(<PromptCard onSendDraft={() => {}} session={{ ...session, blockReason: 'permission', notice: 'ExitPlanMode: # Plan' }} onOpenAgent={onOpenAgent} focused visible />)
   await tick()
   expect(screen.getByRole('alert').textContent).toBe('Approve the plan?Answer it in Terminal. Open Terminal')
 })
@@ -270,7 +270,7 @@ it('does not repeat the plan, which the chat has', async () => {
 it('shows the patch of Codex with its lines, in place of the notice', async () => {
   const patch = '*** Begin Patch\n*** Update File: a.md\n@@\n+hello\n*** End Patch'
   api.fetchPrompt.mockResolvedValue({ id: 'p1', answerable: false, reason: 'Answer it in Terminal.', patch })
-  render(<PromptCard session={{ ...session, blockReason: 'permission', notice: 'apply_patch: a.md' }} onOpenAgent={onOpenAgent} focused visible />)
+  render(<PromptCard onSendDraft={() => {}} session={{ ...session, blockReason: 'permission', notice: 'apply_patch: a.md' }} onOpenAgent={onOpenAgent} focused visible />)
   await tick()
   expect(screen.getByRole('alert').textContent).toBe(`Needs approval${patch}Answer it in Terminal. Open Terminal`)
 })

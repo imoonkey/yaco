@@ -23,7 +23,15 @@ export function UnsureAnswer() {
   )
 }
 
-export function PromptCard({ session, visible, focused, onOpenAgent }: { session: AgentSession; visible: boolean; focused: boolean; onOpenAgent: OpenAgent }) {
+interface PromptCardProps {
+  session: AgentSession
+  visible: boolean
+  focused: boolean
+  onOpenAgent: OpenAgent
+  onSendDraft: () => void
+}
+
+export function PromptCard({ session, visible, focused, onOpenAgent, onSendDraft }: PromptCardProps) {
   const { prompt, reload } = usePrompt(session.name, visible)
   const [answeredId, setAnsweredId] = useState<string | null>(null)
   const { unsureAnswer } = useChatSession(session.name)
@@ -46,7 +54,7 @@ export function PromptCard({ session, visible, focused, onOpenAgent }: { session
         : (
           <PermissionCard
             key={prompt.id} handle={session.name} id={prompt.id} permission={permission} prompt={prompt}
-            onAnswered={setAnsweredId} reload={reload} onOpenAgent={onOpenAgent}
+            onAnswered={setAnsweredId} reload={reload} onOpenAgent={onOpenAgent} onSendDraft={onSendDraft}
           />
         )}
     </>

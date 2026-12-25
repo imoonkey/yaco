@@ -1,8 +1,10 @@
 // No button takes the focus, and no key is bound to one. -> See:
 // doc/main/app/ui/chat-view.md#permissions
+import { useState } from 'react'
 import type { PromptPermission as AnyPermission } from '../types'
 import { FromSubagent, OpenTerminal, Reason, ScrollDown, type OpenAgent } from './promptParts'
 import { showHidden } from './showHidden'
+import { useChatSession } from './sessionStore'
 import { useReply, type ReplyTarget } from './useReply'
 
 type PromptPermission = Exclude<AnyPermission, { kind: 'plan' }>
@@ -16,12 +18,19 @@ const TITLE: Record<PromptPermission['kind'], string> = {
 interface PermissionCardProps extends ReplyTarget {
   permission: PromptPermission
   onOpenAgent: OpenAgent
+  onSendDraft: () => void
 }
 
-export function PermissionCard({ permission, onOpenAgent, ...target }: PermissionCardProps) {
+export function PermissionCard({ permission, onOpenAgent, onSendDraft, ...target }: PermissionCardProps) {
   const { answerable, armed, sending, problem, send } = useReply(target)
   const { agentType, cwd, note } = target.prompt
   const disabled = !armed || sending
+  const { draft } = useChatSession(target.handle)
+  const [draftBefore] = useState(draft)
+  const hasWords = draft.trim() !== '' && draft !== draftBefore
+  const deny = async () => {
+    if (await send({ decision: 'deny' }) && hasWords) onSendDraft()
+  }
   // The buttons come after the text, so a long command is passed before they are reached.
   return (
     <div role="group" aria-label="Permission request" data-testid="chat-permission" className="chat-blocked chat-question overflow-y-auto overscroll-contain px-3 py-2.5 flex flex-col gap-2">
@@ -46,10 +55,10 @@ export function PermissionCard({ permission, onOpenAgent, ...target }: Permissio
         {answerable && (
           <>
             <button
-              type="button" onClick={() => void send({ decision: 'deny' })} disabled={disabled}
+              type="button" onClick={() => void deny()} disabled={disabled}
               className="chat-plain-button chat-question-button shrink-0 px-3 text-ui-md font-medium cursor-pointer"
             >
-              Deny
+              {hasWords ? 'Deny and send' : 'Deny'}
             </button>
             <button
               type="button" onClick={() => void send({ decision: 'allow' })} disabled={disabled}

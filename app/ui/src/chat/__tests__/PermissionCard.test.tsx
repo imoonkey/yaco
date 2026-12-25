@@ -2,10 +2,11 @@
 //
 // The card of a permission request over a stubbed API. The real keys are in the e2e spec.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSession, ChatPrompt } from '../../types'
 import { ApiError } from '../../lib/apiError'
 import { PromptCard } from '../PromptCard'
+import { updateChatSession } from '../sessionStore'
 
 const api = vi.hoisted(() => ({ fetchPrompt: vi.fn(), answerPrompt: vi.fn() }))
 vi.mock('../../hooks/useApi', () => api)
@@ -14,6 +15,7 @@ const session: AgentSession = {
   name: 'a-1', provider: 'claude', status: 'blocked', blockReason: 'permission', notice: 'Bash: ls', statusEnteredAt: 't0', project: 'p', summary: '',
 }
 const onOpenAgent = vi.fn()
+const onSendDraft = vi.fn()
 const COMMAND = 'cat > a <<EOF\nrow\nEOF'
 const prompt = (extra: Partial<ChatPrompt> = {}): ChatPrompt => ({
   id: 'p1', permission: { kind: 'command', command: COMMAND, description: 'Write a' }, cwd: '/work', answerable: true, ...extra,
@@ -31,7 +33,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); localStorage.clear() })
 
 async function mount() {
-  render(<PromptCard session={session} onOpenAgent={onOpenAgent} focused visible />)
+  render(<PromptCard onSendDraft={onSendDraft} session={session} onOpenAgent={onOpenAgent} focused visible />)
   await tick()
 }
 
@@ -119,6 +121,48 @@ it('shows both sides of an edit, and that one is empty', async () => {
   expect(card().textContent).toContain('/work/a.txt')
   expect(card().textContent).toContain('Old textone\ntwo')
   expect(card().textContent).toContain('New text: nothing')
+})
+
+describe('words that are typed while the card is open', () => {
+  const type = (draft: string) => act(async () => updateChatSession('a-1', () => ({ draft })))
+  beforeEach(() => { updateChatSession('a-1', () => ({ draft: '' })); onSendDraft.mockReset() })
+
+  it('go out after the denial, and the button says so', async () => {
+    let finish = () => {}
+    api.answerPrompt.mockReturnValue(new Promise<void>(resolve => { finish = resolve }))
+    await mount()
+    await tick(600)
+    await type('use python')
+    expect(buttons()).toEqual(['Open Terminal', 'Deny and send', 'Allow once'])
+    fireEvent.click(button('Deny and send'))
+    await tick()
+    expect(onSendDraft).not.toHaveBeenCalled()
+    finish()
+    await tick()
+    expect(api.answerPrompt.mock.calls).toEqual([['a-1', 'p1', { decision: 'deny' }]])
+    expect(onSendDraft).toHaveBeenCalledTimes(1)
+  })
+
+  it('stay when the denial did not arrive, and with Allow', async () => {
+    api.answerPrompt.mockRejectedValueOnce(new ApiError(409, { error: 'busy' }))
+    await mount()
+    await tick(600)
+    await type('use python')
+    fireEvent.click(button('Deny and send'))
+    await tick()
+    fireEvent.click(button('Allow once'))
+    await tick()
+    expect(onSendDraft).not.toHaveBeenCalled()
+  })
+
+  it('a draft from before the card stays a draft', async () => {
+    await type('for later')
+    await mount()
+    await tick(600)
+    fireEvent.click(button('Deny'))
+    await tick()
+    expect(onSendDraft).not.toHaveBeenCalled()
+  })
 })
 
 it('a decision that is not confirmed leaves only Open Terminal', async () => {
