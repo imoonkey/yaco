@@ -1585,6 +1585,15 @@ describe('a session that stopped', () => {
     await act(async () => done())
     expect(button('Continue').disabled).toBe(false)
   })
+  it('has it also while the log cannot be read', async () => {
+    const { update } = mount({}, { onContinue: vi.fn() })
+    await tick()
+    api.fetchChatPage.mockRejectedValue(new Error('offline'))
+    await tick(5000)
+    expect(footRow()).toBe('Reconnecting…')
+    update({ status: 'crashed', exitCode: 1 })
+    expect(button('Continue')).toBeTruthy()
+  })
   it('has no such button while it is idle or at work', async () => {
     const { update } = mount({}, { onContinue: vi.fn() })
     await tick()
@@ -1634,6 +1643,23 @@ describe('the reading place after a reload', () => {
     expect(texts().at(-1)).toBe('t24')
     expect(button('New messages')).toBeTruthy()
   })
+  it('a message that the user sends meanwhile ends the way back', async () => {
+    storePlace('a-1', 'log', place)
+    api.fetchChatPage.mockImplementation(async (name: string, cursor: Cursor) => (cursor && 'before' in cursor ? new Promise(() => {}) : servePage(name, cursor)))
+    mount()
+    await tick(200)
+    type('go on')
+    enter()
+    await tick()
+    expect(messages().getByText('go on')).toBeTruthy()
+    expect(storedPlace('a-1')).toBeNull()
+  })
+  it('a chat that the page cache drops keeps its place', () => {
+    updateChatSession('a-1', () => ({ page: { epoch: 1, logId: 'log', start: 0, end: 300, items, context: {} } }))
+    updateChatSession('a-1', () => ({ place }))
+    updateChatSession('a-1', () => ({ page: null, place: null }))
+    expect(storedPlace('a-1')?.key).toBe('50:0')
+  })
   it('opens at the end when that takes too long, or when the user asks for the end', async () => {
     storePlace('a-1', 'log', place)
     api.fetchChatPage.mockImplementation(async (name: string, cursor: Cursor) => (cursor && 'before' in cursor ? new Promise(() => {}) : servePage(name, cursor)))
@@ -1642,9 +1668,31 @@ describe('the reading place after a reload', () => {
     expect(screen.queryByTestId('chat-scroller')).toBeNull()
     await tick(3000)
     expect(texts().at(-1)).toBe('t29')
+    expect(storedPlace('a-1')).toBeNull()
     cleanup()
     storePlace('a-1', 'log', place)
     showChatEnd('a-1')
     expect(storedPlace('a-1')).toBeNull()
   })
+})
+
+it('while a question is open, typing after a click in the text stays there, also when it is not drawn', async () => {
+  log = { items: [user(0, 'hello')], start: 0, end: 10, logId: 'log' }
+  const { update } = mount({}, { focused: true })
+  await tick()
+  const press = () => {
+    input().blur()
+    fireEvent.pointerDown(messages().getByText('hello'))
+    fireEvent.keyDown(document.body, { key: 'a' })
+    return document.activeElement === input()
+  }
+  expect(press()).toBe(true)
+  Object.defineProperty(screen.getByTestId('chat-scroller'), 'scrollTop', { value: -500, writable: true }) // What comes now is not drawn.
+  fireEvent.scroll(screen.getByTestId('chat-scroller'))
+  log = { ...log, end: 20, items: [...log.items, item(10, { kind: 'assistant', text: 'Which?', questions: [{ title: 'Which?', options: ['A', 'B'] }] })] }
+  signal('a-1')
+  await tick(1000)
+  update({}, { focused: true })
+  expect(screen.queryByTestId('chat-choices')).toBeNull()
+  expect(press()).toBe(false)
 })

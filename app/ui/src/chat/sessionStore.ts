@@ -1,7 +1,7 @@
 // Outside the pane, so that a switch of view or tab keeps it. Draft, images, half-made answers and sent
 // messages are also in localStorage: a message that waits in the TUI may be in no log.
 import { useCallback, useSyncExternalStore } from 'react'
-import { storePlace } from './storedPlace'
+import { movePlaces, storePlace } from './storedPlace'
 import type { FrozenTail, HeldInput, SentMessage, Transcript } from './transcript'
 
 export interface ChatSession {
@@ -124,7 +124,8 @@ export function updateChatSession(handle: string, change: (session: ChatSession)
   write(sentKey(handle), next.sent !== session.sent, toJson(next.sent))
   write(imagesKey(handle), next.images !== session.images, toJson(next.images))
   write(choicesKey(handle), next.choices !== session.choices, choicesJson(next.choices))
-  if (next.place !== session.place) storePlace(handle, next.page?.logId ?? null, next.place)
+  // Without a page the cache dropped it, and the place is still good for a new read.
+  if (next.place !== session.place && next.page) storePlace(handle, next.page.logId, next.place)
   next.imagesUnsaved = (next.images.length > 0 && unsaved.has(imagesKey(handle)))
     || (next.sent.some(m => m.images?.length) && unsaved.has(sentKey(handle)))
   sessions.set(handle, next)
@@ -186,6 +187,7 @@ function join(present: ChatSession, moved: ChatSession): ChatSession {
  * share that, and one moves it. A rename can be reported twice, so a name with nothing replaces
  * nothing. */
 export function renameChatSessions(renames: ReadonlyMap<string, string>, stored: ReadonlyMap<string, string>): void {
+  movePlaces(renames)
   // All are taken out first: a new name can be the old name of another one.
   const moves = [...renames].map(([from, to]) => ({ to, isStored: stored.get(from) === to, ...takeOut(from, stored.get(from) === to) }))
   for (const { to, isStored, session, owner } of moves) {

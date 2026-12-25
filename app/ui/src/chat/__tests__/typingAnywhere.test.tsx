@@ -5,7 +5,7 @@ import { afterEach, expect, it } from 'vitest'
 import { useDictationField } from '../dictation'
 import { useTypingAnywhere } from '../useTypingAnywhere'
 
-function Chat({ enabled = true, question = false }: { enabled?: boolean; question?: boolean }) {
+function Chat({ enabled = true }: { enabled?: boolean }) {
   const root = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   useDictationField('a', input, '')
@@ -16,7 +16,6 @@ function Chat({ enabled = true, question = false }: { enabled?: boolean; questio
       <div ref={root}>
         <p>the text</p>
         <button type="button">Copy</button>
-        {question && <div data-testid="chat-choices"><button type="button">Blue</button></div>}
         <textarea ref={input} aria-label="Message" />
       </div>
       <p>another pane</p>
@@ -50,12 +49,9 @@ it('a letter does not stay on a button that was clicked', () => {
   press('a')
   expect(has()).toBe(true)
 })
-it('leaves the keys to an open question, another pane, another input and a chat that takes none', () => {
-  const { rerender } = render(<Chat question />)
+it('leaves the keys to another pane, another input and a chat that takes none', () => {
+  const { rerender } = render(<Chat enabled={false} />)
   clickOn('the text')
-  press('a')
-  expect(has()).toBe(false)
-  rerender(<Chat enabled={false} />)
   press('a')
   expect(has()).toBe(false)
   rerender(<Chat />)
@@ -72,5 +68,15 @@ it('the click that brings the pane to the front counts', () => {
   clickOn('the text')
   rerender(<Chat />)
   press('a')
+  expect(has()).toBe(true)
+})
+it.each([['a', {}], ['v', { metaKey: true }]])('%s %j leaves a selection as it is', (key, more) => {
+  render(<Chat />)
+  clickOn('the text')
+  getSelection()!.selectAllChildren(screen.getByText('the text'))
+  press(key, more)
+  expect(has()).toBe(false)
+  getSelection()!.removeAllRanges()
+  press(key, more)
   expect(has()).toBe(true)
 })

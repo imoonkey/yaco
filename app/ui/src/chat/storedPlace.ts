@@ -33,12 +33,20 @@ export function storedPlace(handle: string): StoredPlace | null {
   }
 }
 
+/** Each window moves its own. All are read first: a new name can be the old name of another one. */
+export function movePlaces(renames: ReadonlyMap<string, string>): void {
+  const moved = [...renames].map(([from, to]) => ({ from, to, value: sessionStorage.getItem(storageKey(from)) }))
+  for (const { from } of moved) sessionStorage.removeItem(storageKey(from))
+  for (const { to, value } of moved) if (value !== null) sessionStorage.setItem(storageKey(to), value)
+}
+
 /** `wait`: an older page has it. Null: another log, or nothing is left there. With more of the log
  * read, a group of tools can start earlier, so the block that has the key now counts. */
 export function placeIn(page: Transcript, { logId, end, key, top, openRows }: StoredPlace): ReadingPlace | 'wait' | null {
   if (page.logId !== logId) return null
   const at = Number.parseInt(key, 10)
   if (page.start > at) return 'wait'
-  const block = toBlocks(visibleItems(page.items, end)).findLast(block => Number.parseInt(block.key, 10) <= at)
+  const blocks = toBlocks(visibleItems(page.items, end))
+  const block = blocks.find(block => block.key === key) ?? blocks.findLast(block => Number.parseInt(block.key, 10) <= at)
   return block ? { epoch: page.epoch, frozen: { end, sent: [], preview: null }, openRows: new Set(openRows), key: block.key, top } : null
 }

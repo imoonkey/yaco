@@ -362,19 +362,19 @@ describe('the name on a message of another agent', () => {
   const agent = (text: string) => item(1, { kind: 'agent', from: 'w-login', text })
   beforeEach(() => open.mockReset())
   it.each(['Done.', 'Done.\nThe report is in report.md'])('opens its session when it lives: %j', (text) => {
-    mount([agent(text)], { peers: { live: new Set(['w-login']), open } })
+    mount([agent(text)], { peers: { opens: (name: string) => name === 'w-login', open } })
     fireEvent.click(screen.getByRole('button', { name: 'Open session w-login' }))
-    expect(open).toHaveBeenCalledWith('w-login')
+    expect(open).toHaveBeenCalledWith('w-login', null)
     expect(screen.queryByText(/report\.md/)).toBeNull()
   })
   it('leaves the rest of the row for its text', () => {
-    mount([agent('Done.\nThe report is in report.md')], { peers: { live: new Set(['w-login']), open } })
+    mount([agent('Done.\nThe report is in report.md')], { peers: { opens: (name: string) => name === 'w-login', open } })
     click(/w-login Done\./)
     expect(screen.getByText(/report\.md/)).toBeTruthy()
     expect(open).not.toHaveBeenCalled()
   })
   it('is text when the session has ended', () => {
-    mount([agent('Done.')], { peers: { live: new Set(['other']), open } })
+    mount([agent('Done.')], { peers: { opens: () => false, open } })
     expect(screen.queryByRole('button', { name: /w-login/ })).toBeNull()
   })
 })

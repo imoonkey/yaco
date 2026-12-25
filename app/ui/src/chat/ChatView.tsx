@@ -15,8 +15,8 @@ import { holdPage, trimClosedPages } from './pageCache'
 import { previewOf } from './preview'
 import { PromptCard, UnsureAnswer } from './PromptCard'
 import { chatOwner, getChatSession, joinDraft, updateChatSession, useChatSession, type ChatSession } from './sessionStore'
-import { hasFailed, isAnswered, isCovered, isPrompt, lastEvent, unsettled, type ChatItem, type Transcript } from './transcript'
-import { placeIn, storedPlace } from './storedPlace'
+import { hasFailed, isAnswered, isCovered, isPrompt, lastEvent, openQuestion, unsettled, type ChatItem, type Transcript } from './transcript'
+import { placeIn, storedPlace, storePlace } from './storedPlace'
 import { useChatTranscript } from './useChatTranscript'
 import { useSuggestion } from './useSuggestion'
 import { useTypingAnywhere } from './useTypingAnywhere'
@@ -66,9 +66,10 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
   const [returning, setReturning] = useState(stored !== null)
   const readsBack = returning && lastRead !== null
   const stopReturning = useCallback(() => {
+    if (lost.current) storePlace(name, null, null)
     lost.current = null
     setReturning(false)
-  }, [])
+  }, [name])
   const settle = useCallback((page: Transcript) => {
     const found = lost.current && placeIn(page, lost.current)
     if (found !== 'wait') stopReturning()
@@ -147,7 +148,10 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     updateChatSession(name, s => ({
       held: null, unsureAnswer: null, ...(answer === undefined && { draft: '', images: [], imageError: null }), sent: [...s.sent, { id, text, images: files, state: 'sending', queued: working, logId: page.logId, after: page.end }],
     }))
-    if (answer === undefined) listRef.current?.jumpToEnd()
+    if (answer === undefined) {
+      stopReturning()
+      listRef.current?.jumpToEnd()
+    }
     const answered = (s: ChatSession) => {
       const open = s.sent.flatMap(m => (m.id !== id ? m : m.seen ? [] : { ...m, state: 'pending' as const }))
       return s.page ? unsettled(open, s.page) : open
@@ -215,7 +219,8 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
   const drop = useImageDrop(name, !disabled && openAgent === null)
   const alert = error ?? imageError
   const rootRef = useRef<HTMLDivElement>(null)
-  useTypingAnywhere(rootRef, name, visible && focused && !isMobile && !disabled && openAgent === null)
+  const hasQuestion = useMemo(() => page !== null && openQuestion(page.items) !== null, [page])
+  useTypingAnywhere(rootRef, name, visible && focused && !isMobile && !disabled && !hasQuestion && openAgent === null)
 
   return (
     <div ref={rootRef} {...drop} data-terminal-surface data-testid="chat-view" className="chat-view h-full w-full flex flex-col" style={{ backgroundColor: 'var(--sol-editor-bg)' }}>
@@ -296,7 +301,6 @@ function ConfirmTimer({ handle, id }: { handle: string; id: number }) {
 
 function StatusLine({ session, ended, reconnecting, onContinue }: { session: AgentSession; ended: boolean; reconnecting: boolean } & Pick<ChatViewProps, 'onContinue'>): ReactNode {
   if (ended) return <StatusText color="var(--sol-text-faint)" text="Ended" />
-  if (reconnecting) return <StatusText color="var(--sol-status-warning)" text="Reconnecting…" />
   if (session.status === 'starting') return <StatusText color="var(--sol-status-active)" text="Starting…" />
   if (session.status === 'crashed') {
     const code = session.exitCode === undefined ? '' : ` (exit ${session.exitCode})`
@@ -315,6 +319,7 @@ function StatusLine({ session, ended, reconnecting, onContinue }: { session: Age
       </>
     )
   }
+  if (reconnecting) return <StatusText color="var(--sol-status-warning)" text="Reconnecting…" />
   return null
 }
 

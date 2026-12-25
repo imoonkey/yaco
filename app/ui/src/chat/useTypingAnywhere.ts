@@ -8,7 +8,8 @@ function isForMessage(e: KeyboardEvent): boolean {
   return (e.key.length === 1 && e.key !== ' ') || e.key === 'Dead'
 }
 
-/** After a click in the text no input has the focus, and what the user types would be lost. */
+/** After a click in the text no input has the focus, and what the user types would be lost. A
+ * selection stays: the user can still want to copy it. */
 export function useTypingAnywhere(rootRef: RefObject<HTMLElement | null>, handle: string, enabled: boolean): void {
   const isInside = useRef(false)
   useEffect(() => {
@@ -23,7 +24,7 @@ export function useTypingAnywhere(rootRef: RefObject<HTMLElement | null>, handle
       const at = document.activeElement
       if (e.defaultPrevented || !isInside.current || !isForMessage(e)) return
       if (at !== document.body && !(root.contains(at) && at!.matches('button, a'))) return
-      if (root.querySelector('[data-testid="chat-choices"] button:enabled')) return
+      if (!getSelection()!.isCollapsed) return
       focusComposer(handle)
     }
     document.addEventListener('keydown', onKeyDown)

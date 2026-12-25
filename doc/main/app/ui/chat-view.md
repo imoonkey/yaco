@@ -44,7 +44,7 @@ The hidden terminal obeys the rules of a hidden tab: it takes no input and sends
 
 The focus follows the switch: to the composer in Chat, and to the terminal in Terminal. If more than one pane changes, the focus stays in the terminal pane that has it. It also stays in an editor or another input that has it.
 
-On a desktop, a letter or a paste after a click in the text goes to the composer (`useTypingAnywhere`): no input has the focus then. Space and the page keys scroll. While a question of the agent is open, the keys stay where they are.
+On a desktop, a letter or a paste after a click in the text goes to the composer (`useTypingAnywhere`): no input has the focus then. Space and the page keys scroll. While a question of the agent is open or text is selected, the keys stay where they are.
 
 A pane in Chat waits for the session list before it mounts a view: it does not know yet if the session is a shell, and a terminal would attach to tmux.
 
@@ -83,7 +83,7 @@ A cached page can be old: the log can be longer now, or another one. So Send, St
 
 **Long prompts.** A user message above 600 characters or 8 lines is clipped to 8 drawn lines, with "Show all". The rule reads only the text, so the first layout is final. A sent bubble has the same rule.
 
-**Messages of agents.** An `agent` item is one row with the name of the session that sent it and its first line (`AgentText`), and not a bubble. A long one opens in place, as a long notice does. The name opens that session, as long as one of the project has it (`useChatPeers`). It starts a turn, as a `user` item does (`isPrompt`), but it is no prompt of the user: the prompt history does not have it, and it settles no sent message, except one in which the user pasted the mark itself. -> See: [providers.md](../../cli/providers.md#messages-between-agents)
+**Messages of agents.** An `agent` item is one row with the name of the session that sent it and its first line (`AgentText`), and not a bubble. A long one opens in place, as a long notice does. The name opens that session (`useChatPeers`), as long as one of the project has it that is older than the message: a later one is another agent. It starts a turn, as a `user` item does (`isPrompt`), but it is no prompt of the user: the prompt history does not have it, and it settles no sent message, except one in which the user pasted the mark itself. -> See: [providers.md](../../cli/providers.md#messages-between-agents)
 
 **Unknown items.** An item of a kind that the page does not know draws nothing: the server can be newer than an open page.
 

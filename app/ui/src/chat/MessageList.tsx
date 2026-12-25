@@ -341,7 +341,7 @@ const Message = memo(function Message({ handle, logId, item, render, peers, open
     case 'user':
       return <UserMessage handle={handle} logId={logId} item={item} open={open} onToggle={onToggle} />
     case 'agent':
-      return <AgentText id={item.key} from={item.from} onOpenPeer={peers?.live.has(item.from) ? () => peers.open(item.from) : undefined} text={item.text} open={open} onToggle={onToggle} />
+      return <AgentText id={item.key} from={item.from} onOpenPeer={peers?.opens(item.from, item.ts) ? () => peers.open(item.from, item.ts) : undefined} text={item.text} open={open} onToggle={onToggle} />
     case 'assistant':
       return <AssistantText text={item.text} render={render} />
     case 'notice':

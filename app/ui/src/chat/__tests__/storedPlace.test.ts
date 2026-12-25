@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it } from 'vitest'
-import { placeIn, storedPlace, storePlace } from '../storedPlace'
+import { movePlaces, placeIn, storedPlace, storePlace } from '../storedPlace'
 import type { Transcript } from '../transcript'
 
 const place = { epoch: 1, frozen: { end: 90, sent: [{ id: 1, text: 'secret' }] as never, preview: null }, openRows: new Set(['group 20:0']), key: '20:0', top: -12 }
@@ -32,4 +32,15 @@ it('goes when the user is at the end', () => {
   storePlace('a', 'l', place)
   storePlace('a', 'l', null)
   expect(storedPlace('a')).toBeNull()
+})
+it('is the block with its own key, when one record has several', () => {
+  storePlace('a', 'l', place)
+  const items = [{ key: '20:0', ts: null, kind: 'assistant', text: 'x' }, { key: '20:1', ts: null, kind: 'tool', callId: 'c', action: 'run', name: 'Bash' }]
+  expect(placeIn(page(0, { items: items as never }), storedPlace('a')!)).toMatchObject({ key: '20:0' })
+})
+it('follows a rename, also when two names change places', () => {
+  storePlace('a', 'la', place)
+  storePlace('b', 'lb', place)
+  movePlaces(new Map([['a', 'b'], ['b', 'a']]))
+  expect([storedPlace('a')!.logId, storedPlace('b')!.logId]).toEqual(['lb', 'la'])
 })
