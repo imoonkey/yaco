@@ -307,9 +307,12 @@ test.describe('Desktop tree renderer — resize persistence', () => {
     await mainNode(page).locator('.cm-content').first().click()
     await page.keyboard.press('Meta+\\')
     await expect(group(page, 'group:2')).toBeVisible()
-    await page.keyboard.press('Meta+k')
-    await page.keyboard.press('Meta+\\')
+    await group(page, 'group:2').getByTestId('split-group-down').click()
     await expect(group(page, 'group:3')).toBeVisible()
+
+    // The tab of the lower editor touches the divider: no second line between them.
+    const lower = (await group(page, 'group:3').boundingBox())!
+    expect((await group(page, 'group:3').getByTestId('group-tab').boundingBox())!.y).toBeCloseTo(lower.y, 1)
 
     const beside = (selector: string, side: 'Right' | 'Bottom') => page.locator(selector).evaluate((element, side) => {
       const edge = element.getBoundingClientRect()[side.toLowerCase() as 'right' | 'bottom']
@@ -327,7 +330,8 @@ test.describe('Desktop tree renderer — resize persistence', () => {
       expect(index, `divider of ${selector}`).toBeGreaterThanOrEqual(0)
       const before = await size()
       const box = (await page.locator(side === 'Right' ? '.resize-handle-v' : '.resize-handle-h').nth(index).boundingBox())!
-      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+      const along = 0.25 // not in the middle, where another divider can meet this one
+      const [x, y] = side === 'Right' ? [box.x + box.width / 2, box.y + box.height * along] : [box.x + box.width * along, box.y + box.height / 2]
       const [toX, toY] = side === 'Right' ? [x - 60, y] : [x, y - 60]
       await page.mouse.move(x, y)
       await page.mouse.down()

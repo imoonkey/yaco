@@ -91,6 +91,7 @@ const BAR_STYLE: React.CSSProperties = {
 
 const TAB_STYLE_BASE: React.CSSProperties = {
   borderRight: '1px solid var(--sol-border)',
+  alignSelf: 'flex-start',
   marginBottom: -1,
   transition: 'background-color 120ms cubic-bezier(0.2, 0, 0, 1), color 120ms cubic-bezier(0.2, 0, 0, 1)',
 }
