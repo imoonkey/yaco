@@ -27,6 +27,7 @@ import { offerCopy } from '../lib/offerCopy'
 import { useGoneDrafts } from './useGoneDrafts'
 import { toastFailure } from '../lib/write'
 import { newRequestKey } from '../lib/takeRequest'
+import { keepTaskPlace } from '../tasks/taskPlaces'
 import { isTyping } from '../lib/typing'
 import type { FileLink } from './markdown'
 import { isMarkdownFile } from '../lib/binaryFiles'
@@ -449,26 +450,6 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     onVisibilityReport({ projectName: attachedProject, attachedSession: activeSession || null, terminalVisible })
   }, [onVisibilityReport, attachedProject, activeSession, terminalVisible])
 
-  useEffect(() => {
-    if (!attachIntent || !clearAttachIntent) return
-    if (attachIntent.projectName !== projectName) return
-    // Before the first poll the list is empty, and the intent would be lost.
-    if (!sessionsLoaded) return
-    if (liveSessionHandles.has(attachIntent.sessionName)) {
-      showChatEnd(attachIntent.sessionName) // What is new is at the end.
-      clickSession(attachIntent.sessionName)
-      clearAttachIntent()
-      return
-    }
-    // A page that comes back from the background has an old list: the tapped session can be newer.
-    // The refresh on wake brings it, so give up only after a while.
-    const timer = setTimeout(() => {
-      toast(`Cannot find the session ${attachIntent.sessionName}`)
-      clearAttachIntent()
-    }, attachIntent.token + ATTACH_INTENT_MS - Date.now())
-    return () => clearTimeout(timer)
-  }, [attachIntent, clearAttachIntent, projectName, sessionsLoaded, liveSessionHandles, clickSession])
-
   const activeGroupTabInstance = useCallback((tabId: string): { groupId: string; instanceId: string } | null => {
     const groupId = resolveTarget()
     const t = editorTabsInGroup(latestRef.current.panelLayout.desktop, groupId).find((x) => x.kind === 'editor' && x.tabId === tabId)
@@ -693,6 +674,33 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
       updateLayout({ showRightPanel: true })
     }
   }, [updateLayout, openTasksTab, setActiveGroupTab])
+
+  useEffect(() => {
+    if (!attachIntent || !clearAttachIntent) return
+    if (attachIntent.projectName !== projectName) return
+    // Before the first poll the list is empty, and the intent would be lost.
+    if (!sessionsLoaded) return
+    const { sessionName, taskId } = attachIntent
+    if (sessionName && liveSessionHandles.has(sessionName)) {
+      showChatEnd(sessionName) // What is new is at the end.
+      clickSession(sessionName)
+      clearAttachIntent()
+      return
+    }
+    if (taskId) {
+      keepTaskPlace(projectName, { selected: taskId, open: taskId })
+      if (isMobile) setMobilePane('tasks'); else showTasks(resolveTarget())
+      clearAttachIntent()
+      return
+    }
+    // A page that comes back from the background has an old list: the tapped session can be newer.
+    // The refresh on wake brings it, so give up only after a while.
+    const timer = setTimeout(() => {
+      toast(`Cannot find the session ${sessionName}`)
+      clearAttachIntent()
+    }, attachIntent.token + ATTACH_INTENT_MS - Date.now())
+    return () => clearTimeout(timer)
+  }, [attachIntent, clearAttachIntent, projectName, sessionsLoaded, liveSessionHandles, clickSession, isMobile, setMobilePane, showTasks, resolveTarget])
 
   // Absent: open. Focused: close. Else focus it, and show a hidden right sidebar, or a tab that
   // nobody sees has the focus.
