@@ -14,6 +14,8 @@ vi.mock('../../lib/offerCopy', () => ({ offerCopy }))
 import { toast } from 'sonner'
 import { useFileState } from '../useFileState'
 
+beforeEach(() => { vi.stubGlobal('matchMedia', () => ({ matches: false })) })
+
 afterEach(() => { cleanup(); offerCopy.mockReset(); vi.unstubAllGlobals() })
 
 describe('useFileState save', () => {

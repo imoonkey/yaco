@@ -3,6 +3,8 @@ import { toast } from 'sonner'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
 
+beforeEach(() => { vi.stubGlobal('matchMedia', () => ({ matches: false })) })
+
 const signals: Array<() => void> = []
 vi.mock('../../hooks/useSSE', () => ({
   readFailed: () => {},

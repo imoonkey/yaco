@@ -83,8 +83,7 @@ test('a notice goes also when the last tap was at its place, and a tap opens its
   const handle = ask()
   await notice(page).filter({ hasText: handle }).tap({ timeout: 15_000 })
   await expect(page.getByTestId('chat-view')).toBeVisible()
-  // In the title of the pane, or in the bell when a notice of another test shares the line.
-  await expect(page.getByText(handle, { exact: true }).first()).toBeVisible()
+  await expect(page.getByTitle('Other sessions')).toContainText(handle)
 })
 
 test('a notice is over the sheet of a task and over a dialog, and at the end of a scrolled Browse', async ({ page }) => {

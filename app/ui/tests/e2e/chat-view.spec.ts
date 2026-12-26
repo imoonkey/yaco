@@ -54,7 +54,7 @@ async function scrollUp(page: Page, distance: number): Promise<void> {
   const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) =>
     cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x, y }] })
   for (let left = distance; left > 0; left -= 400) {
-    const from = box.y + 200 // Below the notifications of other specs.
+    const from = box.y + 200
     await touch('touchStart', from)
     for (let moved = 40; moved <= Math.min(left, 400); moved += 40) await touch('touchMove', from + moved)
     await touch('touchEnd')

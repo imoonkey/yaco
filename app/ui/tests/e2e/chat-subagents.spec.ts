@@ -38,8 +38,6 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         const theme = session.subagent('theme', { failed: true })
         session.write('assistant', 'Two subagents are at work.')
         await openChat(page, project, session, device)
-        // The sessions of other tests ask for approval, and on a phone a toast is over the Back bar.
-        await page.addStyleTag({ content: '[data-sonner-toaster] { display: none }' })
         await expect(page.getByTestId('chat-subagents')).toHaveCount(1)
         await expect(row(page, 'Subagent parser, working')).toBeVisible()
         await expect(page.getByTestId('chat-subagent-step')).toHaveCount(0)

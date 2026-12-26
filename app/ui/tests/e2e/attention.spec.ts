@@ -108,9 +108,7 @@ test.describe('Attention surfaces', () => {
     await bell.click()
 
     // The panel is a DialogShell with section headers (exact match so the
-    // labels never collide with row text). The attention feed is GLOBAL (not
-    // project-scoped), so parallel specs may seed their own items — assert on
-    // THIS run's unique `project / handle` location rows, not on global counts.
+    // labels never collide with row text).
     await expect(page.getByText('Needs you', { exact: true })).toBeVisible({ timeout: 10_000 })
 
     // Scope to the panel (the bell dropdown is the only 340px-wide rounded card)
@@ -119,15 +117,7 @@ test.describe('Attention surfaces', () => {
     await expect(panel).toBeVisible()
     await expect(panel.locator('div.sticky').filter({ hasText: 'Your turn' })).toBeVisible()
 
-    // Match the LEAF row container (NotificationPanel `Row`: `list-row`),
-    // never a bare `div`. The feed is GLOBAL, so a sibling
-    // spec's Recent item ("Your turn", different location) coexists in the
-    // panel; filtering on a bare `div` resolves to an ancestor that wraps BOTH
-    // rows and the title assertion then matches 2 "Your turn" spans. The row
-    // class pins to exactly one item, and the handle is unique to this run's
-    // fixture (it carries `Date.now()`), so each assertion is scoped to THIS
-    // spec's seeded items. The row renders the handle as its identity line, with
-    // the project + time as faint meta — match on the handle, not a location.
+    // The row itself: a bare `div` would also match what is around both rows.
     const row = (handleText: string) =>
       panel.locator('div.list-row').filter({ hasText: handleText }).first()
 
@@ -187,8 +177,6 @@ test.describe('Attention surfaces', () => {
     })
     const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
     try {
-      // The bell shows the sessions of all tests: without live updates its rows stay in place.
-      await context.routeWebSocket(/\/ws\/notifications/, () => {})
       const page = await context.newPage()
       await page.goto('/')
       await waitForAppReady(page)

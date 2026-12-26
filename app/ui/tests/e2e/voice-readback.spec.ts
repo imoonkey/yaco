@@ -10,7 +10,7 @@ const item = {
 async function readAloud(context: BrowserContext): Promise<string[]> {
   const spoken: string[] = []
   await context.addInitScript(() => localStorage.setItem('yaco.voiceReadback', '1'))
-  await context.routeWebSocket('**/ws/notifications', () => {}) // The notices of other specs.
+  await context.routeWebSocket('**/ws/notifications', () => {}) // A feed of the server would replace the item.
   await context.route('**/api/attention/feed*', route => route.fulfill({ json: { needsYou: [item] } }))
   await context.route('**/api/voice/speak', route => {
     spoken.push(route.request().postData() ?? '')

@@ -151,7 +151,6 @@ for (const device of Object.keys(DEVICES) as Device[]) {
     test('a prompt that is chosen in the list opens its turn', async ({ page }) => {
       for (let n = 1; n < 6; n++) writeTurn(session, n)
       await openChat(page, project, session, device)
-      await page.addStyleTag({ content: '[data-sonner-toaster] { display: none }' })
       await expect(folds(page)).toHaveCount(4)
       await chat(page).getByRole('button', { name: /^Your prompts/ }).click()
       await chat(page).getByRole('group', { name: 'Your prompts' }).getByRole('button', { name: /prompt 2\./ }).click()

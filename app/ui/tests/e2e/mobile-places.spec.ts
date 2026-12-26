@@ -67,8 +67,6 @@ test('the tap on a notification shows the end of a chat that was left further up
     type: 'open-session', project, session: name,
   })
   await openChat(page, projects[0]!, session, 'phone')
-  // A toast of a session of another spec can be over the project.
-  await page.addStyleTag({ content: '[data-sonner-toaster] { display: none }' })
   await readAt(page, 20)
   await tap()
   await expect(answer(page, 39)).toBeInViewport()

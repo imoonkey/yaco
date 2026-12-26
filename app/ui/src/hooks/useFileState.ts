@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { ApiError, assertOk } from '../lib/apiError'
 import { NoAnswerError, toastFailure, write as send } from '../lib/write'
 import { offerCopy } from '../lib/offerCopy'
+import { undoPlace } from '../lib/toastPlace'
 import {
   type FileState,
   type PersistedDraftsByWorktree,
@@ -325,7 +326,7 @@ export function useFileState(
       toast.message(`Discarded your edits of ${path}`, {
         id,
         duration: UNDO_ACCEPT_MS,
-        position: 'bottom-left', // Not where the notices of agents come: they would cover Undo.
+        position: undoPlace(),
         action: {
           label: 'Undo',
           onClick: () => {

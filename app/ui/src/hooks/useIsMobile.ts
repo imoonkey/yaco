@@ -20,9 +20,14 @@ function useMediaQuery(query: string): boolean {
 
 /** One query, because a phone that turns changes from one part to the other: two would report a
  * desktop in between. */
+const MOBILE = '(max-width: 768px), (max-height: 500px) and (pointer: coarse)'
+
 export function useIsMobile(): boolean {
-  return useMediaQuery('(max-width: 768px), (max-height: 500px) and (pointer: coarse)')
+  return useMediaQuery(MOBILE)
 }
+
+/** For a function that is no hook. */
+export const isMobileNow = (): boolean => window.matchMedia(MOBILE).matches
 
 export function useIsWideViewport(): boolean {
   return useMediaQuery('(min-width: 768px)')

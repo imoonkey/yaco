@@ -7,6 +7,7 @@ import { openFolders } from '../lib/openFolders'
 import { ConfirmDialog } from './ConfirmDialog'
 import { Menu, MenuItem, MenuDivider } from './Menu'
 import { useContextMenu } from './useContextMenu'
+import { undoPlace } from '../lib/toastPlace'
 import { useIsMobile, useIsTouch } from '../hooks/useIsMobile'
 import type { FileNode } from '../types'
 import { FileNodeRenderer } from './fileExplorerNode'
@@ -222,15 +223,14 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
     if (trashed.length) {
       toast.message(trashed.length === 1 ? `Moved “${nameOf(trashed[0]!.path)}” to the trash` : `Moved ${trashed.length} items to the trash`, {
         duration: UNDO_DELETE_MS,
-        // Not where the notices of agents come: they would cover Undo.
-        position: isMobile ? 'bottom-center' : 'bottom-left',
+        position: undoPlace(),
         action: { label: 'Undo', onClick: () => void undoDelete(trashed) },
       })
     }
     if (failures.length) toastFailure(paths.length === 1 ? `delete ${paths[0]}` : `delete ${failures.length} of ${paths.length} items`, worst(failures))
     if (refused.length) setConfirmDelete(refused)
     if (failures.length || refused.length) void refreshTree?.()
-  }, [projectName, worktree, patchTree, refreshTree, onFileDeleted, undoDelete, isMobile])
+  }, [projectName, worktree, patchTree, refreshTree, onFileDeleted, undoDelete])
 
   const handleDelete = useCallback((path: string) => {
     menu.close()

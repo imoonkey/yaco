@@ -52,12 +52,6 @@ async function scrollBy(page: Page, distance: number): Promise<void> {
   }, { intervals: [120] }).toBe(true)
 }
 
-/** The notifications of other specs come over the bar of a phone. */
-async function open(page: Page, project: FixtureProject, session: FakeSession, device: Device): Promise<void> {
-  await openChat(page, project, session, device)
-  await page.addStyleTag({ content: '[data-sonner-toaster] { display: none }' })
-}
-
 /** Lines of different length: the real height is far from that of a placeholder. */
 const long = (name: string, lines = 30) => Array.from({ length: lines }, (_, i) => `${name} line ${i}`).join('\n\n')
 
@@ -85,7 +79,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
 
       test('steps from prompt to prompt, and past the newest to the end', async ({ page }) => {
         for (let n = 0; n < 4; n++) turn(n)
-        await open(page, project, session, device)
+        await openChat(page, project, session, device)
         await expect(toggle(page)).toHaveText('ask 3.')
         await expect(next(page)).toBeDisabled()
         await previous(page).click()
@@ -109,7 +103,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
 
       test('finds a prompt that is not loaded, and the text holds still while the user reads on', async ({ page }) => {
         for (let n = 0; n < 150; n++) turn(n, 1 + (n * 7) % 20)
-        await open(page, project, session, device)
+        await openChat(page, project, session, device)
         await toggle(page).click()
         await expect(list(page).getByRole('button', { name: 'ask 149.' })).toBeVisible()
         await expect(list(page).getByRole('button')).toHaveCount(150)
@@ -134,7 +128,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
 
       test('a chat of thousands of rows draws only those around the reader, who can read on to both ends', async ({ page }) => {
         for (let n = 0; n < 500; n++) turn(n, 1)
-        await open(page, project, session, device)
+        await openChat(page, project, session, device)
         await toggle(page).click()
         await expect(list(page).getByRole('button')).toHaveCount(500)
         const rows = scroller(page).locator('.chat-block')
@@ -171,7 +165,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
 
       test('a reader far from the end is at the same place after a switch, also when the agent wrote for an hour', async ({ page }) => {
         for (let n = 0; n < 500; n++) turn(n, 1)
-        await open(page, project, session, device)
+        await openChat(page, project, session, device)
         await toggle(page).click()
         await expect(list(page).getByRole('button')).toHaveCount(500)
         await list(page).getByRole('button', { name: 'ask 100.' }).click()
@@ -192,7 +186,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         turn(0)
         session.write('user', 'the long one')
         for (let n = 0; n < 90; n++) session.write('assistant', `step ${n}`)
-        await open(page, project, session, device)
+        await openChat(page, project, session, device)
         await expect(scroller(page).getByText('step 89', { exact: true })).toBeVisible()
         await expect(toggle(page)).toHaveText('Your prompts')
         await previous(page).click()
@@ -204,7 +198,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         turn(0)
         session.write('user', '<yaco-message from="w-login">\nLogin is done.\n</yaco-message>')
         session.write('assistant', 'the agent answers w-login')
-        await open(page, project, session, device)
+        await openChat(page, project, session, device)
         await expect(toggle(page)).toHaveText('ask 0.')
         await toggle(page).click()
         await expect(list(page).getByRole('button')).toHaveCount(1)
@@ -219,7 +213,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         let release = () => {}
         const held = new Promise<void>((resolve) => { release = resolve })
         await page.route(/\/chat\?.*large=1/, async (route) => { await held; await route.continue().catch(() => {}) })
-        await open(page, project, session, device)
+        await openChat(page, project, session, device)
         await expect(scroller(page).getByText('step 199 line 3', { exact: true })).toBeVisible()
         await previous(page).click()
         await expect(previous(page)).toHaveAttribute('aria-busy', 'true')
@@ -236,7 +230,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         session.write('user', 'and now?')
         session.write('assistant', 'It starts.')
         session.setStatus('processing')
-        await open(page, project, session, device)
+        await openChat(page, project, session, device)
         await expect(scroller(page).getByText('It starts.')).toBeVisible()
         await toggle(page).click()
         await list(page).getByRole('button', { name: 'and now?' }).click() // On the last screen: it cannot reach the top.
@@ -257,7 +251,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       test('back at the live end, the way back is that of the visible text again', async ({ page }) => {
         for (let n = 0; n < 3; n++) turn(n, 1)
         session.write('user', 'and now?')
-        await open(page, project, session, device)
+        await openChat(page, project, session, device)
         await toggle(page).click()
         await list(page).getByRole('button', { name: 'and now?' }).click()
         await next(page).click() // The view is at the end already: nothing scrolls.
@@ -271,7 +265,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
 
       test('one tap writes the scroll position one time, a scroll never', async ({ page }) => {
         for (let n = 0; n < 6; n++) turn(n)
-        await open(page, project, session, device)
+        await openChat(page, project, session, device)
         await expect(toggle(page)).toHaveText('ask 5.')
         await scroller(page).evaluate((el) => {
           const native = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')!

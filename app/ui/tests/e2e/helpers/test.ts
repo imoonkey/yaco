@@ -21,7 +21,7 @@ function hideOtherTests(pid: number): void {
 
   async function ownItems(feed: Feed): Promise<Feed> {
     const names = LISTS.flatMap(list => feed[list] ?? []).flatMap(namesOf)
-    if (names.some(name => !known.has(name))) await fetch('/api/projects').then(async answer => learn(await answer.json())).catch(() => {})
+    if (names.some(name => !known.has(name))) await fetch('/api/projects', { signal: AbortSignal.timeout(2000) }).then(async answer => learn(await answer.json())).catch(() => {})
     const own = (items?: Item[]) => items?.filter(item => namesOf(item).some(name => known.get(name) !== false))
     return { ...feed, ...Object.fromEntries(LISTS.map(list => [list, own(feed[list])])) }
   }
@@ -47,7 +47,7 @@ function hideOtherTests(pid: number): void {
           const { event, data } = JSON.parse(message.data) as { event: string; data: string }
           const own = event === 'attention' ? JSON.stringify({ event, data: JSON.stringify(await ownItems(JSON.parse(data))) }) : message.data
           this.dispatchEvent(new MessageEvent('message', { data: own }))
-        })
+        }).catch(error => console.error('a message was lost in helpers/test.ts:', error))
       })
     }
   }
