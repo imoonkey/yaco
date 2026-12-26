@@ -231,6 +231,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         const arrow = chat(page).getByRole('button', { name: 'Newest messages' })
         for (let n = 0; n < 60 && !(await arrow.isVisible()); n++) {
           reply.piece(`text line ${n}.\n\n`)
+          await expect(scroller(page).getByText(`text line ${n}.`, { exact: true })).toBeAttached() // A slow page would get two at once, and stop further up.
           await page.waitForTimeout(150)
         }
         await expect(arrow).toBeVisible()
