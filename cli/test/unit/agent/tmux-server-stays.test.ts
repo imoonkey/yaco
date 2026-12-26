@@ -13,10 +13,10 @@ let socket: string;
 let root: string;
 const run = (...args: string[]) => spawnSync("tmux", ["-S", socket, ...args], { encoding: "utf-8" });
 const isAlive = () => run("list-sessions").status === 0;
-const agent = (handle: string, more = "job") => createSession(handle, `bash ${root}/agent-wrapper.sh ${more}`, root);
+const agent = (handle: string, more = "job") => createSession(handle, `bash "${root}/agent-wrapper.sh" ${more}`, root);
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "yaco-server-stays-"));
+  root = mkdtempSync(join(tmpdir(), "yaco server stays-"));
   writeFileSync(join(root, "agent-wrapper.sh"), "exec sleep 300\n");
   mkdirSync(folder, { mode: 0o700 });
   use(join(folder, "default"));
@@ -44,13 +44,13 @@ describe.skipIf(!isTmuxAvailable())("the tmux server", () => {
 
   it.each(["split-window", "new-window"])("refuses it also when a pane beside the agent is the active one (%s)", (command) => {
     agent("a");
-    run(command, "-t", "=a:", "sleep 300");
+    expect(run(command, "-t", "=a:", "sleep 300").status).toBe(0);
     expect([run("kill-server").status, isAlive()]).toEqual([1, true]);
   });
 
   it("ends as before when no agent is left on it", () => {
     agent("a");
-    run("new-session", "-d", "-s", "mine", "sleep 300 # /agent-wrapper.sh.bak");
+    run("new-session", "-d", "-s", "mine", "sleep 300");
     run("kill-session", "-t", "=a");
     expect([run("kill-server").status, isAlive()]).toEqual([0, false]);
   });

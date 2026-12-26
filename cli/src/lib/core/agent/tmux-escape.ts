@@ -46,12 +46,14 @@ export const START_SERVER = ["start-server", ";",
 export const SERVER_HAS_SESSION = ["if-shell", "-F", "#{!=:#{@yaco-exit-empty},}",
   "set-option -sF exit-empty '#{@yaco-exit-empty}' ; set-option -su @yaco-exit-empty"];
 
+const IS_AGENT_FORMAT = "#{m:*/agent-wrapper.sh*,#{pane_start_command}}";
+
 export const KILL_SERVER = "kill-server-and-agents";
 const REFUSAL = `refused: agents of yaco run on this tmux server. To end it with all of them: tmux ${KILL_SERVER}. ` +
   "For a server of your own, name its socket: env -u TMUX tmux -S <socket> kill-server";
 /** On the default socket only: another one belongs to who made it. */
 const HAS_AGENTS = "#{&&:#{||:#{m:/tmp/tmux-[0-9]*/default,#{socket_path}},#{m:/private/tmp/tmux-[0-9]*/default,#{socket_path}}}," +
-  "#{S:#{W:#{P:#{?#{&&:#{m:*/agent-wrapper.sh *,#{pane_start_command}},#{!=:#{pane_dead},1}},1,}}}}}";
+  `#{S:#{W:#{P:#{?#{&&:${IS_AGENT_FORMAT},#{!=:#{pane_dead},1}},1,}}}}}`;
 /** Far from the numbers that a user takes. */
 const FIRST_ALIAS = 71_300;
 /** For `source-file`. An alias is the whole word, so each abbreviation that tmux takes has its own. */
@@ -69,7 +71,7 @@ export const OPT_OUT_FORMAT = "#{==:#{@yaco},off}";
 /** Without `-u` and a UTF-8 locale, tmux writes `_` for each other character. The second field
  * is set for a session that is not for the list. */
 export const LIST_SESSIONS = ["-u", "list-sessions", "-F",
-  `#{session_name}:#{?#{||:${OPT_OUT_FORMAT},#{m:*/agent-wrapper.sh*,#{pane_start_command}}},1,}:#{session_created}:#{session_id}:#{pane_current_path}`];
+  `#{session_name}:#{?#{||:${OPT_OUT_FORMAT},${IS_AGENT_FORMAT}},1,}:#{session_created}:#{session_id}:#{pane_current_path}`];
 
 export interface TmuxSession {
   name: string;
