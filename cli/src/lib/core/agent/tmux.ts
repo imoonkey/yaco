@@ -190,12 +190,15 @@ export function createSession(handle: string, command: string, cwd?: string): vo
 }
 
 const SESSION_OPTIONS = [
-  ["status", "off"], ["focus-events", "on"], ["window-size", "latest"], ["mouse", "on"], ["allow-passthrough", "on"],
+  ["status", "off"], ["window-size", "latest"], ["mouse", "on"], ["allow-passthrough", "on"],
 ] as const;
+
+/** Before 3.8 the server crashes when a client that gets the focus has just lost its session. */
+const FOCUS_EVENTS = ["if-shell", "-F", "#{m|r:^(next-)?(3[.]([89]|[1-9][0-9])|[4-9]|[1-9][0-9]),#{version}}", "set-option -s focus-events on"];
 
 function setSessionOptions(handle: string): void {
   const target = agentTarget(handle);
-  execTmux(SESSION_OPTIONS.flatMap(([name, value]) => ["set-option", "-t", target, name, value, ";"]).slice(0, -1));
+  execTmux([...SESSION_OPTIONS.flatMap(([name, value]) => ["set-option", "-t", target, name, value, ";"]), ...FOCUS_EVENTS]);
 }
 
 function oscHex(code: string, rgb: string): string {
