@@ -95,6 +95,17 @@ describe('useWorkspaceSessionSection', () => {
     expect(document.activeElement).toBe(screen.getByPlaceholderText('Search live sessions...'))
   })
 
+  it('Escape empties the session search, but not while an input method is open', () => {
+    render(<Harness sessions={[makeSession('codex-a', 'idle')]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Search sessions' }))
+    const input = screen.getByPlaceholderText<HTMLInputElement>('Search live sessions...')
+    fireEvent.change(input, { target: { value: 'zzz' } })
+    fireEvent.keyDown(input, { key: 'Escape', isComposing: true })
+    expect(input.value).toBe('zzz')
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(input.value).toBe('')
+  })
+
   it('keeps an inline rename draft when a starting session becomes idle', () => {
     const initialSession = makeSession('codex-starting', 'starting')
     const { rerender } = render(<Harness sessions={[initialSession]} />)

@@ -16,7 +16,9 @@ export function NextUp({ waiting, viewed, onOpen }: {
   viewed: AttentionTarget | null
   onOpen: (item: AttentionItem) => void
 }) {
-  const others = waiting.filter(item => (item.subject.kind !== 'task' || item.subject.sessionNames.length > 0) && !isAbout(item, viewed))
+  const open = waiting.filter(item => (item.subject.kind !== 'task' || item.subject.sessionNames.length > 0) && !isAbout(item, viewed))
+  // A blocked task can wait for days, and a click does not end that: the agents come first.
+  const others = [...open.filter(item => item.subject.kind !== 'task'), ...open.filter(item => item.subject.kind === 'task')]
   const fresh: Next | null = others.length > 0 ? { item: others[0], more: others.length - 1 } : null
   // What a pointer or the focus is on stays as it is until they leave.
   const [held, setHeld] = useState<Next | null>(null)

@@ -120,6 +120,13 @@ describe('NextUp hold', () => {
     vi.useRealTimers()
   })
 
+  it('names an agent that waits before a task that is blocked for longer', () => {
+    const task = { ...X, type: 'task_blocked', subject: { kind: 'task', project: 'shop', taskId: 't', sessionNames: ['gone'] } } as AttentionItem
+    render(strip([task, Y]))
+    expect(screen.getByRole('button').getAttribute('aria-label')).toContain('Next: ' + (Y.subject as { sessionName: string }).sessionName)
+    expect(screen.getByText('1 more')).toBeTruthy()
+  })
+
   it('leaves out a task that has no session to open', () => {
     const task = { ...X, type: 'task_blocked', subject: { kind: 'task', project: 'shop', taskId: 't', sessionNames: [] } } as AttentionItem
     render(strip([task, Y]))

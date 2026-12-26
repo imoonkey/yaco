@@ -340,7 +340,7 @@ Both halves share one error table. A spawned failure arrives as the `{ok:false,e
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/search/:project/text` | Cross-file text search via ripgrep — streams NDJSON. A line over 500 characters is cut to the part around the match |
+| GET | `/api/search/:project/text` | Cross-file text search via ripgrep — streams NDJSON, the files in the order of their paths. A line over 500 characters is cut to the part around the match |
 
 **Query params:**
 - `q` (required) — search pattern

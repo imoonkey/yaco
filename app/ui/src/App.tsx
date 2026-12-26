@@ -117,17 +117,16 @@ function App() {
 
   const currentProjectPath = orderedProjects.find(p => p.name === activeProject)?.path ?? ''
 
-  const openSession = useCallback((project: string, sessionName: string | undefined) => {
+  const openSession = useCallback((project: string, sessionName: string | undefined, taskId?: string) => {
     setProjectName(project)
-    if (sessionName) {
-      setAttachIntent({ token: Date.now(), projectName: project, sessionName })
-    }
+    if (sessionName || taskId) setAttachIntent({ token: Date.now(), projectName: project, sessionName, taskId })
   }, [])
   const [bellOpen, setBellOpen] = useState(false)
   const handleNotificationClick = useCallback((item: AttentionItem) => {
     const s = item.subject
     if (s.kind === 'sessions') return setBellOpen(true)
-    openSession(s.project, s.kind === 'session' ? s.sessionName : s.sessionNames[0])
+    if (s.kind === 'session') openSession(s.project, s.sessionName)
+    else openSession(s.project, s.sessionNames[0], s.taskId)
   }, [openSession])
   const writeAnswer = useWriteAnswer(isMobile, openSession, useCallback(() => setBellOpen(false), []))
   usePushNavigation(useCallback((project: string, session: string) => {

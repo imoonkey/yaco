@@ -7,10 +7,13 @@ import { ApiError } from '../../lib/apiError'
 import type { FileNode } from '../../types'
 
 type TreeCallbacks = {
+  onToggle: (id: string) => void
+  initialOpenState: Record<string, boolean>
   data: FileNode[]
   onRename: (args: { id: string; name: string }) => Promise<void>
   onMove: (args: { dragIds: string[]; parentId: string | null; index: number }) => Promise<void>
 }
+const opened = vi.hoisted(() => new Set<string>())
 const { tree, api, toastError, toastMessage } = vi.hoisted(() => ({ tree: {} as TreeCallbacks, api: {} as Record<string, unknown>, toastError: vi.fn(), toastMessage: vi.fn() }))
 
 vi.mock('react-arborist', async () => {
@@ -18,7 +21,7 @@ vi.mock('react-arborist', async () => {
   return {
     Tree: (props: TreeCallbacks & { ref: React.Ref<unknown> }) => {
       Object.assign(tree, props)
-      useImperativeHandle(props.ref, () => Object.assign(api, { get: () => ({ isOpen: true, edit: () => {} }), open: () => {}, edit: () => {} }))
+      useImperativeHandle(props.ref, () => Object.assign(api, { get: () => ({ isOpen: true, edit: () => {} }), isOpen: (id: string) => opened.has(id), closeAll: () => {}, open: () => {}, edit: () => {} }))
       return null
     },
   }
@@ -61,6 +64,7 @@ const explorer = (worktree: string) => (
 )
 
 beforeEach(() => {
+  opened.clear()
   vi.resetAllMocks()
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 400))
@@ -68,6 +72,26 @@ beforeEach(() => {
   view = render(explorer('/wt/a'))
 })
 afterEach(cleanup)
+
+it('a tree that mounts again has the open folders of its own checkout', () => {
+  const toggle = (id: string, isOpen: boolean) => {
+    if (isOpen) opened.add(id); else opened.delete(id)
+    act(() => tree.onToggle(id))
+  }
+  toggle('dir', true)
+  toggle('other', true)
+  toggle('other', false)
+  cleanup()
+  render(explorer('/wt/b'))
+  expect(tree.initialOpenState).toEqual({})
+  cleanup()
+  render(explorer('/wt/a'))
+  expect(tree.initialOpenState).toEqual({ dir: true })
+  act(() => handle.current!.collapseAll())
+  cleanup()
+  render(explorer('/wt/a'))
+  expect(tree.initialOpenState).toEqual({})
+})
 
 describe('open tabs after a rename or a move', () => {
   const rename = () => act(() => tree.onRename({ id: 'a.txt', name: 'b.txt' }))
@@ -146,7 +170,8 @@ it('moves a file to the root, and what is in a moved folder only with that folde
 })
 
 it('a folder that opens with the keyboard loads its files', () => {
-  act(() => (tree as unknown as { onToggle: (id: string) => void }).onToggle('dir'))
+  opened.add('dir')
+  act(() => tree.onToggle('dir'))
   expect(onExpandDir).toHaveBeenCalledWith('dir')
 })
 

@@ -46,6 +46,13 @@ describe.skipIf(!hasRg)('GET /:project/text', () => {
     ])
   })
 
+  it('gives the files in the order of their names', async () => {
+    const names = Array.from({ length: 60 }, (_, i) => `f${String(i).padStart(2, '0')}.txt`)
+    await mkdir(join(project, 'order'))
+    for (const name of [...names].reverse()) await writeFile(join(project, 'order', name), 'sorted-word\n')
+    expect((await search('sorted-word')).matches.map(({ file }) => file.split('/').pop())).toEqual(names)
+  })
+
   it('is silent when the client goes before the end', async () => {
     const rejected = vi.fn()
     process.on('unhandledRejection', rejected)

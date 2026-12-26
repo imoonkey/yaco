@@ -1,4 +1,4 @@
-import { useNewWorktree } from '../hooks/useNewWorktree'
+import { useNewWorktree, worktreeSlug } from '../hooks/useNewWorktree'
 import { ProviderIcon } from './SessionIcons'
 import { agentProviders, getProviderUi } from '../lib/providerUi'
 import { Bot, GitBranch, Check, ChevronDown, Plus, X } from 'lucide-react'
@@ -43,8 +43,39 @@ function sessionNamesIn(wt: WorktreeInfo, sessions: AgentSession[]): string[] {
     .map(s => s.name)
 }
 
-/** A rebase shows alone, so that a narrow sidebar has room for the name. "merged" waits for the
- * sessions: with an agent at work, a new worktree would look finished as soon as main moves. */
+/** With an agent at work, a new worktree would look finished as soon as main moves. */
+const isMerged = (wt: WorktreeInfo, sessions: AgentSession[] | null) =>
+  sessions !== null && !wt.isPrimary && !wt.rebasing && wt.ahead === 0 && wt.behind > 0 && sessionNamesIn(wt, sessions).length === 0
+
+/** The primary one, then those with an agent, then what is not merged. */
+function inOrderOfUse(worktrees: WorktreeInfo[], sessions: AgentSession[] | null): WorktreeInfo[] {
+  const rank = (wt: WorktreeInfo) => {
+    if (wt.isPrimary) return 0
+    if (sessionNamesIn(wt, sessions ?? []).length > 0) return 1
+    return isMerged(wt, sessions) ? 3 : 2
+  }
+  return worktrees.map(wt => ({ wt, rank: rank(wt) })).sort((a, b) => a.rank - b.rank).map(({ wt }) => wt)
+}
+
+/** Most branches begin with it, and a narrow sidebar has room for about twelve letters. */
+const shortBranch = (branch: string) => branch.replace(/^task\//, '')
+
+/** The exact name first, then the typed text in a name, then its slug: a branch that yaco did not
+ * make can have a name that is not a slug. */
+function found(worktrees: WorktreeInfo[], typed: string): WorktreeInfo[] {
+  const text = typed.trim().toLowerCase()
+  if (!text) return worktrees
+  const rank = (wt: WorktreeInfo) => {
+    const names = [wt.branch, wt.name].map(name => name.toLowerCase())
+    if (names.includes(text)) return 0
+    if (names.includes(`task/${text}`)) return 1
+    if (names.some(name => name.includes(text))) return 2
+    return names.some(name => worktreeSlug(name).includes(worktreeSlug(text))) ? 3 : 4
+  }
+  return [0, 1, 2, 3].flatMap(wantedRank => worktrees.filter(wt => rank(wt) === wantedRank))
+}
+
+/** A rebase shows alone, so that a narrow sidebar has room for the name. */
 function WorktreeMeta({ wt, sessions }: { wt: WorktreeInfo; sessions: AgentSession[] | null }) {
   const names = sessionNamesIn(wt, sessions ?? [])
   if (wt.rebasing) {
@@ -54,7 +85,7 @@ function WorktreeMeta({ wt, sessions }: { wt: WorktreeInfo; sessions: AgentSessi
       </span>
     )
   }
-  const merged = sessions !== null && names.length === 0 && !wt.isPrimary && wt.ahead === 0 && wt.behind > 0
+  const merged = isMerged(wt, sessions)
   return (
     <>
       {names.length > 0 && (
@@ -70,12 +101,12 @@ function WorktreeMeta({ wt, sessions }: { wt: WorktreeInfo; sessions: AgentSessi
         <span
           className="text-ui-2xs shrink-0"
           style={{ color: 'var(--sol-text-faint)' }}
-          title="The main branch has all commits of this branch"
+          title={`The main branch has all commits of this branch, and ${wt.behind} more`}
         >
           merged
         </span>
       )}
-      {(wt.ahead > 0 || wt.behind > 0) && (
+      {!merged && (wt.ahead > 0 || wt.behind > 0) && (
         <span className="text-ui-2xs tabular-nums shrink-0 whitespace-nowrap" style={{ color: 'var(--sol-text-faint)' }}>
           {wt.ahead > 0 && `↑${wt.ahead}`}{wt.ahead > 0 && wt.behind > 0 && ' '}{wt.behind > 0 && `↓${wt.behind}`}
         </span>
@@ -97,6 +128,12 @@ export function WorktreePicker({ projectName, worktrees, activeWorktree, session
 
   const current = currentWorktreeEntry(worktrees, activeWorktree) ?? worktrees[0]
   const onPrimary = current.isPrimary
+  const branches = new Set(worktrees.map(wt => wt.branch))
+  const labelOf = ({ branch }: WorktreeInfo) => branches.has(shortBranch(branch)) ? branch : shortBranch(branch)
+  const rows = open ? found(inOrderOfUse(worktrees, sessions), name) : []
+  // Enter takes the first match, as in the file search. With none it makes a new worktree.
+  const match = name.trim() && !isCreating ? rows[0] : undefined
+  const select = (wt: WorktreeInfo) => { setName(''); onSelect(wt.isPrimary ? null : wt.id); onOpenChange(false) }
 
   if (!open && onPrimary) return null
 
@@ -109,6 +146,7 @@ export function WorktreePicker({ projectName, worktrees, activeWorktree, session
           <button
             type="button"
             aria-label={`Worktree: ${current.branch}`}
+            title={current.branch}
             aria-expanded={open}
             className="flex flex-1 min-w-0 items-center h-full cursor-pointer rounded-sm px-1 gap-1.5"
             style={{ transition: 'background-color 120ms' }}
@@ -120,7 +158,7 @@ export function WorktreePicker({ projectName, worktrees, activeWorktree, session
             <span
               className="flex-1 text-ui-md truncate font-medium text-left"
               style={{ color: 'var(--sol-text-dark)', fontFamily: 'var(--font-mono)', letterSpacing: '-0.01em' }}
-            >{current.branch}</span>
+            >{labelOf(current)}</span>
             <WorktreeMeta wt={current} sessions={sessions} />
             <ChevronDown
               size={10}
@@ -146,8 +184,8 @@ export function WorktreePicker({ projectName, worktrees, activeWorktree, session
           ))}
           <button
             type="button"
-            aria-label="Remove worktree (return to primary)"
-            title="Remove worktree (return to primary)"
+            aria-label="Back to the main folder"
+            title="Back to the main folder"
             className="flex items-center justify-center shrink-0 w-[18px] h-[18px] rounded-sm"
             style={{ color: 'var(--sol-text)', transition: 'color 120ms, background-color 120ms' }}
             onClick={() => { onSelect(null); onOpenChange(false) }}
@@ -160,11 +198,11 @@ export function WorktreePicker({ projectName, worktrees, activeWorktree, session
       )}
 
       {open && (
-        <form onSubmit={e => { e.preventDefault(); create() }} className="flex shrink-0 items-center gap-1.5 h-[24px] pointer-coarse:h-[var(--touch-row)] mx-1 mt-1 px-1.5 text-ui-md">
+        <form onSubmit={e => { e.preventDefault(); if (match) select(match); else create() }} className="flex shrink-0 items-center gap-1.5 h-[24px] pointer-coarse:h-[var(--touch-row)] mx-1 mt-1 px-1.5 text-ui-md">
           <Plus size={11} className="shrink-0 opacity-60" />
           <input
-            aria-label="Name of the new worktree"
-            placeholder="New worktree: name"
+            aria-label="Find a worktree, or name a new one"
+            placeholder="Find or create"
             value={name}
             readOnly={isCreating}
             onChange={e => setName(e.target.value)}
@@ -177,7 +215,8 @@ export function WorktreePicker({ projectName, worktrees, activeWorktree, session
           />
           {name.trim() && (
             <button
-              type="submit"
+              type="button"
+              onClick={create}
               disabled={isCreating}
               className="shrink-0 px-1.5 pointer-coarse:h-full pointer-coarse:px-3 rounded-sm text-ui-sm cursor-pointer disabled:cursor-default disabled:opacity-60 hover:bg-sol-hover-bg"
               style={{ border: '1px solid var(--sol-border)', color: 'var(--sol-text)' }}
@@ -194,7 +233,7 @@ export function WorktreePicker({ projectName, worktrees, activeWorktree, session
       )}
       {open && (
         <div role="listbox" aria-label="Worktrees" className="flex flex-col min-h-0 py-1 max-h-[min(320px,50vh)] overflow-y-auto">
-          {worktrees.map((wt) => {
+          {rows.map((wt) => {
             const isActive = wt === current
             return (
               <button
@@ -203,16 +242,17 @@ export function WorktreePicker({ projectName, worktrees, activeWorktree, session
                 role="option"
                 aria-selected={isActive}
                 data-worktree-id={wt.id}
-                onClick={() => { onSelect(wt.isPrimary ? null : wt.id); onOpenChange(false) }}
-                className="flex shrink-0 items-center gap-1.5 h-[24px] mx-1 px-1.5 rounded-sm text-ui-md cursor-pointer text-left"
+                data-match={wt === match || undefined}
+                onClick={() => select(wt)}
+                className="flex shrink-0 items-center gap-1.5 h-[24px] mx-1 px-1.5 rounded-sm text-ui-md cursor-pointer text-left data-match:bg-sol-hover-bg"
                 style={{ color: 'var(--sol-text)', transition: 'background-color 120ms' }}
                 onMouseEnter={e => (e.currentTarget.style.backgroundColor = 'var(--sol-hover-bg)')}
                 onMouseLeave={e => (e.currentTarget.style.backgroundColor = '')}
-                title={wt.name}
+                title={wt.branch}
               >
                 <GitBranch size={11} className="shrink-0 opacity-60" />
                 <span className="truncate flex-1" style={{ fontFamily: 'var(--font-mono)', letterSpacing: '-0.01em' }}>
-                  {wt.branch}
+                  {labelOf(wt)}
                 </span>
                 {wt.isPrimary && (
                   <span

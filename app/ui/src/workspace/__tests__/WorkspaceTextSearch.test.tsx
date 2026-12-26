@@ -1,8 +1,13 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { WorkspaceTextSearch } from '../WorkspaceTextSearch'
 
+let touch = false
+vi.mock('../../hooks/useIsMobile', () => ({ useIsTouch: () => touch }))
+let project = 'p'
+let count = 0
+beforeEach(() => { touch = false; project = `p${++count}` })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 function stubSearch() {
@@ -20,7 +25,7 @@ function stubSearch() {
 }
 
 const search = (worktree: string | null) => (
-  <WorkspaceTextSearch projectName="p" worktree={worktree} onOpenFileAtLine={() => {}} />
+  <WorkspaceTextSearch projectName={project} worktree={worktree} onOpenFileAtLine={() => {}} />
 )
 
 describe('WorkspaceTextSearch', () => {
@@ -92,4 +97,59 @@ it('a key for an IME neither searches nor clears the text', () => {
   for (const key of ['Enter', 'Escape']) fireEvent.keyDown(input, { key, isComposing: true })
   expect(urls).toEqual([])
   expect(input.value).toBe('nihao')
+})
+
+describe('a search that opens again', () => {
+  const leave = async () => {
+    const urls = stubSearch()
+    const { unmount } = render(search(null))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search in files...' }), { target: { value: 'needle' } })
+    fireEvent.click(screen.getByTitle('Whole Word'))
+    await screen.findByText('in-primary.ts')
+    const list = screen.getByText('in-primary.ts').closest('.overflow-y-auto')!
+    list.scrollTop = 40
+    fireEvent.scroll(list)
+    unmount()
+    urls.length = 0
+    return urls
+  }
+
+  it('has its text, options, results and place, and the next key replaces the text', async () => {
+    const urls = await leave()
+    render(search(null))
+    const input = screen.getByRole<HTMLInputElement>('textbox', { name: 'Search in files...' })
+    expect(input.value).toBe('needle')
+    expect(document.activeElement).toBe(input)
+    expect(input.selectionEnd! - input.selectionStart!).toBe(6)
+    const row = await screen.findByText('in-primary.ts')
+    expect(urls).toEqual([expect.stringMatching(/q=needle.*wholeWord=true/)])
+    await waitFor(() => expect(row.closest('.overflow-y-auto')!.scrollTop).toBe(40))
+  })
+
+  it('does not open the keyboard of a phone over the results', async () => {
+    await leave()
+    touch = true
+    render(search(null))
+    await screen.findByText('in-primary.ts')
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('has a short text that the user sent with Enter', async () => {
+    stubSearch()
+    const { unmount } = render(search(null))
+    const input = screen.getByRole('textbox', { name: 'Search in files...' })
+    fireEvent.change(input, { target: { value: 'id' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await screen.findByText('in-primary.ts')
+    unmount()
+    render(search(null))
+    await screen.findByText('in-primary.ts')
+  })
+
+  it('is not the search of another project', async () => {
+    await leave()
+    project = 'other'
+    render(search(null))
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Search in files...' }).value).toBe('')
+  })
 })
