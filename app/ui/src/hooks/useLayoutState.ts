@@ -208,7 +208,7 @@ export function activeTabKind(group: TabsNode | null): 'editor' | 'terminal' | '
 export type OpenTarget = { groupId: string } | { new: true }
 
 export function resolveOpenTarget(kind: 'editor' | 'terminal', state: InstanceState): OpenTarget {
-  if (!state.panelLayout.panelState.separateKinds) return { groupId: targetGroup(state) }
+  if (!state.panelLayout.panelState.separateKinds) return { groupId: (kind === 'terminal' && sessionGroup(state)) || targetGroup(state) }
   const tree = state.panelLayout.desktop
   const focused = targetGroup(state)
   const fk = activeTabKind(findGroup(tree, focused))
@@ -226,18 +226,29 @@ export function resolveOpenTarget(kind: 'editor' | 'terminal', state: InstanceSt
   return { new: true }
 }
 
-/** A link in a session opens in another group where documents are open, or it would cover the
- * session: one that shows a document before one that has it behind another tab. Null: as each other
+/** The last used group beside the focused one that has a tab of `kind`: one that shows it before
+ * one that has it behind another tab. */
+function groupBeside(kind: 'editor' | 'terminal', state: InstanceState): string | null {
+  const tree = state.panelLayout.desktop
+  const groups = shownGroups(tree).filter((group) => group.id !== targetGroup(state))
+  // A tab that never had the focus is not in the MRU.
+  const ids = kind === 'editor' ? [...state.editorMru, ...editorInstancesInOrder(tree)] : [...state.terminalMru, ...terminalInstancesInOrder(tree)]
+  const others = ids.flatMap((id) => groups.find((group) => group.tabs.some((t) => t.instanceId === id)) ?? [])
+  return (others.find((group) => activeTabKind(group) === kind) ?? others[0])?.id ?? null
+}
+
+/** A link in a session opens beside it, or the document would cover the session. Null: as each other
  * file. */
 export function linkGroup(state: InstanceState): string | null {
-  const tree = state.panelLayout.desktop
-  const focused = targetGroup(state)
-  if (activeTabKind(findGroup(tree, focused)) !== 'terminal') return null
-  const groups = shownGroups(tree).filter((group) => group.id !== focused)
-  // A document that never had the focus is not in the MRU.
-  const others = [...state.editorMru, ...editorInstancesInOrder(tree)]
-    .flatMap((id) => groups.find((group) => group.tabs.some((t) => t.instanceId === id)) ?? [])
-  return (others.find((group) => activeTabKind(group) === 'editor') ?? others[0])?.id ?? null
+  const focused = findGroup(state.panelLayout.desktop, targetGroup(state))
+  return activeTabKind(focused) === 'terminal' ? groupBeside('editor', state) : null
+}
+
+/** A session opens where sessions are, or it would cover the document that has the focus. Null: in
+ * the focused group. */
+export function sessionGroup(state: InstanceState): string | null {
+  const focused = findGroup(state.panelLayout.desktop, targetGroup(state))
+  return activeTabKind(focused) === 'editor' ? groupBeside('terminal', state) : null
 }
 
 function mintGroupId(tree: LayoutNode): string {
