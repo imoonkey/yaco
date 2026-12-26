@@ -1,3 +1,9 @@
+## 2026-12-25: The tmux server does not end so easily
+
+- `tmux kill-server` is refused while an agent runs on the shared server, for each client. `tmux kill-server-and-agents` is the planned stop. -> See: [architecture.md](main/cli/architecture.md#what-ends-the-tmux-server)
+- **Fix:** the tmux server had the first prompt in its command line, so a `pkill -f` with a word of it ended every session. True for the next server that yaco starts.
+- **Fix:** tmux before 3.8 could crash with all sessions when a terminal in focus lost its session. yaco turns `focus-events` on only from 3.8.
+
 ## 2026-12-25: The words of a notice, and a Stop beside a subagent
 
 - **Fix:** a notice could have the words of an older answer (25 of 2541 in two weeks). The text comes from the Stop hook now, and not from the log, which can be late. -> See: [notifications.md](main/app/ui/notifications.md)

@@ -15,7 +15,7 @@ import { clientName, type Pty } from './pty-io'
 import { spawnPty } from './pty-spawn'
 import { shellSessionsDir } from 'yaco-cli/core/paths'
 import { resolveProjectForPath, type ProjectRef } from 'yaco-cli/core/agent'
-import { cgroupEscapeArgv, cgroupLeaf, LIST_SESSIONS, needsCgroupEscape, paneTarget, parseSessions, tmuxFolder, type TmuxSession } from 'yaco-cli/core/agent/tmux-escape'
+import { cgroupEscapeArgv, cgroupLeaf, LIST_SESSIONS, needsCgroupEscape, paneTarget, parseSessions, SERVER_HAS_SESSION, START_SERVER, tmuxFolder, type TmuxSession } from 'yaco-cli/core/agent/tmux-escape'
 
 export const MAX_TERMINAL_TEXT_PASTE_BYTES = 1_000_000
 
@@ -200,21 +200,17 @@ async function cgroupEscapeNeeded(): Promise<boolean> {
 }
 
 /** A tmux server that starts in the cgroup of this service dies with it, and all agent sessions
- * too. Only the call that starts the server needs the escape. */
+ * too. Only the call that starts the server needs the escape. -> See: `START_SERVER` */
 async function newTmuxSession(args: string[], env: NodeJS.ProcessEnv): Promise<void> {
   const sessions = await tmux(['list-sessions'], env)
   if (sessions.error) throw sessions.error
-  if (sessions.status === 0 || !(await cgroupEscapeNeeded())) {
-    await runTmux(args, env, undefined, TMUX_NEW_SESSION_TIMEOUT_MS)
-    return
+  if (sessions.status !== 0) {
+    const [command, ...rest] = [...(await cgroupEscapeNeeded() ? cgroupEscapeArgv() : []), 'tmux', ...START_SERVER]
+    const result = await run(command, rest, { env, timeoutMs: TMUX_NEW_SESSION_TIMEOUT_MS })
+    if (result.error) throw result.error
+    if (result.status !== 0) throw new Error(`tmux start-server failed: ${result.stderr.trim() || `exit ${result.status}`}`)
   }
-
-  const [escapeCmd, ...escapeArgs] = cgroupEscapeArgv()
-  const result = await run(escapeCmd, [...escapeArgs, 'tmux', ...args], { env, timeoutMs: TMUX_NEW_SESSION_TIMEOUT_MS })
-  if (result.error) throw result.error
-  if (result.status !== 0) {
-    throw new Error(`escaped tmux new-session failed: ${result.stderr.trim() || `exit ${result.status}`}`)
-  }
+  await runTmux(args, env, undefined, TMUX_NEW_SESSION_TIMEOUT_MS)
 }
 
 async function runTmux(args: string[], env?: NodeJS.ProcessEnv, input?: string, timeoutMs?: number): Promise<string> {
@@ -269,6 +265,7 @@ async function configureShellTmuxSession(name: string): Promise<void> {
   const target = tmuxPaneTarget(name)
   try {
     await runTmux([
+      ...SERVER_HAS_SESSION, ';',
       'set-option', '-t', target, 'mouse', 'on', ';',
       'set-option', '-t', target, 'status', 'off', ';',
       'set-option', '-t', target, 'window-size', WINDOW_SIZE_POLICY,

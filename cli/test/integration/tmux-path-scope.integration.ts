@@ -221,7 +221,6 @@ describe("tmux global handles", () => {
       createSession(handle, "bash -lc 'printf ready\\\\n; exec bash -i'", projectPath);
 
       expect(showSessionOption(handle, "status")).toBe("off");
-      expect(showSessionOption(handle, "focus-events")).toBe("on");
       expect(showSessionOption(handle, "allow-passthrough")).toBe("on");
     } finally {
       killTmuxSession(handle);

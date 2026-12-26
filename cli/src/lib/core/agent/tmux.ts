@@ -2,7 +2,7 @@ import { execFileSync, execSync, spawnSync } from "child_process";
 import { readFileSync } from "fs";
 import { uptime } from "os";
 import { basename } from "path";
-import { cgroupEscapePrefix, cgroupLeaf, LIST_SESSIONS, needsCgroupEscape, paneTarget, parseSessions, tmuxFolder, type TmuxSession } from "./tmux-escape.ts";
+import { cgroupEscapePrefix, cgroupLeaf, GUARD_SERVER, LIST_SESSIONS, needsCgroupEscape, paneTarget, parseSessions, SERVER_HAS_SESSION, START_SERVER, tmuxFolder, type TmuxSession } from "./tmux-escape.ts";
 import { hasEnded, readState } from "./session-state.ts";
 import type { SessionState } from "./model.ts";
 import { readProcesses, type ProcessInfo } from "./processes.ts";
@@ -89,9 +89,8 @@ export function cgroupEscapeNeeded(): boolean {
 
 /** Only the client that starts the tmux server needs the escape: the server forks each later
  * session into its own cgroup. */
-function serverEscapePrefix(): string {
-  return cgroupEscapeNeeded() && !isTmuxServerRunning() ? cgroupEscapePrefix() : "";
-}
+const startServerCommand = (): string =>
+  `${cgroupEscapeNeeded() ? cgroupEscapePrefix() : ""}tmux ${START_SERVER.map(shellEscape).join(" ")}`;
 
 export function hasSession(handle: string): boolean {
   return checkSessionAlive(handle) === true;
@@ -188,13 +187,10 @@ export function newSessionCommand(
 
 export function createSession(handle: string, command: string, cwd?: string): void {
   const projectPath = cwd ?? process.cwd();
-  const escape = serverEscapePrefix();
+  const options = { stdio: "pipe", cwd: projectPath, timeout: EXEC_TIMEOUT_MS } as const;
   try {
-    execSync(`${escape}${newSessionCommand(handle, command, projectPath)}`, {
-      stdio: "pipe",
-      cwd: projectPath,
-      timeout: EXEC_TIMEOUT_MS,
-    });
+    if (!isTmuxServerRunning()) execSync(startServerCommand(), options);
+    execSync(newSessionCommand(handle, command, projectPath), options);
   } catch (error) {
     // Not error.message: it has the whole command, and with it the prompt.
     const { code, stderr } = error as { code?: string; stderr?: Buffer };
@@ -217,12 +213,15 @@ export function createSession(handle: string, command: string, cwd?: string): vo
 }
 
 const SESSION_OPTIONS = [
-  ["status", "off"], ["focus-events", "on"], ["window-size", "latest"], ["mouse", "on"], ["allow-passthrough", "on"],
+  ["status", "off"], ["window-size", "latest"], ["mouse", "on"], ["allow-passthrough", "on"],
 ] as const;
+
+/** Before 3.8 the server crashes when a client that gets the focus has just lost its session. */
+const FOCUS_EVENTS = ["if-shell", "-F", "#{m|r:^(next-)?(3[.]([89]|[1-9][0-9])|[4-9]|[1-9][0-9]),#{version}}", "set-option -s focus-events on"];
 
 function setSessionOptions(handle: string): void {
   const target = agentTarget(handle);
-  execTmux(SESSION_OPTIONS.flatMap(([name, value]) => ["set-option", "-t", target, name, value, ";"]).slice(0, -1));
+  execTmux([...SERVER_HAS_SESSION, ";", ...SESSION_OPTIONS.flatMap(([name, value]) => ["set-option", "-t", target, name, value, ";"]), ...FOCUS_EVENTS, ";", "source-file", "-"], GUARD_SERVER);
 }
 
 function oscHex(code: string, rgb: string): string {
