@@ -90,7 +90,7 @@ type MockOpts = {
   activeGroupId?: string
   // terminalBindings[instanceId]; '' (default unbound when omitted) → placeholder.
   binding?: string
-  sessions?: Array<{ name: string; provider: string; sessionId?: string; sessionPath?: string; createdAt?: string }>
+  sessions?: Array<{ name: string; provider: string; sessionId?: string; sessionPath?: string; createdAt?: string; summary?: string; isNameMade?: true }>
   launching?: string[]
   parked?: Parked
   isMobile?: boolean
@@ -401,6 +401,11 @@ describe('TerminalPanel — terminalSend instance gating', () => {
 })
 
 describe('TerminalPanel — mobile', () => {
+  it('the title stays the task while the pane waits after a crash', () => {
+    const { update } = renderTerminalPanel({ isMobile: true, sessions: [{ name: 'claude-1', provider: 'claude', summary: 'Fix the total', isNameMade: true }] })
+    update({ sessions: [] })
+    expect(screen.getByText('Fix the total')).toBeTruthy()
+  })
   it('keeps a slim header with provider icon, session name, and the per-pane mic', () => {
     const { container } = renderTerminalPanel({ isMobile: true })
     expect(screen.getByText('claude-1')).toBeTruthy()
