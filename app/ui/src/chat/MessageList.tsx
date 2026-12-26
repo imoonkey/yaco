@@ -22,7 +22,7 @@ import { SubagentView } from './SubagentView'
 import { ToolGroup, type Disclosures } from './ToolGroup'
 import { blocksIn, isCommand, lastFolder, LIVE_ANSWER, liveItems, loggedAnswer, NEWEST, openQuestion, openTurnStart, SPAN_STEP, spanAround, textAboveChoices, toBlocks, visibleItems, visibleTail, withoutLastMarks, type ChatBlock, type FrozenTail, type MessageItem, type SentMessage, type Span, type Transcript } from './transcript'
 import { clockTime, fullTime, shortTime } from './time'
-import { foldTurns, foldWith, holds, turnFoldId, type ChatRow } from './turnFold'
+import { foldTurns, foldWith, holds, rowsBuilder, turnFoldId, type ChatRow } from './turnFold'
 import { TurnFoldRow } from './TurnFoldRow'
 import { copy, holdDisclosure, runTextControl } from './textControls'
 import { usePromptNav } from './usePromptNav'
@@ -108,8 +108,8 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
   const agents = useMemo(() => foldSubagents(page.items, { process, running, pendingFrom }), [page.items, process, running, pendingFrom])
   const workingNow = useMemo(() => new Set([...agents.values()].filter(({ state }) => state === 'running').map(({ callId }) => callId)), [agents])
   const working = frozen?.working ?? workingNow
-  const blocks = useMemo(() => toBlocks(items, page.items), [items, page.items])
-  const rows = useMemo(() => foldTurns(blocks, working, hasOlder), [blocks, working, hasOlder])
+  const [buildRows] = useState(rowsBuilder)
+  const { blocks, rows } = useMemo(() => buildRows(items, page.items, working, hasOlder), [buildRows, items, page.items, working, hasOlder])
   const drawn = useMemo(() => blocksIn(rows, span), [rows, span])
   const hasUndrawn = rows.length > span.from
   const news = useNewRows(placeKey, page, blocks, frozen?.end, visible && openAgent === null)
