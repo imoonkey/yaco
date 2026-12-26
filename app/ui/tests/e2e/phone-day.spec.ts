@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
 import { DEVICES, FakeSession, openChat } from './helpers/chat'
-import { createFixtureProject, type FixtureProject } from './helpers/workspace'
+import { createFixtureProject, seedSession, type FixtureProject } from './helpers/workspace'
 
 // The user leads agents from the phone between other things: most answers come while nobody looks.
 
@@ -68,4 +68,27 @@ test('a long answer that came while the phone was in the pocket is there from it
   await context.setOffline(false)
   await setHidden(page, false)
   await readsFromStart(page)
+})
+
+test('a tap that meets a notice in the moment it comes goes to what was there', async ({ page }) => {
+  await openChat(page, project, session, 'phone')
+  const name = page.getByTitle('Other sessions')
+  const { x, y, width, height } = (await name.boundingBox())!
+  await page.evaluate(([x, y]) => {
+    new MutationObserver((_, observer) => {
+      if (!document.querySelector('[data-testid="mobile-notice"]')) return
+      observer.disconnect()
+      ;(document.elementFromPoint(x!, y!)!.closest('button') as HTMLElement).click()
+    }).observe(document.body, { childList: true, subtree: true })
+  }, [x + width / 2, y + height / 2])
+  const handle = `asks-${session.name}`
+  seedSession({
+    handle, sessionPath: project.path, status: 'blocked', blockReason: 'question', statusEnteredAt: new Date().toISOString(),
+    spawnedBy: 'user:web', notice: 'Plain or bold?', pid: process.pid,
+  })
+  await expect(page.getByTestId('sessions-over-chat')).toBeVisible({ timeout: 15_000 })
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('sessions-over-chat')).toHaveCount(0)
+  await page.getByTestId('mobile-notice').tap()
+  await expect(name).toContainText(handle)
 })

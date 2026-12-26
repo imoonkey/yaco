@@ -214,7 +214,7 @@ export function MobilePanelProjection({ rootRef, searchOverlay, onInteractionCap
             </div>
           )}
           <div className="relative flex-1 min-h-0 flex flex-col">
-            {notice && <div className={`absolute z-30 ${isBrowseScrolled && activeDock === 'browse' ? AT_END : NOTICE_PLACE[activeDock]}`}>{notice}</div>}
+            {notice && <div className={`absolute z-30 pointer-events-none ${isBrowseScrolled && activeDock === 'browse' ? AT_END : NOTICE_PLACE[activeDock]}`}>{notice}</div>}
             <ActiveDockPanes
               dock={activeDock}
               browseTopRef={browseTopRef}
