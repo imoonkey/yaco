@@ -59,6 +59,11 @@ export const RECORDS = {
         },
       },
     ],
+    /** Questions in a dialog, and what the user chose. */
+    answered: (n, questions, answers) => [
+      claudeRecord(n, 'assistant', [{ type: 'tool_use', id: `toolu_${n}`, name: 'AskUserQuestion', input: { questions } }]),
+      { ...claudeRecord(n, 'user', [{ type: 'tool_result', tool_use_id: `toolu_${n}`, content: 'The user answered.' }]), toolUseResult: { questions, answers } },
+    ],
     /** The agent goes to `cwd`, runs a command there and says `text`. */
     workIn: (n, cwd, text) => [
       { ...claudeRecord(n, 'assistant', [{ type: 'tool_use', id: `toolu_${n}`, name: 'Bash', input: { command: 'ls' } }]), cwd },

@@ -34,6 +34,12 @@ export type ChatItem = { key: string; ts: string | null; leaves?: number; folder
   /** `images`: how many pictures of it the server has. */
   | { kind: 'tool_result'; callId: string; text: string; isCut?: true; images?: number; isError: boolean; diff?: Diff; exitCode?: number; durationMs?: number }
 )
+/** `options`: their list in Markdown. */
+export interface AnsweredQuestion {
+  title: string
+  answer: string
+  options: string
+}
 export interface AskedQuestion {
   title: string
   options: string[]
@@ -210,7 +216,8 @@ export const callsOf = (steps: ToolStep[]): ToolCall[] => steps.filter(step => '
 
 export type ChatBlock =
   /** `isAnswer`: the last text before an end of the work. */
-  | { kind: 'message'; key: string; item: MessageItem; isOpenQuestion?: true; isAnswer?: true }
+  /** `question`: this answer stands for the question too. */
+  | { kind: 'message'; key: string; item: MessageItem; isOpenQuestion?: true; isAnswer?: true; question?: AnsweredQuestion }
   | { kind: 'tools'; key: string; steps: ToolStep[] }
   | { kind: 'subagents'; key: string; items: SubagentItem[] }
 
@@ -231,7 +238,8 @@ export const isText = (block: ChatBlock): boolean => block.kind === 'message' &&
 
 /** The agent waits for the user here. */
 export const asks = (block: ChatBlock): boolean =>
-  block.kind === 'message' && block.item.kind === 'assistant' && (block.item.callId ?? block.item.asks ?? block.item.isPlan) !== undefined
+  block.kind === 'message' && (block.question !== undefined
+    || (block.item.kind === 'assistant' && (block.item.callId ?? block.item.asks ?? block.item.isPlan) !== undefined))
 
 /** Where the answer of the turn that starts at `from` begins. Null when the turn did no work, so
  * that nothing parts the two. */
@@ -244,6 +252,25 @@ function answerStart(blocks: ChatBlock[], from: number): number | null {
   return from + (answer === -1 ? turn.length : answer)
 }
 
+const ARROW = ' → '
+
+/** The questions of a dialog by the keys of their answers. Null when an answer names no question of it, as a refusal. */
+export function answeredQuestions(items: ChatItem[], { asks, text }: { asks?: string; text: string }): Map<string, AnsweredQuestion> | null {
+  const answers = items.filter(item => item.kind === 'info' && item.answers?.includes(asks!)) as ItemOf<'info'>[]
+  const starts: { key: string; title: string; answer: string; from: number }[] = []
+  for (const { key, text: said } of answers) {
+    const after = starts.at(-1)?.from ?? -1
+    const arrows = [...said.matchAll(new RegExp(ARROW, 'g'))].map(({ index }) => index)
+    const arrow = arrows.find(at => text.indexOf(`${said.slice(0, at)}\n\n`, after + 1) !== -1)
+    if (arrow === undefined) return null
+    const title = said.slice(0, arrow)
+    starts.push({ key, title, answer: said.slice(arrow + ARROW.length), from: text.indexOf(`${title}\n\n`, after + 1) })
+  }
+  if (starts.length === 0) return null
+  return new Map(starts.map(({ key, title, answer, from }, i) =>
+    [key, { title, answer, options: text.slice(from + title.length, starts[i + 1]?.from).trim() }]))
+}
+
 /** `logged`: all items, also those after a list that is held. Only they say if a question is open. */
 export function toBlocks(items: ChatItem[], logged: ChatItem[] = items): ChatBlock[] {
   const results = new Map<string, ToolResultItem>()
@@ -251,6 +278,7 @@ export function toBlocks(items: ChatItem[], logged: ChatItem[] = items): ChatBlo
 
   const blocks: ChatBlock[] = []
   const subagents = new Set<string>()
+  const answered = new Map<string, AnsweredQuestion>()
   let turnFrom = 0
   let sizes = ''
   for (const item of items) {
@@ -267,7 +295,9 @@ export function toBlocks(items: ChatItem[], logged: ChatItem[] = items): ChatBlo
     if (item.kind === 'notice' && item.finished !== undefined && subagents.has(item.finished)) continue
     if (item.kind === 'assistant' && item.asks !== undefined) {
       const result = logged.find((other): other is ToolResultItem => other.kind === 'tool_result' && other.callId === item.asks)
-      if (!result || !isInvalidCall(result)) blocks.push({ kind: 'message', key: item.key, item, ...(!result && { isOpenQuestion: true }) })
+      const questions = result && answeredQuestions(items, item)
+      if (questions) for (const [key, question] of questions) answered.set(key, question)
+      else if (!result || !isInvalidCall(result)) blocks.push({ kind: 'message', key: item.key, item, ...(!result && { isOpenQuestion: true }) })
       continue
     }
     if (item.kind === 'subagent') {
@@ -282,7 +312,7 @@ export function toBlocks(items: ChatItem[], logged: ChatItem[] = items): ChatBlo
       // A server that is newer than this page can send a kind that it does not know.
       if (!(item.kind in MESSAGE_KINDS)) continue
       const isCompacted = item.kind === 'notice' && item.text === COMPACTED
-      blocks.push({ kind: 'message', key: item.key, item: isCompacted ? { ...item, text: COMPACTED + sizes } : item })
+      blocks.push({ kind: 'message', key: item.key, item: isCompacted ? { ...item, text: COMPACTED + sizes } : item, ...(answered.has(item.key) && { question: answered.get(item.key)! }) })
       if (isCompacted) sizes = ''
       continue
     }

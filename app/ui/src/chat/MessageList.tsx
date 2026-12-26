@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom'
 import { ArrowDown, Copy, X } from 'lucide-react'
 import { chatImageUrl, uploadUrl, type ChatLogRef } from '../hooks/useApi'
 import { AgentText } from './AgentText'
+import { AnsweredRow } from './AnsweredRow'
 import { AsyncQuestion } from './AsyncQuestion'
 import { chatMarkdown } from './chatMarkdown'
 import { formatDuration } from './duration'
@@ -392,6 +393,8 @@ const Blocks = memo(function Blocks({ handle, log, rows, newFrom, laidFrom, aske
         ? <ToolGroup steps={block.steps} log={log} running={running} disclosures={disclosures} pendingFrom={pendingFrom} place={place} renderIn={renderIn} />
         : block.kind === 'subagents'
         ? <SubagentGroup items={block.items} rows={subagents} />
+        : block.question
+        ? <AnsweredRow id={block.key} question={block.question} disclosures={disclosures} render={renderIn()} />
         : (asked?.key !== block.key || asked.questions.length === 1)
           && <Message log={log} item={askedItem?.key === block.key ? askedItem : block.item} render={renderIn(block.item.folder)} peers={peers} open={disclosures.open.has(block.key)} onToggle={disclosures.set} />}
       {asked?.key === block.key && (

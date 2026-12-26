@@ -49,6 +49,17 @@ describe('live items', () => {
     expect(visibleTail(page(0, 40, [reply(10), user(20, '/model'), notice(30, 'Kept model as `Haiku 5.5`')]), [], null, frozen).hasNew).toBe(false)
     expect(offsets(liveItems([user(20, '/model'), reply(30), user(40, '/compact'), notice(50, 'Compacted'), user(60, '/rename x')]))).toEqual([20, 30, 40, 50, 60])
   })
+  it('answers of a dialog take the options of their question with them', () => {
+    const asked = (offset: number): ChatItem => ({ key: `${offset}:0`, ts: null, kind: 'assistant', asks: 'q', text: 'Where?\n\n1) File — by hand\n2) Table\n\nWhich months?\n\n1) All' })
+    const answer = (offset: number, text: string, n = 0): ChatItem => ({ key: `${offset}:${n}`, ts: null, kind: 'info', text, answers: ['q'] })
+    const rows = (items: ChatItem[]) => toBlocks(items).map(block => (block.kind === 'message' ? [block.item.kind, block.question] : [block.kind]))
+    const done: ChatItem = { key: '30:1', ts: null, kind: 'tool_result', callId: 'q', text: '', isError: false }
+    expect(rows([user(10), asked(20), done, answer(30, 'Where? → Table'), answer(30, 'Which months? → All', 2)])).toEqual([
+      ['user', undefined], ['info', { title: 'Where?', answer: 'Table', options: '1) File — by hand\n2) Table' }], ['info', { title: 'Which months?', answer: 'All', options: '1) All' }],
+    ])
+    expect(rows([asked(20)])).toEqual([['assistant', undefined]])
+    expect(rows([asked(20), done, answer(30, 'Refused: not now')])).toEqual([['assistant', undefined], ['info', undefined]])
+  })
   it('do not settle less: a message that was taken back has arrived, and the one after it waits', () => {
     const sentAt = (id: number, text: string, at: number): SentMessage => ({ id, text, state: 'pending', queued: false, logId: 'log', after: at })
     const now = page(0, 50, [...first, user(20, 'helo'), leaving(20, user(30, 'hello'))])
