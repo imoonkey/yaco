@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { existsSync } from 'node:fs'
 import { ephemeralYacoHome } from './helpers/cleanup'
 import { DEVICES, FakeSession, openChat } from './helpers/chat'
 import { createFixtureProject, seedSession, type FixtureProject } from './helpers/workspace'
@@ -68,6 +69,30 @@ test('a long answer that came while the phone was in the pocket is there from it
   await context.setOffline(false)
   await setHidden(page, false)
   await readsFromStart(page)
+})
+
+test('an answer that the user saw to its end before they left does not go back to its start', async ({ page, context }) => {
+  session.setStatus('processing')
+  session.hook('UserPromptSubmit', 'A')
+  await openChat(page, project, session, 'phone')
+  await expect.poll(() => existsSync(session.liveText)).toBe(true)
+  const reply = session.reply('A')
+  reply.piece(LONG, true)
+  await expect.poll(() => topOf(page, 'text line 0').catch(() => null)).toBeCloseTo(8, 0)
+  await page.getByRole('button', { name: 'Newest messages' }).tap()
+  const end = scroller(page).getByText('text line 39', { exact: true })
+  await expect(end).toBeInViewport()
+  await setHidden(page, true)
+  await context.setOffline(true)
+  reply.log()
+  session.write('turnEnd', 60_000)
+  session.setStatus('idle')
+  await page.waitForTimeout(1500)
+  await context.setOffline(false)
+  await setHidden(page, false)
+  await expect(scroller(page).locator('[data-block]').getByText('text line 39', { exact: true })).toBeAttached() // From the log.
+  await page.waitForTimeout(500)
+  await expect(end).toBeInViewport()
 })
 
 test('a tap that meets a notice in the moment it comes goes to what was there', async ({ page }) => {

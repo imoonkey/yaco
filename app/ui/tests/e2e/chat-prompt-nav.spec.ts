@@ -262,6 +262,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
         await list(page).getByRole('button', { name: 'and now?' }).click()
         await next(page).click() // The view is at the end already: nothing scrolls.
         await expect(next(page)).toBeDisabled()
+        session.cwd = project.path // With the time of now: it comes under the eyes of the user.
         session.write('assistant', long('the answer', 60))
         await expect(scroller(page).getByText('the answer line 59', { exact: true })).toBeInViewport()
         await previous(page).click()
