@@ -232,7 +232,7 @@ describe("restore", () => {
     await Promise.all([world.start("a", "work"), world.start("b")]);
     await at(world, "a", "processing");
     await world.crash();
-    writeFileSync(world.at("home", "slow"), "20");
+    writeFileSync(world.at("home", "slow"), "10");
     const running = world.yaco(["restore"]);
     await world.until("the start", () => world.live().includes("a"));
     await world.crash();
@@ -240,6 +240,8 @@ describe("restore", () => {
     await running;
     await listed(world);
     expect(world.handles().length + world.lost().length).toBe(2);
+    // An agent of that restore can outlive the crash. Its conversation waits for its end.
+    await world.until("the end of each agent", () => !world.processes().some((line) => line.includes(`${world.id}-a`)));
     const outcomes = await restore(world);
     if (world.live().includes("b") && !outcomes["b"]) delete outcomes["b"];
     expect(outcomes["a"]).toEqual({ result: "restored", messaged: true });
@@ -365,14 +367,22 @@ describe("the order of the ends", () => {
   const tmuxEnds = (world: CrashWorld) => process.kill(world.serverPid(), "SIGTERM");
   const agentEnds = (world: CrashWorld) => process.kill(world.agentPid("a"), "SIGTERM");
   const wrapperEnds = (world: CrashWorld) => process.kill(world.panePid("a"), "SIGTERM");
+  const agentFails = (world: CrashWorld) => process.kill(world.agentPid("a"), "SIGKILL");
+  /** The wrapper asks tmux for 0.4 s, so nothing slow comes between the two. */
+  const thenTmux = (first: (world: CrashWorld) => unknown): Ends => async (world) => {
+    const server = world.serverPid();
+    first(world);
+    await sleep(150);
+    process.kill(server, "SIGTERM");
+  };
   const orders: [string, Ends, "lost" | "gone" | "crashed"][] = [
     ["all at once", async (w) => { agentEnds(w); wrapperEnds(w); tmuxEnds(w); }, "lost"],
-    ["the agent, then tmux", async (w) => { agentEnds(w); await sleep(150); tmuxEnds(w); }, "lost"],
-    ["the wrapper, then tmux", async (w) => { wrapperEnds(w); await sleep(150); tmuxEnds(w); }, "lost"],
-    ["the agent with an error, then tmux", async (w) => { process.kill(w.agentPid("a"), "SIGKILL"); await sleep(150); tmuxEnds(w); }, "lost"],
+    ["the agent, then tmux", thenTmux(agentEnds), "lost"],
+    ["the wrapper, then tmux", thenTmux(wrapperEnds), "lost"],
+    ["the agent with an error, then tmux", thenTmux(agentFails), "lost"],
     ["the agent, and tmux lives", async (w) => { agentEnds(w); }, "gone"],
     ["the wrapper, and tmux lives", async (w) => { wrapperEnds(w); }, "gone"],
-    ["the agent with an error, and tmux lives", async (w) => { process.kill(w.agentPid("a"), "SIGKILL"); }, "crashed"],
+    ["the agent with an error, and tmux lives", async (w) => { agentFails(w); }, "crashed"],
   ];
   for (const [name, ends, result] of orders) {
     scenario(`${name}: ${result}`, async (world) => {
