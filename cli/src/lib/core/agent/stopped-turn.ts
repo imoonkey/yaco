@@ -17,12 +17,33 @@ const LOG_POLL_MS = 100;
 /** A message that waited begins in the same moment as the end, and no hook tells that. */
 const SECOND_LOOK_MS = 300;
 
-export interface LogEnd { path: string; size: number }
+interface LogEnd { path: string; size: number }
 
-/** Take it before the Escape: an end in the log before this place is of an older turn. */
-export async function logEnd(state: SessionState): Promise<LogEnd | null> {
-  const path = await CHAT_PROVIDERS.get(state.provider)?.resolveLogPath(state);
+async function logEnd(handle: string): Promise<LogEnd | null> {
+  const state = readState(handle);
+  const path = state && await CHAT_PROVIDERS.get(state.provider)?.resolveLogPath(state);
   return path && existsSync(path) ? { path, size: statSync(path).size } : null;
+}
+
+const holdsText = ({ handle, provider }: InputTarget): boolean => hasTypedInput(captureScreen(handle), provider);
+
+/** `press` sends the Escape, or throws. True when the log proves the end of the turn: then the session
+ * is idle. After the key no look may fail: the Stop itself worked. */
+export async function stopTurn(target: InputTarget, press: () => void): Promise<boolean> {
+  // An end in the log before this place is of an older turn, and a text in the box is a draft.
+  const before = await orWarn(target, async () => ({ log: await logEnd(target.handle), isDraft: holdsText(target) }));
+  press();
+  const log = before?.log;
+  return log ? await orWarn(target, () => followStop(target, log, before.isDraft)) ?? false : false;
+}
+
+async function orWarn<T>({ handle }: InputTarget, look: () => Promise<T>): Promise<T | null> {
+  try {
+    return await look();
+  } catch (error) {
+    console.error(`yaco: cannot follow the stop of ${handle}: ${(error as Error).message}`);
+    return null;
+  }
 }
 
 async function isStoppedSince({ path, size }: LogEnd): Promise<boolean> {
@@ -35,11 +56,11 @@ async function isStoppedSince({ path, size }: LogEnd): Promise<boolean> {
 }
 
 /** False when the turn goes on or nothing proves its end: then the next reconcile tells. */
-export async function followStop(target: InputTarget, log: LogEnd): Promise<boolean> {
+async function followStop(target: InputTarget, log: LogEnd, isDraft: boolean): Promise<boolean> {
   const deadline = Date.now() + LOG_MS;
   while (!await isStoppedSince(log)) {
     // A turn without output ends without a record, and its prompt is back in the box.
-    if (Date.now() >= deadline || hasTypedInput(captureScreen(target.handle), target.provider)) return false;
+    if (Date.now() >= deadline || (holdsText(target) && !isDraft)) return false;
     sleepSync(LOG_POLL_MS);
   }
   const seen = readState(target.handle);

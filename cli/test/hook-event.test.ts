@@ -901,6 +901,14 @@ describe("late events of a turn that is over", () => {
     for (const event of late) expect(processHookEvent(next, event.hook_event_name, event)).toBeNull();
   });
 
+  it("the end of a tool of a subagent does not start a stopped turn again, but its next call does", () => {
+    const state = play(["UserPromptSubmit", "A"], ["Stop", "A"]);
+    state.idleReason = "interrupted";
+    const send = (event: string) => processHookEvent(state, event, { prompt_id: "A", agent_id: "s1", tool_name: "Bash" });
+    for (const end of ["PostToolUse", "PostToolUseFailure"]) expect(send(end)).toBeNull();
+    expect(send("PreToolUse")).toMatchObject({ status: "processing" });
+  });
+
   it("ends with the Stop of its own turn, also of one that no prompt opened", () => {
     expect(play(["UserPromptSubmit", "A"], ["UserPromptSubmit", "B"], ["Stop", "B"]).status).toBe("idle");
     expect(play(["UserPromptSubmit", "A"], ["Stop", "A"], ["PreToolUse", "C"], ["Stop", "C"]).status).toBe("idle");

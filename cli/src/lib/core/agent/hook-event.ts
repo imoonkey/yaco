@@ -219,12 +219,19 @@ function isMidSessionActive(state: SessionState): boolean {
   );
 }
 
+/** A tool of a subagent that ends after the Stop is no new work. A call is: a subagent in the background
+ * goes on. */
+const isEndInStoppedTurn = ({ idleReason, pastTurns }: SessionState, event: string, { agent_id, prompt_id }: HookInput): boolean =>
+  agent_id !== undefined && idleReason === "interrupted" && prompt_id !== undefined && (pastTurns?.includes(prompt_id) ?? false)
+  && (event === "PostToolUse" || event === "PostToolUseFailure");
+
 export function processHookEvent(
   state: SessionState,
   eventName: string,
   input: HookInput,
   sessionAlive = true,
 ): SessionState | null {
+  if (isEndInStoppedTurn(state, eventName, input)) return null;
   return applyHookEvent(
     state,
     eventName as HookEvent,

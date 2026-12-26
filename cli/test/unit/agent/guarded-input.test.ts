@@ -896,6 +896,27 @@ describe("a Stop", () => {
       expect(readState("worker")!.status).toBe("processing");
     });
 
+    it.each([
+      ["the terminal cannot be read", 'cat screen;', "[ ! -e stopped ] || exit 1; cat screen;"],
+      ["the log is gone", 'cat screen;', '[ ! -e stopped ] || rm -f "$(cat log-path)"; cat screen;'],
+    ])("is a good Stop also when %s after the key", async (_, from, to) => {
+      const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+      run(CASES[0]!, CASES[0]!.end);
+      writeFileSync(at("tmux"), readFileSync(at("tmux"), "utf-8").replace("next escape;", "next escape; touch stopped;").replace(from, to));
+      expect(await interrupt("worker")).toEqual({ interrupted: true, ended: false });
+      expect(recorded("keys")).toEqual(["Escape"]);
+      expect(errors).toHaveBeenCalledTimes(1);
+    });
+
+    it("follows the log also when a draft was in the box before the Stop", async () => {
+      run(CASES[0]!);
+      show("────\n❯ my draft\n────\n");
+      writeFileSync(at("late"), lines(CASES[0]!.end));
+      writeFileSync(at("tmux"), readFileSync(at("tmux"), "utf-8").replace("next escape;", "next escape; touch stopped;")
+        .replace("cat screen;", '[ ! -e stopped ] || [ ! -e late ] || { cat late >> "$(cat log-path)"; rm late; }; cat screen;'));
+      expect((await interrupt("worker")).ended).toBe(true);
+    });
+
     it("does not wait for the log when the prompt is back in the box", async () => {
       run(CASES[0]!);
       showAfter("escape", "────\n❯ Go\n────\n");

@@ -491,10 +491,9 @@ async function inputHeldAfterStop(handle: string, provider: string, end: number)
 app.post('/:handle/interrupt', withState, async (c) => {
   const { state } = c.var
   try {
-    const startedAt = Date.now()
     const { interrupted, ended } = await interruptAgentSession(c.req.param('handle'))
     // The end is in the log some time after the Escape, so all that comes back is there then.
-    return c.json({ inputHeld: interrupted && await inputHeldAfterStop(c.req.param('handle'), state.provider, ended ? 0 : startedAt + INPUT_RETURN_MS) })
+    return c.json({ inputHeld: interrupted && await inputHeldAfterStop(c.req.param('handle'), state.provider, ended ? 0 : Date.now() + INPUT_RETURN_MS) })
   } catch (e) {
     return failKeys(c, e)
   }
