@@ -60,6 +60,9 @@ export interface SessionState {
   processStart?: string;
 }
 
+/** The start flags can hold a value that is only for the provider. */
+export const withoutPrivate = <T extends { startFlags?: string[] }>({ startFlags: _, ...shown }: T): Omit<T, "startFlags"> => shown;
+
 export interface SessionQuestion {
   text: string;
   at: string;

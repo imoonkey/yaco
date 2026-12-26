@@ -108,7 +108,12 @@ export function crashWorld() {
     throw new Error(`timeout: ${what}`);
   };
   const isAlive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-  const serverPid = () => Number(tmux("display-message", "-p", "#{pid}").stdout.trim());
+  /** Never 0, which is a signal to the caller itself. */
+  const pidOf = (text: string): number => {
+    if (!/^[1-9]\d+\s*$/.test(text)) throw new Error(`no process: "${text}"`);
+    return Number(text);
+  };
+  const serverPid = () => pidOf(tmux("display-message", "-p", "#{pid}").stdout);
   /** The wrappers and agents of this world, each with the handle in its environment or its arguments. */
   const processes = () => spawnSync("ps", ["-ww", "-eo", "pid=,args="], { encoding: "utf-8", maxBuffer: 64 << 20 }).stdout
     .split("\n").filter((line) => line.includes(at("yaco", "agent-wrapper.sh")) || line.includes(`${at("bin", "claude")}`) || line.includes(at("bin", "codex")));
@@ -121,7 +126,7 @@ export function crashWorld() {
 
   return {
     at, env, id, tmux, file, handles, yaco, until, isAlive, serverPid, processes, lostDir,
-    panePid: (handle: string) => Number(tmux("list-panes", "-t", `=${handle}:`, "-F", "#{pane_pid}").stdout.trim()),
+    panePid: (handle: string) => pidOf(tmux("list-panes", "-t", `=${handle}:`, "-F", "#{pane_pid}").stdout),
     state: (handle: string) => read(file(handle)),
     change: (handle: string, change: object) => writeFileSync(file(handle), JSON.stringify({ ...read(file(handle)), ...change })),
     lost: (): SessionState[] => existsSync(lostDir) ? readdirSync(lostDir).filter((name) => name.endsWith(".json")).map((name) => read(join(lostDir, name))) : [],
@@ -130,10 +135,11 @@ export function crashWorld() {
     startsOf: (conversation: string) => existsSync(at("home", `args-${conversation}`)) ? readFileSync(at("home", `args-${conversation}`), "utf-8").trim().split("\n") : [],
     start: (name: string, ...args: string[]) => startAgent("claude", name, args),
     startCodex: (name: string, ...args: string[]) => startAgent("codex", name, args),
-    /** Until each wrapper and agent has ended. */
+    /** Until each wrapper and agent of now has ended. A restore that runs can start more meanwhile. */
     async crash(signal: NodeJS.Signals = "SIGKILL"): Promise<void> {
+      const pids = processes().map((line) => pidOf(line.trim().split(" ")[0]!));
       process.kill(serverPid(), signal);
-      await until("the end of each process", () => processes().length === 0);
+      await until("the end of each process", () => !pids.some(isAlive));
     },
     destroy(): void {
       tmux("kill-server");

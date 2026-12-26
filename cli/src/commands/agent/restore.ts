@@ -1,18 +1,20 @@
 /** -> See: `doc/main/cli/lifecycle.md#lost-sessions` */
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { freemem, totalmem } from "node:os";
 import { dirname } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { withSendLockSync } from "../../lib/core/agent/guarded-input.ts";
 import { markAgentMessage } from "../../lib/core/agent/agent-message.ts";
 import {
-  dropLost, isLost, isPastStartup, liveOwner, moveToLost, readAllLost, readLost, restoreLockPath, writeLost, type LostSession,
+  dropLost, isLost, isPastStartup, liveOwner, moveToLost, readAllLost, readLost, restoreLockPath, saveLost, type LostSession,
 } from "../../lib/core/agent/lost-sessions.ts";
 import { APP_SENDER, clampNotice, isResolvedSessionId, resolveName, setStatus, validateName, type SessionState } from "../../lib/core/agent/model.ts";
-import { readProcesses, writtenFiles } from "../../lib/core/agent/processes.ts";
+import { findWrittenFiles, readProcesses } from "../../lib/core/agent/processes.ts";
 import { getProvider, hasProvider } from "../../lib/core/agent/providers/index.ts";
 import { readLastTurn } from "../../lib/core/agent/providers/last-turn.ts";
-import { readState, readStates, updateState, withStateLock, writeState } from "../../lib/core/agent/session-state.ts";
-import { hasSession, isBeforeBoot } from "../../lib/core/agent/tmux.ts";
+import { readState, updateState, withStateLock, writeState } from "../../lib/core/agent/session-state.ts";
+import { checkSessionAlive, hasSession, isBeforeBoot } from "../../lib/core/agent/tmux.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { withLock } from "../../lib/core/task/lock.ts";
 import { start } from "./start.ts";
@@ -83,18 +85,16 @@ function named(name: string, dryRun: boolean): LostSession[] {
 async function settled(): Promise<LostSession[]> {
   await sleep(Math.max(0, ...readAllLost().map(({ lostAt }) => SETTLE_MS - age(lostAt))));
   const all = readAllLost().filter(({ lostAt }) => age(lostAt) < DAY_MS);
-  return all.map((session) => {
+  return all.flatMap((session) => {
     if (session.wasAlone !== undefined || wentWithMachine(session)) return session;
     const isSameCrash = (other: LostSession) => other !== session && other.createdAt < session.lostAt && session.createdAt < other.lostAt
       && Math.abs(Date.parse(other.lostAt) - Date.parse(session.lostAt)) < SAME_CRASH_MS;
-    const stamped = { ...session, wasAlone: !all.some(isSameCrash) };
-    // Now, because the others leave as they come back.
-    writeLost(stamped);
-    return stamped;
+    // Written now, because the others leave as they come back.
+    return saveLost({ ...session, wasAlone: !all.some(isSameCrash) }) ?? [];
   });
 }
 
-const SHUTDOWN_MS = 5 * 60_000;
+const SHUTDOWN_MS = 2 * 60_000;
 
 /** A shutdown can end the wrapper, which moves the file, some time before the boot. */
 const wentWithMachine = ({ createdAt, lostAt }: LostSession): boolean => isBeforeBoot(createdAt) && !isBeforeBoot(lostAt, SHUTDOWN_MS);
@@ -103,7 +103,8 @@ async function messageFor(session: LostSession): Promise<string | null> {
   const { status, blockReason, statusEnteredAt, createdAt } = session;
   if (age(statusEnteredAt ?? createdAt) > DAY_MS) return null;
   if (status === "blocked") return blockReason === "permission" || blockReason === "question" ? ASK_AGAIN : null;
-  return status === "processing" || (status === "idle" && await hadBackgroundWork(session)) ? GO_ON : null;
+  // A `/compact` of the user is no work.
+  return (status === "processing" && !session.beforeCompact) || (status === "idle" && await hadBackgroundWork(session)) ? GO_ON : null;
 }
 
 async function hadBackgroundWork(session: LostSession): Promise<boolean> {
@@ -121,16 +122,33 @@ const flagsOf = ({ provider, startFlags, permissionMode }: LostSession): string[
 
 const commandFor = ({ provider, sessionId, handle }: LostSession): string => `yaco agent start ${provider} --resume ${sessionId} -n ${handle}`;
 
-/** Null when the processes cannot be read. */
+/** Of macOS: 4 is critical. */
+const MEMORY_LEVEL = ["-n", "kern.memorystatus_vm_pressure_level"];
+
+function lacksMemory(): boolean {
+  if (process.platform === "linux") return freemem() < MIN_AVAILABLE * totalmem();
+  try {
+    return execFileSync("/usr/sbin/sysctl", MEMORY_LEVEL, { encoding: "utf-8", timeout: 2000, stdio: ["ignore", "pipe", "ignore"] }).trim() === "4";
+  } catch {
+    return false;
+  }
+}
+
+/** Null when it is not known. */
 function providerProcess({ provider, sessionId }: LostSession): number | undefined | null {
   const { executable, sessionId: ids } = getProvider(provider);
   const processes = readProcesses();
-  const isOpenIn = (pid: number): boolean => {
+  if (processes.length === 0) return null;
+  let isUnknown = false;
+  for (const { pid, command } of processes) {
+    if (command.split("/").at(-1) !== executable) continue;
     const held = ids.resolve(pid);
-    // Codex with two conversations proves none of them.
-    return held === null ? writtenFiles(pid).some((path) => path.includes(sessionId)) : held === sessionId;
-  };
-  return processes.length === 0 ? null : processes.find(({ pid, command }) => command.split("/").at(-1) === executable && isOpenIn(pid))?.pid;
+    // Codex with two conversations names none of them.
+    const files = held === null ? findWrittenFiles(pid) : [];
+    if (held === sessionId || files?.some((path) => path.includes(sessionId))) return pid;
+    isUnknown ||= files === null;
+  }
+  return isUnknown ? null : undefined;
 }
 
 function refusalOf(session: LostSession, auto: boolean): Refusal | null {
@@ -141,10 +159,10 @@ function refusalOf(session: LostSession, auto: boolean): Refusal | null {
   if (!flagsOf(session)) return { reason: `yaco does not know the permissions that it had. Start it with those that you want: ${commandFor(session)}` };
   if (auto && recentTries(session).length >= TRIES) return { reason: `${TRIES} starts in ${TRIES_WINDOW_MS / HOUR_MS} hours did not last` };
   const pid = providerProcess(session);
-  if (pid === null) return { reason: "the processes of the machine cannot be read", isTemporary: true };
+  if (pid === null) return { reason: "yaco cannot tell if a process has its conversation open", isTemporary: true };
   if (pid !== undefined) return { reason: `its conversation is open in process ${pid}`, isTemporary: true };
-  // Elsewhere `freemem` leaves out the memory that the system can take back.
-  if (process.platform === "linux" && freemem() < MIN_AVAILABLE * totalmem()) return { reason: "not enough memory is available", isTemporary: true };
+  if (checkSessionAlive(session.handle) !== false) return { reason: "a terminal with its name is open, or tmux does not answer", isTemporary: true };
+  if (lacksMemory()) return { reason: "not enough memory is available", isTemporary: true };
   return null;
 }
 
@@ -161,9 +179,7 @@ function restoreOne(session: LostSession, message: string | null, { dryRun, auto
     if (auto) showAsCrashed(session, refusal.reason);
     return { handle, result: "not restored", reason: refusal.reason };
   }
-  // Before the start, which can take tmux or the machine down.
   const tried = { ...session, restoredAt: [...recentTries(session), new Date().toISOString()] };
-  writeLost(tried);
   const prompt = message === null ? [] : [markAgentMessage({ from: APP_SENDER, text: message })];
   try {
     const started = start(provider, ["--resume", sessionId, "--name", handle, ...prompt, ...flagsOf(session)!], tried);
@@ -186,11 +202,15 @@ function keepShown(started: SessionState, { status, statusEnteredAt, notice, idl
 
 function showAsCrashed(session: LostSession, reason: string): void {
   const { lostAt: _, wasAlone: __, ...state } = session;
-  const taken = new Set(readStates().map(({ handle }) => handle));
-  const handle = resolveName(session.handle, (name) => taken.has(name) || hasSession(name));
+  const isTaken = (name: string): boolean => readState(name) !== null || hasSession(name);
+  const handle = resolveName(session.handle, isTaken);
   setStatus(state, "crashed");
-  withStateLock(handle, () => writeState({ ...state, handle, notice: clampNotice(`Not restored: ${reason}`) }));
-  dropLost(session.sessionId);
+  // Under the lock of a start. When one took the name meanwhile, the next pass finds another.
+  withSendLockSync(handle, "yaco agent restore", () => {
+    if (isTaken(handle)) return;
+    withStateLock(handle, () => writeState({ ...state, handle, notice: clampNotice(`Not restored: ${reason}`) }));
+    dropLost(session.sessionId);
+  });
 }
 
 export function renderRestore(outcomes: readonly RestoreOutcome[]): string {

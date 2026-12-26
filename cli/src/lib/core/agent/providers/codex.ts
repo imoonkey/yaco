@@ -72,7 +72,7 @@ export const codexProvider: TuiProvider = {
     /** Its hook tells only that a session has limits now, and not which. */
     flagsForRestore(flags, mode) {
       const isUnlimited = !hasPermissionFlag(flags, PERMISSION_FLAGS) || hasPermissionFlag(flags, UNLIMITED_FLAGS);
-      return isUnlimited && mode !== undefined && mode !== "bypassPermissions" ? null : [...flags];
+      return isUnlimited && mode !== "bypassPermissions" ? null : [...flags];
     },
 
     normalizeResumeArgs(args: string[]): string[] {

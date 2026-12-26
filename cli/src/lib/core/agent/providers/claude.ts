@@ -13,6 +13,8 @@ const PERMISSION_FLAGS = [
   "--permission-mode",
 ] as const;
 
+const UNLIMITED = /^--dangerously|bypassPermissions$/;
+
 const RESTORABLE_FLAGS: KnownFlags = {
   "--dangerously-skip-permissions": 0, "--allow-dangerously-skip-permissions": 0, "--permission-mode": 1, "--model": 1, "--effort": 1,
 };
@@ -39,7 +41,8 @@ export const claudeProvider: TuiProvider = {
     restorableFlags: RESTORABLE_FLAGS,
 
     flagsForRestore(flags, mode) {
-      if (mode === undefined || mode === "bypassPermissions") return [...flags];
+      if (mode === undefined) return hasPermissionFlag(flags, PERMISSION_FLAGS) && !flags.some((flag) => UNLIMITED.test(flag)) ? [...flags] : null;
+      if (mode === "bypassPermissions") return [...flags];
       return [...withoutFlags(flags, PERMISSION_FLAGS, RESTORABLE_FLAGS), "--permission-mode", mode];
     },
 

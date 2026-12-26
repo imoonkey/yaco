@@ -32,11 +32,14 @@ describe("the start flags that a restore gives again", () => {
 
 describe("no more permission than at the end", () => {
   it.each([
-    ["claude", [], undefined, []],
+    ["claude", [], undefined, null],
+    ["claude", ["--dangerously-skip-permissions"], undefined, null],
+    ["codex", [], undefined, null],
     ["claude", ["--model", "opus"], "bypassPermissions", ["--model", "opus"]],
     ["claude", ["--dangerously-skip-permissions", "--model", "opus"], "plan", ["--model", "opus", "--permission-mode", "plan"]],
     ["claude", ["--permission-mode", "plan"], "acceptEdits", ["--permission-mode", "acceptEdits"]],
     ["claude", ["--permission-mode", "plan"], undefined, ["--permission-mode", "plan"]],
+    ["claude", ["--permission-mode", "bypassPermissions"], undefined, null],
     ["codex", ["-m", "gpt"], "bypassPermissions", ["-m", "gpt"]],
     ["codex", [], "default", null],
     ["codex", ["--yolo"], "default", null],

@@ -119,12 +119,14 @@ describe("restore", () => {
   });
 
   scenario("(c) no answer of tmux is no crash: nothing moves and nothing starts", async (world) => {
-    await Promise.all([world.start("a"), world.start("b", "work")]);
+    await Promise.all([world.start("a"), world.start("b", "work"), world.start("no-pid")]);
+    world.change("no-pid", { pid: 2_000_000_000 });
     const before = world.handles().map((handle) => world.state(handle).createdAt);
     mkdirSync(world.at("slow-bin"));
     writeFileSync(world.at("slow-bin", "tmux"), "#!/bin/sh\nsleep 30\n", { mode: 0o755 });
     const slow = { PATH: `${world.at("slow-bin")}:${world.env.PATH}` };
     await world.yaco(["list", "--reconcile"], slow);
+    world.change("no-pid", { pid: world.panePid("no-pid") });
     // Another socket sees no session at all, but their processes live.
     mkdirSync(world.at("other"));
     await world.yaco(["list", "--reconcile"], { TMUX_TMPDIR: world.at("other") });
@@ -201,9 +203,11 @@ describe("restore", () => {
     await Promise.all([world.start("day-old", "work"), world.start("lost-long-ago"), world.start("new", "work")]);
     await Promise.all([at(world, "day-old", "processing"), at(world, "new", "processing")]);
     world.change("day-old", { statusEnteredAt: agoIso(25 * HOUR) });
+    await world.start("compacts");
+    world.change("compacts", { status: "processing", beforeCompact: {} });
     world.change("lost-long-ago", { lostAt: agoIso(25 * HOUR) });
     await world.crash();
-    expect(await restore(world, "--auto")).toEqual({ "day-old": { result: "restored" }, new: { result: "restored", messaged: true } });
+    expect(await restore(world, "--auto")).toEqual({ "day-old": { result: "restored" }, compacts: { result: "restored" }, new: { result: "restored", messaged: true } });
     expect(lostNames(world)).toEqual(["lost-long-ago"]);
   });
 

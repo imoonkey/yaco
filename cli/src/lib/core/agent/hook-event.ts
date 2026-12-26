@@ -252,8 +252,10 @@ function isFromUser(eventName: string, { agent_id, prompt, tool_name }: HookInpu
 }
 
 /** A subagent can have a mode of its own. */
-const withMode = (state: SessionState, { permission_mode, agent_id }: HookInput): SessionState =>
-  !permission_mode || agent_id || state.permissionMode === permission_mode ? state : { ...state, permissionMode: permission_mode };
+const withMode = (state: SessionState, event: HookEvent, input: HookInput): SessionState => {
+  const { permission_mode, agent_id } = input;
+  return !permission_mode || agent_id || isLate(state, event, turnOf(input)) || state.permissionMode === permission_mode ? state : { ...state, permissionMode: permission_mode };
+};
 
 function nextState(state: SessionState, eventName: string, input: HookInput, sessionAlive: boolean, refused: PromptRecord[]): SessionState | null {
   const [oldest] = readOpenPromptsSync(state.handle, state.createdAt).open;
@@ -281,7 +283,7 @@ function nextState(state: SessionState, eventName: string, input: HookInput, ses
   const unchanged = oldest ? oldest.id === open[0]?.id : isOnScreen && Boolean(input.agent_id);
   const { sessionId, turn, pastTurns, userAt } = accepted ?? state;
   const base = unchanged ? { ...state, sessionId, turn, pastTurns, userAt } : accepted ?? state;
-  const next = withMode(withOpenPrompts(base, open), input);
+  const next = withMode(withOpenPrompts(base, open), eventName as HookEvent, input);
   // No write of an equal state: the stale check of a `blocked` one counts from the last write.
   const isRepeat = next.status === "blocked" && JSON.stringify(next) === JSON.stringify(state);
   return next === state || isRepeat ? null : next;

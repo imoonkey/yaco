@@ -27,7 +27,8 @@ export type KnownFlags = Readonly<Record<string, 0 | 1>>;
 
 export interface ProviderCommand {
   restorableFlags: KnownFlags;
-  /** The start flags with the permission that the session had last. Null when that is not known. */
+  /** The start flags with the permission that the session had last. Null when that is not known: a
+   * start without a permission flag has no limits. */
   flagsForRestore(flags: readonly string[], permissionMode: string | undefined): string[] | null;
   valueFlags?: readonly string[];
   build(args: string[]): string;

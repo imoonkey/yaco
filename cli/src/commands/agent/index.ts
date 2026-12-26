@@ -5,7 +5,7 @@ import { dual } from "../../lib/core/render.ts";
 import { unknownSubcommand } from "../unknown-subcommand.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { getProvider, hasProvider, listProviderIds } from "../../lib/core/agent/providers/index.ts";
-import { validateName } from "../../lib/core/agent/model.ts";
+import { validateName, withoutPrivate } from "../../lib/core/agent/model.ts";
 import { isSlashCommand } from "../../lib/core/agent/agent-message.ts";
 import { waitForInputEmptyThenSend } from "../../lib/core/agent/guarded-input.ts";
 import { extractResume, firstWordIndex } from "../../lib/core/agent/providers/args.ts";
@@ -92,7 +92,8 @@ const USAGE = `  yaco agent start <provider> ["prompt"] [-n|--name <handle>] [--
   yaco agent rename <old> <new>
   yaco agent restore [<name>...] [--dry-run] [--json]
                                                 (resume the sessions that a crash of tmux or of the machine ended;
-                                                 a name can also be that of a crashed session)
+                                                 a name can also be that of a crashed session.
+                                                 Not while another tool restores yaco sessions)
   yaco agent mark-crashed <name> --exit <code> --created-at <ts>   (called by the wrapper EXIT trap)
   yaco agent hooks install
   yaco agent hook-event <EventName>   (called by provider hook runner)`;
@@ -398,7 +399,7 @@ export async function runStart(
   }
 
   const state = start(provider, passthrough);
-  return dual(json || opts.json, state, () => `${state.handle}\n${process.stdout.isTTY ? openHint(state.handle) : ""}`);
+  return dual(json || opts.json, withoutPrivate(state), () => `${state.handle}\n${process.stdout.isTTY ? openHint(state.handle) : ""}`);
 }
 
 function openHint(handle: string): string {
@@ -684,7 +685,7 @@ export async function handleAgent(
       if (name === undefined && !parsed.options.reconcile) return runList(parsed.options, opts);
       if (!name) throw new CliError(ErrCode.USAGE, "yaco agent status needs a name here. For all sessions: `yaco agent list --all`");
       const state = await status(name, { reconcile: parsed.options.reconcile });
-      return dual(parsed.options.json || opts.json, state, () => renderStatus(state));
+      return dual(parsed.options.json || opts.json, withoutPrivate(state), () => renderStatus(state));
     }
 
     case "whoami": {

@@ -423,7 +423,7 @@ export function start(provider: string, args: string[], restored?: LostSession):
   const effectiveArgs = prov.command.normalizeResumeArgs(args);
 
   const requestedHandle = extractName(args);
-  const { state, postStartInputs } = claimConversation(resumeId, () =>
+  const { state, postStartInputs } = claimConversation(resumeId, restored, () =>
     reserveSession({ prov, args, effectiveArgs, requestedHandle, resumeId, cwd, restored }));
   const { handle: resolvedName, createdAt } = state;
 

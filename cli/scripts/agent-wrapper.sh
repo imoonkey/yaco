@@ -147,8 +147,9 @@ trap '
     # The clean-delete branch checks a generation-matched sentinel, never bare
     # file existence, so a stale sentinel cannot erase a future crash.
     if [ "$ec" = "0" ] || kill_sentinel_matches "$name" "$created_at"; then
+      # First: without the state, a restore could start a lost file that is still there.
+      if [ -n "$id" ]; then rm -f "${sd:?}/.lost/${id:?}.json"; fi
       rm -f "$sd/$name.json" "$sd/$name".json.*.tmp
-      if [ -n "$id" ]; then rm -f "$sd/.lost/$id.json"; fi
       # A late hook can write the state again, and so can a new session of this name.
       sleep 0.3
       if owns_state "$name"; then rm -f "$sd/$name.json"; fi

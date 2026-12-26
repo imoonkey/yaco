@@ -40,8 +40,6 @@ export function readAllLost(): LostSession[] {
   return names.flatMap((name) => readLost(name.slice(0, -".json".length)) ?? []);
 }
 
-export const writeLost = (session: LostSession): void => replaceFile(lostPath(session.sessionId), JSON.stringify(session));
-
 export function dropLost(sessionId: string): void {
   if (isLost(sessionId)) rmSync(lostPath(sessionId), { force: true });
 }
@@ -89,13 +87,30 @@ export function cleanUpLost(): void {
 
 const CLAIM_TIMEOUT_MS = 15_000;
 
+const withConversation = <T>(sessionId: string, fn: () => T): T =>
+  withLockSync(lostPath(sessionId), fn, { timeoutMs: CLAIM_TIMEOUT_MS, command: "yaco agent restore" });
+
+/** Null when somebody ended or started it meanwhile. */
+function updateLost(session: LostSession): LostSession | null {
+  if (readLost(session.sessionId)?.createdAt !== session.createdAt) return null;
+  replaceFile(lostPath(session.sessionId), JSON.stringify(session));
+  return session;
+}
+
+export const saveLost = (session: LostSession): LostSession | null => withConversation(session.sessionId, () => updateLost(session));
+
+/** For somebody who ends a lost session. A restore that was first has made its state already. */
+export const endLost = (sessionId: string): void => withConversation(sessionId, () => dropLost(sessionId));
+
 /** `reserve` makes the state that `liveOwner` finds, so when a restore and another start open the same
  * conversation, one is refused, also just after the restore. */
-export function claimConversation<T>(sessionId: string | undefined, reserve: () => T): T {
+export function claimConversation<T>(sessionId: string | undefined, restored: LostSession | undefined, reserve: () => T): T {
   if (!sessionId || !FILE_ID.test(sessionId) || !existsSync(lostDir())) return reserve();
-  return withLockSync(lostPath(sessionId), () => {
+  return withConversation(sessionId, () => {
     const owner = liveOwner(sessionId);
-    if (owner && (isLost(sessionId) || owner.restoredAt)) throw new CliError(ErrCode.CONFLICT, `session "${owner.handle}" has this conversation already`);
+    if (owner && (restored || isLost(sessionId) || owner.restoredAt)) throw new CliError(ErrCode.CONFLICT, `session "${owner.handle}" has this conversation already`);
+    // Before the start, which can take tmux or the machine down.
+    if (restored && !updateLost(restored)) throw new CliError(ErrCode.CONFLICT, `somebody ended or started "${restored.handle}" meanwhile`);
     return reserve();
-  }, { timeoutMs: CLAIM_TIMEOUT_MS, command: "yaco agent start" });
+  });
 }
