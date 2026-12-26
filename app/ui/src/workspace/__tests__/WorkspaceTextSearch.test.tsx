@@ -141,3 +141,12 @@ describe('a search that opens again', () => {
     expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Search in files...' }).value).toBe('')
   })
 })
+
+it('shows the files in the order of their names, whatever the order of the answer', async () => {
+  const lines = ['src/b.ts', 'src/a.ts'].map(file => ({ type: 'match', file, line: 1, matchedText: 'needle', text: 'needle' }))
+  vi.stubGlobal('fetch', () => Promise.resolve(new Response([...lines, { type: 'done', matchCount: 2, fileCount: 2, durationMs: 1 }].map(l => JSON.stringify(l) + '\n').join(''))))
+  render(search(null))
+  fireEvent.change(screen.getByRole('textbox', { name: 'Search in files...' }), { target: { value: 'needle' } })
+  await screen.findByText('src/a.ts')
+  expect(screen.getAllByText(/^src\//).map(el => el.textContent)).toEqual(['src/a.ts', 'src/b.ts'])
+})

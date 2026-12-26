@@ -30,6 +30,10 @@ type SearchOptions = {
   glob: string
 }
 
+/** ripgrep gives the files in another order each time. */
+const inOrder = (groups: Map<string, SearchMatch[]>): FileGroup[] =>
+  [...groups].map(([file, matches]) => ({ file, matches })).sort((a, b) => a.file.localeCompare(b.file))
+
 const MAX_FILES = 30
 const MAX_MATCHES_PER_FILE = 10
 const DEBOUNCE_MS = 150
@@ -148,7 +152,7 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
                 // The end of the stream must not hide an error.
                 setStatus(prev => {
                   if (prev.state === 'error') return prev
-                  const built = fileOrder.map(f => ({ file: f, matches: groups.get(f)! }))
+                  const built = inOrder(groups)
                   setResults(built)
                   setExpandedFiles(new Set(fileOrder))
                   if (msg.matchCount === 0) {
@@ -171,7 +175,7 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
           }
 
           if (groups.size > 0) {
-            const built = fileOrder.map(f => ({ file: f, matches: groups.get(f)! }))
+            const built = inOrder(groups)
             setResults(built)
             setExpandedFiles(prev => {
               const next = new Set(prev)
