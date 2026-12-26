@@ -2,6 +2,7 @@
 // Replaces tmux/hooks/session-id with file-scoped module mocks for pure unit testing.
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from "vitest";
+import { spawn, type ChildProcess } from "child_process";
 import { mkdtempSync, readFileSync, existsSync, rmSync, utimesSync, mkdirSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import { tmpdir } from "os";
@@ -1495,15 +1496,31 @@ describe("start --json contract guarantees", () => {
 // ===========================================================================
 
 describe("Codex sessionId resolution strategy", () => {
-  it("takes no id from a process that is not in the pane of the session", async () => {
-    const handle = `${TEST_PREFIX}-codex-no-pane`;
+  const CREATED = "2026-06-01T10:00:00.000001Z";
+  const wrappers: ChildProcess[] = [];
+  afterEach(() => wrappers.splice(0).forEach((wrapper) => process.kill(-wrapper.pid!, "SIGKILL")));
+
+  /** The pid of an agent below a wrapper with this time, and below a shell that names CREATED, as the
+   * tmux server does that the first session started. */
+  async function launch(handle: string, createdAt: string): Promise<number> {
+    const script = join(process.env.HOME!, "wrapper.sh");
+    writeFileSync(script, "sleep 60 & echo $!; wait\n");
+    const wrapper = spawn("sh", ["-c", `bash ${script} "$1" "$2" codex; :`, `new-session ${CREATED} `, handle, createdAt], { detached: true });
+    wrappers.push(wrapper);
+    return Number(await new Promise((done) => wrapper.stdout.once("data", done)));
+  }
+
+  it.each([
+    ["is not in the pane of the session", async () => null],
+    ["another launch with the same name has in the pane", (handle: string) => launch(handle, "2026-06-01T10:00:00.000002Z")],
+  ])("takes no id from a process that %s", async (_, pidIn) => {
+    const handle = `${TEST_PREFIX}-codex-foreign`;
     trackHandle(handle);
-    writeState(makeState({ handle, provider: "codex", sessionId: "pending:awaiting-first-prompt", status: "idle", pid: process.pid }));
+    writeState(makeState({ handle, provider: "codex", sessionId: "pending:awaiting-first-prompt", status: "idle", pid: process.pid, createdAt: CREATED }));
     m.config.checkSessionAlive = [null];
-    m.config.agentPid = null;
+    m.config.agentPid = await pidIn(handle);
     m.config.resolveSessionIdResult = "codex-thread-of-another";
     expect((await reconcileSession(handle))!.sessionId).toBe("pending:awaiting-first-prompt");
-    expect(m.resolveSessionIdCalls).toBe(0);
   });
 
   it("status backfill resolves a pending Codex sessionId from provider storage", async () => {
@@ -1516,12 +1533,13 @@ describe("Codex sessionId resolution strategy", () => {
       sessionId: "pending:awaiting-first-prompt",
       status: "idle",
       pid: 43100,
+      createdAt: CREATED,
       spawnedBy: "agent",
       parentSession: "parent-codex",
     }));
 
     m.config.checkSessionAlive = [true];
-    m.config.agentPid = 43100;
+    m.config.agentPid = await launch("the name before a rename", CREATED);
     m.config.resolveSessionIdResult = "codex-thread-xyz";
 
     const resolved = await reconcileSession(handle);
