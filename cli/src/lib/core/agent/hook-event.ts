@@ -229,7 +229,6 @@ export function processHookEvent(
   input: HookInput,
   sessionAlive = true,
 ): SessionState | null {
-  if (isEndWhileIdle(state, eventName, input)) return null;
   return applyHookEvent(
     state,
     eventName as HookEvent,
@@ -254,14 +253,15 @@ function nextState(state: SessionState, eventName: string, input: HookInput, ses
   // The plan of Codex waits after its turn, and a Stop hook of the user can make that turn go on.
   const idleReason = eventName === "PreCompact" ? "interrupted" as const : undefined;
   const before = oldest?.tool === CODEX_PLAN ? { ...state, status: "idle" as const, blockReason: undefined, idleReason } : state;
-  const accepted = processHookEvent(before, eventName, input, sessionAlive);
+  const isEnd = isEndWhileIdle(state, eventName, input);
+  const accepted = isEnd ? null : processHookEvent(before, eventName, input, sessionAlive);
   const isPrompt = eventName === "UserPromptSubmit";
   const isScheduled = isPrompt && ((state.spawnedBy === "schedule" && !state.turn && !state.pastTurns)
     || (state.scheduledCommand !== undefined && input.prompt?.trim() === state.scheduledCommand));
   if (accepted && isPrompt) delete accepted.scheduledCommand;
   if (accepted && !isScheduled && isFromUser(eventName, input)) accepted.userAt = new Date().toISOString();
   if (refused.length > 0) deleteOpenRecords(state.handle, refused);
-  if (accepted) {
+  if (accepted || isEnd) {
     applyPromptEvent(state.handle, state.createdAt, {
       event: eventName as HookEvent, tool: input.tool_name, input: input.tool_input, response: input.tool_response,
       toolUseId: input.tool_use_id, agentId: input.agent_id, agentType: input.agent_type, cwd: input.cwd,
@@ -445,7 +445,8 @@ async function planOf({ transcript_path: path, turn_id: turn }: HookInput): Prom
 /** The last answer of the log can be one of an older turn: Claude writes the newest one a moment after
  * its Stop hook. No text is better than a wrong one. */
 async function closingOf(input: HookInput, isFailure: boolean): Promise<string | null> {
-  if (input.last_assistant_message?.trim()) return input.last_assistant_message;
+  const { last_assistant_message: text } = input;
+  if (typeof text === "string" && text.trim()) return text;
   if (!isFailure || !input.transcript_path) return null;
   const [{ lastFinalFromTranscript }, { isTurnRecord, turnEndOf }] = await Promise.all([import("./providers/output.ts"), import("./providers/turn-end.ts")]);
   let failure: string | null = null;

@@ -53,9 +53,6 @@ function readHeld({ handle, createdAt }: SessionState): BackgroundFile | null {
   return existsSync(path) ? parseBackgroundFile(readFileSync(path, "utf-8"), createdAt) : null;
 }
 
-export const runsSubagent = (state: SessionState): boolean =>
-  readHeld(state)?.tasks.some((task) => task.kind === "agent" && isRunning(task)) ?? false;
-
 const KINDS = new Map<unknown, BackgroundKind>([["shell", "shell"], ["monitor", "monitor"], ["subagent", "agent"]]);
 
 const MAX_ENDED = 50;

@@ -17,6 +17,8 @@ import {
 } from "../src/lib/core/agent/hook-event.ts";
 import { handleHookEvent } from "../src/commands/agent/hook-event.ts";
 import { writeState, readState, statePath } from "../src/lib/core/agent/session-state.ts";
+import { applyPromptEvent, readOpenPromptsSync } from "../src/lib/core/agent/prompt-store.ts";
+import { CODEX_PLAN } from "../src/lib/core/agent/prompts.ts";
 import { readOrigins } from "../src/lib/core/agent/origin-read.ts";
 
 /** One durable origin record, through the chunked reader the history window uses. */
@@ -901,13 +903,6 @@ describe("late events of a turn that is over", () => {
     for (const event of late) expect(processHookEvent(next, event.hook_event_name, event)).toBeNull();
   });
 
-  it.each([{ prompt_id: "A" }, { turn_id: "own-turn", prompt_id: undefined }])("the end of a tool of a subagent does not start an idle session, but its next call does: %o", (turn) => {
-    const state = play(["UserPromptSubmit", "A"], ["Stop", "A"]);
-    const send = (event: string) => processHookEvent(state, event, { ...turn, agent_id: "s1", tool_name: "Bash" });
-    for (const end of ["PostToolUse", "PostToolUseFailure"]) expect(send(end)).toBeNull();
-    expect(send("PreToolUse")).toMatchObject({ status: "processing" });
-  });
-
   it("ends with the Stop of its own turn, also of one that no prompt opened", () => {
     expect(play(["UserPromptSubmit", "A"], ["UserPromptSubmit", "B"], ["Stop", "B"]).status).toBe("idle");
     expect(play(["UserPromptSubmit", "A"], ["Stop", "A"], ["PreToolUse", "C"], ["Stop", "C"]).status).toBe("idle");
@@ -1089,6 +1084,37 @@ describe("Provider idle notice — Stop final message tail", () => {
   it("another thread does not keep the limit of the one before, and makes no news", () => {
     const next = applyHookEvent(makeState(LIMITED), "SessionStart", "another-thread", true)!;
     expect([next.idleReason, next.notice]).toEqual(["interrupted", undefined]);
+  });
+
+  it.each([{ prompt_id: "A" }, { turn_id: "own-turn" }])("the end of a tool of a subagent does not start an idle session, but its next call does: %o", async (turn) => {
+    const handle = "idle-parent";
+    writeState(makeState({ handle, status: "idle", idleReason: "interrupted", pastTurns: ["A"] }));
+    const send = async (hook_event_name: string) => {
+      await runHookEventForSession(readState(handle)!, hook_event_name, { hook_event_name, ...turn, agent_id: "s1", tool_name: "Bash", tool_use_id: "t" });
+      return readState(handle)!.status;
+    };
+    expect(await send("PostToolUse")).toBe("idle");
+    expect(await send("PostToolUseFailure")).toBe("idle");
+    expect(await send("PreToolUse")).toBe("processing");
+  });
+
+  it("the end of an allowed tool of a subagent closes its request, also behind an open plan of Codex", async () => {
+    const handle = "plan";
+    writeState(makeState({ handle, provider: "codex", status: "blocked", blockReason: "permission" }));
+    const { createdAt } = readState(handle)!;
+    applyPromptEvent(handle, createdAt, { event: "Stop", tool: CODEX_PLAN, input: { plan: "1. Go" }, toolUseId: "p" });
+    const tool = { agent_id: "s1", agent_type: "worker", tool_name: "Bash", tool_use_id: "t", tool_input: { command: "echo x" } };
+    const open = () => readOpenPromptsSync(handle, createdAt).open.map((record) => record.tool);
+    for (const event of ["PreToolUse", "PermissionRequest"]) await runHookEventForSession(readState(handle)!, event, { hook_event_name: event, ...tool });
+    expect(open()).toEqual([CODEX_PLAN, "Bash"]);
+    await runHookEventForSession(readState(handle)!, "PostToolUse", { hook_event_name: "PostToolUse", ...tool });
+    expect(open()).toEqual([CODEX_PLAN]);
+  });
+
+  it("a closing message that is no text does not hold the Stop up", async () => {
+    writeState(makeState({ handle: "odd", status: "processing" }));
+    await runHookEventForSession(readState("odd")!, "Stop", { hook_event_name: "Stop", last_assistant_message: [{ text: "x" }] as never });
+    expect([readState("odd")!.status, readState("odd")!.notice]).toEqual(["idle", undefined]);
   });
 
   it("StopFailure of a subagent keeps its parent at work", async () => {

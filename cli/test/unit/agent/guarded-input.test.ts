@@ -919,24 +919,35 @@ describe("a Stop", () => {
 
     describe("while only a subagent works in the background", () => {
       const answer = { type: "assistant", message: { stop_reason: "end_turn", content: [{ type: "text", text: "started" }] } };
-      const runAlone = (tasks: object[], record: object = answer) => {
-        run({ ...CASES[0]!, before: record });
+      const runAlone = (tasks: object[], record: object = {}) => {
+        run(CASES[0]!);
+        writeFileSync(at(CASES[0]!.log), lines(answer, record));
         writeState({ ...RUNS, turn: undefined });
         mkdirSync(at("running/worker"), { recursive: true });
         writeFileSync(at("running/worker/background.json"), JSON.stringify({ createdAt: RUNS.createdAt, logId: "s", isComplete: true, tasks }));
       };
       const agent = { id: "a", kind: "agent", since: { size: 0, time: 0 } };
 
-      it("says so, and presses no key: a second Escape opens the rewind dialog", async () => {
-        runAlone([agent]);
+      it.each([["its turn ended", {}], ["a Stop ended its turn", CASES[0]!.end]])("says so when %s, and presses no key: a second Escape opens the rewind dialog", async (_, record) => {
+        runAlone([agent], record);
         await expect(interrupt("worker")).rejects.toMatchObject({ code: "CONFLICT", message: expect.stringContaining("only a subagent works") });
         expect(recorded("keys")).toEqual([]);
       });
 
+      it("stops a `/compact`, and a turn whose first paint comes after the first look", async () => {
+        runAlone([agent]);
+        writeState({ ...RUNS, turn: undefined, compacting: true });
+        expect((await interrupt("worker")).interrupted).toBe(true);
+        runAlone([agent]);
+        showAfter("capture", screen("box/claude-busy-wide"));
+        expect((await interrupt("worker")).interrupted).toBe(true);
+      });
+
       it.each([
-        ["no subagent runs", [{ ...agent, since: null }, { ...agent, kind: "shell" }], answer, "box/claude-empty-wide"],
+        ["no subagent runs", [{ ...agent, since: null }, { ...agent, kind: "shell" }], {}, "box/claude-empty-wide"],
+        ["the subagent was stopped", [agent], { type: "queue-operation", operation: "enqueue", timestamp: "2026-12-23T00:00:09.000Z", content: "<task-notification>\n<task-id>a</task-id>\n<status>killed</status>\n</task-notification>" }, "box/claude-empty-wide"],
         ["the log shows a new prompt", [agent], CASES[0]!.before, "box/claude-empty-wide"],
-        ["the screen shows work", [agent], answer, "box/claude-busy-wide"],
+        ["the screen shows work", [agent], {}, "box/claude-busy-wide"],
       ])("stops as always when %s", async (_, tasks, record, name) => {
         runAlone(tasks, record);
         show(screen(name));
