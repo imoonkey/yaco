@@ -135,7 +135,7 @@ it('an Enter for the candidates of an IME does not end a rename', () => {
   fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', isComposing: true })
   expect(onRename).not.toHaveBeenCalled()
   fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
-  expect(onRename).toHaveBeenCalled()
+  expect(onRename).toHaveBeenCalledWith('voi-ce')
 })
 
 describe('SessionItem — the worktree', () => {

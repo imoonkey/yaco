@@ -2,7 +2,7 @@
  * of the box. -> See: `doc/main/cli/providers.md#input-box` */
 
 import { stripAnsi } from "../model.ts";
-import { displayWidth, showsText, WRAP_SLACK } from "./screen-text.ts";
+import { CLAUDE_SIDE_HINT, displayWidth, showsText, WRAP_SLACK } from "./screen-text.ts";
 
 export interface InputBox {
   text: string;
@@ -45,7 +45,6 @@ const CLAUDE_AGENTS_HINT = /^❯\s+describe a task for a new session/;
 const CLAUDE_AGENTS_FOOTER = /(^|· )enter to create( ·|$)/;
 
 /** The last row of the side question (`/btw`) while it has the keys, beside or above the box. */
-const CLAUDE_SIDE_HINT = /│ {2,}esc to (?:go back|stop) · ctrl\+x/;
 const CLAUDE_SIDE_ROWS = 3;
 
 function findClaudeBox(lines: string[]): { start: number; end: number } | null {

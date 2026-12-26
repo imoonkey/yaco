@@ -129,7 +129,7 @@ export function SessionItem({
 
   const commitRename = () => {
     setRenaming(false)
-    const trimmed = renameValue.trim()
+    const trimmed = renameValue.trim().replace(/\s+/g, '-')
     if (trimmed && trimmed !== session.name && onRename) {
       onRename(trimmed)
     }

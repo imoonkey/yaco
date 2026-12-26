@@ -229,6 +229,17 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     updateChatSession(name, () => ({ draft: '' }))
     if (!await onCommand(own)) updateChatSession(name, s => ({ draft: giveBack(draft, s.draft) }))
   }
+  const disabled = ended || !page || !ACCEPTS_TEXT.has(status)
+  const isBusy = !current || sending || stopping
+  /** The draft at an Enter during a Stop. It goes out after it, if it is still the draft. */
+  const early = useRef<{ draft: string; images: typeof images } | null>(null)
+  useEffect(() => {
+    if (stopping) return
+    const wanted = early.current
+    early.current = null
+    if (wanted?.draft === draft && wanted.images === images && uploading === 0 && held === null && !isBusy && !disabled) void submit()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the end of the wait sends
+  }, [stopping])
   const latestSend = useRef(send)
   useEffect(() => { latestSend.current = send })
   const answer = useCallback((text: string) => void latestSend.current(text), [])
@@ -284,6 +295,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
         return { sent: s.page ? unsettled(sent, s.page) : sent }
       })
       setError(`${refused ? 'Cannot edit it' : 'Not confirmed'}: ${errorText(e)}`)
+      early.current = null
     } finally {
       updateChatSession(owner.name, () => ({ stopping: false }))
     }
@@ -315,6 +327,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
       const reason = `${e instanceof NoAnswerError ? 'Not confirmed' : 'Could not stop'}: ${errorText(e)}`
       if (e instanceof ApiError && e.status === 409) await refuse(reason, 'The agent was not stopped.')
       else setError(reason)
+      early.current = null
     } finally {
       updateChatSession(owner.name, () => ({ stopping: false }))
     }
@@ -325,7 +338,6 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
   const takeSuggestion = suggestion === null ? null : () => dictate(name, suggestion)
 
   const mode = useMode(name, page?.context.mode, session.statusEnteredAt ?? '', visible && !ended && page !== null)
-  const disabled = ended || !page || !ACCEPTS_TEXT.has(status)
   const drop = useFileDrop(name, !disabled && openAgent === null)
   const alert = error ?? imageError
   const hasQuestion = useMemo(() => page !== null && openQuestion(page.items) !== null, [page])
@@ -377,13 +389,13 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
           images={images}
           uploading={uploading}
           items={page?.items ?? NO_ITEMS}
-          onSend={() => void submit()}
+          onSend={() => { if (stopping) early.current = { draft, images }; else if (!isBusy) void submit() }}
           onStop={working ? () => void stop() : null}
           onTab={takeSuggestion}
-          stopDisabled={!current || sending || stopping || stoppedAt === stateKey}
+          stopDisabled={isBusy || stoppedAt === stateKey}
           disabled={disabled}
           typeAhead={page !== null && status === 'blocked'}
-          sending={!current || sending || stopping}
+          sending={isBusy}
           placeholder={status === 'blocked' ? 'Answer the agent first' : 'Message'}
           status={suggestion !== null && takeSuggestion
             ? <SuggestedReply text={suggestion} onTake={takeSuggestion} tabKey={!isMobile} />

@@ -21,14 +21,14 @@ export function noticeContent(item: AttentionItem): string {
  * `noticeContent`. */
 const NOTICE_DISPLAY_MAX = 200
 export function noticeDisplay(item: AttentionItem): string {
-  const text = noticeContent(item)
+  const text = item.answer ?? noticeContent(item)
   const cps = [...text]
   if (cps.length <= NOTICE_DISPLAY_MAX) return text
   return `${cps.slice(0, NOTICE_DISPLAY_MAX).join('')}…`
 }
 
 export function alertParts(item: AttentionItem): { state: string; text: string } {
-  const text = item.answer ?? noticeDisplay(item)
+  const text = noticeDisplay(item)
   const isPlainTurn = item.title === 'Your turn' || item.title === 'Replied'
   return isPlainTurn ? { state: text ? '' : 'Your turn', text } : { state: stateLabel(item), text }
 }

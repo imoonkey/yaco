@@ -181,13 +181,23 @@ function asDrawn(items: ChatItem[], above: ChatItem[]): ChatItem[] {
   })
 }
 
-/** Without what was taken back or rewound. For drawing only: a left record still proves that a
+/** Yaco types them too. The notice of what one did follows it. */
+const OWN_COMMAND = /^\/(model|rename)(\s|$)/
+const ITS_NOTICE = /^(Kept model as|Set model to|Session renamed to:) /
+const NOTHING_CHANGED = /^Kept model as /
+
+/** Without what was taken back or rewound, and without the commands of the session itself. For drawing only: a left record still proves that a
  * sent message arrived. */
 export function liveItems(items: ChatItem[]): ChatItem[] {
   const live: ChatItem[] = []
   for (const item of items) {
     const { kind, leaves } = item
     if (leaves !== undefined) while (live.length > 0 && offsetOf(live.at(-1)!) >= leaves) live.pop()
+    const before = live.at(-1)
+    if (kind === 'notice' && ITS_NOTICE.test(item.text) && before?.kind === 'user' && OWN_COMMAND.test(before.text)) {
+      live.pop()
+      if (NOTHING_CHANGED.test(item.text)) continue
+    }
     if (kind !== 'branch') live.push(item)
   }
   return live
@@ -529,7 +539,7 @@ export function visibleTail(page: ChatPage, sent: SentMessage[], preview: LiveTe
   sent: SentMessage[]; preview: LiveText | null; hasNew: boolean
 } {
   if (!frozen) return { sent, preview, hasNew: false }
-  const logged = page.items.some(item => !isHidden(item) && !isAside(item) && offsetOf(item) >= frozen.end)
+  const logged = liveItems(page.items).some(item => !isHidden(item) && !isAside(item) && offsetOf(item) >= frozen.end)
   const written = preview !== null && preview.text !== frozen.preview?.text
   const sentSince = sent.some(({ id }) => !frozen.sent.some(held => held.id === id))
   const kept = frozen.sent.filter(held => sent.some(({ id }) => id === held.id) || !wentBack(held, page))

@@ -52,7 +52,8 @@ export function Composer({
   const { picker, ...pickerInput } = usePicker(handle, draft, !disabled)
   const recallPrompt = usePromptHistory(handle, draft, items)
   const listId = useId()
-  const canSend = !disabled && !sending && uploading === 0 && (draft.trim() !== '' || images.length > 0)
+  const isComplete = !disabled && uploading === 0 && (draft.trim() !== '' || images.length > 0)
+  const canSend = isComplete && !sending
 
   const fitHeight = useCallback(() => {
     const input = inputRef.current!
@@ -101,7 +102,7 @@ export function Composer({
     }
     if (e.key !== 'Enter' || e.shiftKey || composing || !enterSends) return
     e.preventDefault()
-    if (canSend) onSend()
+    if (isComplete) onSend()
   }
 
   return (

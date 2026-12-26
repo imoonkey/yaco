@@ -1,5 +1,7 @@
 /** -> See: `doc/main/cli/prompts.md#dialogs` */
 
+import { stripAnsi } from "../model.ts";
+
 export interface Wrapped {
   rows: string[];
   limit: number;
@@ -13,6 +15,29 @@ export function displayWidth(text: string): number {
   let width = 0;
   for (const char of text) width += WIDE.test(char) ? 2 : ZERO.test(char) ? 0 : 1;
   return width;
+}
+
+/** This pane, not the dialog, has the keys. */
+export const CLAUDE_SIDE_HINT = /│ {2,}esc to (?:go back|stop) · ctrl\+x/;
+const PANE_EDGE = "│";
+const ESCAPES = /\x1b\[[\d;:?]*[A-Za-z]/g;
+
+/** Claude shows the changed files in a pane beside a dialog, with an edge in each row. No column is
+ * counted: a command can have an edge of its own, and characters of a width that nobody knows. So
+ * the rows are cut from the last one up to the first with more than the edge of the pane. A command
+ * of several lines has a bar at its start. The colors stay: tmux writes only what changes. */
+export function withoutSidePane(rawLines: string[]): string[] {
+  const isBeside = (raw: string) => {
+    const text = stripAnsi(raw).replace(/^ {1,2}│/, "");
+    return text.includes(PANE_EDGE) && text.indexOf(PANE_EDGE) === text.lastIndexOf(PANE_EDGE);
+  };
+  const start = rawLines.findLastIndex((raw) => !isBeside(raw)) + 1;
+  const beside = rawLines.slice(start);
+  if (beside.length === 0 || beside.some((raw) => CLAUDE_SIDE_HINT.test(stripAnsi(raw)))) return rawLines;
+  return [...rawLines.slice(0, start), ...beside.map((raw) => {
+    const edge = raw.lastIndexOf(PANE_EDGE);
+    return raw.slice(0, edge) + (raw.slice(edge).match(ESCAPES) ?? []).join("");
+  })];
 }
 
 /** At the end of a row the TUI can have dropped one space or moved it to the next row, but only

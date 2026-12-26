@@ -1337,6 +1337,37 @@ it('a Stop and a send wait for each other', async () => {
   expect(screen.getByRole('alert').textContent).toMatch(/holds unsent text/)
 })
 
+describe('an Enter while a Stop is on its way', () => {
+  let stopped: { resolve(answer: { inputHeld: boolean }): void; reject(error: Error): void }
+  beforeEach(async () => {
+    api.interruptSession.mockReturnValue(new Promise((resolve, reject) => { stopped = { resolve, reject } }))
+    mount({ status: 'processing' })
+    await tick()
+    fireEvent.click(button('Stop'))
+    type('go on with b')
+    enter()
+    expect(api.sendToSession).not.toHaveBeenCalled()
+  })
+
+  it('sends the message once the agent has stopped', async () => {
+    stopped.resolve({ inputHeld: false })
+    await tick()
+    expect(api.sendToSession.mock.calls).toEqual([['a-1', 'go on with b', []]])
+    expect(input().value).toBe('')
+  })
+
+  it.each([
+    ['the terminal holds other text', () => stopped.resolve({ inputHeld: true })],
+    ['the Stop fails', () => stopped.reject(new ApiError(500, { error: 'no pane' }))],
+    ['the user writes on', () => { type('go on with b and c'); stopped.resolve({ inputHeld: false }) }],
+  ])('sends nothing when %s', async (_, end) => {
+    end()
+    await tick()
+    expect(api.sendToSession).not.toHaveBeenCalled()
+    expect(input().value).toContain('go on with b')
+  })
+})
+
 it('what waited at such a Stop is not Queued any more, also after a reload', async () => {
   api.interruptSession.mockResolvedValue({ inputHeld: true })
   mount({ status: 'processing' })
