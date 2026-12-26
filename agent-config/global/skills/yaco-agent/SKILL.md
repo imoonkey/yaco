@@ -150,8 +150,8 @@ yaco agent send <handle> "/compact <task · decisions made · next step>" --json
 ```
 
 `/compact` queues until the turn ends, while an ordinary message lands *inside* the running
-turn: prompt a worker again only once it is idle after compacting, and compact yourself as
-the last action of a turn — nothing queued behind it resumes you.
+turn. So compact an idle worker, and send its next order right after: it waits for the end of the
+compaction. Compact yourself as the last action of a turn: nothing queued behind it resumes you.
 
 ## Navigating message history
 
