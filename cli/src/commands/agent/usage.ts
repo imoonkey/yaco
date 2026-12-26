@@ -90,7 +90,7 @@ function windowLabel(window: UsageWindow): string {
   return window.scope ? `${window.window} · ${window.scope}` : window.window;
 }
 
-function relative(fromMs: number, toMs: number): string {
+export function relative(fromMs: number, toMs: number): string {
   const totalMins = Math.round((toMs - fromMs) / 60_000);
   if (totalMins <= 0) return "now";
   const days = Math.floor(totalMins / 1440);

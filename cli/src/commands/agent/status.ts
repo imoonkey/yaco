@@ -11,6 +11,11 @@ import { resolveClaudeLogPath, turnStateFromTranscript, type TranscriptTurnState
 import { readContextLeft } from "../../lib/core/agent/providers/context-left.ts";
 import { claudeJobOf } from "../../lib/core/agent/claude-job.ts";
 import { getProvider, hasProvider, listProviders } from "../../lib/core/agent/providers/index.ts";
+import { readLastTurn } from "../../lib/core/agent/providers/last-turn.ts";
+import type { BackgroundCount } from "../../lib/core/agent/background.ts";
+import { isParentOf } from "../../lib/core/agent/projection.ts";
+import { noSession } from "./no-session.ts";
+import { relative } from "./usage.ts";
 import { recordOriginIfResolved } from "../../lib/core/agent/origin.ts";
 import { followAsks } from "../../lib/core/agent/follow-asks.ts";
 import { readState, updateState, isStale, deleteSession, followParentSession, hasEnded, cleanupOrphans, listStateHandles, listByPath, statePath } from "../../lib/core/agent/session-state.ts";
@@ -336,6 +341,8 @@ export async function status(name: string, { reconcile = false } = {}): Promise<
 interface ListOptions {
   all?: boolean;
   path?: string;
+  /** The sessions that this one started, in each folder. */
+  childrenOf?: string;
   /** Also delete dead sessions and store corrections. Without it `list` only reads. */
   reconcile?: boolean;
 }
@@ -355,11 +362,32 @@ function deriveProject(sessionPath: string, projects: ProjectRef[]): ProjectRef 
     ?? { name: basename(sessionPath) || sessionPath, path: sessionPath };
 }
 
-export async function list(options: ListOptions = {}): Promise<WithContext<AgentSessionRow>[]> {
+const allStates = () => listStateHandles().map(h => readState(h)).filter(Boolean) as SessionState[];
+
+function childrenOf(handle: string): SessionState[] {
+  validateName(handle);
+  const lead = readState(handle);
+  if (!lead) throw noSession(handle);
+  return allStates().filter((session) => isParentOf(lead, session));
+}
+
+/** `background` is there only for an idle child, and absent when nobody knows it. */
+type ListRow = WithContext<AgentSessionRow> & { background?: BackgroundCount };
+
+async function withBackground(row: ListRow, session: RuntimeSessionState): Promise<ListRow> {
+  if (session.status !== "idle") return row;
+  try {
+    const { background } = await readLastTurn(session as SessionState);
+    return { ...row, ...(background && { background }) };
+  } catch {
+    return row; // Not known, as `contextLeft`: a log that cannot be read must not hide the children.
+  }
+}
+
+export async function list(options: ListOptions = {}): Promise<ListRow[]> {
   const filterPath = options.path ?? (options.all ? undefined : process.cwd());
-  const sessions = filterPath
-    ? listByPath(filterPath)
-    : listStateHandles().map(h => readState(h)).filter(Boolean) as SessionState[];
+  const sessions = options.childrenOf !== undefined ? childrenOf(options.childrenOf)
+    : filterPath ? listByPath(filterPath) : allStates();
 
   const probe = snapshotTmuxProbe();
 
@@ -378,14 +406,16 @@ export async function list(options: ListOptions = {}): Promise<WithContext<Agent
   );
 
   const projects = knownProjects();
-  const rows: Promise<WithContext<AgentSessionRow>>[] = [];
+  const rows: Promise<ListRow>[] = [];
   for (const session of liveSessions) {
     const resolved = options.reconcile
       ? await reconcileSession(session.handle, probe)
       : await resolveSession(session.handle, probe);
     if (!resolved) continue;
     const row = toSessionRow(resolved, deriveProject(resolved.sessionPath, projects));
-    if (row) rows.push(options.reconcile ? Promise.resolve(row) : withContext(row, resolved));
+    if (!row) continue;
+    const shown: Promise<ListRow> = options.reconcile ? Promise.resolve(row) : withContext(row, resolved);
+    rows.push(options.childrenOf === undefined ? shown : shown.then((it) => withBackground(it, resolved)));
   }
 
   return Promise.all(rows);
@@ -424,4 +454,23 @@ export function renderList(rows: WithContext<AgentSessionRow>[], unmanaged: Unma
     }),
     ...unmanaged.map(({ name, project }) => `${name.padEnd(30)} ${"not managed".padEnd(12)} ${project}`),
   ].join("\n");
+}
+
+const WORDS_MAX = 200;
+
+function backgroundText(background: BackgroundCount | undefined): string {
+  if (!background) return "";
+  const running = Object.entries(background).map(([kind, count]) => `${count} ${kind}${count === 1 ? "" : "s"}`);
+  return running.join(", ") || "nothing runs";
+}
+
+export function renderChildren(rows: ListRow[], nowMs = Date.now()): string {
+  if (rows.length === 0) return "No live children.";
+  return rows.map((row) => {
+    const since = row.statusEnteredAt ? relative(Date.parse(row.statusEnteredAt), nowMs) : "";
+    const context = row.contextLeft === undefined ? "" : `${row.contextLeft}% left`;
+    const details = [since, context, backgroundText(row.background), asks(row), limit(row)].filter(Boolean).join("  ");
+    const words = row.status === "idle" && row.idleReason !== "limit" && row.notice ? `\n    ${clampNotice(row.notice, WORDS_MAX)}` : "";
+    return `${row.name.padEnd(30)} ${row.status.padEnd(12)} ${details}${words}`;
+  }).join("\n");
 }
