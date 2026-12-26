@@ -117,7 +117,7 @@ One small file for each call that runs, written by the same hooks (`live-store.t
 ### Background work
 
 ```
-${YACO_HOME:-~/.yaco}/running/<handle>/background.json    { createdAt, logId, isComplete, tasks: [{ id, kind, since: { size, time }, description?, command? }] }
+${YACO_HOME:-~/.yaco}/running/<handle>/background.json    { createdAt, logId, isComplete, tasks: [{ id, kind, since: { size, time }, description?, command? }], refused? }
 ```
 
 The shells, monitors and subagents that Claude runs in the background, and the [shells of Codex](#shells-of-codex). The hooks tell what starts, and the log tells what ends. So the hooks keep a list (`background-store.ts`), and a reader takes from it what has its end in the log (`readBackground`, `background.ts`). `since` is the size of the log and the time when the task was known to run. The reader looks from 2 MB before that size, because a hook runs a moment after its event; for an agent, which can end more than once, the time says whether an end is the last one.
@@ -147,7 +147,7 @@ Codex leaves a command that takes long in the background, and a command also goe
 | `PreToolUse` of `Bash` | add the call |
 | `PostToolUse` of `Bash` | remove it |
 | `UserPromptSubmit`, `Stop` | remove what has its end in the log, and set `since` to now, so that no reader looks far back. With more than 32 MB since then all are dropped |
-| `Stop` | a call that a hook of the user refused has no `PostToolUse` and no record. So `refused` is what the list has more than the terminal says ("2 background terminals running", `codex-terminals.ts`), and the reader takes it off. Behind a dialog or in a narrow pane the terminal says nothing, and `refused` stays. Nothing says which call it was, so the list behind the count can have one row more than the count |
+| `Stop` | a call that a hook of the user refused has no `PostToolUse` and no record. So `refused` is what the list has more than the terminal says ("2 background terminals running", `codex-terminals.ts`), and the reader takes it off. Behind a dialog or in a narrow pane the terminal says nothing, and `refused` stays. Nothing says which call it was, so the list behind the count can have more rows than the count: one for each refused call |
 | an event of a subagent | nothing: its commands are in its own log |
 
 `readBackground` does not count the running tools of the open turn, which the working row shows. After a Stop of the user the status is late by some seconds, so a `turn_aborted` of that turn in the log ends it here too.

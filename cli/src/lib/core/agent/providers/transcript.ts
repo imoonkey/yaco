@@ -46,7 +46,7 @@ export interface PageContext extends Omit<SessionContext, "cwd"> {
   compacting?: boolean;
   place?: SessionPlace | null;
   background?: BackgroundCount | null;
-  /** What `background` counts. */
+  /** The tasks behind `background`; for Codex also refused calls. */
   running?: BackgroundWork["running"] | null;
 }
 
