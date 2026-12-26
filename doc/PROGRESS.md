@@ -13,6 +13,12 @@
 - **Fix:** an open page stopped when a newer server sent a permission of a kind that the page does not know. It shows "Open Terminal" and says that a reload helps.
 - -> See: [state.md](main/app/frontend/state.md), [server.md](main/app/backend/server.md#writes-that-lose-their-answer)
 
+## 2026-12-25: One look at the sessions that an agent leads
+
+- `yaco agent list --children [<name>]`: the sessions that you, or `<name>`, started, in each folder. It shows how long each one rests, what still runs in the background or "nothing runs", its context and its last words. In 7 days leading agents looked at two or more sessions with a loop of `status`, `messages` and `capture` in 603 calls, and `list` did not say if an idle worker waits for its own job.
+- The skill `yaco-agent`: after a `/compact` to an idle worker its next order can follow at once.
+- -> See: [state-contract.md](main/cli/state-contract.md#yaco-agent-list---all---path-path---children-handle---reconcile---json)
+
 ## 2026-12-25: Take a message back, choose the model
 
 - A prompt of Claude that is stopped before its first output is in the draft again. "Edit" on a message that waits brings all that wait back (`yaco agent take-back`). When the terminal keeps the text, Chat says so and the message stays.

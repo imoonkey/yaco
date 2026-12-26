@@ -23,7 +23,7 @@ import { capture } from "./capture.ts";
 import { kill, killAll } from "./kill.ts";
 import { markCrashed } from "./mark-crashed.ts";
 import { rename } from "./rename.ts";
-import { status, renderStatus, list, renderList, listUnmanaged } from "./status.ts";
+import { status, renderStatus, list, renderChildren, renderList, listUnmanaged } from "./status.ts";
 import { whoami } from "./whoami.ts";
 import { HISTORY_USAGE, parseHistoryArgs, queryHistory, renderHistory } from "./history.ts";
 import { runSummaries } from "./summaries.ts";
@@ -72,6 +72,8 @@ const USAGE = `  yaco agent start <provider> ["prompt"] [-n|--name <handle>] [--
   yaco agent capture <name> [--lines <n>] [--strip-ansi true|false]
   yaco agent list [--all] [--path <p>] [--reconcile] [--json]
                                                 (live sessions only; \`history\` has those that ended too)
+  yaco agent list --children [<name>] [--json]  (the sessions that you, or <name>, started: how long each one rests,
+                                                 what still runs in the background, and its last words)
   yaco agent status [<name> [--reconcile]] [--json]   (without a name: as list)
   yaco agent whoami [--json]
   yaco agent history [--path <project-path>|--all] [--since <when>] [--grep <text>] [--limit <n>] [--json]
@@ -145,6 +147,7 @@ interface ParsedSubArgs {
   positional: string[];
   options: {
     all: boolean;
+    children: boolean;
     wait: boolean;
     timeoutMs?: number;
     lines?: number;
@@ -168,6 +171,7 @@ interface ParsedSubArgs {
 function emptyOpts(): ParsedSubArgs["options"] {
   return {
     all: false,
+    children: false,
     wait: false,
     stripAnsi: true,
     json: false,
@@ -213,7 +217,7 @@ const SUB_FLAGS = {
   continue: ["--all"],
   capture: ["--lines", "--strip-ansi", "--wait"],
   kill: ["--all", "--if-unused"],
-  list: ["--all", "--path", "--reconcile"],
+  list: ["--all", "--children", "--path", "--reconcile"],
   status: ["--reconcile"],
   whoami: [],
   summaries: ["--path"],
@@ -247,6 +251,7 @@ function parseSubArgs(sub: keyof typeof SUB_FLAGS, argv: string[]): ParsedSubArg
     switch (flag) {
       case "--json": options.json = true; break;
       case "--all": options.all = true; break;
+      case "--children": options.children = true; break;
       case "--if-unused": options.ifUnused = true; break;
       case "--wait": options.wait = true; break;
       case "--stdin": options.stdin = true; break;
@@ -271,6 +276,16 @@ function parseSubArgs(sub: keyof typeof SUB_FLAGS, argv: string[]): ParsedSubArg
 async function runList({ json, all, path, reconcile }: ParsedSubArgs["options"], opts: { json: boolean }): Promise<Result<unknown>> {
   const rows = await list({ all, path, reconcile });
   return dual(json || opts.json, rows, () => renderList(rows, all ? listUnmanaged(rows) : []));
+}
+
+async function runChildren({ positional, options }: ParsedSubArgs, opts: { json: boolean }): Promise<Result<unknown>> {
+  if (positional.length > 1 || options.all || options.path !== undefined || options.reconcile) {
+    throw new CliError(ErrCode.USAGE, "yaco agent list --children [<name>] [--json]");
+  }
+  const lead = positional[0] ?? (await whoami())?.handle;
+  if (!lead) throw new CliError(ErrCode.USAGE, "yaco agent list --children needs a name here: no agent calls it");
+  const rows = await list({ childrenOf: lead });
+  return dual(options.json || opts.json, rows, () => renderChildren(rows));
 }
 
 /** Before `--` yaco takes only its own flags; all others also go to the provider. */
@@ -657,7 +672,7 @@ export async function handleAgent(
           "yaco agent list: --all and --path are mutually exclusive",
         );
       }
-      return runList(parsed.options, opts);
+      return parsed.options.children ? runChildren(parsed, opts) : runList(parsed.options, opts);
     }
 
     case "status": {

@@ -88,8 +88,8 @@ an agent is a teammate's, never the user's approval.
 - **`CONFLICT`** sent nothing (from a wait: see below): the target has unsent text or an open dialog. Leave the text to its
   author and try again after a minute, 3 times at most; then end your turn with the message as your
   answer. If the error says that the text can be in the terminal, do not send it again.
-- **A silent worker.** Before you end a turn with reports open, set one timer of an hour, then look
-  for your workers in `yaco agent list --all`. Idle is not done: ask an idle worker once, and handle
+- **A silent worker.** Before you end a turn with reports open, set one timer of an hour, then
+  `yaco agent list --children`. Idle is not done: ask a worker where nothing runs once, and handle
   a crashed or blocked one. No timer wakes Codex: it runs a `sleep` in the foreground instead.
 
 ## Waiting for a one-shot answer
@@ -116,14 +116,8 @@ To start sessions at set times, use `yaco schedule` (`--help`), only when the us
 ## Listing and inspecting
 
 ```bash
-# List sessions for a project (defaults to the current folder)
-yaco agent list
-yaco agent list --path <project-path>
-
-# List every session across all projects
-yaco agent list --all
-
-# Inspect a single session by handle
+yaco agent list --children              # yours: how long each one rests, what still runs, its last words
+yaco agent list                         # of the current folder; or --path <project-path>, or --all
 yaco agent status <handle>
 ```
 
@@ -156,8 +150,8 @@ yaco agent send <handle> "/compact <task · decisions made · next step>" --json
 ```
 
 `/compact` queues until the turn ends, while an ordinary message lands *inside* the running
-turn: prompt a worker again only once it is idle after compacting, and compact yourself as
-the last action of a turn — nothing queued behind it resumes you.
+turn. So compact an idle worker, and send its next order right after: it waits for the end of the
+compaction. Compact yourself as the last action of a turn: nothing queued behind it resumes you.
 
 ## Navigating message history
 
