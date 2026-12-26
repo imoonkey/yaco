@@ -46,6 +46,19 @@ export const SERVER_HAS_SESSION = ["set-option", "-sF", "exit-empty", "#{@yaco-e
 
 const IS_AGENT_FORMAT = "#{m:*/agent-wrapper.sh*,#{pane_start_command}}";
 
+export const KILL_SERVER = "kill-server-and-agents";
+const REFUSAL = `refused: agents of yaco run on this tmux server. To end it with all of them: tmux ${KILL_SERVER}. ` +
+  "For a server of your own, name its socket: env -u TMUX tmux -S <socket> kill-server";
+/** On the default socket only: another one belongs to who made it. */
+const HAS_AGENTS = "#{&&:#{||:#{m:/tmp/tmux-[0-9]*/default,#{socket_path}},#{m:/private/tmp/tmux-[0-9]*/default,#{socket_path}}}," +
+  `#{S:#{?${IS_AGENT_FORMAT},1,}}}`;
+/** For `source-file`. An alias is the whole word, so each abbreviation that tmux takes has its own. */
+export const GUARD_SERVER = [
+  ...["kill-server", "kill-serve", "kill-serv", "kill-ser"].map(name =>
+    `${name}=if-shell -F "${HAS_AGENTS}" { display-message -p "${REFUSAL}" ; run-shell "exit 1" } { kill-server }`),
+  `${KILL_SERVER}=kill-server`,
+].map((alias, i) => `set-option -s command-alias[${900 + i}] '${alias}'\n`).join("");
+
 /** Without `=`, `foo` also finds `foo-2`. */
 export const paneTarget = (handle: string, pane?: string): string => `=${handle}:${pane ? `.${pane}` : ""}`;
 

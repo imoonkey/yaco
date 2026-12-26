@@ -351,6 +351,8 @@ const EXPECTED: Record<string, ExpectedExport> = {
     names: {
       "src/lib/core/agent/tmux-escape.ts": [
         "ESCAPE_UNIT_PREFIX",
+        "GUARD_SERVER",
+        "KILL_SERVER",
         "LIST_SESSIONS",
         "OPT_OUT_FORMAT",
         "SERVER_HAS_SESSION",

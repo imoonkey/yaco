@@ -1,7 +1,7 @@
 import { execFileSync, execSync, spawnSync } from "child_process";
 import { readFileSync } from "fs";
 import { basename } from "path";
-import { cgroupEscapePrefix, cgroupLeaf, LIST_SESSIONS, needsCgroupEscape, paneTarget, parseSessions, SERVER_HAS_SESSION, START_SERVER, tmuxFolder, type TmuxSession } from "./tmux-escape.ts";
+import { cgroupEscapePrefix, cgroupLeaf, GUARD_SERVER, LIST_SESSIONS, needsCgroupEscape, paneTarget, parseSessions, SERVER_HAS_SESSION, START_SERVER, tmuxFolder, type TmuxSession } from "./tmux-escape.ts";
 import { hasEnded, readState } from "./session-state.ts";
 import type { SessionState } from "./model.ts";
 import { readProcesses, type ProcessInfo } from "./processes.ts";
@@ -200,7 +200,7 @@ const FOCUS_EVENTS = ["if-shell", "-F", "#{m|r:^(next-)?(3[.]([89]|[1-9][0-9])|[
 
 function setSessionOptions(handle: string): void {
   const target = agentTarget(handle);
-  execTmux([...SESSION_OPTIONS.flatMap(([name, value]) => ["set-option", "-t", target, name, value, ";"]), ...FOCUS_EVENTS]);
+  execTmux([...SESSION_OPTIONS.flatMap(([name, value]) => ["set-option", "-t", target, name, value, ";"]), ...FOCUS_EVENTS, ";", "source-file", "-"], GUARD_SERVER);
 }
 
 function oscHex(code: string, rgb: string): string {

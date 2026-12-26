@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSession, isTmuxAvailable } from "../../../src/lib/core/agent/tmux.ts";
+import { KILL_SERVER } from "../../../src/lib/core/agent/tmux-escape.ts";
 
 // As the default socket, with the number of a user that does not exist.
 const folder = `/tmp/tmux-9${process.pid}000000`;
@@ -21,6 +22,7 @@ beforeEach(() => {
   use(join(folder, "default"));
 });
 afterEach(() => {
+  run(KILL_SERVER);
   run("kill-server");
   vi.unstubAllEnvs();
   for (const dir of [root, folder]) rmSync(dir, { recursive: true, force: true });
@@ -31,6 +33,28 @@ function use(path: string): void {
 }
 
 describe.skipIf(!isTmuxAvailable())("the tmux server", () => {
+  it.each(["kill-server", "kill-serve", "kill-serv", "kill-ser"])("refuses %s while an agent runs on it, and says how to end it", (command) => {
+    agent("a");
+    const { status, stdout } = run(command);
+    expect([status, isAlive()]).toEqual([1, true]);
+    expect(stdout).toContain(`tmux ${KILL_SERVER}`);
+    expect(run(KILL_SERVER).status).toBe(0);
+    expect(isAlive()).toBe(false);
+  });
+
+  it("ends as before when no agent is left on it", () => {
+    agent("a");
+    run("new-session", "-d", "-s", "mine", "sleep 300");
+    run("kill-session", "-t", "=a");
+    expect([run("kill-server").status, isAlive()]).toEqual([0, false]);
+  });
+
+  it("ends as before on another socket", () => {
+    use(join(root, "s"));
+    agent("a");
+    expect([run("kill-server").status, isAlive()]).toEqual([0, false]);
+  });
+
   it("has no word of its first session in its command line, which `pkill -f` reads", () => {
     agent("first-handle", "'fix the vite server'");
     const args = execFileSync("ps", ["-o", "args=", "-p", run("display-message", "-p", "#{pid}").stdout.trim()], { encoding: "utf-8" });
