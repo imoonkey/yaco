@@ -30,7 +30,7 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Comments on lines of a diff** (a trial). A click on a line number opens a box, and your comments collect in the
   message to the agent, each with its file, line and code. You send it. A second click on the number copies `file:line`.
 - **Schedules in one session.** All runs of a schedule can go on in the same session: "Session" in the form, or `--session same`.
-- **From an idea to an agent.** A field above the worktree list makes a worktree, and the bar of the selected
+- **From an idea to an agent.** The field above the worktree list finds a worktree by its name or makes a new one, and the bar of the selected
   worktree starts Claude or Codex in it. A ready task has a Start button: the agent works in the worktree of
   the task and is linked to it. You can type right after a click on New, and Chat takes your text while the
   agent starts.
@@ -67,17 +67,21 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
   After a squash merge on GitHub, `yaco worktree cleanup` needs no `--force`. The page shows a commit, a merge
   and a stopped rebase at once, and gives you an unsaved edit back when its worktree was removed.
 - **Phone.** Back goes one step and stays in the app, small controls are easier to touch, and all lists
-  show more rows on a screen, as close as the sessions. A notice of another agent is one line that covers no button, Send stays
+  show more rows on a screen, as close as the sessions. A notice of another agent is one line that covers no other button, Send stays
   above the keyboard, and a half-made answer is there after a reload.
 - **Terminal.** Box lines have no gaps, and busy terminals need less of the processor (WebGL, not on a phone).
 - **Editor and explorer.** A tab keeps its undo history and its place, Tab uses the indentation of the
   file, and text does not move when an agent writes above it. The explorer works with the keyboard, and a
-  file can be moved to the root of the project.
+  file can be moved to the root of the project. The open folders and the text search are there when you come back to a
+  project, "Open beside" is in the menu of a file, and the next document in a preview tab opens in the same view.
+- **After a crash.** A pane and its draft wait until its session is back, and Continue opens a chat that is gone.
+- **Themes.** Control room, Mulberry and Blueprint have calm, near-neutral surfaces, and their small text is easier to read.
 - **Faster:** the worktree list of a large repository, also of one with the branch `master`, and the history after
   its first opening. The server needs less of the processor while many agents work.
 - The app has the name YACO in the tab and on a phone.
 - **Less guessing for agents.** `yaco agent wait <name>` needs no flag: it waits until the session is idle.
-  `yaco agent status` without a name lists the sessions.
+  `yaco agent status` without a name lists the sessions, and `yaco agent list --children` shows the work of
+  those that you started.
 - **Messages between agents** (`yaco agent send`) no longer go through the input box of Claude, so your draft and an
   open dialog stay as they are. For sessions from now on; `touch ~/.yaco/inbox-off` is the way back.
 - **Tasks** show the state of their agent: works, waits for you, crashed, at its limit, or no session, also

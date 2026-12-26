@@ -1,3 +1,10 @@
+## 2026-12-25: After a crash, and small repairs in Chat and the explorer
+
+- After a crash of tmux or the machine, a pane, its draft and its shell wait until the session comes back, for an hour at most. Continue opens a session that is gone. systemd does not give up on a service that fails 5 times. -> See: [sessions-and-terminal.md](main/app/ui/workspace/sessions-and-terminal.md), [server.md](main/app/backend/server.md)
+- An Enter while a Stop is on its way sends the message after it, but not when the Stop took more than 70 s. The digits answer a question while the message field is empty. -> See: [chat-view.md](main/app/ui/chat-view.md)
+- An older page of a chat keeps the rows below it, so a jump to an old prompt computes only what is new.
+- The worktree list finds a worktree by its name and shows the ones in use first. The explorer keeps its open folders and the text search its results. A notification of a task whose agent has ended opens the task. -> See: [explorer-and-changes.md](main/app/ui/workspace/explorer-and-changes.md)
+
 ## 2026-12-25: Codex in Chat
 
 - "1 shell" in the status bar for a command of Codex that goes on after its turn. A Stop ends the turn of Codex and not its command, and nothing in Chat said so.
