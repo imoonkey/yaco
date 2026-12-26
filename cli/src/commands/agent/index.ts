@@ -539,11 +539,11 @@ export async function handleAgent(
       if (!name || parsed.positional.length !== 1) {
         throw new CliError(ErrCode.USAGE, "yaco agent interrupt <name>");
       }
-      const interrupted = await interrupt(name);
+      const stopped = await interrupt(name);
       return dual(
         parsed.options.json || opts.json,
-        { interrupted },
-        () => (interrupted ? `interrupted ${name}\n` : `${name} is not processing; nothing to interrupt\n`),
+        stopped,
+        () => (stopped.interrupted ? `interrupted ${name}\n` : `${name} is not processing; nothing to interrupt\n`),
       );
     }
 

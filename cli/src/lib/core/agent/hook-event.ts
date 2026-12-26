@@ -81,8 +81,9 @@ function isLate(state: SessionState, event: HookEvent, turn: string | undefined)
       // The last turn can end a second time, with a newer closing message.
       return state.status !== "idle" || turn !== state.pastTurns.at(-1);
     case "PreToolUse":
-      // The last turn goes on if no other is open: a Stop hook of the user can demand that.
-      return state.turn !== undefined || turn !== state.pastTurns.at(-1);
+      // The last turn goes on if no other is open: a Stop hook of the user can demand that, but not
+      // after an interrupt.
+      return state.turn !== undefined || state.idleReason === "interrupted" || turn !== state.pastTurns.at(-1);
     default:
       return false;
   }

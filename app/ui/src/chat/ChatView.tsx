@@ -125,7 +125,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
   const lastItem = page ? lastEvent(page) : undefined
   // The prompt came back unanswered: Claude logs no interrupt, and stays `processing`.
   const returned = held?.status === (session.statusEnteredAt ?? '') && isPrompt(lastItem)
-  // After an interrupt the hooks can report `processing` for another minute. A message
+  // After an Escape in the terminal the status is `processing` until the next reconcile. A message
   // sent since then is new work, also when the log does not show it, as a `/compact`.
   const stopped = (lastItem?.kind === 'interrupted' || returned || (page !== null && hasFailed(page))) && !sent.some(m => m.state === 'pending')
   const working = page !== null && status === 'processing' && !stopped

@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { handleAgent } from "../../../src/commands/agent/index.ts";
 import { closeMenu } from "../../../src/commands/agent/close-menu.ts";
 import { interrupt } from "../../../src/commands/agent/interrupt.ts";
@@ -13,7 +13,7 @@ import { takeBack } from "../../../src/commands/agent/take-back.ts";
 import { setModel } from "../../../src/commands/agent/model.ts";
 import { rename } from "../../../src/commands/agent/rename.ts";
 import { sendExclusive } from "../../../src/commands/agent/send.ts";
-import { applyHookEvent } from "../../../src/lib/core/agent/hook-event.ts";
+import { applyHookEvent, processHookEvent } from "../../../src/lib/core/agent/hook-event.ts";
 import { sendKeysWhenInputEmpty, waitForInputEmptyThenSend } from "../../../src/lib/core/agent/guarded-input.ts";
 import { readState, writeState, type SessionState } from "../../../src/lib/core/agent/session-state.ts";
 import { sleepSync } from "../../../src/lib/core/sleep.ts";
@@ -69,7 +69,7 @@ while [ $# -gt 0 ] && [ "$1" != ";" ]; do last=$1; shift; done
 case "$name" in
   capture-pane) look ;;
   paste-buffer) cat buffer >> pasted; echo >> pasted; echo paste >> keys; draft; next paste; next "paste-$(grep -c paste keys)" ;;
-  send-keys) echo "$last" | sed 's/^C-u$/C-e C-u/' >> keys; [ "$last" != Enter ] || { enter; next enter; }; [ "$last" != C-u ] || { enter; next clear; }; [ "$last" != Escape ] || next escape; [ "$last" != Up ] || { next up; [ ! -e log-after-up ] || cat log-after-up >> .claude/projects/-tmp-guarded-input/s.jsonl; } ;;
+  send-keys) echo "$last" | sed 's/^C-u$/C-e C-u/' >> keys; [ "$last" != Enter ] || { enter; next enter; }; [ "$last" != C-u ] || { enter; next clear; }; [ "$last" != Escape ] || { next escape; [ ! -e log-after-escape ] || cat log-after-escape >> "$(cat log-path)"; }; [ "$last" != Up ] || { next up; [ ! -e log-after-up ] || cat log-after-up >> .claude/projects/-tmp-guarded-input/s.jsonl; } ;;
   load-buffer) cat > buffer ;;
   rename-session) touch "live-$last" ;;
   has-session) [ "$last" = "=worker:" ] || { name=\${last#=}; [ -e "live-\${name%:}" ] || exit 1; } ;;
@@ -697,7 +697,7 @@ describe.each(PROVIDERS)("$provider", ({ provider, box, dialog }) => {
   it("types when the box is open", async () => {
     show(box);
     await sendExclusive("worker", "one\ntwo\nthree");
-    expect(await interrupt("worker")).toBe(true);
+    expect(await interrupt("worker")).toEqual({ interrupted: true, ended: false });
     expect(sendKeysWhenInputEmpty(state, "/rename worker")).toBe("sent");
     expect(recorded("keys")).toEqual(["paste", "paste", "Enter", "Escape", "paste", "Enter"]);
   });
@@ -807,7 +807,7 @@ describe("a Stop", () => {
 
   it.each(["idle", "blocked", "starting", "crashed"] as const)("does nothing while %s", async (status) => {
     writeState({ ...STATE, status });
-    expect(await interrupt("worker")).toBe(false);
+    expect((await interrupt("worker")).interrupted).toBe(false);
     expect(recorded("keys")).toEqual([]);
   });
 
@@ -817,7 +817,7 @@ describe("a Stop", () => {
     const stopped = interrupt("worker");
     writeState({ ...STATE, status: "blocked", blockReason: "question" });
     other.release();
-    expect(await stopped).toBe(false);
+    expect((await stopped).interrupted).toBe(false);
     expect(recorded("keys")).toEqual([]);
   });
 
@@ -826,8 +826,83 @@ describe("a Stop", () => {
     show("");
     // The hook of the end of the turn runs between the first look and the second.
     writeFileSync(at("tmux"), readFileSync(at("tmux"), "utf-8").replace("cat screen;", `sed -i.old s/processing/idle/ worker.json;`));
-    expect(await interrupt("worker")).toBe(false);
+    expect((await interrupt("worker")).interrupted).toBe(false);
     expect(recorded("keys")).toEqual([]);
+  });
+
+  describe("whose end the log tells", () => {
+    const claude = (text: string) => ({ type: "user", message: { role: "user", content: [{ type: "text", text }] } });
+    const event = (type: string, extra = {}) => ({ type: "event_msg", payload: { type, ...extra } });
+    const CASES: { provider: string; log: string; before: object; end: object; next: object }[] = [
+      { provider: "claude", log: ".claude/projects/-tmp-guarded-input/s.jsonl", before: claude("Go"), end: claude("[Request interrupted by user]"), next: claude("And then this") },
+      { provider: "codex", log: ".codex/sessions/2026/12/25/rollout-2026-12-25T00-00-00-s.jsonl", before: event("task_started"), end: event("turn_aborted", { reason: "interrupted" }), next: event("task_started") },
+    ];
+    const lines = (...records: object[]) => records.map((record) => `${JSON.stringify(record)}\n`).join("");
+    const RUNS: SessionState = { ...STATE, statusEnteredAt: "2026-12-23T00:00:01.000Z", turn: { id: "A", startedAt: "2026-12-23T00:00:01.000Z" } };
+
+    function run({ provider, log, before }: (typeof CASES)[number], ...after: object[]): void {
+      vi.stubEnv("HOME", dir);
+      mkdirSync(dirname(at(log)), { recursive: true });
+      writeFileSync(at(log), lines(before));
+      writeFileSync(at("log-path"), at(log));
+      writeFileSync(at("log-after-escape"), lines(...after));
+      writeState({ ...RUNS, provider });
+      show(screen(`box/${provider}-empty-${provider === "claude" ? "wide" : "narrow"}`));
+    }
+
+    it.each(CASES)("is idle at once in $provider, and a late tool does not start it again", async (c) => {
+      run(c, c.end);
+      expect(await interrupt("worker")).toEqual({ interrupted: true, ended: true });
+      const stopped = readState("worker")!;
+      expect(stopped).toMatchObject({ status: "idle", idleReason: "interrupted", pastTurns: ["A"] });
+      for (const late of ["PreToolUse", "PostToolUse", "PostToolUseFailure"]) {
+        expect(processHookEvent(stopped, late, { prompt_id: "A", tool_name: "Bash" })).toBeNull();
+      }
+      expect(processHookEvent(stopped, "PreToolUse", { prompt_id: "B", tool_name: "Bash" })).toMatchObject({ status: "processing", turn: { id: "B" } });
+    });
+
+    it.each(CASES)("works on in $provider when a message that waited begins", async (c) => {
+      run(c, c.end, c.next);
+      expect(await interrupt("worker")).toEqual({ interrupted: true, ended: false });
+      expect(readState("worker")!.status).toBe("processing");
+    });
+
+    it("does not take the end of an older turn for its own", async () => {
+      run({ ...CASES[0]!, before: CASES[0]!.end });
+      expect(await interrupt("worker")).toEqual({ interrupted: true, ended: false });
+      expect(readState("worker")!.status).toBe("processing");
+    });
+
+    it("works on when the screen shows work", async () => {
+      run(CASES[0]!, CASES[0]!.end);
+      show(PROVIDERS[0]!.box);
+      expect((await interrupt("worker")).ended).toBe(false);
+      expect(readState("worker")!.status).toBe("processing");
+    });
+
+    it("leaves a turn that a hook opened meanwhile", async () => {
+      run(CASES[0]!, CASES[0]!.end);
+      writeFileSync(at("newer.json"), JSON.stringify({ ...RUNS, turn: { ...RUNS.turn!, id: "B" } }));
+      writeFileSync(at("tmux"), readFileSync(at("tmux"), "utf-8").replace("next escape;", "next escape; touch stopped;")
+        .replace("cat screen;", "[ ! -e stopped ] || cp newer.json worker.json; cat screen;"));
+      expect((await interrupt("worker")).ended).toBe(false);
+      expect(readState("worker")).toMatchObject({ status: "processing", turn: { id: "B" } });
+    });
+
+    it("a send after it works at once", async () => {
+      run(CASES[0]!, CASES[0]!.end);
+      await Promise.all([interrupt("worker"), sendExclusive("worker", "go on")]);
+      expect(recorded("keys")).toEqual(["Escape", "paste", "Enter"]);
+      expect(readState("worker")!.status).toBe("processing");
+    });
+
+    it("does not wait for the log when the prompt is back in the box", async () => {
+      run(CASES[0]!);
+      showAfter("escape", "────\n❯ Go\n────\n");
+      const start = Date.now();
+      expect((await interrupt("worker")).ended).toBe(false);
+      expect(Date.now() - start).toBeLessThan(1000);
+    });
   });
 
   it("is NOT_FOUND without a session", async () => {

@@ -315,7 +315,7 @@ describe.each<[Provider, string]>([["claude", "1"], ["codex", "y"]])("%s", (prov
   });
 
   it("a Stop at the same time presses nothing in the dialog", async () => {
-    await expect(Promise.all([interrupt("worker"), decide("allow")])).resolves.toEqual([false, true]);
+    await expect(Promise.all([interrupt("worker"), decide("allow")])).resolves.toEqual([{ interrupted: false, ended: false }, true]);
     expect(tui.keys).toEqual([allowKey]);
   });
 });

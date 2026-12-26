@@ -3,6 +3,7 @@
  *  Pure tests cover applyHookEvent() state transitions directly. End-to-end
  *  tests exercise the CLI handler against a temp state file via stdin.
  */
+import { readFileSync } from "node:fs";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync, mkdirSync } from "fs";
 import { spawn } from "child_process";
@@ -888,6 +889,16 @@ describe("late events of a turn that is over", () => {
     const state = play(["UserPromptSubmit", "A"], ["Stop", "A"], ["PreToolUse", "A"], ["PermissionRequest", "A"], ["PostToolUse", "A"]);
     expect(state).toMatchObject({ status: "processing", turn: { id: "A" } });
     expect(play(["UserPromptSubmit", "A"], ["Stop", "A"], ["PreToolUse", "A"], ["Stop", "A"]).status).toBe("idle");
+  });
+
+  it("does not go on after an interrupt: recorded from Claude 2.1.358, whose hooks ended after the Escape", () => {
+    const [prompt, ...late] = readFileSync(new URL("./fixtures/prompt-hooks/claude-stopped.jsonl", import.meta.url), "utf-8").trim().split("\n").map((line: string) => JSON.parse(line));
+    const state = processHookEvent(makeState({ status: "idle" }), prompt.hook_event_name, prompt)!;
+    setStatus(state, "idle");
+    state.idleReason = "interrupted";
+    for (const event of [...late, ...late.toReversed()]) expect(processHookEvent(state, event.hook_event_name, event)).toBeNull();
+    const next = processHookEvent(state, "UserPromptSubmit", { ...prompt, prompt_id: "next" })!;
+    for (const event of late) expect(processHookEvent(next, event.hook_event_name, event)).toBeNull();
   });
 
   it("ends with the Stop of its own turn, also of one that no prompt opened", () => {
