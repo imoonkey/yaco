@@ -21,7 +21,7 @@ interface TaskScreenProps {
 }
 
 export function TaskScreen({ projectName, onOpenTasksFile, onOpenFile, onOpenWorktree, activeSession, agentLooks = null, onOpenTerminal, onStartAgent, attentionTaskIds }: TaskScreenProps) {
-  const { tasks, updateTask } = useTaskData(projectName)
+  const { tasks, updateTask, refresh } = useTaskData(projectName)
   const rootRef = useRef<HTMLDivElement>(null)
   const graphRef = useRef<TaskGraphHandle>(null)
   const [selectedTaskId, setSelectedTaskId] = useState(() => taskPlace(projectName).selected)
@@ -69,6 +69,7 @@ export function TaskScreen({ projectName, onOpenTasksFile, onOpenFile, onOpenWor
         onOpenTask={handleOpenTask}
         onCloseTask={handleCloseTask}
         openTaskId={openTaskId}
+        onRefreshTasks={refresh}
         activeSession={activeSession}
         agentLooks={agentLooks}
         attentionTaskIds={attentionTaskIds}

@@ -66,12 +66,13 @@ function found(worktrees: WorktreeInfo[], typed: string): WorktreeInfo[] {
   const text = typed.trim().toLowerCase()
   if (!text) return worktrees
   const rank = (wt: WorktreeInfo) => {
-    const names = [shortBranch(wt.branch), wt.branch, wt.name].map(name => name.toLowerCase())
+    const names = [wt.branch, wt.name].map(name => name.toLowerCase())
     if (names.includes(text)) return 0
-    if (names.some(name => name.includes(text))) return 1
-    return names.some(name => worktreeSlug(name).includes(worktreeSlug(text))) ? 2 : 3
+    if (names.includes(`task/${text}`)) return 1
+    if (names.some(name => name.includes(text))) return 2
+    return names.some(name => worktreeSlug(name).includes(worktreeSlug(text))) ? 3 : 4
   }
-  return [0, 1, 2].flatMap(wantedRank => worktrees.filter(wt => rank(wt) === wantedRank))
+  return [0, 1, 2, 3].flatMap(wantedRank => worktrees.filter(wt => rank(wt) === wantedRank))
 }
 
 /** A rebase shows alone, so that a narrow sidebar has room for the name. */
@@ -128,6 +129,7 @@ export function WorktreePicker({ projectName, worktrees, activeWorktree, session
   const current = currentWorktreeEntry(worktrees, activeWorktree) ?? worktrees[0]
   const onPrimary = current.isPrimary
   const rows = open ? found(inOrderOfUse(worktrees, sessions), name) : []
+  const branches = new Set(worktrees.map(wt => wt.branch))
   // Enter takes the first match, as in the file search. With none it makes a new worktree.
   const match = name.trim() && !isCreating ? rows[0] : undefined
   const select = (wt: WorktreeInfo) => { setName(''); onSelect(wt.isPrimary ? null : wt.id); onOpenChange(false) }
@@ -249,7 +251,7 @@ export function WorktreePicker({ projectName, worktrees, activeWorktree, session
               >
                 <GitBranch size={11} className="shrink-0 opacity-60" />
                 <span className="truncate flex-1" style={{ fontFamily: 'var(--font-mono)', letterSpacing: '-0.01em' }}>
-                  {shortBranch(wt.branch)}
+                  {branches.has(shortBranch(wt.branch)) ? wt.branch : shortBranch(wt.branch)}
                 </span>
                 {wt.isPrimary && (
                   <span

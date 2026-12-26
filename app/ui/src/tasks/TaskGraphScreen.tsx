@@ -34,12 +34,14 @@ type TaskGraphScreenProps = {
   onOpenTask?: (id: string) => void
   onCloseTask?: (id: string) => void
   openTaskId?: string | null
+  /** The details have their own reader of the tasks. */
+  onRefreshTasks?: () => Promise<void>
   activeSession?: string | null
   agentLooks: AgentLooks
   attentionTaskIds?: AttentionTaskIds
 }
 
-export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, onSelectTask, onOpenTask, onCloseTask, openTaskId, activeSession, agentLooks, attentionTaskIds = EMPTY_ATTENTION_TASK_IDS }: TaskGraphScreenProps) {
+export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, onSelectTask, onOpenTask, onCloseTask, openTaskId, onRefreshTasks, activeSession, agentLooks, attentionTaskIds = EMPTY_ATTENTION_TASK_IDS }: TaskGraphScreenProps) {
   const { status, graph, error, warnings, hint, refresh } = useTaskGraph(projectName)
   const isMobile = useIsMobile()
   const ganttCapable = useIsWideViewport()
@@ -144,12 +146,12 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
       onOpenTask?.(wanted.id)
     } else if (askedFor !== wanted) {
       let isOld = false
-      void refresh().then(() => { if (!isOld) setAskedFor(wanted) })
+      void Promise.all([refresh(), onRefreshTasks?.()]).then(() => { if (!isOld) setAskedFor(wanted) })
       return () => { isOld = true }
     } else if (error) return
     else toast(`Cannot find the task ${wanted.id}`)
     wantTask(projectName, null)
-  }, [wanted, graph, askedFor, error, refresh, projectName, handleNavigate, onOpenTask])
+  }, [wanted, graph, askedFor, error, refresh, onRefreshTasks, projectName, handleNavigate, onOpenTask])
 
   // After each render: a target that was visible already does not change the layout.
   const { pendingPanRef, clearPendingPan } = ix

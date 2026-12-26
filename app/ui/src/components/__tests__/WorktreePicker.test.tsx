@@ -236,6 +236,16 @@ describe('a project with many worktrees', () => {
     expect(onSelect.mock.calls).toEqual([[id]])
   })
 
+  it('tells the branches task/foo and foo apart', () => {
+    const onSelect = vi.fn()
+    const both = [wt({ id: '/w/busy', name: 'busy', branch: 'task/foo' }), wt({ id: '/w/idle', name: 'idle', branch: 'foo' })]
+    render(<WorktreePicker projectName="both" worktrees={both} activeWorktree={null} sessions={[at('w', '/w/busy')]} onSelect={onSelect} open onOpenChange={() => {}} onStart={() => {}} />)
+    expect(screen.getByText('task/foo')).toBeTruthy()
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'foo' } })
+    fireEvent.submit(screen.getByRole('textbox').closest('form')!)
+    expect(onSelect.mock.calls).toEqual([['/w/idle']])
+  })
+
   it('makes a new one with Enter only when no name matches', async () => {
     createWorktree.mockReset().mockReturnValue(new Promise(() => {}))
     const { onSelect, field } = open()
