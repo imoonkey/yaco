@@ -1,6 +1,6 @@
 import type { Terminal } from '@xterm/xterm'
 import { writeFileSync } from 'node:fs'
-import { test, expect, type APIRequestContext, type Page } from '@playwright/test'
+import { test, expect, type APIRequestContext, type Page } from './helpers/test'
 import { DEVICES, FakeSession, openChat } from './helpers/chat'
 import { activityPanel, createFixtureProject, runTag, selectProject, waitForAppReady, type FixtureProject } from './helpers/workspace'
 

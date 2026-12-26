@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './helpers/test'
 import { DEVICES, FakeSession, openChat, type Device } from './helpers/chat'
 import { createFixtureProject, type FixtureProject } from './helpers/workspace'
 

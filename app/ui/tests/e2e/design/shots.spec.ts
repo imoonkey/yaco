@@ -1,7 +1,7 @@
 // Pictures of the complete UI, light and dark, on three sizes. SHOTS=<folder> says where they go,
 // SHOTS_SKIN=<id> takes a theme of src/skins in place of Solarized.
 // It is no test: a step that fails is reported and the other pictures are still made.
-import { test, type Browser, type Page } from '@playwright/test'
+import { test, type Browser, type Page } from '../helpers/test'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { activityPanel, openFileViaSearch } from '../helpers/workspace'

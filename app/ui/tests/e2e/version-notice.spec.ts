@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './helpers/test'
 
 const NOTICE = 'The app (0.1.0) is older than yaco (0.2.0). Update yaco-app and restart it.'
 

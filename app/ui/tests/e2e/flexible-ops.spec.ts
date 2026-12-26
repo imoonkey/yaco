@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Locator, type APIRequestContext } from '@playwright/test'
+import { test, expect, type Page, type Locator, type APIRequestContext } from './helpers/test'
 import {
   provisionWorkspace,
   getWorkspaceState,

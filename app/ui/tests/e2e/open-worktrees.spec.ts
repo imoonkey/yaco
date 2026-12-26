@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { test, expect } from '@playwright/test'
+import { test, expect } from './helpers/test'
 import { createFixtureProject, explorerRow, mainGroup, openPinnedFile, selectProject } from './helpers/workspace'
 
 // More than the server keeps watched for worktrees that no page shows.

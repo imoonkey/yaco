@@ -1,7 +1,7 @@
 import { createECDH } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { test, expect, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test'
+import { test, expect, type APIRequestContext, type BrowserContext, type Page } from './helpers/test'
 import {
   activeBoundSession,
   createFixtureProject,

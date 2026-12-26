@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Route } from '@playwright/test'
+import { test, expect, type Page, type Route } from './helpers/test'
 
 const project = { name: 'E2E Project', path: '/tmp/e2e-project' }
 

@@ -5,6 +5,7 @@ import { appendFileSync, mkdtempSync, mkdirSync, rmSync, realpathSync, writeFile
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { FIXTURE_MARKER, ephemeralYacoHome, serverHome } from './cleanup'
+import { fixturePrefix } from './test'
 
 // Shared e2e helpers for the workspace persistence / worktree / binary specs.
 //
@@ -338,8 +339,8 @@ function git(cwd: string, args: string[]): void {
   execFileSync('git', args, { cwd, stdio: 'pipe' })
 }
 
-function initRepo(prefix: string): string {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), prefix)))
+function initRepo(kind: string, worker?: number): string {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), fixturePrefix(kind, worker))))
   // Marker so global cleanup only ever deletes helper-created fixtures.
   writeFileSync(join(root, FIXTURE_MARKER), '')
   git(root, ['init', '-q', '-b', 'main'])
@@ -368,6 +369,8 @@ export interface FixtureOptions {
   files?: Record<string, string>
   /** Task graph written to .yaco/plan/tasks/tasks.json. */
   tasks?: Record<string, unknown>
+  /** The process of the test that owns it, when that is not this one. */
+  worker?: number
 }
 
 /** Provision a minimal isolated git project registered under a unique per-run
@@ -378,7 +381,7 @@ export async function createFixtureProject(
   opts: FixtureOptions = {},
 ): Promise<FixtureProject> {
   const name = opts.name ?? `fixture-${runTag()}`
-  const root = initRepo('yaco-e2e-proj-')
+  const root = initRepo('proj', opts.worker)
   writeFileSync(join(root, 'README.md'), '# fixture\n')
   for (const [rel, content] of Object.entries(opts.files ?? {})) {
     const abs = join(root, rel)
@@ -410,7 +413,7 @@ export interface BrowseFixture {
 }
 
 export function createBrowseFixture(): BrowseFixture {
-  const root = mkdtempSync(join(serverHome(), '.yaco-e2e-browse-'))
+  const root = mkdtempSync(join(serverHome(), `.${fixturePrefix('browse')}`))
   writeFileSync(join(root, FIXTURE_MARKER), '')
   const gitDir = 'with-git'
   const plainDir = 'plain-dir'
@@ -432,7 +435,7 @@ export function createBrowseFixture(): BrowseFixture {
  */
 export async function createWorktreeFixture(request: APIRequestContext): Promise<FixtureProject> {
   const name = `wt-fixture-${runTag()}`
-  const root = initRepo('yaco-e2e-wt-')
+  const root = initRepo('wt')
 
   mkdirSync(join(root, 'src'), { recursive: true })
   mkdirSync(join(root, '.yaco/plan/tasks'), { recursive: true })
@@ -477,7 +480,7 @@ const MINIMAL_PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrail
  */
 export async function createBinaryFixture(request: APIRequestContext): Promise<BinaryFixtureProject> {
   const name = `bin-fixture-${runTag()}`
-  const root = initRepo('yaco-e2e-bin-')
+  const root = initRepo('bin')
 
   mkdirSync(join(root, 'ui/public'), { recursive: true })
   writeFileSync(join(root, 'notes.txt'), 'just some notes\n')
@@ -547,7 +550,7 @@ export async function createExternalWorktreeFixture(
   request: APIRequestContext,
 ): Promise<ExternalWorktreeFixture> {
   const name = `wt-fixture-${runTag()}`
-  const root = initRepo('yaco-e2e-wt-')
+  const root = initRepo('wt')
 
   mkdirSync(join(root, 'src'), { recursive: true })
   writeFileSync(join(root, 'src/index.js'), 'export const main = 1\n')
@@ -557,7 +560,7 @@ export async function createExternalWorktreeFixture(
 
   // The worktree lives OUTSIDE the repo (a sibling temp dir). `git worktree add`
   // creates the leaf checkout; its marker-bearing parent is what cleanup sweeps.
-  const extParent = realpathSync(mkdtempSync(join(tmpdir(), 'yaco-e2e-wt-')))
+  const extParent = realpathSync(mkdtempSync(join(tmpdir(), fixturePrefix('wt'))))
   writeFileSync(join(extParent, FIXTURE_MARKER), '')
   const branch = 'task/external-feature'
   const worktreePath = join(extParent, 'external-feature')

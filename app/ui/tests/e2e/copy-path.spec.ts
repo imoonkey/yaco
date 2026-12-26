@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './helpers/test'
 import { provisionWorkspace, createTestFile, uniqueFileName, type FixtureProject } from './helpers/workspace'
 
 /** Install a spy on navigator.clipboard.writeText that captures the last written value */

@@ -1,4 +1,4 @@
-import { expect, test, type Page, type WebSocketRoute } from '@playwright/test'
+import { expect, test, type Page, type WebSocketRoute } from './helpers/test'
 import { waitForAppReady } from './helpers/workspace'
 
 // The desktop header: the quota always shows whole, and the strip of the next session takes

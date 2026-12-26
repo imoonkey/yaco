@@ -1,4 +1,4 @@
-import { test, expect, type Page, type APIRequestContext, type Locator } from '@playwright/test'
+import { test, expect, type Page, type APIRequestContext, type Locator } from './helpers/test'
 import {
   provisionWorkspace, selectProject, waitForAppReady, waitForSSERefresh,
   openPinnedFile, uniqueFileName, runTag,

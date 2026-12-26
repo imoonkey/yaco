@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Route } from '@playwright/test'
+import { test, expect, type Page, type Route } from './helpers/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
 import { DEVICES, FakeSession, openChat } from './helpers/chat'
 import { createFixtureProject, type FixtureProject } from './helpers/workspace'

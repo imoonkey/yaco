@@ -1,6 +1,6 @@
 // The pictures of the README and of doc/main/app/tour.md, light and dark, from the made-up world.
 // README_SHOTS=<folder> says where they go. -> See: doc/dev/app/workflow.md#refreshing-the-screenshots
-import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Browser, type Locator, type Page } from '../helpers/test'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './helpers/test'
 import { execFileSync } from 'node:child_process'
 import { DEVICES, FakeSession } from './helpers/chat'
 import { activityPanel, allGroups, createFixtureProject, groupBody, groupTab, onlyOwnInBell, selectProject, terminalText, waitForAppReady, type FixtureProject } from './helpers/workspace'

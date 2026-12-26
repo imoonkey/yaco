@@ -1,4 +1,4 @@
-import { test, expect, type Page, type BrowserContext, type Browser } from '@playwright/test'
+import { test, expect, type Page, type BrowserContext, type Browser } from './helpers/test'
 import { promises as fs } from 'fs'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, unlinkSync } from 'fs'
 import { join } from 'path'

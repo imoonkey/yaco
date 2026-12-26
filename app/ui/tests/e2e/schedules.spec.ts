@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { expect, test, type APIRequestContext, type Page } from './helpers/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
 import { groupTab, provisionWorkspace, type FixtureProject } from './helpers/workspace'
 

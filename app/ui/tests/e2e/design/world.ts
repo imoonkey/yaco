@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path'
 import { FakeSession } from '../helpers/chat'
 import { FIXTURE_MARKER, serverHome } from '../helpers/cleanup'
 import { RECORDS, toLines } from '../helpers/providerLog.mjs'
+import { fixturePrefix } from '../helpers/test'
 import { requireEphemeralHome, seedSession, seedSessionIdleEvent, type FixtureProject, type SeedSessionOpts } from '../helpers/workspace'
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
@@ -102,7 +103,7 @@ const TASKS = {
 }
 
 function repo(name: string, files: Record<string, string>, tasks?: object): string {
-  const parent = realpathSync(mkdtempSync(join(tmpdir(), 'yaco-e2e-proj-')))
+  const parent = realpathSync(mkdtempSync(join(tmpdir(), fixturePrefix('proj'))))
   writeFileSync(join(parent, FIXTURE_MARKER), '')
   const root = join(parent, name)
   mkdirSync(root)

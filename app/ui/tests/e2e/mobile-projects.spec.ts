@@ -1,4 +1,4 @@
-import { test, expect, type APIRequestContext, type Page } from '@playwright/test'
+import { test, expect, type APIRequestContext, type Page } from './helpers/test'
 import { DEVICES } from './helpers/chat'
 import { createFixtureProject, seedSession, waitForAppReady, type FixtureProject } from './helpers/workspace'
 
@@ -15,19 +15,12 @@ test.afterEach(async ({ page }) => {
   projects = []
 })
 
-/** Shows only the projects of this test: other specs add theirs at the same time. */
 async function openWith(page: Page, request: APIRequestContext, count: number, active = 0) {
   const run = Math.random().toString(36).slice(2, 6)
   for (let i = 0; i < count; i++) projects.push(await createFixtureProject(request, { name: `${NAMES[i % NAMES.length]}-${i}-${run}` }))
-  const names = projects.map(project => project.name)
-  await page.route('**/api/projects', async (route) => {
-    const response = await route.fetch()
-    const all = await response.json() as { name: string }[]
-    await route.fulfill({ response, json: names.map(name => all.find(project => project.name === name)).filter(Boolean) })
-  })
   await page.addInitScript(project => {
     if (!localStorage.getItem('yaco-ui-state')) localStorage.setItem('yaco-ui-state', JSON.stringify({ project }))
-  }, names[active]!)
+  }, projects[active]!.name)
   await page.goto('/')
   await waitForAppReady(page)
   await expect(pill(page, active)).toHaveAttribute('data-active', 'true')

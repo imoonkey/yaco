@@ -47,6 +47,16 @@ function isFixtureDir(dir: string): boolean {
   return existsSync(join(dir, FIXTURE_MARKER))
 }
 
+/** A second run on this machine uses the same temp dir, and its workers still need theirs. */
+function isInUse(name: string): boolean {
+  const worker = Number(name.match(/^\.?yaco-e2e-[a-z]+-(\d+)-/)?.[1])
+  try {
+    return worker > 0 && worker !== process.pid && process.kill(worker, 0)
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== 'ESRCH'
+  }
+}
+
 /** Remove only marker-bearing fixture dirs under `parent` matching a prefix. */
 function removeFixtureDirs(parent: string, prefixes: string[]): void {
   let entries
@@ -56,7 +66,7 @@ function removeFixtureDirs(parent: string, prefixes: string[]): void {
     return
   }
   for (const entry of entries) {
-    if (!entry.isDirectory() || !prefixes.some((p) => entry.name.startsWith(p))) continue
+    if (!entry.isDirectory() || !prefixes.some((p) => entry.name.startsWith(p)) || isInUse(entry.name)) continue
     const full = join(parent, entry.name)
     if (isFixtureDir(full)) rmSync(full, { recursive: true, force: true })
   }

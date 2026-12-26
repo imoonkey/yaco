@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './helpers/test'
 import { createFixtureProject, waitForAppReady } from './helpers/workspace'
 
 test('the theme that the user picked stays after a reload', async ({ page, request }) => {

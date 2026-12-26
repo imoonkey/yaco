@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { test, expect } from '@playwright/test'
+import { test, expect } from './helpers/test'
 import { explorerRow, openPinnedFile, provisionWorkspace } from './helpers/workspace'
 
 // A browser opens at most 6 HTTP/1.1 connections to one server, for all its pages together.

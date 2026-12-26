@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './helpers/test'
 import { connect, createServer, type AddressInfo, type Server, type Socket } from 'node:net'
 import { ephemeralYacoHome } from './helpers/cleanup'
 import { DEVICES, FakeSession, openChat, type Device, type Provider } from './helpers/chat'

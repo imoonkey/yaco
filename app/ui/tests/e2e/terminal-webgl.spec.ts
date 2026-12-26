@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './helpers/test'
 import { activityPanel, createFixtureProject, runTag, selectProject, terminalText, waitForAppReady, type FixtureProject } from './helpers/workspace'
 
 // The terminal on screen is drawn by WebGL, and by the DOM when WebGL is not there. Headless

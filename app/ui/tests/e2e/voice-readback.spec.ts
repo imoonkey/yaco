@@ -1,4 +1,4 @@
-import { test, expect, type BrowserContext } from '@playwright/test'
+import { test, expect, type BrowserContext } from './helpers/test'
 import { waitForAppReady } from './helpers/workspace'
 
 const item = {

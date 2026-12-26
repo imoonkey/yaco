@@ -1,6 +1,6 @@
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test } from '@playwright/test'
+import { expect, test } from './helpers/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
 
 // The real path end to end: popover → /api/accounts → this checkout's

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './helpers/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
 import { explorerRow, groupTab, openPinnedFile, provisionWorkspace, selectProject, sidebar, type FixtureProject } from './helpers/workspace'
 

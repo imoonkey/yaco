@@ -1,6 +1,6 @@
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './helpers/test'
 import {
   activityPanel, createFixtureProject, explorerRow, requireEphemeralHome, runTag, seedSession, selectProject, waitForAppReady,
   type FixtureProject,

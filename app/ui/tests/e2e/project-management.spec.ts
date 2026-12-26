@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './helpers/test'
 import {
   waitForAppReady,
   selectProject,
@@ -67,6 +67,18 @@ test('a reload while the server is away keeps the selected project', async ({ pa
     expect(await page.evaluate(() => localStorage.getItem('yaco-ui-state'))).toContain(second.name)
   } finally {
     await second.dispose()
+  }
+})
+
+test('a page does not show the project of a test beside it', async ({ page, request }) => {
+  const other = await createFixtureProject(request, { worker: 1 })
+  try {
+    await waitForApp(page)
+    await expect(projectTab(page, fixture.name)).toBeVisible()
+    expect(await (await request.get('/api/projects')).text()).toContain(other.name)
+    await expect(page.getByText(other.name)).toHaveCount(0)
+  } finally {
+    await other.dispose()
   }
 })
 

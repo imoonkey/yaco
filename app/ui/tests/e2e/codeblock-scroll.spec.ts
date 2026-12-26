@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './helpers/test'
 import { provisionWorkspace, createTestFile, openFileViaSearch, uniqueFileName, type FixtureProject } from './helpers/workspace'
 
 const LONG_CODE_LINE = 'const veryLongVariableName = "' + 'abcdefghij'.repeat(30) + '";'

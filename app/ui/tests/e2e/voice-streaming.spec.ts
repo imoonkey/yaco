@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route, type WebSocketRoute } from '@playwright/test'
+import { expect, test, type Page, type Route, type WebSocketRoute } from './helpers/test'
 import {
   createFixtureProject,
   openFileViaSearch,

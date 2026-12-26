@@ -29,4 +29,12 @@ export default defineConfig([
       }],
     },
   },
+  {
+    files: ['tests/e2e/**/*.spec.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        paths: [{ name: '@playwright/test', importNames: ['test'], message: "Import it from './helpers/test': its pages do not show the projects of other tests." }],
+      }],
+    },
+  },
 ])

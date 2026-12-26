@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './helpers/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
 import { DEVICES, FakeSession, type Device } from './helpers/chat'
 import { activityPanel, createFixtureProject, selectProject, terminalText, waitForAppReady, type FixtureProject } from './helpers/workspace'

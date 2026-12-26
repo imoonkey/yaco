@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './helpers/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
 import { createFixtureProject, projectsSectionBody, requireEphemeralHome, seedSession, waitForAppReady, type FixtureProject } from './helpers/workspace'
 

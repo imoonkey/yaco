@@ -1,6 +1,6 @@
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { test, expect, type Locator, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from './helpers/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
 import { groupBgSel, paneDragDrop, tabSel } from './helpers/dnd'
 import { DEVICES, FakeSession, openChat, type Device } from './helpers/chat'
