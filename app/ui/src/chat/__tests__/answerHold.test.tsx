@@ -7,9 +7,9 @@ import { useAnswerHold } from '../useAnswerHold'
 const VIEW = 600
 let answer = { key: '1:0', top: 100, height: 40 }
 const hold = vi.fn()
-function List({ follows = true, turnOpen = true, cameAway = [] }: { follows?: boolean; turnOpen?: boolean; cameAway?: string[] }) {
+function List({ follows = true, turnOpen = true, cameAway = [], seen }: { follows?: boolean; turnOpen?: boolean; cameAway?: string[]; seen?: string }) {
   const scroller = useRef<HTMLDivElement>(null)
-  useAnswerHold(scroller, useRef<number | null>(null), turnOpen, new Set(cameAway), follows ? hold : null)
+  useAnswerHold(scroller, useRef<number | null>(null), turnOpen, new Set(cameAway), seen, follows ? hold : null)
   return <div ref={scroller}><div data-copyable data-block={answer.key === 'live' ? undefined : answer.key} /></div>
 }
 const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
@@ -60,4 +60,11 @@ it('with no turn at work, stops only at an answer that came while the user was a
   expect(hold).not.toHaveBeenCalled()
   next('4:0', -700, 1300, ['4:0'])
   expect(hold).toHaveBeenCalledTimes(1)
+})
+it.each([true, false])('does not stop at an answer that the user saw as live text (turn at work: %s)', (turnOpen) => {
+  answer = { key: '1:0', top: 200, height: 40 }
+  const { rerender } = render(<List turnOpen={turnOpen} />)
+  answer = { key: '2:0', top: -700, height: 1300 }
+  rerender(<List turnOpen={turnOpen} cameAway={['2:0']} seen="2:0" />)
+  expect(hold).not.toHaveBeenCalled()
 })

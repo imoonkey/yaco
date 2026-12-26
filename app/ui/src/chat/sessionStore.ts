@@ -16,7 +16,8 @@ export interface ChatSession {
   page: Transcript | null
   place: ReadingPlace | null
   /** The end of the log when the user left the chat, or of what was held then. */
-  leftAt: Pick<NewsMark, 'logId' | 'end' | 'sawLive'> | null
+  /** `sawLive`: the last live text that was on the screen. */
+  leftAt: Pick<NewsMark, 'logId' | 'end'> & { sawLive?: string } | null
   news: NewsMark | null
   endRequests: number
   /** The state of the session in which Stop was tapped: one Escape for each. */
@@ -45,8 +46,6 @@ export interface NewsMark {
   until: number
   /** The row that was marked before. Its line stays when nothing came. */
   before: string | null
-  /** The first answer after `end` was on the screen before the log had it. */
-  sawLive?: boolean
 }
 
 export interface PromptChoice {

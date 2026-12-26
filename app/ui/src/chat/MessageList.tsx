@@ -113,7 +113,7 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
   const { blocks, rows } = useMemo(() => buildRows(items, page.items, working, hasOlder), [buildRows, items, page.items, working, hasOlder])
   const drawn = useMemo(() => blocksIn(rows, span), [rows, span])
   const hasUndrawn = rows.length > span.from
-  const news = useNewRows(placeKey, page, blocks, frozen?.end, visible && openAgent === null, preview !== null)
+  const news = useNewRows(placeKey, page, blocks, frozen?.end, visible && openAgent === null, preview?.text)
   const subagents: SubagentRows = useMemo(
     () => ({ handle, agents, active: visible && openAgent === null, onOpen: onOpenAgent }), [handle, agents, visible, openAgent, onOpenAgent],
   )
@@ -193,7 +193,7 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
     if (same) scroller.scrollTop += same.getBoundingClientRect().top - top
     if (scroller.scrollTop > -BOTTOM_PX) release()
   }
-  useAnswerHold(scrollerRef, putAtRef, turnOpen, news.answers, stopsAtAnswer && visible && !frozen ? () => setFrozen({ end: page.end, sent, preview, working, atAnswer: true }) : null)
+  useAnswerHold(scrollerRef, putAtRef, turnOpen, news.answers, news.seen, stopsAtAnswer && visible && !frozen ? () => setFrozen({ end: page.end, sent, preview, working, atAnswer: true }) : null)
   const rest = useRef<ReturnType<typeof setTimeout>>(undefined)
   /** The place can be at the end in a list that is higher or wider now, and no scroll event says so.
    * A pane that is not shown has no height, and says it when it gets one. */
