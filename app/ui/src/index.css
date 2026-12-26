@@ -1418,6 +1418,11 @@ button, input, textarea, select { text-rendering: inherit; }
 :root [data-sonner-toast][data-styled=true] [data-button]:hover { background: color-mix(in srgb, var(--sol-text) 10%, transparent); }
 :root [data-sonner-toast][data-styled=true] [data-button]:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--sol-accent) 50%, transparent); }
 
+/* sonner gives a width only to its own toasts: a long task in a notice of ours would cover the composer. */
+@media (min-width: 601px) {
+  :root [data-sonner-toast][data-styled=false] { width: var(--width); }
+}
+
 .resize-handle { position: relative; z-index: 1; flex-shrink: 0; background: var(--sol-border); }
 .resize-handle::before, .resize-handle::after { content: ''; position: absolute; }
 .resize-handle::after { background: var(--sol-accent); opacity: 0; transition: opacity var(--transition-fast); }

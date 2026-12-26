@@ -8,7 +8,7 @@ import { activityPanel, allGroups, createFixtureProject, groupBody, groupTab, on
 test.describe.configure({ mode: 'parallel' })
 test.skip(!ephemeralYacoHome(), 'needs the isolated server: it writes provider logs')
 
-const TASK = 'Fix the total of an empty last line'
+const TASK = 'Fix the total of an empty last line, and look for the same fault in the other reports of the month'
 const QUESTIONS = [
   { header: 'Storage', question: 'Where should the budgets be stored?', multiSelect: false, options: [{ label: 'Own file', description: 'Easy to edit by hand' }, { label: 'In the ledger', description: 'One file for all' }] },
   { header: 'Months', question: 'Which months count?', multiSelect: false, options: [{ label: 'Each month', description: 'Of the ledger' }, { label: 'This month', description: 'Only' }] },
@@ -50,7 +50,11 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       const notice = page.locator('[data-testid="mobile-notice"], [data-sonner-toast]')
       await expect(notice.filter({ hasText: TASK })).toBeVisible({ timeout: 15_000 })
       await expect(notice.filter({ hasText: made.name })).toHaveCount(0)
-      if (device === 'desktop') await expect(page.locator('.next-up')).toContainText(TASK)
+      if (device === 'desktop') {
+        const [box, send] = [await notice.filter({ hasText: TASK }).boundingBox(), await page.locator('[data-testid="chat-view"] textarea').boundingBox()]
+        expect(box!.x, 'beside the composer').toBeGreaterThanOrEqual(send!.x + send!.width)
+        await expect(page.locator('.next-up')).toContainText(TASK)
+      }
       await page.getByRole('button', { name: /^Notifications/ }).first().click()
       const row = page.locator('.notif-row', { hasText: TASK })
       await expect(row).toContainText('Needs approval')

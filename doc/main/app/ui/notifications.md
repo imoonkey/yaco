@@ -204,7 +204,7 @@ short age (`shortAge`). In Recent the mark and the state label have no color.
 
 - **Scan line** — the **identity** (`identityKey`: session name or task id)
   anchors it. While yaco made the name of the session (`isNameMade`), its task has this place, also in the next-up
-  pill and the push (`subject.task`, 100 characters at most, 40 columns in the title of a push, where a Chinese character counts as two, so that a phone still shows the project). `sessionName` stays the key of a click and an ack; the project and the age are faint right-aligned meta. `ListChecks` marks a
+  pill and the push (`subject.task`, 100 characters at most, 40 columns in the title of a push, where a Chinese character counts as two, so that a phone still shows the project). `sessionName` stays the key of a click and an ack; on a desktop a notice is as wide as the session list (272 px), however long the task is; the project and the age are faint right-aligned meta. `ListChecks` marks a
   task of the task graph, which opens in a different place than a session; the toast also
   has `SquareTerminal` for a session. A coalesced `count` shows as a small chip.
 - **Content line (the hero)** — the **state label** (`stateLabel`) leads in its
