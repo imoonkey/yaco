@@ -76,6 +76,7 @@ function killOne(name: string, state: SessionState, ifUnused = false): void {
       while (isProcessAlive(oldWrapper) && Date.now() < deadline) sleepSync(20);
       dropLost(state.sessionId); // First, or a restore could start it between the two.
       deleteSession(state);
+      dropLost(state.sessionId); // A reconcile can have moved the state of a dead one meanwhile.
       // Another session can show the same job.
       if (job && sessionOwners(readStates(), job.sessionId).length === 0) stopJob(job.id);
     } finally {
@@ -110,7 +111,7 @@ export function kill(name: string, ifUnused = false): void {
   if (lost.length > 0 && !ifUnused) {
     lost.forEach(({ sessionId }) => endLost(sessionId));
     const restored = readState(name);
-    return restored ? killOne(name, restored) : undefined;
+    return restored && lost.some(({ sessionId }) => sessionId === restored.sessionId) ? killOne(name, restored) : undefined;
   }
   if (!isStateDamaged(name) && hasSession(name)) {
     throw new CliError(ErrCode.CONFLICT, `yaco has no agent in "${name}". To end the complete tmux session: tmux kill-session -t '=${name}'`);

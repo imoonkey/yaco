@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { CliError, ErrCode } from "../errors.ts";
 import { replaceFile } from "../replace-file.ts";
 import { withLockSync } from "../task/lock.ts";
+import { killSentinelMatches } from "./kill-sentinel.ts";
 import type { SessionState } from "./model.ts";
 import { isKeptByCleanup, readState, readStates, stateDir, statePath, withStateLock } from "./session-state.ts";
 import { checkSessionAlive, confirmedDead, endedWithServer } from "./tmux.ts";
@@ -56,7 +57,7 @@ export function moveToLost({ handle, createdAt, sessionId }: SessionState): void
 
 /** False: it is no lost session, so its state can go. Null: tmux does not tell. */
 export function keepIfLost(state: SessionState): boolean | null {
-  if (state.pane !== undefined || isKeptByCleanup(state) || !FILE_ID.test(state.sessionId)) return false;
+  if (state.pane !== undefined || killSentinelMatches(state.handle, state.createdAt) || isKeptByCleanup(state) || !FILE_ID.test(state.sessionId)) return false;
   const isOver = endedWithServer(state);
   if (isOver) moveToLost(state);
   return isOver;
@@ -104,7 +105,7 @@ export const endLost = (sessionId: string): void => withConversation(sessionId, 
 /** `reserve` makes the state that `liveOwner` finds, so when a restore and another start open the same
  * conversation, one is refused, also just after the restore. */
 export function claimConversation<T>(sessionId: string | undefined, restored: LostSession | undefined, reserve: () => T): T {
-  if (!sessionId || !FILE_ID.test(sessionId) || !existsSync(lostDir())) return reserve();
+  if (!sessionId || !FILE_ID.test(sessionId)) return reserve();
   return withConversation(sessionId, () => {
     const owner = liveOwner(sessionId);
     if (owner && (restored || isLost(sessionId) || owner.restoredAt)) throw new CliError(ErrCode.CONFLICT, `session "${owner.handle}" has this conversation already`);

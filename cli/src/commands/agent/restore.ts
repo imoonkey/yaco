@@ -16,6 +16,7 @@ import { readState, updateState, withStateLock, writeState } from "../../lib/cor
 import { checkSessionAlive, hasSession, isBeforeBoot } from "../../lib/core/agent/tmux.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { withLock } from "../../lib/core/task/lock.ts";
+import { which } from "../../lib/core/which.ts";
 import { start } from "./start.ts";
 
 const RESUMED = "The terminal or the machine went down, and yaco resumed this session. Its background commands and timers are gone. ";
@@ -98,11 +99,16 @@ const SHUTDOWN_MS = 2 * 60_000;
 /** A shutdown can end the wrapper, which moves the file, some time before the boot. */
 const wentWithMachine = ({ createdAt, lostAt }: LostSession): boolean => isBeforeBoot(createdAt) && !isBeforeBoot(lostAt, SHUTDOWN_MS);
 
-/** The user can change it after the last hook. */
+/** From the most limits to none. */
+const MODES = ["plan", "dontAsk", "default", "acceptEdits", "auto", "bypassPermissions"];
+
+/** The user can change it after the last hook, and an agent after the last prompt, which is in the log.
+ * Nothing tells which one was later, so the one with more limits counts. */
 async function withLastMode(session: LostSession): Promise<LostSession> {
   if (!hasProvider(session.provider)) return session;
   const logged = await getProvider(session.provider).command.loggedPermissionMode?.(session).catch(() => null);
-  return logged && logged !== "bypassPermissions" ? { ...session, permissionMode: logged } : session;
+  const known = [logged, session.permissionMode].filter((mode) => typeof mode === "string");
+  return { ...session, permissionMode: known.sort((a, b) => MODES.indexOf(a) - MODES.indexOf(b))[0] };
 }
 
 async function messageFor(session: LostSession): Promise<string | null> {
@@ -144,6 +150,7 @@ function refusalOf(session: LostSession, auto: boolean): Refusal | null {
   const { provider, sessionPath } = session;
   if (auto && session.wasAlone) return { reason: "it was the only session of its tmux server, so yaco cannot tell a crash from an end by hand" };
   if (!hasProvider(provider)) return { reason: `yaco does not know its agent: ${provider}` };
+  if (!which(getProvider(provider).executable)) return { reason: `${getProvider(provider).executable} is not on the PATH`, isTemporary: true };
   if (!existsSync(sessionPath)) return { reason: `its folder is gone: ${sessionPath}` };
   if (!flagsOf(session)) return { reason: `yaco does not know the permissions that it had. Start it with those that you want: ${commandFor(session)}` };
   if (auto && recentTries(session).length >= TRIES) return { reason: `${TRIES} starts in ${TRIES_WINDOW_MS / HOUR_MS} hours did not last` };

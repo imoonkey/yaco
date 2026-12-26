@@ -129,6 +129,7 @@ export function crashWorld(cli = CLI_ENTRY) {
   return {
     at, env, id, tmux, file, handles, yaco, until, isAlive, serverPid, processes, lostDir,
     panePid: (handle: string) => pidOf(tmux("list-panes", "-t", `=${handle}:`, "-F", "#{pane_pid}").stdout),
+    agentPid: (handle: string) => pidOf(String(read(file(handle)).pid)),
     state: (handle: string) => read(file(handle)),
     change: (handle: string, change: object) => writeFileSync(file(handle), JSON.stringify({ ...read(file(handle)), ...change })),
     lost: (): SessionState[] => existsSync(lostDir) ? readdirSync(lostDir).filter((name) => name.endsWith(".json")).map((name) => read(join(lostDir, name))) : [],

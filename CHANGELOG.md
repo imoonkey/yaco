@@ -6,6 +6,8 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 
 ### New
 
+- **Sessions come back after a crash.** `yaco agent restore` resumes what a crash of tmux or a reboot ended, with its name and
+  no more permission than before. With `YACO_AGENT_RESTORE=on` in the environment of the app it happens by itself.
 - **Plans in Chat.** Approve or refuse a plan of Claude there, or ask for changes with a text. A second
   button has the other choice of the terminal, for example "Use auto mode". The menu of Codex after a
   plan is in Chat too, and the session says that it waits for you.

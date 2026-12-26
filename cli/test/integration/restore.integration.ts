@@ -91,6 +91,17 @@ describe("restore", () => {
     expect(lostNames(world)).toEqual(["other"]);
   });
 
+  scenario("(b) a kill that the end of the machine cut off is an end", async (world) => {
+    await Promise.all([world.start("a"), world.start("b")]);
+    const body = readFileSync(world.file("a"), "utf-8");
+    await world.crash();
+    renameSync(world.at("yaco", "sessions", ".lost", `${world.id}-a.json`), world.file("a"));
+    writeFileSync(world.file("a"), body);
+    writeFileSync(world.at("yaco", "sessions", ".killing-a"), JSON.parse(body).createdAt);
+    await listed(world);
+    expect(lostNames(world)).toEqual(["b"]);
+  });
+
   scenario("(b) a lone session on its server shows as crashed; by name it comes back", async (world) => {
     await world.start("only");
     world.tmux("kill-session", "-t", "=only");
@@ -105,7 +116,7 @@ describe("restore", () => {
 
   scenario("(b) a session that is ended behind the wrapper, while tmux lives, is an end", async (world) => {
     await Promise.all([world.start("a"), world.start("b")]);
-    const pids = [world.panePid("a"), world.state("a").pid];
+    const pids = [world.panePid("a"), world.agentPid("a")];
     for (const pid of pids) process.kill(pid, "SIGKILL");
     await world.until("the end", () => !world.live().includes("a") && !pids.some(world.isAlive));
     expect(world.handles()).toContain("a");
@@ -155,6 +166,8 @@ describe("restore", () => {
     // Shift+Tab after the last hook: only the log tells it.
     const log = world.at("home", ".claude", "projects", world.at("demo").replace(/[^A-Za-z0-9]/g, "-"), `${world.id}-tab.jsonl`);
     writeFileSync(log, `${JSON.stringify({ type: "permission-mode", permissionMode: "auto" })}\n${JSON.stringify({ type: "cost-state" })}\n`);
+    // It went to plan after its last prompt, which only a hook tells.
+    writeFileSync(log.replace("-tab.", "-plan."), `${JSON.stringify({ type: "permission-mode", permissionMode: "acceptEdits" })}\n`);
     const { startFlags: _, ...old } = world.state("old");
     writeFileSync(world.file("old"), JSON.stringify(old));
     await world.crash();
@@ -333,16 +346,16 @@ describe("restore", () => {
 describe("the order of the ends", () => {
   type Ends = (world: CrashWorld) => Promise<unknown>;
   const tmuxEnds = (world: CrashWorld) => process.kill(world.serverPid(), "SIGTERM");
-  const agentEnds = (world: CrashWorld) => process.kill(world.state("a").pid, "SIGTERM");
+  const agentEnds = (world: CrashWorld) => process.kill(world.agentPid("a"), "SIGTERM");
   const wrapperEnds = (world: CrashWorld) => process.kill(world.panePid("a"), "SIGTERM");
   const orders: [string, Ends, "lost" | "gone" | "crashed"][] = [
     ["all at once", async (w) => { agentEnds(w); wrapperEnds(w); tmuxEnds(w); }, "lost"],
     ["the agent, then tmux", async (w) => { agentEnds(w); await sleep(150); tmuxEnds(w); }, "lost"],
     ["the wrapper, then tmux", async (w) => { wrapperEnds(w); await sleep(150); tmuxEnds(w); }, "lost"],
-    ["the agent with an error, then tmux", async (w) => { process.kill(w.state("a").pid, "SIGKILL"); await sleep(150); tmuxEnds(w); }, "lost"],
+    ["the agent with an error, then tmux", async (w) => { process.kill(w.agentPid("a"), "SIGKILL"); await sleep(150); tmuxEnds(w); }, "lost"],
     ["the agent, and tmux lives", async (w) => { agentEnds(w); }, "gone"],
     ["the wrapper, and tmux lives", async (w) => { wrapperEnds(w); }, "gone"],
-    ["the agent with an error, and tmux lives", async (w) => { process.kill(w.state("a").pid, "SIGKILL"); }, "crashed"],
+    ["the agent with an error, and tmux lives", async (w) => { process.kill(w.agentPid("a"), "SIGKILL"); }, "crashed"],
   ];
   for (const [name, ends, result] of orders) {
     scenario(`${name}: ${result}`, async (world) => {

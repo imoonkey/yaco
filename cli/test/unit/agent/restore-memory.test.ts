@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 const mock = vi.hoisted(() => ({ free: 0, start: vi.fn() }));
 vi.mock("node:os", async (original) => ({ ...(await original<typeof import("node:os")>()), freemem: () => mock.free, totalmem: () => 100 }));
+vi.mock("../../../src/lib/core/which.ts", () => ({ which: () => "/bin/claude" }));
 vi.mock("../../../src/commands/agent/start.ts", () => ({ start: mock.start }));
 vi.mock("../../../src/lib/core/agent/tmux.ts", async (original) => ({
   ...(await original<typeof import("../../../src/lib/core/agent/tmux.ts")>()), checkSessionAlive: () => false, hasSession: () => false,

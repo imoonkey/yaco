@@ -398,6 +398,7 @@ sequenceDiagram
 
     W->>W: names = name of own pane in tmux, $sn (startup handle), target of .renamed-$sn
     W->>S: read createdAt from each state file
+    W->>W: ask the tmux server of $TMUX: gone means lost, move the state to .lost/ and stop here
     W->>W: rm -f .renamed-$sn, if it leads to this session
 
     alt one has createdAt == startup createdAt, and exit 0 or matching kill sentinel
@@ -436,6 +437,36 @@ incoming breadcrumbs to the new handle (a→b→c leaves both `.renamed-a` and
 `.renamed-b` pointing at `c`). -> See: [state-contract.md](state-contract.md#session-lineage-spawnedby--parentsession)
 
 -> See: [architecture.md](architecture.md#exit-trap-wrapper), [src/lib/core/agent/lifecycle.ts](../../../cli/src/lib/core/agent/lifecycle.ts), [scripts/agent-wrapper.sh](../../../cli/scripts/agent-wrapper.sh)
+## Lost sessions
+
+A session is **lost** when its tmux server or the machine went down and nobody ended it. Its state file is then moved, never copied, to `sessions/.lost/<sessionId>.json`. No reader of `sessions/` sees it there, so a lost session is in no list and its name is free. A session without a conversation is not kept.
+
+Who moves it:
+
+- **The wrapper.** bash runs the EXIT trap of a SIGHUP with code 0, so the code does not tell. The trap asks the tmux server of its own `$TMUX`: an answer during 0.4 s means that somebody ended this session; no answer and no process means lost. Neither after 5 s: the state stays in its place for the reconcile.
+- **`--reconcile` and a start that takes the name**, for a state that no wrapper moved (power cut). Only when tmux says no, the process is gone, and the tmux server is younger than the session. A session from before the boot has no process, whatever has its PID now.
+
+The file goes when a live session has the conversation and is past its first screen, when somebody ends the session (`kill`, `/exit`, also during its restore), or after 30 days. A start that fails, and a second crash, leave it.
+
+### `yaco agent restore`
+
+It starts the lost sessions again, one after the other, through `agent start --resume`: name, folder, parent, start flags. With a name it also takes a crashed session. The app server runs it with `--auto` after a reconcile, only with `YACO_AGENT_RESTORE=on`. -> See: [server.md](../app/backend/server.md)
+
+| Never | How |
+|---|---|
+| one conversation two times | One lock for each conversation. Under it, no live session may have the conversation, and before it no process of the provider. A start by hand during or after a restore of the same conversation is refused |
+| a session that somebody ended | The file is gone, and it is read again under the lock. tmux ends with its last session, so `tmux kill-session` of a lone session looks like a crash: `--auto` shows a lone one as crashed. A boot at most 2 minutes after the loss counts as its cause |
+| a living session | tmux that does not answer is "not known": nothing moves and nothing starts |
+| more permission | The flags must be in `restorableFlags` of the provider, else they are not known. Of the last mode of the hooks and that at the end of the log of Claude, the one with more limits counts. Not known is not started |
+| a loop, or all at once | `--auto` starts a session 3 times in 6 hours at most, and on Linux only with 10 % of the memory available |
+| old work again | A message only for an open turn, an open question or background work, and only if it is younger than 24 hours. `--auto` takes only what was lost in the last 24 hours |
+
+What can be over soon (memory, another process) is tried at each pass for an hour. After that, or at once for any other reason, `--auto` shows the session as `crashed` with the reason in `notice`. A session that waits at its first screen gets no key that a normal start does not press, and is not started again.
+
+**Limits.** `tmux kill-server-and-agents` is a crash for this: use `yaco agent kill --all` in each folder to end sessions for good. A Codex mode that was changed after the last hook is not known. A restored run of a schedule has a new `createdAt`, so the schedule does not close it. Never use it beside another tool that restores yaco sessions.
+
+-> See: [lost-sessions.ts](../../../cli/src/lib/core/agent/lost-sessions.ts), [restore.ts](../../../cli/src/commands/agent/restore.ts)
+
 ## Rename Link Integrity
 
 Handles are stored in two places outside the renamed session's own state file:
