@@ -120,6 +120,7 @@ interface FileExplorerProps {
   selectedFile: string | null
   onSelectFile: (path: string) => void
   onPreviewFile?: (path: string) => void
+  onOpenBeside?: (path: string) => void
   onExpandDir?: (path: string) => void
   onFocusExplorer: () => void
   onContextFolder?: (path: string) => void
@@ -132,7 +133,7 @@ interface FileExplorerProps {
 }
 
 const FileExplorerInner = forwardRef<FileExplorerHandle, FileExplorerProps>(
-function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFolders, selectedFile, onSelectFile, onPreviewFile, onExpandDir, onFocusExplorer, onContextFolder, onNodeFocused, onFileRenamed, onFileDeleted, patchTree, refreshTree }, ref) {
+function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFolders, selectedFile, onSelectFile, onPreviewFile, onOpenBeside, onExpandDir, onFocusExplorer, onContextFolder, onNodeFocused, onFileRenamed, onFileDeleted, patchTree, refreshTree }, ref) {
   const containerRef = useRef<HTMLDivElement>(null)
   const resizeObserverRef = useRef<ResizeObserver | null>(null)
   const rafIdRef = useRef<number | null>(null)
@@ -491,6 +492,12 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
 
       {menu.position && menuTarget && (
         <Menu position={menu.position} exiting={menu.exiting} armed={menu.armed} focusOnOpen={menu.focusOnOpen} onExitDone={menu.onExitDone}>
+          {onOpenBeside && !isMobile && menuTarget.type === 'file' && (
+            <>
+              <MenuItem label="Open beside" onClick={() => { menu.close(); onOpenBeside(menuTarget.path) }} />
+              <MenuDivider />
+            </>
+          )}
           <MenuItem label="New File" onClick={() => startCreate('file', ctxParent)} />
           <MenuItem label="New Folder" onClick={() => startCreate('dir', ctxParent)} />
           <MenuDivider />

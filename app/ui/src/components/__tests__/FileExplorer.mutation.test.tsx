@@ -64,6 +64,7 @@ const explorer = (worktree: string) => (
 )
 
 beforeEach(() => {
+  opened.clear()
   vi.resetAllMocks()
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 400))
@@ -169,7 +170,8 @@ it('moves a file to the root, and what is in a moved folder only with that folde
 })
 
 it('a folder that opens with the keyboard loads its files', () => {
-  act(() => (tree as unknown as { onToggle: (id: string) => void }).onToggle('dir'))
+  opened.add('dir')
+  act(() => tree.onToggle('dir'))
   expect(onExpandDir).toHaveBeenCalledWith('dir')
 })
 

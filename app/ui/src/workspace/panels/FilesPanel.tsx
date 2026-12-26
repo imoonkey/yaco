@@ -199,6 +199,7 @@ export function FilesPanel() {
           selectedFile={selectedFilePath}
           onSelectFile={commands.openFile}
           onPreviewFile={nav.openPreviewFromExplorer}
+          onOpenBeside={commands.openToSide}
           onExpandDir={expandDir}
           onFocusExplorer={() => commands.setFocusTarget('explorer')}
           onContextFolder={setContextFolder}
