@@ -212,6 +212,11 @@ describe('a call with no result', () => {
     expect(label(tool(1, 'a'), { ...result(2, 'a', true), exitCode: 2 } as ChatItem)).toBe('Ran 1 command')
     expect(label(tool(1, 'a', 'edit'), { ...result(2, 'a', true), exitCode: 2 } as ChatItem)).toBe('Requested 1 edit')
   })
+  it('was tried when the tool refused it itself, which no user can do', () => {
+    const refused = { ...result(2, 'a', true), text: '<tool_use_error>File has not been read yet.</tool_use_error>' } as ChatItem
+    expect(label(tool(1, 'a', 'edit'), refused)).toBe('Tried 1 edit')
+    expect(label(tool(1, 'a', 'edit'), refused, tool(3, 'b', 'edit'), result(4, 'b'), tool(5, 'c', 'edit'))).toBe('Made 1 edit, tried 1 edit, requested 1 edit')
+  })
   it('can still get one after the end of the last finished turn only', () => {
     expect(openTurnStart([user(1), tool(2, 'a')])).toBe(0)
     expect(openTurnStart([tool(2, 'a'), interrupted(3), user(4), tool(5, 'b')])).toBe(3)
