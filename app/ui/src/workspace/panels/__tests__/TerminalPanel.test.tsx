@@ -38,6 +38,7 @@ vi.mock('../../../chat/ChatView', () => ({
 
 // Stub the lazy, xterm-backed Terminal so the panel mounts in jsdom. The stub
 // surfaces its props/callbacks so the test can assert the panel wires them.
+const socket = vi.hoisted(() => ({ disconnect: undefined as (() => void) | undefined }))
 vi.mock('../../../components/Terminal', () => ({
   Terminal: (props: {
     sessionName: string
@@ -51,9 +52,10 @@ vi.mock('../../../components/Terminal', () => ({
     startInput?: string
     onCloseRequest?: () => void
     onDisconnect?: () => void
+    onAttach?: () => void
     sendText?: string | null
     sendTextKey?: number
-  }) => (
+  }) => { socket.disconnect = props.onDisconnect; return (
     <div
       data-testid="mock-terminal"
       data-session={props.sessionName}
@@ -67,10 +69,11 @@ vi.mock('../../../components/Terminal', () => ({
     >
       <button type="button" onClick={() => props.onCloseRequest?.()}>close</button>
       <button type="button" onClick={() => props.onDisconnect?.()}>disconnect</button>
+      <button type="button" onClick={() => props.onAttach?.()}>attach</button>
       <button type="button" onClick={() => props.onInteract?.()}>interact</button>
       <button type="button" onClick={() => props.onFocus?.()}>focus</button>
     </div>
-  ),
+  ) },
 }))
 
 // jsdom has no matchMedia; the agent view asks it for the viewport class.
@@ -285,6 +288,13 @@ describe('TerminalPanel — bound instance (desktop)', () => {
     expect(closePane).toHaveBeenCalledWith(instanceId)
   })
 
+  it('closes also when the answer is there before the next render', async () => {
+    const { closePane } = renderTerminalPanel()
+    await screen.findByTestId('mock-terminal')
+    socket.disconnect!() // As from a socket, with no event of React around it.
+    await vi.waitFor(() => expect(closePane).toHaveBeenCalledTimes(1))
+  })
+
   it('stays when a crash took the session, and attaches again when it is back', async () => {
     localStorage.setItem('yaco-session-ids-by-project', JSON.stringify({ demo: { 'claude-1': '1' } }))
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ lost: true }) })))
@@ -335,6 +345,21 @@ describe('TerminalPanel — bound instance (desktop)', () => {
     update({ sessions: [] })
     update({ sessions: [{ name: 'claude-1', provider: 'shell', createdAt: '3' }] })
     expect(screen.getByTestId('mock-terminal')).not.toBe(before)
+    localStorage.clear()
+  })
+
+  it('a terminal that attached again is no longer a disconnected one', async () => {
+    localStorage.setItem('yaco-session-ids-by-project', JSON.stringify({ demo: { 'claude-1': '1' } }))
+    let answer = () => {}
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(resolve => { answer = () => resolve({ ok: true, status: 200, json: async () => ({ lost: false }) }) })))
+    const { closePane, update } = renderTerminalPanel({ sessions: [{ name: 'claude-1', provider: 'shell', createdAt: '1' }] })
+    const before = await screen.findByTestId('mock-terminal')
+    fireEvent.click(screen.getByText('disconnect'))
+    fireEvent.click(screen.getByText('attach'))
+    await act(async () => answer())
+    expect(closePane).not.toHaveBeenCalled()
+    update({ sessions: [{ name: 'claude-1', provider: 'claude', createdAt: '2' }] })
+    expect(screen.getByTestId('mock-terminal')).toBe(before)
     localStorage.clear()
   })
 

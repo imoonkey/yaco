@@ -93,6 +93,8 @@ export function TerminalPanel() {
   const shown = `${life} ${bound}`
   const now = useRef({ shown, showChat })
   useEffect(() => { now.current = { shown, showChat } })
+  // Not from the state: the answer of `isLost` can come before the next render.
+  const isAttached = useRef(false)
   useReturnToChat(bound, bound !== '' && !showChat && visible)
   /** The session that was shown when the list came over it. Another one closes the list. */
   const [listAt, setListAt] = useState<string | null>(null)
@@ -165,11 +167,13 @@ export function TerminalPanel() {
                 onInteract={interactTerminal}
                 onFocus={focusTerminal}
                 onCloseRequest={() => commands.closePane(instanceId)}
+                onAttach={() => { isAttached.current = true; setDisconnectedLife(null) }}
                 onDisconnect={() => {
+                  isAttached.current = false
                   if (showChat) return setAttached('')
                   setDisconnectedLife(life)
                   if (!parked) void isLost(projectName, bound).then(lost => {
-                    if (lost || now.current.shown !== shown) return
+                    if (lost || now.current.shown !== shown || isAttached.current) return
                     if (!now.current.showChat) return commands.closePane(instanceId, true)
                     setAttached('')
                     setDisconnectedLife(null)
