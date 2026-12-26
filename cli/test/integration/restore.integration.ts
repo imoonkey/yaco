@@ -110,6 +110,7 @@ describe("restore", () => {
       const names = Array.from({ length: 10 }, (_, i) => `a${i}`);
       await Promise.all(names.map((name, i) => world.start(name, ...(i % 2 ? ["work"] : []))));
       const server = world.serverPid();
+      world.tmux("kill-session", "-t", "=a0"); // Its wrapper still asks the server.
       if (from === "outside") world.tmux(KILL_SERVER);
       else world.tmux("new-session", "-d", "-s", "a-shell", `tmux ${KILL_SERVER}`);
       await world.until("the end of tmux", () => !world.isAlive(server));
