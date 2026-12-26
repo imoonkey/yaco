@@ -1,4 +1,4 @@
-import { chatOwner, updateChatSession, type ChatOwner, type ChatSession, type ReadingPlace } from './sessionStore'
+import { chatOwner, getChatSession, updateChatSession, type ChatOwner, type ChatSession } from './sessionStore'
 import { offsetOf, offsetOfPlace, type Transcript } from './transcript'
 
 const KEPT_ITEMS = 60
@@ -19,19 +19,21 @@ export function newestPart(page: Transcript, from = Infinity): Transcript {
   return items.length === page.items.length ? page : { ...page, items, start }
 }
 
-function keptPart(page: Transcript, place: ReadingPlace | null): Pick<ChatSession, 'page' | 'place'> {
-  const part = newestPart(page, place ? offsetOfPlace(place.key, place.frozen.end) : undefined)
-  return part.items.length <= KEPT_READING_ITEMS ? { page: part, place } : { page: newestPart(page), place: null }
+function keptPart({ page, place, sent }: ChatSession): Partial<ChatSession> {
+  if (!page) return {}
+  // What came since a message was sent decides if it arrived.
+  const waiting = sent.filter(({ state, logId }) => state !== 'unconfirmed' && (logId ?? page.logId) === page.logId)
+  const sentAt = Math.min(...waiting.map(({ after }) => after))
+  const part = newestPart(page, place ? Math.min(sentAt, offsetOfPlace(place.key, place.frozen.end)) : sentAt)
+  return part.items.length <= KEPT_READING_ITEMS ? { page: part } : { page: newestPart(page, sentAt), place: null }
 }
 
 function trimClosedPages(): void {
   const openNames = new Set([...open].map(owner => owner.name)) // A rename can give a closed chat the name of an open one.
-  const kept = closed.slice(-KEPT_CHATS)
-  for (const owner of closed.filter(({ name }) => !openNames.has(name))) {
-    if (kept.includes(owner)) updateChatSession(owner.name, ({ page, place }) => (page ? keptPart(page, place) : {}))
-    else updateChatSession(owner.name, () => ({ page: null, place: null }))
-  }
-  closed = kept
+  const shut = closed.filter(({ name }) => !openNames.has(name))
+  const dropped = shut.filter(({ name }) => getChatSession(name).sent.length === 0).slice(0, -KEPT_CHATS)
+  for (const owner of shut) updateChatSession(owner.name, dropped.includes(owner) ? () => ({ page: null, place: null }) : keptPart)
+  closed = closed.filter(owner => !dropped.includes(owner))
 }
 
 export function holdPage(handle: string): () => void {

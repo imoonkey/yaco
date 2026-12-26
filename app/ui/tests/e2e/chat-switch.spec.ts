@@ -249,7 +249,7 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
           await expect(waiting).toHaveCount(0)
           await expect(chat(page).locator('[data-chat-kind="user"]')).toHaveText('wait: then run it')
           await expect(async () => {
-            await page.getByTestId('chat-scroller').evaluate((el) => { el.scrollTop = -el.scrollHeight })
+            await page.getByTestId('chat-scroller').filter({ visible: true }).evaluate((el) => { el.scrollTop = -el.scrollHeight })
             await expect(chat(page).getByText('Hello from the log')).toBeVisible({ timeout: 500 })
           }).toPass()
         })

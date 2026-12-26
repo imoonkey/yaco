@@ -1141,6 +1141,25 @@ it('a joined record settles both also when the answer to the last send is lost',
   expect(input().value).toBe('')
 })
 
+it('a joined record settles both also when the chat closed long after it, and then the answer to the last send is lost', async () => {
+  const { unmount } = mount({ status: 'processing' })
+  await tick()
+  type('one')
+  enter()
+  await tick()
+  let lose = (_: Error) => {}
+  api.sendToSession.mockReturnValue(new Promise((_, reject) => { lose = reject }))
+  type('two')
+  enter()
+  const since = Array.from({ length: 80 }, (_, n) => item(20 + n * 10, { kind: 'assistant', text: `a${n}` }))
+  log = { ...log, items: [...log.items, user(10, 'one\ntwo'), ...since], end: 820 }
+  await tick(1000)
+  unmount()
+  lose(new Error('connection lost'))
+  await tick()
+  expect(getChatSession('a-1')).toMatchObject({ draft: '', sent: [] })
+})
+
 it.each(['log', null])('a lost send gives its text back when the log changed meanwhile, from %s', async (first) => {
   log = { items: [], start: 0, end: 0, logId: first }
   let lose = (_: Error) => {}

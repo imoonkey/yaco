@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { holdPage, newestPart } from '../pageCache'
 import { getChatSession, renameChatSessions, updateChatSession } from '../sessionStore'
-import { isCovered, mergeOlder, type ChatItem, type SentMessage, type Transcript } from '../transcript'
+import { mergeOlder, type ChatItem, type SentMessage, type Transcript } from '../transcript'
 
 /** One log record of 10 bytes with `parts` items. */
 const record = (n: number, parts = 1): ChatItem[] =>
@@ -89,15 +89,22 @@ describe('holdPage', () => {
     release()
     expect(page('s-0')?.items).toHaveLength(60)
   })
-  it('a message that is not confirmed keeps no more of a closed chat, and is not lost with it', () => {
-    const release = visit('s-0')
-    updateChatSession('s-0', () => ({ sent: [waiting], draft: 'next' }))
-    release()
-    expect(getChatSession('s-0')).toMatchObject({ page: { start: 400, end: 9999 }, sent: [waiting], draft: 'next' })
-    expect(page('s-0')!.items).toHaveLength(60)
-    expect(isCovered(waiting, page('s-0')!)).toBe(true)
+  it('a message that waits for the log keeps what came since it was sent, and its page is not dropped', () => {
+    const close = (sent: SentMessage) => {
+      const release = visit('s-0')
+      updateChatSession('s-0', () => ({ sent: [sent] }))
+      release()
+      return page('s-0')
+    }
+    expect(close(waiting)!.items).toHaveLength(60)
+    expect(close({ ...waiting, after: 200 })).toMatchObject({ start: 200 })
+    expect(close({ ...waiting, after: 200, state: 'unconfirmed' })!.items).toHaveLength(60)
+    expect(close({ ...waiting, after: 205, logId: 'old' })!.start).toBe(400)
     for (const handle of chats.slice(1)) visit(handle)()
-    expect(getChatSession('s-0')).toMatchObject({ page: null, sent: [waiting], draft: 'next' })
+    expect(page('s-0')!.items).toHaveLength(60)
+    updateChatSession('s-0', () => ({ sent: [] }))
+    visit('s-1')()
+    expect(page('s-0')).toBeNull()
   })
   it('a closed chat that has a new name is still one of the 10', () => {
     visit('s-0')()
