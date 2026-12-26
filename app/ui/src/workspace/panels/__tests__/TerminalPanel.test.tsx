@@ -29,8 +29,10 @@ import {
 } from '../../context'
 
 vi.mock('../../../chat/ChatView', () => ({
-  ChatView: (props: { session: { name: string }; passive?: boolean; ended?: boolean }) => (
-    <div data-testid="mock-chat" data-ended={props.ended} data-session={props.session.name} data-passive={props.passive} />
+  ChatView: (props: { session: { name: string }; passive?: boolean; ended?: boolean; onContinue?: () => Promise<void> }) => (
+    <div data-testid="mock-chat" data-ended={props.ended} data-session={props.session.name} data-passive={props.passive}>
+      <button type="button" onClick={() => void props.onContinue?.()}>continue</button>
+    </div>
   ),
 }))
 
@@ -88,7 +90,7 @@ type MockOpts = {
   activeGroupId?: string
   // terminalBindings[instanceId]; '' (default unbound when omitted) → placeholder.
   binding?: string
-  sessions?: Array<{ name: string; provider: string; sessionId?: string; createdAt?: string }>
+  sessions?: Array<{ name: string; provider: string; sessionId?: string; sessionPath?: string; createdAt?: string }>
   launching?: string[]
   parked?: Parked
   isMobile?: boolean
@@ -121,6 +123,7 @@ function panel(opts: MockOpts) {
 
   const env = {
     project: { name: 'demo', path: '/demo', effectivePath: '/demo' },
+    worktrees: [],
     viewport: { isMobile, isLandscape: false, isTouch: false },
   } as unknown as WorkspaceEnv
   const selection = {
@@ -295,6 +298,22 @@ describe('TerminalPanel — bound instance (desktop)', () => {
     update({ sessions: at('2') })
     expect(screen.getByTestId('mock-terminal')).not.toBe(before)
     localStorage.clear()
+  })
+
+  it('Continue in the chat of a session that is gone opens its conversation again, with its name', async () => {
+    setAgentView('chat')
+    const posted = vi.fn(async (..._: [string, RequestInit?]) => new Response(JSON.stringify({ name: 'claude-1', folderGone: false }), { headers: { 'content-type': 'application/json' } }))
+    vi.stubGlobal('fetch', posted)
+    try {
+      const { update } = renderTerminalPanel({ sessions: [{ name: 'claude-1', provider: 'claude', sessionId: 'c1', sessionPath: '/demo/a' }] })
+      await screen.findByTestId('mock-chat')
+      update({ sessions: [] })
+      await act(async () => { fireEvent.click(screen.getByText('continue')) })
+      expect(posted.mock.calls.map(([url, init]) => [url, JSON.parse(String(init?.body))])).toEqual([
+        ['/api/sessions/start', { provider: 'claude', name: 'claude-1', cwd: '/demo/a', resumeId: 'c1' }]])
+    } finally {
+      setAgentView('terminal')
+    }
   })
 
   it('routes focus to this terminal instance AND pins its tab (preview→pinned) on interaction and body mousedown', async () => {

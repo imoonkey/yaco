@@ -396,7 +396,14 @@ function ConfirmTimer({ handle, id }: { handle: string; id: number }) {
 }
 
 function StatusLine({ session, ended, reconnecting, onContinue }: { session: AgentSession; ended: boolean; reconnecting: boolean } & Pick<ChatViewProps, 'onContinue'>): ReactNode {
-  if (ended) return <StatusText color="var(--sol-text-faint)" text="Ended" />
+  if (ended) {
+    return (
+      <>
+        <StatusText color="var(--sol-text-faint)" text="Ended" />
+        {onContinue && <ContinueButton className="shrink-0" title="Open this conversation again" onContinue={onContinue} />}
+      </>
+    )
+  }
   if (session.status === 'starting') return <StatusText color="var(--sol-status-active)" text="Starting…" />
   if (session.status === 'crashed') {
     const code = session.exitCode === undefined ? '' : ` (exit ${session.exitCode})`

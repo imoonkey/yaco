@@ -7,7 +7,7 @@ import { useChatPeers } from '../../chat/useChatPeers'
 import { useReturnToChat } from '../../chat/useMenu'
 import { LazyChatView, LazyTerminal } from '../partsAhead'
 import { wasSessionLost } from '../../hooks/useApi'
-import { continueSessions } from '../../lib/continueSessions'
+import { continueSessions, openAgain } from '../../lib/continueSessions'
 import { VoiceControl } from '../../components/VoiceControl'
 import { ProviderIcon } from '../../components/SessionIcons'
 import {
@@ -188,7 +188,9 @@ export function TerminalPanel() {
                 return true
               }}
               peers={chatPeers}
-              onContinue={() => (chatSession.status === 'crashed' ? data.sessions.continueSession(chatSession, chatSession.provider) : continueSessions([bound]))}
+              onContinue={() => (!sessionInfo ? openAgain(chatSession)
+                : chatSession.status === 'crashed' ? data.sessions.continueSession(chatSession, chatSession.provider)
+                  : continueSessions([bound]))}
             />
           </Suspense>
         ) : <Placeholder>Loading session…</Placeholder>)}
