@@ -10,6 +10,8 @@ const VAPID_SUBJECT = 'mailto:push@example.com'
 const TTL_SECONDS = 4 * 60 * 60
 const REQUEST_TIMEOUT_MS = 10_000
 const BODY_MAX_CHARS = 120
+/** A phone cuts the end of a long title, and the project is there. */
+const TASK_MAX_CHARS = 40
 
 export interface PushMessage {
   title: string
@@ -29,7 +31,7 @@ export function messageFor(item: PushItem): PushMessage {
   const text = item.answer ?? item.message.replace(/\s+/g, ' ')
   const isPlainTurn = item.title === 'Your turn' || item.title === 'Replied'
   return {
-    title: subject.kind === 'session' ? `${session} · ${project}` : `${subject.sessions.length} ${subject.sessions.length === 1 ? 'session' : 'sessions'} stopped`,
+    title: subject.kind === 'session' ? `${subject.task ? clampText(subject.task, TASK_MAX_CHARS) : session} · ${project}` : `${subject.sessions.length} ${subject.sessions.length === 1 ? 'session' : 'sessions'} stopped`,
     body: clampText(isPlainTurn ? text || 'Your turn' : [item.title, text].filter(Boolean).join(': '), BODY_MAX_CHARS),
     tag: item.generation,
     project,

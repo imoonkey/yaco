@@ -238,7 +238,7 @@ const MESSAGE_KINDS: Record<MessageItem['kind'], true> = {
   user: true, agent: true, assistant: true, notice: true, recap: true, info: true, interrupted: true, turn_end: true,
 }
 
-/** The agent could not ask: the user never saw the question. */
+/** The tool refused the call before the user saw anything of it. */
 const isInvalidCall = (result: ToolResultItem) => result.isError && result.text.startsWith('<tool_use_error>')
 
 const TURN_END_MIN_MS = 10_000
@@ -366,10 +366,11 @@ const ACTION_TEXT: Record<Doing, { done: string; running: string; noun: string }
 /** The exit code of a command. An error text of another call can start as if it had one. */
 export const exitCodeOf = ({ tool, result }: ToolCall): number | undefined => (tool.action === 'run' ? result?.exitCode : undefined)
 
-/** `done`: the log proves that the call was carried out. A failed one without an exit code can
+/** `done`: the log proves that the call was carried out. Another failed one without an exit code can
  * have been declined. */
-function stateOf(call: ToolCall, running: ReadonlySet<string>): 'done' | 'running' | 'requested' {
+function stateOf(call: ToolCall, running: ReadonlySet<string>): 'done' | 'running' | 'tried' | 'requested' {
   if (!call.result) return running.has(call.tool.callId) ? 'running' : 'requested'
+  if (isInvalidCall(call.result)) return 'tried'
   return !call.result.isError || exitCodeOf(call) !== undefined ? 'done' : 'requested'
 }
 
@@ -379,7 +380,7 @@ function callLabel(call: ToolCall, running: ReadonlySet<string>): string {
   const doing = doingOf(call)
   const state = stateOf(call, running)
   if (!isDescribed && action !== 'other') return countLabel([call], running)
-  const verb = state === 'requested' ? state : ACTION_TEXT[doing][state]
+  const verb = state === 'requested' || state === 'tried' ? state : ACTION_TEXT[doing][state]
   if (isDescribed) return state === 'done' && doing === 'run' ? '' : verb
   return `${verb} ${name}`
 }
@@ -394,12 +395,12 @@ export function toolGroupLabel(steps: ToolStep[], running: ReadonlySet<string>):
 function countLabel(calls: ToolCall[], running: ReadonlySet<string>): string {
   // The row ends with what the last call did, so its count comes last.
   const actions = [...new Set(calls.toReversed().map(doingOf))].toReversed()
-  const parts = (['done', 'running', 'requested'] as const).flatMap(state => actions.flatMap((action) => {
+  const parts = (['done', 'running', 'tried', 'requested'] as const).flatMap(state => actions.flatMap((action) => {
     const n = calls.filter(call => doingOf(call) === action && stateOf(call, running) === state).length
     return n > 0 ? [{ state, action, n }] : []
   })).map(({ state, action, n }, i, all) => {
     const { noun, ...verbs } = ACTION_TEXT[action]
-    const verb = state === 'requested' ? state : verbs[state]
+    const verb = state === 'requested' || state === 'tried' ? state : verbs[state]
     return state === 'running' && all[i - 1]?.action === action ? `${verb} ${n}` : `${verb} ${n} ${noun}${n === 1 ? '' : 's'}`
   })
   return parts.join(', ')

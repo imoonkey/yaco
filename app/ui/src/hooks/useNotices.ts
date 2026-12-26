@@ -2,7 +2,8 @@ import { useCallback, useState } from 'react'
 import type { AttentionItem } from './useAttention'
 
 const SHOWN_MS = 5000
-const sameSubject = (a: AttentionItem, b: AttentionItem) => JSON.stringify(a.subject) === JSON.stringify(b.subject)
+const subjectKey = ({ subject }: AttentionItem) => JSON.stringify({ ...subject, task: undefined })
+const sameSubject = (a: AttentionItem, b: AttentionItem) => subjectKey(a) === subjectKey(b)
 
 /** The notices that a phone shows now, the newest first. */
 export function useNotices(enabled: boolean): {

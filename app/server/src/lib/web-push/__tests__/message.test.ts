@@ -15,6 +15,16 @@ describe('messageFor', () => {
     expect(messageFor(item({ subject: long }))).toMatchObject({ title: `${'s'.repeat(80)} · ${'p'.repeat(80)}`, project: long.project, session: long.sessionName })
   })
 
+  it('names the task of a session with a made name, and still opens the session', () => {
+    const subject = { kind: 'session' as const, project: 'proj', sessionName: 'worker', task: 'Fix the total' }
+    expect(messageFor(item({ subject }))).toMatchObject({ title: 'Fix the total · proj', session: 'worker' })
+  })
+
+  it('cuts a long task, so that a phone still shows the project', () => {
+    const subject = { kind: 'session' as const, project: 'proj', sessionName: 'worker', task: '修'.repeat(100) }
+    expect(messageFor(item({ subject })).title).toBe(`${'修'.repeat(39)}… · proj`)
+  })
+
   it('a usage limit names how many sessions stopped, and opens none of them', () => {
     const sessions = [{ project: 'proj', name: 'a' }, { project: 'other', name: 'b' }]
     expect(messageFor(item({

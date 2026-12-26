@@ -1102,3 +1102,23 @@ describe('line-2 notice — content over location template', () => {
     expect(bBlocked?.meta.blockReason).toBe('question')
   })
 })
+
+describe('the task of a session', () => {
+  const task = 'Fix the total'
+  const at = '2026-06-10T11:00:00.000Z'
+  const waits = sess({ name: 'made', status: 'blocked', statusEnteredAt: at, blockReason: 'permission', task })
+  const old = ev({ kind: 'session_idle', id: 'old', sessionId: 'made', payload: { sessionName: 'made' } })
+
+  it('is in each row of the session, beside its name', () => {
+    const snap = projectAttention(input({ sessions: [waits, sess({ name: 'given', status: 'blocked', statusEnteredAt: at })], events: [old] }))
+    expect(snap.needsYou.map(({ subject }) => subject)).toEqual([
+      { kind: 'session', project: 'proj', sessionName: 'made', task }, { kind: 'session', project: 'proj', sessionName: 'given' },
+    ])
+    expect(snap.recent.map(({ subject }) => subject)).toEqual([{ kind: 'session', project: 'proj', sessionName: 'made', task }])
+  })
+
+  it('is cut, because a push has no room for a long one', () => {
+    const { needsYou: [row] } = projectAttention(input({ sessions: [{ ...waits, task: '修'.repeat(1000) }] }))
+    expect(row!.subject).toMatchObject({ task: `${'修'.repeat(99)}…` })
+  })
+})

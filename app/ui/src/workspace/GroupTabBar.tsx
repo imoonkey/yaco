@@ -83,7 +83,10 @@ export function GroupTabBar(props: GroupTabBarProps) {
   const showMenu = canSplit || tabs.length === 0
   // Optional: the strip also renders in tests without the providers.
   const resource = useContext(WorkspaceDataContext)?.sessions
-  const sessions = resource?.projectSessions ?? []
+  const sessions = resource?.projectSessions
+  // The last row of a session that is gone too: after a crash its tab waits for it.
+  const [known, setKnown] = useState({ sessions, rows: new Map(sessions?.map((s) => [s.name, s])) })
+  if (known.sessions !== sessions) setKnown({ sessions, rows: new Map([...known.rows, ...(sessions ?? []).map((s) => [s.name, s] as const)]) })
   const isTouch = useContext(WorkspaceEnvContext)?.viewport.isTouch ?? false
   const separateKinds = useContext(WorkspaceLayoutContext)?.panelLayout?.panelState?.separateKinds ?? false
   const toggleSeparateKinds = useContext(WorkspaceCommandsContext)?.toggleSeparateKinds
@@ -100,7 +103,7 @@ export function GroupTabBar(props: GroupTabBarProps) {
   const activeEditorTabId = activeTabNode && activeTabNode.kind === 'editor' ? activeTabNode.tabId : null
 
   const activeSession = activeTabNode?.kind === 'terminal' ? terminalBindings[activeTabNode.instanceId] : undefined
-  const showsAgent = hasChat(sessions.find((s) => s.name === activeSession)?.provider)
+  const showsAgent = hasChat(known.rows.get(activeSession ?? '')?.provider)
 
   // Asks only for the last view of a dirty file. By path: a diff tab has the state of its file.
   const requestClose = useCallback((tab: GroupTab, e?: React.MouseEvent) => {
@@ -210,7 +213,7 @@ export function GroupTabBar(props: GroupTabBarProps) {
           const isPreview = tab.kind !== 'tasks' && !!tab.preview
           const suffix = isEditor ? disambig.get(tab.tabId) : undefined
           const session = tab.kind === 'terminal' ? terminalBindings[tab.instanceId] : undefined
-          const row = session ? sessions.find((s) => s.name === session) : undefined
+          const row = session ? known.rows.get(session) : undefined
           const provider = row?.provider
           const label = isEditor ? tabName(tab.tabId) : isTasks ? 'Tasks' : (session && resource?.renaming.get(session) || row && taskAsName(row) || session || 'Terminal')
           const closeLabel = isEditor ? tabCloseLabel(tab.tabId) : isTasks ? 'Close tasks' : 'Close terminal'

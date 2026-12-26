@@ -65,16 +65,14 @@ export function TerminalPanel() {
   // A session that ends stays in its pane until a second look proves it.
   const [lastSeen, setLastSeen] = useState(sessionInfo)
   /** Another one when a crash took the session and it came back: its terminal attaches again. An agent
-   * that starts in an open shell has a new start time too, but another provider. */
+   * that starts in an open shell has a new start time too, but another provider and no disconnect. */
   const [life, setLife] = useState(0)
+  const [disconnectedLife, setDisconnectedLife] = useState<number | null>(null)
   if (sessionInfo && lastSeen !== sessionInfo) {
     setLastSeen(sessionInfo)
-    const isSame = lastSeen?.name === sessionInfo.name && lastSeen.provider === sessionInfo.provider
-    if (isSame && lastSeen.createdAt && lastSeen.createdAt !== sessionInfo.createdAt) setLife(life + 1)
+    const isBack = lastSeen?.name === sessionInfo.name && (lastSeen.provider === sessionInfo.provider || disconnectedLife === life)
+    if (isBack && lastSeen.createdAt && lastSeen.createdAt !== sessionInfo.createdAt) setLife(life + 1)
   }
-  const shown = `${life} ${bound}`
-  const shownRef = useRef(shown)
-  useEffect(() => { shownRef.current = shown })
   const chatSession = sessionInfo ?? (lastSeen?.name === bound ? lastSeen : null)
   const chatFiles = useChatFiles(bound, chatSession?.sessionPath)
   const chatPeers = useChatPeers()
@@ -92,6 +90,11 @@ export function TerminalPanel() {
   }
 
   const showChat = showsChat(agentView, chatSession)
+  const shown = `${life} ${bound}`
+  const now = useRef({ shown, showChat })
+  useEffect(() => { now.current = { shown, showChat } })
+  // Not from the state: the answer of `isLost` can come before the next render.
+  const isAttached = useRef(false)
   useReturnToChat(bound, bound !== '' && !showChat && visible)
   /** The session that was shown when the list came over it. Another one closes the list. */
   const [listAt, setListAt] = useState<string | null>(null)
@@ -105,7 +108,6 @@ export function TerminalPanel() {
   const identity = sessionInfo && (sessionInfo.createdAt ?? '')
   const [shownIdentity, setShownIdentity] = useState(identity)
   if (!parked && shownIdentity !== identity) setShownIdentity(identity)
-  const [disconnectedLife, setDisconnectedLife] = useState<number | null>(null)
   const endsPark = parked && (showChat || disconnectedLife === life || identity !== shownIdentity) ? parked.end : null
   useEffect(() => endsPark?.(), [endsPark])
 
@@ -127,9 +129,9 @@ export function TerminalPanel() {
     <>
       {isMobile && (
         <div className="h-7 flex items-center gap-2 px-2 text-ui-md shrink-0" style={{ backgroundColor: 'var(--sol-header-bg)', borderBottom: '1px solid var(--sol-border)', color: 'var(--sol-text-brown)' }}>
-          {sessionInfo && <ProviderIcon provider={sessionInfo.provider} className="w-4 h-4 shrink-0" />}
+          {chatSession && <ProviderIcon provider={chatSession.provider} className="w-4 h-4 shrink-0" />}
           <button type="button" aria-haspopup="dialog" title="Other sessions" onClick={() => setListAt(bound)} className="touch-reach min-w-0 flex-1 flex items-center gap-1 font-semibold text-left cursor-pointer">
-            <span className="truncate">{data.sessions.renaming.get(bound) ?? (sessionInfo && taskAsName(sessionInfo)) ?? bound}</span>
+            <span className="truncate">{data.sessions.renaming.get(bound) ?? (chatSession && taskAsName(chatSession)) ?? bound}</span>
             <ChevronDown size={12} className="shrink-0" aria-hidden="true" />
           </button>
           {hasChat(sessionInfo?.provider) && <AgentViewToggle />}
@@ -165,11 +167,16 @@ export function TerminalPanel() {
                 onInteract={interactTerminal}
                 onFocus={focusTerminal}
                 onCloseRequest={() => commands.closePane(instanceId)}
+                onAttach={() => { isAttached.current = true; setDisconnectedLife(null) }}
                 onDisconnect={() => {
+                  isAttached.current = false
                   if (showChat) return setAttached('')
                   setDisconnectedLife(life)
                   if (!parked) void isLost(projectName, bound).then(lost => {
-                    if (!lost && shownRef.current === shown) commands.closePane(instanceId, true)
+                    if (lost || now.current.shown !== shown || isAttached.current) return
+                    if (!now.current.showChat) return commands.closePane(instanceId, true)
+                    setAttached('')
+                    setDisconnectedLife(null)
                   })
                 }}
                 sendText={mySend?.text}

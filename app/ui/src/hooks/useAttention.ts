@@ -25,7 +25,8 @@ export type AttentionType =
 export type AttentionGroup = 'needs-you' | 'ready' | 'recent'
 
 export type AttentionSubject =
-  | { kind: 'session'; project: string; sessionName: string }
+  /** `task`: only while the name says nothing, because yaco made it. */
+  | { kind: 'session'; project: string; sessionName: string; task?: string }
   | { kind: 'task'; project: string; taskId: string; sessionNames: string[] }
   | { kind: 'sessions'; project: string; sessions: { project: string; name: string }[] }
 
@@ -213,7 +214,7 @@ export function useAttention(
               }, key),
               createElement('span', {
                 className: 'text-ui-2xs',
-                style: { flexShrink: 0, color: 'var(--sol-text-faint)' },
+                style: { flexShrink: 0, maxWidth: 96, color: 'var(--sol-text-faint)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
               }, item.subject.kind === 'sessions' ? '' : item.subject.project),
             ),
             createElement('div', {

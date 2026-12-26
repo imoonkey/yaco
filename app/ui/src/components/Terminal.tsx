@@ -166,6 +166,8 @@ interface TerminalProps {
   onFocus?: () => void
   onCloseRequest?: () => void
   onDisconnect?: () => void
+  /** The session draws in this terminal, also again after a disconnect. */
+  onAttach?: () => void
   sendText?: string | null
   sendTextKey?: number
   onOpenCompose?: () => void
@@ -251,7 +253,7 @@ function buildWsUrl(sessionName: string, cols: number, rows: number, palette: Re
   return `${proto}//${host}/ws/terminal/${encodeURIComponent(sessionName)}?${params.toString()}`
 }
 
-export function Terminal({ sessionName, projectName, provider, visible = true, takesFocus = true, focused = false, startInput, onInteract, onFocus, onCloseRequest, onDisconnect, sendText, sendTextKey, onOpenCompose }: TerminalProps) {
+export function Terminal({ sessionName, projectName, provider, visible = true, takesFocus = true, focused = false, startInput, onInteract, onFocus, onCloseRequest, onDisconnect, onAttach, sendText, sendTextKey, onOpenCompose }: TerminalProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<XTerm | null>(null)
   const rendererRef = useRef<TerminalRenderer | null>(null)
@@ -260,6 +262,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
   const onFocusRef = useRef(onFocus)
   const onCloseRequestRef = useRef(onCloseRequest)
   const onDisconnectRef = useRef(onDisconnect)
+  const onAttachRef = useRef(onAttach)
   const visibleRef = useRef(visible)
   const takesFocusRef = useRef(takesFocus)
   const shownSessionRef = useRef(sessionName)
@@ -374,6 +377,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
     onFocusRef.current = onFocus
     onCloseRequestRef.current = onCloseRequest
     onDisconnectRef.current = onDisconnect
+    onAttachRef.current = onAttach
     providerRef.current = resolvedProvider
     modifiersRef.current = modifiers
     takesFocusRef.current = takesFocus
@@ -728,6 +732,7 @@ export function Terminal({ sessionName, projectName, provider, visible = true, t
         }
         if (drawn && !isEarlierAnswer && !attachedRef.current && wsRef.current === ws && ws.readyState === WebSocket.OPEN) {
           attachedRef.current = true
+          onAttachRef.current?.()
           // After a check of this socket the screen is still the one that the keys were meant for.
           releaseInput(ws, wasAttached)
         }

@@ -40,7 +40,7 @@ const TERMINAL = (instanceId: string, extra: Partial<GroupTab> = {}): GroupTab =
 // site ergonomics and forwards them to the context provider.
 function renderBar(
   over: Partial<GroupTabBarProps> & { dirtyTabs?: Set<string>; conflictTabs?: Set<string> } = {},
-  ctx: { sessions?: { name: string; provider: string }[]; isTouch?: boolean } = {},
+  ctx: { sessions?: { name: string; provider: string; summary?: string; isNameMade?: true }[]; isTouch?: boolean } = {},
 ) {
   const { dirtyTabs, conflictTabs, ...propOver } = over
   const editorTabs: WorkspaceEditorTabs = {
@@ -70,15 +70,15 @@ function renderBar(
   const env = {
     viewport: { isMobile: false, isLandscape: false, isTouch: ctx.isTouch ?? false },
   } as unknown as WorkspaceEnv
-  const data = { sessions: { projectSessions: ctx.sessions ?? [], renaming: new Map() } } as unknown as WorkspaceData
-  const wrap = (ui: ReactNode) => (
+  const wrap = (ui: ReactNode, projectSessions = ctx.sessions ?? []) => (
     <WorkspaceEnvContext.Provider value={env}>
-      <WorkspaceDataContext.Provider value={data}>
+      <WorkspaceDataContext.Provider value={{ sessions: { projectSessions, renaming: new Map() } } as unknown as WorkspaceData}>
         <WorkspaceEditorTabsContext.Provider value={editorTabs}>{ui}</WorkspaceEditorTabsContext.Provider>
       </WorkspaceDataContext.Provider>
     </WorkspaceEnvContext.Provider>
   )
-  return { ...render(wrap(<GroupTabBar {...props} />)), props }
+  const view = render(wrap(<GroupTabBar {...props} />))
+  return { ...view, props, list: (sessions: typeof ctx.sessions) => view.rerender(wrap(<GroupTabBar {...props} />, sessions)) }
 }
 
 describe('GroupTabBar — mixed tab rendering', () => {
@@ -97,6 +97,16 @@ describe('GroupTabBar — mixed tab rendering', () => {
     expect(container.querySelector('img[src="/claude-code-symbol.svg"]')).toBeTruthy()
     // Unbound terminal → "Terminal".
     expect(screen.getByText('Terminal')).toBeTruthy()
+  })
+
+  it('a session that a crash took keeps its task and its icon while its tab waits', () => {
+    const made = { name: 'claude-made', provider: 'claude', summary: 'Fix the total', isNameMade: true as const }
+    const { container, list } = renderBar({ tabs: [TERMINAL('terminal:1')], activeTab: 'terminal:1', terminalBindings: { 'terminal:1': made.name } }, { sessions: [made] })
+    list([])
+    expect(screen.getByText('Fix the total')).toBeTruthy()
+    expect(container.querySelector('img[src="/claude-code-symbol.svg"]')).toBeTruthy()
+    list([{ ...made, summary: 'Another task' }])
+    expect(screen.getByText('Another task')).toBeTruthy()
   })
 
   it('marks the active tab and shows "No files open" for an empty group', () => {

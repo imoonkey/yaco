@@ -3,7 +3,7 @@ import type { AttentionItem } from '../hooks/useAttention'
 export function identityKey(item: AttentionItem): string {
   const s = item.subject
   if (s.kind === 'sessions') return `${s.sessions.length} ${s.sessions.length === 1 ? 'session' : 'sessions'} stopped`
-  return s.kind === 'session' ? s.sessionName : s.taskId
+  return s.kind === 'session' ? s.task ?? s.sessionName : s.taskId
 }
 
 /** The title of a task has the id, which the row shows already. */

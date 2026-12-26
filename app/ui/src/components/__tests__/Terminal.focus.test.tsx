@@ -484,6 +484,16 @@ describe('Terminal visibility', () => {
     }
   })
 
+  it('tells one time that the session draws in it', async () => {
+    const Terminal = await loadTerminal()
+    const onAttach = vi.fn()
+    render(<Terminal sessionName="session-a" onAttach={onAttach} />)
+    const socket = wsInstances.at(-1)!
+    await waitFor(() => expect(onAttach).toHaveBeenCalled())
+    act(() => { socket.onmessage?.({ data: '$ ' } as MessageEvent); socket.onmessage?.({ data: 'ls' } as MessageEvent) })
+    expect(onAttach).toHaveBeenCalledTimes(1)
+  })
+
   it.each([
     ['stays while the server does not answer', false],
     ['goes when the server drops it again and again', true],

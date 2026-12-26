@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { speechTextFor, noticeContent, noticeDisplay } from '../attentionContent'
+import { identityKey, speechTextFor, noticeContent, noticeDisplay } from '../attentionContent'
 import type { AttentionItem } from '../../hooks/useAttention'
 
 /** Minimal AttentionItem for the pure text helper — only the fields speechTextFor
@@ -16,6 +16,13 @@ function item(over: Partial<AttentionItem> & Pick<AttentionItem, 'type' | 'title
     ...over,
   }
 }
+
+describe('identityKey', () => {
+  const named = (task?: string) => item({ type: 'session_idle', title: 'Your turn', message: '', subject: { kind: 'session', project: 'p', sessionName: 's', task } })
+  it('is the task when the name says nothing, else the name', () => {
+    expect([named('Fix the total'), named()].map(identityKey)).toEqual(['Fix the total', 's'])
+  })
+})
 
 describe('speechTextFor', () => {
   it('reads state then notice for a single item', () => {

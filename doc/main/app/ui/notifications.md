@@ -203,7 +203,8 @@ row of the session list and has its parts: the state mark (`StateMark`), the bol
 short age (`shortAge`). In Recent the mark and the state label have no color.
 
 - **Scan line** — the **identity** (`identityKey`: session name or task id)
-  anchors it; the project and the age are faint right-aligned meta. `ListChecks` marks a
+  anchors it. While yaco made the name of the session (`isNameMade`), its task has this place, also in the next-up
+  pill and the push (`subject.task`, 100 characters at most, 40 in the title of a push, so that a phone still shows the project). `sessionName` stays the key of a click and an ack; the project and the age are faint right-aligned meta. `ListChecks` marks a
   task of the task graph, which opens in a different place than a session; the toast also
   has `SquareTerminal` for a session. A coalesced `count` shows as a small chip.
 - **Content line (the hero)** — the **state label** (`stateLabel`) leads in its
@@ -387,7 +388,7 @@ panel opens, a device with push on gives its subscription to the server again.
 Mozilla, Microsoft). The content is encrypted for the device, so the vendor cannot read
 it, but the vendor sees the IP address of the server, the time, the size, and an opaque
 code (`Topic`) that is the same for all pushes of one session. The
-content is the name of the session and of the project, the state, one line of the notice
+content is the name of the session (or its task, the start of the first prompt) and of the project, the state, one line of the notice
 (120 characters at most), and the event id. The contact in the
 signature is a fixed neutral address, not the user.
 

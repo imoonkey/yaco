@@ -64,7 +64,7 @@ function Row({ item, muted, onClick, onDismiss, onWriteAnswer }: {
           <span
             className={`truncate ${muted ? 'font-medium' : 'font-semibold'}`}
             style={{ color: 'var(--sol-text)' }}
-            title={identityKey(item)}
+            title={item.subject.kind === 'session' && item.subject.task ? `${item.subject.task}\n${item.subject.sessionName}` : identityKey(item)}
           >
             {identityKey(item)}
           </span>
