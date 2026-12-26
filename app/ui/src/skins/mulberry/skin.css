@@ -72,12 +72,12 @@
   --sol-preview-text: #4b434a;
   --sol-preview-heading: #2c242a;
   --sol-preview-heading-border: #e1d9d0;
-  --sol-strong: #96305f;
+  --sol-strong: #a32a58;
   --sol-diff-add: #1d7d3e;
   --sol-diff-del: #c72c34;
   --sol-tint-green: #2da44e;
   --sol-tint-red: #e5484d;
-  --sol-tint-blue: #a57fe0;
+  --sol-tint-blue: #c4a8ee;
   --sol-tint-yellow: #e0a100;
   --sol-tint-orange: #f0853a;
 
@@ -146,8 +146,8 @@
   --sol-text-dark: #ebe6e8;
   --sol-text: #cbc4c8;
   --sol-text-brown: #ebe6e8;
-  --sol-text-dim: #998f96;
-  --sol-text-faint: #998f96;
+  --sol-text-dim: #9d949a;
+  --sol-text-faint: #9d949a;
   --sol-text-disabled: #635b61;
   --sol-muted: #7a7077;
   --sol-input-fg: #cbc4c8;
@@ -159,7 +159,7 @@
   --sol-editor-line-highlight-bg: #272427;
   --sol-editor-linenum-active: #cbc4c8;
   --sol-search-match-bg: #574619;
-  --sol-syntax-comment: #8f858c;
+  --sol-syntax-comment: #988e95;
   --sol-syntax-modifier: #cbc4c8;
   --sol-syntax-keyword: #ab9ef6;
   --sol-syntax-operator: #cbc4c8;
@@ -188,7 +188,7 @@
   --sol-base02: #383137;
   --sol-base01: #cbc4c8;
   --sol-base00: #cbc4c8;
-  --sol-base0: #998f96;
+  --sol-base0: #9d949a;
   --sol-base1: #7a7077;
   --sol-base2: #ebe6e8;
   --sol-base3: #ffffff;
@@ -207,5 +207,5 @@
 }
 
 /* Instrument Sans is set tight for a long text of 13 px. */
-:root[data-skin="mulberry"] .markdown-preview { letter-spacing: 0.01em; }
+:root[data-skin="mulberry"] .markdown-preview { letter-spacing: 0.015em; }
 :root[data-skin="mulberry"] .markdown-preview :is(code, pre, .mermaid) { letter-spacing: 0; }

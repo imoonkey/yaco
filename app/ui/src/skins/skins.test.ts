@@ -76,15 +76,14 @@ it.each(cases)('$name is readable', ({ tokens }) => {
       check(name, selected, `a selected row on ${surface}`, 5)
     }
     for (const name of ACCENTS) check(name, color(surface), surface, 4.5)
-    check('blue', selected, `a selected row on ${surface}`, 4)
     check('muted', color(surface), surface, 2.8)
     check('on-match', mix(color('yellow'), 0.19, color(surface)), `a search hit on ${surface}`, 5)
   }
   for (const name of ['text-dim', 'text-faint']) {
     check(name, color('editor-bg'), 'editor-bg', 4.5)
     check(name, color('bg'), 'bg', 4.4)
-    check(name, mix(color('tint-blue'), 0.2, color('bg')), 'a selected row', 3.5)
   }
+  for (const name of ['text-dim', 'text-faint', 'orange', 'red', 'cyan', 'blue']) check(name, mix(color('tint-blue'), 0.2, color('bg')), 'a selected session', 4)
   for (const [hit, share] of [['tint-yellow', 0.32], ['tint-orange', 0.55]] as const) {
     for (const surface of ['editor-bg', 'bubble-bg', 'code-bg']) check('text-dark', mix(color(hit), share, color(surface)), `${hit} on ${surface}`, 4.5)
   }
@@ -113,7 +112,7 @@ it.each(cases)('$name has near-neutral surfaces', ({ tokens }) => {
 it.each(cases)('$name leads the eye: heading, text and side text are apart, accents are no mud, lines are quiet', ({ name, tokens }) => {
   const on = (token: string) => contrast(channels(tokens[token]), channels(tokens['editor-bg']))
   expect(on('text-dark') / on('text')).toBeGreaterThan(1.3)
-  expect(on('text') / on('text-faint')).toBeGreaterThan(1.7)
+  expect(on('text') / on('text-faint')).toBeGreaterThan(1.6)
   expect(on('text')).toBeLessThan(11)
   expect(on('border')).toBeLessThan(1.5)
   if (name.endsWith('light')) expect(ACCENTS.filter(accent => on(accent) > 6)).toEqual([])

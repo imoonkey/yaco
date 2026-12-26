@@ -937,8 +937,8 @@
   border-radius: calc(12px * var(--round));
   background: color-mix(in srgb, var(--sol-tint-yellow) 12%, var(--sol-editor-bg));
 }
-/* On a neutral page the full tint is a brown box. */
-:root[data-skin] .chat-blocked { background: color-mix(in srgb, var(--sol-tint-yellow) 5%, var(--sol-editor-bg)); }
+/* On a neutral page a yellow tint is a brown box: the border says it. */
+:root[data-skin] .chat-blocked { background: var(--sol-code-bg); }
 .chat-blocked-notice {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -978,6 +978,7 @@
 .chat-primary-button:hover:enabled { background: color-mix(in srgb, var(--sol-accent) 88%, var(--sol-base03)); }
 .chat-plain-button { border-radius: calc(8px * var(--round)); border: 1px solid color-mix(in srgb, var(--sol-text-dim) 45%, transparent); color: var(--sol-text-dark); }
 .chat-primary-button:disabled { opacity: 0.5; cursor: default; }
+:root[data-skin] .chat-primary-button:disabled { opacity: 1; background: var(--sol-subtle-bg-active); color: var(--sol-text-dim); }
 .chat-primary-button { border-radius: calc(8px * var(--round)); background: var(--sol-accent); color: var(--sol-base3); }
 
 html, body {

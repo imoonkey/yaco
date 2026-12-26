@@ -2,7 +2,7 @@
 
 - Blueprint, Mulberry and Control room have new colors, light and dark. Headings, text and side text are clearly apart, accents are clear colors in place of dark brown and dark red, and lines are quiet. Solarized did not change.
 - The text font is that of the system (Blueprint, Control room) or that of the default (Mulberry). The themes load no font from the network any more.
-- In a theme only bold text, links and code have a color in Chat and in a preview. Names and operators in code have the text color.
+- In a theme only bold text, links and code have a color in Chat and in a preview. In code, plain names and operators have the text color.
 - -> See: [design-system.md](main/app/ui/design-system.md#themes)
 
 ## 2026-12-25: The words of a notice, and a Stop beside a subagent
