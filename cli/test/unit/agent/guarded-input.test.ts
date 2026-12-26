@@ -917,6 +917,34 @@ describe("a Stop", () => {
       expect((await interrupt("worker")).ended).toBe(true);
     });
 
+    describe("while only a subagent works in the background", () => {
+      const answer = { type: "assistant", message: { stop_reason: "end_turn", content: [{ type: "text", text: "started" }] } };
+      const runAlone = (tasks: object[], record: object = answer) => {
+        run({ ...CASES[0]!, before: record });
+        writeState({ ...RUNS, turn: undefined });
+        mkdirSync(at("running/worker"), { recursive: true });
+        writeFileSync(at("running/worker/background.json"), JSON.stringify({ createdAt: RUNS.createdAt, logId: "s", isComplete: true, tasks }));
+      };
+      const agent = { id: "a", kind: "agent", since: { size: 0, time: 0 } };
+
+      it("says so, and presses no key: a second Escape opens the rewind dialog", async () => {
+        runAlone([agent]);
+        await expect(interrupt("worker")).rejects.toMatchObject({ code: "CONFLICT", message: expect.stringContaining("only a subagent works") });
+        expect(recorded("keys")).toEqual([]);
+      });
+
+      it.each([
+        ["no subagent runs", [{ ...agent, since: null }, { ...agent, kind: "shell" }], answer, "box/claude-empty-wide"],
+        ["the log shows a new prompt", [agent], CASES[0]!.before, "box/claude-empty-wide"],
+        ["the screen shows work", [agent], answer, "box/claude-busy-wide"],
+      ])("stops as always when %s", async (_, tasks, record, name) => {
+        runAlone(tasks, record);
+        show(screen(name));
+        expect((await interrupt("worker")).interrupted).toBe(true);
+        expect(recorded("keys")).toEqual(["Escape"]);
+      });
+    });
+
     it("does not wait for the log when the prompt is back in the box", async () => {
       run(CASES[0]!);
       showAfter("escape", "────\n❯ Go\n────\n");
