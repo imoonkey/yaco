@@ -27,6 +27,9 @@ export async function liveFetch(url: string, signal?: AbortSignal): Promise<Resp
   }
 }
 
+/** It grows while the network brings answers. */
+export const answerCount = (): number => answers
+
 /** From now on, only a new answer shows that the server can be reached. */
 export function doubtConnection(): void {
   answersBefore = answers

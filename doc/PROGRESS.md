@@ -1,3 +1,11 @@
+## 2026-12-25: Chat when the connection breaks
+
+- **Fix:** a message was typed two times when the connection died in the first 0.2 s after Send: the browser itself repeats the POST. Each write has an id now, and the server does it once.
+- **Fix:** a message that arrived came back into the draft as "Not confirmed" after a lost answer, for example when the phone was locked right after Send. The page now asks the server what became of a message, an answer or a Stop.
+- **Fix:** "Needs approval" with "Open Terminal" came back for some seconds after an answer.
+- **Fix:** an open page stopped when a newer server sent a permission of a kind that the page does not know. It shows "Open Terminal" and says that a reload helps.
+- -> See: [state.md](main/app/frontend/state.md), [server.md](main/app/backend/server.md#writes-that-lose-their-answer)
+
 ## 2026-12-25: Take a message back, choose the model
 
 - A prompt of Claude that is stopped before its first output is in the draft again. "Edit" on a message that waits brings all that wait back (`yaco agent take-back`). When the terminal keeps the text, Chat says so and the message stays.

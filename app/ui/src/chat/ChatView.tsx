@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { CornerDownLeft } from 'lucide-react'
 import { ApiError, errorText } from '../lib/apiError'
 import { interruptSession, sendToSession, takeBack } from '../hooks/useApi'
+import { NoAnswerError, SESSION_LIMIT_MS } from '../lib/write'
 import type { AgentSession, SessionStatus } from '../types'
 import { ContinueButton } from '../components/ContinueButton'
 import { giveBack } from './addToDraft'
@@ -20,7 +21,7 @@ import { chatOwner, getChatSession, updateChatSession, useChatSession, type Chat
 import { hasFailed, isAnswered, isCommand, isCommandText, isCovered, isPrompt, lastEvent, openQuestion, unsettled, type ChatItem, type SentMessage, type Transcript } from './transcript'
 import { placeIn, storedPlace, storePlace } from './storedPlace'
 import { TerminalNote } from './TerminalNote'
-import { useChatTranscript, useDocumentVisible } from './useChatTranscript'
+import { readNewest, useChatTranscript, useDocumentVisible } from './useChatTranscript'
 import { QuoteButton } from './QuoteButton'
 import { useFirstLooks, useMenu } from './useMenu'
 import { useMode } from './useMode'
@@ -170,6 +171,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     setError(null)
     setRefusal(null)
     const heldBefore = getChatSession(name).held
+    const startedAt = Date.now()
     updateChatSession(name, s => ({
       held: null, unsureAnswer: null, ...(answer === undefined && { draft: '', images: [], imageError: null }), sent: [...s.sent, { id, text, images: files, state: 'sending', queued: working, ...(first && { waits: true as const }), logId: page.logId, after: page.end }],
     }))
@@ -178,12 +180,14 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
       listRef.current?.jumpToEnd()
     }
     updateChatSession(name, () => ({ news: null }))
-    const answered = (s: ChatSession) => {
+    const answered = (s: ChatSession, page = s.page) => {
       const open = s.sent.flatMap(m => (m.id !== id ? m : m.seen ? [] : { ...m, state: 'pending' as const }))
-      return s.page ? unsettled(open, s.page) : open
+      return page ? unsettled(open, page) : open
     }
     try {
-      if (first && !await first()) {
+      const isDenied = !first || await first()
+      if (!isDenied || Date.now() - startedAt > SESSION_LIMIT_MS) {
+        if (isDenied) setError('Not sent: The connection was lost.') // Nothing goes out later by itself.
         updateChatSession(owner.name, s => ({ held: heldBefore, sent: s.sent.filter(m => m.id !== id), draft: giveBack(text, s.draft), images: [...files, ...s.images] }))
         return
       }
@@ -198,11 +202,12 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     } catch (e) {
       // A request can fail after its text arrived, but a refusal comes before it. A new
       // log says nothing about it.
-      const now = getChatSession(owner.name)
       const refused = e instanceof ApiError && e.status < 500
+      const newest = refused ? null : await readNewest(owner.name)
+      const now = getChatSession(owner.name)
       const logId = now.sent.find(m => m.id === id)?.logId ?? null
-      const sameLog = logId === null || logId === now.page?.logId
-      const open = refused || !sameLog ? now.sent : answered(now)
+      const sameLog = logId === null || logId === newest?.logId
+      const open = refused || !sameLog ? now.sent : answered(now, newest)
       const delivered = !open.some(m => m.id === id)
       const unsure = answer !== undefined && !refused && sameLog
       updateChatSession(owner.name, s => ({
@@ -227,26 +232,36 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
   const latestSend = useRef(send)
   useEffect(() => { latestSend.current = send })
   const answer = useCallback((text: string) => void latestSend.current(text), [])
-  const dismiss = useCallback((id: number) => {
-    updateChatSession(name, s => ({ sent: s.sent.filter(m => m.id !== id) }))
+  const dismiss = useCallback((id: number, toDraft: boolean) => {
+    const message = getChatSession(name).sent.find(m => m.id === id)
+    if (!message) return
+    updateChatSession(name, s => ({
+      sent: s.sent.filter(m => m.id !== id),
+      ...(toDraft && { draft: giveBack(message.text, s.draft), images: [...message.images ?? [], ...s.images] }),
+    }))
+    if (toDraft) focusComposer(name)
   }, [name])
 
-  /** The prompt of a turn that was stopped before its first output is a draft again. False when the
-   * box holds something else, or a picture, which only the terminal has. */
-  const promptCameBack = async (owner: ChatOwner): Promise<boolean> => {
+  /** The prompt of a turn that was stopped before its first output is a draft again. It stays in the
+   * box when that holds something else, or a picture, which only the terminal has. */
+  const returnPrompt = async (owner: ChatOwner): Promise<'draft' | 'box' | 'unsure'> => {
     const { sent, page } = getChatSession(owner.name)
     const own = sent.filter(m => m.state === 'pending')
     const last = page ? lastEvent(page) : undefined
     const prompt = own.length > 0 ? own[0]! : last?.kind === 'user' ? last : undefined
-    if (own.length > 1 || !prompt || (Array.isArray(prompt.images) ? prompt.images.length > 0 : prompt.images)) return false
+    if (own.length > 1 || !prompt || (Array.isArray(prompt.images) ? prompt.images.length > 0 : prompt.images)) return 'box'
     try {
       await takeBack(owner.name, prompt.text, false)
     } catch (e) {
       console.warn('[chat] cannot take the prompt back:', e)
-      return false
+      if (e instanceof ApiError && e.status < 500) return 'box'
+      // `returns`: its record in the log does not say where it is now.
+      const lost: SentMessage = { id: own[0]?.id ?? nextId++, text: prompt.text, state: 'unconfirmed', queued: false, returns: true, logId: page?.logId ?? null, after: page?.end ?? 0 }
+      updateChatSession(owner.name, s => ({ sent: [...s.sent.filter(m => m.id !== lost.id), lost] }))
+      return 'unsure'
     }
     updateChatSession(owner.name, s => ({ sent: s.sent.filter(m => m !== prompt), held: null, draft: giveBack(prompt.text, s.draft) }))
-    return true
+    return 'draft'
   }
 
   const waitingTexts = session.provider === 'claude' && working ? sent.filter(m => m.state === 'pending' && m.queued) : []
@@ -288,15 +303,16 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     })), STOP_LOCK_MS)
     try {
       const { inputHeld } = await interruptSession(name)
-      if (!inputHeld || (session.provider === 'claude' && await promptCameBack(owner))) return
+      const place = !inputHeld ? 'draft' : session.provider === 'claude' ? await returnPrompt(owner) : 'box'
+      if (place === 'draft') return
       // What waited can be in that box now. If not, the log settles it.
-      const left = { status: session.statusEnteredAt ?? '', logId: page?.logId ?? null, end: page?.end ?? 0 }
+      const left = { status: session.statusEnteredAt ?? '', logId: page?.logId ?? null, end: page?.end ?? 0, ...(place === 'unsure' && { unsure: true as const }) }
       updateChatSession(owner.name, s => ({
         held: s.page && isAnswered(s.page, left) ? null : left,
         sent: s.sent.map(m => (m.state === 'pending' ? { ...m, state: 'unconfirmed' } : m)),
       }))
     } catch (e) {
-      const reason = `Could not stop: ${errorText(e)}`
+      const reason = `${e instanceof NoAnswerError ? 'Not confirmed' : 'Could not stop'}: ${errorText(e)}`
       if (e instanceof ApiError && e.status === 409) await refuse(reason, 'The agent was not stopped.')
       else setError(reason)
     } finally {
@@ -332,7 +348,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
           </div>
         )}
       {page && openAgent === null && !ended && status !== 'crashed' && <QuoteButton handle={name} rootRef={rootRef} />}
-      {status === 'idle' && page && current && sent.every(m => isCovered(m, page)) && sent.map(m => m.state === 'pending' && <ConfirmTimer key={m.id} handle={name} id={m.id} />)}
+      {status === 'idle' && !stopping && page && current && sent.every(m => isCovered(m, page)) && sent.map(m => m.state === 'pending' && <ConfirmTimer key={m.id} handle={name} id={m.id} />)}
       <div className="chat-column w-full shrink-0 flex flex-col gap-2 px-2 pt-1 chat-foot">
         {status === 'blocked' && <PromptCard session={session} visible={visible} focused={visible && focused} onOpenAgent={setOpenAgent} onSendAfter={page && !sending && !stopping ? first => void send(undefined, first) : null} />}
         {unsureAnswer !== null && status !== 'blocked' && <UnsureAnswer />}
@@ -348,7 +364,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
         {!ended && (refused !== null || (status !== 'blocked' && (menu !== null || held !== null))) && (
           <TerminalNote
             handle={name} menu={status === 'blocked' ? null : menu} onLook={lookForMenu}
-            text={refused ?? (held && 'Stopped. The input box in Terminal holds unsent text. Send or delete it there.')}
+            text={refused ?? (held && (held.unsure ? 'Stopped. Your prompt can still be in the input box in Terminal.' : 'Stopped. The input box in Terminal holds unsent text. Send or delete it there.'))}
           />
         )}
         {/* Text goes only to the main agent. It stays mounted: a dictation can run. */}
