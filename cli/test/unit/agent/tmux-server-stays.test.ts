@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSession, isTmuxAvailable } from "../../../src/lib/core/agent/tmux.ts";
-import { KILL_SERVER } from "../../../src/lib/core/agent/tmux-escape.ts";
+import { KILL_SERVER, START_SERVER } from "../../../src/lib/core/agent/tmux-escape.ts";
 
 // As the default socket, with the number of a user that does not exist.
 const folder = `/tmp/tmux-9${process.pid}000000`;
@@ -13,7 +13,7 @@ let socket: string;
 let root: string;
 const run = (...args: string[]) => spawnSync("tmux", ["-S", socket, ...args], { encoding: "utf-8" });
 const isAlive = () => run("list-sessions").status === 0;
-const agent = (handle: string, more = "") => createSession(handle, `bash ${root}/agent-wrapper.sh ${more}`, root);
+const agent = (handle: string, more = "job") => createSession(handle, `bash ${root}/agent-wrapper.sh ${more}`, root);
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "yaco-server-stays-"));
@@ -42,9 +42,15 @@ describe.skipIf(!isTmuxAvailable())("the tmux server", () => {
     expect(isAlive()).toBe(false);
   });
 
+  it.each(["split-window", "new-window"])("refuses it also when a pane beside the agent is the active one (%s)", (command) => {
+    agent("a");
+    run(command, "-t", "=a:", "sleep 300");
+    expect([run("kill-server").status, isAlive()]).toEqual([1, true]);
+  });
+
   it("ends as before when no agent is left on it", () => {
     agent("a");
-    run("new-session", "-d", "-s", "mine", "sleep 300");
+    run("new-session", "-d", "-s", "mine", "sleep 300 # /agent-wrapper.sh.bak");
     run("kill-session", "-t", "=a");
     expect([run("kill-server").status, isAlive()]).toEqual([0, false]);
   });
@@ -62,24 +68,39 @@ describe.skipIf(!isTmuxAvailable())("the tmux server", () => {
     expect(args).not.toMatch(/first-handle|vite|agent-wrapper/);
   });
 
-  it("ends with its last session, also when the first one could not start", () => {
-    agent("a");
+  const endsWithItsLastSession = () => {
     run("kill-session", "-t", "=a");
-    expect(isAlive()).toBe(false);
-    expect(() => createSession("b", `'${"x".repeat(20_000)}'`, root)).toThrow(/at most 16 KB/);
-    expect(isAlive()).toBe(false);
+    return !isAlive();
+  };
+  it("ends with its last session, also after a start that did not come to its session", () => {
+    agent("a");
+    expect(endsWithItsLastSession()).toBe(true);
+    run(...START_SERVER);
+    agent("a");
+    expect(endsWithItsLastSession()).toBe(true);
   });
 
-  it("keeps an `exit-empty off` of the user", () => {
+  it("stays for a second start when the session of the first one is refused", () => {
+    expect(() => createSession("b", `'${"x".repeat(20_000)}'`, root)).toThrow(/at most 16 KB/);
+    expect(isAlive()).toBe(true);
+    agent("a");
+    expect(endsWithItsLastSession()).toBe(true);
+  });
+
+  it("keeps the `exit-empty` of the user, also one that comes later", () => {
     run("start-server", ";", "set-option", "-s", "exit-empty", "off");
     agent("a");
-    run("kill-session", "-t", "=a");
-    expect(isAlive()).toBe(true);
+    expect(endsWithItsLastSession()).toBe(false);
+    run("set-option", "-s", "exit-empty", "on", ";", "new-session", "-d", "-s", "a", "sleep 300");
+    run(...START_SERVER);
+    agent("b");
+    run("kill-session", "-t", "=b");
+    expect(endsWithItsLastSession()).toBe(true);
   });
 
   it("gets focus events only from 3.8: an older one crashes when a client in focus loses its session", () => {
     agent("a");
-    const [version, focus] = run("display-message", "-p", "#{version} #{focus-events}").stdout.trim().split(" ");
-    expect(focus).toBe(parseFloat(version!) >= 3.8 ? "1" : "0");
+    const [major, minor, focus] = run("display-message", "-p", "#{version} #{focus-events}").stdout.match(/\d+/g)!.map(Number);
+    expect(focus).toBe(major! > 3 || minor! >= 8 ? 1 : 0);
   });
 });

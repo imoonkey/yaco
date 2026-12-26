@@ -161,15 +161,9 @@ export function newSessionCommand(
 export function createSession(handle: string, command: string, cwd?: string): void {
   const projectPath = cwd ?? process.cwd();
   const options = { stdio: "pipe", cwd: projectPath, timeout: EXEC_TIMEOUT_MS } as const;
-  const isFirst = !isTmuxServerRunning();
   try {
-    if (isFirst) execSync(startServerCommand(), options);
-    try {
-      execSync(newSessionCommand(handle, command, projectPath), options);
-    } finally {
-      // Without it, an empty server stays: no reason to refuse the session.
-      if (isFirst) spawnSync("tmux", SERVER_HAS_SESSION, options);
-    }
+    if (!isTmuxServerRunning()) execSync(startServerCommand(), options);
+    execSync(newSessionCommand(handle, command, projectPath), options);
   } catch (error) {
     // Not error.message: it has the whole command, and with it the prompt.
     const { code, stderr } = error as { code?: string; stderr?: Buffer };
@@ -200,7 +194,7 @@ const FOCUS_EVENTS = ["if-shell", "-F", "#{m|r:^(next-)?(3[.]([89]|[1-9][0-9])|[
 
 function setSessionOptions(handle: string): void {
   const target = agentTarget(handle);
-  execTmux([...SESSION_OPTIONS.flatMap(([name, value]) => ["set-option", "-t", target, name, value, ";"]), ...FOCUS_EVENTS, ";", "source-file", "-"], GUARD_SERVER);
+  execTmux([...SERVER_HAS_SESSION, ";", ...SESSION_OPTIONS.flatMap(([name, value]) => ["set-option", "-t", target, name, value, ";"]), ...FOCUS_EVENTS, ";", "source-file", "-"], GUARD_SERVER);
 }
 
 function oscHex(code: string, rgb: string): string {

@@ -24,7 +24,6 @@ vi.mock("child_process", () => ({
     return "";
   },
   execFileSync: () => "",
-  spawnSync: () => ({ status: 0 }),
   spawn: () => ({ on: () => {}, unref: () => {} }),
 }));
 

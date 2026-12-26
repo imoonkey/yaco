@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { uptime } from 'os'
 import { join } from 'path'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { ESCAPE_UNIT_PREFIX } from 'yaco-cli/core/agent/tmux-escape'
+import { ESCAPE_UNIT_PREFIX, SERVER_HAS_SESSION } from 'yaco-cli/core/agent/tmux-escape'
 
 const {
   spawnMock,
@@ -174,8 +174,8 @@ describe('attachSession', () => {
         const existed = aliveTmuxSessions.delete(name)
         return { status: existed ? 0 : 1, stdout: '', stderr: existed ? '' : 'no such session' }
       }
-      if (action === 'start-server' || args.includes('exit-empty')) return { status: 0, stdout: '', stderr: '' }
-      if (action === 'set-option') {
+      if (action === 'start-server') return { status: 0, stdout: '', stderr: '' }
+      if (action === 'if-shell') {
         const name = sessionOf(args)
         return { status: aliveTmuxSessions.has(name) ? 0 : 1, stdout: '', stderr: aliveTmuxSessions.has(name) ? '' : 'no such session' }
       }
@@ -286,11 +286,12 @@ describe('attachSession', () => {
     const shellName = await startShellSession('/tmp/project', 'workflow', 'shell-1')
 
     expect(tmuxSpawnMock).toHaveBeenCalledWith('tmux', [
+      ...SERVER_HAS_SESSION, ';',
       'set-option', '-t', `=${shellName}:`, 'mouse', 'on', ';',
       'set-option', '-t', `=${shellName}:`, 'status', 'off', ';',
       'set-option', '-t', `=${shellName}:`, 'window-size', 'latest',
     ], expect.objectContaining({ env: expect.anything() }))
-    expect(tmuxSpawnMock.mock.calls.filter(([, args]) => (args as string[])[0] === 'set-option' && !(args as string[]).includes('exit-empty'))).toHaveLength(1)
+    expect(tmuxSpawnMock.mock.calls.filter(([, args]) => (args as string[])[0] === 'if-shell')).toHaveLength(1)
   })
 
   it('reattaches shell sessions through tmux attach clients', async () => {
@@ -302,6 +303,7 @@ describe('attachSession', () => {
     const attached = await attachSession(shellName, 80, 24)
 
     expect(tmuxSpawnMock).toHaveBeenCalledWith('tmux', [
+      ...SERVER_HAS_SESSION, ';',
       'set-option', '-t', `=${shellName}:`, 'mouse', 'on', ';',
       'set-option', '-t', `=${shellName}:`, 'status', 'off', ';',
       'set-option', '-t', `=${shellName}:`, 'window-size', 'latest',
@@ -441,7 +443,7 @@ describe('attachSession', () => {
       if (args[0] === 'has-session') {
         return { status: 1, stdout: '', stderr: '' }
       }
-      if (args.includes('exit-empty')) return { status: 0, stdout: '', stderr: '' }
+      if (args[0] === 'start-server') return { status: 0, stdout: '', stderr: '' }
       if (args[0] === 'new-session') {
         return { status: 1, stdout: '', stderr: 'new failed' }
       }
