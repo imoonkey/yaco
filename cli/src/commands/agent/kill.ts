@@ -7,7 +7,7 @@ import { claudeJobOf } from "../../lib/core/agent/claude-job.ts";
 import { checkSessionAlive, getPanePid, isAttached, hasSession, isAgentRunning, isProcessAlive, killSession } from "../../lib/core/agent/tmux.ts";
 import { withSendLockSync } from "../../lib/core/agent/guarded-input.ts";
 import { deleteSession, hasEnded, isStateDamaged, listByPath, readState, stateMissing, readStates, sessionOwners } from "../../lib/core/agent/session-state.ts";
-import { dropLost, endLost, readAllLost } from "../../lib/core/agent/lost-sessions.ts";
+import { dropLost, endLost, readAllLost, withConversation } from "../../lib/core/agent/lost-sessions.ts";
 import { validateName, type SessionState } from "../../lib/core/agent/model.ts";
 import { removeKillSentinel, writeKillSentinel } from "../../lib/core/agent/kill-sentinel.ts";
 
@@ -44,7 +44,8 @@ function oldWrapperPid(name: string, state: SessionState): number | null {
 /** `state` is from before the wait for the lock: a start or a rename can give its name to another
  * one meanwhile. */
 function killOne(name: string, state: SessionState, ifUnused = false): void {
-  withSendLockSync(name, "yaco agent kill", () => {
+  // Under the lock of the conversation no restore can start it meanwhile.
+  withConversation(state.sessionId, () => withSendLockSync(name, "yaco agent kill", () => {
     const present = readState(name);
     if (present?.createdAt !== state.createdAt) {
       throw new CliError(ErrCode.CONFLICT, `session "${name}" ended or was replaced`);
@@ -74,15 +75,14 @@ function killOne(name: string, state: SessionState, ifUnused = false): void {
       if (alive) safeKillSession(state);
       const deadline = Date.now() + OLD_WRAPPER_WAIT_MS;
       while (isProcessAlive(oldWrapper) && Date.now() < deadline) sleepSync(20);
-      dropLost(state.sessionId); // First, or a restore could start it between the two.
       deleteSession(state);
-      dropLost(state.sessionId); // A reconcile can have moved the state of a dead one meanwhile.
+      dropLost(state.sessionId); // Last: a reconcile can move the state of a dead one until then.
       // Another session can show the same job.
       if (job && sessionOwners(readStates(), job.sessionId).length === 0) stopJob(job.id);
     } finally {
       removeKillSentinel(name);
     }
-  });
+  }));
 }
 
 export interface KillAllResult {

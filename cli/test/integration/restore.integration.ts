@@ -98,6 +98,8 @@ describe("restore", () => {
     renameSync(world.at("yaco", "sessions", ".lost", `${world.id}-a.json`), world.file("a"));
     writeFileSync(world.file("a"), body);
     writeFileSync(world.at("yaco", "sessions", ".killing-a"), JSON.parse(body).createdAt);
+    // The restore that had started it did not finish.
+    writeFileSync(world.at("yaco", "sessions", ".lost", `${world.id}-a.json`), body);
     await listed(world);
     expect(lostNames(world)).toEqual(["b"]);
   });
