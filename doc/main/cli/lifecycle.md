@@ -463,7 +463,7 @@ It starts the lost sessions again, one after the other, through `agent start --r
 
 What can be over soon (memory, another process) is tried at each pass for an hour. After that, or at once for any other reason, `--auto` shows the session as `crashed` with the reason in `notice`. A session that waits at its first screen gets no key that a normal start does not press, and is not started again.
 
-**Limits.** `tmux kill-server-and-agents` is a crash for this: use `yaco agent kill --all` in each folder to end sessions for good. A Codex mode that was changed after the last hook is not known. A restored run of a schedule has a new `createdAt`, so the schedule does not close it. Never use it beside another tool that restores yaco sessions.
+**Limits.** To end tmux for good, use `tmux kill-server-and-agents`: it ends each session while the server still answers, so none is lost. A server that ends in another way is a crash for this. A Codex mode that was changed after the last hook is not known. A restored run of a schedule has a new `createdAt`, so the schedule does not close it. Never use it beside another tool that restores yaco sessions.
 
 -> See: [lost-sessions.ts](../../../cli/src/lib/core/agent/lost-sessions.ts), [restore.ts](../../../cli/src/commands/agent/restore.ts)
 

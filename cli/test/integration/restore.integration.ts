@@ -2,6 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { describe, expect, it } from "vitest";
+import { KILL_SERVER } from "../../src/lib/core/agent/tmux-escape.ts";
 import { isTmuxAvailable } from "../../src/lib/core/agent/tmux.ts";
 import { crashWorld, type CrashWorld } from "../helpers/crash-world.ts";
 
@@ -103,6 +104,19 @@ describe("restore", () => {
     await listed(world);
     expect(lostNames(world)).toEqual(["b"]);
   });
+
+  for (const from of ["outside", "a session that it ends"] as const) {
+    scenario(`(b) the planned end of tmux, from ${from}, ends all agents`, async (world) => {
+      const names = Array.from({ length: 10 }, (_, i) => `a${i}`);
+      await Promise.all(names.map((name, i) => world.start(name, ...(i % 2 ? ["work"] : []))));
+      const server = world.serverPid();
+      if (from === "outside") world.tmux(KILL_SERVER);
+      else world.tmux("new-session", "-d", "-s", "a-shell", `tmux ${KILL_SERVER}`);
+      await world.until("the end of tmux", () => !world.isAlive(server));
+      await world.until("the end of each agent", () => world.processes().length === 0);
+      expect([world.handles(), lostNames(world)]).toEqual([[], []]);
+    });
+  }
 
   scenario("(b) a lone session on its server shows as crashed; by name it comes back", async (world) => {
     await world.start("only");
