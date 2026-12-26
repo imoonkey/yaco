@@ -354,9 +354,20 @@ async function registerProject(request: APIRequestContext, name: string, path: s
   if (!res.ok()) throw new Error(`register fixture project failed: ${res.status()} ${await res.text()}`)
 }
 
+/** A project that stays is in the list of the next test of this worker. */
+async function unregisterProject(request: APIRequestContext, name: string): Promise<void> {
+  await expect(async () => {
+    const answer = await request.delete(`/api/projects/${encodeURIComponent(name)}`)
+    if (answer.ok() || answer.status() === 404) return
+    const problem = `${name} was not removed: ${answer.status()} ${await answer.text()}`
+    console.warn(problem)
+    throw new Error(problem)
+  }).toPass({ timeout: 20_000 })
+}
+
 function disposer(request: APIRequestContext, name: string, root: string): () => Promise<void> {
   return async () => {
-    await request.delete(`/api/projects/${encodeURIComponent(name)}`).catch(() => undefined)
+    await unregisterProject(request, name)
     rmSync(root, { recursive: true, force: true })
   }
 }
@@ -568,7 +579,7 @@ export async function createExternalWorktreeFixture(
     branch,
     token,
     dispose: async () => {
-      await request.delete(`/api/projects/${encodeURIComponent(name)}`).catch(() => undefined)
+      await unregisterProject(request, name)
       rmSync(extParent, { recursive: true, force: true })
       rmSync(root, { recursive: true, force: true })
     },

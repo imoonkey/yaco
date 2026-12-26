@@ -178,7 +178,8 @@ for (const [device, viewport] of Object.entries({ desktop: { width: 1440, height
     await page.screenshot({ path: test.info().outputPath('undo.png') })
     expect(await undo.boundingBox()).toEqual(before)
     await undo.click()
-    await expect(row).toBeVisible()
+    // Changes has a row of the deleted file too, so the disk tells it.
+    await expect.poll(() => existsSync(join(project.path, 'long.txt'))).toBe(true)
     expect(disk('long.txt')).toBe(LINES)
   })
 }
