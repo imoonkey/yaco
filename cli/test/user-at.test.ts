@@ -121,8 +121,7 @@ it("a message of the user in the pause of a Stop does not drop the Stop", async 
 
 it("a long closing message keeps its end", async () => {
   const text = `${"x".repeat(5000)} 要继续吗？`;
-  writeFileSync(log, `${JSON.stringify({ type: "assistant", message: { stop_reason: "end_turn", content: [{ type: "text", text }] } })}\n`);
-  await hook("Stop", {});
+  await hook("Stop", { last_assistant_message: text });
   const { notice } = readState(H)!;
   expect([...notice!]).toHaveLength(2000);
   expect(notice).toMatch(/^x+…x+ 要继续吗？$/);

@@ -23,7 +23,7 @@ export interface HookInput extends BackgroundEvent {
   reason?: string;
   /** Of `StopFailure`. */
   error?: string;
-  last_assistant_message?: string;
+  last_assistant_message?: string | null;
   tool_name?: string;
   tool_input?: unknown;
   tool_response?: unknown;
@@ -219,11 +219,9 @@ function isMidSessionActive(state: SessionState): boolean {
   );
 }
 
-/** A tool of a subagent that ends after the Stop is no new work. A call is: a subagent in the background
- * goes on. */
-const isEndInStoppedTurn = ({ idleReason, pastTurns }: SessionState, event: string, { agent_id, prompt_id }: HookInput): boolean =>
-  agent_id !== undefined && idleReason === "interrupted" && prompt_id !== undefined && (pastTurns?.includes(prompt_id) ?? false)
-  && (event === "PostToolUse" || event === "PostToolUseFailure");
+/** The end of a tool of a subagent is no new work. A call is: a subagent in the background goes on. */
+const isEndWhileIdle = ({ status }: SessionState, event: string, { agent_id }: HookInput): boolean =>
+  status === "idle" && agent_id !== undefined && (event === "PostToolUse" || event === "PostToolUseFailure");
 
 export function processHookEvent(
   state: SessionState,
@@ -231,7 +229,7 @@ export function processHookEvent(
   input: HookInput,
   sessionAlive = true,
 ): SessionState | null {
-  if (isEndInStoppedTurn(state, eventName, input)) return null;
+  if (isEndWhileIdle(state, eventName, input)) return null;
   return applyHookEvent(
     state,
     eventName as HookEvent,
@@ -333,7 +331,8 @@ export async function runHookEventForSession(
   // It came before the Stop of its turn was written, so this is the end of that turn.
   const endsTurn = eventName === "PostCompact" && input.trigger === "manual" && !before.beforeCompact;
   const end = endsTurn ? await (await import("./providers/output.ts")).turnStateFromTranscript(before, input.transcript_path ?? undefined) : null;
-  const closing = end?.idleReason || end?.notice ? end.notice ?? null : isStop || endsTurn ? await idleFinalMessage(before, input, eventName === "StopFailure") : null;
+  const closing = isStop ? await closingOf(input, eventName === "StopFailure")
+    : end?.idleReason || end?.notice ? end.notice ?? null : endsTurn ? await lastAnswerInLog(before, input) : null;
   // After this hook Codex opens a menu about its plan, and tells nobody.
   const plan = eventName === "Stop" && before.provider === "codex" ? await planOf(input) : null;
   if (plan) input = { ...input, tool_name: CODEX_PLAN, tool_input: { plan } };
@@ -443,27 +442,28 @@ async function planOf({ transcript_path: path, turn_id: turn }: HookInput): Prom
   return path && turn ? (await import("./providers/output.ts")).codexPlanOf(path, turn) : null;
 }
 
-async function idleFinalMessage(state: SessionState, input: HookInput, isFailure: boolean): Promise<string | null> {
+/** The last answer of the log can be one of an older turn: Claude writes the newest one a moment after
+ * its Stop hook. No text is better than a wrong one. */
+async function closingOf(input: HookInput, isFailure: boolean): Promise<string | null> {
+  if (input.last_assistant_message?.trim()) return input.last_assistant_message;
+  if (!isFailure || !input.transcript_path) return null;
+  const [{ lastFinalFromTranscript }, { isTurnRecord, turnEndOf }] = await Promise.all([import("./providers/output.ts"), import("./providers/turn-end.ts")]);
+  let failure: string | null = null;
+  await lastFinalFromTranscript(input.transcript_path, (line) => {
+    const end = turnEndOf(line);
+    if (end?.kind === "failed") failure = end.text;
+    else if (isTurnRecord(line)) failure = null;
+    return null;
+  });
+  return failure;
+}
+
+/** For a `/compact`, which begins after the answer. */
+async function lastAnswerInLog(state: SessionState, input: HookInput): Promise<string | null> {
   const { claudeOutput, codexOutput, lastFinalFromTranscript, resolveCodexLogPath } = await import("./providers/output.ts");
-  if (state.provider === "claude" && input.transcript_path) {
-    if (!isFailure) return lastFinalFromTranscript(input.transcript_path, claudeOutput().classifyLine);
-    if (input.last_assistant_message) return input.last_assistant_message;
-    // An answer or an error before the last prompt is of an older turn.
-    const { isTurnRecord, turnEndOf } = await import("./providers/turn-end.ts");
-    let failure: string | null = null;
-    await lastFinalFromTranscript(input.transcript_path, (line) => {
-      const end = turnEndOf(line);
-      if (end?.kind === "failed") failure = end.text;
-      else if (isTurnRecord(line)) failure = null;
-      return null;
-    });
-    return failure;
-  }
-  if (state.provider === "codex") {
-    const path = await resolveCodexLogPath(state);
-    return path ? lastFinalFromTranscript(path, codexOutput().classifyLine) : null;
-  }
-  return null;
+  const isCodex = state.provider === "codex";
+  const path = isCodex ? await resolveCodexLogPath(state) : input.transcript_path;
+  return path ? lastFinalFromTranscript(path, (isCodex ? codexOutput() : claudeOutput()).classifyLine) : null;
 }
 
 /** The hooks are global, so they run for each provider process of the machine. Never ask tmux for

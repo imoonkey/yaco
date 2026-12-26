@@ -221,7 +221,7 @@ and flowed through the existing session-state read — no app-side `~/.claude` /
 |---|---|
 | `Has a question` | hook `tool_input.questions[0].question` — Claude `AskUserQuestion` + Codex `request_user_input`, identical shape |
 | `Needs approval` | `${tool_name}: ${arg}` from the gating hook `tool_input` (`command` / `file_path` / `cmd`); bare tool name only when no arg |
-| `Your turn` (idle), `Replied` (works on) | the agent's final-message opening on `Stop` / `StopFailure`: Claude reads the hook-provided transcript tail; Codex resolves the rollout log from `sessionId` and reads the last `final_answer` |
+| `Your turn` (idle), `Replied` (works on) | `last_assistant_message` of the `Stop` / `StopFailure` hook, in both providers. Not the log: Claude can write the answer there after its hook, and the last one is then of an older turn. Without that field the row has no text |
 | `Usage limit` | the text of the provider, with the reset time |
 | `Done` / `Blocked` (task) | the task title (`Task.title \|\| id`), set in `readTasks` |
 | `Crashed (exit N)` | — `notice` ignored; the exit code is already in the label |

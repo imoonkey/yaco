@@ -901,10 +901,9 @@ describe("late events of a turn that is over", () => {
     for (const event of late) expect(processHookEvent(next, event.hook_event_name, event)).toBeNull();
   });
 
-  it("the end of a tool of a subagent does not start a stopped turn again, but its next call does", () => {
+  it.each([{ prompt_id: "A" }, { turn_id: "own-turn", prompt_id: undefined }])("the end of a tool of a subagent does not start an idle session, but its next call does: %o", (turn) => {
     const state = play(["UserPromptSubmit", "A"], ["Stop", "A"]);
-    state.idleReason = "interrupted";
-    const send = (event: string) => processHookEvent(state, event, { prompt_id: "A", agent_id: "s1", tool_name: "Bash" });
+    const send = (event: string) => processHookEvent(state, event, { ...turn, agent_id: "s1", tool_name: "Bash" });
     for (const end of ["PostToolUse", "PostToolUseFailure"]) expect(send(end)).toBeNull();
     expect(send("PreToolUse")).toMatchObject({ status: "processing" });
   });
@@ -918,7 +917,7 @@ describe("late events of a turn that is over", () => {
   it("keeps the last-event rule for an event with no turn, with a bad one, or of a subagent", () => {
     for (const extra of [{ prompt_id: undefined }, { prompt_id: "../A" }, { prompt_id: "A", agent_id: "s1" }]) {
       expect(play(["UserPromptSubmit", "A"], ["UserPromptSubmit", "B"], ["Stop", undefined, extra]).status).toBe("idle");
-      expect(play(["UserPromptSubmit", "A"], ["Stop", "A"], ["PostToolUse", undefined, extra]).status).toBe("processing");
+      expect(play(["UserPromptSubmit", "A"], ["Stop", "A"], ["PreToolUse", undefined, extra]).status).toBe("processing");
     }
   });
 
@@ -995,16 +994,20 @@ describe("Provider idle notice — Stop final message tail", () => {
     return path;
   }
 
-  it("fills the idle notice with the last final message on Stop", async () => {
-    const handle = "idle-claude";
-    writeState(makeState({ handle, provider: "claude", status: "processing" }));
-    const transcript_path = writeTranscript("All set — every test passes.");
-
-    await runHookEventForSession(readState(handle)!, "Stop", { hook_event_name: "Stop", transcript_path });
-
-    const after = readState(handle);
-    expect(after?.status).toBe("idle");
-    expect(after?.notice).toBe("All set — every test passes.");
+  // The hook of Claude can run before the last answer is in the log.
+  it.each(["claude", "codex"])("the notice of a Stop of %s is the answer that the hook brings, never one of the log", async (provider) => {
+    const handle = "idle";
+    const sessionId = "019e0000-0000-7000-8000-000000000001";
+    const start = () => writeState(makeState({ handle, provider, status: "processing", sessionId }));
+    const transcript_path = provider === "claude" ? writeTranscript("OLD answer") : writeCodexRollout(sessionId, "OLD answer");
+    start();
+    await runHookEventForSession(readState(handle)!, "Stop", { hook_event_name: "Stop", transcript_path, last_assistant_message: "All set." });
+    expect(readState(handle)).toMatchObject({ status: "idle", notice: "All set." });
+    for (const last_assistant_message of [undefined, null, " "]) {
+      start();
+      await runHookEventForSession(readState(handle)!, "Stop", { hook_event_name: "Stop", transcript_path, last_assistant_message });
+      expect([readState(handle)?.status, readState(handle)?.notice]).toEqual(["idle", undefined]);
+    }
   });
 
   it.each([
@@ -1115,35 +1118,6 @@ describe("Provider idle notice — Stop final message tail", () => {
 
     const after = readState(handle);
     expect(after?.status).toBe("processing");
-    expect(after?.notice).toBeUndefined();
-  });
-
-  it("fills Codex idle notice from the rollout final_answer on Stop", async () => {
-    const handle = "idle-codex";
-    const sessionId = "019e0000-0000-7000-8000-000000000001";
-    writeState(makeState({ handle, provider: "codex", status: "processing", sessionId }));
-    writeCodexRollout(sessionId, "Codex closing message.");
-
-    await runHookEventForSession(readState(handle)!, "Stop", { hook_event_name: "Stop" });
-
-    const after = readState(handle);
-    expect(after?.status).toBe("idle");
-    expect(after?.notice).toBe("Codex closing message.");
-  });
-
-  it("Codex idle without a rollout log stays notice-free", async () => {
-    const handle = "idle-codex-no-log";
-    writeState(makeState({
-      handle,
-      provider: "codex",
-      status: "processing",
-      sessionId: "019e0000-0000-7000-8000-000000000002",
-    }));
-
-    await runHookEventForSession(readState(handle)!, "Stop", { hook_event_name: "Stop" });
-
-    const after = readState(handle);
-    expect(after?.status).toBe("idle");
     expect(after?.notice).toBeUndefined();
   });
 

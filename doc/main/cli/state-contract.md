@@ -91,7 +91,7 @@ Hooks are separate processes and an interrupted turn has no `Stop`, so an event 
 | `PostToolUse`, `PostToolUseFailure` | always: it would set `processing` after `idle`, or hide what the next turn asks |
 | `PreToolUse` | another turn is open, it is not the last one, or it was interrupted (`idleReason`). If not, the last turn goes on: a Stop hook of the user can demand that |
 
-An event with no turn id, with one that does not match `[A-Za-z0-9_-]{1,100}`, or of a subagent (`agent_id`) keeps the last-event rule. But the end of a tool of a subagent changes nothing while the session is `idle` after an interrupt of its turn.
+An event with no turn id, with one that does not match `[A-Za-z0-9_-]{1,100}`, or of a subagent (`agent_id`) keeps the last-event rule. But the end of a tool of a subagent changes nothing while the session is `idle`: only its next call is new work.
 
 ### Running tools
 
@@ -364,7 +364,7 @@ One that fails does not stop the others: `CONFLICT` with `{continued, failed: [{
 
 ### `yaco agent interrupt`
 
-- `yaco agent interrupt <name> [--json]` presses one Escape to stop the current turn → `{interrupted: true, ended}`. An Escape in a dialog denies it, so it passes the [send guard](#send-guard). A session that is not `processing` gets no key: `{interrupted: false, ended: false}`, exit 0. No hook follows an Escape, so the command reads the log behind the place where it ended before the key (`stopped-turn.ts`). The end is there after 0.1 to 0.5 s. When a second look 0.3 s later finds no newer turn, no work on the screen and the same turn in the state, the session is `idle` with `idleReason: interrupted`, and `ended` is true. `ended` is false for a prompt that came back without output (at once), when a message that waited begins, for a `/compact` of Claude, when the log says nothing for 1.5 s, and when a look after the key fails (the reason is on stderr, the Stop is good): then reconcile corrects the status. The command holds the send lock, so a send that comes meanwhile starts from `idle` and shows `processing` at once. An Escape in the terminal is only seen by reconcile.
+- `yaco agent interrupt <name> [--json]` presses one Escape to stop the current turn → `{interrupted: true, ended}`. An Escape in a dialog denies it, so it passes the [send guard](#send-guard). A session that is not `processing` gets no key: `{interrupted: false, ended: false}`, exit 0. No hook follows an Escape, so the command reads the log behind the place where it ended before the key (`stopped-turn.ts`). The end is there after 0.1 to 0.5 s. When a second look 0.3 s later finds no newer turn, no work on the screen and the same turn in the state, the session is `idle` with `idleReason: interrupted`, and `ended` is true. `ended` is false for a prompt that came back without output (at once), when a message that waited begins, for a `/compact` of Claude, when the log says nothing for 1.5 s, and when a look after the key fails (the reason is on stderr, the Stop is good): then reconcile corrects the status. The command holds the send lock, so a send that comes meanwhile starts from `idle` and shows `processing` at once. An Escape in the terminal is only seen by reconcile. When the turn is over and only a subagent of Claude works in the background, no key goes out, and the CONFLICT says how the terminal stops it: an Escape does not reach it, and a second one opens the rewind dialog.
 
 ### Send guard
 
