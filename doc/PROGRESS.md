@@ -1,6 +1,6 @@
 ## 2026-12-25: Undo has its own place
 
-- **Fix:** a notice of an agent went in front of the toast with Undo after a delete, which is there for 8 s. Undo, and the offer to copy a text that would be lost, are at the bottom left of a desktop now. On a phone it was at the bottom already. -> See: [explorer-and-changes.md](main/app/ui/workspace/explorer-and-changes.md#delete)
+- **Fix:** a notice of an agent went in front of the toast with Undo after a delete, which is there for 8 s. Undo is at the bottom left of a desktop now, that of discarded edits too. On a phone it was at the bottom already. -> See: [explorer-and-changes.md](main/app/ui/workspace/explorer-and-changes.md#delete)
 - The browser tests: a page shows only the notices of its own test. -> See: [workflow.md](dev/app/workflow.md)
 
 ## 2026-12-25: The words of a notice, and a Stop beside a subagent

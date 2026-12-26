@@ -233,7 +233,7 @@ describe('Undo of Accept Disk', () => {
     await act(async () => { view.result.current.acceptDisk('a.ts', true) })
     expect(file()).toMatchObject({ status: 'clean', draft: null, serverContent: 'theirs' })
     const options = message.mock.lastCall![1] as unknown as Undo
-    expect(options.duration).toBe(8000)
+    expect(options).toMatchObject({ duration: 8000, position: 'bottom-left' })
     return { ...view, file, undo: () => act(() => options.action.onClick()) }
   }
 
