@@ -13,6 +13,7 @@ const accounts: ProviderAccounts[] = [{
     { name: 'me', active: true },
     { name: 'friend', active: false },
     { name: 'limited', active: false },
+    { name: 'old', active: false, expired: true },
   ],
 }]
 
@@ -60,5 +61,12 @@ describe('AccountList', () => {
     const row = container.querySelector<HTMLElement>('[data-account="me"]')!
     expect(row.textContent).toContain('—')
     expect(row.querySelectorAll('[data-window]')).toHaveLength(0)
+  })
+
+  it('tells to sign in again and offers no switch for an expired account', () => {
+    const { container } = render(<AccountList nowMs={NOW} onSwitched={() => {}} />)
+    const row = container.querySelector<HTMLElement>('[data-account="old"]')!
+    expect(row.textContent).toContain('Expired, sign in again')
+    expect(within(row).getByRole<HTMLButtonElement>('button').disabled).toBe(true)
   })
 })

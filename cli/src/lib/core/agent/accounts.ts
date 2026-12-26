@@ -34,11 +34,14 @@ interface Adapter {
   writeLive(home: string, material: Material): void;
   identity(material: Material): string | undefined;
   email(material: Material): string | undefined;
+  /** Undefined when the login does not tell it. */
+  expiresAt(material: Material): number | undefined;
 }
 
 export interface AccountEntry {
   name: string;
   active: boolean;
+  expired?: true;
 }
 
 export interface ProviderAccounts {
@@ -180,6 +183,13 @@ const claude: Adapter = {
     return complete && owner === account ? account : undefined;
   },
   email: (m) => text(object(m["oauthAccount"])?.["emailAddress"]),
+  expiresAt(m) {
+    const oauth = object(m["claudeAiOauth"]);
+    const refresh = oauth?.["refreshTokenExpiresAt"];
+    if (typeof refresh !== "number") return undefined;
+    // The last access token can live longer than the refresh token.
+    return Math.max(refresh, Number(oauth?.["expiresAt"]) || 0);
+  },
 };
 
 const KEYRING_STORE = /^\s*["']?cli_auth_credentials_store["']?\s*=\s*["'](keyring|auto)["']/m;
@@ -220,6 +230,7 @@ const codex: Adapter = {
       return undefined;
     }
   },
+  expiresAt: () => undefined,
 };
 
 const ADAPTERS: Record<string, Adapter> = { claude, codex };
@@ -293,6 +304,18 @@ function readProfile(provider: string, name: string): Material | undefined {
   const path = profileFile(provider, name);
   const material = readJsonFile(path);
   return material && complete(provider, material, path);
+}
+
+function isExpired(provider: string, material: Material): boolean {
+  return (adapter(provider).expiresAt(material) ?? Infinity) <= Date.now();
+}
+
+function requireUnexpired(provider: string, name: string, material: Material): void {
+  if (!isExpired(provider, material)) return;
+  throw new CliError(
+    ErrCode.ENV,
+    `the saved ${provider} login '${name}' expired: sign in to that account again, then run \`yaco agent account save ${provider}\``,
+  );
 }
 
 function writeProfile(provider: string, name: string, material: Material): void {
@@ -463,10 +486,11 @@ export function listAccounts(provider: string): ProviderAccounts {
     const live = readLive(provider);
     const liveId = live ? a.identity(live) : undefined;
     const accounts = profileNames(provider).map(
-      (name): AccountEntry => ({
-        name,
-        active: liveId !== undefined && a.identity(readProfile(provider, name) ?? {}) === liveId,
-      }),
+      (name): AccountEntry => {
+        const material = readProfile(provider, name) ?? {};
+        const active = liveId !== undefined && a.identity(material) === liveId;
+        return { name, active, ...(!active && isExpired(provider, material) ? { expired: true } : {}) };
+      },
     );
     const profile = accounts.find((entry) => entry.active)?.name;
     const email = live ? a.email(live) : undefined;
@@ -537,6 +561,7 @@ export async function useAccount(provider: string, query: string): Promise<UseRe
       requireSameLive(provider, live);
       const incoming = readProfile(provider, name);
       if (!incoming) throw new CliError(ErrCode.NOT_FOUND, `${provider} profile '${name}' was removed`);
+      requireUnexpired(provider, name, incoming);
       if (live && previous) writeProfile(provider, previous, live);
       a.writeLive(liveHome(provider), incoming);
       return { ...result, ...(previous ? { previous } : {}), changed: true, notice: NOTICES[provider]! };
@@ -607,6 +632,7 @@ export async function withProfile<T>(
       store(value, statSync(path).mtimeMs);
       return value;
     }
+    requireUnexpired(provider, name, profile);
     const home = mkdtempSync(join(tmpdir(), `yaco-account-${provider}-`));
     let value: T;
     try {

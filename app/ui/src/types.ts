@@ -108,6 +108,7 @@ export interface ProviderUsage {
 export interface SavedAccount {
   name: string
   active: boolean
+  expired?: boolean
 }
 
 export interface ProviderAccounts {

@@ -472,6 +472,29 @@ describe("fail closed", () => {
     expect(readJson(join(w.claudeDir, ".credentials.json")).claudeAiOauth).toEqual(claudeOauth("me"));
   });
 
+  it("refuses an expired target, marks it in the list, and does not touch the live login", () => {
+    const w = makeWorld();
+    const past = Date.now() - 60_000;
+    const dated = (who: string, expiresAt: number, refreshTokenExpiresAt: number) => ({
+      ...claudeProfile(who),
+      claudeAiOauth: { ...claudeOauth(who), expiresAt, refreshTokenExpiresAt },
+    });
+    seedProfile(w, "claude", "me", dated("me", past, past));
+    seedProfile(w, "claude", "old", dated("old", past, past));
+    seedProfile(w, "claude", "usable", dated("usable", Date.now() + 3_600_000, past));
+    loginClaude(w, "me");
+
+    expect(run(w, ["list", "claude"]).data[0].accounts).toEqual([
+      { name: "me", active: true },
+      { name: "old", active: false, expired: true },
+      { name: "usable", active: false },
+    ]);
+    const r = run(w, ["use", "claude", "old"]);
+    expect(r.error).toMatchObject({ code: "ENV", message: expect.stringContaining("sign in to that account again") });
+    expect(readJson(join(w.claudeDir, ".credentials.json")).claudeAiOauth).toEqual(claudeOauth("me"));
+    expect(run(w, ["use", "claude", "usable"]).status).toBe(0);
+  });
+
   it("refuses a codex keyring store even beside an old auth.json", () => {
     const w = makeWorld();
     seedProfile(w, "codex", "me", codexAuth("me"));

@@ -217,6 +217,17 @@ describe("inactive profile", () => {
     expect(readdirSync(w.tmp)).toEqual([]);
   });
 
+  it("tells to sign in again for an expired login, without a refresh", () => {
+    const w = claudeWorld();
+    const past = Date.now() - 60_000;
+    const old = claudeProfile("friend", 1, past);
+    put(profile(w, "claude", "friend"), { ...old, claudeAiOauth: { ...old.claudeAiOauth, refreshTokenExpiresAt: past } });
+
+    const r = usage(w, ["claude", "--account", "friend"]);
+    expect(r.error).toMatchObject({ code: "ENV", message: expect.stringContaining("sign in to that account again") });
+    expect(calls(w)).toEqual([]);
+  });
+
   it("keeps the last numbers when the refreshed login gets no answer", () => {
     const w = claudeWorld();
     const checkedAt = new Date(Date.now() - 3_600_000).toISOString();
