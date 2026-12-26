@@ -55,7 +55,8 @@ const REFUSAL = `refused: agents of yaco run on this tmux server. To end it with
 const HAS_AGENTS = "#{&&:#{||:#{m:/tmp/tmux-[0-9]*/default,#{socket_path}},#{m:/private/tmp/tmux-[0-9]*/default,#{socket_path}}}," +
   `#{S:#{W:#{P:#{?#{&&:${IS_AGENT_FORMAT},#{!=:#{pane_dead},1}},1,}}}}}`;
 /** A wrapper that finds no server takes its end for a crash. So this one lives until each pane process
- * has ended, 10 s at most, and a second more for one whose session went just before. The script ends the server too: its caller can be in one of the sessions. */
+ * has ended, 10 s at most, and a second more for one whose session went just before. The script
+ * ends the server too: its caller can be in one of the sessions. */
 const END_SESSIONS = [
   'pids=$(echo $(tmux list-panes -a -F "##{pane_pid}") | tr " " ,)',
   'for s in $(tmux list-sessions -F "##{session_id}"); do tmux kill-session -t "$s"; done',
