@@ -37,6 +37,15 @@ export function needsCgroupEscape(leaf: string | undefined): boolean {
   return !!leaf && leaf.endsWith(".service") && !/^user@\d+\.service$/.test(leaf);
 }
 
+/** The command line of the server is that of the client that starts it. A `pkill -f` with a word of
+ * the first prompt would end every session, so no session starts the server. Until it has one,
+ * `exit-empty` is off. */
+export const START_SERVER = ["start-server", ";",
+  "set-option", "-soqF", "@yaco-exit-empty", "#{exit-empty}", ";", "set-option", "-s", "exit-empty", "off"];
+export const SERVER_HAS_SESSION = ["set-option", "-sF", "exit-empty", "#{@yaco-exit-empty}"];
+
+const IS_AGENT_FORMAT = "#{m:*/agent-wrapper.sh*,#{pane_start_command}}";
+
 /** Without `=`, `foo` also finds `foo-2`. */
 export const paneTarget = (handle: string, pane?: string): string => `=${handle}:${pane ? `.${pane}` : ""}`;
 
@@ -45,7 +54,7 @@ export const OPT_OUT_FORMAT = "#{==:#{@yaco},off}";
 /** Without `-u` and a UTF-8 locale, tmux writes `_` for each other character. The second field
  * is set for a session that is not for the list. */
 export const LIST_SESSIONS = ["-u", "list-sessions", "-F",
-  `#{session_name}:#{?#{||:${OPT_OUT_FORMAT},#{m:*/agent-wrapper.sh*,#{pane_start_command}}},1,}:#{session_created}:#{session_id}:#{pane_current_path}`];
+  `#{session_name}:#{?#{||:${OPT_OUT_FORMAT},${IS_AGENT_FORMAT}},1,}:#{session_created}:#{session_id}:#{pane_current_path}`];
 
 export interface TmuxSession {
   name: string;

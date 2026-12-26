@@ -1,5 +1,5 @@
-/** Which `tmux new-session` carries the cgroup escape: only the one that starts
- *  the tmux server.
+/** Which tmux command carries the cgroup escape: only the one that starts the
+ *  tmux server.
  *
  *  child_process is mocked so the decisions are observable without a tmux server:
  *  these assertions are about which command line is issued, not about tmux.
@@ -24,6 +24,7 @@ vi.mock("child_process", () => ({
     return "";
   },
   execFileSync: () => "",
+  spawnSync: () => ({ status: 0 }),
   spawn: () => ({ on: () => {}, unref: () => {} }),
 }));
 
@@ -50,8 +51,8 @@ delete process.env["YACO_HOME"];
 const { createSession } = await import("../../../src/lib/core/agent/tmux.ts");
 const { ESCAPE_UNIT_PREFIX } = await import("../../../src/lib/core/agent/tmux-escape.ts");
 
-const isNewSession = (cmd: string) => cmd.includes("new-session");
-const newSessions = () => issued.filter(isNewSession);
+const starts = () => issued.filter(cmd => cmd.includes("start-server"));
+const newSessions = () => issued.filter(cmd => cmd.startsWith("tmux new-session"));
 
 let serverRunning = false;
 
@@ -71,10 +72,11 @@ beforeEach(() => {
 });
 
 describe("the escape goes on the invocation that starts the tmux server", () => {
-  it("wraps the first session, when no server is running yet", () => {
+  it("wraps the start of the server, when none is running yet", () => {
     createSession("first", "cmd", "/p");
+    expect(starts()).toHaveLength(1);
+    expect(starts()[0]).toMatch(/^systemd-run --user --scope --unit=yaco-tmux-server-/);
     expect(newSessions()).toHaveLength(1);
-    expect(newSessions()[0]).toMatch(/^systemd-run --user --scope --unit=yaco-tmux-server-/);
   });
 
   it("names a fresh unit per founding, so a scope a stray daemon kept loaded never blocks the next", () => {
@@ -83,7 +85,7 @@ describe("the escape goes on the invocation that starts the tmux server", () => 
     // ("already loaded") and no session could start until the scope was stopped.
     createSession("first", "cmd", "/p");
     createSession("again", "cmd", "/p");
-    const units = newSessions().map(cmd => cmd.match(/--unit=(\S+)/)?.[1]);
+    const units = starts().map(cmd => cmd.match(/--unit=(\S+)/)?.[1]);
     expect(units[0]).toMatch(new RegExp(`^${ESCAPE_UNIT_PREFIX}`));
     expect(units[1]).not.toBe(units[0]);
   });
@@ -91,7 +93,7 @@ describe("the escape goes on the invocation that starts the tmux server", () => 
   it("does not wrap when a server is already running — that server is already escaped", () => {
     serverRunning = true;
     createSession("later", "cmd", "/p");
+    expect(starts()).toEqual([]);
     expect(newSessions()).toHaveLength(1);
-    expect(newSessions()[0]!.startsWith("tmux new-session")).toBe(true);
   });
 });

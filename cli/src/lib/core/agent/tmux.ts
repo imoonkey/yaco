@@ -1,7 +1,7 @@
 import { execFileSync, execSync, spawnSync } from "child_process";
 import { readFileSync } from "fs";
 import { basename } from "path";
-import { cgroupEscapePrefix, cgroupLeaf, LIST_SESSIONS, needsCgroupEscape, paneTarget, parseSessions, tmuxFolder, type TmuxSession } from "./tmux-escape.ts";
+import { cgroupEscapePrefix, cgroupLeaf, LIST_SESSIONS, needsCgroupEscape, paneTarget, parseSessions, SERVER_HAS_SESSION, START_SERVER, tmuxFolder, type TmuxSession } from "./tmux-escape.ts";
 import { hasEnded, readState } from "./session-state.ts";
 import type { SessionState } from "./model.ts";
 import { readProcesses, type ProcessInfo } from "./processes.ts";
@@ -88,9 +88,8 @@ export function cgroupEscapeNeeded(): boolean {
 
 /** Only the client that starts the tmux server needs the escape: the server forks each later
  * session into its own cgroup. */
-function serverEscapePrefix(): string {
-  return cgroupEscapeNeeded() && !isTmuxServerRunning() ? cgroupEscapePrefix() : "";
-}
+const startServerCommand = (): string =>
+  `${cgroupEscapeNeeded() ? cgroupEscapePrefix() : ""}tmux ${START_SERVER.map(shellEscape).join(" ")}`;
 
 export function hasSession(handle: string): boolean {
   return checkSessionAlive(handle) === true;
@@ -161,13 +160,16 @@ export function newSessionCommand(
 
 export function createSession(handle: string, command: string, cwd?: string): void {
   const projectPath = cwd ?? process.cwd();
-  const escape = serverEscapePrefix();
+  const options = { stdio: "pipe", cwd: projectPath, timeout: EXEC_TIMEOUT_MS } as const;
+  const isFirst = !isTmuxServerRunning();
   try {
-    execSync(`${escape}${newSessionCommand(handle, command, projectPath)}`, {
-      stdio: "pipe",
-      cwd: projectPath,
-      timeout: EXEC_TIMEOUT_MS,
-    });
+    if (isFirst) execSync(startServerCommand(), options);
+    try {
+      execSync(newSessionCommand(handle, command, projectPath), options);
+    } finally {
+      // Without it, an empty server stays: no reason to refuse the session.
+      if (isFirst) spawnSync("tmux", SERVER_HAS_SESSION, options);
+    }
   } catch (error) {
     // Not error.message: it has the whole command, and with it the prompt.
     const { code, stderr } = error as { code?: string; stderr?: Buffer };

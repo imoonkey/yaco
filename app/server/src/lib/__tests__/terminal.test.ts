@@ -174,6 +174,7 @@ describe('attachSession', () => {
         const existed = aliveTmuxSessions.delete(name)
         return { status: existed ? 0 : 1, stdout: '', stderr: existed ? '' : 'no such session' }
       }
+      if (action === 'start-server' || args.includes('exit-empty')) return { status: 0, stdout: '', stderr: '' }
       if (action === 'set-option') {
         const name = sessionOf(args)
         return { status: aliveTmuxSessions.has(name) ? 0 : 1, stdout: '', stderr: aliveTmuxSessions.has(name) ? '' : 'no such session' }
@@ -289,7 +290,7 @@ describe('attachSession', () => {
       'set-option', '-t', `=${shellName}:`, 'status', 'off', ';',
       'set-option', '-t', `=${shellName}:`, 'window-size', 'latest',
     ], expect.objectContaining({ env: expect.anything() }))
-    expect(tmuxSpawnMock.mock.calls.filter(([, args]) => (args as string[])[0] === 'set-option')).toHaveLength(1)
+    expect(tmuxSpawnMock.mock.calls.filter(([, args]) => (args as string[])[0] === 'set-option' && !(args as string[]).includes('exit-empty'))).toHaveLength(1)
   })
 
   it('reattaches shell sessions through tmux attach clients', async () => {
@@ -420,7 +421,7 @@ describe('attachSession', () => {
     const flags = escaped.slice(0, escaped.indexOf('tmux'))
     expect(flags).toContain('--scope')
     expect(flags.some(f => f.startsWith(`--unit=${ESCAPE_UNIT_PREFIX}`))).toBe(true)
-    expect(escaped.slice(escaped.indexOf('tmux'))).toContain('new-session')
+    expect(escaped.slice(escaped.indexOf('tmux'))).toContain('start-server')
   })
 
   it('leaves a running server alone — the escape is the founder\'s job', async () => {
@@ -440,6 +441,7 @@ describe('attachSession', () => {
       if (args[0] === 'has-session') {
         return { status: 1, stdout: '', stderr: '' }
       }
+      if (args.includes('exit-empty')) return { status: 0, stdout: '', stderr: '' }
       if (args[0] === 'new-session') {
         return { status: 1, stdout: '', stderr: 'new failed' }
       }

@@ -353,6 +353,8 @@ const EXPECTED: Record<string, ExpectedExport> = {
         "ESCAPE_UNIT_PREFIX",
         "LIST_SESSIONS",
         "OPT_OUT_FORMAT",
+        "SERVER_HAS_SESSION",
+        "START_SERVER",
         "TmuxSession",
         "cgroupEscapeArgv",
         "cgroupEscapePrefix",
