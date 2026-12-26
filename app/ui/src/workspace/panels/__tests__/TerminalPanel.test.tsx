@@ -552,6 +552,20 @@ describe('TerminalPanel — the terminal behind the chat', () => {
     expect(terminal()).toBeNull()
     expect(await screen.findByTestId('mock-chat')).toBeTruthy()
   })
+  it('whose disconnect is answered late does not close the chat, and is a new one after it', async () => {
+    localStorage.setItem('yaco-session-ids-by-project', JSON.stringify({ demo: { 'claude-1': '1' } }))
+    let answer = () => {}
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(resolve => { answer = () => resolve({ ok: true, status: 200, json: async () => ({ lost: false }) }) })))
+    const { closePane } = renderTerminalPanel({ sessions: [{ name: 'claude-1', provider: 'claude', createdAt: '1' }] })
+    const first = await screen.findByTestId('mock-terminal')
+    fireEvent.click(screen.getByText('disconnect'))
+    show('chat')
+    await act(async () => answer())
+    expect(closePane).not.toHaveBeenCalled()
+    show('terminal')
+    expect(terminal()).not.toBeNull()
+    expect(terminal()).not.toBe(first)
+  })
   it('takes no focus while an empty group is the active one', async () => {
     const { update, instanceId } = renderTerminalPanel({
       focusedPane: { kind: 'terminal', instanceId: 'terminal:2' }, activeGroupId: 'group:empty',

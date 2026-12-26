@@ -73,9 +73,6 @@ export function TerminalPanel() {
     const isBack = lastSeen?.name === sessionInfo.name && (lastSeen.provider === sessionInfo.provider || disconnectedLife === life)
     if (isBack && lastSeen.createdAt && lastSeen.createdAt !== sessionInfo.createdAt) setLife(life + 1)
   }
-  const shown = `${life} ${bound}`
-  const shownRef = useRef(shown)
-  useEffect(() => { shownRef.current = shown })
   const chatSession = sessionInfo ?? (lastSeen?.name === bound ? lastSeen : null)
   const chatFiles = useChatFiles(bound, chatSession?.sessionPath)
   const chatPeers = useChatPeers()
@@ -93,6 +90,9 @@ export function TerminalPanel() {
   }
 
   const showChat = showsChat(agentView, chatSession)
+  const shown = `${life} ${bound}`
+  const now = useRef({ shown, showChat })
+  useEffect(() => { now.current = { shown, showChat } })
   useReturnToChat(bound, bound !== '' && !showChat && visible)
   /** The session that was shown when the list came over it. Another one closes the list. */
   const [listAt, setListAt] = useState<string | null>(null)
@@ -169,7 +169,10 @@ export function TerminalPanel() {
                   if (showChat) return setAttached('')
                   setDisconnectedLife(life)
                   if (!parked) void isLost(projectName, bound).then(lost => {
-                    if (!lost && shownRef.current === shown) commands.closePane(instanceId, true)
+                    if (lost || now.current.shown !== shown) return
+                    if (!now.current.showChat) return commands.closePane(instanceId, true)
+                    setAttached('')
+                    setDisconnectedLife(null)
                   })
                 }}
                 sendText={mySend?.text}
