@@ -121,12 +121,17 @@ it.each([true, false])('an older page decides at the seam what the full computat
   expect(seams).toBeGreaterThan(15)
 })
 
-it('a call above the seam gets the result that comes below it', () => {
-  const below = [user(9), at(10, { kind: 'tool_result', callId: 'c3', text: '', isError: false }), says(11), end(12), user(13), says(14)]
+it.each<[string, ChatItem[]]>([
+  ['a call above it gets the result that comes below it', [user(9), at(10, { kind: 'tool_result', callId: 'c3', text: '', isError: false }), says(11), end(12), user(13), says(14)]],
+  ['the turn above the message of an agent folds, because of a prompt further down', [mail(9), tool(10), says(11), user(13)]],
+  ['the turn above the message of an agent stays open without one', [mail(9), tool(10), says(11)]],
+])('at the seam, %s', (_name, below) => {
   const build = rowsBuilder()
-  for (const items of [[...turn, ...below].slice(4), [...turn, ...below]]) {
-    expect(build(items, items, new Set(), false).blocks).toEqual(toBlocks(items))
-  }
+  const whole = [mail(0), ...turn.slice(1), ...below]
+  build(whole.slice(5), whole, new Set(), true)
+  const { blocks, rows } = build(whole, whole, new Set(), false)
+  expect(blocks).toEqual(toBlocks(whole))
+  expect(rows).toEqual(fold(whole))
 })
 
 it('a question of a held list closes with an answer that comes after the list', () => {
