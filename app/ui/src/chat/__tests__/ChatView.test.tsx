@@ -918,6 +918,20 @@ describe('a message that comes back', () => {
     expect(screen.queryByTestId('chat-sent')).toBeNull()
   })
 
+  it('a prompt stays in the terminal when the answer to the Stop comes minutes later', async () => {
+    let stopped = (_: { inputHeld: boolean }) => {}
+    api.interruptSession.mockReturnValue(new Promise(resolve => { stopped = resolve }))
+    log = { ...log, items: [user(10, 'write a poem')], end: 20 }
+    mount({ status: 'processing' })
+    await tick()
+    fireEvent.click(button('Stop'))
+    vi.setSystemTime(Date.now() + 80_000)
+    stopped({ inputHeld: true })
+    await tick()
+    expect(api.takeBack).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert').textContent).toMatch(/holds unsent text/)
+  })
+
   it('a prompt with a picture stays in the terminal, which says so', async () => {
     api.interruptSession.mockResolvedValue({ inputHeld: true })
     log = { ...log, items: [item(10, { kind: 'user', text: 'look', images: 1 })], end: 20 }

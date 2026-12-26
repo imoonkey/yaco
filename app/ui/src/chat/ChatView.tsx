@@ -315,9 +315,11 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     setTimeout(() => updateChatSession(owner.name, s => ({
       stoppedAt: s.stoppedAt === stateKey ? null : s.stoppedAt,
     })), STOP_LOCK_MS)
+    const startedAt = Date.now()
     try {
       const { inputHeld } = await interruptSession(name)
-      const place = !inputHeld ? 'draft' : session.provider === 'claude' ? await returnPrompt(owner) : 'box'
+      const canReturn = session.provider === 'claude' && Date.now() - startedAt <= SESSION_LIMIT_MS
+      const place = !inputHeld ? 'draft' : canReturn ? await returnPrompt(owner) : 'box'
       if (place === 'draft') return
       // What waited can be in that box now. If not, the log settles it.
       const left = { status: session.statusEnteredAt ?? '', logId: page?.logId ?? null, end: page?.end ?? 0, ...(place === 'unsure' && { unsure: true as const }) }

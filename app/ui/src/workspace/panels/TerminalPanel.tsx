@@ -102,8 +102,8 @@ export function TerminalPanel() {
   const identity = sessionInfo && (sessionInfo.createdAt ?? '')
   const [shownIdentity, setShownIdentity] = useState(identity)
   if (!parked && shownIdentity !== identity) setShownIdentity(identity)
-  const [disconnected, setDisconnected] = useState(false)
-  const endsPark = parked && (showChat || disconnected || identity !== shownIdentity) ? parked.end : null
+  const [disconnectedLife, setDisconnectedLife] = useState<number | null>(null)
+  const endsPark = parked && (showChat || disconnectedLife === life || identity !== shownIdentity) ? parked.end : null
   useEffect(() => endsPark?.(), [endsPark])
 
   if (!bound) return <Placeholder>Select a session to attach terminal</Placeholder>
@@ -164,7 +164,7 @@ export function TerminalPanel() {
                 onCloseRequest={() => commands.closePane(instanceId)}
                 onDisconnect={() => {
                   if (showChat) return setAttached('')
-                  setDisconnected(true)
+                  setDisconnectedLife(life)
                   if (!parked) void isLost(projectName, bound).then(lost => {
                     if (!lost && shownRef.current === shown) commands.closePane(instanceId, true)
                   })

@@ -297,6 +297,9 @@ describe('TerminalPanel — bound instance (desktop)', () => {
     expect(screen.getByTestId('mock-terminal')).toBe(before)
     update({ sessions: at('2') })
     expect(screen.getByTestId('mock-terminal')).not.toBe(before)
+    const end = vi.fn()
+    update({ sessions: at('2'), binding: '', visible: false, parked: { session: 'claude-1', end } })
+    expect(end).not.toHaveBeenCalled()
     localStorage.clear()
   })
 
