@@ -50,11 +50,12 @@
   --sol-status-error: var(--sol-red);
   --sol-status-warning: var(--sol-yellow);
 
-  /* Tints of a diff and of the theme switch */
+  /* Tints behind text: a diff, a selected row, a search hit, a question */
   --sol-tint-green: #859900;
   --sol-tint-red: #dc322f;
   --sol-tint-blue: #268bd2;
   --sol-tint-yellow: #b58900;
+  --sol-tint-orange: #cb4b16;
 
   /* Text on a filled accent, on a count badge and on a text search hit */
   --sol-on-fill: var(--sol-base3);
@@ -701,7 +702,7 @@
 .chat-prompt-row { min-height: 30px; border-radius: calc(6px * var(--round)); color: var(--sol-text-dark); }
 .chat-prompt-row time { color: var(--sol-text); }
 .chat-prompt-row:hover { background: var(--sol-subtle-bg); }
-.chat-prompt-row[aria-current] { background: color-mix(in srgb, var(--sol-blue) 15%, transparent); }
+.chat-prompt-row[aria-current] { background: color-mix(in srgb, var(--sol-tint-blue) 15%, transparent); }
 @media (pointer: coarse) {
   .chat-prompt-bar { height: 34px; }
   .chat-prompt-step { width: 40px; }
@@ -727,8 +728,9 @@
 }
 .chat-find:focus-within { border-color: color-mix(in srgb, var(--sol-blue) 58%, var(--sol-border)); }
 .chat-find input:focus-visible { outline: none; box-shadow: none; }
-::highlight(chat-find) { background-color: color-mix(in srgb, var(--sol-yellow) 32%, transparent); }
-::highlight(chat-find-now) { background-color: color-mix(in srgb, var(--sol-orange) 55%, transparent); }
+::highlight(chat-find) { background-color: color-mix(in srgb, var(--sol-tint-yellow) 32%, transparent); }
+::highlight(chat-find-now) { background-color: color-mix(in srgb, var(--sol-tint-orange) 55%, transparent); }
+:root[data-skin] ::highlight(chat-find), :root[data-skin] ::highlight(chat-find-now) { color: var(--sol-text-dark); }
 .chat-pill {
   z-index: 2; /* Over the links in the text. */
   height: 32px;
@@ -880,10 +882,10 @@
 }
 .chat-status-choice { min-height: 28px; border-radius: calc(6px * var(--round)); color: var(--sol-text-dark); }
 .chat-status-choice:hover { background: var(--sol-subtle-bg); }
-.chat-status-choice[aria-checked="true"] { background: color-mix(in srgb, var(--sol-blue) 15%, transparent); }
+.chat-status-choice[aria-checked="true"] { background: color-mix(in srgb, var(--sol-tint-blue) 15%, transparent); }
 .chat-picker-row { min-height: 28px; border-radius: calc(6px * var(--round)); color: var(--sol-text); }
 .chat-picker-row:hover { background: var(--sol-subtle-bg); }
-.chat-picker-row[aria-selected="true"] { background: color-mix(in srgb, var(--sol-blue) 15%, transparent); }
+.chat-picker-row[aria-selected="true"] { background: color-mix(in srgb, var(--sol-tint-blue) 15%, transparent); }
 .chat-picker-name { color: var(--sol-text-dark); max-width: 60%; flex-shrink: 0; }
 .chat-picker-detail { color: var(--sol-text-faint); }
 @media (pointer: coarse) {
@@ -918,9 +920,9 @@
 .chat-round-button[data-variant="finish"] { background: color-mix(in srgb, var(--sol-red) 14%, transparent); color: var(--sol-red); }
 .chat-round-button:disabled { background: var(--sol-subtle-bg); color: var(--sol-text-disabled); cursor: default; }
 .chat-blocked {
-  border: 1px solid color-mix(in srgb, var(--sol-status-warning) 55%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sol-tint-yellow) 55%, transparent);
   border-radius: calc(12px * var(--round));
-  background: color-mix(in srgb, var(--sol-status-warning) 12%, var(--sol-editor-bg));
+  background: color-mix(in srgb, var(--sol-tint-yellow) 12%, var(--sol-editor-bg));
 }
 .chat-blocked-notice {
   display: -webkit-box;
@@ -1791,8 +1793,8 @@ button, input, textarea, select { text-rendering: inherit; }
 /* One row of a list: projects, files, changes, sessions. */
 .list-row { position: relative; border-radius: calc(5px * var(--round)); cursor: pointer; transition: background-color var(--transition-fast), color var(--transition-fast); }
 .list-row:hover { background-color: var(--sol-hover-bg); }
-.list-row[data-open] { background-color: color-mix(in srgb, var(--sol-blue) 10%, transparent); }
-.list-row[data-selected] { background-color: color-mix(in srgb, var(--sol-blue) 15%, transparent); }
+.list-row[data-open] { background-color: color-mix(in srgb, var(--sol-tint-blue) 10%, transparent); }
+.list-row[data-selected] { background-color: color-mix(in srgb, var(--sol-tint-blue) 15%, transparent); }
 .list-row[data-selected]::before { content: ''; position: absolute; left: 0; inset-block: 4px; width: 2px; border-radius: 1px; background: var(--sol-blue); }
 .project-strip .list-row::before { display: none; }
 .shortcut-number { position: absolute; left: -3px; top: 50%; translate: 0 -50%; width: 10px; height: 16px; display: flex; align-items: center; justify-content: center; border-radius: calc(4px * var(--round)); background: var(--sol-editor-bg); color: var(--sol-text); }
@@ -1803,7 +1805,7 @@ button, input, textarea, select { text-rendering: inherit; }
 
 /* Session row (WorkspaceSessionList). The list gives the number of lines, so a new state
    changes no height. */
-.list-row.session-row[data-selected] { background-color: color-mix(in srgb, var(--sol-blue) 20%, transparent); }
+.list-row.session-row[data-selected] { background-color: color-mix(in srgb, var(--sol-tint-blue) 20%, transparent); }
 .session-row { min-height: 24px; margin-inline: 4px; }
 .session-row[data-lines] { height: 24px; overflow: hidden; }
 .session-row[data-lines="2"] { height: 39px; }
