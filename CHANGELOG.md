@@ -96,6 +96,9 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 
 ### Fixed
 
+- One command can no longer end all agents by mistake. tmux refuses `kill-server` while agents run on it and says how to do it
+  on purpose, and a `pkill -f` with a word of your first prompt no longer hits the tmux server.
+- With tmux before 3.8, a change of the window focus could crash tmux with all sessions. yaco no longer turns that function on there.
 - A notification could show the words of an older answer.
 - A Stop while only a subagent of Claude works in the background did nothing. Chat now says so, and how to stop the subagent.
 - On a phone, the return to a long chat directly after you sent a message is faster.
