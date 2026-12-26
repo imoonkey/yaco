@@ -118,7 +118,9 @@ export function AccountList({ nowMs, onSwitched }: AccountListProps) {
             return (
               <div key={key} data-account={account.name} className="mt-1 flex items-center gap-2 text-ui-md">
                 <span className="min-w-0 flex-1 truncate font-medium" style={{ color: 'var(--sol-text-dark)' }}>{account.name}</span>
-                <QuotaCell usage={quota} nowMs={nowMs} />
+                {account.expired
+                  ? <span className="whitespace-nowrap text-ui-sm" title={quota?.error?.message} style={{ color: 'var(--sol-orange)' }}>Expired, sign in again</span>
+                  : <QuotaCell usage={quota} nowMs={nowMs} />}
                 {account.active ? (
                   <span
                     className="rounded px-1.5 py-0.5 text-ui-sm font-medium"
@@ -130,7 +132,7 @@ export function AccountList({ nowMs, onSwitched }: AccountListProps) {
                   <button
                     type="button"
                     onClick={() => { void switchTo(entry.provider, account) }}
-                    disabled={busy !== null}
+                    disabled={busy !== null || account.expired}
                     aria-label={`Use ${entry.provider} account ${account.name}`}
                     className="rounded border px-2 py-0.5 text-ui-sm cursor-pointer disabled:cursor-default disabled:opacity-50"
                     style={{ borderColor: 'var(--sol-border)', color: 'var(--sol-text-dark)' }}

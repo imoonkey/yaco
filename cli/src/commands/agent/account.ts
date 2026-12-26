@@ -27,7 +27,7 @@ function renderList(entries: ProviderAccounts[]): string {
   return entries
     .map((entry) => {
       const rows = entry.accounts.map(
-        (account) => `  ${account.active ? "*" : " "} ${account.name}`,
+        (account) => `  ${account.active ? "*" : " "} ${account.name}${account.expired ? "  (expired: sign in again)" : ""}`,
       );
       if (entry.error) rows.push(`  error [${entry.error.code}]: ${entry.error.message}`);
       else if (entry.live === null) rows.push("  (logged out)");

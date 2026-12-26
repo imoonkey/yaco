@@ -7,7 +7,7 @@ import { ACCOUNT_NAME, CLI_NAME, failFromCliError, runYacoJson } from '../lib/ya
 interface ProviderAccounts {
   provider: string
   live?: { email?: string, profile?: string } | null
-  accounts: Array<{ name: string, active: boolean }>
+  accounts: Array<{ name: string, active: boolean, expired?: boolean }>
   error?: { code: string, message: string }
 }
 
@@ -27,7 +27,7 @@ function isAccountsPayload(payload: unknown): payload is ProviderAccounts[] {
       && Array.isArray(value.accounts)
       && value.accounts.every((account) => {
         const a = account as Record<string, unknown> | null
-        return !!a && typeof a.name === 'string' && typeof a.active === 'boolean'
+        return !!a && typeof a.name === 'string' && typeof a.active === 'boolean' && optional(a.expired, 'boolean')
       })
   })
 }
