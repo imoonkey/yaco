@@ -94,12 +94,15 @@ it("shows the last words of an idle child, cut to one line", async () => {
   expect(rest).toEqual([]);
 });
 
-it("takes the words and the time from the log when no hook told of the end", async () => {
+it.each([
+  ["takes the words and the time from the log when no hook told of the end", 60, ["w-a | idle | 1h | nothing runs", " | All green."]],
+  ["does not show an answer from before a resume", 360, ["w-a | idle | now | nothing runs"]],
+])("%s", async (_name, answered, shown) => {
   child("w-a", { statusEnteredAt: ago(0) });
   shells("w-a", 0);
-  const end = { type: "assistant", timestamp: ago(60), message: { stop_reason: "end_turn", content: [{ type: "text", text: "All green." }] } };
+  const end = { type: "assistant", timestamp: ago(answered), message: { stop_reason: "end_turn", content: [{ type: "text", text: "All green." }] } };
   writeFileSync(join(home, ".claude", "projects", encodeClaudeCwd(CWD), "id-w-a.jsonl"), `${JSON.stringify(end)}\n`);
-  expect((await lines()).map((line) => line.replace(/ {2,}/g, " | "))).toEqual(["w-a | idle | 1h | nothing runs", " | All green."]);
+  expect((await lines()).map((line) => line.replace(/ {2,}/g, " | "))).toEqual(shown);
 });
 
 it("takes the name of the lead, and says when there is none", async () => {

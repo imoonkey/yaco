@@ -377,9 +377,10 @@ type ListRow = WithContext<AgentSessionRow> & { background?: BackgroundCount };
 async function withBackground(row: ListRow, session: RuntimeSessionState): Promise<ListRow> {
   if (session.status !== "idle") return row;
   try {
-    const { background, answer, answeredAt } = await readLastTurn(session as SessionState);
-    // No hook told of the end of this turn, so its time in the state is the time of this look.
-    const isMissed = !row.notice && answer !== null && answeredAt !== undefined;
+    const { background, answer, answeredAt = NaN } = await readLastTurn(session as SessionState);
+    // No hook told of the end of this turn, so its time in the state is the time of this look. An
+    // older answer is from before a resume.
+    const isMissed = !row.notice && answer !== null && answeredAt >= Date.parse(session.createdAt);
     return {
       ...row,
       ...(background && { background }),
