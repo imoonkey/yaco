@@ -43,6 +43,20 @@ it('leaves a slow read alone when another one got its answer', async () => {
   await expect(slow).rejects.toThrow('aborted')
 })
 
+it('sends a read again also when one of before the sleep gets its answer now', async () => {
+  let wake = (_: Response) => {}
+  const answer = new Response('ok')
+  fetchMock.mockReturnValueOnce(new Promise(resolve => { wake = resolve })).mockImplementationOnce(hang).mockResolvedValueOnce(answer)
+  const early = liveFetch('/early')
+  doubtConnection()
+  const read = liveFetch('/x')
+  resendUnanswered()
+  wake(new Response('early'))
+  await early
+  await vi.advanceTimersByTimeAsync(2100)
+  expect(await read).toBe(answer)
+})
+
 it('ends when the caller aborts, and on an error', async () => {
   const caller = new AbortController()
   fetchMock.mockImplementationOnce(hang)
