@@ -1531,7 +1531,7 @@ describe("Codex sessionId resolution strategy", () => {
     expect((await reconcileSession(handle))!.sessionId).toBe("pending:awaiting-first-prompt");
   });
 
-  it.each(["linux", "darwin"] as const)("status backfill resolves a pending Codex sessionId on %s", async (platform) => {
+  it.each(["linux", "darwin"].filter((platform) => platform !== "linux" || existsSync("/proc")))("status backfill resolves a pending Codex sessionId on %s", async (platform) => {
     onPlatform(platform);
     const handle = `${TEST_PREFIX}-codex-backfill-${platform}`;
     trackHandle(handle);
