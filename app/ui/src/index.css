@@ -730,6 +730,7 @@
 .chat-find input:focus-visible { outline: none; box-shadow: none; }
 ::highlight(chat-find) { background-color: color-mix(in srgb, var(--sol-tint-yellow) 32%, transparent); }
 ::highlight(chat-find-now) { background-color: color-mix(in srgb, var(--sol-tint-orange) 55%, transparent); }
+:root[data-skin] ::highlight(chat-find), :root[data-skin] ::highlight(chat-find-now) { color: var(--sol-text-dark); }
 .chat-pill {
   z-index: 2; /* Over the links in the text. */
   height: 32px;

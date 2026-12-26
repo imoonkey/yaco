@@ -84,8 +84,7 @@ it.each(cases)('$name is readable', ({ tokens }) => {
   }
   check('editor-fg', color('editor-bg'), 'editor-bg', 7)
   for (const [hit, share] of [['tint-yellow', 0.32], ['tint-orange', 0.55]] as const) {
-    check('preview-text', mix(color(hit), share, color('editor-bg')), `${hit} in an answer`, 4.5)
-    check('text-dark', mix(color(hit), share, color('bubble-bg')), `${hit} in a prompt`, 4.5)
+    for (const surface of ['editor-bg', 'bubble-bg', 'code-bg']) check('text-dark', mix(color(hit), share, color(surface)), `${hit} on ${surface}`, 4.5)
   }
   for (const quota of ['blue', 'yellow', 'orange', 'red']) check(quota, mix(color(quota), 0.16, color('bg')), 'its quota bar', 4.5)
   for (const match of ['search-match-bg', 'list-active-bg']) {
