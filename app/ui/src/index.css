@@ -918,9 +918,9 @@
 .chat-round-button[data-variant="finish"] { background: color-mix(in srgb, var(--sol-red) 14%, transparent); color: var(--sol-red); }
 .chat-round-button:disabled { background: var(--sol-subtle-bg); color: var(--sol-text-disabled); cursor: default; }
 .chat-blocked {
-  border: 1px solid color-mix(in srgb, var(--sol-status-warning) 55%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sol-tint-yellow) 55%, transparent);
   border-radius: calc(12px * var(--round));
-  background: color-mix(in srgb, var(--sol-status-warning) 12%, var(--sol-editor-bg));
+  background: color-mix(in srgb, var(--sol-tint-yellow) 12%, var(--sol-editor-bg));
 }
 .chat-blocked-notice {
   display: -webkit-box;

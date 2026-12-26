@@ -1,3 +1,10 @@
+## 2026-12-25: Calm surfaces for the three themes
+
+- Control room, Mulberry and Blueprint have near-neutral surfaces, light and dark. The green, the plum and the blue are now in the buttons, the selection, the active tab and the bubble of the user. Fonts, corners, shadows and lines did not change, and Solarized has the same values as before.
+- Main text is 7:1 to 11:1 and small text at least 4.5:1. The states stay apart with red-green weakness. `skins.test.ts` holds these limits.
+- The card of a question or a permission takes `--sol-tint-yellow`, so it is a light amber and not brown in a light theme.
+- -> See: [design-system.md](main/app/ui/design-system.md#themes)
+
 ## 2026-12-25: Take a message back, choose the model
 
 - A prompt of Claude that is stopped before its first output is in the draft again. "Edit" on a message that waits brings all that wait back (`yaco agent take-back`). When the terminal keeps the text, Chat says so and the message stays.
