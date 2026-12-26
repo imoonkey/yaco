@@ -17,3 +17,11 @@ it.each([
   act(() => { answer = result.current.takeNotices!([{ subject: {} } as AttentionItem]) })
   expect([answer, result.current.notices.length]).toEqual([taken, taken ? 1 : 0])
 })
+
+it('a new notice of a session takes the place of its old one, also when its task is known only now', () => {
+  const { result } = renderHook(() => useNotices(true))
+  const about = (subject: object) => ({ subject: { kind: 'session', project: 'p', sessionName: 'a', ...subject } }) as AttentionItem
+  const [old, other, now] = [about({}), about({ project: 'q' }), about({ task: 'Fix the total' })]
+  for (const item of [old, other, now]) act(() => { result.current.takeNotices!([item]) })
+  expect(result.current.notices).toEqual([now, other])
+})
