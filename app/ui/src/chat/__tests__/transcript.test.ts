@@ -299,6 +299,10 @@ describe('sent messages', () => {
   it('settles a message on a newer user item with the same text, whitespace aside', () => {
     expect(ids(unsettled([sent(1, ' run\n the  tests ')], page(0, 200, [user(100, 'run the tests')])))).toEqual([])
   })
+  it('reads no text of the records before the message: a long chat has thousands', () => {
+    const old = Object.defineProperty(user(50), 'text', { get: () => { throw new Error('read') } })
+    expect(unsettled([sent(1, 'go')], page(0, 200, [old, user(100, 'go')]))).toEqual([])
+  })
   it('knows a command from a path', () => {
     const texts = ['/usage', '/model opus', '/plugin:run now', '!ls', '/home/x is wrong', '/tmp/a.txt', '/ or', 'use /usage']
     expect(texts.filter(isCommandText)).toEqual(['/usage', '/model opus', '/plugin:run now', '!ls'])
