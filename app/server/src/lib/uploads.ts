@@ -27,6 +27,16 @@ export function imageMime(bytes: Buffer): string | null {
   return extension ? TYPES[extension].mime : null
 }
 
+/** All of the file, or none of it. */
+async function writeNew(path: string, bytes: Buffer): Promise<void> {
+  try {
+    await writeFile(path, bytes, { mode: 0o600, flag: 'wx' })
+  } catch (e) {
+    await rm(path, { force: true })
+    throw e
+  }
+}
+
 export async function saveUpload(bytes: Buffer): Promise<string | null> {
   const extension = extensionOf(bytes)
   if (!extension) return null
@@ -34,7 +44,7 @@ export async function saveUpload(bytes: Buffer): Promise<string | null> {
   await mkdir(dir, { recursive: true, mode: 0o700 })
   await chmod(dir, 0o700)
   const name = `${randomUUID()}.${extension}`
-  await writeFile(join(dir, name), bytes, { mode: 0o600, flag: 'wx' })
+  await writeNew(join(dir, name), bytes)
   return name
 }
 
@@ -65,7 +75,7 @@ export async function saveFile(name: string, bytes: Buffer): Promise<string> {
   await mkdir(dir, { mode: 0o700 })
   await chmod(uploadsDir(), 0o700)
   const path = join(dir, plainName(name))
-  await writeFile(path, bytes, { mode: 0o600, flag: 'wx' })
+  await writeNew(path, bytes)
   return path
 }
 

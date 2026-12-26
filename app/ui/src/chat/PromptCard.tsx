@@ -35,11 +35,12 @@ export function PromptCard({ session, visible, focused, onOpenAgent, onSendAfter
   const { prompt, reload } = usePrompt(session.name, visible)
   const [answeredId, setAnsweredId] = useState<string | null>(null)
   const { unsureAnswer } = useChatSession(session.name)
+  if (prompt === null) return unsureAnswer === null ? null : <UnsureAnswer /> // The status is late.
   if (prompt?.id && prompt.id === answeredId) return null // Its agent goes on in a moment.
   const permission = prompt?.permission
   return (
     <>
-      {unsureAnswer !== null && prompt !== null && unsureAnswer !== prompt.id && <UnsureAnswer />}
+      {unsureAnswer !== null && prompt && unsureAnswer !== prompt.id && <UnsureAnswer />}
       {prompt?.id && prompt.questions
         ? (
           <QuestionCard

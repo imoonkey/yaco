@@ -1,10 +1,11 @@
 /** Call it under the state lock of the session. */
 
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import { writePrivateJson } from "../replace-file.ts";
 import {
-  backgroundPath, parseBackgroundFile, type BackgroundFile, type BackgroundKind, type BackgroundTask, type BackgroundText, type LogMoment,
+  backgroundPath, CODEX_SLACK_BYTES, endedCommands, isRunning, lookFrom, parseBackgroundFile,
+  type BackgroundFile, type BackgroundKind, type BackgroundTask, type BackgroundText, type LogMoment,
 } from "./background.ts";
 import type { HookEvent, SessionState } from "./model.ts";
 
@@ -13,6 +14,7 @@ export interface BackgroundEvent {
   agent_id?: string;
   tool_name?: string;
   tool_input?: unknown;
+  tool_use_id?: string;
   tool_response?: unknown;
   background_tasks?: unknown;
 }
@@ -21,6 +23,9 @@ export interface BackgroundMoment {
   logId: string;
   now: LogMoment;
   held: BackgroundFile | null;
+  transcriptPath: string;
+  /** What Codex says that runs, when that is known. */
+  terminals?: number | null;
 }
 
 /** From a `Stop` to the start of its hook, in ms, with a large margin. An agent that its payload
@@ -28,11 +33,18 @@ export interface BackgroundMoment {
  * next tool call. */
 const STOP_DELAY_MS = 2000;
 
+const sizeOf = (path: string): number => statSync(path, { throwIfNoEntry: false })?.size ?? 0;
+
+/** The log is read as it is after the look: what ended before it is in both. */
+export const withTerminals = (moment: BackgroundMoment, terminals: number | null): BackgroundMoment =>
+  ({ ...moment, terminals, now: { ...moment.now, size: sizeOf(moment.transcriptPath) } });
+
 export function backgroundMoment(state: SessionState, transcriptPath: string, startedAt = performance.timeOrigin): BackgroundMoment {
   return {
     logId: basename(transcriptPath, ".jsonl"),
-    now: { size: statSync(transcriptPath, { throwIfNoEntry: false })?.size ?? 0, time: startedAt },
+    now: { size: sizeOf(transcriptPath), time: startedAt },
     held: readHeld(state),
+    transcriptPath,
   };
 }
 
@@ -124,8 +136,50 @@ function nextFile(state: SessionState, event: HookEvent, input: BackgroundEvent,
   return tasks && { ...file, tasks };
 }
 
+/** More is a server that was left alone for hours: it is not counted then. */
+const MAX_LOOK = 32 * 1024 * 1024;
+
+function readFrom(path: string, from: number, to: number): Buffer {
+  const bytes = Buffer.alloc(Math.max(0, to - from));
+  const file = openSync(path, "r");
+  try {
+    return bytes.subarray(0, readSync(file, bytes, 0, bytes.length, from));
+  } finally {
+    closeSync(file);
+  }
+}
+
+/** So the reader never looks far back. */
+function stillRunning(tasks: BackgroundTask[], { now, transcriptPath }: BackgroundMoment): BackgroundTask[] {
+  if (tasks.length === 0) return tasks;
+  const from = lookFrom(tasks.filter(isRunning), CODEX_SLACK_BYTES);
+  if (now.size - from > MAX_LOOK) return [];
+  const ended = endedCommands(readFrom(transcriptPath, from, now.size));
+  return tasks.filter(({ id }) => !ended.has(id)).map((task) => ({ ...task, since: now }));
+}
+
+/** No hook tells that a command of Codex goes on after its turn, also after a Stop of the user, and
+ * none tells its end then. So each command is held from its start until its hook or the log ends it. */
+function nextCodexFile(state: SessionState, event: HookEvent, input: BackgroundEvent, moment: BackgroundMoment): Omit<BackgroundFile, "createdAt"> | null {
+  const { logId, now } = moment;
+  const { agent_id: agent, tool_name: tool, tool_use_id: id } = input;
+  if (agent) return null;
+  const file = readHeld(state);
+  const { tasks: held, refused = 0 } = file?.logId === logId ? file : { tasks: [] };
+  // All stay in the list: a wrong look at the terminal is right again at the next Stop.
+  const next = (tasks: BackgroundTask[], without = refused) => ({ logId, isComplete: true, tasks, refused: Math.min(without, tasks.length) });
+  if (event === "UserPromptSubmit" || event === "Stop") {
+    const running = stillRunning(held, moment);
+    // A call that a hook of the user refused has no end anywhere, so the count of Codex decides.
+    return next(running, moment.terminals == null ? refused : Math.max(0, running.length - moment.terminals));
+  }
+  if (tool !== "Bash" || !isId(id)) return null;
+  if (event === "PreToolUse") return next(setTask(held, { id, kind: "shell", since: now, ...textOf(input.tool_input) }));
+  return event === "PostToolUse" ? next(held.filter((task) => task.id !== id)) : null;
+}
+
 export function applyBackgroundEvent(state: SessionState, event: HookEvent, input: BackgroundEvent, moment: BackgroundMoment): void {
-  const file = nextFile(state, event, input, moment);
+  const file = (state.provider === "codex" ? nextCodexFile : nextFile)(state, event, input, moment);
   if (!file) return;
   const forgotten = new Set(file.tasks.filter(isEndedAgent).slice(0, -MAX_ENDED));
   const next: BackgroundFile = { ...file, createdAt: state.createdAt, tasks: file.tasks.filter((task) => !forgotten.has(task)) };

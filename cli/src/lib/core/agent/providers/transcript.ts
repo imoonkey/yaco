@@ -6,7 +6,7 @@ import type { FileHandle } from "node:fs/promises";
 import { basename, relative } from "node:path";
 import { CliError, ErrCode, toErr } from "../../errors.ts";
 import { ok, type Result } from "../../result.ts";
-import { countWork, readBackgroundWork, type BackgroundCount, type BackgroundWork } from "../background.ts";
+import { readBackgroundWork, type BackgroundCount, type BackgroundWork } from "../background.ts";
 import type { SessionState } from "../model.ts";
 import { CHAT_PROVIDERS, CHUNK_BYTES, openLog, readBytes, SCAN_BYTES, scanBackward, type ChatProvider } from "./chat-log.ts";
 import { NEWLINE } from "./output.ts";
@@ -46,8 +46,8 @@ export interface PageContext extends Omit<SessionContext, "cwd"> {
   compacting?: boolean;
   place?: SessionPlace | null;
   background?: BackgroundCount | null;
-  /** What `background` counts. */
-  running?: BackgroundWork[] | null;
+  /** The tasks behind `background`; for Codex also refused calls. */
+  running?: BackgroundWork["running"] | null;
 }
 
 export type ChatCursor = { before: number; large?: true } | { after: number };
@@ -192,14 +192,14 @@ async function pageContext(
   const folder = cwd ?? (kind === "appended" ? await lastCwd(log.file, start, provider) : undefined);
   const isResumed = folder !== undefined && Date.parse(folder.ts) < Date.parse(session.createdAt);
   // It is only shown: no failure of it may hold back the chat.
-  const running = await readBackgroundWork(session, log.id, log.size, (from) => readBytes(log.file, from, log.size)).catch(() => null);
+  const work = await readBackgroundWork(session, log.id, log.size, (from) => readBytes(log.file, from, log.size)).catch(() => null);
   return {
     ...known,
     process: session.createdAt,
     compacting: session.compacting ?? session.beforeCompact !== undefined,
     place: folder ? await readPlace(isResumed ? session.sessionPath : folder.path) : null,
-    background: countWork(running),
-    running,
+    background: work?.count ?? null,
+    running: work?.running ?? null,
   };
 }
 

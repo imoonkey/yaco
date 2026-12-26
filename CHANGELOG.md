@@ -39,6 +39,8 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Commands in Chat.** `/usage`, `/login` and all others are sent as you type them. When one opens a menu in the terminal,
   Chat says so: "Close it", or "Open Terminal", which leads back. `/resume` opens History, `/rename x` renames the session.
   Below the chat, a click on the model changes model and effort for this session only, and one on "1 shell" lists what runs.
+- **Codex in Chat.** The status bar says "1 shell" when a command goes on after a Stop or after the turn. A command row
+  starts with what the command does, and a web search has its words.
 - **Read a document of an agent, and answer it.** A Markdown file from a chat opens as a page and does not cover the
   chat. "Contents" lists its headings, and it stays where you read while the agent writes. A comment on a paragraph
   goes into the file, or into your message to the agent. On a phone, an edited file has a Save button.
@@ -86,6 +88,9 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 
 ### Fixed
 
+- **A bad network under Chat.** A message no longer goes out twice when the connection breaks, and one that arrived no
+  longer comes back into your draft, also when you lock the phone right after Send. If it did not arrive, Chat says so,
+  and "Edit" takes a message that is not confirmed back into the draft. The answers in the bell are safe in the same way.
 - **Schedules.** A click right after a save opened the form with the old text.
 - **Compare** listed what `main` got after the branch began as changes of the branch.
 - **Diffs.** A renamed file showed as new as a whole, an image had no picture, and an open diff could stay old while

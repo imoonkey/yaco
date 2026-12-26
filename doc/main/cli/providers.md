@@ -485,12 +485,12 @@ Both logs have the marks in the text of the message.
 `transcript-record.ts` reads one record of the log of a session, or of one of its subagents (`agent`), by the offset in the key of an item. It gives null when that log has no record there, and reads no other file. A record above 32 MB is refused: to parse it holds the event loop.
 
 - `readChatText` gives all of an input, an output or a diff that a page has cut (`isCut`). `whole` in `transcript-diff.ts` parses the record without the limits.
-- `readChatImage` (`transcript-image.ts`) gives a picture. `images` of a `user` or a `tool_result` item is their count.
+- `readChatImage` (`transcript-image.ts`) gives a picture. `images` of a `user`, a `tool_result` or a `pictures` item is their count.
 
 | Log | Picture of a prompt | Picture that the agent read |
 |---|---|---|
 | Claude | in the record of the prompt, or of the queued prompt, as base64. The TUI can have made it smaller | in the record of the result, when it has only one result |
-| Codex | in the message to the model (`input_image`), the record before the `UserMessage` item. That item has only the path of a temporary file, which is not read | in the output of the call, after its `ImageView` item. Of a call that looked at several it gives none: Codex logs the items as the reads end, so nothing says which picture is whose |
+| Codex | in the message to the model (`input_image`), the record before the `UserMessage` item. That item has only the path of a temporary file, which is not read | in the output of the call: a `pictures` item with all of them, after the `ImageView` items. Codex logs those as the reads end, so nothing says which picture is of which file, and the item does not say it either |
 
 Each search for Codex reads 32 MB at most.
 
@@ -579,7 +579,7 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 | `user` starting `<task-notification>` | `notice` with its `<summary>`; of a subagent also a `subagent_state`, and `finished` with the `callId` when it is done |
 | `user` starting `[Request interrupted by user` | `interrupted` |
 | `user` `tool_result` block | `tool_result`; with `diff` when `toolUseResult.structuredPatch` has hunks. A new file (`type` `create`) has its content as added lines. `exitCode` when the first line of an error is "Exit code N". With `toolUseResult.agentId`, `.resumedAgentId`, or `.task_type` `local_agent` (a `TaskStop`) also a `subagent_state` |
-| `assistant` `tool_use` block of `Bash` | `tool` with the `description` as `summary` and `isDescribed`, else with the command without a `cd` before it |
+| `assistant` `tool_use` block of `Bash` | `tool` with the `description` as `summary` and `isDescribed`, else with the command without the `cd`, variables and `set` before it (`command-summary.ts`) |
 | `assistant` `tool_use` block of `Agent` (old name `Task`) | `subagent` in place of `tool` |
 | `assistant` `text` / `tool_use` / `thinking` block | `assistant` / `tool` / `assistant` when the record has `thinkingDisplay: "updates"` (the text that the terminal shows between tool calls), else `thought`; none without text, which is most of it. With `isApiErrorMessage`, text is a `notice` with `isError`. `AskUserQuestion` gives only the formatted question as `assistant`, and its result an `info` "question → answer" for each question. `ExitPlanMode` gives the plan as `assistant`, and its result an `info` "Plan approved". A result with the words of a user who refused a call also gives an `info` "Refused: …" |
 | `attachment` / `queued_command` | as a `user` record with that text; an `origin` of kind `peer` gives `agent`, another one with `isMeta` none. A message taken up mid-turn is logged **only** here; one that waits for the end of the turn is logged only as `user` |
@@ -591,7 +591,7 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 | `system` / `turn_duration` | `turn_end` |
 | `attachment` / `read_truncation_notice` | `info` with the lines that were read |
 
-**Codex records** (`event_msg` only; `response_item` repeats them with injected context).
+**Codex records** (`event_msg`; `response_item` repeats them with injected context, and only its pictures are read).
 A call is logged when it is complete, so each `tool` has a `tool_result`, if only an empty one.
 
 | Record | Items |
@@ -600,13 +600,14 @@ A call is logged when it is complete, so each `tool` has a `tool_result`, if onl
 | `item_completed` / `Reasoning` | `thought` with its summary; none without one |
 | `item_completed` / `CommandExecution` | `tool` (run, without the `bash -lc` wrapper) + `tool_result` with `exitCode` and `durationMs`; error if the exit code is not 0. A declined one has no output or code: its text is the status |
 | `item_completed` / `FileChange` | `tool` (edit; file names) + `tool_result` with one `diff` of all files, each under a heading; for several files, `files` has the counts of each. An added or deleted file counts all its lines |
-| `item_completed` / `McpToolCall`, `Extension`, `ImageView`, `CollabAgentToolCall` | `tool` + `tool_result`. The data of a generated picture is left out; its path is an argument |
+| `item_completed` / `McpToolCall`, `Extension`, `ImageView`, `CollabAgentToolCall` | `tool` + `tool_result`. The data of a generated picture is left out; its path is an argument. A `web.search` is `WebSearch`, `WebFetch` or `Find in page` by its action; one that does not say what it did has the title of its first result. A completed `wait` gives nothing: the rows of the subagents say it |
 | `item_completed` / `ContextCompaction` | `notice` "Conversation compacted" |
 | `item_completed` / `SubAgentActivity` | `started`: `subagent` and `subagent_state`; `completed`, `interrupted`, `interacted`: `subagent_state` |
 | `item_completed` / another type | `info` "Not shown: <type>" |
 | `task_complete` | of a failed turn a `notice` with `error.message` and `isError`; `turn_end` when it has `duration_ms` |
 | `turn_aborted` | `interrupted` when that is the reason, else `notice` |
 | `error` | `notice` with the message and `isError` |
+| `response_item` / `custom_tool_call_output`, `function_call_output` with `input_image` | `pictures` with their number |
 | `user_message`, `agent_message`, `context_compacted`, `exec_command_end`, `patch_apply_end`, `web_search_end` | up to the first builds of Codex 0.147, as the item of today. No record is logged in both forms. From 0.129 on, a command of that time is only in a `response_item` and is not shown. A turn that was taken back (`thread_rolled_back`) stays |
 
 A path can be a `file:` URL; items have the plain path. Every other record gives none:

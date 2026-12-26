@@ -159,6 +159,12 @@ export function readInputBox(rawScreen: string, providerId: string): InputBox | 
   return { text, placeholder: text !== "" && !text.startsWith("↑") && rules.isPlaceholder(styleAfter(beforeText)) };
 }
 
+/** Null when the box is not open. */
+export function linesAboveInput(rawScreen: string, providerId: string): string[] | null {
+  const found = findBox(rawScreen, providerId);
+  return found && found.lines.slice(0, found.box.start);
+}
+
 export function inputBoxOpen(rawScreen: string, providerId: string): boolean {
   return readInputBox(rawScreen, providerId) !== null;
 }

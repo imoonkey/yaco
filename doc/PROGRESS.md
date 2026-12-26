@@ -1,3 +1,18 @@
+## 2026-12-25: Codex in Chat
+
+- "1 shell" in the status bar for a command of Codex that goes on after its turn. A Stop ends the turn of Codex and not its command, and nothing in Chat said so.
+- A command row starts with what the command does: `cd`, variables and `set -e` before it are left out, also in the working row. 4 of 10 commands of Codex began with one that was shown.
+- A web call of Codex is "WebSearch", "WebFetch" or "Find in page" with its words, in place of JSON. A wait for subagents has no row.
+- -> See: [state-contract.md](main/cli/state-contract.md#shells-of-codex), [providers.md](main/cli/providers.md#chat-transcript)
+
+## 2026-12-25: Chat when the connection breaks
+
+- **Fix:** a message was typed two times when the connection died in the first 0.2 s after Send: the browser itself repeats the POST. Each write has an id now, and the server does it once.
+- **Fix:** a message that arrived came back into the draft as "Not confirmed" after a lost answer, for example when the phone was locked right after Send. The page now asks the server what became of a message, an answer or a Stop.
+- **Fix:** "Needs approval" with "Open Terminal" came back for some seconds after an answer.
+- **Fix:** an open page stopped when a newer server sent a permission of a kind that the page does not know. It shows "Open Terminal" and says that a reload helps.
+- -> See: [state.md](main/app/frontend/state.md), [server.md](main/app/backend/server.md#writes-that-lose-their-answer)
+
 ## 2026-12-25: Take a message back, choose the model
 
 - A prompt of Claude that is stopped before its first output is in the draft again. "Edit" on a message that waits brings all that wait back (`yaco agent take-back`). When the terminal keeps the text, Chat says so and the message stays.
@@ -23,7 +38,7 @@
 ## 2026-12-25: Older turns in Chat are one line
 
 - When the user sends the next prompt, the work of the turn before becomes "Worked for 4m 02s · 32 steps · 8 messages". A tap opens it. The answer, questions with their answers, errors and running subagents stay in view.
-- "Show all" of a long input, output or diff, by a route for one record. The pictures that an agent read are in the opened row, also in the transcript of a subagent.
+- "Show all" of a long input, output or diff, by a route for one record. The pictures that an agent read are in the opened row, also in the transcript of a subagent. Those of Codex are below the calls of one script, all in one: its log does not say which is of which file.
 - An opened diff has the colors of its code. A code block can wrap. A command and its output have a Copy button. A command in the background "started".
 - -> See: [chat-view.md](main/app/ui/chat-view.md#transcript), [providers.md](main/cli/providers.md#one-record)
 

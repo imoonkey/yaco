@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSession } from '../../types'
 import { ApiError } from '../../lib/apiError'
+import { NoAnswerError } from '../../lib/write'
 import { ChatView, type ChatViewProps } from '../ChatView'
 import { DEFAULT_WORKSPACE_VOICE } from '../../workspace/context'
 import { dictate } from '../dictation'
@@ -289,6 +290,15 @@ describe('session status', () => {
       expect(input().value).toBe('user notes')
     })
 
+    it('come back when the network was away for longer than a send may take', async () => {
+      const { finish } = await deny()
+      await tick(71_000)
+      await finish()
+      expect(api.sendToSession).not.toHaveBeenCalled()
+      expect(input().value).toBe('use python')
+      expect(screen.getByText('Not sent: The connection was lost.')).toBeTruthy()
+    })
+
     it('are a message in doubt after a reload in between, which locks nothing', async () => {
       await deny()
       type('and more')
@@ -452,13 +462,16 @@ describe('session status', () => {
     await tick(3000)
     expect(button('Stop').disabled).toBe(false)
   })
-  it('a failed Stop does not look like a failed message', async () => {
-    api.interruptSession.mockRejectedValue(new ApiError(500, { error: 'no pane' }))
+  it.each([
+    [new ApiError(500, { error: 'no pane' }), 'Could not stop: no pane'],
+    [new NoAnswerError(), 'Not confirmed: No answer from the server. It is not certain that this was done.'],
+  ])('a failed Stop does not look like a failed message', async (error, text) => {
+    api.interruptSession.mockRejectedValue(error)
     mount({ status: 'processing' })
     await tick()
     fireEvent.click(button('Stop'))
     await tick()
-    expect(screen.getByRole('alert').textContent).toBe('Could not stop: no pane')
+    expect(screen.getByRole('alert').textContent).toBe(text)
   })
   it('a menu of the terminal can be closed, or opened there', async () => {
     api.fetchMenu.mockResolvedValue({ closes: true })
@@ -603,6 +616,21 @@ describe('sending', () => {
     expect(screen.queryByTestId('chat-sent')).toBeNull()
     expect(button('Send').disabled).toBe(false)
   })
+  it('a message that arrived before a restart of the server does not come back', async () => {
+    let fail = () => {}
+    api.sendToSession.mockReturnValue(new Promise((_, reject) => { fail = () => reject(new NoAnswerError()) }))
+    mount()
+    await tick()
+    type('run it')
+    enter()
+    await tick()
+    log = { ...log, items: [...log.items, user(10, 'run it')], end: 20 } // No read has it yet.
+    fail()
+    await tick()
+    expect(input().value).toBe('')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByTestId('chat-sent')).toBeNull()
+  })
   it('keeps waiting for the log over a switch of view', async () => {
     const { unmount } = mount()
     await tick()
@@ -667,6 +695,18 @@ describe('sending', () => {
     await tick(1000)
     expect(screen.getByText(given)).toBeTruthy()
     fireEvent.click(button('Dismiss message'))
+    expect(screen.queryByTestId('chat-sent')).toBeNull()
+  })
+  it('a message that is not confirmed can be a draft again', async () => {
+    mount()
+    await tick()
+    type('run it')
+    enter()
+    await tick(16_000)
+    type('and more')
+    fireEvent.click(button('Edit'))
+    expect(input().value).toBe('run it\nand more')
+    expect(document.activeElement).toBe(input())
     expect(screen.queryByTestId('chat-sent')).toBeNull()
   })
   it('Enter does not send with Shift, during IME composition, on a phone, or without text', async () => {
@@ -861,6 +901,23 @@ describe('a message that comes back', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
+  it.each([['the log has', true], ['the log does not show', false]])('a prompt that %s is in a bubble when nobody knows if the terminal gave it back', async (_what, isLogged) => {
+    api.interruptSession.mockResolvedValue({ inputHeld: true })
+    api.takeBack.mockRejectedValue(new TypeError('Failed to fetch'))
+    if (isLogged) log = { ...log, items: [user(10, 'write a poem')], end: 20 }
+    mount({ status: 'processing' })
+    await tick()
+    if (!isLogged) { type('write a poem'); enter(); await tick() }
+    if (!isLogged) log = { ...log, items: [user(10, 'write a poem')], end: 20 }
+    fireEvent.click(button('Stop'))
+    await tick(4000)
+    expect(screen.getByTestId('chat-sent').textContent).toBe('write a poemNot confirmed. Check Terminal. · Edit')
+    expect(screen.getByRole('alert').textContent).toMatch(/can still be in the input box/)
+    fireEvent.click(button('Edit'))
+    expect(input().value).toBe('write a poem')
+    expect(screen.queryByTestId('chat-sent')).toBeNull()
+  })
+
   it('a prompt with a picture stays in the terminal, which says so', async () => {
     api.interruptSession.mockResolvedValue({ inputHeld: true })
     log = { ...log, items: [item(10, { kind: 'user', text: 'look', images: 1 })], end: 20 }
@@ -888,7 +945,7 @@ describe('a message that comes back', () => {
 
   const editOne = async (own = '') => {
     log = { ...log, items: [user(0, 'go'), item(5, { kind: 'assistant', text: 'I work' })] }
-    mount({ status: 'processing' })
+    const { update } = mount({ status: 'processing' })
     await tick()
     type('one')
     enter()
@@ -897,7 +954,7 @@ describe('a message that comes back', () => {
     let settle = { resolve: () => {}, reject: (_: unknown) => {} }
     api.takeBack.mockReturnValue(new Promise<void>((resolve, reject) => { settle = { resolve, reject } }))
     fireEvent.click(button('Edit'))
-    return settle
+    return { ...settle, update }
   }
 
   it('stays as not confirmed when the answer is lost, and is not in the draft too', async () => {
@@ -906,9 +963,22 @@ describe('a message that comes back', () => {
     reject(new TypeError('Failed to fetch'))
     await tick()
     expect(input().value).toBe('')
-    expect(screen.getByTestId('chat-sent').textContent).toBe('oneNot confirmed. Check Terminal.')
-    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+    expect(screen.getByTestId('chat-sent').textContent).toBe('oneNot confirmed. Check Terminal. · Edit')
     expect(screen.getByRole('alert').textContent).toBe('Not confirmed: Failed to fetch')
+    fireEvent.click(button('Edit'))
+    expect(input().value).toBe('one')
+    expect(api.takeBack).toHaveBeenCalledTimes(1)
+  })
+
+  it('a turn that ends meanwhile does not offer it a second time', async () => {
+    const { resolve, update } = await editOne()
+    update({ status: 'idle' })
+    await tick(16_000)
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+    resolve()
+    await tick()
+    expect(input().value).toBe('one')
+    expect(screen.queryByTestId('chat-sent')).toBeNull()
   })
 
   it('stays in its bubble until the draft has it', async () => {
