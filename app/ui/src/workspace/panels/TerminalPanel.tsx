@@ -65,12 +65,13 @@ export function TerminalPanel() {
   // A session that ends stays in its pane until a second look proves it.
   const [lastSeen, setLastSeen] = useState(sessionInfo)
   /** Another one when a crash took the session and it came back: its terminal attaches again. An agent
-   * that starts in an open shell has a new start time too, but another provider. */
+   * that starts in an open shell has a new start time too, but another provider and no disconnect. */
   const [life, setLife] = useState(0)
+  const [disconnectedLife, setDisconnectedLife] = useState<number | null>(null)
   if (sessionInfo && lastSeen !== sessionInfo) {
     setLastSeen(sessionInfo)
-    const isSame = lastSeen?.name === sessionInfo.name && lastSeen.provider === sessionInfo.provider
-    if (isSame && lastSeen.createdAt && lastSeen.createdAt !== sessionInfo.createdAt) setLife(life + 1)
+    const isBack = lastSeen?.name === sessionInfo.name && (lastSeen.provider === sessionInfo.provider || disconnectedLife === life)
+    if (isBack && lastSeen.createdAt && lastSeen.createdAt !== sessionInfo.createdAt) setLife(life + 1)
   }
   const shown = `${life} ${bound}`
   const shownRef = useRef(shown)
@@ -105,7 +106,6 @@ export function TerminalPanel() {
   const identity = sessionInfo && (sessionInfo.createdAt ?? '')
   const [shownIdentity, setShownIdentity] = useState(identity)
   if (!parked && shownIdentity !== identity) setShownIdentity(identity)
-  const [disconnectedLife, setDisconnectedLife] = useState<number | null>(null)
   const endsPark = parked && (showChat || disconnectedLife === life || identity !== shownIdentity) ? parked.end : null
   useEffect(() => endsPark?.(), [endsPark])
 

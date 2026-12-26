@@ -326,6 +326,18 @@ describe('TerminalPanel — bound instance (desktop)', () => {
     }
   })
 
+  it('attaches again when a crash brings a shell back in place of its agent', async () => {
+    localStorage.setItem('yaco-session-ids-by-project', JSON.stringify({ demo: { 'claude-1': '2' } }))
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ lost: true }) })))
+    const { update } = renderTerminalPanel({ sessions: [{ name: 'claude-1', provider: 'claude', createdAt: '2' }] })
+    const before = await screen.findByTestId('mock-terminal')
+    await act(async () => { fireEvent.click(screen.getByText('disconnect')) })
+    update({ sessions: [] })
+    update({ sessions: [{ name: 'claude-1', provider: 'shell', createdAt: '3' }] })
+    expect(screen.getByTestId('mock-terminal')).not.toBe(before)
+    localStorage.clear()
+  })
+
   it('a shell that is gone keeps its terminal, also in the chat view', async () => {
     setAgentView('chat')
     const { update } = renderTerminalPanel({ sessions: [{ name: 'claude-1', provider: 'shell' }] })
