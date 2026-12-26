@@ -9,9 +9,10 @@
 // elements. These describes assert the single-tab body + per-instance gating + the
 // shared per-path buffer.
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { EditorPanel, editorPanelDef } from '../EditorPanel'
+import { partsAhead } from '../../partsAhead'
 import { getChatSession } from '../../../chat/sessionStore'
 import { setCompare } from '../../compareState'
 import type { AgentSession, GitChange } from '../../../types'
@@ -445,6 +446,9 @@ describe('EditorPanel — per-pane mic is mobile-only', () => {
 })
 
 describe('EditorPanel — compare diff tabs', () => {
+  // As the page does. On a busy machine the first load takes longer than a test waits for a text.
+  beforeAll(() => Promise.all(partsAhead.map(load => load())))
+
   it('derives compare context from a self-describing diff tab id', async () => {
     mockFetchGitDiff.mockResolvedValue(FOO_DIFF)
     mockFetchGitCompare.mockResolvedValue({
