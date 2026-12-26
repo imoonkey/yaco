@@ -250,3 +250,9 @@ export function buildDefaultSessionName(provider: string): string {
   const hex = randomHex(3);
   return `${provider}-${pick(ADJECTIVES)}-${pick(ADJECTIVES)}-${pick(NOUNS)}-${hex}`;
 }
+
+/** By the words too: a name with a date at its end can have the same form. */
+export function isDefaultSessionName(name: string, provider: string): boolean {
+  const [, first, second, noun] = name.startsWith(`${provider}-`) ? /^-([a-z]+)-([a-z]+)-([a-z]+)-[0-9a-f]{6}(?:-\d+)?$/.exec(name.slice(provider.length)) ?? [] : [];
+  return noun !== undefined && ADJECTIVES.includes(first!) && ADJECTIVES.includes(second!) && NOUNS.includes(noun);
+}

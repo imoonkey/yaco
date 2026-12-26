@@ -5,7 +5,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ProviderIcon } from '../components/SessionIcons'
 import { store } from '../lib/storage'
 import { getProviderUi, startableProviders } from '../lib/providerUi'
-import { waitLabel } from '../lib/sessionLook'
+import { taskAsName, waitLabel } from '../lib/sessionLook'
 import { SessionGroupLabel } from './SessionGroupLabel'
 import { SessionItem } from './WorkspaceSessionList'
 import { SessionSearchBox } from './SessionSearchBox'
@@ -351,7 +351,7 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
       {killing !== null && (
         <ConfirmDialog
           title="Kill the session?"
-          description={killing.unmanaged ? `${killing.name}: yaco did not start it. All its tmux windows end.` : killing.name}
+          description={killing.unmanaged ? `${killing.name}: yaco did not start it. All its tmux windows end.` : [taskAsName(killing), killing.name].filter(Boolean).join(' · ')}
           confirmLabel="Kill"
           danger
           onConfirm={() => { void sessionsMgr.killSession(killing) }}

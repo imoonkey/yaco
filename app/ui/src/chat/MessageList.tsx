@@ -395,7 +395,7 @@ const Blocks = memo(function Blocks({ handle, log, rows, newFrom, laidFrom, aske
         : block.kind === 'subagents'
         ? <SubagentGroup items={block.items} rows={subagents} />
         : block.question
-        ? <AnsweredRow id={block.key} question={block.question} disclosures={disclosures} render={renderIn()} />
+        ? <AnsweredRow id={block.key} question={block.question} disclosures={disclosures} render={renderIn(block.question.folder)} />
         : (asked?.key !== block.key || asked.questions.length === 1)
           && <Message log={log} item={askedItem?.key === block.key ? askedItem : block.item} render={renderIn(block.item.folder)} peers={peers} open={disclosures.open.has(block.key)} onToggle={disclosures.set} />}
       {asked?.key === block.key && (

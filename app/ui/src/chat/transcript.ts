@@ -41,6 +41,8 @@ export interface AnsweredQuestion {
   title: string
   answer: string
   options: string
+  /** As `ChatItem`: where the agent asked it. */
+  folder?: string | null
 }
 export interface AskedQuestion {
   title: string
@@ -267,21 +269,28 @@ function answerStart(blocks: ChatBlock[], from: number): number | null {
 
 const ARROW = ' → '
 
-/** The questions of a dialog by the keys of their answers. Null when an answer names no question of it, as a refusal. */
-export function answeredQuestions(items: ChatItem[], { asks, text }: { asks?: string; text: string }): Map<string, AnsweredQuestion> | null {
+/** The questions of a dialog by the keys of their answers. Null when they do not cover its text: a
+ * refusal names no question, and one can stay without an answer. */
+export function answeredQuestions(items: ChatItem[], { asks, text, folder }: Pick<ItemOf<'assistant'>, 'asks' | 'text' | 'folder'>): Map<string, AnsweredQuestion> | null {
   const answers = items.filter(item => item.kind === 'info' && item.answers?.includes(asks!)) as ItemOf<'info'>[]
-  const starts: { key: string; title: string; answer: string; from: number }[] = []
+  const found: (AnsweredQuestion & { key: string; from: number })[] = []
+  let end = 0
   for (const { key, text: said } of answers) {
-    const after = starts.at(-1)?.from ?? -1
-    const arrows = [...said.matchAll(new RegExp(ARROW, 'g'))].map(({ index }) => index)
-    const arrow = arrows.find(at => text.indexOf(`${said.slice(0, at)}\n\n`, after + 1) !== -1)
+    const placeOf = (title: string) => (end === 0 ? (text.startsWith(`${title}\n\n`) ? 0 : -1) : text.indexOf(`\n\n${title}\n\n`, end))
+    const arrow = [...said.matchAll(new RegExp(ARROW, 'g'))].map(({ index }) => index).find(at => placeOf(said.slice(0, at)) !== -1)
     if (arrow === undefined) return null
     const title = said.slice(0, arrow)
-    starts.push({ key, title, answer: said.slice(arrow + ARROW.length), from: text.indexOf(`${title}\n\n`, after + 1) })
+    const from = placeOf(title)
+    end = from + (from && 2) + title.length
+    found.push({ key, title, answer: said.slice(arrow + ARROW.length), options: '', from, ...(folder !== undefined && { folder }) })
   }
-  if (starts.length === 0) return null
-  return new Map(starts.map(({ key, title, answer, from }, i) =>
-    [key, { title, answer, options: text.slice(from + title.length, starts[i + 1]?.from).trim() }]))
+  if (found.length === 0) return null
+  for (const [i, question] of found.entries()) {
+    const start = question.from + (question.from && 2) + question.title.length
+    question.options = text.slice(start, found[i + 1]?.from).trim()
+    if (/\n\n1\) /.test(question.options)) return null // Another question is in it.
+  }
+  return new Map(found.map(({ key, from: _, ...question }) => [key, question]))
 }
 
 /** `logged`: all items, also those after a list that is held. Only they say if a question is open. */

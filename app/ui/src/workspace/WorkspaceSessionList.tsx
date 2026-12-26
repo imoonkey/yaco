@@ -158,7 +158,7 @@ export function SessionItem({
   const waits = (lead !== null && !withParent) || yourTurn || !!ask
   // What the agent asks or said last, else what it was asked to do.
   const said = session.idleReason === 'limit' ? session.notice?.replace(/^You've hit your [^·]*· /, '') : session.notice
-  const notice = (lead !== null || yourTurn) && !summaryMatch && !summarySnippet ? said : undefined
+  const notice = (lead !== null || yourTurn) && !summaryMatch && !summarySnippet && !(task && nameMatch) ? said : undefined
   const since = waitSince ?? Date.parse(session.statusEnteredAt ?? '')
   const compact = lines === 1
   const worktreeName = startAtHit(worktreeSnippet?.text ?? session.worktree ?? '', (worktreeSnippet ?? worktreeMatch)?.positions)
@@ -235,7 +235,7 @@ export function SessionItem({
             {isPlaceholder ? (
               <span className="font-medium" style={{ color: companionColor }}>{displayName}</span>
             ) : (
-              <span className={`truncate ${waits ? 'font-semibold' : 'font-medium'} ${compact && !showsWorktree && !otherProject ? 'min-w-0 max-w-[75%]' : 'min-w-0'}`} title={task ? `${task}\n${session.name}` : newName ?? session.name}>
+              <span className={`truncate ${waits ? 'font-semibold' : 'font-medium'} min-w-0 ${showsWorktree || otherProject ? (task ? 'max-w-[60%]' : '') : compact ? 'max-w-[75%]' : ''}`} title={task ? `${task}\n${session.name}` : newName ?? session.name}>
                 {task ? summaryNode : nameNode}
               </span>
             )}

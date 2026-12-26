@@ -141,7 +141,7 @@ it('an Enter for the candidates of an IME does not end a rename', () => {
 describe('SessionItem — a name that yaco made', () => {
   const made = 'claude-gritty-smooth-cipher-f14837'
   const texts = (name: string, over: Partial<AgentSession> = {}, extra = {}) =>
-    render(<SessionItem {...baseProps()} session={makeSession({ name, summary: 'fix the parser', ...over })} {...extra} />).container.querySelector('.session-row')!.textContent!
+    render(<SessionItem {...baseProps()} session={makeSession({ name, summary: 'fix the parser', ...(name === made && { isNameMade: true }), ...over })} {...extra} />).container.querySelector('.session-row')!.textContent!
 
   it('stands after the task, and the task stands once', () => {
     expect(texts(made)).toMatch(/^fix the parserclaude-gritty/)
@@ -150,11 +150,10 @@ describe('SessionItem — a name that yaco made', () => {
   })
   it('stands first without a task, and so does each other name', () => {
     expect(texts(made, { summary: '' })).toMatch(/^claude-gritty/)
-    expect(texts('claude-parser')).toMatch(/^claude-parser/)
-    expect(texts('parser-fixes-two')).toMatch(/^parser-fixes-two/)
+    expect(texts('review-the-chat-day-251226')).toMatch(/^review-the-chat/)
   })
   it('is what a rename starts with, and the name of its buttons', () => {
-    const { container } = render(<SessionItem {...baseProps()} session={makeSession({ name: made, summary: 'fix the parser' })} onRename={vi.fn()} />)
+    const { container } = render(<SessionItem {...baseProps()} session={makeSession({ name: made, isNameMade: true, summary: 'fix the parser' })} onRename={vi.fn()} />)
     expect(screen.getByRole('button', { name: `Kill session ${made}` })).toBeTruthy()
     fireEvent.contextMenu(container.firstChild as Element)
     fireEvent.click(screen.getByRole('menuitem', { name: /Rename/ }))

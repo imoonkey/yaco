@@ -58,6 +58,9 @@ describe('live items', () => {
       ['user', undefined], ['info', { title: 'Where?', answer: 'Table', options: '1) File — by hand\n2) Table' }], ['info', { title: 'Which months?', answer: 'All', options: '1) All' }],
     ])
     expect(rows([asked(20)])).toEqual([['assistant', undefined]])
+    for (const only of ['Where? → Table', 'Which months? → All']) expect(rows([asked(20), done, answer(30, only)])).toEqual([['assistant', undefined], ['info', undefined]])
+    const inside: ChatItem = { ...asked(20), text: 'Which months count?\n\n1) All\n\ncount?\n\n1) Yes' } as ChatItem
+    expect(rows([inside, done, answer(30, 'Which months count? → All'), answer(30, 'count? → Yes', 2)]).map(([, question]) => (question as { options: string }).options)).toEqual(['1) All', '1) Yes'])
     expect(rows([asked(20), done, answer(30, 'Refused: not now')])).toEqual([['assistant', undefined], ['info', undefined]])
   })
   it('do not settle less: a message that was taken back has arrived, and the one after it waits', () => {

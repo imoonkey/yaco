@@ -39,7 +39,8 @@ export function FindBar({ scrollerRef, items, isWhole, drawn, openRows, show, on
     const scroller = scrollerRef.current!
     const isSeen = (range: Range | undefined) => {
       const [box, view] = [range?.getBoundingClientRect(), scroller.getBoundingClientRect()]
-      return box !== undefined && box.height > 0 && box.top >= view.top && box.bottom <= view.bottom
+      const cut = range?.startContainer.parentElement?.closest('.truncate')?.getBoundingClientRect()
+      return box !== undefined && box.height > 0 && (!cut || box.right <= cut.right + 1) && box.top >= view.top && box.bottom <= view.bottom
     }
     const first = () => { const row = rowOf(scroller, key); return row ? rangesIn(row, query)[0] : undefined }
     if (isSeen(first())) return
