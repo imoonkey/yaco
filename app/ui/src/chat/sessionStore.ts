@@ -16,7 +16,8 @@ export interface ChatSession {
   page: Transcript | null
   place: ReadingPlace | null
   /** The end of the log when the user left the chat, or of what was held then. */
-  leftAt: Pick<NewsMark, 'logId' | 'end'> | null
+  /** `sawLive`: the last live text that was on the screen. */
+  leftAt: Pick<NewsMark, 'logId' | 'end'> & { sawLive?: string } | null
   news: NewsMark | null
   endRequests: number
   /** The state of the session in which Stop was tapped: one Escape for each. */

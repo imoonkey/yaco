@@ -6,8 +6,9 @@ import { lastAnswerIn } from './usePromptNav'
 const LONG_PART = 0.75
 
 /** The list follows the end until the start of the last answer reaches the top of the view: then it
- * stops there, so that the user can read from the start. Null `hold`: it does not follow, or never stops. */
-export function useAnswerHold(scrollerRef: RefObject<HTMLElement | null>, putAtRef: RefObject<number | null>, hold: (() => void) | null): void {
+ * stops there, so that the user can read from the start. Null `hold`: it does not follow, or never stops.
+ * With no turn at work it stops only at one of `cameAway`, and never at `seen`. */
+export function useAnswerHold(scrollerRef: RefObject<HTMLElement | null>, putAtRef: RefObject<number | null>, turnOpen: boolean, cameAway: ReadonlySet<string>, seen: string | undefined, hold: (() => void) | null): void {
   const before = useRef<{ key: string | null; top: number; height: number } | null>(null)
   // After each render: that is when the text grows.
   useLayoutEffect(() => {
@@ -24,7 +25,8 @@ export function useAnswerHold(scrollerRef: RefObject<HTMLElement | null>, putAtR
     if (last === null || answer.top >= LINE) return
     // Other rows can push a text out of the view too.
     const hasGrownOut = last.top >= LINE && answer.height > last.height
-    if ((!isOther && !hasGrownOut) || answer.height < scroller.clientHeight * LONG_PART) return
+    const comes = turnOpen ? isOther || hasGrownOut : isOther && answer.key !== null && cameAway.has(answer.key)
+    if (!comes || answer.key === seen || answer.height < scroller.clientHeight * LONG_PART) return
     hold()
     scroller.scrollTop += answer.top - LINE
     putAtRef.current = scroller.scrollTop

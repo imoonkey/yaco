@@ -7,9 +7,9 @@ import { useAnswerHold } from '../useAnswerHold'
 const VIEW = 600
 let answer = { key: '1:0', top: 100, height: 40 }
 const hold = vi.fn()
-function List({ follows = true }: { follows?: boolean }) {
+function List({ follows = true, turnOpen = true, cameAway = [], seen }: { follows?: boolean; turnOpen?: boolean; cameAway?: string[]; seen?: string }) {
   const scroller = useRef<HTMLDivElement>(null)
-  useAnswerHold(scroller, useRef<number | null>(null), follows ? hold : null)
+  useAnswerHold(scroller, useRef<number | null>(null), turnOpen, new Set(cameAway), seen, follows ? hold : null)
   return <div ref={scroller}><div data-copyable data-block={answer.key === 'live' ? undefined : answer.key} /></div>
 }
 const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
@@ -44,5 +44,27 @@ it('does not stop at a long answer that has ended when rows below it push it out
 it('does not stop at an answer that was there, nor again when the log takes over the live text', () => {
   show({ key: '1:0', top: -700, height: 1300 }, { key: '1:0', top: -720, height: 1300 })
   show({ key: 'live', top: -700, height: 1300 }, { key: '3:0', top: -700, height: 1300 })
+  expect(hold).not.toHaveBeenCalled()
+})
+it('with no turn at work, stops only at an answer that came while the user was away', () => {
+  answer = { key: '1:0', top: 200, height: 40 }
+  const { rerender } = render(<List turnOpen={false} />)
+  const next = (key: string, top: number, height: number, cameAway: string[]) => {
+    answer = { key, top, height }
+    rerender(<List turnOpen={false} cameAway={cameAway} />)
+  }
+  next('2:0', -700, 1300, [])
+  next('2:0', -700, 1300, ['2:0'])
+  next('3:0', 100, 460, ['2:0', '3:0'])
+  next('3:0', -20, 620, ['2:0', '3:0']) // Larger letters.
+  expect(hold).not.toHaveBeenCalled()
+  next('4:0', -700, 1300, ['4:0'])
+  expect(hold).toHaveBeenCalledTimes(1)
+})
+it.each([true, false])('does not stop at an answer that the user saw as live text (turn at work: %s)', (turnOpen) => {
+  answer = { key: '1:0', top: 200, height: 40 }
+  const { rerender } = render(<List turnOpen={turnOpen} />)
+  answer = { key: '2:0', top: -700, height: 1300 }
+  rerender(<List turnOpen={turnOpen} cameAway={['2:0']} seen="2:0" />)
   expect(hold).not.toHaveBeenCalled()
 })

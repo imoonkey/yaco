@@ -232,7 +232,7 @@ describe('useWorkspaceSessionSection', () => {
     expect(screen.queryByText(/^worker: /)).toBeNull()
   })
 
-  it('holds the rows for a touch until its click has come', () => {
+  it('holds the rows for a touch, and for the tap that follows a scroll', () => {
     vi.useFakeTimers()
     try {
       const names = () => screen.getAllByTitle(/^(a|b)$/).map(row => row.textContent)
@@ -253,9 +253,9 @@ describe('useWorkspaceSessionSection', () => {
       act(() => { vi.advanceTimersByTime(1000) })
       expect(names()).toEqual(['a', 'b'])
       fireEvent.touchEnd(row, { touches: [{}], targetTouches: [] })
-      act(() => { vi.advanceTimersByTime(300) })
+      act(() => { vi.advanceTimersByTime(2900) })
       expect(names()).toEqual(['a', 'b'])
-      act(() => { vi.advanceTimersByTime(100) })
+      act(() => { vi.advanceTimersByTime(200) })
       expect(names()).toEqual(['b', 'a'])
     } finally { vi.useRealTimers() }
   })
@@ -334,7 +334,7 @@ describe('useWorkspaceSessionSection', () => {
       rerender(<Harness sessions={[makeSession('b', 'idle')]} />)
       expect(container.querySelectorAll('.session-row')).toHaveLength(2)
       fireEvent.touchEnd(touched, { targetTouches: [] })
-      act(() => { vi.advanceTimersByTime(400) })
+      act(() => { vi.advanceTimersByTime(3000) })
       expect(container.querySelectorAll('.session-row')).toHaveLength(1)
     } finally { vi.useRealTimers() }
   })

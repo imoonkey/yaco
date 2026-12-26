@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type TouchEvent, type WheelEvent } from 'react'
 import { holdPlaces, type PlacedRow } from './sessionGroups'
 
-/** The click of a touch comes after the finger has left. */
-const TOUCH_RELEASE_MS = 350
-/** A pointer that rests aims at nothing: the user reads or types elsewhere. */
+/** A pointer that rests aims at nothing: the user reads or types elsewhere. A finger that scrolled
+ * comes back to tap a row. */
 const REST_MS = 3000
 const TOUCH_ENDS = ['touchend', 'touchcancel']
 
 /**
- * Keep the places of the rows while a pointer moves or a finger is on the list, so that a click
- * lands on the session that the user aimed at. `settle` shows a change at once that the user
- * made in the list, and so does a change of `searchText`.
+ * Keep the places of the rows while a pointer moves or a finger is on the list, and for a moment after
+ * it, so that a click lands on the session that the user aimed at. `settle` shows a change at once
+ * that the user made in the list, and so does a change of `searchText`.
  */
 export function useHeldRows(fresh: PlacedRow[], searchText: string) {
   const [held, setHeld] = useState<{ searchText: string; rows: PlacedRow[] } | null>(null)
@@ -61,7 +60,7 @@ export function useHeldRows(fresh: PlacedRow[], searchText: string) {
         touched.current.delete(target)
         if (touched.current.size > 0) return
         clearTimeout(timer.current)
-        timer.current = setTimeout(release, TOUCH_RELEASE_MS)
+        timer.current = setTimeout(release, REST_MS)
       }
       for (const type of TOUCH_ENDS) target.addEventListener(type, end)
     },

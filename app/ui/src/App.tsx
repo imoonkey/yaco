@@ -337,7 +337,7 @@ function App() {
             attachIntent={attachIntent}
             clearAttachIntent={() => setAttachIntent(null)}
             notificationBell={<NotificationBell {...notificationBellProps} size={14} />}
-            notice={notices.length > 0 && <MobileNotice items={notices} onOpen={handleNotificationClick} onOpenAll={() => setBellOpen(true)} onEnd={endNotices} />}
+            notice={notices.length > 0 && <MobileNotice key={notices.map(({ generation }) => generation).join()} items={notices} onOpen={handleNotificationClick} onOpenAll={() => setBellOpen(true)} onEnd={endNotices} />}
             usageIndicator={<MobileUsageIndicator state={usage} />}
             voice={voice}
             voiceSlot={voiceSlot}

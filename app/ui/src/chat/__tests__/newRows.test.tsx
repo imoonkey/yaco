@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { MessageList, type MessageListProps } from '../MessageList'
 import { updateChatSession } from '../sessionStore'
 import { toBlocks, type ChatItem } from '../transcript'
-import { firstNew } from '../useNewRows'
+import { firstNew, useNewRows } from '../useNewRows'
 
 const NOW = Date.parse('2026-12-25T10:00:00Z')
 const at = (seconds: number) => new Date(NOW + seconds * 1000).toISOString()
@@ -147,4 +147,23 @@ it('is not above the oldest row that is loaded when the first new one is further
   vi.setSystemTime(NOW + 20_000)
   mount([text(9, 10)])
   expect(marked()).toBeNull()
+})
+
+it('the live text that was on the screen is known by its words, over two absences and a prompt that came between', () => {
+  const seen: (string | undefined)[] = []
+  function Probe({ items, visible, text }: { items: ChatItem[]; visible: boolean; text?: string }) {
+    const page = { epoch: 1, logId: 'l', start: 0, end: 10, items, context: {} }
+    seen.push(useNewRows('a', page, toBlocks(items, items), undefined, visible, text).seen)
+    return null
+  }
+  const { rerender } = render(<Probe items={OLD} visible text="t3" />)
+  rerender(<Probe items={OLD} visible={false} />)
+  rerender(<Probe items={OLD} visible />) // Nothing was read yet.
+  rerender(<Probe items={OLD} visible={false} />)
+  rerender(<Probe items={[...OLD, text(3, 5), text(4, 6)]} visible />)
+  expect(seen.at(-1)).toBe('3:0')
+  rerender(<Probe items={[...OLD, { ...text(3, 5), text: 't3 and much more' } as ChatItem]} visible />)
+  expect(seen.at(-1)).toBeUndefined()
+  rerender(<Probe items={[...OLD, text(5, 5, 'user'), text(6, 6)]} visible />)
+  expect(seen.at(-1)).toBeUndefined() // It was stopped before the log had it.
 })
