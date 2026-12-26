@@ -75,8 +75,11 @@ function killOne(name: string, state: SessionState, ifUnused = false): void {
       if (alive) safeKillSession(state);
       const deadline = Date.now() + OLD_WRAPPER_WAIT_MS;
       while (isProcessAlive(oldWrapper) && Date.now() < deadline) sleepSync(20);
+      // Before, or the end of the machine between the two leaves a loss; and after, because a reconcile
+      // can move the state of a dead one until then.
+      dropLost(state.sessionId);
       deleteSession(state);
-      dropLost(state.sessionId); // Last: a reconcile can move the state of a dead one until then.
+      dropLost(state.sessionId);
       // Another session can show the same job.
       if (job && sessionOwners(readStates(), job.sessionId).length === 0) stopJob(job.id);
     } finally {
