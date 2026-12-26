@@ -27,7 +27,7 @@ import { offerCopy } from '../lib/offerCopy'
 import { useGoneDrafts } from './useGoneDrafts'
 import { toastFailure } from '../lib/write'
 import { newRequestKey } from '../lib/takeRequest'
-import { keepTaskPlace } from '../tasks/taskPlaces'
+import { wantTask } from '../tasks/taskPlaces'
 import { isTyping } from '../lib/typing'
 import type { FileLink } from './markdown'
 import { isMarkdownFile } from '../lib/binaryFiles'
@@ -688,7 +688,7 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
       return
     }
     if (taskId) {
-      keepTaskPlace(projectName, { selected: taskId, open: taskId })
+      wantTask(projectName, taskId)
       if (isMobile) setMobilePane('tasks'); else showTasks(resolveTarget())
       clearAttachIntent()
       return

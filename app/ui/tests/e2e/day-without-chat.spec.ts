@@ -8,7 +8,7 @@ const LINES = Array.from({ length: 30 }, (_, i) => `needle ${i}`).join('\n')
 let project: FixtureProject
 let other: FixtureProject
 test.beforeEach(async ({ request }) => {
-  project = await createFixtureProject(request, { files: { 'docs/deep/one.md': '# One\n', 'docs/deep/two.md': '# Two\n', 'a.txt': LINES, 'b.txt': LINES } })
+  project = await createFixtureProject(request, { files: { 'docs/deep/one.md': '# One\n', 'docs/deep/two.md': '# Two\n', 'docs/deep/three.md': '# Three\n', 'a.txt': LINES, 'b.txt': LINES } })
   other = await createFixtureProject(request)
 })
 test.afterEach(async () => { await project.dispose(); await other.dispose() })
@@ -33,7 +33,8 @@ test('a file opens beside another one, and the folders and the page view stay', 
   await explorerRow(page, 'two.md').click()
   await page.getByRole('button', { name: 'Preview', exact: true }).last().click()
   await expect(page.getByRole('heading', { name: 'Two' })).toBeVisible()
-  await openPinnedFile(page, 'b.txt')
+  await explorerRow(page, 'three.md').click()
+  await expect(page.getByRole('heading', { name: 'Three' })).toBeVisible()
 })
 
 test.describe('on a phone', () => {

@@ -10,6 +10,8 @@ export const TASKS_FILE_PATH = '.yaco/plan/tasks/inbox/tasks.json'
 export type UseTaskGraphResult = {
   status: 'loading' | 'ready' | 'missing' | 'error'
   graph: TaskGraphModel | null
+  /** `graph` is an answer of this visit and not a kept one. */
+  current: boolean
   error: Error | null
   warnings: string[]
   hint?: string
@@ -30,10 +32,11 @@ export function useTaskGraph(projectName: string): UseTaskGraphResult {
 
   // A failed refresh never takes a painted graph away; `error` says that it is old.
   const missing = error instanceof ApiError && (error.status === 403 || error.status === 404)
-  if (built && (current || !missing)) return { status: 'ready', graph: built.model, error, warnings: built.warnings, hint: data?.hint, refresh }
+  if (built && (current || !missing)) return { status: 'ready', graph: built.model, current, error, warnings: built.warnings, hint: data?.hint, refresh }
   return {
     status: missing ? 'missing' : error ? 'error' : 'loading',
     graph: null,
+    current,
     error: missing ? null : error,
     warnings: NO_WARNINGS,
     refresh,

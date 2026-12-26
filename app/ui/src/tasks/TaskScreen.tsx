@@ -1,9 +1,9 @@
-import { useCallback, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTaskData } from './hooks/useTaskData'
 import { TaskGraphScreen, type TaskGraphHandle } from './TaskGraphScreen'
 import { TaskDetailPanel, type StartAgent } from './TaskDetailPanel'
 import type { TaskV2 } from './model/taskModel'
-import { keepTaskPlace, subscribeTaskPlaces, taskPlace } from './taskPlaces'
+import { keepTaskPlace, taskPlace } from './taskPlaces'
 import { useResize } from '../workspace/useResize'
 import type { AttentionTaskIds } from '../hooks/useAttention'
 import type { AgentLooks } from './agentLook'
@@ -24,8 +24,11 @@ export function TaskScreen({ projectName, onOpenTasksFile, onOpenFile, onOpenWor
   const { tasks, updateTask } = useTaskData(projectName)
   const rootRef = useRef<HTMLDivElement>(null)
   const graphRef = useRef<TaskGraphHandle>(null)
-  const selectedTaskId = useSyncExternalStore(subscribeTaskPlaces, () => taskPlace(projectName).selected)
-  const openTaskId = useSyncExternalStore(subscribeTaskPlaces, () => taskPlace(projectName).open)
+  const [selectedTaskId, setSelectedTaskId] = useState(() => taskPlace(projectName).selected)
+  const [openTaskId, setOpenTaskId] = useState(() => taskPlace(projectName).open)
+  useEffect(() => {
+    keepTaskPlace(projectName, { selected: selectedTaskId, open: openTaskId })
+  }, [projectName, selectedTaskId, openTaskId])
   // Here and not in the panel, which can close and open again during a start.
   const [starting, setStarting] = useState<string[]>([])
   const startAgent = onStartAgent && (async (provider: string, task: TaskV2) => {
@@ -40,13 +43,19 @@ export function TaskScreen({ projectName, onOpenTasksFile, onOpenFile, onOpenWor
   const openTask = openTaskId ? tasks.get(openTaskId) ?? null : null
 
   const handleSelectTask = useCallback((id: string | null) => {
-    keepTaskPlace(projectName, { selected: id, open: taskPlace(projectName).open && id })
-  }, [projectName])
+    setSelectedTaskId(id)
+    if (id === null) {
+      setOpenTaskId(null)
+      return
+    }
+    setOpenTaskId(prev => prev ? id : prev)
+  }, [])
 
   const handleOpenTask = useCallback((id: string) => {
-    keepTaskPlace(projectName, { selected: id, open: id })
-  }, [projectName])
-  const handleCloseTask = useCallback(() => keepTaskPlace(projectName, { open: null }), [projectName])
+    setSelectedTaskId(id)
+    setOpenTaskId(id)
+  }, [])
+  const handleCloseTask = useCallback(() => setOpenTaskId(null), [])
   const handleFollowLink = useCallback((id: string) => graphRef.current?.navigate(id), [])
 
   return (

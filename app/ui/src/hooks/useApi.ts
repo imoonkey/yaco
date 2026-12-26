@@ -9,7 +9,7 @@ import { assertOk, errorText } from '../lib/apiError'
 import { lastAnswers, type LastAnswers } from '../lib/lastAnswers'
 import { coalesce, keepEqual } from '../lib/refresh'
 import { liveFetch } from '../lib/liveFetch'
-import { openFolders } from '../lib/openFolders'
+import { openFolders, withParents } from '../lib/openFolders'
 import { SESSION_LIMIT_MS, write } from '../lib/write'
 
 declare global {
@@ -422,7 +422,7 @@ export function useFileTree(projectName: string | null, worktree?: string | null
     setData(root)
     setError(null)
     /* eslint-enable react-hooks/set-state-in-effect */
-    loadedDirsRef.current = new Set(openFolders(projectName, worktree))
+    loadedDirsRef.current = withParents(openFolders(projectName, worktree))
     // A folder that opens in the kept rows keeps its rows only over a refresh.
     void (root || loadedDirsRef.current.size > 0 ? refreshExpanded() : loadRoot(ac.signal))
     return () => { ac.abort(); activeRootRef.current = null }

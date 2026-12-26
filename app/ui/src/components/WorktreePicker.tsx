@@ -113,8 +113,9 @@ export function WorktreePicker({ projectName, worktrees, activeWorktree, session
 
   const current = currentWorktreeEntry(worktrees, activeWorktree) ?? worktrees[0]
   const onPrimary = current.isPrimary
+  // A branch that yaco did not make can have a name that is not a slug.
   const wanted = worktreeSlug(name)
-  const rows = open ? inOrderOfUse(worktrees, sessions).filter(wt => wt.branch.toLowerCase().includes(wanted) || wt.name.toLowerCase().includes(wanted)) : []
+  const rows = open ? inOrderOfUse(worktrees, sessions).filter(wt => [wt.branch, wt.name].some(text => worktreeSlug(text).includes(wanted))) : []
   // Enter takes the first match, as in the file search. With none it makes a new worktree.
   const match = wanted && !isCreating ? rows[0] : undefined
   const select = (wt: WorktreeInfo) => { setName(''); onSelect(wt.isPrimary ? null : wt.id); onOpenChange(false) }

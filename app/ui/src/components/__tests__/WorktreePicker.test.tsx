@@ -217,6 +217,16 @@ describe('a project with many worktrees', () => {
     expect(names()).toHaveLength(4)
   })
 
+  it('finds a branch whose name is not a slug, and makes no new one', () => {
+    createWorktree.mockClear()
+    const onSelect = vi.fn()
+    render(<WorktreePicker projectName="odd" worktrees={[list[0], wt({ id: '/w/f', name: 'fix_api', branch: 'Fix_API' })]} activeWorktree={null} sessions={[]} onSelect={onSelect} open onOpenChange={() => {}} onStart={() => {}} />)
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'fix_api' } })
+    fireEvent.submit(screen.getByRole('textbox').closest('form')!)
+    expect(onSelect.mock.calls).toEqual([['/w/f']])
+    expect(createWorktree).not.toHaveBeenCalled()
+  })
+
   it('makes a new one with Enter only when no name matches', async () => {
     createWorktree.mockReset().mockReturnValue(new Promise(() => {}))
     const { onSelect, field } = open()

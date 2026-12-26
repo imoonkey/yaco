@@ -30,18 +30,14 @@ type SearchOptions = {
   glob: string
 }
 
-/** ripgrep gives the files in another order each time. */
-const inOrder = (groups: Map<string, SearchMatch[]>): FileGroup[] =>
-  [...groups].map(([file, matches]) => ({ file, matches })).sort((a, b) => a.file.localeCompare(b.file))
-
 const MAX_FILES = 30
 const MAX_MATCHES_PER_FILE = 10
 const DEBOUNCE_MS = 150
 const MIN_QUERY_LEN = 3
 
-interface KeptSearch { query: string; options: SearchOptions; top: number }
+interface KeptSearch { query: string; asked: string; options: SearchOptions; top: number }
 
-const NO_SEARCH: KeptSearch = { query: '', options: { caseSensitive: false, regex: false, wholeWord: false, glob: '' }, top: 0 }
+const NO_SEARCH: KeptSearch = { query: '', asked: '', options: { caseSensitive: false, regex: false, wholeWord: false, glob: '' }, top: 0 }
 
 /** By project: the panel unmounts when the explorer or, on a phone, an opened file is shown. */
 const keptSearches = new Map<string, KeptSearch>()
@@ -66,7 +62,7 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
   const abortRef = useRef<AbortController | null>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   // The search that the results show or that is about to run.
-  const requestRef = useRef({ q: query.length < MIN_QUERY_LEN ? '' : query, opts: options })
+  const requestRef = useRef({ q: kept.asked, opts: options })
   const topRef = useRef(kept.top)
   const isRestoredRef = useRef(false)
   const isTouch = useIsTouch()
@@ -152,7 +148,7 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
                 // The end of the stream must not hide an error.
                 setStatus(prev => {
                   if (prev.state === 'error') return prev
-                  const built = inOrder(groups)
+                  const built = fileOrder.map(f => ({ file: f, matches: groups.get(f)! }))
                   setResults(built)
                   setExpandedFiles(new Set(fileOrder))
                   if (msg.matchCount === 0) {
@@ -175,7 +171,7 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
           }
 
           if (groups.size > 0) {
-            const built = inOrder(groups)
+            const built = fileOrder.map(f => ({ file: f, matches: groups.get(f)! }))
             setResults(built)
             setExpandedFiles(prev => {
               const next = new Set(prev)
@@ -295,7 +291,9 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
     clearTimeout(debounceRef.current)
   }, [])
 
-  useEffect(() => () => { keptSearches.set(projectName, { query, options, top: topRef.current }) }, [projectName, query, options])
+  useEffect(() => () => {
+    keptSearches.set(projectName, { query, asked: requestRef.current.q, options, top: topRef.current })
+  }, [projectName, query, options])
 
   useLayoutEffect(() => {
     if (isRestoredRef.current || status.state !== 'results') return

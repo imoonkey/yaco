@@ -227,10 +227,13 @@ it('an open folder that goes away and comes back has its files again', async () 
   expect(result.current.data).toEqual([dir('src', [file('src/a.ts')])])
 })
 
-it('brings the rows of the folders that were open there before', async () => {
+it.each([
+  ['after its parent was opened again', ['src/deep', 'src']],
+  ['in a closed parent', ['src/deep']],
+])('brings the rows of a folder that was open there before, %s', async (project, open) => {
   const { openFolders } = await import('../../lib/openFolders')
-  openFolders('again', null).add('src').add('src/deep')
-  const { result } = renderHook(() => useFileTree('again', null))
+  for (const path of open) openFolders(project, null).add(path)
+  const { result } = renderHook(() => useFileTree(project, null))
   await act(async () => { take(isRoot).resolve([dir('src'), dir('docs')]) })
   await waitFor(() => expect(pending.filter(isChild)).toHaveLength(2))
   await act(async () => {

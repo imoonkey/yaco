@@ -115,13 +115,13 @@ it('an opened file asks for the focus only until the next act of the user, and n
 })
 
 it.each([['gone'], [undefined]])('shows the task of a notification when its session is %s', async (sessionName) => {
-  const { taskPlace } = await import('../../tasks/taskPlaces')
+  const { wantedTask } = await import('../../tasks/taskPlaces')
   let selection!: ReturnType<typeof useWorkspaceSelection>
   function Probe() { selection = useWorkspaceSelection(); return null }
   const clearAttachIntent = vi.fn()
   const attachIntent = { token: Date.now(), projectName: 'p', sessionName, taskId: `task-of-${sessionName}` }
   await act(async () => { render(<WorkspaceProvider {...props} attachIntent={attachIntent} clearAttachIntent={clearAttachIntent}><Probe /></WorkspaceProvider>) })
-  expect(taskPlace('p').open).toBe(`task-of-${sessionName}`)
+  expect(wantedTask('p')).toBe(`task-of-${sessionName}`)
   expect(selection.focusTarget).toBe('tasks')
   expect(clearAttachIntent).toHaveBeenCalled()
 })

@@ -118,7 +118,8 @@ function previewEditorTab(
   }
   const keep = existing?.instanceId ?? newId
   const tabs = dropOldPreview(group.tabs, keep, protectedPaths)
-  const replaced = group.tabs.find((t) => t.kind === 'editor' && !tabs.some((kept) => kept.instanceId === t.instanceId)) as EditorGroupTab | undefined
+  const old = group.tabs.find((t): t is EditorGroupTab => t.kind === 'editor' && t.preview === true)
+  const replaced = old && !tabs.some((t) => t.instanceId === old.instanceId) ? old : undefined
   if (existing) {
     return {
       ...group,

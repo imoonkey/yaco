@@ -17,6 +17,7 @@ vi.mock('../../hooks/useSSE', async () => {
 })
 vi.mock('../../hooks/useIsMobile', () => ({ useIsMobile: () => false, useIsWideViewport: () => true }))
 const { TaskScreen } = await import('../TaskScreen')
+const { wantTask, wantedTask } = await import('../taskPlaces')
 
 type Task = Record<string, unknown>
 const task = (parent: string | null, title: string, extra: Task = {}): Task =>
@@ -336,6 +337,36 @@ describe('an update while the user reads or writes', () => {
     fireEvent.doubleClick(row('a-1')!)
     const { 'a-1': _gone, ...rest } = TASKS
     await change(rest)
+    expect(panel()).toBeNull()
+  })
+})
+
+describe('a task that a notification asks for', () => {
+  const want = async (name: string, id: string) => { act(() => wantTask(name, id)); await settle() }
+
+  it('opens over a filter and a closed group, also while another one is open', async () => {
+    const { name } = await open()
+    fireEvent.doubleClick(row('a-1')!)
+    await want(name, 'z-1')
+    expect(selected()).toBe('z-1')
+    expect(inPanel().getByText('z-1')).toBeTruthy()
+    expect(wantedTask(name)).toBeNull()
+  })
+
+  it('waits for the answer when the kept graph does not have it', async () => {
+    const { name, unmount } = await open()
+    unmount()
+    tasks = { ...tasks, n: task(null, 'New one') }
+    wantTask(name, 'n')
+    await open(name)
+    expect(selected()).toBe('n')
+    expect(inPanel().getByText('New one')).toBeTruthy()
+  })
+
+  it('is forgotten when it is gone', async () => {
+    const { name } = await open()
+    await want(name, 'gone')
+    expect(wantedTask(name)).toBeNull()
     expect(panel()).toBeNull()
   })
 })
