@@ -58,7 +58,7 @@ export async function restore(names: readonly string[], { dryRun = false, auto =
   mkdirSync(dirname(restoreLockPath()), { recursive: true, mode: 0o700 });
   return withLock(restoreLockPath(), async () => {
     const sessions = auto ? await settled() : names.length > 0 ? names.flatMap((name) => named(name, dryRun)) : readAllLost();
-    const queue = await Promise.all(sessions.map(async (session) => ({ session, message: await messageFor(session) })));
+    const queue = await Promise.all(sessions.map(async (session) => ({ session: await withLastMode(session), message: await messageFor(session) })));
     queue.sort((a, b) => Number(b.message !== null) - Number(a.message !== null)
       || (b.session.statusEnteredAt ?? "").localeCompare(a.session.statusEnteredAt ?? ""));
     const outcomes: RestoreOutcome[] = [];
@@ -97,6 +97,13 @@ const SHUTDOWN_MS = 2 * 60_000;
 
 /** A shutdown can end the wrapper, which moves the file, some time before the boot. */
 const wentWithMachine = ({ createdAt, lostAt }: LostSession): boolean => isBeforeBoot(createdAt) && !isBeforeBoot(lostAt, SHUTDOWN_MS);
+
+/** The user can change it after the last hook. */
+async function withLastMode(session: LostSession): Promise<LostSession> {
+  if (!hasProvider(session.provider)) return session;
+  const logged = await getProvider(session.provider).command.loggedPermissionMode?.(session).catch(() => null);
+  return logged && logged !== "bypassPermissions" ? { ...session, permissionMode: logged } : session;
+}
 
 async function messageFor(session: LostSession): Promise<string | null> {
   const { status, blockReason, statusEnteredAt, createdAt } = session;

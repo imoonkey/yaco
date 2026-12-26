@@ -150,8 +150,11 @@ describe("restore", () => {
 
   scenario("(d) the last permission mode wins, and unknown flags do not start", async (world) => {
     writeFileSync(world.at("home", `mode-${world.id}-plan`), "plan");
-    await Promise.all([world.start("plan", "work"), world.start("tools", "--disallowedTools", "Bash"), world.start("old")]);
+    await Promise.all([world.start("plan", "work"), world.start("tab"), world.start("tools", "--disallowedTools", "Bash"), world.start("old")]);
     await world.until("the mode", () => world.state("plan").permissionMode === "plan");
+    // Shift+Tab after the last hook: only the log tells it.
+    const log = world.at("home", ".claude", "projects", world.at("demo").replace(/[^A-Za-z0-9]/g, "-"), `${world.id}-tab.jsonl`);
+    writeFileSync(log, `${JSON.stringify({ type: "permission-mode", permissionMode: "auto" })}\n${JSON.stringify({ type: "cost-state" })}\n`);
     const { startFlags: _, ...old } = world.state("old");
     writeFileSync(world.file("old"), JSON.stringify(old));
     await world.crash();
@@ -159,12 +162,13 @@ describe("restore", () => {
     expect(outcomes["plan"]?.result).toBe("restored");
     expect(world.startsOf(`${world.id}-plan`)[1]).toMatch(/<\/yaco-message> --permission-mode plan$/);
     expect(world.startsOf(`${world.id}-plan`)[1]).not.toContain("--dangerously");
+    expect(world.startsOf(`${world.id}-tab`)[1]).toMatch(/--name tab --permission-mode auto$/);
     for (const name of ["tools", "old"]) {
       expect(outcomes[name]?.reason).toContain("does not know the permissions");
       expect(world.state(name).status).toBe("crashed");
     }
     expect((await restore(world, "tools"))["tools"]?.result).toBe("not restored");
-    expect(world.live()).toEqual(["plan"]);
+    expect(world.live()).toEqual(["plan", "tab"]);
   });
 
   scenario("(e) a start that fails is tried three times, then the session shows as crashed", async (world) => {

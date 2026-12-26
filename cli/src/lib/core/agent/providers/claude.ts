@@ -2,6 +2,7 @@ import { claudeSessionId } from "../session-id.ts";
 import { tmuxArg } from "./shell-escape.ts";
 import { hasNameFlag, hasPermissionFlag, extractResume, stripResume, withoutFlags } from "./args.ts";
 import { claudeHooks } from "./hooks.ts";
+import { loggedPermissionMode } from "./claude-mode.ts";
 import { claudeOutput } from "./output.ts";
 import { claudeProjectMove } from "./project-move.ts";
 import { CLAUDE_IDENTITY } from "../provider-catalog.ts";
@@ -40,6 +41,8 @@ export const claudeProvider: TuiProvider = {
 
     restorableFlags: RESTORABLE_FLAGS,
 
+    loggedPermissionMode,
+
     flagsForRestore(flags, mode) {
       if (mode === undefined) return hasPermissionFlag(flags, PERMISSION_FLAGS) && !flags.some((flag) => UNLIMITED.test(flag)) ? [...flags] : null;
       if (mode === "bypassPermissions") return [...flags];
@@ -72,7 +75,8 @@ export const claudeProvider: TuiProvider = {
     ],
   },
 
-  idlePatterns: [/^❯\s/m], // \s, because a no-break space follows ❯
+  // \s, because a no-break space follows ❯. Not the menu in which Claude asks how to resume a large session.
+  idlePatterns: [/^❯\s(?!\s*(?:\d+\.\s*)?Resume (?:from summary|full session))/m],
 
   sessionId: {
     envKeys: ["CLAUDE_CODE_SESSION_ID"],
