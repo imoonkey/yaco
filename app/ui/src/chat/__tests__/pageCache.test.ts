@@ -89,12 +89,35 @@ describe('holdPage', () => {
     release()
     expect(page('s-0')?.items).toHaveLength(60)
   })
-  it('a page that a sent message waits on stays whole', () => {
-    const release = visit('s-0')
-    updateChatSession('s-0', () => ({ sent: [waiting] }))
-    release()
+  it('a message that waits for the log keeps what came since it was sent, and its page is not dropped', () => {
+    const close = (sent: SentMessage) => {
+      const release = visit('s-0')
+      updateChatSession('s-0', () => ({ sent: [sent] }))
+      release()
+      return page('s-0')
+    }
+    expect(close(waiting)!.items).toHaveLength(60)
+    expect(close({ ...waiting, after: 200 })).toMatchObject({ start: 200 })
+    expect(close({ ...waiting, after: 200, state: 'unconfirmed' })!.items).toHaveLength(60)
+    expect(close({ ...waiting, after: 205, logId: 'old' })!.start).toBe(400)
     for (const handle of chats.slice(1)) visit(handle)()
-    expect(page('s-0')?.items).toHaveLength(100)
+    expect(page('s-0')!.items).toHaveLength(60)
+    updateChatSession('s-0', () => ({ sent: [] }))
+    visit('s-1')()
+    expect(page('s-0')).toBeNull()
+  })
+  it('a message whose place is inside a record keeps that record, so the older page still joins', () => {
+    const release = visit('s-0')
+    updateChatSession('s-0', () => ({ sent: [{ ...waiting, after: 201 }] }))
+    release()
+    expect(page('s-0')).toMatchObject({ start: 200 })
+    expect(page('s-0')!.items).toHaveLength(80)
+  })
+  it('a message that waits for a long time does not lose the place of the reader near the end', () => {
+    const place = { epoch: 3, frozen: { end: 99999, sent: [], preview: null }, openRows: new Set<string>(), key: '79000:0', top: 0 }
+    updateChatSession('s-0', () => ({ page: pageOf(records(8000)), sent: [{ ...waiting, after: 10000 }], place }))
+    holdPage('s-0')()
+    expect(getChatSession('s-0')).toMatchObject({ page: { start: 10000 }, place })
   })
   it('a closed chat that has a new name is still one of the 10', () => {
     visit('s-0')()

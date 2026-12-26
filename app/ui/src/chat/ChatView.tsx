@@ -14,7 +14,7 @@ import { dictate, focusComposer, prependToDraft } from './dictation'
 import { useFileDrop } from './images'
 import { openTurn, runningTools } from './live'
 import { MessageList, type MessageListHandle } from './MessageList'
-import { holdPage, trimClosedPages } from './pageCache'
+import { holdPage } from './pageCache'
 import { previewOf } from './preview'
 import { PromptCard, UnsureAnswer } from './PromptCard'
 import { chatOwner, getChatSession, updateChatSession, useChatSession, type ChatOwner, type ChatSession } from './sessionStore'
@@ -219,8 +219,6 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
       const reason = `${refused ? 'Not sent' : 'Not confirmed'}: ${errorText(e)}`
       if (e instanceof ApiError && e.status === 409) await refuse(reason, 'Your message was not sent.')
       else setError(reason)
-    } finally {
-      trimClosedPages()
     }
   }
   const submit = async () => {

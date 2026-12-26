@@ -210,6 +210,49 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
           await expect.poll(() => session.clients()).toBe(phone ? 0 : 1)
           await expect(page.locator('.yaco-terminal-xterm')).toHaveCount(phone ? 0 : 1)
         })
+
+        test('a chat that is left right after a send comes back with the newest part, the message and the draft', async ({ page }) => {
+          const other = new FakeSession(project, provider)
+          extra.push(other)
+          other.write('assistant', 'The other log')
+          session.setStatus('processing')
+          await page.addInitScript(() => localStorage.setItem('yaco-agent-view', 'chat'))
+          await page.goto('/')
+          await waitForAppReady(page)
+          await selectProject(page, project.name)
+          const go = async (to: FakeSession) => {
+            if (phone && await chat(page).isVisible()) await page.goBack()
+            await row(page, to.name, phone).click()
+          }
+          await go(session)
+          await expect(chat(page).getByText('Hello from the log')).toBeVisible()
+          for (let i = 0; i < 150; i++) session.write('assistant', `Line ${i}.`)
+          await expect(chat(page).getByText('Line 149.')).toBeVisible()
+          const drawn = chat(page).locator('.chat-block')
+          expect(await drawn.count()).toBeGreaterThan(140)
+
+          await composer(page).fill('wait: then run it')
+          await chat(page).getByRole('button', { name: 'Send' }).click()
+          const waiting = page.getByTestId('chat-sent')
+          await expect(waiting).toHaveText(/^wait: then run itQueued/)
+          await composer(page).fill('my next words')
+          await go(other)
+          await expect(chat(page).getByText('The other log')).toBeVisible()
+          await go(session)
+          await expect(waiting).toHaveText(/^wait: then run itQueued/)
+          await expect(composer(page)).toHaveValue('my next words')
+          await expect(chat(page).getByText('Line 149.')).toBeVisible()
+          // A desktop keeps the tab of the chat behind the other one.
+          if (phone) expect(await drawn.count()).toBeLessThan(70)
+
+          await chat(page).getByRole('button', { name: 'Stop' }).click()
+          await expect(waiting).toHaveCount(0)
+          await expect(chat(page).locator('[data-chat-kind="user"]')).toHaveText('wait: then run it')
+          await expect(async () => {
+            await page.getByTestId('chat-scroller').filter({ visible: true }).evaluate((el) => { el.scrollTop = -el.scrollHeight })
+            await expect(chat(page).getByText('Hello from the log')).toBeVisible({ timeout: 500 })
+          }).toPass()
+        })
       })
     }
   })

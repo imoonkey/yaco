@@ -1141,6 +1141,25 @@ it('a joined record settles both also when the answer to the last send is lost',
   expect(input().value).toBe('')
 })
 
+it('a joined record settles both also when the chat closed long after it, and then the answer to the last send is lost', async () => {
+  const { unmount } = mount({ status: 'processing' })
+  await tick()
+  type('one')
+  enter()
+  await tick()
+  let lose = (_: Error) => {}
+  api.sendToSession.mockReturnValue(new Promise((_, reject) => { lose = reject }))
+  type('two')
+  enter()
+  const since = Array.from({ length: 80 }, (_, n) => item(20 + n * 10, { kind: 'assistant', text: `a${n}` }))
+  log = { ...log, items: [...log.items, user(10, 'one\ntwo'), ...since], end: 820 }
+  await tick(1000)
+  unmount()
+  lose(new Error('connection lost'))
+  await tick()
+  expect(getChatSession('a-1')).toMatchObject({ draft: '', sent: [] })
+})
+
 it.each(['log', null])('a lost send gives its text back when the log changed meanwhile, from %s', async (first) => {
   log = { items: [], start: 0, end: 0, logId: first }
   let lose = (_: Error) => {}
@@ -1239,7 +1258,7 @@ describe('a chat that opens again', () => {
     await tick()
     expect(getChatSession('a-1').sent[0]).toMatchObject({ text: 'go on', logId: 'other', after: 700 })
   })
-  it.each(['arrives', 'is refused'])('keeps no long history when a send %s after it closed', async (outcome) => {
+  it.each(['arrives', 'is refused'])('keeps no long history when it closes during a send, which %s later', async (outcome) => {
     log = { items: Array.from({ length: 100 }, (_, n) => user(n * 10, `m${n}`)), start: 0, end: 1000, logId: 'log' }
     let settle = () => {}
     api.sendToSession.mockReturnValueOnce(new Promise<void>((resolve, reject) => {
@@ -1254,11 +1273,11 @@ describe('a chat that opens again', () => {
       await tick(1000)
     }
     unmount()
-    expect(getChatSession('a-1').page!.items.length).toBeGreaterThanOrEqual(100)
+    expect(getChatSession('a-1').page!.items).toHaveLength(60)
+    expect(getChatSession('a-1').sent).toMatchObject([{ text: 'one' }])
     settle()
     await tick()
-    expect(getChatSession('a-1').sent).toEqual([])
-    expect(getChatSession('a-1').page!.items).toHaveLength(60)
+    expect(getChatSession('a-1')).toMatchObject({ sent: [], draft: outcome === 'arrives' ? '' : 'one' })
   })
   it.each(['mounted', 'shown'])('sends nothing until it has read the log since it was %s: older records settle no new message', async (how) => {
     let release: () => Promise<void>
