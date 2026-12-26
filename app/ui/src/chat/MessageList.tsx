@@ -193,7 +193,7 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
     if (same) scroller.scrollTop += same.getBoundingClientRect().top - top
     if (scroller.scrollTop > -BOTTOM_PX) release()
   }
-  useAnswerHold(scrollerRef, putAtRef, turnOpen, news.answers, news.seen, stopsAtAnswer && visible && !frozen ? () => setFrozen({ end: page.end, sent, preview, working, atAnswer: true }) : null)
+  useAnswerHold(scrollerRef, putAtRef, page.end, turnOpen, news.answers, news.seen, stopsAtAnswer && visible && !frozen ? () => setFrozen({ end: page.end, sent, preview, working, atAnswer: true }) : null)
   const rest = useRef<ReturnType<typeof setTimeout>>(undefined)
   /** The place can be at the end in a list that is higher or wider now, and no scroll event says so.
    * A pane that is not shown has no height, and says it when it gets one. */

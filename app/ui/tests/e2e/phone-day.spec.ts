@@ -100,6 +100,36 @@ test('after a send and a look at another chat, a long chat has only its end, and
   }
 })
 
+test('a chat whose last answer is far above its work comes back at its end', async ({ page }) => {
+  const other = new FakeSession(project, 'claude')
+  try {
+    other.write('assistant', 'The other log')
+    session.write('user', 'Write the report')
+    session.write('assistant', LONG)
+    session.write('user', 'Now check it')
+    for (let i = 0; i < 60; i++) session.write('run', `echo check ${i}`, 'ok')
+    session.setStatus('processing')
+    await openChat(page, project, session, 'phone')
+    const go = async ({ name }: FakeSession) => {
+      await page.goBack()
+      await page.getByTestId('mobile-browse').getByText(name, { exact: true }).tap()
+    }
+    const oldAnswer = scroller(page).getByText('text line 0', { exact: true })
+    await expect(oldAnswer).toBeAttached()
+    await page.getByRole('textbox', { name: 'Message' }).fill('wait: and send it')
+    await page.getByRole('button', { name: 'Send', exact: true }).tap()
+    await expect(page.getByTestId('chat-sent')).toBeVisible()
+    await go(other)
+    await expect(scroller(page).getByText('The other log')).toBeVisible()
+    await go(session)
+    await expect(oldAnswer).toBeAttached() // From an older page.
+    await page.waitForTimeout(500)
+    expect(await scroller(page).evaluate(el => Math.round(el.scrollTop))).toBe(0)
+  } finally {
+    other.dispose()
+  }
+})
+
 test('an answer that the user saw to its end before they left does not go back to its start', async ({ page, context }) => {
   session.setStatus('processing')
   session.hook('UserPromptSubmit', 'A')
