@@ -80,7 +80,7 @@ interface MockConfig {
   /** If true, sendKeys throws after capturing state */
   sendKeysThrow: boolean;
   /** Result the provider-storage resolver returns (null = unresolved) */
-  resolveSessionIdResult: { sessionId: string; summary?: string } | null;
+  resolveSessionIdResult: string | null;
 }
 
 // `vi.mock` is hoisted above every import, so every piece of state its
@@ -215,13 +215,11 @@ vi.mock("../src/lib/core/agent/lifecycle.ts", async (importOriginal) => ({
   buildWrappedCommand: (_h: string, _c: string, cmd: string) => cmd,
 }));
 
-vi.mock("../src/lib/core/agent/session-id.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../src/lib/core/agent/session-id.ts")>()),
-  resolveSessionId: () => {
-    m.resolveSessionIdCalls++;
-    return m.config.resolveSessionIdResult;
-  },
-}));
+const resolveSessionId = vi.hoisted(() => () => {
+  m.resolveSessionIdCalls++;
+  return m.config.resolveSessionIdResult;
+});
+vi.mock("../src/lib/core/agent/session-id.ts", () => ({ claudeSessionId: resolveSessionId, codexThreadId: resolveSessionId }));
 
 // ---------------------------------------------------------------------------
 // Real imports (depend on mocked modules above)
@@ -1282,7 +1280,7 @@ describe("start --json contract guarantees", () => {
     m.config.agentPid = 42002;
     // Provider storage *could* resolve a thread id, but a state-file-only start
     // must not consult it; the pending sentinel stands until a hook backfills.
-    m.config.resolveSessionIdResult = { sessionId: "codex-thread-not-consulted-at-start" };
+    m.config.resolveSessionIdResult = "codex-thread-not-consulted-at-start";
 
     const state = start("codex", ["--name", handle]);
 
@@ -1439,7 +1437,7 @@ describe("start --json contract guarantees", () => {
     m.config.hasSession = [false, false, true];
     m.config.captureOutput = claudeBox();
     m.config.agentPid = 42005;
-    m.config.resolveSessionIdResult = { sessionId: "origin-start-id" };
+    m.config.resolveSessionIdResult = "origin-start-id";
 
     const originalAgentHandle = process.env.YACO_AGENT_HANDLE;
     let state: SessionState | undefined;
@@ -1497,6 +1495,17 @@ describe("start --json contract guarantees", () => {
 // ===========================================================================
 
 describe("Codex sessionId resolution strategy", () => {
+  it("takes no id from a process that is not in the pane of the session", async () => {
+    const handle = `${TEST_PREFIX}-codex-no-pane`;
+    trackHandle(handle);
+    writeState(makeState({ handle, provider: "codex", sessionId: "pending:awaiting-first-prompt", status: "idle", pid: process.pid }));
+    m.config.checkSessionAlive = [null];
+    m.config.agentPid = null;
+    m.config.resolveSessionIdResult = "codex-thread-of-another";
+    expect((await reconcileSession(handle))!.sessionId).toBe("pending:awaiting-first-prompt");
+    expect(m.resolveSessionIdCalls).toBe(0);
+  });
+
   it("status backfill resolves a pending Codex sessionId from provider storage", async () => {
     const handle = `${TEST_PREFIX}-codex-backfill`;
     trackHandle(handle);
@@ -1513,7 +1522,7 @@ describe("Codex sessionId resolution strategy", () => {
 
     m.config.checkSessionAlive = [true];
     m.config.agentPid = 43100;
-    m.config.resolveSessionIdResult = { sessionId: "codex-thread-xyz" };
+    m.config.resolveSessionIdResult = "codex-thread-xyz";
 
     const resolved = await reconcileSession(handle);
 

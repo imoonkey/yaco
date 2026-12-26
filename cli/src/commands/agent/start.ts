@@ -223,8 +223,8 @@ function waitForSessionId(
   while (Date.now() - start < SID_POLL_TIMEOUT_MS) {
     const state = followSession(target);
     if (state && isResolvedSessionId(state.sessionId)) return state.sessionId;
-    const resolved = prov.sessionId.resolve({ pid });
-    if (resolved) return resolved.sessionId;
+    const resolved = prov.sessionId.resolve(pid);
+    if (resolved) return resolved;
     if (checkSessionAlive((state ?? target).handle) === false) break;
     sleepSync(SID_POLL_MS);
   }

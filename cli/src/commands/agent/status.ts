@@ -67,17 +67,11 @@ function backfillStateMetadata(state: SessionState, handle: string, probe: TmuxP
 
   if (isResolvedSessionId(state.sessionId) || state.pid <= 0) return changed;
 
-  const createdMs = state.createdAt ? new Date(state.createdAt).getTime() : undefined;
-  const resolved = hasProvider(state.provider)
-    ? getProvider(state.provider).sessionId.resolve({
-        pid: state.pid,
-        sessionCreatedMs: createdMs,
-        sessionPath: state.sessionPath,
-      })
-    : null;
+  // Without its pane, the number can be that of another process by now.
+  const resolved = agentPid && hasProvider(state.provider) ? getProvider(state.provider).sessionId.resolve(agentPid) : null;
 
   if (resolved) {
-    state.sessionId = resolved.sessionId;
+    state.sessionId = resolved;
     changed = true;
   } else if (!state.sessionId) {
     state.sessionId = PENDING_SESSION_ID;

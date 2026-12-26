@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
 
 export interface ProcessInfo {
   pid: number;
@@ -49,6 +49,26 @@ function readArgs(pid: number): string {
     return readFileSync(`/proc/${pid}/cmdline`, "utf-8").replace(/[\x00-\x1f\x7f]/g, " ").trimEnd();
   } catch {
     return "";
+  }
+}
+
+/** The files that a process has open for writing. Empty when they cannot be read. */
+export function writtenFiles(pid: number): string[] {
+  try {
+    if (!hasProc()) {
+      const output = execFileSync("lsof", ["-p", String(pid), "-Fan"], { encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 });
+      return [...output.matchAll(/^a[wu]\nn(.*)$/gm)].map(([, path]) => path!);
+    }
+    const dir = `/proc/${pid}/fd`;
+    return readdirSync(dir).flatMap((fd) => {
+      try {
+        return lstatSync(`${dir}/${fd}`).mode & 0o200 ? readlinkSync(`${dir}/${fd}`) : [];
+      } catch {
+        return []; // Closed since the list was read.
+      }
+    });
+  } catch {
+    return [];
   }
 }
 

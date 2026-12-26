@@ -1,4 +1,4 @@
-import { resolveSessionId } from "../session-id.ts";
+import { codexThreadId } from "../session-id.ts";
 import { tmuxArg } from "./shell-escape.ts";
 import { hasPermissionFlag, stripNameFlag, extractResume, stripResume } from "./args.ts";
 import { codexHooks } from "./hooks.ts";
@@ -95,7 +95,7 @@ export const codexProvider: TuiProvider = {
   sessionId: {
     envKeys: ["CODEX_THREAD_ID"],
     startResolution: "state-file-only",
-    resolve: (ctx) => resolveSessionId(ctx.pid, "codex", ctx.sessionCreatedMs, ctx.sessionPath),
+    resolve: codexThreadId,
   },
 
   hooks: codexHooks(),
