@@ -20,7 +20,7 @@ const at = (world: CrashWorld, handle: string, status: string) => world.until(`$
 function scenario(name: string, run: (world: CrashWorld) => Promise<void>): void {
   (isTmuxAvailable() ? it.concurrent : it.skip)(name, async () => {
     const world = crashWorld();
-    try { await run(world); } finally { world.destroy(); }
+    try { await run(world); } finally { await world.destroy(); }
   });
 }
 
@@ -103,6 +103,16 @@ describe("restore", () => {
     expect(world.live()).toEqual(["only"]);
   });
 
+  scenario("(b) a session that is ended behind the wrapper, while tmux lives, is an end", async (world) => {
+    await Promise.all([world.start("a"), world.start("b")]);
+    const pids = [world.panePid("a"), world.state("a").pid];
+    for (const pid of pids) process.kill(pid, "SIGKILL");
+    await world.until("the end", () => !world.live().includes("a") && !pids.some(world.isAlive));
+    expect(world.handles()).toContain("a");
+    expect(await listed(world)).toEqual(["b"]);
+    expect(world.lost()).toEqual([]);
+  });
+
   scenario("(a) a conversation that runs elsewhere is not started, and two at once start it one time", async (world) => {
     const [one, two] = await Promise.all([world.start("one"), world.start("two")]);
     await world.crash();
@@ -125,6 +135,9 @@ describe("restore", () => {
     mkdirSync(world.at("slow-bin"));
     writeFileSync(world.at("slow-bin", "tmux"), "#!/bin/sh\nsleep 30\n", { mode: 0o755 });
     const slow = { PATH: `${world.at("slow-bin")}:${world.env.PATH}` };
+    await world.yaco(["list", "--reconcile"], slow);
+    // It finds no pane, but does not tell since when it runs.
+    writeFileSync(world.at("slow-bin", "tmux"), "#!/bin/sh\n[ $1 = display-message ] && exec sleep 30\nexit 1\n", { mode: 0o755 });
     await world.yaco(["list", "--reconcile"], slow);
     world.change("no-pid", { pid: world.panePid("no-pid") });
     // Another socket sees no session at all, but their processes live.
@@ -199,6 +212,41 @@ describe("restore", () => {
     expect(world.live()).toEqual(["a", "b"]);
   });
 
+  scenario("(c) while tmux does not answer, nothing starts", async (world) => {
+    await Promise.all([world.start("a"), world.start("b")]);
+    await world.crash();
+    mkdirSync(world.at("slow-bin"));
+    writeFileSync(world.at("slow-bin", "tmux"), "#!/bin/sh\nexec sleep 30\n", { mode: 0o755 });
+    const { data } = await world.yaco(["restore", "a"], { PATH: `${world.at("slow-bin")}:${world.env.PATH}` });
+    expect(data).toEqual([{ handle: "a", result: "waits", reason: expect.stringContaining("tmux does not answer") }]);
+    expect(world.startsOf(`${world.id}-a`)).toHaveLength(1);
+    expect(lostNames(world)).toEqual(["a", "b"]);
+  });
+
+  scenario("a start with the name of a lost session, before any reconcile, does not lose its conversation", async (world) => {
+    await Promise.all([world.start("a", "work"), world.start("b")]);
+    await at(world, "a", "processing");
+    const body = readFileSync(world.file("a"), "utf-8");
+    await world.crash();
+    renameSync(world.at("yaco", "sessions", ".lost", `${world.id}-a.json`), world.file("a"));
+    writeFileSync(world.file("a"), body);
+    expect((await world.start("a", "--resume", "another-id")).handle).toBe("a");
+    expect(world.lost().find(({ handle }) => handle === "a")?.sessionId).toBe(`${world.id}-a`);
+  });
+
+  scenario("an idle session with a background command gets a message, one without gets none", async (world) => {
+    const [waits] = await Promise.all([world.start("waits"), world.start("rests")]);
+    await Promise.all([at(world, "waits", "idle"), at(world, "rests", "idle")]);
+    mkdirSync(world.at("yaco", "running", "waits"), { recursive: true });
+    writeFileSync(world.at("yaco", "running", "waits", "background.json"), JSON.stringify({
+      createdAt: waits.createdAt, logId: waits.sessionId, isComplete: true,
+      tasks: [{ id: "t1", kind: "shell", since: { size: 0, time: Date.now() } }],
+    }));
+    await world.crash();
+    await listed(world);
+    expect(await restore(world)).toEqual({ waits: { result: "restored", messaged: true }, rests: { result: "restored" } });
+  });
+
   scenario("(f) old work gets no message, and an old loss does not come back by itself", async (world) => {
     await Promise.all([world.start("day-old", "work"), world.start("lost-long-ago"), world.start("new", "work")]);
     await Promise.all([at(world, "day-old", "processing"), at(world, "new", "processing")]);
@@ -234,6 +282,10 @@ describe("restore", () => {
     expect(world.startsOf(`${world.id}-a`)).toHaveLength(2);
     expect(world.lost().find(({ handle }) => handle === "a")?.status).toBe("processing");
     expect(await listed(world)).toEqual(["a"]);
+    world.tmux("new-session", "-d", "-s", "keeps-tmux");
+    world.tmux("kill-session", "-t", "=a");
+    await world.until("the end", () => world.handles().length === 0);
+    expect(lostNames(world)).toEqual(["b"]);
   });
 
   scenario("Codex: a conversation comes back, also idle, and is not opened beside its own process", async (world) => {

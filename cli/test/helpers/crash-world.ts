@@ -21,7 +21,8 @@ hook() { echo "{\\"session_id\\":\\"$id\\",\\"prompt_id\\":\\"$$\\",\\"permissio
 record="$HOME/.claude/sessions/$$.json"
 trap 'hook SessionEnd; rm -f "$record"; exit 0' TERM HUP
 log="$HOME/.claude/projects/$(pwd | sed 's/[^A-Za-z0-9]/-/g')"; mkdir -p "$log" "$HOME/.claude/sessions"
-echo "{\\"pid\\":$$,\\"sessionId\\":\\"$id\\"}" > "$record"
+started="$(cut -d" " -f22 "/proc/$$/stat" 2>/dev/null)"
+echo "{\\"pid\\":$$,\\"sessionId\\":\\"$id\\",\\"procStart\\":\\"$started\\"}" > "$record"
 echo "{\\"type\\":\\"user\\",\\"sessionId\\":\\"$id\\"}" >> "$log/$id.jsonl"
 [ -f "$HOME/slow" ] && { sleep "$(cat "$HOME/slow")" & wait $!; }
 [ -f "$HOME/dialog" ] && { printf 'A new version is there. Update?\\n 1. Yes\\n 2. No\\n'; while true; do sleep 1 & wait $!; done; }
@@ -71,7 +72,8 @@ done
 
 export interface Envelope { status: number; data: any; error: string }
 
-export function crashWorld() {
+/** `cli`: another yaco, such as the one before this. */
+export function crashWorld(cli = CLI_ENTRY) {
   const root = mkdtempSync("/tmp/yrestore-"); // Short: a socket path has about 100 characters.
   const at = (...parts: string[]) => join(root, ...parts);
   const id = `c${process.pid}-${root.slice(-6)}`;
@@ -79,7 +81,7 @@ export function crashWorld() {
   symlinkSync(process.execPath, at("bin", "node"));
   writeFileSync(at("bin", "claude"), STUB);
   writeFileSync(at("bin", "codex"), CODEX_STUB);
-  writeFileSync(at("bin", "yaco"), `#!/bin/sh\nexec "${process.execPath}" "${CLI_ENTRY}" "$@"\n`);
+  writeFileSync(at("bin", "yaco"), `#!/bin/sh\nexec "${process.execPath}" "${cli}" "$@"\n`);
   for (const name of ["claude", "codex", "yaco"]) chmodSync(at("bin", name), 0o755);
   const outside = (process.env["PATH"] ?? "").split(delimiter).filter((dir) => dir && !dir.startsWith(homedir()));
   const env: NodeJS.ProcessEnv = {
@@ -97,7 +99,7 @@ export function crashWorld() {
   const lostDir = at("yaco", "sessions", ".lost");
 
   const yaco = (args: string[], extra: NodeJS.ProcessEnv = {}): Promise<Envelope> => new Promise((resolve) => {
-    const child = spawn(process.execPath, [CLI_ENTRY, "agent", ...args, "--json"], { cwd: at("demo"), env: { ...env, ...extra }, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, [cli, "agent", ...args, "--json"], { cwd: at("demo"), env: { ...env, ...extra }, stdio: ["ignore", "pipe", "pipe"] });
     let out = "", error = "";
     child.stdout.on("data", (chunk) => { out += chunk; });
     child.stderr.on("data", (chunk) => { error += chunk; });
@@ -141,8 +143,11 @@ export function crashWorld() {
       process.kill(serverPid(), signal);
       await until("the end of each process", () => !pids.some(isAlive));
     },
-    destroy(): void {
+    async destroy(): Promise<void> {
       tmux("kill-server");
+      // A late hook makes the folder again.
+      await until("the end of each process", () => processes().length === 0).catch(() => {});
+      await sleep(300);
       rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     },
   };

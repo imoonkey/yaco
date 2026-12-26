@@ -53,10 +53,7 @@ function readArgs(pid: number): string {
 }
 
 /** The files that a process has open for writing. Empty when they cannot be read. */
-export const writtenFiles = (pid: number): string[] => findWrittenFiles(pid) ?? [];
-
-/** Null when `lsof` gave no answer in time. */
-export function findWrittenFiles(pid: number): string[] | null {
+export function writtenFiles(pid: number): string[] {
   try {
     if (!hasProc()) {
       // macOS has it in `/usr/sbin`, which the PATH of a service does not have. The options keep it from
@@ -74,8 +71,8 @@ export function findWrittenFiles(pid: number): string[] | null {
         return []; // Closed since the list was read.
       }
     });
-  } catch (error) {
-    return (error as { code?: string }).code === "ETIMEDOUT" ? null : [];
+  } catch {
+    return [];
   }
 }
 

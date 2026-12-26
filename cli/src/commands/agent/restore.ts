@@ -1,5 +1,4 @@
 /** -> See: `doc/main/cli/lifecycle.md#lost-sessions` */
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { freemem, totalmem } from "node:os";
 import { dirname } from "node:path";
@@ -10,7 +9,7 @@ import {
   dropLost, isLost, isPastStartup, liveOwner, moveToLost, readAllLost, readLost, restoreLockPath, saveLost, type LostSession,
 } from "../../lib/core/agent/lost-sessions.ts";
 import { APP_SENDER, clampNotice, isResolvedSessionId, resolveName, setStatus, validateName, type SessionState } from "../../lib/core/agent/model.ts";
-import { findWrittenFiles, readProcesses } from "../../lib/core/agent/processes.ts";
+import { readProcesses, writtenFiles } from "../../lib/core/agent/processes.ts";
 import { getProvider, hasProvider } from "../../lib/core/agent/providers/index.ts";
 import { readLastTurn } from "../../lib/core/agent/providers/last-turn.ts";
 import { readState, updateState, withStateLock, writeState } from "../../lib/core/agent/session-state.ts";
@@ -122,33 +121,16 @@ const flagsOf = ({ provider, startFlags, permissionMode }: LostSession): string[
 
 const commandFor = ({ provider, sessionId, handle }: LostSession): string => `yaco agent start ${provider} --resume ${sessionId} -n ${handle}`;
 
-/** Of macOS: 4 is critical. */
-const MEMORY_LEVEL = ["-n", "kern.memorystatus_vm_pressure_level"];
-
-function lacksMemory(): boolean {
-  if (process.platform === "linux") return freemem() < MIN_AVAILABLE * totalmem();
-  try {
-    return execFileSync("/usr/sbin/sysctl", MEMORY_LEVEL, { encoding: "utf-8", timeout: 2000, stdio: ["ignore", "pipe", "ignore"] }).trim() === "4";
-  } catch {
-    return false;
-  }
-}
-
-/** Null when it is not known. */
+/** Null when the processes cannot be read. */
 function providerProcess({ provider, sessionId }: LostSession): number | undefined | null {
   const { executable, sessionId: ids } = getProvider(provider);
   const processes = readProcesses();
-  if (processes.length === 0) return null;
-  let isUnknown = false;
-  for (const { pid, command } of processes) {
-    if (command.split("/").at(-1) !== executable) continue;
+  const isOpenIn = (pid: number): boolean => {
     const held = ids.resolve(pid);
     // Codex with two conversations names none of them.
-    const files = held === null ? findWrittenFiles(pid) : [];
-    if (held === sessionId || files?.some((path) => path.includes(sessionId))) return pid;
-    isUnknown ||= files === null;
-  }
-  return isUnknown ? null : undefined;
+    return held === null ? writtenFiles(pid).some((path) => path.includes(sessionId)) : held === sessionId;
+  };
+  return processes.length === 0 ? null : processes.find(({ pid, command }) => command.split("/").at(-1) === executable && isOpenIn(pid))?.pid;
 }
 
 function refusalOf(session: LostSession, auto: boolean): Refusal | null {
@@ -159,10 +141,11 @@ function refusalOf(session: LostSession, auto: boolean): Refusal | null {
   if (!flagsOf(session)) return { reason: `yaco does not know the permissions that it had. Start it with those that you want: ${commandFor(session)}` };
   if (auto && recentTries(session).length >= TRIES) return { reason: `${TRIES} starts in ${TRIES_WINDOW_MS / HOUR_MS} hours did not last` };
   const pid = providerProcess(session);
-  if (pid === null) return { reason: "yaco cannot tell if a process has its conversation open", isTemporary: true };
+  if (pid === null) return { reason: "yaco cannot read the processes of the machine", isTemporary: true };
   if (pid !== undefined) return { reason: `its conversation is open in process ${pid}`, isTemporary: true };
   if (checkSessionAlive(session.handle) !== false) return { reason: "a terminal with its name is open, or tmux does not answer", isTemporary: true };
-  if (lacksMemory()) return { reason: "not enough memory is available", isTemporary: true };
+  // Elsewhere `freemem` leaves out the memory that the system can take back.
+  if (process.platform === "linux" && freemem() < MIN_AVAILABLE * totalmem()) return { reason: "not enough memory is available", isTemporary: true };
   return null;
 }
 
