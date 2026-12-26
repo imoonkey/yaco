@@ -21,7 +21,8 @@ export type OwnerClass = 'OWNED' | 'DELEGATED'
 export type AttentionGroup = 'needs-you' | 'ready' | 'recent'
 
 export type AttentionSubject =
-  | { kind: 'session'; project: string; sessionName: string }
+  /** `task`: only while the name says nothing, because yaco made it. */
+  | { kind: 'session'; project: string; sessionName: string; task?: string }
   | { kind: 'task'; project: string; taskId: string; sessionNames: string[] }
   /** All that one usage limit stopped, in any project. `project` is that of the first one. */
   | { kind: 'sessions'; project: string; sessions: { project: string; name: string }[] }
@@ -64,6 +65,7 @@ export interface AttentionSnapshot {
 export interface LiveSession {
   project: string
   name: string
+  task?: string
   createdAt?: string
   sessionId?: string
   status: 'starting' | 'idle' | 'processing' | 'blocked' | 'crashed'
@@ -659,6 +661,16 @@ function buildBadges(
   return { badgesByProject: Object.fromEntries(byProject), badgesBySession: Object.fromEntries(bySession), global }
 }
 
+/** A push has room for 4 KB, and a label can have 1000 characters. */
+const TASK_MAX_CHARS = 100
+
+function withTask(item: AttentionItem, live: LiveIndex): AttentionItem {
+  const { subject } = item
+  if (subject.kind !== 'session') return item
+  const task = live.sessionByKey.get(liveKey(subject.project, subject.sessionName))?.task
+  return task ? { ...item, subject: { ...subject, task: clampText(task, TASK_MAX_CHARS) } } : item
+}
+
 export function projectAttention(input: ProjectionInput): AttentionSnapshot {
   const live = buildLiveIndex(input)
   const classified = classifyAct(input, live)
@@ -681,7 +693,9 @@ export function projectAttention(input: ProjectionInput): AttentionSnapshot {
 
   const badges = buildBadges(needsYou, ready, buildParentMap(input.sessions))
 
-  return { needsYou, ready, recent, ...badges, hidden: [...hiddenQuestions(input.sessions), ...suppressed], withParent }
+  const named = (rows: AttentionItem[]) => rows.map((item) => withTask(item, live))
+
+  return { needsYou: named(needsYou), ready: named(ready), recent: named(recent), ...badges, hidden: [...hiddenQuestions(input.sessions), ...suppressed], withParent }
 }
 
 export function openAndReviewGenerations(input: ProjectionInput): {

@@ -3,6 +3,7 @@ import { TASKS_DIR } from 'yaco-cli/core/paths'
 import { loadTaskStore } from 'yaco-cli/core/task'
 import { clampNotice, readAsks, type Ask } from 'yaco-cli/core/agent'
 import { loadProjects, type Project } from './projects'
+import { resolveSessionSummaries, summaryEpoch } from './session-summary'
 import { askParentSession, readAllSessionsFromStateFiles } from './agent'
 import { getAllPinnedSessions, renamePinnedSessions, getUnreadWatermarks, mergeUnreadWatermarks, addDismissedActGeneration, getDismissedActGenerations, removeDismissedActGenerations } from './ui-state'
 import { broadcastAttention, broadcastChange } from './notify'
@@ -89,12 +90,14 @@ async function readOpenAsks(): Promise<Ask[]> {
 }
 
 async function readSessions(): Promise<LiveSession[]> {
+  const readEpoch = summaryEpoch()
   const projects = await loadProjects()
   const rows = await readAllSessionsFromStateFiles(projects)
-  const asks = await readOpenAsks()
+  const [asks, tasks] = await Promise.all([readOpenAsks(), resolveSessionSummaries(rows.filter((r) => r.isNameMade), readEpoch)])
   return rows.map((r) => ({
     project: r.project,
     name: r.name,
+    task: tasks.get(r.name),
     createdAt: r.createdAt,
     sessionId: r.sessionId,
     status: r.status,

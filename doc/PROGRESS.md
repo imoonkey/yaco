@@ -2,7 +2,7 @@
 
 - After a crash of tmux or the machine, a pane, its draft and its shell wait until the session comes back, for an hour at most. Continue opens a session that is gone. systemd does not give up on a service that fails 5 times. -> See: [sessions-and-terminal.md](main/app/ui/workspace/sessions-and-terminal.md), [server.md](main/app/backend/server.md)
 - An Enter while a Stop is on its way sends the message after it, but not when the Stop took more than 70 s. The digits answer a question while the message field is empty. -> See: [chat-view.md](main/app/ui/chat-view.md)
-- A session whose name yaco made (`isNameMade`) goes by its task in the list, the tab and the header of a phone. A session opens in a group that has sessions, and not over the document. -> See: [sessions-and-terminal.md](main/app/ui/workspace/sessions-and-terminal.md), [state-machine.md](main/app/ui/workspace/state-machine.md)
+- A session whose name yaco made (`isNameMade`) goes by its task in the list, the tab, the header of a phone, the bell, the notices and the next-up pill. A session opens in a group that has sessions, and not over the document. -> See: [sessions-and-terminal.md](main/app/ui/workspace/sessions-and-terminal.md), [state-machine.md](main/app/ui/workspace/state-machine.md)
 - An answered question is one row, with its options behind it.
 - **Fix:** after a sleep Chat could wait 20 s for its new text, when an answer from before the sleep came late.
 - An older page of a chat keeps the rows below it, so a jump to an old prompt computes only what is new.

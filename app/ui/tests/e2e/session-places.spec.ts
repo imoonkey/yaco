@@ -43,6 +43,22 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       await expect(title).toBeVisible()
     })
 
+    test('a session with a made name goes by its task in the notice, the bell and the next-up pill', async ({ page }) => {
+      await onlyOwnInBell(page, project)
+      await openChat(page, project, one, device)
+      made.setStatus('blocked', { blockReason: 'permission', notice: 'Bash: npm test' })
+      const notice = page.locator('[data-testid="mobile-notice"], [data-sonner-toast]')
+      await expect(notice.filter({ hasText: TASK })).toBeVisible({ timeout: 15_000 })
+      await expect(notice.filter({ hasText: made.name })).toHaveCount(0)
+      if (device === 'desktop') await expect(page.locator('.next-up')).toContainText(TASK)
+      await page.getByRole('button', { name: /^Notifications/ }).first().click()
+      const row = page.locator('.notif-row', { hasText: TASK })
+      await expect(row).toContainText('Needs approval')
+      await row.click()
+      const title = device === 'phone' ? page.getByRole('button', { name: TASK, exact: true }) : page.getByTestId('group-tab').filter({ hasText: TASK })
+      await expect(title).toBeVisible()
+    })
+
     test('an answered question is one row, and opens to its options', async ({ page }) => {
       one.write('user', 'Plan the budgets')
       one.answered(QUESTIONS, { 'Where should the budgets be stored?': 'Own file', 'Which months count?': 'Each month' })

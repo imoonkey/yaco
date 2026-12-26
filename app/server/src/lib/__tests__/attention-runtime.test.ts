@@ -33,6 +33,7 @@ const state = vi.hoisted(() => ({
 }))
 
 vi.mock('yaco-cli/core/agent', async (original) => ({ ...await original<typeof import('yaco-cli/core/agent')>(), readAsks: async (_id: undefined, onSkip: (path: string, reason: string) => void) => { if (state.askFails) onSkip('/asks/a.json', 'EIO'); return [] } }))
+vi.mock('yaco-cli/core/agent/summaries', () => ({ readSessionSummaries: async (targets: { handle: string }[]) => ({ ok: true, value: targets.map(({ handle }) => ({ handle, label: `Task of ${handle}` })) }) }))
 vi.mock('../constants', () => ({ PENDING_SESSION_ID: 'pending' }))
 
 vi.mock('yaco-cli/core/paths', () => ({
@@ -111,6 +112,19 @@ describe('attention runtime task loading', () => {
       expect(state.pinReads).toBe(1)
     } finally {
       state.projects = one
+      state.sessions = []
+    }
+  })
+
+  it('a session with a made name brings its task, one with a given name does not', async () => {
+    const row = { project: 'yaco', provider: 'claude', status: 'blocked', blockReason: 'permission', statusEnteredAt: '2026-08-17T12:00:00.000Z' }
+    state.sessions = [{ ...row, name: 'a', sessionId: 'id-a', isNameMade: true }, { ...row, name: 'b', sessionId: 'id-b' }]
+    try {
+      const { needsYou } = await currentAttentionSnapshot()
+      expect(needsYou.map(({ subject }) => subject)).toEqual([
+        { kind: 'session', project: 'yaco', sessionName: 'a', task: 'Task of a' }, { kind: 'session', project: 'yaco', sessionName: 'b' },
+      ])
+    } finally {
       state.sessions = []
     }
   })
