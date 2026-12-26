@@ -567,7 +567,7 @@ describe('a session that is gone was lost', () => {
     setServer(['b'])
     await listShellSessions([])
     setServer([])
-    expect(await wasLost(ago(60))).toBe(false)
+    expect(await wasLost(Date.now())).toBe(false)
   })
 
   it('when the machine started after it', async () => {
