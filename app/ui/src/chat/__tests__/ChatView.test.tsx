@@ -1360,6 +1360,7 @@ describe('an Enter while a Stop is on its way', () => {
     ['the terminal holds other text', () => stopped.resolve({ inputHeld: true })],
     ['the Stop fails', () => stopped.reject(new ApiError(500, { error: 'no pane' }))],
     ['the user writes on', () => { type('go on with b and c'); stopped.resolve({ inputHeld: false }) }],
+    ['the answer to the Stop comes minutes later', () => { vi.setSystemTime(Date.now() + 80_000); stopped.resolve({ inputHeld: false }) }],
   ])('sends nothing when %s', async (_, end) => {
     end()
     await tick()

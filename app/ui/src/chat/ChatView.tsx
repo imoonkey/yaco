@@ -232,12 +232,14 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
   const disabled = ended || !page || !ACCEPTS_TEXT.has(status)
   const isBusy = !current || sending || stopping
   /** The draft at an Enter during a Stop. It goes out after it, if it is still the draft. */
-  const early = useRef<{ draft: string; images: typeof images } | null>(null)
+  const early = useRef<{ draft: string; images: typeof images; at: number } | null>(null)
   useEffect(() => {
     if (stopping) return
     const wanted = early.current
     early.current = null
-    if (wanted?.draft === draft && wanted.images === images && uploading === 0 && held === null && !isBusy && !disabled) void submit()
+    if (wanted?.draft !== draft || wanted.images !== images || uploading > 0 || held !== null || isBusy || disabled) return
+    if (Date.now() - wanted.at > SESSION_LIMIT_MS) setError('Not sent: The connection was lost.') // Nothing goes out later by itself.
+    else void submit()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only the end of the wait sends
   }, [stopping])
   const latestSend = useRef(send)
@@ -389,7 +391,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
           images={images}
           uploading={uploading}
           items={page?.items ?? NO_ITEMS}
-          onSend={() => { if (stopping) early.current = { draft, images }; else if (!isBusy) void submit() }}
+          onSend={() => { if (stopping) early.current = { draft, images, at: Date.now() }; else if (!isBusy) void submit() }}
           onStop={working ? () => void stop() : null}
           onTab={takeSuggestion}
           stopDisabled={isBusy || stoppedAt === stateKey}
