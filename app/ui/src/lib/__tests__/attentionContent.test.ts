@@ -53,6 +53,11 @@ describe('noticeDisplay (visual teaser) vs noticeContent (speech)', () => {
     expect(noticeDisplay(it1)).toBe('short notice')
   })
 
+  it('shows an answer without the marks of Markdown', () => {
+    const answered = item({ type: 'session_idle', title: 'Your turn', message: 'I added `sum` to **a.js**', answer: 'I added sum to a.js' })
+    expect(noticeDisplay(answered)).toBe('I added sum to a.js')
+  })
+
   it('clamps a long message to a 200-char teaser with an ellipsis', () => {
     const long = 'x'.repeat(500)
     const it1 = item({ type: 'session_idle', title: 'Your turn', message: long })

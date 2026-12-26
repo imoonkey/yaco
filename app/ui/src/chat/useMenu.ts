@@ -46,6 +46,17 @@ export function useMenu(handle: string, menu: OpenMenu | null, visible: boolean)
   return check
 }
 
+/** Claude and Codex can ask something before their first box, as after an update. No hook tells of it. */
+const FIRST_LOOKS_MS = [1000, 5000]
+
+export function useFirstLooks(isNew: boolean, look: () => Promise<void>): void {
+  useEffect(() => {
+    if (!isNew) return
+    const timers = FIRST_LOOKS_MS.map(ms => setTimeout(() => void look(), ms))
+    return () => timers.forEach(clearTimeout)
+  }, [isNew, look])
+}
+
 /** The sessions whose menu sent the user to the terminal. */
 const visited = new Set<string>()
 

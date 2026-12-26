@@ -7,6 +7,8 @@ import { escapeHtml, clampLine, decodeHref, fileLink, renderMarkdown, resolveRel
 import { mermaidConfig, useThemeKey } from './mermaidTheme'
 import { keepingPlace, showBlocks, type Block } from './previewBlocks'
 import type { Quote } from './context'
+import { fileRef, type ChatPlace } from '../chat/filePaths'
+import type { FileRefs } from '../chat/useFileRefs'
 import { PreviewComment, type Picked } from './PreviewComment'
 import { MessageSquarePlus } from 'lucide-react'
 import { toast } from 'sonner'
@@ -76,6 +78,23 @@ function selectionIn(block: HTMLElement): Picked | null {
   return { text, before: before.toString() + all.slice(0, all.indexOf(text)) }
 }
 
+/** A document can have an anchor of its own that looks the same. */
+const fileControls = new WeakSet<Element>()
+
+/** A file in backticks is a control, as in a chat. */
+function markFiles(block: Element, place: ChatPlace): void {
+  for (const code of block.querySelectorAll('code:not(a code, pre code)')) {
+    if (!fileRef(place, place.folder, code.textContent)) continue
+    const control = document.createElement('a')
+    control.href = '#'
+    control.role = 'button'
+    control.className = 'chat-path'
+    fileControls.add(control)
+    code.replaceWith(control)
+    control.append(code)
+  }
+}
+
 function blockAt(body: HTMLElement | null, target: EventTarget): HTMLElement | null {
   let el = target as HTMLElement | null
   while (el && el.parentElement !== body) el = el.parentElement
@@ -95,6 +114,7 @@ export function MarkdownPreview({
   onComment,
   onQuote,
   paneId,
+  fileRefs,
   onNavigateToFile,
   onNavigateDir,
   onRegisterSync,
@@ -112,10 +132,12 @@ export function MarkdownPreview({
   onComment?: (content: string, line: number, comment: string) => string | null
   onQuote?: Quote | null
   paneId?: string
+  fileRefs?: FileRefs
   onNavigateToFile?: (link: FileLink) => void
   onNavigateDir?: (path: string) => void
   onRegisterSync?: (scrollTo: ((line: number) => void) | null) => void
 }) {
+  const place = fileRefs?.place
   const containerRef = useRef<HTMLDivElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   const blocksRef = useRef<Block[]>([])
@@ -210,7 +232,8 @@ export function MarkdownPreview({
       blocksRef.current = []
     }
 
-    const loadImages = (block: Element) => {
+    const prepare = (block: Element) => {
+      if (place) markFiles(block, place)
       if (!filePath || !projectName) return
       block.querySelectorAll<HTMLImageElement>('img[src]').forEach((img) => {
         const src = img.getAttribute('src')
@@ -220,11 +243,11 @@ export function MarkdownPreview({
       })
     }
     keepingPlace(el, blocksRef.current, () => {
-      blocksRef.current = showBlocks(body, blocksRef.current, html, loadImages)
+      blocksRef.current = showBlocks(body, blocksRef.current, html, prepare)
     })
     setPointed(null)
     anchorsRef.current = buildAnchorCache(el)
-  }, [html, filePath, projectName, worktree])
+  }, [html, filePath, projectName, worktree, place])
 
   useEffect(() => {
     const el = containerRef.current
@@ -349,6 +372,8 @@ export function MarkdownPreview({
         event.preventDefault()
         const href = anchor.getAttribute('href') ?? anchor.getAttribute('xlink:href') // In an SVG.
         if (!href) return
+        const file = place && fileControls.has(anchor) && fileRef(place, place.folder, anchor.textContent)
+        if (file) return fileRefs?.open(file)
         if (href.startsWith('#')) {
           const id = decodeHref(href.slice(1))
           const el = containerRef.current

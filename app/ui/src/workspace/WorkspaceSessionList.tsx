@@ -9,7 +9,7 @@ import { ShortcutNumber } from '../components/ShortcutNumber'
 import { BadgeCount } from '../components/BadgeCount'
 import { StateMark } from '../components/StateMark'
 import { sessionKeys } from '../lib/keys'
-import { stateKind, waitLabel } from '../lib/sessionLook'
+import { stateKind, waitLabel, taskAsName } from '../lib/sessionLook'
 import { shortAge } from '../lib/shortAge'
 import { sanitizeSummary } from './sanitizeSummary'
 import { STARTING_SESSION_PREFIX } from './useWorkspaceSessions'
@@ -127,7 +127,7 @@ export function SessionItem({
 
   const commitRename = () => {
     setRenaming(false)
-    const trimmed = renameValue.trim()
+    const trimmed = renameValue.trim().replace(/\s+/g, '-')
     if (trimmed && trimmed !== session.name && onRename) {
       onRename(trimmed)
     }
@@ -141,6 +141,7 @@ export function SessionItem({
   const lead = withParent ? 'Asked its parent' : waitLabel(session)
   const leadColor = withParent ? 'var(--sol-text-faint)' : session.status === 'crashed' ? 'var(--sol-red)' : 'var(--sol-orange)'
   const nameMatch = fieldMatch(searchMatch, 'name')
+  const task = newName ? null : taskAsName(session)
   const summaryMatch = fieldMatch(searchMatch, 'summary')
   const worktreeMatch = fieldMatch(searchMatch, 'worktree')
   const snippet = searchMatch?.snippet
@@ -155,11 +156,12 @@ export function SessionItem({
   const waits = (lead !== null && !withParent) || yourTurn || !!ask
   // What the agent asks or said last, else what it was asked to do.
   const said = session.idleReason === 'limit' ? session.notice?.replace(/^You've hit your [^·]*· /, '') : session.notice
-  const notice = (lead !== null || yourTurn) && !summaryMatch && !summarySnippet ? said : undefined
+  const notice = (lead !== null || yourTurn) && !summaryMatch && !summarySnippet && !(task && nameMatch) ? said : undefined
   const since = waitSince ?? Date.parse(session.statusEnteredAt ?? '')
   const compact = lines === 1
   const worktreeName = startAtHit(worktreeSnippet?.text ?? session.worktree ?? '', (worktreeSnippet ?? worktreeMatch)?.positions)
   const showsWorktree = !!session.worktree && !namesWorktree(session) && (!otherProject || !!worktreeMatch)
+  const nameNode = <SearchHighlightedText text={newName ?? session.name} positions={newName ? undefined : nameMatch?.positions} />
   const summaryNode = summaryText && (
     <SearchHighlightedText text={summaryText} positions={summaryPositions} />
   )
@@ -167,7 +169,7 @@ export function SessionItem({
     <>
       {lead && <span className="font-semibold mr-1.5" style={{ color: leadColor }}>{lead}</span>}
       {!lead && ask && <span className="font-semibold mr-1.5" style={{ color: 'var(--sol-orange)' }}>{ask}</span>}
-      {notice ?? summaryNode}
+      {notice ?? (task ? nameNode : summaryNode)}
     </>
   )
 
@@ -231,8 +233,8 @@ export function SessionItem({
             {isPlaceholder ? (
               <span className="font-medium" style={{ color: companionColor }}>{displayName}</span>
             ) : (
-              <span className={`truncate ${compact && !showsWorktree && !otherProject ? 'min-w-0 max-w-[75%]' : 'min-w-0'}`} title={newName ?? session.name}>
-                <SearchHighlightedText text={newName ?? session.name} positions={newName ? undefined : nameMatch?.positions} className={waits ? 'font-semibold' : 'font-medium'} />
+              <span className={`truncate ${waits ? 'font-semibold' : 'font-medium'} min-w-0 ${showsWorktree || otherProject ? (task ? 'max-w-[60%]' : '') : compact ? 'max-w-[75%]' : ''}`} title={task ? `${task}\n${session.name}` : newName ?? session.name}>
+                {task ? summaryNode : nameNode}
               </span>
             )}
             {session.unmanaged && (

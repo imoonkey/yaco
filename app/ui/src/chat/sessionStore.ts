@@ -15,6 +15,9 @@ export interface ChatSession {
   sent: SentMessage[]
   page: Transcript | null
   place: ReadingPlace | null
+  /** The end of the log when the user left the chat, or of what was held then. */
+  leftAt: Pick<NewsMark, 'logId' | 'end'> | null
+  news: NewsMark | null
   endRequests: number
   /** The state of the session in which Stop was tapped: one Escape for each. */
   stoppedAt: string | null
@@ -35,6 +38,15 @@ export interface ReadingPlace {
   top: number
 }
 
+/** What the log got from `end` on, and until that time, is new to the user. */
+export interface NewsMark {
+  logId: string | null
+  end: number
+  until: number
+  /** The row that was marked before. Its line stays when nothing came. */
+  before: string | null
+}
+
 export interface PromptChoice {
   options: number[]
   other: boolean
@@ -51,7 +63,7 @@ export function withOption({ multiSelect }: { multiSelect: boolean }, choice: Pr
   return { ...choice, options: held.includes(index) ? held.filter(i => i !== index) : [...held, index] }
 }
 
-const EMPTY: ChatSession = { draft: '', images: [], uploading: 0, imageError: null, imagesUnsaved: false, sent: [], page: null, place: null, endRequests: 0, stoppedAt: null, stopping: false, held: null, menu: null, choices: {}, unsureAnswer: null }
+const EMPTY: ChatSession = { draft: '', images: [], uploading: 0, imageError: null, imagesUnsaved: false, sent: [], page: null, place: null, leftAt: null, news: null, endRequests: 0, stoppedAt: null, stopping: false, held: null, menu: null, choices: {}, unsureAnswer: null }
 const sessions = new Map<string, ChatSession>()
 const listeners = new Set<() => void>()
 
@@ -77,10 +89,10 @@ function loadList<T>(key: string): T[] {
 }
 
 /** The answer to a request that was out at the reload never comes: the log decides. One that waited
- * for a denial possibly never went out. */
+ * for a denial possibly never went out, and one that Edit took back is possibly only here. */
 const loadSent = (handle: string): SentMessage[] =>
   loadList<SentMessage>(sentKey(handle)).filter(m => !m.seen)
-    .map(({ waits, ...m }) => (m.state === 'sending' ? { ...m, state: waits ? 'unconfirmed' : 'pending' } : m))
+    .map(({ waits, ...m }) => (m.state === 'sending' || m.returns ? { ...m, state: waits || m.returns ? 'unconfirmed' : 'pending' } : m))
 
 type Choices = ChatSession['choices']
 const loadChoices = (handle: string): Choices => Object.fromEntries(loadList<[string, PromptChoice[]]>(choicesKey(handle)))
@@ -192,6 +204,8 @@ function join(present: ChatSession, moved: ChatSession): ChatSession {
     unsureAnswer: present.unsureAnswer ?? moved.unsureAnswer,
     page: present.page ?? moved.page,
     place: present.place ?? moved.place,
+    leftAt: present.leftAt ?? moved.leftAt,
+    news: present.news ?? moved.news,
   }
 }
 
@@ -210,7 +224,7 @@ export function renameChatSessions(renames: ReadonlyMap<string, string>, stored:
     if (!session) continue
     const present = withStored(to, getChatSession(to))
     sessions.set(to, present)
-    if (!hasWork(session)) updateChatSession(to, () => ({ page: present.page ?? session.page, place: present.place ?? session.place }))
+    if (!hasWork(session)) updateChatSession(to, () => ({ page: present.page ?? session.page, place: present.place ?? session.place, leftAt: present.leftAt ?? session.leftAt, news: present.news ?? session.news }))
     else if (isStored) updateChatSession(to, () => (hasWork(present) ? join(present, session) : session))
     else sessions.set(to, { ...join(present, session), draft: present.draft, images: present.images })
   }

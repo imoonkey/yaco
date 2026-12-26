@@ -5,8 +5,13 @@ interface Counts {
   removed: number;
 }
 
-export interface Diff extends Counts {
+export interface Clipped {
   text: string;
+  /** `readChatText` has all of it. */
+  isCut?: true;
+}
+
+export interface Diff extends Counts, Clipped {
   /** Only of a change of several files. */
   files?: ({ path: string } & Counts)[];
 }
@@ -14,6 +19,8 @@ export interface Diff extends Counts {
 const HEAD_MAX = 2500;
 const TAIL_MAX = 1500;
 const TEXT_MAX = HEAD_MAX + TAIL_MAX;
+/** A parser takes a line only, so `whole` sets this for the time of one synchronous call. */
+let textMax = TEXT_MAX;
 const LINE_HEAD_MAX = 260;
 const LINE_TAIL_MAX = 100;
 
@@ -24,9 +31,19 @@ function cut(text: string, headEnd: number, tailStart: number, gap: string): str
   return `${text.slice(0, from)}${gap}… [${to - from} characters not shown]${gap}${text.slice(to)}`;
 }
 
-export function toolText(raw: string): string {
+/** What `parse` returns has its texts uncut. */
+export function whole<T>(parse: () => T): T {
+  textMax = Infinity;
+  try {
+    return parse();
+  } finally {
+    textMax = TEXT_MAX;
+  }
+}
+
+export function toolText(raw: string): Clipped {
   const text = stripAnsi(raw);
-  return text.length <= TEXT_MAX ? text : cut(text, HEAD_MAX, text.length - TAIL_MAX, "\n");
+  return text.length <= textMax ? { text } : { text: cut(text, HEAD_MAX, text.length - TAIL_MAX, "\n"), isCut: true };
 }
 
 function fitting(lines: string[], max: number): number {
@@ -40,8 +57,11 @@ const shorten = (line: string): string =>
 
 const sizeOf = (lines: string[]): number => lines.reduce((size, line) => size + line.length + 1, -1);
 
-function diffText(lines: string[]): string {
-  if (sizeOf(lines) <= TEXT_MAX) return lines.join("\n");
+function diffText(lines: string[]): Clipped {
+  return sizeOf(lines) <= textMax ? { text: lines.join("\n") } : { text: cutDiff(lines), isCut: true };
+}
+
+function cutDiff(lines: string[]): string {
   if (lines.length <= TEXT_MAX) {
     const shown = lines.map(shorten);
     if (sizeOf(shown) <= TEXT_MAX) return shown.join("\n");
@@ -59,7 +79,7 @@ function countsOf(lines: string[]): Counts {
   return { added: count("+"), removed: count("-") };
 }
 
-export const diffOf = (lines: string[]): Diff => ({ text: diffText(lines.map(stripAnsi)), ...countsOf(lines) });
+export const diffOf = (lines: string[]): Diff => ({ ...diffText(lines.map(stripAnsi)), ...countsOf(lines) });
 
 export function diffOfFiles(files: { path: string; heading: string; lines: string[] }[]): Diff {
   return {

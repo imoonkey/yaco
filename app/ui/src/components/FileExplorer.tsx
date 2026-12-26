@@ -3,6 +3,7 @@ import { Tree } from 'react-arborist'
 import { toast } from 'sonner'
 import { moveFile, renameFile, deleteFile, restoreFile, createFile, createDir, revealInFinder } from '../hooks/useApi'
 import { writeTextToClipboard } from '../lib/clipboard'
+import { openFolders } from '../lib/openFolders'
 import { ConfirmDialog } from './ConfirmDialog'
 import { Menu, MenuItem, MenuDivider } from './Menu'
 import { useContextMenu } from './useContextMenu'
@@ -89,6 +90,7 @@ interface FileExplorerProps {
   selectedFile: string | null
   onSelectFile: (path: string) => void
   onPreviewFile?: (path: string) => void
+  onOpenBeside?: (path: string) => void
   onExpandDir?: (path: string) => void
   onFocusExplorer: () => void
   onContextFolder?: (path: string) => void
@@ -101,7 +103,7 @@ interface FileExplorerProps {
 }
 
 const FileExplorerInner = forwardRef<FileExplorerHandle, FileExplorerProps>(
-function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFolders, selectedFile, onSelectFile, onPreviewFile, onExpandDir, onFocusExplorer, onContextFolder, onNodeFocused, onFileRenamed, onFileDeleted, patchTree, refreshTree }, ref) {
+function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFolders, selectedFile, onSelectFile, onPreviewFile, onOpenBeside, onExpandDir, onFocusExplorer, onContextFolder, onNodeFocused, onFileRenamed, onFileDeleted, patchTree, refreshTree }, ref) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const treeRef = useRef<any>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
@@ -354,8 +356,9 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
     },
     collapseAll: () => {
       treeRef.current?.closeAll()
+      openFolders(projectName, worktree).clear()
     },
-  }), [startCreate])
+  }), [startCreate, projectName, worktree])
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (!treeRef.current || treeRef.current.isEditing) return
@@ -396,8 +399,13 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
             rowHeight={isTouch ? 26 : 22}
             indent={12}
             openByDefault={false}
+            initialOpenState={Object.fromEntries([...openFolders(projectName, worktree)].map(path => [path, true]))}
             selectionFollowsFocus
-            onToggle={(id) => { if (treeRef.current?.get(id)?.isOpen) onExpandDir?.(id) }}
+            onToggle={(id) => {
+              const isOpen = treeRef.current?.isOpen(id)
+              openFolders(projectName, worktree)[isOpen ? 'add' : 'delete'](id)
+              if (isOpen) onExpandDir?.(id)
+            }}
             onFocus={(node) => reportContextFolder(node.data.path, node.data.type)}
             onMove={onMove}
             onRename={onRename}
@@ -414,6 +422,12 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
 
       {menu.position && menuTarget && (
         <Menu position={menu.position} exiting={menu.exiting} armed={menu.armed} focusOnOpen={menu.focusOnOpen} onExitDone={menu.onExitDone}>
+          {onOpenBeside && !isMobile && menuTarget.type === 'file' && (
+            <>
+              <MenuItem label="Open beside" onClick={() => { menu.close(); onOpenBeside(menuTarget.path) }} />
+              <MenuDivider />
+            </>
+          )}
           <MenuItem label="New File" onClick={() => startCreate('file', ctxParent)} />
           <MenuItem label="New Folder" onClick={() => startCreate('dir', ctxParent)} />
           <MenuDivider />

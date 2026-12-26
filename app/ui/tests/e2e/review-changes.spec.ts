@@ -237,6 +237,34 @@ for (const device of ['desktop', 'phone'] as Device[]) {
         await expect(rows(page).first()).toBeVisible()
         expect(await height()).toBeCloseTo(set, -1)
       })
+
+      test('a drag over lines of a diff copies the code, and a click on a number still opens the box', async ({ page, context }) => {
+        await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+        writeFileSync(join(tree, 'app.txt'), lines(60).replace('line 10\n', 'line ten\n').replace('line 40\n', 'line forty\n\n\n'))
+        await openChat(page, project, session, device)
+        await page.getByRole('button', { name: 'Show changes in fix' }).click()
+        await rows(page).first().click()
+        const copied = async (from: string, to: string) => {
+          const place = async (text: string) => (await diff(page).getByText(text, { exact: true }).last().boundingBox())!
+          const [start, end] = [await place(from), await place(to)]
+          await page.mouse.move(start.x + 1, start.y + 8)
+          await page.mouse.down()
+          await page.mouse.move(end.x + 200, end.y + 8, { steps: 8 })
+          await page.mouse.up()
+          await page.keyboard.press('ControlOrMeta+c')
+          return page.evaluate(() => navigator.clipboard.readText())
+        }
+        await expect(diff(page)).toContainText('line forty')
+        expect((await copied('line forty', 'line 41')).trimEnd()).toBe('line forty\n\n\nline 41')
+        // Over the header of the next change.
+        expect((await copied('line 13', 'line 37')).trimEnd()).toBe('line 13\nline 37')
+        // These go when the trial of line comments goes.
+        await expect(page.getByTestId('line-comment')).toHaveCount(0)
+        await diff(page).locator('[data-pick-line="41"]').last().click()
+        await expect(page.getByTestId('line-comment')).toContainText('app.txt:41')
+        await diff(page).locator('[data-pick-line="43"]').last().click({ modifiers: ['Shift'] })
+        await expect(page.getByTestId('line-comment')).toContainText('app.txt:41-43')
+      })
     }
 
     test('the menu of a session leads to its changes', async ({ page }) => {

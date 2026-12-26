@@ -137,22 +137,31 @@ export function assertSubmitted(target: InputTarget, text: string, marks = 0): v
 }
 
 const WITHDRAW_MS = 5000;
+const MAX_STEPS = 20;
 
 /** Take back a text that was pasted into an empty box and not sent. False when the box holds
- * something else, a dialog comes, or it never showed the text: a busy TUI can still paint it. */
-export function withdraw(target: InputTarget, text: string): boolean {
+ * something else, a dialog comes, or it never showed the text: a busy TUI can still paint it.
+ * `isShown`: the caller has just seen all of it there, so a tall box can show a part from anywhere. */
+export function withdraw(target: InputTarget, text: string, isShown = false): boolean {
   const deadline = Date.now() + WITHDRAW_MS;
-  for (let seen = false; hasSession(target.handle) && Date.now() < deadline; seen = true) {
+  for (let seen = isShown; hasSession(target.handle) && Date.now() < deadline; seen = true) {
     const rows = rowsOfOwnText(captureScreen(target.handle), target.provider, text, seen);
     // After the screen: the hook of a dialog can come before its first paint.
     const state = readState(target.handle);
     if (rows === null || state?.createdAt !== target.createdAt || state.status === "blocked") return false;
     if (rows === 0) return seen;
-    // Codex puts the cursor at the start of a text that it gives back.
-    sendRawKeys(target.handle, "C-e", "C-u");
+    // A row and its line break need a key each. Codex puts the cursor at the start of a text that it gives back.
+    const steps = isShown ? Math.min(2 * rows - 1, MAX_STEPS) : 1;
+    sendRawKeys(target.handle, ...Array.from({ length: steps }, () => ["C-e", "C-u"]).flat());
     sleepSync(DRAFT_POLL_MS * 2);
   }
   return false;
+}
+
+/** The error of a text that was pasted and not sent. `canGo`: the box holds nothing but this text. */
+export function unsent(target: InputTarget, text: string, error: CliError, canGo = true): CliError {
+  const isGone = canGo && withdraw(target, text);
+  return new CliError(error.code, `${error.message}. ${isGone ? "Not sent" : "Not sent: the text can be in the terminal"}`);
 }
 
 export type InputGatedSendResult = "sent" | "queued" | "timeout" | "missing";

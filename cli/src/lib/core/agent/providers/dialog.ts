@@ -5,7 +5,7 @@
 import { stripAnsi } from "../model.ts";
 import type { PromptQuestion } from "../prompts.ts";
 import { PLAN_TEXT_ROW } from "./plan.ts";
-import { CLAUDE_RULE, displayWidth, isBlank, items, showsText, trimBlank, WRAP_SLACK, wrapped, type Wrapped } from "./screen-text.ts";
+import { CLAUDE_RULE, displayWidth, isBlank, items, showsText, trimBlank, WRAP_SLACK, withoutSidePane, wrapped, type Wrapped } from "./screen-text.ts";
 
 interface DialogBase {
   total: number;
@@ -244,7 +244,8 @@ const READERS = new Map([["claude", readClaudeDialog], ["codex", readCodexDialog
 /** Null: there is none, or it is not a known one. Give it the visible screen only, with its
  * escape sequences. */
 export function readDialog(rawScreen: string, providerId: string): Dialog | null {
-  const rawLines = rawScreen.replace(/\n+$/, "").split("\n");
+  const screen = rawScreen.replace(/\n+$/, "").split("\n");
+  const rawLines = providerId === "claude" ? withoutSidePane(screen) : screen;
   const lines = rawLines.map((line) => stripAnsi(line).trimEnd());
   const end = lines.findLastIndex((line) => !isBlank(line)) + 1;
   return READERS.get(providerId)?.(lines.slice(0, end), rawLines.slice(0, end)) ?? null;

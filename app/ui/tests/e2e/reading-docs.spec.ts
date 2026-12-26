@@ -2,6 +2,7 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, expect, type Locator, type Page } from '@playwright/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
+import { groupBgSel, paneDragDrop, tabSel } from './helpers/dnd'
 import { DEVICES, FakeSession, openChat, type Device } from './helpers/chat'
 import { activityPanel, createFixtureProject, groupTab, openFileViaSearch, provisionWorkspace, selectProject, waitForAppReady, type FixtureProject, terminalText } from './helpers/workspace'
 
@@ -19,7 +20,7 @@ const DOC = ['# Report', TABLE, DIAGRAM,
   'See [the plan](plan.md#7-设计--review), [line 40](../src/cart.ts#L40), [line 60](near.ts:60).',
   ...Array.from({ length: 12 }, (_, i) => part(i + 1))].join('\n\n') + '\n'
 const LINE = DOC.split('\n').findIndex(line => line.startsWith('Part 5')) + 1
-const FILES = { 'docs/report.md': DOC, 'docs/plan.md': DOC, 'docs/near.ts': LINES, 'src/cart.ts': LINES }
+const FILES = { 'docs/report.md': DOC, 'docs/plan.md': DOC, 'docs/near.ts': LINES.replaceAll('const v', 'const near'), 'src/cart.ts': LINES, 'lib/deep/far.ts': LINES.replaceAll('const v', 'const far') }
 
 const preview = (page: Page) => page.locator('.markdown-preview:not(.chat-markdown)')
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
@@ -93,11 +94,28 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       await expect(activeLine).toHaveText('const v40 = 40')
       await back()
       await press(preview(page).getByRole('link', { name: 'line 60' }))
-      await expect(activeLine).toHaveText('const v60 = 60')
+      await expect(activeLine).toHaveText('const near60 = 60')
       await back()
       await press(preview(page).getByRole('link', { name: 'the plan' }))
       await expect(preview(page).getByRole('link', { name: 'line 40' })).not.toBeInViewport()
       await expect.poll(async () => Math.abs(await below(page, preview(page).getByRole('heading', { name: '7. 设计 & review' })))).toBeLessThan(40)
+    })
+
+    test('a file in backticks opens as in the chat', async ({ page }) => {
+      writeFileSync(file, `${DOC}\nIn \`src/cart.ts:40\`, \`near.ts:60\`, \`far.ts:20\`, \`src/gone.ts:3\`, \`../../out.ts:1\`, \`npm run x\`.\n`)
+      await read(page)
+      const link = (name: string) => preview(page).getByRole('button', { name, exact: true })
+      const activeLine = page.locator('.cm-activeLine')
+      await expect(link('src/gone.ts:3')).toBeVisible()
+      await expect(link('../../out.ts:1')).toHaveCount(0)
+      await expect(link('npm run x')).toHaveCount(0)
+      await press(link('src/gone.ts:3'))
+      await expect(page.getByText('File not found: src/gone.ts')).toBeVisible()
+      for (const [name, text] of [['src/cart.ts:40', 'const v40 = 40'], ['near.ts:60', 'const near60 = 60'], ['far.ts:20', 'const far20 = 20']] as const) {
+        await press(link(name))
+        await expect(activeLine).toHaveText(text)
+        await (device === 'phone' ? page.getByTestId('mobile-editor-tab').filter({ hasText: 'report.md' }) : groupTab(page, 'docs/report.md')).click()
+      }
     })
 
     test('the contents list goes to a heading', async ({ page }) => {
@@ -211,7 +229,11 @@ for (const { name, split, sessionFirst } of [
     const hidden = new FakeSession(project, 'codex')
     try {
       await groupTab(withDocument(page), 'docs/report.md').dblclick()
+      await groupTab(page, session.name).dblclick() // Not a preview, which the next session replaces.
+      await groupTab(withDocument(page), 'docs/report.md').click()
       await activityPanel(page).getByText(hidden.name, { exact: true }).click()
+      await expect(groupTab(withSession(page), hidden.name)).toBeVisible()
+      await paneDragDrop(page, tabSel(hidden.name), groupBgSel((await withDocument(page).getAttribute('data-group-id'))!))
       await groupTab(groups(page).filter({ has: groupTab(page, hidden.name) }), 'docs/report.md').click()
       await preview(page).getByText('Part 1 starts here').hover()
       await button(page, 'Comment').click()

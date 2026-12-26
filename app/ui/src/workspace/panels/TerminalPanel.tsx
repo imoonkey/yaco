@@ -1,11 +1,13 @@
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
+import { ChevronDown } from 'lucide-react'
 import { AgentViewToggle } from '../../chat/AgentViewToggle'
 import { hasChat, showsChat, useAgentView } from '../../chat/agentView'
 import { useChatFiles } from '../../chat/useChatFiles'
 import { useChatPeers } from '../../chat/useChatPeers'
 import { useReturnToChat } from '../../chat/useMenu'
 import { LazyChatView, LazyTerminal } from '../partsAhead'
-import { continueSessions } from '../../lib/continueSessions'
+import { wasSessionLost } from '../../hooks/useApi'
+import { continueSessions, openAgain } from '../../lib/continueSessions'
 import { VoiceControl } from '../../components/VoiceControl'
 import { ProviderIcon } from '../../components/SessionIcons'
 import {
@@ -13,8 +15,11 @@ import {
   useWorkspaceDataContext, useWorkspaceCommands, useWorkspaceVoiceSurface,
   type InsertRequest,
 } from '../context'
+import { taskAsName } from '../../lib/sessionLook'
+import { SessionsOverChat } from '../SessionsOverChat'
 import { usePanelInstance } from '../panelInstance'
 import { groupOf, tabsInGroup } from '../panelLayoutModel'
+import { loadSessionIds } from '../useWorkspaceSessions'
 import { PANEL_META } from '../panelMeta'
 import type { PanelDefinition } from '../panelRegistry'
 
@@ -24,6 +29,17 @@ function Placeholder({ children }: { children: string }) {
       {children}
     </div>
   )
+}
+
+async function isLost(projectName: string, session: string): Promise<boolean> {
+  const id = loadSessionIds(projectName).get(session)
+  try {
+    return id !== undefined && await wasSessionLost(id)
+  } catch (err) {
+    // The list closes the pane when the session ended.
+    console.warn(`[terminal] cannot tell if ${session} comes back:`, err)
+    return true
+  }
 }
 
 export function TerminalPanel() {
@@ -48,7 +64,17 @@ export function TerminalPanel() {
   const sessionInfo = data.sessions.projectSessions.find(s => s.name === bound) ?? null
   // A session that ends stays in its pane until a second look proves it.
   const [lastSeen, setLastSeen] = useState(sessionInfo)
-  if (sessionInfo && lastSeen !== sessionInfo) setLastSeen(sessionInfo)
+  /** Another one when a crash took the session and it came back: its terminal attaches again. An agent
+   * that starts in an open shell has a new start time too, but another provider. */
+  const [life, setLife] = useState(0)
+  if (sessionInfo && lastSeen !== sessionInfo) {
+    setLastSeen(sessionInfo)
+    const isSame = lastSeen?.name === sessionInfo.name && lastSeen.provider === sessionInfo.provider
+    if (isSame && lastSeen.createdAt && lastSeen.createdAt !== sessionInfo.createdAt) setLife(life + 1)
+  }
+  const shown = `${life} ${bound}`
+  const shownRef = useRef(shown)
+  useEffect(() => { shownRef.current = shown })
   const chatSession = sessionInfo ?? (lastSeen?.name === bound ? lastSeen : null)
   const chatFiles = useChatFiles(bound, chatSession?.sessionPath)
   const chatPeers = useChatPeers()
@@ -65,8 +91,11 @@ export function TerminalPanel() {
     commands.pinTab(instanceId)
   }
 
-  const showChat = showsChat(agentView, sessionInfo)
+  const showChat = showsChat(agentView, chatSession)
   useReturnToChat(bound, bound !== '' && !showChat && visible)
+  /** The session that was shown when the list came over it. Another one closes the list. */
+  const [listAt, setListAt] = useState<string | null>(null)
+  if (listAt !== null && listAt !== bound) setListAt(null)
   const [attached, setAttached] = useState('')
   const terminalOf = !showChat && visible ? bound
     : attached === bound && !(showChat && isMobile) ? attached : ''
@@ -76,8 +105,8 @@ export function TerminalPanel() {
   const identity = sessionInfo && (sessionInfo.createdAt ?? '')
   const [shownIdentity, setShownIdentity] = useState(identity)
   if (!parked && shownIdentity !== identity) setShownIdentity(identity)
-  const [disconnected, setDisconnected] = useState(false)
-  const endsPark = parked && (showChat || disconnected || identity !== shownIdentity) ? parked.end : null
+  const [disconnectedLife, setDisconnectedLife] = useState<number | null>(null)
+  const endsPark = parked && (showChat || disconnectedLife === life || identity !== shownIdentity) ? parked.end : null
   useEffect(() => endsPark?.(), [endsPark])
 
   if (!bound) return <Placeholder>Select a session to attach terminal</Placeholder>
@@ -99,7 +128,10 @@ export function TerminalPanel() {
       {isMobile && (
         <div className="h-7 flex items-center gap-2 px-2 text-ui-md shrink-0" style={{ backgroundColor: 'var(--sol-header-bg)', borderBottom: '1px solid var(--sol-border)', color: 'var(--sol-text-brown)' }}>
           {sessionInfo && <ProviderIcon provider={sessionInfo.provider} className="w-4 h-4 shrink-0" />}
-          <span className="truncate flex-1 font-semibold">{data.sessions.renaming.get(bound) ?? bound}</span>
+          <button type="button" aria-haspopup="dialog" title="Other sessions" onClick={() => setListAt(bound)} className="touch-reach min-w-0 flex-1 flex items-center gap-1 font-semibold text-left cursor-pointer">
+            <span className="truncate">{data.sessions.renaming.get(bound) ?? (sessionInfo && taskAsName(sessionInfo)) ?? bound}</span>
+            <ChevronDown size={12} className="shrink-0" aria-hidden="true" />
+          </button>
           {hasChat(sessionInfo?.provider) && <AgentViewToggle />}
           {(!showChat || voice.chat.available) && (
             <VoiceControl
@@ -111,6 +143,7 @@ export function TerminalPanel() {
           )}
         </div>
       )}
+      {isMobile && listAt !== null && <SessionsOverChat onClose={() => setListAt(null)} />}
       <div
         className="relative flex-1 min-h-0 overflow-hidden select-text"
         style={{ userSelect: 'text', WebkitUserSelect: 'text', backgroundColor: 'var(--sol-editor-bg)' }}
@@ -121,6 +154,7 @@ export function TerminalPanel() {
           <div inert={showChat} className={`absolute inset-0 p-[3px] ${showChat ? 'invisible' : ''}`}>
             <Suspense fallback={<Placeholder>Connecting terminal…</Placeholder>}>
               <LazyTerminal
+                key={life}
                 sessionName={bound}
                 projectName={projectName}
                 provider={sessionInfo?.provider}
@@ -133,8 +167,10 @@ export function TerminalPanel() {
                 onCloseRequest={() => commands.closePane(instanceId)}
                 onDisconnect={() => {
                   if (showChat) return setAttached('')
-                  setDisconnected(true)
-                  if (!parked) commands.closePane(instanceId, true)
+                  setDisconnectedLife(life)
+                  if (!parked) void isLost(projectName, bound).then(lost => {
+                    if (!lost && shownRef.current === shown) commands.closePane(instanceId, true)
+                  })
                 }}
                 sendText={mySend?.text}
                 sendTextKey={mySend?.key}
@@ -155,8 +191,15 @@ export function TerminalPanel() {
               passive={focusedPane.passive}
               voice={voice.chat}
               files={chatFiles}
+              onCommand={async (command) => {
+                if (command.kind === 'rename') return data.sessions.renameSession(chatSession, command.name)
+                commands.showHistory()
+                return true
+              }}
               peers={chatPeers}
-              onContinue={() => (chatSession.status === 'crashed' ? data.sessions.continueSession(chatSession, chatSession.provider) : continueSessions([bound]))}
+              onContinue={() => (!sessionInfo ? openAgain(chatSession)
+                : chatSession.status === 'crashed' ? data.sessions.continueSession(chatSession, chatSession.provider)
+                  : continueSessions([bound]))}
             />
           </Suspense>
         ) : <Placeholder>Loading session…</Placeholder>)}

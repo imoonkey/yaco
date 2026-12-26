@@ -32,7 +32,7 @@ export interface WorkspaceSessionsResource {
   startSession: (provider: SessionProvider, options?: StartOptions) => Promise<void>
   continueSession: (row: AgentSession, provider: SessionProvider) => Promise<void>
   killSession: (row: AgentSession) => Promise<void>
-  renameSession: (row: AgentSession, newName: string) => Promise<void>
+  renameSession: (row: AgentSession, newName: string) => Promise<boolean>
   togglePin: (name: string) => void
   reorderPinned: (fromName: string, toName: string) => void
   markSubtreeRead: (row: AgentSession) => Promise<void>

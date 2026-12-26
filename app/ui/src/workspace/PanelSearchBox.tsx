@@ -1,5 +1,6 @@
 import { forwardRef } from 'react'
 import { Search, X } from 'lucide-react'
+import { isImeKey } from '../lib/typing'
 
 export const PanelSearchBox = forwardRef<HTMLInputElement, {
   value: string
@@ -29,6 +30,12 @@ export const PanelSearchBox = forwardRef<HTMLInputElement, {
           type="text"
           value={value}
           onChange={event => onChange(event.target.value)}
+          onKeyDown={event => {
+            if (event.key !== 'Escape' || !value || isImeKey(event.nativeEvent)) return
+            event.preventDefault()
+            event.stopPropagation()
+            onClear()
+          }}
           placeholder={placeholder}
           aria-label={placeholder}
           className="min-w-0 flex-1 bg-transparent outline-none text-ui-md"

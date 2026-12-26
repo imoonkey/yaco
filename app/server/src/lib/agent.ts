@@ -155,9 +155,25 @@ export async function interruptAgentSession(handle: string): Promise<boolean> {
   return (data as { interrupted: boolean }).interrupted
 }
 
+export async function takeBackInput(handle: string, text: string, waiting: boolean): Promise<void> {
+  validateSessionName(handle)
+  await runYacoJson(['agent', 'take-back', handle, '--stdin', ...(waiting ? ['--waiting'] : []), '--json'], YACO_AGENT_SEND_TIMEOUT_MS, { input: text })
+}
+
 export async function closeAgentMenu(handle: string): Promise<void> {
   validateSessionName(handle)
   await runYacoJson(['agent', 'close-menu', handle, '--json'], YACO_AGENT_SEND_TIMEOUT_MS)
+}
+
+/** Without a kept list this types into the terminal, so it waits for a send of the same session. */
+export async function readModelChoices(handle: string): Promise<unknown> {
+  validateSessionName(handle)
+  return runYacoJson(['agent', 'model', handle, '--json'], YACO_AGENT_SEND_TIMEOUT_MS)
+}
+
+export async function setAgentModel(handle: string, model: string, effort: string): Promise<void> {
+  validateSessionName(handle)
+  await runYacoJson(['agent', 'model', handle, '--set', model, '--effort', effort, '--json'], YACO_AGENT_SEND_TIMEOUT_MS)
 }
 
 export async function continueStoppedSessions(handles: string[]): Promise<void> {

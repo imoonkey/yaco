@@ -51,7 +51,7 @@ export function ScheduleForm({ schedule, projects, defaultProject, timeZone, onD
 
   const save = (e: FormEvent) => {
     e.preventDefault()
-    const input = { name, project, provider, prompt, cron: toCron(when), session }
+    const input = { name: name.trim().replace(/\s+/g, '-'), project, provider, prompt, cron: toCron(when), session }
     if (!schedule) return void submit(() => createSchedule({ ...input, enabled: true }))
     // The form writes `05 9 * * *` as `5 9 * * *`: that is not a change of the user.
     const old = { ...schedule, cron: toCron(fromCron(schedule.cron)) }
@@ -66,7 +66,7 @@ export function ScheduleForm({ schedule, projects, defaultProject, timeZone, onD
         <Field label="Name">
           <input
             className={CONTROL} value={name} onChange={(e) => setName(e.target.value)}
-            required maxLength={40} pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]*" title='Letters, digits, "-" and "_"'
+            required maxLength={40} pattern="[a-zA-Z0-9][a-zA-Z0-9_ \-]*" title='Letters, digits, "-" and "_"'
             placeholder="nightly-tests" autoCapitalize="none" autoComplete="off" spellCheck={false}
           />
         </Field>

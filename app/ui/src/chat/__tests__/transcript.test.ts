@@ -40,6 +40,29 @@ describe('live items', () => {
       if (from <= 5) expect(shown.filter(offset => offset >= 20 && offset < 50), `from ${from}`).toEqual([])
     }
   })
+  it('show what a command of the session itself did, and not the command', () => {
+    const notice = (offset: number, text: string): ChatItem => ({ key: `${offset}:0`, ts: null, kind: 'notice', text })
+    expect(offsets(liveItems([user(20, '/rename x'), notice(30, 'Session renamed to: x'), user(40, '/model'), notice(50, 'Set model to Opus')]))).toEqual([30, 50])
+    expect(offsets(liveItems([user(20, '/model'), notice(30, 'Kept model as `Haiku 5.5`'), reply(40)]))).toEqual([40])
+    expect(offsets(liveItems([user(20, '/model'), notice(30, 'Background command "x" completed')]))).toEqual([20, 30])
+    const frozen = { end: 20, sent: [], preview: null }
+    expect(visibleTail(page(0, 40, [reply(10), user(20, '/model'), notice(30, 'Kept model as `Haiku 5.5`')]), [], null, frozen).hasNew).toBe(false)
+    expect(offsets(liveItems([user(20, '/model'), reply(30), user(40, '/compact'), notice(50, 'Compacted'), user(60, '/rename x')]))).toEqual([20, 30, 40, 50, 60])
+  })
+  it('answers of a dialog take the options of their question with them', () => {
+    const asked = (offset: number): ChatItem => ({ key: `${offset}:0`, ts: null, kind: 'assistant', asks: 'q', text: 'Where?\n\n1) File — by hand\n2) Table\n\nWhich months?\n\n1) All' })
+    const answer = (offset: number, text: string, n = 0): ChatItem => ({ key: `${offset}:${n}`, ts: null, kind: 'info', text, answers: ['q'] })
+    const rows = (items: ChatItem[]) => toBlocks(items).map(block => (block.kind === 'message' ? [block.item.kind, block.question] : [block.kind]))
+    const done: ChatItem = { key: '30:1', ts: null, kind: 'tool_result', callId: 'q', text: '', isError: false }
+    expect(rows([user(10), asked(20), done, answer(30, 'Where? → Table'), answer(30, 'Which months? → All', 2)])).toEqual([
+      ['user', undefined], ['info', { title: 'Where?', answer: 'Table', options: '1) File — by hand\n2) Table' }], ['info', { title: 'Which months?', answer: 'All', options: '1) All' }],
+    ])
+    expect(rows([asked(20)])).toEqual([['assistant', undefined]])
+    for (const only of ['Where? → Table', 'Which months? → All']) expect(rows([asked(20), done, answer(30, only)])).toEqual([['assistant', undefined], ['info', undefined]])
+    const inside: ChatItem = { ...asked(20), text: 'Which months count?\n\n1) All\n\ncount?\n\n1) Yes' } as ChatItem
+    expect(rows([inside, done, answer(30, 'Which months count? → All'), answer(30, 'count? → Yes', 2)]).map(([, question]) => (question as { options: string }).options)).toEqual(['1) All', '1) Yes'])
+    expect(rows([asked(20), done, answer(30, 'Refused: not now')])).toEqual([['assistant', undefined], ['info', undefined]])
+  })
   it('do not settle less: a message that was taken back has arrived, and the one after it waits', () => {
     const sentAt = (id: number, text: string, at: number): SentMessage => ({ id, text, state: 'pending', queued: false, logId: 'log', after: at })
     const now = page(0, 50, [...first, user(20, 'helo'), leaving(20, user(30, 'hello'))])
@@ -138,6 +161,13 @@ describe('tool groups', () => {
     expect(toBlocks([result(1, 'gone')])).toEqual([])
     expect(toBlocks([tool(1, 'a'), result(2, 'gone'), tool(3, 'b')])).toHaveLength(1)
   })
+  it('says that a command in the background started, and not that it ran', () => {
+    const started = (offset: number, more = {}) => ({ ...tool(offset, `s${offset}`), isBackground: true, ...more }) as ChatItem
+    const label = (...items: ChatItem[]) => { const [block] = toBlocks(items); return block?.kind === 'tools' && toolGroupLabel(block.steps, NONE) }
+    expect(label(started(1), result(2, 's1'))).toBe('Started 1 command')
+    expect(label(started(1, { isDescribed: true }), result(2, 's1'))).toBe('Started')
+    expect(label(tool(1, 'a'), result(2, 'a'), tool(3, 'b'), result(4, 'b'), started(5), result(6, 's5'))).toBe('Ran 2 commands, started 1 command')
+  })
   it('labels a group by what its calls did', () => {
     const calls = (...tools: [ToolAction, string][]): ToolCall[] =>
       tools.map(([action, summary], i) => ({
@@ -210,6 +240,12 @@ describe('the end of a turn', () => {
   it('is a line above the answer, after the last work of the turn', () => {
     expect(kinds(user(1), says(2), tool(3, 'a'), result(4, 'a'), note(5), says(6), says(7), turnEnd(8, 10_000)))
       .toEqual(['user', 'assistant', 'tools', 'notice', 'turn_end', 'assistant', 'assistant'])
+  })
+  it('is below a question that the user answered, but above one that is the answer', () => {
+    const asks = (offset: number) => ({ ...says(offset), asks: 'q' }) as ChatItem
+    const lines = (...items: ChatItem[]) => toBlocks(items).map(({ key }) => Number.parseInt(key, 10))
+    expect(lines(user(1), tool(2, 'a'), says(3), asks(4), result(5, 'q'), info(6), says(7), says(8), turnEnd(9))).toEqual([1, 2, 3, 4, 6, 9, 7, 8])
+    expect(lines(user(1), tool(2, 'a'), says(3), asks(4), result(5, 'q'), turnEnd(6))).toEqual([1, 2, 6, 3, 4])
   })
   it('is the last line when the turn has no answer', () => {
     expect(kinds(user(1), says(2), tool(3, 'a'), result(4, 'a'), turnEnd(5, 10_000))).toEqual(['user', 'assistant', 'tools', 'turn_end'])
@@ -480,4 +516,17 @@ describe('a question in a dialog', () => {
   it('is not there when the agent could not ask it', () => {
     expect(toBlocks([asked, answered('<tool_use_error>InputValidationError: no previews</tool_use_error>', true)])).toEqual([])
   })
+})
+
+it('a waiting message that went back into the terminal is no message any more', () => {
+  const sent = { id: 1, text: 'one', state: 'pending', queued: true, logId: 'log', after: 5 } as SentMessage
+  const back = (offset: number, text: string) => ({ key: `${offset}:0`, ts: null, kind: 'taken_back', text }) as ChatItem
+  expect(unsettled([sent], page(0, 20, [back(10, 'one')]))).toEqual([])
+  expect(unsettled([sent], page(0, 20, [back(2, 'one'), back(10, 'two')]))).toEqual([sent])
+  expect(toBlocks([back(1, 'one')])).toEqual([])
+  // Also below a reader above the end, but not before the draft has it.
+  const frozen = { end: 8, sent: [sent], preview: null }
+  expect(visibleTail(page(0, 20, [back(10, 'one')]), [], null, frozen).sent).toEqual([])
+  expect(visibleTail(page(0, 20, [back(10, 'one')]), [{ ...sent, returns: true }], null, frozen).sent).toEqual([sent])
+  expect(visibleTail(page(0, 20, [user(10, 'one')]), [], null, frozen).sent).toEqual([sent])
 })

@@ -1,7 +1,8 @@
-import { useState, useRef, useCallback, useEffect, memo } from 'react'
+import { useState, useRef, useCallback, useEffect, useLayoutEffect, memo } from 'react'
 import { ChevronRight, ChevronDown } from 'lucide-react'
 import { assertOk, errorText } from '../lib/apiError'
 import { isImeKey } from '../lib/typing'
+import { useIsTouch } from '../hooks/useIsMobile'
 import { PanelSearchBox } from './PanelSearchBox'
 
 type SearchMatch = {
@@ -34,6 +35,13 @@ const MAX_MATCHES_PER_FILE = 10
 const DEBOUNCE_MS = 150
 const MIN_QUERY_LEN = 3
 
+interface KeptSearch { query: string; asked: string; options: SearchOptions; top: number }
+
+const NO_SEARCH: KeptSearch = { query: '', asked: '', options: { caseSensitive: false, regex: false, wholeWord: false, glob: '' }, top: 0 }
+
+/** By project: the panel unmounts when the explorer or, on a phone, an opened file is shown. */
+const keptSearches = new Map<string, KeptSearch>()
+
 export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
   projectName,
   worktree,
@@ -43,8 +51,9 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
   worktree?: string | null
   onOpenFileAtLine: (path: string, line: number, column: number) => void
 }) {
-  const [query, setQuery] = useState('')
-  const [options, setOptions] = useState<SearchOptions>({ caseSensitive: false, regex: false, wholeWord: false, glob: '' })
+  const [kept] = useState(() => keptSearches.get(projectName) ?? NO_SEARCH)
+  const [query, setQuery] = useState(kept.query)
+  const [options, setOptions] = useState<SearchOptions>(kept.options)
   const [results, setResults] = useState<FileGroup[]>([])
   const [expandedFiles, setExpandedFiles] = useState<Set<string>>(new Set())
   const [status, setStatus] = useState<SearchStatus>({ state: 'idle' })
@@ -53,7 +62,10 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
   const abortRef = useRef<AbortController | null>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   // The search that the results show or that is about to run.
-  const requestRef = useRef({ q: '', opts: options })
+  const requestRef = useRef({ q: kept.asked, opts: options })
+  const topRef = useRef(kept.top)
+  const isRestoredRef = useRef(false)
+  const isTouch = useIsTouch()
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
@@ -268,9 +280,22 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
     clearTimeout(debounceRef.current)
   }, [])
 
+  useEffect(() => () => {
+    keptSearches.set(projectName, { query, asked: requestRef.current.q, options, top: topRef.current })
+  }, [projectName, query, options])
+
+  useLayoutEffect(() => {
+    if (isRestoredRef.current || status.state !== 'results') return
+    isRestoredRef.current = true
+    listRef.current!.scrollTop = topRef.current
+  }, [status])
+
+  // On a phone the keyboard would cover the results of the last search.
   useEffect(() => {
+    if (isTouch && kept.query) return
     inputRef.current?.focus({ preventScroll: true })
-  }, [])
+    inputRef.current?.select()
+  }, [isTouch, kept])
 
   return (
     <div className="flex flex-col h-full text-ui-sm" onKeyDown={handleKeyDown}>
@@ -298,7 +323,7 @@ export const WorkspaceTextSearch = memo(function WorkspaceTextSearch({
         />
       </div>
 
-      <div ref={listRef} className="flex-1 overflow-y-auto min-h-0">
+      <div ref={listRef} className="flex-1 overflow-y-auto min-h-0" onScroll={e => { if (isRestoredRef.current) topRef.current = e.currentTarget.scrollTop }}>
         {results.map(group => (
           <FileGroupView
             key={group.file}
@@ -330,7 +355,7 @@ function ToggleBtn({ label, active, title, onClick }: { label: string; active: b
       title={title}
       className="px-1 py-0 rounded text-ui-xs font-mono cursor-pointer transition-colors"
       style={{
-        backgroundColor: active ? 'color-mix(in srgb, var(--sol-blue) 15%, transparent)' : 'transparent',
+        backgroundColor: active ? 'color-mix(in srgb, var(--sol-tint-blue) 15%, transparent)' : 'transparent',
         color: active ? 'var(--sol-blue)' : 'var(--sol-muted)',
         border: active ? '1px solid color-mix(in srgb, var(--sol-blue) 31%, transparent)' : '1px solid var(--sol-border)',
       }}

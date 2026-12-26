@@ -116,7 +116,7 @@ Both the debounce and throttle are keyed on the file path so a tab switch adopts
 
 ## Preview Mode
 
-The 3-icon Edit / Split / Preview toggle (or `Cmd+Shift+V` to cycle the active tab) appears in the tab bar for **previewable** files — currently `.md`, `.markdown`, `.mdx`, `.html`, `.htm`, `.csv`, `.tsv` (see `isPreviewableFile` in `ui/src/lib/binaryFiles.ts`). Mode is **per-tab**, carried on the editor `GroupTab` (`previewMode`/`splitDirection`/`splitSize`).
+The 3-icon Edit / Split / Preview toggle (or `Cmd+Shift+V` to cycle the active tab) appears in the tab bar for **previewable** files — currently `.md`, `.markdown`, `.mdx`, `.html`, `.htm`, `.csv`, `.tsv` (see `isPreviewableFile` in `ui/src/lib/binaryFiles.ts`). Mode is **per-tab**, carried on the editor `GroupTab` (`previewMode`/`splitDirection`/`splitSize`). A file that takes the place of a preview tab has the mode of that one, so the next document of a reader opens as a page too.
 
 - **Edit**: CodeMirror editor only
 - **Split**: Editor + live preview side-by-side, with a draggable divider (20%–80%). Two orientations:
@@ -348,6 +348,7 @@ Rich diff rendering for git-changed files. Uses `DiffTab` component (`ui/src/wor
 - **Navigation**: `j`/`k` or ↑/↓ for the changes of the file, `[`/`]` or ‹/› for the files of the list that the diff is in (Changes or a comparison), and a click on `2 / 6` shows that list
 - **Number of a line** of the new file: a click is for a [comment](explorer-and-changes.md#comments-on-lines) to an agent. With no agent to get it, the click copies `path:line`, and a Shift click `path:from-to`
 - **Open file**: opens the file at the active change
+- **Selection**: a drag selects the code only, without line numbers and headers. Of a changed line it takes the old and the new text
 - **Context collapse**: long in-hunk context runs collapse with expand-on-click; inter-hunk gaps show non-expandable "N unchanged lines omitted"
 - **Single line number column**: a new file shows only new line numbers, a deleted one only old ones
 - **No text to compare**: an image shows as it is now, the old one does not show. Another binary file, an empty file and a rename without a change have a line that says so. The toolbar stays, so the way to the next file does too
@@ -357,6 +358,7 @@ Rich diff rendering for git-changed files. Uses `DiffTab` component (`ui/src/wor
 
 - **Place.** `previewBlocks.ts#showBlocks` keeps the element of each block that did not change: those whose text is there equally often before and after. Of several equal blocks the neighbors must be the same too; otherwise it is not certain which one it is, and it is made again. `keepingPlace` then holds the first block on screen that is still there. At the very top nothing is held, so new text shows. A diagram is drawn again only when its source or the theme changes.
 - **Links.** `markdown.ts#fileLink` reads `file.ts:60`, `file.ts#L60` and `file.md#heading`. `followLink` opens a Markdown file as a page if its tab is new; an open tab keeps its view. `anchor` becomes a line in `WorkspaceEditorArea`, and the editor or the preview takes the jump.
+- **Files in backticks.** `src/cart.ts:40` is a control with the rules of a chat (`filePaths.ts#fileRef`, `useFileRefs`): inside the project, first from the folder of the document, then from its parents, then the search index. A click asks if the file exists.
 - **Which group.** `useLayoutState.ts#linkGroup`: a link in a session opens in another group that shows a document, else in one that has one behind another tab. The last used one wins; the side has no meaning. Without such a group the usual rule applies.
 - **Contents.** `ContentsMenu` reads the headings when it opens, and works in each view.
 - **Comment.** The pointer, or a tap, on a block shows the button in its margin. `PreviewComment` marks the block and stays with it while the agent writes. "Save comment" (Enter on a desktop) puts a `>` quote under the block (`withComment`) and saves; with unsaved text in the file it only adds the quote. It refuses in a code block without an end, and when its block changed. "To <session>" puts `path:line`, the quote and the remark into the input of an agent, Chat or terminal, and sends nothing. In Chat it goes to the end of the draft, but above an answer that is only begun (`My answer:`, `addToDraft.ts`): the last used session if it is on screen, else one that is. Not for a shell, which can run each line of a paste. "Copy" takes `path:line` with the Markdown source. A selection in the block takes the place of the block in both.

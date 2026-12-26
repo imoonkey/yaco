@@ -58,7 +58,7 @@ Text of a file, an agent or a diagram that becomes HTML goes through `sanitizeHt
 
 ## Uploads
 
-Images for chat messages are private files: folder `${YACO_HOME}/uploads` 0700, files 0600. The server makes each name (a random UUID and the extension of the type), and a request can name only such a file. The type comes from the content: PNG, JPEG, GIF or WebP, no SVG. An answer has `nosniff`. The body must be `application/octet-stream`, so a page of another origin needs a preflight, which fails. The limit is 10 MB for each image. The server deletes files older than 24 hours when it starts and each hour.
+Images for chat messages are private files: folder `${YACO_HOME}/uploads` 0700, files 0600. The server makes each name (a random UUID and the extension of the type), and a request can name only such a file. The type comes from the content: PNG, JPEG, GIF or WebP, no SVG. An answer has `nosniff`. The body must be `application/octet-stream`, so a page of another origin needs a preflight, which fails. The limit is 10 MB for each image. The server deletes files older than 24 hours when it starts and each hour. Any other file goes to `uploads/files/<uuid>/` below a plain form of its own name, which no request can read back: only its path is returned, for the agent.
 
 **Code path**: `server/src/lib/uploads.ts`, `server/src/routes/uploads.ts`
 

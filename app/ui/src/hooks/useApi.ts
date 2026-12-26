@@ -1,16 +1,17 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react'
-import type { Project, AgentSession, FileNode, GitChange, SessionProvider, HistorySession, ProviderUsage, ProviderAccounts, AccountUseResult, ChatPrompt, OpenMenu, PromptReply } from '../types'
+import type { Project, AgentSession, FileNode, GitChange, SessionProvider, HistorySession, ProviderUsage, ProviderAccounts, AccountUseResult, ChatPrompt, ModelChoices, OpenMenu, PromptPermission, PromptReply } from '../types'
 import type { ComposerCatalog } from '../chat/picker'
 import type { UsageState } from '../components/usageModel'
 import type { LiveTurn } from '../chat/live'
-import type { ChatPage } from '../chat/transcript'
+import type { ChatPage, SessionContext } from '../chat/transcript'
 import type { SearchEntry } from '../lib/fuzzySearch'
 import { readFailed, useSSERefresh, type RefreshScope } from './useSSE'
 import { assertOk, errorText } from '../lib/apiError'
 import { lastAnswers, type LastAnswers } from '../lib/lastAnswers'
 import { coalesce, keepEqual } from '../lib/refresh'
 import { liveFetch } from '../lib/liveFetch'
-import { SESSION_LIMIT_MS, write } from '../lib/write'
+import { openFolders, withParents } from '../lib/openFolders'
+import { SESSION_LIMIT_MS, sureWrite, write } from '../lib/write'
 
 declare global {
   /** Requests that index.html sent, by path. */
@@ -109,7 +110,12 @@ export function usePolling<T>(
     setLoading(true)
   }
   const latestRef = useRef({ onAnswer, last })
-  useEffect(() => { latestRef.current = { onAnswer, last } })
+  // Layout effects: an answer can come between a commit and its other effects.
+  useLayoutEffect(() => { latestRef.current = { onAnswer, last } })
+  useLayoutEffect(() => {
+    activeRef.current = fetcher
+    return () => { activeRef.current = null }
+  }, [fetcher])
 
   // eslint-disable-next-line react-hooks/refs
   const refresh = useMemo(() => coalesce(async (signal) => {
@@ -141,11 +147,10 @@ export function usePolling<T>(
   useSSERefresh(sseChannel ?? '', () => { void refresh() }, scope)
 
   useEffect(() => {
-    activeRef.current = fetcher
     void refresh()
     const id = setInterval(refresh, intervalMs)
-    return () => { activeRef.current = null; clearInterval(id) }
-  }, [fetcher, refresh, intervalMs])
+    return () => clearInterval(id)
+  }, [refresh, intervalMs])
 
   return { data, error, loading, current, refresh }
 }
@@ -298,6 +303,11 @@ export function fetchSessions(projectName?: string | null, signal?: AbortSignal)
   return fetchJson(projectName ? `/sessions?project=${encodeURIComponent(projectName)}` : '/sessions', signal)
 }
 
+/** Of a session that is gone: a crash took it, so it can come back. */
+export async function wasSessionLost(createdAt: string): Promise<boolean> {
+  return (await fetchJson<{ lost: boolean }>(`/sessions/lost?createdAt=${encodeURIComponent(createdAt)}`)).lost
+}
+
 const keptSessions = lastAnswers<AgentSession[]>(KEPT_LISTS)
 
 export function useSessions(projectName?: string | null, onAnswer?: (sessions: AgentSession[]) => void) {
@@ -310,7 +320,7 @@ const placeKey = (projectName: string | null, worktree?: string | null) => `${pr
 const fetchChildren = (project: string, worktree: string | null | undefined, dirPath: string, signal?: AbortSignal): Promise<FileNode[]> =>
   fetchJson(appendWorktree(`/files/${encodeURIComponent(project)}/children?dir=${encodeURIComponent(dirPath)}`, worktree), signal)
 
-/** Without the rows of open folders: a tree that opens again has all folders closed. */
+/** Without the rows of open folders: a refresh brings them. */
 const keptRoots = lastAnswers<FileNode[]>(KEPT_LISTS)
 
 export function useFileTree(projectName: string | null, worktree?: string | null) {
@@ -400,11 +410,11 @@ export function useFileTree(projectName: string | null, worktree?: string | null
     setData(root)
     setError(null)
     /* eslint-enable react-hooks/set-state-in-effect */
-    loadedDirsRef.current.clear()
+    loadedDirsRef.current = withParents(openFolders(projectName, worktree))
     // A folder that opens in the kept rows keeps its rows only over a refresh.
-    void (root ? refreshExpanded() : loadRoot(ac.signal))
+    void (root || loadedDirsRef.current.size > 0 ? refreshExpanded() : loadRoot(ac.signal))
     return () => { ac.abort(); activeRootRef.current = null }
-  }, [key, loadRoot, refreshExpanded])
+  }, [key, projectName, worktree, loadRoot, refreshExpanded])
 
   useSSERefresh('filetree', refreshExpanded, { project: projectName, worktree: worktree ?? null })
 
@@ -503,7 +513,7 @@ export function fetchSubagentSteps(name: string, agents: string[], signal: Abort
 }
 
 export async function sendToSession(name: string, text: string, images: string[]): Promise<void> {
-  await postJson(`/sessions/${encodeURIComponent(name)}/send`, { text, images }, SESSION_LIMIT_MS + images.length * SEND_IMAGE_LIMIT_MS)
+  await sureWrite(`${API}/sessions/${encodeURIComponent(name)}/send`, { text, images }, SESSION_LIMIT_MS + images.length * SEND_IMAGE_LIMIT_MS)
 }
 
 /** Into its empty input box, and not sent. */
@@ -514,11 +524,28 @@ export async function uploadImage(image: Blob): Promise<string> {
   return (await write<{ name: string }>('POST', `${API}/uploads`, image, UPLOAD_LIMIT_MS)).data.name
 }
 
+/** The path on the computer of the agent. */
+export async function uploadFile(file: File): Promise<string> {
+  return (await write<{ path: string }>('POST', `${API}/uploads/files?name=${encodeURIComponent(file.name)}`, file, UPLOAD_LIMIT_MS)).data.path
+}
+
 export const uploadUrl = (name: string): string => `${API}/uploads/${encodeURIComponent(name)}`
 
+/** `agent` is the subagent whose log it is. */
+export interface ChatLogRef { handle: string; logId: string; agent?: string }
+
+const ofAgent = (agent: string | undefined): string => (agent === undefined ? '' : `?${new URLSearchParams({ agent })}`)
+
 /** `key` is that of the item in the transcript `logId`. */
-export const chatImageUrl = (name: string, logId: string, key: string, index: number): string =>
-  `${API}/sessions/${encodeURIComponent(name)}/chat-images/${encodeURIComponent(logId)}/${Number.parseInt(key, 10)}/${index}`
+export const chatImageUrl = ({ handle, logId, agent }: ChatLogRef, key: string, index: number): string =>
+  `${API}/sessions/${encodeURIComponent(handle)}/chat-images/${encodeURIComponent(logId)}/${Number.parseInt(key, 10)}/${index}${ofAgent(agent)}`
+
+/** All of a text that the page has cut. */
+export async function fetchChatText({ handle, logId, agent }: ChatLogRef, key: string, part: 'input' | 'text' | 'diff'): Promise<string> {
+  const res = await fetch(`${API}/sessions/${encodeURIComponent(handle)}/chat-texts/${encodeURIComponent(logId)}/${key.replace(':', '/')}/${part}${ofAgent(agent)}`, { signal: AbortSignal.timeout(SESSION_LIMIT_MS) })
+  if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `HTTP ${res.status}`)
+  return res.text()
+}
 
 const CONTINUE_LIMIT_MS = 5 * 60_000
 
@@ -527,15 +554,33 @@ export const continueStopped = (sessions: string[]): Promise<void> =>
 
 /** `inputHeld`: the input box of the terminal holds text after the stop. */
 export function interruptSession(name: string): Promise<{ inputHeld: boolean }> {
-  return postJson(`/sessions/${encodeURIComponent(name)}/interrupt`, undefined, SESSION_LIMIT_MS)
+  return sureWrite(`${API}/sessions/${encodeURIComponent(name)}/interrupt`, undefined, SESSION_LIMIT_MS)
 }
 
 export async function fetchMenu(name: string): Promise<OpenMenu | null> {
   return (await fetchChatJson<{ menu: OpenMenu | null }>(`/sessions/${encodeURIComponent(name)}/menu`, new AbortController().signal)).menu
 }
 
+/** Deletes `text` from the input box of the terminal. `waiting`: all messages that wait, joined. */
+export async function takeBack(name: string, text: string, waiting: boolean): Promise<void> {
+  await sureWrite(`${API}/sessions/${encodeURIComponent(name)}/take-back`, { text, waiting }, SESSION_LIMIT_MS)
+}
+
+/** Undefined: the terminal does not say it now. */
+export async function fetchMode(name: string, signal: AbortSignal): Promise<SessionContext['mode']> {
+  return (await fetchJson<{ mode?: SessionContext['mode'] }>(`/sessions/${encodeURIComponent(name)}/mode`, signal)).mode
+}
+
 export async function closeMenu(name: string): Promise<void> {
   await postJson(`/sessions/${encodeURIComponent(name)}/close-menu`, undefined, SESSION_LIMIT_MS)
+}
+
+export function fetchModelChoices(name: string, signal: AbortSignal): Promise<ModelChoices> {
+  return fetchJson<ModelChoices>(`/sessions/${encodeURIComponent(name)}/models`, signal)
+}
+
+export async function setSessionModel(name: string, model: string, effort: string): Promise<void> {
+  await postJson(`/sessions/${encodeURIComponent(name)}/model`, { model, effort }, SESSION_LIMIT_MS)
 }
 
 export function fetchComposerCatalog(name: string, signal: AbortSignal): Promise<ComposerCatalog> {
@@ -550,13 +595,18 @@ export async function fetchSuggestion(name: string, signal: AbortSignal): Promis
   return (await fetchChatJson<{ text: string | null }>(`/sessions/${encodeURIComponent(name)}/suggestion`, signal)).text
 }
 
+const PERMISSION_KINDS: Record<PromptPermission['kind'], true> = { command: true, write: true, edit: true, patch: true, plan: true }
+
+/** The server can be newer than this page: a permission of a kind that is not known here is left out. */
 export async function fetchPrompt(name: string, signal: AbortSignal): Promise<ChatPrompt | null> {
-  return (await fetchChatJson<{ prompt: ChatPrompt | null }>(`/sessions/${encodeURIComponent(name)}/prompt`, signal)).prompt
+  const { prompt } = await fetchChatJson<{ prompt: ChatPrompt | null }>(`/sessions/${encodeURIComponent(name)}/prompt`, signal)
+  if (!prompt?.permission || Object.hasOwn(PERMISSION_KINDS, prompt.permission.kind)) return prompt
+  return { ...prompt, permission: undefined, reason: 'This page does not know this kind of request. Reload the page, or answer in Terminal.' }
 }
 
 /** To send the same answer again is safe: it goes out once. */
 export async function answerPrompt(name: string, id: string, reply: PromptReply | { show: true }): Promise<void> {
-  await postJson(`/sessions/${encodeURIComponent(name)}/answer`, { id, ...reply }, SESSION_LIMIT_MS)
+  await sureWrite(`${API}/sessions/${encodeURIComponent(name)}/answer`, { id, ...reply }, SESSION_LIMIT_MS)
 }
 
 /** `provider` is that of the row: a shell is closed complete, and of an agent only the agent. */

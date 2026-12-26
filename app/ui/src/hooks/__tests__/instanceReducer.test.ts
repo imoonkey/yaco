@@ -298,6 +298,14 @@ describe('buffer keep-set spans every group on the underlying path', () => {
 // --- Preview promote / replace ----------------------------------------------
 
 describe('OPEN_PREVIEW_TAB promote/replace (re-homed onto the group)', () => {
+  it('a file that takes the place of a preview tab has the view of that one', () => {
+    let s = makeState({ layout: oneGroup([editor('editor', 'a.md', { preview: true })]) })
+    s = instanceReducer(s, { type: 'SET_TAB_VIEW', instanceId: 'editor', patch: { previewMode: 'preview' } })
+    s = instanceReducer(s, { type: 'OPEN_PREVIEW_TAB', groupId: 'group:1', tabId: 'src/x.ts', newId: 'editor:2', protectedPaths: NO_PROTECT })
+    s = instanceReducer(s, { type: 'OPEN_PREVIEW_TAB', groupId: 'group:1', tabId: 'b.md', newId: 'editor:3', protectedPaths: NO_PROTECT })
+    expect(editorTabView(tabByInstance(s.panelLayout.desktop, 'editor:3')).previewMode).toBe('preview')
+  })
+
   it('drops a clean old preview when a new preview opens', () => {
     let s = makeState({ layout: oneGroup([editor('editor', 'a.ts', { preview: true })]) })
     s = instanceReducer(s, { type: 'OPEN_PREVIEW_TAB', groupId: 'group:1', tabId: 'b.ts', newId: 'editor:2', protectedPaths: NO_PROTECT })

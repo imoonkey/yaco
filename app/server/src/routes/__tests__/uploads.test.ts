@@ -1,11 +1,24 @@
 /** Uploads: what is taken, how it is stored, and when it goes. */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { UPLOAD_MAX_BYTES, UPLOAD_TTL_MS } from '../../lib/constants'
+import { FILE_TTL_MS, UPLOAD_MAX_BYTES, UPLOAD_TTL_MS } from '../../lib/constants'
 import { sweepUploads } from '../../lib/uploads'
 import { uploadRoutes } from '../uploads'
+
+const disk = vi.hoisted(() => ({ isFull: false }))
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof import('node:fs/promises')>()
+  return {
+    ...fs,
+    writeFile: async (...args: Parameters<typeof fs.writeFile>) => {
+      if (!disk.isFull) return fs.writeFile(...args)
+      await fs.writeFile(args[0], '', args[2])
+      throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' })
+    },
+  }
+})
 
 const originalHome = process.env.YACO_HOME
 let home: string
@@ -55,6 +68,15 @@ describe('POST /', () => {
     expect(existsSync(dir())).toBe(false)
   })
 
+  it('says that the disk is full, and leaves no empty file', async () => {
+    disk.isFull = true
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+    const answer = await post(PNG)
+    disk.isFull = false
+    expect([answer.status, await answer.json()]).toEqual([500, { error: 'the disk of the server is full' }])
+    expect(readdirSync(dir())).toEqual([])
+  })
+
   it('refuses a content type that a page of another origin can send without a preflight', async () => {
     expect((await post(PNG, 'text/plain')).status).toBe(415)
     expect(existsSync(dir())).toBe(false)
@@ -87,4 +109,62 @@ it('deletes images after a day, and no other file', async () => {
   await sweepUploads()
   expect(readdirSync(dir()).filter(name => !name.startsWith('11111111')).sort()).toEqual([fresh, 'notes.txt'].sort())
   expect(readFileSync(join(dir(), fresh)).equals(JPEG)).toBe(true)
+})
+
+describe('POST /files', () => {
+  const postFile = (name: string, body: Buffer | string = 'a,b') =>
+    uploadRoutes.request(`/files?name=${encodeURIComponent(name)}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: body as BodyInit })
+  const save = async (name: string) => (await (await postFile(name)).json() as { path: string }).path
+
+  it('stores any file below its own name, for the owner only, and gives the path', async () => {
+    const path = await save('报告 v2.csv')
+    expect(path.startsWith(join(dir(), 'files/'))).toBe(true)
+    expect(path.endsWith('/报告-v2.csv')).toBe(true)
+    expect(readFileSync(path, 'utf-8')).toBe('a,b')
+    expect(statSync(path).mode & 0o777).toBe(0o600)
+    expect(await save('报告 v2.csv')).not.toBe(path)
+  })
+
+  it.each([
+    ['../../etc/passwd', 'passwd'], ['a\\b.txt', 'a-b.txt'], ['.env', 'env'], ['..', 'file'], ['', 'file'], ['a"$(x)`\n.md', 'a-x-.md'], [`${'x'.repeat(300)}.pdf`, `${'x'.repeat(196)}.pdf`], [`${'报'.repeat(90)}.txt`, `${'报'.repeat(65)}.txt`],
+  ])('makes a plain name of %j', async (name, plain) => {
+    const path = await save(name)
+    expect(path.split('/').at(-1)).toBe(plain)
+    expect(path.startsWith(join(dir(), 'files/'))).toBe(true)
+  })
+
+  it('leaves nothing of a file on a full disk', async () => {
+    disk.isFull = true
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+    const answer = await postFile('a.csv')
+    disk.isFull = false
+    expect([answer.status, await answer.json()]).toEqual([500, { error: 'the disk of the server is full' }])
+    expect(readdirSync(dir(), { recursive: true, withFileTypes: true }).filter(entry => entry.isFile())).toEqual([])
+  })
+
+  it('refuses a large file, an empty one, and a type without a preflight', async () => {
+    expect((await postFile('a', Buffer.alloc(UPLOAD_MAX_BYTES + 1))).status).toBe(413)
+    expect((await postFile('a', '')).status).toBe(400)
+    expect((await uploadRoutes.request('/files?name=a', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: 'x' })).status).toBe(415)
+  })
+
+  it('stores and deletes nothing through a link', async () => {
+    const elsewhere = mkdtempSync(join(tmpdir(), 'yaco-app-link-'))
+    try {
+      await upload(PNG)
+      symlinkSync(elsewhere, join(dir(), 'files'))
+      expect((await postFile('a.txt')).status).toBe(500)
+      expect(readdirSync(elsewhere)).toEqual([])
+    } finally {
+      rmSync(elsewhere, { recursive: true, force: true })
+    }
+  })
+
+  it('is deleted after a week', async () => {
+    const [old, fresh] = [await save('old.txt'), await save('fresh.txt')]
+    const past = (Date.now() - FILE_TTL_MS - 60_000) / 1000
+    utimesSync(join(old, '..'), past, past)
+    await sweepUploads()
+    expect([existsSync(old), existsSync(fresh)]).toEqual([false, true])
+  })
 })

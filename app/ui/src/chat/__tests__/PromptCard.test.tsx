@@ -124,6 +124,13 @@ it('a lost response does not claim that nothing was sent', async () => {
   expect(screen.queryByTestId('chat-question')).toBeNull()
 })
 
+it('says nothing when the agent waits for nothing and only its status is late', async () => {
+  await mount()
+  api.fetchPrompt.mockResolvedValue(null)
+  await tick(2000)
+  expect(document.body.textContent).toBe('')
+})
+
 it('a late answer keeps the choices of the next prompt', async () => {
   let finish = () => {}
   api.answerPrompt.mockReturnValue(new Promise<void>(resolve => { finish = resolve }))
@@ -251,6 +258,27 @@ describe('several questions', () => {
     expect(api.answerPrompt).not.toHaveBeenCalled()
     key('Enter', { metaKey: true })
     expect(api.answerPrompt).toHaveBeenCalledWith('a-1', 'p1', { answers: [{ options: [0] }, { options: [1] }, { options: [], text: '2 of each' }] })
+  })
+
+  it('takes a digit from the message field of its chat only while that is empty', async () => {
+    const chat = (draft: string) => (
+      <div className="chat-view">
+        <PromptCard onSendAfter={null} session={session} onOpenAgent={onOpenAgent} visible focused />
+        <div className="chat-composer"><textarea aria-label="Message" value={draft} readOnly /></div>
+      </div>
+    )
+    const { rerender } = render(chat('see '))
+    await tick()
+    screen.getByLabelText('Message').focus()
+    expect(key('1')).toBe(true)
+    expect(shown()).toContain('Front')
+    rerender(chat(''))
+    expect(key('1')).toBe(false)
+    expect(shown()).toContain('Side')
+    expect(key('a')).toBe(true)
+    expect(key('1', { keyCode: 229 })).toBe(true)
+    expect(shown()).toContain('Side')
+    expect(document.activeElement).toBe(screen.getByLabelText('Message'))
   })
 
   it('takes no key from another field, and none in a pane without the focus', async () => {

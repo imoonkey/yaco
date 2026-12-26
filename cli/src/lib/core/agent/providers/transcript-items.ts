@@ -2,10 +2,11 @@
 
 import { inboxMessage, parseAgentMessages } from "../agent-message.ts";
 import { stripAnsi } from "../model.ts";
+import { commandSummary } from "./command-summary.ts";
 import { questionTexts, type ClaudeQuestion } from "./output.ts";
 import { tagText } from "./prompt-label.ts";
 import { claudeContext, codexContext, type SessionContext } from "./session-context.ts";
-import { diffOf, diffOfFiles, signedLines, toolText, type Diff } from "./transcript-diff.ts";
+import { diffOf, diffOfFiles, signedLines, toolText, type Clipped, type Diff } from "./transcript-diff.ts";
 
 export type { Diff } from "./transcript-diff.ts";
 
@@ -30,11 +31,15 @@ export type ChatContent =
   | { kind: "info"; text: string; answers?: string[] }
   | { kind: "agent"; from: string; text: string }
   | { kind: "subagent"; callId: string; name: string; role?: string; agentId?: string }
+  /** A message that waited and is in the input box again. It draws nothing. */
+  | { kind: "taken_back"; text: string }
   | SubagentStateContent
   | { kind: "interrupted" }
   /** In tokens. The notice of the compaction comes after it, for a `/compact` in a later record. */
   | { kind: "compact_sizes"; before: number; after: number }
   | { kind: "turn_end"; durationMs: number }
+  /** What the calls before it showed the agent of Codex, in one: no record says which is of which file. */
+  | { kind: "pictures"; images: number }
   | {
       kind: "tool";
       callId: string;
@@ -43,10 +48,14 @@ export type ChatContent =
       summary: string;
       /** The summary is the agent's own words for what the command does. */
       isDescribed?: true;
+      /** It goes on after its result. */
+      isBackground?: true;
       input: string;
+      /** The input. */
+      isCut?: true;
       path?: string;
     }
-  | ({ kind: "tool_result"; callId: string; text: string; isError: boolean } & ResultFacts);
+  | ({ kind: "tool_result"; callId: string; isError: boolean } & Clipped & ResultFacts);
 
 interface SubagentStateContent {
   kind: "subagent_state";
@@ -59,6 +68,8 @@ interface SubagentStateContent {
 export type SubagentState = "running" | "done" | "failed" | "stopped";
 
 interface ResultFacts {
+  /** How many pictures of it `readChatImage` can give. */
+  images?: number;
   diff?: Diff;
   exitCode?: number;
   durationMs?: number;
@@ -139,19 +150,21 @@ function toolCall(
   input: string,
   path?: Json,
 ): ChatContent {
+  const { text, isCut } = toolText(input);
   return {
     kind: "tool",
     callId: required(callId),
     action,
     name: required(name),
     summary: oneLine(summary),
-    input: toolText(input),
+    input: text,
+    ...(isCut && { isCut }),
     ...(typeof path === "string" && { path }),
   };
 }
 
 function toolResult(callId: Json, text: string, isError: boolean, facts: ResultFacts = {}): ChatContent {
-  return { kind: "tool_result", callId: required(callId), text: toolText(text), isError, ...facts };
+  return { kind: "tool_result", callId: required(callId), ...toolText(text), isError, ...facts };
 }
 
 function turnEnd(durationMs: Json): ChatContent[] {
@@ -193,14 +206,25 @@ function withImages(items: ChatContent[], images: number): ChatContent[] {
 
 const blocksOf = (content: Json): Json[] => (Array.isArray(content) ? content : []);
 
-export const claudeImages = (e: Json): string[] =>
-  blocksOf(e?.type === "attachment" ? e.attachment?.prompt : e?.message?.content)
-    .flatMap((block) => (block?.type === "image" && typeof block.source?.data === "string" ? [block.source.data] : []));
+const claudePictures = (content: Json): string[] =>
+  blocksOf(content).flatMap((block) => (block?.type === "image" && typeof block.source?.data === "string" ? [block.source.data] : []));
+
+const claudePromptImages = (e: Json): string[] => claudePictures(e?.type === "attachment" ? e.attachment?.prompt : e?.message?.content);
+
+const claudeResults = (content: Json): Json[] => blocksOf(content).filter((block) => block?.type === "tool_result");
+
+/** Of the prompt, or else of the only result in the record. */
+export function claudeImages(e: Json): string[] {
+  const ofPrompt = claudePromptImages(e);
+  const results = claudeResults(e?.message?.content);
+  return ofPrompt.length > 0 || results.length !== 1 ? ofPrompt : claudePictures(results[0].content);
+}
 
 const DATA_URL = /^data:image\/[\w.+-]+;base64,/;
 
+/** Of a message to the model, or of the output of a call. */
 export const codexImages = (e: Json): string[] =>
-  blocksOf(e?.type === "response_item" && e.payload?.role === "user" ? e.payload.content : null)
+  blocksOf(e?.type !== "response_item" ? null : e.payload?.role === "user" ? e.payload.content : e.payload?.output)
     .flatMap((block) => (block?.type === "input_image" && DATA_URL.test(block.image_url) ? [block.image_url.replace(DATA_URL, "")] : []));
 
 function fieldLines(fields: Json): string {
@@ -300,9 +324,9 @@ function claudeToolUse(block: Json): ChatContent[] {
   }
   if (name === "ExitPlanMode" && typeof input?.plan === "string") return dialogText(input.plan, { isPlan: true });
   if (name === "Bash") {
-    const { command = "", description } = input ?? {};
+    const { command = "", description, run_in_background: isBackground } = input ?? {};
     const call = toolCall(id, "run", name, description || commandSummary(String(command)), String(command));
-    return [description ? { ...call, isDescribed: true } as ChatContent : call];
+    return [{ ...call, ...(description && { isDescribed: true }), ...(isBackground === true && { isBackground }) } as ChatContent];
   }
   const { file_path: file, notebook_path: path = file, ...rest } = input ?? {};
   return [toolCall(id, CLAUDE_ACTIONS.get(name) ?? "other", name, path ?? fieldSummary(input), fieldLines(rest), path)];
@@ -312,11 +336,12 @@ const REFUSAL = /^The user doesn't want to proceed[^\n]* the user said:\n([\s\S]
 
 /** What the user decided in a dialog. */
 function claudeAnswers(block: Json, result: Json): ChatContent[] {
+  const answer = (text: string) => message("info", text).map((item) => ({ ...item, answers: [required(block.tool_use_id)] }) as ChatContent);
   const reason = block.is_error === true && REFUSAL.exec(blockText(block.content))?.[1];
-  if (reason) return message("info", `Refused: ${reason}`);
-  if (typeof result?.plan === "string") return message("info", "Plan approved");
+  if (reason) return answer(`Refused: ${reason}`);
+  if (typeof result?.plan === "string") return answer("Plan approved");
   if (!Array.isArray(result?.questions) || typeof result.answers !== "object") return [];
-  return Object.entries(result.answers ?? {}).flatMap(([question, answer]) => message("info", `${question} → ${String(answer)}`));
+  return Object.entries(result.answers ?? {}).flatMap(([question, choice]) => answer(`${question} → ${String(choice)}`));
 }
 
 function claudeDiff({ type, content, structuredPatch: patch }: Json): ResultFacts {
@@ -331,12 +356,14 @@ function truncatedRead(banner: string): ChatContent[] {
   return message("info", banner.replace(/^\[|\]$/g, "").split(/ \(\d|\. Call /)[0]!);
 }
 
-function claudeToolResult(block: Json, toolUseResult: Json): ChatContent {
-  const text = blockText(block.content);
+function claudeToolResult(block: Json, toolUseResult: Json, isOnly: boolean): ChatContent {
+  const images = isOnly ? claudePictures(block.content).length : 0;
+  const text = blockText(images > 0 ? block.content.filter((part: Json) => part?.type !== "image") : block.content);
   const isError = block.is_error === true;
   const exitCode = isError ? /^Exit code (\d+)(?:\n|$)/.exec(text)?.[1] : undefined;
   return toolResult(block.tool_use_id, text, isError, {
     ...claudeDiff(toolUseResult ?? {}),
+    ...(images > 0 && { images }),
     ...(exitCode && { exitCode: Number(exitCode) }),
   });
 }
@@ -351,7 +378,7 @@ function claudeAttachment(attachment: Json): ChatContent[] {
   switch (attachment?.type) {
     case "queued_command":
       return claudePeerMessage(attachment.origin, attachment.prompt)
-        ?? (attachment.isMeta ? [] : withImages(claudeUserText(userText(attachment.prompt)), claudeImages({ type: "attachment", attachment }).length));
+        ?? (attachment.isMeta ? [] : withImages(claudeUserText(userText(attachment.prompt)), claudePromptImages({ type: "attachment", attachment }).length));
     case "read_truncation_notice":
       return truncatedRead(required(attachment.banner));
     default:
@@ -408,11 +435,11 @@ function claudeContents(e: Json): ChatContent[] {
   const content = e.message?.content;
   switch (e.type) {
     case "user": {
-      const results = Array.isArray(content) ? content.filter((b) => b?.type === "tool_result") : [];
+      const results = claudeResults(content);
       const typed = Array.isArray(content) ? content.filter((b) => b?.type !== "tool_result") : content;
       return [
-        ...results.flatMap((b) => [claudeToolResult(b, e.toolUseResult), ...claudeAnswers(b, e.toolUseResult), ...claudeSubagentState(b.tool_use_id, e.toolUseResult)]),
-        ...withImages(claudeUserText(userText(typed)), claudeImages(e).length),
+        ...results.flatMap((b) => [claudeToolResult(b, e.toolUseResult, results.length === 1), ...claudeAnswers(b, e.toolUseResult), ...claudeSubagentState(b.tool_use_id, e.toolUseResult)]),
+        ...withImages(claudeUserText(userText(typed)), claudePromptImages(e).length),
       ];
     }
     case "assistant":
@@ -428,14 +455,12 @@ function claudeContents(e: Json): ChatContent[] {
       return claudeAttachment(e.attachment);
     case "system":
       return claudeSystem(e);
+    case "queue-operation":
+      return e.operation === "popAll" && typeof e.content === "string" ? [{ kind: "taken_back", text: e.content }] : [];
     default:
       return [];
   }
 }
-
-const LEADING_CD = /^\s*cd\s+(?:"[^"\n]*"|'[^'\n]*'|[^\s;&|]+)[ \t]*(?:&&|;|\n)\s*(?=\S)/;
-
-const commandSummary = (command: string): string => command.replace(LEADING_CD, "");
 
 function codexCommand(command: Json): string {
   const argv = (command as Json[]).map(required);
@@ -525,16 +550,33 @@ function codexMcpCall(item: Json): ChatContent[] {
   return [call, toolResult(item.id, blockText(item.result?.content), item.status === "failed" || item.result?.isError === true)];
 }
 
+/** Claude has the first two names for the same work. */
+const WEB_ACTIONS = new Map<string, string>([["openPage", "WebFetch"], ["open_page", "WebFetch"], ["findInPage", "Find in page"], ["find_in_page", "Find in page"]]);
+
+function codexWebCall({ id, query, action, results }: Json): ChatContent {
+  const { type, url, pattern, queries } = action ?? {};
+  const fields = { query: pattern || url ? undefined : query || undefined, queries: queries ?? undefined, pattern, url };
+  const found = blocksOf(results)[0];
+  const summary = [pattern, url].filter(Boolean).join(" · ") || query || found?.title || found?.url || "";
+  return toolCall(id, "other", WEB_ACTIONS.get(type) ?? "WebSearch", summary, fieldLines(fields));
+}
+
+function codexExtensionCall({ type: _type, id, kind, results: _results, result: _result, ...input }: Json): ChatContent {
+  return toolCall(id, "other", kind, kind === "clock.sleep" ? `${Number(input.durationMs) / 1000} s` : fieldSummary(input), fieldLines(input));
+}
+
 function codexExtension(item: Json): ChatContent[] {
-  const { type: _type, id, kind, results, result: _result, ...input } = item;
-  const call = toolCall(id, "other", kind, kind === "clock.sleep" ? `${Number(input.durationMs) / 1000} s` : fieldSummary({ ...input, query: input.query || undefined }), fieldLines(input));
-  const text = (Array.isArray(results) ? results : [])
-    .map((r) => [r.title, r.url, r.snippet].filter(Boolean).join("\n")).join("\n\n");
-  return [call, toolResult(id, text, input.status === "failed")];
+  const text = blocksOf(item.results).map((r) => [r.title, r.url, r.snippet].filter(Boolean).join("\n")).join("\n\n");
+  return [
+    item.kind === "web.search" ? codexWebCall(item) : codexExtensionCall(item),
+    toolResult(item.id, text, item.status === "failed"),
+  ];
 }
 
 function codexCollabCall(item: Json): ChatContent[] {
   const { type: _type, id, tool, status, agents_states: states, ...input } = item;
+  // The rows of the subagents say what it waits for.
+  if (tool === "wait" && status === "completed") return [];
   const call = toolCall(id, "other", tool, input.prompt ?? "", fieldLines(input));
   return [call, toolResult(id, fieldLines(states), status === "failed")];
 }
@@ -591,7 +633,13 @@ function codexItemOf({ type, payload }: Json): Json {
   return { ...fields, content, ...old, id };
 }
 
+function codexPictures(e: Json): ChatContent[] {
+  const images = /_call_output$/.test(e.payload?.type) ? codexImages(e).length : 0;
+  return images > 0 ? [{ kind: "pictures", images }] : [];
+}
+
 function codexContents(e: Json): ChatContent[] {
+  if (e.type === "response_item") return codexPictures(e);
   if (e.type !== "event_msg") return [];
   const payload = e.payload;
   const item = codexItemOf(e);

@@ -1,26 +1,30 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CornerDownLeft } from 'lucide-react'
 import { ApiError, errorText } from '../lib/apiError'
-import { interruptSession, sendToSession } from '../hooks/useApi'
+import { interruptSession, sendToSession, takeBack } from '../hooks/useApi'
+import { NoAnswerError, SESSION_LIMIT_MS } from '../lib/write'
 import type { AgentSession, SessionStatus } from '../types'
 import { ContinueButton } from '../components/ContinueButton'
 import { giveBack } from './addToDraft'
 import { Composer } from './Composer'
+import { ownCommand, type OwnCommand } from './ownCommands'
 import { StatusBar } from './StatusBar'
 import { isTypingEarly, onTypingGiven, takeTyping } from '../lib/earlyTyping'
-import { dictate, focusComposer } from './dictation'
-import { useImageDrop } from './images'
+import { dictate, focusComposer, prependToDraft } from './dictation'
+import { useFileDrop } from './images'
 import { openTurn, runningTools } from './live'
 import { MessageList, type MessageListHandle } from './MessageList'
 import { holdPage, trimClosedPages } from './pageCache'
 import { previewOf } from './preview'
 import { PromptCard, UnsureAnswer } from './PromptCard'
-import { chatOwner, getChatSession, updateChatSession, useChatSession, type ChatSession } from './sessionStore'
-import { hasFailed, isAnswered, isCommandText, isCovered, isPrompt, lastEvent, openQuestion, unsettled, type ChatItem, type Transcript } from './transcript'
+import { chatOwner, getChatSession, updateChatSession, useChatSession, type ChatOwner, type ChatSession } from './sessionStore'
+import { hasFailed, isAnswered, isCommand, isCommandText, isCovered, isPrompt, lastEvent, openQuestion, unsettled, type ChatItem, type SentMessage, type Transcript } from './transcript'
 import { placeIn, storedPlace, storePlace } from './storedPlace'
 import { TerminalNote } from './TerminalNote'
-import { useChatTranscript, useDocumentVisible } from './useChatTranscript'
-import { useMenu } from './useMenu'
+import { readNewest, useChatTranscript, useDocumentVisible } from './useChatTranscript'
+import { QuoteButton } from './QuoteButton'
+import { useFirstLooks, useMenu } from './useMenu'
+import { useMode } from './useMode'
 import { useSuggestion } from './useSuggestion'
 import { useTypingAnywhere } from './useTypingAnywhere'
 import type { ChatFiles } from './useChatFiles'
@@ -51,12 +55,14 @@ export interface ChatViewProps {
   ended?: boolean
   voice: ChatVoice
   files: ChatFiles
+  /** False when it failed: the text comes back. */
+  onCommand: (command: OwnCommand) => Promise<boolean>
   peers?: ChatPeers
   /** For a session that crashed or is at its usage limit. */
   onContinue?: () => Promise<void>
 }
 
-export function ChatView({ session, isMobile, visible, focused, passive, ended = false, voice, files, peers, onContinue }: ChatViewProps) {
+export function ChatView({ session, isMobile, visible, focused, passive, ended = false, voice, files, peers, onContinue, onCommand }: ChatViewProps) {
   const { name } = session
   const status = ended ? 'idle' : session.status
   const { draft, images, uploading, imageError, imagesUnsaved, sent, page: lastRead, stoppedAt, stopping, held, menu, unsureAnswer, endRequests } = useChatSession(name)
@@ -101,6 +107,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     wantOlder: nearStart || readsBack || (lastRead !== null
       && (sent.some(m => !isCovered(m, lastRead)) || (held !== null && lastRead.start > held.end))),
     wantAll: wantAll || readsBack,
+    isDrawn: !returning,
     onRead: settle,
   })
   useEffect(() => {
@@ -108,6 +115,8 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     const timer = setTimeout(stopReturning, RETURN_MS)
     return () => clearTimeout(timer)
   }, [readsBack, isSeen, stopReturning])
+
+  useFirstLooks(visible && !ended && status === 'idle' && page?.items.length === 0 && sent.length === 0, lookForMenu)
 
   const epoch = page?.epoch ?? 0
   const openAgent = opened?.epoch === epoch ? opened.id : null
@@ -143,6 +152,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     if (hadFocus && !isTypingEarly()) focusComposer(name)
   }, [name, isLoaded, visible, composed])
 
+  const rootRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<MessageListHandle>(null)
   const seenEndRequests = useRef(endRequests)
   useEffect(() => {
@@ -161,6 +171,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     setError(null)
     setRefusal(null)
     const heldBefore = getChatSession(name).held
+    const startedAt = Date.now()
     updateChatSession(name, s => ({
       held: null, unsureAnswer: null, ...(answer === undefined && { draft: '', images: [], imageError: null }), sent: [...s.sent, { id, text, images: files, state: 'sending', queued: working, ...(first && { waits: true as const }), logId: page.logId, after: page.end }],
     }))
@@ -168,12 +179,15 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
       stopReturning()
       listRef.current?.jumpToEnd()
     }
-    const answered = (s: ChatSession) => {
+    updateChatSession(name, () => ({ news: null }))
+    const answered = (s: ChatSession, page = s.page) => {
       const open = s.sent.flatMap(m => (m.id !== id ? m : m.seen ? [] : { ...m, state: 'pending' as const }))
-      return s.page ? unsettled(open, s.page) : open
+      return page ? unsettled(open, page) : open
     }
     try {
-      if (first && !await first()) {
+      const isDenied = !first || await first()
+      if (!isDenied || Date.now() - startedAt > SESSION_LIMIT_MS) {
+        if (isDenied) setError('Not sent: The connection was lost.') // Nothing goes out later by itself.
         updateChatSession(owner.name, s => ({ held: heldBefore, sent: s.sent.filter(m => m.id !== id), draft: giveBack(text, s.draft), images: [...files, ...s.images] }))
         return
       }
@@ -188,11 +202,12 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     } catch (e) {
       // A request can fail after its text arrived, but a refusal comes before it. A new
       // log says nothing about it.
-      const now = getChatSession(owner.name)
       const refused = e instanceof ApiError && e.status < 500
+      const newest = refused ? null : await readNewest(owner.name)
+      const now = getChatSession(owner.name)
       const logId = now.sent.find(m => m.id === id)?.logId ?? null
-      const sameLog = logId === null || logId === now.page?.logId
-      const open = refused || !sameLog ? now.sent : answered(now)
+      const sameLog = logId === null || logId === newest?.logId
+      const open = refused || !sameLog ? now.sent : answered(now, newest)
       const delivered = !open.some(m => m.id === id)
       const unsure = answer !== undefined && !refused && sameLog
       updateChatSession(owner.name, s => ({
@@ -208,12 +223,86 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
       trimClosedPages()
     }
   }
+  const submit = async () => {
+    const own = images.length + uploading === 0 ? ownCommand(draft) : null
+    if (own === null) return send()
+    updateChatSession(name, () => ({ draft: '' }))
+    if (!await onCommand(own)) updateChatSession(name, s => ({ draft: giveBack(draft, s.draft) }))
+  }
+  const disabled = ended || !page || !ACCEPTS_TEXT.has(status)
+  const isBusy = !current || sending || stopping
+  /** The draft at an Enter during a Stop. It goes out after it, if it is still the draft. */
+  const early = useRef<{ draft: string; images: typeof images; at: number } | null>(null)
+  useEffect(() => {
+    if (stopping) return
+    const wanted = early.current
+    early.current = null
+    if (wanted?.draft !== draft || wanted.images !== images || uploading > 0 || held !== null || isBusy || disabled) return
+    if (Date.now() - wanted.at > SESSION_LIMIT_MS) setError('Not sent: The connection was lost.') // Nothing goes out later by itself.
+    else void submit()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the end of the wait sends
+  }, [stopping])
   const latestSend = useRef(send)
   useEffect(() => { latestSend.current = send })
   const answer = useCallback((text: string) => void latestSend.current(text), [])
-  const dismiss = useCallback((id: number) => {
-    updateChatSession(name, s => ({ sent: s.sent.filter(m => m.id !== id) }))
+  const dismiss = useCallback((id: number, toDraft: boolean) => {
+    const message = getChatSession(name).sent.find(m => m.id === id)
+    if (!message) return
+    updateChatSession(name, s => ({
+      sent: s.sent.filter(m => m.id !== id),
+      ...(toDraft && { draft: giveBack(message.text, s.draft), images: [...message.images ?? [], ...s.images] }),
+    }))
+    if (toDraft) focusComposer(name)
   }, [name])
+
+  /** The prompt of a turn that was stopped before its first output is a draft again. It stays in the
+   * box when that holds something else, or a picture, which only the terminal has. */
+  const returnPrompt = async (owner: ChatOwner): Promise<'draft' | 'box' | 'unsure'> => {
+    const { sent, page } = getChatSession(owner.name)
+    const own = sent.filter(m => m.state === 'pending')
+    const last = page ? lastEvent(page) : undefined
+    const prompt = own.length > 0 ? own[0]! : last?.kind === 'user' ? last : undefined
+    if (own.length > 1 || !prompt || (Array.isArray(prompt.images) ? prompt.images.length > 0 : prompt.images)) return 'box'
+    try {
+      await takeBack(owner.name, prompt.text, false)
+    } catch (e) {
+      console.warn('[chat] cannot take the prompt back:', e)
+      if (e instanceof ApiError && e.status < 500) return 'box'
+      // `returns`: its record in the log does not say where it is now.
+      const lost: SentMessage = { id: own[0]?.id ?? nextId++, text: prompt.text, state: 'unconfirmed', queued: false, returns: true, logId: page?.logId ?? null, after: page?.end ?? 0 }
+      updateChatSession(owner.name, s => ({ sent: [...s.sent.filter(m => m.id !== lost.id), lost] }))
+      return 'unsure'
+    }
+    updateChatSession(owner.name, s => ({ sent: s.sent.filter(m => m !== prompt), held: null, draft: giveBack(prompt.text, s.draft) }))
+    return 'draft'
+  }
+
+  const waitingTexts = session.provider === 'claude' && working ? sent.filter(m => m.state === 'pending' && m.queued) : []
+  /** All at once: the terminal has one key for all that waits. */
+  const editWaiting = async () => {
+    setError(null)
+    const owner = chatOwner(name)
+    const text = waitingTexts.map(m => m.text).join('\n')
+    const isTaken = (m: SentMessage) => waitingTexts.some(({ id }) => id === m.id)
+    updateChatSession(name, s => ({ stopping: true, sent: s.sent.map(m => (isTaken(m) ? { ...m, returns: true } : m)) }))
+    try {
+      await takeBack(name, text, true)
+      prependToDraft(owner.name, text)
+      updateChatSession(owner.name, s => ({ sent: s.sent.filter(m => !isTaken(m)) }))
+    } catch (e) {
+      const refused = e instanceof ApiError && e.status < 500
+      // Without an answer nobody knows if it still waits: in the draft too, it could go out twice.
+      updateChatSession(owner.name, s => {
+        const sent = s.sent.map(m => (!isTaken(m) ? m : refused ? { ...m, returns: undefined } : { ...m, state: 'unconfirmed' as const }))
+        return { sent: s.page ? unsettled(sent, s.page) : sent }
+      })
+      setError(`${refused ? 'Cannot edit it' : 'Not confirmed'}: ${errorText(e)}`)
+      early.current = null
+    } finally {
+      updateChatSession(owner.name, () => ({ stopping: false }))
+    }
+  }
+  const canEditWaiting = waitingTexts.length > 0 && !stopping && !sending && uploading === 0 && voice.session === null && waitingTexts.every(m => !m.images?.length && !isCommand(m))
 
   // One Escape for each state of the session: a second one opens the rewind dialog
   // of Claude.
@@ -226,19 +315,23 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
     setTimeout(() => updateChatSession(owner.name, s => ({
       stoppedAt: s.stoppedAt === stateKey ? null : s.stoppedAt,
     })), STOP_LOCK_MS)
+    const startedAt = Date.now()
     try {
       const { inputHeld } = await interruptSession(name)
-      if (!inputHeld) return
+      const canReturn = session.provider === 'claude' && Date.now() - startedAt <= SESSION_LIMIT_MS
+      const place = !inputHeld ? 'draft' : canReturn ? await returnPrompt(owner) : 'box'
+      if (place === 'draft') return
       // What waited can be in that box now. If not, the log settles it.
-      const left = { status: session.statusEnteredAt ?? '', logId: page?.logId ?? null, end: page?.end ?? 0 }
+      const left = { status: session.statusEnteredAt ?? '', logId: page?.logId ?? null, end: page?.end ?? 0, ...(place === 'unsure' && { unsure: true as const }) }
       updateChatSession(owner.name, s => ({
         held: s.page && isAnswered(s.page, left) ? null : left,
         sent: s.sent.map(m => (m.state === 'pending' ? { ...m, state: 'unconfirmed' } : m)),
       }))
     } catch (e) {
-      const reason = `Could not stop: ${errorText(e)}`
+      const reason = `${e instanceof NoAnswerError ? 'Not confirmed' : 'Could not stop'}: ${errorText(e)}`
       if (e instanceof ApiError && e.status === 409) await refuse(reason, 'The agent was not stopped.')
       else setError(reason)
+      early.current = null
     } finally {
       updateChatSession(owner.name, () => ({ stopping: false }))
     }
@@ -248,21 +341,20 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
   const suggestion = draft === '' && images.length + uploading === 0 && sent.length === 0 && !failed && voice.session === null ? suggested : null
   const takeSuggestion = suggestion === null ? null : () => dictate(name, suggestion)
 
-  const disabled = ended || !page || !ACCEPTS_TEXT.has(status)
-  const drop = useImageDrop(name, !disabled && openAgent === null)
+  const mode = useMode(name, page?.context.mode, session.statusEnteredAt ?? '', visible && !ended && page !== null)
+  const drop = useFileDrop(name, !disabled && openAgent === null)
   const alert = error ?? imageError
-  const rootRef = useRef<HTMLDivElement>(null)
   const hasQuestion = useMemo(() => page !== null && openQuestion(page.items) !== null, [page])
-  useTypingAnywhere(rootRef, name, visible && focused && !isMobile && !disabled && !hasQuestion && openAgent === null)
+  useTypingAnywhere(rootRef, name, visible && focused && !isMobile && !disabled && openAgent === null, hasQuestion)
 
   return (
-    <div ref={rootRef} {...drop} data-terminal-surface data-testid="chat-view" className="chat-view h-full w-full flex flex-col" style={{ backgroundColor: 'var(--sol-editor-bg)' }}>
+    <div ref={rootRef} {...drop} data-terminal-surface data-testid="chat-view" className="chat-view relative h-full w-full flex flex-col" style={{ backgroundColor: 'var(--sol-editor-bg)' }}>
       {page && !returning
         ? (
           <MessageList
-            ref={listRef} key={page.epoch} handle={name} page={page} sent={sent} preview={preview} busy={status === 'processing'} turnOpen={working || status === 'blocked'}
+            ref={listRef} key={page.epoch} handle={name} page={page} sent={sent} preview={preview} busy={status === 'processing'} turnOpen={working || status === 'blocked'} stopsAtAnswer={isMobile} findable={visible && focused && !isMobile && openAgent === null}
             work={working ? { turnStart: turn?.startedAt ?? null, statusStart: current ? session.statusEnteredAt : undefined, tools, compacting: page.context.compacting } : null}
-            running={running} process={page.context.process} visible={visible} openAgent={openAgent} onOpenAgent={setOpenAgent} place={files.place} onOpenFile={files.open} peers={peers} onNearStart={setNearStart} onWantAll={setWantAll} onDismiss={dismiss}
+            running={running} process={page.context.process} visible={visible} openAgent={openAgent} onOpenAgent={setOpenAgent} place={files.place} onOpenFile={files.open} peers={peers} onNearStart={setNearStart} onWantAll={setWantAll} onDismiss={dismiss} onEditWaiting={canEditWaiting ? () => void editWaiting() : null}
             onAnswer={disabled || sending || failed || !current || stopping || sent.length > 0 ? null : answer}
           />
         )
@@ -271,7 +363,8 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
             {failed ? 'Cannot load the chat. Trying again…' : 'Loading chat…'}
           </div>
         )}
-      {status === 'idle' && page && current && sent.every(m => isCovered(m, page)) && sent.map(m => m.state === 'pending' && <ConfirmTimer key={m.id} handle={name} id={m.id} />)}
+      {page && openAgent === null && !ended && status !== 'crashed' && <QuoteButton handle={name} rootRef={rootRef} />}
+      {status === 'idle' && !stopping && page && current && sent.every(m => isCovered(m, page)) && sent.map(m => m.state === 'pending' && <ConfirmTimer key={m.id} handle={name} id={m.id} />)}
       <div className="chat-column w-full shrink-0 flex flex-col gap-2 px-2 pt-1 chat-foot">
         {status === 'blocked' && <PromptCard session={session} visible={visible} focused={visible && focused} onOpenAgent={setOpenAgent} onSendAfter={page && !sending && !stopping ? first => void send(undefined, first) : null} />}
         {unsureAnswer !== null && status !== 'blocked' && <UnsureAnswer />}
@@ -287,7 +380,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
         {!ended && (refused !== null || (status !== 'blocked' && (menu !== null || held !== null))) && (
           <TerminalNote
             handle={name} menu={status === 'blocked' ? null : menu} onLook={lookForMenu}
-            text={refused ?? (held && 'Stopped. The input box in Terminal holds unsent text. Send or delete it there.')}
+            text={refused ?? (held && (held.unsure ? 'Stopped. Your prompt can still be in the input box in Terminal.' : 'Stopped. The input box in Terminal holds unsent text. Send or delete it there.'))}
           />
         )}
         {/* Text goes only to the main agent. It stays mounted: a dictation can run. */}
@@ -300,13 +393,13 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
           images={images}
           uploading={uploading}
           items={page?.items ?? NO_ITEMS}
-          onSend={() => void send()}
+          onSend={() => { if (stopping) early.current = { draft, images, at: Date.now() }; else if (!isBusy) void submit() }}
           onStop={working ? () => void stop() : null}
           onTab={takeSuggestion}
-          stopDisabled={!current || sending || stopping || stoppedAt === stateKey}
+          stopDisabled={isBusy || stoppedAt === stateKey}
           disabled={disabled}
           typeAhead={page !== null && status === 'blocked'}
-          sending={!current || sending || stopping}
+          sending={isBusy}
           placeholder={status === 'blocked' ? 'Answer the agent first' : 'Message'}
           status={suggestion !== null && takeSuggestion
             ? <SuggestedReply text={suggestion} onTake={takeSuggestion} tabKey={!isMobile} />
@@ -315,7 +408,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
           focused={visible && focused && !isMobile && page !== null && openAgent === null} focusAgain={composed}
           passive={passive}
         />
-        <StatusBar context={page?.context} onShowChanges={files.showChanges} />
+        <StatusBar key={name} handle={name} context={page ? { ...page.context, mode } : undefined} isIdle={status === 'idle'} ended={ended} onShowChanges={files.showChanges} onRefused={lookForMenu} />
         </div>
       </div>
     </div>
@@ -335,7 +428,14 @@ function ConfirmTimer({ handle, id }: { handle: string; id: number }) {
 }
 
 function StatusLine({ session, ended, reconnecting, onContinue }: { session: AgentSession; ended: boolean; reconnecting: boolean } & Pick<ChatViewProps, 'onContinue'>): ReactNode {
-  if (ended) return <StatusText color="var(--sol-text-faint)" text="Ended" />
+  if (ended) {
+    return (
+      <>
+        <StatusText color="var(--sol-text-faint)" text="Ended" />
+        {onContinue && <ContinueButton className="shrink-0" title="Open this conversation again" onContinue={onContinue} />}
+      </>
+    )
+  }
   if (session.status === 'starting') return <StatusText color="var(--sol-status-active)" text="Starting…" />
   if (session.status === 'crashed') {
     const code = session.exitCode === undefined ? '' : ` (exit ${session.exitCode})`

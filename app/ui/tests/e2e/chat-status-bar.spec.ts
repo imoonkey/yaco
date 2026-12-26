@@ -252,7 +252,7 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
         await shot(page, info.outputPath('narrow'))
       })
 
-      test('with the keyboard of a phone open, only the first row is there', async ({ page }) => {
+      test('with the keyboard of a phone open, the bar is not there, and it comes back', async ({ page }) => {
         test.skip(!isPhone, 'a phone')
         session.cwd = checkout(project, 'chat-ux', 'task/chat-ux').cwd
         session.write('user', 'Hello agent')
@@ -260,11 +260,11 @@ for (const provider of ['claude', 'codex'] as Provider[]) {
         await open(page)
         await expect(part(page, 'mode')).toBeVisible()
         await page.setViewportSize({ width: 390, height: 500 })
-        await expect(part(page, 'mode')).toBeHidden()
+        await expect(bar(page)).toBeHidden()
+        await expect(chat(page).getByRole('button', { name: 'Send', exact: true })).toBeInViewport({ ratio: 1 })
+        await page.setViewportSize({ width: 390, height: 844 })
         await expect(part(page, 'folder')).toBeVisible()
-        await expect(part(page, 'context')).toBeVisible()
-        await expect(part(page, 'model')).toBeHidden()
-        expect((await box(bar(page))).height).toBe(16)
+        await expect(part(page, 'mode')).toBeVisible()
       })
     })
   }

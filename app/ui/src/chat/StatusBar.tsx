@@ -1,5 +1,8 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
+import { BackgroundList } from './BackgroundList'
+import { ModelPanel } from './ModelPanel'
 import { fitStatusBar } from './statusBarFit'
+import { StatusPanel } from './StatusPanel'
 import type { SessionContext } from './transcript'
 
 const LOW_PERCENT = 20
@@ -35,29 +38,60 @@ function useRoom() {
   return { bar, probe, room }
 }
 
-export function StatusBar({ context = {}, onShowChanges }: { context: SessionContext | undefined; onShowChanges: (folder: string) => void }) {
+interface StatusBarProps {
+  handle: string
+  context: SessionContext | undefined
+  isIdle: boolean
+  ended?: boolean
+  onShowChanges: (folder: string) => void
+  onRefused: () => void
+}
+
+export function StatusBar({ handle, context = {}, isIdle, ended = false, onShowChanges, onRefused }: StatusBarProps) {
+  const [panel, setPanel] = useState<{ part: 'model' | 'background'; opener: HTMLElement } | null>(null)
+  if (ended && panel) setPanel(null)
+  const close = useCallback(() => setPanel(null), [])
+  const toggle = (part: 'model' | 'background') => ({
+    'data-part': part,
+    title: texts[part] === whole[part] ? undefined : whole[part],
+    'aria-expanded': panel?.part === part,
+    disabled: ended,
+    onClick: (e: MouseEvent<HTMLButtonElement>) => setPanel(panel?.part === part ? null : { part, opener: e.currentTarget }),
+  })
   const { bar, probe, room } = useRoom()
   const { mode, place, tokens } = context
   const texts = fitStatusBar(context, room.columns, room.twoRows)
   const whole = fitStatusBar(context, Infinity, room.twoRows)
-  const part = (name: 'model' | 'background') => texts[name]
-    && <span data-part={name} title={texts[name] === whole[name] ? undefined : whole[name]}>{texts[name]}</span>
   return (
-    <div ref={bar} data-testid="chat-status-bar" className="chat-status-bar">
-      <span ref={probe} aria-hidden="true" className="chat-status-probe">{PROBE}</span>
-      <div className="chat-status-row">
-        {place && (
-          <button type="button" className="chat-status-place" aria-label={`Show changes in ${texts.folder}`} title={['Show the changes', place.path, place.branch].filter(Boolean).join('\n')} onClick={() => onShowChanges(place.path)}>
-            <span data-part="folder">{texts.folder}</span>
-            {texts.branch && <>{' '}<span data-part="branch">{texts.branch}</span></>}
-          </button>
-        )}
-        {texts.context && <span data-part="context" data-level={levelOf(tokens?.left)}>{texts.context}</span>}
-      </div>
-      <div className="chat-status-row">
-        {part('model')}
-        {mode && <span data-part="mode" data-tone={mode.tone}>{texts.mode}</span>}
-        {part('background')}
+    <div className="relative">
+      {panel?.part === 'model' && (
+        <StatusPanel label="Model and effort" opener={panel.opener} onClose={close}>
+          <ModelPanel handle={handle} model={context.model} effort={context.effort} isIdle={isIdle} onDone={close} onRefused={onRefused} />
+        </StatusPanel>
+      )}
+      {panel?.part === 'background' && texts.background && (
+        <StatusPanel label="Background work" opener={panel.opener} onClose={close}>
+          <BackgroundList running={context.running ?? []} />
+        </StatusPanel>
+      )}
+      <div ref={bar} data-testid="chat-status-bar" className="chat-status-bar">
+        <span ref={probe} aria-hidden="true" className="chat-status-probe">{PROBE}</span>
+        <div className="chat-status-row">
+          {place && (
+            <button type="button" className="chat-status-place" aria-label={`Show changes in ${texts.folder}`} title={['Show the changes', place.path, place.branch].filter(Boolean).join('\n')} onClick={() => onShowChanges(place.path)}>
+              <span data-part="folder">{texts.folder}</span>
+              {texts.branch && <>{' '}<span data-part="branch">{texts.branch}</span></>}
+            </button>
+          )}
+          {texts.context && <span data-part="context" data-level={levelOf(tokens?.left)}>{texts.context}</span>}
+        </div>
+        <div className="chat-status-row">
+          {texts.model && (
+            <button type="button" {...toggle('model')} aria-label={`Change the model: ${whole.model}`}>{texts.model}</button>
+          )}
+          {mode && <span data-part="mode" data-tone={mode.tone}>{texts.mode}</span>}
+          {texts.background && <button type="button" {...toggle('background')} aria-label={`Show what runs: ${whole.background}`}>{texts.background}</button>}
+        </div>
       </div>
     </div>
   )

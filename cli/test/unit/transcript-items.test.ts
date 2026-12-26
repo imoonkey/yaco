@@ -292,6 +292,7 @@ describe("claude records", () => {
     expect(use("Bash", { command: "make\nmake test", description: "Build" })).toEqual([{
       kind: "tool", callId: "toolu_1", action: "run", name: "Bash", summary: "Build", isDescribed: true, input: "make\nmake test",
     }]);
+    expect(use("Bash", { command: "make", run_in_background: true })).toMatchObject([{ action: "run", isBackground: true }]);
     expect(use("Bash", { command: "make\nmake test" })).toEqual([{
       kind: "tool", callId: "toolu_1", action: "run", name: "Bash", summary: "make make test", input: "make\nmake test",
     }]);
@@ -317,8 +318,8 @@ describe("claude records", () => {
     const questions = [{ question: "Which one?" }, { question: "Which days?" }];
     expect(claudeUser(result, { toolUseResult: { questions, answers: { "Which one?": "A", "Which days?": "Mon, Tue" } } })).toEqual([
       expect.objectContaining({ kind: "tool_result" }),
-      { kind: "info", text: "Which one? → A" },
-      { kind: "info", text: "Which days? → Mon, Tue" },
+      { kind: "info", text: "Which one? → A", answers: ["toolu_1"] },
+      { kind: "info", text: "Which days? → Mon, Tue", answers: ["toolu_1"] },
     ]);
     expect(claudeUser(result, { toolUseResult: "Error: The user doesn't want to proceed" }).map(({ kind }) => kind)).toEqual(["tool_result"]);
   });
@@ -327,15 +328,21 @@ describe("claude records", () => {
     expect(claudeAssistant({ type: "tool_use", id: "toolu_1", name: "ExitPlanMode", input: { plan: "# Plan\n1. Go\n", planFilePath: "/p.md" } }))
       .toEqual([{ kind: "assistant", text: "# Plan\n1. Go", isPlan: true }]);
     const result = (toolUseResult: unknown) => claudeUser([{ type: "tool_result", tool_use_id: "toolu_1", content: "…" }], { toolUseResult });
-    expect(result({ plan: "# Plan\n1. Go", isAgent: false, filePath: "/p.md" })).toMatchObject([{ kind: "tool_result" }, { kind: "info", text: "Plan approved" }]);
+    expect(result({ plan: "# Plan\n1. Go", isAgent: false, filePath: "/p.md" })).toMatchObject([{ kind: "tool_result" }, { kind: "info", text: "Plan approved", answers: ["toolu_1"] }]);
     expect(result("User rejected tool use")).toMatchObject([{ kind: "tool_result" }]);
+  });
+
+  it("a message that waited and went back into the input box", () => {
+    const parse = (operation: string) => claude({ type: "queue-operation", operation, content: "one" });
+    expect(parse("popAll")).toEqual([{ kind: "taken_back", text: "one" }]);
+    expect(parse("enqueue")).toEqual([]);
   });
 
   it("a refusal: the words of the user", () => {
     const refuse = (content: string) => claudeUser([{ type: "tool_result", tool_use_id: "toolu_1", content, is_error: true }], { toolUseResult: `Error: ${content}` });
     const REJECTED = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. …).";
     expect(refuse(`${REJECTED} To tell you how to proceed, the user said:\nuse Postgres,\nnot files\n\nNote: The user's next message may contain a correction.`))
-      .toMatchObject([{ kind: "tool_result" }, { kind: "info", text: "Refused: use Postgres,\nnot files" }]);
+      .toMatchObject([{ kind: "tool_result" }, { kind: "info", text: "Refused: use Postgres,\nnot files", answers: ["toolu_1"] }]);
     expect(refuse(`${REJECTED} STOP what you are doing.\n\nNote: x`)).toMatchObject([{ kind: "tool_result" }]);
   });
 
@@ -488,6 +495,15 @@ describe("codex records", () => {
     ["cd /r", "cd /r"],
     ["cd /r || exit 1", "cd /r || exit 1"],
     ["cdk deploy && ls", "cdk deploy && ls"],
+    ["p=src/app; cat $p/a.ts", "cat $p/a.ts"],
+    ["set -euo pipefail\nexport A='x y' B=\"$HOME/b\"\ncd /r && git show $A", "git show $A"],
+    ["cd /r; out=$(npm test 2>&1); echo $out", "out=$(npm test 2>&1); echo $out"],
+    ['A="$(rm -rf build)"; ls', 'A="$(rm -rf build)"; ls'],
+    ["A=`make`; ls", "A=`make`; ls"],
+    ["cd\nmake", "cd make"],
+    ["CI=1 npm test", "CI=1 npm test"],
+    ["A=1", "A=1"],
+    ["for f in a b; do cat $f; done", "for f in a b; do cat $f; done"],
   ])("the summary of a command says what it does, not where: %j", (text, summary) => {
     expect(command({ command: ["/bin/bash", "-lc", text] })[0]).toMatchObject({ summary, input: text });
   });
@@ -562,10 +578,7 @@ describe("codex records", () => {
       action: { type: "search", query: "tmux paste", queries: null },
       results: [{ type: "text_result", domain: "example.com", ref_id: "r0", title: "T", url: "https://example.com", snippet: "S" }],
     })).toEqual([
-      {
-        kind: "tool", callId: "ws_1", action: "other", name: "web.search", summary: "tmux paste",
-        input: 'query: tmux paste\naction: {"type":"search","query":"tmux paste","queries":null}',
-      },
+{ kind: "tool", callId: "ws_1", action: "other", name: "WebSearch", summary: "tmux paste", input: "query: tmux paste" },
       { kind: "tool_result", callId: "ws_1", text: "T\nhttps://example.com\nS", isError: false },
     ]);
     expect(codexItem({ type: "Extension", kind: "clock.sleep", id: "s_1", durationMs: 5000 }))
@@ -589,14 +602,14 @@ describe("codex records", () => {
     expect(codexItem({ type: "ImageView", id: "call_4", path: "file:///r/my%20shot.png" })[0]).toMatchObject({ path: "/r/my shot.png" });
   });
 
-  it("collab agent call, with the states that agents reported", () => {
-    const call = (states: object) => codexItem({
-      type: "CollabAgentToolCall", id: "call_5", tool: "wait", status: "completed",
-      sender_thread_id: "t-1", receiver_thread_ids: [], receiver_agents: [], agents_states: states,
+  it("collab agent call, with the states that agents reported; a wait is in the rows of the agents", () => {
+    const call = (fields: object) => codexItem({
+      type: "CollabAgentToolCall", id: "call_5", tool: "closeAgent", status: "completed",
+      sender_thread_id: "t-1", receiver_thread_ids: [], receiver_agents: [], agents_states: { "t-2": { status: "completed" } }, ...fields,
     });
-    expect(call({})).toMatchObject([{ kind: "tool", name: "wait", action: "other" }, { kind: "tool_result", text: "", isError: false }]);
-    expect(call({ "t-2": { status: "completed" } })[1])
-      .toMatchObject({ kind: "tool_result", text: 't-2: {"status":"completed"}', isError: false });
+    expect(call({})).toMatchObject([{ kind: "tool", name: "closeAgent", action: "other" }, { kind: "tool_result", text: 't-2: {"status":"completed"}', isError: false }]);
+    expect(call({ tool: "wait" })).toEqual([]);
+    expect(call({ tool: "wait", status: "failed" })).toMatchObject([{ name: "wait" }, { isError: true }]);
   });
 
   it("context compaction", () => {
@@ -697,7 +710,7 @@ describe("codex records", () => {
       { kind: "tool_result", callId: "call_2", isError: false, diff: { added: 1, removed: 0 } },
     ]);
     expect(codexEvent({ type: "web_search_end", call_id: "ws_1", query: "tmux paste", action: { type: "search" } })).toEqual([
-      { kind: "tool", callId: "ws_1", action: "other", name: "web.search", summary: "tmux paste", input: 'query: tmux paste\naction: {"type":"search"}' },
+      { kind: "tool", callId: "ws_1", action: "other", name: "WebSearch", summary: "tmux paste", input: "query: tmux paste" },
       { kind: "tool_result", callId: "ws_1", text: "", isError: false },
     ]);
   });
@@ -711,9 +724,15 @@ describe("codex records", () => {
     expect(parseCodexLine(JSON.stringify(repeated))).not.toHaveProperty("cwd");
   });
 
-  it("a web search without a query says what it did", () => {
-    expect(codexEvent({ type: "web_search_end", call_id: "w", query: "", action: { type: "open_page", url: "https://example.com" } })[0])
-      .toMatchObject({ summary: 'action: {"type":"open_page","url":"https://example.com"}' });
+  it.each([
+    [{ query: "", action: { type: "open_page", url: "https://example.com" } }, "WebFetch", "https://example.com", "url: https://example.com"],
+    [{ query: "https://example.com/a", action: { type: "openPage", url: "https://example.com/a" } }, "WebFetch", "https://example.com/a", "url: https://example.com/a"],
+    [{ query: "'x' in https://example.com", action: { type: "findInPage", url: "https://example.com", pattern: "x" } }, "Find in page", "x · https://example.com", "pattern: x\nurl: https://example.com"],
+    [{ query: "a ...", action: { type: "search", query: null, queries: ["a", "b"] } }, "WebSearch", "a ...", 'query: a ...\nqueries: ["a","b"]'],
+    [{ query: "", action: { type: "other" }, results: [{ title: "Releases", url: "https://example.com/r" }] }, "WebSearch", "Releases", ""],
+    [{ query: "", action: { type: "other" } }, "WebSearch", "", ""],
+  ])("a web call says what it did: %#", (fields, name, summary, input) => {
+    expect(codexItem({ type: "Extension", kind: "web.search", id: "w", ...fields })[0]).toMatchObject({ name, summary, input });
   });
 
   it("nothing from bookkeeping and response items", () => {
@@ -742,9 +761,9 @@ describe("limits", () => {
   it("keeps the start and the end of a long tool text, with the count of what is missing", () => {
     const text = `${"a".repeat(2500)}${"b".repeat(1000)}${"c".repeat(1494)}ERROR!`;
     const kept = `${"a".repeat(2500)}\n… [1000 characters not shown]\n${"c".repeat(1494)}ERROR!`;
-    expect(claudeUser([{ type: "tool_result", tool_use_id: "t", content: text }])[0]).toMatchObject({ text: kept });
-    expect(bash(text)).toMatchObject({ input: kept });
-    expect(bash("y".repeat(4000))).toMatchObject({ input: "y".repeat(4000) });
+    expect(claudeUser([{ type: "tool_result", tool_use_id: "t", content: text }])[0]).toMatchObject({ text: kept, isCut: true });
+    expect(bash(text)).toMatchObject({ input: kept, isCut: true });
+    expect(bash("y".repeat(4000))).not.toHaveProperty("isCut");
   });
 
   it("does not split a surrogate pair at a cut", () => {
@@ -774,7 +793,7 @@ describe("limits", () => {
 
   it("keeps the sign and both ends of one huge line of a diff", () => {
     expect(added(`${"z".repeat(90_000)}END`)).toEqual({
-      text: `add /r/a\n+${"z".repeat(259)}… [89644 characters not shown]${"z".repeat(97)}END`, added: 1, removed: 0,
+      text: `add /r/a\n+${"z".repeat(259)}… [89644 characters not shown]${"z".repeat(97)}END`, isCut: true, added: 1, removed: 0,
     });
   });
 

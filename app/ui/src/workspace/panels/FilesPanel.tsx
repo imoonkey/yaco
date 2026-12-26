@@ -93,6 +93,16 @@ export function FilesPanel() {
   const pickerOpen = useWorktreePickerOpen(projectName)
   const changes = data.git.changes
 
+  // On a phone the section can be below the screen.
+  const { isMobile } = env.viewport
+  const isSearching = showTextSearch || pickerOpen
+  const rootRef = useRef<HTMLDivElement>(null)
+  const wasSearchingRef = useRef(isSearching)
+  useEffect(() => {
+    if (isMobile && isSearching && !wasSearchingRef.current) rootRef.current?.parentElement?.parentElement?.scrollIntoView({ block: 'start' })
+    wasSearchingRef.current = isSearching
+  }, [isMobile, isSearching])
+
   const explorerRef = useRef<FileExplorerHandle>(null)
   const [contextFolder, setContextFolder] = useState('')
 
@@ -151,7 +161,7 @@ export function FilesPanel() {
   useEffect(() => { drainReveal() }, [drainReveal, fileTree])
 
   return (
-    <div className="h-full min-h-0 flex flex-col">
+    <div ref={rootRef} data-search={isSearching || undefined} className="h-full min-h-0 flex flex-col">
       {/* A selected worktree always shows here, also in the search, because it scopes both. */}
       <WorktreePicker
         projectName={projectName}
@@ -183,6 +193,7 @@ export function FilesPanel() {
           selectedFile={selectedFilePath}
           onSelectFile={commands.openFile}
           onPreviewFile={nav.openPreviewFromExplorer}
+          onOpenBeside={commands.openToSide}
           onExpandDir={expandDir}
           onFocusExplorer={() => commands.setFocusTarget('explorer')}
           onContextFolder={setContextFolder}

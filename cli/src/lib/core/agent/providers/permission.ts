@@ -7,7 +7,8 @@ import { stripAnsi } from "../model.ts";
 import { CODEX_PLAN, type PromptPermission, type PromptRecord } from "../prompts.ts";
 import { readPlan, showsPlan, type PlanDialog } from "./plan.ts";
 import { planMenuOpen } from "./plan-menu.ts";
-import { CLAUDE_FRAME, CLAUDE_HIDDEN_PART, CLAUDE_ROW, CLAUDE_RULE, displayWidth, isBlank, items, showsText, trimBlank, WRAP_SLACK, type Wrapped } from "./screen-text.ts";
+import { patchFiles, patchOf } from "../tool-input.ts";
+import { CLAUDE_FRAME, CLAUDE_HIDDEN_PART, CLAUDE_ROW, CLAUDE_RULE, displayWidth, isBlank, items, showsText, trimBlank, withoutSidePane, WRAP_SLACK, type Wrapped } from "./screen-text.ts";
 
 interface ShownText extends Wrapped {
   isBarred?: boolean;
@@ -18,7 +19,7 @@ type ShownCall =
   | { kind: "write"; path: string; content: string }
   | { kind: "edit"; path: string; before: string; after: string };
 
-type Shown = ShownCall | ({ kind: "plan" } & PlanDialog) | { kind: "planMenu" };
+type Shown = ShownCall | { kind: "patch"; files: Wrapped[]; subject: string; counts: string } | ({ kind: "plan" } & PlanDialog) | { kind: "planMenu" };
 
 export interface PermissionDialog {
   shown: Shown;
@@ -32,6 +33,9 @@ export interface PermissionDialog {
 /** All but the line break that does not show, or that looks like a plain space, and a space at
  * the end of a line. */
 const HIDDEN = /(?!\n)[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]|(?! )\p{Zs}| (?=\n|$)/u;
+
+/** The dialog does not show the lines of a patch, so a tab or a space at an end is no danger there. */
+const HIDDEN_IN_PATCH = /(?![\n\t])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]|(?! )\p{Zs}/u;
 
 /** The fields of each tool that Chat knows. Another one could change what the call does. */
 const COMMAND_FIELDS = ["command", "description", "timeout", "run_in_background", "sandbox_permissions"];
@@ -58,6 +62,11 @@ export function permissionOf(tool: string, input: unknown): PromptPermission | n
   if (tool === "Write" && has(WRITE_FIELDS, WRITE_FIELDS)) return { kind: "write", path: path!, content: content! };
   if (tool === "Edit" && has(EDIT_FIELDS, EDIT_FIELDS.slice(0, 3)) && !fields["replace_all"] && before) {
     return { kind: "edit", path: path!, before, after: after! };
+  }
+  if (tool === "apply_patch" && Object.keys(fields).join() === "command") {
+    const patch = patchOf(fields); // How the dialog shows a file that moves or goes away was never seen.
+    const files = patchFiles(patch ?? "");
+    return patch && files.length > 0 && !HIDDEN_IN_PATCH.test(patch) && !/^\*\*\* (Move to|Delete File): /m.test(patch) ? { kind: "patch", patch, files } : null;
   }
   if (tool === CODEX_PLAN && typeof fields["plan"] === "string") return { kind: "plan", plan: fields["plan"] };
   // A letter that does not show is no danger here: each step of the plan asks for itself.
@@ -154,9 +163,10 @@ function readClaude(lines: string[]): PermissionDialog | null {
   };
 }
 
-function readClaudePlan(lines: string[]): PermissionDialog | null {
+/** Beside a pane, a row with a bar of its own also hides the start, and the rows above it are not compared. */
+function readClaudePlan(lines: string[], needsStart: boolean): PermissionDialog | null {
   const plan = readPlan(lines);
-  return plan && { shown: { kind: "plan", ...plan }, asker: null, compact: compact(plan.rows.join("\n")), allowKey: plan.approveKey };
+  return plan && (plan.hasStart || !needsStart) ? { shown: { kind: "plan", ...plan }, asker: null, compact: compact(plan.rows.join("\n")), allowKey: plan.approveKey } : null;
 }
 
 interface ClaudeTitle {
@@ -294,21 +304,50 @@ function readCodex(lines: string[], rawLines: string[]): PermissionDialog | null
   };
 }
 
-function linesOf(rawScreen: string): { lines: string[]; rawLines: string[] } {
-  const rawLines = rawScreen.trimEnd().split("\n");
-  return { rawLines, lines: rawLines.map((line) => stripAnsi(line).trimEnd()) };
+const CODEX_PATCH_TITLE = "Would you like to make the following edits?";
+const CODEX_PATCH_TITLE_START = "  Would you like to make the";
+const CODEX_PATCH_TEXT = "Description: Apply proposed file edits";
+const CODEX_PATCH_FILE = /^ {2}Destination:( |$)/;
+
+const CODEX_SUMMARY = /^• (?:Edited|Added) (.+) \((\+\d+ -\d+)\)$/;
+
+/** It names the files, not their lines. The text above it says how many lines change. */
+function readCodexPatch(lines: string[], rawLines: string[]): PermissionDialog | null {
+  const end = readCodexEnd(lines);
+  const start = lines.findIndex((line) => line.startsWith(CODEX_PATCH_TITLE_START));
+  if (!end || start === -1 || lines.some((line, i) => i > start && line.startsWith(CODEX_PATCH_TITLE_START))) return null;
+  const block = lines.slice(start, end.rowsStart);
+  const [title, body = [], ...others] = blocksOf(block);
+  const firstFile = body.findIndex((line) => CODEX_PATCH_FILE.test(line));
+  const files = firstFile === -1 ? null : items(body.slice(firstFile), CODEX_PATCH_FILE);
+  if (joined(title!) !== CODEX_PATCH_TITLE || joined(body.slice(0, Math.max(firstFile, 0))) !== CODEX_PATCH_TEXT) return null;
+  if (!files || others.length > 0 || end.footer !== CODEX_FOOTER || !body.every((line) => /^ {2}\S/.test(line))) return null;
+  const summary = CODEX_SUMMARY.exec(lines.slice(0, start).findLast((line) => line.startsWith("• ")) ?? "");
+  if (!summary) return null;
+  const [, subject, counts] = summary as unknown as [string, string, string];
+  const limit = Math.max(...rawLines.map((raw) => displayWidth(stripAnsi(raw)))) - 2 - WRAP_SLACK;
+  return {
+    compact: compact(block.join("\n")), asker: null, allowKey: "y",
+    shown: { kind: "patch", subject, counts, files: files.map((rows) => ({ rows: rows.map((line) => line.slice(2)), limit })) },
+  };
+}
+
+function linesOf(rawScreen: string, providerId: string): { lines: string[]; rawLines: string[]; isCut: boolean } {
+  const screen = rawScreen.trimEnd().split("\n");
+  const rawLines = providerId === "claude" ? withoutSidePane(screen) : screen;
+  return { rawLines, lines: rawLines.map((line) => stripAnsi(line).trimEnd()), isCut: rawLines !== screen };
 }
 
 export function asksPermission(rawScreen: string, providerId: string): boolean {
-  const { lines } = linesOf(rawScreen);
+  const { lines } = linesOf(rawScreen, providerId);
   return providerId === "claude" ? asksClaude(lines) : providerId === "codex" && asksCodex(lines);
 }
 
 export function readPermission(rawScreen: string, providerId: string): PermissionDialog | null {
-  const { lines, rawLines } = linesOf(rawScreen);
-  if (providerId === "claude") return readClaude(lines) ?? readClaudePlan(lines);
+  const { lines, rawLines, isCut } = linesOf(rawScreen, providerId);
+  if (providerId === "claude") return readClaude(lines) ?? readClaudePlan(lines, isCut);
   if (providerId !== "codex") return null;
-  return planMenuOpen(lines) ? { shown: { kind: "planMenu" }, asker: null, compact: "", allowKey: "1" } : readCodex(lines, rawLines);
+  return planMenuOpen(lines) ? { shown: { kind: "planMenu" }, asker: null, compact: "", allowKey: "1" } : readCodex(lines, rawLines) ?? readCodexPatch(lines, rawLines);
 }
 
 export function showsPermission(
@@ -317,6 +356,12 @@ export function showsPermission(
   if ((asker !== null) !== (agentType !== undefined) || (asker?.type !== undefined && asker.type !== agentType)) return false;
   if (shown.kind === "planMenu") return permission.kind === "plan" && permission.path === undefined;
   if (shown.kind === "plan" || permission.kind === "plan") return shown.kind === "plan" && permission.kind === "plan" && showsPlan(shown, permission);
+  if (shown.kind === "patch" || permission.kind === "patch") {
+    if (shown.kind !== "patch" || permission.kind !== "patch") return false;
+    const files = permission.files.map((file) => resolve(cwd, file));
+    const isNamed = files.length === 1 ? resolve(cwd, shown.subject) === files[0] : shown.subject === `${files.length} files`;
+    return isNamed && shown.counts === countsOf(permission.patch) && showsFiles(shown.files, files);
+  }
   if (shown.kind === "command" && permission.kind === "command") {
     const { command, description } = permission;
     if (allowKey === "1") {
@@ -335,10 +380,21 @@ export function showsPermission(
     && before.slice(0, at) + permission.after + before.slice(at + permission.before.length) === after;
 }
 
+const countsOf = (patch: string): string =>
+  `+${patch.match(/^\+/gm)?.length ?? 0} -${patch.match(/^-/gm)?.length ?? 0}`;
+
+/** In any order: each file has one row of its own, and each row one file. */
+function showsFiles(shown: Wrapped[], files: string[]): boolean {
+  const rowsOf = files.map((file) => shown.flatMap((rows, i) => (showsText(rows, `Destination: ${file}`) ? [i] : [])));
+  return shown.length === files.length && rowsOf.every((rows) => rows.length === 1) && new Set(rowsOf.flat()).size === files.length;
+}
+
 /** False only when the dialog is surely not for this request: spaces and the place of a text do
  * not count, and a text can have the words of a dialog in it. Two changes of one file can look
  * the same, so there only the name counts. */
 export function couldShow(dialog: PermissionDialog, permission: PromptPermission): boolean {
-  const texts = permission.kind === "command" ? [permission.command, permission.description ?? ""] : [basename(permission.path ?? "")];
+  const texts = permission.kind === "command" ? [permission.command, permission.description ?? ""]
+    : permission.kind === "patch" ? permission.files.map((file) => basename(file))
+    : [basename(permission.path ?? "")];
   return texts.every((text) => dialog.compact.includes(compact(text)));
 }

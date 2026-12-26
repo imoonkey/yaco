@@ -421,6 +421,23 @@ blank lines reads as empty.
 
 The side question of Claude (`/btw`) leaves the box of the main chat on the screen. Its last row, "esc to go back · ctrl+x …" or "esc to stop · ctrl+x …", tells that it has the keys: the box then counts as away.
 
+### Model and effort
+
+`yaco agent model <name>` lists the models that `/model` shows and the efforts; with `--set <model> --effort <effort>` it chooses one **for this session only**. It works the menu of the TUI (`providers/model-menu.ts`, `choose-model.ts`), because no file or flag changes a session that runs.
+
+| Key | Claude | Codex |
+|---|---|---|
+| a digit, or Enter on a model | makes it the default of all new sessions: never sent | Enter opens the efforts and changes nothing |
+| Enter on an effort | | makes it the default: never sent. On the effort that the session has, the menu offers no `s`, and yaco closes it |
+| `s` | for this session | for this session, on an effort |
+
+- The menu of Claude has two forms, for the same version: a row names the model ("Haiku 5.5"), or only its family with the model in the detail ("Haiku  Haiku 5.5 · …"). yaco names the model in both.
+- Arrows go to the row and to the effort. After each key a new look must show the next known state of the menu, and the session must be idle. Else no key follows, and the answer is a CONFLICT.
+- Codex applies a model with a single effort at once, as the default. Its menu does not say which one that is, so yaco takes the number of efforts from `~/.codex/models_cache.json`, and refuses the choice when it has one or is not known.
+- "Switch model?" of Claude gets its Enter only when both of its texts name the chosen model and the cursor is on "Yes".
+- A model or effort that the menu does not have closes the menu with Escape. Not offered: "More models", "More reasoning…", "Persistent" and "Default (recommended)", which is another row too.
+- A look at the menu leaves "Kept model as …" in the log of Claude. So the rows are kept for 24 h in `<YACO_HOME>/cache/models-<provider>.json`, for all sessions. A model that is new after an update or a change of account can be missing for so long, and a list that was read in a narrow pane can be without details; one that is gone is refused.
+
 ## Composer
 
 `providers/composer.ts` tells what a message can name: `readComposer(provider, cwd)` gives `{skillPrefix, filePrefix, commands, skills, builtins}`, or null for a provider without rules. A test fails if a registered provider has none.
@@ -457,16 +474,19 @@ So `send` pastes the text and one space, then one path at a time, and waits for 
 
 Both logs have the marks in the text of the message.
 
-### Pictures of a prompt
+### One record
 
-A `user` item has `images`, the count of its pictures. `readChatImage(session, {logId, offset, index})` in `transcript-image.ts` gives one, by the offset in the key of the item, and null when the log of this session has none there. It reads no other file.
+`transcript-record.ts` reads one record of the log of a session, or of one of its subagents (`agent`), by the offset in the key of an item. It gives null when that log has no record there, and reads no other file. A record above 32 MB is refused: to parse it holds the event loop.
 
-| Log | Where the picture is |
-|---|---|
-| Claude | in the record of the prompt, or of the queued prompt, as base64. The TUI can have made it smaller |
-| Codex | in the message to the model (`input_image`), the record before the `UserMessage` item. That item has only the path of a temporary file, which is not read |
+- `readChatText` gives all of an input, an output or a diff that a page has cut (`isCut`). `whole` in `transcript-diff.ts` parses the record without the limits.
+- `readChatImage` (`transcript-image.ts`) gives a picture. `images` of a `user`, a `tool_result` or a `pictures` item is their count.
 
-The search for Codex goes back to the `UserMessage` before it, 32 MB at most. A record of Claude above 32 MB is refused: to parse it holds the event loop.
+| Log | Picture of a prompt | Picture that the agent read |
+|---|---|---|
+| Claude | in the record of the prompt, or of the queued prompt, as base64. The TUI can have made it smaller | in the record of the result, when it has only one result |
+| Codex | in the message to the model (`input_image`), the record before the `UserMessage` item. That item has only the path of a temporary file, which is not read | in the output of the call: a `pictures` item with all of them, after the `ImageView` items. Codex logs those as the reads end, so nothing says which picture is of which file, and the item does not say it either |
+
+Each search for Codex reads 32 MB at most.
 
 ## Chat Transcript
 
@@ -553,7 +573,7 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 | `user` starting `<task-notification>` | `notice` with its `<summary>`; of a subagent also a `subagent_state`, and `finished` with the `callId` when it is done |
 | `user` starting `[Request interrupted by user` | `interrupted` |
 | `user` `tool_result` block | `tool_result`; with `diff` when `toolUseResult.structuredPatch` has hunks. A new file (`type` `create`) has its content as added lines. `exitCode` when the first line of an error is "Exit code N". With `toolUseResult.agentId`, `.resumedAgentId`, or `.task_type` `local_agent` (a `TaskStop`) also a `subagent_state` |
-| `assistant` `tool_use` block of `Bash` | `tool` with the `description` as `summary` and `isDescribed`, else with the command without a `cd` before it |
+| `assistant` `tool_use` block of `Bash` | `tool` with the `description` as `summary` and `isDescribed`, else with the command without the `cd`, variables and `set` before it (`command-summary.ts`) |
 | `assistant` `tool_use` block of `Agent` (old name `Task`) | `subagent` in place of `tool` |
 | `assistant` `text` / `tool_use` / `thinking` block | `assistant` / `tool` / `assistant` when the record has `thinkingDisplay: "updates"` (the text that the terminal shows between tool calls), else `thought`; none without text, which is most of it. With `isApiErrorMessage`, text is a `notice` with `isError`. `AskUserQuestion` gives only the formatted question as `assistant`, and its result an `info` "question → answer" for each question. `ExitPlanMode` gives the plan as `assistant`, and its result an `info` "Plan approved". A result with the words of a user who refused a call also gives an `info` "Refused: …" |
 | `attachment` / `queued_command` | as a `user` record with that text; an `origin` of kind `peer` gives `agent`, another one with `isMeta` none. A message taken up mid-turn is logged **only** here; one that waits for the end of the turn is logged only as `user` |
@@ -565,7 +585,7 @@ directory walk stops at the newest match (0.3–2 ms for a session of the last w
 | `system` / `turn_duration` | `turn_end` |
 | `attachment` / `read_truncation_notice` | `info` with the lines that were read |
 
-**Codex records** (`event_msg` only; `response_item` repeats them with injected context).
+**Codex records** (`event_msg`; `response_item` repeats them with injected context, and only its pictures are read).
 A call is logged when it is complete, so each `tool` has a `tool_result`, if only an empty one.
 
 | Record | Items |
@@ -574,13 +594,14 @@ A call is logged when it is complete, so each `tool` has a `tool_result`, if onl
 | `item_completed` / `Reasoning` | `thought` with its summary; none without one |
 | `item_completed` / `CommandExecution` | `tool` (run, without the `bash -lc` wrapper) + `tool_result` with `exitCode` and `durationMs`; error if the exit code is not 0. A declined one has no output or code: its text is the status |
 | `item_completed` / `FileChange` | `tool` (edit; file names) + `tool_result` with one `diff` of all files, each under a heading; for several files, `files` has the counts of each. An added or deleted file counts all its lines |
-| `item_completed` / `McpToolCall`, `Extension`, `ImageView`, `CollabAgentToolCall` | `tool` + `tool_result`. The data of a generated picture is left out; its path is an argument |
+| `item_completed` / `McpToolCall`, `Extension`, `ImageView`, `CollabAgentToolCall` | `tool` + `tool_result`. The data of a generated picture is left out; its path is an argument. A `web.search` is `WebSearch`, `WebFetch` or `Find in page` by its action; one that does not say what it did has the title of its first result. A completed `wait` gives nothing: the rows of the subagents say it |
 | `item_completed` / `ContextCompaction` | `notice` "Conversation compacted" |
 | `item_completed` / `SubAgentActivity` | `started`: `subagent` and `subagent_state`; `completed`, `interrupted`, `interacted`: `subagent_state` |
 | `item_completed` / another type | `info` "Not shown: <type>" |
 | `task_complete` | of a failed turn a `notice` with `error.message` and `isError`; `turn_end` when it has `duration_ms` |
 | `turn_aborted` | `interrupted` when that is the reason, else `notice` |
 | `error` | `notice` with the message and `isError` |
+| `response_item` / `custom_tool_call_output`, `function_call_output` with `input_image` | `pictures` with their number |
 | `user_message`, `agent_message`, `context_compacted`, `exec_command_end`, `patch_apply_end`, `web_search_end` | up to the first builds of Codex 0.147, as the item of today. No record is logged in both forms. From 0.129 on, a command of that time is only in a `response_item` and is not shown. A turn that was taken back (`thread_rolled_back`) stays |
 
 A path can be a `file:` URL; items have the plain path. Every other record gives none:
@@ -662,19 +683,19 @@ records change, the newest last. An absent field did not change. The rules are i
   `left` is the percent that the TUI shows, and is null when the window is not known.
 - `mode` is `{ text, tone }` with the words of the TUI. It is null for the default mode, and
   after a resume until the first prompt.
-- `place` is `{ path, branch }`, and `background` is a count for each kind. Each is null when
+- `place` is `{ path, branch }`, `background` is a count for each kind, and `running` says for each task what it is: `{kind, description?, command?}`. Each is null when
   it is not known. `process` names the process of the agent: a caller that holds a page of
   another one drops its `mode`. `compacting` says that a compaction runs. These are as they are at the read, so the newest page and
   each poll have them, and an older page has not.
 
 | | Claude | Codex |
 |---|---|---|
-| model, effort | `assistant` record: `message.model` ("Opus 5.6"), `effort` | `turn_context` |
+| model, effort | `assistant` record: `message.model` ("Opus 5.6"), `effort`. After a change by hand: the answer of `/model` or `/effort` | `turn_context`. After a change by hand: `thread_settings_applied` |
 | used | input + cache creation + cache read tokens of `message.usage` | `total_tokens` of `last_token_usage` in `token_count` |
 | window | the auto-compact window in `~/.claude/settings.json`: `modelSettings.<model id>.autoCompactWindow`, else `autoCompactWindow`. A value below 100,000 counts as not set. The log does not have it | `model_context_window` in `token_count`, the effective value of the session |
 | left | `1 - used / window` | the same after 12,000 tokens are taken from both: the TUI counts a new session as 100% |
 | compact | `compact_boundary` makes the number null | `compacted` makes the number null; a `token_count` with the new one follows |
-| mode | `permissionMode` of a prompt, and of a `permission-mode` record after a change during a turn. `bypassPermissions` "bypass permissions on", `dontAsk` "don't ask on", `acceptEdits` "accept edits on", `auto` "auto mode on", `plan` "plan mode on" | `sandbox_policy.type` of `turn_context`: `danger-full-access` "Full Access", `read-only` "Read Only". The footer of the TUI names the sandbox too, whatever the approval policy |
+| mode | `permissionMode` of a prompt, and of a `permission-mode` record after a change during a turn. `bypassPermissions` "bypass permissions on", `dontAsk` "don't ask on", `acceptEdits` "accept edits on", `auto` "auto mode on", `plan` "plan mode on". A change by Shift+Tab is only in the footer until the next prompt (`shownMode`) | `sandbox_policy.type` of `turn_context`: `danger-full-access` "Full Access", `read-only` "Read Only"; the plan mode, "Plan mode", comes before both. After a change by hand: `thread_settings_applied`. The footer of the TUI names the sandbox too, whatever the approval policy |
 | folder | `cwd` of each record: a `cd` of the agent changes it | `cwd` of `turn_context`: a `cd` in a command does not change it |
 
 **Folder and branch.** `providers/session-place.ts` reads the branch from `.git` (a folder,

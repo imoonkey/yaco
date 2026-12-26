@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'fs'
 import { readFile } from 'fs/promises'
 import { setTimeout as sleep } from 'timers/promises'
+import { uptime } from 'os'
 import { join } from 'path'
 import { AGENT_SESSIONS_DIR, TMUX_NEW_SESSION_TIMEOUT_MS } from './constants'
 import { emitRefresh } from './notify'
@@ -286,10 +287,30 @@ async function nextShellSessionName(): Promise<string> {
 /** The sessions of the tmux server, or null when it does not tell. */
 async function listTmuxSessions(): Promise<TmuxSession[] | null> {
   const result = await tmux(LIST_SESSIONS)
-  if (result.status === 0) return parseSessions(result.stdout)
+  if (result.status === 0) {
+    const sessions = parseSessions(result.stdout)
+    lastCount = sessions.length || lastCount
+    return sessions
+  }
   if (result.status === 1) return [] // No server.
   console.warn(`[terminal] tmux list-sessions failed: ${result.error?.message ?? result.stderr.trim()}`)
   return null
+}
+
+/** Of the last tmux server that had sessions. */
+let lastCount = 0
+/** A session gets its time before the tmux server that it founds. */
+const FOUNDING_MS = 10_000
+/** A recovery of 80 agents takes 5 to 20 minutes, and up to an hour when it waits for memory. */
+const COME_BACK_MS = 60 * 60_000
+
+/** For a session that is gone: its tmux server or the machine ended, so something can bring it
+ * back. A tmux server also ends with its last session: with several of them it did not. */
+export async function wasLost(createdAt: number): Promise<boolean> {
+  const { status, stdout } = await tmux(['display-message', '-p', '#{start_time}'])
+  if (status !== 0) return lastCount > 1 || createdAt < Date.now() - uptime() * 1000
+  const startedAt = Number(stdout) * 1000
+  return createdAt + FOUNDING_MS < startedAt && Date.now() - startedAt < COME_BACK_MS
 }
 
 /** An agent that the user started in a shell has a row of its own, if it is in a project. */

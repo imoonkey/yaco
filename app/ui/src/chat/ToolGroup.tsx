@@ -1,9 +1,12 @@
-import { memo, type ReactNode } from 'react'
+import { Fragment, memo, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { formatDuration } from './duration'
 import { candidates, folderIn, shownPath, type ChatPlace } from './filePaths'
 import { MarkdownText } from './MarkdownText'
 import { DiffCounts, ToolDiff } from './ToolDiff'
+import { ToolText } from './ToolText'
+import { ImageStrip } from './ImageStrip'
+import { chatImageUrl, type ChatLogRef } from '../hooks/useApi'
 import { callsOf, exitCodeOf, offsetOf, toolGroupLabel, type ToolCall, type ToolStep } from './transcript'
 
 /** By step, and above the groups: an older page can extend a group at its top, and the row that
@@ -23,6 +26,7 @@ const RUNNING = <span className="shrink-0" style={{ color: 'var(--sol-status-act
 interface DetailProps {
   /** A call from this offset on can still get a result. */
   pendingFrom: number
+  log: ChatLogRef | null
   place?: ChatPlace
   renderIn: (folder?: string | null) => (markdown: string) => string
 }
@@ -36,7 +40,7 @@ type ToolGroupProps = {
 const runs = (step: ToolStep, running: ReadonlySet<string>): boolean => 'tool' in step && running.has(step.tool.callId)
 
 const sameStep = (a: ToolStep, b: ToolStep): boolean =>
-  ('tool' in a && 'tool' in b ? a.tool === b.tool && a.result === b.result : keyOf(a) === keyOf(b))
+  ('tool' in a && 'tool' in b ? a.tool === b.tool && a.result === b.result && a.pictures?.length === b.pictures?.length : keyOf(a) === keyOf(b))
 
 /** The steps are collected again for each new item of the list; their items stay. */
 function sameGroup({ steps: a, running: ranBefore, ...before }: ToolGroupProps, { steps: b, running, ...after }: ToolGroupProps): boolean {
@@ -63,17 +67,19 @@ export const ToolGroup = memo(function ToolGroup({ steps, running, disclosures, 
       )}
     >
       {only
-        ? <StepDetail step={only} {...detail} />
+        ? <><StepDetail step={only} {...detail} />{'tool' in only && <SeenPictures call={only} log={detail.log} />}</>
         : steps.map(step => (
-          <Disclosure
-            key={keyOf(step)}
-            testId="chat-tool-call"
-            ids={[stepId(step)]}
-            disclosures={disclosures}
-            label={<StepLabel step={step} running={runs(step, running)} place={detail.place} />}
-          >
-            <StepDetail step={step} {...detail} />
-          </Disclosure>
+          <Fragment key={keyOf(step)}>
+            <Disclosure
+              testId="chat-tool-call"
+              ids={[stepId(step)]}
+              disclosures={disclosures}
+              label={<StepLabel step={step} running={runs(step, running)} place={detail.place} />}
+            >
+              <StepDetail step={step} {...detail} />
+            </Disclosure>
+            {'tool' in step && <SeenPictures call={step} log={detail.log} />}
+          </Fragment>
         ))}
     </Disclosure>
   )
@@ -149,8 +155,8 @@ function Summary({ text }: { text: string }) {
   return <span className="chat-closed-only min-w-0 truncate text-ui-sm" style={{ color: 'var(--sol-text-faint)', fontFamily: 'var(--font-mono)' }}>{text}</span>
 }
 
-function Disclosure({ ids, disclosures, label, testId, children }: {
-  ids: string[]; disclosures: Disclosures; label: ReactNode; testId: string; children: ReactNode
+export function Disclosure({ ids, disclosures, label, testId, children }: {
+  ids: string[]; disclosures: Disclosures; label: ReactNode; testId: string; children?: ReactNode
 }) {
   const open = ids.some(id => disclosures.open.has(id))
   return (
@@ -167,25 +173,25 @@ function Disclosure({ ids, disclosures, label, testId, children }: {
         />
         {label}
       </button>
-      {open && <div className="pl-[18px]">{children}</div>}
+      {open && children && <div className="pl-[18px]">{children}</div>}
     </div>
   )
 }
 
-function StepDetail({ step, pendingFrom, place, renderIn }: { step: ToolStep } & DetailProps) {
+function StepDetail({ step, pendingFrom, log, place, renderIn }: { step: ToolStep } & DetailProps) {
   return (
     <div className="flex flex-col gap-1.5 pt-1 pb-2">
       {'thought' in step
         ? <MarkdownText text={step.thought.text} render={renderIn(step.thought.folder)} />
-        : <CallDetail call={step} pending={offsetOf(step.tool) >= pendingFrom} place={place} />}
+        : <CallDetail call={step} pending={offsetOf(step.tool) >= pendingFrom} log={log} place={place} />}
     </div>
   )
 }
 
-function CallDetail({ call, pending, place }: { call: ToolCall; pending: boolean; place?: ChatPlace }) {
+function CallDetail({ call, pending, log, place }: { call: ToolCall; pending: boolean } & Pick<DetailProps, 'log' | 'place'>) {
   const { tool, result } = call
   const exitCode = exitCodeOf(call)
-  const diff = result?.diff
+  const { diff, images = 0 } = result ?? {}
   const facts = [
     exitCode !== undefined && `exit ${exitCode}`,
     result?.durationMs !== undefined && formatDuration(result.durationMs),
@@ -193,15 +199,24 @@ function CallDetail({ call, pending, place }: { call: ToolCall; pending: boolean
   return (
     <>
       {tool.path && <FilePath path={tool.path} folder={tool.folder} place={place} />}
-      {diff && <ToolDiff diff={diff} />}
-      {!diff && tool.input && tool.input !== tool.path && <pre className="chat-tool-text" aria-label="Input">{tool.input}</pre>}
+      {diff && <ToolDiff diff={diff} path={tool.path} log={log} itemKey={result!.key} />}
+      {!diff && tool.input && tool.input !== tool.path && <ToolText label="Input" text={tool.input} isCut={tool.isCut} log={log} itemKey={tool.key} />}
       {facts && <span className="text-ui-sm" style={{ color: 'var(--sol-text-faint)' }}>{facts}</span>}
       {!result && <span className="text-ui-sm" style={{ color: 'var(--sol-text-faint)' }}>{pending ? 'No result yet' : 'No result'}</span>}
-      {result && (!diff || result.isError) && (
-        <pre className="chat-tool-text" aria-label="Result" data-error={result.isError || undefined}>{result.text || '(no output)'}</pre>
+      {result && (!diff || result.isError) && (result.text || (images === 0 && tool.name !== 'View image')) && (
+        <ToolText label="Result" text={result.text} isCut={result.isCut} isError={result.isError} log={log} itemKey={result.key} />
       )}
+      {result && <Pictures log={log} itemKey={result.key} images={images} />}
     </>
   )
+}
+
+function Pictures({ log, itemKey, images }: { log: DetailProps['log']; itemKey: string; images: number }) {
+  return log && images > 0 ? <ImageStrip urls={Array.from({ length: images }, (_, i) => chatImageUrl(log, itemKey, i))} /> : null
+}
+
+function SeenPictures({ call: { pictures }, log }: { call: ToolCall; log: DetailProps['log'] }) {
+  return pictures?.map(({ key, images }) => <div key={key} className="pt-1 pb-2"><Pictures log={log} itemKey={key} images={images} /></div>)
 }
 
 function FilePath({ path, folder, place }: { path: string; folder?: string | null; place?: ChatPlace }) {

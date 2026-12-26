@@ -99,7 +99,7 @@ An event with no turn id, with one that does not match `[A-Za-z0-9_-]{1,100}`, o
 ${YACO_HOME:-~/.yaco}/running/<handle>/<turn>.<call>.json    { id, tool, detail, startedAt }
 ```
 
-One small file for each call that runs, written by the same hooks (`live-store.ts`) and read by `readLiveTurn` (`live.ts`). `id` is the id of the call in the provider log. `detail` is its command, file, pattern or query in one line of at most 300 characters; for a patch of Codex, the files in it. It comes from a list of known fields (`tool-input.ts`), because another field can hold content, such as the keys that Codex types into a process.
+One small file for each call that runs, written by the same hooks (`live-store.ts`) and read by `readLiveTurn` (`live.ts`). `id` is the id of the call in the provider log. `detail` is its command, file, pattern or query in one line of at most 300 characters; for a patch of Codex, the files in it. A command is without the `cd`, the variables and the `set` before it (`commandSummary`); one with a `$(…)` stays, because that can be the work. It comes from a list of known fields (`tool-input.ts`), because another field can hold content, such as the keys that Codex types into a process.
 
 | Event | Action |
 |---|---|
@@ -117,10 +117,10 @@ One small file for each call that runs, written by the same hooks (`live-store.t
 ### Background work
 
 ```
-${YACO_HOME:-~/.yaco}/running/<handle>/background.json    { createdAt, logId, isComplete, tasks: [{ id, kind, since: { size, time } }] }
+${YACO_HOME:-~/.yaco}/running/<handle>/background.json    { createdAt, logId, isComplete, tasks: [{ id, kind, since: { size, time }, description?, command? }], refused? }
 ```
 
-The shells, monitors and subagents that Claude runs in the background. The hooks tell what starts, and the log tells what ends. So the hooks keep a list (`background-store.ts`), and a reader takes from it what has its end in the log (`readBackground`, `background.ts`). `since` is the size of the log and the time when the task was known to run. The reader looks from 2 MB before that size, because a hook runs a moment after its event; for an agent, which can end more than once, the time says whether an end is the last one.
+The shells, monitors and subagents that Claude runs in the background, and the [shells of Codex](#shells-of-codex). The hooks tell what starts, and the log tells what ends. So the hooks keep a list (`background-store.ts`), and a reader takes from it what has its end in the log (`readBackground`, `background.ts`). `since` is the size of the log and the time when the task was known to run. The reader looks from 2 MB before that size, because a hook runs a moment after its event; for an agent, which can end more than once, the time says whether an end is the last one.
 
 | Event | Action |
 |---|---|
@@ -133,10 +133,24 @@ The shells, monitors and subagents that Claude runs in the background. The hooks
 
 The end is an enqueued `<task-notification>` with the id and a `<status>` (`completed`, `failed`, `killed`, `stopped`), or with the event `[Monitor expired after <time> with <n> events delivered`. Claude logs it at once, also during a turn and when the user stops the task.
 
-- **It is not known, and the reader gives null,** when the file is of another process (`createdAt`) or another log (`logId`), when the list is not complete, when more than 4 MB were logged since, or when the file cannot be read.
+- **It is not known, and the reader gives null,** when the file is of another process (`createdAt`) or another log (`logId`), when the list is not complete, when more than 4 MB (Codex: 6 MB) were logged since, or when the file cannot be read.
 - A subagent that ended stays in the list, 50 at most, because it can wake up. The next `Stop` sets its `since` to null. Its first event is the next tool call: until then it is not counted.
-- Not counted: workflows, teammates, cloud sessions, MCP tasks and timers. Codex tells nothing of its background terminals to its hooks, and logs a command only at its end.
-- It is written under the state lock and is no part of the state file, for the same reasons as the running tools. It has no command or output of a task.
+- Not counted: workflows, teammates, cloud sessions, MCP tasks and timers.
+- It is written under the state lock and is no part of the state file, for the same reasons as the running tools. `description` and `command` are those of the agent, 300 characters at most; it has no output of a task.
+
+#### Shells of Codex
+
+Codex leaves a command that takes long in the background, and a command also goes on after a Stop of the user. No hook tells either, and none tells the end after the turn; the log has a `CommandExecution` with the id of the call at the end. So `nextCodexFile` holds each command from its start:
+
+| Event | Action |
+|---|---|
+| `PreToolUse` of `Bash` | add the call |
+| `PostToolUse` of `Bash` | remove it |
+| `UserPromptSubmit`, `Stop` | remove what has its end in the log, and set `since` to now, so that no reader looks far back. With more than 32 MB since then all are dropped |
+| `Stop` | a call that a hook of the user refused has no `PostToolUse` and no record. So `refused` is what the list has more than the terminal says ("2 background terminals running", `codex-terminals.ts`), and the reader takes it off. Behind a dialog or in a narrow pane the terminal says nothing, and `refused` stays. Nothing says which call it was, so the list behind the count can have more rows than the count: one for each refused call |
+| an event of a subagent | nothing: its commands are in its own log |
+
+`readBackground` does not count the running tools of the open turn, which the working row shows. After a Stop of the user the status is late by some seconds, so a `turn_aborted` of that turn in the log ends it here too.
 
 ### Live text
 
@@ -252,7 +266,7 @@ The authoritative runtime view. This is the **single source of runtime truth**. 
 - On bootstrap death, exits non-zero (no phantom state)
 - `--json` binds only before `--`. `--name`, `--wait` and `--timeout-ms` bind at any place. All other tokens go to the provider CLI as they are
 
-### `yaco agent list [--all] [--path <path>] [--reconcile] --json`
+### `yaco agent list [--all] [--path <path>] [--children [<handle>]] [--reconcile] --json`
 
 - Collection view of live sessions. Default scope is the cwd subtree; `--all` spans every project; `--path <path>` scopes to an explicit subtree. `--all` and `--path` are mutually exclusive — passing both exits non-zero (`USAGE`).
 - **Default is a PURE READ.** It resolves each session read-only (`resolveSession`): liveness check (for the dead/visible verdict only), state read, capture-based status refinement **for display**, and in-memory metadata backfill. It **never** deletes a state file and **never** persists a status/backfill correction. Confirmed-dead sessions are filtered out of the returned rows, but their files are left untouched.
@@ -260,6 +274,7 @@ The authoritative runtime view. This is the **single source of runtime truth**. 
 - **GC is socket-safe.** tmux answers for one socket only and yaco pins none, so a `list` whose `$TMUX` points at the wrong tmux server would see every live session as "dead". Even under `--reconcile`, deletion is gated on `confirmedDead()` = tmux reports gone **AND** the recorded PID is not running (`isProcessAlive`, a socket-independent `process.kill(pid, 0)` probe). A live process is never GC'd, regardless of which socket the caller can see. The pure default never deletes at all.
 - Returns an array of `AgentSessionRow` (not raw state): each row adds the resolved `project`/`projectPath` (longest-prefix match against the project registry; basename fallback for unregistered paths) to the session fields, and passes through valid `spawnedBy`/`parentSession`. Text mode renders a `name  status  project  NN% left` table; a `blocked` row ends with what it asks (`blockReason` and `notice`), and `status` has it in the line `asks:`. With `--all` the text also has each tmux session that is neither an agent nor a shell of the app, as `not managed`; `--json` does not, so each of its rows is an agent.
 - **`contextLeft`** is the percent of the context that is left, the same number as `tokens.left` of the chat ([providers.md](providers.md#session-state)). It is absent when the log does not say it: before the first answer, after a compact until the next one, and for Claude without a window in the settings. `list --reconcile` does not read it.
+- **`--children [<handle>]`** has the sessions that this one started (`isParentOf`), in each folder; without a handle, those of the calling agent. It excludes the other flags. An idle row also has `background`, the count of [what still runs](#background-work): `{}` is nothing, and it is absent when nobody knows (Codex). The text shows the time in the status, `contextLeft`, `background` ("nothing runs" for `{}`) and the first 200 characters of `notice`.
 - **Row order is ascending by `name`** and is part of the contract, not an accident of the directory read. -> See: [architecture.md#read-ordering](architecture.md#read-ordering).
 - Projection is the pure `toSessionRow` helper exported from `yaco-cli/core/agent` and shared with the app server's hot state-file reads. The resolvers (`resolveSession`/`reconcileSession`) are **not** exported from the core package — they stay CLI-only so the app never pulls liveness/GC into its hot read path.
 
@@ -341,6 +356,11 @@ the time of now. Start it without a prompt, then `send --wait`.
 3. Each other one gets one message through the [send guard](#send-guard), marked as from `yaco-app`, or from the agent that calls. It is no message of the user, so `userAt` stays.
 
 One that fails does not stop the others: `CONFLICT` with `{continued, failed: [{handle, error}]}`. A session that was restored from its log has no reason any more, so `--all` leaves it out. Too early is harmless: the session stops again with the same reason. When the reset is near, Claude shows no menu and goes on by itself at that time.
+
+### `yaco agent take-back`
+
+- `yaco agent take-back <name> --stdin` (Claude only: a blank line ends the box of Codex, so its text is never surely known) empties the input box when it holds exactly the text on stdin, each space of it too, line by line with Ctrl+U, and never presses Enter. The prompt of a turn that was stopped before its first output is there again, and no hook tells that this turn is over: so the session is idle after it, with `idleReason: interrupted`. Any other text, or a dialog, gets no key and a CONFLICT.
+- `--waiting` first presses Up, which brings all messages that wait into the box. It does so only when the queue in the log (`queue-operation`) is exactly that text, and the box is empty and offers it. The turn goes on. Claude can take the messages just before the key, and the key then brings a copy from its history. So the log must say that they came back (`popAll`). When it says that all left another way, the command empties the box of the copy and gives a CONFLICT. When it says neither for 3 s, or that only some came back, the box stays as it is and the error is a TIMEOUT with `unknown`. After they came back, each problem with the box, such as a dialog, is that error too: the messages are out of the queue, and only the terminal has them.
 
 ### `yaco agent interrupt`
 

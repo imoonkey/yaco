@@ -40,11 +40,10 @@ async function isReadAndNew({ handle, statusEnteredAt = "" }: SessionState): Pro
   return isRead && Date.now() - Date.parse(statusEnteredAt) < READ_STAYS_MS;
 }
 
-/** Claude tells what it runs in the background, Codex does not. */
+/** Null of Claude can hide work. Null of Codex is a session that no hook has told yet. */
 async function hasBackgroundWork(session: SessionState): Promise<boolean> {
-  if (session.provider !== CLAUDE_IDENTITY.id) return false;
   const { background } = await readLastTurn(session);
-  return background === null || Object.keys(background).length > 0;
+  return background === null ? session.provider === CLAUDE_IDENTITY.id : Object.keys(background).length > 0;
 }
 
 /** One that cannot be read counts too. */

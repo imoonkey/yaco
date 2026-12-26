@@ -5,8 +5,12 @@ import { act, cleanup, render, renderHook } from '@testing-library/react'
 const signals = vi.hoisted(() => new Map<string, () => void>())
 vi.mock('../../hooks/useSSE', () => ({ readFailed: () => {}, useSSERefresh: (channel: string, refresh: () => void) => { signals.set(channel, refresh) }, addSSEListener: () => () => {} }))
 
+vi.mock('../../lib/offerCopy', () => ({ offerCopy: vi.fn() }))
+
 import { toast } from 'sonner'
+import { offerCopy } from '../../lib/offerCopy'
 import type { AgentSession } from '../../types'
+import { updateChatSession } from '../../chat/sessionStore'
 import { compareKey, useCompareState } from '../compareState'
 import { WorkspaceProvider, type WorkspaceProviderProps } from '../WorkspaceProvider'
 import { useWorkspaceCommands, useWorkspaceEditorBuffers, useWorkspaceSelection, type WorkspaceCommands } from '../context'
@@ -112,6 +116,18 @@ it('an opened file asks for the focus only until the next act of the user, and n
   container.querySelector('textarea')!.focus()
   await act(async () => { commands.openFile('b.ts') })
   expect(asked).toBeUndefined()
+})
+
+it.each([['gone'], [undefined]])('shows the task of a notification when its session is %s', async (sessionName) => {
+  const { wantedTask } = await import('../../tasks/taskPlaces')
+  let selection!: ReturnType<typeof useWorkspaceSelection>
+  function Probe() { selection = useWorkspaceSelection(); return null }
+  const clearAttachIntent = vi.fn()
+  const attachIntent = { token: Date.now(), projectName: 'p', sessionName, taskId: `task-of-${sessionName}` }
+  await act(async () => { render(<WorkspaceProvider {...props} attachIntent={attachIntent} clearAttachIntent={clearAttachIntent}><Probe /></WorkspaceProvider>) })
+  expect(wantedTask('p')?.id).toBe(`task-of-${sessionName}`)
+  expect(selection.focusTarget).toBe('tasks')
+  expect(clearAttachIntent).toHaveBeenCalled()
 })
 
 it('moves a chat draft that another window wrote, also for a session that this one never saw', async () => {
@@ -245,4 +261,88 @@ it('a terminal behind an editor tab is not on screen', async () => {
   expect(report.mock.lastCall![0]).toMatchObject({ terminalVisible: false })
   await act(async () => { commands.clickSession('a') })
   expect(report.mock.lastCall![0]).toMatchObject({ terminalVisible: true })
+})
+
+describe('the pane of a session that is gone', () => {
+  const row = (createdAt: string) => ({ name: 'a', createdAt, provider: 'claude', status: 'idle', project: 'p', summary: '' })
+  let sessions: object[]
+  let lost: boolean | null
+  let shown: string[]
+  const look = async () => {
+    await act(async () => { signals.get('sessions')!() })
+    await act(async () => { await new Promise(done => setTimeout(done)) })
+  }
+  const open = async () => {
+    let commands!: WorkspaceCommands
+    function Probe() {
+      commands = useWorkspaceCommands()
+      shown = Object.values(useWorkspaceSelection().terminalBindings).filter(Boolean)
+      return null
+    }
+    render(<WorkspaceProvider {...props}><Probe /></WorkspaceProvider>)
+    await act(async () => {})
+    return commands
+  }
+  beforeEach(async () => {
+    sessions = [row('1')]
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.includes('/children')) return new Promise(() => {})
+      if (url.startsWith('/api/sessions/lost')) return lost === null ? Promise.reject(new Error('no server')) : Promise.resolve({ ok: true, status: 200, json: async () => ({ lost: lost && url.endsWith('=1') }) })
+      return Promise.resolve({ ok: true, status: 200, json: async () => (url.startsWith('/api/sessions') ? sessions : []) })
+    }))
+    const commands = await open()
+    await act(async () => { commands.clickSession('a') })
+    await act(async () => { commands.clickSession('a') })
+    expect(shown).toEqual(['a'])
+    sessions = []
+  })
+
+  it('closes when the session ended', async () => {
+    lost = false
+    await look()
+    expect(shown).toEqual(['a'])
+    await look()
+    expect(shown).toEqual([])
+  })
+
+  it.each([true, null])('stays while a crash took the session, also after a reload (lost: %s)', async (value) => {
+    lost = value
+    for (let i = 0; i < 4; i++) await look()
+    expect(shown).toEqual(['a'])
+    cleanup()
+    await open()
+    await look()
+    await look()
+    expect(shown).toEqual(['a'])
+
+    sessions = [row('2')]
+    await look()
+    expect(shown).toEqual(['a'])
+    // The one that came back ends as any other.
+    lost = true
+    sessions = []
+    await look()
+    await look()
+    expect(shown).toEqual([])
+  })
+
+  it('offers the draft of an ended session one time', async () => {
+    vi.mocked(offerCopy).mockClear()
+    act(() => updateChatSession('a', () => ({ draft: 'mine' })))
+    lost = true
+    for (let i = 0; i < 4; i++) await look()
+    expect(offerCopy).not.toHaveBeenCalled()
+    lost = false
+    for (let i = 0; i < 5; i++) await look()
+    expect(offerCopy).toHaveBeenCalledTimes(1)
+    act(() => updateChatSession('a', () => ({ draft: '' })))
+  })
+
+  it('closes when the session did not come back', async () => {
+    lost = true
+    for (let i = 0; i < 3; i++) await look()
+    lost = false
+    await look()
+    expect(shown).toEqual([])
+  })
 })

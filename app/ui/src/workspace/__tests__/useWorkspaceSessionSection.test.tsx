@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useWorkspaceSessionSection } from '../useWorkspaceSessionSection'
+import { setSessionTab } from '../sessionTab'
 import type { SessionWait } from '../sessionGroups'
 import type { AgentSession, HistorySession } from '../../types'
 
@@ -28,12 +29,14 @@ function makeSessionsMgr(sessions: AgentSession[]) {
     startSession: vi.fn<() => Promise<void>>(),
     followStart: vi.fn(async () => true),
     continueSession: vi.fn<() => Promise<void>>(),
-    renameSession: vi.fn<() => Promise<void>>(),
+    renameSession: vi.fn<() => Promise<boolean>>(),
     togglePin: vi.fn<(name: string) => void>(),
     reorderPinned: vi.fn<(from: string, to: string) => void>(),
     markSubtreeRead: vi.fn<() => Promise<void>>(),
   }
 }
+
+beforeEach(() => { cleanup(); setSessionTab('live') })
 
 function Harness({ sessions, loaded = true, waits = {}, pins = [], history = [], refreshHistory = vi.fn<() => Promise<void>>(), followStart = vi.fn(async () => true), killSession = vi.fn<() => Promise<void>>() }: { sessions: AgentSession[]; loaded?: boolean; waits?: Record<string, SessionWait>; pins?: string[]; history?: HistorySession[]; refreshHistory?: () => Promise<void>; followStart?: (name: string) => Promise<boolean>; killSession?: (row: AgentSession) => Promise<void> }) {
   const { sessionsActions, sessionsSearch, sessionsBody } = useWorkspaceSessionSection({
@@ -90,6 +93,17 @@ describe('useWorkspaceSessionSection', () => {
     render(<Harness sessions={[makeSession('codex-a', 'idle')]} />)
     fireEvent.click(screen.getByRole('button', { name: 'Search sessions' }))
     expect(document.activeElement).toBe(screen.getByPlaceholderText('Search live sessions...'))
+  })
+
+  it('Escape empties the session search, but not while an input method is open', () => {
+    render(<Harness sessions={[makeSession('codex-a', 'idle')]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Search sessions' }))
+    const input = screen.getByPlaceholderText<HTMLInputElement>('Search live sessions...')
+    fireEvent.change(input, { target: { value: 'zzz' } })
+    fireEvent.keyDown(input, { key: 'Escape', isComposing: true })
+    expect(input.value).toBe('zzz')
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(input.value).toBe('')
   })
 
   it('keeps an inline rename draft when a starting session becomes idle', () => {
@@ -150,6 +164,32 @@ describe('useWorkspaceSessionSection', () => {
     fireEvent.pointerLeave(list, { pointerType: 'mouse' })
     expect(names()).toEqual(['b', 'a'])
     expect(screen.getByLabelText('1 waiting')).toBeTruthy()
+  })
+
+  it('moves the rows below a pointer that rests, until it moves again', () => {
+    vi.useFakeTimers()
+    try {
+      const names = () => screen.getAllByTitle(/^(a|b)$/).map(row => row.textContent)
+      const [a, b] = [makeSession('a', 'idle'), makeSession('b', 'idle')]
+      const { rerender } = render(<Harness sessions={[a, b]} />)
+      const list = screen.getByText('a').closest('.session-row')!.parentElement!
+      fireEvent.pointerEnter(list, { pointerType: 'mouse' })
+      rerender(<Harness sessions={[a, { ...b, status: 'processing' }]} />)
+      act(() => { vi.advanceTimersByTime(2900) })
+      fireEvent.pointerMove(list, { pointerType: 'mouse' })
+      act(() => { vi.advanceTimersByTime(2900) })
+      expect(names()).toEqual(['a', 'b'])
+      act(() => { vi.advanceTimersByTime(200) })
+      expect(names()).toEqual(['b', 'a'])
+      fireEvent.wheel(list)
+      rerender(<Harness sessions={[a, b]} />)
+      expect(names()).toEqual(['b', 'a'])
+      // A finger is on the list too: only its end counts.
+      fireEvent.touchStart(list)
+      fireEvent.pointerMove(list, { pointerType: 'mouse' })
+      act(() => { vi.advanceTimersByTime(4000) })
+      expect(names()).toEqual(['b', 'a'])
+    } finally { vi.useRealTimers() }
   })
 
   it('names the project of a child from elsewhere, below its parent, and does not count its wait', () => {
@@ -298,6 +338,12 @@ describe('useWorkspaceSessionSection', () => {
       expect(container.querySelectorAll('.session-row')).toHaveLength(1)
     } finally { vi.useRealTimers() }
   })
+})
+
+it('shows the history that somebody asked for before the panel was there', () => {
+  setSessionTab('history')
+  render(<Harness sessions={[]} />)
+  expect(screen.getByTitle('Show live sessions')).toBeTruthy()
 })
 
 it('reads the history each time that its tab opens', () => {

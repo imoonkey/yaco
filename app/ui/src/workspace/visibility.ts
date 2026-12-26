@@ -11,5 +11,7 @@ export type AttachSessionIntent = {
   /** `Date.now()` of the request. */
   token: number
   projectName: string
-  sessionName: string
+  sessionName: string | undefined
+  /** What to show when the session does not live. */
+  taskId?: string
 }

@@ -92,8 +92,8 @@ test.describe('Worktree features', () => {
     // popup like the old DialogShell dropdown).
     await expect(page.getByRole('dialog')).toHaveCount(0)
     // git-sourced list: both linked worktrees by branch, plus the primary chip.
-    await expect(list.getByText('task/auth-v2', { exact: true })).toBeVisible({ timeout: 10_000 })
-    await expect(list.getByText('task/perf-cache', { exact: true })).toBeVisible()
+    await expect(list.getByText('auth-v2', { exact: true })).toBeVisible({ timeout: 10_000 })
+    await expect(list.getByText('perf-cache', { exact: true })).toBeVisible()
     await expect(list.getByText('primary', { exact: true })).toBeVisible()
 
     // The relabeled toggle closes the list without selecting — the list closes, the
@@ -117,16 +117,16 @@ test.describe('Worktree features', () => {
     try {
       await selectProject(page, fixture.name)
       await openWorktreePicker(page)
-      await expect(row('task/perf-cache').getByTitle(`Sessions: ${handle}`)).toBeVisible({ timeout: 10_000 })
-      await expect(row('task/perf-cache').getByText('merged', { exact: true })).toHaveCount(0)
+      await expect(row('perf-cache').getByTitle(`Sessions: ${handle}`)).toBeVisible({ timeout: 10_000 })
+      await expect(row('perf-cache').getByText('merged', { exact: true })).toHaveCount(0)
 
       // The session ends: now nothing works there, and the branch is merged.
       rmSync(stateFile)
       await page.reload()
       await selectProject(page, fixture.name)
       await openWorktreePicker(page)
-      await expect(row('task/perf-cache').getByText('merged', { exact: true })).toBeVisible({ timeout: 10_000 })
-      await expect(row('task/auth-v2').getByText('merged', { exact: true })).toHaveCount(0)
+      await expect(row('perf-cache').getByText('merged', { exact: true })).toBeVisible({ timeout: 10_000 })
+      await expect(row('auth-v2').getByText('merged', { exact: true })).toHaveCount(0)
     } finally {
       rmSync(stateFile, { force: true })
     }
@@ -140,7 +140,7 @@ test.describe('Worktree features', () => {
     // worktree root) which exists ONLY in that worktree — asserting on it proves
     // the click actually re-rooted the explorer (a `src/` check would pass either
     // way). Selecting also closes the picker (mirrors Compare ref's exit).
-    await worktreeList(page).getByRole('option').filter({ hasText: 'task/auth-v2' }).click()
+    await worktreeList(page).getByRole('option').filter({ hasText: 'auth-v2' }).click()
     await expect(worktreeList(page)).toHaveCount(0)
     const fileTree = page.locator('[role="tree"]')
     await expect(fileTree).toBeVisible({ timeout: 5_000 })
@@ -166,7 +166,7 @@ test.describe('Worktree features', () => {
     // Select auth-v2 → the persistent indicator appears (the reminder) and the explorer
     // re-roots (worktree-only wip.txt shows). The list closed on select.
     await openWorktreePicker(page)
-    await worktreeList(page).getByRole('option').filter({ hasText: 'task/auth-v2' }).click()
+    await worktreeList(page).getByRole('option').filter({ hasText: 'auth-v2' }).click()
     await expect(worktreeList(page)).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Worktree: task/auth-v2' })).toBeVisible({ timeout: 10_000 })
     const fileTree = page.locator('[role="tree"]')
@@ -174,7 +174,7 @@ test.describe('Worktree features', () => {
 
     // The indicator's X REMOVES the worktree → back to primary: the indicator clears and
     // the main tree (no wip.txt, has src/) returns. (Compare ref's exit-to-default.)
-    await page.getByLabel('Remove worktree (return to primary)').click()
+    await page.getByLabel('Back to the main folder').click()
     await expect(worktreeIndicator(page)).toHaveCount(0)
     await expect(fileTree.getByText('wip.txt', { exact: true })).toHaveCount(0)
     await expect(fileTree.locator('text=src')).toBeVisible({ timeout: 5_000 })
@@ -197,12 +197,11 @@ for (const [device, use] of Object.entries({ desktop: {}, phone: { viewport: { w
       await page.goto('/')
       await selectProject(page, fixture.name)
       await page.getByLabel('Select worktree').click()
-      const field = page.getByRole('textbox', { name: 'Name of the new worktree' })
+      const field = page.getByRole('textbox', { name: 'Find a worktree, or name a new one' })
       await field.fill('fix/login')
       await page.getByRole('button', { name: 'Create' }).click()
       await expect(page.getByRole('alert')).toContainText("invalid slug 'fix/login'")
       await expect(field).toHaveValue('fix/login')
-      await page.getByRole('option').last().click({ trial: true }) // The list scrolls in a short pane.
       await page.screenshot({ path: testInfo.outputPath(`${device}-reason.png`) })
 
       await field.fill('Fix login')

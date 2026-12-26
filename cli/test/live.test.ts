@@ -296,6 +296,7 @@ describe("what is written", () => {
 
   it.each([
     [{ command: "\u001b[31mrg\u001b[0m x" }, "rg x"],
+    [{ command: "cd /r && p=src; rg x $p" }, "rg x $p"],
     [{ file_path: "/r/a.ts", old_string: "x" }, "/r/a.ts"],
     [{ pattern: "TODO", path: "src" }, "TODO"],
     [{ command: "*** Begin Patch\n*** Update File: a.ts\n@@\n-x\n+y\n*** Add File: b.ts\n+z\n*** End Patch" }, "a.ts, b.ts"],

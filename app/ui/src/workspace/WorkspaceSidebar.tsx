@@ -14,7 +14,6 @@ export function GitChangeItem({
   const cleanPath = isDir ? change.path.slice(0, -1) : change.path
   const name = cleanPath.split('/').pop() || cleanPath
   const dir = cleanPath.includes('/') ? cleanPath.slice(0, cleanPath.lastIndexOf('/')) : ''
-  const pathLabel = dir || (!isDir ? '.' : '')
   const statusColor = GIT_COLORS[change.status] || 'var(--sol-text)'
   return (
     <div onClick={onActivate}
@@ -29,7 +28,7 @@ export function GitChangeItem({
         {isDir ? <FolderIcon /> : <FileTypeIcon name={name} />}
       </span>
       <span className="truncate" style={{ color: isActive ? 'var(--sol-text-dark)' : 'var(--sol-text)' }}>{name}</span>
-      {pathLabel && <span className="truncate text-ui-xs shrink min-w-0" style={{ color: 'var(--sol-text-faint)' }}>{pathLabel}</span>}
+      {dir && <span className="truncate text-ui-xs shrink min-w-0" style={{ color: 'var(--sol-text-faint)' }}>{dir}</span>}
       <span
         className="ml-auto shrink-0 rounded text-ui-xs font-bold leading-none"
         title={GIT_STATUS_LABELS[change.status]}

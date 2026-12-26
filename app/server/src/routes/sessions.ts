@@ -3,12 +3,12 @@ import { createMiddleware } from 'hono/factory'
 import { UPLOAD_MAX_BYTES, UPLOAD_MAX_PER_MESSAGE } from '../lib/constants'
 import { getHistory } from '../lib/history'
 import { withoutMarkdown } from '../lib/plain-text'
-import { answerAgentSession, closeAgentSession, continueStoppedSessions, closeAgentMenu, interruptAgentSession, readSessionsFromStateFiles, readSessionTree, readAllSessionsFromStateFiles, readStateFiles, renameAgentSession, sendToSession, openAgentSession, takesInputNow, type AgentSessionState } from '../lib/agent'
+import { answerAgentSession, closeAgentSession, continueStoppedSessions, closeAgentMenu, interruptAgentSession, takeBackInput, readModelChoices, setAgentModel, readSessionsFromStateFiles, readSessionTree, readAllSessionsFromStateFiles, readStateFiles, renameAgentSession, sendToSession, openAgentSession, takesInputNow, type AgentSessionState } from '../lib/agent'
 import { YacoCommandError, failFromCliError } from '../lib/yaco-cli'
 import { loadProjects } from '../lib/projects'
 import { computeProjectSessionCounts } from '../lib/session-counts'
 import { invalidateSummaryCache, resolveSessionSummaries, summaryEpoch } from '../lib/session-summary'
-import { captureSessionScreen, captureSessionText, closeShellSession, listShellSessions, startShellSession } from '../lib/terminal'
+import { captureSessionScreen, captureSessionText, closeShellSession, listShellSessions, startShellSession, wasLost } from '../lib/terminal'
 import { findUpload, imageMime } from '../lib/uploads'
 import { buildSearchIndex } from '../lib/search-index'
 import { SESSION_NAME_RE } from '../lib/session-names'
@@ -29,7 +29,7 @@ import { readMenu } from 'yaco-cli/core/agent/menu'
 import type { LiveText } from 'yaco-cli/core/agent/live-text'
 import { readLiveTurn, runningToolsDir, type LiveTurn } from 'yaco-cli/core/agent/live'
 import { readPromptView } from 'yaco-cli/core/agent/prompts'
-import { readChatImage, readChatPage, readSubagentSteps, type ChatCursor } from 'yaco-cli/core/agent/transcript'
+import { readChatImage, readChatPage, readChatText, type ChatTextPart, readSubagentSteps, shownMode, type ChatCursor } from 'yaco-cli/core/agent/transcript'
 import { WORKTREES_DIR } from 'yaco-cli/core/paths'
 import { existsSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
@@ -114,6 +114,12 @@ const withState = createMiddleware<{ Variables: { state: AgentSessionState } }>(
 app.get('/', async (c) => {
   const projectName = c.req.query('project') ?? null
   return c.json(await shareNext(sessionRuns, projectName ?? '', () => buildSessionsResponse(projectName)))
+})
+
+app.get('/lost', async (c) => {
+  const createdAt = Date.parse(c.req.query('createdAt') ?? '')
+  if (Number.isNaN(createdAt)) return fail(c, 400, 'createdAt must be a time')
+  return c.json({ lost: await wasLost(createdAt) })
 })
 
 /** A killed agent leaves its state file until the next reconcile. PID 0 is a start. */
@@ -281,7 +287,7 @@ app.get('/:handle/chat', async (c) => {
 /** The name of the log is in the URL, so the answer never changes. */
 app.get('/:handle/chat-images/:log/:offset{[0-9]{1,15}}/:index{[0-9]{1,3}}', withState, async (c) => {
   const { log, offset, index } = c.req.param()
-  const image = await readChatImage(c.var.state, { logId: log, offset: Number(offset), index: Number(index) })
+  const image = await readChatImage(c.var.state, { logId: log, offset: Number(offset), index: Number(index), agent: c.req.query('agent') })
   if (!image.ok) return fail(c, image.code === 'INVALID' ? 413 : 500, image.message)
   const mime = image.value && imageMime(image.value)
   if (!image.value || !mime) return fail(c, 404, 'no such image')
@@ -291,6 +297,17 @@ app.get('/:handle/chat-images/:log/:offset{[0-9]{1,15}}/:index{[0-9]{1,3}}', wit
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': 'private, max-age=86400, immutable',
   })
+})
+
+const CHAT_TEXT_MAX = 2_000_000
+
+app.get('/:handle/chat-texts/:log/:offset{[0-9]{1,15}}/:index{[0-9]{1,3}}/:part{input|text|diff}', withState, async (c) => {
+  const { log, offset, index, part } = c.req.param()
+  const text = await readChatText(c.var.state, { logId: log, offset: Number(offset), index: Number(index), part: part as ChatTextPart, agent: c.req.query('agent') })
+  if (!text.ok) return fail(c, text.code === 'INVALID' ? 413 : 500, text.message)
+  if (text.value === null) return fail(c, 404, 'no such text')
+  if (text.value.length > CHAT_TEXT_MAX) return fail(c, 413, `the text is longer than ${CHAT_TEXT_MAX / 1_000_000} million characters`)
+  return c.text(text.value, 200, { 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=86400, immutable' })
 })
 
 app.get('/:handle/subagents/:agent/chat', withState, async (c) => {
@@ -371,9 +388,49 @@ app.get('/:handle/menu', withState, async (c) => {
   }
 })
 
+app.post('/:handle/take-back', withState, async (c) => {
+  const { text, waiting } = await c.req.json<{ text?: unknown; waiting?: unknown }>().catch(() => ({ text: undefined, waiting: undefined }))
+  if (typeof text !== 'string' || !text.trim()) return fail(c, 400, 'text required')
+  try {
+    await takeBackInput(c.req.param('handle'), text, waiting === true)
+    return c.json({})
+  } catch (e) {
+    return failKeys(c, e)
+  }
+})
+
+app.get('/:handle/mode', withState, async (c) => {
+  const { state } = c.var
+  if (state.provider !== 'claude') return c.json({})
+  try {
+    return c.json({ mode: shownMode(await captureSessionScreen(c.req.param('handle')), state.provider) })
+  } catch (e) {
+    return fail(c, 500, e instanceof Error ? e.message : String(e))
+  }
+})
+
 app.post('/:handle/close-menu', withState, async (c) => {
   try {
     await closeAgentMenu(c.req.param('handle'))
+    return c.json({})
+  } catch (e) {
+    return failKeys(c, e)
+  }
+})
+
+app.get('/:handle/models', withState, async (c) => {
+  try {
+    return c.json(await readModelChoices(c.req.param('handle')) as object)
+  } catch (e) {
+    return failKeys(c, e)
+  }
+})
+
+app.post('/:handle/model', withState, async (c) => {
+  const { model, effort } = await c.req.json<{ model?: unknown; effort?: unknown } | null>().catch(() => null) ?? {}
+  if (typeof model !== 'string' || typeof effort !== 'string') return fail(c, 400, 'model and effort required')
+  try {
+    await setAgentModel(c.req.param('handle'), model, effort)
     return c.json({})
   } catch (e) {
     return failKeys(c, e)
@@ -408,12 +465,16 @@ app.post('/:handle/answer', async (c) => {
 })
 
 /** Time for the TUI to put a stopped prompt back into its input box. */
-const INPUT_RETURN_MS = 500
+const INPUT_RETURN_MS = 2000
+const INPUT_LOOK_MS = 250
 
 async function inputHeldAfterStop(handle: string, provider: string): Promise<boolean> {
-  await sleep(INPUT_RETURN_MS)
   try {
-    return hasTypedInput(await captureSessionScreen(handle), provider)
+    for (const end = Date.now() + INPUT_RETURN_MS; Date.now() < end;) {
+      await sleep(INPUT_LOOK_MS)
+      if (hasTypedInput(await captureSessionScreen(handle), provider)) return true
+    }
+    return false
   } catch (e) {
     console.warn(`[sessions] cannot read the input box of ${handle} after a stop:`, e)
     return false // The stop itself worked, and the next send looks again.

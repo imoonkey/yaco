@@ -13,7 +13,7 @@ export type UseTaskGraphResult = {
   error: Error | null
   warnings: string[]
   hint?: string
-  refresh: () => void
+  refresh: () => Promise<void>
 }
 
 const POLL_INTERVAL = 60_000

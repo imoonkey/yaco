@@ -29,8 +29,10 @@ import {
 } from '../../context'
 
 vi.mock('../../../chat/ChatView', () => ({
-  ChatView: (props: { session: { name: string }; passive?: boolean; ended?: boolean }) => (
-    <div data-testid="mock-chat" data-ended={props.ended} data-session={props.session.name} data-passive={props.passive} />
+  ChatView: (props: { session: { name: string }; passive?: boolean; ended?: boolean; onContinue?: () => Promise<void> }) => (
+    <div data-testid="mock-chat" data-ended={props.ended} data-session={props.session.name} data-passive={props.passive}>
+      <button type="button" onClick={() => void props.onContinue?.()}>continue</button>
+    </div>
   ),
 }))
 
@@ -88,7 +90,7 @@ type MockOpts = {
   activeGroupId?: string
   // terminalBindings[instanceId]; '' (default unbound when omitted) → placeholder.
   binding?: string
-  sessions?: Array<{ name: string; provider: string; sessionId?: string; createdAt?: string }>
+  sessions?: Array<{ name: string; provider: string; sessionId?: string; sessionPath?: string; createdAt?: string }>
   launching?: string[]
   parked?: Parked
   isMobile?: boolean
@@ -121,6 +123,7 @@ function panel(opts: MockOpts) {
 
   const env = {
     project: { name: 'demo', path: '/demo', effectivePath: '/demo' },
+    worktrees: [],
     viewport: { isMobile, isLandscape: false, isTouch: false },
   } as unknown as WorkspaceEnv
   const selection = {
@@ -278,8 +281,75 @@ describe('TerminalPanel — bound instance (desktop)', () => {
 
     fireEvent.click(screen.getByText('close'))
     fireEvent.click(screen.getByText('disconnect'))
-    expect(closePane).toHaveBeenCalledTimes(2)
+    await vi.waitFor(() => expect(closePane).toHaveBeenCalledTimes(2))
     expect(closePane).toHaveBeenCalledWith(instanceId)
+  })
+
+  it('stays when a crash took the session, and attaches again when it is back', async () => {
+    localStorage.setItem('yaco-session-ids-by-project', JSON.stringify({ demo: { 'claude-1': '1' } }))
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ lost: true }) })))
+    const at = (createdAt: string) => [{ name: 'claude-1', provider: 'claude', createdAt }]
+    const { closePane, update } = renderTerminalPanel({ sessions: at('1') })
+    const before = await screen.findByTestId('mock-terminal')
+    await act(async () => { fireEvent.click(screen.getByText('disconnect')) })
+    expect(closePane).not.toHaveBeenCalled()
+    update({ sessions: [] })
+    expect(screen.getByTestId('mock-terminal')).toBe(before)
+    update({ sessions: at('2') })
+    expect(screen.getByTestId('mock-terminal')).not.toBe(before)
+    const end = vi.fn()
+    update({ sessions: at('2'), binding: '', visible: false, parked: { session: 'claude-1', end } })
+    expect(end).not.toHaveBeenCalled()
+    localStorage.clear()
+  })
+
+  it.each([{ binding: 'other' }, { sessions: [{ name: 'claude-1', provider: 'claude', createdAt: '2' }] }])('does not close the session that the pane shows when the answer comes: %o', async (next) => {
+    localStorage.setItem('yaco-session-ids-by-project', JSON.stringify({ demo: { 'claude-1': '1' } }))
+    let answer = () => {}
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(resolve => { answer = () => resolve({ ok: true, status: 200, json: async () => ({ lost: false }) }) })))
+    const { closePane, update } = renderTerminalPanel({ sessions: [{ name: 'claude-1', provider: 'claude', createdAt: '1' }] })
+    await screen.findByTestId('mock-terminal')
+    fireEvent.click(screen.getByText('disconnect'))
+    update(next)
+    await act(async () => answer())
+    expect(closePane).not.toHaveBeenCalled()
+    localStorage.clear()
+  })
+
+  it('keeps its terminal when an agent starts in its shell, and when it ends', async () => {
+    const shell = [{ name: 'claude-1', provider: 'shell', createdAt: '1' }]
+    const { update } = renderTerminalPanel({ sessions: shell })
+    const before = await screen.findByTestId('mock-terminal')
+    for (const sessions of [[{ name: 'claude-1', provider: 'claude', createdAt: '2' }], shell]) {
+      update({ sessions })
+      expect(screen.getByTestId('mock-terminal')).toBe(before)
+    }
+  })
+
+  it('a shell that is gone keeps its terminal, also in the chat view', async () => {
+    setAgentView('chat')
+    const { update } = renderTerminalPanel({ sessions: [{ name: 'claude-1', provider: 'shell' }] })
+    await screen.findByTestId('mock-terminal')
+    update({ sessions: [] })
+    expect(screen.getByTestId('mock-terminal')).toBeTruthy()
+    expect(screen.queryByTestId('mock-chat')).toBeNull()
+    setAgentView('terminal')
+  })
+
+  it('Continue in the chat of a session that is gone opens its conversation again, with its name', async () => {
+    setAgentView('chat')
+    const posted = vi.fn(async (..._: [string, RequestInit?]) => new Response(JSON.stringify({ name: 'claude-1', folderGone: false }), { headers: { 'content-type': 'application/json' } }))
+    vi.stubGlobal('fetch', posted)
+    try {
+      const { update } = renderTerminalPanel({ sessions: [{ name: 'claude-1', provider: 'claude', sessionId: 'c1', sessionPath: '/demo/a' }] })
+      await screen.findByTestId('mock-chat')
+      update({ sessions: [] })
+      await act(async () => { fireEvent.click(screen.getByText('continue')) })
+      expect(posted.mock.calls.map(([url, init]) => [url, JSON.parse(String(init?.body))])).toEqual([
+        ['/api/sessions/start', { provider: 'claude', name: 'claude-1', cwd: '/demo/a', resumeId: 'c1' }]])
+    } finally {
+      setAgentView('terminal')
+    }
   })
 
   it('routes focus to this terminal instance AND pins its tab (preview→pinned) on interaction and body mousedown', async () => {

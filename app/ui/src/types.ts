@@ -24,6 +24,7 @@ export type PromptPermission =
   | { kind: 'command'; command: string; description?: string; background?: true; timeoutMs?: number }
   | { kind: 'write'; path: string; content: string }
   | { kind: 'edit'; path: string; before: string; after: string }
+  | { kind: 'patch'; patch: string; files: string[] }
   /** That of Codex has no path. */
   | { kind: 'plan'; path?: string; plan: string }
 
@@ -71,6 +72,8 @@ export interface AgentSession {
   project: string
   sessionPath?: string
   summary: string
+  /** Yaco made the name. */
+  isNameMade?: true
   worktree?: string
   // Lineage is best-effort: legacy/state files may omit these. `parentSession`
   // is present only for sessions spawned from inside another agent.
@@ -152,6 +155,11 @@ export interface HistorySession {
   /** Where the last turn ran. That folder can be gone. */
   cwd: string
   liveSessionName: string | null
+}
+
+export interface ModelChoices {
+  models: { name: string; detail: string }[]
+  efforts: string[]
 }
 
 /** A menu of the TUI that Chat does not show. `closes`: Escape closes it. */

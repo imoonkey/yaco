@@ -8,6 +8,7 @@ import { KEYS } from '../lib/keys'
 import { isTaken, newRequestKey } from '../lib/takeRequest'
 import { isDiffTab, isFileTab, type EditorTabView, type FileState, type PreviewMode, type SplitDirection } from '../hooks/workspaceTypes'
 import { isDelimitedFile, isHtmlFile, isImageFile, isMarkdownFile, isPdfFile, isVideoFile, rawFileUrl } from '../lib/binaryFiles'
+import type { FileRefs } from '../chat/useFileRefs'
 import type { JumpRequest, Quote } from './context'
 import { clampLine, readMarkdown, withComment, type FileLink } from './markdown'
 import type { DiffState } from './useWorkspaceDiff'
@@ -80,6 +81,7 @@ export interface WorkspaceEditorAreaProps {
   onUpdateViewport: (path: string, line: number) => void
   onSetJumpRequest: (req: JumpRequest) => void
   onQuote: Quote | null
+  fileRefs: FileRefs
   onNavigateToFile: (link: FileLink) => void
   onNavigateDir: (dir: string) => void
   onFocusEditor: () => void
@@ -96,7 +98,7 @@ export function WorkspaceEditorArea(props: WorkspaceEditorAreaProps) {
     projectName, worktree, rootPath, diffFiles,
     instanceId, onSetView,
     onSaveFile, onForceSave, onAcceptDisk, onUpdateDraft, onUpdateViewport,
-    onSetJumpRequest, onQuote, onNavigateToFile, onNavigateDir, onFocusEditor, onCloseTab, onFindFile, onOpenDiffFile,
+    onSetJumpRequest, onQuote, fileRefs, onNavigateToFile, onNavigateDir, onFocusEditor, onCloseTab, onFindFile, onOpenDiffFile,
   } = props
 
   const { previewMode, splitDirection, splitSize, autocompleteEnabled } = layout
@@ -296,6 +298,7 @@ export function WorkspaceEditorArea(props: WorkspaceEditorAreaProps) {
         paneId={instanceId}
         onViewportLine={handlePreviewViewportLine}
         onActivateLine={handleActivateLine}
+        fileRefs={fileRefs}
         onNavigateToFile={onNavigateToFile}
         onNavigateDir={onNavigateDir}
         onRegisterSync={registerPreviewSync}

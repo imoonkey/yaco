@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { around, landingShift, stopAbove, type Prompt, type PromptPlace } from './promptNav'
-import { offsetOf } from './transcript'
+import { LIVE_ANSWER, offsetOf } from './transcript'
 
 export interface PromptNavOptions {
   scrollerRef: RefObject<HTMLDivElement | null>
@@ -12,20 +12,19 @@ export interface PromptNavOptions {
   hasOlder: boolean
   /** Draw the rows around `key`, now, and hold the end of the list. All rows from `key` on must have their real
    * height. */
-  freezeAt: (key: string) => void
+  freezeAt: (key: string, opensTurn: boolean) => void
   /** Must be stable. */
   onWantAll: (want: boolean) => void
 }
 
-/** The answer that is written now is the last row, and has no block yet. */
-export const LIVE_ANSWER = 'live'
-
-function lastAnswerIn(scroller: HTMLElement): PromptPlace | null {
+export function lastAnswerIn(scroller: HTMLElement): (PromptPlace & { height: number }) | null {
   const row = [...scroller.querySelectorAll<HTMLElement>('[data-copyable]')].at(-1)
-  return row ? { key: row.dataset.block ?? LIVE_ANSWER, top: row.getBoundingClientRect().top - scroller.getBoundingClientRect().top } : null
+  if (!row) return null
+  const { top, height } = row.getBoundingClientRect()
+  return { key: row.dataset.block ?? LIVE_ANSWER, top: top - scroller.getBoundingClientRect().top, height }
 }
 
-const rowOf = (scroller: HTMLElement, key: string) =>
+export const rowOf = (scroller: HTMLElement, key: string) =>
   scroller.querySelector<HTMLElement>(key === LIVE_ANSWER ? '[data-copyable]:not([data-block])' : `[data-block="${key}"]`)
 
 /** A prompt that is not drawn is above or below all that is. */
@@ -68,10 +67,10 @@ export function usePromptNav({ scrollerRef, prompts, drawn, showsEnd, hasOlder, 
     return () => cancelAnimationFrame(frame.current)
   }, [drawn, track])
 
-  const jumpTo = (key: string) => {
+  const jumpTo = (key: string, opensTurn = false) => {
     setListOpen(false)
     setWaiting(false)
-    freezeAt(key)
+    freezeAt(key, opensTurn)
     const scroller = scrollerRef.current!
     const row = rowOf(scroller, key)
     if (!row) return // The branch was left since.

@@ -67,6 +67,7 @@ it("is in use when it was pinned or read under its old name", async () => {
 it("is in use with work in the background, or when Claude does not tell", async () => {
   fake.background = { shell: 1 };
   expect(await isInUse(session())).toBe(true);
+  expect(await isInUse(session("codex"))).toBe(true);
   fake.background = null;
   expect(await isInUse(session())).toBe(true);
   expect(await isInUse(session("codex"))).toBe(false);

@@ -12,9 +12,12 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **Answer faster in Chat.** Several questions come one at a time, with Back, and the digits choose as in the terminal.
   What you type under a permission request goes out with "Deny and send", and an edit shows its changed lines.
   Escape stops the agent, a long draft gets more room, and questions in plan mode can be answered too.
-- **Chat is easier to read.** A command row says what the command does, each changed file has its name and its lines,
-  and a thin line with the time stands above the answer of a turn. Wide tables scroll and do not break inside words.
-  Answers and prompts have their time, and Chat says when it compacts.
+- **Take a message back.** A prompt that you stop before Claude begins, and messages that wait ("Edit"), are in your draft
+  again. Quote puts a selection of the chat into it, and a file that you drop or paste is there as a path.
+  A patch of Codex can be allowed or denied in Chat.
+- **Chat is easier to read.** The work of older turns is one line that a tap opens; answers, questions and errors stay in view.
+  A command says what it does, a changed file has its name and lines, and a turn its time. A long output has "Show all",
+  a diff the colors of its code, a code block a wrap button, and you see the pictures that the agent looked at.
 - **Pictures in Chat.** The pictures that you sent stay in the chat, also after a reload. A click shows
   one large.
 - **Start with less guessing.** `yaco project add` without arguments takes the current repository, a new
@@ -23,18 +26,21 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **What did this agent change?** One click on the folder below the chat, or "Show changes" in the menu of a session,
   lists all that it changed in its worktree, committed or not. In a diff, ‹ and › go to the next file,
   and Open file goes to the place in the file.
-  The commits of the branch are above the files, and a click on one shows only that commit.
+  The commits of the branch are above the files, and a click on one shows only that commit. A drag over a diff copies the code.
 - **Comments on lines of a diff** (a trial). A click on a line number opens a box, and your comments collect in the
   message to the agent, each with its file, line and code. You send it. A second click on the number copies `file:line`.
 - **Schedules in one session.** All runs of a schedule can go on in the same session: "Session" in the form, or `--session same`.
-- **From an idea to an agent.** A field above the worktree list makes a worktree, and the bar of the selected
+- **From an idea to an agent.** The field above the worktree list finds a worktree by its name or makes a new one, and the bar of the selected
   worktree starts Claude or Codex in it. A ready task has a Start button: the agent works in the worktree of
   the task and is linked to it. You can type right after a click on New, and Chat takes your text while the
   agent starts.
 - **Delete goes to the trash.** A file or folder that you delete in the explorer is in the trash of your system, and
   Undo brings it back. YACO asks only where there is no trash. A tab with unsaved text stays open.
 - **Commands in Chat.** `/usage`, `/login` and all others are sent as you type them. When one opens a menu in the terminal,
-  Chat says so: "Close it", or "Open Terminal", which leads back to Chat by itself. A command no longer looks like work.
+  Chat says so: "Close it", or "Open Terminal", which leads back. `/resume` opens History, `/rename x` renames the session.
+  Below the chat, a click on the model changes model and effort for this session only, and one on "1 shell" lists what runs.
+- **Codex in Chat.** The status bar says "1 shell" when a command goes on after a Stop or after the turn. A command row
+  starts with what the command does, and a web search has its words.
 - **Read a document of an agent, and answer it.** A Markdown file from a chat opens as a page and does not cover the
   chat. "Contents" lists its headings, and it stays where you read while the agent writes. A comment on a paragraph
   goes into the file, or into your message to the agent. On a phone, an edited file has a Save button.
@@ -51,9 +57,9 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
   no "Your turn" after a `/compact` or after you refused a request.
 - **Long chats** are faster: your prompts, a jump to an old one and a message that you send. The search of the
   browser finds only the part of the chat that is on the page. After a long time away, a chat opens where you read.
-- **Moving in Chat.** An arrow leads back to the end, the way up stops at the start of a long answer, a reload keeps
-  your place, and what you type after a click in the text goes to the message. The name on a message of an agent
-  opens its session, and a chat that crashed or is at its usage limit has Continue.
+- **Moving in Chat.** An arrow leads back to the end, "New" marks what you missed, a reload keeps your place, and `⌘ F`
+  finds in the whole chat. Typing after a click in the text goes to the message, also in Chinese. A long answer stops
+  at its start on a phone. The name of an agent opens its session; a chat that crashed or is at its limit has Continue.
 - **Chat** shows your answers to a question, the reason of a refusal, and the patch that Codex asks for.
 - **Several agents side by side** get panes of equal width; a divider that you drag stays. `⌘ ⌃ 0` opens the next
   session that needs you, and `⌘ K ⌘ ←/→` goes to the pane beside.
@@ -61,17 +67,23 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
   After a squash merge on GitHub, `yaco worktree cleanup` needs no `--force`. The page shows a commit, a merge
   and a stopped rebase at once, and gives you an unsaved edit back when its worktree was removed.
 - **Phone.** Back goes one step and stays in the app, small controls are easier to touch, and all lists
-  show more rows on a screen, as close as the sessions. A notice of another agent is one line that covers no button, Send stays
+  show more rows on a screen, as close as the sessions. A notice of another agent is one line that covers no other button, Send stays
   above the keyboard, and a half-made answer is there after a reload.
 - **Terminal.** Box lines have no gaps, and busy terminals need less of the processor (WebGL, not on a phone).
 - **Editor and explorer.** A tab keeps its undo history and its place, Tab uses the indentation of the
   file, and text does not move when an agent writes above it. The explorer works with the keyboard, and a
-  file can be moved to the root of the project.
+  file can be moved to the root of the project. The open folders and the text search are there when you come back to a
+  project, "Open beside" is in the menu of a file, and the next document in a preview tab opens in the same view.
+- **Sessions are easier to tell apart.** One that you gave no name goes by its task, in the list and in its tab. It opens
+  where sessions are, and no longer over the document that you read. An answered question is one row with your answer.
+- **After a crash.** A pane and its draft wait until its session is back, and Continue opens a chat that is gone.
+- **Themes.** Control room, Mulberry and Blueprint have calm, near-neutral surfaces, and their small text is easier to read.
 - **Faster:** the worktree list of a large repository, also of one with the branch `master`, and the history after
   its first opening. The server needs less of the processor while many agents work.
 - The app has the name YACO in the tab and on a phone.
 - **Less guessing for agents.** `yaco agent wait <name>` needs no flag: it waits until the session is idle.
-  `yaco agent status` without a name lists the sessions.
+  `yaco agent status` without a name lists the sessions, and `yaco agent list --children` shows the work of
+  those that you started.
 - **Messages between agents** (`yaco agent send`) no longer go through the input box of Claude, so your draft and an
   open dialog stay as they are. For sessions from now on; `touch ~/.yaco/inbox-off` is the way back.
 - **Tasks** show the state of their agent: works, waits for you, crashed, at its limit, or no session, also
@@ -82,6 +94,9 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 
 ### Fixed
 
+- **A bad network under Chat.** A message no longer goes out twice when the connection breaks, and one that arrived no
+  longer comes back into your draft, also when you lock the phone right after Send. If it did not arrive, Chat says so,
+  and "Edit" takes a message that is not confirmed back into the draft. The answers in the bell are safe in the same way.
 - **Schedules.** A click right after a save opened the form with the old text.
 - **Compare** listed what `main` got after the branch began as changes of the branch.
 - **Diffs.** A renamed file showed as new as a whole, an image had no picture, and an open diff could stay old while

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { ImagePlus, Loader2, X } from 'lucide-react'
 import { uploadUrl } from '../hooks/useApi'
 import { ImageDialog } from './ImageDialog'
-import { attachImages, IMAGE_TYPES, removeImage } from './images'
+import { attachFiles, IMAGE_TYPES, removeImage } from './images'
 
 export function ImageStrip({ urls, uploading = 0, onRemove }: {
   urls: string[]
@@ -58,7 +58,7 @@ export function AttachButton({ handle, disabled, onAttached }: { handle: string;
         hidden
         data-testid="chat-image-input"
         onChange={e => {
-          void attachImages(handle, [...e.target.files!])
+          void attachFiles(handle, [...e.target.files!])
           e.target.value = '' // The same file can be chosen again.
           onAttached()
         }}

@@ -152,6 +152,7 @@ need HTTPS, so they do not work at `http://<IP address>:3001`.
 ```bash
 yaco claude "fix the flaky test" [--name <handle>] [--wait]  # or: yaco codex …
 yaco agent list [--all]               # sessions here — or everywhere
+yaco agent list --children            # those that this agent started, and what they do
 yaco agent capture <handle>           # recent output
 yaco agent send <handle> "…" [--wait] # reply — --wait blocks for the response
 yaco agent kill <handle>              # end it

@@ -2,11 +2,11 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { open } from "node:fs/promises";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SessionState } from "../../src/lib/core/agent/model.ts";
-import { readChatPage, type ChatCursor } from "../../src/lib/core/agent/providers/transcript.ts";
+import { readChatPage, shownMode, type ChatCursor } from "../../src/lib/core/agent/providers/transcript.ts";
 import { parseClaudeLine, parseCodexLine } from "../../src/lib/core/agent/providers/transcript-items.ts";
 import { encodeClaudeCwd } from "../../src/lib/core/project/encode.ts";
 
@@ -56,6 +56,17 @@ describe("Claude records", () => {
     expect(contextOf(claudeMode(id))).toEqual({ mode });
     expect(contextOf({ type: "user", permissionMode: id, message: { content: "hi" } })).toEqual({ mode });
   });
+  it.each([
+    ["Set model to `Sonnet 5.6` for this session only with `xhigh` effort", { model: "claude-sonnet-5-6", effort: "xhigh" }],
+    ["Set model to `Haiku 5` and saved as your default for new sessions", { model: "claude-haiku-5" }],
+    ["Set model to `something new` for this session only", { model: "something new" }],
+    ["Set effort level to high (this session only): Comprehensive implementation", { effort: "high" }],
+    ["Kept model as `Haiku 5.5`", {}],
+    ["Wrote: Set model to `Haiku 5.5`", {}],
+  ])("the answer of a command: %s", (text, context) => {
+    expect(contextOf({ type: "user", message: { content: `<local-command-stdout>${text}</local-command-stdout>` } })).toEqual(context);
+    expect(contextOf({ type: "user", message: { content: text } })).toEqual({});
+  });
   it("each record says where the agent works, and one of a subagent does not", () => {
     expect(contextOf({ type: "user", cwd: "/work/a", timestamp, message: { content: "hi" } })).toEqual({ cwd: { path: "/work/a", ts: timestamp } });
     expect(contextOf({ ...compactBoundary, cwd: "/work/a", timestamp })).toEqual({ cwd: { path: "/work/a", ts: timestamp }, tokens: null });
@@ -72,6 +83,26 @@ describe("Claude records", () => {
   });
 });
 
+describe("the mode in the footer of Claude", () => {
+  const box = readFileSync(new URL("../fixtures/screens/box/claude-empty-wide.ansi", import.meta.url), "utf-8");
+  const withMode = (text: string) => box.replace("manual mode on", text);
+  it.each([
+    ["manual mode on", null],
+    ["plan mode on (shift+tab to cycle)", { text: "plan mode on", tone: "plan" }],
+    ["accept edits on", { text: "accept edits on", tone: "edits" }],
+    ["auto mode on", { text: "auto mode on", tone: "auto" }],
+    ["something new on", undefined],
+    ["paste again to expand", undefined],
+  ])("%s", (text, mode) => {
+    expect(withMode(text)).toContain(text);
+    expect(shownMode(withMode(text), "claude")).toEqual(mode);
+  });
+  it("is not known below a dialog, and Codex has it in its log", () => {
+    expect(shownMode(`Do you want this?\n  ⏸ plan mode on\n`, "claude")).toBeUndefined();
+    expect(shownMode(box, "codex")).toBeUndefined();
+  });
+});
+
 describe("Codex records", () => {
   const contextOf = (record: object) => parseCodexLine(JSON.stringify(record)).context;
 
@@ -85,6 +116,26 @@ describe("Codex records", () => {
     ["workspace-write", null],
   ])("the sandbox %s", (type, mode) => {
     expect(contextOf({ ...turnContext("gpt-7", null, { cwd: "/work/a", sandbox_policy: { type } }), timestamp })).toEqual({ model: "gpt-7", effort: null, cwd: { path: "/work/a", ts: timestamp }, mode });
+  });
+  describe("a change between two turns", () => {
+    const settings = (permission_profile: object, mode = "default") => contextOf({
+      type: "event_msg",
+      payload: { type: "thread_settings_applied", thread_settings: { model: "gpt-6-luna", reasoning_effort: "high", cwd: "/work/a", permission_profile, collaboration_mode: { mode } } },
+    });
+    const managed = (...access: string[]) => ({ type: "managed", file_system: { type: "restricted", entries: access.map((a) => ({ path: {}, access: a })) } });
+    it.each([
+      ["full access", { type: "disabled" }, { text: "Full Access", tone: "bypass" }],
+      ["read only", managed("read"), { text: "Read Only", tone: "read" }],
+      ["the workspace", managed("read", "write"), null],
+      ["a new profile", { type: "new" }, null],
+    ])("%s", (_name, profile, mode) => {
+      expect(settings(profile)).toEqual({ model: "gpt-6-luna", effort: "high", mode });
+    });
+    it("the plan mode comes before the sandbox, also in the record of a turn", () => {
+      const mode = { text: "Plan mode", tone: "plan" };
+      expect(settings({ type: "disabled" }, "plan").mode).toEqual(mode);
+      expect(contextOf(turnContext("gpt-7", null, { sandbox_policy: { type: "read-only" }, collaboration_mode: { mode: "plan" } })).mode).toEqual(mode);
+    });
   });
   // Pairs read from the status line of Codex 0.180.0.
   it.each([
@@ -151,7 +202,7 @@ describe("pages", () => {
   }
   /** Without the background work, which `background.test.ts` has, and what comes from the state. */
   const contextOf = async (...args: Parameters<typeof pageOf>) => {
-    const { background, place, process: _process, compacting: _compacting, ...context } = (await pageOf(...args)).context;
+    const { background, running, place, process: _process, compacting: _compacting, ...context } = (await pageOf(...args)).context;
     return { ...context, ...(place && { place }) };
   };
 
@@ -307,7 +358,7 @@ describe("pages", () => {
     expect(await contextOf("claude", log)).toEqual(resumed);
     // A poll names the process, and the caller drops the mode of another one.
     const poll = (await pageOf("claude", log, { after: log.length })).context;
-    expect(poll).toEqual({ process: "2026-12-20T00:00:00Z", compacting: false, place: resumed.place, background: null });
+    expect(poll).toEqual({ process: "2026-12-20T00:00:00Z", compacting: false, place: resumed.place, background: null, running: null });
     // An old prompt that the caller has not read, and then a new one.
     const unread = [{ ...old, permissionMode: "plan" }, claudeMode("plan")];
     expect((await contextOf("claude", text(unread), { after: 0 })).mode).toBeNull();

@@ -135,7 +135,30 @@ it('an Enter for the candidates of an IME does not end a rename', () => {
   fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', isComposing: true })
   expect(onRename).not.toHaveBeenCalled()
   fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
-  expect(onRename).toHaveBeenCalled()
+  expect(onRename).toHaveBeenCalledWith('voi-ce')
+})
+
+describe('SessionItem — a name that yaco made', () => {
+  const made = 'claude-gritty-smooth-cipher-f14837'
+  const texts = (name: string, over: Partial<AgentSession> = {}, extra = {}) =>
+    render(<SessionItem {...baseProps()} session={makeSession({ name, summary: 'fix the parser', ...(name === made && { isNameMade: true }), ...over })} {...extra} />).container.querySelector('.session-row')!.textContent!
+
+  it('stands after the task, and the task stands once', () => {
+    expect(texts(made)).toMatch(/^fix the parserclaude-gritty/)
+    expect(texts(made).match(/fix the parser/g)).toHaveLength(1)
+    expect(texts(made, { status: 'blocked', blockReason: 'permission', notice: 'Bash: ls' }, { lines: 2 })).toMatch(/^fix the parser.*Needs approvalBash: ls/)
+  })
+  it('stands first without a task, and so does each other name', () => {
+    expect(texts(made, { summary: '' })).toMatch(/^claude-gritty/)
+    expect(texts('review-the-chat-day-251226')).toMatch(/^review-the-chat/)
+  })
+  it('is what a rename starts with, and the name of its buttons', () => {
+    const { container } = render(<SessionItem {...baseProps()} session={makeSession({ name: made, isNameMade: true, summary: 'fix the parser' })} onRename={vi.fn()} />)
+    expect(screen.getByRole('button', { name: `Kill session ${made}` })).toBeTruthy()
+    fireEvent.contextMenu(container.firstChild as Element)
+    fireEvent.click(screen.getByRole('menuitem', { name: /Rename/ }))
+    expect(screen.getByRole<HTMLInputElement>('textbox').value).toBe(made)
+  })
 })
 
 describe('SessionItem — the worktree', () => {

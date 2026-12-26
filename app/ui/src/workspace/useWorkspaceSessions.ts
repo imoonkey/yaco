@@ -378,9 +378,10 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
     }
   }, [currentName, refreshSessions, onSessionChange])
 
-  const handleRenameSession = useCallback(async (row: AgentSession, newName: string) => {
+  /** False when it failed; the user has seen why. */
+  const handleRenameSession = useCallback(async (row: AgentSession, newName: string): Promise<boolean> => {
     const oldName = row.name
-    if (oldName.startsWith(STARTING_SESSION_PREFIX)) return
+    if (oldName.startsWith(STARTING_SESSION_PREFIX)) return false
     setRenaming(prev => new Map(prev).set(oldName, newName))
     try {
       const start = startNameOf.current(oldName)
@@ -391,9 +392,11 @@ export function useWorkspaceSessions(opts: UseWorkspaceSessionsOpts) {
       onRenamed?.(name, newName)
       onSessionChange?.()
       await refreshSessions()
+      return true
     } catch (err) {
       console.error('Failed to rename session:', err)
       toastFailure(`rename ${oldName}`, err)
+      return false
     } finally {
       setRenaming(prev => new Map([...prev].filter(([name]) => name !== oldName)))
     }

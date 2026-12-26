@@ -498,6 +498,23 @@ export async function createBinaryFixture(request: APIRequestContext): Promise<B
   }
 }
 
+/** The bell has the sessions of all projects, so also those of parallel tests. Call it before the
+ * page opens. */
+export async function onlyOwnInBell(page: Page, project: FixtureProject): Promise<void> {
+  const own = (feed: { needsYou?: { subject: { project?: string } }[] }) => ({ ...feed, needsYou: feed.needsYou?.filter(({ subject }) => subject.project === project.name) })
+  await page.route('**/api/attention/feed*', async route => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: own(await response.json()) })
+  })
+  await page.routeWebSocket('**/ws/notifications', socket => {
+    const server = socket.connectToServer()
+    server.onMessage(message => {
+      const { event, data } = JSON.parse(String(message))
+      socket.send(event === 'attention' ? JSON.stringify({ event, data: JSON.stringify(own(JSON.parse(data))) }) : message)
+    })
+  })
+}
+
 export interface ExternalWorktreeFixture extends FixtureProject {
   /** Absolute path of the external worktree checkout (OUTSIDE `.yaco/worktrees/`). */
   worktreePath: string

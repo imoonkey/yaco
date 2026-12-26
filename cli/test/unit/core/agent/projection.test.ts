@@ -10,7 +10,7 @@ import {
   type ProjectableSessionState,
   type ProjectRef,
 } from "../../../../src/lib/core/agent/projection.ts";
-import { NOTICE_MAX } from "../../../../src/lib/core/agent/model.ts";
+import { buildDefaultSessionName, NOTICE_MAX } from "../../../../src/lib/core/agent/model.ts";
 
 function state(overrides: Partial<ProjectableSessionState> = {}): ProjectableSessionState {
   return {
@@ -25,6 +25,16 @@ function state(overrides: Partial<ProjectableSessionState> = {}): ProjectableSes
 }
 
 const proj: ProjectRef = { name: "proj", path: "/home/me/proj" };
+
+describe("a name that yaco made", () => {
+  it("is marked, and no name that somebody gave", () => {
+    const isMade = (handle: string, provider = "claude") => toSessionRow(state({ handle, provider }), proj)?.isNameMade;
+    for (const provider of ["claude", "codex"]) expect(isMade(buildDefaultSessionName(provider), provider)).toBe(true);
+    expect(isMade(`${buildDefaultSessionName("claude")}-2`)).toBe(true);
+    for (const given of ["alpha", "claude-review-chat-day-122526", "api-design-for-the-facade"]) expect(isMade(given)).toBeUndefined();
+    expect(isMade(buildDefaultSessionName("claude"), "codex")).toBeUndefined();
+  });
+});
 
 describe("normalizeProjectPath", () => {
   it("strips trailing separators but preserves root", () => {

@@ -38,7 +38,7 @@ for (const device of ['desktop', 'phone'] as Device[]) {
 
     test('a commit and a merge show at once, and a stopped rebase shows its branch and its files', async ({ page }) => {
       await picker(page).click()
-      const docs = row(page, 'task/docs')
+      const docs = row(page, 'docs')
       await expect(docs).toBeVisible()
       git(tree, 'commit', '-qam', 'docs')
       await expect(docs).toContainText('↑1', { timeout: 5_000 })
@@ -51,8 +51,8 @@ for (const device of ['desktop', 'phone'] as Device[]) {
       await expect(current).toContainText('rebasing', { timeout: 5_000 })
       const change = page.locator('[data-testid="git-change-item"][data-change-path="math.js"]')
       await expect(change.getByTitle('Conflict: both sides changed it')).toHaveText('C')
-      const name = current.getByText('task/docs')
-      expect((await name.boundingBox())!.width).toBeGreaterThan(45)
+      const name = current.getByText('docs')
+      expect((await name.boundingBox())!.width).toBeGreaterThan(25)
       await shot(page, 'conflict')
 
       writeFileSync(join(tree, 'math.js'), 'both\n')
@@ -66,7 +66,7 @@ for (const device of ['desktop', 'phone'] as Device[]) {
     test('a cleanup does not take an unsaved draft away without a word', async ({ page }) => {
       git(tree, 'commit', '-qam', 'docs')
       await picker(page).click()
-      await row(page, 'task/docs').click()
+      await row(page, 'docs').click()
       const readme = page.getByRole('treeitem').getByText('README.md', { exact: true })
       await readme.scrollIntoViewIfNeeded()
       await page.waitForTimeout(300) // The list takes no pointer for 150 ms after a scroll.

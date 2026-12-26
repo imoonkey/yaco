@@ -53,7 +53,7 @@ function setup(provider: "claude" | "codex", text: string) {
     const read = await readChatImage(session, { logId: id, offset, index });
     return read.ok ? read.value?.toString() ?? null : read.code;
   };
-  return { log, prompts, image };
+  return { log, session, prompts, image };
 }
 
 describe.each([
@@ -93,9 +93,32 @@ it("Codex: a message to the model with another count of pictures is not that of 
   expect(await image(prompt!.offset, 0)).toBeNull();
 });
 
-it("a picture in the result of a tool is not one of the user", async () => {
-  const { prompts } = setup("claude", lines(claude({ type: "tool_result", tool_use_id: "t", content: [block(RED)] })));
-  expect(await prompts()).toEqual([]);
+describe("a picture that the agent read", () => {
+  const results = async (session: SessionState) => {
+    const page = await readChatPage(session);
+    if (!page.ok) throw new Error(page.message);
+    return page.value.items.flatMap((shown) => (shown.kind === "tool_result" ? [{ offset: Number.parseInt(shown.key, 10), images: shown.images, text: shown.text }] : []));
+  };
+
+  it("Claude: is that of its result, and not of a prompt", async () => {
+    const { session, prompts, image } = setup("claude", lines(say("hi"), claude({ type: "tool_result", tool_use_id: "t", content: [{ type: "text", text: "two" }, block(RED), block(BLUE)] })));
+    expect(await prompts()).toEqual([]);
+    const [shown] = await results(session);
+    expect(shown).toMatchObject({ images: 2, text: "two" });
+    expect([await image(shown!.offset, 0), await image(shown!.offset, 1), await image(shown!.offset, 2)]).toEqual(["red picture", "blue picture", null]);
+  });
+
+  it("Codex: those of an output are one item after its calls: nothing says which is of which file", async () => {
+    const view = (id: string) => ({ type: "event_msg", payload: { type: "item_completed", item: { type: "ImageView", id, path: "/tmp/gone.png" } } });
+    const output = (type: string, ...images: Buffer[]) => ({ type: "response_item", payload: { type, output: images.length > 0 ? input(...images).payload.content : "ok" } });
+    const { session, image } = setup("codex", lines(view("a"), view("b"), output("custom_tool_call_output", BLUE, RED), output("custom_tool_call_output"), input(BLUE), item(1), output("function_call_output", RED)));
+    const page = await readChatPage(session);
+    if (!page.ok) throw new Error(page.message);
+    expect(page.value.items.map(({ kind }) => kind)).toEqual(["tool", "tool_result", "tool", "tool_result", "pictures", "user", "pictures"]);
+    const shown = page.value.items.flatMap((one) => (one.kind === "pictures" ? [{ offset: Number.parseInt(one.key, 10), images: one.images }] : []));
+    expect(shown.map(({ images }) => images)).toEqual([2, 1]);
+    expect([await image(shown[0]!.offset, 0), await image(shown[0]!.offset, 1), await image(shown[0]!.offset, 2), await image(shown[1]!.offset, 0)]).toEqual(["blue picture", "red picture", null, "red picture"]);
+  });
 });
 
 it.each(["claude", "codex"] as const)("a record of %s above 32 MB is not read", async (provider) => {

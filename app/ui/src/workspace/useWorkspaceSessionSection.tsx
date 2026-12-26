@@ -6,7 +6,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ProviderIcon } from '../components/SessionIcons'
 import { store } from '../lib/storage'
 import { getProviderUi, startableProviders } from '../lib/providerUi'
-import { waitLabel } from '../lib/sessionLook'
+import { taskAsName, waitLabel } from '../lib/sessionLook'
 import { SessionGroupLabel } from './SessionGroupLabel'
 import { SessionItem } from './WorkspaceSessionList'
 import { PanelSearchBox } from './PanelSearchBox'
@@ -14,6 +14,7 @@ import { collectSubtree, filterCollapsedRows } from './sessionLineage'
 import { placeSessions, SESSION_GROUPS, type PlacedRow } from './sessionGroups'
 import { useHeldRows } from './useHeldRows'
 import { findRenames, sessionIdsByName } from './useWorkspaceSessions'
+import { setSessionTab, useSessionTab } from './sessionTab'
 import { matchAgentSessions, matchHistorySessions } from './sessionSearch'
 import { WorkspaceHistoryList } from './WorkspaceHistoryList'
 import { SectionRefreshButton } from './SectionHeader'
@@ -59,7 +60,7 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
     clickSession, openRow, refreshSessions,
   } = opts
 
-  const [sessionTab, setSessionTab] = useState<'live' | 'history'>('live')
+  const sessionTab = useSessionTab()
   const [resumingId, setResumingId] = useState<string | null>(null)
   /** The session of the open confirmation. A touch hits the small button by accident, and
    *  one that yaco did not start can have windows that nothing here shows. */
@@ -331,7 +332,7 @@ export function useWorkspaceSessionSection(opts: UseWorkspaceSessionSectionOpts)
       {killing !== null && (
         <ConfirmDialog
           title="Kill the session?"
-          description={killing.unmanaged ? `${killing.name}: yaco did not start it. All its tmux windows end.` : killing.name}
+          description={killing.unmanaged ? `${killing.name}: yaco did not start it. All its tmux windows end.` : [taskAsName(killing), killing.name].filter(Boolean).join(' · ')}
           confirmLabel="Kill"
           danger
           onConfirm={() => { void sessionsMgr.killSession(killing) }}

@@ -2,6 +2,7 @@
 const waiting = new Set<AbortController>()
 let answers = 0
 let answersBefore = 0
+let doubts = 0
 /** After a new connection is open, an answer on a good one needs less. */
 const ANSWER_MS = 2000
 
@@ -11,13 +12,14 @@ const ANSWER_MS = 2000
 export async function liveFetch(url: string, signal?: AbortSignal): Promise<Response> {
   for (;;) {
     const attempt = new AbortController()
+    const sentAt = doubts
     const abort = () => attempt.abort()
     if (signal?.aborted) abort()
     signal?.addEventListener('abort', abort) // It stays, for the body.
     waiting.add(attempt)
     try {
       const response = await fetch(url, { signal: attempt.signal })
-      answers++
+      if (sentAt === doubts) answers++
       return response
     } catch (e) {
       if (signal?.aborted || !attempt.signal.aborted) throw e
@@ -27,8 +29,13 @@ export async function liveFetch(url: string, signal?: AbortSignal): Promise<Resp
   }
 }
 
-/** From now on, only a new answer shows that the server can be reached. */
+/** It grows while the network brings answers. */
+export const answerCount = (): number => answers
+
+/** From now on, only an answer to a new read shows that the server can be reached: one from before a
+ * sleep can wait in the browser. */
 export function doubtConnection(): void {
+  doubts++
   answersBefore = answers
 }
 
