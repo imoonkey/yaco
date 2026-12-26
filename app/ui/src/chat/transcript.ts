@@ -219,7 +219,7 @@ const isInvalidCall = (result: ToolResultItem) => result.isError && result.text.
 const TURN_END_MIN_MS = 10_000
 const COMPACTED = 'Conversation compacted'
 
-export const isCompaction = (item: ChatItem): boolean => item.kind === 'notice' && item.text === COMPACTED
+export const isCompaction = (item: ChatItem): item is ItemOf<'notice'> => item.kind === 'notice' && item.text === COMPACTED
 
 const isWork = (block: ChatBlock): boolean =>
   block.kind === 'subagents' || (block.kind === 'tools' && callsOf(block.steps).length > 0)
@@ -279,7 +279,7 @@ export function toBlocks(items: ChatItem[], logged: ChatItem[] = items): ChatBlo
       // A server that is newer than this page can send a kind that it does not know.
       if (!(item.kind in MESSAGE_KINDS)) continue
       const isCompacted = isCompaction(item)
-      blocks.push({ kind: 'message', key: item.key, item: isCompacted ? { ...item, text: COMPACTED + sizes } as MessageItem : item })
+      blocks.push({ kind: 'message', key: item.key, item: isCompacted ? { ...item, text: COMPACTED + sizes } : item })
       if (isCompacted) sizes = ''
       continue
     }

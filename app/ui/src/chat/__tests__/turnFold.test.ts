@@ -83,9 +83,14 @@ it.each([true, false])('an older page decides at the seam what the full computat
     user, mail, says, says, tool, tool, tool, agent, notice, info, end, end, o => at(o, { kind: 'compact_sizes', before: o, after: 1 }), o => notice(o, { text: 'Conversation compacted' }), o => end(o, 2_000), o => says(o, { asks: `c${o - 1}` }), o => at(o, { kind: 'interrupted' }),
     o => at(o, { kind: 'tool_result', callId: `c${o - random(4)}`, text: '', isError: random(9) === 0 }),
     o => notice(o, { finished: `s${o - random(40)}` }), o => notice(o, { finished: `s${o - random(40)}` }),
+    o => at(o, { kind: 'user', text: ['/model a', '/rename a'][random(2)] }), o => at(o, { kind: 'user', text: 'u', images: 2 }),
+    o => says(o, { asks: `q${o}`, text: 'Which?\n\n- a' }), o => info(o, { answers: [`q${o - 1 - random(6)}`], text: 'Which? → a' }),
+    o => at(o, { kind: 'tool_result', callId: `q${o - random(4)}`, text: '', isError: false, images: 1 }),
     o => ({ ...user(o), ...(random(4) === 0 && { leaves: o - random(30) }) }),
   ]
-  for (let offset = 1; offset <= 2_000; offset++) all.push(kinds[random(kinds.length)]!(offset))
+  const isCommand = (item?: ChatItem) => item?.kind === 'user' && item.text.startsWith('/')
+  const itsNotice = (offset: number) => notice(offset, { text: ['Set model to a', 'Kept model as a', 'Session renamed to: a'][random(3)] })
+  for (let offset = 1; offset <= 2_000; offset++) all.push(isCommand(all.at(-1)) && random(4) > 0 ? itsNotice(offset) : kinds[random(kinds.length)]!(offset))
   const seen = (row: ChatRow): object => ({ ...row, item: undefined, ...(row.kind === 'fold' && { blocks: row.blocks.map(seen) }) })
   const rowsOf = ({ items, start }: Transcript) => foldTurns(toBlocks(visibleItems(items, undefined), items), new Set(), start > 0).map(seen)
   /** Each item below the page, decided from all that was held. */
