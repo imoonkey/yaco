@@ -300,14 +300,14 @@ describe('TerminalPanel — bound instance (desktop)', () => {
     localStorage.clear()
   })
 
-  it('does not close the session that the pane shows when the answer comes', async () => {
+  it.each([{ binding: 'other' }, { sessions: [{ name: 'claude-1', provider: 'claude', createdAt: '2' }] }])('does not close the session that the pane shows when the answer comes: %o', async (next) => {
     localStorage.setItem('yaco-session-ids-by-project', JSON.stringify({ demo: { 'claude-1': '1' } }))
     let answer = () => {}
     vi.stubGlobal('fetch', vi.fn(() => new Promise(resolve => { answer = () => resolve({ ok: true, status: 200, json: async () => ({ lost: false }) }) })))
-    const { closePane, update } = renderTerminalPanel()
+    const { closePane, update } = renderTerminalPanel({ sessions: [{ name: 'claude-1', provider: 'claude', createdAt: '1' }] })
     await screen.findByTestId('mock-terminal')
     fireEvent.click(screen.getByText('disconnect'))
-    update({ binding: 'other' })
+    update(next)
     await act(async () => answer())
     expect(closePane).not.toHaveBeenCalled()
     localStorage.clear()

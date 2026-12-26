@@ -35,8 +35,9 @@ async function isLost(projectName: string, session: string): Promise<boolean> {
   try {
     return id !== undefined && await wasSessionLost(id)
   } catch (err) {
+    // The list closes the pane when the session ended.
     console.warn(`[terminal] cannot tell if ${session} comes back:`, err)
-    return false
+    return true
   }
 }
 
@@ -59,8 +60,6 @@ export function TerminalPanel() {
 
   const parked = instance?.parked
   const bound = parked?.session ?? selection.terminalBindings[instanceId] ?? ''
-  const boundRef = useRef(bound)
-  useEffect(() => { boundRef.current = bound })
   const sessionInfo = data.sessions.projectSessions.find(s => s.name === bound) ?? null
   // A session that ends stays in its pane until a second look proves it.
   const [lastSeen, setLastSeen] = useState(sessionInfo)
@@ -70,6 +69,9 @@ export function TerminalPanel() {
     setLastSeen(sessionInfo)
     if (lastSeen?.name === sessionInfo.name && lastSeen.createdAt && lastSeen.createdAt !== sessionInfo.createdAt) setLife(life + 1)
   }
+  const shown = `${life} ${bound}`
+  const shownRef = useRef(shown)
+  useEffect(() => { shownRef.current = shown })
   const chatSession = sessionInfo ?? (lastSeen?.name === bound ? lastSeen : null)
   const chatFiles = useChatFiles(bound, chatSession?.sessionPath)
   const chatPeers = useChatPeers()
@@ -164,7 +166,7 @@ export function TerminalPanel() {
                   if (showChat) return setAttached('')
                   setDisconnected(true)
                   if (!parked) void isLost(projectName, bound).then(lost => {
-                    if (!lost && boundRef.current === bound) commands.closePane(instanceId, true)
+                    if (!lost && shownRef.current === shown) commands.closePane(instanceId, true)
                   })
                 }}
                 sendText={mySend?.text}
