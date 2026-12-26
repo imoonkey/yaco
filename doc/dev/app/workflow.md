@@ -217,8 +217,8 @@ npm run restart    # app/scripts/services.sh restart
 > **Run the server as a service, never inside tmux.** The server spawns agent
 > tmux sessions with `tmux new-session` (no `-L`), which inherit the spawner’s
 > `$TMUX` and land on whatever socket the server lives on. If the server itself
-> runs inside a tmux session it shares that tmux server’s fate — a `tmux
-> kill-server` (or that session dying) then takes down every agent with it. Run
+> runs inside a tmux session it shares that tmux server’s fate, and it ends when
+> that session dies. Run
 > it as a systemd/launchd service (no `$TMUX`) so agents land on the default
 > socket: terminal-accessible and decoupled from server restarts.
 

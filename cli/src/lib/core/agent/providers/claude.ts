@@ -1,17 +1,24 @@
 import { claudeSessionId } from "../session-id.ts";
 import { tmuxArg } from "./shell-escape.ts";
-import { hasNameFlag, hasPermissionFlag, extractResume, stripResume } from "./args.ts";
+import { hasNameFlag, hasPermissionFlag, extractResume, stripResume, withoutFlags } from "./args.ts";
 import { claudeHooks } from "./hooks.ts";
+import { loggedPermissionMode } from "./claude-mode.ts";
 import { claudeOutput } from "./output.ts";
 import { claudeProjectMove } from "./project-move.ts";
 import { CLAUDE_IDENTITY } from "../provider-catalog.ts";
-import type { TuiProvider } from "./types.ts";
+import type { KnownFlags, TuiProvider } from "./types.ts";
 
 const PERMISSION_FLAGS = [
   "--dangerously-skip-permissions",
   "--allow-dangerously-skip-permissions",
   "--permission-mode",
 ] as const;
+
+const UNLIMITED = /^--dangerously|bypassPermissions$/;
+
+const RESTORABLE_FLAGS: KnownFlags = {
+  "--dangerously-skip-permissions": 0, "--allow-dangerously-skip-permissions": 0, "--permission-mode": 1, "--model": 1, "--effort": 1,
+};
 
 const TRUST_ON_NO_PATTERN = /^[ \t]*❯[ \t]*No, exit[ \t]*\n[ \t]*Yes, I trust\b/m;
 const TRUST_ON_YES_PATTERN = /^[ \t]*❯[ \t]*Yes, I trust\b/m;
@@ -30,6 +37,16 @@ export const claudeProvider: TuiProvider = {
       }
       for (const arg of args) parts.push(tmuxArg(arg));
       return parts.join(" ");
+    },
+
+    restorableFlags: RESTORABLE_FLAGS,
+
+    loggedPermissionMode,
+
+    flagsForRestore(flags, mode) {
+      if (mode === undefined) return hasPermissionFlag(flags, PERMISSION_FLAGS) && !flags.some((flag) => UNLIMITED.test(flag)) ? [...flags] : null;
+      if (mode === "bypassPermissions") return [...flags];
+      return [...withoutFlags(flags, PERMISSION_FLAGS, RESTORABLE_FLAGS), "--permission-mode", mode];
     },
 
     normalizeResumeArgs(args: string[]): string[] {
@@ -58,7 +75,8 @@ export const claudeProvider: TuiProvider = {
     ],
   },
 
-  idlePatterns: [/^❯\s/m], // \s, because a no-break space follows ❯
+  // \s, because a no-break space follows ❯. Not the menu in which Claude asks how to resume a large session.
+  idlePatterns: [/^❯\s(?!\s*(?:\d+\.\s*)?Resume (?:from summary|full session))/m],
 
   sessionId: {
     envKeys: ["CLAUDE_CODE_SESSION_ID"],

@@ -1,6 +1,7 @@
 import { loadProjects } from './projects'
 import { fetchAllSessionsFromCli, type AgentSession } from './agent'
 import { emitRefresh } from './notify'
+import { restoreIfLost } from './session-restorer'
 
 const IDLE_RECONCILE_INTERVAL = 60_000
 const PROCESSING_RECONCILE_INTERVAL = 8_000
@@ -49,6 +50,7 @@ async function reconcile(): Promise<void> {
       lastSessionSnapshot = snapshot
       emitRefresh('sessions')
     }
+    void restoreIfLost()
   } catch (err) {
     console.error('[session-reconciler] reconcile failed:', err)
   } finally {

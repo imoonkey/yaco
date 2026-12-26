@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { applyHookEvent } from "../src/lib/core/agent/hook-event.ts";
-import type { SessionState } from "../src/lib/core/agent/session-state.ts";
+import { applyHookEvent, processHookEvent, runHookEventForSession, type HookInput } from "../src/lib/core/agent/hook-event.ts";
+import { readState, writeState, type SessionState } from "../src/lib/core/agent/session-state.ts";
 
 function makeState(overrides: Partial<SessionState> = {}): SessionState {
   return {
@@ -235,5 +235,28 @@ describe("applyHookEvent — blocked transitions", () => {
     }
     expect(state.status).toBe("blocked");
     expect(state.blockReason).toBe("question");
+  });
+});
+
+describe("what a restore must know", () => {
+  const send = async (state: SessionState, event: string, input: HookInput): Promise<SessionState> => {
+    writeState(state);
+    await runHookEventForSession(state, event, { session_id: "id", ...input });
+    return readState(state.handle)!;
+  };
+  const working = makeState({ sessionId: "id", status: "processing", permissionMode: "plan", pastTurns: ["one"], turn: { id: "two", startedAt: "" } });
+
+  it("the permission mode of the last event", async () => {
+    expect((await send(working, "PreToolUse", { prompt_id: "two", permission_mode: "acceptEdits" })).permissionMode).toBe("acceptEdits");
+  });
+
+  it("not that of a turn that is over, nor of a subagent", async () => {
+    expect((await send(working, "PostToolUse", { prompt_id: "one", permission_mode: "bypassPermissions" })).permissionMode).toBe("plan");
+    expect((await send(working, "PreToolUse", { prompt_id: "two", agent_id: "sub", permission_mode: "bypassPermissions" })).permissionMode).toBe("plan");
+  });
+
+  it("the open turn of a session that a signal ends", () => {
+    expect(processHookEvent(working, "SessionEnd", { reason: "other" }, true)).toBeNull();
+    expect(processHookEvent(working, "SessionEnd", { reason: "prompt_input_exit" }, true)?.status).toBe("idle");
   });
 });

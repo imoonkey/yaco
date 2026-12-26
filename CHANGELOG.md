@@ -6,6 +6,8 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 
 ### New
 
+- **Sessions come back after a crash.** `yaco agent restore` resumes what a crash of tmux or a reboot ended, with its name and
+  no more permission than before. With `YACO_AGENT_RESTORE=on` in the environment of the app it happens by itself.
 - **Plans in Chat.** Approve or refuse a plan of Claude there, or ask for changes with a text. A second
   button has the other choice of the terminal, for example "Use auto mode". The menu of Codex after a
   plan is in Chat too, and the session says that it waits for you.
@@ -96,6 +98,9 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 
 ### Fixed
 
+- One command can no longer end all agents by mistake. tmux refuses `kill-server` while agents run on it and says how to do it
+  on purpose, and a `pkill -f` with a word of your first prompt no longer hits the tmux server.
+- With tmux before 3.8, a change of the window focus could crash tmux with all sessions. yaco no longer turns that function on there.
 - A notification could cover Undo after you deleted a file. Undo now has its own place.
 - A notification could show the words of an older answer.
 - A Stop while only a subagent of Claude works in the background did nothing. Chat now says so, and how to stop the subagent.

@@ -22,7 +22,16 @@ export interface StartupInterstitial {
   blockReason?: BlockReason;
 }
 
+/** The number of values of each flag. */
+export type KnownFlags = Readonly<Record<string, 0 | 1>>;
+
 export interface ProviderCommand {
+  restorableFlags: KnownFlags;
+  /** The mode at the end of its log. */
+  loggedPermissionMode?(session: SessionState): Promise<string | null>;
+  /** The start flags with the permission that the session had last. Null when that is not known: a
+   * start without a permission flag has no limits. */
+  flagsForRestore(flags: readonly string[], permissionMode: string | undefined): string[] | null;
   valueFlags?: readonly string[];
   build(args: string[]): string;
   normalizeResumeArgs(args: string[]): string[];

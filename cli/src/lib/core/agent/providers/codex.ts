@@ -7,7 +7,7 @@ import { codexOutput } from "./output.ts";
 import { codexProjectMove } from "./project-move.ts";
 import { codexHooksAllYacoOwned } from "../lifecycle.ts";
 import { CODEX_IDENTITY } from "../provider-catalog.ts";
-import type { TuiProvider } from "./types.ts";
+import type { KnownFlags, TuiProvider } from "./types.ts";
 
 const PERMISSION_FLAGS = [
   "--yolo",
@@ -17,6 +17,12 @@ const PERMISSION_FLAGS = [
   "--ask-for-approval",
   "--sandbox",
 ] as const;
+
+const RESTORABLE_FLAGS: KnownFlags = {
+  "--yolo": 0, "--dangerously-bypass-approvals-and-sandbox": 0, "--full-auto": 0, "--no-daemon": 0,
+  "-a": 1, "--ask-for-approval": 1, "-s": 1, "--sandbox": 1, "-m": 1, "--model": 1, "-c": 1, "--config": 1,
+};
+const UNLIMITED_FLAGS = ["--yolo", "--dangerously-bypass-approvals-and-sandbox"] as const;
 
 const VALUE_FLAGS = [
   "-c", "--config", "--enable", "--disable", "--remote", "--remote-auth-token-env", "--env", "-i", "--image",
@@ -59,6 +65,14 @@ export const codexProvider: TuiProvider = {
       }
       for (const arg of args) parts.push(tmuxArg(arg));
       return parts.join(" ");
+    },
+
+    restorableFlags: RESTORABLE_FLAGS,
+
+    /** Its hook tells only that a session has limits now, and not which. */
+    flagsForRestore(flags, mode) {
+      const isUnlimited = !hasPermissionFlag(flags, PERMISSION_FLAGS) || hasPermissionFlag(flags, UNLIMITED_FLAGS);
+      return isUnlimited && mode !== "bypassPermissions" ? null : [...flags];
     },
 
     normalizeResumeArgs(args: string[]): string[] {

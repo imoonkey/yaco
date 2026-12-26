@@ -11,7 +11,7 @@ import {
   startOscColorQueryResponder,
 } from "../../lib/core/agent/tmux.ts";
 import { getProvider } from "../../lib/core/agent/providers/index.ts";
-import { extractResume, stripNameFlag, stripResume } from "../../lib/core/agent/providers/args.ts";
+import { extractResume, startFlagsOf, stripNameFlag, stripResume } from "../../lib/core/agent/providers/args.ts";
 import { isIdle } from "../../lib/core/agent/providers/idle.ts";
 import { isInputEmpty } from "../../lib/core/agent/providers/input-box.ts";
 import type { StartupInterstitial, TuiProvider } from "../../lib/core/agent/providers/types.ts";
@@ -32,6 +32,7 @@ import { deletePrompts } from "../../lib/core/agent/prompt-store.ts";
 import { ensureHooks, buildWrappedCommand } from "../../lib/core/agent/lifecycle.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { which } from "../../lib/core/which.ts";
+import { claimConversation, dropIfBack, keepIfLost, type LostSession } from "../../lib/core/agent/lost-sessions.ts";
 import { inboxArgs } from "../../lib/core/agent/inbox.ts";
 import { recordOriginIfResolved } from "../../lib/core/agent/origin.ts";
 import {
@@ -302,7 +303,7 @@ export function reclaimRequestedHandleIfDead(requestedHandle: string): void {
   validateName(requestedHandle);
   const existingState = readState(requestedHandle);
   if (existingState && existingState.status !== "crashed" && checkSessionAlive(requestedHandle) === false && !isAgentRunning(existingState)) {
-    deleteSession(existingState);
+    if (keepIfLost(existingState) === false) deleteSession(existingState);
   }
 }
 
@@ -337,6 +338,7 @@ interface StartRequest {
   requestedHandle?: string;
   resumeId?: string;
   cwd: string;
+  restored?: LostSession;
 }
 
 interface StartedSession {
@@ -369,7 +371,10 @@ function startTime(): string {
   return new Date().toISOString().replace("Z", `${digits}Z`);
 }
 
-function createReserved(handle: string, { prov, effectiveArgs, resumeId, cwd }: StartRequest): StartedSession {
+const keptOf = ({ spawnedBy, parentSession, parentCreatedAt, parentSessionId, startFlags, permissionMode, restoredAt }: LostSession) =>
+  ({ spawnedBy, parentSession, parentCreatedAt, parentSessionId, startFlags, permissionMode, restoredAt });
+
+function createReserved(handle: string, { prov, args, effectiveArgs, resumeId, cwd, restored }: StartRequest): StartedSession {
   if (hasSession(handle)) throw new Error(`tmux session "${handle}" already exists (not managed by multmux)`);
 
   const createdAt = startTime();
@@ -385,7 +390,8 @@ function createReserved(handle: string, { prov, effectiveArgs, resumeId, cwd }: 
     statusEnteredAt: createdAt,
     ...(resumeId ? { resumedFrom: resumeId } : {}),
     ...(inbox && { inbox: true as const }),
-    ...deriveSessionLineage(),
+    ...(restored ? keptOf(restored)
+      : { ...deriveSessionLineage(), startFlags: startFlagsOf(args, prov.command.restorableFlags, prov.command.valueFlags) }),
   };
   withStateLock(handle, () => {
     deletePrompts(handle);
@@ -406,10 +412,10 @@ function createReserved(handle: string, { prov, effectiveArgs, resumeId, cwd }: 
   return { state, postStartInputs };
 }
 
-export function start(provider: string, args: string[]): SessionState {
+export function start(provider: string, args: string[], restored?: LostSession): SessionState {
   const prov = getProvider(provider);
   requireProviderExecutable(prov);
-  const cwd = process.cwd();
+  const cwd = restored?.sessionPath ?? process.cwd();
 
   // A fork is another conversation, which gets its own id.
   const resumeId = args.includes("--fork-session") ? undefined : extractResume(args, prov.command.valueFlags);
@@ -417,7 +423,8 @@ export function start(provider: string, args: string[]): SessionState {
   const effectiveArgs = prov.command.normalizeResumeArgs(args);
 
   const requestedHandle = extractName(args);
-  const { state, postStartInputs } = reserveSession({ prov, args, effectiveArgs, requestedHandle, resumeId, cwd });
+  const { state, postStartInputs } = claimConversation(resumeId, restored, () =>
+    reserveSession({ prov, args, effectiveArgs, requestedHandle, resumeId, cwd, restored }));
   const { handle: resolvedName, createdAt } = state;
 
   if (prov.asksForColors) {
@@ -469,5 +476,6 @@ export function start(provider: string, args: string[]): SessionState {
   if (!synced && readState(resolvedName)) {
     throw new CliError(ErrCode.CONFLICT, `Session "${resolvedName}" ended, and a new one took its name`);
   }
+  if (resumeId) dropIfBack(resumeId);
   return synced ? followSession(synced) ?? synced : { ...state, pid: pid ?? 0, sessionId };
 }

@@ -1,3 +1,17 @@
+## 2026-12-25: Sessions come back after a crash, when you switch it on
+
+- `yaco agent restore [<name>...] [--dry-run]` resumes the sessions that a crash of tmux or of the machine ended: same name, folder, parent and flags, with no more permission than at the end. With `YACO_AGENT_RESTORE=on` the app server does it by itself. Off is the default, and then nothing changes for the user. -> See: [lifecycle.md](main/cli/lifecycle.md#lost-sessions)
+- The state of a lost session is moved to `sessions/.lost/` and not deleted. A session that runs from before this version loses its state in a tmux crash, as before.
+- After a `/exit` or a `tmux kill-session` the row stays 0.4 s longer, in which the wrapper makes sure that tmux itself lives.
+- `tmux kill-server-and-agents` ends each session first and the server after them, so these sessions do not come back.
+- **Fix:** after a reboot, a session whose PID another process had showed as live.
+
+## 2026-12-25: The tmux server does not end so easily
+
+- `tmux kill-server` is refused while an agent runs on the shared server, for each client. `tmux kill-server-and-agents` is the planned stop. -> See: [architecture.md](main/cli/architecture.md#what-ends-the-tmux-server)
+- **Fix:** the tmux server had the first prompt in its command line, so a `pkill -f` with a word of it ended every session. True for the next server that yaco starts.
+- **Fix:** tmux before 3.8 could crash with all sessions when a terminal in focus lost its session. yaco turns `focus-events` on only from 3.8.
+
 ## 2026-12-25: Three themes that are easy to read
 
 - Blueprint, Mulberry and Control room have new colors, light and dark. Headings, text and side text are clearly apart, accents are clear colors in place of dark brown and dark red, and lines are quiet. Solarized did not change.

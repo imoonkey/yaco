@@ -92,7 +92,7 @@ export function deleteState(handle: string): void {
 
 const START_GRACE_MS = 10_000;
 
-const isKeptByCleanup = ({ status, pid, createdAt }: SessionState) =>
+export const isKeptByCleanup = ({ status, pid, createdAt }: SessionState) =>
   status === "crashed" || (pid === 0 && Date.now() - Date.parse(createdAt) < START_GRACE_MS);
 
 /** Never deletes the state of a later session that took the name. */
@@ -147,11 +147,12 @@ function cleanupBreadcrumbs(handle: string): void {
   } catch { /* best effort */ }
 }
 
-export function cleanupOrphans(): void {
+/** `kept`: the handles of the lost sessions, whose background work a restore reads. */
+export function cleanupOrphans(kept: ReadonlySet<string> = new Set()): void {
   for (const root of [promptsRoot(), runningToolsRoot()]) {
     for (const handle of existsSync(root) ? readdirSync(root) : []) {
       withStateLock(handle, () => {
-        if (existsSync(statePath(handle))) return;
+        if (existsSync(statePath(handle)) || kept.has(handle)) return;
         deletePrompts(handle);
         deleteRunningTools(handle);
       });

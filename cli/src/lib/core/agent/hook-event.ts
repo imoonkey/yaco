@@ -30,6 +30,7 @@ export interface HookInput extends BackgroundEvent {
   tool_use_id?: string;
   prompt?: string;
   prompt_id?: string;
+  permission_mode?: string;
   turn_id?: string;
   agent_id?: string;
   agent_type?: string;
@@ -229,6 +230,8 @@ export function processHookEvent(
   input: HookInput,
   sessionAlive = true,
 ): SessionState | null {
+  // A signal ended it: a restore must see the turn that was open.
+  if (eventName === "SessionEnd" && input.reason === "other") return null;
   return applyHookEvent(
     state,
     eventName as HookEvent,
@@ -247,6 +250,12 @@ function isFromUser(eventName: string, { agent_id, prompt, tool_name }: HookInpu
   if (eventName === "UserPromptSubmit") return typeof prompt === "string" && isUserPrompt(prompt);
   return eventName === "PostToolUse" && tool_name !== undefined && QUESTION_TOOLS.has(tool_name);
 }
+
+/** A subagent can have a mode of its own. */
+const withMode = (state: SessionState, event: HookEvent, input: HookInput): SessionState => {
+  const { permission_mode, agent_id } = input;
+  return !permission_mode || agent_id || isLate(state, event, turnOf(input)) || state.permissionMode === permission_mode ? state : { ...state, permissionMode: permission_mode };
+};
 
 function nextState(state: SessionState, eventName: string, input: HookInput, sessionAlive: boolean, refused: PromptRecord[]): SessionState | null {
   const [oldest] = readOpenPromptsSync(state.handle, state.createdAt).open;
@@ -274,7 +283,7 @@ function nextState(state: SessionState, eventName: string, input: HookInput, ses
   const unchanged = oldest ? oldest.id === open[0]?.id : isOnScreen && Boolean(input.agent_id);
   const { sessionId, turn, pastTurns, userAt } = accepted ?? state;
   const base = unchanged ? { ...state, sessionId, turn, pastTurns, userAt } : accepted ?? state;
-  const next = withOpenPrompts(base, open);
+  const next = withMode(withOpenPrompts(base, open), eventName as HookEvent, input);
   // No write of an equal state: the stale check of a `blocked` one counts from the last write.
   const isRepeat = next.status === "blocked" && JSON.stringify(next) === JSON.stringify(state);
   return next === state || isRepeat ? null : next;
@@ -303,7 +312,7 @@ async function refusedRequests({ handle, createdAt, provider }: SessionState): P
 
 /** Without what changes while no event of the session comes (a rename, the time of a message, a
  * `/clear` of the parent), and without what is only shown. */
-function momentOf({ compacting: ______, handle: _, userAt: __, parentSession: ___, parentCreatedAt: ____, parentSessionId: _____, ...moment }: SessionState): string {
+function momentOf({ permissionMode: _______, compacting: ______, handle: _, userAt: __, parentSession: ___, parentCreatedAt: ____, parentSessionId: _____, ...moment }: SessionState): string {
   return JSON.stringify(moment);
 }
 

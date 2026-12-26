@@ -199,6 +199,7 @@ Low-frequency background **GC + safety** pass. Edges and notifications belong to
 
 - Runs each 60 s (first run immediately), or 8 s while a session is `processing`, `starting` or at a startup screen. A change of a state file during the long pause also brings the next run in 8 s (`endReconcilerRest`): a turn can start and be stopped, or fail in Codex, inside that pause, and no hook tells its end. Calls `fetchAllSessionsFromCli(projects)` (`yaco agent list --reconcile --all --json`) — the authoritative reconciled snapshot; the yaco agent runtime owns GC (deletes confirmed-dead state files, **never** a `crashed` tombstone), liveness, staleness, sessionId backfill, and stale-status correction.
 - Emits `refresh:sessions` if drift detected (missed watcher events).
+- Then `restoreIfLost()` (`session-restorer.ts`): with `YACO_AGENT_RESTORE=on` and a file in `sessions/.lost`, one `yaco agent restore --auto` at a time. The rules are in the CLI.
 
 ### scheduler.ts
 

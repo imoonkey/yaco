@@ -5,7 +5,7 @@ import { dual } from "../../lib/core/render.ts";
 import { unknownSubcommand } from "../unknown-subcommand.ts";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { getProvider, hasProvider, listProviderIds } from "../../lib/core/agent/providers/index.ts";
-import { validateName } from "../../lib/core/agent/model.ts";
+import { validateName, withoutPrivate } from "../../lib/core/agent/model.ts";
 import { isSlashCommand } from "../../lib/core/agent/agent-message.ts";
 import { waitForInputEmptyThenSend } from "../../lib/core/agent/guarded-input.ts";
 import { extractResume, firstWordIndex } from "../../lib/core/agent/providers/args.ts";
@@ -23,6 +23,7 @@ import { capture } from "./capture.ts";
 import { kill, killAll } from "./kill.ts";
 import { markCrashed } from "./mark-crashed.ts";
 import { rename } from "./rename.ts";
+import { renderRestore, restore } from "./restore.ts";
 import { status, renderStatus, list, renderChildren, renderList, listUnmanaged } from "./status.ts";
 import { whoami } from "./whoami.ts";
 import { HISTORY_USAGE, parseHistoryArgs, queryHistory, renderHistory } from "./history.ts";
@@ -89,6 +90,10 @@ const USAGE = `  yaco agent start <provider> ["prompt"] [-n|--name <handle>] [--
                                                 (also of a session that has ended; --type text --last 20 --full: the conversation)
   yaco agent kill <name> [--if-unused] | --all  (--if-unused: only when it is idle, not open and has no message of the user; --all: each session at or below the current folder)
   yaco agent rename <old> <new>
+  yaco agent restore [<name>...] [--dry-run] [--json]
+                                                (resume the sessions that a crash of tmux or of the machine ended;
+                                                 a name can also be that of a crashed session.
+                                                 Not while another tool restores yaco sessions)
   yaco agent mark-crashed <name> --exit <code> --created-at <ts>   (called by the wrapper EXIT trap)
   yaco agent hooks install
   yaco agent hook-event <EventName>   (called by provider hook runner)`;
@@ -132,7 +137,7 @@ function helpOf(sub: string): string {
 
 /** Subcommands without a help text of their own, where `--help` is a flag at any place. */
 const HELP_ANYWHERE = new Set([
-  "answer", "ask", "ask-parent", "capture", "close-menu", "continue", "interrupt", "kill", "list", "mark-crashed", "model", "rename", "status", "take-back", "whoami",
+  "answer", "ask", "ask-parent", "capture", "close-menu", "continue", "interrupt", "kill", "list", "mark-crashed", "model", "rename", "restore", "status", "take-back", "whoami",
 ]);
 
 const OWN_HELP = new Map([
@@ -174,6 +179,8 @@ interface ParsedSubArgs {
     conversation?: string;
     images: string[];
     reconcile: boolean;
+    dryRun: boolean;
+    auto: boolean;
     model?: string;
     effort?: string;
   };
@@ -194,6 +201,8 @@ function emptyOpts(): ParsedSubArgs["options"] {
     draft: false,
     images: [],
     reconcile: false,
+    dryRun: false,
+    auto: false,
   };
 }
 
@@ -235,6 +244,7 @@ const SUB_FLAGS = {
   providers: [],
   "output-cursor": [],
   rename: [],
+  restore: ["--dry-run", "--auto"],
 } satisfies Record<string, string[]>;
 
 const VALUE_FLAGS = new Set(["--timeout-ms", "--conversation", "--image", "--lines", "--strip-ansi", "--path", "--set", "--effort"]);
@@ -262,6 +272,8 @@ function parseSubArgs(sub: keyof typeof SUB_FLAGS, argv: string[]): ParsedSubArg
     switch (flag) {
       case "--json": options.json = true; break;
       case "--all": options.all = true; break;
+      case "--dry-run": options.dryRun = true; break;
+      case "--auto": options.auto = true; break;
       case "--children": options.children = true; break;
       case "--if-unused": options.ifUnused = true; break;
       case "--wait": options.wait = true; break;
@@ -387,7 +399,7 @@ export async function runStart(
   }
 
   const state = start(provider, passthrough);
-  return dual(json || opts.json, state, () => `${state.handle}\n${process.stdout.isTTY ? openHint(state.handle) : ""}`);
+  return dual(json || opts.json, withoutPrivate(state), () => `${state.handle}\n${process.stdout.isTTY ? openHint(state.handle) : ""}`);
 }
 
 function openHint(handle: string): string {
@@ -580,6 +592,13 @@ export async function handleAgent(
       return dual(options.json || opts.json, { continued }, () => `continued ${continued.length ? continued.join(", ") : "none: no session stopped at its usage limit"}\n`);
     }
 
+    case "restore": {
+      const { positional: names, options } = parseSubArgs("restore", rest);
+      if (options.auto && names.length > 0) throw new CliError(ErrCode.USAGE, "yaco agent restore --auto takes no name");
+      const outcomes = await restore(names, options);
+      return dual(options.json || opts.json, outcomes, () => renderRestore(outcomes));
+    }
+
     case "wait": {
       const { handle, origin, timeoutMs } = parseWaitArgs(rest);
       const result = origin.kind === "idle"
@@ -666,7 +685,7 @@ export async function handleAgent(
       if (name === undefined && !parsed.options.reconcile) return runList(parsed.options, opts);
       if (!name) throw new CliError(ErrCode.USAGE, "yaco agent status needs a name here. For all sessions: `yaco agent list --all`");
       const state = await status(name, { reconcile: parsed.options.reconcile });
-      return dual(parsed.options.json || opts.json, state, () => renderStatus(state));
+      return dual(parsed.options.json || opts.json, withoutPrivate(state), () => renderStatus(state));
     }
 
     case "whoami": {

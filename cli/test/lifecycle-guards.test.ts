@@ -195,6 +195,7 @@ vi.mock("../src/lib/core/agent/tmux.ts", async (importOriginal) => ({
   renameSession: () => {},
   killSession: () => {},
   resolveAgentPidFromProcesses: () => null,
+  endedWithServer: () => false,
 }));
 
 vi.mock("../src/lib/core/agent/guarded-input.ts", async (importOriginal) => {

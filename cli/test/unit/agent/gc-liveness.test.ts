@@ -6,8 +6,7 @@
  *  Regression: 31 live agent sessions vanished from `yaco agent list` + the web
  *  when the app server's 60s reconciler ran `list` against the wrong socket. */
 import { describe, it, expect } from "vitest";
-import { isProcessAlive } from "../../../src/lib/core/agent/tmux.ts";
-import { confirmedDead } from "../../../src/commands/agent/status.ts";
+import { confirmedDead, isProcessAlive } from "../../../src/lib/core/agent/tmux.ts";
 
 // A PID that is virtually certain not to exist (above the typical pid_max).
 const DEAD_PID = 2_000_000_000;

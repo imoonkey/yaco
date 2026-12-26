@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { uptime } from 'os'
 import { join } from 'path'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { ESCAPE_UNIT_PREFIX } from 'yaco-cli/core/agent/tmux-escape'
+import { ESCAPE_UNIT_PREFIX, SERVER_HAS_SESSION } from 'yaco-cli/core/agent/tmux-escape'
 
 const {
   spawnMock,
@@ -174,7 +174,8 @@ describe('attachSession', () => {
         const existed = aliveTmuxSessions.delete(name)
         return { status: existed ? 0 : 1, stdout: '', stderr: existed ? '' : 'no such session' }
       }
-      if (action === 'set-option') {
+      if (action === 'start-server') return { status: 0, stdout: '', stderr: '' }
+      if (action === 'if-shell') {
         const name = sessionOf(args)
         return { status: aliveTmuxSessions.has(name) ? 0 : 1, stdout: '', stderr: aliveTmuxSessions.has(name) ? '' : 'no such session' }
       }
@@ -285,11 +286,12 @@ describe('attachSession', () => {
     const shellName = await startShellSession('/tmp/project', 'workflow', 'shell-1')
 
     expect(tmuxSpawnMock).toHaveBeenCalledWith('tmux', [
+      ...SERVER_HAS_SESSION, ';',
       'set-option', '-t', `=${shellName}:`, 'mouse', 'on', ';',
       'set-option', '-t', `=${shellName}:`, 'status', 'off', ';',
       'set-option', '-t', `=${shellName}:`, 'window-size', 'latest',
     ], expect.objectContaining({ env: expect.anything() }))
-    expect(tmuxSpawnMock.mock.calls.filter(([, args]) => (args as string[])[0] === 'set-option')).toHaveLength(1)
+    expect(tmuxSpawnMock.mock.calls.filter(([, args]) => (args as string[])[0] === 'if-shell')).toHaveLength(1)
   })
 
   it('reattaches shell sessions through tmux attach clients', async () => {
@@ -301,6 +303,7 @@ describe('attachSession', () => {
     const attached = await attachSession(shellName, 80, 24)
 
     expect(tmuxSpawnMock).toHaveBeenCalledWith('tmux', [
+      ...SERVER_HAS_SESSION, ';',
       'set-option', '-t', `=${shellName}:`, 'mouse', 'on', ';',
       'set-option', '-t', `=${shellName}:`, 'status', 'off', ';',
       'set-option', '-t', `=${shellName}:`, 'window-size', 'latest',
@@ -420,7 +423,7 @@ describe('attachSession', () => {
     const flags = escaped.slice(0, escaped.indexOf('tmux'))
     expect(flags).toContain('--scope')
     expect(flags.some(f => f.startsWith(`--unit=${ESCAPE_UNIT_PREFIX}`))).toBe(true)
-    expect(escaped.slice(escaped.indexOf('tmux'))).toContain('new-session')
+    expect(escaped.slice(escaped.indexOf('tmux'))).toContain('start-server')
   })
 
   it('leaves a running server alone — the escape is the founder\'s job', async () => {
@@ -440,6 +443,7 @@ describe('attachSession', () => {
       if (args[0] === 'has-session') {
         return { status: 1, stdout: '', stderr: '' }
       }
+      if (args[0] === 'start-server') return { status: 0, stdout: '', stderr: '' }
       if (args[0] === 'new-session') {
         return { status: 1, stdout: '', stderr: 'new failed' }
       }

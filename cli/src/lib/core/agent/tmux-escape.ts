@@ -37,6 +37,41 @@ export function needsCgroupEscape(leaf: string | undefined): boolean {
   return !!leaf && leaf.endsWith(".service") && !/^user@\d+\.service$/.test(leaf);
 }
 
+/** The command line of the server is that of the client that starts it. A `pkill -f` with a word of
+ * the first prompt would end every session, so no session starts the server. Until it has one,
+ * `exit-empty` is off. When the session is refused, another start can wait for this server. */
+export const START_SERVER = ["start-server", ";",
+  "set-option", "-soqF", "@yaco-exit-empty", "#{exit-empty}", ";", "set-option", "-s", "exit-empty", "off"];
+/** With each session: the start before it can have ended in the middle. */
+export const SERVER_HAS_SESSION = ["if-shell", "-F", "#{!=:#{@yaco-exit-empty},}",
+  "set-option -sF exit-empty '#{@yaco-exit-empty}' ; set-option -su @yaco-exit-empty"];
+
+const IS_AGENT_FORMAT = "#{m:*/agent-wrapper.sh*,#{pane_start_command}}";
+
+export const KILL_SERVER = "kill-server-and-agents";
+const REFUSAL = `refused: agents of yaco run on this tmux server. To end it with all of them: tmux ${KILL_SERVER}. ` +
+  "For a server of your own, name its socket: env -u TMUX tmux -S <socket> kill-server";
+/** On the default socket only: another one belongs to who made it. */
+const HAS_AGENTS = "#{&&:#{||:#{m:/tmp/tmux-[0-9]*/default,#{socket_path}},#{m:/private/tmp/tmux-[0-9]*/default,#{socket_path}}}," +
+  `#{S:#{W:#{P:#{?#{&&:${IS_AGENT_FORMAT},#{!=:#{pane_dead},1}},1,}}}}}`;
+/** A wrapper that finds no server takes its end for a crash. So this one lives until each pane process
+ * has ended, 10 s at most, and a second more for one whose session went just before. The script
+ * ends the server too: its caller can be in one of the sessions. */
+const END_SESSIONS = [
+  'pids=$(echo $(tmux list-panes -a -F "##{pane_pid}") | tr " " ,)',
+  'for s in $(tmux list-sessions -F "##{session_id}"); do tmux kill-session -t "$s"; done',
+  'for i in $(seq 100); do ps -p "$pids" >/dev/null || break; sleep 0.1; done',
+  "sleep 1; tmux kill-server",
+].join("; ").replace(/["$]/g, "\\$&");
+/** Far from the numbers that a user takes. */
+const FIRST_ALIAS = 71_300;
+/** For `source-file`. An alias is the whole word, so each abbreviation that tmux takes has its own. */
+export const GUARD_SERVER = [
+  ...["kill-server", "kill-serve", "kill-serv", "kill-ser"].map(name =>
+    `${name}=if-shell -F "${HAS_AGENTS}" { display-message -p "${REFUSAL}" ; run-shell "exit 1" } { kill-server }`),
+  `${KILL_SERVER}=set-option -s exit-empty off ; run-shell "${END_SESSIONS}" ; kill-server`,
+].map((alias, i) => `set-option -s command-alias[${FIRST_ALIAS + i}] '${alias}'\n`).join("");
+
 /** Without `=`, `foo` also finds `foo-2`. */
 export const paneTarget = (handle: string, pane?: string): string => `=${handle}:${pane ? `.${pane}` : ""}`;
 
@@ -45,7 +80,7 @@ export const OPT_OUT_FORMAT = "#{==:#{@yaco},off}";
 /** Without `-u` and a UTF-8 locale, tmux writes `_` for each other character. The second field
  * is set for a session that is not for the list. */
 export const LIST_SESSIONS = ["-u", "list-sessions", "-F",
-  `#{session_name}:#{?#{||:${OPT_OUT_FORMAT},#{m:*/agent-wrapper.sh*,#{pane_start_command}}},1,}:#{session_created}:#{session_id}:#{pane_current_path}`];
+  `#{session_name}:#{?#{||:${OPT_OUT_FORMAT},${IS_AGENT_FORMAT}},1,}:#{session_created}:#{session_id}:#{pane_current_path}`];
 
 export interface TmuxSession {
   name: string;
