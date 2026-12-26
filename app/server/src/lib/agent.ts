@@ -146,13 +146,13 @@ export async function sendToSession(
   )
 }
 
-export async function interruptAgentSession(handle: string): Promise<boolean> {
+export async function interruptAgentSession(handle: string): Promise<{ interrupted: boolean; ended: boolean }> {
   validateSessionName(handle)
   const data = await runYacoJson(
     ['agent', 'interrupt', handle, '--json'],
     YACO_AGENT_SEND_TIMEOUT_MS, // It waits for a send of the same session.
   )
-  return (data as { interrupted: boolean }).interrupted
+  return data as { interrupted: boolean; ended: boolean }
 }
 
 export async function takeBackInput(handle: string, text: string, waiting: boolean): Promise<void> {

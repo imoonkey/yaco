@@ -81,8 +81,9 @@ function isLate(state: SessionState, event: HookEvent, turn: string | undefined)
       // The last turn can end a second time, with a newer closing message.
       return state.status !== "idle" || turn !== state.pastTurns.at(-1);
     case "PreToolUse":
-      // The last turn goes on if no other is open: a Stop hook of the user can demand that.
-      return state.turn !== undefined || turn !== state.pastTurns.at(-1);
+      // The last turn goes on if no other is open: a Stop hook of the user can demand that, but not
+      // after an interrupt.
+      return state.turn !== undefined || state.idleReason === "interrupted" || turn !== state.pastTurns.at(-1);
     default:
       return false;
   }
@@ -218,12 +219,19 @@ function isMidSessionActive(state: SessionState): boolean {
   );
 }
 
+/** A tool of a subagent that ends after the Stop is no new work. A call is: a subagent in the background
+ * goes on. */
+const isEndInStoppedTurn = ({ idleReason, pastTurns }: SessionState, event: string, { agent_id, prompt_id }: HookInput): boolean =>
+  agent_id !== undefined && idleReason === "interrupted" && prompt_id !== undefined && (pastTurns?.includes(prompt_id) ?? false)
+  && (event === "PostToolUse" || event === "PostToolUseFailure");
+
 export function processHookEvent(
   state: SessionState,
   eventName: string,
   input: HookInput,
   sessionAlive = true,
 ): SessionState | null {
+  if (isEndInStoppedTurn(state, eventName, input)) return null;
   return applyHookEvent(
     state,
     eventName as HookEvent,

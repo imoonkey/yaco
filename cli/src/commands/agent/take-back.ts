@@ -1,11 +1,11 @@
 import { existsSync, statSync } from "node:fs";
 import { CliError, ErrCode } from "../../lib/core/errors.ts";
 import { assertInputOpen, inputTarget, takesText, withdraw, withSendLock, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
-import { setStatus, validateName } from "../../lib/core/agent/model.ts";
+import { validateName } from "../../lib/core/agent/model.ts";
 import { claudeChatLog } from "../../lib/core/agent/providers/claude-chat-log.ts";
 import { claudeQueue, isEditable, leftQueue } from "../../lib/core/agent/providers/claude-queue.ts";
 import { holdsExactly, offersQueue } from "../../lib/core/agent/providers/input-box.ts";
-import { readState, updateState } from "../../lib/core/agent/session-state.ts";
+import { endStoppedTurn } from "../../lib/core/agent/stopped-turn.ts";
 import { captureScreen, sendRawKeys } from "../../lib/core/agent/tmux.ts";
 import { sleepSync } from "../../lib/core/sleep.ts";
 
@@ -32,7 +32,7 @@ export async function takeBack(name: string, text: string, { waiting = false }: 
       emptyPulled(target, text);
     } else {
       emptyBox(target, text);
-      endTurn(target);
+      endStoppedTurn(target); // It had no output, so the log does not tell its end.
     }
   });
 }
@@ -84,16 +84,4 @@ function dropCopy(target: InputTarget, text: string): void {
     if (!(error instanceof CliError)) throw error;
     throw conflict(`the agent has the message already. In the terminal: ${error.message}`);
   }
-}
-
-/** The prompt of a turn is back in the box before any output: no hook tells that the turn is over. */
-function endTurn(target: InputTarget): void {
-  if (readState(target.handle)?.status !== "processing") return;
-  updateState(target, (current) => {
-    if (current.status !== "processing") return null;
-    const next = { ...current };
-    setStatus(next, "idle");
-    next.idleReason = "interrupted";
-    return next;
-  });
 }

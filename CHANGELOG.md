@@ -76,6 +76,8 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
   project, "Open beside" is in the menu of a file, and the next document in a preview tab opens in the same view.
 - **Sessions are easier to tell apart.** One that you gave no name goes by its task, in the list, its tab and the notifications. It opens
   where sessions are, and no longer over the document that you read. An answered question is one row with your answer.
+- **A Stop is seen at once.** The session list and the notifications no longer say "Working" for some seconds after a Stop in Chat, and your next
+  message goes out sooner.
 - **After a crash.** A pane and its draft wait until its session is back, and Continue opens a chat that is gone.
 - **Themes.** Control room, Mulberry and Blueprint have calm, near-neutral surfaces, and their small text is easier to read.
 - **Faster:** the worktree list of a large repository, also of one with the branch `master`, and the history after

@@ -56,6 +56,7 @@ beforeAll(async () => {
     [ -e '${calls}/typed' ] && { echo '{"ok":false,"error":{"code":"CONFLICT","message":"the box holds text"}}' >&2; exit 1; }
     [ -e '${calls}/locked' ] && { echo '{"ok":false,"error":{"code":"LOCK","message":"another send is at work"}}' >&2; exit 1; }
     [ -e '${calls}/fail' ] && { echo '{"ok":false,"error":{"code":"INTERNAL","message":"no pane"}}' >&2; exit 5; }
+    [ -e '${calls}/proved' ] && { echo '{"ok":true,"data":{"interrupted":true,"ended":true}}'; exit 0; }
     [ -e '${calls}/ended' ] && { echo '{"ok":true,"data":{"interrupted":false}}'; exit 0; }
     echo '{"ok":true,"data":{"interrupted":true}}'`)
   stub(join(bin, 'tmux'), `printf '%s\\n' "$*" >> '${calls}/tmux.argv'
@@ -364,6 +365,14 @@ describe('POST /:handle/interrupt', () => {
     expect(await res.json()).toEqual({ inputHeld })
     expect(recorded('yaco.argv')).toBe('agent\ninterrupt\nworker\n--json\n')
     expect(recorded('tmux.argv')).toMatch(/^(capture-pane -p -e -t =worker:\n)+$/)
+  })
+
+  it.each([['', false], ['a queued message', true]])('looks one time at the input box (%j) when the log proves the end', async (text, inputHeld) => {
+    writeState('worker', 'processing')
+    writeFileSync(join(calls, 'proved'), '')
+    writeFileSync(join(calls, 'screen'), claudeBox(text))
+    expect(await (await post('/worker/interrupt')).json()).toEqual({ inputHeld })
+    expect(recorded('tmux.argv')).toBe('capture-pane -p -e -t =worker:\n')
   })
 
   it('is a success when only the look at the input box fails', async () => {

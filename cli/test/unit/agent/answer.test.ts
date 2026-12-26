@@ -500,7 +500,7 @@ describe("the last key", () => {
   });
 
   it("a Stop at the same time waits, and presses nothing in the dialog", async () => {
-    await expect(Promise.all([interrupt("worker"), send(goal)])).resolves.toEqual([false, true]);
+    await expect(Promise.all([interrupt("worker"), send(goal)])).resolves.toEqual([{ interrupted: false, ended: false }, true]);
     expect(tui.keys).toEqual(["Enter"]);
   });
 });

@@ -468,13 +468,14 @@ app.post('/:handle/answer', async (c) => {
 const INPUT_RETURN_MS = 2000
 const INPUT_LOOK_MS = 250
 
-async function inputHeldAfterStop(handle: string, provider: string): Promise<boolean> {
+async function inputHeldAfterStop(handle: string, provider: string, end: number): Promise<boolean> {
+  const isHeld = async () => hasTypedInput(await captureSessionScreen(handle), provider)
   try {
-    for (const end = Date.now() + INPUT_RETURN_MS; Date.now() < end;) {
+    while (!await isHeld()) {
+      if (Date.now() >= end) return false
       await sleep(INPUT_LOOK_MS)
-      if (hasTypedInput(await captureSessionScreen(handle), provider)) return true
     }
-    return false
+    return true
   } catch (e) {
     console.warn(`[sessions] cannot read the input box of ${handle} after a stop:`, e)
     return false // The stop itself worked, and the next send looks again.
@@ -484,8 +485,9 @@ async function inputHeldAfterStop(handle: string, provider: string): Promise<boo
 app.post('/:handle/interrupt', withState, async (c) => {
   const { state } = c.var
   try {
-    const interrupted = await interruptAgentSession(c.req.param('handle'))
-    return c.json({ inputHeld: interrupted && await inputHeldAfterStop(c.req.param('handle'), state.provider) })
+    const { interrupted, ended } = await interruptAgentSession(c.req.param('handle'))
+    // The end is in the log some time after the Escape, so all that comes back is there then.
+    return c.json({ inputHeld: interrupted && await inputHeldAfterStop(c.req.param('handle'), state.provider, ended ? 0 : Date.now() + INPUT_RETURN_MS) })
   } catch (e) {
     return failKeys(c, e)
   }
