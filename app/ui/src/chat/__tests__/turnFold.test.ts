@@ -80,7 +80,7 @@ it.each([true, false])('an older page decides at the seam what the full computat
   const random = (n: number) => Math.floor((seed = (seed * 48271) % 0x7fffffff) / 0x7fffffff * n)
   const all: ChatItem[] = []
   const kinds: ((offset: number) => ChatItem)[] = [
-    user, mail, says, says, tool, tool, tool, agent, notice, info, end, o => end(o, 2_000), o => says(o, { asks: `c${o - 1}` }), o => at(o, { kind: 'interrupted' }),
+    user, mail, says, says, tool, tool, tool, agent, notice, info, end, end, o => at(o, { kind: 'compact_sizes', before: o, after: 1 }), o => notice(o, { text: 'Conversation compacted' }), o => end(o, 2_000), o => says(o, { asks: `c${o - 1}` }), o => at(o, { kind: 'interrupted' }),
     o => at(o, { kind: 'tool_result', callId: `c${o - random(4)}`, text: '', isError: random(9) === 0 }),
     o => notice(o, { finished: `s${o - random(40)}` }), o => notice(o, { finished: `s${o - random(40)}` }),
     o => ({ ...user(o), ...(random(4) === 0 && { leaves: o - random(30) }) }),
