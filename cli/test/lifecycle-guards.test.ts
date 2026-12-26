@@ -1497,8 +1497,13 @@ describe("start --json contract guarantees", () => {
 
 describe("Codex sessionId resolution strategy", () => {
   const CREATED = "2026-06-01T10:00:00.000001Z";
+  const REAL_PLATFORM = process.platform;
+  const onPlatform = (value: string) => Object.defineProperty(process, "platform", { value });
   const wrappers: ChildProcess[] = [];
-  afterEach(() => wrappers.splice(0).forEach((wrapper) => process.kill(-wrapper.pid!, "SIGKILL")));
+  afterEach(() => {
+    onPlatform(REAL_PLATFORM);
+    wrappers.splice(0).forEach((wrapper) => process.kill(-wrapper.pid!, "SIGKILL"));
+  });
 
   /** The pid of an agent below a wrapper with this time, and below a shell that names CREATED, as the
    * tmux server does that the first session started. */
@@ -1511,9 +1516,12 @@ describe("Codex sessionId resolution strategy", () => {
   }
 
   it.each([
-    ["is not in the pane of the session", async () => null],
-    ["another launch with the same name has in the pane", (handle: string) => launch(handle, "2026-06-01T10:00:00.000002Z")],
-  ])("takes no id from a process that %s", async (_, pidIn) => {
+    ["linux", "is not in the pane of the session", async () => null],
+    ["linux", "another launch with the same name has in the pane", (handle: string) => launch(handle, "2026-06-01T10:00:00.000002Z")],
+    ["darwin", "another launch with the same name has in the pane", (handle: string) => launch(handle, "2026-06-01T10:00:00.000002Z")],
+  ] as const)("on %s, takes no id from a process that %s", async (platform, _, pidIn) => {
+    onPlatform(platform);
+    await launch("the session itself, under a new name", CREATED);
     const handle = `${TEST_PREFIX}-codex-foreign`;
     trackHandle(handle);
     writeState(makeState({ handle, provider: "codex", sessionId: "pending:awaiting-first-prompt", status: "idle", pid: process.pid, createdAt: CREATED }));
@@ -1523,8 +1531,9 @@ describe("Codex sessionId resolution strategy", () => {
     expect((await reconcileSession(handle))!.sessionId).toBe("pending:awaiting-first-prompt");
   });
 
-  it("status backfill resolves a pending Codex sessionId from provider storage", async () => {
-    const handle = `${TEST_PREFIX}-codex-backfill`;
+  it.each(["linux", "darwin"] as const)("status backfill resolves a pending Codex sessionId on %s", async (platform) => {
+    onPlatform(platform);
+    const handle = `${TEST_PREFIX}-codex-backfill-${platform}`;
     trackHandle(handle);
     // A live Codex session whose start-time sessionId is still pending.
     writeState(makeState({
@@ -1540,17 +1549,17 @@ describe("Codex sessionId resolution strategy", () => {
 
     m.config.checkSessionAlive = [true];
     m.config.agentPid = await launch("the name before a rename", CREATED);
-    m.config.resolveSessionIdResult = "codex-thread-xyz";
+    m.config.resolveSessionIdResult = `thread-${platform}`;
 
     const resolved = await reconcileSession(handle);
 
     // Backfill consults the adapter resolver and persists the real thread id.
     expect(resolved).not.toBeNull();
     expect(m.resolveSessionIdCalls).toBeGreaterThan(0);
-    expect(resolved!.sessionId).toBe("codex-thread-xyz");
-    expect(readState(handle)?.sessionId).toBe("codex-thread-xyz");
-    expect(await readOrigin("codex-thread-xyz")).toMatchObject({
-      sessionId: "codex-thread-xyz",
+    expect(resolved!.sessionId).toBe(`thread-${platform}`);
+    expect(readState(handle)?.sessionId).toBe(`thread-${platform}`);
+    expect(await readOrigin(`thread-${platform}`)).toMatchObject({
+      sessionId: `thread-${platform}`,
       spawnedBy: "agent",
       parentSession: "parent-codex",
       firstHandle: handle,
