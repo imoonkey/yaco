@@ -106,6 +106,19 @@ describe('holdPage', () => {
     visit('s-1')()
     expect(page('s-0')).toBeNull()
   })
+  it('a message whose place is inside a record keeps that record, so the older page still joins', () => {
+    const release = visit('s-0')
+    updateChatSession('s-0', () => ({ sent: [{ ...waiting, after: 201 }] }))
+    release()
+    expect(page('s-0')).toMatchObject({ start: 200 })
+    expect(page('s-0')!.items).toHaveLength(80)
+  })
+  it('a message that waits for a long time does not lose the place of the reader near the end', () => {
+    const place = { epoch: 3, frozen: { end: 99999, sent: [], preview: null }, openRows: new Set<string>(), key: '79000:0', top: 0 }
+    updateChatSession('s-0', () => ({ page: pageOf(records(8000)), sent: [{ ...waiting, after: 10000 }], place }))
+    holdPage('s-0')()
+    expect(getChatSession('s-0')).toMatchObject({ page: { start: 10000 }, place })
+  })
   it('a closed chat that has a new name is still one of the 10', () => {
     visit('s-0')()
     renameChatSessions(new Map([['s-0', 'renamed']]), new Map())

@@ -9,12 +9,14 @@ const KEPT_READING_ITEMS = 5000
 let closed: ChatOwner[] = []
 const open = new Set<ChatOwner>()
 
-/** Cut between two log records, so that `start` is the start of a line, where an older page can
- * end. */
+/** With all from `from` on. Cut between two log records, so that `start` is the start of a line,
+ * where an older page can end; `from` can be inside one. */
 export function newestPart(page: Transcript, from = Infinity): Transcript {
   const oldest = page.items.at(-KEPT_ITEMS)
   if (!oldest) return page
-  const start = Math.min(offsetOf(oldest), from)
+  const first = page.items.findLast(item => offsetOf(item) <= from)
+  if (!first) return page
+  const start = Math.min(offsetOf(oldest), offsetOf(first))
   const items = page.items.filter(item => offsetOf(item) >= start)
   return items.length === page.items.length ? page : { ...page, items, start }
 }
@@ -24,8 +26,9 @@ function keptPart({ page, place, sent }: ChatSession): Partial<ChatSession> {
   // What came since a message was sent decides if it arrived.
   const waiting = sent.filter(({ state, logId }) => state !== 'unconfirmed' && (logId ?? page.logId) === page.logId)
   const sentAt = Math.min(...waiting.map(({ after }) => after))
-  const part = newestPart(page, place ? Math.min(sentAt, offsetOfPlace(place.key, place.frozen.end)) : sentAt)
-  return part.items.length <= KEPT_READING_ITEMS ? { page: part } : { page: newestPart(page, sentAt), place: null }
+  const readAt = place ? offsetOfPlace(place.key, place.frozen.end) : Infinity
+  const isFar = newestPart(page, readAt).items.length > KEPT_READING_ITEMS
+  return { page: newestPart(page, isFar ? sentAt : Math.min(sentAt, readAt)), ...(isFar && { place: null }) }
 }
 
 function trimClosedPages(): void {
