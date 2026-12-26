@@ -1,3 +1,8 @@
+## 2026-12-25: Undo has its own place
+
+- **Fix:** a notice of an agent went in front of the toast with Undo after a delete, which is there for 8 s. Undo is at the bottom left of a desktop now. On a phone it was at the bottom already. -> See: [explorer-and-changes.md](main/app/ui/workspace/explorer-and-changes.md#delete)
+- The browser tests: a page shows only the notices of its own test. -> See: [workflow.md](dev/app/workflow.md)
+
 ## 2026-12-25: The words of a notice, and a Stop beside a subagent
 
 - **Fix:** a notice could have the words of an older answer (25 of 2541 in two weeks). The text comes from the Stop hook now, and not from the log, which can be late. -> See: [notifications.md](main/app/ui/notifications.md)

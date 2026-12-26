@@ -96,6 +96,7 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 
 ### Fixed
 
+- A notification could cover Undo after you deleted a file. Undo now has its own place.
 - A notification could show the words of an older answer.
 - A Stop while only a subagent of Claude works in the background did nothing. Chat now says so, and how to stop the subagent.
 - On a phone, the return to a long chat directly after you sent a message is faster.

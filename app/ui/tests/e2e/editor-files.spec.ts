@@ -2,7 +2,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Page } from './helpers/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
-import { explorerRow, groupTab, openPinnedFile, provisionWorkspace, selectProject, sidebar, type FixtureProject } from './helpers/workspace'
+import { explorerRow, groupTab, openPinnedFile, provisionWorkspace, seedSession, selectProject, sidebar, type FixtureProject } from './helpers/workspace'
 
 const LINES = Array.from({ length: 300 }, (_, i) => `line ${i + 1}`).join('\n') + '\n'
 
@@ -157,6 +157,31 @@ test('Delete takes the highlighted files, Undo brings them back, and undo in the
   await expect(explorerRow(page, 'main.go')).toBeVisible()
   expect(disk('long.txt')).toBe(LINES)
 })
+
+for (const [device, viewport] of Object.entries({ desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } })) {
+  test(`Undo stays in its place when agents need the user (${device})`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    const row = page.getByText('long.txt', { exact: true }).first()
+    await row.click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Delete' }).click()
+    const undo = page.getByRole('button', { name: 'Undo' })
+    await undo.click({ trial: true })
+    const before = await undo.boundingBox()
+    for (const n of [1, 2, 3, 4]) {
+      const handle = `asks-${n}-${project.name}`
+      seedSession({
+        handle, sessionPath: project.path, status: 'blocked', blockReason: 'question', statusEnteredAt: new Date().toISOString(),
+        spawnedBy: 'user:web', notice: 'Plain or bold?', pid: process.pid,
+      })
+      await expect(page.locator('[data-sonner-toast]', { hasText: handle })).toBeVisible()
+    }
+    await page.screenshot({ path: test.info().outputPath('undo.png') })
+    expect(await undo.boundingBox()).toEqual(before)
+    await undo.click()
+    await expect(row).toBeVisible()
+    expect(disk('long.txt')).toBe(LINES)
+  })
+}
 
 test('a delete of a folder keeps the tab of an unsaved text, and Undo keeps that text without a conflict', async ({ page }) => {
   await explorerRow(page, 'src').click()

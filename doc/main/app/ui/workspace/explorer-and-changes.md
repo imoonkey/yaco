@@ -103,6 +103,7 @@ All mutations are **optimistic**: the tree is patched locally before the server 
 
 - **No question.** A folder goes without one too: Undo is one click, and after it the file manager still has the folder. The dialog comes only when the server answers `noTrash`; then the delete is for ever, and the dialog says so.
 - **Tabs** below the path close when the server confirms, and their file state entries go. A tab with unsaved text stays: it says that the file is gone, a save creates it again, and after Undo it is an ordinary unsaved tab.
+- **Undo has its own place:** bottom left on a desktop, the bottom on a phone. The notices of agents come at another place, so none of them covers it or moves it. The Undo of discarded edits (desktop) is there too.
 - **Undo never writes over a new file.** The deleted one then stays in the trash. Undo does not open closed tabs again.
 - On a phone the notice is at the bottom: at the top, where the other notices are, it would cover the buttons of the session list.
 - YACO never empties the trash, so a delete frees no disk space. Do that in the file manager.

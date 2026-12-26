@@ -325,6 +325,7 @@ export function useFileState(
       toast.message(`Discarded your edits of ${path}`, {
         id,
         duration: UNDO_ACCEPT_MS,
+        position: 'bottom-left', // Not where the notices of agents come: they would cover Undo.
         action: {
           label: 'Undo',
           onClick: () => {

@@ -222,8 +222,8 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
     if (trashed.length) {
       toast.message(trashed.length === 1 ? `Moved “${nameOf(trashed[0]!.path)}” to the trash` : `Moved ${trashed.length} items to the trash`, {
         duration: UNDO_DELETE_MS,
-        // The place of the other notices has the buttons of the session list in this pane.
-        ...(isMobile && { position: 'bottom-center' }),
+        // Not where the notices of agents come: they would cover Undo.
+        position: isMobile ? 'bottom-center' : 'bottom-left',
         action: { label: 'Undo', onClick: () => void undoDelete(trashed) },
       })
     }
