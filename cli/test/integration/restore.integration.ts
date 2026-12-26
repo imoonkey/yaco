@@ -251,6 +251,14 @@ describe("restore", () => {
     expect(await restore(world)).toEqual({ waits: { result: "restored", messaged: true }, rests: { result: "restored" } });
   });
 
+  scenario("a restore and other starts at once found one tmux server", async (world) => {
+    await Promise.all([world.start("a"), world.start("b", "work")]);
+    await world.crash();
+    await Promise.all([restore(world), world.start("c"), world.start("d")]);
+    expect(world.live()).toEqual(["a", "b", "c", "d"]);
+    expect(world.lost()).toEqual([]);
+  });
+
   scenario("(f) old work gets no message, and an old loss does not come back by itself", async (world) => {
     await Promise.all([world.start("day-old", "work"), world.start("lost-long-ago"), world.start("new", "work")]);
     await Promise.all([at(world, "day-old", "processing"), at(world, "new", "processing")]);
