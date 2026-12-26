@@ -14,6 +14,7 @@ import {
   useWorkspaceDataContext, useWorkspaceCommands, useWorkspaceVoiceSurface,
   type InsertRequest,
 } from '../context'
+import { taskAsName } from '../../lib/sessionLook'
 import { SessionsOverChat } from '../SessionsOverChat'
 import { usePanelInstance } from '../panelInstance'
 import { groupOf, tabsInGroup } from '../panelLayoutModel'
@@ -105,7 +106,7 @@ export function TerminalPanel() {
         <div className="h-7 flex items-center gap-2 px-2 text-ui-md shrink-0" style={{ backgroundColor: 'var(--sol-header-bg)', borderBottom: '1px solid var(--sol-border)', color: 'var(--sol-text-brown)' }}>
           {sessionInfo && <ProviderIcon provider={sessionInfo.provider} className="w-4 h-4 shrink-0" />}
           <button type="button" aria-haspopup="dialog" title="Other sessions" onClick={() => setListAt(bound)} className="touch-reach min-w-0 flex-1 flex items-center gap-1 font-semibold text-left cursor-pointer">
-            <span className="truncate">{data.sessions.renaming.get(bound) ?? bound}</span>
+            <span className="truncate">{data.sessions.renaming.get(bound) ?? (sessionInfo && taskAsName(sessionInfo)) ?? bound}</span>
             <ChevronDown size={12} className="shrink-0" aria-hidden="true" />
           </button>
           {hasChat(sessionInfo?.provider) && <AgentViewToggle />}

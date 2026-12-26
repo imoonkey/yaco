@@ -5,6 +5,7 @@ import { WorkspaceDataContext, WorkspaceEnvContext, WorkspaceLayoutContext, Work
 import type { GroupTab, PreviewMode, SplitDirection, EditorTabView } from '../hooks/workspaceTypes'
 import { KEYS, withKeys } from '../lib/keys'
 import { tabIdToPath } from './panelLayoutModel'
+import { taskAsName } from '../lib/sessionLook'
 import { tabName, computeDisambigSuffixes, tabCloseLabel } from './tabLabels'
 import { EditorActions } from './EditorActions'
 import { FileTypeIcon } from '../components/fileExplorerIcons'
@@ -209,8 +210,9 @@ export function GroupTabBar(props: GroupTabBarProps) {
           const isPreview = tab.kind !== 'tasks' && !!tab.preview
           const suffix = isEditor ? disambig.get(tab.tabId) : undefined
           const session = tab.kind === 'terminal' ? terminalBindings[tab.instanceId] : undefined
-          const provider = session ? sessions.find((s) => s.name === session)?.provider : undefined
-          const label = isEditor ? tabName(tab.tabId) : isTasks ? 'Tasks' : (session && resource?.renaming.get(session) || session || 'Terminal')
+          const row = session ? sessions.find((s) => s.name === session) : undefined
+          const provider = row?.provider
+          const label = isEditor ? tabName(tab.tabId) : isTasks ? 'Tasks' : (session && resource?.renaming.get(session) || row && taskAsName(row) || session || 'Terminal')
           const closeLabel = isEditor ? tabCloseLabel(tab.tabId) : isTasks ? 'Close tasks' : 'Close terminal'
           const labelColor = isActiveGroup
             ? (isActive ? 'var(--sol-text-dark)' : 'var(--sol-text)')
@@ -229,7 +231,7 @@ export function GroupTabBar(props: GroupTabBarProps) {
                 onClick={() => onSelectTab(tab.instanceId)}
                 onDoubleClick={() => { if (isPreview) onPinTab(tab.instanceId) }}
                 {...(showMenu ? menu.bind(() => setContextTab(tab)) : {})}
-                title={isEditor ? tab.tabId : label}
+                title={isEditor ? tab.tabId : session && label !== session ? `${label}\n${session}` : label}
                 className={`pane-tab group flex items-center gap-1 px-1.5 cursor-pointer text-ui-md shrink-0 ${isActiveGroup ? 'font-medium' : ''}`}
                 style={{
                   color: labelColor,

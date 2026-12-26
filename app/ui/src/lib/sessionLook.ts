@@ -1,5 +1,6 @@
 import type { StateKind } from '../components/StateMark'
 import type { AgentSession, BlockReason } from '../types'
+import { sanitizeSummary } from '../workspace/sanitizeSummary'
 
 const BLOCK_REASON_LABEL: Record<BlockReason, string> = {
   permission: 'Needs approval',
@@ -20,3 +21,10 @@ export function waitLabel(session: AgentSession): string | null {
   if (session.idleReason === 'limit') return 'Usage limit'
   return session.status === 'crashed' ? `Crashed (exit ${session.exitCode ?? '?'})` : null
 }
+
+/** As `generateHandle` of the CLI makes it. */
+const MADE_NAME = /^[a-z]+-[a-z]+-[a-z]+-[a-z]+-[0-9a-f]{6}$/
+
+/** The task of a session whose name says nothing, because nobody gave it. */
+export const taskAsName = ({ name, summary }: Pick<AgentSession, 'name' | 'summary'>): string | null =>
+  (MADE_NAME.test(name) && sanitizeSummary(summary, name)) || null

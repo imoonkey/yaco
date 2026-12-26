@@ -138,6 +138,30 @@ it('an Enter for the candidates of an IME does not end a rename', () => {
   expect(onRename).toHaveBeenCalledWith('voi-ce')
 })
 
+describe('SessionItem — a name that yaco made', () => {
+  const made = 'claude-gritty-smooth-cipher-f14837'
+  const texts = (name: string, over: Partial<AgentSession> = {}, extra = {}) =>
+    render(<SessionItem {...baseProps()} session={makeSession({ name, summary: 'fix the parser', ...over })} {...extra} />).container.querySelector('.session-row')!.textContent!
+
+  it('stands after the task, and the task stands once', () => {
+    expect(texts(made)).toMatch(/^fix the parserclaude-gritty/)
+    expect(texts(made).match(/fix the parser/g)).toHaveLength(1)
+    expect(texts(made, { status: 'blocked', blockReason: 'permission', notice: 'Bash: ls' }, { lines: 2 })).toMatch(/^fix the parser.*Needs approvalBash: ls/)
+  })
+  it('stands first without a task, and so does each other name', () => {
+    expect(texts(made, { summary: '' })).toMatch(/^claude-gritty/)
+    expect(texts('claude-parser')).toMatch(/^claude-parser/)
+    expect(texts('parser-fixes-two')).toMatch(/^parser-fixes-two/)
+  })
+  it('is what a rename starts with, and the name of its buttons', () => {
+    const { container } = render(<SessionItem {...baseProps()} session={makeSession({ name: made, summary: 'fix the parser' })} onRename={vi.fn()} />)
+    expect(screen.getByRole('button', { name: `Kill session ${made}` })).toBeTruthy()
+    fireEvent.contextMenu(container.firstChild as Element)
+    fireEvent.click(screen.getByRole('menuitem', { name: /Rename/ }))
+    expect(screen.getByRole<HTMLInputElement>('textbox').value).toBe(made)
+  })
+})
+
 describe('SessionItem — the worktree', () => {
   const row = (over: Partial<AgentSession>, extra = {}) => render(<SessionItem {...baseProps()} session={makeSession({ summary: 'the task', ...over })} {...extra} />).container
   const meta = (container: HTMLElement) => container.querySelector('.session-meta')!
