@@ -99,6 +99,8 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - A notification could show the words of an older answer.
 - A Stop while only a subagent of Claude works in the background did nothing. Chat now says so, and how to stop the subagent.
 - On a phone, the return to a long chat directly after you sent a message is faster.
+- **The phone between other things.** A long answer that came while you were away opens at its start, and not at its end. A
+  notice that comes under your finger does not take the tap, and the rows of the sessions hold still after a scroll.
 - **A bad network under Chat.** A message no longer goes out twice when the connection breaks, and one that arrived no
   longer comes back into your draft, also when you lock the phone right after Send. If it did not arrive, Chat says so,
   and "Edit" takes a message that is not confirmed back into the draft. The answers in the bell are safe in the same way.

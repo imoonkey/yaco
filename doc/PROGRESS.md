@@ -3,6 +3,7 @@
 - **Fix:** a notice could have the words of an older answer (25 of 2541 in two weeks). The text comes from the Stop hook now, and not from the log, which can be late. -> See: [notifications.md](main/app/ui/notifications.md)
 - A Stop while only a subagent of Claude works in the background says so, and how to stop it. The end of a tool of a subagent no longer makes a stopped session "Working".
 - **Fix:** the return to a chat directly after a send drew all of the history that was loaded, and now only its end: 717 to 2264 ms on a phone slowed 4 times, 326 to 450 ms now. -> See: [chat-view.md](main/app/ui/chat-view.md)
+- On a phone, a long answer that came while the user was away opens at its start. A notice that comes under the finger does not take the tap, and the session rows hold still for 3 s after a touch or a scroll. -> See: [chat-view.md](main/app/ui/chat-view.md), [mobile.md](main/app/ui/mobile.md)
 - The browser tests: a page shows only the projects of its own test, because the rows of others moved a button below a tap. -> See: [workflow.md](dev/app/workflow.md)
 
 ## 2026-12-25: Codex sessions that start together, and a refused edit

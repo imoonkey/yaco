@@ -71,6 +71,35 @@ test('a long answer that came while the phone was in the pocket is there from it
   await readsFromStart(page)
 })
 
+test('after a send and a look at another chat, a long chat has only its end, and the answer is there from its start', async ({ page }) => {
+  const other = new FakeSession(project, 'claude')
+  try {
+    other.write('assistant', 'The other log')
+    session.setStatus('processing')
+    await openChat(page, project, session, 'phone')
+    for (let i = 0; i < 150; i++) session.write('assistant', `Line ${i}.`)
+    await expect(scroller(page).getByText('Line 149.')).toBeVisible()
+    const go = async ({ name }: FakeSession) => {
+      await page.goBack()
+      await page.getByTestId('mobile-browse').getByText(name, { exact: true }).tap()
+    }
+    await page.getByRole('textbox', { name: /message/i }).fill('Write the report')
+    await page.getByRole('button', { name: 'Send', exact: true }).tap()
+    await go(other)
+    await expect(scroller(page).getByText('The other log')).toBeVisible()
+    session.write('assistant', LONG)
+    session.write('turnEnd', 60_000)
+    session.setStatus('idle')
+    await page.waitForTimeout(500)
+    await go(session)
+    await expect.poll(() => topOf(page, 'text line 0').catch(() => null)).toBeCloseTo(8, 0)
+    expect(await scroller(page).locator('.chat-block').count()).toBeLessThan(70)
+    await readsFromStart(page)
+  } finally {
+    other.dispose()
+  }
+})
+
 test('an answer that the user saw to its end before they left does not go back to its start', async ({ page, context }) => {
   session.setStatus('processing')
   session.hook('UserPromptSubmit', 'A')
