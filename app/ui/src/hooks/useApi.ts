@@ -1,5 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react'
-import type { Project, AgentSession, FileNode, GitChange, SessionProvider, HistorySession, ProviderUsage, ProviderAccounts, AccountUseResult, ChatPrompt, ModelChoices, OpenMenu, PromptReply } from '../types'
+import type { Project, AgentSession, FileNode, GitChange, SessionProvider, HistorySession, ProviderUsage, ProviderAccounts, AccountUseResult, ChatPrompt, ModelChoices, OpenMenu, PromptPermission, PromptReply } from '../types'
 import type { ComposerCatalog } from '../chat/picker'
 import type { LiveTurn } from '../chat/live'
 import type { ChatPage, SessionContext } from '../chat/transcript'
@@ -9,7 +9,7 @@ import { assertOk, errorText } from '../lib/apiError'
 import { lastAnswers, type LastAnswers } from '../lib/lastAnswers'
 import { coalesce, keepEqual } from '../lib/refresh'
 import { liveFetch } from '../lib/liveFetch'
-import { SESSION_LIMIT_MS, write } from '../lib/write'
+import { SESSION_LIMIT_MS, sureWrite, write } from '../lib/write'
 
 declare global {
   /** Requests that index.html sent, by path. */
@@ -520,7 +520,7 @@ export function fetchSubagentSteps(name: string, agents: string[], signal: Abort
 }
 
 export async function sendToSession(name: string, text: string, images: string[]): Promise<void> {
-  await postJson(`/sessions/${encodeURIComponent(name)}/send`, { text, images }, SESSION_LIMIT_MS + images.length * SEND_IMAGE_LIMIT_MS)
+  await sureWrite(`${API}/sessions/${encodeURIComponent(name)}/send`, { text, images }, SESSION_LIMIT_MS + images.length * SEND_IMAGE_LIMIT_MS)
 }
 
 /** Into its empty input box, and not sent. */
@@ -561,7 +561,7 @@ export const continueStopped = (sessions: string[]): Promise<void> =>
 
 /** `inputHeld`: the input box of the terminal holds text after the stop. */
 export function interruptSession(name: string): Promise<{ inputHeld: boolean }> {
-  return postJson(`/sessions/${encodeURIComponent(name)}/interrupt`, undefined, SESSION_LIMIT_MS)
+  return sureWrite(`${API}/sessions/${encodeURIComponent(name)}/interrupt`, undefined, SESSION_LIMIT_MS)
 }
 
 export async function fetchMenu(name: string): Promise<OpenMenu | null> {
@@ -570,7 +570,7 @@ export async function fetchMenu(name: string): Promise<OpenMenu | null> {
 
 /** Deletes `text` from the input box of the terminal. `waiting`: all messages that wait, joined. */
 export async function takeBack(name: string, text: string, waiting: boolean): Promise<void> {
-  await postJson(`/sessions/${encodeURIComponent(name)}/take-back`, { text, waiting }, SESSION_LIMIT_MS)
+  await sureWrite(`${API}/sessions/${encodeURIComponent(name)}/take-back`, { text, waiting }, SESSION_LIMIT_MS)
 }
 
 /** Undefined: the terminal does not say it now. */
@@ -602,13 +602,18 @@ export async function fetchSuggestion(name: string, signal: AbortSignal): Promis
   return (await fetchChatJson<{ text: string | null }>(`/sessions/${encodeURIComponent(name)}/suggestion`, signal)).text
 }
 
+const PERMISSION_KINDS: Record<PromptPermission['kind'], true> = { command: true, write: true, edit: true, patch: true, plan: true }
+
+/** The server can be newer than this page: a permission of a kind that is not known here is left out. */
 export async function fetchPrompt(name: string, signal: AbortSignal): Promise<ChatPrompt | null> {
-  return (await fetchChatJson<{ prompt: ChatPrompt | null }>(`/sessions/${encodeURIComponent(name)}/prompt`, signal)).prompt
+  const { prompt } = await fetchChatJson<{ prompt: ChatPrompt | null }>(`/sessions/${encodeURIComponent(name)}/prompt`, signal)
+  if (!prompt?.permission || Object.hasOwn(PERMISSION_KINDS, prompt.permission.kind)) return prompt
+  return { ...prompt, permission: undefined, reason: 'This page does not know this kind of request. Reload the page, or answer in Terminal.' }
 }
 
 /** To send the same answer again is safe: it goes out once. */
 export async function answerPrompt(name: string, id: string, reply: PromptReply | { show: true }): Promise<void> {
-  await postJson(`/sessions/${encodeURIComponent(name)}/answer`, { id, ...reply }, SESSION_LIMIT_MS)
+  await sureWrite(`${API}/sessions/${encodeURIComponent(name)}/answer`, { id, ...reply }, SESSION_LIMIT_MS)
 }
 
 /** `provider` is that of the row: a shell is closed complete, and of an agent only the agent. */

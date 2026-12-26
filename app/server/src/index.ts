@@ -48,6 +48,7 @@ import { emitRefresh } from './lib/notify.js'
 import { sendNotifications } from './lib/notify-socket.js'
 import { fail } from './lib/response.js'
 import { gzipJson } from './middleware/gzip-json.js'
+import { once, requestRoutes } from './middleware/once.js'
 import { initWeChat, shutdownWeChat } from './lib/wechat/index.js'
 import { initWhatsApp, shutdownWhatsApp } from './lib/whatsapp/index.js'
 import { readChannelEnabled } from './lib/channels/enabled.js'
@@ -200,6 +201,8 @@ app.use('*', cors({
 }))
 app.use('/api/*', requireAllowedOrigin(isAllowedOrigin))
 app.use('/api/*', gzipJson)
+app.route('/api/requests', requestRoutes)
+app.use('/api/*', once)
 
 app.route('/api/projects', projectRoutes)
 app.route('/api/sessions', sessionRoutes)

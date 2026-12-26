@@ -65,8 +65,8 @@ Images for chat messages (`routes/uploads.ts`, `lib/uploads.ts`). -> See: [../ui
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/api/uploads` | The image is the body, as `application/octet-stream`. → `{name}`, made by the server. 413 over 10 MB, 415 when the content is not PNG, JPEG, GIF or WebP |
-| POST | `/api/uploads/files?name=` | Any file for the agent to read, as the image above. → `{path}`, `uploads/files/<uuid>/<plain name>`. 413 over 10 MB, 400 when it is empty. Deleted after 7 days |
+| POST | `/api/uploads` | The image is the body, as `application/octet-stream`. → `{name}`, made by the server. 413 over 10 MB, 415 when the content is not PNG, JPEG, GIF or WebP, 500 with the reason when the disk is full; no part of the file stays |
+| POST | `/api/uploads/files?name=` | Any file for the agent to read, as the image above. → `{path}`, `uploads/files/<uuid>/<plain name>`. 413 over 10 MB, 400 when it is empty, 500 as above. Deleted after 7 days |
 | GET | `/api/uploads/:name` | The image, for a thumbnail. 404 when it is not there or the name is not one that the server made |
 
 ### Usage
@@ -408,6 +408,7 @@ Config: `GROQ_API_KEY` + optional `AUTOCOMPLETE_MODELS` (comma-separated) / `AUT
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/health` | Returns `{ ok: true }` |
+| DELETE | `/api/requests/:id` | What became of the write with this `X-Request-Id`: `{ answer: { status, body } }`, when it has ended. If it did not arrive, it is refused from now on, and the result is `{ knownMs }`, how far back the server knows all writes |
 | GET | `/api/version` | `{ notice }`: a sentence when the running app is not of the same release as the installed `yaco-app` or `yaco`, else `null`. It compares the `package.json` files on this computer, without a process or a network request. The page shows it as a toast (`ui/src/hooks/useVersionNotice.ts`) |
 
 ### WeChat

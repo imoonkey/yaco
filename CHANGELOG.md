@@ -88,6 +88,9 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 
 ### Fixed
 
+- **A bad network under Chat.** A message no longer goes out twice when the connection breaks, and one that arrived no
+  longer comes back into your draft, also when you lock the phone right after Send. If it did not arrive, Chat says so,
+  and "Edit" takes a message that is not confirmed back into the draft. The answers in the bell are safe in the same way.
 - **Schedules.** A click right after a save opened the form with the old text.
 - **Compare** listed what `main` got after the branch began as changes of the branch.
 - **Diffs.** A renamed file showed as new as a whole, an image had no picture, and an open diff could stay old while

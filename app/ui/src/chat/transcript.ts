@@ -130,6 +130,8 @@ export interface HeldInput {
   status: string
   logId: string | null
   end: number
+  /** The box was possibly emptied since then. */
+  unsure?: true
 }
 
 /** What a stopped turn still logs is no work on a new message: no message comes before it. */
