@@ -302,6 +302,8 @@ describe('sent messages', () => {
   it('reads no text of the records before the message: a long chat has thousands', () => {
     const old = Object.defineProperty(user(50), 'text', { get: () => { throw new Error('read') } })
     expect(unsettled([sent(1, 'go')], page(0, 200, [old, user(100, 'go')]))).toEqual([])
+    const none: SentMessage[] = []
+    expect(unsettled(none, page(0, 200, [Object.defineProperty(user(50), 'key', { get: () => { throw new Error('read') } })]))).toBe(none)
   })
   it('knows a command from a path', () => {
     const texts = ['/usage', '/model opus', '/plugin:run now', '!ls', '/home/x is wrong', '/tmp/a.txt', '/ or', 'use /usage']
