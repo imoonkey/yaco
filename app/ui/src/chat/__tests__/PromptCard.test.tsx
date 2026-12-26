@@ -124,6 +124,13 @@ it('a lost response does not claim that nothing was sent', async () => {
   expect(screen.queryByTestId('chat-question')).toBeNull()
 })
 
+it('says nothing when the agent waits for nothing and only its status is late', async () => {
+  await mount()
+  api.fetchPrompt.mockResolvedValue(null)
+  await tick(2000)
+  expect(document.body.textContent).toBe('')
+})
+
 it('a late answer keeps the choices of the next prompt', async () => {
   let finish = () => {}
   api.answerPrompt.mockReturnValue(new Promise<void>(resolve => { finish = resolve }))

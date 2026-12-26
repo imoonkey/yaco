@@ -495,6 +495,15 @@ describe("codex records", () => {
     ["cd /r", "cd /r"],
     ["cd /r || exit 1", "cd /r || exit 1"],
     ["cdk deploy && ls", "cdk deploy && ls"],
+    ["p=src/app; cat $p/a.ts", "cat $p/a.ts"],
+    ["set -euo pipefail\nexport A='x y' B=\"$HOME/b\"\ncd /r && git show $A", "git show $A"],
+    ["cd /r; out=$(npm test 2>&1); echo $out", "out=$(npm test 2>&1); echo $out"],
+    ['A="$(rm -rf build)"; ls', 'A="$(rm -rf build)"; ls'],
+    ["A=`make`; ls", "A=`make`; ls"],
+    ["cd\nmake", "cd make"],
+    ["CI=1 npm test", "CI=1 npm test"],
+    ["A=1", "A=1"],
+    ["for f in a b; do cat $f; done", "for f in a b; do cat $f; done"],
   ])("the summary of a command says what it does, not where: %j", (text, summary) => {
     expect(command({ command: ["/bin/bash", "-lc", text] })[0]).toMatchObject({ summary, input: text });
   });
@@ -569,10 +578,7 @@ describe("codex records", () => {
       action: { type: "search", query: "tmux paste", queries: null },
       results: [{ type: "text_result", domain: "example.com", ref_id: "r0", title: "T", url: "https://example.com", snippet: "S" }],
     })).toEqual([
-      {
-        kind: "tool", callId: "ws_1", action: "other", name: "web.search", summary: "tmux paste",
-        input: 'query: tmux paste\naction: {"type":"search","query":"tmux paste","queries":null}',
-      },
+{ kind: "tool", callId: "ws_1", action: "other", name: "WebSearch", summary: "tmux paste", input: "query: tmux paste" },
       { kind: "tool_result", callId: "ws_1", text: "T\nhttps://example.com\nS", isError: false },
     ]);
     expect(codexItem({ type: "Extension", kind: "clock.sleep", id: "s_1", durationMs: 5000 }))
@@ -591,19 +597,19 @@ describe("codex records", () => {
   it("image view", () => {
     expect(codexItem({ type: "ImageView", id: "call_4", path: "/r/shot.png" })).toEqual([
       { kind: "tool", callId: "call_4", action: "read", name: "View image", summary: "/r/shot.png", input: "/r/shot.png", path: "/r/shot.png" },
-      { kind: "tool_result", callId: "call_4", text: "", isError: false, images: 1 },
+      { kind: "tool_result", callId: "call_4", text: "", isError: false },
     ]);
     expect(codexItem({ type: "ImageView", id: "call_4", path: "file:///r/my%20shot.png" })[0]).toMatchObject({ path: "/r/my shot.png" });
   });
 
-  it("collab agent call, with the states that agents reported", () => {
-    const call = (states: object) => codexItem({
-      type: "CollabAgentToolCall", id: "call_5", tool: "wait", status: "completed",
-      sender_thread_id: "t-1", receiver_thread_ids: [], receiver_agents: [], agents_states: states,
+  it("collab agent call, with the states that agents reported; a wait is in the rows of the agents", () => {
+    const call = (fields: object) => codexItem({
+      type: "CollabAgentToolCall", id: "call_5", tool: "closeAgent", status: "completed",
+      sender_thread_id: "t-1", receiver_thread_ids: [], receiver_agents: [], agents_states: { "t-2": { status: "completed" } }, ...fields,
     });
-    expect(call({})).toMatchObject([{ kind: "tool", name: "wait", action: "other" }, { kind: "tool_result", text: "", isError: false }]);
-    expect(call({ "t-2": { status: "completed" } })[1])
-      .toMatchObject({ kind: "tool_result", text: 't-2: {"status":"completed"}', isError: false });
+    expect(call({})).toMatchObject([{ kind: "tool", name: "closeAgent", action: "other" }, { kind: "tool_result", text: 't-2: {"status":"completed"}', isError: false }]);
+    expect(call({ tool: "wait" })).toEqual([]);
+    expect(call({ tool: "wait", status: "failed" })).toMatchObject([{ name: "wait" }, { isError: true }]);
   });
 
   it("context compaction", () => {
@@ -704,7 +710,7 @@ describe("codex records", () => {
       { kind: "tool_result", callId: "call_2", isError: false, diff: { added: 1, removed: 0 } },
     ]);
     expect(codexEvent({ type: "web_search_end", call_id: "ws_1", query: "tmux paste", action: { type: "search" } })).toEqual([
-      { kind: "tool", callId: "ws_1", action: "other", name: "web.search", summary: "tmux paste", input: 'query: tmux paste\naction: {"type":"search"}' },
+      { kind: "tool", callId: "ws_1", action: "other", name: "WebSearch", summary: "tmux paste", input: "query: tmux paste" },
       { kind: "tool_result", callId: "ws_1", text: "", isError: false },
     ]);
   });
@@ -718,9 +724,15 @@ describe("codex records", () => {
     expect(parseCodexLine(JSON.stringify(repeated))).not.toHaveProperty("cwd");
   });
 
-  it("a web search without a query says what it did", () => {
-    expect(codexEvent({ type: "web_search_end", call_id: "w", query: "", action: { type: "open_page", url: "https://example.com" } })[0])
-      .toMatchObject({ summary: 'action: {"type":"open_page","url":"https://example.com"}' });
+  it.each([
+    [{ query: "", action: { type: "open_page", url: "https://example.com" } }, "WebFetch", "https://example.com", "url: https://example.com"],
+    [{ query: "https://example.com/a", action: { type: "openPage", url: "https://example.com/a" } }, "WebFetch", "https://example.com/a", "url: https://example.com/a"],
+    [{ query: "'x' in https://example.com", action: { type: "findInPage", url: "https://example.com", pattern: "x" } }, "Find in page", "x · https://example.com", "pattern: x\nurl: https://example.com"],
+    [{ query: "a ...", action: { type: "search", query: null, queries: ["a", "b"] } }, "WebSearch", "a ...", 'query: a ...\nqueries: ["a","b"]'],
+    [{ query: "", action: { type: "other" }, results: [{ title: "Releases", url: "https://example.com/r" }] }, "WebSearch", "Releases", ""],
+    [{ query: "", action: { type: "other" } }, "WebSearch", "", ""],
+  ])("a web call says what it did: %#", (fields, name, summary, input) => {
+    expect(codexItem({ type: "Extension", kind: "web.search", id: "w", ...fields })[0]).toMatchObject({ name, summary, input });
   });
 
   it("nothing from bookkeeping and response items", () => {

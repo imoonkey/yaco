@@ -19,6 +19,8 @@ export type ChatItem = { key: string; ts: string | null; leaves?: number; folder
   /** `answers`: the `callId` of the questions that this reply in the terminal ends. */
   | { kind: 'info'; text: string; answers?: string[] }
   | { kind: 'thought'; text: string }
+  /** What the calls before it showed the agent. */
+  | { kind: 'pictures'; images: number }
   | { kind: 'interrupted' }
   | { kind: 'branch' }
   /** In tokens, for the notice of the compaction that comes after it. */
@@ -54,7 +56,7 @@ export interface Diff {
   files?: { path: string; added: number; removed: number }[]
 }
 type ItemOf<K extends ChatItem['kind']> = ChatItem & { kind: K }
-type HiddenKind = 'branch' | 'subagent_state' | 'compact_sizes' | 'taken_back'
+type HiddenKind = 'branch' | 'subagent_state' | 'compact_sizes' | 'taken_back' | 'pictures'
 type ToolItem = ItemOf<'tool'>
 type ToolResultItem = ItemOf<'tool_result'>
 export type ThoughtItem = ItemOf<'thought'>
@@ -93,7 +95,7 @@ export interface SessionContext {
 export const offsetOf = (item: ChatItem): number => Number.parseInt(item.key, 10)
 
 const isHidden = (item: ChatItem): item is ItemOf<HiddenKind> =>
-  item.kind === 'branch' || item.kind === 'subagent_state' || item.kind === 'compact_sizes' || item.kind === 'taken_back'
+  item.kind === 'branch' || item.kind === 'subagent_state' || item.kind === 'compact_sizes' || item.kind === 'taken_back' || item.kind === 'pictures'
 
 /** It says no more than the rows around it. */
 export const isAside = (item: ChatItem): boolean => item.kind === 'turn_end' || (item.kind === 'notice' && item.finished !== undefined)
@@ -134,6 +136,8 @@ export interface HeldInput {
   status: string
   logId: string | null
   end: number
+  /** The box was possibly emptied since then. */
+  unsure?: true
 }
 
 /** What a stopped turn still logs is no work on a new message: no message comes before it. */
@@ -165,16 +169,21 @@ export function mergeNewer(held: Transcript | null, page: ChatPage): Transcript 
 /** `isDrawn`: the user sees what is held. */
 export function mergeOlder(held: Transcript, page: ChatPage, isDrawn = true): Transcript | null {
   if (page.logId !== held.logId || page.end !== held.start) return null
-  return { ...held, items: [...page.items, ...(isDrawn ? asDrawn(held.items) : held.items)], start: page.start }
+  return { ...held, items: [...page.items, ...(isDrawn ? asDrawn(held.items, page.items) : held.items)], start: page.start }
 }
 
-/** What is above decides if these two are drawn. The rows below the reader must stay the same when
- * more comes in above, so each keeps what was decided without it. */
-function asDrawn(items: ChatItem[]): ChatItem[] {
-  const drawn = new Set(toBlocks(liveItems(items), items).map(({ key }) => key))
+/** What is above decides if the end of the first turn and the notice of a subagent are drawn. The rows
+ * below the reader must stay the same when `above` comes in, so each keeps what was decided without it. */
+function asDrawn(items: ChatItem[], above: ChatItem[]): ChatItem[] {
+  const live = liveItems(items)
+  const firstEnd = live.findIndex(({ kind }) => kind === 'turn_end')
+  const end = live[firstEnd]
+  const isPlain = end !== undefined && !toBlocks(live.slice(0, firstEnd + 1)).some(({ key }) => key === end.key)
+  const started = new Set(above.flatMap(item => (item.kind === 'subagent' ? item.callId : [])))
+  if (!isPlain && started.size === 0) return items
   return items.map((item) => {
-    if (item.kind === 'notice' && item.finished !== undefined && drawn.has(item.key)) return { ...item, finished: undefined }
-    return item.kind === 'turn_end' && !item.isPlain && !drawn.has(item.key) ? { ...item, isPlain: true } : item
+    if (item.kind === 'notice' && item.finished !== undefined && started.has(item.finished)) return { ...item, finished: undefined }
+    return isPlain && item === end && item.kind === 'turn_end' && !item.isPlain ? { ...item, isPlain: true } : item
   })
 }
 
@@ -208,6 +217,8 @@ export interface ToolCall {
   tool: ToolItem
   /** Absent while the call runs, and for good when the log has none. */
   result?: ToolResultItem
+  /** What the agent saw up to this call, since the pictures before. */
+  pictures?: ItemOf<'pictures'>[]
 }
 
 export type ToolStep = ToolCall | { thought: ThoughtItem }
@@ -230,6 +241,8 @@ const isInvalidCall = (result: ToolResultItem) => result.isError && result.text.
 
 const TURN_END_MIN_MS = 10_000
 const COMPACTED = 'Conversation compacted'
+
+export const isCompaction = (item: ChatItem): item is ItemOf<'notice'> => item.kind === 'notice' && item.text === COMPACTED
 
 const isWork = (block: ChatBlock): boolean =>
   block.kind === 'subagents' || (block.kind === 'tools' && callsOf(block.steps).length > 0)
@@ -283,6 +296,11 @@ export function toBlocks(items: ChatItem[], logged: ChatItem[] = items): ChatBlo
   let sizes = ''
   for (const item of items) {
     if (item.kind === 'compact_sizes') sizes = ` · ${formatTokens(item.before)} → ${formatTokens(item.after)} tokens`
+    if (item.kind === 'pictures') {
+      // The agent can write while the script goes on.
+      const call = blocks.slice(turnFrom).flatMap(block => (block.kind === 'tools' ? callsOf(block.steps) : [])).at(-1)
+      if (call) call.pictures = [...call.pictures ?? [], item]
+    }
     if (item.kind === 'tool_result' || isHidden(item)) continue
     if (item.kind === 'turn_end') {
       const answer = blocks.findLastIndex((block, i) => i >= turnFrom && isText(block))
@@ -311,7 +329,7 @@ export function toBlocks(items: ChatItem[], logged: ChatItem[] = items): ChatBlo
       if (item.kind === 'interrupted') turnFrom = blocks.length + 1
       // A server that is newer than this page can send a kind that it does not know.
       if (!(item.kind in MESSAGE_KINDS)) continue
-      const isCompacted = item.kind === 'notice' && item.text === COMPACTED
+      const isCompacted = isCompaction(item)
       blocks.push({ kind: 'message', key: item.key, item: isCompacted ? { ...item, text: COMPACTED + sizes } : item, ...(answered.has(item.key) && { question: answered.get(item.key)! }) })
       if (isCompacted) sizes = ''
       continue

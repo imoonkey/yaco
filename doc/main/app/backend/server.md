@@ -31,7 +31,7 @@ Hono-based Node.js backend serving HTTP API, terminal and voice WebSockets, SSE 
 
 ## Initialization Sequence
 
-1. Create the Hono app with, in this order: page headers, `Host` check, CORS, and on `/api/*` the `Origin` check and `gzipJson`
+1. Create the Hono app with, in this order: page headers, `Host` check, CORS, and on `/api/*` the `Origin` check, `gzipJson` and [`once`](#writes-that-lose-their-answer)
 2. Register API route groups (`/api/projects`, `/api/files`, etc.)
 3. Register health check (`/api/health`) and UI catch-all (`GET *`)
 4. Before the bind: `ensureYacoHome()` (creates `${YACO_HOME:-~/.yaco}/`, private, 0700), set the executable bit of the `spawn-helper` of node-pty, and delete old live-text files. A failure ends the process
@@ -65,7 +65,7 @@ Flow:
 12. Handle image-paste messages (`{ type: 'image-paste', mime, base64 }`) by writing the bytes into the X11 CLIPBOARD via `clipboard-write.ts` (which resolves only once the image is verified readable back), then forwarding `\x16` (Ctrl+V) so the focused TUI agent (Claude Code, Codex) reads it through its native paste path. Pastes are **serialized per session** and the queue is held for a short window after Ctrl+V, so a rapid re-paste can't replace the clipboard owner while the agent is still reading it — that ownership churn is what dropped the agent onto the hanging `wl-paste` fallback ("Pasting…" freeze). When it fails, the page gets the reason in a **binary** message (`{ type: 'image-paste-failed', reason }`) and shows a toast; each text message is terminal output. Used to forward laptop-clipboard images into a remote desktop's TUI agent — see `lib/clipboard-write.ts` and `lib/clipboard-env.ts` in [libs.md](./libs.md).
 
 Close codes:
-- `4001 session_ended` — the PTY exited and tmux has no such session (tmux `/exit`, shell logout). Client detaches immediately, no reconnect.
+- `4001 session_ended` — the PTY exited and tmux has no such session (tmux `/exit`, shell logout). No reconnect. The client closes the pane, unless [a crash took the session](routes.md#sessions).
 - `4004 detached` — only the tmux client ended (`detach-client`, `attach -d` elsewhere, a rename during the attach). The page attaches again.
 - `4002 pty_capacity` — server is under PTY pressure (soft/hard limit or drain). Client uses a slower 5s→60s backoff with a `[Server overloaded — retrying…]` banner.
 - `4003 attach_failed` — unexpected error from `pty.spawn`. Default client backoff.
@@ -135,6 +135,18 @@ instantiates that AudioWorklet only when a caller supplies a PCM sink. It
 converts mono input into bounded PCM16 frames. The one-argument capture path
 fetches no worklet and creates no `AudioContext`; worklet failure therefore
 does not disable MediaRecorder capture.
+
+## Writes That Lose Their Answer
+
+`middleware/once.ts` does each write that has an `X-Request-Id` once, and gives its answer to each copy. The reason is the browser: when a connection dies, it sends the request again by itself, also a POST that already typed a message into the terminal. The answers are in memory for one hour, so that a phone can sleep in between.
+
+`DELETE /api/requests/:id` gives the answer to a page that lost it. An id that the server does not know is refused from then on: the network can still bring the request later, and the user has the text back already. `knownMs` is how far back this server knows all writes: since its start, one hour at most. For an older write nobody knows, and the page says so.
+
+Known limits:
+
+- A proxy that holds the body of a write for more than 10 s, with a restart of the server in the same seconds, can still bring a message after the page said "Not sent": the new server does not know that it was given up.
+- A clock that is set back while "Deny and send" waits for the network makes its 70 s longer.
+- The same text sent two times within the 4 s to the next read of the log, when the answer to the first was not known and the second fails with an error of the server: the text of the second one is lost.
 
 ## Environment Variables
 

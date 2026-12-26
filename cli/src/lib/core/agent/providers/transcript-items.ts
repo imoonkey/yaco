@@ -2,6 +2,7 @@
 
 import { inboxMessage, parseAgentMessages } from "../agent-message.ts";
 import { stripAnsi } from "../model.ts";
+import { commandSummary } from "./command-summary.ts";
 import { questionTexts, type ClaudeQuestion } from "./output.ts";
 import { claudeContext, codexContext, type SessionContext } from "./session-context.ts";
 import { diffOf, diffOfFiles, signedLines, toolText, type Clipped, type Diff } from "./transcript-diff.ts";
@@ -36,6 +37,8 @@ export type ChatContent =
   /** In tokens. The notice of the compaction comes after it, for a `/compact` in a later record. */
   | { kind: "compact_sizes"; before: number; after: number }
   | { kind: "turn_end"; durationMs: number }
+  /** What the calls before it showed the agent of Codex, in one: no record says which is of which file. */
+  | { kind: "pictures"; images: number }
   | {
       kind: "tool";
       callId: string;
@@ -462,10 +465,6 @@ function claudeContents(e: Json): ChatContent[] {
   }
 }
 
-const LEADING_CD = /^\s*cd\s+(?:"[^"\n]*"|'[^'\n]*'|[^\s;&|]+)[ \t]*(?:&&|;|\n)\s*(?=\S)/;
-
-const commandSummary = (command: string): string => command.replace(LEADING_CD, "");
-
 function codexCommand(command: Json): string {
   const argv = (command as Json[]).map(required);
   required(argv[0]);
@@ -554,16 +553,33 @@ function codexMcpCall(item: Json): ChatContent[] {
   return [call, toolResult(item.id, blockText(item.result?.content), item.status === "failed" || item.result?.isError === true)];
 }
 
+/** Claude has the first two names for the same work. */
+const WEB_ACTIONS = new Map<string, string>([["openPage", "WebFetch"], ["open_page", "WebFetch"], ["findInPage", "Find in page"], ["find_in_page", "Find in page"]]);
+
+function codexWebCall({ id, query, action, results }: Json): ChatContent {
+  const { type, url, pattern, queries } = action ?? {};
+  const fields = { query: pattern || url ? undefined : query || undefined, queries: queries ?? undefined, pattern, url };
+  const found = blocksOf(results)[0];
+  const summary = [pattern, url].filter(Boolean).join(" · ") || query || found?.title || found?.url || "";
+  return toolCall(id, "other", WEB_ACTIONS.get(type) ?? "WebSearch", summary, fieldLines(fields));
+}
+
+function codexExtensionCall({ type: _type, id, kind, results: _results, result: _result, ...input }: Json): ChatContent {
+  return toolCall(id, "other", kind, kind === "clock.sleep" ? `${Number(input.durationMs) / 1000} s` : fieldSummary(input), fieldLines(input));
+}
+
 function codexExtension(item: Json): ChatContent[] {
-  const { type: _type, id, kind, results, result: _result, ...input } = item;
-  const call = toolCall(id, "other", kind, kind === "clock.sleep" ? `${Number(input.durationMs) / 1000} s` : fieldSummary({ ...input, query: input.query || undefined }), fieldLines(input));
-  const text = (Array.isArray(results) ? results : [])
-    .map((r) => [r.title, r.url, r.snippet].filter(Boolean).join("\n")).join("\n\n");
-  return [call, toolResult(id, text, input.status === "failed")];
+  const text = blocksOf(item.results).map((r) => [r.title, r.url, r.snippet].filter(Boolean).join("\n")).join("\n\n");
+  return [
+    item.kind === "web.search" ? codexWebCall(item) : codexExtensionCall(item),
+    toolResult(item.id, text, item.status === "failed"),
+  ];
 }
 
 function codexCollabCall(item: Json): ChatContent[] {
   const { type: _type, id, tool, status, agents_states: states, ...input } = item;
+  // The rows of the subagents say what it waits for.
+  if (tool === "wait" && status === "completed") return [];
   const call = toolCall(id, "other", tool, input.prompt ?? "", fieldLines(input));
   return [call, toolResult(id, fieldLines(states), status === "failed")];
 }
@@ -588,7 +604,7 @@ function codexItem(item: Json): ChatContent[] {
       return codexExtension(item);
     case "ImageView": {
       const path = localPath(item.path);
-      return [toolCall(item.id, "read", "View image", path, path, path), toolResult(item.id, "", false, { images: 1 })];
+      return [toolCall(item.id, "read", "View image", path, path, path), toolResult(item.id, "", false)];
     }
     case "SubAgentActivity":
       return codexSubAgent(item);
@@ -620,7 +636,13 @@ function codexItemOf({ type, payload }: Json): Json {
   return { ...fields, content, ...old, id };
 }
 
+function codexPictures(e: Json): ChatContent[] {
+  const images = /_call_output$/.test(e.payload?.type) ? codexImages(e).length : 0;
+  return images > 0 ? [{ kind: "pictures", images }] : [];
+}
+
 function codexContents(e: Json): ChatContent[] {
+  if (e.type === "response_item") return codexPictures(e);
   if (e.type !== "event_msg") return [];
   const payload = e.payload;
   const item = codexItemOf(e);

@@ -108,14 +108,16 @@ describe("a picture that the agent read", () => {
     expect([await image(shown!.offset, 0), await image(shown!.offset, 1), await image(shown!.offset, 2)]).toEqual(["red picture", "blue picture", null]);
   });
 
-  it("Codex: is in the output of the call. Of a call with several nobody knows which is which", async () => {
+  it("Codex: those of an output are one item after its calls: nothing says which is of which file", async () => {
     const view = (id: string) => ({ type: "event_msg", payload: { type: "item_completed", item: { type: "ImageView", id, path: "/tmp/gone.png" } } });
-    const output = (...images: Buffer[]) => ({ type: "response_item", payload: { type: "custom_tool_call_output", output: input(...images).payload.content } });
-    const { session, image } = setup("codex", lines(view("a"), view("b"), output(RED), view("c"), output(RED), view("e"), output(RED, BLUE), view("d"), input(BLUE), item(1)));
-    const shown = await results(session);
-    expect(shown.map(({ images }) => images)).toEqual([1, 1, 1, 1, 1]);
-    expect(await Promise.all(shown.map(({ offset }) => image(offset, 0)))).toEqual([null, "red picture", "red picture", null, null]);
-    expect(await image(shown[2]!.offset, 1)).toBeNull();
+    const output = (type: string, ...images: Buffer[]) => ({ type: "response_item", payload: { type, output: images.length > 0 ? input(...images).payload.content : "ok" } });
+    const { session, image } = setup("codex", lines(view("a"), view("b"), output("custom_tool_call_output", BLUE, RED), output("custom_tool_call_output"), input(BLUE), item(1), output("function_call_output", RED)));
+    const page = await readChatPage(session);
+    if (!page.ok) throw new Error(page.message);
+    expect(page.value.items.map(({ kind }) => kind)).toEqual(["tool", "tool_result", "tool", "tool_result", "pictures", "user", "pictures"]);
+    const shown = page.value.items.flatMap((one) => (one.kind === "pictures" ? [{ offset: Number.parseInt(one.key, 10), images: one.images }] : []));
+    expect(shown.map(({ images }) => images)).toEqual([2, 1]);
+    expect([await image(shown[0]!.offset, 0), await image(shown[0]!.offset, 1), await image(shown[0]!.offset, 2), await image(shown[1]!.offset, 0)]).toEqual(["blue picture", "red picture", null, "red picture"]);
   });
 });
 

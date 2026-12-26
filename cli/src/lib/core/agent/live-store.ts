@@ -6,6 +6,7 @@ import { writePrivateJson } from "../replace-file.ts";
 import { BACKGROUND_FILE } from "./background.ts";
 import { isOfTurn, runningToolsDir, toolFile, type RunningTool } from "./live.ts";
 import { clampNotice, type HookEvent } from "./model.ts";
+import { commandSummary } from "./providers/command-summary.ts";
 import { toolSubject } from "./tool-input.ts";
 
 /** With a turn id of the same length the file name stays below the 255 bytes of a disk. */
@@ -40,7 +41,8 @@ const isCallId = (id: unknown): id is string => typeof id === "string" && CALL_I
 
 function addTool(dir: string, turn: string, { tool_use_id: id, tool_name: tool, tool_input: input }: ToolEvent): void {
   if (!isCallId(id) || typeof tool !== "string") return;
-  const running: RunningTool = { id, tool, detail: clampNotice(toolSubject(input), DETAIL_MAX), startedAt: new Date().toISOString() };
+  const subject = toolSubject(input);
+  const running: RunningTool = { id, tool, detail: clampNotice(tool === "Bash" ? commandSummary(subject) : subject, DETAIL_MAX), startedAt: new Date().toISOString() };
   writePrivateJson(join(dir, toolFile(turn, id)), running); // A command can hold a secret.
 }
 

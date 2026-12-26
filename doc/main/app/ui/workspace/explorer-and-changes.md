@@ -63,6 +63,7 @@ Right-click on any tree node shows:
 
 | Action | Behavior |
 |--------|----------|
+| Open beside | A file only, not on a phone: opens it in a new group at the right of the last used one, which stays as it is |
 | New File | Creates empty file in the node's directory (or parent if node is a file) |
 | New Folder | Creates directory in the node's directory |
 | Rename | Enters inline rename mode on the node |

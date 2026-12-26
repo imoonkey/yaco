@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { useLayoutEffect } from 'react'
+import { createElement, useLayoutEffect } from 'react'
+import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 
@@ -13,6 +14,7 @@ import { useActiveWorktree } from '../useActiveWorktree'
 const LISTS: Record<string, string[]> = { a: ['/a', '/a/wt'], b: ['/b', '/b/wt'], c: ['/c'] }
 
 beforeEach(() => {
+  toast.mockClear()
   localStorage.clear()
   vi.stubGlobal('fetch', vi.fn((url: string) => {
     const worktrees = LISTS[url.split('/').pop()!].map(id => ({ id }))
@@ -47,6 +49,30 @@ describe('useActiveWorktree', () => {
     await waitFor(() => expect(result.current.worktrees.map(w => w.id)).toEqual(LISTS.b))
     expect([...new Set(commits)]).toEqual(['b: /b/wt of []', 'b: /b/wt of [/b,/b/wt]'])
     expect(localStorage.getItem('yaco-worktree:a')).toBe('/a/wt')
+    expect(localStorage.getItem('yaco-worktree:b')).toBe('/b/wt')
+  })
+
+  it('does not take a late list of the previous project for its own', async () => {
+    localStorage.setItem('yaco-worktree:b', '/b/wt')
+    let answerA = () => {}
+    vi.stubGlobal('fetch', vi.fn((url: string) => new Promise(resolve => {
+      if (url.endsWith('/a')) answerA = () => resolve({ ok: true, json: () => Promise.resolve({ worktrees: [{ id: '/a' }] }) })
+    })))
+    // Without act: the browser runs other tasks between a commit and its effects.
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false)
+    const Probe = ({ project }: { project: string }) => {
+      useActiveWorktree(project)
+      useLayoutEffect(() => { if (project === 'b') answerA() })
+      return null
+    }
+    const root = createRoot(document.createElement('div'))
+    root.render(createElement(Probe, { project: 'a' }))
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+    root.render(createElement(Probe, { project: 'b' }))
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
+    await new Promise(resolve => setTimeout(resolve, 20))
+    root.unmount()
+    expect(toast).not.toHaveBeenCalled()
     expect(localStorage.getItem('yaco-worktree:b')).toBe('/b/wt')
   })
 

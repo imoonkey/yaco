@@ -7,7 +7,11 @@ const block = (css: string, selector: string): Tokens => {
   const start = css.indexOf(`${selector} {`)
   return Object.fromEntries([...css.slice(start, css.indexOf('\n}', start)).matchAll(/--sol-([\w-]+): +([^;]+);/g)].map(m => [m[1], m[2]]))
 }
-const channels = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
+const channels = (hex: string) => {
+  if (!/^#[\da-f]{6}$/.test(hex)) throw new Error(`not a color: ${hex}`)
+  return [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
+}
+const mix = (top: number[], share: number, under: number[]) => under.map((v, i) => v * (1 - share) + top[i] * share)
 const luminance = (color: number[]) => {
   const [r, g, b] = color.map(v => v / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
@@ -15,6 +19,18 @@ const luminance = (color: number[]) => {
 const contrast = (a: number[], b: number[]) => {
   const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x)
   return (high + 0.05) / (low + 0.05)
+}
+
+/** OKLab of linear RGB. */
+const lab = ([r, g, b]: number[]) => {
+  const l = Math.cbrt(0.4122 * r + 0.5363 * g + 0.0514 * b), m = Math.cbrt(0.2119 * r + 0.6807 * g + 0.1074 * b), s = Math.cbrt(0.0883 * r + 0.2817 * g + 0.63 * b)
+  return [0.2105 * l + 0.7936 * m - 0.0041 * s, 1.978 * l - 2.4286 * m + 0.4506 * s, 0.0259 * l + 0.7828 * m - 0.8087 * s]
+}
+const linear = (color: number[]) => color.map(v => v / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+/** Red-green weakness, complete: Machado 2009, on linear RGB. */
+const WEAK_EYES = {
+  deutan: [[0.367, 0.861, -0.228], [0.28, 0.673, 0.047], [-0.012, 0.043, 0.969]],
+  protan: [[0.152, 1.053, -0.205], [0.115, 0.786, 0.099], [-0.004, -0.048, 1.052]],
 }
 
 const ACCENTS = ['yellow', 'orange', 'red', 'magenta', 'violet', 'blue', 'cyan', 'green']
@@ -28,7 +44,7 @@ const cases = SKINS.flatMap(({ id, light, dark }) => {
 const solarized = (() => {
   const css = readFileSync('src/index.css', 'utf8')
   const palette = block(css.slice(css.indexOf('/* Solarized Light palette */')), ':root')
-  return [...Object.keys(palette), 'warning', 'bubble-bg', 'on-fill', 'on-badge', 'on-match', 'tint-green', 'tint-red', 'tint-blue', 'tint-yellow']
+  return [...Object.keys(palette), 'warning', 'bubble-bg', 'on-fill', 'on-badge', 'on-match', 'tint-green', 'tint-red', 'tint-blue', 'tint-yellow', 'tint-orange']
 })()
 
 it('lists each theme under the name of its folder', () => {
@@ -54,26 +70,51 @@ it.each(cases)('$name is readable', ({ tokens }) => {
     if (ratio < floor) low.push(`${name} on ${where}: ${ratio.toFixed(2)}`)
   }
   for (const surface of ['editor-bg', 'bg']) {
-    const selected = color(surface).map((v, i) => v * 0.83 + color('blue')[i] * 0.17)
-    for (const [back, where] of [[color(surface), surface], [selected, `a selected row on ${surface}`]] as const) {
-      for (const name of ['text-dark', 'text']) check(name, back, where, 4)
-      for (const name of ['text-dim', 'text-faint', ...ACCENTS]) check(name, back, where, 3)
+    const selected = mix(color('tint-blue'), 0.2, color(surface))
+    for (const name of ['text-dark', 'text']) {
+      check(name, color(surface), surface, 7)
+      check(name, selected, `a selected row on ${surface}`, 5)
     }
-  }
-  check('editor-fg', color('editor-bg'), 'editor-bg', 4.5)
-  for (const match of ['search-match-bg', 'list-active-bg']) {
-    check('editor-fg', color(match), match, 4)
-    for (const name of ACCENTS) check(name, color(match), match, 2.5)
-  }
-  for (const name of ['code-fg', 'syntax-comment', ...ACCENTS]) check(name, color('code-bg'), 'code-bg', 3)
-  for (const name of ANSI) check(name, color('editor-bg'), 'the terminal', 3)
-  check('base3', color('accent'), 'accent', 3.5)
-  for (const surface of ['editor-bg', 'bg']) {
+    for (const name of ['text-dim', 'text-faint', ...ACCENTS]) {
+      check(name, color(surface), surface, 4.5)
+      check(name, selected, `a selected row on ${surface}`, 4.5)
+    }
     check('muted', color(surface), surface, 3)
-    check('on-match', color(surface).map((v, i) => v * 0.81 + color('yellow')[i] * 0.19), `a search hit on ${surface}`, 4)
+    check('on-match', mix(color('yellow'), 0.19, color(surface)), `a search hit on ${surface}`, 5)
   }
-  for (const name of ACCENTS) for (const text of ['on-fill', 'on-badge']) check(text, color(name), name, 3)
+  check('editor-fg', color('editor-bg'), 'editor-bg', 7)
+  for (const [hit, share] of [['tint-yellow', 0.32], ['tint-orange', 0.55]] as const) {
+    for (const surface of ['editor-bg', 'bubble-bg', 'code-bg']) check('text-dark', mix(color(hit), share, color(surface)), `${hit} on ${surface}`, 4.5)
+  }
+  for (const quota of ['blue', 'yellow', 'orange', 'red']) check(quota, mix(color(quota), 0.16, color('bg')), 'its quota bar', 4.5)
+  for (const match of ['search-match-bg', 'list-active-bg']) {
+    check('editor-fg', color(match), match, 5)
+    for (const name of ACCENTS) check(name, color(match), match, 3)
+  }
+  for (const name of ['code-fg', 'syntax-comment', ...ACCENTS]) check(name, color('code-bg'), 'code-bg', 4.5)
+  for (const name of ANSI) check(name, color('editor-bg'), 'the terminal', 3)
+  check('base3', color('accent'), 'accent', 4.5)
+  for (const name of ACCENTS) for (const text of ['on-fill', 'on-badge']) check(text, color(name), name, 4.5)
   expect(low).toEqual([])
+})
+
+it.each(cases)('$name is easy on the eyes: near-neutral surfaces, no glaring text', ({ tokens }) => {
+  const tinted = ['editor-bg', 'bg', 'header-bg', 'sidebar-bg', 'editor-widget-bg', 'tabs-bg', 'input-bg', 'code-bg', 'editor-line-highlight-bg'].filter((name) => {
+    const [lightness, a, b] = lab(linear(channels(tokens[name])))
+    const isInk = lightness < 0.35 && b < 0 && Math.abs(a) < -b / 4 // Blue ink stays quiet with more chroma than green or purple.
+    return Math.hypot(a, b) > (isInk ? 0.04 : 0.013)
+  })
+  expect(tinted).toEqual([])
+  for (const text of ['editor-fg', 'text']) expect(contrast(channels(tokens[text]), channels(tokens['editor-bg']))).toBeLessThan(11)
+})
+
+it.each(cases)('$name keeps the states apart, also with red-green weakness', ({ tokens }) => {
+  const seen = (name: string, eyes: number[][]) => lab(eyes.map(row => Math.min(1, Math.max(0, row.reduce((sum, v, i) => sum + v * linear(channels(tokens[name]))[i], 0)))))
+  const close = Object.entries(WEAK_EYES).flatMap(([kind, eyes]) => ['cyan', 'blue'].flatMap(calm => ['orange', 'red', 'yellow'].map((loud) => {
+    const [a, b] = [seen(calm, eyes), seen(loud, eyes)]
+    return { pair: `${kind}: ${calm} and ${loud}`, distance: Math.hypot(...a.map((v, i) => v - b[i])) }
+  })))
+  expect(close.filter(({ distance }) => distance < 0.1)).toEqual([])
 })
 
 it('Solarized shows a search hit that can be read, on both sides', () => {

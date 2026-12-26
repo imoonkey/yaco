@@ -118,6 +118,8 @@ function previewEditorTab(
   }
   const keep = existing?.instanceId ?? newId
   const tabs = dropOldPreview(group.tabs, keep, protectedPaths)
+  const old = group.tabs.find((t): t is EditorGroupTab => t.kind === 'editor' && t.preview === true)
+  const replaced = old && !tabs.some((t) => t.instanceId === old.instanceId) ? old : undefined
   if (existing) {
     return {
       ...group,
@@ -125,7 +127,9 @@ function previewEditorTab(
       activeTab: existing.instanceId,
     }
   }
-  const tab: GroupTab = { instanceId: newId, kind: 'editor', tabId, preview: true }
+  // Who reads one document as a page reads the next one so too.
+  const { previewMode, splitDirection, splitSize } = replaced ?? {}
+  const tab: GroupTab = { instanceId: newId, kind: 'editor', tabId, preview: true, previewMode, splitDirection, splitSize }
   return { ...group, tabs: [...tabs, tab], activeTab: newId }
 }
 

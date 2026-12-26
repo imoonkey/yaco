@@ -38,7 +38,8 @@ app.get('/:project/text', withProject, async (c) => {
   const glob = c.req.query('glob')
   const contextLines = Math.max(0, Math.min(5, Number(c.req.query('context') ?? 1)))
 
-  const args = ['--no-config', '--json', '--line-number', '--column', '--hidden']
+  // Sorted, so that the same search has the same files below the limit and in the same places.
+  const args = ['--no-config', '--json', '--line-number', '--column', '--hidden', '--sort', 'path']
 
   if (caseSensitive === 'true') {
     args.push('--case-sensitive')

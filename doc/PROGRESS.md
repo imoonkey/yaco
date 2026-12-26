@@ -1,3 +1,38 @@
+## 2026-12-25: After a crash, and small repairs in Chat and the explorer
+
+- After a crash of tmux or the machine, a pane, its draft and its shell wait until the session comes back, for an hour at most. Continue opens a session that is gone. systemd does not give up on a service that fails 5 times. -> See: [sessions-and-terminal.md](main/app/ui/workspace/sessions-and-terminal.md), [server.md](main/app/backend/server.md)
+- An Enter while a Stop is on its way sends the message after it, but not when the Stop took more than 70 s. The digits answer a question while the message field is empty. -> See: [chat-view.md](main/app/ui/chat-view.md)
+- An older page of a chat keeps the rows below it, so a jump to an old prompt computes only what is new.
+- The worktree list finds a worktree by its name and shows the ones in use first. The explorer keeps its open folders and the text search its results. A notification of a task whose agent has ended opens the task. -> See: [explorer-and-changes.md](main/app/ui/workspace/explorer-and-changes.md)
+
+## 2026-12-25: Codex in Chat
+
+- "1 shell" in the status bar for a command of Codex that goes on after its turn. A Stop ends the turn of Codex and not its command, and nothing in Chat said so.
+- A command row starts with what the command does: `cd`, variables and `set -e` before it are left out, also in the working row. 4 of 10 commands of Codex began with one that was shown.
+- A web call of Codex is "WebSearch", "WebFetch" or "Find in page" with its words, in place of JSON. A wait for subagents has no row.
+- -> See: [state-contract.md](main/cli/state-contract.md#shells-of-codex), [providers.md](main/cli/providers.md#chat-transcript)
+
+## 2026-12-25: Chat when the connection breaks
+
+- **Fix:** a message was typed two times when the connection died in the first 0.2 s after Send: the browser itself repeats the POST. Each write has an id now, and the server does it once.
+- **Fix:** a message that arrived came back into the draft as "Not confirmed" after a lost answer, for example when the phone was locked right after Send. The page now asks the server what became of a message, an answer or a Stop.
+- **Fix:** "Needs approval" with "Open Terminal" came back for some seconds after an answer.
+- **Fix:** an open page stopped when a newer server sent a permission of a kind that the page does not know. It shows "Open Terminal" and says that a reload helps.
+- -> See: [state.md](main/app/frontend/state.md), [server.md](main/app/backend/server.md#writes-that-lose-their-answer)
+
+## 2026-12-25: One look at the sessions that an agent leads
+
+- `yaco agent list --children [<name>]`: the sessions that you, or `<name>`, started, in each folder. It shows how long each one rests, what still runs in the background or "nothing runs", its context and its last words. In 7 days leading agents looked at two or more sessions with a loop of `status`, `messages` and `capture` in 603 calls, and `list` did not say if an idle worker waits for its own job.
+- The skill `yaco-agent`: after a `/compact` to an idle worker its next order can follow at once.
+- -> See: [state-contract.md](main/cli/state-contract.md#yaco-agent-list---all---path-path---children-handle---reconcile---json)
+
+## 2026-12-25: Calm surfaces for the three themes
+
+- Control room, Mulberry and Blueprint have near-neutral surfaces, light and dark. The green, the plum and the blue are now in the buttons, the selection, the active tab and the bubble of the user. Fonts, corners and the shape of the shadows did not change, and Solarized has the same values as before.
+- Main text is 7:1 to 11:1, dim text and accents at least 4.5:1, also on a selected row; only muted text and old quota data have less. With red-green weakness "works" and "selected" stay apart from "waits", "failed" and "your turn". `skins.test.ts` holds these limits.
+- The card of a question, a selected row and the hits of a search in Chat take the `--sol-tint-*` colors, so that a dark accent does not make them brown or gray.
+- -> See: [design-system.md](main/app/ui/design-system.md#themes)
+
 ## 2026-12-25: Take a message back, choose the model
 
 - A prompt of Claude that is stopped before its first output is in the draft again. "Edit" on a message that waits brings all that wait back (`yaco agent take-back`). When the terminal keeps the text, Chat says so and the message stays.
@@ -23,7 +58,7 @@
 ## 2026-12-25: Older turns in Chat are one line
 
 - When the user sends the next prompt, the work of the turn before becomes "Worked for 4m 02s · 32 steps · 8 messages". A tap opens it. The answer, questions with their answers, errors and running subagents stay in view.
-- "Show all" of a long input, output or diff, by a route for one record. The pictures that an agent read are in the opened row, also in the transcript of a subagent.
+- "Show all" of a long input, output or diff, by a route for one record. The pictures that an agent read are in the opened row, also in the transcript of a subagent. Those of Codex are below the calls of one script, all in one: its log does not say which is of which file.
 - An opened diff has the colors of its code. A code block can wrap. A command and its output have a Copy button. A command in the background "started".
 - -> See: [chat-view.md](main/app/ui/chat-view.md#transcript), [providers.md](main/cli/providers.md#one-record)
 

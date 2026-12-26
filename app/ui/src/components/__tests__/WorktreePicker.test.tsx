@@ -81,7 +81,7 @@ describe('New worktree', () => {
       <WorktreePicker projectName={name} worktrees={worktrees} activeWorktree={active} sessions={[]} onSelect={onSelect} open={open} onOpenChange={() => {}} onStart={() => {}} />
     )
     const view = render(picker([primary, other]))
-    const field = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Name of the new worktree' })
+    const field = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Find a worktree, or name a new one' })
     return {
       onSelect, field, unmount: view.unmount,
       create: async (value: string) => {
@@ -184,5 +184,77 @@ describe('New worktree', () => {
     await server.made()
     second.show([primary, other, fresh])
     expect(second.onSelect).not.toHaveBeenCalled()
+  })
+})
+
+describe('a project with many worktrees', () => {
+  const list = [
+    wt({ id: '/r', isPrimary: true, branch: 'main', behind: 0, name: 'r (primary)' }),
+    wt({ id: '/w/qs1', name: 'qs1', branch: 'task/qs1-old' }),
+    wt({ id: '/w/qs2', name: 'qs2', branch: 'task/qs2-open', ahead: 2 }),
+    wt({ id: '/w/qs3', name: 'qs3', branch: 'release-3' }),
+  ]
+  const names = () => screen.queryAllByRole('option').map(option => option.title)
+  const open = () => {
+    const onSelect = vi.fn()
+    render(<WorktreePicker projectName="many" worktrees={list} activeWorktree={null} sessions={[at('w', '/w/qs3/app')]} onSelect={onSelect} open onOpenChange={() => {}} onStart={() => {}} />)
+    return { onSelect, field: screen.getByRole('textbox') }
+  }
+
+  it('lists the ones with an agent first and the merged ones last', () => {
+    open()
+    expect(names()).toEqual(['main', 'release-3', 'task/qs2-open', 'task/qs1-old'])
+  })
+
+  it('narrows the list by the typed text, and Enter opens the first match', () => {
+    createWorktree.mockClear()
+    const { onSelect, field } = open()
+    fireEvent.change(field, { target: { value: 'QS2 op' } })
+    expect(names()).toEqual(['task/qs2-open'])
+    fireEvent.submit(field.closest('form')!)
+    expect(onSelect.mock.calls).toEqual([['/w/qs2']])
+    expect(createWorktree).not.toHaveBeenCalled()
+    expect(names()).toHaveLength(4)
+  })
+
+  it('finds a branch whose name is not a slug, and makes no new one', () => {
+    createWorktree.mockClear()
+    const onSelect = vi.fn()
+    render(<WorktreePicker projectName="odd" worktrees={[list[0], wt({ id: '/w/f', name: 'fix_api', branch: 'Fix_API' })]} activeWorktree={null} sessions={[]} onSelect={onSelect} open onOpenChange={() => {}} onStart={() => {}} />)
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'fix_api' } })
+    fireEvent.submit(screen.getByRole('textbox').closest('form')!)
+    expect(onSelect.mock.calls).toEqual([['/w/f']])
+    expect(createWorktree).not.toHaveBeenCalled()
+  })
+
+  it.each([['fix_api', '/w/typed'], ['fix-api', '/w/slug']])('opens the one with the exact name %s before one with an agent', (typed, id) => {
+    const onSelect = vi.fn()
+    const similar = [wt({ id: '/w/longer', name: 'fix-api-old', branch: 'task/fix-api-old' }), wt({ id: '/w/slug', name: 'fix-api', branch: 'task/fix-api' }), wt({ id: '/w/typed', name: 'fix_api', branch: 'fix_api' })]
+    render(<WorktreePicker projectName="similar" worktrees={similar} activeWorktree={null} sessions={[at('w', '/w/longer'), at('v', '/w/slug')]} onSelect={onSelect} open onOpenChange={() => {}} onStart={() => {}} />)
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: typed } })
+    fireEvent.submit(screen.getByRole('textbox').closest('form')!)
+    expect(onSelect.mock.calls).toEqual([[id]])
+  })
+
+  it('tells the branches task/foo and foo apart', () => {
+    const onSelect = vi.fn()
+    const both = [wt({ id: '/w/busy', name: 'busy', branch: 'task/foo' }), wt({ id: '/w/idle', name: 'idle', branch: 'foo' })]
+    render(<WorktreePicker projectName="both" worktrees={both} activeWorktree={null} sessions={[at('w', '/w/busy')]} onSelect={onSelect} open onOpenChange={() => {}} onStart={() => {}} />)
+    expect(within(screen.getByRole('listbox')).getByText('task/foo')).toBeTruthy()
+    const { container, unmount } = render(<WorktreePicker projectName="both" worktrees={both} activeWorktree="/w/busy" sessions={[]} onSelect={onSelect} open={false} onOpenChange={() => {}} onStart={() => {}} />)
+    expect(container.textContent).toContain('task/foo')
+    unmount()
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'foo' } })
+    fireEvent.submit(screen.getByRole('textbox').closest('form')!)
+    expect(onSelect.mock.calls).toEqual([['/w/idle']])
+  })
+
+  it('makes a new one with Enter only when no name matches', async () => {
+    createWorktree.mockReset().mockReturnValue(new Promise(() => {}))
+    const { onSelect, field } = open()
+    fireEvent.change(field, { target: { value: 'new one' } })
+    await act(async () => { fireEvent.submit(field.closest('form')!) })
+    expect(createWorktree.mock.calls).toEqual([['many', 'new-one']])
+    expect(onSelect).not.toHaveBeenCalled()
   })
 })

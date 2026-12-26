@@ -23,7 +23,7 @@ import { SubagentView } from './SubagentView'
 import { ToolGroup, type Disclosures } from './ToolGroup'
 import { blocksIn, isCommand, lastFolder, LIVE_ANSWER, liveItems, loggedAnswer, NEWEST, openQuestion, openTurnStart, SPAN_STEP, spanAround, textAboveChoices, toBlocks, visibleItems, visibleTail, withoutLastMarks, type ChatBlock, type FrozenTail, type MessageItem, type SentMessage, type Span, type Transcript } from './transcript'
 import { clockTime, fullTime, shortTime } from './time'
-import { foldTurns, foldWith, holds, turnFoldId, type ChatRow } from './turnFold'
+import { foldTurns, foldWith, holds, rowsBuilder, turnFoldId, type ChatRow } from './turnFold'
 import { TurnFoldRow } from './TurnFoldRow'
 import { copy, holdDisclosure, runTextControl } from './textControls'
 import { usePromptNav } from './usePromptNav'
@@ -74,7 +74,8 @@ export interface MessageListProps {
   peers?: ChatPeers
   onNearStart: (near: boolean) => void
   onWantAll: (want: boolean) => void
-  onDismiss: (id: number) => void
+  /** `toDraft`: its text is a draft again. */
+  onDismiss: (id: number, toDraft: boolean) => void
   /** All messages that wait come back into the draft. */
   onEditWaiting: (() => void) | null
   onAnswer: ((text: string) => void) | null
@@ -108,8 +109,8 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
   const agents = useMemo(() => foldSubagents(page.items, { process, running, pendingFrom }), [page.items, process, running, pendingFrom])
   const workingNow = useMemo(() => new Set([...agents.values()].filter(({ state }) => state === 'running').map(({ callId }) => callId)), [agents])
   const working = frozen?.working ?? workingNow
-  const blocks = useMemo(() => toBlocks(items, page.items), [items, page.items])
-  const rows = useMemo(() => foldTurns(blocks, working, hasOlder), [blocks, working, hasOlder])
+  const [buildRows] = useState(rowsBuilder)
+  const { blocks, rows } = useMemo(() => buildRows(items, page.items, working, hasOlder), [buildRows, items, page.items, working, hasOlder])
   const drawn = useMemo(() => blocksIn(rows, span), [rows, span])
   const hasUndrawn = rows.length > span.from
   const news = useNewRows(placeKey, page, blocks, frozen?.end, visible && openAgent === null)
@@ -244,9 +245,9 @@ export function MessageList({ ref, handle, agent, placeKey = handle, promptsTitl
   }
   useImperativeHandle(ref, () => ({ jumpToEnd }))
 
-  const dismiss = (id: number) => {
+  const dismiss = (id: number, toDraft: boolean) => {
     setFrozen(held => held && { ...held, sent: held.sent.filter(message => message.id !== id) })
-    onDismiss(id)
+    onDismiss(id, toDraft)
   }
 
   // That a long answer goes on is no news.
@@ -484,8 +485,12 @@ function AssistantText({ text, ts, render }: { text: string; ts?: string | null;
 
 const sentRow = (message: SentMessage): string => `sent ${message.id}`
 
+function EditButton({ title, onClick }: { title: string; onClick: () => void }) {
+  return <span className="whitespace-pre"> · <button type="button" title={title} className="chat-edit-sent cursor-pointer" onClick={onClick}>Edit</button></span>
+}
+
 function SentBubble({ message, waits, onDismiss, onEdit, open, onToggle }: {
-  message: SentMessage; waits: boolean; onDismiss: (id: number) => void; onEdit: (() => void) | null
+  message: SentMessage; waits: boolean; onDismiss: MessageListProps['onDismiss']; onEdit: (() => void) | null
   open: boolean; onToggle: (ids: string[], open: boolean) => void
 }) {
   const unconfirmed = message.state === 'unconfirmed'
@@ -497,7 +502,8 @@ function SentBubble({ message, waits, onDismiss, onEdit, open, onToggle }: {
       {unconfirmed && (
         <div className="flex items-center gap-1 text-ui-sm" style={{ color: 'var(--sol-text)' }}>
           {isCommand(message) ? 'Sent. See Terminal for the result.' : 'Not confirmed. Check Terminal.'}
-          <button type="button" aria-label="Dismiss message" className="p-1 cursor-pointer" onClick={() => onDismiss(message.id)}>
+          {!isCommand(message) && <EditButton title="Back into the draft" onClick={() => onDismiss(message.id, true)} />}
+          <button type="button" aria-label="Dismiss message" className="ml-2 p-1 cursor-pointer" onClick={() => onDismiss(message.id, false)}>
             <X size={12} aria-hidden="true" />
           </button>
         </div>
@@ -505,7 +511,7 @@ function SentBubble({ message, waits, onDismiss, onEdit, open, onToggle }: {
       {hint && (
         <div className="text-ui-sm" style={{ color: 'var(--sol-text)' }}>
           <span>{hint}</span>
-          {onEdit && <> · <button type="button" title="Back into the draft, with all that waits" className="chat-edit-waiting cursor-pointer" onClick={onEdit}>Edit</button></>}
+          {onEdit && <EditButton title="Back into the draft, with all that waits" onClick={onEdit} />}
         </div>
       )}
     </div>

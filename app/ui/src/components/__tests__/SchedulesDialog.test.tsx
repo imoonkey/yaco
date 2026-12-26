@@ -143,3 +143,18 @@ it('a read that hangs does not keep the row locked', async () => {
   await waitFor(() => { expect(toastError).toHaveBeenCalledWith('nightly: timed out') })
   await waitFor(async () => { expect((await rowButton()).hasAttribute('disabled')).toBe(false) })
 })
+
+it('a space in the name becomes a hyphen, as in a rename', async () => {
+  await rowButton()
+  fireEvent.click(await rowButton())
+  fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'my daily  note ' } })
+  const bodies: unknown[] = []
+  const answer = fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (init?.method === 'PATCH') bodies.push(JSON.parse(init.body as string))
+    return answer(url, init)
+  })
+  expect(screen.getByLabelText<HTMLInputElement>('Name').checkValidity()).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(bodies).toEqual([{ name: 'my-daily-note' }]))
+})

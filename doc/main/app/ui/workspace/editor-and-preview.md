@@ -116,7 +116,7 @@ Both the debounce and throttle are keyed on the file path so a tab switch adopts
 
 ## Preview Mode
 
-The 3-icon Edit / Split / Preview toggle (or `Cmd+Shift+V` to cycle the active tab) appears in the tab bar for **previewable** files — currently `.md`, `.markdown`, `.mdx`, `.html`, `.htm`, `.csv`, `.tsv` (see `isPreviewableFile` in `ui/src/lib/binaryFiles.ts`). Mode is **per-tab**, carried on the editor `GroupTab` (`previewMode`/`splitDirection`/`splitSize`).
+The 3-icon Edit / Split / Preview toggle (or `Cmd+Shift+V` to cycle the active tab) appears in the tab bar for **previewable** files — currently `.md`, `.markdown`, `.mdx`, `.html`, `.htm`, `.csv`, `.tsv` (see `isPreviewableFile` in `ui/src/lib/binaryFiles.ts`). Mode is **per-tab**, carried on the editor `GroupTab` (`previewMode`/`splitDirection`/`splitSize`). A file that takes the place of a preview tab has the mode of that one, so the next document of a reader opens as a page too.
 
 - **Edit**: CodeMirror editor only
 - **Split**: Editor + live preview side-by-side, with a draggable divider (20%–80%). Two orientations:

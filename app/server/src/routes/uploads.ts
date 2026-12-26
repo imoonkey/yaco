@@ -7,6 +7,11 @@ import { findUpload, mimeOf, saveFile, saveUpload } from '../lib/uploads'
 
 const app = new Hono()
 
+app.onError((e, c) => {
+  console.error('[uploads]', e)
+  return fail(c, 500, (e as NodeJS.ErrnoException).code === 'ENOSPC' ? 'the disk of the server is full' : e.message)
+})
+
 const limit = (what: string) => bodyLimit({
   maxSize: UPLOAD_MAX_BYTES,
   onError: c => fail(c, 413, `the ${what} is larger than ${UPLOAD_MAX_BYTES / 1024 / 1024} MB`),

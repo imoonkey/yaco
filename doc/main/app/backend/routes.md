@@ -33,6 +33,7 @@ HTTP API endpoint reference. All routes are prefixed with `/api`. Any `/api/*` p
 |--------|------|-------------|
 | GET | `/api/sessions` | All sessions (yaco agent + Workflow-managed shell). Optional `?project=<name>` filter: it also gives the descendants of the sessions of that project that run elsewhere, with their own `project`. Agent sessions read `${YACO_HOME:-~/.yaco}/sessions/*.json` (yaco agent state root); shell sessions read `${YACO_HOME:-~/.yaco}/shell-sessions/*.json` and verify tmux liveness. A tmux session that yaco did not start has `provider: "shell"` and `unmanaged: true`. Response includes `worktree` field for agent sessions (slug extracted from `sessionPath`). One read at a time for each filter: requests during a read share one more read after it, so an answer has each session change from before its request; `summary` comes from a cache that a session change through the app resets |
 | GET | `/api/sessions/counts` | `{<project>: {active, total}}` over all sessions; active is `processing`, `starting` or `blocked`. The project list polls this |
+| GET | `/api/sessions/lost?createdAt=` | `{lost}`, for a session that is gone: true when its tmux server or the machine ended, so it can come back (`lib/terminal#wasLost`). With a new tmux server only for an hour. A tmux server also ends with its last session: without a server the answer is true when the last list had more than one, or when the machine started after the session |
 | GET | `/api/sessions/history` | Session history (Claude JSONL + Codex SQLite). Required `?project=<name>`. Returns `HistorySession[]` (app shape — the server unwraps the CLI's windowed envelope) sorted by modified DESC, default 200-row window, with live session tagging |
 | POST | `/api/sessions/start` | Start session (`{ provider, name?, cwd, prompt?, resumeId? }`, `provider` is a catalog id string or `shell`). Project resolved by longest-prefix match (supports worktree cwds). `shell` uses the shell-session path; any other provider is validated against the in-process CLI provider catalog (`yaco-cli/core/agent#providerCatalog`) inside `openAgentSession` and rejected if unknown. When `resumeId` present: idempotency preflight uses same descendant match, passes `--resume` through to `yaco agent start`. Returns resolved handle (not echoed name) when tmux has the pane, before the provider runs. With `resumeId`, `cwd` is that of the history row: the session starts in the registered worktree that holds it, else in the project root, and the answer has `folderGone` when `cwd` does not exist and the start is in the root |
 | GET | `/api/sessions/:handle/started` | `{ takesInput }` for a session that was just started: true when its input box is on the screen, false when a dialog waits for the user or no box comes in 10 s after the PID, or 500 with the error of its start. `:handle` is the name from the start, also after a rename. A start is known until 60 s after its result; another handle gets the state of its screen at once |
@@ -65,8 +66,8 @@ Images for chat messages (`routes/uploads.ts`, `lib/uploads.ts`). -> See: [../ui
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/api/uploads` | The image is the body, as `application/octet-stream`. → `{name}`, made by the server. 413 over 10 MB, 415 when the content is not PNG, JPEG, GIF or WebP |
-| POST | `/api/uploads/files?name=` | Any file for the agent to read, as the image above. → `{path}`, `uploads/files/<uuid>/<plain name>`. 413 over 10 MB, 400 when it is empty. Deleted after 7 days |
+| POST | `/api/uploads` | The image is the body, as `application/octet-stream`. → `{name}`, made by the server. 413 over 10 MB, 415 when the content is not PNG, JPEG, GIF or WebP, 500 with the reason when the disk is full; no part of the file stays |
+| POST | `/api/uploads/files?name=` | Any file for the agent to read, as the image above. → `{path}`, `uploads/files/<uuid>/<plain name>`. 413 over 10 MB, 400 when it is empty, 500 as above. Deleted after 7 days |
 | GET | `/api/uploads/:name` | The image, for a thumbnail. 404 when it is not there or the name is not one that the server made |
 
 ### Usage
@@ -340,7 +341,7 @@ Both halves share one error table. A spawned failure arrives as the `{ok:false,e
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/search/:project/text` | Cross-file text search via ripgrep — streams NDJSON. A line over 500 characters is cut to the part around the match |
+| GET | `/api/search/:project/text` | Cross-file text search via ripgrep — streams NDJSON, the files in the order of their paths. A line over 500 characters is cut to the part around the match |
 
 **Query params:**
 - `q` (required) — search pattern
@@ -408,6 +409,7 @@ Config: `GROQ_API_KEY` + optional `AUTOCOMPLETE_MODELS` (comma-separated) / `AUT
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/health` | Returns `{ ok: true }` |
+| DELETE | `/api/requests/:id` | What became of the write with this `X-Request-Id`: `{ answer: { status, body } }`, when it has ended. If it did not arrive, it is refused from now on, and the result is `{ knownMs }`, how far back the server knows all writes |
 | GET | `/api/version` | `{ notice }`: a sentence when the running app is not of the same release as the installed `yaco-app` or `yaco`, else `null`. It compares the `package.json` files on this computer, without a process or a network request. The page shows it as a toast (`ui/src/hooks/useVersionNotice.ts`) |
 
 ### WeChat

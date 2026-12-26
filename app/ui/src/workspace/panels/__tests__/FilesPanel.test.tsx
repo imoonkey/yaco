@@ -320,8 +320,8 @@ describe('FilesPanel — worktree picker (header toggle → INLINE list + non-de
 
   const worktreeList = () => screen.getByRole('listbox', { name: 'Worktrees' })
   // The persistent non-default indicator: its clickable region is a role=button named
-  // "Worktree: <branch>"; the X is "Remove worktree (return to primary)".
-  const removeButton = () => screen.getByLabelText('Remove worktree (return to primary)')
+  // "Worktree: <branch>"; the X is "Back to the main folder".
+  const removeButton = () => screen.getByLabelText('Back to the main folder')
 
   it('renders no toggle and no indicator when the project has no worktrees', async () => {
     renderFilesPanel({ worktrees: [] })
@@ -390,7 +390,7 @@ describe('FilesPanel — worktree picker (header toggle → INLINE list + non-de
 
     const list = worktreeList()
     expect(within(list).getByText('main')).toBeTruthy()
-    expect(within(list).getByText('task/feature-x')).toBeTruthy()
+    expect(within(list).getByText('feature-x')).toBeTruthy()
     expect(within(list).getByText('primary')).toBeTruthy()
   })
 
@@ -440,7 +440,7 @@ describe('FilesPanel — worktree picker (header toggle → INLINE list + non-de
     renderFilesPanel({ worktrees: WORKTREES, activeWorktree: '/abs/wt/feature-x' })
     // The reminder is shown at all times for a non-default worktree, with the list closed.
     const region = await screen.findByRole('button', { name: 'Worktree: task/feature-x' })
-    expect(within(region).getByText('task/feature-x')).toBeTruthy()
+    expect(within(region).getByText('feature-x')).toBeTruthy()
     expect(removeButton()).toBeTruthy()
     expect(screen.queryByRole('listbox', { name: 'Worktrees' })).toBeNull()
   })
@@ -457,7 +457,7 @@ describe('FilesPanel — worktree picker (header toggle → INLINE list + non-de
 
   it("the indicator's X removes the worktree — selectWorktree(null) returns to primary", async () => {
     const { selectWorktree } = renderFilesPanel({ worktrees: WORKTREES, activeWorktree: '/abs/wt/feature-x' })
-    fireEvent.click(await screen.findByLabelText('Remove worktree (return to primary)'))
+    fireEvent.click(await screen.findByLabelText('Back to the main folder'))
     expect(selectWorktree).toHaveBeenCalledWith(null)
   })
 
@@ -470,7 +470,7 @@ describe('FilesPanel — worktree picker (header toggle → INLINE list + non-de
     const list = worktreeList()
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(within(list).getByText('main')).toBeTruthy()
-    expect(within(list).getByText('task/feature-x')).toBeTruthy()
+    expect(within(list).getByText('feature-x')).toBeTruthy()
   })
 
   it('the indicator is a real <button> (keyboard-accessible without a mouse)', async () => {

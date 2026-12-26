@@ -32,6 +32,8 @@ UI_DIR="$APP_DIR/ui"
 # agent session, not the unit that caused it. The runaway guard for the JS heap
 # is V8's own `--max-old-space-size` in `app/server/package.json`: it exits with
 # a clean OOM trace, pressures nothing, and `Restart=on-failure` brings it back.
+# There is no start limit: what stops a start, such as a half-installed package, can
+# end by itself, and nobody is there to start the unit again.
 SERVICES=(
   "server|$SERVER_DIR|start|YACO backend (Hono)|yes"
   "ui|$UI_DIR|dev|YACO frontend (Vite dev)|no"
@@ -139,8 +141,7 @@ install_linux() {
 Description=$(svc_desc "$s")
 After=network-online.target
 Wants=network-online.target
-StartLimitIntervalSec=60
-StartLimitBurst=5
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -150,6 +151,8 @@ $hosts_env
 ExecStart=$node_bin_dir/npm run $(svc_script "$s")
 Restart=on-failure
 RestartSec=5
+RestartSteps=5
+RestartMaxDelaySec=60
 StandardOutput=journal
 StandardError=journal
 

@@ -45,21 +45,6 @@ export async function readRecord(file: FileHandle, offset: number, size: number)
   return Buffer.concat(chunks);
 }
 
-/** The complete records from `start` on, where one begins. */
-export async function* readRecords(file: FileHandle, start: number, end: number): AsyncGenerator<Buffer> {
-  let rest: Buffer[] = [];
-  for (let from = start; from < end; from += CHUNK_BYTES) {
-    const chunk = await readBytes(file, from, Math.min(end, from + CHUNK_BYTES));
-    let at = 0;
-    for (let nl = chunk.indexOf(NEWLINE); nl !== -1; nl = chunk.indexOf(NEWLINE, at)) {
-      yield Buffer.concat([...rest, chunk.subarray(at, nl)]);
-      rest = [];
-      at = nl + 1;
-    }
-    rest.push(chunk.subarray(at));
-  }
-}
-
 /** Null when the log of the session, or of its subagent, has no such record. */
 export async function withRecord<T>(
   session: SessionState,

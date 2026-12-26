@@ -42,8 +42,9 @@ const ask = (): string => {
   })
   return handle
 }
-/** The controls that a tap in their middle does not reach because of a notice. */
-const covered = (page: Page) => page.evaluate(() => [...document.querySelectorAll('button, textarea, input')].flatMap((el) => {
+/** The controls that a tap in their middle does not reach because of a notice, but for the name of
+ * the session: its row is the place of the notice, and the list that it opens is in Browse too. */
+const covered = (page: Page) => page.evaluate(() => [...document.querySelectorAll('button:not([title="Other sessions"]), textarea, input')].flatMap((el) => {
   const box = el.getBoundingClientRect()
   const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
   const over = top?.closest('[data-testid="mobile-notice"], [data-sonner-toast]')
@@ -71,9 +72,9 @@ test('a notice covers no control of a chat, a diff or the terminal', async ({ pa
 
 test('a notice goes also when the last tap was at its place, and a tap opens its session', async ({ page }) => {
   await openChat(page, project, session, 'phone')
-  for (const y of [66, 110]) {
-    await page.touchscreen.tap(150, y)
-    await page.mouse.move(150, y)
+  for (const [x, y] of [[16, 60], [150, 110]] as const) { // The icon beside the name is no control.
+    await page.touchscreen.tap(x, y)
+    await page.mouse.move(x, y)
     const handle = ask()
     const line = notice(page).filter({ hasText: handle })
     await expect(line).toBeVisible({ timeout: 15_000 })

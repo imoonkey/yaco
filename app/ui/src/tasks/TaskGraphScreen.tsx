@@ -1,5 +1,6 @@
 import { flushSync } from 'react-dom'
-import { useState, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useMemo, type Ref } from 'react'
+import { useState, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useMemo, useSyncExternalStore, type Ref } from 'react'
+import { toast } from 'sonner'
 import { createFile, saveFileContent } from '../hooks/useApi'
 import { TASKS_FILE_PATH, useTaskGraph } from '../hooks/useTaskGraph'
 import { useIsMobile, useIsWideViewport } from '../hooks/useIsMobile'
@@ -13,7 +14,7 @@ import { TaskGraphToolbar } from './TaskGraphToolbar'
 import { TaskGraphStatusPane } from './TaskGraphStatusPane'
 import { useTaskGraphInteraction } from './useTaskGraphInteraction'
 import { useTaskGraphKeyboard } from './useTaskGraphKeyboard'
-import { keepTaskPlace, taskPlace } from './taskPlaces'
+import { keepTaskPlace, subscribeWantedTask, taskPlace, wantedTask, wantTask } from './taskPlaces'
 import { rowWindow, scrollStep } from './rowWindow'
 import { viewShift } from './viewShift'
 import { computeLinkedTaskIds, EMPTY_HIGHLIGHT, type Selection } from './taskGraphSelection'
@@ -33,12 +34,14 @@ type TaskGraphScreenProps = {
   onOpenTask?: (id: string) => void
   onCloseTask?: (id: string) => void
   openTaskId?: string | null
+  /** The details have their own reader of the tasks. */
+  onRefreshTasks?: () => Promise<void>
   activeSession?: string | null
   agentLooks: AgentLooks
   attentionTaskIds?: AttentionTaskIds
 }
 
-export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, onSelectTask, onOpenTask, onCloseTask, openTaskId, activeSession, agentLooks, attentionTaskIds = EMPTY_ATTENTION_TASK_IDS }: TaskGraphScreenProps) {
+export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, onSelectTask, onOpenTask, onCloseTask, openTaskId, onRefreshTasks, activeSession, agentLooks, attentionTaskIds = EMPTY_ATTENTION_TASK_IDS }: TaskGraphScreenProps) {
   const { status, graph, error, warnings, hint, refresh } = useTaskGraph(projectName)
   const isMobile = useIsMobile()
   const ganttCapable = useIsWideViewport()
@@ -132,6 +135,23 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
     && !(openTaskId ? graph.tasks : displayLayout.nodes).has(selection)
   useEffect(() => { if (isSelectionLost) onSelectTask(null) }, [isSelectionLost, onSelectTask])
   const highlight = selection && displayLayout?.nodes.has(selection) ? ix.highlight : EMPTY_HIGHLIGHT
+
+  // The graph on screen can lack a new task: only an answer to a later request says that it is gone.
+  const [askedFor, setAskedFor] = useState<{ id: string } | null>(null)
+  const wanted = useSyncExternalStore(subscribeWantedTask, () => wantedTask(projectName))
+  useEffect(() => {
+    if (!wanted || !graph) return
+    if (graph.tasks.has(wanted.id)) {
+      handleNavigate(wanted.id)
+      onOpenTask?.(wanted.id)
+    } else if (askedFor !== wanted) {
+      let isOld = false
+      void Promise.all([refresh(), onRefreshTasks?.()]).then(() => { if (!isOld) setAskedFor(wanted) })
+      return () => { isOld = true }
+    } else if (error) return
+    else toast(`Cannot find the task ${wanted.id}`)
+    wantTask(projectName, null)
+  }, [wanted, graph, askedFor, error, refresh, onRefreshTasks, projectName, handleNavigate, onOpenTask])
 
   // After each render: a target that was visible already does not change the layout.
   const { pendingPanRef, clearPendingPan } = ix

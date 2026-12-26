@@ -19,7 +19,7 @@ const lastDone = new Map<string, Promise<void>>()
 
 export type UpdateTask = (id: string, patch: Partial<RawTaskV2>) => Promise<void>
 
-export function useTaskData(projectName: string): { tasks: Map<string, TaskV2>; updateTask: UpdateTask } {
+export function useTaskData(projectName: string): { tasks: Map<string, TaskV2>; updateTask: UpdateTask; refresh: () => Promise<void> } {
   const fetcher = useCallback((signal: AbortSignal) => fetchTasks(projectName, signal), [projectName])
   const { data, refresh } = usePolling(fetcher, POLL_INTERVAL, 'tasks', { scope: { project: projectName }, last: { answers: keptTasks, key: projectName } })
   const loaded = useMemo(() => (data ? normalizeTaskMap(data.tasks) : NO_TASKS), [data])
@@ -79,5 +79,5 @@ export function useTaskData(projectName: string): { tasks: Map<string, TaskV2>; 
     }
   }, [tasks, setTasks, projectName, revert])
 
-  return { tasks, updateTask }
+  return { tasks, updateTask, refresh }
 }
