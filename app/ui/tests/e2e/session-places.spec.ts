@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
 import { DEVICES, FakeSession, openChat, type Device } from './helpers/chat'
-import { activityPanel, allGroups, createFixtureProject, groupBody, groupTab, runTag, type FixtureProject } from './helpers/workspace'
+import { activityPanel, allGroups, createFixtureProject, groupBody, groupTab, onlyOwnInBell, runTag, type FixtureProject } from './helpers/workspace'
 
 // Where a session opens, how it is named before it has a name, and what stays of its questions.
 
@@ -33,6 +33,7 @@ for (const device of Object.keys(DEVICES) as Device[]) {
     test.afterEach(async () => { one.dispose(); made.dispose(); await project.dispose() })
 
     test('a session with a made name goes by its task', async ({ page }) => {
+      await onlyOwnInBell(page, project) // A notice of another test would lie over the title.
       await openChat(page, project, one, device)
       if (device === 'phone') await page.getByRole('button', { name: one.name, exact: true }).tap()
       const row = page.locator('.session-row', { hasText: TASK })

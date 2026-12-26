@@ -23,11 +23,6 @@ describe('the fold of a turn', () => {
     expect(shown([...turn, mail(9), says(10)])).toContain('assistant 2')
     expect(shown([...turn, user(9)])).toEqual(['user 1', '3+2 60s', 'assistant 7', 'user 9'])
   })
-  it('keeps the words before a dialog that stands beside another call', () => {
-    const dialog = says(4, { asks: 'q', text: 'Which?\n\n1) A' })
-    const done = at(5, { kind: 'tool_result', callId: 'q', text: '', isError: false })
-    expect(shown([user(1), says(2), tool(3), dialog, tool(5), done, info(6, { text: 'Which? → A', answers: ['q'] }), tool(7), says(8), user(9)])).toContain('assistant 2')
-  })
   it.each<[string, ChatItem[], string[]]>([
     ['an answer in several texts', [says(2), tool(3), says(4), notice(5), says(6)], ['1+1', 'assistant 4', 'notice 5', 'assistant 6']],
     ['the last text before a prompt in the middle of the work', [says(2), tool(3), says(4), tool(5)], ['1+1', 'assistant 4', 'tools']],

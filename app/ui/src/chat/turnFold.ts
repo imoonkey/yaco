@@ -23,9 +23,6 @@ const isBoundary = (block: ChatBlock) => isPrompt(messageOf(block))
 /** They give a file or a picture to the user. */
 const DELIVERS: ReadonlySet<string> = new Set(['SendUserFile', 'image_gen.generation'])
 
-/** A dialog can stand beside other calls, and its answer is below them. */
-const isNoCall = (block: ChatBlock): boolean => block.kind !== 'tools'
-
 function isKept(block: ChatBlock, next: ChatBlock | undefined, working: ReadonlySet<string>): boolean {
   if (block.kind === 'subagents') return block.items.some(({ callId }) => working.has(callId))
   if (block.kind === 'tools') return callsOf(block.steps).some(({ tool }) => DELIVERS.has(tool.name))
@@ -76,7 +73,7 @@ function foldTurn(turn: ChatBlock[], next: ChatBlock, working: ReadonlySet<strin
     run = []
   }
   turn.forEach((block, i) => {
-    if (!said.has(block) && !isKept(block, turn.slice(i + 1).find(isNoCall), working)) {
+    if (!said.has(block) && !isKept(block, turn[i + 1], working)) {
       run.push(block)
       return
     }
