@@ -55,7 +55,7 @@ function firstKnownSessionId(env: Record<string, string | undefined>, inAppServe
   return null;
 }
 
-function ancestorDistances(
+export function ancestorDistances(
   processes: readonly ProcessArgs[],
   currentPid: number,
 ): Map<number, number> {

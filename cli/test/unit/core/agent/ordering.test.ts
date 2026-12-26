@@ -14,11 +14,9 @@
  *  so a failure names the reader that regressed. */
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { spawnSync } from "node:child_process";
-import { DatabaseSync } from "node:sqlite";
-import { linkSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { encodeClaudeCwd } from "../../../../src/lib/core/project/encode.ts";
 import {
   DEFAULT_HISTORY_LIMIT,
@@ -173,87 +171,3 @@ function permutations<T>(items: T[]): T[][] {
     permutations([...items.slice(0, i), ...items.slice(i + 1)]).map((rest) => [item, ...rest]),
   );
 }
-
-describe("codex rollout selection", () => {
-  const IDS = [
-    "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-    "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-    "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
-  ];
-  const name = (id: string): string => `rollout-2026-06-01T00-00-00-${id}.jsonl`;
-  const SRC = resolve(import.meta.dirname, "../../../../src/lib/core/agent/session-id.ts");
-
-  /** Build a rollout day directory holding one inode under `creationOrder`
-   *  names — identical birthtime, so all delays are exactly equal and nothing
-   *  but the tie break can decide — then resolve it. */
-  function resolveTie(label: string, creationOrder: string[]): unknown {
-    const home = join(sandbox, label);
-    const dayDir = join(home, ".codex", "sessions", "2026", "06", "01");
-    mkdirSync(dayDir, { recursive: true });
-    const first = join(dayDir, name(creationOrder[0]!));
-    writeFileSync(
-      first,
-      JSON.stringify({ type: "event_msg", payload: { type: "user_message", message: "hello" } }) + "\n",
-    );
-    for (const id of creationOrder.slice(1)) linkSync(first, join(dayDir, name(id)));
-
-    // session-id.ts resolves the provider home through os.homedir(), which Bun
-    // fixes at process start — so the override only takes effect in a child.
-    const run = spawnSync(
-      process.execPath,
-      [
-        "-e",
-        `import { resolveSessionId } from ${JSON.stringify(SRC)};` +
-          `console.log(JSON.stringify(resolveSessionId(0, "codex", ${statSync(first).birthtimeMs - 10})));`,
-      ],
-      { env: { ...process.env, HOME: home }, encoding: "utf-8" },
-    );
-    expect(run.stderr).toBe("");
-    return JSON.parse(run.stdout.trim());
-  }
-
-  it("breaks an equal-birthtime tie by ascending rollout path", () => {
-    // Both creation orders, because a directory read reflects creation order:
-    // whichever way the filesystem leans, one of these two would answer with a
-    // different session id if the winner were "whoever was reached first".
-    const winner = { sessionId: IDS[0] };
-    expect(resolveTie("ascending", IDS)).toEqual(winner);
-    expect(resolveTie("descending", [...IDS].reverse())).toEqual(winner);
-  });
-
-  it("finds the rollout beside an entry that cannot be read", () => {
-    const sessions = join(sandbox, "loop", ".codex", "sessions");
-    mkdirSync(sessions, { recursive: true });
-    symlinkSync("loop", join(sessions, "loop"));
-    expect(resolveTie("loop", IDS)).toEqual({ sessionId: IDS[0] });
-  });
-
-  /** Threads-table fallback: `created_at` is second-precision, so two threads
-   *  started in the same second tie and only `id` can decide. Rows are inserted
-   *  descending so a query that leaned on insertion order would answer with the
-   *  other thread. */
-  it("breaks an equal-created_at threads tie by ascending id", () => {
-    const home = join(sandbox, "db-home");
-    mkdirSync(join(home, ".codex"), { recursive: true });
-    const db = new DatabaseSync(join(home, ".codex", "state_5.sqlite"));
-    db.exec("CREATE TABLE threads (id TEXT PRIMARY KEY, cwd TEXT, created_at INTEGER)");
-    const insert = db.prepare("INSERT INTO threads (id, cwd, created_at) VALUES (?, ?, ?)");
-    for (const id of [...IDS].reverse()) {
-      insert.run(id, "/work/alpha", 1_780_000_000);
-    }
-    db.close();
-
-    const run = spawnSync(
-      process.execPath,
-      [
-        "-e",
-        `import { resolveSessionId } from ${JSON.stringify(SRC)};` +
-          `console.log(JSON.stringify(resolveSessionId(0, "codex", 1_780_000_000_000, "/work/alpha")));`,
-      ],
-      { env: { ...process.env, HOME: home }, encoding: "utf-8" },
-    );
-
-    expect(run.stderr).toBe("");
-    expect(JSON.parse(run.stdout.trim())).toEqual({ sessionId: IDS[0] });
-  });
-});

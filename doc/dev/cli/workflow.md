@@ -313,9 +313,8 @@ subprocess assertion is an assertion about the shipped thing. Never spell the
 runtime at a call site: `runCli` uses `process.execPath` because the golden
 sandbox hands its child an empty `PATH`.
 
-**Bun cannot run this CLI.** `src/lib/core/agent/session-id.ts` and
-`providers/{codex-thread,codex-thread-window,project-move}.ts` import `node:sqlite`,
-which Bun 1.3 cannot resolve. A `.get()` that matches nothing gives `undefined`.
+**Bun cannot run this CLI.** `src/lib/core/agent/providers/{codex-thread,codex-thread-window,project-move}.ts`
+import `node:sqlite`, which Bun 1.3 cannot resolve. A `.get()` that matches nothing gives `undefined`.
 
 Test split:
 - `npm run test` / `npm run test:unit`: pure unit tests (model, state, providers, lifecycle, hook-event, hooks-install, agent-wrapper.sh content+exec, agent-dispatch parseStartArgs / send --stdin / capture envelope, dispatcher + envelope, task validation / graph / store / archive / lock, worktree slug validation), no tmux required.

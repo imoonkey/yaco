@@ -52,7 +52,7 @@ src/
     index.ts                           # yaco-cli/core/agent barrel — projection, provider catalog, project history (reconcile stays CLI-only)
     providers/                         # typed TuiProvider registry (index, types, claude, codex; idle/hooks/output/project-move capabilities; the read registries)
     session-state.ts                   # state file CRUD; YACO_AGENT_SESSIONS_DIR / sessionsDir() resolver
-    session-id.ts                      # Claude PID scan; Codex rollout (primary) + DB (fallback)
+    session-id.ts                      # by PID: the session file of Claude, the log that Codex writes
     whoami.ts                          # current-agent identity resolver (tmux pane, session env, ancestor pid)
     lifecycle.ts                       # ensureHooks (wrapper install + provider config merge); buildWrappedCommand
     hook-event.ts                      # applyHookEvent + runHookEventForSession + STOP_DEBOUNCE_MS
@@ -193,15 +193,15 @@ remains as the focused command for re-installing hooks only.
 | Provider | Source | Method |
 |----------|--------|--------|
 | Claude | `~/.claude/sessions/<pid>.json` | Direct PID filename match, then fallback scan |
-| Codex | `~/.codex/sessions/` rollout files (primary), `~/.codex/state_5.sqlite` threads table (fallback) | Rollout birthtime ms-match → DB `SELECT id FROM threads WHERE cwd = ? AND created_at > ? AND created_at < ? ORDER BY created_at ASC, id ASC LIMIT 1` |
+| Codex | the log that the process has open for writing, `~/.codex/sessions/**/rollout-*-<id>.jsonl` | `/proc/<pid>/fd`, or `lsof` on a Mac (`processes.ts#writtenFiles`) |
 
 **Claude resolution:** PID-based. The state file `pid` field stores the agent CLI PID (not the tmux pane PID). `getAgentPid()` in `tmux.ts` searches the live descendant tree under `#{pane_pid}` and prefers the expected provider command (`claude` / `codex`) instead of assuming a fixed 1-2 level shape. `status` corrects a stale PID in its answer; only `--reconcile` writes it.
 
-**Codex resolution:** Two-tier, no PID. Codex decoupled thread identity from OS processes — the `threads` table has no PID column. Primary: rollout file scan (`~/.codex/sessions/YYYY/MM/DD/`) matches by birthtime (ms precision, ±1s skew / 60s delay window). Fallback: SQLite `threads` table query by CWD + bounded time window (`[sessionStart - 1s, sessionStart + 60s]`, `ASC` to pick earliest match). Rollout scan is preferred because ms-precision birthtimes reliably distinguish concurrent same-CWD sessions; the DB's epoch-second `created_at` cannot. Both selections are total: equal-delay rollouts resolve to the smallest rollout path, equal-`created_at` threads to the smallest `id`. -> See: [Read Ordering](#read-ordering).
+**Codex resolution:** an id counts only with a proof: a hook gives it with the first prompt, and before that the process has its log open for writing (`session-id.ts#codexThreadId`). While Codex starts it also reads the newest logs of the folder. Folder, time and name prove nothing: several sessions can start in one moment, and then one showed the conversation of another, and a restart resumed it. The process counts only below the wrapper of this start, whose arguments have the `createdAt` of the state. With no such process or log, or with two logs, the session stays `"pending:awaiting-first-prompt"`.
 
-**Timing:** Claude session files exist at CLI boot. Unnamed empty Codex starts can legitimately stay `"pending:awaiting-first-prompt"` until a real prompt creates a thread. Named empty Codex starts may resolve earlier because `/rename` itself submits input, but that timing is not guaranteed. Resume sessions skip polling entirely — the sessionId is known upfront from `--resume <id>` or `resume <id>`, also behind the name, and for Codex behind each other flag.
+**Timing:** Claude session files exist at CLI boot. An empty Codex start is `"pending:awaiting-first-prompt"` until `status` finds its log (only `--reconcile` writes it), or until the first prompt. Resume sessions skip polling entirely — the sessionId is known upfront from `--resume <id>` or `resume <id>`, also behind the name, and for Codex behind each other flag.
 
-**Race avoidance:** `session-state.ts` writes state atomically via temp-file + rename. `start()` syncs the latest state file after readiness instead of trusting hook order, and `status` corrects PID/sessionId drift in its answer; only `--reconcile` writes it. The wrapper EXIT trap compares `createdAt` before deleting so older exits cannot wipe a newer recycled handle. Codex rollout scan only accepts files created within [sessionStart - 1s, sessionStart + 60s], preventing stale thread reuse. Codex DB fallback uses the same bounded window with `ASC` ordering to pick the earliest match — concurrent same-CWD sessions each claim their own thread as long as they start >1s apart.
+**Race avoidance:** `session-state.ts` writes state atomically via temp-file + rename. `start()` syncs the latest state file after readiness instead of trusting hook order, and `status` corrects PID/sessionId drift in its answer; only `--reconcile` writes it. The wrapper EXIT trap compares `createdAt` before deleting so older exits cannot wipe a newer recycled handle.
 
 ### Read Ordering
 
@@ -214,8 +214,7 @@ name-derived order**. A raw directory read has none.
 | Codex rollout day directories and `~/.claude/sessions` are read sorted, so "the first file naming this session" is a defined choice | `providers/output.ts`, `session-id.ts` |
 | History rows sort by recency, then ascending `sessionId`; an unparseable `updatedAt` ranks after every real timestamp | `providers/history.ts#finalizeHistory` |
 | A session id reachable twice — the Claude scan spans every directory of the project's subtree, and a thread resumed under a second cwd is logged under both — resolves to its newest tail, ties broken by the ascending log path, so no directory-read order reaches the output | `providers/history.ts#newestPerSession` |
-| Each `threads` query that selects by time orders by its timestamp **and** `id` — `created_at` is second-precision, so concurrent threads tie routinely and SQLite leaves tied rows to the query plan | `providers/codex-thread-window.ts`, `session-id.ts` |
-| Equal-delay rollout selection resolves to the smallest rollout path, not to whichever the directory read reached first | `session-id.ts#scanCodexRollouts` |
+| Each `threads` query that selects by time orders by its timestamp **and** `id` — `created_at` is second-precision, so concurrent threads tie routinely and SQLite leaves tied rows to the query plan | `providers/codex-thread-window.ts` |
 | The packaged skill names are listed once, ascending, for both readers of the manifest — `install` plants a link per name, `doctor` reports the names that have none and shows only the first three | `package-root.ts#listSkillNames` |
 | Every `project move` plan array is ordered: session and `~/.claude/projects` rows by name, a claude item's `.jsonl` list by name (which also decides *which* file the item's `cwd` is read from), rollout rows by ascending path, and `threads` buckets by `oldCwd` with ascending `ids` | `core/project/move.ts`, `providers/project-move.ts` |
 

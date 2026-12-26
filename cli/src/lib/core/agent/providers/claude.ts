@@ -1,4 +1,4 @@
-import { resolveSessionId } from "../session-id.ts";
+import { claudeSessionId } from "../session-id.ts";
 import { tmuxArg } from "./shell-escape.ts";
 import { hasNameFlag, hasPermissionFlag, extractResume, stripResume } from "./args.ts";
 import { claudeHooks } from "./hooks.ts";
@@ -63,7 +63,7 @@ export const claudeProvider: TuiProvider = {
   sessionId: {
     envKeys: ["CLAUDE_CODE_SESSION_ID"],
     startResolution: "poll-provider-storage",
-    resolve: (ctx) => resolveSessionId(ctx.pid, "claude", ctx.sessionCreatedMs, ctx.sessionPath),
+    resolve: claudeSessionId,
   },
 
   hooks: claudeHooks(),

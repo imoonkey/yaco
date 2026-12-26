@@ -2,7 +2,6 @@
 
 import type { MatchMode } from "../../project/match.ts";
 import type { BlockReason, SessionState, SpawnedBy } from "../model.ts";
-import type { SessionIdResult } from "../session-id.ts";
 
 export interface StartContext {
   handle: string;
@@ -48,16 +47,11 @@ export interface ProviderHooks {
 
 export type StartResolution = "poll-provider-storage" | "state-file-only";
 
-export interface SessionIdContext {
-  pid: number;
-  sessionCreatedMs?: number;
-  sessionPath?: string;
-}
-
 export interface ProviderSessionId {
   envKeys: readonly string[];
   startResolution: StartResolution;
-  resolve(ctx: SessionIdContext): SessionIdResult | null;
+  /** Null without a proof: a wrong id shows, and resumes, the conversation of another session. */
+  resolve(pid: number): string | null;
 }
 
 export interface HistorySession {

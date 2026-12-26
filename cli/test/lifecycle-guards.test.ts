@@ -2,6 +2,7 @@
 // Replaces tmux/hooks/session-id with file-scoped module mocks for pure unit testing.
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from "vitest";
+import { spawn, type ChildProcess } from "child_process";
 import { mkdtempSync, readFileSync, existsSync, rmSync, utimesSync, mkdirSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import { tmpdir } from "os";
@@ -80,7 +81,7 @@ interface MockConfig {
   /** If true, sendKeys throws after capturing state */
   sendKeysThrow: boolean;
   /** Result the provider-storage resolver returns (null = unresolved) */
-  resolveSessionIdResult: { sessionId: string; summary?: string } | null;
+  resolveSessionIdResult: string | null;
 }
 
 // `vi.mock` is hoisted above every import, so every piece of state its
@@ -215,13 +216,11 @@ vi.mock("../src/lib/core/agent/lifecycle.ts", async (importOriginal) => ({
   buildWrappedCommand: (_h: string, _c: string, cmd: string) => cmd,
 }));
 
-vi.mock("../src/lib/core/agent/session-id.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../src/lib/core/agent/session-id.ts")>()),
-  resolveSessionId: () => {
-    m.resolveSessionIdCalls++;
-    return m.config.resolveSessionIdResult;
-  },
-}));
+const resolveSessionId = vi.hoisted(() => () => {
+  m.resolveSessionIdCalls++;
+  return m.config.resolveSessionIdResult;
+});
+vi.mock("../src/lib/core/agent/session-id.ts", () => ({ claudeSessionId: resolveSessionId, codexThreadId: resolveSessionId }));
 
 // ---------------------------------------------------------------------------
 // Real imports (depend on mocked modules above)
@@ -1282,7 +1281,7 @@ describe("start --json contract guarantees", () => {
     m.config.agentPid = 42002;
     // Provider storage *could* resolve a thread id, but a state-file-only start
     // must not consult it; the pending sentinel stands until a hook backfills.
-    m.config.resolveSessionIdResult = { sessionId: "codex-thread-not-consulted-at-start" };
+    m.config.resolveSessionIdResult = "codex-thread-not-consulted-at-start";
 
     const state = start("codex", ["--name", handle]);
 
@@ -1439,7 +1438,7 @@ describe("start --json contract guarantees", () => {
     m.config.hasSession = [false, false, true];
     m.config.captureOutput = claudeBox();
     m.config.agentPid = 42005;
-    m.config.resolveSessionIdResult = { sessionId: "origin-start-id" };
+    m.config.resolveSessionIdResult = "origin-start-id";
 
     const originalAgentHandle = process.env.YACO_AGENT_HANDLE;
     let state: SessionState | undefined;
@@ -1497,8 +1496,44 @@ describe("start --json contract guarantees", () => {
 // ===========================================================================
 
 describe("Codex sessionId resolution strategy", () => {
-  it("status backfill resolves a pending Codex sessionId from provider storage", async () => {
-    const handle = `${TEST_PREFIX}-codex-backfill`;
+  const CREATED = "2026-06-01T10:00:00.000001Z";
+  const REAL_PLATFORM = process.platform;
+  const onPlatform = (value: string) => Object.defineProperty(process, "platform", { value });
+  const wrappers: ChildProcess[] = [];
+  afterEach(() => {
+    onPlatform(REAL_PLATFORM);
+    wrappers.splice(0).forEach((wrapper) => process.kill(-wrapper.pid!, "SIGKILL"));
+  });
+
+  /** The pid of an agent below a wrapper with this time, and below a shell that names CREATED, as the
+   * tmux server does that the first session started. */
+  async function launch(handle: string, createdAt: string): Promise<number> {
+    const script = join(process.env.HOME!, "wrapper.sh");
+    writeFileSync(script, "sleep 60 & echo $!; wait\n");
+    const wrapper = spawn("sh", ["-c", `bash ${script} "$1" "$2" codex; :`, `new-session ${CREATED} `, handle, createdAt], { detached: true });
+    wrappers.push(wrapper);
+    return Number(await new Promise((done) => wrapper.stdout.once("data", done)));
+  }
+
+  it.each([
+    ["linux", "is not in the pane of the session", async () => null],
+    ["linux", "another launch with the same name has in the pane", (handle: string) => launch(handle, "2026-06-01T10:00:00.000002Z")],
+    ["darwin", "another launch with the same name has in the pane", (handle: string) => launch(handle, "2026-06-01T10:00:00.000002Z")],
+  ] as const)("on %s, takes no id from a process that %s", async (platform, _, pidIn) => {
+    onPlatform(platform);
+    await launch("the session itself, under a new name", CREATED);
+    const handle = `${TEST_PREFIX}-codex-foreign`;
+    trackHandle(handle);
+    writeState(makeState({ handle, provider: "codex", sessionId: "pending:awaiting-first-prompt", status: "idle", pid: process.pid, createdAt: CREATED }));
+    m.config.checkSessionAlive = [null];
+    m.config.agentPid = await pidIn(handle);
+    m.config.resolveSessionIdResult = "codex-thread-of-another";
+    expect((await reconcileSession(handle))!.sessionId).toBe("pending:awaiting-first-prompt");
+  });
+
+  it.each(["linux", "darwin"].filter((platform) => platform !== "linux" || existsSync("/proc")))("status backfill resolves a pending Codex sessionId on %s", async (platform) => {
+    onPlatform(platform);
+    const handle = `${TEST_PREFIX}-codex-backfill-${platform}`;
     trackHandle(handle);
     // A live Codex session whose start-time sessionId is still pending.
     writeState(makeState({
@@ -1507,23 +1542,24 @@ describe("Codex sessionId resolution strategy", () => {
       sessionId: "pending:awaiting-first-prompt",
       status: "idle",
       pid: 43100,
+      createdAt: CREATED,
       spawnedBy: "agent",
       parentSession: "parent-codex",
     }));
 
     m.config.checkSessionAlive = [true];
-    m.config.agentPid = 43100;
-    m.config.resolveSessionIdResult = { sessionId: "codex-thread-xyz" };
+    m.config.agentPid = await launch("the name before a rename", CREATED);
+    m.config.resolveSessionIdResult = `thread-${platform}`;
 
     const resolved = await reconcileSession(handle);
 
     // Backfill consults the adapter resolver and persists the real thread id.
     expect(resolved).not.toBeNull();
     expect(m.resolveSessionIdCalls).toBeGreaterThan(0);
-    expect(resolved!.sessionId).toBe("codex-thread-xyz");
-    expect(readState(handle)?.sessionId).toBe("codex-thread-xyz");
-    expect(await readOrigin("codex-thread-xyz")).toMatchObject({
-      sessionId: "codex-thread-xyz",
+    expect(resolved!.sessionId).toBe(`thread-${platform}`);
+    expect(readState(handle)?.sessionId).toBe(`thread-${platform}`);
+    expect(await readOrigin(`thread-${platform}`)).toMatchObject({
+      sessionId: `thread-${platform}`,
       spawnedBy: "agent",
       parentSession: "parent-codex",
       firstHandle: handle,

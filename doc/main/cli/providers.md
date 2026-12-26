@@ -143,7 +143,7 @@ For Codex, the runtime syncs the provider title with `/rename <handle>` for both
 
 Slash commands are delivered through tmux bracketed paste followed immediately by `Enter`. Raw character-by-character `send-keys` can race slash-command autocomplete, causing partial commands such as `/rename` to be interpreted as another command while the remainder stays in the composer.
 
-For Codex, an unnamed empty start can stay `pending:awaiting-first-prompt` until a real prompt creates a thread. The `/rename` may resolve the thread earlier, but that timing is not guaranteed.
+An empty start of Codex returns `pending:awaiting-first-prompt`. The first prompt, or a `status` that finds the open log, gives the id. -> See: [architecture.md](architecture.md#session-id-resolution)
 
 ## Resume
 
@@ -812,9 +812,7 @@ apply displays apply counts (matching the historical plan-vs-apply split).
 | X8 | hooks-review screen is change-sensitive (shows only when an enabled unmanaged hook is new/changed; trust keyed per-hook hash under `[hooks.state]`) | Codex source (`startup_hooks_review.rs`, `hooks/src/engine/discovery.rs`) | `src/commands/agent/start.ts` (guard path), `src/lib/core/agent/lifecycle.ts#codexHooksAllYacoOwned`, `src/lib/core/agent/providers/codex.ts` | `test/trust-gate.test.ts` (gate + guard path) | foreign/unverifiable hook set → `blocked(trust)`, user reviews manually |
 | X8 | requires `-c features.hooks=true` | Codex CLI feature list | `src/lib/core/agent/providers/codex.ts` | all Codex tests implicitly depend | hooks inactive |
 | X9 | `suppress_unstable_features_warning` in config.toml | Codex docs | `src/lib/core/agent/lifecycle.ts#ensureCodexHooks` | **none** | warning text disrupts idle detection |
-| X10 | session data in `~/.codex/state_5.sqlite` | reverse engineering | `src/lib/core/agent/session-id.ts` | agent-sync: sessionId recovered after repair | SQLite fails, rollout scan already succeeded or stays PENDING |
-| X11 | SQLite `threads` table has `id`, `cwd`, `created_at` (no PID column); rollout scan is primary, DB is fallback | reverse engineering DB (2026-04-11: `logs` table dropped in migration #23; priority reversed to rollout-first for ms-precision concurrency safety) | `src/lib/core/agent/session-id.ts` | session-id.test.ts: SQL validation | query empty, sessionId stays PENDING |
-| X12 | rollout files at `~/.codex/sessions/YYYY/MM/DD/`; a final answer is `phase="final_answer"` under **either** `event_msg.payload.type="agent_message"` (flat, `message` string) or `event_msg.payload.type="item_completed"` with `item.type="AgentMessage"` (text in `content[]` blocks discriminated by `type="Text"`) — every local rollout from 2026-08-07 uses the second | reverse engineering | `src/lib/core/agent/session-id.ts`, `src/lib/core/agent/providers/output.ts#resolveCodexLogPath` | agent-output.test.ts: Codex final parser; hook-event.test.ts: Codex idle notice | sessionId stays PENDING, output streaming fails, or idle notice is empty |
+| X12 | rollout files at `~/.codex/sessions/YYYY/MM/DD/`; a final answer is `phase="final_answer"` under **either** `event_msg.payload.type="agent_message"` (flat, `message` string) or `event_msg.payload.type="item_completed"` with `item.type="AgentMessage"` (text in `content[]` blocks discriminated by `type="Text"`) — every local rollout from 2026-08-07 uses the second | reverse engineering | `src/lib/core/agent/providers/output.ts#resolveCodexLogPath` | agent-output.test.ts: Codex final parser; hook-event.test.ts: Codex idle notice | output streaming fails, or idle notice is empty |
 | X13 | detached Codex OSC 10/11 synthetic replies are gated by the provider adapter's `asksForColors`; `start.ts` launches the responder right after `tmux new-session` when the adapter declares it (Codex does), with no fixed launch delay | provider-registry slice 2026-06-05 | gating in `src/commands/agent/start.ts`, responder in `src/lib/core/agent/tmux.ts#startOscColorQueryResponder`, flag in `src/lib/core/agent/providers/codex.ts` | lifecycle-guards test asserts Codex start launches the responder before publishing pid | input box may lose background tint if the responder attaches after Codex's first query |
 | X14 | `codex resume <uuid>` restores session | Codex docs | `src/commands/agent/start.ts` | agent-sync: resume contains token | resume fails |
 | X15 | Codex tool subprocesses expose `CODEX_THREAD_ID`, matching YACO state `sessionId` | live QA 2026-06-05 (`qa-codex-whoami`) | `src/lib/core/agent/whoami.ts` | whoami.test.ts: session-id fallback; live QA: `env -u TMUX_PANE yaco agent whoami --json` | `whoami` still resolves via `TMUX_PANE`; session-id fallback fails outside tmux pane env |
@@ -824,6 +822,7 @@ apply displays apply counts (matching the historical plan-vs-apply split).
 | X19 | A turn in Plan mode logs its plan as `item_completed` / `Plan` with the `turn_id` before the `Stop` hook runs, and then the TUI opens "Implement this plan?", where `1` implements | live QA 2026-12-25 (0.180.0) | `src/lib/core/agent/providers/{output,plan-menu}.ts` | answer-plan-menu.test.ts, plan-menu.test.ts | the session is `idle` with the menu open, and Chat refuses messages |
 | X19 | Threads of one process have different `session_id`s. `transcript_path` is `null` for one without a log (memory job, title). Each other thread has its log before its first hook, and the log of a side chat has `"attached_thread":true` in its first 4 KB | payloads recorded with 0.180.0, 2026-12-24 | `src/lib/core/agent/hook-event.ts#opensThread` | hook-event-identity.test.ts: threads of one Codex process | another thread takes the session over until the next prompt, or a `/new` is not followed |
 | X20 | Codex adds `{id, thread_name, updated_at}` to `~/.codex/session_index.jsonl` when it runs a `/rename`, also with no turn yet, and not while it holds the Enter | live QA 2026-12-24, 0.180.0 | `src/lib/core/agent/providers/codex-names.ts` | lifecycle-guards.test.ts: codex start | `start` waits for a quiet screen again, about 1 s more |
+| X21 | The process of a session has the rollout of its thread open for writing from the start, before a prompt, and no other one; for a moment of the start it reads others | live QA 2026-12-25, 0.180.0 | `src/lib/core/agent/session-id.ts#codexThreadId` | codex-thread-of-process.test.ts | a session has no id before its first prompt |
 
 ## Missing Guard Tests
 
@@ -831,7 +830,6 @@ apply displays apply counts (matching the historical plan-vs-apply split).
 |-----------|------|----------------|
 | C11: env -u CLAUDECODE | low | verify CLAUDECODE unset inside tmux session |
 | X9: suppress_unstable_features_warning | low | verify no warning text on startup |
-| X12: rollout file path/format | medium | verify rollout scan in no-DB scenario |
 | X13: OSC color query responder | medium | live startup probe verifies composer background ANSI appears and literal `rgb:...` replies are absent |
 
 ## Verified Behaviors

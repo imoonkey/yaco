@@ -1,4 +1,6 @@
 import { capturePane, captureScreen, isTmuxAvailable, isProcessAlive, listTmuxSessions, snapshotTmuxProbe, type TmuxProbe } from "../../lib/core/agent/tmux.ts";
+import { readAncestry } from "../../lib/core/agent/processes.ts";
+import { ancestorDistances } from "../../lib/core/agent/whoami.ts";
 import { isIdle, showsBusy } from "../../lib/core/agent/providers/idle.ts";
 import { inputBoxOpen } from "../../lib/core/agent/providers/input-box.ts";
 import { deleteOpenRecords, readOpenPromptsSync } from "../../lib/core/agent/prompt-store.ts";
@@ -47,6 +49,15 @@ function sameStamp(a: StateStamp | null, b: StateStamp | null): boolean {
   return !!a && !!b && a.mtimeMs === b.mtimeMs && a.ino === b.ino;
 }
 
+/** Below the wrapper of this very start (`buildWrappedCommand`): another one can have the name. The tmux
+ * server is above it too, and its arguments name the first session that it had. */
+function isOfLaunch({ createdAt }: SessionState, pid: number | null): pid is number {
+  if (pid === null) return false;
+  const processes = readAncestry([pid]);
+  const above = ancestorDistances(processes, pid);
+  return processes.some(({ pid, args }) => above.has(pid) && args?.startsWith("bash ") && args.includes(` ${createdAt} `));
+}
+
 /** Changes only `state` in memory, never the disk. */
 function backfillStateMetadata(state: SessionState, handle: string, probe: TmuxProbe): boolean {
   let changed = false;
@@ -67,17 +78,10 @@ function backfillStateMetadata(state: SessionState, handle: string, probe: TmuxP
 
   if (isResolvedSessionId(state.sessionId) || state.pid <= 0) return changed;
 
-  const createdMs = state.createdAt ? new Date(state.createdAt).getTime() : undefined;
-  const resolved = hasProvider(state.provider)
-    ? getProvider(state.provider).sessionId.resolve({
-        pid: state.pid,
-        sessionCreatedMs: createdMs,
-        sessionPath: state.sessionPath,
-      })
-    : null;
+  const resolved = hasProvider(state.provider) && isOfLaunch(state, agentPid) ? getProvider(state.provider).sessionId.resolve(agentPid) : null;
 
   if (resolved) {
-    state.sessionId = resolved.sessionId;
+    state.sessionId = resolved;
     changed = true;
   } else if (!state.sessionId) {
     state.sessionId = PENDING_SESSION_ID;

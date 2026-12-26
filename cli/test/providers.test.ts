@@ -292,9 +292,6 @@ describe("session-id strategy", () => {
     expect(sid.startResolution).toBe("state-file-only");
   });
 
-  it("resolve delegates to the shared resolver (null for invalid pid)", () => {
-    expect(getProvider("claude").sessionId.resolve({ pid: 0 })).toBeNull();
-  });
 });
 
 describe("hook metadata", () => {
