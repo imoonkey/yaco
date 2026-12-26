@@ -28,15 +28,15 @@
   --sol-ansi-contrast: 4.5;
 
   /* Accents */
-  --sol-yellow: #7e5e03;
-  --sol-orange: #a44401;
-  --sol-red: #a30025;
+  --sol-yellow: #785902;
+  --sol-orange: #9d4101;
+  --sol-red: #a60026;
   --sol-magenta: #a32a6f;
   --sol-violet: #6d45a6;
-  --sol-blue: #0067a6;
-  --sol-cyan: #076b6f;
-  --sol-green: #046f3e;
-  --sol-warning: #7e5e03;
+  --sol-blue: #02619d;
+  --sol-cyan: #08686c;
+  --sol-green: #046c3c;
+  --sol-warning: #785902;
 
   /* Surfaces and lines */
   --sol-bg: #edf0ee;
@@ -50,7 +50,7 @@
   --sol-border: #d1d6d3;
   --sol-list-active-bg: #cde7d7;
   --sol-hover-bg: #0d19140f;
-  --sol-focus-border: #0067a6;
+  --sol-focus-border: #02619d;
   --sol-accent: #27694a;
   --sol-on-fill: #f9fbfa;
   --sol-on-badge: #f9fbfa;
@@ -60,8 +60,8 @@
   --sol-text-dark: #343a37;
   --sol-text: #484e4b;
   --sol-text-brown: #484e4b;
-  --sol-text-dim: #5d6360;
-  --sol-text-faint: #5d6360;
+  --sol-text-dim: #5c625f;
+  --sol-text-faint: #5c625f;
   --sol-text-disabled: #9da4a1;
   --sol-muted: #838986;
   --sol-input-fg: #3f4542;
@@ -80,19 +80,20 @@
   --sol-preview-text: #3f4542;
   --sol-preview-heading: #343a37;
   --sol-preview-heading-border: #d1d6d3;
-  --sol-diff-add: #046f3e;
-  --sol-diff-del: #a30025;
+  --sol-diff-add: #046c3c;
+  --sol-diff-del: #a60026;
   --sol-tint-green: #349d62;
   --sol-tint-red: #d24b52;
-  --sol-tint-blue: #378ccf;
-  --sol-tint-yellow: #d0a43a;
+  --sol-tint-blue: #5aa5e4;
+  --sol-tint-yellow: #d7aa42;
+  --sol-tint-orange: #f8aa6d;
 
   /* Grays and terminal */
   --sol-base03: #16221d;
   --sol-base02: #273a32;
   --sol-base01: #484e4b;
   --sol-base00: #484e4b;
-  --sol-base0: #5d6360;
+  --sol-base0: #5c625f;
   --sol-base1: #787e7b;
   --sol-base2: #e5eee8;
   --sol-base3: #fbfdfc;
@@ -118,15 +119,15 @@
   --sol-ansi-contrast: 4.5;
 
   /* Accents */
-  --sol-yellow: #e6c36b;
-  --sol-orange: #ee955c;
-  --sol-red: #eb7272;
-  --sol-magenta: #e48bb6;
-  --sol-violet: #b098dc;
-  --sol-blue: #589ecd;
-  --sol-cyan: #6ecdcf;
-  --sol-green: #78cd90;
-  --sol-warning: #e6c36b;
+  --sol-yellow: #e4c168;
+  --sol-orange: #ef965d;
+  --sol-red: #f47a79;
+  --sol-magenta: #e68db8;
+  --sol-violet: #b199de;
+  --sol-blue: #60a7d6;
+  --sol-cyan: #6dccce;
+  --sol-green: #77cc8f;
+  --sol-warning: #e4c168;
 
   /* Surfaces and lines */
   --sol-bg: #212423;
@@ -140,7 +141,7 @@
   --sol-border: #363a39;
   --sol-list-active-bg: #254033;
   --sol-hover-bg: #ffffff0f;
-  --sol-focus-border: #589ecd;
+  --sol-focus-border: #60a7d6;
   --sol-accent: #367858;
   --sol-on-fill: #1a1d1c;
   --sol-on-badge: #1a1d1c;
@@ -150,8 +151,8 @@
   --sol-text-dark: #cdd1cf;
   --sol-text: #b0b5b2;
   --sol-text-brown: #b0b5b2;
-  --sol-text-dim: #969a98;
-  --sol-text-faint: #969a98;
+  --sol-text-dim: #999d9b;
+  --sol-text-faint: #999d9b;
   --sol-text-disabled: #565a57;
   --sol-muted: #6d716f;
   --sol-input-fg: #bdc1bf;
@@ -170,19 +171,20 @@
   --sol-preview-text: #bdc1bf;
   --sol-preview-heading: #cdd1cf;
   --sol-preview-heading-border: #363a39;
-  --sol-diff-add: #78cd90;
-  --sol-diff-del: #eb7272;
+  --sol-diff-add: #77cc8f;
+  --sol-diff-del: #f47a79;
   --sol-tint-green: #58b575;
   --sol-tint-red: #d24c50;
-  --sol-tint-blue: #248fcc;
-  --sol-tint-yellow: #cda53a;
+  --sol-tint-blue: #197cb3;
+  --sol-tint-yellow: #b18d2a;
+  --sol-tint-orange: #90502c;
 
   /* Grays and terminal */
   --sol-base03: #0b0e0d;
   --sol-base02: #0b0e0d;
   --sol-base01: #b0b5b2;
   --sol-base00: #b0b5b2;
-  --sol-base0: #969a98;
+  --sol-base0: #999d9b;
   --sol-base1: #777b79;
   --sol-base2: #e1e6e2;
   --sol-base3: #f9fbf9;

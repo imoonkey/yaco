@@ -1,8 +1,8 @@
 ## 2026-12-25: Calm surfaces for the three themes
 
-- Control room, Mulberry and Blueprint have near-neutral surfaces, light and dark. The green, the plum and the blue are now in the buttons, the selection, the active tab and the bubble of the user. Fonts, corners, shadows and lines did not change, and Solarized has the same values as before.
-- Main text is 7:1 to 11:1 and small text at least 4.5:1. The states stay apart with red-green weakness. `skins.test.ts` holds these limits.
-- The card of a question or a permission takes `--sol-tint-yellow`, so it is a light amber and not brown in a light theme.
+- Control room, Mulberry and Blueprint have near-neutral surfaces, light and dark. The green, the plum and the blue are now in the buttons, the selection, the active tab and the bubble of the user. Fonts, corners and the shape of the shadows did not change, and Solarized has the same values as before.
+- Main text is 7:1 to 11:1, small text and accents at least 4.5:1, also on a selected row. With red-green weakness "works" and "selected" stay apart from "waits", "failed" and "your turn". `skins.test.ts` holds these limits.
+- The card of a question, a selected row and the hits of a search in Chat take the `--sol-tint-*` colors, so that a dark accent does not make them brown or gray.
 - -> See: [design-system.md](main/app/ui/design-system.md#themes)
 
 ## 2026-12-25: Take a message back, choose the model

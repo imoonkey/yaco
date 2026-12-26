@@ -7,7 +7,11 @@ const block = (css: string, selector: string): Tokens => {
   const start = css.indexOf(`${selector} {`)
   return Object.fromEntries([...css.slice(start, css.indexOf('\n}', start)).matchAll(/--sol-([\w-]+): +([^;]+);/g)].map(m => [m[1], m[2]]))
 }
-const channels = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
+const channels = (hex: string) => {
+  if (!/^#[\da-f]{6}$/.test(hex)) throw new Error(`not a color: ${hex}`)
+  return [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
+}
+const mix = (top: number[], share: number, under: number[]) => under.map((v, i) => v * (1 - share) + top[i] * share)
 const luminance = (color: number[]) => {
   const [r, g, b] = color.map(v => v / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
@@ -40,7 +44,7 @@ const cases = SKINS.flatMap(({ id, light, dark }) => {
 const solarized = (() => {
   const css = readFileSync('src/index.css', 'utf8')
   const palette = block(css.slice(css.indexOf('/* Solarized Light palette */')), ':root')
-  return [...Object.keys(palette), 'warning', 'bubble-bg', 'on-fill', 'on-badge', 'on-match', 'tint-green', 'tint-red', 'tint-blue', 'tint-yellow']
+  return [...Object.keys(palette), 'warning', 'bubble-bg', 'on-fill', 'on-badge', 'on-match', 'tint-green', 'tint-red', 'tint-blue', 'tint-yellow', 'tint-orange']
 })()
 
 it('lists each theme under the name of its folder', () => {
@@ -66,19 +70,24 @@ it.each(cases)('$name is readable', ({ tokens }) => {
     if (ratio < floor) low.push(`${name} on ${where}: ${ratio.toFixed(2)}`)
   }
   for (const surface of ['editor-bg', 'bg']) {
-    const selected = color(surface).map((v, i) => v * 0.8 + color('blue')[i] * 0.2)
+    const selected = mix(color('tint-blue'), 0.2, color(surface))
     for (const name of ['text-dark', 'text']) {
       check(name, color(surface), surface, 7)
       check(name, selected, `a selected row on ${surface}`, 5)
     }
     for (const name of ['text-dim', 'text-faint', ...ACCENTS]) {
       check(name, color(surface), surface, 4.5)
-      check(name, selected, `a selected row on ${surface}`, 3.7)
+      check(name, selected, `a selected row on ${surface}`, 4.5)
     }
     check('muted', color(surface), surface, 3)
-    check('on-match', color(surface).map((v, i) => v * 0.81 + color('yellow')[i] * 0.19), `a search hit on ${surface}`, 5)
+    check('on-match', mix(color('yellow'), 0.19, color(surface)), `a search hit on ${surface}`, 5)
   }
   check('editor-fg', color('editor-bg'), 'editor-bg', 7)
+  for (const [hit, share] of [['tint-yellow', 0.32], ['tint-orange', 0.55]] as const) {
+    check('preview-text', mix(color(hit), share, color('editor-bg')), `${hit} in an answer`, 4.5)
+    check('text-dark', mix(color(hit), share, color('bubble-bg')), `${hit} in a prompt`, 4.5)
+  }
+  for (const quota of ['blue', 'yellow', 'orange', 'red']) check(quota, mix(color(quota), 0.16, color('bg')), 'its quota bar', 4.5)
   for (const match of ['search-match-bg', 'list-active-bg']) {
     check('editor-fg', color(match), match, 5)
     for (const name of ACCENTS) check(name, color(match), match, 3)
@@ -92,12 +101,12 @@ it.each(cases)('$name is readable', ({ tokens }) => {
 
 it.each(cases)('$name is easy on the eyes: near-neutral surfaces, no glaring text', ({ tokens }) => {
   const tinted = ['editor-bg', 'bg', 'header-bg', 'sidebar-bg', 'editor-widget-bg', 'tabs-bg', 'input-bg', 'code-bg', 'editor-line-highlight-bg'].filter((name) => {
-    const [, a, b] = lab(linear(channels(tokens[name])))
-    const isInk = b < 0 && Math.abs(a) < -b / 4 // Blue ink stays quiet with more chroma than green or purple.
+    const [lightness, a, b] = lab(linear(channels(tokens[name])))
+    const isInk = lightness < 0.35 && b < 0 && Math.abs(a) < -b / 4 // Blue ink stays quiet with more chroma than green or purple.
     return Math.hypot(a, b) > (isInk ? 0.04 : 0.013)
   })
   expect(tinted).toEqual([])
-  expect(contrast(channels(tokens['editor-fg']), channels(tokens['editor-bg']))).toBeLessThan(11)
+  for (const text of ['editor-fg', 'text']) expect(contrast(channels(tokens[text]), channels(tokens['editor-bg']))).toBeLessThan(11)
 })
 
 it.each(cases)('$name keeps the states apart, also with red-green weakness', ({ tokens }) => {
