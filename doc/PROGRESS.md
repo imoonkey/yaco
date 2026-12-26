@@ -12,6 +12,10 @@
 - **Fix:** the tmux server had the first prompt in its command line, so a `pkill -f` with a word of it ended every session. True for the next server that yaco starts.
 - **Fix:** tmux before 3.8 could crash with all sessions when a terminal in focus lost its session. yaco turns `focus-events` on only from 3.8. A server that already runs keeps the option until it starts again.
 
+## 2026-12-26: An expired saved login of Claude
+
+- `yaco agent account list` and the popover of the usage mark a saved login that has expired. `use` and `usage --account` refuse it, say to sign in again, and do not touch the live login. -> See: [architecture.md](main/cli/architecture.md)
+
 ## 2026-12-25: Three themes that are easy to read
 
 - Blueprint, Mulberry and Control room have new colors, light and dark. Headings, text and side text are clearly apart, accents are clear colors in place of dark brown and dark red, and lines are quiet. Solarized did not change.

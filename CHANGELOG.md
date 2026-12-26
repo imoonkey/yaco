@@ -104,6 +104,7 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
   your first prompt no longer hits a tmux server that this version started.
 - With tmux before 3.8, a change of the window focus could crash tmux with all sessions. yaco no longer turns that
   function on there. This starts when tmux starts again.
+- **Accounts.** A saved login of Claude that has expired says "Expired, sign in again", and yaco no longer switches to it.
 - A notification could cover Undo after you deleted a file. Undo now has its own place.
 - A notification could show the words of an older answer.
 - A Stop while only a subagent of Claude works in the background did nothing. Chat now says so, and how to stop the subagent.
