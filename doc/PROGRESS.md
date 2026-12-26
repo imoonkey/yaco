@@ -22,8 +22,11 @@
 ## 2026-12-25: Undo has its own place
 
 - **Fix:** a notice of an agent went in front of the toast with Undo after a delete, which is there for 8 s. Undo is at the bottom left of a desktop now, that of discarded edits too. On a phone both are at the bottom. -> See: [explorer-and-changes.md](main/app/ui/workspace/explorer-and-changes.md#delete)
-- On a slow phone, a chat with thousands of records was read completely for each sent message that waits. Now only what came after the message is read, so the way out of the chat is faster. -> See: [chat-view.md](main/app/ui/chat-view.md)
 - The browser tests: a page shows only the notices of its own test. -> See: [workflow.md](dev/app/workflow.md)
+
+## 2026-12-25: A faster way out of a chat after a send
+
+- While a sent message waited, each look at the log read all records of the chat. Now it reads only those after the message. On a slow phone the way out of a long chat is faster. -> See: [chat-view.md](main/app/ui/chat-view.md)
 
 ## 2026-12-25: The words of a notice, and a Stop beside a subagent
 
