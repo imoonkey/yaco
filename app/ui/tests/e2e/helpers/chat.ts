@@ -31,6 +31,7 @@ export class FakeSession {
   private readonly logs: string[] = []
   private sessionId: string
   private readonly path: string
+  private readonly createdAt = new Date().toISOString()
   private n = 0
   private ended = false
   /** Where the agent works, in the records from now on. If unset they are of an old process. */
@@ -125,7 +126,7 @@ export class FakeSession {
   setStatus(status: SeedSessionOpts['status'], extra: Partial<SeedSessionOpts> = {}): void {
     seedSession({
       handle: this.name, provider: this.provider, sessionPath: this.path,
-      sessionId: this.sessionId, status, statusEnteredAt: new Date().toISOString(), ...extra,
+      sessionId: this.sessionId, status, statusEnteredAt: new Date().toISOString(), createdAt: this.createdAt, ...extra,
     })
   }
 
