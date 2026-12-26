@@ -305,6 +305,11 @@ export function fetchSessions(projectName?: string | null, signal?: AbortSignal)
   return fetchJson(projectName ? `/sessions?project=${encodeURIComponent(projectName)}` : '/sessions', signal)
 }
 
+/** Of a session that is gone: a crash took it, so it can come back. */
+export async function wasSessionLost(createdAt: string): Promise<boolean> {
+  return (await fetchJson<{ lost: boolean }>(`/sessions/lost?createdAt=${encodeURIComponent(createdAt)}`)).lost
+}
+
 const keptSessions = lastAnswers<AgentSession[]>(KEPT_LISTS)
 
 export function useSessions(projectName?: string | null, onAnswer?: (sessions: AgentSession[]) => void) {

@@ -4,7 +4,7 @@ import {
 import { useWorkspaceState } from '../hooks/useWorkspaceState'
 import { diffTabId, isFileTab, mobilePaneToDock, TASKS_INSTANCE_ID, type LayoutNode } from '../hooks/workspaceTypes'
 import { useIsMobile, useIsLandscape, useIsTouch } from '../hooks/useIsMobile'
-import { useFileTree, useHistory } from '../hooks/useApi'
+import { useFileTree, useHistory, wasSessionLost } from '../hooks/useApi'
 import { useWorkspaceData } from './resources'
 import { nameNow, resolveSessionClick, resolveOpenBeside, stepSessionMisses, findRenames, loadSessionIds, saveSessionIds, sessionIdsByName, STARTING_SESSION_PREFIX } from './useWorkspaceSessions'
 import {
@@ -220,10 +220,19 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   const attachSessionRef = useRef<(name: string) => void>(() => {})
   const onAttachSession = useCallback((name: string) => { attachSessionRef.current(name) }, [])
 
-  // Two answers without a bound session close its terminal. Counts answers, not changes of the
-  // list: the second answer is often equal to the first.
+  // Two answers without a bound session close its terminal, but not when a crash took the session.
+  // Counts answers, not changes of the list: the second answer is often equal to the first.
   const sessionIdsRef = useRef<ReadonlyMap<string, string> | null>(null)
   const refreshSessionsRef = useRef<() => Promise<void>>(async () => {})
+  const closeEnded = useCallback(async (session: string, id: string | undefined) => {
+    if (id && await wasSessionLost(id)) return
+    if (!missRef.current.delete(session)) return // It came back.
+    for (const [instance, bound] of Object.entries(bindingsRef.current)) {
+      if (bound === session) closeGroupTab(groupForInstance(instance), instance, true)
+    }
+    const { draft } = getChatSession(session)
+    if (draft.trim()) offerCopy(`${session} has ended. Its draft was not sent`, draft, `draft:${session}`)
+  }, [closeGroupTab, groupForInstance])
   const reconcileSessions = useCallback((sessions: AgentSession[]) => {
     const stored = loadSessionIds(projectName)
     const before = sessionIdsRef.current ?? stored
@@ -231,8 +240,6 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     // What is stored can show a rename of a session that only another window saw.
     const storedRenames = findRenames(stored, sessionIdsByName(sessions, stored))
     const renames = new Map([...storedRenames, ...findRenames(before, ids)])
-    sessionIdsRef.current = ids
-    saveSessionIds(projectName, ids)
     const shown = Object.values(bindingsRef.current)
     if (renames.size > 0) followRenames(renames, storedRenames)
     const live = new Set(sessions.map(s => s.name))
@@ -241,18 +248,16 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
     const bound = new Set(Object.values(bindings).filter(Boolean))
     const drafted = [...before.keys(), ...missRef.current.keys()].filter(name => !live.has(name) && !renames.has(name) && getChatSession(name).draft.trim())
     const { next, dead } = stepSessionMisses(missRef.current, new Set([...bound, ...drafted]), live)
-    missRef.current = next
     // The next poll can be 30 s away, and a Chat of an ended session is empty until then.
     if (next.size > 0) setTimeout(() => void refreshSessionsRef.current(), SECOND_LOOK_MS)
-    for (const [id, session] of Object.entries(bindings)) {
-      if (!dead.includes(session)) continue
-      closeGroupTab(groupForInstance(id), id, true)
-    }
+    missRef.current = new Map([...next, ...dead.map(session => [session, 1] as const)])
+    const missing = [...before].filter(([name]) => missRef.current.has(name))
+    sessionIdsRef.current = new Map([...missing, ...ids])
+    saveSessionIds(projectName, sessionIdsRef.current)
     for (const session of dead) {
-      const { draft } = getChatSession(session)
-      if (draft.trim()) offerCopy(`${session} has ended. Its draft was not sent`, draft, `draft:${session}`)
+      closeEnded(session, before.get(session)).catch(err => console.warn(`[sessions] cannot tell if ${session} comes back:`, err))
     }
-  }, [projectName, closeGroupTab, groupForInstance, followRenames])
+  }, [projectName, closeEnded, followRenames])
 
   // Sessions take the project root, never the worktree: a new session starts there.
   const data = useWorkspaceData({

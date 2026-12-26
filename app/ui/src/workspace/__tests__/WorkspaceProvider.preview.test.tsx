@@ -246,3 +246,75 @@ it('a terminal behind an editor tab is not on screen', async () => {
   await act(async () => { commands.clickSession('a') })
   expect(report.mock.lastCall![0]).toMatchObject({ terminalVisible: true })
 })
+
+describe('the pane of a session that is gone', () => {
+  const row = (createdAt: string) => ({ name: 'a', createdAt, provider: 'claude', status: 'idle', project: 'p', summary: '' })
+  let sessions: object[]
+  let lost: boolean | null
+  let shown: string[]
+  const look = async () => {
+    await act(async () => { signals.get('sessions')!() })
+    await act(async () => { await new Promise(done => setTimeout(done)) })
+  }
+  const open = async () => {
+    let commands!: WorkspaceCommands
+    function Probe() {
+      commands = useWorkspaceCommands()
+      shown = Object.values(useWorkspaceSelection().terminalBindings).filter(Boolean)
+      return null
+    }
+    render(<WorkspaceProvider {...props}><Probe /></WorkspaceProvider>)
+    await act(async () => {})
+    return commands
+  }
+  beforeEach(async () => {
+    sessions = [row('1')]
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.includes('/children')) return new Promise(() => {})
+      if (url.startsWith('/api/sessions/lost')) return lost === null ? Promise.reject(new Error('no server')) : Promise.resolve({ ok: true, status: 200, json: async () => ({ lost: lost && url.endsWith('=1') }) })
+      return Promise.resolve({ ok: true, status: 200, json: async () => (url.startsWith('/api/sessions') ? sessions : []) })
+    }))
+    const commands = await open()
+    await act(async () => { commands.clickSession('a') })
+    await act(async () => { commands.clickSession('a') })
+    expect(shown).toEqual(['a'])
+    sessions = []
+  })
+
+  it('closes when the session ended', async () => {
+    lost = false
+    await look()
+    expect(shown).toEqual(['a'])
+    await look()
+    expect(shown).toEqual([])
+  })
+
+  it.each([true, null])('stays while a crash took the session, also after a reload (lost: %s)', async (value) => {
+    lost = value
+    for (let i = 0; i < 4; i++) await look()
+    expect(shown).toEqual(['a'])
+    cleanup()
+    await open()
+    await look()
+    await look()
+    expect(shown).toEqual(['a'])
+
+    sessions = [row('2')]
+    await look()
+    expect(shown).toEqual(['a'])
+    // The one that came back ends as any other.
+    lost = true
+    sessions = []
+    await look()
+    await look()
+    expect(shown).toEqual([])
+  })
+
+  it('closes when the session did not come back', async () => {
+    lost = true
+    for (let i = 0; i < 3; i++) await look()
+    lost = false
+    await look()
+    expect(shown).toEqual([])
+  })
+})

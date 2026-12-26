@@ -278,8 +278,23 @@ describe('TerminalPanel — bound instance (desktop)', () => {
 
     fireEvent.click(screen.getByText('close'))
     fireEvent.click(screen.getByText('disconnect'))
-    expect(closePane).toHaveBeenCalledTimes(2)
+    await vi.waitFor(() => expect(closePane).toHaveBeenCalledTimes(2))
     expect(closePane).toHaveBeenCalledWith(instanceId)
+  })
+
+  it('stays when a crash took the session, and attaches again when it is back', async () => {
+    localStorage.setItem('yaco-session-ids-by-project', JSON.stringify({ demo: { 'claude-1': '1' } }))
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ lost: true }) })))
+    const at = (createdAt: string) => [{ name: 'claude-1', provider: 'claude', createdAt }]
+    const { closePane, update } = renderTerminalPanel({ sessions: at('1') })
+    const before = await screen.findByTestId('mock-terminal')
+    await act(async () => { fireEvent.click(screen.getByText('disconnect')) })
+    expect(closePane).not.toHaveBeenCalled()
+    update({ sessions: [] })
+    expect(screen.getByTestId('mock-terminal')).toBe(before)
+    update({ sessions: at('2') })
+    expect(screen.getByTestId('mock-terminal')).not.toBe(before)
+    localStorage.clear()
   })
 
   it('routes focus to this terminal instance AND pins its tab (preview→pinned) on interaction and body mousedown', async () => {

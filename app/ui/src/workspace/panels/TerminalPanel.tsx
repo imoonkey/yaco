@@ -6,6 +6,7 @@ import { useChatFiles } from '../../chat/useChatFiles'
 import { useChatPeers } from '../../chat/useChatPeers'
 import { useReturnToChat } from '../../chat/useMenu'
 import { LazyChatView, LazyTerminal } from '../partsAhead'
+import { wasSessionLost } from '../../hooks/useApi'
 import { continueSessions } from '../../lib/continueSessions'
 import { VoiceControl } from '../../components/VoiceControl'
 import { ProviderIcon } from '../../components/SessionIcons'
@@ -17,6 +18,7 @@ import {
 import { SessionsOverChat } from '../SessionsOverChat'
 import { usePanelInstance } from '../panelInstance'
 import { groupOf, tabsInGroup } from '../panelLayoutModel'
+import { loadSessionIds } from '../useWorkspaceSessions'
 import { PANEL_META } from '../panelMeta'
 import type { PanelDefinition } from '../panelRegistry'
 
@@ -26,6 +28,16 @@ function Placeholder({ children }: { children: string }) {
       {children}
     </div>
   )
+}
+
+async function isLost(projectName: string, session: string): Promise<boolean> {
+  const id = loadSessionIds(projectName).get(session)
+  try {
+    return id !== undefined && await wasSessionLost(id)
+  } catch (err) {
+    console.warn(`[terminal] cannot tell if ${session} comes back:`, err)
+    return false
+  }
 }
 
 export function TerminalPanel() {
@@ -50,7 +62,12 @@ export function TerminalPanel() {
   const sessionInfo = data.sessions.projectSessions.find(s => s.name === bound) ?? null
   // A session that ends stays in its pane until a second look proves it.
   const [lastSeen, setLastSeen] = useState(sessionInfo)
-  if (sessionInfo && lastSeen !== sessionInfo) setLastSeen(sessionInfo)
+  /** Another one when a crash took the session and it came back: its terminal attaches again. */
+  const [life, setLife] = useState(0)
+  if (sessionInfo && lastSeen !== sessionInfo) {
+    setLastSeen(sessionInfo)
+    if (lastSeen?.name === sessionInfo.name && lastSeen.createdAt && lastSeen.createdAt !== sessionInfo.createdAt) setLife(life + 1)
+  }
   const chatSession = sessionInfo ?? (lastSeen?.name === bound ? lastSeen : null)
   const chatFiles = useChatFiles(bound, chatSession?.sessionPath)
   const chatPeers = useChatPeers()
@@ -130,6 +147,7 @@ export function TerminalPanel() {
           <div inert={showChat} className={`absolute inset-0 p-[3px] ${showChat ? 'invisible' : ''}`}>
             <Suspense fallback={<Placeholder>Connecting terminal…</Placeholder>}>
               <LazyTerminal
+                key={life}
                 sessionName={bound}
                 projectName={projectName}
                 provider={sessionInfo?.provider}
@@ -143,7 +161,7 @@ export function TerminalPanel() {
                 onDisconnect={() => {
                   if (showChat) return setAttached('')
                   setDisconnected(true)
-                  if (!parked) commands.closePane(instanceId, true)
+                  if (!parked) void isLost(projectName, bound).then(lost => { if (!lost) commands.closePane(instanceId, true) })
                 }}
                 sendText={mySend?.text}
                 sendTextKey={mySend?.key}
