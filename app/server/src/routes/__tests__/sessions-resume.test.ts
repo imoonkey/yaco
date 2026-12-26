@@ -14,16 +14,16 @@ vi.mock('../../lib/projects', () => ({ loadProjects: async () => [{ name: 'demo'
 
 import { sessionRoutes } from '../sessions'
 
-const state = (handle: string, status = 'idle', pid = process.pid) => JSON.stringify({
-  handle, provider: 'claude', sessionPath: paths.dir, pid, sessionId: 'sid', status, createdAt: '2026-01-01T00:00:00.000Z',
+const state = (handle: string, status = 'idle', pid = process.pid, sessionId = 'sid') => JSON.stringify({
+  handle, provider: 'claude', sessionPath: paths.dir, pid, sessionId, status, createdAt: '2026-01-01T00:00:00.000Z',
 })
 const starts = () => existsSync(join(paths.dir, 'starts')) ? readFileSync(join(paths.dir, 'starts'), 'utf-8').trim().split('\n').length : 0
 
-async function resumeIn(cwd: string): Promise<{ name: string; folderGone: boolean }> {
+async function resumeIn(cwd: string, resumeId = 'sid'): Promise<{ name: string; folderGone: boolean }> {
   const response = await sessionRoutes.request('/start', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ provider: 'claude', cwd, name: 'talk', resumeId: 'sid' }),
+    body: JSON.stringify({ provider: 'claude', cwd, name: 'talk', resumeId }),
   })
   return await response.json() as { name: string; folderGone: boolean }
 }
@@ -53,6 +53,13 @@ it('gives the session that already runs the conversation', async () => {
   writeFileSync(join(paths.dir, 'sessions', 'running.json'), state('running'))
   expect(await resume()).toBe('running')
   expect(starts()).toBe(0)
+})
+
+it('starts a session that had no prompt anew, and does not take another one that waits for its first prompt', async () => {
+  const pending = 'pending:awaiting-first-prompt'
+  writeFileSync(join(paths.dir, 'sessions', 'waits.json'), state('waits', 'idle', process.pid, pending))
+  expect((await resumeIn(paths.dir, pending)).name).toBe('talk')
+  expect(starts()).toBe(1)
 })
 
 it.each([

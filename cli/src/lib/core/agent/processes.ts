@@ -56,7 +56,11 @@ function readArgs(pid: number): string {
 export function writtenFiles(pid: number): string[] {
   try {
     if (!hasProc()) {
-      const output = execFileSync("lsof", ["-p", String(pid), "-Fan"], { encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 });
+      // macOS has it in `/usr/sbin`, which the PATH of a service does not have. The options keep it from
+      // a wait for a dead network mount and for names of hosts and ports.
+      const output = execFileSync("lsof", ["-b", "-w", "-n", "-P", "-p", String(pid), "-Fan"], {
+        encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"], timeout: 2000, env: { ...process.env, PATH: `${process.env.PATH ?? ""}:/usr/sbin` },
+      });
       return [...output.matchAll(/^a[wu]\nn(.*)$/gm)].map(([, path]) => path!);
     }
     const dir = `/proc/${pid}/fd`;

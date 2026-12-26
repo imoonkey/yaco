@@ -1,5 +1,5 @@
 /** The thread of a Codex process: only the log that it writes proves it. */
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,6 +16,8 @@ beforeEach(() => {
   processes = [];
 });
 afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   processes.forEach((process) => process.kill("SIGKILL"));
   rmSync(dir, { recursive: true, force: true });
 });
@@ -42,4 +44,11 @@ it("knows nothing from a log that the process only reads, or from those of two t
   expect(threadOf(await hold([rollout(3), rollout(3, "_segment")]))).toBe(idOf(3));
   expect(threadOf(0)).toBeNull();
   expect(threadOf(999_999_999)).toBeNull();
+});
+
+it("finds the lsof of a Mac that is not in the PATH of a service", () => {
+  writeFileSync(join(dir, "lsof"), `#!/bin/sh\ncase "$PATH" in *:/usr/sbin) printf 'ar\\nn/a/${rollout(1)}\\naw\\nn/b c/${rollout(2)}\\n';; esac\n`, { mode: 0o755 });
+  vi.stubEnv("PATH", dir);
+  vi.spyOn(process, "platform", "get").mockReturnValue("darwin");
+  expect(threadOf(process.pid)).toBe(idOf(2));
 });

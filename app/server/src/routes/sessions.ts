@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono'
 import { createMiddleware } from 'hono/factory'
-import { UPLOAD_MAX_BYTES, UPLOAD_MAX_PER_MESSAGE } from '../lib/constants'
+import { PENDING_SESSION_ID, UPLOAD_MAX_BYTES, UPLOAD_MAX_PER_MESSAGE } from '../lib/constants'
 import { getHistory } from '../lib/history'
 import { withoutMarkdown } from '../lib/plain-text'
 import { answerAgentSession, closeAgentSession, continueStoppedSessions, closeAgentMenu, interruptAgentSession, takeBackInput, readModelChoices, setAgentModel, readSessionsFromStateFiles, readSessionTree, readAllSessionsFromStateFiles, readStateFiles, renameAgentSession, sendToSession, openAgentSession, takesInputNow, type AgentSessionState } from '../lib/agent'
@@ -163,7 +163,8 @@ app.post('/start', requireJson, async (c) => {
       return c.json({ name: shellName })
     }
 
-    if (!resumeId) return c.json({ name: await openSession(provider, name, cwd, prompt) })
+    // Without a prompt there is no conversation to go on with.
+    if (!resumeId || resumeId === PENDING_SESSION_ID) return c.json({ name: await openSession(provider, name, cwd, prompt) })
     const folder = owner ? await resumeFolder(cwd, owner.path) : cwd
     // Two sessions on one conversation would both write its log.
     return c.json(await withKeyedLock(`resume ${provider} ${resumeId}`, async () => {
