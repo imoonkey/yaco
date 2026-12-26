@@ -84,6 +84,7 @@ it.each([true, false])('an older page decides at the seam what the full computat
     o => at(o, { kind: 'tool_result', callId: `c${o - random(4)}`, text: '', isError: random(9) === 0 }),
     o => notice(o, { finished: `s${o - random(40)}` }), o => notice(o, { finished: `s${o - random(40)}` }),
     o => at(o, { kind: 'user', text: ['/model a', '/rename a'][random(2)] }), o => at(o, { kind: 'user', text: 'u', images: 2 }),
+    o => at(o, { kind: 'pictures', images: 1 }), o => at(o, { kind: 'pictures', images: 2 }),
     o => says(o, { asks: `q${o}`, text: 'Which?\n\n- a' }), o => info(o, { answers: [`q${o - 1 - random(6)}`], text: 'Which? → a' }),
     o => at(o, { kind: 'tool_result', callId: `q${o - random(4)}`, text: '', isError: false, images: 1 }),
     o => ({ ...user(o), ...(random(4) === 0 && { leaves: o - random(30) }) }),
