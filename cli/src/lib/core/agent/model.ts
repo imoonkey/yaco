@@ -32,6 +32,16 @@ export interface SessionState {
   parentCreatedAt?: string;
   parentSessionId?: string;
   resumedFrom?: string;
+  /** What a restore gives the provider again. Absent when one of the flags is not known to yaco. */
+  startFlags?: string[];
+  /** Of the last hook that told it, in the words of the provider. */
+  permissionMode?: string;
+  /** Only in the file of a lost session. */
+  lostAt?: string;
+  /** It was alone on its tmux server, whose end is also that of its last session. */
+  wasAlone?: boolean;
+  /** When a restore started it. */
+  restoredAt?: string[];
   /** It started with an open inbox. -> See: `inbox.ts` */
   inbox?: true;
   notice?: string;

@@ -1,5 +1,6 @@
 import { execFileSync, execSync, spawnSync } from "child_process";
 import { readFileSync } from "fs";
+import { uptime } from "os";
 import { basename } from "path";
 import { cgroupEscapePrefix, cgroupLeaf, LIST_SESSIONS, needsCgroupEscape, paneTarget, parseSessions, tmuxFolder, type TmuxSession } from "./tmux-escape.ts";
 import { hasEnded, readState } from "./session-state.ts";
@@ -117,6 +118,32 @@ export function checkSessionAlive(handle: string): boolean | null {
  * as dead. The process table is global: a live PID forbids the delete of a state file. */
 export function isProcessAlive(pid: number | undefined | null): boolean {
   return Boolean(pid && pid > 0 && isPidAlive(pid));
+}
+
+/** The clock can be corrected some time after the boot. */
+const BOOT_MARGIN_MS = 60_000;
+export const isBeforeBoot = (time = "", marginMs = BOOT_MARGIN_MS): boolean => Date.parse(time) < Date.now() - uptime() * 1000 - marginMs;
+
+/** tmux sees one socket only: with a wrong `$TMUX` each live session looks dead, so the process
+ * must be gone too. In a tmux session that yaco did not start, only the process counts. */
+export function confirmedDead(tmuxAlive: boolean | null, state: Pick<SessionState, "pid" | "pane"> & { createdAt?: string } | null): boolean {
+  if (state && hasEnded(state)) return true;
+  if (tmuxAlive !== false) return false; // alive or uncertain: never delete
+  return isBeforeBoot(state?.createdAt) || !isProcessAlive(state?.pid);
+}
+
+/** A session gets its time before the tmux server that it founds. */
+const FOUNDING_MS = 10_000;
+
+/** For a session that is gone. True: its tmux server is gone too. False: that server lives, so
+ * somebody ended the session. Null: tmux does not tell. */
+export function endedWithServer({ createdAt }: Pick<SessionState, "createdAt">): boolean | null {
+  try {
+    const startedAt = Number(execTmux(["display-message", "-p", "#{start_time}"])) * 1000;
+    return Date.parse(createdAt) + FOUNDING_MS < startedAt;
+  } catch (e) {
+    return isRefusal(e) ? true : null;
+  }
 }
 
 const AGENT_START_MAX_MS = 60_000;

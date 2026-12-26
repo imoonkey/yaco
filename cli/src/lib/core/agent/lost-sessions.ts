@@ -1,0 +1,101 @@
+/** A session that nobody ended, but whose tmux server or machine went down. -> See:
+ * `doc/main/cli/lifecycle.md#lost-sessions` */
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { CliError, ErrCode } from "../errors.ts";
+import { replaceFile } from "../replace-file.ts";
+import { withLockSync } from "../task/lock.ts";
+import { killSentinelMatches } from "./kill-sentinel.ts";
+import type { SessionState } from "./model.ts";
+import { isKeptByCleanup, readState, readStates, stateDir, statePath, withStateLock } from "./session-state.ts";
+import { checkSessionAlive, confirmedDead, endedWithServer } from "./tmux.ts";
+import { isStartupBlock } from "./startup-screen.ts";
+
+const lostDir = (): string => join(stateDir(), ".lost");
+const FILE_ID = /^[\w-]+$/;
+const lostPath = (sessionId: string): string => join(lostDir(), `${sessionId}.json`);
+export const restoreLockPath = (): string => join(lostDir(), ".restore");
+
+export interface LostSession extends SessionState {
+  lostAt: string;
+}
+
+export const isLost = (sessionId: string): boolean => FILE_ID.test(sessionId) && existsSync(lostPath(sessionId));
+
+export function readLost(sessionId: string): LostSession | null {
+  if (!isLost(sessionId)) return null;
+  const path = lostPath(sessionId);
+  try {
+    const state = JSON.parse(readFileSync(path, "utf-8")) as SessionState;
+    // The move changes only this time of the file.
+    return { ...state, lostAt: state.lostAt ?? statSync(path).ctime.toISOString() };
+  } catch (error) {
+    console.error(`yaco: cannot read the lost session ${path}: ${(error as Error).message}`);
+    return null;
+  }
+}
+
+export function readAllLost(): LostSession[] {
+  const names = existsSync(lostDir()) ? readdirSync(lostDir()).filter((name) => name.endsWith(".json")) : [];
+  return names.flatMap((name) => readLost(name.slice(0, -".json".length)) ?? []);
+}
+
+export const writeLost = (session: LostSession): void => replaceFile(lostPath(session.sessionId), JSON.stringify(session));
+
+export function dropLost(sessionId: string): void {
+  if (isLost(sessionId)) rmSync(lostPath(sessionId), { force: true });
+}
+
+/** By a rename. A file that is there already is of a restore that did not finish: it knows the open
+ * work, so it stays. */
+export function moveToLost({ handle, createdAt, sessionId }: SessionState): void {
+  withStateLock(handle, () => {
+    if (readState(handle)?.createdAt !== createdAt) return;
+    mkdirSync(lostDir(), { recursive: true, mode: 0o700 });
+    if (isLost(sessionId)) rmSync(statePath(handle));
+    else renameSync(statePath(handle), lostPath(sessionId));
+  });
+}
+
+/** False: it is no lost session, so its state can go. Null: tmux does not tell. */
+export function keepIfLost(state: SessionState): boolean | null {
+  if (state.pane !== undefined || killSentinelMatches(state.handle, state.createdAt) || isKeptByCleanup(state) || !FILE_ID.test(state.sessionId)) return false;
+  const isOver = endedWithServer(state);
+  if (isOver) moveToLost(state);
+  return isOver;
+}
+
+export const isPastStartup = (state: SessionState): boolean =>
+  state.status !== "starting" && !isStartupBlock(state) && state.blockReason !== "trust";
+
+export const liveOwner = (sessionId: string): SessionState | undefined =>
+  readStates().find((state) => state.sessionId === sessionId && state.status !== "crashed" && !confirmedDead(checkSessionAlive(state.handle), state));
+
+/** While a session waits at its first screen, the lost file still knows its open work. */
+export function dropIfBack(sessionId: string): void {
+  if (!isLost(sessionId)) return;
+  const owner = liveOwner(sessionId);
+  if (owner && isPastStartup(owner)) dropLost(sessionId);
+}
+
+const KEPT_MS = 30 * 24 * 60 * 60_000;
+
+export function cleanUpLost(): void {
+  for (const { sessionId, lostAt } of readAllLost()) {
+    if (Date.now() - Date.parse(lostAt) > KEPT_MS) dropLost(sessionId);
+    else dropIfBack(sessionId);
+  }
+}
+
+const CLAIM_TIMEOUT_MS = 15_000;
+
+/** `reserve` makes the state that `liveOwner` finds, so when a restore and another start open the same
+ * conversation, one is refused, also just after the restore. */
+export function claimConversation<T>(sessionId: string | undefined, reserve: () => T): T {
+  if (!sessionId || !FILE_ID.test(sessionId) || !existsSync(lostDir())) return reserve();
+  return withLockSync(lostPath(sessionId), () => {
+    const owner = liveOwner(sessionId);
+    if (owner && (isLost(sessionId) || owner.restoredAt)) throw new CliError(ErrCode.CONFLICT, `session "${owner.handle}" has this conversation already`);
+    return reserve();
+  }, { timeoutMs: CLAIM_TIMEOUT_MS, command: "yaco agent start" });
+}

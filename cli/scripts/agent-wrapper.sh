@@ -101,10 +101,45 @@ own_name() {
   done
 }
 
+# True when nobody ended this session: the tmux server of this pane went down under
+# it. bash runs the EXIT trap of a SIGHUP with code 0, so the code does not tell. A
+# shutdown sends its signals in any order, so one answer is not enough. Prints "ended",
+# "lost", or "unknown" when tmux neither answers nor ends.
+fate() {
+  f_pid="${TMUX%,*}"; f_pid="${f_pid##*,}"
+  [ -n "$f_pid" ] || { echo ended; return; }
+  f_answers=0
+  for f_try in {1..50}; do
+    if [ "$(tmux display-message -p "#{pid}" 2>/dev/null)" = "$f_pid" ]; then
+      f_answers=$((f_answers + 1))
+      [ "$f_answers" -ge 5 ] && { echo ended; return; }
+    elif ! kill -0 "$f_pid" 2>/dev/null; then
+      echo lost; return
+    fi
+    sleep 0.1
+  done
+  echo unknown
+}
+
+# The id of the conversation, if it can be the name of a file.
+conversation_of() {
+  sed -n "s/.*\"sessionId\":\"\([A-Za-z0-9_-]*\)\".*/\1/p" "$1" 2>/dev/null
+}
+
 trap '
   ec=$?
+  trap "" HUP TERM INT
   name=$(own_name)
-  if [ -n "$name" ]; then
+  id=$(conversation_of "$sd/$name.json")
+  fate=ended
+  if [ -n "$id" ] && ! kill_sentinel_matches "$name" "$created_at"; then fate=$(fate); fi
+  # That took time, in which another session can have taken the name.
+  name=$(own_name)
+  if [ -n "$name" ] && [ "$fate" = lost ]; then
+    # -n: a file that is there knows the open work of a restore that did not finish.
+    # Then this one stays in its place, and the reconcile deletes it.
+    mkdir -p -m 700 "$sd/.lost" && mv -n "$sd/$name.json" "$sd/.lost/$id.json"
+  elif [ -n "$name" ] && [ "$fate" = ended ]; then
     # The breadcrumb can be that of a session that had this handle before.
     if [ "$(cat "$sd/.renamed-$sn" 2>/dev/null)" = "$name" ]; then rm -f "$sd/.renamed-$sn"; fi
     # Clean exit (0) or an intentional kill of THIS generation deletes the state.
@@ -113,6 +148,7 @@ trap '
     # file existence, so a stale sentinel cannot erase a future crash.
     if [ "$ec" = "0" ] || kill_sentinel_matches "$name" "$created_at"; then
       rm -f "$sd/$name.json" "$sd/$name".json.*.tmp
+      if [ -n "$id" ]; then rm -f "$sd/.lost/$id.json"; fi
       # A late hook can write the state again, and so can a new session of this name.
       sleep 0.3
       if owns_state "$name"; then rm -f "$sd/$name.json"; fi

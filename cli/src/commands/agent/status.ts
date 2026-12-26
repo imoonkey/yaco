@@ -1,4 +1,4 @@
-import { capturePane, captureScreen, isTmuxAvailable, isProcessAlive, listTmuxSessions, snapshotTmuxProbe, type TmuxProbe } from "../../lib/core/agent/tmux.ts";
+import { capturePane, captureScreen, confirmedDead, isTmuxAvailable, listTmuxSessions, snapshotTmuxProbe, type TmuxProbe } from "../../lib/core/agent/tmux.ts";
 import { readAncestry } from "../../lib/core/agent/processes.ts";
 import { ancestorDistances } from "../../lib/core/agent/whoami.ts";
 import { isIdle, showsBusy } from "../../lib/core/agent/providers/idle.ts";
@@ -19,8 +19,9 @@ import { isParentOf } from "../../lib/core/agent/projection.ts";
 import { noSession } from "./no-session.ts";
 import { relative } from "./usage.ts";
 import { recordOriginIfResolved } from "../../lib/core/agent/origin.ts";
+import { cleanUpLost, keepIfLost, readAllLost } from "../../lib/core/agent/lost-sessions.ts";
 import { followAsks } from "../../lib/core/agent/follow-asks.ts";
-import { readState, updateState, isStale, deleteSession, followParentSession, hasEnded, cleanupOrphans, listStateHandles, listByPath, statePath } from "../../lib/core/agent/session-state.ts";
+import { readState, updateState, isStale, deleteSession, followParentSession, cleanupOrphans, listStateHandles, listByPath, statePath } from "../../lib/core/agent/session-state.ts";
 import { clampClosing, clampNotice, isResolvedSessionId, validateName, setStatus, PENDING_SESSION_ID, type SessionState, type RuntimeSessionState } from "../../lib/core/agent/model.ts";
 import { resolveProjectForPath, toSessionRow, type AgentSessionRow, type ProjectRef } from "../../lib/core/agent/index.ts";
 import { readProjects, shellSessionsDir } from "../../lib/core/paths/index.ts";
@@ -102,14 +103,6 @@ function synthesizeState(handle: string, probe: TmuxProbe): RuntimeSessionState 
     status: "stopped",
     createdAt: "",
   };
-}
-
-/** tmux sees one socket only: with a wrong `$TMUX` each live session looks dead, so the process
- * must be gone too. In a tmux session that yaco did not start, only the process counts. */
-export function confirmedDead(tmuxAlive: boolean | null, state: Pick<SessionState, "pid" | "pane"> | null): boolean {
-  if (state && hasEnded(state)) return true;
-  if (tmuxAlive !== false) return false; // alive or uncertain: never delete
-  return !isProcessAlive(state?.pid);
 }
 
 /** `persist` is what a reconcile writes; null when the disk is right. */
@@ -253,12 +246,16 @@ export async function resolveSession(handle: string, probe: TmuxProbe = snapshot
   return (await resolveDetail(handle, probe)).state;
 }
 
+function clearDead(state: SessionState): void {
+  if (keepIfLost(state) === false) deleteSession(state, { cleanup: true });
+}
+
 /** The only one that writes: it deletes the state of a dead session and stores the corrections. */
 export async function reconcileSession(handle: string, probe: TmuxProbe = snapshotTmuxProbe()): Promise<RuntimeSessionState | null> {
   const before = readState(handle);
   const detail = await resolveDetail(handle, probe);
   if (detail.dead) {
-    if (before && isTmuxAvailable()) deleteSession(before, { cleanup: true });
+    if (before && isTmuxAvailable()) clearDead(before);
     return null;
   }
   const { persist, stamp, answered } = detail;
@@ -406,10 +403,13 @@ export async function list(options: ListOptions = {}): Promise<ListRow[]> {
   if (options.reconcile) {
     for (const session of sessions) {
       if (session.status !== "crashed" && confirmedDead(probe.alive(session.handle), session)) {
-        deleteSession(session, { cleanup: true });
+        clearDead(session);
       }
     }
-    if (isTmuxAvailable()) cleanupOrphans();
+    if (isTmuxAvailable()) {
+      cleanUpLost();
+      cleanupOrphans(new Set(readAllLost().map(({ handle }) => handle)));
+    }
   }
 
   const liveSessions = sessions.filter(
