@@ -1,3 +1,9 @@
+## 2026-12-25: Codex sessions that start together, and a refused edit
+
+- **Fix:** Codex sessions that started at the same moment in one folder got the conversation of another one until the first prompt, 7 of 8 in a trial. The id comes only from a hook or from the log that the process itself has open. -> See: [architecture.md](main/cli/architecture.md#session-id-resolution)
+- A call that Claude itself refused, for example an edit of a file that changed, is "Tried 1 edit" in Chat and no longer "Requested". It comes before the edit that worked.
+- The title of a push cuts a task after 40 characters, so that the project has room.
+
 ## 2026-12-25: The same yaco with less code
 
 No change of behavior. The source of the CLI, the server and the page has about 3,400 lines less (4 %), without tests; the tests have about 1,700 more.

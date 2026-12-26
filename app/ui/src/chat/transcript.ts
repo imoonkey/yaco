@@ -393,9 +393,9 @@ export function toolGroupLabel(steps: ToolStep[], running: ReadonlySet<string>):
 }
 
 function countLabel(calls: ToolCall[], running: ReadonlySet<string>): string {
-  // The row ends with what the last call did, so its count comes last.
+  // The row ends with what the last call did, so its count comes last. A try is before the retry that worked.
   const actions = [...new Set(calls.toReversed().map(doingOf))].toReversed()
-  const parts = (['done', 'running', 'tried', 'requested'] as const).flatMap(state => actions.flatMap((action) => {
+  const parts = (['tried', 'done', 'running', 'requested'] as const).flatMap(state => actions.flatMap((action) => {
     const n = calls.filter(call => doingOf(call) === action && stateOf(call, running) === state).length
     return n > 0 ? [{ state, action, n }] : []
   })).map(({ state, action, n }, i, all) => {
