@@ -377,8 +377,14 @@ type ListRow = WithContext<AgentSessionRow> & { background?: BackgroundCount };
 async function withBackground(row: ListRow, session: RuntimeSessionState): Promise<ListRow> {
   if (session.status !== "idle") return row;
   try {
-    const { background } = await readLastTurn(session as SessionState);
-    return { ...row, ...(background && { background }) };
+    const { background, answer, answeredAt } = await readLastTurn(session as SessionState);
+    // No hook told of the end of this turn, so its time in the state is the time of this look.
+    const isMissed = !row.notice && answer !== null && answeredAt !== undefined;
+    return {
+      ...row,
+      ...(background && { background }),
+      ...(isMissed && { notice: clampClosing(answer), statusEnteredAt: new Date(answeredAt).toISOString() }),
+    };
   } catch {
     return row; // Not known, as `contextLeft`: a log that cannot be read must not hide the children.
   }
