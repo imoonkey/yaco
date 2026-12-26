@@ -81,7 +81,7 @@ describe('New worktree', () => {
       <WorktreePicker projectName={name} worktrees={worktrees} activeWorktree={active} sessions={[]} onSelect={onSelect} open={open} onOpenChange={() => {}} onStart={() => {}} />
     )
     const view = render(picker([primary, other]))
-    const field = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Name of the new worktree' })
+    const field = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Find a worktree, or name a new one' })
     return {
       onSelect, field, unmount: view.unmount,
       create: async (value: string) => {
@@ -184,5 +184,45 @@ describe('New worktree', () => {
     await server.made()
     second.show([primary, other, fresh])
     expect(second.onSelect).not.toHaveBeenCalled()
+  })
+})
+
+describe('a project with many worktrees', () => {
+  const list = [
+    wt({ id: '/r', isPrimary: true, branch: 'main', behind: 0, name: 'r (primary)' }),
+    wt({ id: '/w/qs1', name: 'qs1', branch: 'task/qs1-old' }),
+    wt({ id: '/w/qs2', name: 'qs2', branch: 'task/qs2-open', ahead: 2 }),
+    wt({ id: '/w/qs3', name: 'qs3', branch: 'release-3' }),
+  ]
+  const names = () => screen.queryAllByRole('option').map(option => option.title)
+  const open = () => {
+    const onSelect = vi.fn()
+    render(<WorktreePicker projectName="many" worktrees={list} activeWorktree={null} sessions={[at('w', '/w/qs3/app')]} onSelect={onSelect} open onOpenChange={() => {}} onStart={() => {}} />)
+    return { onSelect, field: screen.getByRole('textbox') }
+  }
+
+  it('lists the ones with an agent first and the merged ones last', () => {
+    open()
+    expect(names()).toEqual(['main', 'release-3', 'task/qs2-open', 'task/qs1-old'])
+  })
+
+  it('narrows the list by the typed text, and Enter opens the first match', () => {
+    createWorktree.mockClear()
+    const { onSelect, field } = open()
+    fireEvent.change(field, { target: { value: 'QS2 op' } })
+    expect(names()).toEqual(['task/qs2-open'])
+    fireEvent.submit(field.closest('form')!)
+    expect(onSelect.mock.calls).toEqual([['/w/qs2']])
+    expect(createWorktree).not.toHaveBeenCalled()
+    expect(names()).toHaveLength(4)
+  })
+
+  it('makes a new one with Enter only when no name matches', async () => {
+    createWorktree.mockReset().mockReturnValue(new Promise(() => {}))
+    const { onSelect, field } = open()
+    fireEvent.change(field, { target: { value: 'new one' } })
+    await act(async () => { fireEvent.submit(field.closest('form')!) })
+    expect(createWorktree.mock.calls).toEqual([['many', 'new-one']])
+    expect(onSelect).not.toHaveBeenCalled()
   })
 })

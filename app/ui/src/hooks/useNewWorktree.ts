@@ -32,9 +32,11 @@ function subscribe(listener: () => void): () => void {
   return () => { listeners.delete(listener) }
 }
 
+export const worktreeSlug = (typed: string) => typed.trim().toLowerCase().replace(/[\s_]+/g, '-')
+
 async function create(project: string, selectedBefore: string | null): Promise<void> {
   const { name: typed, isCreating } = stateOf(project)
-  const name = typed.trim().toLowerCase().replace(/[\s_]+/g, '-')
+  const name = worktreeSlug(typed)
   if (!name || isCreating) return
   update(project, { isCreating: true, error: null })
   try {

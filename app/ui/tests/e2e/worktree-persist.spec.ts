@@ -33,7 +33,7 @@ import {
 // worktree checkouts) which is absent from the worktree's own tree.
 
 // auth-v2's branch label as shown in the Files-panel worktree list (§P2e).
-const AUTH_BRANCH = 'task/auth-v2'
+const AUTH_BRANCH = 'auth-v2'
 const MAIN_DRAFT_MARKER = '__MAIN_ONLY_DRAFT__'
 
 const fileTree = (page: Page) => page.locator('[role="tree"]')
