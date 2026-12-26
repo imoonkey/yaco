@@ -234,6 +234,7 @@ const EXPECTED: Record<string, ExpectedExport> = {
       "src/lib/core/agent/providers/log-label.ts",
       "src/lib/core/agent/providers/prompt-label.ts",
       "src/lib/core/agent/providers/provider-home.ts",
+      "src/lib/core/agent/providers/screen-text.ts",
       "src/lib/core/agent/words.ts",
       "src/lib/core/errors.ts",
       "src/lib/core/if-present.ts",
@@ -290,6 +291,9 @@ const EXPECTED: Record<string, ExpectedExport> = {
         "DEFAULT_HISTORY_LIMIT",
         "HistoryLiveSession",
         "readProjectHistory",
+      ],
+      "src/lib/core/agent/providers/screen-text.ts": [
+        "displayWidth",
       ],
       "src/lib/core/agent/providers/types.ts": [
         "HistorySession",

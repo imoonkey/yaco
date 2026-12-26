@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clampText, shortNames, speakable, withoutMarkdown } from '../plain-text'
+import { clampText, clampWidth, shortNames, speakable, withoutMarkdown } from '../plain-text'
 
 describe('withoutMarkdown', () => {
   // A notice is one line: the CLI joins the lines of the answer.
@@ -84,4 +84,15 @@ describe('clampText', () => {
 it('drops the marks of emphasis, and keeps globs, products and names', () => {
   expect(withoutMarkdown('The *first* run, *all of it*.')).toBe('The first run, all of it.')
   for (const text of ['Checked *test*.ts files', 'ls *.ts *.js', 'src/*/a and b/*/c', '2 * 3 * 4', 'a*b*c', '__init__ and snake_case_name']) expect(withoutMarkdown(text)).toBe(text)
+})
+
+describe('clampWidth', () => {
+  it.each([
+    ['a'.repeat(10), 'a'.repeat(10)],
+    ['a'.repeat(11), 'aaaaaaaaa…'],
+    ['修'.repeat(5), '修修修修修'],
+    ['修'.repeat(6), '修修修修…'],
+    ['fix 修好登录页面', 'fix 修好…'],
+    ['🎉'.repeat(6), '🎉🎉🎉🎉…'],
+  ])('%s', (text, cut) => expect(clampWidth(text, 10)).toBe(cut))
 })

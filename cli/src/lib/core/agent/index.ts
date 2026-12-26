@@ -17,6 +17,8 @@ export { answerStart, closeAsk, readAsks, type Ask, type AskOption } from "./ask
 
 export { buildDefaultSessionName, clampNotice, NOTICE_MAX } from "./model.ts";
 
+export { displayWidth } from "./providers/screen-text.ts";
+
 export { providerCatalog, type ProviderCatalogEntry } from "./provider-catalog.ts";
 
 export {

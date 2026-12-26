@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto'
 import { generateRequestDetails, type VapidKeys } from 'web-push'
 import type { AttentionItem } from '../attention-projection'
-import { clampText } from '../plain-text'
+import { clampText, clampWidth } from '../plain-text'
 import type { PushSubscription } from './subscription'
 
 /** A push service requires a contact. It is a fixed neutral value: the service must not learn who
@@ -11,7 +11,7 @@ const TTL_SECONDS = 4 * 60 * 60
 const REQUEST_TIMEOUT_MS = 10_000
 const BODY_MAX_CHARS = 120
 /** A phone cuts the end of a long title, and the project is there. */
-const TASK_MAX_CHARS = 40
+const TASK_MAX_COLUMNS = 40
 
 export interface PushMessage {
   title: string
@@ -31,7 +31,7 @@ export function messageFor(item: PushItem): PushMessage {
   const text = item.answer ?? item.message.replace(/\s+/g, ' ')
   const isPlainTurn = item.title === 'Your turn' || item.title === 'Replied'
   return {
-    title: subject.kind === 'session' ? `${subject.task ? clampText(subject.task, TASK_MAX_CHARS) : session} · ${project}` : `${subject.sessions.length} ${subject.sessions.length === 1 ? 'session' : 'sessions'} stopped`,
+    title: subject.kind === 'session' ? `${subject.task ? clampWidth(subject.task, TASK_MAX_COLUMNS) : session} · ${project}` : `${subject.sessions.length} ${subject.sessions.length === 1 ? 'session' : 'sessions'} stopped`,
     body: clampText(isPlainTurn ? text || 'Your turn' : [item.title, text].filter(Boolean).join(': '), BODY_MAX_CHARS),
     tag: item.generation,
     project,

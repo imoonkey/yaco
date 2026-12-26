@@ -1,3 +1,5 @@
+import { displayWidth } from 'yaco-cli/core/agent'
+
 const CODE = /```(?:[\w-]+\s)?([^`]*)```|(?<!`)(`{1,2})(?!`)(.+?)(?<!`)\2(?!`)/g
 const TABLE_RULE = /\|(?:\s*:?-{3,}:?\s*\|)+/g
 const LINK = /!?\[([^[\]]*)\]\(\s*(?:[^()\s]|\([^()\s]*\))+(?:\s+"[^"]*")?\s*\)/g
@@ -48,4 +50,15 @@ export function speakable(text: string): string {
 export function clampText(text: string, max: number): string {
   const chars = [...text]
   return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : text
+}
+
+/** By the place that it takes: a Chinese character is as wide as two Latin ones. */
+export function clampWidth(text: string, max: number): string {
+  if (displayWidth(text) <= max) return text
+  let cut = ''
+  for (const char of text) {
+    if (displayWidth(cut + char) > max - 1) break
+    cut += char
+  }
+  return `${cut}…`
 }

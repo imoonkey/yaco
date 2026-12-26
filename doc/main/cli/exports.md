@@ -185,7 +185,7 @@ to work.
   -> See: [providers.md](providers.md#chat-transcript)
 
 - **`core/agent`** publishes the pure session projection, the provider catalog,
-  the default session name, the notice limit (`clampNotice`, `NOTICE_MAX`), and one read. The catalog is the only part of the provider registry an
+  the default session name, the notice limit (`clampNotice`, `NOTICE_MAX`), the width of a text (`displayWidth`), and one read. The catalog is the only part of the provider registry an
   in-process caller may hold — the adapters reach tmux, hook installation and the
   lifecycle — so the identity lives in `provider-catalog.ts` and the adapters
   spread it. The audit asserts both halves of "static metadata" directly: the
