@@ -227,12 +227,14 @@ export function WorkspaceProvider(props: WorkspaceProviderProps) {
   const closeEnded = useCallback(async (session: string, id: string | undefined) => {
     if (id && await wasSessionLost(id)) return
     if (!missRef.current.delete(session)) return // It came back.
+    sessionIdsRef.current = new Map([...sessionIdsRef.current ?? []].filter(([name]) => name !== session))
+    saveSessionIds(projectName, sessionIdsRef.current)
     for (const [instance, bound] of Object.entries(bindingsRef.current)) {
       if (bound === session) closeGroupTab(groupForInstance(instance), instance, true)
     }
     const { draft } = getChatSession(session)
     if (draft.trim()) offerCopy(`${session} has ended. Its draft was not sent`, draft, `draft:${session}`)
-  }, [closeGroupTab, groupForInstance])
+  }, [projectName, closeGroupTab, groupForInstance])
   const reconcileSessions = useCallback((sessions: AgentSession[]) => {
     const stored = loadSessionIds(projectName)
     const before = sessionIdsRef.current ?? stored

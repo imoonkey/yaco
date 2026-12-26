@@ -5,8 +5,12 @@ import { act, cleanup, render, renderHook } from '@testing-library/react'
 const signals = vi.hoisted(() => new Map<string, () => void>())
 vi.mock('../../hooks/useSSE', () => ({ readFailed: () => {}, useSSERefresh: (channel: string, refresh: () => void) => { signals.set(channel, refresh) }, addSSEListener: () => () => {} }))
 
+vi.mock('../../lib/offerCopy', () => ({ offerCopy: vi.fn() }))
+
 import { toast } from 'sonner'
+import { offerCopy } from '../../lib/offerCopy'
 import type { AgentSession } from '../../types'
+import { updateChatSession } from '../../chat/sessionStore'
 import { compareKey, useCompareState } from '../compareState'
 import { WorkspaceProvider, type WorkspaceProviderProps } from '../WorkspaceProvider'
 import { useWorkspaceCommands, useWorkspaceEditorBuffers, useWorkspaceSelection, type WorkspaceCommands } from '../context'
@@ -308,6 +312,18 @@ describe('the pane of a session that is gone', () => {
     await look()
     await look()
     expect(shown).toEqual([])
+  })
+
+  it('offers the draft of an ended session one time', async () => {
+    vi.mocked(offerCopy).mockClear()
+    act(() => updateChatSession('a', () => ({ draft: 'mine' })))
+    lost = true
+    for (let i = 0; i < 4; i++) await look()
+    expect(offerCopy).not.toHaveBeenCalled()
+    lost = false
+    for (let i = 0; i < 5; i++) await look()
+    expect(offerCopy).toHaveBeenCalledTimes(1)
+    act(() => updateChatSession('a', () => ({ draft: '' })))
   })
 
   it('closes when the session did not come back', async () => {

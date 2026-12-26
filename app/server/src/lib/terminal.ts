@@ -307,8 +307,8 @@ async function listTmuxSessions(): Promise<TmuxSession[] | null> {
 let lastCount = 0
 /** A session gets its time before the tmux server that it founds. */
 const FOUNDING_MS = 10_000
-/** A recovery of 40 agents takes 2 to 8 minutes. */
-const COME_BACK_MS = 10 * 60_000
+/** A recovery of 40 agents takes 2 to 8 minutes, and longer when it waits for memory. */
+const COME_BACK_MS = 30 * 60_000
 
 /** For a session that is gone: its tmux server or the machine ended, so something can bring it
  * back. A tmux server also ends with its last session: with several of them it did not. */

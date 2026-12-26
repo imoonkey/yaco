@@ -580,12 +580,12 @@ describe('a session that is gone was lost', () => {
     expect(await wasLost(ago(uptime() + 60))).toBe(true)
   })
 
-  it('when it is older than the tmux server, for 10 minutes', async () => {
+  it('when it is older than the tmux server, for 30 minutes', async () => {
     setServer(['x'], ago(60))
     expect(await wasLost(ago(120))).toBe(true)
     expect(await wasLost(ago(62)), 'the one that founded this server').toBe(false)
     expect(await wasLost(ago(30))).toBe(false)
-    setServer(['x'], ago(700))
-    expect(await wasLost(ago(900))).toBe(false)
+    setServer(['x'], ago(1900))
+    expect(await wasLost(ago(2100))).toBe(false)
   })
 })

@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { AgentViewToggle } from '../../chat/AgentViewToggle'
 import { hasChat, showsChat, useAgentView } from '../../chat/agentView'
@@ -59,6 +59,8 @@ export function TerminalPanel() {
 
   const parked = instance?.parked
   const bound = parked?.session ?? selection.terminalBindings[instanceId] ?? ''
+  const boundRef = useRef(bound)
+  useEffect(() => { boundRef.current = bound })
   const sessionInfo = data.sessions.projectSessions.find(s => s.name === bound) ?? null
   // A session that ends stays in its pane until a second look proves it.
   const [lastSeen, setLastSeen] = useState(sessionInfo)
@@ -84,7 +86,7 @@ export function TerminalPanel() {
     commands.pinTab(instanceId)
   }
 
-  const showChat = showsChat(agentView, sessionInfo)
+  const showChat = showsChat(agentView, chatSession)
   useReturnToChat(bound, bound !== '' && !showChat && visible)
   /** The session that was shown when the list came over it. Another one closes the list. */
   const [listAt, setListAt] = useState<string | null>(null)
@@ -161,7 +163,9 @@ export function TerminalPanel() {
                 onDisconnect={() => {
                   if (showChat) return setAttached('')
                   setDisconnected(true)
-                  if (!parked) void isLost(projectName, bound).then(lost => { if (!lost) commands.closePane(instanceId, true) })
+                  if (!parked) void isLost(projectName, bound).then(lost => {
+                    if (!lost && boundRef.current === bound) commands.closePane(instanceId, true)
+                  })
                 }}
                 sendText={mySend?.text}
                 sendTextKey={mySend?.key}

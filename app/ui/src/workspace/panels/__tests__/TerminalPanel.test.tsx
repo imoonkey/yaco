@@ -300,6 +300,29 @@ describe('TerminalPanel — bound instance (desktop)', () => {
     localStorage.clear()
   })
 
+  it('does not close the session that the pane shows when the answer comes', async () => {
+    localStorage.setItem('yaco-session-ids-by-project', JSON.stringify({ demo: { 'claude-1': '1' } }))
+    let answer = () => {}
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(resolve => { answer = () => resolve({ ok: true, status: 200, json: async () => ({ lost: false }) }) })))
+    const { closePane, update } = renderTerminalPanel()
+    await screen.findByTestId('mock-terminal')
+    fireEvent.click(screen.getByText('disconnect'))
+    update({ binding: 'other' })
+    await act(async () => answer())
+    expect(closePane).not.toHaveBeenCalled()
+    localStorage.clear()
+  })
+
+  it('a shell that is gone keeps its terminal, also in the chat view', async () => {
+    setAgentView('chat')
+    const { update } = renderTerminalPanel({ sessions: [{ name: 'claude-1', provider: 'shell' }] })
+    await screen.findByTestId('mock-terminal')
+    update({ sessions: [] })
+    expect(screen.getByTestId('mock-terminal')).toBeTruthy()
+    expect(screen.queryByTestId('mock-chat')).toBeNull()
+    setAgentView('terminal')
+  })
+
   it('Continue in the chat of a session that is gone opens its conversation again, with its name', async () => {
     setAgentView('chat')
     const posted = vi.fn(async (..._: [string, RequestInit?]) => new Response(JSON.stringify({ name: 'claude-1', folderGone: false }), { headers: { 'content-type': 'application/json' } }))
