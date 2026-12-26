@@ -207,7 +207,7 @@ test.describe('Worktree-as-view: external worktree end-to-end', () => {
     await expect(sessionRow(page, session)).toBeVisible()
 
     // --- THE SWITCH: select the EXTERNAL worktree in the in-panel Files picker. ---
-    await selectWorktreeRow(page, fixture.branch)
+    await selectWorktreeRow(page, fixture.branch.replace('task/', ''))
 
     // The switch actually happened: the explorer re-rooted to the worktree (its
     // untracked wip.txt appears — it exists ONLY in the worktree).
@@ -309,7 +309,7 @@ test.describe('Worktree-as-view: external worktree end-to-end', () => {
     // DRAFT ROUND-TRIP (worktree): switch back once more — the worktree's own unsaved
     // draft survived its round-trip (restored from the worktree bucket atop the
     // worktree bytes), while the primary draft stayed out.
-    await selectWorktreeRow(page, fixture.branch)
+    await selectWorktreeRow(page, fixture.branch.replace('task/', ''))
     await expect(fileTree(page).getByText('wip.txt', { exact: true })).toBeVisible({ timeout: 10_000 })
     await editorTab(page, 'src/index.js').click()
     const wtEditor2 = mainGroup(page).locator('.cm-content')
