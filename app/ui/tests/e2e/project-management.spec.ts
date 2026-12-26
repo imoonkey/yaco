@@ -4,6 +4,7 @@ import {
   selectProject,
   createFixtureProject,
   createBrowseFixture,
+  seedSession,
   type FixtureProject,
   type BrowseFixture,
 } from './helpers/workspace'
@@ -70,13 +71,25 @@ test('a reload while the server is away keeps the selected project', async ({ pa
   }
 })
 
-test('a page does not show the project of a test beside it', async ({ page, request }) => {
+test('a page shows neither the project nor the notices of a test beside it', async ({ page, request }) => {
   const other = await createFixtureProject(request, { worker: 99_999_999 })
   try {
     await waitForApp(page)
     await expect(projectTab(page, fixture.name)).toBeVisible()
     expect(await (await request.get('/api/projects')).text()).toContain(other.name)
     await expect(page.getByText(other.name)).toHaveCount(0)
+
+    const asks = (project: FixtureProject) => seedSession({
+      handle: `asks-${project.name}`, sessionPath: project.path, status: 'blocked', blockReason: 'question', statusEnteredAt: new Date().toISOString(),
+      spawnedBy: 'user:web', notice: 'Plain or bold?', pid: process.pid,
+    })
+    asks(other)
+    await expect.poll(async () => (await request.get('/api/attention/feed')).text()).toContain(`asks-${other.name}`)
+    asks(fixture)
+    await expect(page.locator('[data-sonner-toast]').getByText(`asks-${fixture.name}`)).toBeVisible()
+    await page.getByRole('button', { name: 'Notifications', exact: true }).first().click()
+    await expect(page.locator('div.notif-row').filter({ hasText: `asks-${fixture.name}` })).toBeVisible()
+    await expect(page.getByText(`asks-${other.name}`)).toHaveCount(0)
   } finally {
     await other.dispose()
   }

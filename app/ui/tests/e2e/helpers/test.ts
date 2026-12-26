@@ -6,26 +6,60 @@ export * from '@playwright/test'
  * projects of its own test from those of the tests beside it. */
 export const fixturePrefix = (kind: string, worker = process.pid) => `yaco-e2e-${kind}-${worker}-`
 
-/** Every test of a run adds projects to one server. When the list of a page changes with those of other
- * tests, its rows move below a tap. */
-function hideProjectsOfOthers(pid: number): void {
-  const { fetch } = window
+/** All tests of a run use one server. A row of another test moves what is below it, and a notice of
+ * another test covers it, in the moment of a tap. */
+function hideOtherTests(pid: number): void {
+  interface Item { subject: { project: string; sessions?: { project: string }[] } }
+  type Feed = Partial<Record<'needsYou' | 'ready' | 'recent', Item[]>>
+  const LISTS = ['needsYou', 'ready', 'recent'] as const
+  const { fetch, WebSocket } = window
+  const isOwn = ({ path }: { path: string }) => (path.match(/yaco-e2e-[a-z]+-(\d+)-/)?.[1] ?? String(pid)) === String(pid)
+  /** By the name of a project: is it of this test. */
+  const known = new Map<string, boolean>()
+  const learn = (projects: { name: string; path: string }[]) => projects.forEach(project => known.set(project.name, isOwn(project)))
+  const namesOf = ({ subject }: Item) => subject.sessions?.map(({ project }) => project) ?? [subject.project]
+
+  async function ownItems(feed: Feed): Promise<Feed> {
+    const names = LISTS.flatMap(list => feed[list] ?? []).flatMap(namesOf)
+    if (names.some(name => !known.has(name))) await fetch('/api/projects').then(async answer => learn(await answer.json())).catch(() => {})
+    const own = (items?: Item[]) => items?.filter(item => namesOf(item).some(name => known.get(name) !== false))
+    return { ...feed, ...Object.fromEntries(LISTS.map(list => [list, own(feed[list])])) }
+  }
+
   window.fetch = async (input, init) => {
     const response = await fetch(input, init)
-    if (!response.ok || new URL(response.url, location.href).pathname !== '/api/projects' || init?.method === 'POST') return response
-    const projects = await response.json() as { path: string }[]
-    const own = projects.filter(({ path }) => (path.match(/yaco-e2e-[a-z]+-(\d+)-/)?.[1] ?? String(pid)) === String(pid))
-    return new Response(JSON.stringify(own), response)
+    const { pathname } = new URL(response.url, location.href)
+    if (!response.ok || init?.method === 'POST' || !['/api/projects', '/api/attention/feed'].includes(pathname)) return response
+    const answer = await response.json()
+    if (pathname === '/api/projects') learn(answer)
+    return new Response(JSON.stringify(pathname === '/api/projects' ? answer.filter(isOwn) : await ownItems(answer)), response)
+  }
+
+  window.WebSocket = class extends WebSocket {
+    constructor(url: string | URL, protocols?: string | string[]) {
+      super(url, protocols)
+      if (!String(url).endsWith('/ws/notifications')) return
+      let before = Promise.resolve()
+      this.addEventListener('message', (message: MessageEvent<string>) => {
+        if (!message.isTrusted) return
+        message.stopImmediatePropagation()
+        before = before.then(async () => {
+          const { event, data } = JSON.parse(message.data) as { event: string; data: string }
+          const own = event === 'attention' ? JSON.stringify({ event, data: JSON.stringify(await ownItems(JSON.parse(data))) }) : message.data
+          this.dispatchEvent(new MessageEvent('message', { data: own }))
+        })
+      })
+    }
   }
 }
 
-export const test = base.extend<object, { ownProjects: void }>({
+export const test = base.extend<object, { ownPages: void }>({
   // All contexts of a worker, also those that a spec opens itself.
-  ownProjects: [async ({ browser }, use) => {
+  ownPages: [async ({ browser }, use) => {
     const { newContext } = browser
     browser.newContext = async (options) => {
       const context = await newContext.call(browser, options)
-      await context.addInitScript(hideProjectsOfOthers, process.pid)
+      await context.addInitScript(hideOtherTests, process.pid)
       return context
     }
     await use()

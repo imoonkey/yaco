@@ -1,7 +1,7 @@
 import { test, expect, type Page } from './helpers/test'
 import { execFileSync } from 'node:child_process'
 import { DEVICES, FakeSession } from './helpers/chat'
-import { activityPanel, allGroups, createFixtureProject, groupBody, groupTab, onlyOwnInBell, selectProject, terminalText, waitForAppReady, type FixtureProject } from './helpers/workspace'
+import { activityPanel, allGroups, createFixtureProject, groupBody, groupTab, selectProject, terminalText, waitForAppReady, type FixtureProject } from './helpers/workspace'
 
 // One user with several agents side by side.
 
@@ -103,7 +103,6 @@ test('the active tab is in view when its strip is too narrow for all', async ({ 
 })
 
 test('Next goes from one that waits to the next one, with the mouse at rest and with its key', async ({ page }) => {
-  await onlyOwnInBell(page, project)
   await open(page, 'terminal')
   const waiting = agents.slice(1)
   for (const agent of waiting) agent.request({ kind: 'command', command: `touch ${agent.name}` } as never)

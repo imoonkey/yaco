@@ -1,7 +1,7 @@
 import { test, expect, type Page } from './helpers/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
 import { DEVICES, FakeSession, openChat, type Device } from './helpers/chat'
-import { createFixtureProject, onlyOwnInBell, type FixtureProject } from './helpers/workspace'
+import { createFixtureProject, type FixtureProject } from './helpers/workspace'
 
 // "Write an answer" in the bell: the quote goes to the input of the agent, and the user sends it.
 
@@ -24,7 +24,6 @@ for (const device of Object.keys(DEVICES) as Device[]) {
       session.write('user', 'Build the page')
       session.hook('UserPromptSubmit', 'A', { prompt: 'Build the page' })
       session.fileAsk(QUESTION, ['Merge now', 'Do not merge'])
-      await onlyOwnInBell(page, project) // A row that comes above it locks its buttons again.
       await openChat(page, project, session, device)
     })
     test.afterEach(async ({ page }) => {

@@ -407,11 +407,12 @@ holds for the **main checkout too**, not just worktrees.
   marker-bearing parent is swept while the checkout stays clean.
   `global-setup`/`global-teardown` (+ `helpers/cleanup.ts`) sweep leftovers and —
   gated on the marker — never delete real data, even under `E2E_REUSE`.
-- **A page shows only the projects of its own test.** Each spec imports `test` from
+- **A page shows only the projects and the notices of its own test.** Each spec imports `test` from
   `helpers/test.ts` (lint refuses the one of `@playwright/test`). Its pages leave the
-  fixture projects of the other workers out of `/api/projects`: their rows come and go,
-  and would move a button below a tap. The folder name of a fixture has the process ID of
-  its worker (`fixturePrefix`). The bell still has all sessions: `onlyOwnInBell`.
+  fixture projects of the other workers out of `/api/projects`, and their sessions out of
+  the bell and the notices: they come and go, and would move or cover a button below a tap.
+  The folder name of a fixture has the process ID of its worker (`fixturePrefix`). The
+  requests of a spec (`request.get`) and the number on the bell still have all.
 - **Runtime-registered projects are watched.** `POST /api/projects` now starts a
   file-watcher for the new project (`watchProject`, `project-watcher.ts`), so a
   fixture registered after boot gets live file-tree/git SSE — no need to register

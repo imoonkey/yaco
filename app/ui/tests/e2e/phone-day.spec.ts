@@ -2,7 +2,7 @@ import { test, expect, type Page } from './helpers/test'
 import { existsSync } from 'node:fs'
 import { ephemeralYacoHome } from './helpers/cleanup'
 import { DEVICES, FakeSession, openChat } from './helpers/chat'
-import { createFixtureProject, onlyOwnInBell, seedSession, type FixtureProject } from './helpers/workspace'
+import { createFixtureProject, seedSession, type FixtureProject } from './helpers/workspace'
 
 // The user leads agents from the phone between other things: most answers come while nobody looks.
 
@@ -155,7 +155,6 @@ test('an answer that the user saw to its end before they left does not go back t
 })
 
 test('a tap that meets a notice in the moment it comes goes to what was there', async ({ page }) => {
-  await onlyOwnInBell(page, project)
   await openChat(page, project, session, 'phone')
   const name = page.getByTitle('Other sessions')
   const { x, y, width, height } = (await name.boundingBox())!
