@@ -57,9 +57,7 @@ describe("the hook process", () => {
     expect(running()).toEqual([`${TURN}.call-1.json`]);
     hook("PostToolUse", CALL);
     expect(running()).toEqual([]);
-    const log = join(root, "log.jsonl");
-    writeFileSync(log, `${JSON.stringify({ type: "assistant", message: { role: "assistant", stop_reason: "end_turn", content: [{ type: "text", text: "All done." }] } })}\n`);
-    hook("Stop", { transcript_path: log });
+    hook("Stop", { last_assistant_message: "All done." });
     expect(readState()).toMatchObject({ status: "idle", notice: "All done.", pastTurns: [TURN] });
   });
 

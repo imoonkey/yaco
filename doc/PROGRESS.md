@@ -1,3 +1,8 @@
+## 2026-12-25: The words of a notice, and a Stop beside a subagent
+
+- **Fix:** a notice could have the words of an older answer (25 of 2541 in two weeks). The text comes from the Stop hook now, and not from the log, which can be late. -> See: [notifications.md](main/app/ui/notifications.md)
+- A Stop while only a subagent of Claude works in the background says so, and how to stop it. The end of a tool of a subagent no longer makes a stopped session "Working".
+
 ## 2026-12-25: Codex sessions that start together, and a refused edit
 
 - **Fix:** Codex sessions that started at the same moment in one folder got the conversation of another one until the first prompt, 7 of 8 in a trial. The id comes only from a hook or from the log that the process itself has open. -> See: [architecture.md](main/cli/architecture.md#session-id-resolution)

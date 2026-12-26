@@ -17,6 +17,8 @@ import {
 } from "../src/lib/core/agent/hook-event.ts";
 import { handleHookEvent } from "../src/commands/agent/hook-event.ts";
 import { writeState, readState, statePath } from "../src/lib/core/agent/session-state.ts";
+import { applyPromptEvent, readOpenPromptsSync } from "../src/lib/core/agent/prompt-store.ts";
+import { CODEX_PLAN } from "../src/lib/core/agent/prompts.ts";
 import { readOrigins } from "../src/lib/core/agent/origin-read.ts";
 
 /** One durable origin record, through the chunked reader the history window uses. */
@@ -901,14 +903,6 @@ describe("late events of a turn that is over", () => {
     for (const event of late) expect(processHookEvent(next, event.hook_event_name, event)).toBeNull();
   });
 
-  it("the end of a tool of a subagent does not start a stopped turn again, but its next call does", () => {
-    const state = play(["UserPromptSubmit", "A"], ["Stop", "A"]);
-    state.idleReason = "interrupted";
-    const send = (event: string) => processHookEvent(state, event, { prompt_id: "A", agent_id: "s1", tool_name: "Bash" });
-    for (const end of ["PostToolUse", "PostToolUseFailure"]) expect(send(end)).toBeNull();
-    expect(send("PreToolUse")).toMatchObject({ status: "processing" });
-  });
-
   it("ends with the Stop of its own turn, also of one that no prompt opened", () => {
     expect(play(["UserPromptSubmit", "A"], ["UserPromptSubmit", "B"], ["Stop", "B"]).status).toBe("idle");
     expect(play(["UserPromptSubmit", "A"], ["Stop", "A"], ["PreToolUse", "C"], ["Stop", "C"]).status).toBe("idle");
@@ -918,7 +912,7 @@ describe("late events of a turn that is over", () => {
   it("keeps the last-event rule for an event with no turn, with a bad one, or of a subagent", () => {
     for (const extra of [{ prompt_id: undefined }, { prompt_id: "../A" }, { prompt_id: "A", agent_id: "s1" }]) {
       expect(play(["UserPromptSubmit", "A"], ["UserPromptSubmit", "B"], ["Stop", undefined, extra]).status).toBe("idle");
-      expect(play(["UserPromptSubmit", "A"], ["Stop", "A"], ["PostToolUse", undefined, extra]).status).toBe("processing");
+      expect(play(["UserPromptSubmit", "A"], ["Stop", "A"], ["PreToolUse", undefined, extra]).status).toBe("processing");
     }
   });
 
@@ -995,16 +989,20 @@ describe("Provider idle notice — Stop final message tail", () => {
     return path;
   }
 
-  it("fills the idle notice with the last final message on Stop", async () => {
-    const handle = "idle-claude";
-    writeState(makeState({ handle, provider: "claude", status: "processing" }));
-    const transcript_path = writeTranscript("All set — every test passes.");
-
-    await runHookEventForSession(readState(handle)!, "Stop", { hook_event_name: "Stop", transcript_path });
-
-    const after = readState(handle);
-    expect(after?.status).toBe("idle");
-    expect(after?.notice).toBe("All set — every test passes.");
+  // The hook of Claude can run before the last answer is in the log.
+  it.each(["claude", "codex"])("the notice of a Stop of %s is the answer that the hook brings, never one of the log", async (provider) => {
+    const handle = "idle";
+    const sessionId = "019e0000-0000-7000-8000-000000000001";
+    const start = () => writeState(makeState({ handle, provider, status: "processing", sessionId }));
+    const transcript_path = provider === "claude" ? writeTranscript("OLD answer") : writeCodexRollout(sessionId, "OLD answer");
+    start();
+    await runHookEventForSession(readState(handle)!, "Stop", { hook_event_name: "Stop", transcript_path, last_assistant_message: "All set." });
+    expect(readState(handle)).toMatchObject({ status: "idle", notice: "All set." });
+    for (const last_assistant_message of [undefined, null, " "]) {
+      start();
+      await runHookEventForSession(readState(handle)!, "Stop", { hook_event_name: "Stop", transcript_path, last_assistant_message });
+      expect([readState(handle)?.status, readState(handle)?.notice]).toEqual(["idle", undefined]);
+    }
   });
 
   it.each([
@@ -1088,6 +1086,37 @@ describe("Provider idle notice — Stop final message tail", () => {
     expect([next.idleReason, next.notice]).toEqual(["interrupted", undefined]);
   });
 
+  it.each([{ prompt_id: "A" }, { turn_id: "own-turn" }])("the end of a tool of a subagent does not start an idle session, but its next call does: %o", async (turn) => {
+    const handle = "idle-parent";
+    writeState(makeState({ handle, status: "idle", idleReason: "interrupted", pastTurns: ["A"] }));
+    const send = async (hook_event_name: string) => {
+      await runHookEventForSession(readState(handle)!, hook_event_name, { hook_event_name, ...turn, agent_id: "s1", tool_name: "Bash", tool_use_id: "t" });
+      return readState(handle)!.status;
+    };
+    expect(await send("PostToolUse")).toBe("idle");
+    expect(await send("PostToolUseFailure")).toBe("idle");
+    expect(await send("PreToolUse")).toBe("processing");
+  });
+
+  it("the end of an allowed tool of a subagent closes its request, also behind an open plan of Codex", async () => {
+    const handle = "plan";
+    writeState(makeState({ handle, provider: "codex", status: "blocked", blockReason: "permission" }));
+    const { createdAt } = readState(handle)!;
+    applyPromptEvent(handle, createdAt, { event: "Stop", tool: CODEX_PLAN, input: { plan: "1. Go" }, toolUseId: "p" });
+    const tool = { agent_id: "s1", agent_type: "worker", tool_name: "Bash", tool_use_id: "t", tool_input: { command: "echo x" } };
+    const open = () => readOpenPromptsSync(handle, createdAt).open.map((record) => record.tool);
+    for (const event of ["PreToolUse", "PermissionRequest"]) await runHookEventForSession(readState(handle)!, event, { hook_event_name: event, ...tool });
+    expect(open()).toEqual([CODEX_PLAN, "Bash"]);
+    await runHookEventForSession(readState(handle)!, "PostToolUse", { hook_event_name: "PostToolUse", ...tool });
+    expect(open()).toEqual([CODEX_PLAN]);
+  });
+
+  it("a closing message that is no text does not hold the Stop up", async () => {
+    writeState(makeState({ handle: "odd", status: "processing" }));
+    await runHookEventForSession(readState("odd")!, "Stop", { hook_event_name: "Stop", last_assistant_message: [{ text: "x" }] as never });
+    expect([readState("odd")!.status, readState("odd")!.notice]).toEqual(["idle", undefined]);
+  });
+
   it("StopFailure of a subagent keeps its parent at work", async () => {
     const handle = "parent-works";
     writeState(makeState({ handle, provider: "claude", status: "processing" }));
@@ -1115,35 +1144,6 @@ describe("Provider idle notice — Stop final message tail", () => {
 
     const after = readState(handle);
     expect(after?.status).toBe("processing");
-    expect(after?.notice).toBeUndefined();
-  });
-
-  it("fills Codex idle notice from the rollout final_answer on Stop", async () => {
-    const handle = "idle-codex";
-    const sessionId = "019e0000-0000-7000-8000-000000000001";
-    writeState(makeState({ handle, provider: "codex", status: "processing", sessionId }));
-    writeCodexRollout(sessionId, "Codex closing message.");
-
-    await runHookEventForSession(readState(handle)!, "Stop", { hook_event_name: "Stop" });
-
-    const after = readState(handle);
-    expect(after?.status).toBe("idle");
-    expect(after?.notice).toBe("Codex closing message.");
-  });
-
-  it("Codex idle without a rollout log stays notice-free", async () => {
-    const handle = "idle-codex-no-log";
-    writeState(makeState({
-      handle,
-      provider: "codex",
-      status: "processing",
-      sessionId: "019e0000-0000-7000-8000-000000000002",
-    }));
-
-    await runHookEventForSession(readState(handle)!, "Stop", { hook_event_name: "Stop" });
-
-    const after = readState(handle);
-    expect(after?.status).toBe("idle");
     expect(after?.notice).toBeUndefined();
   });
 

@@ -1,8 +1,13 @@
-import { assertInputOpen, inputTarget, withSendLock } from "../../lib/core/agent/guarded-input.ts";
-import { validateName } from "../../lib/core/agent/model.ts";
+import { CliError, ErrCode } from "../../lib/core/errors.ts";
+import { assertInputOpen, inputTarget, withSendLock, type InputTarget } from "../../lib/core/agent/guarded-input.ts";
+import { stripAnsi, validateName } from "../../lib/core/agent/model.ts";
+import { showsBusy } from "../../lib/core/agent/providers/idle.ts";
+import { readLastTurn } from "../../lib/core/agent/providers/last-turn.ts";
+import { turnStateFromTranscript } from "../../lib/core/agent/providers/output.ts";
 import { readState } from "../../lib/core/agent/session-state.ts";
 import { stopTurn } from "../../lib/core/agent/stopped-turn.ts";
-import { sendRawKeys } from "../../lib/core/agent/tmux.ts";
+import { captureScreen, sendRawKeys } from "../../lib/core/agent/tmux.ts";
+import { sleepSync } from "../../lib/core/sleep.ts";
 
 /** `ended`: the log proves that the turn is over, and the session is idle. */
 export interface Interrupted { interrupted: boolean; ended: boolean }
@@ -13,6 +18,7 @@ export async function interrupt(name: string): Promise<Interrupted> {
   const target = inputTarget(name);
   return withSendLock(name, "yaco agent interrupt", async () => {
     try {
+      await assertStoppable(target);
       const ended = await stopTurn(target, () => {
         assertInputOpen(target, { accepts: ({ status }) => status === "processing" });
         sendRawKeys(name, "Escape");
@@ -23,4 +29,21 @@ export async function interrupt(name: string): Promise<Interrupted> {
       throw error;
     }
   });
+}
+
+/** The first paint of a message or a command that was just sent. */
+const SECOND_LOOK_MS = 300;
+
+/** The calls of a subagent in the background keep the session `processing` after the end of the turn, but
+ * an Escape does not reach it. With a doubt the Stop goes out. */
+async function assertStoppable({ handle }: InputTarget): Promise<void> {
+  const isAlone = async () => {
+    const state = readState(handle);
+    if (state?.status !== "processing" || state.turn || state.compacting || state.beforeCompact) return false;
+    const isOver = (await turnStateFromTranscript(state))?.status === "idle";
+    return isOver && Boolean((await readLastTurn(state)).background?.agent) && !showsBusy(stripAnsi(captureScreen(handle)));
+  };
+  if (!await isAlone()) return;
+  sleepSync(SECOND_LOOK_MS);
+  if (await isAlone()) throw new CliError(ErrCode.CONFLICT, "only a subagent works in the background. To stop it, press Ctrl+X and Ctrl+K, two times, in the terminal");
 }
