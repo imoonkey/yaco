@@ -316,6 +316,16 @@ describe('TerminalPanel — bound instance (desktop)', () => {
     localStorage.clear()
   })
 
+  it('keeps its terminal when an agent starts in its shell, and when it ends', async () => {
+    const shell = [{ name: 'claude-1', provider: 'shell', createdAt: '1' }]
+    const { update } = renderTerminalPanel({ sessions: shell })
+    const before = await screen.findByTestId('mock-terminal')
+    for (const sessions of [[{ name: 'claude-1', provider: 'claude', createdAt: '2' }], shell]) {
+      update({ sessions })
+      expect(screen.getByTestId('mock-terminal')).toBe(before)
+    }
+  })
+
   it('a shell that is gone keeps its terminal, also in the chat view', async () => {
     setAgentView('chat')
     const { update } = renderTerminalPanel({ sessions: [{ name: 'claude-1', provider: 'shell' }] })

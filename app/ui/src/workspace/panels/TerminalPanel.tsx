@@ -63,11 +63,13 @@ export function TerminalPanel() {
   const sessionInfo = data.sessions.projectSessions.find(s => s.name === bound) ?? null
   // A session that ends stays in its pane until a second look proves it.
   const [lastSeen, setLastSeen] = useState(sessionInfo)
-  /** Another one when a crash took the session and it came back: its terminal attaches again. */
+  /** Another one when a crash took the session and it came back: its terminal attaches again. An agent
+   * that starts in an open shell has a new start time too, but another provider. */
   const [life, setLife] = useState(0)
   if (sessionInfo && lastSeen !== sessionInfo) {
     setLastSeen(sessionInfo)
-    if (lastSeen?.name === sessionInfo.name && lastSeen.createdAt && lastSeen.createdAt !== sessionInfo.createdAt) setLife(life + 1)
+    const isSame = lastSeen?.name === sessionInfo.name && lastSeen.provider === sessionInfo.provider
+    if (isSame && lastSeen.createdAt && lastSeen.createdAt !== sessionInfo.createdAt) setLife(life + 1)
   }
   const shown = `${life} ${bound}`
   const shownRef = useRef(shown)
