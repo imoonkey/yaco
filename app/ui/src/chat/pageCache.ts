@@ -1,4 +1,4 @@
-import { chatOwner, getChatSession, updateChatSession, type ChatOwner, type ChatSession, type ReadingPlace } from './sessionStore'
+import { chatOwner, updateChatSession, type ChatOwner, type ChatSession, type ReadingPlace } from './sessionStore'
 import { offsetOf, offsetOfPlace, type Transcript } from './transcript'
 
 const KEPT_ITEMS = 60
@@ -24,17 +24,14 @@ function keptPart(page: Transcript, place: ReadingPlace | null): Pick<ChatSessio
   return part.items.length <= KEPT_READING_ITEMS ? { page: part, place } : { page: newestPart(page), place: null }
 }
 
-/** The page of a chat that a sent message waits on stays whole, so call this also when a message
- * can have ended behind a closed chat. */
-export function trimClosedPages(): void {
+function trimClosedPages(): void {
   const openNames = new Set([...open].map(owner => owner.name)) // A rename can give a closed chat the name of an open one.
-  const settled = closed.filter(({ name }) => !openNames.has(name) && getChatSession(name).sent.length === 0)
-  const dropped = settled.slice(0, -KEPT_CHATS)
-  for (const owner of settled) {
-    if (dropped.includes(owner)) updateChatSession(owner.name, () => ({ page: null, place: null }))
-    else updateChatSession(owner.name, ({ page, place }) => (page ? keptPart(page, place) : {}))
+  const kept = closed.slice(-KEPT_CHATS)
+  for (const owner of closed.filter(({ name }) => !openNames.has(name))) {
+    if (kept.includes(owner)) updateChatSession(owner.name, ({ page, place }) => (page ? keptPart(page, place) : {}))
+    else updateChatSession(owner.name, () => ({ page: null, place: null }))
   }
-  closed = closed.filter(owner => !dropped.includes(owner))
+  closed = kept
 }
 
 export function holdPage(handle: string): () => void {

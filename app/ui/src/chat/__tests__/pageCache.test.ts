@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { holdPage, newestPart } from '../pageCache'
 import { getChatSession, renameChatSessions, updateChatSession } from '../sessionStore'
-import { mergeOlder, type ChatItem, type SentMessage, type Transcript } from '../transcript'
+import { isCovered, mergeOlder, type ChatItem, type SentMessage, type Transcript } from '../transcript'
 
 /** One log record of 10 bytes with `parts` items. */
 const record = (n: number, parts = 1): ChatItem[] =>
@@ -89,12 +89,15 @@ describe('holdPage', () => {
     release()
     expect(page('s-0')?.items).toHaveLength(60)
   })
-  it('a page that a sent message waits on stays whole', () => {
+  it('a message that is not confirmed keeps no more of a closed chat, and is not lost with it', () => {
     const release = visit('s-0')
-    updateChatSession('s-0', () => ({ sent: [waiting] }))
+    updateChatSession('s-0', () => ({ sent: [waiting], draft: 'next' }))
     release()
+    expect(getChatSession('s-0')).toMatchObject({ page: { start: 400, end: 9999 }, sent: [waiting], draft: 'next' })
+    expect(page('s-0')!.items).toHaveLength(60)
+    expect(isCovered(waiting, page('s-0')!)).toBe(true)
     for (const handle of chats.slice(1)) visit(handle)()
-    expect(page('s-0')?.items).toHaveLength(100)
+    expect(getChatSession('s-0')).toMatchObject({ page: null, sent: [waiting], draft: 'next' })
   })
   it('a closed chat that has a new name is still one of the 10', () => {
     visit('s-0')()
