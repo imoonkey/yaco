@@ -473,10 +473,12 @@ const asLogged = ({ text, images = [] }: SentMessage): string => text + ' [Image
  * joined what waited during a `/compact`. Those after an uncovered message wait too: they could
  * take its record. -> See: doc/main/app/ui/chat-view.md */
 export function unsettled(sent: SentMessage[], page: ChatPage): SentMessage[] {
+  if (sent.length === 0) return sent
   let floor = 0
   let joined = 0
   const uncovered = sent.findIndex(message => !isCovered(message, page))
-  const records = sent.length > 0 ? typedRecords(page.items).map(({ offset, text }) => ({ offset, key: contentKey(text) })) : []
+  const sentAt = Math.min(...sent.map(({ after }) => after)) // A page can hold thousands of records before it.
+  const records = typedRecords(page.items.filter(item => offsetOf(item) >= sentAt)).map(({ offset, text }) => ({ offset, key: contentKey(text) }))
   const recordOf = (text: string, after: number) => {
     const key = contentKey(text)
     return records.find(record => record.offset >= after && record.key === key)
