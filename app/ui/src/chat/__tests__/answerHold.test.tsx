@@ -7,9 +7,9 @@ import { useAnswerHold } from '../useAnswerHold'
 const VIEW = 600
 let answer = { key: '1:0', top: 100, height: 40 }
 const hold = vi.fn()
-function List({ follows = true }: { follows?: boolean }) {
+function List({ follows = true, isUnread = true }: { follows?: boolean; isUnread?: boolean }) {
   const scroller = useRef<HTMLDivElement>(null)
-  useAnswerHold(scroller, useRef<number | null>(null), follows ? hold : null)
+  useAnswerHold(scroller, useRef<number | null>(null), isUnread, follows ? hold : null)
   return <div ref={scroller}><div data-copyable data-block={answer.key === 'live' ? undefined : answer.key} /></div>
 }
 const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
@@ -45,4 +45,15 @@ it('does not stop at an answer that was there, nor again when the log takes over
   show({ key: '1:0', top: -700, height: 1300 }, { key: '1:0', top: -720, height: 1300 })
   show({ key: 'live', top: -700, height: 1300 }, { key: '3:0', top: -700, height: 1300 })
   expect(hold).not.toHaveBeenCalled()
+})
+it('stops at an answer that came while the user was away, but not at one that is only drawn again', () => {
+  answer = { key: '1:0', top: 200, height: 40 }
+  const { rerender } = render(<List isUnread={false} />)
+  answer = { key: '2:0', top: -700, height: 1300 }
+  rerender(<List isUnread={false} />)
+  rerender(<List />)
+  expect(hold).not.toHaveBeenCalled()
+  answer = { key: '3:0', top: -700, height: 1300 }
+  rerender(<List />)
+  expect(hold).toHaveBeenCalledTimes(1)
 })

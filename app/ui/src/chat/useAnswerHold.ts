@@ -6,8 +6,9 @@ import { lastAnswerIn } from './usePromptNav'
 const LONG_PART = 0.75
 
 /** The list follows the end until the start of the last answer reaches the top of the view: then it
- * stops there, so that the user can read from the start. Null `hold`: it does not follow, or never stops. */
-export function useAnswerHold(scrollerRef: RefObject<HTMLElement | null>, putAtRef: RefObject<number | null>, hold: (() => void) | null): void {
+ * stops there, so that the user can read from the start. Null `hold`: it does not follow, or never stops.
+ * `isUnread`: the answer comes now, or came while the user was away. */
+export function useAnswerHold(scrollerRef: RefObject<HTMLElement | null>, putAtRef: RefObject<number | null>, isUnread: boolean, hold: (() => void) | null): void {
   const before = useRef<{ key: string | null; top: number; height: number } | null>(null)
   // After each render: that is when the text grows.
   useLayoutEffect(() => {
@@ -21,7 +22,7 @@ export function useAnswerHold(scrollerRef: RefObject<HTMLElement | null>, putAtR
     before.current = answer
     // The log takes over the text that was live: that is no new answer.
     const isOther = last !== null && answer.key !== last.key && last.key !== LIVE_ANSWER
-    if (last === null || answer.top >= LINE) return
+    if (last === null || !isUnread || answer.top >= LINE) return
     // Other rows can push a text out of the view too.
     const hasGrownOut = last.top >= LINE && answer.height > last.height
     if ((!isOther && !hasGrownOut) || answer.height < scroller.clientHeight * LONG_PART) return

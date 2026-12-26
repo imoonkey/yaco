@@ -1,0 +1,71 @@
+import { test, expect, type Page } from '@playwright/test'
+import { ephemeralYacoHome } from './helpers/cleanup'
+import { DEVICES, FakeSession, openChat } from './helpers/chat'
+import { createFixtureProject, type FixtureProject } from './helpers/workspace'
+
+// The user leads agents from the phone between other things: most answers come while nobody looks.
+
+test.use(DEVICES.phone)
+test.describe.configure({ mode: 'parallel' })
+test.skip(!ephemeralYacoHome(), 'needs the isolated server: it writes provider logs')
+
+const LONG = Array.from({ length: 40 }, (_, n) => `text line ${n}`).join('\n\n')
+
+let project: FixtureProject
+let session: FakeSession
+test.beforeEach(async ({ request }) => {
+  project = await createFixtureProject(request)
+  session = new FakeSession(project, 'claude')
+  session.cwd = project.path
+  session.write('user', 'Look at README.md')
+  session.write('assistant', 'It is short.')
+})
+test.afterEach(async () => {
+  try { session.dispose() } finally { await project.dispose() }
+})
+
+const scroller = (page: Page) => page.getByTestId('chat-scroller')
+const topOf = (page: Page, text: string) => scroller(page).getByText(text, { exact: true })
+  .evaluate(el => el.getBoundingClientRect().top - el.closest('[data-testid="chat-scroller"]')!.getBoundingClientRect().top)
+const work = () => {
+  session.write('user', 'Write the report')
+  session.write('assistant', LONG)
+  session.write('turnEnd', 60_000)
+  session.setStatus('idle')
+}
+const setHidden = (page: Page, hidden: boolean) => page.evaluate((hidden) => {
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden })
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hidden ? 'hidden' : 'visible') })
+  document.dispatchEvent(new Event('visibilitychange'))
+}, hidden)
+const readsFromStart = async (page: Page) => {
+  await expect.poll(() => topOf(page, 'text line 0').catch(() => null)).toBeCloseTo(8, 0)
+  await page.getByRole('button', { name: 'Newest messages' }).tap()
+  await expect(scroller(page).getByText('text line 39', { exact: true })).toBeInViewport()
+  await page.waitForTimeout(500)
+  await expect(scroller(page).getByText('text line 39', { exact: true })).toBeInViewport()
+}
+
+test('a long answer that came while another pane was open is there from its start', async ({ page }) => {
+  session.setStatus('processing')
+  await openChat(page, project, session, 'phone')
+  await expect(scroller(page).getByText('It is short.')).toBeVisible()
+  await page.getByRole('button', { name: 'Browse', exact: true }).tap()
+  work()
+  await page.waitForTimeout(500)
+  await page.getByRole('button', { name: 'Terminal', exact: true }).tap()
+  await readsFromStart(page)
+})
+
+test('a long answer that came while the phone was in the pocket is there from its start', async ({ page, context }) => {
+  session.setStatus('processing')
+  await openChat(page, project, session, 'phone')
+  await expect(scroller(page).getByText('It is short.')).toBeVisible()
+  await setHidden(page, true)
+  await context.setOffline(true)
+  work()
+  await page.waitForTimeout(1500)
+  await context.setOffline(false)
+  await setHidden(page, false)
+  await readsFromStart(page)
+})
