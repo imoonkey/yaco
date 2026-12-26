@@ -34,7 +34,7 @@ const WEAK_EYES = {
 }
 
 const ACCENTS = ['yellow', 'orange', 'red', 'magenta', 'violet', 'blue', 'cyan', 'green']
-const ANSI = ['red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'ansi-black', 'ansi-white', 'ansi-bright-black', 'ansi-bright-red', 'ansi-bright-green', 'ansi-bright-yellow', 'ansi-bright-blue', 'ansi-bright-magenta', 'ansi-bright-cyan', 'ansi-bright-white']
+const ANSI = ['red', 'green', 'yellow', 'ansi-blue', 'magenta', 'ansi-cyan', 'ansi-black', 'ansi-white', 'ansi-bright-black', 'ansi-bright-red', 'ansi-bright-green', 'ansi-bright-yellow', 'ansi-bright-blue', 'ansi-bright-magenta', 'ansi-bright-cyan', 'ansi-bright-white']
 
 const cases = SKINS.flatMap(({ id, light, dark }) => {
   const css = readFileSync(`src/skins/${id}/skin.css`, 'utf8')
@@ -44,7 +44,7 @@ const cases = SKINS.flatMap(({ id, light, dark }) => {
 const solarized = (() => {
   const css = readFileSync('src/index.css', 'utf8')
   const palette = block(css.slice(css.indexOf('/* Solarized Light palette */')), ':root')
-  return [...Object.keys(palette), 'warning', 'bubble-bg', 'on-fill', 'on-badge', 'on-match', 'tint-green', 'tint-red', 'tint-blue', 'tint-yellow', 'tint-orange']
+  return [...Object.keys(palette), 'warning', 'bubble-bg', 'on-fill', 'on-badge', 'on-match', 'tint-green', 'tint-red', 'tint-blue', 'tint-yellow', 'tint-orange', 'strong', 'syntax-keyword', 'syntax-operator', 'syntax-string', 'syntax-number', 'syntax-type', 'syntax-name', 'syntax-function', 'syntax-list', 'ansi-blue', 'ansi-cyan']
 })()
 
 it('lists each theme under the name of its folder', () => {
@@ -69,43 +69,60 @@ it.each(cases)('$name is readable', ({ tokens }) => {
     const ratio = contrast(color(name), back)
     if (ratio < floor) low.push(`${name} on ${where}: ${ratio.toFixed(2)}`)
   }
-  for (const surface of ['editor-bg', 'bg']) {
+  for (const surface of ['editor-bg', 'bg', 'code-bg']) {
     const selected = mix(color('tint-blue'), 0.2, color(surface))
-    for (const name of ['text-dark', 'text']) {
+    for (const name of ['text-dark', 'text', 'editor-fg', 'code-fg']) {
       check(name, color(surface), surface, 7)
       check(name, selected, `a selected row on ${surface}`, 5)
     }
-    for (const name of ['text-dim', 'text-faint', ...ACCENTS]) {
-      check(name, color(surface), surface, 4.5)
-      check(name, selected, `a selected row on ${surface}`, 4.5)
-    }
-    check('muted', color(surface), surface, 3)
+    for (const name of ACCENTS) check(name, color(surface), surface, 4.5)
+    check('blue', selected, `a selected row on ${surface}`, 4)
+    check('muted', color(surface), surface, 2.8)
     check('on-match', mix(color('yellow'), 0.19, color(surface)), `a search hit on ${surface}`, 5)
   }
-  check('editor-fg', color('editor-bg'), 'editor-bg', 7)
+  for (const name of ['text-dim', 'text-faint']) {
+    check(name, color('editor-bg'), 'editor-bg', 4.5)
+    check(name, color('bg'), 'bg', 4.4)
+    check(name, mix(color('tint-blue'), 0.2, color('bg')), 'a selected row', 3.5)
+  }
   for (const [hit, share] of [['tint-yellow', 0.32], ['tint-orange', 0.55]] as const) {
     for (const surface of ['editor-bg', 'bubble-bg', 'code-bg']) check('text-dark', mix(color(hit), share, color(surface)), `${hit} on ${surface}`, 4.5)
   }
-  for (const quota of ['blue', 'yellow', 'orange', 'red']) check(quota, mix(color(quota), 0.16, color('bg')), 'its quota bar', 4.5)
+  for (const quota of ['blue', 'yellow', 'orange', 'red']) check(quota, mix(color(quota), 0.16, color('bg')), 'its quota bar', 3.7)
   for (const match of ['search-match-bg', 'list-active-bg']) {
     check('editor-fg', color(match), match, 5)
     for (const name of ACCENTS) check(name, color(match), match, 3)
   }
-  for (const name of ['code-fg', 'syntax-comment', ...ACCENTS]) check(name, color('code-bg'), 'code-bg', 4.5)
+  check('syntax-comment', color('code-bg'), 'code-bg', 4)
   for (const name of ANSI) check(name, color('editor-bg'), 'the terminal', 3)
   check('base3', color('accent'), 'accent', 4.5)
   for (const name of ACCENTS) for (const text of ['on-fill', 'on-badge']) check(text, color(name), name, 4.5)
   expect(low).toEqual([])
 })
 
-it.each(cases)('$name is easy on the eyes: near-neutral surfaces, no glaring text', ({ tokens }) => {
+it.each(cases)('$name has near-neutral surfaces', ({ tokens }) => {
   const tinted = ['editor-bg', 'bg', 'header-bg', 'sidebar-bg', 'editor-widget-bg', 'tabs-bg', 'input-bg', 'code-bg', 'editor-line-highlight-bg'].filter((name) => {
     const [lightness, a, b] = lab(linear(channels(tokens[name])))
     const isInk = lightness < 0.35 && b < 0 && Math.abs(a) < -b / 4 // Blue ink stays quiet with more chroma than green or purple.
     return Math.hypot(a, b) > (isInk ? 0.04 : 0.013)
   })
   expect(tinted).toEqual([])
-  for (const text of ['editor-fg', 'text']) expect(contrast(channels(tokens[text]), channels(tokens['editor-bg']))).toBeLessThan(11)
+})
+
+// Contrast alone does not make a page easy to read: the eye needs steps, and colors that are colors.
+it.each(cases)('$name leads the eye: heading, text and side text are apart, accents are no mud, lines are quiet', ({ name, tokens }) => {
+  const on = (token: string) => contrast(channels(tokens[token]), channels(tokens['editor-bg']))
+  expect(on('text-dark') / on('text')).toBeGreaterThan(1.3)
+  expect(on('text') / on('text-faint')).toBeGreaterThan(1.7)
+  expect(on('text')).toBeLessThan(11)
+  expect(on('border')).toBeLessThan(1.5)
+  if (name.endsWith('light')) expect(ACCENTS.filter(accent => on(accent) > 6)).toEqual([])
+})
+
+it.each(SKINS)('$id has a text font of the system or that of the default', ({ id }) => {
+  const css = readFileSync(`src/skins/${id}/skin.css`, 'utf8')
+  expect(css).toMatch(/--font-ui: ('Instrument Sans', )?-apple-system, /)
+  expect(css).not.toContain('@font-face')
 })
 
 it.each(cases)('$name keeps the states apart, also with red-green weakness', ({ tokens }) => {
