@@ -1,3 +1,10 @@
+## 2026-12-25: Three themes that are easy to read
+
+- Blueprint, Mulberry and Control room have new colors, light and dark. Headings, text and side text are clearly apart, accents are clear colors in place of dark brown and dark red, and lines are quiet. Solarized did not change.
+- The text font is that of the system (Blueprint, Control room) or that of the default (Mulberry). The themes load no font from the network any more.
+- In a theme only bold text, links and code have a color in Chat and in a preview. In code, plain names and operators have the text color.
+- -> See: [design-system.md](main/app/ui/design-system.md#themes)
+
 ## 2026-12-25: Undo has its own place
 
 - **Fix:** a notice of an agent went in front of the toast with Undo after a delete, which is there for 8 s. Undo is at the bottom left of a desktop now, that of discarded edits too. On a phone both are at the bottom. -> See: [explorer-and-changes.md](main/app/ui/workspace/explorer-and-changes.md#delete)

@@ -62,8 +62,21 @@
   --sol-on-badge: white;
   --sol-on-match: var(--sol-base02);
 
+  /* Code, in the editor and in a preview; bold text in a preview */
+  --sol-syntax-keyword: var(--sol-green);
+  --sol-syntax-operator: var(--sol-green);
+  --sol-syntax-string: var(--sol-cyan);
+  --sol-syntax-number: var(--sol-magenta);
+  --sol-syntax-type: var(--sol-orange);
+  --sol-syntax-name: var(--sol-blue);
+  --sol-syntax-function: var(--sol-blue);
+  --sol-syntax-list: var(--sol-yellow);
+  --sol-strong: var(--sol-magenta);
+
   /* Terminal colors that are no accent */
   --sol-ansi-contrast: 1; /* The lowest contrast of a text; a provider can ask for more. */
+  --sol-ansi-blue: var(--sol-blue);
+  --sol-ansi-cyan: var(--sol-cyan);
   --sol-ansi-black: var(--sol-base02);
   --sol-ansi-white: var(--sol-base2);
   --sol-ansi-bright-black: var(--sol-base03);
@@ -924,6 +937,9 @@
   border-radius: calc(12px * var(--round));
   background: color-mix(in srgb, var(--sol-tint-yellow) 12%, var(--sol-editor-bg));
 }
+/* On a neutral page a yellow tint is a brown box: the border says it. */
+:root[data-skin] .chat-blocked { background: var(--sol-code-bg); }
+:root[data-skin] .chat-blocked .chat-markdown :is(pre, :not(pre) > code) { background: var(--sol-editor-bg); }
 .chat-blocked-notice {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -963,6 +979,7 @@
 .chat-primary-button:hover:enabled { background: color-mix(in srgb, var(--sol-accent) 88%, var(--sol-base03)); }
 .chat-plain-button { border-radius: calc(8px * var(--round)); border: 1px solid color-mix(in srgb, var(--sol-text-dim) 45%, transparent); color: var(--sol-text-dark); }
 .chat-primary-button:disabled { opacity: 0.5; cursor: default; }
+:root[data-skin] .chat-primary-button:disabled { opacity: 1; background: var(--sol-subtle-bg-active); color: var(--sol-text-dim); }
 .chat-primary-button { border-radius: calc(8px * var(--round)); background: var(--sol-accent); color: var(--sol-base3); }
 
 html, body {
@@ -1111,7 +1128,7 @@ button, input, textarea, select { text-rendering: inherit; }
 }
 
 .markdown-preview strong {
-  color: var(--sol-magenta);
+  color: var(--sol-strong);
   font-weight: 700;
 }
 
@@ -1133,6 +1150,11 @@ button, input, textarea, select { text-rendering: inherit; }
   border-left: 5px solid var(--sol-green);
   border-radius: calc(2px * var(--round));
 }
+
+/* In the other themes only bold text, links and code have a color, so that they lead the eye. */
+:root[data-skin] .markdown-preview li::marker { color: var(--sol-text-faint); }
+:root[data-skin] .markdown-preview em { color: inherit; }
+:root[data-skin] .markdown-preview blockquote:not([class]) { color: var(--sol-text-dim); border-left: 3px solid color-mix(in srgb, var(--sol-muted) 45%, var(--sol-border)); border-radius: 0; }
 
 /* `/discuss` blocks: tint questions, replies, and the newest round so multi-round
    Q&A is scannable in preview. Questions and replies wear harmonizing blue / cyan
@@ -1226,12 +1248,12 @@ button, input, textarea, select { text-rendering: inherit; }
 }
 
 .markdown-preview .tok-strong {
-  color: var(--sol-magenta);
+  color: var(--sol-strong);
   font-weight: 700;
 }
 
 .markdown-preview .tok-keyword {
-  color: var(--sol-green);
+  color: var(--sol-syntax-keyword);
 }
 
 .markdown-preview .tok-atom,
@@ -1241,11 +1263,11 @@ button, input, textarea, select { text-rendering: inherit; }
 
 .markdown-preview .tok-literal,
 .markdown-preview .tok-number {
-  color: var(--sol-magenta);
+  color: var(--sol-syntax-number);
 }
 
 .markdown-preview .tok-string {
-  color: var(--sol-cyan);
+  color: var(--sol-syntax-string);
 }
 
 .markdown-preview .tok-string2,
@@ -1255,14 +1277,18 @@ button, input, textarea, select { text-rendering: inherit; }
 
 .markdown-preview .tok-variableName,
 .markdown-preview .tok-propertyName {
-  color: var(--sol-blue);
+  color: var(--sol-syntax-name);
+}
+
+.markdown-preview .tok-variableName.tok-definition {
+  color: var(--sol-syntax-function);
 }
 
 .markdown-preview .tok-typeName,
 .markdown-preview .tok-className,
 .markdown-preview .tok-namespace,
 .markdown-preview .tok-meta {
-  color: var(--sol-orange);
+  color: var(--sol-syntax-type);
 }
 
 .markdown-preview .tok-comment {

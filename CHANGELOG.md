@@ -79,7 +79,7 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
 - **A Stop is seen at once.** The session list and the notifications no longer say "Working" for some seconds after a Stop in Chat, and your next
   message goes out sooner.
 - **After a crash.** A pane and its draft wait until its session is back, and Continue opens a chat that is gone.
-- **Themes.** Control room, Mulberry and Blueprint have calm, near-neutral surfaces, and their small text is easier to read.
+- **Themes.** Blueprint, Mulberry and Control room have new colors and a clear text font, made for a long day of reading.
 - **Faster:** the worktree list of a large repository, also of one with the branch `master`, and the history after
   its first opening. The server needs less of the processor while many agents work.
 - The app has the name YACO in the tab and on a phone.
