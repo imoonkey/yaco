@@ -125,7 +125,7 @@ describe("restore", () => {
     await world.until("the end", () => world.lost().length === 1);
     expect((await restore(world, "--auto"))["only"]?.reason).toContain("only session of its tmux server");
     expect(world.live()).toEqual([]);
-    expect(world.state("only")).toMatchObject({ status: "crashed", notice: expect.stringContaining("Not restored") });
+    expect(world.state("only")).toMatchObject({ status: "crashed", notice: expect.stringMatching(/^Not restored: it was .* To resume it: `yaco agent restore only`$/) });
     expect(world.lost()).toEqual([]);
     expect(await restore(world, "only")).toEqual({ only: { result: "restored" } });
     expect(world.live()).toEqual(["only"]);
@@ -195,7 +195,7 @@ describe("restore", () => {
     expect(world.startsOf(`${world.id}-tab`)[1]).toMatch(/--name tab --permission-mode auto$/);
     for (const name of ["tools", "old"]) {
       expect(outcomes[name]?.reason).toContain("does not know the permissions");
-      expect(world.state(name).status).toBe("crashed");
+      expect(world.state(name)).toMatchObject({ status: "crashed", notice: expect.not.stringContaining("yaco agent restore") });
     }
     expect((await restore(world, "tools"))["tools"]?.result).toBe("not restored");
     expect(world.live()).toEqual(["plan", "tab"]);
@@ -211,7 +211,7 @@ describe("restore", () => {
     }
     expect((await restore(world, "--auto"))["a"]?.reason).toContain("3 starts");
     expect(world.startsOf(`${world.id}-a`)).toHaveLength(4);
-    expect(world.state("a").status).toBe("crashed");
+    expect(world.state("a")).toMatchObject({ status: "crashed", notice: expect.stringMatching(/3 starts .* `yaco agent restore a`$/) });
     expect(await restore(world, "--auto")).toEqual({});
   });
 

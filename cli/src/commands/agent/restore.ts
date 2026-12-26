@@ -198,14 +198,16 @@ function keepShown(started: SessionState, { status, statusEnteredAt, notice, idl
 }
 
 function showAsCrashed(session: LostSession, reason: string): void {
+  const byHand = refusalOf(session, false);
   const { lostAt: _, wasAlone: __, ...state } = session;
   const isTaken = (name: string): boolean => readState(name) !== null || hasSession(name);
   const handle = resolveName(session.handle, isTaken);
+  const wayBack = !byHand || byHand.isTemporary ? `. To resume it: \`yaco agent restore ${handle}\`` : "";
   setStatus(state, "crashed");
   // Under the lock of a start. When one took the name meanwhile, the next pass finds another.
   withSendLockSync(handle, "yaco agent restore", () => {
     if (isTaken(handle)) return;
-    withStateLock(handle, () => writeState({ ...state, handle, notice: clampNotice(`Not restored: ${reason}`) }));
+    withStateLock(handle, () => writeState({ ...state, handle, notice: clampNotice(`Not restored: ${reason}${wayBack}`) }));
     dropLost(session.sessionId);
   });
 }
