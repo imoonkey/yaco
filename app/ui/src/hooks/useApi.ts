@@ -9,6 +9,7 @@ import { assertOk, errorText } from '../lib/apiError'
 import { lastAnswers, type LastAnswers } from '../lib/lastAnswers'
 import { coalesce, keepEqual } from '../lib/refresh'
 import { liveFetch } from '../lib/liveFetch'
+import { openFolders } from '../lib/openFolders'
 import { SESSION_LIMIT_MS, write } from '../lib/write'
 
 declare global {
@@ -318,7 +319,7 @@ export function useSessions(projectName?: string | null, onAnswer?: (sessions: A
 
 const placeKey = (projectName: string | null, worktree?: string | null) => `${projectName}:${worktree ?? ''}`
 
-/** Without the rows of open folders: a tree that opens again has all folders closed. */
+/** Without the rows of open folders: a refresh brings them. */
 const keptRoots = lastAnswers<FileNode[]>(KEPT_LISTS)
 
 export function useFileTree(projectName: string | null, worktree?: string | null) {
@@ -421,11 +422,11 @@ export function useFileTree(projectName: string | null, worktree?: string | null
     setData(root)
     setError(null)
     /* eslint-enable react-hooks/set-state-in-effect */
-    loadedDirsRef.current.clear()
+    loadedDirsRef.current = new Set(openFolders(projectName, worktree))
     // A folder that opens in the kept rows keeps its rows only over a refresh.
-    void (root ? refreshExpanded() : loadRoot(ac.signal))
+    void (root || loadedDirsRef.current.size > 0 ? refreshExpanded() : loadRoot(ac.signal))
     return () => { ac.abort(); activeRootRef.current = null }
-  }, [key, loadRoot, refreshExpanded])
+  }, [key, projectName, worktree, loadRoot, refreshExpanded])
 
   useSSERefresh('filetree', refreshExpanded, { project: projectName, worktree: worktree ?? null })
 

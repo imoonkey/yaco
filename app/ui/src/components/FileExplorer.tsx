@@ -3,6 +3,7 @@ import { Tree } from 'react-arborist'
 import { toast } from 'sonner'
 import { moveFile, renameFile, deleteFile, restoreFile, createFile, createDir, revealInFinder } from '../hooks/useApi'
 import { writeTextToClipboard } from '../lib/clipboard'
+import { openFolders } from '../lib/openFolders'
 import { ConfirmDialog } from './ConfirmDialog'
 import { Menu, MenuItem, MenuDivider } from './Menu'
 import { useContextMenu } from './useContextMenu'
@@ -424,8 +425,9 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
     },
     collapseAll: () => {
       treeRef.current?.closeAll()
+      openFolders(projectName, worktree).clear()
     },
-  }), [startCreate])
+  }), [startCreate, projectName, worktree])
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (!treeRef.current || treeRef.current.isEditing) return
@@ -466,8 +468,13 @@ function FileExplorer({ projectName, projectPath, worktree, tree, gitMap, gitFol
             rowHeight={isTouch ? 26 : 22}
             indent={12}
             openByDefault={false}
+            initialOpenState={Object.fromEntries([...openFolders(projectName, worktree)].map(path => [path, true]))}
             selectionFollowsFocus
-            onToggle={(id) => { if (treeRef.current?.get(id)?.isOpen) onExpandDir?.(id) }}
+            onToggle={(id) => {
+              const isOpen = treeRef.current?.isOpen(id)
+              openFolders(projectName, worktree)[isOpen ? 'add' : 'delete'](id)
+              if (isOpen) onExpandDir?.(id)
+            }}
             onFocus={(node) => reportContextFolder(node.data.path, node.data.type)}
             onMove={onMove}
             onRename={onRename}
