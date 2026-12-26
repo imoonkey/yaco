@@ -45,5 +45,5 @@ async function assertStoppable({ handle }: InputTarget): Promise<void> {
   };
   if (!await isAlone()) return;
   sleepSync(SECOND_LOOK_MS);
-  if (await isAlone()) throw new CliError(ErrCode.CONFLICT, "only a subagent works in the background. To stop it, press Ctrl+X and Ctrl+K, two times, in the terminal");
+  if (await isAlone()) throw new CliError(ErrCode.CONFLICT, "only a subagent works in the background. To stop it, press Ctrl+X, then Ctrl+K, then both again, in the terminal");
 }

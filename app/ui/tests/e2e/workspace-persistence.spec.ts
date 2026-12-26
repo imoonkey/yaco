@@ -294,40 +294,13 @@ test.describe('Keyboard shortcut characterization', () => {
     await page.goto('/')
     await waitForAppReady(page)
 
-    // Pin our two fixtures to positions 1 and 2 so Cmd+1/Cmd+2 address them
-    // deterministically no matter how many fixtures parallel workers have
-    // registered. Other workers only ever append (positions ≥3) or dispose
-    // (positions ≥3), so 1-2 stay put. Reorder needs the full current set; if a
-    // concurrent dispose changes it mid-call we retry, then report the status so
-    // genuine reorder regressions fail loudly instead of silently skipping.
-    const result = await page.evaluate(async ({ a, b }) => {
-      let lastStatus = 0
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const list = (await (await fetch('/api/projects')).json()) as { name: string }[]
-        const names = list.map((p) => p.name)
-        if (!names.includes(a) || !names.includes(b)) { lastStatus = -1; continue }
-        const order = [a, b, ...names.filter((n) => n !== a && n !== b)]
-        const res = await fetch('/api/projects/reorder', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ order }),
-        })
-        if (res.ok) return { ok: true, status: res.status }
-        lastStatus = res.status
-      }
-      return { ok: false, status: lastStatus }
-    }, { a: a.name, b: b.name })
-
-    // 400/409 (or our fixtures briefly absent, -1) = the set changed mid-reorder
-    // under registry churn — benign, skip. Any other status is a real
-    // /api/projects/reorder regression → fail loudly.
-    if (!result.ok) {
-      test.skip(
-        result.status === 400 || result.status === 409 || result.status === -1,
-        `reorder could not pin fixtures under registry churn (status ${result.status})`,
-      )
-      expect(result.ok, `/api/projects/reorder failed unexpectedly (status ${result.status})`).toBe(true)
-    }
+    // Cmd+1 and Cmd+2 address them. The order must name each project of the server, also those of
+    // other workers, and one of them can come or go between the two requests.
+    await expect(async () => {
+      const names = ((await (await request.get('/api/projects')).json()) as { name: string }[]).map(({ name }) => name)
+      const order = [a.name, b.name, ...names.filter(name => name !== a.name && name !== b.name)]
+      expect((await request.post('/api/projects/reorder', { data: { order } })).status()).toBe(200)
+    }).toPass({ timeout: 20_000 })
 
     // The open page takes the order that another client saved.
     await expect

@@ -67,13 +67,15 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
   const status = ended ? 'idle' : session.status
   const { draft, images, uploading, imageError, imagesUnsaved, sent, page: lastRead, stoppedAt, stopping, held, menu, unsureAnswer, endRequests } = useChatSession(name)
   const [error, setError] = useState<string | null>(null)
-  /** What the terminal refused. It goes away with the menu that was the reason. */
-  const [refusal, setRefusal] = useState<{ text: string; byMenu: boolean } | null>(null)
+  /** What the terminal refused. It goes away with the menu that was the reason, and that of a Stop
+   * with the work. */
+  const [refusal, setRefusal] = useState<{ text: string; byMenu: boolean; ofStop: boolean } | null>(null)
+  if (refusal?.ofStop && status === 'idle') setRefusal(null)
   const lookForMenu = useMenu(name, menu, visible && !ended)
-  const refuse = async (text: string, short: string) => {
-    setRefusal({ text, byMenu: false })
+  const refuse = async (text: string, short: string, ofStop = false) => {
+    setRefusal({ text, byMenu: false, ofStop })
     await lookForMenu()
-    if (getChatSession(name).menu !== null) setRefusal(now => now && { text: short, byMenu: true })
+    if (getChatSession(name).menu !== null) setRefusal(now => now && { ...now, text: short, byMenu: true })
   }
   const refused = refusal && (menu !== null || !refusal.byMenu) ? refusal.text : null
   const [nearStart, setNearStart] = useState(false)
@@ -327,7 +329,7 @@ export function ChatView({ session, isMobile, visible, focused, passive, ended =
       }))
     } catch (e) {
       const reason = `${e instanceof NoAnswerError ? 'Not confirmed' : 'Could not stop'}: ${errorText(e)}`
-      if (e instanceof ApiError && e.status === 409) await refuse(reason, 'The agent was not stopped.')
+      if (e instanceof ApiError && e.status === 409) await refuse(reason, 'The agent was not stopped.', true)
       else setError(reason)
       early.current = null
     } finally {

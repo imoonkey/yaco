@@ -71,7 +71,7 @@ test('a reload while the server is away keeps the selected project', async ({ pa
 })
 
 test('a page does not show the project of a test beside it', async ({ page, request }) => {
-  const other = await createFixtureProject(request, { worker: 1 })
+  const other = await createFixtureProject(request, { worker: 99_999_999 })
   try {
     await waitForApp(page)
     await expect(projectTab(page, fixture.name)).toBeVisible()
