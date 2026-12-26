@@ -1,5 +1,6 @@
 import { EventEmitter } from 'events'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { uptime } from 'os'
 import { join } from 'path'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ESCAPE_UNIT_PREFIX } from 'yaco-cli/core/agent/tmux-escape'
@@ -102,6 +103,7 @@ const {
   reconcileShellSessionExit,
   setShellSessionChangeCallback,
   startShellSession,
+  wasLost,
 } = await import('../terminal')
 import { releasePty } from '../pty-io'
 import { PtyCapacityError, PTY_SOFT_LIMIT, sweep, __resetForTests as resetPtyCapacity } from '../pty-capacity'
@@ -540,5 +542,50 @@ describe('attachSession', () => {
   it('surfaces a failed capture instead of returning empty text', async () => {
     tmuxSpawnMock.mockImplementationOnce(() => ({ status: 1, stdout: '', stderr: "can't find session" }))
     await expect(captureSessionText('gone', 10)).rejects.toThrow(/can't find session/)
+  })
+})
+
+describe('a session that is gone was lost', () => {
+  const ago = (seconds: number) => Date.now() - seconds * 1000
+  let server: { startedAt: number; sessions: string[] }
+  const setServer = (sessions: string[], startedAt = 0) => { server = { startedAt, sessions } }
+  beforeEach(() => {
+    tmuxSpawnMock.mockImplementation((_: string, args: string[]) => {
+      if (server.sessions.length === 0) return { status: 1, stderr: 'no server running' }
+      if (args.includes('display-message')) return { status: 0, stdout: `${Math.floor(server.startedAt / 1000)}\n` }
+      return { status: 0, stdout: server.sessions.map((name, i) => `${name}:1:1:$${i}:/\n`).join('') }
+    })
+  })
+
+  it('with a tmux server that had several', async () => {
+    setServer(['a', 'b'])
+    await listShellSessions([])
+    setServer([])
+    expect(await wasLost(ago(60))).toBe(true)
+  })
+
+  it('not when it was the last one, whose end also ends the tmux server', async () => {
+    setServer(['a', 'b'])
+    await listShellSessions([])
+    setServer(['b'])
+    await listShellSessions([])
+    setServer([])
+    expect(await wasLost(ago(60))).toBe(false)
+  })
+
+  it('when the machine started after it', async () => {
+    setServer(['b'])
+    await listShellSessions([])
+    setServer([])
+    expect(await wasLost(ago(uptime() + 60))).toBe(true)
+  })
+
+  it('when it is older than the tmux server, for an hour', async () => {
+    setServer(['x'], ago(60))
+    expect(await wasLost(ago(120))).toBe(true)
+    expect(await wasLost(ago(62)), 'the one that founded this server').toBe(false)
+    expect(await wasLost(ago(30))).toBe(false)
+    setServer(['x'], ago(3700))
+    expect(await wasLost(ago(3900))).toBe(false)
   })
 })

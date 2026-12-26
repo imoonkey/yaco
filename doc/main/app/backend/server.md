@@ -65,7 +65,7 @@ Flow:
 12. Handle image-paste messages (`{ type: 'image-paste', mime, base64 }`) by writing the bytes into the X11 CLIPBOARD via `clipboard-write.ts` (which resolves only once the image is verified readable back), then forwarding `\x16` (Ctrl+V) so the focused TUI agent (Claude Code, Codex) reads it through its native paste path. Pastes are **serialized per session** and the queue is held for a short window after Ctrl+V, so a rapid re-paste can't replace the clipboard owner while the agent is still reading it — that ownership churn is what dropped the agent onto the hanging `wl-paste` fallback ("Pasting…" freeze). When it fails, the page gets the reason in a **binary** message (`{ type: 'image-paste-failed', reason }`) and shows a toast; each text message is terminal output. Used to forward laptop-clipboard images into a remote desktop's TUI agent — see `lib/clipboard-write.ts` and `lib/clipboard-env.ts` in [libs.md](./libs.md).
 
 Close codes:
-- `4001 session_ended` — the PTY exited and tmux has no such session (tmux `/exit`, shell logout). Client detaches immediately, no reconnect.
+- `4001 session_ended` — the PTY exited and tmux has no such session (tmux `/exit`, shell logout). No reconnect. The client closes the pane, unless [a crash took the session](routes.md#sessions).
 - `4004 detached` — only the tmux client ended (`detach-client`, `attach -d` elsewhere, a rename during the attach). The page attaches again.
 - `4002 pty_capacity` — server is under PTY pressure (soft/hard limit or drain). Client uses a slower 5s→60s backoff with a `[Server overloaded — retrying…]` banner.
 - `4003 attach_failed` — unexpected error from `pty.spawn`. Default client backoff.

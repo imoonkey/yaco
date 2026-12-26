@@ -8,7 +8,7 @@ import { YacoCommandError, failFromCliError } from '../lib/yaco-cli'
 import { loadProjects } from '../lib/projects'
 import { computeProjectSessionCounts } from '../lib/session-counts'
 import { invalidateSummaryCache, resolveSessionSummaries, summaryEpoch } from '../lib/session-summary'
-import { captureSessionScreen, captureSessionText, closeShellSession, listShellSessions, startShellSession } from '../lib/terminal'
+import { captureSessionScreen, captureSessionText, closeShellSession, listShellSessions, startShellSession, wasLost } from '../lib/terminal'
 import { findUpload, imageMime } from '../lib/uploads'
 import { buildSearchIndex } from '../lib/search-index'
 import { SESSION_NAME_RE } from '../lib/session-names'
@@ -120,6 +120,12 @@ const withState = createMiddleware<{ Variables: { state: AgentSessionState } }>(
 app.get('/', async (c) => {
   const projectName = c.req.query('project') ?? null
   return c.json(await shareNext(sessionRuns, projectName ?? '', () => buildSessionsResponse(projectName)))
+})
+
+app.get('/lost', async (c) => {
+  const createdAt = Date.parse(c.req.query('createdAt') ?? '')
+  if (Number.isNaN(createdAt)) return fail(c, 400, 'createdAt must be a time')
+  return c.json({ lost: await wasLost(createdAt) })
 })
 
 /** A killed agent leaves its state file until the next reconcile. PID 0 is a start. */
