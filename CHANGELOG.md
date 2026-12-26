@@ -74,6 +74,8 @@ What a user of YACO notices. All changes, with links to the docs, are in [doc/PR
   file, and text does not move when an agent writes above it. The explorer works with the keyboard, and a
   file can be moved to the root of the project. The open folders and the text search are there when you come back to a
   project, "Open beside" is in the menu of a file, and the next document in a preview tab opens in the same view.
+- **Sessions are easier to tell apart.** One that you gave no name goes by its task, in the list and in its tab. It opens
+  where sessions are, and no longer over the document that you read. An answered question is one row with your answer.
 - **After a crash.** A pane and its draft wait until its session is back, and Continue opens a chat that is gone.
 - **Themes.** Control room, Mulberry and Blueprint have calm, near-neutral surfaces, and their small text is easier to read.
 - **Faster:** the worktree list of a large repository, also of one with the branch `master`, and the history after
