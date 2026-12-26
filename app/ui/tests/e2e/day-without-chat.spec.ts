@@ -23,7 +23,7 @@ test('a file opens beside another one, and the folders and the page view stay', 
   await page.getByRole('menuitem', { name: 'Open beside' }).click()
   await expect(page.locator('[data-group-id]')).toHaveCount(2)
   await expect(groupTab(page, 'a.txt')).toBeVisible()
-  await expect(groupTab(page, 'one.md')).toBeVisible()
+  await expect(groupTab(page, 'docs/deep/one.md')).toBeVisible()
 
   await selectProject(page, other.name)
   await expect(explorerRow(page, 'docs')).toHaveCount(0)

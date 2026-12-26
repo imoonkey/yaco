@@ -128,8 +128,9 @@ export function WorktreePicker({ projectName, worktrees, activeWorktree, session
 
   const current = currentWorktreeEntry(worktrees, activeWorktree) ?? worktrees[0]
   const onPrimary = current.isPrimary
-  const rows = open ? found(inOrderOfUse(worktrees, sessions), name) : []
   const branches = new Set(worktrees.map(wt => wt.branch))
+  const labelOf = ({ branch }: WorktreeInfo) => branches.has(shortBranch(branch)) ? branch : shortBranch(branch)
+  const rows = open ? found(inOrderOfUse(worktrees, sessions), name) : []
   // Enter takes the first match, as in the file search. With none it makes a new worktree.
   const match = name.trim() && !isCreating ? rows[0] : undefined
   const select = (wt: WorktreeInfo) => { setName(''); onSelect(wt.isPrimary ? null : wt.id); onOpenChange(false) }
@@ -157,7 +158,7 @@ export function WorktreePicker({ projectName, worktrees, activeWorktree, session
             <span
               className="flex-1 text-ui-md truncate font-medium text-left"
               style={{ color: 'var(--sol-text-dark)', fontFamily: 'var(--font-mono)', letterSpacing: '-0.01em' }}
-            >{shortBranch(current.branch)}</span>
+            >{labelOf(current)}</span>
             <WorktreeMeta wt={current} sessions={sessions} />
             <ChevronDown
               size={10}
@@ -251,7 +252,7 @@ export function WorktreePicker({ projectName, worktrees, activeWorktree, session
               >
                 <GitBranch size={11} className="shrink-0 opacity-60" />
                 <span className="truncate flex-1" style={{ fontFamily: 'var(--font-mono)', letterSpacing: '-0.01em' }}>
-                  {branches.has(shortBranch(wt.branch)) ? wt.branch : shortBranch(wt.branch)}
+                  {labelOf(wt)}
                 </span>
                 {wt.isPrimary && (
                   <span

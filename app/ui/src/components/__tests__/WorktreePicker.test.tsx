@@ -240,7 +240,10 @@ describe('a project with many worktrees', () => {
     const onSelect = vi.fn()
     const both = [wt({ id: '/w/busy', name: 'busy', branch: 'task/foo' }), wt({ id: '/w/idle', name: 'idle', branch: 'foo' })]
     render(<WorktreePicker projectName="both" worktrees={both} activeWorktree={null} sessions={[at('w', '/w/busy')]} onSelect={onSelect} open onOpenChange={() => {}} onStart={() => {}} />)
-    expect(screen.getByText('task/foo')).toBeTruthy()
+    expect(within(screen.getByRole('listbox')).getByText('task/foo')).toBeTruthy()
+    const { container, unmount } = render(<WorktreePicker projectName="both" worktrees={both} activeWorktree="/w/busy" sessions={[]} onSelect={onSelect} open={false} onOpenChange={() => {}} onStart={() => {}} />)
+    expect(container.textContent).toContain('task/foo')
+    unmount()
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'foo' } })
     fireEvent.submit(screen.getByRole('textbox').closest('form')!)
     expect(onSelect.mock.calls).toEqual([['/w/idle']])
