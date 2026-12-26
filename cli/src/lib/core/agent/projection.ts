@@ -1,6 +1,6 @@
 /** Pure: the app calls it in its hot path, so nothing here may look at tmux or the disk. */
 import { normalize, sep } from "node:path";
-import { clampNotice } from "./model.ts";
+import { clampNotice, isDefaultSessionName } from "./model.ts";
 import type { BlockReason, IdleReason, SessionQuestion, SessionStatus, SpawnedBy } from "./model.ts";
 
 export interface ProjectRef {
@@ -27,6 +27,8 @@ export interface AgentSessionRow {
   userAt?: string;
   question?: SessionQuestion;
   notice?: string;
+  /** Yaco made the name, so it says nothing. */
+  isNameMade?: true;
 }
 
 export interface ProjectableSessionState {
@@ -117,6 +119,7 @@ export function toSessionRow(
   if (typeof state.spawnedBy === "string" && VALID_SPAWNED_BY.has(state.spawnedBy)) {
     row.spawnedBy = state.spawnedBy as SpawnedBy;
   }
+  if (isDefaultSessionName(state.handle, state.provider)) row.isNameMade = true;
   if (typeof state.createdAt === "string" && state.createdAt) row.createdAt = state.createdAt;
   if (typeof state.statusEnteredAt === "string" && state.statusEnteredAt) {
     row.statusEnteredAt = state.statusEnteredAt;

@@ -141,6 +141,11 @@ export class FakeSession {
     this.press('Enter')
   }
 
+  /** What the log of Claude has of a dialog that is over. */
+  answered(questions: PromptQuestion[], answers: Record<string, string>): void {
+    appendFileSync(this.log, toLines((RECORDS.claude as unknown as { answered: (n: number, ...rest: unknown[]) => object[] }).answered(this.n++, questions, answers)))
+  }
+
   /** Codex asks and goes on with its work: a hook and a record, but no dialog. */
   askAside(turn: string, questions: { title: string; options: string[] | null }[]): void {
     const payload = { tool_name: 'request_user_input_async', tool_input: { questions }, tool_use_id: `call-${this.n}` }

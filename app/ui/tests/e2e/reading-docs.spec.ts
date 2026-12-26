@@ -2,6 +2,7 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, expect, type Locator, type Page } from '@playwright/test'
 import { ephemeralYacoHome } from './helpers/cleanup'
+import { groupBgSel, paneDragDrop, tabSel } from './helpers/dnd'
 import { DEVICES, FakeSession, openChat, type Device } from './helpers/chat'
 import { activityPanel, createFixtureProject, groupTab, openFileViaSearch, provisionWorkspace, selectProject, waitForAppReady, type FixtureProject, terminalText } from './helpers/workspace'
 
@@ -228,7 +229,11 @@ for (const { name, split, sessionFirst } of [
     const hidden = new FakeSession(project, 'codex')
     try {
       await groupTab(withDocument(page), 'docs/report.md').dblclick()
+      await groupTab(page, session.name).dblclick() // Not a preview, which the next session replaces.
+      await groupTab(withDocument(page), 'docs/report.md').click()
       await activityPanel(page).getByText(hidden.name, { exact: true }).click()
+      await expect(groupTab(withSession(page), hidden.name)).toBeVisible()
+      await paneDragDrop(page, tabSel(hidden.name), groupBgSel((await withDocument(page).getAttribute('data-group-id'))!))
       await groupTab(groups(page).filter({ has: groupTab(page, hidden.name) }), 'docs/report.md').click()
       await preview(page).getByText('Part 1 starts here').hover()
       await button(page, 'Comment').click()

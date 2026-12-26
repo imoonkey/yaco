@@ -72,6 +72,8 @@ export interface AgentSession {
   project: string
   sessionPath?: string
   summary: string
+  /** Yaco made the name. */
+  isNameMade?: true
   worktree?: string
   // Lineage is best-effort: legacy/state files may omit these. `parentSession`
   // is present only for sessions spawned from inside another agent.

@@ -1,4 +1,4 @@
-import { liveItems, type ChatItem } from './transcript'
+import { answeredQuestions, liveItems, type ChatItem } from './transcript'
 
 /** Case and the length of a space do not count. Null for no words. */
 function finder(query: string): RegExp | null {
@@ -20,8 +20,12 @@ const findersOf = (query: string): RegExp[] => [query, query.replace(/[*`]/g, ''
 export function findMessages(items: ChatItem[], query: string, isWhole = true): string[] {
   const [asTyped, plain] = findersOf(query)
   if (!asTyped) return []
-  const texts = liveItems(items).flatMap(item => (
-    item.kind === 'assistant' ? { key: item.key, isDrawn: true, text: shownOf(item.text) }
+  const live = liveItems(items)
+  const folded = new Set(live.flatMap(item => (item.kind === 'assistant' && item.asks !== undefined && answeredQuestions(live, item) ? [item.key] : [])))
+  const texts = live.flatMap(item => (
+    folded.has(item.key) ? []
+    : item.kind === 'info' && item.answers ? { key: item.key, isDrawn: false, text: item.text }
+    : item.kind === 'assistant' ? { key: item.key, isDrawn: true, text: shownOf(item.text) }
     : item.kind === 'user' || item.kind === 'agent' ? { key: item.key, isDrawn: false, text: item.text } : []
   ))
   const typed = texts.filter(({ text }) => text.search(asTyped) !== -1)
