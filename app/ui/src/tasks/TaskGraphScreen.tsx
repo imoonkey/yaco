@@ -40,7 +40,7 @@ type TaskGraphScreenProps = {
 }
 
 export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, onSelectTask, onOpenTask, onCloseTask, openTaskId, activeSession, agentLooks, attentionTaskIds = EMPTY_ATTENTION_TASK_IDS }: TaskGraphScreenProps) {
-  const { status, graph, current, error, warnings, hint, refresh } = useTaskGraph(projectName)
+  const { status, graph, error, warnings, hint, refresh } = useTaskGraph(projectName)
   const isMobile = useIsMobile()
   const ganttCapable = useIsWideViewport()
   const containerRef = useRef<HTMLDivElement>(null)
@@ -134,17 +134,22 @@ export function TaskGraphScreen({ ref, projectName, onOpenTasksFile, selection, 
   useEffect(() => { if (isSelectionLost) onSelectTask(null) }, [isSelectionLost, onSelectTask])
   const highlight = selection && displayLayout?.nodes.has(selection) ? ix.highlight : EMPTY_HIGHLIGHT
 
-  // A kept graph can lack a new task: only a current one can say that it is gone.
+  // The graph on screen can lack a new task: only an answer to a later request says that it is gone.
+  const [askedFor, setAskedFor] = useState<{ id: string } | null>(null)
   const wanted = useSyncExternalStore(subscribeWantedTask, () => wantedTask(projectName))
   useEffect(() => {
     if (!wanted || !graph) return
-    if (graph.tasks.has(wanted)) {
-      handleNavigate(wanted)
-      onOpenTask?.(wanted)
-    } else if (current) toast(`Cannot find the task ${wanted}`)
-    else return
+    if (graph.tasks.has(wanted.id)) {
+      handleNavigate(wanted.id)
+      onOpenTask?.(wanted.id)
+    } else if (askedFor !== wanted) {
+      let isOld = false
+      void refresh().then(() => { if (!isOld) setAskedFor(wanted) })
+      return () => { isOld = true }
+    } else if (error) return
+    else toast(`Cannot find the task ${wanted.id}`)
     wantTask(projectName, null)
-  }, [wanted, graph, current, projectName, handleNavigate, onOpenTask])
+  }, [wanted, graph, askedFor, error, refresh, projectName, handleNavigate, onOpenTask])
 
   // After each render: a target that was visible already does not change the layout.
   const { pendingPanRef, clearPendingPan } = ix

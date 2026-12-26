@@ -11,13 +11,13 @@ export function keepTaskPlace(project: string, change: Partial<TaskPlace>): void
 }
 
 /** By project: a task that another part of the app asks for, until the graph has shown it. */
-const wanted = new Map<string, string>()
+const wanted = new Map<string, { id: string }>()
 const listeners = new Set<() => void>()
 
-export const wantedTask = (project: string): string | null => wanted.get(project) ?? null
+export const wantedTask = (project: string): { id: string } | null => wanted.get(project) ?? null
 
 export function wantTask(project: string, id: string | null): void {
-  if (id) wanted.set(project, id)
+  if (id) wanted.set(project, { id })
   else wanted.delete(project)
   listeners.forEach(listener => listener())
 }

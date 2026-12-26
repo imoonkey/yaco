@@ -227,6 +227,15 @@ describe('a project with many worktrees', () => {
     expect(createWorktree).not.toHaveBeenCalled()
   })
 
+  it.each([['fix_api', '/w/typed'], ['fix-api', '/w/slug']])('opens the one with the exact name %s before one with an agent', (typed, id) => {
+    const onSelect = vi.fn()
+    const similar = [wt({ id: '/w/longer', name: 'fix-api-old', branch: 'task/fix-api-old' }), wt({ id: '/w/slug', name: 'fix-api', branch: 'task/fix-api' }), wt({ id: '/w/typed', name: 'fix_api', branch: 'fix_api' })]
+    render(<WorktreePicker projectName="similar" worktrees={similar} activeWorktree={null} sessions={[at('w', '/w/longer'), at('v', '/w/slug')]} onSelect={onSelect} open onOpenChange={() => {}} onStart={() => {}} />)
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: typed } })
+    fireEvent.submit(screen.getByRole('textbox').closest('form')!)
+    expect(onSelect.mock.calls).toEqual([[id]])
+  })
+
   it('makes a new one with Enter only when no name matches', async () => {
     createWorktree.mockReset().mockReturnValue(new Promise(() => {}))
     const { onSelect, field } = open()

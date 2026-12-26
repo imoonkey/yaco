@@ -60,6 +60,20 @@ function inOrderOfUse(worktrees: WorktreeInfo[], sessions: AgentSession[] | null
 /** Most branches begin with it, and a narrow sidebar has room for about twelve letters. */
 const shortBranch = (branch: string) => branch.replace(/^task\//, '')
 
+/** The exact name first, then the typed text in a name, then its slug: a branch that yaco did not
+ * make can have a name that is not a slug. */
+function found(worktrees: WorktreeInfo[], typed: string): WorktreeInfo[] {
+  const text = typed.trim().toLowerCase()
+  if (!text) return worktrees
+  const rank = (wt: WorktreeInfo) => {
+    const names = [shortBranch(wt.branch), wt.branch, wt.name].map(name => name.toLowerCase())
+    if (names.includes(text)) return 0
+    if (names.some(name => name.includes(text))) return 1
+    return names.some(name => worktreeSlug(name).includes(worktreeSlug(text))) ? 2 : 3
+  }
+  return [0, 1, 2].flatMap(wantedRank => worktrees.filter(wt => rank(wt) === wantedRank))
+}
+
 /** A rebase shows alone, so that a narrow sidebar has room for the name. */
 function WorktreeMeta({ wt, sessions }: { wt: WorktreeInfo; sessions: AgentSession[] | null }) {
   const names = sessionNamesIn(wt, sessions ?? [])
@@ -113,11 +127,9 @@ export function WorktreePicker({ projectName, worktrees, activeWorktree, session
 
   const current = currentWorktreeEntry(worktrees, activeWorktree) ?? worktrees[0]
   const onPrimary = current.isPrimary
-  // A branch that yaco did not make can have a name that is not a slug.
-  const wanted = worktreeSlug(name)
-  const rows = open ? inOrderOfUse(worktrees, sessions).filter(wt => [wt.branch, wt.name].some(text => worktreeSlug(text).includes(wanted))) : []
+  const rows = open ? found(inOrderOfUse(worktrees, sessions), name) : []
   // Enter takes the first match, as in the file search. With none it makes a new worktree.
-  const match = wanted && !isCreating ? rows[0] : undefined
+  const match = name.trim() && !isCreating ? rows[0] : undefined
   const select = (wt: WorktreeInfo) => { setName(''); onSelect(wt.isPrimary ? null : wt.id); onOpenChange(false) }
 
   if (!open && onPrimary) return null

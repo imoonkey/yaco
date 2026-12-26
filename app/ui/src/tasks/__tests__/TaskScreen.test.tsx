@@ -363,6 +363,23 @@ describe('a task that a notification asks for', () => {
     expect(inPanel().getByText('New one')).toBeTruthy()
   })
 
+  it('waits for an answer to a request after the click, on a screen that is open', async () => {
+    const { name } = await open()
+    const answers: (() => void)[] = []
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(resolve => {
+      answers.push(() => resolve({ ok: true, json: async () => ({ tasks: { ...structuredClone(TASKS), n: task(null, 'New one') } }) }))
+    })))
+    await want(name, 'n')
+    expect(wantedTask(name)?.id).toBe('n')
+    act(() => { for (const signal of [...signals]) signal() })
+    answers.splice(0).forEach(answer => answer())
+    await settle()
+    answers.splice(0).forEach(answer => answer())
+    await settle()
+    expect(inPanel().getByText('New one')).toBeTruthy()
+    expect(wantedTask(name)).toBeNull()
+  })
+
   it('is forgotten when it is gone', async () => {
     const { name } = await open()
     await want(name, 'gone')

@@ -121,7 +121,7 @@ it.each([['gone'], [undefined]])('shows the task of a notification when its sess
   const clearAttachIntent = vi.fn()
   const attachIntent = { token: Date.now(), projectName: 'p', sessionName, taskId: `task-of-${sessionName}` }
   await act(async () => { render(<WorkspaceProvider {...props} attachIntent={attachIntent} clearAttachIntent={clearAttachIntent}><Probe /></WorkspaceProvider>) })
-  expect(wantedTask('p')).toBe(`task-of-${sessionName}`)
+  expect(wantedTask('p')?.id).toBe(`task-of-${sessionName}`)
   expect(selection.focusTarget).toBe('tasks')
   expect(clearAttachIntent).toHaveBeenCalled()
 })
