@@ -2,6 +2,7 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { stripAnsi } from "../../src/lib/core/agent/model.ts";
 import { readDialog } from "../../src/lib/core/agent/providers/dialog.ts";
 import { inputBoxOpen } from "../../src/lib/core/agent/providers/input-box.ts";
 import { permissionOf, readPermission, showsPermission } from "../../src/lib/core/agent/providers/permission.ts";
@@ -61,6 +62,18 @@ describe("a dialog that must stay for Terminal", () => {
   });
 });
 
+describe("a plan", () => {
+  const plain = stripAnsi(readFileSync(new URL("../fixtures/screens/dialog/claude-plan-short-wide.ansi", import.meta.url), "utf-8")).trimEnd().split("\n");
+  const width = Math.max(...plain.map((row) => row.length));
+  const read = (rows: string[]) => readPermission(rows.map((row) => `${row.padEnd(width)}│ file`).join("\n"), "claude");
+
+  it("is read beside a pane only when no row hides its start", () => {
+    expect(read(plain)?.shown.kind).toBe("plan");
+    const row = plain.findIndex((line) => line.includes("Write the text hi"));
+    expect(read(plain.with(row, " a │ b"))).toBeNull();
+  });
+});
+
 describe("other rows", () => {
   it("with characters of any width above the dialog change nothing", () => {
     const call = { command: "node --test 2>&1 | tail -3", description: "Run node test runner and show last three lines" };
@@ -76,6 +89,6 @@ describe("other rows", () => {
   });
 
   it("keep the bar of a long command and the colors that the next row starts with", () => {
-    expect(withoutSidePane([" │ a│x", "\x1b[2mb│\x1b[0mx", "c│y"])).toEqual([" │ a", "\x1b[2mb\x1b[0m", "c"]);
+    expect(withoutSidePane([" │ a│x", "  │ q│x", "\x1b[2mb│\x1b[0mx", "c│y"])).toEqual([" │ a", "  │ q", "\x1b[2mb\x1b[0m", "c"]);
   });
 });

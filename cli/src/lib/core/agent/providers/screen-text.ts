@@ -28,12 +28,12 @@ const ESCAPES = /\x1b\[[\d;:?]*[A-Za-z]/g;
  * of several lines has a bar at its start. The colors stay: tmux writes only what changes. */
 export function withoutSidePane(rawLines: string[]): string[] {
   const isBeside = (raw: string) => {
-    const text = stripAnsi(raw).replace(/^ │/, " ");
+    const text = stripAnsi(raw).replace(/^ {1,2}│/, "");
     return text.includes(PANE_EDGE) && text.indexOf(PANE_EDGE) === text.lastIndexOf(PANE_EDGE);
   };
   const start = rawLines.findLastIndex((raw) => !isBeside(raw)) + 1;
   const beside = rawLines.slice(start);
-  if (beside.some((raw) => CLAUDE_SIDE_HINT.test(stripAnsi(raw)))) return rawLines;
+  if (beside.length === 0 || beside.some((raw) => CLAUDE_SIDE_HINT.test(stripAnsi(raw)))) return rawLines;
   return [...rawLines.slice(0, start), ...beside.map((raw) => {
     const edge = raw.lastIndexOf(PANE_EDGE);
     return raw.slice(0, edge) + (raw.slice(edge).match(ESCAPES) ?? []).join("");

@@ -163,9 +163,10 @@ function readClaude(lines: string[]): PermissionDialog | null {
   };
 }
 
-function readClaudePlan(lines: string[]): PermissionDialog | null {
+/** Beside a pane, a row with a bar of its own also hides the start, and the rows above it are not compared. */
+function readClaudePlan(lines: string[], needsStart: boolean): PermissionDialog | null {
   const plan = readPlan(lines);
-  return plan && { shown: { kind: "plan", ...plan }, asker: null, compact: compact(plan.rows.join("\n")), allowKey: plan.approveKey };
+  return plan && (plan.hasStart || !needsStart) ? { shown: { kind: "plan", ...plan }, asker: null, compact: compact(plan.rows.join("\n")), allowKey: plan.approveKey } : null;
 }
 
 interface ClaudeTitle {
@@ -331,10 +332,10 @@ function readCodexPatch(lines: string[], rawLines: string[]): PermissionDialog |
   };
 }
 
-function linesOf(rawScreen: string, providerId: string): { lines: string[]; rawLines: string[] } {
+function linesOf(rawScreen: string, providerId: string): { lines: string[]; rawLines: string[]; isCut: boolean } {
   const screen = rawScreen.trimEnd().split("\n");
   const rawLines = providerId === "claude" ? withoutSidePane(screen) : screen;
-  return { rawLines, lines: rawLines.map((line) => stripAnsi(line).trimEnd()) };
+  return { rawLines, lines: rawLines.map((line) => stripAnsi(line).trimEnd()), isCut: rawLines !== screen };
 }
 
 export function asksPermission(rawScreen: string, providerId: string): boolean {
@@ -343,8 +344,8 @@ export function asksPermission(rawScreen: string, providerId: string): boolean {
 }
 
 export function readPermission(rawScreen: string, providerId: string): PermissionDialog | null {
-  const { lines, rawLines } = linesOf(rawScreen, providerId);
-  if (providerId === "claude") return readClaude(lines) ?? readClaudePlan(lines);
+  const { lines, rawLines, isCut } = linesOf(rawScreen, providerId);
+  if (providerId === "claude") return readClaude(lines) ?? readClaudePlan(lines, isCut);
   if (providerId !== "codex") return null;
   return planMenuOpen(lines) ? { shown: { kind: "planMenu" }, asker: null, compact: "", allowKey: "1" } : readCodex(lines, rawLines) ?? readCodexPatch(lines, rawLines);
 }
