@@ -232,6 +232,23 @@ describe("restore", () => {
     expect(await listed(world)).toEqual(["a"]);
   });
 
+  scenario("Codex: a conversation comes back, also idle, and is not opened beside its own process", async (world) => {
+    const [work, silent] = await Promise.all([world.startCodex("work", "do it", "-c", "a=b"), world.startCodex("silent"), world.start("c")]);
+    await at(world, "work", "processing");
+    const { sessionId } = world.state("work");
+    expect(silent.sessionId).toContain("pending");
+    await world.crash();
+    expect(lostNames(world)).toEqual(["c", "work"]);
+    world.tmux("new-session", "-d", "-s", "plain", "-c", world.at("demo"), world.at("bin", "codex"), "resume", sessionId);
+    await world.until("the process", () => world.startsOf(sessionId).length === 2);
+    await sleep(300);
+    expect((await restore(world, "work"))["work"]?.reason).toContain("is open in process");
+    world.tmux("kill-session", "-t", "=plain");
+    expect(await restore(world)).toEqual({ work: { result: "restored", messaged: true }, c: { result: "restored" } });
+    expect(world.startsOf(sessionId)[2]).toMatch(new RegExp(`--yolo resume ${sessionId} .* -c a=b$`));
+    expect(work.handle).toBe("work");
+  });
+
   scenario("a renamed session comes back with its name, and its unread answer stays", async (world) => {
     await Promise.all([world.start("before"), world.start("other")]);
     expect((await world.yaco(["rename", "before", "after"])).status).toBe(0);

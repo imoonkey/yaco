@@ -1,4 +1,4 @@
-/** A machine for `restore`: the real CLI, wrapper and tmux, with a stand-in for Claude. HOME, YACO_HOME and
+/** A machine for `restore`: the real CLI, wrapper and tmux, with stand-ins for Claude and Codex. HOME, YACO_HOME and
  *  the tmux socket are its own, and nothing of `$TMUX` of the caller comes in. */
 import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -39,6 +39,36 @@ while true; do
 done
 `;
 
+/** Codex: its conversation and its log begin with the first prompt, it keeps the log open, and it takes a
+ *  \`/rename\`. */
+const CODEX_STUB = `#!/bin/bash
+id=""; prompt=""; previous=""
+for arg in "$@"; do
+  case "$previous" in resume) id="$arg" ;; -c|-s|-a|-m) ;; *) case "$arg" in -*|resume) ;; *) prompt="$arg" ;; esac ;; esac
+  previous="$arg"
+done
+mkdir -p "$HOME/.codex/sessions/2026/01/01"
+begin() {
+  [ -n "$id" ] || { sum=$(echo "$CRASH_WORLD_ID-$YACO_AGENT_HANDLE" | md5sum); id="\${sum:0:8}-\${sum:8:4}-4\${sum:13:3}-8\${sum:17:3}-\${sum:20:12}"; }
+  log="$HOME/.codex/sessions/2026/01/01/rollout-2026-01-01T00-00-00-$id.jsonl"
+  exec 9>>"$log"
+  printf '%s\\n' "\${*//$'\\n'/ }" >> "$HOME/args-$id"
+  hook SessionStart
+}
+hook() { echo "{\\"session_id\\":\\"$id\\",\\"turn_id\\":\\"$$\\",\\"permission_mode\\":\\"bypassPermissions\\",\\"transcript_path\\":\\"$log\\"$2}" | "$YACO_BIN" agent hook-event "$1"; }
+[ -n "$id$prompt" ] && begin "$@"
+[ -n "$prompt" ] && hook UserPromptSubmit ',"prompt":"work"'
+while true; do
+  printf '\\033[1m›\\033[0m '
+  while true; do IFS= read -r -t 1 line; code=$?; [ "$code" -gt 128 ] || break; done
+  [ "$code" = 0 ] || exit 0
+  case "$line" in
+    "/rename "*) echo "{\\"thread_name\\":\\"\${line#/rename }\\",\\"updated_at\\":\\"$(date -u +%Y-%m-%dT%H:%M:%S.999Z)\\"}" >> "$HOME/.codex/session_index.jsonl" ;;
+    /exit) exit 0 ;;
+  esac
+done
+`;
+
 export interface Envelope { status: number; data: any; error: string }
 
 export function crashWorld() {
@@ -48,8 +78,9 @@ export function crashWorld() {
   for (const dir of ["demo", "bin", "tmux", "home", "yaco/sessions"]) mkdirSync(at(dir), { recursive: true, mode: 0o700 });
   symlinkSync(process.execPath, at("bin", "node"));
   writeFileSync(at("bin", "claude"), STUB);
+  writeFileSync(at("bin", "codex"), CODEX_STUB);
   writeFileSync(at("bin", "yaco"), `#!/bin/sh\nexec "${process.execPath}" "${CLI_ENTRY}" "$@"\n`);
-  for (const name of ["claude", "yaco"]) chmodSync(at("bin", name), 0o755);
+  for (const name of ["claude", "codex", "yaco"]) chmodSync(at("bin", name), 0o755);
   const outside = (process.env["PATH"] ?? "").split(delimiter).filter((dir) => dir && !dir.startsWith(homedir()));
   const env: NodeJS.ProcessEnv = {
     PATH: [at("bin"), ...outside].join(delimiter), HOME: at("home"), YACO_HOME: at("yaco"), YACO_PATH: at("bin", "yaco"),
@@ -80,7 +111,13 @@ export function crashWorld() {
   const serverPid = () => Number(tmux("display-message", "-p", "#{pid}").stdout.trim());
   /** The wrappers and agents of this world, each with the handle in its environment or its arguments. */
   const processes = () => spawnSync("ps", ["-ww", "-eo", "pid=,args="], { encoding: "utf-8", maxBuffer: 64 << 20 }).stdout
-    .split("\n").filter((line) => line.includes(at("yaco", "agent-wrapper.sh")) || line.includes(`${at("bin", "claude")}`));
+    .split("\n").filter((line) => line.includes(at("yaco", "agent-wrapper.sh")) || line.includes(`${at("bin", "claude")}`) || line.includes(at("bin", "codex")));
+
+  const startAgent = async (provider: string, name: string, args: string[]): Promise<SessionState> => {
+    const { status, data, error } = await yaco(["start", provider, "--name", name, ...args]);
+    if (status !== 0) throw new Error(`start ${name}: ${error}`);
+    return data;
+  };
 
   return {
     at, env, id, tmux, file, handles, yaco, until, isAlive, serverPid, processes, lostDir,
@@ -91,11 +128,8 @@ export function crashWorld() {
     live: () => tmux("list-sessions", "-F", "#{session_name}").stdout.split("\n").filter(Boolean).sort(),
     /** The arguments of each start of a conversation. */
     startsOf: (conversation: string) => existsSync(at("home", `args-${conversation}`)) ? readFileSync(at("home", `args-${conversation}`), "utf-8").trim().split("\n") : [],
-    async start(name: string, ...args: string[]): Promise<SessionState> {
-      const { status, data, error } = await yaco(["start", "claude", "--name", name, ...args]);
-      if (status !== 0) throw new Error(`start ${name}: ${error}`);
-      return data;
-    },
+    start: (name: string, ...args: string[]) => startAgent("claude", name, args),
+    startCodex: (name: string, ...args: string[]) => startAgent("codex", name, args),
     /** Until each wrapper and agent has ended. */
     async crash(signal: NodeJS.Signals = "SIGKILL"): Promise<void> {
       process.kill(serverPid(), signal);
