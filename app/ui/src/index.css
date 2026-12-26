@@ -939,7 +939,7 @@
 }
 /* On a neutral page a yellow tint is a brown box: the border says it. */
 :root[data-skin] .chat-blocked { background: var(--sol-code-bg); }
-:root[data-skin] .chat-blocked :is(pre, :not(pre) > code) { background: var(--sol-editor-bg); }
+:root[data-skin] .chat-blocked .chat-markdown :is(pre, :not(pre) > code) { background: var(--sol-editor-bg); }
 .chat-blocked-notice {
   display: -webkit-box;
   -webkit-box-orient: vertical;
